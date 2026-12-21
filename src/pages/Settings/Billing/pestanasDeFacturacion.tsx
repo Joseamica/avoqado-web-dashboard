@@ -19,7 +19,7 @@ export function usePestanasDeFacturacion() {
   const { can, role, isLoading } = useAccess()
   const esAdmin = PUESTOS_ADMIN.includes(role ?? '')
   const pestanas = PESTANAS.filter(p => can(p.permiso) && (!p.soloAdmin || esAdmin))
-  return { pestanas, isLoading }
+  return { pestanas, isLoading, esAdmin }
 }
 
 /** `/settings/billing` → la primera pestaña que puede abrir (sin ninguna, «subscriptions», que dice «Acceso denegado»). */

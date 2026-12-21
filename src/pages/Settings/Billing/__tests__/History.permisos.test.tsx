@@ -70,13 +70,17 @@ describe('Historial · gerente con «Ver historial» (hz:11b514ad:D1)', () => {
     expect(await screen.findByText('billingHistory.retryButton')).toBeInTheDocument()
   })
 
-  it('el DUEÑO con todo sigue viendo «Reintentar» y sus compras de tokens', async () => {
+  it('el DUEÑO de fábrica (sin la casilla «Ver Tokens IA») sigue viendo «Reintentar» y sus compras de tokens (Codex código r1 #1)', async () => {
     h.role = 'OWNER'
-    h.permisos = ['billing:read', 'billing:history:read', 'billing:subscriptions:manage', 'billing:tokens:read']
+    h.permisos = ['billing:read', 'billing:history:read', 'billing:subscriptions:manage']
+    h.tokens.mockResolvedValue({
+      purchases: { records: [{ id: 't1', createdAt: '2026-12-01', amountPaid: '100', tokenAmount: 1000, status: 'COMPLETED' }] },
+    })
     montar()
 
     expect(await screen.findByText('billingHistory.retryButton')).toBeInTheDocument()
     expect(h.tokens).toHaveBeenCalled()
+    expect(await screen.findByText('billingHistory.conceptType.tokens')).toBeInTheDocument()
   })
   it('sin facturas dice que no hay, y no enseña compras de tokens que ya estaban guardadas', async () => {
     h.role = 'MANAGER'
@@ -84,7 +88,7 @@ describe('Historial · gerente con «Ver historial» (hz:11b514ad:D1)', () => {
     h.facturas.mockResolvedValue([])
     montar()
     client.setQueryData(['tokenHistory', 'v1'], {
-      purchases: { records: [{ id: 't1', createdAt: '2026-12-01', amount: 100, tokenAmount: 1000, status: 'completed' }] },
+      purchases: { records: [{ id: 't1', createdAt: '2026-12-01', amountPaid: '100', tokenAmount: 1000, status: 'COMPLETED' }] },
     })
 
     expect(await screen.findByText('billingHistory.noInvoices')).toBeInTheDocument()

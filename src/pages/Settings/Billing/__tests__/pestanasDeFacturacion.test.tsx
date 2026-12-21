@@ -1,6 +1,6 @@
 /** hz:11b514ad:D1: «Plan y facturación» se abre por permiso; cada pestaña, por el suyo; «Tokens IA», sólo ADMIN/DUEÑO. */
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ permisos: [] as string[], role: 'MANAGER', isLoading: false }))
@@ -22,6 +22,9 @@ import BillingLayout from '../BillingLayout'
 import { PrimeraPestanaDeFacturacion } from '../pestanasDeFacturacion'
 import SettingsLayout from '../../SettingsLayout'
 
+function DondeQuedo() {
+  return <p data-testid="donde">{useLocation().pathname}</p>
+}
 const TODOS = ['billing:read', 'billing:subscriptions:read', 'billing:history:read', 'billing:payment-methods:read', 'billing:tokens:read']
 
 function pestanas() {
@@ -30,7 +33,7 @@ function pestanas() {
       <Routes>
         <Route path="/venues/demo/settings/billing" element={<BillingLayout />}>
           <Route index element={<PrimeraPestanaDeFacturacion />} />
-          <Route path=":pestana" element={<p>en la pestaña</p>} />
+          <Route path=":pestana" element={<DondeQuedo />} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -55,12 +58,14 @@ describe('Plan y facturación por permiso (hz:11b514ad:D1)', () => {
     h.role = 'MANAGER'
     h.permisos = ['billing:read', 'billing:subscriptions:read', 'venues:read', 'features:read']
     expect(pestanas()).toEqual(['/venues/demo/settings/billing/subscriptions'])
+    expect(screen.getByTestId('donde')).toHaveTextContent('/venues/demo/settings/billing/subscriptions')
   })
 
   it('GERENTE con «Ver historial» sin «Ver suscripciones»: entra directo al historial', () => {
     h.role = 'MANAGER'
     h.permisos = ['billing:read', 'billing:history:read']
     expect(pestanas()).toEqual(['/venues/demo/settings/billing/history'])
+    expect(screen.getByTestId('donde')).toHaveTextContent('/venues/demo/settings/billing/history')
   })
 
   it('GERENTE con todos los «Ver…»: nunca ve «Tokens IA» (su SERVIDOR pide el puesto)', () => {
