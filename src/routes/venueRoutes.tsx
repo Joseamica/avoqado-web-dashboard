@@ -14,6 +14,7 @@ import type { RouteObject } from 'react-router-dom'
 import { KYCSetupRequired } from '@/pages/KYCSetupRequired'
 
 import { AdminAccessLevel, AdminProtectedRoute } from './AdminProtectedRoute'
+import { PrimeraPestanaDeFacturacion } from '@/pages/Settings/Billing/pestanasDeFacturacion'
 import { EsteLocalProtectedRoute } from './EsteLocalProtectedRoute'
 import { KYCProtectedRoute } from './KYCProtectedRoute'
 import { PermissionProtectedRoute } from './PermissionProtectedRoute'
@@ -907,33 +908,35 @@ export function createVenueRoutes(): RouteObject[] {
 
         // Este local — billing (URL unchanged: settings/billing/*) — inner block moved VERBATIM from the old settings/billing route
         {
+          // hz:11b514ad:D1 (founder, 21-dic): por PERMISO, sin piso de ADMIN (un GERENTE con «Ver…» la abre en sólo lectura);
+          // «Tokens IA» conserva el piso porque su SERVIDOR pide el puesto. Ver pestanasDeFacturacion.tsx.
           path: 'billing',
-          element: <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />,
+          element: <PermissionProtectedRoute permission="billing:read" />,
           children: [
             {
-              element: <PermissionProtectedRoute permission="billing:read" />,
+              element: <BillingLayout />,
               children: [
+                { index: true, element: <PrimeraPestanaDeFacturacion /> },
                 {
-                  element: <BillingLayout />,
+                  path: 'subscriptions',
+                  element: <PermissionProtectedRoute permission="billing:subscriptions:read" />,
+                  children: [{ index: true, element: <BillingSubscriptions /> }],
+                },
+                {
+                  path: 'history',
+                  element: <PermissionProtectedRoute permission="billing:history:read" />,
+                  children: [{ index: true, element: <BillingHistory /> }],
+                },
+                {
+                  path: 'payment-methods',
+                  element: <PermissionProtectedRoute permission="billing:payment-methods:read" />,
+                  children: [{ index: true, element: <BillingPaymentMethods /> }],
+                },
+                {
+                  path: 'tokens',
+                  element: <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />,
                   children: [
-                    { index: true, element: <Navigate to="subscriptions" replace /> },
                     {
-                      path: 'subscriptions',
-                      element: <PermissionProtectedRoute permission="billing:subscriptions:read" />,
-                      children: [{ index: true, element: <BillingSubscriptions /> }],
-                    },
-                    {
-                      path: 'history',
-                      element: <PermissionProtectedRoute permission="billing:history:read" />,
-                      children: [{ index: true, element: <BillingHistory /> }],
-                    },
-                    {
-                      path: 'payment-methods',
-                      element: <PermissionProtectedRoute permission="billing:payment-methods:read" />,
-                      children: [{ index: true, element: <BillingPaymentMethods /> }],
-                    },
-                    {
-                      path: 'tokens',
                       element: <PermissionProtectedRoute permission="billing:tokens:read" />,
                       children: [{ index: true, element: <BillingTokens /> }],
                     },
