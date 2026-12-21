@@ -14,6 +14,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 import { useExtraPages } from '../hooks/useExtraPages'
 import { marcaDelPedido } from '../lib/marcaDelPedido'
+import { useTextoDeSalida } from '../lib/salidaDelPedido'
 import { foliosModeIsLive, toPayModeIsLive } from '../lib/toPayLive'
 import { AlLlegarSection } from './AlLlegarSection'
 import { CardRefundButton } from './CardRefundSheet'
@@ -229,12 +230,15 @@ interface CardProps {
 function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCancel, canRefund, busy, onAct }: CardProps) {
   const { t } = useTranslation('onlineOrdering')
   const { formatTime } = useVenueDateTime()
+  const textoDeSalida = useTextoDeSalida()
   // D661: «Devolviendo…» (la devolución reservada) no se entrega ni se marca «Listo»: el SERVIDOR los rechaza.
   const marked = !!marcaDelPedido(order)
   const partial = section === 'toPay' && order.remaining > 0 && order.remaining < order.total
   const units = order.items.reduce((n, i) => n + i.quantity, 0)
   const left = order.acceptDeadlineAt ? Date.parse(order.acceptDeadlineAt) - nowServer : null
   const minutes = left === null ? null : Math.ceil(left / 60_000)
+  const salidaTexto =
+    section === 'toPay' && order.salida && (minutes === null || minutes > 30) ? textoDeSalida(order.salida, nowServer) : null
 
   return (
     <div data-testid={`folio-${order.orderId}`} className="space-y-3 rounded-xl border border-input bg-card p-4">
@@ -289,7 +293,10 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
               <p className="text-muted-foreground">{t('folio.alreadyPaid', { paid: Currency(order.total - order.remaining) })}</p>
             </>
           )}
-          {minutes !== null &&
+          {/* hz:a5bfc2b4:D1: pedido de una salida con más de 30 min por delante: se dice la salida, no «vence en N min» (de otro día confunde). */}
+          {salidaTexto && !partial && <p className="break-words text-muted-foreground">{salidaTexto}</p>}
+          {!salidaTexto &&
+            minutes !== null &&
             !partial &&
             (stale ? (
               <p className="text-muted-foreground">{t('folio.expiresAt', { time: formatTime(order.acceptDeadlineAt!) })}</p>

@@ -20,6 +20,7 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
 import { useExtraPages } from '../hooks/useExtraPages'
+import { useTextoDeSalida } from '../lib/salidaDelPedido'
 
 interface Props {
   venueId: string
@@ -44,6 +45,7 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = fals
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { formatTime } = useVenueDateTime()
+  const textoDeSalida = useTextoDeSalida()
   // Lo que respondió el servidor al cancelar: la tarjeta cambia al instante, sin esperar la relectura.
   const [outcomes, setOutcomes] = useState<ReadonlyMap<string, GuardadoCancelOutcome>>(new Map())
   const [target, setTarget] = useState<GuardadoParaCaja | null>(null)
@@ -162,7 +164,11 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = fals
               {closed ? (
                 <p className="text-sm font-medium text-muted-foreground">{closed}</p>
               ) : (
-                <p className="text-sm text-muted-foreground">{t('alLlegar.valeHasta', { time: formatTime(g.valeHasta) })}</p>
+                // hz:a5bfc2b4:D1: un pedido para la salida de una clase dice su salida; «vale hasta» de otro día confunde.
+                <p className="break-words text-sm text-muted-foreground">
+                  {(g.salida && textoDeSalida(g.salida, Date.parse(data.serverTime))) ||
+                    t('alLlegar.valeHasta', { time: formatTime(g.valeHasta) })}
+                </p>
               )}
               {!closed && canCancel && (
                 <Button

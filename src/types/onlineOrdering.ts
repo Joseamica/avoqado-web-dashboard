@@ -58,6 +58,14 @@ export interface OnlineOrderingSettings {
   /** Cajas vistas en 7 días que no verán los pedidos al llegar hasta actualizarse (tope 100). */
   alLlegarCajasViejas?: CajaVieja[]
   alLlegarCajasViejasHayMas?: boolean
+  /** hz:a5bfc2b4:D1 · Bebidas o alimentos que la barra acepta para clases que terminan en los mismos 15 min (1–100). Opcional: un servidor viejo no lo manda. */
+  bebidasPorSalida?: number
+}
+
+/** hz:a5bfc2b4:D1 · A qué salida de clase va un pedido (`hora` en ISO). Opcional: un servidor viejo no lo manda y el pedido se ve como siempre. */
+export interface SalidaDelPedido {
+  hora: string
+  clase: string
 }
 
 export interface CajaVieja {
@@ -81,7 +89,7 @@ export type OnlineOrderingSettingsSaved = Omit<OnlineOrderingSettings, 'store' |
 export type OnlineOrderingSettingsInput = Pick<
   OnlineOrderingSettings,
   'enabled' | 'minOrderAmount' | 'defaultPrepMinutes' | 'acceptsPayAtPickup' | 'acceptsCardOnline' | 'manualPause' | 'pausedUntil' | 'hours'
-> & { requiresAcceptance: boolean; cardOnlineNadie: boolean; prepareOnArrival: boolean }
+> & { requiresAcceptance: boolean; cardOnlineNadie: boolean; prepareOnArrival: boolean; bebidasPorSalida: number }
 
 /** 400 del PUT /settings cuando falta algo para abrir la tienda. */
 export interface StoreRequirementsMissingBody {
@@ -207,6 +215,7 @@ export interface FolioOrder extends InboxOrder {
   /** Hora del pago (ISO); el servidor puede no mandarla. */
   paidAt?: string | null
   channel?: string | null
+  salida?: SalidaDelPedido
 }
 
 /** Un pedido guardado «Se prepara al llegar» (sin caja prendida o fuera de horario). `total` en PESOS. */
@@ -221,6 +230,7 @@ export interface GuardadoParaCaja {
   createdAt: string
   /** `null` = vivo; cerrado en las últimas 2 h si trae valor. `YA_LLEGO` sólo lo escribe el panel en su caché al cancelar (el SERVIDOR no lista un guardado que llegó: ya es un folio de «Por pagar»). */
   desenlace: null | 'VENCIDO' | 'CANCELADO' | 'YA_LLEGO'
+  salida?: SalidaDelPedido
 }
 
 export type GuardadoCancelOutcome = 'CANCELADO' | 'CANCELADO_POR_CLIENTA' | 'YA_LLEGO' | 'VENCIDO'

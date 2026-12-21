@@ -82,6 +82,11 @@
     "minOrderHelp": "Price already includes tax. Leave blank to keep it unchanged.",
     "prepTime": "Preparation time",
     "prepOption": "{{minutes}} min",
+    "bebidasPorSalida": {
+      "label": "Drinks per class exit",
+      "help": "How many drinks or food items you accept for classes that end within the same 15 minutes.",
+      "error": "Enter a whole number from 1 to 100."
+    },
     "manualPause": "Pause orders",
     "manualPauseHelp": "While paused, no new orders arrive.",
     "hours": {
@@ -444,6 +449,12 @@
     "reloadInboxFirst": "Reload the Inbox first",
     "readyChip": "Ready",
     "packBadge": "Pack"
+  },
+  "salida": {
+    "hoy": "For today's exit, {{time}}",
+    "manana": "For tomorrow's exit, {{time}}",
+    "otro": "For the {{date}} exit, {{time}}",
+    "conClase": "{{linea}} · {{clase}}"
   },
   "alLlegar": {
     "title": "Prepared on arrival",

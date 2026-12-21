@@ -82,6 +82,11 @@
     "minOrderHelp": "El precio ya incluye IVA. Déjalo en blanco para no cambiarlo.",
     "prepTime": "Tiempo de preparación",
     "prepOption": "{{minutes}} min",
+    "bebidasPorSalida": {
+      "label": "Bebidas por salida",
+      "help": "Cuántas bebidas o alimentos aceptas para clases que terminan en los mismos 15 minutos.",
+      "error": "Escribe un número entero de 1 a 100."
+    },
     "manualPause": "Pausar pedidos",
     "manualPauseHelp": "Mientras esté pausada no llegan pedidos nuevos.",
     "hours": {
@@ -444,6 +449,12 @@
     "reloadInboxFirst": "Primero recarga la Bandeja",
     "readyChip": "Listo",
     "packBadge": "Paquete"
+  },
+  "salida": {
+    "hoy": "Para la salida de hoy, {{time}}",
+    "manana": "Para la salida de mañana, {{time}}",
+    "otro": "Para la salida del {{date}}, {{time}}",
+    "conClase": "{{linea}} · {{clase}}"
   },
   "alLlegar": {
     "title": "Se prepara al llegar",
