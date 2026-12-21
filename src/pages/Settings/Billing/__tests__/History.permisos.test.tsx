@@ -16,7 +16,7 @@ const h = vi.hoisted(() => {
 })
 vi.mock('react-i18next', () => ({ useTranslation: () => h.i18n }))
 vi.mock('@/api', () => ({ default: { post: vi.fn(), get: vi.fn() } }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'IQ' } }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Un negocio' } }) }))
 vi.mock('@/hooks/use-access', () => ({
   useAccess: () => ({ can: (p: string) => h.permisos.includes(p), role: h.role, isLoading: h.cargando }),
 }))
