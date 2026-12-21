@@ -143,7 +143,7 @@ export function TarjetaDelPlan({
             </Button>
           </div>
         ) : listo && stripe && plan ? (
-          <Elements stripe={stripe}>
+          <Elements stripe={stripe} options={{ locale: i18n.language.startsWith('en') ? 'en' : 'es' }}>
             <FormaDeTarjeta venueId={venueId} preparada={listo} onListo={onClose} />
           </Elements>
         ) : null}

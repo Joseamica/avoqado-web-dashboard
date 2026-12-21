@@ -23,7 +23,9 @@ vi.mock('react-i18next', async () => {
 })
 vi.mock('@/services/planesLibres.service', () => ({ planesLibres: { cotizar: vi.fn(), aceptar: vi.fn() } }))
 vi.mock('@/services/features.service', () => ({ getDowngradePreview: vi.fn() }))
-vi.mock('@/services/hybridBilling.service', () => ({ hybridBilling: { purchase: vi.fn() } }))
+vi.mock('@/services/hybridBilling.service', () => ({
+  hybridBilling: { purchase: vi.fn(), current: vi.fn(), resume: vi.fn(), cancel: vi.fn() },
+}))
 vi.mock('@/components/billing/HybridCheckout', () => ({
   HybridTermsSummary: ({ terms }: { terms: { price: number } }) => <p>términos {terms.price}</p>,
   safePaymentUrl: (value?: string | null) => (value?.startsWith('https://invoice.stripe.com/') ? value : null),
@@ -103,6 +105,7 @@ describe('ComprarPlan (D3b)', () => {
     vi.mocked(planesLibres.cotizar).mockResolvedValue(cotizacion())
     vi.mocked(planesLibres.aceptar).mockResolvedValue({ purchaseId: 'compra1', status: 'ACTIVE' })
     vi.mocked(hybridBilling.purchase).mockResolvedValue({ ...cotizacion(), status: 'COMPLETED' } as never)
+    vi.mocked(hybridBilling.current).mockResolvedValue(null)
   })
 
   it('cotiza el plan que se eligió y dice cuánto se cobra hoy, antes de pagar', async () => {
@@ -222,5 +225,55 @@ describe('ComprarPlan (D3b)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Tu navegador no nos dejó guardar el pago en curso')
     expect(planesLibres.aceptar).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Pagar $578.84' })).toBeEnabled())
+  })
+
+  describe('🔴 con una compra que ya espera su pago (la dueña cerró la página de Stripe y volvió)', () => {
+    const ABIERTA = {
+      ...cotizacion({ id: 'compra-vieja' }),
+      status: 'PAYMENT_PENDING',
+      quote: { ...cotizacion().quote, lines: [{ ...cotizacion().quote.lines[0], name: 'Pro' }] },
+    }
+
+    it('no cotiza otra: enseña la que espera y «Retomar el pago» abre su página', async () => {
+      vi.mocked(hybridBilling.current).mockResolvedValue(ABIERTA as never)
+      vi.mocked(hybridBilling.resume).mockResolvedValue({
+        purchaseId: 'compra-vieja',
+        status: 'PAYMENT_PENDING',
+        paymentUrl: 'https://invoice.stripe.com/i/vieja',
+      })
+      vi.mocked(hybridBilling.purchase).mockResolvedValue({ ...ABIERTA } as never)
+      abrir()
+      expect(await screen.findByText('Ya tienes una compra esperando el pago')).toBeInTheDocument()
+      expect(screen.getByText(/Pro/)).toBeInTheDocument()
+      expect(planesLibres.cotizar).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Retomar el pago' }))
+      expect(hybridBilling.resume).toHaveBeenCalledWith('venue', 'compra-vieja')
+      expect(await screen.findByRole('link', { name: 'Abrir la página de pago' })).toHaveAttribute(
+        'href',
+        'https://invoice.stripe.com/i/vieja',
+      )
+      expect(planesLibres.cotizar).not.toHaveBeenCalled()
+    })
+
+    it('«Cancelarla» la cancela y entonces cotiza el plan que se eligió', async () => {
+      vi.mocked(hybridBilling.current)
+        .mockResolvedValueOnce(ABIERTA as never)
+        .mockResolvedValue(null)
+      vi.mocked(hybridBilling.cancel).mockResolvedValue({ purchaseId: 'compra-vieja', status: 'CANCELLED' })
+      abrir()
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancelarla' }))
+      expect(hybridBilling.cancel).toHaveBeenCalledWith('venue', 'compra-vieja')
+      expect(await screen.findByText('Hoy se cobra $578.84')).toBeInTheDocument()
+      expect(planesLibres.cotizar).toHaveBeenCalledTimes(1)
+    })
+
+    it('mientras no se sabe si hay una abierta, no cotiza', async () => {
+      vi.mocked(hybridBilling.current).mockReturnValue(new Promise(() => {}))
+      abrir()
+      await act(async () => {
+        await new Promise(r => setTimeout(r, 50))
+      })
+      expect(planesLibres.cotizar).not.toHaveBeenCalled()
+    })
   })
 })

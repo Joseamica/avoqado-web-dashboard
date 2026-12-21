@@ -1,8 +1,9 @@
 // Planes libres D3b (T4, plan B2–B4 «D3b · plan fino»): comprar un plan desde «Tu plan». Primero quién se queda si el plan nuevo trae
 // menos usuarios (`DowngradeReconcileDialog`, el mismo de hoy), luego la cotización del SERVIDOR (lo que se cobra hoy, el crédito, lo que
 // se deja) y sólo entonces «Pagar». La compra se guarda ANTES de aceptarla (`hybridIntent`): un doble toque, un corte de red o una
-// recarga dan la misma compra (el SERVIDOR la reconoce por su llave). Lo aceptado lo sigue esta misma ventana y, tras recargar,
-// «Tus compras» (`purchases/current`).
+// recarga dan la misma compra (el SERVIDOR la reconoce por su llave). Lo aceptado lo sigue esta misma ventana. Si ya hay una compra
+// esperando su pago (la dueña cerró la página de Stripe y volvió), no se cotiza otra: se enseña ésa con «Retomar el pago» o «Cancelarla»
+// (el SERVIDOR rechazaría la segunda con un 409 que no le dice qué hacer).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,9 +12,9 @@ import { HybridTermsSummary } from '@/components/billing/HybridCheckout'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { LoadingButton } from '@/components/ui/loading-button'
-import { readHybridAttempt, saveHybridAttempt } from '@/lib/hybridIntent'
+import { clearHybridAttempt, readHybridAttempt, saveHybridAttempt } from '@/lib/hybridIntent'
 import { getDowngradePreview } from '@/services/features.service'
-import type { HybridPayment } from '@/services/hybridBilling.service'
+import { hybridBilling, type HybridPayment } from '@/services/hybridBilling.service'
 import { type CotizacionDePlan, type Intervalo, planesLibres } from '@/services/planesLibres.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { EnlaceDePago, useSeguimientoDeCompra, useTextoDelSeguimiento } from './seguimientoDeCompra'
@@ -22,6 +23,8 @@ import { REFRESH, serverCode, serverMessage } from './usePlanOperations'
 export type PlanAComprar = { planId: string; planName: string; intervalo: Intervalo }
 
 type Seleccion = { keep?: string[]; drop?: string[] }
+/** Lo que ya no espera nada de la dueña: una cotización suelta o una compra terminada. */
+const NO_ABIERTA = ['QUOTED', 'COMPLETED', 'CANCELLED', 'EXPIRED']
 
 function detallesDe(error: unknown): string[] {
   const details = (error as { response?: { data?: { details?: { featureCodes?: unknown } } } })?.response?.data?.details
@@ -69,6 +72,28 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
     gcTime: 0,
   })
 
+  const actual = useQuery({
+    queryKey: ['hybrid-current', venueId],
+    queryFn: () => hybridBilling.current(venueId),
+    enabled: !!plan,
+    retry: false,
+    staleTime: 0,
+  })
+  const abierta = !pago && actual.data && !NO_ABIERTA.includes(actual.data.status) ? actual.data : null
+  const retomar = useMutation({
+    mutationFn: (id: string) => hybridBilling.resume(venueId, id),
+    onSuccess: setPago,
+    onError: failure => setError(serverMessage(failure, t('tuPlan.d3b.errorGeneral'))),
+  })
+  const cancelarAbierta = useMutation({
+    mutationFn: (id: string) => hybridBilling.cancel(venueId, id),
+    onSuccess: (_r, id) => {
+      clearHybridAttempt(venueId, id)
+      void actual.refetch()
+    },
+    onError: failure => setError(serverMessage(failure, t('tuPlan.d3b.errorGeneral'))),
+  })
+
   const cotizar = useMutation({
     mutationFn: (s: Seleccion) =>
       planesLibres.cotizar(venueId, {
@@ -92,13 +117,15 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
     cotizar.mutate(s)
   }
 
-  // Sin personas que elegir, se cotiza en cuanto se sabe.
+  // Sin personas que elegir y sin una compra abierta, se cotiza en cuanto se sabe.
   const preview = quienSeQueda.data
-  const requiereElegir = !!preview?.required && !personasListas
+  // Con una compra ya aceptada o retomada (`pago`), nunca se cotiza otra.
+  const sinAbierta = actual.isSuccess && !abierta && !pago
+  const requiereElegir = !!preview?.required && !personasListas && sinAbierta
   useEffect(() => {
-    if (plan && preview && !preview.required && !cotizacion && !cotizar.isPending && !porDejar && !error) cotizarCon({})
+    if (plan && sinAbierta && preview && !preview.required && !cotizacion && !cotizar.isPending && !porDejar && !error) cotizarCon({})
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, plan])
+  }, [preview, plan, sinAbierta])
 
   const aceptar = useMutation({
     mutationFn: ({ c, clientKey }: { c: CotizacionDePlan; clientKey: string }) =>
@@ -143,6 +170,50 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
   const textoDelSeguimiento = useTextoDelSeguimiento()
 
   if (!plan) return null
+
+  if (abierta)
+    return (
+      <Dialog open onOpenChange={open => !open && cerrar()}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t('tuPlan.d3b.enCurso.titulo')}</DialogTitle>
+            <DialogDescription>
+              {t('tuPlan.d3b.enCurso.texto', { lista: abierta.quote.lines.map(l => l.name).join(', '), plan: plan.planName })}
+            </DialogDescription>
+          </DialogHeader>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <LoadingButton
+              variant="outline"
+              isLoading={cancelarAbierta.isPending}
+              disabled={cancelarAbierta.isPending || retomar.isPending}
+              onClick={() => {
+                setError(null)
+                cancelarAbierta.mutate(abierta.id)
+              }}
+              data-tour="tu-plan-comprar-cancelar-abierta"
+            >
+              {t('tuPlan.d3b.enCurso.cancelar')}
+            </LoadingButton>
+            <LoadingButton
+              isLoading={retomar.isPending}
+              disabled={retomar.isPending || cancelarAbierta.isPending}
+              onClick={() => {
+                setError(null)
+                retomar.mutate(abierta.id)
+              }}
+              data-tour="tu-plan-comprar-retomar"
+            >
+              {t('tuPlan.d3b.enCurso.retomar')}
+            </LoadingButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
 
   if (requiereElegir && preview)
     return (

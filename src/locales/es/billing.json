@@ -1001,6 +1001,12 @@
         "PAGA_12_MESES": "Paga 12 meses",
         "ELIGE": "Elige tu plan",
         "SUBE_A": "Sube a {{plan}}"
+      },
+      "enCurso": {
+        "titulo": "Ya tienes una compra esperando el pago",
+        "texto": "{{lista}}: la empezaste y falta pagarla. Retómala para pagarla, o cancélala para comprar {{plan}}.",
+        "retomar": "Retomar el pago",
+        "cancelar": "Cancelarla"
       }
     }
   }

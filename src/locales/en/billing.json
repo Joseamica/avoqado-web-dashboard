@@ -1001,6 +1001,12 @@
         "PAGA_12_MESES": "Pay 12 months",
         "ELIGE": "Choose your plan",
         "SUBE_A": "Upgrade to {{plan}}"
+      },
+      "enCurso": {
+        "titulo": "You already have a purchase waiting for payment",
+        "texto": "{{lista}}: you started it and it still needs payment. Resume it to pay, or cancel it to buy {{plan}}.",
+        "retomar": "Resume payment",
+        "cancelar": "Cancel it"
       }
     }
   }
