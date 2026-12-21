@@ -39,17 +39,17 @@
  * es justo la clase de deuda que este script viene a pagar.
  */
 
-import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { carpetaDelServidor, permisosDelServidor } from './servidor-hermano.mjs'
 
 const DASHBOARD = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // AVQ_SERVER_DIR permite apuntar a OTRO checkout de avoqado-server (p.ej. un worktree como
 // `.claude/worktrees/campanas-f0-server`, que no vive en la ruta hermana por defecto). Sin la
-// variable, el comportamiento de siempre: el hermano `../avoqado-server`.
-const SERVER = process.env.AVQ_SERVER_DIR ? resolve(process.env.AVQ_SERVER_DIR) : resolve(DASHBOARD, '..', 'avoqado-server')
+// variable, el hermano `../avoqado-server` de la carpeta principal, también desde un worktree.
+const SERVER = carpetaDelServidor()
 const DESTINO = resolve(DASHBOARD, 'src/lib/permissions/generated/defaultPermissions.generated.ts')
 
 const check = process.argv.includes('--check')
@@ -65,23 +65,9 @@ if (!existsSync(SERVER)) {
   process.exit(1)
 }
 
-// La marca: el mismo motivo que en regenerar-catalogo-permisos.mjs — importar
-// `src/lib/permissions` arrastra el logger de winston, que escribe en stdout al
-// cargarse. Se lee sólo lo que va detrás de la marca; si no llega, se dice QUÉ llegó
-// en vez de reventar con un SyntaxError en la posición 4.
-const MARCA = '__AVQ_JSON__'
-const raw = execFileSync(
-  'npx',
-  ['tsx', '-e', `import { DEFAULT_PERMISSIONS as D } from './src/lib/permissions'; console.log('${MARCA}' + JSON.stringify(D))`],
-  { cwd: SERVER, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
-)
-const marca = raw.lastIndexOf(MARCA)
-if (marca === -1) {
-  console.error('✖ El servidor no imprimió los permisos de fábrica. Esto fue lo que llegó por stdout:')
-  console.error(raw.trim() || '(nada)')
-  process.exit(1)
-}
-const porRol = JSON.parse(raw.slice(marca + MARCA.length).split('\n')[0].trim())
+// El servidor es la autoridad: se lee su `src/lib/permissions.ts`, no una copia
+// (cómo, sin sus librerías: scripts/servidor-hermano.mjs).
+const { DEFAULT_PERMISSIONS: porRol } = await permisosDelServidor(SERVER)
 
 const roles = Object.keys(porRol).sort()
 if (roles.length === 0) {

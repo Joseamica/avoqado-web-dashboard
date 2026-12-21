@@ -101,7 +101,7 @@ Un "listo" que esconde lo que no se corrió es un reporte falso.
 |---|---|
 | Dinero, fechas/timezone, tiers, permisos, stock, pagos/reembolsos, migraciones de datos | **Test primero (TDD)** + suite del módulo. No negociable: esto no se difiere ni con la máquina en llamas. |
 | Cualquier otro código | Que compile / typechee el proyecto tocado. Un cambio que no compila no es un cambio. |
-| Antes del PR (una sola verificación, desde el 20-dic) | Sólo lo de tu cambio: sus pruebas de vitest + `src/pages/__tests__/`, `npm run typecheck` y eslint de tus archivos (+ `check:permissions` si tocaste permisos). La vitest completa, el build y el Playwright los corre el CI del PR, verde en el commit que se une. Receta y excepciones: `AGENTS.md` de la raíz del workspace, «Verificar». |
+| Antes del PR (una sola verificación, desde el 20-dic) | Sólo lo de tu cambio: sus pruebas de vitest + `src/pages/__tests__/`, `npm run typecheck` y eslint de tus archivos (+ `check:permissions` si tocaste permisos y `check:endpoints` si tocaste `src/services/`). La vitest completa, el build y el Playwright los corre el CI del PR, verde en el commit que se une. Receta y excepciones: `AGENTS.md` de la raíz del workspace, «Verificar». |
 | Markdown, docs, comentarios, copy sin lógica | Nada. |
 
 "No era importante" es una conclusión que se justifica en el reporte, no un default. Si dudas, córrelo.

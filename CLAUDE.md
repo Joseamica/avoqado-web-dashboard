@@ -220,7 +220,7 @@ feature-dense and clever.
 See `.claude/rules/testing-and-git.md` for full checklist. Minimum:
 
 - [ ] Before the PR: your vitest files + `src/pages/__tests__/`, `npm run typecheck`, eslint of your files (+ `check:permissions`
-      if you touched permissions)
+      if you touched permissions, `check:endpoints` if you touched `src/services/`)
 - [ ] Before merging: the PR's CI (lint, vitest, build, Playwright) green on the exact commit you merge
 - [ ] Tested in light + dark modes
 - [ ] Tested with multiple roles
