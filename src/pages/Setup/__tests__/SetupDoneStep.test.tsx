@@ -168,4 +168,23 @@ describe('SetupDoneStep — modalidad REAL de la prueba', () => {
     screen.getByRole('button', { name: 'Entrar a Avoqado' }).click()
     expect(entrar).toHaveBeenCalledTimes(1)
   })
+
+  // Planes libres D2-4 (Codex D2 plan r1 #4, r2 #2 y #8): la prueba sin tarjeta de un plan nuevo la dice el SERVIDOR (también tras
+  // recargar), con el plan que DE VERDAD concedió y los 3 días para pagar.
+  it('🔴 la prueba local de un plan nuevo: su plan, su fin y los 3 días para pagar; gana a los textos de Stripe', () => {
+    render(
+      <SetupDoneStep
+        onFinish={() => {}}
+        pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z' }}
+        sinTarjeta
+        trialEndsAt="2026-12-15T18:00:00.000Z"
+      />,
+    )
+    expect(
+      screen.getByText(
+        'Tu prueba de Básico termina el 19 de enero. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada solo.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('done-trial')).not.toBeInTheDocument()
+  })
 })

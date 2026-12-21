@@ -31,6 +31,11 @@ interface SetupDoneStepProps {
   planName?: string
   /** La prueba sin tarjeta terminó antes de cerrar el alta: el negocio quedó en Gratis. Es el texto que se dice. */
   pruebaTerminada?: string | null
+  /**
+   * Planes libres D2-4 (Codex D2 plan r2 #2 y #8): la prueba sin tarjeta de un plan nuevo, como la dice el SERVIDOR en el progreso (el plan
+   * que de verdad concedió, también tras recargar). Termina sin cobro y deja 3 días para pagar.
+   */
+  pruebaLocal?: { planName: string; endsAt: string } | null
 }
 
 export function SetupDoneStep({
@@ -45,16 +50,18 @@ export function SetupDoneStep({
   noHabraCobro,
   planName,
   pruebaTerminada,
+  pruebaLocal,
 }: SetupDoneStepProps) {
   const { t, i18n } = useTranslation('setup')
-  const fin = trialEndsAt ? new Date(trialEndsAt) : null
   // El alta aún no tiene sucursal activa: la fecha va en la zona de México, como el resto del alta.
-  const fecha =
-    fin && !Number.isNaN(fin.getTime())
-      ? new Intl.DateTimeFormat(getIntlLocale(i18n?.language), { day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' }).format(
-          fin,
-        )
+  const formatear = (valor?: string) => {
+    const d = valor ? new Date(valor) : null
+    return d && !Number.isNaN(d.getTime())
+      ? new Intl.DateTimeFormat(getIntlLocale(i18n?.language), { day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' }).format(d)
       : null
+  }
+  const fecha = formatear(trialEndsAt)
+  const fechaLocal = formatear(pruebaLocal?.endsAt)
 
   return (
     <div className="flex flex-col items-center gap-6 py-6 text-center">
@@ -74,6 +81,15 @@ export function SetupDoneStep({
       {pruebaTerminada ? (
         <p className="text-sm" data-testid="done-trial-ended">
           {pruebaTerminada}
+        </p>
+      ) : pruebaLocal && fechaLocal ? (
+        <p className="text-sm" data-testid="done-local-trial">
+          {t('done.localTrial', {
+            defaultValue:
+              'Tu prueba de {{plan}} termina el {{date}}. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada solo.',
+            plan: pruebaLocal.planName,
+            date: fechaLocal,
+          })}
         </p>
       ) : sinTarjeta && fecha ? (
         // 🔴 b2-r9 #7: el orden es el de «Tu plan» y los recordatorios. Primero «no habrá cobro» (una cancelación programada
