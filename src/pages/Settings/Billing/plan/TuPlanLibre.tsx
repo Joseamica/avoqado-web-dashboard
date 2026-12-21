@@ -1,5 +1,6 @@
-// Planes libres D3a: «Tu plan» que se ve, sin mover dinero (plan B2-B4, «D3a»; Codex d3 plan r1 #8–#10, r2 H7, r3 H7).
-// Sólo enseña: el plan por su nombre, su acceso y su suscripción, y la tabla de planes. Los botones de dinero llegan con D3b y D3c.
+// Planes libres D3a: «Tu plan» que se ve (plan B2-B4, «D3a»; Codex d3 plan r1 #8–#10, r2 H7, r3 H7): el plan por su nombre, su acceso y
+// su suscripción, y la tabla de planes. D3b: los botones de tarjeta y compra avisan `onAccion` y la página abre su ventana. La
+// transferencia llega con D3c.
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
@@ -14,11 +15,23 @@ import type { FeatureGrid, FeatureGridOffer } from '@/services/hybridBilling.ser
 import type { PlanPublico } from '@/services/planOffer.service'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { botonesQueSePintan, destinoDeElegir } from './botonesDeTuPlan'
+import { botonesQueSePintan, destinoDeElegir, type BotonDeTuPlan } from './botonesDeTuPlan'
+import type { CambioDeLaTarjeta } from './CambioDeLaTarjeta'
+import type { PlanAComprar } from './ComprarPlan'
+import type { DeudaDelPlan } from './PagarAhora'
 import { originOf } from './planActions'
+import type { PlanDeLaTarjeta } from './TarjetaDelPlan'
 
 type Intervalo = 'MONTHLY' | 'YEARLY'
 const TIPOS_DE_ACCESO = ['CORTESIA', 'PRUEBA', 'PREPAGO', 'PRORROGA']
+const MANAGE = 'billing:subscriptions:manage'
+
+/** Lo que pide un botón de dinero (D3b): la página abre su ventana. */
+export type AccionDeTuPlan =
+  | { tipo: 'COMPRAR'; plan: PlanAComprar }
+  | { tipo: 'TARJETA'; plan: PlanDeLaTarjeta }
+  | { tipo: 'CAMBIO'; cambio: CambioDeLaTarjeta }
+  | { tipo: 'PAGAR_AHORA'; deuda: DeudaDelPlan }
 
 /** Un texto del SERVIDOR sólo cuenta si es texto con algo: un valor que no cuadra no se pinta. */
 const texto = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value : null)
@@ -30,6 +43,7 @@ export function TuPlanLibre({
   planesPublicos,
   nombresDeFunciones,
   can,
+  onAccion,
 }: {
   plan: PlanState
   grid: FeatureGrid
@@ -38,6 +52,7 @@ export function TuPlanLibre({
   /** Los nombres de la oferta pública (`featureNames`), para lo que la cuadrícula no nombra. */
   nombresDeFunciones?: Record<string, { es?: string; en?: string; fr?: string }>
   can: (permiso: string) => boolean
+  onAccion: (accion: AccionDeTuPlan) => void
 }) {
   const { t, i18n } = useTranslation('billing')
   const { formatDate } = useVenueDateTime()
@@ -93,6 +108,65 @@ export function TuPlanLibre({
   const botones = botonesQueSePintan(plan.botones, can)
   const subeA = plan.subeA && texto(plan.subeA.planId) && texto(plan.subeA.planName) ? plan.subeA : null
   const elegir = destinoDeElegir(plan.botones)
+
+  // D3b: qué pide cada botón, con lo que mandó el SERVIDOR (B2-S2). Sin el dato que necesita, el botón no se pinta.
+  const intervaloDe = (value: unknown): Intervalo => (value === 'YEARLY' ? 'YEARLY' : 'MONTHLY')
+  const cobro = plan.cobroAlVencer
+  const deLaTarjeta = plan.planDeLaTarjeta && texto(plan.planDeLaTarjeta.planId) ? plan.planDeLaTarjeta : null
+  const gratisNombre = escalera.find(p => p.rango <= 0)?.nombre ?? nombreDelTier('FREE')
+  const accionDe = (boton: BotonDeTuPlan): AccionDeTuPlan | null => {
+    switch (boton) {
+      case 'PAGAR_CON_TARJETA':
+        return deLaTarjeta ? { tipo: 'COMPRAR', plan: { ...deLaTarjeta, intervalo: intervaloDe(ob?.intervalo) } } : null
+      case 'GUARDAR_TARJETA':
+      case 'CAMBIAR_TARJETA':
+        return deLaTarjeta ? { tipo: 'TARJETA', plan: { ...deLaTarjeta, intervalo: intervaloDe(cobro?.intervalo ?? ob?.intervalo) } } : null
+      case 'QUITAR_TARJETA':
+        return ob && texto(ob.id) && typeof ob.revision === 'number'
+          ? {
+              tipo: 'CAMBIO',
+              cambio: {
+                tipo: 'QUITAR',
+                obligacionId: ob.id,
+                revision: ob.revision,
+                planName: ob.planName,
+                ultimos4: cobro?.ultimos4 ?? null,
+                seCobraEl: ob.seCobraEl ?? null,
+                enLaGracia: ob.estado === 'FALLO' || ob.estado === 'REVISAR',
+                gratis: gratisNombre,
+              },
+            }
+          : null
+      case 'PAGA_12_MESES': {
+        const doce = plan.pagaDoce
+        if (!doce || !texto(doce.planId)) return null
+        if (doce.via === 'APUNTE')
+          return cobro && texto(cobro.apunteId) && typeof doce.importeCents === 'number'
+            ? {
+                tipo: 'CAMBIO',
+                cambio: {
+                  tipo: 'ANUAL',
+                  apunteId: cobro.apunteId,
+                  revision: cobro.revision,
+                  planName: doce.planName,
+                  importeCents: doce.importeCents,
+                  desde: cobro.seCobraEl ?? null,
+                },
+              }
+            : null
+        const anual = { planId: doce.planId, planName: doce.planName, intervalo: 'YEARLY' as const }
+        return doce.via === 'GUARDAR' ? { tipo: 'TARJETA', plan: anual } : { tipo: 'COMPRAR', plan: anual }
+      }
+      case 'PAGAR_AHORA':
+        return { tipo: 'PAGAR_AHORA', deuda: { planName: ob?.planName ?? nombre, importeCents: ob?.importeCents ?? null } }
+      case 'SUBE_A':
+        return subeA ? { tipo: 'COMPRAR', plan: { planId: subeA.planId, planName: subeA.planName, intervalo } } : null
+      default:
+        return null
+    }
+  }
+  const etiquetaDe = (boton: BotonDeTuPlan) =>
+    boton === 'SUBE_A' && subeA ? t('tuPlan.d3b.botones.SUBE_A', { plan: subeA.planName }) : t(`tuPlan.d3b.botones.${boton}`)
 
   const nombresPorCodigo = new Map(grid.entries.flatMap(e => (e.featureCode ? [[e.featureCode, e.names] as const] : [])))
   const nombreDeFuncion = (code: string) => {
@@ -161,25 +235,41 @@ export function TuPlanLibre({
           mensaje && <p className="text-sm text-muted-foreground">{mensaje}</p>
         )}
         {botones.length > 0 && (
-          <div className="flex flex-wrap gap-4 pt-1 text-sm">
-            {botones.map(boton =>
-              boton === 'SUBE_A' ? (
-                <a key={boton} className="underline" href={`#tu-plan-${subeA ? subeA.planId : 'tabla'}`} data-tour="tu-plan-sube-a">
-                  {subeA ? t('tuPlan.subeA', { plan: subeA.planName }) : t('tuPlan.subeASinNombre')}
-                </a>
-              ) : (
-                <a
+          <div className="flex flex-wrap items-center gap-3 pt-1 text-sm">
+            {botones.map((boton, i) => {
+              if (boton === 'HABLAR')
+                return (
+                  <a
+                    key={boton}
+                    className="underline"
+                    href={salesWhatsAppLink(t('tuPlan.hablarMensaje', { plan: nombre }))}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-tour="tu-plan-hablar"
+                  >
+                    {t('tuPlan.hablar')}
+                  </a>
+                )
+              const accion = accionDe(boton)
+              // «Pagar con tarjeta» desde Gratis (sin plan que pagar) o «Sube a…» sin nombre: se elige en la tabla.
+              if (!accion)
+                return boton === 'PAGAR_CON_TARJETA' || boton === 'SUBE_A' ? (
+                  <a key={boton} className="underline" href="#tu-plan-tabla" data-tour="tu-plan-sube-a">
+                    {boton === 'SUBE_A' ? t('tuPlan.subeASinNombre') : t('tuPlan.d3b.botones.ELIGE')}
+                  </a>
+                ) : null
+              return (
+                <Button
                   key={boton}
-                  className="underline"
-                  href={salesWhatsAppLink(t('tuPlan.hablarMensaje', { plan: nombre }))}
-                  target="_blank"
-                  rel="noreferrer"
-                  data-tour="tu-plan-hablar"
+                  size="sm"
+                  variant={i === 0 ? 'default' : 'outline'}
+                  onClick={() => onAccion(accion)}
+                  data-tour={`tu-plan-${boton.toLowerCase().replace(/_/g, '-')}`}
                 >
-                  {t('tuPlan.hablar')}
-                </a>
-              ),
-            )}
+                  {etiquetaDe(boton)}
+                </Button>
+              )
+            })}
           </div>
         )}
       </section>
@@ -276,7 +366,17 @@ export function TuPlanLibre({
                         {esSuyo && <span>{t('tuPlan.tabla.seRenuevaIgual')}</span>}
                       </p>
                     )}
-                    {/* La tabla nunca ofrece lo que el SERVIDOR no (r3 H7): con la compra ofrecida, «Elegir» llega con D3b. */}
+                    {/* La tabla nunca ofrece lo que el SERVIDOR no (r3 H7): con la compra ofrecida, «Elegir» la abre (D3b). */}
+                    {!esSuyo && !oferta.fueraDeVenta && elegir === 'COMPRA' && can(MANAGE) && (
+                      <Button
+                        variant="outline"
+                        className="mt-auto"
+                        onClick={() => onAccion({ tipo: 'COMPRAR', plan: { planId: peldano.id, planName: peldano.nombre, intervalo } })}
+                        data-tour="tu-plan-elegir"
+                      >
+                        {t('tuPlan.tabla.elegir')}
+                      </Button>
+                    )}
                     {!esSuyo && !oferta.fueraDeVenta && elegir === 'HABLAR' && (
                       <Button asChild variant="outline" className="mt-auto">
                         <a

@@ -991,6 +991,16 @@
         "sinImporte": "Pagarás lo que quedó pendiente de {{plan}}.",
         "factura": "Tu factura está lista en la página segura de Stripe.",
         "confirmar": "Pagar ahora"
+      },
+      "botones": {
+        "PAGAR_CON_TARJETA": "Pagar con tarjeta",
+        "PAGAR_AHORA": "Pagar ahora",
+        "GUARDAR_TARJETA": "Guardar tarjeta",
+        "CAMBIAR_TARJETA": "Cambiar tarjeta",
+        "QUITAR_TARJETA": "Quitar tarjeta",
+        "PAGA_12_MESES": "Paga 12 meses",
+        "ELIGE": "Elige tu plan",
+        "SUBE_A": "Sube a {{plan}}"
       }
     }
   }

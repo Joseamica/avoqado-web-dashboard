@@ -991,6 +991,16 @@
         "sinImporte": "You'll pay what's pending for {{plan}}.",
         "factura": "Your invoice is ready on Stripe's secure page.",
         "confirmar": "Pay now"
+      },
+      "botones": {
+        "PAGAR_CON_TARJETA": "Pay by card",
+        "PAGAR_AHORA": "Pay now",
+        "GUARDAR_TARJETA": "Save card",
+        "CAMBIAR_TARJETA": "Change card",
+        "QUITAR_TARJETA": "Remove card",
+        "PAGA_12_MESES": "Pay 12 months",
+        "ELIGE": "Choose your plan",
+        "SUBE_A": "Upgrade to {{plan}}"
       }
     }
   }

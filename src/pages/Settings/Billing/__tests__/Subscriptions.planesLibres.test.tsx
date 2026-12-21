@@ -42,7 +42,13 @@ vi.mock('@/hooks/use-access', () => ({
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }))
-vi.mock('@/lib/hybridIntent', () => ({ saveHybridAttempt: vi.fn() }))
+vi.mock('@/lib/hybridIntent', () => ({
+  saveHybridAttempt: vi.fn(),
+  readHybridAttempt: () => null,
+  readTarjetaPendiente: () => null,
+  clearTarjetaPendiente: vi.fn(),
+  readPagoAhora: () => null,
+}))
 vi.mock('@/services/features.service', () => ({
   getVenuePlan: vi.fn(),
   getVenuePlanTierInfo: vi.fn(),
@@ -313,7 +319,7 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     expect(within(viejo).queryByText('Elegir')).toBeNull()
   })
 
-  it('«Elegir» lleva a HABLAR cuando el SERVIDOR no ofrece la compra; con la compra ofrecida, D3a no lo pinta (llega con D3b)', async () => {
+  it('«Elegir» lleva a HABLAR cuando el SERVIDOR no ofrece la compra; con la compra ofrecida, abre la compra de ESE plan (D3b)', async () => {
     const vista = renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
     const elegir = within(columna('pro')).getByRole('link', { name: 'Elegir' })
@@ -323,8 +329,10 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...LIBRES, botones: ['PAGAR_CON_TARJETA', 'HABLAR'] }) as never)
     renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
-    expect(within(columna('pro')).queryByText('Elegir')).toBeNull()
-    expect(screen.queryByRole('button', { name: /tarjeta/i })).toBeNull()
+    // Desde Gratis no hay plan que pagar arriba: «Elige tu plan» lleva a la tabla.
+    expect(screen.getByRole('link', { name: 'Elige tu plan' })).toHaveAttribute('href', '#tu-plan-tabla')
+    await userEvent.click(within(columna('pro')).getByRole('button', { name: 'Elegir' }))
+    await waitFor(() => expect(getDowngradePreview).toHaveBeenCalledWith('venue', { planId: 'pro', intervalo: 'MONTHLY' }))
   })
 
   it('el Básico híbrido de hoy (planName null, planId null): el nombre del Básico, nunca vacío; ninguna columna dice «Tu plan»', async () => {
@@ -408,14 +416,15 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     vi.mocked(getVenuePlan).mockResolvedValue(plan({}, conSube) as never)
     const vista = renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
-    expect(screen.getByRole('link', { name: 'Te conviene Pro: míralo en la tabla' })).toHaveAttribute('href', '#tu-plan-pro')
+    expect(screen.getByRole('button', { name: 'Sube a Pro' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Habla con nosotros' })).toBeInTheDocument()
     vista.unmount()
 
     access.manage = false
     renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
-    expect(screen.queryByRole('link', { name: /Te conviene/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Sube a/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Elegir' })).toBeNull()
     expect(screen.getByRole('link', { name: 'Habla con nosotros' })).toBeInTheDocument()
   })
 })

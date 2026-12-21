@@ -34,7 +34,11 @@ import { SuperadminBillingSection } from './components/SuperadminBillingSection'
 import { FeatureGrid } from './plan/FeatureGrid'
 import { PlanRow } from './plan/PlanRow'
 import { SelectionSummary } from './plan/SelectionSummary'
-import { TuPlanLibre } from './plan/TuPlanLibre'
+import { CambioDeLaTarjetaDialog, type CambioDeLaTarjeta } from './plan/CambioDeLaTarjeta'
+import { ComprarPlan, type PlanAComprar } from './plan/ComprarPlan'
+import { PagarAhora, type DeudaDelPlan } from './plan/PagarAhora'
+import { TarjetaDelPlan, useTarjetaPendiente, type PlanDeLaTarjeta } from './plan/TarjetaDelPlan'
+import { TuPlanLibre, type AccionDeTuPlan } from './plan/TuPlanLibre'
 import { modoDeTuPlan, type ModoDeTuPlan } from './plan/modoDeTuPlan'
 import { dependencyIssue, serverCode, serverMessage, usePlanOperations } from './plan/usePlanOperations'
 import {
@@ -143,6 +147,8 @@ export default function Subscriptions() {
   // Codex d3a r1 H4: una respuesta que llega después de un cambio de modo (o de una lectura fallida) no vuelve a abrir nada. r3 #1: la
   // generación sube cada vez que se cierran los diálogos, así que tampoco sigue si después vuelve la misma página.
   const modoRef = useRef(modo)
+  // D3b: una tarjeta que quedó a medias (la página se cerró entre Stripe y el SERVIDOR) se revisa al entrar.
+  useTarjetaPendiente(venueId, modo === 'LIBRES' && canManage)
   modoRef.current = modo
   const generacion = useRef(0)
   const foto = () => `${generacion.current}:${modoRef.current}`
@@ -172,6 +178,17 @@ export default function Subscriptions() {
   // Plan Básico: «Contratar Básico» abre la compra híbrida con el Básico arriba; el botón genérico la abre sin nada.
   const [checkoutSlug, setCheckoutSlug] = useState<string | undefined>(undefined)
   const [error, setError] = useState<{ message: string; issue?: DependencyIssue } | null>(null)
+  // Planes libres D3b: la ventana de dinero abierta desde «Tu plan» (una a la vez).
+  const [comprar, setComprar] = useState<PlanAComprar | null>(null)
+  const [tarjeta, setTarjeta] = useState<PlanDeLaTarjeta | null>(null)
+  const [cambio, setCambio] = useState<CambioDeLaTarjeta | null>(null)
+  const [deuda, setDeuda] = useState<DeudaDelPlan | null>(null)
+  const abrirAccion = (accion: AccionDeTuPlan) => {
+    if (accion.tipo === 'COMPRAR') setComprar(accion.plan)
+    else if (accion.tipo === 'TARJETA') setTarjeta(accion.plan)
+    else if (accion.tipo === 'CAMBIO') setCambio(accion.cambio)
+    else setDeuda(accion.deuda)
+  }
   const ops = usePlanOperations(venueId, () => {
     if (modoRef.current === 'CLASICO' && cotizadaEn.current === foto()) setCheckoutOpen(true)
   })
@@ -346,6 +363,10 @@ export default function Subscriptions() {
     setMarked([])
     setPreferList([])
     setError(null)
+    setComprar(null)
+    setTarjeta(null)
+    setCambio(null)
+    setDeuda(null)
     if (modo !== null) void queryClient.invalidateQueries({ queryKey: ['venuePlan', venueId] })
   }, [modo, queryClient, venueId])
   const reintentarTuPlan = () => {
@@ -580,7 +601,12 @@ export default function Subscriptions() {
               planesPublicos={oferta.planes}
               nombresDeFunciones={oferta.featureNames}
               can={can}
+              onAccion={abrirAccion}
             />
+            <ComprarPlan venueId={venueId} plan={comprar} onClose={() => setComprar(null)} />
+            <TarjetaDelPlan venueId={venueId} plan={tarjeta} onClose={() => setTarjeta(null)} />
+            <CambioDeLaTarjetaDialog venueId={venueId} cambio={cambio} onClose={() => setCambio(null)} />
+            <PagarAhora venueId={venueId} deuda={deuda} onClose={() => setDeuda(null)} />
           </>
         ) : (
           <>
