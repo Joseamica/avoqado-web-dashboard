@@ -29,7 +29,17 @@ function detallesDe(error: unknown): string[] {
   return Array.isArray(details?.featureCodes) ? details.featureCodes.filter((c): c is string => typeof c === 'string') : []
 }
 
-type Props = { venueId: string; plan: PlanAComprar | null; onClose: () => void }
+/**
+ * Planes libres D2-5 (el alta): `ligaToken` viaja a la consulta de quién se queda y a la cotización (un plan oculto la exige en las dos,
+ * Codex D2 plan r1 #3). `onAntesDePagar` recibe la compra justo antes de aceptarla, para que el alta la recuerde aunque se recargue;
+ * `onPagada`, cuando el SERVIDOR dice que quedó pagada, para cerrar el alta: si falla o contesta `false`, «Reintentar» (r1 #2).
+ */
+type DelAlta = {
+  ligaToken?: string
+  onAntesDePagar?: (purchaseId: string) => void
+  onPagada?: (purchaseId: string) => Promise<boolean | void>
+}
+type Props = { venueId: string; plan: PlanAComprar | null; onClose: () => void } & DelAlta
 
 /**
  * Codex d3b r2 #1: cada vez que se abre un plan es una ventana nueva (`key`). Lo que pidió la anterior (una cotización que llega tarde, una
@@ -40,7 +50,14 @@ export function ComprarPlan({ plan, ...props }: Props) {
   return plan ? <VentanaDeCompra key={`${plan.planId}:${plan.intervalo}`} plan={plan} {...props} /> : null
 }
 
-function VentanaDeCompra({ venueId, plan, onClose }: { venueId: string; plan: PlanAComprar; onClose: () => void }) {
+function VentanaDeCompra({
+  venueId,
+  plan,
+  onClose,
+  ligaToken,
+  onAntesDePagar,
+  onPagada,
+}: { venueId: string; plan: PlanAComprar; onClose: () => void } & DelAlta) {
   const { t, i18n } = useTranslation('billing')
   const client = useQueryClient()
   const [seleccion, setSeleccion] = useState<Seleccion>({})
@@ -63,8 +80,8 @@ function VentanaDeCompra({ venueId, plan, onClose }: { venueId: string; plan: Pl
   const nombreDe = (code: string) => t(`hybrid.featureNames.${code}`, { defaultValue: code })
 
   const quienSeQueda = useQuery({
-    queryKey: ['plan-quien-se-queda', venueId, plan?.planId, plan?.intervalo],
-    queryFn: () => getDowngradePreview(venueId, { planId: plan.planId, intervalo: plan.intervalo }),
+    queryKey: ['plan-quien-se-queda', venueId, plan?.planId, plan?.intervalo, ligaToken ?? null],
+    queryFn: () => getDowngradePreview(venueId, { planId: plan.planId, intervalo: plan.intervalo, ...(ligaToken ? { liga: ligaToken } : {}) }),
     retry: false,
     staleTime: 0,
     gcTime: 0,
@@ -105,6 +122,7 @@ function VentanaDeCompra({ venueId, plan, onClose }: { venueId: string; plan: Pl
       planesLibres.cotizar(venueId, {
         planId: plan.planId,
         intervalo: plan.intervalo,
+        ...(ligaToken ? { ligaToken } : {}),
         ...(s.keep ? { keepStaffVenueIds: s.keep } : {}),
         ...(s.drop?.length ? { dropFeatureCodes: s.drop } : {}),
       }),
@@ -168,6 +186,7 @@ function VentanaDeCompra({ venueId, plan, onClose }: { venueId: string; plan: Pl
     // Antes de la red: sin la compra guardada no se cobra (una recarga no sabría que ya se pidió).
     try {
       saveHybridAttempt(venueId, { id: cotizacion.id, clientKey })
+      onAntesDePagar?.(cotizacion.id)
     } catch {
       enVuelo.current = false
       setError(t('tuPlan.d3b.sinAlmacenamiento'))
@@ -178,6 +197,23 @@ function VentanaDeCompra({ venueId, plan, onClose }: { venueId: string; plan: Pl
 
   const seguimiento = useSeguimientoDeCompra(venueId, pago, () => void refrescar())
   const textoDelSeguimiento = useTextoDelSeguimiento()
+
+  // D2-5: con la compra pagada, el alta se cierra UNA vez (candado síncrono); si falla, «Reintentar» la vuelve a pedir.
+  const [cierreDelAlta, setCierreDelAlta] = useState<'pendiente' | 'enCurso' | 'fallo' | 'listo'>('pendiente')
+  const cierreEnVuelo = useRef(false)
+  const cerrarAlta = (purchaseId: string) => {
+    if (!onPagada || cierreEnVuelo.current) return
+    cierreEnVuelo.current = true
+    setCierreDelAlta('enCurso')
+    onPagada(purchaseId)
+      .then(ok => setCierreDelAlta(ok === false ? 'fallo' : 'listo'))
+      .catch(() => setCierreDelAlta('fallo'))
+      .finally(() => (cierreEnVuelo.current = false))
+  }
+  useEffect(() => {
+    if (pago && seguimiento.listo && cierreDelAlta === 'pendiente') cerrarAlta(pago.purchaseId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pago, seguimiento.listo, cierreDelAlta])
 
   const nombre = nombreRetomada ?? plan.planName
 
@@ -349,6 +385,12 @@ function VentanaDeCompra({ venueId, plan, onClose }: { venueId: string; plan: Pl
 
         {pago && seguimiento.urlDePago && <EnlaceDePago url={seguimiento.urlDePago} dataTour="tu-plan-comprar-abrir-pago" />}
 
+        {cierreDelAlta === 'fallo' && (
+          <p role="alert" className="text-sm text-destructive">
+            {t('tuPlan.d3b.compra.altaSinTerminar')}
+          </p>
+        )}
+
         {aviso && <p className="text-sm font-medium">{aviso}</p>}
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -357,7 +399,16 @@ function VentanaDeCompra({ venueId, plan, onClose }: { venueId: string; plan: Pl
         )}
 
         <DialogFooter>
-          {pago ? (
+          {pago && (cierreDelAlta === 'fallo' || cierreDelAlta === 'enCurso') ? (
+            <LoadingButton
+              isLoading={cierreDelAlta === 'enCurso'}
+              disabled={cierreDelAlta === 'enCurso'}
+              onClick={() => cerrarAlta(pago.purchaseId)}
+              data-tour="setup-plan-cerrar-alta-reintentar"
+            >
+              {t('tuPlan.reintentar')}
+            </LoadingButton>
+          ) : pago ? (
             <Button onClick={cerrar}>{t('tuPlan.d3b.cerrar')}</Button>
           ) : porDejar ? (
             <LoadingButton

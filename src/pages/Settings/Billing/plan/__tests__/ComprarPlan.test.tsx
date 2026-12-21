@@ -354,4 +354,61 @@ describe('ComprarPlan (D3b)', () => {
       expect(planesLibres.cotizar).not.toHaveBeenCalled()
     })
   })
+
+  // Planes libres D2-5 (el alta): la misma ventana compra el plan nuevo de la liga y avisa cuando quedó pagado, para cerrar el alta.
+  describe('en el alta (D2-5)', () => {
+    function abrirEnElAlta(props: {
+      ligaToken?: string
+      onAntesDePagar?: (id: string) => void
+      onPagada?: (id: string) => Promise<boolean | void>
+    }) {
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+          <ComprarPlan venueId="venue" plan={PLAN} onClose={vi.fn()} {...props} />
+        </QueryClientProvider>,
+      )
+    }
+
+    it('🔴 r1 #3: con la liga, la consulta de quién se queda y la cotización la llevan', async () => {
+      abrirEnElAlta({ ligaToken: 'tok_liga_123' })
+      expect(await screen.findByText('Hoy se cobra $578.84')).toBeInTheDocument()
+      expect(getDowngradePreview).toHaveBeenCalledWith('venue', { planId: 'BASICO_2', intervalo: 'MONTHLY', liga: 'tok_liga_123' })
+      expect(planesLibres.cotizar).toHaveBeenCalledWith('venue', { planId: 'BASICO_2', intervalo: 'MONTHLY', ligaToken: 'tok_liga_123' })
+    })
+
+    it('🔴 r1 #2: avisa la compra ANTES de aceptarla, y cuando quedó pagada llama onPagada UNA vez', async () => {
+      const orden: string[] = []
+      const onAntesDePagar = vi.fn(() => orden.push('antes'))
+      vi.mocked(planesLibres.aceptar).mockImplementation(async () => {
+        orden.push('aceptar')
+        return { purchaseId: 'compra1', status: 'ACTIVE' }
+      })
+      const onPagada = vi.fn(async () => true)
+      abrirEnElAlta({ onAntesDePagar, onPagada })
+      await userEvent.click(await screen.findByRole('button', { name: 'Pagar $578.84' }))
+      await waitFor(() => expect(onPagada).toHaveBeenCalledWith('compra1'))
+      expect(orden).toEqual(['antes', 'aceptar'])
+      expect(onAntesDePagar).toHaveBeenCalledWith('compra1')
+      await act(() => new Promise(r => setTimeout(r, 30)))
+      expect(onPagada).toHaveBeenCalledTimes(1)
+    })
+
+    it('🔴 r1 #2: si el cierre del alta falla, lo dice con «Reintentar», que lo vuelve a pedir', async () => {
+      const onPagada = vi.fn<(id: string) => Promise<boolean | void>>().mockRejectedValueOnce(new Error('red')).mockResolvedValueOnce(true)
+      abrirEnElAlta({ onPagada })
+      await userEvent.click(await screen.findByRole('button', { name: 'Pagar $578.84' }))
+      expect(await screen.findByText('Tu pago quedó, pero no pudimos terminar tu registro. Vuelve a intentarlo.')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+      await waitFor(() => expect(onPagada).toHaveBeenCalledTimes(2))
+      await waitFor(() =>
+        expect(screen.queryByText('Tu pago quedó, pero no pudimos terminar tu registro. Vuelve a intentarlo.')).not.toBeInTheDocument(),
+      )
+    })
+
+    it('si el cierre contesta que no, también ofrece «Reintentar»', async () => {
+      abrirEnElAlta({ onPagada: vi.fn(async () => false) })
+      await userEvent.click(await screen.findByRole('button', { name: 'Pagar $578.84' }))
+      expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+    })
+  })
 })

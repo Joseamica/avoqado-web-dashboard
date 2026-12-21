@@ -537,10 +537,11 @@ export const getVenueSeatStatus = async (venueId: string): Promise<SeatStatus> =
  */
 export const getDowngradePreview = async (
   venueId: string,
-  plan?: { planId: string; intervalo: 'MONTHLY' | 'YEARLY' },
+  plan?: { planId: string; intervalo: 'MONTHLY' | 'YEARLY'; liga?: string },
 ): Promise<DowngradePreview> => {
   const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/downgrade-preview`, {
-    params: plan ? { planId: plan.planId, intervalo: plan.intervalo } : {},
+    // Planes libres D2-5: la liga de un plan OCULTO (el SERVIDOR la exige para el tope de ese plan).
+    params: plan ? { planId: plan.planId, intervalo: plan.intervalo, ...(plan.liga ? { liga: plan.liga } : {}) } : {},
   })
   return response.data.data
 }

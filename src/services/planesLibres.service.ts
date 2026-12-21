@@ -20,7 +20,10 @@ export function setupIntentIdDe(clientSecret: string): string | null {
 }
 
 export const planesLibres = {
-  cotizar: (venueId: string, body: { planId: string; intervalo: Intervalo; keepStaffVenueIds?: string[]; dropFeatureCodes?: string[] }) =>
+  cotizar: (
+    venueId: string,
+    body: { planId: string; intervalo: Intervalo; ligaToken?: string; keepStaffVenueIds?: string[]; dropFeatureCodes?: string[] },
+  ) =>
     api.post(`${base(venueId)}/compra/cotizar`, body).then(data<CotizacionDePlan>),
   aceptar: (venueId: string, id: string, body: { quoteHash: string; clientKey: string }) =>
     api.post(`${base(venueId)}/compra/${encodeURIComponent(id)}/aceptar`, body).then(data<HybridPayment>),
