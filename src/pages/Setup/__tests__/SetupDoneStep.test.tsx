@@ -168,4 +168,71 @@ describe('SetupDoneStep — modalidad REAL de la prueba', () => {
     screen.getByRole('button', { name: 'Entrar a Avoqado' }).click()
     expect(entrar).toHaveBeenCalledTimes(1)
   })
+
+  // Planes libres D2-4 (Codex D2 plan r1 #4, r2 #2 y #8): la prueba sin tarjeta de un plan nuevo la dice el SERVIDOR (también tras
+  // recargar), con el plan que DE VERDAD concedió y los 3 días para pagar.
+  it('🔴 la prueba local de un plan nuevo: su plan, su fin y los 3 días para pagar; gana a los textos de Stripe', () => {
+    render(
+      <SetupDoneStep
+        onFinish={() => {}}
+        pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z' }}
+        sinTarjeta
+        trialEndsAt="2026-12-15T18:00:00.000Z"
+      />,
+    )
+    expect(
+      screen.getByText(
+        'Tu prueba de Básico termina el 19 de enero. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada en automático.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('done-trial')).not.toBeInTheDocument()
+  })
+
+  // Codex D2 código r1 #7 y r2 #6: si ya dejó una tarjeta para cobrar al terminar (otro aparato, «Tu plan»), no dice «no se te cobra
+  // nada»; el día del cobro es el que manda el SERVIDOR (`cobraEl`, sólo si ese cobro sigue en pie).
+  it('🔴 la prueba local con un cobro en pie lo dice, el mismo día que termina', () => {
+    render(
+      <SetupDoneStep
+        onFinish={() => {}}
+        pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z', cobraEl: '2027-01-20T03:00:00.000Z' }}
+      />,
+    )
+    expect(
+      screen.getByText(
+        'Tu prueba de Básico termina el 19 de enero; ese día se cobrará la tarjeta que guardaste. Puedes quitarla en «Tu plan».',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/No se te cobra nada en automático/)).not.toBeInTheDocument()
+  })
+
+  it('🔴 con el cobro otro día, dice los dos días', () => {
+    render(
+      <SetupDoneStep
+        onFinish={() => {}}
+        pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z', cobraEl: '2027-01-22T18:00:00.000Z' }}
+      />,
+    )
+    expect(
+      screen.getByText(
+        'Tu prueba de Básico termina el 19 de enero. El 22 de enero se cobrará la tarjeta que guardaste. Puedes quitarla en «Tu plan».',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('sin un cobro en pie (null), el texto de siempre', () => {
+    render(<SetupDoneStep onFinish={() => {}} pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z', cobraEl: null }} />)
+    expect(screen.getByText(/No se te cobra nada en automático/)).toBeInTheDocument()
+  })
+
+  // Codex D2 código r3 #2: con la tarjeta que dejó y su cobro en curso, fallido o en revisión, no se dice «no se te cobra nada solo».
+  it('🔴 con tarjeta guardada sin un cobro en pie: manda a «Tu plan», nunca «no se cobra»', () => {
+    render(
+      <SetupDoneStep
+        onFinish={() => {}}
+        pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z', cobraEl: null, conTarjeta: true }}
+      />,
+    )
+    expect(screen.queryByText(/No se te cobra nada/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Revisa el cobro de tu tarjeta en «Tu plan»/)).toBeInTheDocument()
+  })
 })

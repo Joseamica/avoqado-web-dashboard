@@ -221,7 +221,8 @@
       },
       "values": {
         "upTo2": "Hasta 2",
-        "unlimited": "Ilimitados"
+        "unlimited": "Ilimitados",
+        "upToN": "Hasta {{count}}"
       },
       "allPlansInclude": "Todos los planes incluyen: {{list}}.",
       "plusFree": "Todo lo de {{plan}}, más:",
@@ -969,6 +970,7 @@
       },
       "compra": {
         "titulo": "Cambiar a {{plan}}",
+        "tituloAlta": "Contratar {{plan}}",
         "seguir": "Seguir",
         "dejarTitulo": "Algunas de tus funciones no vienen en {{plan}}",
         "dejaras": "Dejarás: {{lista}}",
@@ -986,7 +988,8 @@
         "abrirPago": "Abrir la página de pago",
         "seActualiza": "Cuando pagues, esta pantalla se actualiza sola.",
         "registrada": "Tu compra quedó registrada; la ves en «Tus compras».",
-        "sinCobro": "Esta compra se canceló o venció sin cobrarse. Puedes empezar otra."
+        "sinCobro": "Esta compra se canceló o venció sin cobrarse. Puedes empezar otra.",
+        "altaSinTerminar": "Tu pago quedó, pero no pudimos terminar tu registro. Vuelve a intentarlo."
       },
       "pagarAhora": {
         "titulo": "Pagar ahora",

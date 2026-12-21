@@ -499,7 +499,23 @@
     "payTodayTitle": "Contrata {{plan}}",
     "payTodayLegal": "Al pagar autorizas a Avoqado a cobrar {{monto}} al {{periodo}} a esta tarjeta hasta que canceles. Cancela cuando quieras desde Facturación.",
     "payToday": "Pagar {{price}} y entrar",
-    "periodMonthly": "mes"
+    "periodMonthly": "mes",
+    "forYou": "Para ti",
+    "newPlanUsers": "Hasta {{count}} usuarios",
+    "newPlanUsers_one": "Hasta {{count}} usuario",
+    "newPlanUnlimitedUsers": "Usuarios ilimitados",
+    "moreFeatures": "y {{count}} funciones más",
+    "moreFeatures_one": "y {{count}} función más",
+    "localTrialTitle": "Empieza tu prueba de {{plan}}",
+    "localTrialSubtitle_one": "{{count}} día gratis, sin tarjeta",
+    "localTrialLegal": "No se te cobra nada. Al terminar tu prueba tienes 3 días para pagar; si no, tu negocio pasa a Gratis.",
+    "localTrialStart": "Empezar mi prueba gratis",
+    "localTrialError": "No pudimos empezar tu prueba. Vuelve a intentarlo.",
+    "localTrialOfferChanged": "Ese plan cambió. Estos son los planes que puedes elegir.",
+    "ligaMuerta": "Este plan ya no está disponible. Estos son los planes que puedes elegir.",
+    "loadingPlans": "Cargando planes…",
+    "plansLoadError": "No pudimos cargar los planes.",
+    "localTrialSubtitle": "{{count}} días gratis, sin tarjeta"
   },
   "done": {
     "title": "Todo listo",
@@ -513,6 +529,10 @@
     "trialWithCard": "Tu prueba de {{plan}} termina el {{date}}; ese día se cobrará tu tarjeta ••••{{last4}}. Puedes quitarla en «Tu plan».",
     "trialNoCharge": "Tu prueba de {{plan}} termina el {{date}}; no se cobrará nada.",
     "trialNoCard": "Tu prueba de {{plan}} termina el {{date}}. Para seguir con {{plan}}, pon tu tarjeta en «Tu plan»; si no, sigues en Gratis.",
-    "trialCardUnknown": "Tu prueba de {{plan}} termina el {{date}}. Revisa en «Tu plan» qué tarjeta se cobrará ese día; si no hay ninguna, tu negocio sigue en Gratis."
+    "trialCardUnknown": "Tu prueba de {{plan}} termina el {{date}}. Revisa en «Tu plan» qué tarjeta se cobrará ese día; si no hay ninguna, tu negocio sigue en Gratis.",
+    "localTrial": "Tu prueba de {{plan}} termina el {{date}}. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada en automático.",
+    "localTrialWithCard": "Tu prueba de {{plan}} termina el {{date}}; ese día se cobrará la tarjeta que guardaste. Puedes quitarla en «Tu plan».",
+    "localTrialWithCardOtherDay": "Tu prueba de {{plan}} termina el {{date}}. El {{chargeDate}} se cobrará la tarjeta que guardaste. Puedes quitarla en «Tu plan».",
+    "localTrialCardPending": "Tu prueba de {{plan}} termina el {{date}}. Revisa el cobro de tu tarjeta en «Tu plan»."
   }
 }

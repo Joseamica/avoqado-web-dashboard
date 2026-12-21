@@ -31,6 +31,8 @@ vi.mock('@/services/setup.service', () => ({
     planSetupIntent: vi.fn().mockResolvedValue({ data: { data: { clientSecret: 'seti' } } }),
   },
 }))
+let ligaGuardada: string | null = null
+vi.mock('@/lib/ligaDelPlan', () => ({ leerLigaDelPlan: () => ligaGuardada }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }))
 vi.mock('@/lib/posthog', () => ({ track: vi.fn() }))
@@ -58,11 +60,14 @@ vi.mock('../steps/OfferStep', () => ({
     onRefreshProgress,
   }: {
     activacionEnCurso?: boolean
-    onRefreshProgress?: () => void | Promise<void>
+    onRefreshProgress?: (opciones?: { esperarLaQueVa?: boolean }) => void | Promise<void>
   }) => (
     <div data-testid="pantalla-oferta" data-activacion-en-curso={String(!!activacionEnCurso)}>
       <button type="button" onClick={() => (refrescoDevuelto.valor = onRefreshProgress?.())}>
         simular-volver-a-comprobar
+      </button>
+      <button type="button" onClick={() => (refrescoDevuelto.valor = onRefreshProgress?.({ esperarLaQueVa: true }))}>
+        simular-sondeo
       </button>
     </div>
   ),
@@ -127,6 +132,7 @@ beforeEach(() => {
   toast.mockReset()
   navigate.mockReset()
   sembrarAtribucion(null)
+  ligaGuardada = null
 })
 
 describe('ShortSetupWizard — dónde reanuda', () => {
@@ -145,6 +151,13 @@ describe('ShortSetupWizard — dónde reanuda', () => {
   it('con lo básico capturado abre en la oferta', async () => {
     pintar()
     expect(await screen.findByTestId('pantalla-oferta')).toBeInTheDocument()
+  })
+
+  it('planes libres D2: el progreso se pide con la liga guardada (la cotización de un Pro/Premium oculto)', async () => {
+    ligaGuardada = 'tok_abc'
+    pintar()
+    await screen.findByTestId('pantalla-oferta')
+    expect(getProgress).toHaveBeenCalledWith('org_1', 'tok_abc')
   })
 
   it('antes del paso de planes la columna es angosta', async () => {
@@ -356,6 +369,49 @@ describe('🔴 Codex ronda 10 — recargar con un cobro sin cerrar', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'simular-volver-a-comprobar' }))
     expect(typeof (refrescoDevuelto.valor as Promise<void> | undefined)?.then).toBe('function')
     await refrescoDevuelto.valor
+  })
+
+  // Codex D2 código r5 #3 y r7 #3: el recuadro de la compra pide releer el progreso cada vuelta (5 s); una relectura que tarda más no se
+  // cancela con la siguiente (su respuesta llega y cuenta) y no se pide otra encima.
+  it('🔴 el sondeo del recuadro relee mientras la anterior no contesta y NO la cancela: se espera a esa misma respuesta', async () => {
+    getProgress.mockResolvedValue(progresoDe({ planActivationStatus: 'IN_PROGRESS' }))
+    pintar()
+    await screen.findByTestId('pantalla-oferta')
+    let contestar!: (v: unknown) => void
+    let senal: AbortSignal | undefined
+    getProgress.mockReset().mockImplementation((_org: string, _liga: unknown, opciones?: { signal?: AbortSignal }) => {
+      senal = opciones?.signal
+      return new Promise(r => (contestar = r))
+    })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'simular-sondeo' }))
+    await user.click(screen.getByRole('button', { name: 'simular-sondeo' }))
+    await user.click(screen.getByRole('button', { name: 'simular-sondeo' }))
+    expect(getProgress).toHaveBeenCalledTimes(1)
+    expect(senal?.aborted ?? false).toBe(false)
+
+    contestar(progresoDe({ planActivationStatus: 'ACTIVE' }))
+    await waitFor(() => expect(screen.queryByTestId('pantalla-oferta')).not.toBeInTheDocument())
+  })
+
+  it('🔴 después de escribir (la prueba empezó, el cobro cerró), relee de nuevo: una lectura que salió ANTES no decide (Codex r8 #2)', async () => {
+    getProgress.mockResolvedValue(progresoDe({ planActivationStatus: 'IN_PROGRESS' }))
+    pintar()
+    await screen.findByTestId('pantalla-oferta')
+    const pendientes: { contestar: (v: unknown) => void }[] = []
+    getProgress.mockReset().mockImplementation(() => new Promise(r => pendientes.push({ contestar: r })))
+    const user = userEvent.setup()
+    // Una lectura sale ANTES de la escritura (el sondeo, o volver a la pestaña) y todavía no contesta.
+    await user.click(screen.getByRole('button', { name: 'simular-sondeo' }))
+    expect(pendientes).toHaveLength(1)
+    // El SERVIDOR ya terminó el alta; la pantalla pide el progreso.
+    await user.click(screen.getByRole('button', { name: 'simular-volver-a-comprobar' }))
+    await waitFor(() => expect(pendientes).toHaveLength(2))
+
+    // La de antes contesta con lo de antes: no decide. La nueva sí.
+    pendientes[0].contestar(progresoDe({ planActivationStatus: 'IN_PROGRESS' }))
+    pendientes[1].contestar(progresoDe({ planActivationStatus: 'ACTIVE' }))
+    await waitFor(() => expect(screen.queryByTestId('pantalla-oferta')).not.toBeInTheDocument())
   })
 
   it('sin cobro abierto, la oferta NO llega bloqueada (regresión)', async () => {

@@ -14,6 +14,7 @@ import type { PublicBasicPlan } from '@/services/hybridBilling.service'
 import type { LaunchOfferView, PlanQuote } from '../../launchOffer.types'
 import { formatMXN } from '../../offer/formatMXN'
 import { textoDePrecio } from '../../offer/textoDePrecio'
+import type { PlanNuevo } from './planesDelAlta'
 
 type Plan = 'PRO' | 'PREMIUM' | 'ENTERPRISE'
 
@@ -30,7 +31,10 @@ const LEALTAD: Parte = { code: 'LOYALTY_PROGRAM', palabra: 'loyalty' }
 const PROMOCIONES: Parte = { code: 'PROMOTIONS', palabra: 'promotions' }
 const RESERVAS: Parte = { code: 'RESERVATIONS', palabra: 'reservations' }
 // El corte de caja lo traen todos los planes; sólo el arqueo (contado contra esperado) depende del plan (Codex r1).
-const CAJA: Parte[] = [{ code: null, palabra: 'cashCut' }, { code: 'CASH_RECONCILIATION', palabra: 'cashCount' }]
+const CAJA: Parte[] = [
+  { code: null, palabra: 'cashCut' },
+  { code: 'CASH_RECONCILIATION', palabra: 'cashCount' },
+]
 const solo = (code: string): Parte[] => [{ code }]
 /**
  * Qué funciones nombra cada viñeta, por giro, plan y número. Con una versión del editor, una viñeta sólo promete lo que su plan
@@ -65,7 +69,10 @@ const PARTES: Record<JuegoDeBeneficios, Record<'pro' | 'premium', Partial<Record
 const TEXTO_ENTERPRISE = 'Hola, me interesa el plan Enterprise de Avoqado para mi negocio.'
 
 interface TarjetaProps {
-  plan: Plan
+  /** Pro, Premium, Enterprise o el id de un plan nuevo (planes libres D2). */
+  plan: string
+  /** El renglón de abajo del nombre; sin él, el de siempre (`plans.<plan>Tagline`). */
+  lema?: string
   /** El nombre que lleva el título: el de la versión del editor, o el de marca de siempre. */
   nombre: string
   etiqueta?: string
@@ -77,7 +84,7 @@ interface TarjetaProps {
   onClick: () => void
 }
 
-function Tarjeta({ plan, nombre, etiqueta, destacada, precio, puntos, boton, bloqueado, onClick }: TarjetaProps) {
+function Tarjeta({ plan, lema, nombre, etiqueta, destacada, precio, puntos, boton, bloqueado, onClick }: TarjetaProps) {
   const { t } = useTranslation('setup')
   const idTitulo = useId()
   const clave = plan.toLowerCase()
@@ -97,7 +104,7 @@ function Tarjeta({ plan, nombre, etiqueta, destacada, precio, puntos, boton, blo
         </h2>
         {etiqueta && <Badge>{etiqueta}</Badge>}
       </div>
-      <p className="text-sm text-muted-foreground">{t(`plans.${clave}Tagline`)}</p>
+      <p className="text-sm text-muted-foreground">{lema ?? t(`plans.${clave}Tagline`)}</p>
       <div className="flex flex-col gap-1">{precio}</div>
       <ul className="flex flex-1 flex-col gap-2 text-sm">
         {puntos.map((texto, i) => (
@@ -107,7 +114,7 @@ function Tarjeta({ plan, nombre, etiqueta, destacada, precio, puntos, boton, blo
           </li>
         ))}
       </ul>
-      <Button variant={destacada ? 'default' : 'outline'} disabled={bloqueado} onClick={onClick}>
+      <Button variant={destacada ? 'default' : 'outline'} disabled={bloqueado} onClick={onClick} data-tour={`setup-plan-elegir-${clave}`}>
         {boton}
       </Button>
     </article>
@@ -131,7 +138,21 @@ interface TarjetasDePlanesProps {
   /** El plazo de la prueba SIN tarjeta. Con `onPlazo` se pinta el interruptor Mensual/Anual. */
   plazo?: 'monthly' | 'annual'
   onPlazo?: (plazo: 'monthly' | 'annual') => void
+  /**
+   * Planes libres D2: los planes nuevos de la v2 que cobra (`planesDelAlta`), en `orden` (por rango, junto a Pro y Premium), y el que
+   * abrió la liga («Para ti»). Sin ellos, las tarjetas de hoy.
+   */
+  planesNuevos?: PlanNuevo[]
+  orden?: string[]
+  deLaLiga?: string | null
+  onElegirNuevo?: (plan: PlanNuevo) => void
+  /** Nombres de las funciones (`featureNames` de la oferta pública) y las destacadas del giro, para las viñetas de un plan nuevo. */
+  nombresDeFunciones?: Record<string, { es?: string; en?: string; fr?: string }>
+  destacadas?: string[]
 }
+
+/** Cuántas funciones nombra la tarjeta de un plan nuevo; el resto va en «y N más» (la tabla completa está en «Comparar planes»). */
+const VINETAS_DE_UN_PLAN_NUEVO = 4
 
 /**
  * Las 3 tarjetas del paso de planes del alta: Pro, Premium y Enterprise, o Básico, Pro y Premium con
@@ -152,6 +173,12 @@ export function TarjetasDePlanes({
   onElegirBasico,
   plazo = 'monthly',
   onPlazo,
+  planesNuevos = [],
+  orden: ordenDeLosPlanes,
+  deLaLiga = null,
+  onElegirNuevo,
+  nombresDeFunciones,
+  destacadas = [],
 }: TarjetasDePlanesProps) {
   const { t, i18n } = useTranslation('setup')
   const esCelular = useIsMobile()
@@ -189,15 +216,32 @@ export function TarjetasDePlanes({
       return [lista.charAt(0).toLocaleUpperCase() + lista.slice(1)]
     })
   }
-  // La tarjeta de la campaña (Pro o Premium) lleva la oferta y el botón fuerte; sin campaña es Pro.
-  const planDestacado: Plan = oferta?.planTier ?? 'PRO'
-  // Con el Básico, Enterprise deja su lugar y baja a un enlace: siempre 3 tarjetas (founder, 18-nov, «A»).
-  const planes = (planBasico ? ORDEN.filter(p => p !== 'ENTERPRISE') : ORDEN).filter(
+  // La tarjeta de la campaña (Pro o Premium) lleva la oferta y el botón fuerte; sin campaña es Pro. La de la liga gana a las dos.
+  const planDestacado: string = deLaLiga ?? oferta?.planTier ?? 'PRO'
+  const hayNuevos = planesNuevos.length > 0
+  // Con el Básico (o con planes nuevos), Enterprise deja su lugar y baja a un enlace (founder, 18-nov, «A»).
+  const enterpriseEnEnlace = !!planBasico || hayNuevos
+  const planes = (enterpriseEnEnlace ? ORDEN.filter(p => p !== 'ENTERPRISE') : ORDEN).filter(
     p => p === 'ENTERPRISE' || !ofertaDelAlta || ofertaDelAlta.planes[p]?.onSale === true,
   )
+  const nuevoDe = (id: string) => planesNuevos.find(p => p.id === id)
+  // Planes libres D2: con planes nuevos, el orden del editor (rango); Pro y Premium sólo si esta pantalla los vende.
+  const todos: string[] =
+    hayNuevos && ordenDeLosPlanes?.length ? ordenDeLosPlanes.filter(id => !!nuevoDe(id) || planes.includes(id as Plan)) : planes
   // En celular van apiladas: la de la campaña primero. En computadora el orden no cambia.
   const orden =
-    esCelular && oferta && planes.includes(oferta.planTier) ? [oferta.planTier, ...planes.filter(p => p !== oferta.planTier)] : planes
+    esCelular && oferta && todos.includes(oferta.planTier) ? [oferta.planTier, ...todos.filter(p => p !== oferta.planTier)] : todos
+  const idioma = (i18n.resolvedLanguage ?? i18n.language ?? 'es').slice(0, 2) as 'es' | 'en'
+  const nombreDeFuncion = (code: string) =>
+    nombresDeFunciones?.[code]?.[idioma] ??
+    nombresDeFunciones?.[code]?.es ??
+    t(`billing:hybrid.featureNames.${code}`, { defaultValue: code })
+  const puntosDeUnPlanNuevo = (p: PlanNuevo) => {
+    const enOrden = [...destacadas.filter(c => p.features.includes(c)), ...p.features.filter(c => !destacadas.includes(c))]
+    const puntos = enOrden.slice(0, VINETAS_DE_UN_PLAN_NUEVO).map(nombreDeFuncion)
+    const resto = enOrden.length - puntos.length
+    return resto > 0 ? [...puntos, t('plans.moreFeatures', { count: resto })] : puntos
+  }
   const abrirVentas = () => window.open(salesWhatsAppLink(TEXTO_ENTERPRISE), '_blank', 'noopener,noreferrer')
 
   return (
@@ -228,7 +272,37 @@ export function TarjetasDePlanes({
         </div>
       )}
       <div className="grid w-full grid-cols-1 gap-4 lg:grid-cols-3">
-        {orden.map(plan => {
+        {orden.map(id => {
+          const nuevo = nuevoDe(id)
+          if (nuevo) {
+            const mensual = nuevo.monthly!
+            const precioMensual = textoDePrecio(t, mensual.grossCents, mensual.netCents)
+            return (
+              <Tarjeta
+                key={id}
+                plan={id}
+                nombre={nuevo.displayName}
+                lema={nuevo.usuarios == null ? t('plans.newPlanUnlimitedUsers') : t('plans.newPlanUsers', { count: nuevo.usuarios })}
+                etiqueta={id === deLaLiga ? t('plans.forYou') : undefined}
+                destacada={id === planDestacado}
+                precio={
+                  nuevo.camino === 'PRUEBA_LOCAL' ? (
+                    <>
+                      <p className="text-2xl font-semibold">{t('plans.trialNoCardPrice', { count: nuevo.trialDays ?? 0 })}</p>
+                      <p className="text-sm text-muted-foreground">{t('plans.thenPerMonth', { price: precioMensual })}</p>
+                    </>
+                  ) : (
+                    <p className="text-2xl font-semibold">{t('offer.pricePerMonth', { price: precioMensual })}</p>
+                  )
+                }
+                puntos={puntosDeUnPlanNuevo(nuevo)}
+                boton={t('plans.choosePlan', { plan: nuevo.displayName })}
+                bloqueado={bloqueado || !onElegirNuevo}
+                onClick={() => onElegirNuevo?.(nuevo)}
+              />
+            )
+          }
+          const plan = id as Plan
           const destacada = plan === planDestacado && !basicoRecomendado
           const basico =
             plan === 'PRO' && planBasico ? (
@@ -277,7 +351,13 @@ export function TarjetasDePlanes({
               plan={plan}
               nombre={nombre}
               etiqueta={
-                esLaOferta ? t('plans.yourOffer') : !oferta && plan === 'PRO' && !basicoRecomendado ? t('plans.recommended') : undefined
+                plan === deLaLiga
+                  ? t('plans.forYou')
+                  : esLaOferta
+                    ? t('plans.yourOffer')
+                    : !oferta && plan === 'PRO' && !basicoRecomendado && !deLaLiga
+                      ? t('plans.recommended')
+                      : undefined
               }
               destacada={destacada}
               precio={
@@ -358,7 +438,7 @@ export function TarjetasDePlanes({
           )
         })}
       </div>
-      {planBasico && (
+      {enterpriseEnEnlace && (
         <Button variant="link" size="sm" disabled={bloqueado} onClick={abrirVentas} data-tour="offer-enterprise-link">
           {t('plans.enterpriseLink')}
         </Button>

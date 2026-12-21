@@ -197,6 +197,22 @@ export function nadieLaTrae(
   return tiers.every(t => valorDeCelda(fila, t, tierDe) === false)
 }
 
+/** Planes libres D2-6: una columna de un plan de la v2, con SUS funciones y su tope de usuarios (`null` = sin tope). */
+export interface PlanDeComparacion {
+  id: string
+  nombre: string
+  features: string[]
+  usuarios: number | null
+}
+
+/** La celda de una fila en un plan de la v2: lo que trae el plan, no el mapa de tiers (`upToN` lleva el tope como `count`). */
+export function valorEnElPlan(fila: FilaDeComparacion, plan: PlanDeComparacion): ValorDeCelda {
+  if (fila.key === 'seats') return plan.usuarios == null ? 'unlimited' : 'upToN'
+  // Las filas sin código las traen todos los planes (`TODOS`): Gratis es el piso.
+  if (fila.values) return fila.values.FREE
+  return (fila.codes ?? []).some(code => plan.features.includes(code))
+}
+
 /** Lo que `tier` agrega sobre el plan de abajo (Pro sobre Free, Premium sobre Pro), por categoría. */
 export function novedadesDelPlan(
   tier: 'PRO' | 'PREMIUM',
@@ -204,13 +220,15 @@ export function novedadesDelPlan(
   categorias: CategoriaDeComparacion[] = PLAN_COMPARISON,
 ): { categoria: string; filas: FilaDeComparacion[] }[] {
   const abajo: TierComparado = tier === 'PRO' ? 'FREE' : 'PRO'
-  return categorias.map(c => ({
-    categoria: c.key,
-    filas: c.rows.filter(f => {
-      const aqui = valorDeCelda(f, tier, tierDe)
-      return aqui !== false && aqui !== valorDeCelda(f, abajo, tierDe)
-    }),
-  })).filter(c => c.filas.length > 0)
+  return categorias
+    .map(c => ({
+      categoria: c.key,
+      filas: c.rows.filter(f => {
+        const aqui = valorDeCelda(f, tier, tierDe)
+        return aqui !== false && aqui !== valorDeCelda(f, abajo, tierDe)
+      }),
+    }))
+    .filter(c => c.filas.length > 0)
 }
 
 export interface BeneficioDelPlan {
@@ -230,13 +248,15 @@ export function beneficiosDelPlan(
   categorias: CategoriaDeComparacion[] = PLAN_COMPARISON,
 ): { categoria: string; beneficios: BeneficioDelPlan[] }[] {
   const columna: TierComparado = tier === 'ENTERPRISE' ? 'PREMIUM' : tier
-  return categorias.map(c => ({
-    categoria: c.key,
-    beneficios: c.rows.flatMap(fila => {
-      const valor = valorDeCelda(fila, columna, tierDe)
-      return valor === false ? [] : [{ fila, valor }]
-    }),
-  })).filter(c => c.beneficios.length > 0)
+  return categorias
+    .map(c => ({
+      categoria: c.key,
+      beneficios: c.rows.flatMap(fila => {
+        const valor = valorDeCelda(fila, columna, tierDe)
+        return valor === false ? [] : [{ fila, valor }]
+      }),
+    }))
+    .filter(c => c.beneficios.length > 0)
 }
 
 /** Extras que no son funciones del catálogo (marca propia, API, SLA): sólo Enterprise los tiene. */

@@ -14,13 +14,7 @@ import enSetup from '@/locales/en/setup.json'
 import esSetup from '@/locales/es/setup.json'
 import esBilling from '@/locales/es/billing.json'
 
-import {
-  OFERTA_CARGANDO,
-  OFERTA_CON_LISTAS,
-  OFERTA_V1,
-  OFERTA_V1_CON_LISTAS,
-  ofertaActual,
-} from '@/hooks/__tests__/planOfferFixtures'
+import { OFERTA_CARGANDO, OFERTA_CON_LISTAS, OFERTA_V1, OFERTA_V1_CON_LISTAS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
 import type { OfertaDePlanes } from '@/hooks/usePlanOffer'
 
 import type { LaunchOfferView, PlanQuote } from '../../../launchOffer.types'
@@ -539,7 +533,12 @@ describe('🔴 con la versión del editor, cada viñeta sólo promete lo que su 
   it('Promociones sube a Premium: Pro ya no la promete en ningún giro y dice lo que sí trae', () => {
     ofertaActual.valor = OFERTA_CON_LISTAS
     const esperado = {
-      restaurante: ['Cobra con tarjeta y efectivo', 'Mesas y usuarios ilimitados', 'Corte de caja y conteo de efectivo', 'Lealtad y reservas'],
+      restaurante: [
+        'Cobra con tarjeta y efectivo',
+        'Mesas y usuarios ilimitados',
+        'Corte de caja y conteo de efectivo',
+        'Lealtad y reservas',
+      ],
       comercio: ['Cobra con tarjeta y efectivo', 'Usuarios y cajas ilimitados', 'Corte de caja y conteo de efectivo', 'Lealtad'],
       servicios: ['Cobra con tarjeta y efectivo', 'Citas y reservas', 'Usuarios ilimitados', 'Lealtad'],
       generico: ['Cobra con tarjeta y efectivo', 'Usuarios ilimitados', 'Corte de caja y conteo de efectivo', 'Lealtad y reservas'],
@@ -561,7 +560,12 @@ describe('🔴 con la versión del editor, cada viñeta sólo promete lo que su 
   it('una función que el plan deja de traer no se promete: «Mesas» sale de Pro y Delivery de todos los planes', () => {
     ofertaActual.valor = v4Sin(['TABLE_SERVICE'], ['DELIVERY_CHANNELS'])
     pinta({ planQuote: cotizacionDeLaVersion(4) })
-    expect(textos('PRO')).toEqual(['Cobra con tarjeta y efectivo', 'Usuarios ilimitados', 'Corte de caja y conteo de efectivo', 'Lealtad y reservas'])
+    expect(textos('PRO')).toEqual([
+      'Cobra con tarjeta y efectivo',
+      'Usuarios ilimitados',
+      'Corte de caja y conteo de efectivo',
+      'Lealtad y reservas',
+    ])
     expect(textos('PREMIUM')).toEqual(['Todo lo de Pro', 'Facturación CFDI', 'Inventario con recetas y costeo'])
   })
 
@@ -588,7 +592,12 @@ describe('🔴 con la versión del editor, cada viñeta sólo promete lo que su 
   })
 
   it('sin versión del editor, con otra versión vigente o sin la oferta cargada: las viñetas de siempre', () => {
-    const deSiempre = ['Cobra con tarjeta y efectivo', 'Mesas y usuarios ilimitados', 'Corte de caja y conteo de efectivo', 'Lealtad, promociones y reservas']
+    const deSiempre = [
+      'Cobra con tarjeta y efectivo',
+      'Mesas y usuarios ilimitados',
+      'Corte de caja y conteo de efectivo',
+      'Lealtad, promociones y reservas',
+    ]
     const casos: [OfertaDePlanes, PlanQuote][] = [
       [OFERTA_CON_LISTAS, cotizacion],
       [OFERTA_CON_LISTAS, cotizacionDeLaVersion(3)],
@@ -612,5 +621,100 @@ describe('🔴 con la versión del editor, cada viñeta sólo promete lo que su 
     } finally {
       await i18n.changeLanguage('es')
     }
+  })
+})
+
+describe('planes libres D2-3: los planes nuevos en el alta', () => {
+  const precioBasico = { netCents: 49900, grossCents: 57884 }
+  const basico = {
+    id: 'BASICO_2',
+    displayName: 'Básico',
+    rango: 1,
+    features: ['RESERVATIONS', 'LOYALTY_PROGRAM', 'CASH_RECONCILIATION', 'PROMOTIONS', 'CFDI', 'COMMISSIONS'],
+    usuarios: 3,
+    monthly: precioBasico,
+    annual: precioBasico,
+    requiresCard: false,
+    trialDays: 30,
+    camino: 'PRUEBA_LOCAL' as const,
+  }
+  const diario = {
+    ...basico,
+    id: 'DIARIO',
+    displayName: 'Diario',
+    rango: 4,
+    features: ['CFDI'],
+    usuarios: null,
+    requiresCard: true,
+    trialDays: 0,
+    camino: 'COMPRA' as const,
+  }
+  const nombres = {
+    RESERVATIONS: { es: 'Reservaciones' },
+    LOYALTY_PROGRAM: { es: 'Lealtad' },
+    CASH_RECONCILIATION: { es: 'Arqueo' },
+    PROMOTIONS: { es: 'Promociones' },
+    CFDI: { es: 'Facturas' },
+    COMMISSIONS: { es: 'Comisiones' },
+  }
+  const orden = () => [...document.querySelectorAll<HTMLElement>('article[data-plan]')].map(a => a.dataset.plan)
+
+  it('Básico va antes que Pro con su prueba, su precio del servidor y su tope; Enterprise baja a enlace', async () => {
+    const onElegirNuevo = vi.fn()
+    pinta({ planesNuevos: [basico, diario], orden: ['BASICO_2', 'PRO', 'PREMIUM', 'DIARIO'], onElegirNuevo, nombresDeFunciones: nombres })
+    expect(orden()).toEqual(['BASICO_2', 'PRO', 'PREMIUM', 'DIARIO'])
+    const b = document.querySelector<HTMLElement>('[data-plan="BASICO_2"]')!
+    expect(within(b).getByRole('heading', { name: 'Básico' })).toBeInTheDocument()
+    expect(within(b).getByText('30 días gratis, sin tarjeta')).toBeInTheDocument()
+    expect(within(b).getByText(/Luego \$499\.00 \+ IVA = \$578\.84 al mes/)).toBeInTheDocument()
+    expect(within(b).getByText('Hasta 3 usuarios')).toBeInTheDocument()
+    expect(within(document.querySelector<HTMLElement>('[data-plan="DIARIO"]')!).getByText('Usuarios ilimitados')).toBeInTheDocument()
+    expect(
+      within(document.querySelector<HTMLElement>('[data-plan="DIARIO"]')!).getByText(/\$499\.00 \+ IVA = \$578\.84 al mes/),
+    ).toBeInTheDocument()
+    expect(document.querySelector('[data-plan="ENTERPRISE"]')).toBeNull()
+    expect(screen.getByRole('button', { name: /Habla con ventas/ })).toBeInTheDocument()
+    await userEvent.click(within(b).getByRole('button', { name: 'Elegir Básico' }))
+    expect(onElegirNuevo).toHaveBeenCalledWith(basico)
+  })
+
+  it('sus viñetas: hasta 4 funciones, primero las destacadas del giro, y «y N funciones más»', () => {
+    pinta({
+      planesNuevos: [basico],
+      orden: ['BASICO_2', 'PRO'],
+      onElegirNuevo: vi.fn(),
+      nombresDeFunciones: nombres,
+      destacadas: ['CFDI', 'PROMOTIONS'],
+    })
+    const b = document.querySelector<HTMLElement>('[data-plan="BASICO_2"]')!
+    const vinetas = within(b)
+      .getAllByRole('listitem')
+      .map(li => li.textContent)
+    expect(vinetas).toEqual(['Facturas', 'Promociones', 'Reservaciones', 'Lealtad', 'y 2 funciones más'])
+  })
+
+  it('el plan de la liga lleva «Para ti» y va destacado; Pro pierde «Recomendado»', () => {
+    pinta({ planesNuevos: [basico], orden: ['BASICO_2', 'PRO', 'PREMIUM'], deLaLiga: 'BASICO_2', onElegirNuevo: vi.fn() })
+    expect(within(document.querySelector<HTMLElement>('[data-plan="BASICO_2"]')!).getByText('Para ti')).toBeInTheDocument()
+    expect(screen.queryByText('Recomendado')).toBeNull()
+    expect(document.querySelector('[data-plan="BASICO_2"]')!.className).toMatch(/border-2/)
+    expect(tarjeta('PRO').className).not.toMatch(/border-2/)
+  })
+
+  it('un Pro oculto abierto por la liga lleva «Para ti»', () => {
+    pinta({ planesNuevos: [basico], orden: ['BASICO_2', 'PRO'], deLaLiga: 'PRO', onElegirNuevo: vi.fn() })
+    expect(within(tarjeta('PRO')).getByText('Para ti')).toBeInTheDocument()
+  })
+
+  it('con un cobro en vuelo, también los planes nuevos quedan apagados', () => {
+    pinta({ planesNuevos: [basico], orden: ['BASICO_2', 'PRO'], bloqueado: true, onElegirNuevo: vi.fn() })
+    expect(
+      within(document.querySelector<HTMLElement>('[data-plan="BASICO_2"]')!).getByRole('button', { name: 'Elegir Básico' }),
+    ).toBeDisabled()
+  })
+
+  it('sin planes nuevos, las tarjetas de hoy (Pro, Premium y Enterprise)', () => {
+    pinta({ planesNuevos: [], orden: [] })
+    expect(orden()).toEqual(['PRO', 'PREMIUM', 'ENTERPRISE'])
   })
 })

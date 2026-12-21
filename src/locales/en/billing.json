@@ -221,7 +221,8 @@
       },
       "values": {
         "upTo2": "Up to 2",
-        "unlimited": "Unlimited"
+        "unlimited": "Unlimited",
+        "upToN": "Up to {{count}}"
       },
       "allPlansInclude": "Every plan includes: {{list}}.",
       "plusFree": "Everything in {{plan}}, plus:",
@@ -969,6 +970,7 @@
       },
       "compra": {
         "titulo": "Switch to {{plan}}",
+        "tituloAlta": "Subscribe to {{plan}}",
         "seguir": "Continue",
         "dejarTitulo": "Some of your features aren't included in {{plan}}",
         "dejaras": "You'll lose: {{lista}}",
@@ -986,7 +988,8 @@
         "abrirPago": "Open the payment page",
         "seActualiza": "Once you pay, this screen updates on its own.",
         "registrada": "Your purchase was recorded; you'll find it in «Your purchases».",
-        "sinCobro": "This purchase was canceled or expired without being charged. You can start another one."
+        "sinCobro": "This purchase was canceled or expired without being charged. You can start another one.",
+        "altaSinTerminar": "Your payment went through, but we couldn't finish your sign-up. Please try again."
       },
       "pagarAhora": {
         "titulo": "Pay now",
