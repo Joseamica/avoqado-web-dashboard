@@ -3,11 +3,13 @@ import { useTranslation } from 'react-i18next'
 import { NavTabs } from '@/components/ui/nav-tabs'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { usePestanasDeFacturacion } from './pestanasDeFacturacion'
 
 export default function BillingLayout() {
   const { t } = useTranslation('billing')
   const { fullBasePath } = useCurrentVenue()
   const basePath = `${fullBasePath}/settings/billing`
+  const { pestanas } = usePestanasDeFacturacion()
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
@@ -23,15 +25,7 @@ export default function BillingLayout() {
       </div>
 
       {/* Horizontal Navigation */}
-      <NavTabs
-        className="bg-background h-14"
-        items={[
-          { to: `${basePath}/subscriptions`, label: t('tabs.plan') },
-          { to: `${basePath}/history`, label: t('tabs.history') },
-          { to: `${basePath}/payment-methods`, label: t('tabs.paymentMethods') },
-          { to: `${basePath}/tokens`, label: t('tabs.tokens') },
-        ]}
-      />
+      <NavTabs className="bg-background h-14" items={pestanas.map(p => ({ to: `${basePath}/${p.ruta}`, label: t(p.etiqueta) }))} />
 
       {/* Content - Child routes render here */}
       <div className="flex-1 pb-4">
