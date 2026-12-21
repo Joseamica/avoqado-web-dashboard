@@ -9,7 +9,16 @@ import { Check, ChevronDown, Minus } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import type { TierId } from '@/config/plan-catalog'
-import { TIERS_COMPARADOS, comparacionConNombres, esComun, nadieLaTrae, nombreDeFila, valorDeCelda, type ValorDeCelda } from '@/config/plan-comparison'
+import {
+  TIERS_COMPARADOS,
+  comparacionConNombres,
+  nombreDeFila,
+  valorDeCelda,
+  valorEnElPlan,
+  type FilaDeComparacion,
+  type PlanDeComparacion,
+  type ValorDeCelda,
+} from '@/config/plan-comparison'
 import { listasDelEditor, useNombresDelPlan, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
 
 interface PlanComparisonProps {
@@ -20,9 +29,29 @@ interface PlanComparisonProps {
   ocultarGratis?: boolean
   /** Siempre desplegada y sin el botón de ocultar (el diálogo del alta: ocultarla dejaba el diálogo vacío). */
   siempreAbierta?: boolean
+  /** Planes libres D2-6: los planes del alta, en su orden; una columna por plan con SUS funciones. Sin ellos, Gratis/Pro/Premium. */
+  planes?: PlanDeComparacion[]
 }
 
-export function PlanComparison({ selectedTier, defaultOpen = false, ocultarGratis = false, siempreAbierta = false }: PlanComparisonProps) {
+type Columna = { key: string; nombre: string; valor: (fila: FilaDeComparacion) => ValorDeCelda; usuarios?: number | null }
+
+// Clases literales (no armadas con el número): Tailwind sólo genera las que ve escritas completas.
+const REJILLA: Record<number, string> = {
+  1: 'grid grid-cols-[minmax(0,1fr)_repeat(1,minmax(3.25rem,5.5rem))] sm:grid-cols-[minmax(0,1fr)_repeat(1,7rem)]',
+  2: 'grid grid-cols-[minmax(0,1fr)_repeat(2,minmax(3.25rem,5.5rem))] sm:grid-cols-[minmax(0,1fr)_repeat(2,7rem)]',
+  3: 'grid grid-cols-[minmax(0,1fr)_repeat(3,minmax(3.25rem,5.5rem))] sm:grid-cols-[minmax(0,1fr)_repeat(3,7rem)]',
+  4: 'grid grid-cols-[minmax(0,1fr)_repeat(4,minmax(3.25rem,5.5rem))] sm:grid-cols-[minmax(0,1fr)_repeat(4,7rem)]',
+  5: 'grid grid-cols-[minmax(0,1fr)_repeat(5,minmax(3rem,5rem))] sm:grid-cols-[minmax(0,1fr)_repeat(5,6.5rem)]',
+  6: 'grid grid-cols-[minmax(0,1fr)_repeat(6,minmax(2.75rem,4.5rem))] sm:grid-cols-[minmax(0,1fr)_repeat(6,6rem)]',
+}
+
+export function PlanComparison({
+  selectedTier,
+  defaultOpen = false,
+  ocultarGratis = false,
+  siempreAbierta = false,
+  planes,
+}: PlanComparisonProps) {
   const { t, i18n } = useTranslation('billing')
   const tierName = useNombresDelPlan()
   // Las palomitas y las filas salen de las listas del SERVIDOR; sin ellas, del mapa de hoy.
@@ -33,25 +62,25 @@ export function PlanComparison({ selectedTier, defaultOpen = false, ocultarGrati
   const abierta = siempreAbierta || desplegada
   const panelId = useId()
   const tiers = ocultarGratis ? TIERS_COMPARADOS.filter(tier => tier !== 'FREE') : TIERS_COMPARADOS
-  // Clases literales (no armadas con el número): Tailwind sólo genera las que ve escritas completas.
-  const columnas = ocultarGratis
-    ? 'grid grid-cols-[minmax(0,1fr)_repeat(2,minmax(3.25rem,5.5rem))] sm:grid-cols-[minmax(0,1fr)_repeat(2,7rem)]'
-    : 'grid grid-cols-[minmax(0,1fr)_repeat(3,minmax(3.25rem,5.5rem))] sm:grid-cols-[minmax(0,1fr)_repeat(3,7rem)]'
+  const cols: Columna[] = planes?.length
+    ? planes.slice(0, 6).map(p => ({ key: p.id, nombre: p.nombre, valor: f => valorEnElPlan(f, p), usuarios: p.usuarios }))
+    : tiers.map(tier => ({ key: tier, nombre: tierName(tier), valor: f => valorDeCelda(f, tier, tierDe) }))
+  const columnas = REJILLA[cols.length] ?? REJILLA[3]
+  const esComun = (f: FilaDeComparacion) => cols.every(c => c.valor(f) === true)
+  const nadieLaTrae = (f: FilaDeComparacion) => cols.every(c => c.valor(f) === false)
 
   // Lo que todos los planes tienen igual no ayuda a elegir: va en una sola línea arriba y la tabla
   // sólo enseña lo que CAMBIA de un plan a otro (la lista completa era demasiado larga).
-  const comunes = tabla.flatMap(c => c.rows.filter(f => esComun(f, tiers, tierDe)))
-  const categorias = tabla
-    .map(c => ({ ...c, rows: c.rows.filter(f => !esComun(f, tiers, tierDe) && !nadieLaTrae(f, tiers, tierDe)) }))
-    .filter(c => c.rows.length > 0)
+  const comunes = tabla.flatMap(c => c.rows.filter(esComun))
+  const categorias = tabla.map(c => ({ ...c, rows: c.rows.filter(f => !esComun(f) && !nadieLaTrae(f)) })).filter(c => c.rows.length > 0)
 
-  const celda = (valor: ValorDeCelda) =>
+  const celda = (valor: ValorDeCelda, usuarios?: number | null) =>
     valor === true ? (
       <Check className="h-4 w-4 text-foreground" aria-label={t('plan.compare.included', { defaultValue: 'Incluido' })} />
     ) : valor === false ? (
       <Minus className="h-4 w-4 text-muted-foreground/50" aria-label={t('plan.compare.notIncluded', { defaultValue: 'No incluido' })} />
     ) : (
-      <span className="text-xs font-medium">{t(`plan.compare.values.${valor}`)}</span>
+      <span className="text-xs font-medium">{t(`plan.compare.values.${valor}`, { count: usuarios ?? undefined })}</span>
     )
 
   return (
@@ -90,16 +119,16 @@ export function PlanComparison({ selectedTier, defaultOpen = false, ocultarGrati
         >
           <div role="row" className={cn(columnas, 'border-b border-input bg-background')}>
             <div role="columnheader" className="px-4 py-3" />
-            {tiers.map(tier => (
+            {cols.map(col => (
               <div
-                key={tier}
+                key={col.key}
                 role="columnheader"
                 className={cn(
-                  'flex items-center justify-center px-2 py-3 text-sm font-semibold transition-colors duration-150',
-                  selectedTier === tier && 'bg-muted/60',
+                  'flex items-center justify-center px-2 py-3 text-center text-sm font-semibold transition-colors duration-150',
+                  selectedTier === col.key && 'bg-muted/60',
                 )}
               >
-                {tierName(tier)}
+                {col.nombre}
               </div>
             ))}
           </div>
@@ -116,14 +145,14 @@ export function PlanComparison({ selectedTier, defaultOpen = false, ocultarGrati
                   <div role="rowheader" className="px-4 py-2 text-sm">
                     {nombre(fila)}
                   </div>
-                  {tiers.map(tier => (
+                  {cols.map(col => (
                     <div
-                      key={tier}
+                      key={col.key}
                       role="cell"
-                      data-testid={`compare-${fila.key}-${tier}`}
-                      className={cn('flex items-center justify-center px-2 py-2', selectedTier === tier && 'bg-muted/60')}
+                      data-testid={`compare-${fila.key}-${col.key}`}
+                      className={cn('flex items-center justify-center px-2 py-2', selectedTier === col.key && 'bg-muted/60')}
                     >
-                      {celda(valorDeCelda(fila, tier, tierDe))}
+                      {celda(col.valor(fila), col.usuarios)}
                     </div>
                   ))}
                 </div>

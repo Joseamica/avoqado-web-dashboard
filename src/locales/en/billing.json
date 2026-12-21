@@ -221,7 +221,8 @@
       },
       "values": {
         "upTo2": "Up to 2",
-        "unlimited": "Unlimited"
+        "unlimited": "Unlimited",
+        "upToN": "Up to {{count}}"
       },
       "allPlansInclude": "Every plan includes: {{list}}.",
       "plusFree": "Everything in {{plan}}, plus:",

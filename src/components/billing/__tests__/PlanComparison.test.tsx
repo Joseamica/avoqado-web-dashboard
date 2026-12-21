@@ -140,4 +140,28 @@ describe('PlanComparison', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /Ver todo lo que incluye/i }))
     expect(screen.getByRole('columnheader', { name: /Plus/ })).toBeInTheDocument()
   })
+
+  describe('planes libres D2-6: con los planes del alta, una columna por plan', () => {
+    const planes = [
+      { id: 'BASICO_2', nombre: 'Básico', features: ['RESERVATIONS'], usuarios: 3 },
+      { id: 'PRO', nombre: 'Pro', features: ['RESERVATIONS', 'PROMOTIONS'], usuarios: null },
+      { id: 'PREMIUM', nombre: 'Premium', features: ['RESERVATIONS', 'PROMOTIONS', 'CFDI'], usuarios: null },
+    ]
+
+    it('las columnas son esos planes, en ese orden, y cada palomita sale de SUS funciones', () => {
+      render(<PlanComparison planes={planes} siempreAbierta />)
+      expect(screen.getAllByRole('columnheader').map(c => c.textContent)).toEqual(['', 'Básico', 'Pro', 'Premium'])
+      expect(screen.getByTestId('compare-promotions-BASICO_2').querySelector('[aria-label="No incluido"]')).not.toBeNull()
+      expect(screen.getByTestId('compare-promotions-PRO').querySelector('[aria-label="Incluido"]')).not.toBeNull()
+      // Reservas la traen los tres: va en «Todos los planes incluyen», no en la tabla.
+      expect(screen.getByText(/Todos los planes incluyen/).textContent).toMatch(/plan\.compare\.rows\.reservations/)
+      expect(screen.queryByTestId('compare-reservations-PRO')).toBeNull()
+    })
+
+    it('los usuarios dicen el tope de cada plan', () => {
+      render(<PlanComparison planes={planes} siempreAbierta />)
+      expect(screen.getByTestId('compare-seats-BASICO_2').textContent).toBe('plan.compare.values.upToN')
+      expect(screen.getByTestId('compare-seats-PRO').textContent).toBe('plan.compare.values.unlimited')
+    })
+  })
 })
