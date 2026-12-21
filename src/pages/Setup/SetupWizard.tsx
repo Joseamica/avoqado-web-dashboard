@@ -15,6 +15,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { SetupWizardLayout } from '@/components/layouts/SetupWizardLayout'
 import { Icons } from '@/components/icons'
 import { setupService } from '@/services/setup.service'
+import { leerLigaDelPlan } from '@/lib/ligaDelPlan'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/hooks/use-toast'
 import type { SetupData } from './types'
@@ -130,7 +131,8 @@ export default function SetupWizard() {
   const { data: progressData, isLoading } = useQuery({
     queryKey: ['onboarding-progress', orgId],
     queryFn: async () => {
-      const response = await setupService.getProgress(orgId!)
+      // Planes libres D2: la misma llave que el asistente corto; las dos piden con la liga (la cotización de un Pro/Premium oculto).
+      const response = await setupService.getProgress(orgId!, leerLigaDelPlan())
       return response.data
     },
     enabled: !!orgId,

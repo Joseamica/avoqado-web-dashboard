@@ -21,6 +21,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { SetupWizardLayout } from '@/components/layouts/SetupWizardLayout'
 import { Icons } from '@/components/icons'
 import { setupService } from '@/services/setup.service'
+import { leerLigaDelPlan } from '@/lib/ligaDelPlan'
 import { useToast } from '@/hooks/use-toast'
 import { track } from '@/lib/posthog'
 import { LEGAL_DOCS_VERSION } from '@/config/legal'
@@ -87,7 +88,7 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
   } = useQuery({
     queryKey: ['onboarding-progress', organizationId],
     queryFn: async () => {
-      const response = await setupService.getProgress(organizationId)
+      const response = await setupService.getProgress(organizationId, leerLigaDelPlan())
       return response.data
     },
     enabled: !!organizationId,

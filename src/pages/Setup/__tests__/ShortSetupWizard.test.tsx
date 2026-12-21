@@ -31,6 +31,8 @@ vi.mock('@/services/setup.service', () => ({
     planSetupIntent: vi.fn().mockResolvedValue({ data: { data: { clientSecret: 'seti' } } }),
   },
 }))
+let ligaGuardada: string | null = null
+vi.mock('@/lib/ligaDelPlan', () => ({ leerLigaDelPlan: () => ligaGuardada }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }))
 vi.mock('@/lib/posthog', () => ({ track: vi.fn() }))
@@ -127,6 +129,7 @@ beforeEach(() => {
   toast.mockReset()
   navigate.mockReset()
   sembrarAtribucion(null)
+  ligaGuardada = null
 })
 
 describe('ShortSetupWizard — dónde reanuda', () => {
@@ -145,6 +148,13 @@ describe('ShortSetupWizard — dónde reanuda', () => {
   it('con lo básico capturado abre en la oferta', async () => {
     pintar()
     expect(await screen.findByTestId('pantalla-oferta')).toBeInTheDocument()
+  })
+
+  it('planes libres D2: el progreso se pide con la liga guardada (la cotización de un Pro/Premium oculto)', async () => {
+    ligaGuardada = 'tok_abc'
+    pintar()
+    await screen.findByTestId('pantalla-oferta')
+    expect(getProgress).toHaveBeenCalledWith('org_1', 'tok_abc')
   })
 
   it('antes del paso de planes la columna es angosta', async () => {
