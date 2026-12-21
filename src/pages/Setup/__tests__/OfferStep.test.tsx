@@ -1173,7 +1173,7 @@ describe('🔴 I1: el reto falla después de ir a la app del banco y volver', ()
       await waitFor(() => expect(getProgress).toHaveBeenCalledTimes(2))
       await waitFor(() =>
         expect(
-          client.getQueryData<{ progress: { planActivationStatus: string } }>(['onboarding-progress', 'org_1'])?.progress,
+          client.getQueryData<{ progress: { planActivationStatus: string } }>(['onboarding-progress', 'org_1', null])?.progress,
         ).toMatchObject({ planActivationStatus: 'IN_PROGRESS' }),
       )
 

@@ -86,9 +86,10 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
     isLoading,
     refetch,
   } = useQuery({
-    queryKey: ['onboarding-progress', organizationId],
+    // Planes libres D2: la liga va en la llave (Codex D2 plan r1 #7) y la reclama esta alta (r2 #5).
+    queryKey: ['onboarding-progress', organizationId, organizationId ? leerLigaDelPlan(organizationId) : null],
     queryFn: async () => {
-      const response = await setupService.getProgress(organizationId, leerLigaDelPlan())
+      const response = await setupService.getProgress(organizationId, leerLigaDelPlan(organizationId))
       return response.data
     },
     enabled: !!organizationId,

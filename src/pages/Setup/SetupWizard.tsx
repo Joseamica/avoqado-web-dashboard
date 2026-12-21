@@ -129,10 +129,10 @@ export default function SetupWizard() {
 
   // Fetch onboarding progress using org ID from AuthContext (avoids extra auth endpoint)
   const { data: progressData, isLoading } = useQuery({
-    queryKey: ['onboarding-progress', orgId],
+    // Planes libres D2: la liga va en la llave (Codex D2 plan r1 #7) y la reclama esta alta (r2 #5).
+    queryKey: ['onboarding-progress', orgId, orgId ? leerLigaDelPlan(orgId) : null],
     queryFn: async () => {
-      // Planes libres D2: la misma llave que el asistente corto; las dos piden con la liga (la cotización de un Pro/Premium oculto).
-      const response = await setupService.getProgress(orgId!, leerLigaDelPlan())
+      const response = await setupService.getProgress(orgId!, leerLigaDelPlan(orgId))
       return response.data
     },
     enabled: !!orgId,

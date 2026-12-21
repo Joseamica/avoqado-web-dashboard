@@ -26,12 +26,22 @@ const SIETE_DIAS = 7 * 86_400_000
 const en = (pathname: string, search: string) => ({ pathname, search })
 
 describe('la liga de un plan oculto (planes libres D2, spec §3.6)', () => {
+  it('🔴 Codex D2 plan r2 #5: la reclama la primera alta que la lee; otra organización no la ve, y una liga nueva se puede reclamar', () => {
+    capturarLigaDelPlan(en('/setup', '?plan=deA'), ahora)
+    expect(leerLigaDelPlan('org_A', ahora)).toBe('deA')
+    expect(leerLigaDelPlan('org_A', ahora + 1000)).toBe('deA')
+    expect(leerLigaDelPlan('org_B', ahora + 1000)).toBeNull()
+    capturarLigaDelPlan(en('/setup', '?plan=deB'), ahora + 2000)
+    expect(leerLigaDelPlan('org_B', ahora + 3000)).toBe('deB')
+    expect(leerLigaDelPlan('org_A', ahora + 3000)).toBeNull()
+  })
+
   it('se guarda al llegar a /setup o /signup con ?plan= y se lee 7 días', () => {
     capturarLigaDelPlan(en('/setup', '?plan=Ab_-9'), ahora)
-    expect(leerLigaDelPlan(ahora + 1000)).toBe('Ab_-9')
+    expect(leerLigaDelPlan(undefined, ahora + 1000)).toBe('Ab_-9')
     capturarLigaDelPlan(en('/signup', '?utm_source=x&plan=tok22caracteresBASE64u'), ahora)
-    expect(leerLigaDelPlan(ahora + SIETE_DIAS - 1)).toBe('tok22caracteresBASE64u')
-    expect(leerLigaDelPlan(ahora + SIETE_DIAS)).toBeNull()
+    expect(leerLigaDelPlan(undefined, ahora + SIETE_DIAS - 1)).toBe('tok22caracteresBASE64u')
+    expect(leerLigaDelPlan(undefined, ahora + SIETE_DIAS)).toBeNull()
   })
 
   it('fuera de /setup y /signup, o con una liga que no es válida, no se guarda ni borra la anterior', () => {
@@ -46,27 +56,27 @@ describe('la liga de un plan oculto (planes libres D2, spec §3.6)', () => {
     ]) {
       capturarLigaDelPlan(en(pathname, search), ahora)
     }
-    expect(leerLigaDelPlan(ahora)).toBe('buena')
+    expect(leerLigaDelPlan(undefined, ahora)).toBe('buena')
   })
 
   it('lo guardado que no cuadra (fecha del futuro, sin fecha, otra forma) no cuenta', () => {
     almacen.set('avq_liga_del_plan_v1', JSON.stringify({ liga: 'x', savedAt: ahora + 5000 }))
-    expect(leerLigaDelPlan(ahora)).toBeNull()
+    expect(leerLigaDelPlan(undefined, ahora)).toBeNull()
     almacen.set('avq_liga_del_plan_v1', JSON.stringify({ liga: 'x' }))
-    expect(leerLigaDelPlan(ahora)).toBeNull()
+    expect(leerLigaDelPlan(undefined, ahora)).toBeNull()
     almacen.set('avq_liga_del_plan_v1', JSON.stringify({ liga: 'a b', savedAt: ahora }))
-    expect(leerLigaDelPlan(ahora)).toBeNull()
+    expect(leerLigaDelPlan(undefined, ahora)).toBeNull()
     almacen.set('avq_liga_del_plan_v1', 'no es json')
-    expect(leerLigaDelPlan(ahora)).toBeNull()
+    expect(leerLigaDelPlan(undefined, ahora)).toBeNull()
   })
 
   it('un almacenamiento que truena nunca frena el alta, y olvidar la borra', () => {
     trueña = true
     expect(() => capturarLigaDelPlan(en('/setup', '?plan=tok'), ahora)).not.toThrow()
-    expect(leerLigaDelPlan(ahora)).toBeNull()
+    expect(leerLigaDelPlan(undefined, ahora)).toBeNull()
     trueña = false
     capturarLigaDelPlan(en('/setup', '?plan=tok'), ahora)
     olvidarLigaDelPlan()
-    expect(leerLigaDelPlan(ahora)).toBeNull()
+    expect(leerLigaDelPlan(undefined, ahora)).toBeNull()
   })
 })

@@ -20,11 +20,24 @@ export function capturarLigaDelPlan(url: { pathname: string; search: string } = 
   }
 }
 
-export function leerLigaDelPlan(ahora = Date.now()): string | null {
+/**
+ * Codex D2 plan r2 #5: la reclama la primera alta (`orgId`) que la lee; otra organización en el mismo navegador ya no la ve. Llegar otra vez
+ * con `?plan=` guarda una liga nueva, sin dueña.
+ */
+export function leerLigaDelPlan(orgId?: string, ahora = Date.now()): string | null {
   try {
     const v = JSON.parse(localStorage.getItem(LLAVE) ?? 'null')
     const vigente = typeof v?.savedAt === 'number' && v.savedAt <= ahora && ahora - v.savedAt < VIGENCIA_MS
-    return vigente && typeof v.liga === 'string' && LIGA.test(v.liga) ? v.liga : null
+    if (!vigente || typeof v.liga !== 'string' || !LIGA.test(v.liga)) return null
+    if (orgId && typeof v.orgId === 'string' && v.orgId !== orgId) return null
+    if (orgId && !v.orgId) {
+      try {
+        localStorage.setItem(LLAVE, JSON.stringify({ ...v, orgId }))
+      } catch {
+        /* sin reclamar: la liga sigue sirviendo */
+      }
+    }
+    return v.liga
   } catch {
     return null
   }
