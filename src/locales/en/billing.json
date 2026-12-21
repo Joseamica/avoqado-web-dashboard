@@ -964,6 +964,26 @@
         "conFecha": "{{amount}} will be charged every year from {{date}} for {{plan}}, with your saved card.",
         "sinFecha": "{{amount}} will be charged every year for {{plan}}, with your saved card.",
         "confirmar": "Switch to 12 months"
+      },
+      "compra": {
+        "titulo": "Switch to {{plan}}",
+        "seguir": "Continue",
+        "dejarTitulo": "Some of your features aren't included in {{plan}}",
+        "dejaras": "You'll lose: {{lista}}",
+        "dejarExplica": "If you continue, you'll stop having them when you switch plans.",
+        "hoySeCobra": "Charged today: {{amount}}",
+        "credito": "{{amount}} of unused time is already discounted.",
+        "conTarjeta": "Charged to your card ••{{last4}}.",
+        "sinTarjeta": "To pay, we'll take you to Stripe's secure page.",
+        "pagar": "Pay {{amount}}",
+        "confirmar": "Confirm change",
+        "cambioElPrecio": "The price changed while you were reviewing it. Check the new amount and confirm again.",
+        "listo": "Done: you now have {{plan}}.",
+        "activando": "Paid: we're activating your plan…",
+        "faltaPagar": "Payment is still pending on Stripe's page.",
+        "abrirPago": "Open the payment page",
+        "seActualiza": "Once you pay, this screen updates on its own.",
+        "registrada": "Your purchase was recorded; you'll find it in «Your purchases»."
       }
     }
   }

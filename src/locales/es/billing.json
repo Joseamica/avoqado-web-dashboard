@@ -964,6 +964,26 @@
         "conFecha": "Se cobrarán {{amount}} cada año desde el {{date}} por {{plan}}, con tu tarjeta guardada.",
         "sinFecha": "Se cobrarán {{amount}} cada año por {{plan}}, con tu tarjeta guardada.",
         "confirmar": "Cambiar a 12 meses"
+      },
+      "compra": {
+        "titulo": "Cambiar a {{plan}}",
+        "seguir": "Seguir",
+        "dejarTitulo": "Algunas de tus funciones no vienen en {{plan}}",
+        "dejaras": "Dejarás: {{lista}}",
+        "dejarExplica": "Si sigues, dejarás de tenerlas al cambiar de plan.",
+        "hoySeCobra": "Hoy se cobra {{amount}}",
+        "credito": "Ya se descuentan {{amount}} de lo que no usaste.",
+        "conTarjeta": "Se cobra a tu tarjeta ••{{last4}}.",
+        "sinTarjeta": "Al pagar te llevamos a la página segura de Stripe.",
+        "pagar": "Pagar {{amount}}",
+        "confirmar": "Confirmar cambio",
+        "cambioElPrecio": "El precio cambió mientras lo revisabas. Revisa el nuevo importe y vuelve a confirmar.",
+        "listo": "Listo: ya tienes {{plan}}.",
+        "activando": "Pagado: estamos activando tu plan…",
+        "faltaPagar": "Falta pagar en la página de Stripe.",
+        "abrirPago": "Abrir la página de pago",
+        "seActualiza": "Cuando pagues, esta pantalla se actualiza sola.",
+        "registrada": "Tu compra quedó registrada; la ves en «Tus compras»."
       }
     }
   }
