@@ -984,6 +984,13 @@
         "abrirPago": "Abrir la página de pago",
         "seActualiza": "Cuando pagues, esta pantalla se actualiza sola.",
         "registrada": "Tu compra quedó registrada; la ves en «Tus compras»."
+      },
+      "pagarAhora": {
+        "titulo": "Pagar ahora",
+        "conImporte": "Pagarás {{amount}} de {{plan}}, lo que quedó pendiente.",
+        "sinImporte": "Pagarás lo que quedó pendiente de {{plan}}.",
+        "factura": "Tu factura está lista en la página segura de Stripe.",
+        "confirmar": "Pagar ahora"
       }
     }
   }

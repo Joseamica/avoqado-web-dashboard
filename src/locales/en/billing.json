@@ -984,6 +984,13 @@
         "abrirPago": "Open the payment page",
         "seActualiza": "Once you pay, this screen updates on its own.",
         "registrada": "Your purchase was recorded; you'll find it in «Your purchases»."
+      },
+      "pagarAhora": {
+        "titulo": "Pay now",
+        "conImporte": "You'll pay {{amount}} for {{plan}}, the pending amount.",
+        "sinImporte": "You'll pay what's pending for {{plan}}.",
+        "factura": "Your invoice is ready on Stripe's secure page.",
+        "confirmar": "Pay now"
       }
     }
   }

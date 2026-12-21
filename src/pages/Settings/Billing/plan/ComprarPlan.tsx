@@ -7,22 +7,21 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DowngradeReconcileDialog } from '@/components/billing/DowngradeReconcileDialog'
-import { HybridTermsSummary, safePaymentUrl } from '@/components/billing/HybridCheckout'
+import { HybridTermsSummary } from '@/components/billing/HybridCheckout'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { LoadingButton } from '@/components/ui/loading-button'
-import { clearHybridAttempt, readHybridAttempt, saveHybridAttempt } from '@/lib/hybridIntent'
+import { readHybridAttempt, saveHybridAttempt } from '@/lib/hybridIntent'
 import { getDowngradePreview } from '@/services/features.service'
-import { hybridBilling, type HybridPayment } from '@/services/hybridBilling.service'
+import type { HybridPayment } from '@/services/hybridBilling.service'
 import { type CotizacionDePlan, type Intervalo, planesLibres } from '@/services/planesLibres.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import { EnlaceDePago, useSeguimientoDeCompra, useTextoDelSeguimiento } from './seguimientoDeCompra'
 import { REFRESH, serverCode, serverMessage } from './usePlanOperations'
 
 export type PlanAComprar = { planId: string; planName: string; intervalo: Intervalo }
 
 type Seleccion = { keep?: string[]; drop?: string[] }
-const TERMINADA = ['COMPLETED', 'CANCELLED', 'EXPIRED']
-const PAGADA = ['PAID', 'DELIVERING']
 
 function detallesDe(error: unknown): string[] {
   const details = (error as { response?: { data?: { details?: { featureCodes?: unknown } } } })?.response?.data?.details
@@ -140,23 +139,8 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
     aceptar.mutate({ c: cotizacion, clientKey })
   }
 
-  const compraId = pago?.purchaseId ?? null
-  const estado = useQuery({
-    queryKey: ['hybrid-purchase', venueId, compraId],
-    queryFn: () => hybridBilling.purchase(venueId, compraId!),
-    enabled: !!compraId,
-    retry: false,
-    refetchInterval: query => (query.state.data && TERMINADA.includes(query.state.data.status) ? false : 10_000),
-    refetchIntervalInBackground: false,
-  })
-  const terminada = !!estado.data && TERMINADA.includes(estado.data.status)
-  useEffect(() => {
-    if (compraId && terminada) {
-      clearHybridAttempt(venueId, compraId)
-      void refrescar()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compraId, terminada])
+  const seguimiento = useSeguimientoDeCompra(venueId, pago, () => void refrescar())
+  const textoDelSeguimiento = useTextoDelSeguimiento()
 
   if (!plan) return null
 
@@ -180,9 +164,6 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
 
   const hoy = cotizacion ? Number(cotizacion.quote.dueNow) : 0
   const credito = cotizacion ? Number(cotizacion.quote.credit) : 0
-  const listo = pago?.status === 'ACTIVE' || estado.data?.status === 'COMPLETED'
-  const activando = !listo && (pago?.status === 'ACTIVATION_PENDING' || PAGADA.includes(estado.data?.status ?? ''))
-  const urlDePago = safePaymentUrl(pago?.paymentUrl)
 
   return (
     <Dialog open onOpenChange={open => !open && cerrar()}>
@@ -191,13 +172,7 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
           <DialogTitle>{t('tuPlan.d3b.compra.titulo', { plan: plan.planName })}</DialogTitle>
           <DialogDescription>
             {pago
-              ? listo
-                ? t('tuPlan.d3b.compra.listo', { plan: plan.planName })
-                : activando
-                  ? t('tuPlan.d3b.compra.activando')
-                  : urlDePago
-                    ? t('tuPlan.d3b.compra.faltaPagar')
-                    : t('tuPlan.d3b.compra.registrada')
+              ? textoDelSeguimiento(seguimiento, plan.planName)
               : porDejar
                 ? t('tuPlan.d3b.compra.dejarTitulo', { plan: plan.planName })
                 : cotizacion
@@ -241,16 +216,7 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
           </div>
         )}
 
-        {pago && urlDePago && !listo && !activando && (
-          <div className="space-y-2 text-sm">
-            <Button asChild className="w-full">
-              <a href={urlDePago} target="_blank" rel="noreferrer" data-tour="tu-plan-comprar-abrir-pago">
-                {t('tuPlan.d3b.compra.abrirPago')}
-              </a>
-            </Button>
-            <p className="text-muted-foreground">{t('tuPlan.d3b.compra.seActualiza')}</p>
-          </div>
-        )}
+        {pago && seguimiento.urlDePago && <EnlaceDePago url={seguimiento.urlDePago} dataTour="tu-plan-comprar-abrir-pago" />}
 
         {aviso && <p className="text-sm font-medium">{aviso}</p>}
         {error && (
