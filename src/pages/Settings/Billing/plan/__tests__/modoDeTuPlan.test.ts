@@ -121,9 +121,11 @@ describe('botonesDeTuPlan: los diez botones en una sola tabla', () => {
       expect(BOTONES_DE_TU_PLAN[nombre as keyof typeof BOTONES_DE_TU_PLAN].permiso).toBe('billing:subscriptions:manage')
   })
 
-  it('D3a sólo pinta HABLAR y SUBE_A; los de D3b y D3c llegan con su bloque', () => {
-    // En el orden en que los mandó el SERVIDOR.
-    expect(botonesQueSePintan(todos, conPermiso)).toEqual(['SUBE_A', 'HABLAR'])
+  it('D3a y D3b pintan los suyos; la transferencia llega con D3c', () => {
+    // En el orden en que los mandó el SERVIDOR, sin los de D3c.
+    const pintados = botonesQueSePintan(todos, conPermiso)
+    expect(pintados).toEqual(todos.filter(b => !['TRANSFERENCIA', 'YA_TE_PAGUE'].includes(b)))
+    expect(pintados).toHaveLength(8)
   })
 
   it('un botón sin su permiso no se pinta', () => {
