@@ -188,16 +188,39 @@ export function useVenueTier(): {
  * cache, so the active venue's badge reuses the gate's fetch.
  *
  * @param enabled gate the network call (e.g. only fetch list rows while the switcher popover is open).
+ * @param opciones `fresca`: se vuelve a leer al montar o al prenderse, aunque la caché siga fresca («Tu plan», Codex d3a r2 #4). Los
+ * demás, como hoy.
  */
 export function useVenuePlanTier(
   venueId: string | undefined,
   enabled = true,
-): { tier: TierId | null; commercialTier: TierId | null; basic: boolean; nombre: string | null; isLoading: boolean } {
-  const { data, isLoading } = useQuery({
+  opciones?: { fresca?: boolean },
+): {
+  tier: TierId | null
+  commercialTier: TierId | null
+  basic: boolean
+  nombre: string | null
+  /**
+   * Planes libres: la escalera del SERVIDOR (`undefined` sin una v2). A diferencia de `useVenueTier().escalera`, se lee también para
+   * SUPERADMIN, demos y white-label (Codex d3 plan r1 #8, r3 H5): «Tu plan» la necesita aunque su candado no aplique.
+   */
+  escalera: PlanQueAbreLaFuncion[] | undefined
+  isLoading: boolean
+  isFetching: boolean
+  /** Cuándo llegó la escalera que hay (0 sin ninguna): «Tu plan» sólo usa la que llegó después de entrar (Codex d3a r3 #3). */
+  dataUpdatedAt: number
+  /** La última lectura falló (TanStack conserva la escalera de antes): «Tu plan» no la usa (Codex d3a r5 #2). */
+  isError: boolean
+  /** Sin conexión la lectura queda en pausa con la escalera de antes (Codex d3a r6 #1). */
+  isPaused: boolean
+} {
+  const { data, isLoading, isFetching, dataUpdatedAt, isError, isPaused } = useQuery({
     queryKey: planTierQueryKey(venueId),
     queryFn: () => getVenuePlanTierInfo(venueId!),
     enabled: enabled && !!venueId,
-    staleTime: 5 * 60 * 1000,
+    // `fresca` con staleTime 0 y no `refetchOnMount: 'always'`: «Tu plan» la prende DESPUÉS de montar (al saber que es LIBRES), y al
+    // prenderse TanStack sólo lee si lo guardado está viejo; el candado global (`useVenueTier`) la tiene casi siempre fresca.
+    staleTime: opciones?.fresca ? 0 : 5 * 60 * 1000,
   })
   // Plan Básico: no es un tier (el tier sigue en FREE); el chip lo dice con su nombre.
   return {
@@ -206,7 +229,12 @@ export function useVenuePlanTier(
     basic: data?.basicPlanActive === true,
     // Planes libres: el nombre del plan del negocio en la v2 vigente (`null` sin ella).
     nombre: data?.planName ?? null,
+    escalera: data?.planLadder,
     isLoading,
+    isFetching,
+    dataUpdatedAt,
+    isError,
+    isPaused,
   }
 }
 

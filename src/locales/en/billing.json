@@ -890,6 +890,47 @@
     "draftSaveFailed": "We could not save your selection in this browser. Keep this page open to preserve it.",
     "managePlan": "Manage your plan renewal in Your purchases.",
     "fundingIssue": "A refund or dispute affected this purchase’s funding. We are reviewing its access. Features funded by other purchases remain available.",
-    "cancelWithFundingIssue": "Renewal will stop on {{date}}. Cancelling does not resolve the funding review for {{name}}."
+    "cancelWithFundingIssue": "Renewal will stop on {{date}}. Cancelling does not resolve the funding review for {{name}}.",
+    "planEnTuPlan": "Plans are chosen in «Your plan», above.",
+    "planHablar": "To change your plan, talk to us.",
+    "planHablarMensaje": "Hi, I want to change my Avoqado plan."
+  },
+  "tuPlan": {
+    "titulo": "Your plan: {{plan}}",
+    "acceso": {
+      "CORTESIA": "Your current access: {{plan}}, complimentary until {{date}}",
+      "PRUEBA": "Your current access: {{plan}} trial until {{date}}",
+      "PREPAGO": "Your current access: {{plan}}, paid until {{date}}",
+      "PRORROGA": "Your current access: {{plan}}, extended until {{date}}",
+      "otro": "Your current access: {{plan}} until {{date}}"
+    },
+    "suscripcion": {
+      "conImporte": "Your subscription: {{plan}}, charged on {{date}} · {{amount}}",
+      "conFecha": "Your subscription: {{plan}}, charged on {{date}}",
+      "sola": "Your subscription: {{plan}}"
+    },
+    "cobroFallido": "We couldn't charge your card on {{el}}. You have until {{hasta}}",
+    "subeA": "{{plan}} suits you better: see it in the table",
+    "subeASinNombre": "See the plans in the table",
+    "hablar": "Talk to us",
+    "hablarMensaje": "Hi, I have a question about my Avoqado {{plan}} plan.",
+    "elegirMensaje": "Hi, I want to switch to the Avoqado {{plan}} plan.",
+    "sinDatos": "We couldn't load your plans.",
+    "reintentar": "Retry",
+    "tabla": {
+      "titulo": "Plans",
+      "tuPlan": "Your plan",
+      "sinCosto": "No cost",
+      "usuarios_one": "{{count}} user",
+      "usuarios_other": "{{count}} users",
+      "sinTope": "Unlimited users",
+      "tuVersion": "Your version: {{precio}}",
+      "hoy": "Today: {{precio}}",
+      "cambia": "changes",
+      "yaNoSeVende": "No longer sold",
+      "seRenuevaIgual": "Renews the same",
+      "elegir": "Choose",
+      "pasarAGratis": "You move to {{plan}} on {{date}} unless you renew"
+    }
   }
 }

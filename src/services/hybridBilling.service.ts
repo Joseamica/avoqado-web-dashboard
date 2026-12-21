@@ -100,6 +100,8 @@ export type FeatureGridOffer = {
   suVersion?: { ofertaNumero: number; publicationId: string; price: number; includedFeatureCodes: string[]; usuarios: number | null }
   /** Planes libres: el plan ya no se vende y sólo sale porque este negocio es su titular. */
   fueraDeVenta?: true
+  /** Planes libres, sólo en `planesDeLaOferta`: el tope público de usuarios del plan (`null` = sin tope; los planes por tier no lo traen). */
+  usuarios?: number | null
 }
 export type FeatureGridEntry = {
   id: string
@@ -122,6 +124,8 @@ export type FeatureGrid = {
   planListOffers?: { PRO: FeatureGridOffer | null; PREMIUM: FeatureGridOffer | null }
   /** Planes libres (servidor prendido con una v2): la oferta de cada plan por su id; llaves `<id>` (al mes) y `<id>:YEARLY`. */
   planesDeLaOferta?: Record<string, FeatureGridOffer>
+  /** Planes libres: `false` si alguna versión de este negocio no se pudo leer (sus precios no son de fiar: «Tu plan» no se pinta). */
+  versionesCompletas?: false
   entries: FeatureGridEntry[]
 }
 export type HybridReplacementOptions = {
@@ -300,6 +304,7 @@ const gridOffer = z.object({
     })
     .optional(),
   fueraDeVenta: z.literal(true).optional(),
+  usuarios: z.number().int().min(1).nullable().optional(),
 })
 const featureGridSchema = z.object({
   catalogVersion: z.string().min(1),
@@ -307,6 +312,7 @@ const featureGridSchema = z.object({
   plans: z.object({ PRO: gridOffer.nullable(), PREMIUM: gridOffer.nullable() }),
   planListOffers: z.object({ PRO: gridOffer.nullable(), PREMIUM: gridOffer.nullable() }).optional(),
   planesDeLaOferta: z.record(z.string(), gridOffer).optional(),
+  versionesCompletas: z.literal(false).optional(),
   entries: z
     .array(
       z.object({

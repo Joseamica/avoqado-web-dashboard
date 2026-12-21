@@ -664,7 +664,8 @@ describe('what the page keeps honest when something fails or changes mid-way', (
     expect(screen.queryByRole('radio', { name: /Gratis/ })).toBeNull()
     expect(screen.queryByText('Tu plan actual')).toBeNull()
     expect(review()).toBeNull()
-    expect(screen.getByText('checkout cerrado')).toBeInTheDocument()
+    // Planes libres (Codex d3a r1 H1): sin «Tu plan» no se sabe qué se vende: tampoco el panel de compras.
+    expect(screen.queryByText('checkout cerrado')).toBeNull()
   })
 
   // D4 (5-nov): two clicks in the same instant both reached the server before `busy` disabled the button.

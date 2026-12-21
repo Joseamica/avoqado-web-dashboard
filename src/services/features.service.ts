@@ -135,13 +135,7 @@ export const downloadInvoice = async (venueId: string, invoiceId: string): Promi
 
 /** Why the owner cancels (spec §4.4). Mirrors the server's CANCELLATION_REASONS by exact name. */
 export type CancellationReason =
-  | 'TOO_EXPENSIVE'
-  | 'UNUSED'
-  | 'MISSING_FEATURES'
-  | 'TOO_COMPLEX'
-  | 'SWITCHED_SERVICE'
-  | 'TEMPORARY'
-  | 'OTHER'
+  'TOO_EXPENSIVE' | 'UNUSED' | 'MISSING_FEATURES' | 'TOO_COMPLEX' | 'SWITCHED_SERVICE' | 'TEMPORARY' | 'OTHER'
 export interface CancellationInput {
   reason?: CancellationReason
   comment?: string
@@ -282,6 +276,52 @@ export interface PlanState {
   } | null
   /** Planes editables (B2, Task 7): sólo con una versión del editor. Sin ella, «Tu plan» es el de hoy. */
   cotizacion?: CotizacionDeTuPlan
+  // ── Planes libres (B2-S2 / D3a). Todos opcionales: un SERVIDOR anterior, o con el interruptor apagado, no los manda y «Tu plan» es
+  // el de hoy. Se leen a la defensiva donde se usan (`modoDeTuPlan`, `TuPlanLibre`): un valor que no cuadra no se pinta.
+  /** Qué «Tu plan» se pinta. Sin él (y sin `botones`), la página de hoy. */
+  modoDelPlan?: 'LIBRES' | 'CLASICO' | 'DESCONOCIDO'
+  /** El plan del negocio en la v2 vigente; `null` = ninguno (p. ej. el Básico híbrido con nada cobrando). */
+  planId?: string | null
+  /** Hasta cuándo está cubierto (ISO), con lo que ya pagó o le dieron. */
+  pagadoHasta?: string | null
+  finDeGracia?: string | null
+  /** El día en que pasa a Gratis si nada lo renueva (ISO, toda la cadena de periodos con su gracia); null si algo lo renueva o no aplica. */
+  pasaAGratisEl?: string | null
+  /** La cortesía, prueba, prepago o prórroga que da el acceso de hoy. */
+  planLocal?: { tipo: string; planId: string; planName: string; hasta: string; finDeGracia?: string } | null
+  /** Lo que el SERVIDOR deja hacer en «Tu plan» (ver `plan/botonesDeTuPlan.ts`). */
+  botones?: string[]
+  cobroAlVencer?: {
+    estado: string
+    planName: string
+    intervalo: 'MONTHLY' | 'YEARLY' | null
+    marca: string | null
+    ultimos4: string | null
+    seCobraEl: string | null
+    importeCents: number | null
+    apunteId: string
+    revision: number
+  } | null
+  pagoManual?: { transferenciaDisponible: boolean; intentos: unknown[]; conTarjetaAutomatica: string | null }
+  planDeLaTarjeta?: { planId: string; planName: string } | null
+  pagaDoce?: { via: 'APUNTE' | 'COMPRA' | 'GUARDAR' | 'PAGAR_HOY'; planId: string; planName: string; importeCents: number | null } | null
+  subeA?: { planId: string; planName: string } | null
+  /** Texto del SERVIDOR (ya con las fechas en la zona del negocio): se enseña tal cual. */
+  mensajeDelCobro?: string | null
+  cobroFallido?: { el: string; hasta: string } | null
+  /** La suscripción o el apunte que cobra. `importeCents` en centavos con IVA. */
+  obligacion?: {
+    tipo: 'SUSCRIPCION' | 'APUNTE'
+    id: string
+    revision: number
+    planId: string
+    planName: string
+    intervalo: 'MONTHLY' | 'YEARLY' | null
+    importeCents: number | null
+    estado: 'AL_DIA' | 'COBRANDO' | 'FALLO' | 'REVISAR'
+    seCobraEl: string | null
+    hasta: string | null
+  } | null
 }
 
 /** Get the venue's base-plan state. */
