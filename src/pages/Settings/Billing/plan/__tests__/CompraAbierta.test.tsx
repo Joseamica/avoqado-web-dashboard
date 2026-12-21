@@ -258,6 +258,23 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
     }
   })
 
+  // Codex D2 código r6 #3: una relectura que nunca contesta (sin tiempo límite) no deja el recuadro sin volver a pedir.
+  it('🔴 en el alta, una relectura colgada se suelta a los 30 s y se vuelve a pedir', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.mocked(hybridBilling.current).mockResolvedValue(null as never)
+      const alTerminar = vi.fn(() => new Promise<void>(() => {}))
+      pintaEnElAlta(alTerminar)
+      await waitFor(() => expect(alTerminar).toHaveBeenCalledTimes(1))
+      await vi.advanceTimersByTimeAsync(25_000)
+      expect(alTerminar).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(10_000)
+      await waitFor(() => expect(alTerminar).toHaveBeenCalledTimes(2))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('en el alta, con la compra del alta todavía abierta no relee el progreso', async () => {
     vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING', 'q1') as never)
     const alTerminar = vi.fn()

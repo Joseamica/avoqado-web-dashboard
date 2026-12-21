@@ -113,14 +113,20 @@ export function CompraAbiertaDeTuPlan({
   // alta, que desmonta este recuadro en cuanto ya no la tiene abierta. Si releer falla, la siguiente vuelta lo vuelve a pedir (r2 #3).
   const alTerminarActual = useRef(alTerminar)
   alTerminarActual.current = alTerminar
-  const releyendo = useRef(false)
+  // No se vuelve a pedir mientras la relectura anterior no conteste (r5 #3), salvo que lleve 30 s colgada: el cliente no tiene tiempo
+  // límite y una petición que nunca contesta dejaría el alta sin avanzar (Codex D2 código r6 #3).
+  const releyendoDesde = useRef<number | null>(null)
   useEffect(() => {
-    if (!actual.isSuccess || releyendo.current || !alTerminarActual.current) return
+    if (!actual.isSuccess || !alTerminarActual.current) return
+    if (releyendoDesde.current !== null && Date.now() - releyendoDesde.current < 30_000) return
     if (abierta && (!compraDelAlta || abierta.id === compraDelAlta)) return
-    releyendo.current = true
+    const mia = Date.now()
+    releyendoDesde.current = mia
     void Promise.resolve(alTerminarActual.current())
       .catch(() => undefined)
-      .finally(() => (releyendo.current = false))
+      .finally(() => {
+        if (releyendoDesde.current === mia) releyendoDesde.current = null
+      })
   }, [actual.dataUpdatedAt, actual.isSuccess, abierta, compraDelAlta])
   // Codex d3b r2 #2: lo retomado vale sólo para ESA compra; si termina y aparece otra, el recuadro es de la otra.
   const pagoDeEsta = pago && pago.purchaseId === abierta?.id ? pago : null
