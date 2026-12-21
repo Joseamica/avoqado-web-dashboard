@@ -34,7 +34,8 @@ export const serverMessage = (value: unknown, fallback: string) => {
   return response?.data?.message ?? fallback
 }
 
-const REFRESH = [
+/** Lo que se vuelve a leer tras escribir en el plan (también D3b, «Tu plan» que cobra). */
+export const REFRESH = [
   'venuePlan',
   'featureGrid',
   'venueFeatures',

@@ -931,6 +931,24 @@
       "seRenuevaIgual": "Renews the same",
       "elegir": "Choose",
       "pasarAGratis": "You move to {{plan}} on {{date}} unless you renew"
+    },
+    "d3b": {
+      "cargando": "Loading…",
+      "cerrar": "Close",
+      "cadaMes": "every month",
+      "cadaAnio": "every year",
+      "errorGeneral": "We couldn't complete the operation. Please try again.",
+      "sinAlmacenamiento": "Your browser didn't let us save the payment in progress. Free up space or use another browser and try again.",
+      "tarjeta": {
+        "titulo": "Card for your plan",
+        "seCobra": "{{amount}} will be charged on {{date}} for {{plan}} {{cada}}.",
+        "seCobraSinFecha": "{{amount}} will be charged for {{plan}} {{cada}}.",
+        "guardar": "Save card",
+        "guardando": "Saving…",
+        "lista": "Your card was saved",
+        "stripeNoCarga": "We couldn't load the card form. Check your connection and try again.",
+        "enDuda": "We couldn't confirm whether your card was saved. We'll check again when you come back; if you see the card in «Your plan», it's done."
+      }
     }
   }
 }

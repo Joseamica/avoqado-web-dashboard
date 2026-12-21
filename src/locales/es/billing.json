@@ -931,6 +931,24 @@
       "seRenuevaIgual": "Se renueva igual",
       "elegir": "Elegir",
       "pasarAGratis": "Pasas a {{plan}} el {{date}} si no lo renuevas"
+    },
+    "d3b": {
+      "cargando": "Cargando…",
+      "cerrar": "Cerrar",
+      "cadaMes": "cada mes",
+      "cadaAnio": "cada año",
+      "errorGeneral": "No pudimos completar la operación. Vuelve a intentarlo.",
+      "sinAlmacenamiento": "Tu navegador no nos dejó guardar el pago en curso. Libera espacio o usa otro navegador y vuelve a intentarlo.",
+      "tarjeta": {
+        "titulo": "Tarjeta para tu plan",
+        "seCobra": "Se cobrará {{amount}} el {{date}} por {{plan}} {{cada}}.",
+        "seCobraSinFecha": "Se cobrará {{amount}} por {{plan}} {{cada}}.",
+        "guardar": "Guardar tarjeta",
+        "guardando": "Guardando…",
+        "lista": "Tu tarjeta quedó guardada",
+        "stripeNoCarga": "No pudimos cargar el formulario de la tarjeta. Revisa tu conexión y vuelve a intentarlo.",
+        "enDuda": "No supimos si tu tarjeta quedó guardada. Lo revisamos solos al volver a entrar; si ves la tarjeta en «Tu plan», ya quedó."
+      }
     }
   }
 }
