@@ -1,0 +1,111 @@
+// Planes libres D3b (T3): quitar la tarjeta y «Paga 12 meses» (APUNTE) mandan lo que vio la dueña, una vez por toque; un 409 o
+// «quitada: false» se dicen y no cierran.
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { planesLibres } from '@/services/planesLibres.service'
+import { type CambioDeLaTarjeta, CambioDeLaTarjetaDialog } from '../CambioDeLaTarjeta'
+
+vi.mock('react-i18next', async () => {
+  const { default: es } = await import('@/locales/es/billing.json')
+  const lookup = (key: string) => key.split('.').reduce((node: any, part) => node?.[part], es)
+  return {
+    useTranslation: () => ({
+      i18n: { language: 'es' },
+      t: (key: string, params: Record<string, unknown> = {}) =>
+        String(lookup(key) ?? key).replace(/\{\{(\w+)\}\}/g, (_, name) => String(params[name])),
+    }),
+  }
+})
+const toast = vi.fn()
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }))
+vi.mock('@/services/planesLibres.service', () => ({ planesLibres: { quitarTarjeta: vi.fn(), cambiarIntervalo: vi.fn() } }))
+
+const QUITAR: CambioDeLaTarjeta = {
+  tipo: 'QUITAR',
+  obligacionId: 'ap1',
+  revision: 3,
+  planName: 'Básico',
+  ultimos4: '4242',
+  seCobraEl: '2027-01-15T06:00:00.000Z',
+  enLaGracia: false,
+  gratis: 'Gratis',
+}
+const ANUAL: CambioDeLaTarjeta = {
+  tipo: 'ANUAL',
+  apunteId: 'ap1',
+  revision: 3,
+  planName: 'Básico',
+  importeCents: 578840,
+  desde: '2027-01-15T06:00:00.000Z',
+}
+
+function abrir(cambio: CambioDeLaTarjeta, onClose = vi.fn()) {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>
+      <CambioDeLaTarjetaDialog venueId="venue" cambio={cambio} onClose={onClose} />
+    </QueryClientProvider>,
+  )
+  return onClose
+}
+
+describe('CambioDeLaTarjetaDialog (D3b)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(planesLibres.quitarTarjeta).mockResolvedValue({ mensaje: 'Quitamos tu tarjeta', quitada: true })
+    vi.mocked(planesLibres.cambiarIntervalo).mockResolvedValue({ mensaje: 'Pasaste a 12 meses' })
+  })
+
+  it('quitar dice qué pasa, manda la obligación y la revisión, y un doble toque es una sola baja', async () => {
+    let soltar!: (v: { mensaje: string; quitada: boolean }) => void
+    vi.mocked(planesLibres.quitarTarjeta).mockImplementation(() => new Promise(resolve => (soltar = resolve)))
+    const onClose = abrir(QUITAR)
+    expect(screen.getByText('Quitar la tarjeta ••4242')).toBeInTheDocument()
+    expect(screen.getByText('Ya no se cobrará Básico el 2027-01-15. Lo que ya pagaste sigue hasta ese día.')).toBeInTheDocument()
+    const boton = screen.getByRole('button', { name: 'Quitar tarjeta' })
+    await userEvent.click(boton)
+    await userEvent.click(boton)
+    expect(planesLibres.quitarTarjeta).toHaveBeenCalledTimes(1)
+    expect(planesLibres.quitarTarjeta).toHaveBeenCalledWith('venue', { obligacionId: 'ap1', revision: 3 })
+    await act(async () => soltar({ mensaje: 'Quitamos tu tarjeta', quitada: true }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(toast).toHaveBeenCalledWith({ title: 'Quitamos tu tarjeta' })
+  })
+
+  it('en la gracia dice que no se volverá a intentar, con el nombre del plan gratis', () => {
+    abrir({ ...QUITAR, enLaGracia: true, gratis: 'Inicial' })
+    expect(
+      screen.getByText('Ya no volveremos a intentar el cobro de Básico. Si no lo pagas de otra forma, pasas a Inicial.'),
+    ).toBeInTheDocument()
+  })
+
+  it('«quitada: false» (ya se cobró) se dice y no cierra', async () => {
+    vi.mocked(planesLibres.quitarTarjeta).mockResolvedValue({ mensaje: 'Ya se había cobrado: tu plan sigue', quitada: false })
+    const onClose = abrir(QUITAR)
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar tarjeta' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ya se había cobrado: tu plan sigue')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Quitar tarjeta' })).not.toBeInTheDocument()
+  })
+
+  it('un 409 (otra pestaña cambió algo) dice su texto y no se repite', async () => {
+    vi.mocked(planesLibres.quitarTarjeta).mockRejectedValue({
+      response: { status: 409, data: { code: 'CONFIRMACION_VIEJA', message: 'Tu plan cambió: revisa y vuelve a intentarlo' } },
+    })
+    abrir(QUITAR)
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar tarjeta' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tu plan cambió: revisa y vuelve a intentarlo')
+    expect(planesLibres.quitarTarjeta).toHaveBeenCalledTimes(1)
+  })
+
+  it('«Paga 12 meses» por APUNTE dice el importe anual y desde cuándo, y manda el apunte y su revisión', async () => {
+    const onClose = abrir(ANUAL)
+    expect(screen.getByText('Se cobrarán $5,788.40 cada año desde el 2027-01-15 por Básico, con tu tarjeta guardada.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar a 12 meses' }))
+    expect(planesLibres.cambiarIntervalo).toHaveBeenCalledWith('venue', { intervalo: 'YEARLY', apunteId: 'ap1', revision: 3 })
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(toast).toHaveBeenCalledWith({ title: 'Pasaste a 12 meses' })
+  })
+})

@@ -948,6 +948,22 @@
         "lista": "Your card was saved",
         "stripeNoCarga": "We couldn't load the card form. Check your connection and try again.",
         "enDuda": "We couldn't confirm whether your card was saved. We'll check again when you come back; if you see the card in «Your plan», it's done."
+      },
+      "listo": "Done",
+      "cancelar": "Cancel",
+      "quitar": {
+        "titulo": "Remove the card",
+        "tituloCon": "Remove the card ••{{ultimos4}}",
+        "conFecha": "{{plan}} will no longer be charged on {{date}}. What you already paid lasts until that day.",
+        "sinFecha": "{{plan}} will no longer be charged automatically. What you already paid lasts until it ends.",
+        "enLaGracia": "We won't try to charge {{plan}} again. If you don't pay another way, you move to {{gratis}}.",
+        "confirmar": "Remove card"
+      },
+      "anual": {
+        "titulo": "Pay 12 months",
+        "conFecha": "{{amount}} will be charged every year from {{date}} for {{plan}}, with your saved card.",
+        "sinFecha": "{{amount}} will be charged every year for {{plan}}, with your saved card.",
+        "confirmar": "Switch to 12 months"
       }
     }
   }

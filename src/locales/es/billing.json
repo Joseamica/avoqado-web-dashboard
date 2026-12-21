@@ -948,6 +948,22 @@
         "lista": "Tu tarjeta quedó guardada",
         "stripeNoCarga": "No pudimos cargar el formulario de la tarjeta. Revisa tu conexión y vuelve a intentarlo.",
         "enDuda": "No supimos si tu tarjeta quedó guardada. Lo revisamos solos al volver a entrar; si ves la tarjeta en «Tu plan», ya quedó."
+      },
+      "listo": "Listo",
+      "cancelar": "Cancelar",
+      "quitar": {
+        "titulo": "Quitar la tarjeta",
+        "tituloCon": "Quitar la tarjeta ••{{ultimos4}}",
+        "conFecha": "Ya no se cobrará {{plan}} el {{date}}. Lo que ya pagaste sigue hasta ese día.",
+        "sinFecha": "Ya no se cobrará {{plan}} automáticamente. Lo que ya pagaste sigue hasta que termine.",
+        "enLaGracia": "Ya no volveremos a intentar el cobro de {{plan}}. Si no lo pagas de otra forma, pasas a {{gratis}}.",
+        "confirmar": "Quitar tarjeta"
+      },
+      "anual": {
+        "titulo": "Pagar 12 meses",
+        "conFecha": "Se cobrarán {{amount}} cada año desde el {{date}} por {{plan}}, con tu tarjeta guardada.",
+        "sinFecha": "Se cobrarán {{amount}} cada año por {{plan}}, con tu tarjeta guardada.",
+        "confirmar": "Cambiar a 12 meses"
       }
     }
   }
