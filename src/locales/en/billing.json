@@ -931,6 +931,96 @@
       "seRenuevaIgual": "Renews the same",
       "elegir": "Choose",
       "pasarAGratis": "You move to {{plan}} on {{date}} unless you renew"
+    },
+    "d3b": {
+      "cargando": "Loading…",
+      "cerrar": "Close",
+      "cadaMes": "every month",
+      "cadaAnio": "every year",
+      "errorGeneral": "We couldn't complete the operation. Please try again.",
+      "sinAlmacenamiento": "Your browser didn't let us save the payment in progress. Free up space or use another browser and try again.",
+      "tarjeta": {
+        "titulo": "Card for your plan",
+        "seCobra": "{{amount}} will be charged on {{date}} for {{plan}} {{cada}}.",
+        "seCobraSinFecha": "{{amount}} will be charged for {{plan}} {{cada}}.",
+        "guardar": "Save card",
+        "guardando": "Saving…",
+        "lista": "Your card was saved",
+        "stripeNoCarga": "We couldn't load the card form. Check your connection and try again.",
+        "enDuda": "We couldn't confirm whether your card was saved. Tap «Check again»; if it still doesn't answer, we'll check on our own next time you come in.",
+        "revisar": "Check again",
+        "sinRevisar": "We couldn't check whether your card was saved."
+      },
+      "listo": "Done",
+      "cancelar": "Cancel",
+      "quitar": {
+        "titulo": "Remove the card",
+        "tituloCon": "Remove the card ••{{ultimos4}}",
+        "conFecha": "{{plan}} will no longer be charged on {{date}}. You keep {{plan}} until that day.",
+        "sinFecha": "{{plan}} will no longer be charged automatically. You keep {{plan}} until it ends.",
+        "enLaGracia": "We won't try to charge {{plan}} again. If you don't pay another way, you move to {{gratis}}.",
+        "confirmar": "Remove card"
+      },
+      "anual": {
+        "titulo": "Pay 12 months",
+        "conFecha": "{{amount}} will be charged every year from {{date}} for {{plan}}, with your saved card.",
+        "sinFecha": "{{amount}} will be charged every year for {{plan}}, with your saved card.",
+        "confirmar": "Switch to 12 months"
+      },
+      "compra": {
+        "titulo": "Switch to {{plan}}",
+        "seguir": "Continue",
+        "dejarTitulo": "Some of your features aren't included in {{plan}}",
+        "dejaras": "You'll lose: {{lista}}",
+        "dejarExplica": "If you continue, you'll stop having them when you switch plans.",
+        "hoySeCobra": "Charged today: {{amount}}",
+        "credito": "{{amount}} of unused time is already discounted.",
+        "conTarjeta": "Charged to your card ••{{last4}}.",
+        "sinTarjeta": "To pay, we'll take you to Stripe's secure page.",
+        "pagar": "Pay {{amount}}",
+        "confirmar": "Confirm change",
+        "cambioElPrecio": "The price changed while you were reviewing it. Check the new amount and confirm again.",
+        "listo": "Done: you now have {{plan}}.",
+        "activando": "Paid: we're activating your plan…",
+        "faltaPagar": "Payment is still pending on Stripe's page.",
+        "abrirPago": "Open the payment page",
+        "seActualiza": "Once you pay, this screen updates on its own.",
+        "registrada": "Your purchase was recorded; you'll find it in «Your purchases».",
+        "sinCobro": "This purchase was canceled or expired without being charged. You can start another one."
+      },
+      "pagarAhora": {
+        "titulo": "Pay now",
+        "sinImporte": "You'll pay what's pending for {{plan}}. Stripe shows you the exact amount before you pay.",
+        "factura": "Your invoice is ready on Stripe's secure page.",
+        "confirmar": "Pay now",
+        "facturaNota": "Once you've paid it, close this window: «Your plan» reloads."
+      },
+      "botones": {
+        "PAGAR_CON_TARJETA": "Pay by card",
+        "PAGAR_AHORA": "Pay now",
+        "GUARDAR_TARJETA": "Save card",
+        "CAMBIAR_TARJETA": "Change card",
+        "QUITAR_TARJETA": "Remove card",
+        "PAGA_12_MESES": "Pay 12 months",
+        "ELIGE": "Choose your plan",
+        "SUBE_A": "Upgrade to {{plan}}"
+      },
+      "enCurso": {
+        "titulo": "You already have a purchase waiting for payment",
+        "texto": "{{lista}}: you started it and it still needs payment. Resume it to pay, or cancel it to buy {{plan}}.",
+        "retomar": "Resume payment",
+        "cancelar": "Cancel it"
+      },
+      "abierta": {
+        "espera": "You have a {{lista}} purchase waiting for payment.",
+        "activando": "Your {{lista}} purchase is paid; it's being activated."
+      },
+      "quien": {
+        "titulo": "The {{plan}} plan allows {{cap}} users",
+        "alComprar": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated as soon as the payment is confirmed (they're not deleted: reactivate them in Team if you move to a plan with more users).",
+        "alQuitarConFecha": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated when your plan ends, on {{date}} (they're not deleted: reactivate them in Team if you move to a plan with more users).",
+        "alQuitarSinFecha": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated when your plan ends (they're not deleted: reactivate them in Team if you move to a plan with more users)."
+      }
     }
   }
 }

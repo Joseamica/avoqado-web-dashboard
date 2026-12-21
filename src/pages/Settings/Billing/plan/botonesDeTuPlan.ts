@@ -13,7 +13,7 @@ export const BOTONES_DE_TU_PLAN = {
   CAMBIAR_TARJETA: { destino: 'D3B', permiso: MANAGE },
   QUITAR_TARJETA: { destino: 'D3B', permiso: MANAGE },
   PAGA_12_MESES: { destino: 'D3B', permiso: MANAGE },
-  // «Sube a…»: en D3a, un enlace a su columna de la tabla; su compra llega con D3b.
+  // «Sube a…»: compra ese plan (D3b).
   SUBE_A: { destino: 'D3B', permiso: MANAGE },
   TRANSFERENCIA: { destino: 'D3C', permiso: MANAGE },
   YA_TE_PAGUE: { destino: 'D3C', permiso: MANAGE },
@@ -22,8 +22,17 @@ export const BOTONES_DE_TU_PLAN = {
 
 export type BotonDeTuPlan = keyof typeof BOTONES_DE_TU_PLAN
 
-/** Los que ya tienen pantalla. D3b y D3c agregan los suyos al llegar (nada se prende antes de B4). */
-const CON_PANTALLA: ReadonlySet<BotonDeTuPlan> = new Set<BotonDeTuPlan>(['HABLAR', 'SUBE_A'])
+/** Los que ya tienen pantalla: D3a (HABLAR) y D3b (tarjeta y compra). D3c agrega la transferencia al llegar (nada se prende antes de B4). */
+const CON_PANTALLA: ReadonlySet<BotonDeTuPlan> = new Set<BotonDeTuPlan>([
+  'HABLAR',
+  'SUBE_A',
+  'PAGAR_CON_TARJETA',
+  'PAGAR_AHORA',
+  'GUARDAR_TARJETA',
+  'CAMBIAR_TARJETA',
+  'QUITAR_TARJETA',
+  'PAGA_12_MESES',
+])
 
 const conocidos = (botones: unknown): BotonDeTuPlan[] =>
   Array.isArray(botones)

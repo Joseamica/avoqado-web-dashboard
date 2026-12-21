@@ -52,7 +52,7 @@ export function HybridTermsSummary({ terms, showRenewal = true }: { terms: Hybri
 }
 const finished = (status: string) => ['COMPLETED', 'CANCELLED', 'EXPIRED'].includes(status)
 const onlineSnapshot = () => getConnectionStatus().isOnline
-const safePaymentUrl = (value?: string | null) => {
+export const safePaymentUrl = (value?: string | null) => {
   try {
     const url = new URL(value ?? '')
     return url.protocol === 'https:' && ['invoice.stripe.com', 'pay.stripe.com'].includes(url.hostname) ? url.href : null

@@ -1,0 +1,187 @@
+// Planes libres D3b (Codex d3b r1 #4): una compra que espera su pago se ve en «Tu plan» al volver, con «Retomar el pago» (la página de
+// Stripe de ESA compra); una ya pagada dice que se está activando; lo que no espera nada no pinta nada.
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { readHybridAttempt, saveHybridAttempt } from '@/lib/hybridIntent'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { hybridBilling } from '@/services/hybridBilling.service'
+import { CompraAbiertaDeTuPlan } from '../seguimientoDeCompra'
+
+vi.mock('react-i18next', async () => {
+  const { default: es } = await import('@/locales/es/billing.json')
+  const lookup = (key: string) => key.split('.').reduce((node: any, part) => node?.[part], es)
+  return {
+    useTranslation: () => ({
+      i18n: { language: 'es' },
+      t: (key: string, params: Record<string, unknown> = {}) =>
+        String(lookup(key) ?? key).replace(/\{\{(\w+)\}\}/g, (_, name) => String(params[name])),
+    }),
+  }
+})
+vi.mock('@/services/hybridBilling.service', () => ({ hybridBilling: { current: vi.fn(), resume: vi.fn(), purchase: vi.fn() } }))
+vi.mock('@/components/billing/HybridCheckout', () => ({
+  safePaymentUrl: (value?: string | null) => (value?.startsWith('https://invoice.stripe.com/') ? value : null),
+}))
+
+const compra = (status: string, id = 'q1', name = 'Básico') => ({ id, status, quote: { lines: [{ name }] } })
+let client: QueryClient
+function pinta() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <CompraAbiertaDeTuPlan venueId="venue" />
+    </QueryClientProvider>,
+  )
+}
+
+describe('CompraAbiertaDeTuPlan (D3b)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    const data = new Map<string, string>()
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => data.get(key) ?? null,
+        setItem: (key: string, value: string) => data.set(key, value),
+        removeItem: (key: string) => data.delete(key),
+      },
+    })
+  })
+
+  it('sin compra abierta, o con una cotización suelta, no pinta nada', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(null)
+    const vista = pinta()
+    await new Promise(r => setTimeout(r, 20))
+    expect(vista.container).toBeEmptyDOMElement()
+    vista.unmount()
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('QUOTED') as never)
+    const otra = pinta()
+    await new Promise(r => setTimeout(r, 20))
+    expect(otra.container).toBeEmptyDOMElement()
+  })
+
+  it('🔴 una compra esperando su pago se ve y «Retomar el pago» trae la página de ESA compra', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    vi.mocked(hybridBilling.resume).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    pinta()
+    expect(await screen.findByText('Tienes una compra de Básico esperando el pago.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Retomar el pago' }))
+    expect(hybridBilling.resume).toHaveBeenCalledWith('venue', 'q1')
+    expect(await screen.findByRole('link', { name: 'Abrir la página de pago' })).toHaveAttribute('href', 'https://invoice.stripe.com/i/q1')
+  })
+
+  it('🔴 dos toques en el mismo instante en «Retomar el pago» mandan UNA petición', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    vi.mocked(hybridBilling.resume).mockReturnValue(new Promise(() => {}))
+    pinta()
+    const boton = await screen.findByRole('button', { name: 'Retomar el pago' })
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    await waitFor(() => expect(hybridBilling.resume).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 30))
+    expect(hybridBilling.resume).toHaveBeenCalledTimes(1)
+  })
+
+  it('una ya pagada dice que se está activando, sin botón de pago', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAID') as never)
+    pinta()
+    expect(await screen.findByText('Tu compra de Básico ya se pagó; se está activando.')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('🔴 si la compra retomada termina y aparece OTRA esperando su pago, el recuadro es de la nueva (no arrastra la anterior)', async () => {
+    vi.mocked(hybridBilling.current)
+      .mockResolvedValueOnce(compra('PAYMENT_PENDING') as never)
+      .mockResolvedValue(compra('PAYMENT_PENDING', 'q2', 'Pro') as never)
+    vi.mocked(hybridBilling.resume).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(compra('CANCELLED') as never)
+    pinta()
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
+    expect(await screen.findByText('Tienes una compra de Pro esperando el pago.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retomar el pago' })).toBeInTheDocument()
+    expect(screen.queryByText(/se canceló o venció/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('un 409 al retomar vuelve a leer «Tu plan»', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    vi.mocked(hybridBilling.resume).mockRejectedValue({ response: { status: 409, data: { code: 'X', message: 'Esa compra ya cambió' } } })
+    pinta()
+    const releer = vi.spyOn(client, 'invalidateQueries')
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esa compra ya cambió')
+    expect(releer).toHaveBeenCalledWith({ queryKey: ['venuePlan', 'venue'] })
+  })
+
+  it('🔴 lo guardado de una compra que ya terminó (se pagó estando fuera) se borra al volver', async () => {
+    saveHybridAttempt('venue', { id: 'q-vieja', clientKey: 'llave-12345' })
+    vi.mocked(hybridBilling.current).mockResolvedValue(null)
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(compra('COMPLETED', 'q-vieja') as never)
+    pinta()
+    await waitFor(() => expect(readHybridAttempt('venue')).toBeNull())
+    expect(hybridBilling.purchase).toHaveBeenCalledWith('venue', 'q-vieja')
+  })
+
+  it('lo guardado de la compra que sigue esperando su pago NO se borra', async () => {
+    saveHybridAttempt('venue', { id: 'q1', clientKey: 'llave-12345' })
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    pinta()
+    await screen.findByText('Tienes una compra de Básico esperando el pago.')
+    expect(readHybridAttempt('venue')).toEqual({ id: 'q1', clientKey: 'llave-12345' })
+  })
+
+  it('Codex d3b r3 #2: retomada y ya pagada, el recuadro no sigue diciendo «esperando el pago»', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    vi.mocked(hybridBilling.resume).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(compra('PAID') as never)
+    pinta()
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
+    await waitFor(() => expect(screen.queryByText('Tienes una compra de Básico esperando el pago.')).not.toBeInTheDocument())
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('Codex d3b r4 #2: al terminar la compra retomada, mientras se relee no vuelve «esperando el pago»', async () => {
+    vi.mocked(hybridBilling.current)
+      .mockResolvedValueOnce(compra('PAYMENT_PENDING') as never)
+      .mockReturnValue(new Promise(() => {}) as never)
+    vi.mocked(hybridBilling.resume).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(compra('COMPLETED') as never)
+    pinta()
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
+    await waitFor(() => expect(hybridBilling.current).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText('Tienes una compra de Básico esperando el pago.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retomar el pago' })).not.toBeInTheDocument()
+  })
+
+  it('full-testing d3b: retomada y todavía sin pagar, el recuadro sigue diciendo de qué es la compra junto a la liga', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    vi.mocked(hybridBilling.resume).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    pinta()
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
+    expect(await screen.findByRole('link', { name: 'Abrir la página de pago' })).toBeInTheDocument()
+    expect(screen.getByText('Tienes una compra de Básico esperando el pago.')).toBeInTheDocument()
+  })
+})

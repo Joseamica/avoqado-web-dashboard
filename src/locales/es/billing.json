@@ -931,6 +931,96 @@
       "seRenuevaIgual": "Se renueva igual",
       "elegir": "Elegir",
       "pasarAGratis": "Pasas a {{plan}} el {{date}} si no lo renuevas"
+    },
+    "d3b": {
+      "cargando": "Cargando…",
+      "cerrar": "Cerrar",
+      "cadaMes": "cada mes",
+      "cadaAnio": "cada año",
+      "errorGeneral": "No pudimos completar la operación. Vuelve a intentarlo.",
+      "sinAlmacenamiento": "Tu navegador no nos dejó guardar el pago en curso. Libera espacio o usa otro navegador y vuelve a intentarlo.",
+      "tarjeta": {
+        "titulo": "Tarjeta para tu plan",
+        "seCobra": "Se cobrará {{amount}} el {{date}} por {{plan}} {{cada}}.",
+        "seCobraSinFecha": "Se cobrará {{amount}} por {{plan}} {{cada}}.",
+        "guardar": "Guardar tarjeta",
+        "guardando": "Guardando…",
+        "lista": "Tu tarjeta quedó guardada",
+        "stripeNoCarga": "No pudimos cargar el formulario de la tarjeta. Revisa tu conexión y vuelve a intentarlo.",
+        "enDuda": "No supimos si tu tarjeta quedó guardada. Toca «Volver a revisar»; si tampoco responde, lo revisamos solos cuando vuelvas a entrar.",
+        "revisar": "Volver a revisar",
+        "sinRevisar": "No pudimos revisar si tu tarjeta quedó guardada."
+      },
+      "listo": "Listo",
+      "cancelar": "Cancelar",
+      "quitar": {
+        "titulo": "Quitar la tarjeta",
+        "tituloCon": "Quitar la tarjeta ••{{ultimos4}}",
+        "conFecha": "Ya no se cobrará {{plan}} el {{date}}. Sigues con {{plan}} hasta ese día.",
+        "sinFecha": "Ya no se cobrará {{plan}} automáticamente. Sigues con {{plan}} hasta que termine.",
+        "enLaGracia": "Ya no volveremos a intentar el cobro de {{plan}}. Si no lo pagas de otra forma, pasas a {{gratis}}.",
+        "confirmar": "Quitar tarjeta"
+      },
+      "anual": {
+        "titulo": "Pagar 12 meses",
+        "conFecha": "Se cobrarán {{amount}} cada año desde el {{date}} por {{plan}}, con tu tarjeta guardada.",
+        "sinFecha": "Se cobrarán {{amount}} cada año por {{plan}}, con tu tarjeta guardada.",
+        "confirmar": "Cambiar a 12 meses"
+      },
+      "compra": {
+        "titulo": "Cambiar a {{plan}}",
+        "seguir": "Seguir",
+        "dejarTitulo": "Algunas de tus funciones no vienen en {{plan}}",
+        "dejaras": "Dejarás: {{lista}}",
+        "dejarExplica": "Si sigues, dejarás de tenerlas al cambiar de plan.",
+        "hoySeCobra": "Hoy se cobra {{amount}}",
+        "credito": "Ya se descuentan {{amount}} de lo que no usaste.",
+        "conTarjeta": "Se cobra a tu tarjeta ••{{last4}}.",
+        "sinTarjeta": "Al pagar te llevamos a la página segura de Stripe.",
+        "pagar": "Pagar {{amount}}",
+        "confirmar": "Confirmar cambio",
+        "cambioElPrecio": "El precio cambió mientras lo revisabas. Revisa el nuevo importe y vuelve a confirmar.",
+        "listo": "Listo: ya tienes {{plan}}.",
+        "activando": "Pagado: estamos activando tu plan…",
+        "faltaPagar": "Falta pagar en la página de Stripe.",
+        "abrirPago": "Abrir la página de pago",
+        "seActualiza": "Cuando pagues, esta pantalla se actualiza sola.",
+        "registrada": "Tu compra quedó registrada; la ves en «Tus compras».",
+        "sinCobro": "Esta compra se canceló o venció sin cobrarse. Puedes empezar otra."
+      },
+      "pagarAhora": {
+        "titulo": "Pagar ahora",
+        "sinImporte": "Pagarás lo que quedó pendiente de {{plan}}. Stripe te enseña el importe exacto antes de pagar.",
+        "factura": "Tu factura está lista en la página segura de Stripe.",
+        "confirmar": "Pagar ahora",
+        "facturaNota": "Cuando la pagues, cierra esta ventana: «Tu plan» se vuelve a leer."
+      },
+      "botones": {
+        "PAGAR_CON_TARJETA": "Pagar con tarjeta",
+        "PAGAR_AHORA": "Pagar ahora",
+        "GUARDAR_TARJETA": "Guardar tarjeta",
+        "CAMBIAR_TARJETA": "Cambiar tarjeta",
+        "QUITAR_TARJETA": "Quitar tarjeta",
+        "PAGA_12_MESES": "Paga 12 meses",
+        "ELIGE": "Elige tu plan",
+        "SUBE_A": "Sube a {{plan}}"
+      },
+      "enCurso": {
+        "titulo": "Ya tienes una compra esperando el pago",
+        "texto": "{{lista}}: la empezaste y falta pagarla. Retómala para pagarla, o cancélala para comprar {{plan}}.",
+        "retomar": "Retomar el pago",
+        "cancelar": "Cancelarla"
+      },
+      "abierta": {
+        "espera": "Tienes una compra de {{lista}} esperando el pago.",
+        "activando": "Tu compra de {{lista}} ya se pagó; se está activando."
+      },
+      "quien": {
+        "titulo": "El plan {{plan}} permite {{cap}} usuarios",
+        "alComprar": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).",
+        "alQuitarConFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el {{date}} (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).",
+        "alQuitarSinFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios)."
+      }
     }
   }
 }

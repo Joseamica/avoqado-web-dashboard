@@ -25,6 +25,8 @@ export interface DowngradeReconcileDialogProps {
   confirmLabel?: string
   /** Hybrid checkout only: go on without choosing; the automatic order applies (spec §4.3). */
   onSkip?: () => void
+  /** Planes libres D3b (Codex d3b r4 #3): the caller says which plan and when the others stop; by default, «Gratis». */
+  textos?: { titulo: string; cuerpo: string }
 }
 
 export function DowngradeReconcileDialog({
@@ -36,6 +38,7 @@ export function DowngradeReconcileDialog({
   pending = false,
   confirmLabel,
   onSkip,
+  textos,
 }: DowngradeReconcileDialogProps) {
   const { t } = useTranslation('billing')
   const { formatDate } = useVenueDateTime()
@@ -80,12 +83,13 @@ export function DowngradeReconcileDialog({
               <Users className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="font-semibold">{t('plan.downgrade.explainTitle', { cap: preview.cap })}</h3>
+              <h3 className="font-semibold">{textos?.titulo ?? t('plan.downgrade.explainTitle', { cap: preview.cap })}</h3>
               <p className="text-sm text-muted-foreground">
-                {t(onSkip ? 'plan.downgrade.explainBodyNow' : 'plan.downgrade.explainBody', {
-                  cap: preview.cap,
-                  currentActive: preview.currentActive,
-                })}
+                {textos?.cuerpo ??
+                  t(onSkip ? 'plan.downgrade.explainBodyNow' : 'plan.downgrade.explainBody', {
+                    cap: preview.cap,
+                    currentActive: preview.currentActive,
+                  })}
               </p>
             </div>
           </div>
