@@ -368,6 +368,29 @@ describe('🔴 Codex ronda 10 — recargar con un cobro sin cerrar', () => {
     await refrescoDevuelto.valor
   })
 
+  // Codex D2 código r5 #3 y r7 #3: el recuadro de la compra pide releer el progreso cada vuelta (5 s); una relectura que tarda más no se
+  // cancela con la siguiente (su respuesta llega y cuenta) y no se pide otra encima.
+  it('🔴 releer el progreso otra vez mientras la anterior no contesta NO la cancela: se espera a esa misma respuesta', async () => {
+    getProgress.mockResolvedValue(progresoDe({ planActivationStatus: 'IN_PROGRESS' }))
+    pintar()
+    await screen.findByTestId('pantalla-oferta')
+    let contestar!: (v: unknown) => void
+    let senal: AbortSignal | undefined
+    getProgress.mockReset().mockImplementation((_org: string, _liga: unknown, opciones?: { signal?: AbortSignal }) => {
+      senal = opciones?.signal
+      return new Promise(r => (contestar = r))
+    })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'simular-volver-a-comprobar' }))
+    await user.click(screen.getByRole('button', { name: 'simular-volver-a-comprobar' }))
+    await user.click(screen.getByRole('button', { name: 'simular-volver-a-comprobar' }))
+    expect(getProgress).toHaveBeenCalledTimes(1)
+    expect(senal?.aborted ?? false).toBe(false)
+
+    contestar(progresoDe({ planActivationStatus: 'ACTIVE' }))
+    await waitFor(() => expect(screen.queryByTestId('pantalla-oferta')).not.toBeInTheDocument())
+  })
+
   it('sin cobro abierto, la oferta NO llega bloqueada (regresión)', async () => {
     pintar()
     expect(await screen.findByTestId('pantalla-oferta')).toHaveAttribute('data-activacion-en-curso', 'false')

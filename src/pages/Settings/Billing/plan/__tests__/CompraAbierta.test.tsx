@@ -1,6 +1,6 @@
 // Planes libres D3b (Codex d3b r1 #4): una compra que espera su pago se ve en «Tu plan» al volver, con «Retomar el pago» (la página de
 // Stripe de ESA compra); una ya pagada dice que se está activando; lo que no espera nada no pinta nada.
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { readHybridAttempt, saveHybridAttempt } from '@/lib/hybridIntent'
@@ -35,7 +35,7 @@ function pinta() {
   )
 }
 
-function pintaEnElAlta(alTerminar: () => unknown, compraDelAlta?: string) {
+function pintaEnElAlta(alTerminar: () => void, compraDelAlta?: string) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
@@ -236,43 +236,6 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
     const alTerminar = vi.fn()
     pintaEnElAlta(alTerminar, 'q1')
     await waitFor(() => expect(alTerminar).toHaveBeenCalledTimes(1))
-  })
-
-  // Codex D2 código r5 #3: un progreso que tarda más que la vuelta de 5 s no se vuelve a pedir encima (se cancelaría a sí mismo).
-  it('🔴 en el alta, mientras la relectura del progreso no contesta, no se pide otra', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      vi.mocked(hybridBilling.current).mockResolvedValue(null as never)
-      let contestar!: () => void
-      const alTerminar = vi.fn(() => new Promise<void>(r => (contestar = r)))
-      pintaEnElAlta(alTerminar)
-      await waitFor(() => expect(alTerminar).toHaveBeenCalledTimes(1))
-      await vi.advanceTimersByTimeAsync(5_000)
-      await vi.advanceTimersByTimeAsync(5_000)
-      expect(alTerminar).toHaveBeenCalledTimes(1)
-      await act(async () => contestar())
-      await vi.advanceTimersByTimeAsync(5_000)
-      await waitFor(() => expect(alTerminar).toHaveBeenCalledTimes(2))
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  // Codex D2 código r6 #3: una relectura que nunca contesta (sin tiempo límite) no deja el recuadro sin volver a pedir.
-  it('🔴 en el alta, una relectura colgada se suelta a los 30 s y se vuelve a pedir', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      vi.mocked(hybridBilling.current).mockResolvedValue(null as never)
-      const alTerminar = vi.fn(() => new Promise<void>(() => {}))
-      pintaEnElAlta(alTerminar)
-      await waitFor(() => expect(alTerminar).toHaveBeenCalledTimes(1))
-      await vi.advanceTimersByTimeAsync(25_000)
-      expect(alTerminar).toHaveBeenCalledTimes(1)
-      await vi.advanceTimersByTimeAsync(10_000)
-      await waitFor(() => expect(alTerminar).toHaveBeenCalledTimes(2))
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('en el alta, con la compra del alta todavía abierta no relee el progreso', async () => {

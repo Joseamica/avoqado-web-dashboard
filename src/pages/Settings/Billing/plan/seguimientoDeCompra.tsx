@@ -82,8 +82,7 @@ export function CompraAbiertaDeTuPlan({
   compraDelAlta,
 }: {
   venueId: string
-  /** Si devuelve una promesa, no se vuelve a pedir hasta que conteste (Codex D2 código r5 #3: una relectura lenta no se cancela a sí misma). */
-  alTerminar?: () => unknown
+  alTerminar?: () => void
   /** La compra que el progreso del alta dice abierta (Codex D2 código r4 #5): si la abierta ya es otra, el alta relee su progreso. */
   compraDelAlta?: string
 }) {
@@ -113,20 +112,8 @@ export function CompraAbiertaDeTuPlan({
   // alta, que desmonta este recuadro en cuanto ya no la tiene abierta. Si releer falla, la siguiente vuelta lo vuelve a pedir (r2 #3).
   const alTerminarActual = useRef(alTerminar)
   alTerminarActual.current = alTerminar
-  // No se vuelve a pedir mientras la relectura anterior no conteste (r5 #3), salvo que lleve 30 s colgada: el cliente no tiene tiempo
-  // límite y una petición que nunca contesta dejaría el alta sin avanzar (Codex D2 código r6 #3).
-  const releyendoDesde = useRef<number | null>(null)
   useEffect(() => {
-    if (!actual.isSuccess || !alTerminarActual.current) return
-    if (releyendoDesde.current !== null && Date.now() - releyendoDesde.current < 30_000) return
-    if (abierta && (!compraDelAlta || abierta.id === compraDelAlta)) return
-    const mia = Date.now()
-    releyendoDesde.current = mia
-    void Promise.resolve(alTerminarActual.current())
-      .catch(() => undefined)
-      .finally(() => {
-        if (releyendoDesde.current === mia) releyendoDesde.current = null
-      })
+    if (actual.isSuccess && (!abierta || (compraDelAlta && abierta.id !== compraDelAlta))) alTerminarActual.current?.()
   }, [actual.dataUpdatedAt, actual.isSuccess, abierta, compraDelAlta])
   // Codex d3b r2 #2: lo retomado vale sólo para ESA compra; si termina y aparece otra, el recuadro es de la otra.
   const pagoDeEsta = pago && pago.purchaseId === abierta?.id ? pago : null

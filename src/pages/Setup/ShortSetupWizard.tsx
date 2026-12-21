@@ -298,8 +298,10 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
             onPruebaTerminada={setPruebaTerminada}
             onFinish={() => void terminar()}
             // Devuelve la PROMESA: «Volver a comprobar» se queda apagado hasta que el progreso llega (Codex R12).
+            // `cancelRefetch: false`: releer mientras otra relectura va en camino se espera a ESA respuesta; con el valor de fábrica la
+            // cancelaba y una respuesta lenta (más que la vuelta de 5 s del recuadro de la compra) nunca llegaba (Codex D2 código r5 #3, r7 #3).
             onRefreshProgress={async () => {
-              await refetch()
+              await refetch({ cancelRefetch: false })
             }}
             activacionEnCurso={estadoDelCobro === 'IN_PROGRESS' && !altaTerminada}
             onFreePlan={plan => guardarYAvanzar(() => setupService.saveStep(organizationId, BACKEND_STEP_BY_ID.offer, { plan }), 'done')}
