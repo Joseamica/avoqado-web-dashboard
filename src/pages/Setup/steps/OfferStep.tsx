@@ -1251,7 +1251,9 @@ export function OfferStep({
             <span className="flex-1">{t('plans.ligaMuerta')}</span>
           </div>
         )}
-        {compraAbierta && venueId && <CompraAbiertaDeTuPlan venueId={venueId} alTerminar={() => void onRefreshProgress()} />}
+        {compraAbierta && venueId && (
+          <CompraAbiertaDeTuPlan venueId={venueId} alTerminar={() => void onRefreshProgress()} compraDelAlta={compraDelAlta?.id} />
+        )}
 
         {(alta.desfase && desfaseSinArreglo) || alta.sinLectura ? (
           // r1 #7 (desfase que no se arregló) y Codex D2 código r1 #5 (la oferta no se pudo leer): lo dice, con «Reintentar».

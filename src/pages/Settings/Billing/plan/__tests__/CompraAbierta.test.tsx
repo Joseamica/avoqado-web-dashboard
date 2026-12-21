@@ -35,11 +35,11 @@ function pinta() {
   )
 }
 
-function pintaEnElAlta(alTerminar: () => void) {
+function pintaEnElAlta(alTerminar: () => void, compraDelAlta?: string) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <CompraAbiertaDeTuPlan venueId="venue" alTerminar={alTerminar} />
+      <CompraAbiertaDeTuPlan venueId="venue" alTerminar={alTerminar} compraDelAlta={compraDelAlta} />
     </QueryClientProvider>,
   )
 }
@@ -227,6 +227,23 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // Codex D2 código r4 #5: la compra del alta terminó y otro aparato abrió otra; el recuadro relee el progreso (que dice si el alta ya
+  // terminó o cuál compra espera), y con la del alta todavía abierta no lo pide.
+  it('🔴 en el alta, si la compra abierta ya no es la del alta, relee el progreso', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING', 'q2') as never)
+    const alTerminar = vi.fn()
+    pintaEnElAlta(alTerminar, 'q1')
+    await waitFor(() => expect(alTerminar).toHaveBeenCalledTimes(1))
+  })
+
+  it('en el alta, con la compra del alta todavía abierta no relee el progreso', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING', 'q1') as never)
+    const alTerminar = vi.fn()
+    pintaEnElAlta(alTerminar, 'q1')
+    expect(await screen.findByText(/Básico/)).toBeInTheDocument()
+    expect(alTerminar).not.toHaveBeenCalled()
   })
 
   it('en «Tu plan» (sin el alta) no se vuelve a leer sola', async () => {

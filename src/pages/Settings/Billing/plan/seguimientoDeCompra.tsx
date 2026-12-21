@@ -76,7 +76,16 @@ export function EnlaceDePago({ url, dataTour, nota = 'tuPlan.d3b.compra.seActual
  * ve aquí. «Retomar el pago» pide la página de ESA compra; nunca empieza otra.
  */
 /** `alTerminar` (planes libres D2, el alta): también cuando la compra retomada termina, para que el alta relea su progreso. */
-export function CompraAbiertaDeTuPlan({ venueId, alTerminar }: { venueId: string; alTerminar?: () => void }) {
+export function CompraAbiertaDeTuPlan({
+  venueId,
+  alTerminar,
+  compraDelAlta,
+}: {
+  venueId: string
+  alTerminar?: () => void
+  /** La compra que el progreso del alta dice abierta (Codex D2 código r4 #5): si la abierta ya es otra, el alta relee su progreso. */
+  compraDelAlta?: string
+}) {
   const { t } = useTranslation('billing')
   const client = useQueryClient()
   // Codex D2 código r1 #2 y r2 #3: en el alta (con `alTerminar`) la compra se vuelve a leer cada 5 s mientras el alta enseñe este recuadro
@@ -104,8 +113,8 @@ export function CompraAbiertaDeTuPlan({ venueId, alTerminar }: { venueId: string
   const alTerminarActual = useRef(alTerminar)
   alTerminarActual.current = alTerminar
   useEffect(() => {
-    if (actual.isSuccess && !abierta) alTerminarActual.current?.()
-  }, [actual.dataUpdatedAt, actual.isSuccess, abierta])
+    if (actual.isSuccess && (!abierta || (compraDelAlta && abierta.id !== compraDelAlta))) alTerminarActual.current?.()
+  }, [actual.dataUpdatedAt, actual.isSuccess, abierta, compraDelAlta])
   // Codex d3b r2 #2: lo retomado vale sólo para ESA compra; si termina y aparece otra, el recuadro es de la otra.
   const pagoDeEsta = pago && pago.purchaseId === abierta?.id ? pago : null
   // Codex d3b r4 #2: al terminar sólo se relee; `pagoDeEsta` deja de valer solo cuando la abierta cambia o desaparece.
