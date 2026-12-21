@@ -1252,7 +1252,7 @@ export function OfferStep({
           </div>
         )}
         {compraAbierta && venueId && (
-          <CompraAbiertaDeTuPlan venueId={venueId} alTerminar={() => void onRefreshProgress()} compraDelAlta={compraDelAlta?.id} />
+          <CompraAbiertaDeTuPlan venueId={venueId} alTerminar={onRefreshProgress} compraDelAlta={compraDelAlta?.id} />
         )}
 
         {(alta.desfase && desfaseSinArreglo) || alta.sinLectura ? (
