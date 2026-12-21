@@ -305,4 +305,35 @@ describe('planes libres D2: «Elige tu plan» con los planes nuevos', () => {
     pintar()
     expect(screen.queryByRole('button', { name: 'Comparar todo lo que incluye cada plan' })).toBeNull()
   })
+
+  // Codex D2 código r2 #5: con «Comparar» abierta, una lectura que falla la cierra (no vuelve a Pro y Premium); mientras carga, no se ofrece.
+  it('🔴 «Comparar» abierta se cierra si la oferta deja de poderse leer, y mientras carga no se ofrece', async () => {
+    const { rerender } = pintar()
+    await userEvent.click(screen.getByRole('button', { name: 'Comparar todo lo que incluye cada plan' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    ofertas.global = { estado: 'sinDato' }
+    rerender(
+      <OfferStep
+        organizationId="org_1"
+        venueId="venue_1"
+        launchOffer={null}
+        planQuote={QUOTE}
+        onActivated={vi.fn()}
+        onFinish={vi.fn()}
+        onRefreshProgress={onRefreshProgress}
+        onFreePlan={onFreePlan}
+        planesLibresListos
+      />,
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(comparacion.planes).not.toBeUndefined()
+  })
+
+  it('mientras la oferta llega, «Cargando planes…» y sin «Comparar»', () => {
+    ofertas.global = { estado: 'cargando' }
+    pintar()
+    expect(screen.getByText('Cargando planes…')).toBeInTheDocument()
+    expect(tarjeta('PRO')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Comparar todo lo que incluye cada plan' })).toBeNull()
+  })
 })

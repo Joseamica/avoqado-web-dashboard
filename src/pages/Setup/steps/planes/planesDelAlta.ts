@@ -35,6 +35,8 @@ export type ResultadoDelAlta = {
   activa: boolean
   /** La oferta (o la de la liga) no se pudo leer: el alta lo dice con «Reintentar», nunca como «no hay planes nuevos» (r1 #5). */
   sinLectura: boolean
+  /** La oferta (o la de la liga) todavía no llega: ni tarjetas ni columnas de antes mientras tanto (Codex D2 código r2 #5). */
+  cargando: boolean
 }
 
 /**
@@ -57,6 +59,7 @@ export function planesDelAlta(args: {
     desfase: false,
     activa: false,
     sinLectura: false,
+    cargando: false,
   }
   if (!args.listos || args.versionQueCobra == null) return vacio
   const otraVersion = (o: OfertaDePlanes | null) => {
@@ -65,6 +68,7 @@ export function planesDelAlta(args: {
   }
   if (otraVersion(args.global) || (args.liga && otraVersion(args.conLiga))) return { ...vacio, desfase: true }
   if (args.global.estado === 'sinDato' || (args.liga && args.conLiga?.estado === 'sinDato')) return { ...vacio, sinLectura: true }
+  if (args.global.estado === 'cargando' || (args.liga && args.conLiga?.estado === 'cargando')) return { ...vacio, cargando: true }
   const global = planesQueCobran(args.global, args.versionQueCobra)
   if (!global) return vacio
   // Con liga, la lista con ella manda en cuanto llega (de la misma versión); mientras, la global, sin aviso ni «Para ti».
@@ -88,5 +92,6 @@ export function planesDelAlta(args: {
     desfase: false,
     activa: true,
     sinLectura: false,
+    cargando: false,
   }
 }

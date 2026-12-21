@@ -79,13 +79,13 @@ export function EnlaceDePago({ url, dataTour, nota = 'tuPlan.d3b.compra.seActual
 export function CompraAbiertaDeTuPlan({ venueId, alTerminar }: { venueId: string; alTerminar?: () => void }) {
   const { t } = useTranslation('billing')
   const client = useQueryClient()
-  // Codex D2 código r1 #2: en el alta (con `alTerminar`) la compra abierta se vuelve a leer sola: una pagada en otro aparato que se activa,
-  // o una que espera su pago, avisa al terminar sin que la dueña recargue. En «Tu plan», como siempre (sin leer sola).
+  // Codex D2 código r1 #2 y r2 #3: en el alta (con `alTerminar`) la compra se vuelve a leer cada 5 s mientras el alta enseñe este recuadro
+  // (lo monta porque su progreso dice que hay una abierta). En «Tu plan», como siempre (sin leer sola).
   const actual = useQuery({
     queryKey: ['hybrid-current', venueId],
     queryFn: () => hybridBilling.current(venueId),
     retry: false,
-    refetchInterval: query => (alTerminar && query.state.data && !NO_ABIERTA.includes(query.state.data.status) ? 5_000 : false),
+    refetchInterval: alTerminar ? 5_000 : false,
   })
   const [pago, setPago] = useState<HybridPayment | null>(null)
   const enVuelo = useRef(false)
@@ -99,12 +99,13 @@ export function CompraAbiertaDeTuPlan({ venueId, alTerminar }: { venueId: string
     onSettled: () => (enVuelo.current = false),
   })
   const abierta = actual.data && !NO_ABIERTA.includes(actual.data.status) ? actual.data : null
-  // La que estaba abierta ya no lo está (se entregó, se canceló o venció): el alta relee su progreso, una vez por compra.
-  const abiertaAntes = useRef<string | null>(null)
+  // Cada lectura sin compra abierta (se entregó, se canceló o venció; también si ya había terminado en la primera) relee el progreso del
+  // alta, que desmonta este recuadro en cuanto ya no la tiene abierta. Si releer falla, la siguiente vuelta lo vuelve a pedir (r2 #3).
+  const alTerminarActual = useRef(alTerminar)
+  alTerminarActual.current = alTerminar
   useEffect(() => {
-    if (abiertaAntes.current && !abierta && actual.isSuccess) alTerminar?.()
-    abiertaAntes.current = abierta?.id ?? null
-  }, [abierta, actual.isSuccess, alTerminar])
+    if (actual.isSuccess && !abierta) alTerminarActual.current?.()
+  }, [actual.dataUpdatedAt, actual.isSuccess, abierta])
   // Codex d3b r2 #2: lo retomado vale sólo para ESA compra; si termina y aparece otra, el recuadro es de la otra.
   const pagoDeEsta = pago && pago.purchaseId === abierta?.id ? pago : null
   // Codex d3b r4 #2: al terminar sólo se relee; `pagoDeEsta` deja de valer solo cuando la abierta cambia o desaparece.

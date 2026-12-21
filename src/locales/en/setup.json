@@ -531,6 +531,7 @@
     "trialNoCard": "Your {{plan}} trial ends on {{date}}. To keep {{plan}}, add your card in «Your plan»; otherwise you stay on Free.",
     "trialCardUnknown": "Your {{plan}} trial ends on {{date}}. Check in «Your plan» which card will be charged that day; if there is none, your business stays on Free.",
     "localTrial": "Your {{plan}} trial ends on {{date}}. After that you have 3 days to pay; if you don't, your business moves to Free. Nothing is charged automatically.",
-    "localTrialWithCard": "Your {{plan}} trial ends on {{date}}; the card you saved will be charged that day. You can remove it in «Your plan»."
+    "localTrialWithCard": "Your {{plan}} trial ends on {{date}}; the card you saved will be charged that day. You can remove it in «Your plan».",
+    "localTrialWithCardOtherDay": "Your {{plan}} trial ends on {{date}}. The card you saved will be charged on {{chargeDate}}. You can remove it in «Your plan»."
   }
 }

@@ -196,7 +196,7 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
 
   // Codex D2 código r1 #2: en el alta, una compra pagada en otro aparato que se está activando se vuelve a leer sola; al terminar, el alta
   // relee su progreso UNA vez y pasa a «Todo listo» sin que la dueña recargue.
-  it('🔴 en el alta, la compra que se activa se vuelve a leer sola y al terminar avisa UNA vez', async () => {
+  it('🔴 en el alta, la compra que se activa se vuelve a leer sola y al terminar avisa al alta', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       vi.mocked(hybridBilling.current)
@@ -208,8 +208,22 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
       expect(alTerminar).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(5_000)
       await waitFor(() => expect(alTerminar).toHaveBeenCalledTimes(1))
-      await vi.advanceTimersByTimeAsync(15_000)
-      expect(alTerminar).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // Codex D2 código r2 #3: el progreso dijo «abierta» pero ya terminó antes de la primera lectura; y si releer el progreso falla, se
+  // vuelve a pedir en la siguiente vuelta (el alta desmonta este recuadro en cuanto su progreso ya no tiene la compra abierta).
+  it('🔴 en el alta, una compra que ya terminó en la primera lectura avisa, y vuelve a avisar mientras el alta la siga enseñando', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.mocked(hybridBilling.current).mockResolvedValue(null as never)
+      const alTerminar = vi.fn()
+      pintaEnElAlta(alTerminar)
+      await waitFor(() => expect(alTerminar).toHaveBeenCalledTimes(1))
+      await vi.advanceTimersByTimeAsync(5_000)
+      await waitFor(() => expect(alTerminar).toHaveBeenCalledTimes(2))
     } finally {
       vi.useRealTimers()
     }

@@ -37,12 +37,17 @@ describe('planesDelAlta (planes libres D2-3)', () => {
       desfase: false,
       activa: false,
       sinLectura: false,
+      cargando: false,
     }
     expect(planesDelAlta({ global: oferta(undefined), conLiga: null, versionQueCobra: 2, liga: null, listos: true })).toEqual(vacio)
     expect(
       planesDelAlta({ global: oferta([FREE, BASICO, PRO], null), conLiga: null, versionQueCobra: null, liga: null, listos: true }),
     ).toEqual(vacio)
-    expect(planesDelAlta({ global: cargando, conLiga: null, versionQueCobra: 2, liga: null, listos: true })).toEqual(vacio)
+    // Mientras llega no es «v1»: lo dice (Codex D2 código r2 #5).
+    expect(planesDelAlta({ global: cargando, conLiga: null, versionQueCobra: 2, liga: null, listos: true })).toEqual({
+      ...vacio,
+      cargando: true,
+    })
   })
 
   it('🔴 Codex D2 plan r1 #6 / r2 #3: con el interruptor del SERVIDOR apagado, nada nuevo: ni tarjetas, ni «Para ti», ni aviso, ni columnas', () => {
@@ -55,7 +60,17 @@ describe('planesDelAlta (planes libres D2-3)', () => {
         liga: 'tok',
         listos: false,
       }),
-    ).toEqual({ nuevos: [], orden: [], deLaLiga: null, ligaMuerta: false, comparar: [], desfase: false, activa: false, sinLectura: false })
+    ).toEqual({
+      nuevos: [],
+      orden: [],
+      deLaLiga: null,
+      ligaMuerta: false,
+      comparar: [],
+      desfase: false,
+      activa: false,
+      sinLectura: false,
+      cargando: false,
+    })
   })
 
   it('🔴 r1 #7 / r2 #4: el progreso y la oferta de versiones distintas → desfase (se releen las tres) y nada nuevo mientras', () => {
@@ -160,7 +175,8 @@ describe('planesDelAlta (planes libres D2-3)', () => {
     })
     expect(esperando.ligaMuerta).toBe(false)
     expect(esperando.deLaLiga).toBeNull()
-    expect(esperando.orden).toEqual(['BASICO_2', 'PRO'])
+    // Codex D2 código r2 #5: mientras llega la de la liga, «cargando» (antes, las tarjetas sin ella que luego cambiaban).
+    expect(esperando).toMatchObject({ cargando: true, orden: [] })
   })
 
   // Codex D2 código r1 #5: una lectura fallida no es «no hay planes nuevos»: el alta lo dice y ofrece «Reintentar».
@@ -183,5 +199,17 @@ describe('planesDelAlta (planes libres D2-3)', () => {
   it('🔴 con la v2 leída, activa aunque no queden planes de pago; comparar vacía', () => {
     const r = planesDelAlta({ global: oferta([FREE]), conLiga: null, versionQueCobra: 2, liga: null, listos: true })
     expect(r).toMatchObject({ activa: true, comparar: [], orden: [] })
+  })
+
+  // Codex D2 código r2 #5: mientras la oferta (o la de la liga) llega, el alta lo dice: ni tarjetas ni columnas de antes.
+  it('🔴 la oferta (o la de la liga) que todavía no llega → cargando', () => {
+    expect(planesDelAlta({ global: cargando, conLiga: null, versionQueCobra: 2, liga: null, listos: true }).cargando).toBe(true)
+    expect(
+      planesDelAlta({ global: oferta([FREE, BASICO, PRO]), conLiga: cargando, versionQueCobra: 2, liga: 'tok', listos: true }).cargando,
+    ).toBe(true)
+    expect(
+      planesDelAlta({ global: oferta([FREE, BASICO, PRO]), conLiga: cargando, versionQueCobra: 2, liga: null, listos: true }).cargando,
+    ).toBe(false)
+    expect(planesDelAlta({ global: cargando, conLiga: null, versionQueCobra: 2, liga: null, listos: false }).cargando).toBe(false)
   })
 })

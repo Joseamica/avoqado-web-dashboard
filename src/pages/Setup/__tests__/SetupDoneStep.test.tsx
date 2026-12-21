@@ -188,10 +188,14 @@ describe('SetupDoneStep — modalidad REAL de la prueba', () => {
     expect(screen.queryByTestId('done-trial')).not.toBeInTheDocument()
   })
 
-  // Codex D2 código r1 #7: si ya dejó una tarjeta para cobrar al terminar (otro aparato, «Tu plan»), no dice «no se te cobra nada».
-  it('🔴 la prueba local con una tarjeta guardada para cobrar al terminar lo dice', () => {
+  // Codex D2 código r1 #7 y r2 #6: si ya dejó una tarjeta para cobrar al terminar (otro aparato, «Tu plan»), no dice «no se te cobra
+  // nada»; el día del cobro es el que manda el SERVIDOR (`cobraEl`, sólo si ese cobro sigue en pie).
+  it('🔴 la prueba local con un cobro en pie lo dice, el mismo día que termina', () => {
     render(
-      <SetupDoneStep onFinish={() => {}} pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z', cobraAlTerminar: true }} />,
+      <SetupDoneStep
+        onFinish={() => {}}
+        pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z', cobraEl: '2027-01-20T03:00:00.000Z' }}
+      />,
     )
     expect(
       screen.getByText(
@@ -199,5 +203,24 @@ describe('SetupDoneStep — modalidad REAL de la prueba', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/No se te cobra nada solo/)).not.toBeInTheDocument()
+  })
+
+  it('🔴 con el cobro otro día, dice los dos días', () => {
+    render(
+      <SetupDoneStep
+        onFinish={() => {}}
+        pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z', cobraEl: '2027-01-22T18:00:00.000Z' }}
+      />,
+    )
+    expect(
+      screen.getByText(
+        'Tu prueba de Básico termina el 19 de enero. El 22 de enero se cobrará la tarjeta que guardaste. Puedes quitarla en «Tu plan».',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('sin un cobro en pie (null), el texto de siempre', () => {
+    render(<SetupDoneStep onFinish={() => {}} pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z', cobraEl: null }} />)
+    expect(screen.getByText(/No se te cobra nada solo/)).toBeInTheDocument()
   })
 })

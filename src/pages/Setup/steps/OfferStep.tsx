@@ -300,7 +300,8 @@ export function OfferStep({
   }, [compraDelAlta?.id, compraDelAlta?.status, onFreePlan])
   const compraAbierta = !!compraDelAlta && compraDelAlta.status !== 'COMPLETED'
   // Codex D2 código r1 #6: con la v2 leída, «Comparar» enseña SUS columnas; sin planes de pago, o sin poder leerlos, no se ofrece.
-  const hayQueComparar = !alta.desfase && !alta.sinLectura && (!alta.activa || alta.comparar.length > 0)
+  // r2 #5: mientras carga tampoco (la ventana abierta se cierra en vez de volver a las columnas de antes).
+  const hayQueComparar = !alta.desfase && !alta.sinLectura && !alta.cargando && (!alta.activa || alta.comparar.length > 0)
 
   // A22: con una versión del editor, el subtítulo dice las pruebas de ESA versión (y de los planes nuevos); sin ella, el texto de hoy.
   const subtituloDePlanes = ofertaDelAlta ? subtituloDeLaVersion(ofertaDelAlta, t, alta.nuevos, alta.orden) : t('plans.subtitle')
@@ -1272,7 +1273,7 @@ export function OfferStep({
               {t('plan.retry', { defaultValue: 'Reintentar' })}
             </Button>
           </div>
-        ) : alta.desfase ? (
+        ) : alta.desfase || alta.cargando ? (
           <p role="status" className="text-sm text-muted-foreground">
             {t('plans.loadingPlans')}
           </p>
@@ -1332,11 +1333,11 @@ export function OfferStep({
         </div>
       </div>
 
-      <Dialog open={comparando} onOpenChange={setComparando}>
+      <Dialog open={comparando && hayQueComparar} onOpenChange={setComparando}>
         <DialogContent className="max-h-[90dvh] max-w-4xl overflow-y-auto">
           <DialogTitle>{t('plans.compareTitle')}</DialogTitle>
           <DialogDescription className="sr-only">{t('plans.compare')}</DialogDescription>
-          <PlanComparison ocultarGratis siempreAbierta planes={alta.activa ? alta.comparar : undefined} />
+          {hayQueComparar && <PlanComparison ocultarGratis siempreAbierta planes={alta.activa ? alta.comparar : undefined} />}
         </DialogContent>
       </Dialog>
 
