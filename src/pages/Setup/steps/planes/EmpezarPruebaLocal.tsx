@@ -81,7 +81,7 @@ export function EmpezarPruebaLocal({
   onOfertaCambio: (mensaje: string) => void
   onAltaCambio: () => unknown
 }) {
-  const { t } = useTranslation('setup')
+  const { t, i18n } = useTranslation('setup')
   const [enCurso, setEnCurso] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const enVuelo = useRef(false)
@@ -94,7 +94,9 @@ export function EmpezarPruebaLocal({
     setError(null)
     const clientKey = llaveDelIntento(organizationId, plan.id)
     try {
-      await setupService.startLocalTrial(organizationId, { planId: plan.id, clientKey, ...(ligaToken ? { ligaToken } : {}) })
+      // El idioma, como `completeSetup`: aquí el SERVIDOR cierra el alta y guarda el del negocio (Codex D2 código r3 #5).
+      const language = i18n.language?.startsWith('en') ? 'en' : 'es'
+      await setupService.startLocalTrial(organizationId, { planId: plan.id, clientKey, language, ...(ligaToken ? { ligaToken } : {}) })
       olvidarIntento(organizationId)
       olvidarLigaDelPlan()
       await onEmpezada()

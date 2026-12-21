@@ -223,4 +223,16 @@ describe('SetupDoneStep — modalidad REAL de la prueba', () => {
     render(<SetupDoneStep onFinish={() => {}} pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z', cobraEl: null }} />)
     expect(screen.getByText(/No se te cobra nada solo/)).toBeInTheDocument()
   })
+
+  // Codex D2 código r3 #2: con la tarjeta que dejó y su cobro en curso, fallido o en revisión, no se dice «no se te cobra nada solo».
+  it('🔴 con tarjeta guardada sin un cobro en pie: manda a «Tu plan», nunca «no se cobra»', () => {
+    render(
+      <SetupDoneStep
+        onFinish={() => {}}
+        pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z', cobraEl: null, conTarjeta: true }}
+      />,
+    )
+    expect(screen.queryByText(/No se te cobra nada/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Revisa el cobro de tu tarjeta en «Tu plan»/)).toBeInTheDocument()
+  })
 })

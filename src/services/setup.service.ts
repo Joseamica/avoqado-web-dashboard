@@ -42,7 +42,7 @@ export const setupService = {
    */
   startLocalTrial: (
     orgId: string,
-    body: { planId: string; clientKey: string; ligaToken?: string },
+    body: { planId: string; clientKey: string; ligaToken?: string; language?: 'es' | 'en' },
   ): Promise<{ yaExistia: boolean; prueba: { id: string; planId: string; startsAt: string; endsAt: string } }> =>
     api.post(`/api/v1/onboarding/organizations/${orgId}/v2/start-local-trial`, body).then(res => res.data?.data ?? res.data),
 

@@ -93,7 +93,8 @@ describe('EmpezarPruebaLocal (planes libres D2-4)', () => {
     fireEvent.click(boton())
     await waitFor(() => expect(setupService.startLocalTrial).toHaveBeenCalledTimes(1))
     const enviado = vi.mocked(setupService.startLocalTrial).mock.calls[0][1]
-    expect(enviado).toMatchObject({ planId: 'BASICO_2', ligaToken: 'tok' })
+    // Codex D2 código r3 #5: el idioma de la pantalla, como «Entrar a Avoqado» (el SERVIDOR cierra el alta y manda la bienvenida).
+    expect(enviado).toMatchObject({ planId: 'BASICO_2', ligaToken: 'tok', language: 'es' })
     expect(JSON.parse(llaveAlMandar!)).toEqual({ planId: 'BASICO_2', clientKey: enviado.clientKey })
     await act(async () => soltar({} as never))
     await waitFor(() => expect(props.onEmpezada).toHaveBeenCalledTimes(1))
