@@ -148,15 +148,18 @@ describe('SettingsTab · Bebidas por salida', () => {
     fireEvent.change(campo(), { target: { value: '10' } })
     await guardar()
     await waitFor(() => expect(updateSettings).toHaveBeenCalledWith('venue-1', { bebidasPorSalida: 10 }))
+    expect(campo()).not.toHaveFocus()
   })
 
-  it.each([['0'], [''], ['2.5'], ['101']])('«%s»: error en el campo y no manda nada', async valor => {
+  it.each([['0'], [''], ['2.5'], ['101']])('«%s»: error en el campo, el foco va ahí y no manda nada', async valor => {
     getSettings.mockResolvedValue(activo())
     renderTab()
     await cargado()
     fireEvent.change(campo(), { target: { value: valor } })
     await guardar()
     expect(await screen.findByText('settings.bebidasPorSalida.error')).toBeInTheDocument()
+    await waitFor(() => expect(campo()).toHaveFocus())
+    expect(campo()).toHaveAccessibleDescription('settings.bebidasPorSalida.error')
     expect(updateSettings).not.toHaveBeenCalled()
   })
 
