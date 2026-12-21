@@ -1070,8 +1070,8 @@ export function SettingsTab() {
                   render={({ field }) => (
                     <Input
                       ref={field.ref}
-                      // hz:a5bfc2b4:D1: «Guardar» con error enfoca el campo; el margen lo deja abajo de la barra pegada.
-                      className="scroll-mt-32"
+                      // hz:a5bfc2b4:D1: «Guardar» con error enfoca el campo; el margen lo deja abajo de la barra pegada (286 px a 320 de ancho).
+                      className="scroll-mt-80"
                       id="oo-bebidas"
                       type="number"
                       inputMode="numeric"
