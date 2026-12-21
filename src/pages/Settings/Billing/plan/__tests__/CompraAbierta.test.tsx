@@ -170,4 +170,18 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
     expect(screen.queryByText('Tienes una compra de Básico esperando el pago.')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Retomar el pago' })).not.toBeInTheDocument()
   })
+
+  it('full-testing d3b: retomada y todavía sin pagar, el recuadro sigue diciendo de qué es la compra junto a la liga', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    vi.mocked(hybridBilling.resume).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    pinta()
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
+    expect(await screen.findByRole('link', { name: 'Abrir la página de pago' })).toBeInTheDocument()
+    expect(screen.getByText('Tienes una compra de Básico esperando el pago.')).toBeInTheDocument()
+  })
 })
