@@ -130,6 +130,8 @@ describe('PlanRow', () => {
     expect(screen.getByRole('button', { name: 'currentPlan.actions.updatePayment' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'currentPlan.actions.cancel' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'plan.row.resume' })).toBeNull()
+    // Elegir «Gratis» abría el mismo diálogo de cancelar; elegir otro plan, una compra con la deuda encima.
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toBeDisabled()
   })
 
   // D4 + D6 (5-nov-2026): `past_due` CONSERVA el acceso (el servidor lo concede durante la gracia y hasta el 4.º intento).

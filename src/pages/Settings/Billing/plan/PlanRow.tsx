@@ -133,7 +133,7 @@ export function PlanRow(props: PlanRowProps) {
                 role="radio"
                 aria-checked={isSelected}
                 // A purchase on its way keeps the plan it was reviewed with (D6, 5-nov).
-                disabled={grandfathered || !canManage || busy}
+                disabled={grandfathered || !canManage || busy || suspended}
                 onClick={() => props.onSelect(tier)}
                 data-tour={`plan-option-${tier.toLowerCase()}`}
                 className={cn(
