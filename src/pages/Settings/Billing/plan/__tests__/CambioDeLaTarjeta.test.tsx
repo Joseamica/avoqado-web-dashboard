@@ -25,9 +25,19 @@ vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (val
 vi.mock('@/services/planesLibres.service', () => ({ planesLibres: { quitarTarjeta: vi.fn(), cambiarIntervalo: vi.fn() } }))
 vi.mock('@/services/features.service', () => ({ getDowngradePreview: vi.fn() }))
 vi.mock('@/components/billing/DowngradeReconcileDialog', () => ({
-  DowngradeReconcileDialog: ({ onConfirm, onSkip }: { onConfirm: (keep: string[]) => void; onSkip?: () => void }) => (
+  DowngradeReconcileDialog: ({
+    onConfirm,
+    onSkip,
+    textos,
+  }: {
+    onConfirm: (keep: string[]) => void
+    onSkip?: () => void
+    textos?: { titulo: string; cuerpo: string }
+  }) => (
     <div>
       <p>quién se queda</p>
+      <p>{textos?.titulo}</p>
+      <p>{textos?.cuerpo}</p>
       <button onClick={() => onConfirm(['sv-owner', 'sv-1'])}>quedarse con dos</button>
       <button onClick={onSkip}>sin elegir</button>
     </div>
@@ -83,6 +93,29 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
       revision: 3,
       keepStaffVenueIds: ['sv-owner', 'sv-1'],
     })
+  })
+
+  it('Codex d3b r4 #3: «quién se queda» al quitar dice el plan gratis y que los demás paran al terminar el plan, con su fecha', async () => {
+    vi.mocked(getDowngradePreview).mockResolvedValue({ ...LIBRE, required: true, currentActive: 5 } as never)
+    abrir(QUITAR)
+    expect(await screen.findByText('El plan Gratis permite 2 usuarios')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el 2027-01-15 (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('🔴 Codex d3b r4 #1: si no se pudo saber quién se queda, no se quita: lo dice con «Reintentar»', async () => {
+    vi.mocked(getDowngradePreview)
+      .mockRejectedValueOnce({ message: 'Network Error' })
+      .mockResolvedValue({ ...LIBRE, required: true, currentActive: 5 } as never)
+    abrir(QUITAR)
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Quitar tarjeta' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('button', { name: 'quedarse con dos' })).toBeInTheDocument()
+    expect(planesLibres.quitarTarjeta).not.toHaveBeenCalled()
   })
 
   it('«Paga 12 meses» no pregunta quién se queda', async () => {

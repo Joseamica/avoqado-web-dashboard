@@ -1014,6 +1014,12 @@
       "abierta": {
         "espera": "Tienes una compra de {{lista}} esperando el pago.",
         "activando": "Tu compra de {{lista}} ya se pagó; se está activando."
+      },
+      "quien": {
+        "titulo": "El plan {{plan}} permite {{cap}} usuarios",
+        "alComprar": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).",
+        "alQuitarConFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el {{date}} (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).",
+        "alQuitarSinFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios)."
       }
     }
   }

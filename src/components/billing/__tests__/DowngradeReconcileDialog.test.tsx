@@ -78,6 +78,21 @@ describe('DowngradeReconcileDialog', () => {
     expect(screen.queryByText(/plan\.downgrade\.explainBody\|/)).toBeNull()
   })
 
+  it('Codex d3b r4 #3: who opens it can say which plan and when the others stop (title and body)', () => {
+    render(
+      <DowngradeReconcileDialog
+        open
+        onClose={vi.fn()}
+        preview={preview}
+        onConfirm={onConfirm}
+        onSkip={onSkip}
+        textos={{ titulo: 'El plan Básico permite 3 usuarios', cuerpo: 'Los demás se desactivan al terminar tu plan.' }}
+      />,
+    )
+    expect(screen.getByText('El plan Básico permite 3 usuarios')).toBeInTheDocument()
+    expect(screen.getByText('Los demás se desactivan al terminar tu plan.')).toBeInTheDocument()
+  })
+
   it('the classic downgrade has no skip', () => {
     render(<DowngradeReconcileDialog open onClose={vi.fn()} preview={preview} onConfirm={onConfirm} />)
     expect(document.querySelector('[data-tour="downgrade-skip"]')).toBeNull()

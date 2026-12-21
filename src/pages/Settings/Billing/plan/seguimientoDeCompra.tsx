@@ -93,10 +93,8 @@ export function CompraAbiertaDeTuPlan({ venueId }: { venueId: string }) {
   const abierta = actual.data && !NO_ABIERTA.includes(actual.data.status) ? actual.data : null
   // Codex d3b r2 #2: lo retomado vale sólo para ESA compra; si termina y aparece otra, el recuadro es de la otra.
   const pagoDeEsta = pago && pago.purchaseId === abierta?.id ? pago : null
-  const seguimiento = useSeguimientoDeCompra(venueId, pagoDeEsta, () => {
-    setPago(null)
-    void actual.refetch()
-  })
+  // Codex d3b r4 #2: al terminar sólo se relee; `pagoDeEsta` deja de valer solo cuando la abierta cambia o desaparece.
+  const seguimiento = useSeguimientoDeCompra(venueId, pagoDeEsta, () => void actual.refetch())
   const texto = useTextoDelSeguimiento()
   // Codex d3b r2 #4: la compra guardada en el navegador que ya no es la abierta (se pagó o se canceló estando fuera) se revisa una vez y,
   // si terminó, se borra.

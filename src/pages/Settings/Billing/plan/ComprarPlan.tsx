@@ -278,6 +278,10 @@ function VentanaDeCompra({ venueId, plan, onClose }: { venueId: string; plan: Pl
         onClose={cerrar}
         preview={preview}
         confirmLabel={t('tuPlan.d3b.compra.seguir')}
+        textos={{
+          titulo: t('tuPlan.d3b.quien.titulo', { plan: plan.planName, cap: preview.cap }),
+          cuerpo: t('tuPlan.d3b.quien.alComprar', { currentActive: preview.currentActive }),
+        }}
         onConfirm={keep => {
           setPersonasListas(true)
           cotizarCon({ keep })

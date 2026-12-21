@@ -31,9 +31,18 @@ vi.mock('@/components/billing/HybridCheckout', () => ({
   safePaymentUrl: (value?: string | null) => (value?.startsWith('https://invoice.stripe.com/') ? value : null),
 }))
 vi.mock('@/components/billing/DowngradeReconcileDialog', () => ({
-  DowngradeReconcileDialog: ({ onConfirm, onSkip }: { onConfirm: (keep: string[]) => void; onSkip?: () => void }) => (
+  DowngradeReconcileDialog: ({
+    onConfirm,
+    onSkip,
+    textos,
+  }: {
+    onConfirm: (keep: string[]) => void
+    onSkip?: () => void
+    textos?: { titulo: string; cuerpo: string }
+  }) => (
     <div>
       <p>quién se queda</p>
+      <p>{textos?.titulo}</p>
       <button onClick={() => onConfirm(['sv-owner', 'sv-1'])}>quedarse con dos</button>
       <button onClick={onSkip}>sin elegir</button>
     </div>
@@ -147,6 +156,8 @@ describe('ComprarPlan (D3b)', () => {
   it('con menos usuarios en el plan nuevo, primero elige quién se queda y eso viaja en la cotización', async () => {
     vi.mocked(getDowngradePreview).mockResolvedValue({ ...LIBRE, required: true, cap: 2, currentActive: 4, keepMax: 2 })
     abrir()
+    // Codex d3b r4 #3 (de paso): la ventana dice el plan que se compra, no «Gratis».
+    expect(await screen.findByText('El plan Básico permite 2 usuarios')).toBeInTheDocument()
     await userEvent.click(await screen.findByRole('button', { name: 'quedarse con dos' }))
     await screen.findByText('Hoy se cobra $578.84')
     expect(planesLibres.cotizar).toHaveBeenCalledWith('venue', {

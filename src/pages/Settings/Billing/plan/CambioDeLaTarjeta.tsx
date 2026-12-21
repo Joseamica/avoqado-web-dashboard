@@ -112,6 +112,12 @@ export function CambioDeLaTarjetaDialog({
         onClose={cerrar}
         preview={quienSeQueda.data}
         confirmLabel={t('tuPlan.d3b.compra.seguir')}
+        textos={{
+          titulo: t('tuPlan.d3b.quien.titulo', { plan: cambio.gratis, cap: quienSeQueda.data.cap }),
+          cuerpo: fecha(cambio.seCobraEl)
+            ? t('tuPlan.d3b.quien.alQuitarConFecha', { currentActive: quienSeQueda.data.currentActive, date: fecha(cambio.seCobraEl) })
+            : t('tuPlan.d3b.quien.alQuitarSinFecha', { currentActive: quienSeQueda.data.currentActive }),
+        }}
         onConfirm={keep => setElegidos({ para: cambio, keep })}
         onSkip={() => setElegidos({ para: cambio })}
       />
@@ -152,9 +158,20 @@ export function CambioDeLaTarjetaDialog({
           </p>
         )}
         {quitar && quienSeQueda.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {serverMessage(quienSeQueda.error, t('tuPlan.d3b.errorGeneral'))}
-          </p>
+          <div className="flex items-center justify-between gap-3">
+            <p role="alert" className="text-sm text-destructive">
+              {serverMessage(quienSeQueda.error, t('tuPlan.d3b.errorGeneral'))}
+            </p>
+            <LoadingButton
+              size="sm"
+              variant="outline"
+              isLoading={quienSeQueda.isFetching}
+              onClick={() => void quienSeQueda.refetch()}
+              data-tour="tu-plan-quitar-reintentar"
+            >
+              {t('tuPlan.reintentar')}
+            </LoadingButton>
+          </div>
         )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={enviar.isPending}>{t(aviso ? 'tuPlan.d3b.cerrar' : 'tuPlan.d3b.cancelar')}</AlertDialogCancel>
@@ -162,8 +179,8 @@ export function CambioDeLaTarjetaDialog({
             <LoadingButton
               variant={cambio.tipo === 'QUITAR' ? 'destructive' : 'default'}
               isLoading={enviar.isPending}
-              // Hasta saber si hay que elegir quién se queda, no se quita.
-              disabled={enviar.isPending || (quitar && quienSeQueda.isPending)}
+              // Codex d3b r4 #1: sólo con la vista previa recién leída (sin error ni otra lectura en curso) se sabe si hay que elegir.
+              disabled={enviar.isPending || (quitar && (!quienSeQueda.isSuccess || quienSeQueda.isFetching))}
               onClick={confirmar}
             >
               {cambio.tipo === 'QUITAR' ? t('tuPlan.d3b.quitar.confirmar') : t('tuPlan.d3b.anual.confirmar')}

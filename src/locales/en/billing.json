@@ -1014,6 +1014,12 @@
       "abierta": {
         "espera": "You have a {{lista}} purchase waiting for payment.",
         "activando": "Your {{lista}} purchase is paid; it's being activated."
+      },
+      "quien": {
+        "titulo": "The {{plan}} plan allows {{cap}} users",
+        "alComprar": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated as soon as the payment is confirmed (they're not deleted: reactivate them in Team if you move to a plan with more users).",
+        "alQuitarConFecha": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated when your plan ends, on {{date}} (they're not deleted: reactivate them in Team if you move to a plan with more users).",
+        "alQuitarSinFecha": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated when your plan ends (they're not deleted: reactivate them in Team if you move to a plan with more users)."
       }
     }
   }
