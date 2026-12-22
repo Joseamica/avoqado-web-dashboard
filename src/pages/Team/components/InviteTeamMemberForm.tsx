@@ -63,10 +63,10 @@ interface InviteTeamMemberFormProps {
   onValidChange?: (isValid: boolean) => void
   /**
    * Called when the backend rejects the invite with HTTP 403 + code
-   * `SEAT_CAP_REACHED` (a Free venue at the seat cap). The parent shows the
-   * Pro upsell instead of a generic error toast.
+   * `SEAT_CAP_REACHED` (the venue is at its plan's seat cap). The parent shows the
+   * upsell instead of a generic error toast. `mensaje` is the server's: it names the plan.
    */
-  onSeatCapReached?: () => void
+  onSeatCapReached?: (mensaje: string) => void
   /**
    * «Agregar al equipo»: una sola forma, sin elegir tipo. El PIN o el correo que se escriba decide si entra por la
    * terminal o por invitación. Sólo Teams y OrganizationTeam lo piden; la forma a la medida sigue con las dos tarjetas.
@@ -477,7 +477,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
         // Free-plan seat cap: surface the Pro upsell instead of a generic error.
         if (error.response?.status === 403 && error.response?.data?.code === 'SEAT_CAP_REACHED') {
           pendingInviteMetaRef.current = null
-          onSeatCapReached?.()
+          onSeatCapReached?.(errorMessage)
           return
         }
 

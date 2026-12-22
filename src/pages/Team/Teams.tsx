@@ -969,11 +969,16 @@ function TeamsContent() {
               queryClient.invalidateQueries({ queryKey: ['team-invitations', venueId] })
               queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
             }}
-            onSeatCapReached={() => {
+            onSeatCapReached={mensaje => {
               // Reactive fallback: the backend rejected at the cap (raced past
               // the proactive gate). Close the form, refresh the gate, upsell.
               setShowInviteDialog(false)
               queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
+              // Sin el cupo leído no se sabe qué plan tiene: lo dice el mensaje del SERVIDOR. La ventana sale en el siguiente toque.
+              if (!seatStatus) {
+                toast({ title: tCommon('error'), description: mensaje, variant: 'destructive' })
+                return
+              }
               toast({
                 title: tope.title,
                 description: tope.desc,

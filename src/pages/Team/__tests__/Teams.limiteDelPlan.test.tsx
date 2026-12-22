@@ -7,7 +7,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SeatStatus } from '@/services/features.service'
 import Teams from '../Teams'
 
-const m = vi.hoisted(() => ({ rol: 'OWNER', leerCupo: vi.fn(), toast: vi.fn() }))
+const m = vi.hoisted(() => ({
+  rol: 'OWNER',
+  leerCupo: vi.fn(),
+  toast: vi.fn(),
+  mensajeDelServidor:
+    'Llegaste al límite de 3 usuarios de tu plan Básico (incluye invitaciones pendientes). Mejora a Pro para agregar usuarios ilimitados.',
+}))
 
 vi.mock('react-i18next', async () => {
   const { createInstance } = await import('i18next')
@@ -41,9 +47,11 @@ vi.mock('@/services/features.service', () => ({ getVenueSeatStatus: (...a: unkno
 vi.mock('@/hooks/useRh', () => ({ useInvalidarConteosDePuesto: () => () => {}, usePositions: () => ({ data: undefined }) }))
 vi.mock('../AsistenciaSettings', () => ({ default: () => null }))
 vi.mock('../components/EditTeamMemberForm', () => ({ default: () => null }))
-// El formulario de verdad llama a esto cuando el SERVIDOR contesta SEAT_CAP_REACHED.
+// El formulario de verdad llama a esto, con el mensaje del 403, cuando el SERVIDOR contesta SEAT_CAP_REACHED.
 vi.mock('../components/InviteTeamMemberDialog', () => ({
-  default: ({ onSeatCapReached }: { onSeatCapReached?: () => void }) => <button onClick={onSeatCapReached}>rechazo del servidor</button>,
+  default: ({ onSeatCapReached }: { onSeatCapReached?: (mensaje: string) => void }) => (
+    <button onClick={() => onSeatCapReached?.(m.mensajeDelServidor)}>rechazo del servidor</button>
+  ),
 }))
 vi.mock('@/services/team.service', () => ({
   default: {
@@ -61,8 +69,9 @@ beforeEach(() => {
   m.toast.mockReset()
 })
 
-const montar = async (cupo: Partial<SeatStatus>) => {
-  m.leerCupo.mockResolvedValue({ allowed: false, exempt: false, current: cupo.cap, ...cupo })
+const lleno = (cupo: Partial<SeatStatus>) => ({ allowed: false, exempt: false, current: cupo.cap, ...cupo })
+
+const pintar = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
@@ -70,8 +79,14 @@ const montar = async (cupo: Partial<SeatStatus>) => {
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  // El candado en el botón dice que el cupo ya se leyó.
-  await waitFor(() => expect(document.querySelector('[data-tour="team-invite-btn"] .lucide-lock')).not.toBeNull())
+
+// El candado en el botón dice que el cupo ya se leyó.
+const cupoLeido = () => waitFor(() => expect(document.querySelector('[data-tour="team-invite-btn"] .lucide-lock')).not.toBeNull())
+
+const montar = async (cupo: Partial<SeatStatus>) => {
+  m.leerCupo.mockResolvedValue(lleno(cupo))
+  pintar()
+  await cupoLeido()
 }
 
 const abrirVentana = () => {
@@ -165,5 +180,32 @@ describe('Equipo: quien no puede mejorar el plan no ve el botón que la rebotar�
 
     fireEvent.click(ventana.getByRole('button', { name: 'Entendido' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+})
+
+// Sin el cupo no se sabe qué plan tiene, y «tu plan Gratis» era inventado. El 403 sí lo nombra (Codex r1 #4).
+describe('Equipo: el SERVIDOR rechaza antes de haber leído el cupo', () => {
+  const rechazar = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'rechazo del servidor' }))
+    expect(m.toast.mock.calls).toEqual([[{ title: 'Error', description: m.mensajeDelServidor, variant: 'destructive' }]])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent('Gratis')
+  }
+
+  it('el cupo no llega nunca: el aviso rojo dice el mensaje del SERVIDOR y la ventana no se abre', () => {
+    m.leerCupo.mockReturnValue(new Promise(() => {}))
+    pintar()
+    rechazar()
+  })
+
+  it('su lectura falló: lo mismo, y el siguiente toque ya abre la ventana con su plan', async () => {
+    m.leerCupo.mockRejectedValueOnce(new Error('sin cupo'))
+    pintar()
+    await waitFor(() => expect(m.leerCupo.mock.settledResults[0]?.type).toBe('rejected'))
+    m.leerCupo.mockResolvedValue(lleno({ cap: 3, limite: { plan: 'Básico', sube: { plan: 'Pro', usuarios: null } } }))
+    rechazar()
+
+    await cupoLeido()
+    expect(abrirVentana().getByRole('heading', { name: 'Llegaste al límite de tu plan Básico' })).toBeInTheDocument()
   })
 })

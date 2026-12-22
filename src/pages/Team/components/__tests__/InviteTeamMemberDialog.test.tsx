@@ -48,10 +48,10 @@ import InviteTeamMemberDialog from '../InviteTeamMemberDialog'
 const AMBOS =
   'Escribe sólo uno. Con PIN entra hoy a la terminal y al POS, sin correo. Con correo le llega una invitación para entrar al panel.'
 
-function montar() {
+function montar(onSeatCapReached?: (mensaje: string) => void) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <InviteTeamMemberDialog open onClose={() => undefined} venueId="v1" onSuccess={() => undefined} />
+      <InviteTeamMemberDialog open onClose={() => undefined} venueId="v1" onSuccess={() => undefined} onSeatCapReached={onSeatCapReached} />
     </QueryClientProvider>,
   )
 }
@@ -207,6 +207,18 @@ describe('Agregar al equipo: una sola forma', () => {
     liberar({ isTPVOnly: true, invitation: { email: '' } })
     await new Promise(r => setTimeout(r, 0))
     expect(m.invitar).toHaveBeenCalledTimes(1)
+  })
+
+  it('plan lleno: el mensaje del SERVIDOR, que nombra el plan, llega a la pantalla que abrió la forma', async () => {
+    const message = 'Llegaste al límite de 3 usuarios de tu plan Básico (incluye invitaciones pendientes).'
+    m.invitar.mockRejectedValue({ response: { status: 403, data: { code: 'SEAT_CAP_REACHED', message } } })
+    const onSeatCapReached = vi.fn()
+    montar(onSeatCapReached)
+    await datos()
+    await escribir('pin', '4821')
+    await waitFor(() => expect(boton('Agregar al equipo')).toBeEnabled())
+    await userEvent.click(boton('Agregar al equipo'))
+    await waitFor(() => expect(onSeatCapReached.mock.calls).toEqual([[message]]))
   })
 
   it('«Dar acceso a todas las sucursales» sólo para dueño o administrador (el SERVIDOR lo aplica desde ADMIN)', async () => {
