@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ChevronDown, ChevronRight, MoreHorizontal, RefreshCcw, Search, Undo2, X } from 'lucide-react'
-import { useState, useCallback, useMemo, type ReactNode } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import DataTable from '@/components/data-table'
@@ -45,10 +45,25 @@ import creditPackService from '@/services/creditPack.service'
 import type { CreditPackPurchase, CreditItemBalance, CreditPurchaseStatus } from '@/types/creditPack'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { useVenueDateTime } from '@/utils/datetime'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
+import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { includesNormalized } from '@/lib/utils'
 
 import { describeBalance, diasSinEstrenar, faltasText } from './creditBalanceDisplay'
 import { PurchaseOrigin } from './PurchaseOrigin'
+
+/**
+ * Lo que ya se le movió a esa clienta y esta ventana no había enseñado (409 `CREDIT_LOOKS_REPEATED`). `remaining` es `null` en un Ilimitado y
+ * cuando fue en otro de sus paquetes (`otherPack`): los que quedan en éste no explican nada.
+ */
+type Repetido = {
+  lastTransactionId: string
+  quantity: number
+  createdAt: string
+  createdByName: string | null
+  remaining: number | null
+  otherPack: boolean
+}
 
 export default function CreditPackPurchasesTab() {
   const { venueId, fullBasePath } = useCurrentVenue()
@@ -112,32 +127,76 @@ export default function CreditPackPurchasesTab() {
     },
   })
 
-  const redeemMutation = useMutation({
-    mutationFn: () => creditPackService.redeemItem(venueId, redeemingBalance!.id, { quantity: redeemQuantity }),
+  // hz:16b4e757:D3: cada ventana es UN movimiento, con su llave: tocar otra vez en ella lo repite, nunca hace otro. Al cerrarla no se recuerda
+  // nada: lo que ya se movió (desde otra pestaña, otro aparato u otra persona) lo sabe el SERVIDOR, y pregunta «¿Es otro?».
+  const { llave } = useLlaveDeLaVentana(!!(redeemingBalance || adjustingBalance))
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
+  const [enDuda, setEnDuda] = useState(false)
+  /** Un envío que no quedó o no se sabe: lo que la ventana enseñaba al abrirse (cuántos quedan, si ya empezó) pudo cambiar. */
+  const [saldoViejo, setSaldoViejo] = useState(false)
+  const [repetido, setRepetido] = useState<Repetido | null>(null)
+  /**
+   * La pregunta que ya lleva medio segundo EN PANTALLA: sale donde estaba el botón, y el segundo clic de un doble clic no la contesta. No cuenta
+   * desde que llegó la respuesta: una computadora lenta tarda más que eso en pintarla.
+   */
+  const contestable = useRef<Repetido | null>(null)
+  useEffect(() => {
+    const rato = setTimeout(() => (contestable.current = repetido), RATO_DEL_DOBLE_CLIC_MS)
+    return () => clearTimeout(rato)
+  }, [repetido])
+  /** El último movimiento que esta ventana ya enseñó: «Sí, es otro» vale para ése. */
+  const [visto, setVisto] = useState<string | null>(null)
+  const cerrarMovimiento = () => {
+    setRedeemingBalance(null)
+    setAdjustingBalance(null)
+    setRedeemQuantity(1)
+    setAdjustQuantity(0)
+    setAdjustReason('')
+    setEnDuda(false)
+    setSaldoViejo(false)
+    setRepetido(null)
+    setVisto(null)
+  }
+  const unSoloMovimiento = (listo: string) => ({
+    // Sin internet contesta al momento: con el modo de fábrica se quedaba «Guardando…» y salía solo al volver la red.
+    networkMode: 'always' as const,
     onSuccess: () => {
-      toast({ title: t('toasts.redeemSuccess') })
-      queryClient.invalidateQueries({ queryKey: ['credit-pack-purchases', venueId] })
-      setRedeemingBalance(null)
-      setRedeemQuantity(1)
+      toast({ title: listo })
+      cerrarMovimiento()
     },
     onError: (error: any) => {
-      toast({ title: tCommon('common.error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
+      const { code, details, message } = error.response?.data ?? {}
+      const sinSaber = sinRespuestaClara(error)
+      setEnDuda(sinSaber)
+      setSaldoViejo(true)
+      if (code === 'CREDIT_LOOKS_REPEATED') setRepetido(details)
+      else if (!sinSaber) toast({ title: tCommon('common.error'), description: message || t('toasts.error'), variant: 'destructive' })
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['credit-pack-purchases', venueId] })
     },
   })
 
-  const adjustMutation = useMutation({
-    mutationFn: () => creditPackService.adjustBalance(venueId, adjustingBalance!.id, { quantity: adjustQuantity, reason: adjustReason }),
-    onSuccess: () => {
-      toast({ title: t('toasts.adjustSuccess') })
-      queryClient.invalidateQueries({ queryKey: ['credit-pack-purchases', venueId] })
-      setAdjustingBalance(null)
-      setAdjustQuantity(0)
-      setAdjustReason('')
-    },
-    onError: (error: any) => {
-      toast({ title: tCommon('common.error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+  const redeemMutation = useMutation({
+    mutationFn: (lastSeenTransactionId: string | null) =>
+      creditPackService.redeemItem(venueId, redeemingBalance!.id, { quantity: redeemQuantity, lastSeenTransactionId }, llave),
+    ...unSoloMovimiento(t('toasts.redeemSuccess')),
   })
+
+  const adjustMutation = useMutation({
+    mutationFn: (lastSeenTransactionId: string | null) =>
+      creditPackService.adjustBalance(venueId, adjustingBalance!.id, { quantity: adjustQuantity, reason: adjustReason, lastSeenTransactionId }, llave),
+    ...unSoloMovimiento(t('toasts.adjustSuccess')),
+  })
+
+  const enviando = redeemMutation.isPending || adjustMutation.isPending
+  const enviar = (ultimoVisto: string | null) =>
+    conCandado(() => (redeemingBalance ? redeemMutation : adjustMutation).mutateAsync(ultimoVisto)).catch(() => undefined) // lo dice `onError`
+  const siEsOtro = ({ lastTransactionId }: Repetido) => {
+    setRepetido(null)
+    setVisto(lastTransactionId)
+    void enviar(lastTransactionId)
+  }
 
   const toggleRow = useCallback((id: string) => {
     setExpandedRows(prev => {
@@ -159,7 +218,7 @@ export default function CreditPackPurchasesTab() {
   }, [])
 
   // Fechas en la zona del negocio, no la del navegador.
-  const { formatDate } = useVenueDateTime()
+  const { formatDate, formatTime } = useVenueDateTime()
 
   const formatPrice = useCallback(
     (amount: number) => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(amount),
@@ -484,7 +543,7 @@ export default function CreditPackPurchasesTab() {
 
       {/* Redeem Dialog */}
       {redeemingBalance && (
-        <Dialog open={!!redeemingBalance} onOpenChange={() => setRedeemingBalance(null)}>
+        <Dialog open={!!redeemingBalance} onOpenChange={() => !enviando && cerrarMovimiento()}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{t('redeem.title')}</DialogTitle>
@@ -493,24 +552,29 @@ export default function CreditPackPurchasesTab() {
             <div className="py-2">
               {redeemingBalance.unlimited ? (
                 // Ilimitado: se registra 1 uso, sin máximo ni restante (D679).
-                <p className="text-sm text-muted-foreground">
-                  {redeemingPurchase && diasSinEstrenar(redeemingPurchase) !== null
-                    ? t('unlimited.notStarted', { count: diasSinEstrenar(redeemingPurchase) })
-                    : t('unlimited.expiresOn', { date: formatDate(redeemingPurchase?.expiresAt) })}
-                </p>
+                !saldoViejo && (
+                  <p className="text-sm text-muted-foreground">
+                    {redeemingPurchase && diasSinEstrenar(redeemingPurchase) !== null
+                      ? t('unlimited.notStarted', { count: diasSinEstrenar(redeemingPurchase) })
+                      : t('unlimited.expiresOn', { date: formatDate(redeemingPurchase?.expiresAt) })}
+                  </p>
+                )
               ) : (
                 <>
                   <Label>{t('redeem.quantityLabel')}</Label>
-                  <Input type="number" min={1} max={redeemingBalance.remainingQuantity} value={redeemQuantity} onChange={e => setRedeemQuantity(parseInt(e.target.value) || 1)} className="mt-1" />
-                  <p className="text-sm text-muted-foreground mt-1">
-                    {t('purchases.remaining', { remaining: redeemingBalance.remainingQuantity, original: redeemingBalance.originalQuantity })}
-                  </p>
+                  <Input type="number" min={1} max={redeemingBalance.remainingQuantity} value={redeemQuantity} onChange={e => setRedeemQuantity(parseInt(e.target.value) || 1)} disabled={enviando || enDuda} className="mt-1" />
+                  {!saldoViejo && (
+                    <p className="text-sm text-muted-foreground mt-1">
+                      {t('purchases.remaining', { remaining: redeemingBalance.remainingQuantity, original: redeemingBalance.originalQuantity })}
+                    </p>
+                  )}
                 </>
               )}
+              {enDuda && <p role="status" className="text-sm font-medium mt-3">{t('redeem.enDuda')}</p>}
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setRedeemingBalance(null)}>{t('redeem.cancel')}</Button>
-              <Button onClick={() => redeemMutation.mutate()} disabled={redeemMutation.isPending}>{t('redeem.confirm')}</Button>
+              <Button variant="outline" onClick={cerrarMovimiento} disabled={enviando}>{t('redeem.cancel')}</Button>
+              <Button onClick={() => enviar(visto)} disabled={enviando}>{enviando ? tCommon('common.saving') : t('redeem.confirm')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -518,7 +582,7 @@ export default function CreditPackPurchasesTab() {
 
       {/* Adjust Dialog */}
       {adjustingBalance && (
-        <Dialog open={!!adjustingBalance} onOpenChange={() => setAdjustingBalance(null)}>
+        <Dialog open={!!adjustingBalance} onOpenChange={() => !enviando && cerrarMovimiento()}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{t('adjust.title')}</DialogTitle>
@@ -527,19 +591,55 @@ export default function CreditPackPurchasesTab() {
             <div className="py-2 space-y-3">
               <div>
                 <Label>{t('adjust.quantityLabel')}</Label>
-                <Input type="number" value={adjustQuantity} onChange={e => setAdjustQuantity(parseInt(e.target.value) || 0)} className="mt-1" />
+                <Input type="number" value={adjustQuantity} onChange={e => setAdjustQuantity(parseInt(e.target.value) || 0)} disabled={enviando || enDuda} className="mt-1" />
               </div>
               <div>
                 <Label>{t('adjust.reasonLabel')}</Label>
-                <Textarea value={adjustReason} onChange={e => setAdjustReason(e.target.value)} placeholder={t('adjust.reasonPlaceholder')} className="mt-1" />
+                <Textarea value={adjustReason} onChange={e => setAdjustReason(e.target.value)} placeholder={t('adjust.reasonPlaceholder')} disabled={enviando || enDuda} className="mt-1" />
               </div>
+              {enDuda && <p role="status" className="text-sm font-medium">{t('adjust.enDuda')}</p>}
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setAdjustingBalance(null)}>{t('adjust.cancel')}</Button>
-              <Button onClick={() => adjustMutation.mutate()} disabled={adjustMutation.isPending || !adjustReason || adjustQuantity === 0}>{t('adjust.confirm')}</Button>
+              <Button variant="outline" onClick={cerrarMovimiento} disabled={enviando}>{t('adjust.cancel')}</Button>
+              <Button onClick={() => enviar(visto)} disabled={enviando || !adjustReason || adjustQuantity === 0}>{enviando ? tCommon('common.saving') : t('adjust.confirm')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
+      )}
+
+      {/* «¿Es otro?»: el SERVIDOR no movió nada, porque a esa clienta ya se le movió ese servicio hace poco. */}
+      {repetido && (
+        <AlertDialog open onOpenChange={() => contestable.current === repetido && cerrarMovimiento()}>
+          {/* El foco va a la ventana, no a un botón: un Enter sostenido sobre «Redimir» no contesta la pregunta (como en compras). */}
+          <AlertDialogContent
+            onOpenAutoFocus={e => {
+              e.preventDefault()
+              ;(e.currentTarget as HTMLElement | null)?.focus()
+            }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('repetido.title')}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {[
+                  t(repetido.quantity < 0 ? 'repetido.descontado' : 'repetido.agregado', {
+                    quien: repetido.createdByName ?? t('repetido.alguien'),
+                    cantidad: Math.abs(repetido.quantity),
+                    producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                    hora: formatTime(repetido.createdAt),
+                  }),
+                  repetido.otherPack && t('repetido.otroPaquete'),
+                  repetido.remaining !== null && t('repetido.quedan', { count: repetido.remaining }),
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t('repetido.no')}</AlertDialogCancel>
+              <Button onClick={() => contestable.current === repetido && siEsOtro(repetido)}>{redeemingBalance ? t('repetido.siRedimir') : t('repetido.siAjustar')}</Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
     </div>
   )
