@@ -1651,6 +1651,8 @@ describe('ReservationDetail — Deshacer llegada', () => {
     ],
     [{ error: 'Forbidden', required: 'orders:cancel-unpaid', message: 'crudo' }, 'undoCheckIn.needsPermission', false],
     [{ code: 'CHECK_IN_UNDO_NOT_APPLICABLE', message: 'La clase se canceló.' }, 'La clase se canceló.', false],
+    // Su cuenta ya se cerró: el texto es el del SERVIDOR (no se le pide cancelar lo que ya no se cancela) y la liga lleva a ella.
+    [{ code: 'CHECK_IN_UNDO_NOT_APPLICABLE', message: 'Ya se cerró.', details: { orderId: 'o1' } }, 'Ya se cerró.', true],
   ])(
     '🔴 si el SERVIDOR dice que no (%o): dice por qué, cierra y vuelve a leer; con cuenta de por medio, lleva a ella',
     async (data, texto, conLiga) => {
