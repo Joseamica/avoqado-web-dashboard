@@ -161,7 +161,7 @@ export function VenueSuspendedScreen({
               {/* Link to select another venue */}
               {otherVenuesAvailable && (
                 <Button variant="ghost" className="w-full text-muted-foreground" asChild>
-                  <Link to="/venues">
+                  <Link to="/">
                     {t('venueSuspended.selectOther', { defaultValue: 'Seleccionar otra sucursal' })}
                   </Link>
                 </Button>

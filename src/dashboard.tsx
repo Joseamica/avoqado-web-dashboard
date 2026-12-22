@@ -35,6 +35,7 @@ import { useDemoTour } from './hooks/useDemoTour'
 import { useTranslation } from 'react-i18next'
 import { BreadcrumbProvider, useBreadcrumb } from './context/BreadcrumbContext'
 import { esIdDeRegistro } from './lib/esIdDeRegistro'
+import { sucursalOpera } from './lib/sucursalAlEntrar'
 import { ChatReferencesProvider } from './context/ChatReferencesContext'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import api from './api'
@@ -351,7 +352,7 @@ function DashboardContent() {
         canReactivate={canReactivate}
         onReactivate={() => reactivateVenueMutation.mutate()}
         isReactivating={reactivateVenueMutation.isPending}
-        otherVenuesAvailable={(user?.venues?.length || 0) > 1}
+        otherVenuesAvailable={(user?.venues ?? []).some(v => v.id !== venue.id && sucursalOpera(v))}
       />
     )
   }

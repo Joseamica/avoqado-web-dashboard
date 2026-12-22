@@ -26,7 +26,9 @@ const pintar = () =>
     </QueryClientProvider>,
   )
 
-beforeEach(() => m.plan.mockReset())
+beforeEach(() => {
+  m.plan.mockReset() // con llaves: si se devuelve, vitest lo llama como limpieza
+})
 
 describe('qué se le dice al dueño', () => {
   it.each([
@@ -37,6 +39,15 @@ describe('qué se le dice al dueño', () => {
     ['apagado por deuda', plan({ state: 'suspended' }), { key: 'pastDue' }],
     ['pagado sin fecha', plan({ currentPeriodEnd: null }), { key: 'generic' }],
     ['regalado, sin Stripe', plan({ stripeSubscriptionId: null }), { key: 'generic' }],
+    ['campaña pagada', plan({ stripeSubscriptionId: null, state: 'none', origin: { kind: 'CONTRACT', currentPeriodEnd: FIN, cancelAt: null } }), { key: 'active', date: FIN }],
+    ['campaña cancelada', plan({ origin: { kind: 'CONTRACT', currentPeriodEnd: FIN, cancelAt: FIN } }), { key: 'canceling', date: FIN }],
+    ['campaña con pago atorado', plan({ origin: { kind: 'CONTRACT', currentPeriodEnd: FIN, cancelAt: null, paymentIssue: 'x' } }), { key: 'generic' }],
+    ['campaña al corriente y un Pro viejo de baja', plan({ state: 'suspended', origin: { kind: 'CONTRACT', currentPeriodEnd: FIN, cancelAt: null } }), { key: 'active', date: FIN }],
+    ['Básico', plan({ state: 'none', stripeSubscriptionId: null, basicPlan: { currentPeriodEnd: FIN } }), { key: 'active', date: FIN }],
+    ['Básico de un servidor sin su fecha', plan({ stripeSubscriptionId: null, basicPlan: { active: true } }), { key: 'generic' }],
+    ['de baja por deuda, sin nada vivo', plan({ state: 'suspended', stripeSubscriptionId: null }), { key: 'generic' }],
+    ['de baja en Stripe, con el vínculo todavía', plan({ state: 'suspended', origin: { kind: 'NONE' } }), { key: 'generic' }],
+    ['canceló debiendo', plan({ state: 'past_due', cancelAtPeriodEnd: true }), { key: 'generic' }],
     ['sin dato', undefined, { key: 'generic' }],
   ])('%s', (_n, p, esperado) => expect(suspendedPlanCopy(p)).toEqual(esperado))
 
@@ -57,7 +68,7 @@ describe('SuspendedPlanNote', () => {
   it('si el plan no carga, no inventa una fecha', async () => {
     m.plan.mockRejectedValue(new Error('500'))
     pintar()
-    await vi.waitFor(() => expect(m.plan).toHaveBeenCalled())
+    await vi.waitFor(() => expect(screen.getByText(es.suspendedPlan.generic)).toHaveAttribute('aria-busy', 'false'))
     expect(screen.getByText(es.suspendedPlan.generic)).toBeInTheDocument()
   })
 })

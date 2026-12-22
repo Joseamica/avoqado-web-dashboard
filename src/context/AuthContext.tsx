@@ -12,6 +12,7 @@ import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { identifyUser, resetUser } from '@/lib/posthog'
 import { prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
+import { sucursalAlEntrar } from '@/lib/sucursalAlEntrar'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
 import { pageForOtherVenue } from '@/utils/pageForOtherVenue'
 
@@ -357,40 +358,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     // SUPERADMIN users should have access to all venues and superadmin routes
     if (accessibleVenues.length > 0 || isSuperAdmin) {
-      // STRIPE/SHOPIFY PATTERN: Smart venue selection for login redirect
-      // Priority: 1) Last accessed venue, 2) Highest role venue, 3) First venue
-      const getSmartDefaultVenue = () => {
-        // 1. Check localStorage for last used venue (Stripe pattern)
-        const lastUsedSlug = localStorage.getItem('avoqado_current_venue_slug')
-        if (lastUsedSlug) {
-          const lastUsedVenue = accessibleVenues.find((v: any) => v.slug === lastUsedSlug)
-          if (lastUsedVenue) return lastUsedVenue
-        }
-
-        // 2. Find venue with highest role (OWNER > ADMIN > MANAGER > etc.)
-        const roleHierarchy: Record<string, number> = {
-          SUPERADMIN: 100,
-          OWNER: 90,
-          ADMIN: 80,
-          MANAGER: 70,
-          CASHIER: 60,
-          WAITER: 50,
-          KITCHEN: 40,
-          HOST: 30,
-          VIEWER: 10,
-        }
-        const sortedByRole = [...accessibleVenues].sort((a: any, b: any) => {
-          const roleA = roleHierarchy[a.role] || 0
-          const roleB = roleHierarchy[b.role] || 0
-          return roleB - roleA // Higher role first
-        })
-        if (sortedByRole.length > 0) return sortedByRole[0]
-
-        // 3. Fallback to first venue
-        return accessibleVenues[0] || allVenues[0]
-      }
-
-      const defaultVenue = getSmartDefaultVenue()
+      const defaultVenue = sucursalAlEntrar(accessibleVenues as any[]) ?? allVenues[0]
 
       // Redirigir desde rutas base a la home del venue por defecto (unless SUPERADMIN going to /superadmin)
       if (location.pathname === '/' || location.pathname === '/login') {
@@ -580,35 +548,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
 
         // 4. Normal user with venues → smart venue selection (Stripe/Shopify pattern)
-        // Priority: 1) Last accessed venue from localStorage, 2) Highest role venue, 3) First venue
-        const getSmartVenue = () => {
-          // hz:627e2d60:D8: el login ya trae las sucursales suspendidas del dueño; se entra a una sólo si no hay otra que opere.
-          const operan = userVenues.filter((v: any) => !['SUSPENDED', 'ADMIN_SUSPENDED', 'CLOSED'].includes(v.status))
-          const candidatas = operan.length ? operan : userVenues
-          // Check localStorage for last used venue
-          const lastUsedSlug = localStorage.getItem('avoqado_current_venue_slug')
-          if (lastUsedSlug) {
-            const lastUsedVenue = candidatas.find((v: any) => v.slug === lastUsedSlug)
-            if (lastUsedVenue) return lastUsedVenue
-          }
-
-          // Find venue with highest role
-          const roleHierarchy: Record<string, number> = {
-            SUPERADMIN: 100,
-            OWNER: 90,
-            ADMIN: 80,
-            MANAGER: 70,
-            CASHIER: 60,
-            WAITER: 50,
-            KITCHEN: 40,
-            HOST: 30,
-            VIEWER: 10,
-          }
-          const sorted = [...candidatas].sort((a: any, b: any) => (roleHierarchy[b.role] || 0) - (roleHierarchy[a.role] || 0))
-          return sorted[0]
-        }
-
-        const defaultVenue = getSmartVenue()
+        const defaultVenue = sucursalAlEntrar(userVenues as any[])!
         const basePath = getVenueBasePath(defaultVenue)
         const defaultPage = getVenueDefaultPage(defaultVenue)
         console.log('[AUTH] 🏠 Redirect to smart venue:', defaultVenue.slug, `${basePath}/${defaultPage}`)
