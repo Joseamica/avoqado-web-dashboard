@@ -519,7 +519,7 @@
       "YA_ESTABA": "Ya estaban"
     },
     "acceptAll": {
-      "MISMO_NOMBRE": "Son otras personas: aceptar los {{count}}",
+      "MISMO_NOMBRE": "Ya los revisé: aceptar los {{count}}",
       "OTROS_DATOS": "Son la misma persona: aceptar los {{count}}",
       "YA_TIENE_PAQUETE": "Darles otro paquete: aceptar los {{count}}",
       "NOTA": "Ya leí las notas: aceptar los {{count}}",
@@ -536,8 +536,10 @@
     "neverExpires": "no vence",
     "fromFirstClass": "sus días empiezan con su primera clase",
     "noPack": {
-      "VENCIDO": "ya venció: queda sin paquete",
-      "SIN_CLASES": "ya no le quedan clases: queda sin paquete"
+      "VENCIDO_NUEVA": "ya venció: entra el cliente, sin este paquete",
+      "VENCIDO_EXISTE": "ya venció: este paquete no se agrega",
+      "SIN_CLASES_NUEVA": "ya no le quedan clases: entra el cliente, sin este paquete",
+      "SIN_CLASES_EXISTE": "ya no le quedan clases: este paquete no se agrega"
     },
     "downloadMissing_one": "Descargar el que falta",
     "downloadMissing_other": "Descargar los {{count}} que faltan",

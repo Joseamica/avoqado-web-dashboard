@@ -172,7 +172,9 @@ it('al final se descargan los que faltan, con qué corregir', async () => {
 
 it('dice qué se entendió de cada paquete y si sólo entra el cliente', async () => {
   await subir(revisado(2, 'Ana López'), revisado(5, 'Dora Gil', { sinPaquete: 'VENCIDO' }))
-  expect(within((await screen.findByText('Dora Gil')).closest('li')!).getByText(/ya venció: queda sin paquete/)).toBeInTheDocument()
+  expect(
+    within((await screen.findByText('Dora Gil')).closest('li')!).getByText(/ya venció: entra el cliente, sin este paquete/),
+  ).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Listos · 1' }))
   const ana = screen.getByText('Ana López').closest('li')!
   expect(within(ana).getByText(/le quedan 5 de 8/)).toBeInTheDocument()
@@ -246,11 +248,11 @@ it('un paquete que no entra se ve aparte, no como «Ya estaban», y se puede des
     revisado(3, 'Eva Sol', { estado: 'YA_ESTABA', clienta: 'EXISTE', sinPaquete: 'VENCIDO', avisos: nota }),
   )
   expect(await screen.findByRole('button', { name: 'Sin su paquete · 1' })).toHaveAttribute('aria-pressed', 'true')
-  expect(screen.getByText(/ya venció: queda sin paquete/)).toBeInTheDocument()
+  expect(screen.getByText(/ya venció: este paquete no se agrega/)).toBeInTheDocument()
   expect(screen.getByText('le dimos un mes más')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Descargar el que falta' }))
   expect(servicio.crearFaltantes).toHaveBeenCalledWith([
-    { renglon: renglon(3, 'Eva Sol'), motivo: 'ya venció: queda sin paquete · le dimos un mes más' },
+    { renglon: renglon(3, 'Eva Sol'), motivo: 'ya venció: este paquete no se agrega · le dimos un mes más' },
   ])
 })
 
@@ -279,4 +281,11 @@ it('cerrar con palomitas puestas pregunta antes; sin nada que perder, cierra', a
   expect(alCerrar).not.toHaveBeenCalled()
   await userEvent.click(await screen.findByRole('button', { name: 'Salir sin importar' }))
   expect(alCerrar).toHaveBeenCalledTimes(1)
+})
+
+it('«Revisar otra vez» también vuelve a ver al que ya estaba y se quedó sin su paquete (corrigieron los días del paquete)', async () => {
+  await subir(revisado(3, 'Eva Sol', { estado: 'YA_ESTABA', clienta: 'EXISTE', sinPaquete: 'VENCIDO' }))
+  servicio.previewCustomerImport.mockResolvedValue([revisado(3, 'Eva Sol', { clienta: 'EXISTE' })])
+  await userEvent.click(await screen.findByRole('button', { name: 'Revisar otra vez' }))
+  expect(await screen.findByRole('button', { name: 'Listos · 1' })).toBeInTheDocument()
 })

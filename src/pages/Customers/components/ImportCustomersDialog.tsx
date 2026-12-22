@@ -48,6 +48,9 @@ const porDecidir = (f: Fila) => !f.importada && (f.revisado.estado === 'ERROR' |
 /** Un paquete que no se entrega (venció o sin clases) se ve aparte, aunque la persona sí entre o ya estuviera: nunca pasa por «ya estaba». */
 const grupoDe = (f: Fila): Grupo =>
   f.revisado.sinPaquete && !porDecidir(f) ? 'SIN_PAQUETE' : f.importada ? 'IMPORTADA' : f.revisado.estado
+/** No es lo mismo que entre la persona sin su paquete a que ya estuviera y no se toque. */
+const textoSinPaquete = (r: Pick<RenglonRevisado, 'sinPaquete' | 'clienta'>) =>
+  `import.noPack.${r.sinPaquete}_${r.clienta === 'EXISTE' ? 'EXISTE' : 'NUEVA'}`
 const seManda = (f: Fila) => !f.importada && (f.revisado.estado === 'LISTA' || (f.revisado.estado === 'POR_REVISAR' && f.aceptada))
 const falta = (f: Fila) => !f.importada && f.revisado.estado !== 'YA_ESTABA'
 
@@ -83,6 +86,8 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
   const pendientes = useMemo(() => filas.filter(falta), [filas])
   // Lo que está por mandarse sólo «falta» si se cortó a la mitad; un paquete que no entra falta siempre.
   const faltan = useMemo(() => filas.filter(f => f.revisado.sinPaquete || (falta(f) && (cortado || !seManda(f)))), [filas, cortado])
+  /** También quien ya estaba y se quedó sin paquete: pudieron corregir los días de ese paquete. */
+  const otraVez = useMemo(() => filas.filter(f => falta(f) || (f.revisado.sinPaquete && !f.importada)), [filas])
   /** «Aceptar las 12 con nota»: sólo las que no traen otro aviso, para que nada se acepte sin leerse. */
   const porAviso = useMemo(() => {
     const n = new Map<AvisoDelRenglon, number>()
@@ -230,7 +235,7 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
         faltan.map(({ renglon, revisado }) => ({
           renglon,
           motivo:
-            [revisado.error, revisado.sinPaquete && t(`import.noPack.${revisado.sinPaquete}`), ...revisado.avisos.map(a => a.texto)]
+            [revisado.error, revisado.sinPaquete && t(textoSinPaquete(revisado)), ...revisado.avisos.map(a => a.texto)]
               .filter(Boolean)
               .join(' · ') || t('import.notSaved'),
         })),
@@ -242,12 +247,12 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
     new Intl.DateTimeFormat(getIntlLocale(i18n.language), { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(
       new Date(llave),
     )
-  const describir = ({ paquete: p, sinPaquete, estado }: RenglonRevisado) => {
+  const describir = ({ paquete: p, sinPaquete, estado, clienta }: RenglonRevisado) => {
     if (!p) return estado === 'LISTA' || estado === 'POR_REVISAR' ? t('import.onlyCustomer') : ''
     const partes = [p.nombre]
     if (!p.ilimitado) partes.push(t('import.left', { left: p.quedan, total: p.de }))
     partes.push(t('import.boughtOn', { date: dia(p.compradoEl) }))
-    if (sinPaquete) partes.push(t(`import.noPack.${sinPaquete}`))
+    if (sinPaquete) partes.push(t(textoSinPaquete({ sinPaquete, clienta })))
     else
       partes.push(
         p.venceEl ? t('import.expiresOn', { date: dia(p.venceEl) }) : t(p.desdeLaPrimera ? 'import.fromFirstClass' : 'import.neverExpires'),
@@ -400,15 +405,15 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
                   {t('import.downloadMissing', { count: faltan.length })}
                 </Button>
               )}
-              {pendientes.length > 0 && !guardando && (
+              {otraVez.length > 0 && !guardando && (
                 <Button
                   size="sm"
                   variant="ghost"
                   disabled={!!ocupado}
                   onClick={() =>
                     revisar(
-                      async () => pendientes.map(f => f.renglon),
-                      filas.filter(f => !falta(f)),
+                      async () => otraVez.map(f => f.renglon),
+                      filas.filter(f => !otraVez.includes(f)),
                       conSuPalomita,
                     )
                   }
