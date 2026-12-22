@@ -154,7 +154,6 @@
     "deactivateSuccess": "Paquete desactivado exitosamente",
     "redeemSuccess": "Crédito redimido exitosamente",
     "adjustSuccess": "Balance ajustado exitosamente",
-    "yaNoPendiente": "Ese movimiento ya no estaba pendiente: no se mandó nada. Revisa cuántos quedan antes de hacer otro.",
     "refundSuccess": "Compra reembolsada exitosamente",
     "error": "Ocurrió un error"
   },
@@ -194,7 +193,6 @@
     "label": "Ilimitado",
     "active": "Ilimitado · vence el {{date}} · usó {{used}}",
     "refunded": "Ilimitado · reembolsado",
-    "expiresOn": "Ilimitado · vence el {{date}}",
     "notStarted_one": "Ilimitado · empieza en su primera clase · {{count}} día",
     "notStarted_other": "Ilimitado · empieza en su primera clase · {{count}} días",
     "faltas": "Faltas: {{noLlego}} · {{cancelTarde}}",

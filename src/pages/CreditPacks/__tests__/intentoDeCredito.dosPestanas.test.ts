@@ -1,26 +1,42 @@
 /**
  * hz:16b4e757:D3 · La clienta usa UNA clase y la persona tiene el panel en dos pestañas. Se recorren TODOS los órdenes posibles de tocar,
- * llegar al SERVIDOR, contestar, perderse, recargar, vencer la sesión y que otra persona use un crédito (no unos cuantos escogidos: cada
- * ronda de revisión encontraba otro). En ninguno se descuentan dos, y desde cualquiera se puede terminar en una: nadie se queda atorado.
+ * cambiar de pestaña, llegar al SERVIDOR, contestar, perderse, llegar tarde, recargar, releer la lista, vencer la sesión y que otra persona
+ * use un crédito (no unos cuantos escogidos: cada ronda de revisión encontraba otro). En ninguno se descuentan dos, y desde cualquiera se
+ * puede terminar en una: nadie se queda atorado.
+ *
+ * Lo que NO cubre, a propósito: quien manda en una pestaña, se va sin ver en qué acabó y en la otra tampoco nota que ya quedan menos. Eso,
+ * para el SERVIDOR, es igual a que la clienta tome dos clases. Ni que en medio alguien regrese el saldo justo al número que se había visto.
  */
 import { AxiosError } from 'axios'
 import { expect, it, vi } from 'vitest'
 import type { IntentoDeCredito } from '../intentoDeCredito'
 
 type Modulo = typeof import('../intentoDeCredito')
-type Envio = { intento: IntentoDeCredito; dijo?: 'sí' | 'cambió'; ok: () => void; no: (status?: number) => void }
-/** `quedan`: el número que enseña esa pestaña, el de su última lectura. */
-type Pestana = { m: Modulo; vive: boolean; ocupada: boolean; abierta: boolean; quedan: number; ve?: IntentoDeCredito; envio?: Envio }
+/** `dijo`: lo que contestó el SERVIDOR y todavía va de regreso: «sí», o cuántos quedan si ya no eran los que se vieron. */
+type Envio = { intento: IntentoDeCredito; dijo?: 'sí' | number; ok: () => void; no: (status?: number) => void }
+/** `quedan`: el número que enseña esa pestaña. `sinVer`: en qué acabó lo que mandó, mientras la persona miraba la otra. */
+type Pestana = {
+  m: Modulo
+  vive: boolean
+  ocupada: boolean
+  abierta: boolean
+  quedan: number
+  ve?: IntentoDeCredito
+  envio?: Envio
+  sinVer?: 'se cerró' | 'sigue abierta'
+}
 type Paso =
   | `${0 | 1} ${'toca' | 'llega' | 'contesta' | 'se pierde' | 'recarga' | 'relee'}`
+  | 'mira la otra'
   | 'vence la sesión'
   | 'llega uno huérfano'
   | 'otra persona usa uno'
 
 /**
- * Las dos distracciones. Quien se fija en el número no necesita ver el aviso, y al revés:
- * - `número`: no ve ningún aviso (se fue a la otra pestaña mientras ésta decía «Guardando…»), pero si ya no dice «5 restantes» lo revisa;
- * - `avisos`: nunca nota que el número cambió, pero se queda en la pestaña hasta que contesta y hace caso de lo que dice.
+ * Las dos distracciones, una a la vez:
+ * - `número`: no ve ningún aviso, pero si ya no dice «5 restantes» abre el historial de la compra;
+ * - `avisos`: nunca nota que el número cambió, pero hace caso de lo que dice la pestaña que tiene enfrente, y no empieza OTRO canje sin ver
+ *   en qué acabó el que mandó en la otra (si la ventana se cerró, es que quedó).
  */
 type SeFijaEn = 'número' | 'avisos'
 
@@ -40,21 +56,23 @@ async function jugar(modulos: Modulo[], pasos: Paso[], seFijaEn: SeFijaEn) {
   // El SERVIDOR (llaveDeCanjeYAjuste.http.integration.test.ts): cada llave una vez, y sólo sobre el número que enseñaba la pantalla.
   let saldo = 5
   const hechas = new Set<string>()
-  const recibe = ({ clave, visto }: IntentoDeCredito) => {
+  const recibe = ({ clave, visto }: IntentoDeCredito): 'sí' | number => {
     if (hechas.has(clave)) return 'sí'
-    if (visto !== undefined && visto !== saldo) return 'cambió'
+    if (visto !== saldo) return saldo
     saldo--
     hechas.add(clave)
     return 'sí'
   }
-  /** Lo que iba en camino de una página que ya no está: puede llegar después. */
+  /** Lo que iba en camino cuando la página dejó de esperarlo: puede llegar después. */
   const huerfanos = new Map<string, IntentoDeCredito>()
+  const dejarSolo = ({ envio }: Pestana) => envio && envio.dijo === undefined && huerfanos.set(envio.intento.clave, envio.intento)
   // Una vez cada una: repetidas sin fin sólo agregan envíos perdidos iguales.
   let otraPersona = false
   let vencio = false
 
   const nueva = (m: Modulo): Pestana => (m.olvidarIntentos(), { m, vive: true, ocupada: false, abierta: false, quedan: saldo })
   const pestanas = modulos.map(nueva)
+  let mira: 0 | 1 = 0 // la que tiene enfrente quien se fija en los avisos
   let recuerda = saldo // los que quedaban cuando empezó, o cuando lo revisó
   let listo = false // ya sabe que quedó: deja de tocar, pero lo que iba en camino sigue su curso
   /** Abre el historial de la compra: ahí está la verdad. */
@@ -86,17 +104,19 @@ async function jugar(modulos: Modulo[], pasos: Paso[], seFijaEn: SeFijaEn) {
       .then(
         () => {
           if (!p.vive) return
-          Object.assign(p, { abierta: false, quedan: saldo })
-          if (seFijaEn === 'avisos') listo = true // «Crédito redimido»
+          p.abierta = false // la lista puede no contestar: hasta que relea sigue el número de antes
+          if (seFijaEn === 'número') return
+          if (p === pestanas[mira]) listo = true // «Crédito redimido»
+          else p.sinVer = 'se cerró'
         },
         error => {
           if (!p.vive) return
           p.ve = p.m.intentoEnDuda(ID)
-          if (error.response) p.quedan = saldo // contestó: la lista se relee. Sin red, ni eso: sigue el número viejo.
-          if (p.ve) return // «quedó sin confirmar»
-          const yaNo = error instanceof p.m.YaNoPendiente // «ya no estaba pendiente: revisa cuántos quedan»
-          if (yaNo) p.abierta = false
-          if (seFijaEn === 'avisos' && (yaNo || error.response?.status === 409)) revisa(p)
+          const cambio = error.response?.status === 409
+          if (cambio) p.quedan = p.envio!.dijo as number // viene en el rechazo
+          if (seFijaEn === 'número') return
+          if (p !== pestanas[mira]) p.sinVer = 'sigue abierta'
+          else if (cambio && !p.ve) revisa(p) // «ahora quedan 4. No se movió nada; revísalo antes de volver a intentarlo»
         },
       )
       .finally(() => Object.assign(p, { ocupada: false, envio: undefined }))
@@ -109,12 +129,17 @@ async function jugar(modulos: Modulo[], pasos: Paso[], seFijaEn: SeFijaEn) {
     } else if (paso === 'llega uno huérfano') {
       huerfanos.forEach(recibe)
       huerfanos.clear()
+    } else if (paso === 'mira la otra') {
+      mira = mira ? 0 : 1
+      if (pestanas[mira].sinVer === 'se cerró') listo = true
+      pestanas[mira].sinVer = undefined
     } else if (paso === 'vence la sesión') {
       // La sesión es la misma en las dos: lo que no ha llegado se rechaza, y las dos se van a «Iniciar sesión» (al volver leen la lista).
       vencio = true
-      for (const p of pestanas) if (p.envio && !p.envio.dijo) p.envio.no(401)
+      for (const p of pestanas) if (p.envio && p.envio.dijo === undefined) p.envio.no(401)
       await asentar()
-      for (const p of pestanas) if (!p.ocupada) Object.assign(p, { abierta: false, quedan: saldo })
+      if (pestanas.some(p => p.sinVer)) revisa(pestanas[mira]) // ya no puede ver en qué acabó: lo busca en el historial
+      for (const p of pestanas) if (!p.ocupada) Object.assign(p, { abierta: false, quedan: saldo, sinVer: undefined })
     } else {
       const n = Number(paso[0])
       const p = pestanas[n]
@@ -123,10 +148,12 @@ async function jugar(modulos: Modulo[], pasos: Paso[], seFijaEn: SeFijaEn) {
       else if (que === 'relee') p.quedan = saldo
       else if (que === 'llega') p.envio!.dijo = recibe(p.envio!.intento)
       else if (que === 'contesta') p.envio!.dijo === 'sí' ? p.envio!.ok() : p.envio!.no(409)
-      else if (que === 'se pierde') p.envio!.no()
-      else {
+      else if (que === 'se pierde') {
+        dejarSolo(p)
+        p.envio!.no()
+      } else {
         // Recargar: la memoria de la página se va.
-        if (p.envio && !p.envio.dijo) huerfanos.set(p.envio.intento.clave, p.envio.intento)
+        dejarSolo(p)
         p.vive = false
         pestanas[n] = nueva(p.m)
       }
@@ -137,15 +164,19 @@ async function jugar(modulos: Modulo[], pasos: Paso[], seFijaEn: SeFijaEn) {
 
   const siguientes: Paso[] = []
   if (huerfanos.size) siguientes.push('llega uno huérfano')
-  if (!vencio && pestanas.some(p => p.envio && !p.envio.dijo)) siguientes.push('vence la sesión')
+  if (!vencio && pestanas.some(p => p.envio && p.envio.dijo === undefined)) siguientes.push('vence la sesión')
   if (!otraPersona) siguientes.push('otra persona usa uno')
+  if (seFijaEn === 'avisos' && !listo) siguientes.push('mira la otra')
   pestanas.forEach((p, i) => {
     const n = i as 0 | 1
-    if (p.envio) siguientes.push(`${n} se pierde`, p.envio.dijo ? `${n} contesta` : `${n} llega`)
+    const otra = pestanas[1 - i]
+    const sabeEnQueAcabo = !otra.ocupada && !otra.sinVer
+    if (p.envio) siguientes.push(`${n} se pierde`, p.envio.dijo === undefined ? `${n} llega` : `${n} contesta`)
+    if (p.quedan !== saldo) siguientes.push(`${n} relee`)
     if (listo) return
     if (p.ocupada) siguientes.push(`${n} recarga`)
-    else if (seFijaEn === 'número' || !pestanas[1 - i].ocupada) siguientes.push(`${n} toca`)
-    if (seFijaEn === 'avisos' && p.quedan !== saldo) siguientes.push(`${n} relee`)
+    // Abrir la ventana no mueve nada, y terminar el que «quedó sin confirmar» no es empezar otro.
+    else if (seFijaEn === 'número' || (mira === i && (!p.abierta || p.ve || sabeEnQueAcabo))) siguientes.push(`${n} toca`)
   })
   // Las dos pestañas son iguales: «la 0 espera y la 1 recargó» es el mismo caso que al revés.
   const foto = (orden: Pestana[]) => {
@@ -155,9 +186,11 @@ async function jugar(modulos: Modulo[], pasos: Paso[], seFijaEn: SeFijaEn) {
       if (!nombres.has(i.clave)) nombres.set(i.clave, nombres.size)
       return `${nombres.get(i.clave)}${hechas.has(i.clave) ? '✓' : ''}/${i.visto}`
     }
-    const deCada = orden.map(p => [p.ocupada, p.abierta && llave(p.ve), p.quedan, llave(p.envio?.intento), p.envio?.dijo])
+    const deCada = orden.map(p => [p.ocupada, p.abierta && llave(p.ve), p.quedan, llave(p.envio?.intento), p.envio?.dijo, p.sinVer])
+    const enfrente = seFijaEn === 'avisos' && orden.indexOf(pestanas[mira])
     const pendiente = llave(orden[0].m.intentoEnDuda(ID)) // el mismo para las dos: está en el navegador
-    return JSON.stringify([deCada, pendiente, [...huerfanos.values()].map(llave), saldo, hechas.size, otraPersona, vencio, recuerda, listo])
+    const enCamino = [...huerfanos.values()].map(llave).sort()
+    return JSON.stringify([deCada, enfrente, pendiente, enCamino, saldo, hechas.size, otraPersona, vencio, recuerda, listo])
   }
   const estado = [foto(pestanas), foto([...pestanas].reverse())].sort()[0]
   return { estado, siguientes, descontadas: hechas.size }
@@ -180,9 +213,9 @@ it.each<SeFijaEn>(['número', 'avisos'])(
     const vistos = new Map<string, { desde: string[]; pasos: Paso[] }>()
     const conUna: string[] = []
     const porRevisar: { pasos: Paso[]; anterior?: string }[] = [{ pasos: [] }]
-    for (let uno = porRevisar.shift(); uno; uno = porRevisar.shift()) {
-      const { pasos, anterior } = uno
-      await new Promise(r => setImmediate(r)) // todo lo demás son promesas: sin esto, el tope de tiempo de la prueba nunca corre
+    for (let i = 0; i < porRevisar.length; i++) {
+      const { pasos, anterior } = porRevisar[i]
+      if (i % 500 === 0) await new Promise(r => setImmediate(r)) // todo lo demás son promesas: sin esto, el tope de tiempo nunca corre
       const { estado, siguientes, descontadas } = await jugar(modulos, pasos, seFijaEn)
       if (descontadas > 1) expect.fail(`Se descontaron ${descontadas}: ${pasos.join(' → ')}`)
       const ya = vistos.get(estado)
@@ -194,6 +227,7 @@ it.each<SeFijaEn>(['número', 'avisos'])(
       if (descontadas === 1) conUna.push(estado)
       for (const s of siguientes) porRevisar.push({ pasos: [...pasos, s], anterior: estado })
     }
+    if (process.env.CUANTAS) console.log(`${seFijaEn}: ${vistos.size} situaciones`)
     // Hacia atrás desde las que ya descontaron una: la que falte es una sin salida.
     const conSalida = new Set(conUna)
     for (const estado of conSalida) for (const d of vistos.get(estado)!.desde) conSalida.add(d)

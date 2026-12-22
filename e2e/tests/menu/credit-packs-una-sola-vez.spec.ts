@@ -37,7 +37,7 @@ async function abrir(page: Page, s: { quedan: number }) {
     const { quantity, expectedRemaining } = r.request().postDataJSON()
     if (expectedRemaining !== s.quedan) {
       const message = `Este saldo cambió mientras lo veías: ahora quedan ${s.quedan}. No se movió nada; revísalo antes de volver a intentarlo.`
-      return r.fulfill({ status: 409, json: { message } })
+      return r.fulfill({ status: 409, json: { message, code: 'CREDIT_BALANCE_CHANGED', details: { remaining: s.quedan } } })
     }
     s.quedan -= quantity
     return r.fulfill({ json: { success: true } })

@@ -203,7 +203,7 @@ describe('Compras · vigencia', () => {
     fireEvent.click(await screen.findByRole('button', { name: /actions\.redeem/ }))
     const dialogo = await screen.findByRole('dialog')
     expect(within(dialogo).getByText('unlimited.notStarted:30')).toBeInTheDocument()
-    expect(within(dialogo).queryByText(/unlimited\.expiresOn/)).not.toBeInTheDocument()
+    expect(within(dialogo).queryByText(/unlimited\.active/)).not.toBeInTheDocument()
   })
 
   it('el «Canjear» de un Ilimitado ya estrenado sigue diciendo «vence el …»', async () => {
@@ -211,7 +211,7 @@ describe('Compras · vigencia', () => {
     abrirTodas()
     fireEvent.click(await screen.findByRole('button', { name: /actions\.redeem/ }))
     const dialogo = await screen.findByRole('dialog')
-    expect(within(dialogo).getByText(`unlimited.expiresOn:F(${VENCE})`)).toBeInTheDocument()
+    expect(within(dialogo).getByText(`unlimited.active:F(${VENCE}):0`)).toBeInTheDocument()
   })
 })
 

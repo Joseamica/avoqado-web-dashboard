@@ -154,7 +154,6 @@
     "deactivateSuccess": "Pack deactivated successfully",
     "redeemSuccess": "Credit redeemed successfully",
     "adjustSuccess": "Balance adjusted successfully",
-    "yaNoPendiente": "That change was no longer pending, so nothing was sent. Check how many are left before making another one.",
     "refundSuccess": "Purchase refunded successfully",
     "error": "An error occurred"
   },
@@ -194,7 +193,6 @@
     "label": "Unlimited",
     "active": "Unlimited · expires {{date}} · used {{used}}",
     "refunded": "Unlimited · refunded",
-    "expiresOn": "Unlimited · expires {{date}}",
     "notStarted_one": "Unlimited · starts on their first class · {{count}} day",
     "notStarted_other": "Unlimited · starts on their first class · {{count}} days",
     "faltas": "Missed: {{noLlego}} · {{cancelTarde}}",

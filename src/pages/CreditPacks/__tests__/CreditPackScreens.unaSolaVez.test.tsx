@@ -4,7 +4,7 @@
  * dice cuántos enseñaba la pantalla: si ya son otros, el SERVIDOR no mueve nada.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/locales/en/creditPacks.json'
@@ -52,10 +52,12 @@ const compra = (quedan: number): CreditPackPurchase => ({
   ],
   createdAt: '2026-11-22T06:00:00.000Z',
 })
-const lista = (quedan: number) => ({ data: [compra(quedan)], meta: { page: 1, limit: 20, total: 1, totalPages: 1 } })
+const pagina = (...data: CreditPackPurchase[]) => ({ data, meta: { page: 1, limit: 20, total: data.length, totalPages: 1 } })
+const lista = (quedan: number) => pagina(compra(quedan))
 
 const sinRespuesta = () => Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
-const contesta = (status: number, message = 'No') => Object.assign(new Error(message), { response: { status, data: { message } } })
+const contesta = (status: number, message = 'No', details?: object) =>
+  Object.assign(new Error(message), { response: { status, data: { message, details } } })
 
 async function pintar(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const { unmount } = render(
@@ -235,26 +237,28 @@ describe('«Redimir» una sola vez', () => {
     paquetes.redeemItem.mockRejectedValueOnce(sinRespuesta())
     await pintar()
     await abrir('redeem')
-    paquetes.getPurchases.mockResolvedValue({ data: [], meta: { page: 1, limit: 20, total: 0, totalPages: 0 } })
+    paquetes.getPurchases.mockResolvedValue(pagina())
     await confirmar('redeem')
     await waitFor(() => expect(screen.queryByText('Ana López')).not.toBeInTheDocument())
     expect(within(await ventana()).getByText('redeem.enDuda')).toBeInTheDocument()
     expect(within(await ventana()).queryByText(/purchases\.remaining/)).not.toBeInTheDocument()
   })
 
-  it('la computadora se durmió un día con el canje en camino: no dice que «no se mandó nada», porque sí salió', async () => {
+  it('la computadora se durmió un día con el canje en camino: sigue sin confirmar, y el siguiente toque pregunta por ESE', async () => {
     let tronar!: (e: unknown) => void
-    paquetes.redeemItem.mockReturnValue(new Promise<void>((_r, no) => (tronar = no)))
+    paquetes.redeemItem.mockReturnValueOnce(new Promise<void>((_r, no) => (tronar = no))).mockResolvedValueOnce(undefined)
     await pintar()
     await abrir('redeem')
     await confirmar('redeem')
     await waitFor(() => expect(paquetes.redeemItem).toHaveBeenCalled())
     const unDia = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 3_600_000)
-    paquetes.getPurchases.mockResolvedValue(lista(4))
     tronar(sinRespuesta())
-    await waitFor(() => expect(estables.toast.mock.calls).toEqual([[expect.objectContaining({ description: 'toasts.error' })]]))
+    expect(await within(await ventana()).findByText('redeem.enDuda')).toBeInTheDocument()
     unDia.mockRestore()
-    expect(await within(await ventana()).findByText('purchases.remaining:4:10')).toBeInTheDocument()
+    expect(estables.toast).not.toHaveBeenCalled()
+    await confirmar('redeem')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(new Set(llaves(paquetes.redeemItem)).size).toBe(1)
   })
 
   it('sin permiso al terminar un canje en duda: lo dice (el SERVIDOR lo manda en inglés) y sigue diciendo que hay una duda', async () => {
@@ -443,38 +447,76 @@ describe('lo que quedó sin confirmar se termina antes de empezar otro, aunque s
   })
 })
 
-describe('otra pestaña ya resolvió lo que esta ventana enseña como sin confirmar', () => {
-  it.each([
-    ['redeem', paquetes.redeemItem, async () => {}],
-    ['adjust', paquetes.adjustBalance, () => Promise.reject(contesta(400, 'El ajuste dejaría el balance en -1'))],
-  ] as const)('«%s»: no manda nada, lo dice, se cierra y relee cuántos quedan', async (accion, servicio, loQueContesto) => {
-    const id = `${accion}:v1:b1`
-    await enviarIntento(id, { quantity: -6, reason: 'Corrección', visto: 5 }, () => Promise.reject(sinRespuesta())).catch(() => {})
+/** Cómo terminó lo sabe el SERVIDOR: esta ventana se lo pregunta otra vez con la misma llave, y nunca manda a la persona a averiguarlo. */
+describe('otra pestaña ya resolvió el mismo movimiento', () => {
+  const LAS_DOS = [
+    ['redeem', paquetes.redeemItem],
+    ['adjust', paquetes.adjustBalance],
+  ] as const
+  /** La otra pestaña termina lo que esté pendiente, y el SERVIDOR le dice que sí. */
+  const laOtraRecibeSuSi = (id: string) => enviarIntento(id, intentoEnDuda(id)!, async () => {})
+  const enDudaDesdeAntes = (id: string) =>
+    enviarIntento(id, { quantity: -1, reason: 'Merma', visto: 5 }, () => Promise.reject(sinRespuesta())).catch(() => {})
+
+  it.each(LAS_DOS)(
+    '«%s»: las dos iban en camino, la otra recibió su «sí» y ésta perdió el suyo → sin confirmar (no «Ocurrió un error»), y repetir es ESE',
+    async (accion, servicio) => {
+      let perder!: (e: unknown) => void
+      servicio.mockReturnValueOnce(new Promise<void>((_ok, no) => (perder = no))).mockResolvedValueOnce(undefined)
+      await pintar()
+      await abrir(accion)
+      await llenar(accion)
+      await confirmar(accion)
+      await waitFor(() => expect(servicio).toHaveBeenCalled())
+      await laOtraRecibeSuSi(`${accion}:v1:b1`)
+      paquetes.getPurchases.mockResolvedValue(lista(4))
+      perder(sinRespuesta())
+
+      expect(await within(await ventana()).findByText(`${accion}.enDuda`)).toBeInTheDocument()
+      expect(estables.toast).not.toHaveBeenCalled()
+      await confirmar(accion)
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(estables.toast.mock.calls).toEqual([[{ title: `toasts.${accion}Success` }]])
+      const [a, b] = servicio.mock.calls
+      expect(b).toEqual(a)
+    },
+  )
+
+  it.each(LAS_DOS)('«%s»: ésta todavía lo enseña sin confirmar → lo pregunta con la misma llave y el «sí» la cierra', async (accion, servicio) => {
+    servicio.mockResolvedValue(undefined)
+    await enDudaDesdeAntes(`${accion}:v1:b1`)
+    const suLlave = intentoEnDuda(`${accion}:v1:b1`)!.clave
     await pintar()
     expect(within(await abrir(accion)).getByText(`${accion}.enDuda`)).toBeInTheDocument()
-    await enviarIntento(id, intentoEnDuda(id)!, loQueContesto).catch(() => {})
-    paquetes.getPurchases.mockResolvedValue(lista(4))
+    await laOtraRecibeSuSi(`${accion}:v1:b1`)
     await confirmar(accion)
-
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(servicio).not.toHaveBeenCalled()
-    expect(estables.toast.mock.calls).toEqual([[{ title: 'toasts.yaNoPendiente' }]])
-    expect(await screen.findByText('purchases.remaining:4:10')).toBeInTheDocument()
+    expect(llaves(servicio)).toEqual([suLlave])
+    expect(estables.toast.mock.calls).toEqual([[{ title: `toasts.${accion}Success` }]])
+  })
+
+  it.each(LAS_DOS)('«%s»: el SERVIDOR ya lo había rechazado → contesta lo mismo, lo dice y la ventana queda lista para otro', async (accion, servicio) => {
+    servicio.mockRejectedValueOnce(contesta(400, 'Los creditos han expirado'))
+    await enDudaDesdeAntes(`${accion}:v1:b1`)
+    await pintar()
+    await abrir(accion)
+    await confirmar(accion)
+    await waitFor(() => expect(estables.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Los creditos han expirado' })))
+    expect(within(await ventana()).queryByText(`${accion}.enDuda`)).not.toBeInTheDocument()
+    expect(within(await ventana()).getByRole('spinbutton')).toBeEnabled()
   })
 })
 
 describe('cada movimiento dice cuántos enseñaba la pantalla', () => {
   const YA_SON_4 = 'Este saldo cambió mientras lo veías: ahora quedan 4. No se movió nada; revísalo antes de volver a intentarlo.'
   const mandados = (servicio: ReturnType<typeof vi.fn>) => servicio.mock.calls.map(c => c[2].expectedRemaining)
-  /** Lo que se teclea antes de confirmar: «Redimir» ya trae su 1. */
-
   it.each([
     ['redeem', paquetes.redeemItem, 1],
     ['adjust', paquetes.adjustBalance, -1],
   ] as const)(
     '«%s»: el saldo ya es otro → dice cuántos quedan, no se cierra y el siguiente toque lleva ese número',
     async (accion, servicio, cantidad) => {
-      servicio.mockRejectedValueOnce(contesta(409, YA_SON_4)).mockResolvedValueOnce(undefined)
+      servicio.mockRejectedValueOnce(contesta(409, YA_SON_4, { remaining: 4 })).mockResolvedValueOnce(undefined)
       await pintar()
       expect(within(await abrir(accion)).getByText('purchases.remaining:5:10')).toBeInTheDocument()
       await llenar(accion)
@@ -490,6 +532,51 @@ describe('cada movimiento dice cuántos enseñaba la pantalla', () => {
       expect(new Set(llaves(servicio)).size).toBe(2)
     },
   )
+
+  it('el número nuevo viene en el rechazo: con la lista colgada, la ventana ya lo enseña y lo manda', async () => {
+    paquetes.redeemItem.mockRejectedValueOnce(contesta(409, YA_SON_4, { remaining: 4 })).mockResolvedValueOnce(undefined)
+    await pintar()
+    await abrir('redeem')
+    paquetes.getPurchases.mockReturnValue(new Promise(() => {}))
+    await confirmar('redeem')
+    expect(await within(await ventana()).findByText('purchases.remaining:4:10')).toBeInTheDocument()
+    await confirmar('redeem')
+    await waitFor(() => expect(mandados(paquetes.redeemItem)).toEqual([5, 4]))
+  })
+
+  it('otra persona usó el último y el filtro «Activo» lo quitó de la lista: «Ajustar» no se queda mandando el número viejo', async () => {
+    paquetes.getPurchases.mockResolvedValue(lista(1))
+    paquetes.adjustBalance
+      .mockRejectedValueOnce(contesta(409, 'Este saldo cambió mientras lo veías: ahora quedan 0.', { remaining: 0 }))
+      .mockResolvedValueOnce(undefined)
+    await pintar()
+    await abrir('adjust')
+    await llenar('adjust')
+    paquetes.getPurchases.mockResolvedValue(pagina())
+    await confirmar('adjust')
+    await waitFor(() => expect(screen.queryByText('Ana López')).not.toBeInTheDocument())
+    expect(within(await ventana()).getByText('purchases.remaining:0:10')).toBeInTheDocument()
+    await confirmar('adjust')
+    await waitFor(() => expect(mandados(paquetes.adjustBalance)).toEqual([1, 0]))
+  })
+
+  it('un Ilimitado enseña cuántos usos lleva: si otra persona registra uno con esta ventana abierta, se ve, y ése es el número que viaja', async () => {
+    const ilimitado = (usos: number): CreditPackPurchase => ({
+      ...compra(0),
+      expiresAt: usos ? '2027-01-22T06:00:00.000Z' : null,
+      daysFromFirstClass: 30,
+      itemBalances: [{ ...compra(0).itemBalances[0], unlimited: true, originalQuantity: 99_999, remainingQuantity: 99_999 - usos }],
+    })
+    paquetes.redeemItem.mockResolvedValue(undefined)
+    paquetes.getPurchases.mockResolvedValue(pagina(ilimitado(0)))
+    const { releer } = await pintar()
+    expect(within(await abrir('redeem')).getByText('unlimited.notStarted:30')).toBeInTheDocument()
+    paquetes.getPurchases.mockResolvedValue(pagina(ilimitado(1)))
+    await releer()
+    expect(await within(await ventana()).findByText('unlimited.active:F(2027-01-22T06:00:00.000Z):1')).toBeInTheDocument()
+    await confirmar('redeem')
+    await waitFor(() => expect(mandados(paquetes.redeemItem)).toEqual([99_998]))
+  })
 
   it('si la lista se relee con la ventana abierta, manda el número que se está viendo', async () => {
     paquetes.redeemItem.mockResolvedValue(undefined)
@@ -527,13 +614,29 @@ describe('cada movimiento dice cuántos enseñaba la pantalla', () => {
       expect(new Set(llaves(servicio)).size).toBe(2)
     },
   )
+
+  it('salió bien y la lista no contesta: a los 10 s los botones vuelven; con la red mala nadie se queda sin poder redimir', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    try {
+      paquetes.redeemItem.mockResolvedValue(undefined)
+      await pintar()
+      await abrir('redeem')
+      paquetes.getPurchases.mockReturnValue(new Promise(() => {}))
+      await confirmar('redeem')
+      await waitFor(() => expect(estables.toast).toHaveBeenCalledWith({ title: 'toasts.redeemSuccess' }))
+      expect(screen.getByRole('button', { name: /actions\.redeem/ })).toBeDisabled()
+      await act(() => vi.advanceTimersByTimeAsync(10_000))
+      expect(screen.getByRole('button', { name: /actions\.redeem/ })).toBeEnabled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 it('los textos de la duda existen en español y en inglés', () => {
   for (const l of [es, en]) {
     expect(l.redeem.enDuda).toBeTruthy()
     expect(l.adjust.enDuda).toBeTruthy()
-    expect(l.toasts.yaNoPendiente).toBeTruthy()
   }
   expect(es.redeem.enDuda).toContain('«Redimir»')
   expect(es.adjust.enDuda).toContain('«Ajustar»')
