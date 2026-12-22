@@ -7,16 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SeatStatus } from '@/services/features.service'
 import Teams from '../Teams'
 
-const m = vi.hoisted(() => ({
-  venueId: 'v1',
-  rol: 'OWNER' as string,
-  puestos: [] as unknown[],
-  modoMarcaBlanca: false,
-  marcaBlanca: false,
-  puestosEnabled: [] as boolean[],
-  leerCupo: vi.fn(),
-  toast: vi.fn(),
-}))
+const m = vi.hoisted(() => ({ leerCupo: vi.fn(), toast: vi.fn() }))
 
 vi.mock('react-i18next', async () => {
   const { createInstance } = await import('i18next')
@@ -34,40 +25,19 @@ vi.mock('react-i18next', async () => {
   }
 })
 vi.mock('@/api', () => ({ default: { get: async () => ({ data: {} }) } }))
-vi.mock('@/hooks/use-current-venue', () => ({
-  useCurrentVenue: () => ({ venueId: m.venueId, fullBasePath: '/venues/demo', isWhiteLabelMode: m.modoMarcaBlanca }),
-}))
-vi.mock('@/hooks/useWhiteLabelConfig', () => ({ useWhiteLabelConfig: () => ({ isWhiteLabelEnabled: m.marcaBlanca }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/demo' }) }))
+vi.mock('@/hooks/useWhiteLabelConfig', () => ({ useWhiteLabelConfig: () => ({}) }))
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ staffInfo: { role: m.rol }, activeVenue: { timezone: 'America/Mexico_City' } }),
+  useAuth: () => ({ staffInfo: { role: 'OWNER' }, activeVenue: { timezone: 'America/Mexico_City' } }),
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
-vi.mock('@/hooks/use-role-config', () => ({
-  useRoleConfig: () => ({ getDisplayName: (r: string) => `rol:${r}`, getColor: () => undefined }),
-}))
+vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: (r: string) => r, getColor: () => undefined }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/useTeamInvitationTour', () => ({ useTeamInvitationTour: () => {} }))
 vi.mock('@/services/features.service', () => ({ getVenueSeatStatus: (...a: unknown[]) => m.leerCupo(...a) }))
-// `useInvalidarConteosDePuesto` es el de verdad (se prueba que activar/desactivar refresca [rh, sede]); los puestos se fingen.
-vi.mock('@/hooks/useRh', async importOriginal => ({
-  ...(await importOriginal<typeof import('@/hooks/useRh')>()),
-  // Como el de verdad: con `enabled` en false no hay petición ni datos.
-  usePositions: (_o?: unknown, enabled = true) => {
-    m.puestosEnabled.push(enabled)
-    return { data: enabled ? { data: m.puestos, total: m.puestos.length, hasMore: false } : undefined }
-  },
-}))
-vi.mock('@/services/team.service', () => ({
-  default: {
-    getTeamMembers: (...a: unknown[]) => m.getTeamMembers(...a),
-    getPendingInvitations: async () => ({ data: m.invitaciones }),
-    updateTeamMember: (...a: unknown[]) => m.updateTeamMember(...a),
-    cancelInvitation: (...a: unknown[]) => m.cancelInvitation(...a),
-  },
-}))
+vi.mock('@/hooks/useRh', () => ({ useInvalidarConteosDePuesto: () => () => {}, usePositions: () => ({ data: undefined }) }))
 vi.mock('../AsistenciaSettings', () => ({ default: () => null }))
 vi.mock('../components/EditTeamMemberForm', () => ({ default: () => null }))
-vi.mock('../components/InviteTeamMemberForm', () => ({ default: () => null }))
 // El formulario de verdad llama a esto cuando el SERVIDOR contesta SEAT_CAP_REACHED.
 vi.mock('../components/InviteTeamMemberDialog', () => ({
   default: ({ onSeatCapReached }: { onSeatCapReached?: () => void }) => <button onClick={onSeatCapReached}>rechazo del servidor</button>,
