@@ -125,11 +125,11 @@ describe('Compras con un Ilimitado (N16, N17)', () => {
     expect(screen.getAllByRole('button', { name: /actions\.adjust/ })).toHaveLength(1)
   })
 
-  it('el diálogo de canje dice «Ilimitado · vence el … · usó 3», como el renglón, sin máximo ni restante', async () => {
+  it('el diálogo de canje dice «Ilimitado · vence el …» sin máximo ni restante', async () => {
     await abrirLasDos()
     fireEvent.click(screen.getAllByRole('button', { name: /actions\.redeem/ })[0])
     const dialogo = await screen.findByRole('dialog')
-    expect(within(dialogo).getByText(`unlimited.active:F(${VENCE}):3`)).toBeInTheDocument()
+    expect(within(dialogo).getByText(`unlimited.expiresOn:F(${VENCE})`)).toBeInTheDocument()
     expect(within(dialogo).queryByRole('spinbutton')).not.toBeInTheDocument()
     expect(dialogo.textContent).not.toMatch(NUMERO_POR_DENTRO)
   })

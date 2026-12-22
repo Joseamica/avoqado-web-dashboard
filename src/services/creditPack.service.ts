@@ -103,13 +103,13 @@ export const creditPackService = {
 	// ==================== BALANCE OPERATIONS ====================
 
 	/**
-	 * `clave`: la del intento (`intentoDeCredito.ts`). `expectedRemaining`: cuántos enseñaba la pantalla; si ya son otros, 409 y no se mueve
-	 * nada. Con plazo: el SERVIDOR colgado no deja la ventana girando sin fin.
+	 * `clave`: la de la ventana (`useLlaveDeLaVentana`). `lastSeenTransactionId`: el último movimiento que la ventana ya enseñó (`null`: ninguno);
+	 * si hay uno más nuevo, 409 «¿Es otro?». Con plazo: el SERVIDOR colgado no deja la ventana girando sin fin.
 	 */
 	async redeemItem(
 		venueId: string,
 		balanceId: string,
-		data: { quantity: number; expectedRemaining: number; reservationId?: string },
+		data: { quantity: number; lastSeenTransactionId: string | null; reservationId?: string },
 		clave: string,
 	): Promise<void> {
 		await api.post(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/redeem`, data, conClave(clave))
@@ -118,7 +118,7 @@ export const creditPackService = {
 	async adjustBalance(
 		venueId: string,
 		balanceId: string,
-		data: { quantity: number; reason: string; expectedRemaining: number },
+		data: { quantity: number; reason: string; lastSeenTransactionId: string | null },
 		clave: string,
 	): Promise<void> {
 		await api.post(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/adjust`, data, conClave(clave))

@@ -47,14 +47,14 @@ describe('creditPackService: el precio llega como número', () => {
 })
 
 // hz:16b4e757:D3: sin la llave, el SERVIDOR descuenta en cada envío; sin plazo, la ventana giraba sin fin con el SERVIDOR colgado.
-it('«Redimir» y «Ajustar» mandan su Idempotency-Key, cuántos enseñaba la pantalla y un plazo', async () => {
+it('«Redimir» y «Ajustar» mandan su Idempotency-Key, lo último que enseñaron y un plazo', async () => {
   mockPost.mockResolvedValue({ data: {} })
-  await creditPackService.redeemItem('v1', 'b1', { quantity: 1, expectedRemaining: 5 }, 'llave-1')
-  await creditPackService.adjustBalance('v1', 'b1', { quantity: 2, reason: 'Cortesía', expectedRemaining: 4 }, 'llave-2')
+  await creditPackService.redeemItem('v1', 'b1', { quantity: 1, lastSeenTransactionId: null }, 'llave-1')
+  await creditPackService.adjustBalance('v1', 'b1', { quantity: 2, reason: 'Cortesía', lastSeenTransactionId: 't1' }, 'llave-2')
   const base = '/api/v1/dashboard/venues/v1/credit-packs/balances/b1'
   const con = (llave: string) => ({ headers: { 'Idempotency-Key': llave }, signal: expect.any(AbortSignal) })
   expect(mockPost.mock.calls).toEqual([
-    [`${base}/redeem`, { quantity: 1, expectedRemaining: 5 }, con('llave-1')],
-    [`${base}/adjust`, { quantity: 2, reason: 'Cortesía', expectedRemaining: 4 }, con('llave-2')],
+    [`${base}/redeem`, { quantity: 1, lastSeenTransactionId: null }, con('llave-1')],
+    [`${base}/adjust`, { quantity: 2, reason: 'Cortesía', lastSeenTransactionId: 't1' }, con('llave-2')],
   ])
 })

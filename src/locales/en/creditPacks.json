@@ -137,7 +137,7 @@
     "quantityLabel": "Quantity to redeem",
     "confirm": "Redeem",
     "cancel": "Cancel",
-    "enDuda": "The last redemption wasn't confirmed. Click “Redeem” to finish it: it won't be deducted twice. If you need another one, redeem it afterwards."
+    "enDuda": "We couldn't tell if it went through. Click “Redeem” again: if it was already deducted, it won't be deducted twice."
   },
   "adjust": {
     "title": "Adjust Balance",
@@ -146,7 +146,18 @@
     "reasonPlaceholder": "Why is the balance being adjusted?",
     "confirm": "Adjust",
     "cancel": "Cancel",
-    "enDuda": "The last adjustment wasn't confirmed. Click “Adjust” to finish it: it won't be applied twice. If you need another one, make it afterwards."
+    "enDuda": "We couldn't tell if it went through. Click “Adjust” again: if it was already applied, it won't be applied twice."
+  },
+  "repetido": {
+    "title": "Is this another one?",
+    "descontado": "{{quien}} already deducted {{cantidad}} of {{producto}} at {{hora}}.",
+    "agregado": "{{quien}} already added {{cantidad}} of {{producto}} at {{hora}}.",
+    "alguien": "Someone",
+    "quedan_one": "{{count}} left.",
+    "quedan_other": "{{count}} left.",
+    "no": "No, it's already done",
+    "siRedimir": "Yes, redeem another",
+    "siAjustar": "Yes, make another adjustment"
   },
   "toasts": {
     "createSuccess": "Credit pack created successfully",
@@ -193,6 +204,7 @@
     "label": "Unlimited",
     "active": "Unlimited · expires {{date}} · used {{used}}",
     "refunded": "Unlimited · refunded",
+    "expiresOn": "Unlimited · expires {{date}}",
     "notStarted_one": "Unlimited · starts on their first class · {{count}} day",
     "notStarted_other": "Unlimited · starts on their first class · {{count}} days",
     "faltas": "Missed: {{noLlego}} · {{cancelTarde}}",

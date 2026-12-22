@@ -137,7 +137,7 @@
     "quantityLabel": "Cantidad a redimir",
     "confirm": "Redimir",
     "cancel": "Cancelar",
-    "enDuda": "El último canje quedó sin confirmar. Toca «Redimir» para terminarlo: no se descuenta dos veces. Si va a usar otro, redímelo después."
+    "enDuda": "No supimos si quedó. Toca «Redimir» otra vez: si ya se descontó, no se descuenta otra vez."
   },
   "adjust": {
     "title": "Ajustar Balance",
@@ -146,7 +146,18 @@
     "reasonPlaceholder": "¿Por qué se ajusta el balance?",
     "confirm": "Ajustar",
     "cancel": "Cancelar",
-    "enDuda": "El último ajuste quedó sin confirmar. Toca «Ajustar» para terminarlo: no se aplica dos veces. Si necesitas otro, hazlo después."
+    "enDuda": "No supimos si quedó. Toca «Ajustar» otra vez: si ya se aplicó, no se aplica otra vez."
+  },
+  "repetido": {
+    "title": "¿Es otro?",
+    "descontado": "{{quien}} ya descontó {{cantidad}} de {{producto}} a las {{hora}}.",
+    "agregado": "{{quien}} ya agregó {{cantidad}} de {{producto}} a las {{hora}}.",
+    "alguien": "Alguien",
+    "quedan_one": "Queda {{count}}.",
+    "quedan_other": "Quedan {{count}}.",
+    "no": "No, ya quedó",
+    "siRedimir": "Sí, redimir otro",
+    "siAjustar": "Sí, hacer otro ajuste"
   },
   "toasts": {
     "createSuccess": "Paquete de créditos creado exitosamente",
@@ -193,6 +204,7 @@
     "label": "Ilimitado",
     "active": "Ilimitado · vence el {{date}} · usó {{used}}",
     "refunded": "Ilimitado · reembolsado",
+    "expiresOn": "Ilimitado · vence el {{date}}",
     "notStarted_one": "Ilimitado · empieza en su primera clase · {{count}} día",
     "notStarted_other": "Ilimitado · empieza en su primera clase · {{count}} días",
     "faltas": "Faltas: {{noLlego}} · {{cancelTarde}}",
