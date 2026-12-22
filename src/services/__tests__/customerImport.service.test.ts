@@ -120,10 +120,10 @@ describe('leerExcel', () => {
     await expect(leerExcel(await archivo([['Ana']], { encabezados: ['Nombre(s)'] }))).rejects.toThrow('SIN_ENCABEZADOS')
   })
 
-  it('un archivo que no es Excel, uno vacío y uno de más de 2,000 se rechazan', async () => {
+  it('un archivo que no es Excel, uno vacío y uno de más de 1,000 se rechazan', async () => {
     await expect(leerExcel(new File(['hola'], 'x.xlsx'))).rejects.toThrow('NO_ES_EXCEL')
     await expect(leerExcel(await archivo([]))).rejects.toThrow('VACIO')
-    const muchas = Array.from({ length: 2001 }, (_, i) => ['Ana', 'Uno', String(5500000000 + i)])
+    const muchas = Array.from({ length: 1001 }, (_, i) => ['Ana', 'Uno', String(5500000000 + i)])
     await expect(leerExcel(await archivo(muchas))).rejects.toThrow('DEMASIADAS')
   })
 })
@@ -131,7 +131,7 @@ describe('leerExcel', () => {
 describe('los archivos que descarga', () => {
   it('el formato vacío se puede llenar y volver a leer, con los paquetes del negocio en su lista', async () => {
     const libro = await crearFormato(['8 CLASES', 'ILIMITADO'])
-    const h = libro.getWorksheet('Clientas')!
+    const h = libro.getWorksheet('Clientes')!
     h.getRow(2).values = ['Ana', 'Uno', '5500000001', '', '8 CLASES', '09/12/2026', 5]
     const { rows, unknownHeaders } = await leerExcel(await aArchivo(libro))
     expect(unknownHeaders).toEqual([])

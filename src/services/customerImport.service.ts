@@ -21,7 +21,7 @@ export type RenglonDelExcel = {
   nota?: string
 }
 
-export type AvisoDelRenglon = 'MISMO_NOMBRE' | 'YA_TIENE_PAQUETE' | 'REPETIDO_EN_ARCHIVO' | 'NOTA' | 'SIN_ESTRENAR' | 'NO_SE_PUEDE_USAR'
+export type AvisoDelRenglon = 'MISMO_NOMBRE' | 'OTROS_DATOS' | 'YA_TIENE_PAQUETE' | 'NOTA' | 'SIN_ESTRENAR' | 'NO_SE_PUEDE_USAR'
 
 /** Lo que el SERVIDOR dice que va a pasar con un renglón. */
 export type RenglonRevisado = {
@@ -54,7 +54,7 @@ export type ResultadoDelRenglon = {
   ahora?: RenglonRevisado
 }
 
-export const MAX_RENGLONES = 2000
+export const MAX_RENGLONES = 1000
 
 type Campo = Exclude<keyof RenglonDelExcel, 'fila'>
 
@@ -126,7 +126,8 @@ export async function leerExcel(file: File): Promise<{ rows: RenglonDelExcel[]; 
   for (let fila = enc.fila + 1; fila <= hoja.rowCount; fila++) {
     const leido: Partial<Record<Campo, string>> = {}
     enc.columnas.forEach((campo, col) => {
-      const texto = textoDeLaCelda(hoja.getRow(fila).getCell(col).value)
+      // El SERVIDOR no acepta celdas de más de 500 letras: una nota larguísima no debe tumbar el archivo completo.
+      const texto = textoDeLaCelda(hoja.getRow(fila).getCell(col).value).slice(0, 500)
       if (texto) leido[campo] = texto
     })
     if (Object.keys(leido).length === 0) continue
@@ -138,7 +139,7 @@ export async function leerExcel(file: File): Promise<{ rows: RenglonDelExcel[]; 
 }
 
 function hojaDeClientas(libro: ExcelJS.Workbook, extra: string[] = []) {
-  const hoja = libro.addWorksheet('Clientas', { views: [{ state: 'frozen', ySplit: 1 }] })
+  const hoja = libro.addWorksheet('Clientes', { views: [{ state: 'frozen', ySplit: 1 }] })
   hoja.addRow([...COLUMNAS.map(c => (c.ayuda ? `${c.titulo}\n${c.ayuda}` : c.titulo)), ...extra])
   hoja.getRow(1).font = { bold: true }
   hoja.getRow(1).alignment = { wrapText: true, vertical: 'middle' }

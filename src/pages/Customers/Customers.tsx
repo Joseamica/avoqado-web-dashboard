@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
-import { ArrowUpDown, Banknote, Clock, MoreHorizontal, Pencil, Plus, Search, Shield, Trash2, X } from 'lucide-react'
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
+import { ArrowUpDown, Banknote, Clock, MoreHorizontal, Pencil, Plus, Search, Shield, Trash2, Upload, X } from 'lucide-react'
+import { lazy, Suspense, useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DeleteCustomerDialog } from './components/DeleteCustomerDialog'
 
@@ -40,6 +40,9 @@ import CustomerForm from './components/CustomerForm'
 import { CustomersAwaitingApproval } from './components/CustomersAwaitingApproval'
 import { PrivacyNoticeModal } from './components/PrivacyNoticeModal'
 
+// Trae el lector de Excel (pesado): se baja sólo al abrirla.
+const ImportCustomersDialog = lazy(() => import('./components/ImportCustomersDialog'))
+
 export default function Customers() {
 	const { venueId } = useCurrentVenue()
 	const { toast } = useToast()
@@ -57,6 +60,7 @@ export default function Customers() {
 	const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
 	const [selectedGroupId, setSelectedGroupId] = useState<string>('')
 	const [showCreateDialog, setShowCreateDialog] = useState(false)
+	const [showImport, setShowImport] = useState(false)
 	const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null)
 	const [deletingCustomer, setDeletingCustomer] = useState<Customer | null>(null)
 	const [settlingCustomer, setSettlingCustomer] = useState<Customer | null>(null)
@@ -363,6 +367,10 @@ export default function Customers() {
 					</PermissionGate>
 
 					<PermissionGate permission="customers:create">
+						<Button variant="outline" onClick={() => setShowImport(true)} data-tour="customers-import">
+							<Upload className="h-4 w-4 mr-2" />
+							{t('actions.import')}
+						</Button>
 						<Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
 							<DialogTrigger asChild>
 								<Button id="create-customer-button">
@@ -615,6 +623,12 @@ export default function Customers() {
 						</div>
 					</DialogContent>
 				</Dialog>
+			)}
+
+			{showImport && (
+				<Suspense fallback={null}>
+					<ImportCustomersDialog venueId={venueId} open onClose={() => setShowImport(false)} />
+				</Suspense>
 			)}
 
 			<PrivacyNoticeModal

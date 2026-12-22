@@ -362,7 +362,7 @@ export default function CreditPackPurchasesTab() {
       {
         accessorKey: 'amountPaid',
         header: t('purchases.columns.amountPaid'),
-        cell: ({ row }) => <span>{formatPrice(row.original.amountPaid)}</span>,
+        cell: ({ row }) => <span>{row.original.importada ? '—' : formatPrice(row.original.amountPaid)}</span>,
       },
       {
         accessorKey: 'status',

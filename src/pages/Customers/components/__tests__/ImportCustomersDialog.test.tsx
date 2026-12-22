@@ -1,0 +1,201 @@
+/**
+ * hz:c222f6db:D1 · La ventana «Importar» de Clientes: subir el Excel, revisar y guardar por tandas. Con los textos reales en español. Qué pasa con cada
+ * renglón lo decide el SERVIDOR; aquí se fija que lo dudoso no se manda sin palomita, que un corte se retoma y que nada se queda sin decir.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import i18next from 'i18next'
+import { I18nextProvider, initReactI18next } from 'react-i18next'
+import { beforeEach, expect, it, vi } from 'vitest'
+
+import es from '@/locales/es/customers.json'
+import type { RenglonDelExcel, RenglonRevisado } from '@/services/customerImport.service'
+
+const servicio = vi.hoisted(() => ({
+  leerExcel: vi.fn(),
+  previewCustomerImport: vi.fn(),
+  importCustomerRows: vi.fn(),
+  crearFormato: vi.fn(),
+  crearFaltantes: vi.fn(),
+  descargarLibro: vi.fn(),
+}))
+vi.mock('@/services/customerImport.service', async original => ({ ...(await original<object>()), ...servicio }))
+const paquetes = vi.hoisted(() => ({ getCreditPacks: vi.fn() }))
+vi.mock('@/services/creditPack.service', () => ({ default: paquetes }))
+
+import ImportCustomersDialog from '../ImportCustomersDialog'
+
+const renglon = (fila: number, nombre: string): RenglonDelExcel => ({ fila, nombre, telefono: `55000000${fila}`, paquete: '8 CLASES' })
+const revisado = (fila: number, nombre: string, extra: Partial<RenglonRevisado> = {}): RenglonRevisado => ({
+  fila,
+  persona: `+5255000000${fila}`,
+  nombre,
+  estado: 'LISTA',
+  clienta: 'NUEVA',
+  paquete: {
+    nombre: '8 CLASES',
+    compradoEl: '2026-12-15',
+    venceEl: '2027-01-14',
+    desdeLaPrimera: false,
+    quedan: 5,
+    de: 8,
+    ilimitado: false,
+  },
+  avisos: [],
+  huella: `h${fila}`,
+  ...extra,
+})
+const POR_REVISAR = revisado(3, 'Bea Ruiz', { estado: 'POR_REVISAR', avisos: [{ codigo: 'NOTA', texto: 'es de 10' }] })
+const CON_ERROR = revisado(4, 'Carla Paz', { estado: 'ERROR', clienta: null, paquete: null, error: 'No existe el paquete «9 CLASES»' })
+
+const alCerrar = vi.fn()
+const invalidar = vi.fn()
+
+function pintar() {
+  const i18n = i18next.createInstance()
+  i18n.use(initReactI18next).init({ lng: 'es', ns: ['customers', 'common'], resources: { es: { customers: es, common: { close: 'Cerrar' } } } })
+  const cliente = new QueryClient()
+  cliente.invalidateQueries = invalidar as never
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={cliente}>
+        <ImportCustomersDialog venueId="v1" open onClose={alCerrar} />
+      </QueryClientProvider>
+    </I18nextProvider>,
+  )
+}
+async function subir(...revisados: RenglonRevisado[]) {
+  servicio.leerExcel.mockResolvedValue({ rows: revisados.map(r => renglon(r.fila, r.nombre)), unknownHeaders: [] })
+  servicio.previewCustomerImport.mockResolvedValue(revisados)
+  pintar()
+  await userEvent.upload(screen.getByLabelText('Sube tu archivo'), new File(['x'], 'clientas.xlsx'))
+}
+const importar = () => screen.findByRole('button', { name: /^Importar \d/ })
+const mandados = (llamada: number) => servicio.importCustomerRows.mock.calls[llamada][1].map((r: { fila: number }) => r.fila)
+const todoBien = () =>
+  servicio.importCustomerRows.mockImplementation(async (_v: string, rows: { fila: number }[]) =>
+    rows.map(r => ({ fila: r.fila, resultado: 'IMPORTADA' })),
+  )
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  todoBien()
+})
+
+it('lo que trae aviso no se manda sin palomita; con palomita va con sus avisos aceptados', async () => {
+  await subir(revisado(2, 'Ana López'), POR_REVISAR, CON_ERROR)
+  expect(await importar()).toHaveTextContent('Importar 1')
+  expect(screen.getByText('No existe el paquete «9 CLASES»')).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: /Por revisar/ }))
+  expect(screen.getByText('es de 10')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('checkbox', { name: /Bea Ruiz/ }))
+  await userEvent.click(await importar())
+
+  await waitFor(() => expect(servicio.importCustomerRows).toHaveBeenCalledTimes(1))
+  expect(servicio.importCustomerRows.mock.calls[0]).toEqual([
+    'v1',
+    [
+      { ...renglon(2, 'Ana López'), huella: 'h2', aceptados: [] },
+      { ...renglon(3, 'Bea Ruiz'), huella: 'h3', aceptados: ['NOTA'] },
+    ],
+  ])
+  expect(await screen.findByText('2 importados')).toBeInTheDocument()
+  expect(invalidar).toHaveBeenCalledWith({ queryKey: ['customers', 'v1'] })
+})
+
+it('doble clic en «Importar» manda una sola vez', async () => {
+  await subir(revisado(2, 'Ana López'))
+  await userEvent.dblClick(await importar())
+  expect(await screen.findByText('1 importado')).toBeInTheDocument()
+  expect(servicio.importCustomerRows).toHaveBeenCalledTimes(1)
+})
+
+it('se corta la red a la mitad: dice cuántas van y «Seguir donde se quedó» manda sólo lo que falta', async () => {
+  const muchas = Array.from({ length: 60 }, (_, i) => revisado(i + 10, `Clienta ${i}`))
+  servicio.importCustomerRows
+    .mockImplementationOnce(async (_v: string, rows: { fila: number }[]) => rows.map(r => ({ fila: r.fila, resultado: 'IMPORTADA' })))
+    .mockRejectedValueOnce(new Error('Network Error'))
+  await subir(...muchas)
+  await userEvent.click(await importar())
+
+  expect(await screen.findByText(/Van 50 de 60/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Seguir donde se quedó' }))
+  expect(await screen.findByText('60 importados')).toBeInTheDocument()
+  expect(mandados(1)).toEqual(mandados(2))
+  expect(mandados(2)).toHaveLength(10)
+})
+
+it('lo que cambió desde la vista previa regresa a «Por revisar» con lo de ahora y sin palomita', async () => {
+  servicio.importCustomerRows.mockResolvedValue([
+    {
+      fila: 2,
+      resultado: 'CAMBIO',
+      ahora: revisado(2, 'Ana López', { estado: 'POR_REVISAR', huella: 'nueva', avisos: [{ codigo: 'YA_TIENE_PAQUETE', texto: 'Ya tiene 8 CLASES' }] }),
+    },
+  ])
+  await subir(revisado(2, 'Ana López'))
+  await userEvent.click(await importar())
+  expect(await screen.findByText('Ya tiene 8 CLASES')).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: /Ana López/ })).not.toBeChecked()
+  expect(screen.getByText(/1 cambió desde que lo revisaste/)).toBeInTheDocument()
+})
+
+it('algo que cambió pero sigue listo también se vuelve a enseñar antes de guardarse', async () => {
+  servicio.importCustomerRows.mockResolvedValueOnce([{ fila: 2, resultado: 'CAMBIO', ahora: revisado(2, 'Ana López', { huella: 'nueva' }) }])
+  await subir(revisado(2, 'Ana López'))
+  await userEvent.click(await importar())
+  expect(await screen.findByText(/1 cambió desde que lo revisaste/)).toBeInTheDocument()
+  expect(servicio.importCustomerRows).toHaveBeenCalledTimes(1)
+  await userEvent.click(await importar())
+  expect(servicio.importCustomerRows.mock.calls[1][1][0].huella).toBe('nueva')
+})
+
+it('al final se descargan los que faltan, con qué corregir', async () => {
+  await subir(revisado(2, 'Ana López'), POR_REVISAR, CON_ERROR)
+  await userEvent.click(await importar())
+  await userEvent.click(await screen.findByRole('button', { name: /Descargar los 2 que faltan/ }))
+  expect(servicio.crearFaltantes).toHaveBeenCalledWith([
+    { renglon: renglon(3, 'Bea Ruiz'), motivo: 'es de 10' },
+    { renglon: renglon(4, 'Carla Paz'), motivo: 'No existe el paquete «9 CLASES»' },
+  ])
+})
+
+it('dice qué se entendió de cada paquete y si sólo entra el cliente', async () => {
+  await subir(revisado(2, 'Ana López'), revisado(5, 'Dora Gil', { sinPaquete: 'VENCIDO' }))
+  const ana = (await screen.findByText('Ana López')).closest('li')!
+  expect(within(ana).getByText(/le quedan 5 de 8/)).toBeInTheDocument()
+  expect(within(ana).getByText(/vence el 14 ene 2027/)).toBeInTheDocument()
+  expect(within(screen.getByText('Dora Gil').closest('li')!).getByText(/ya venció: sólo entra el cliente/)).toBeInTheDocument()
+})
+
+it.each([
+  ['NO_ES_EXCEL', /No pudimos leer ese archivo/],
+  ['SIN_ENCABEZADOS', /No encontramos las columnas/],
+  ['VACIO', /no trae clientes/],
+  ['DEMASIADAS', /más de 1,000/],
+])('archivo %s: lo explica y deja subir otro', async (codigo, texto) => {
+  servicio.leerExcel.mockRejectedValue(new Error(codigo))
+  pintar()
+  await userEvent.upload(screen.getByLabelText('Sube tu archivo'), new File(['x'], 'x.xlsx'))
+  expect(await screen.findByRole('alert')).toHaveTextContent(texto)
+  expect(screen.getByLabelText('Sube tu archivo')).toBeEnabled()
+})
+
+it('sin permiso de paquetes: enseña lo que contestó el SERVIDOR', async () => {
+  servicio.leerExcel.mockResolvedValue({ rows: [renglon(2, 'Ana')], unknownHeaders: [] })
+  servicio.previewCustomerImport.mockRejectedValue({ response: { status: 403, data: { message: 'Para importar paquetes necesitas permiso' } } })
+  pintar()
+  await userEvent.upload(screen.getByLabelText('Sube tu archivo'), new File(['x'], 'x.xlsx'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Para importar paquetes necesitas permiso')
+})
+
+it('el formato sale con la lista de paquetes; si no se pueden leer, sale sin ella', async () => {
+  paquetes.getCreditPacks.mockResolvedValueOnce([{ name: '8 CLASES' }]).mockRejectedValueOnce(new Error('403'))
+  pintar()
+  await userEvent.click(screen.getByRole('button', { name: 'Descargar formato' }))
+  await waitFor(() => expect(servicio.crearFormato).toHaveBeenLastCalledWith(['8 CLASES']))
+  await userEvent.click(screen.getByRole('button', { name: 'Descargar formato' }))
+  await waitFor(() => expect(servicio.crearFormato).toHaveBeenLastCalledWith([]))
+})
