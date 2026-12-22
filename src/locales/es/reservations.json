@@ -852,7 +852,7 @@
     "success": "Llegada deshecha",
     "alreadyUndone": "Esta llegada ya estaba deshecha",
     "failed": "No se deshizo la llegada",
-    "orderCancelled": "Se canceló su cuenta {{folio}}, que seguía sin cobrar.",
+    "orderCancelled": "Se canceló su cuenta {{folio}}.",
     "hasPayment": "Su cuenta ya tiene un cobro. Para deshacer la llegada, primero reembólsalo.",
     "orderChanged": "Su cuenta {{folio}} ya no trae sólo lo de la reserva. Revísala o cancélala, y vuelve a intentar.",
     "needsPermission": "Esta llegada la marcó otra persona y su cuenta sigue sin cobrar. Para deshacerla te falta el permiso «Cancelar cuentas sin cobrar».",

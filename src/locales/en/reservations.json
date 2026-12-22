@@ -852,7 +852,7 @@
     "success": "Arrival undone",
     "alreadyUndone": "This arrival was already undone",
     "failed": "The arrival was not undone",
-    "orderCancelled": "Their unpaid order {{folio}} was cancelled.",
+    "orderCancelled": "Their order {{folio}} was cancelled.",
     "hasPayment": "Their order already has a payment. To undo the arrival, refund it first.",
     "orderChanged": "Their order {{folio}} no longer holds only what was booked. Review it or cancel it, then try again.",
     "needsPermission": "Someone else recorded this arrival and its order is still unpaid. To undo it you need the “Cancel unpaid checks” permission.",
