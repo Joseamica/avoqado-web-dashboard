@@ -102,13 +102,13 @@ export default function CreditPackPurchasesTab() {
         status: statusFilter.length === 1 ? (statusFilter[0] as CreditPurchaseStatus) : undefined,
       }),
   })
-  const { data: purchasesData, isLoading } = listQuery
+  const { data: purchasesData, isLoading, isFetching } = listQuery
 
   // hz:c222f6db:D4: si lo filtrado cabe en menos páginas (o cambiar un vencimiento sacó la última de la lista), se regresa a la que sí hay.
   const ultimaPagina = Math.max((purchasesData?.meta?.totalPages ?? 0) - 1, 0)
   useEffect(() => {
-    if (purchasesData && pagination.pageIndex > ultimaPagina) setPagination(p => ({ ...p, pageIndex: ultimaPagina }))
-  }, [purchasesData, pagination.pageIndex, ultimaPagina])
+    if (purchasesData && !isFetching && pagination.pageIndex > ultimaPagina) setPagination(p => ({ ...p, pageIndex: ultimaPagina }))
+  }, [purchasesData, isFetching, pagination.pageIndex, ultimaPagina])
   const filtrar = (estados: string[]) => {
     setStatusFilter(estados)
     setPagination(p => ({ ...p, pageIndex: 0 }))

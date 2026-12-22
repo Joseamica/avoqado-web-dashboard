@@ -69,3 +69,19 @@ it('si la última página se queda sin compras, regresa a la que sí tiene', asy
   await screen.findByText('Ana 20')
   await waitFor(() => expect(ultimaPeticion()).toMatchObject({ page: 1 }))
 })
+
+it('si la última página vuelve a tener compras, «siguiente» la abre al primer toque: no decide con lo que recordaba de ella', async () => {
+  total.todas = 21
+  const qc = pinta()
+  await screen.findByText('Ana 1')
+  siguiente()
+  await screen.findByText('Ana 21')
+  total.todas = 20
+  await qc.invalidateQueries({ queryKey: ['credit-pack-purchases'] })
+  await screen.findByText('Ana 20')
+  total.todas = 21
+  await qc.invalidateQueries({ queryKey: ['credit-pack-purchases'] })
+  await waitFor(() => expect(screen.getByRole('button', { name: /next|siguiente/i })).toBeEnabled())
+  siguiente()
+  await screen.findByText('Ana 21')
+})
