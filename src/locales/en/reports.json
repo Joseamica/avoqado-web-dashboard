@@ -1725,7 +1725,7 @@
       "allAtOnce": "Marked all at once",
       "allAtOnceInfo": "Five or more from the same station, marked almost at the same time. Their time does not show how long the kitchen took.",
       "unmarked": "Not marked",
-      "unmarkedInfo": "They were not marked ready when the day ended."
+      "unmarkedInfo": "They were not marked ready in the kitchen when the day ended."
     },
     "filters": {
       "allStations": "All stations",
