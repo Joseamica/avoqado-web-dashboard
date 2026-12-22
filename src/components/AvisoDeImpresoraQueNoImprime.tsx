@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -10,6 +10,8 @@ import { getKitchenPending, type KitchenPendingAlert } from '@/services/printSta
 import { useVenueDateTime } from '@/utils/datetime'
 
 const QUITADOS = 'avoqado:impresoras-calladas-quitadas'
+/** Igual que `CALLADO_MS` del SERVIDOR: aquí cuenta cuando es el panel el que lleva ese rato sin poder preguntar. */
+const CALLADO_MS = 10 * 60_000
 
 const leerQuitados = (): string[] => {
   try {
@@ -30,12 +32,17 @@ export function AvisoDeImpresoraQueNoImprime() {
   const { can } = useAccess()
   const { formatTime } = useVenueDateTime()
   const [quitados, setQuitados] = useState(leerQuitados)
-  const { data } = useQuery({
+  const { data, dataUpdatedAt } = useQuery({
     queryKey: ['kitchenPending', venueId],
     queryFn: () => getKitchenPending(venueId!),
     enabled: !!venueId && can('printers:read'),
     refetchInterval: 60_000,
   })
+  const [ahora, setAhora] = useState(Date.now)
+  useEffect(() => {
+    const reloj = setInterval(() => setAhora(Date.now()), 60_000)
+    return () => clearInterval(reloj)
+  }, [])
 
   const quitar = (key: string) => {
     const nuevos = [...quitados, key].slice(-50)
@@ -47,15 +54,18 @@ export function AvisoDeImpresoraQueNoImprime() {
     }
   }
 
-  const avisos = (data ?? []).filter(a => !(a.stale && quitados.includes(a.key)))
+  const avisos = (data ?? [])
+    .map(a => (a.stale || ahora - dataUpdatedAt <= CALLADO_MS ? a : { ...a, stale: true, key: `${a.key}:${a.lastSeenAt}` }))
+    .filter(a => !(a.stale && quitados.includes(a.key)))
   if (avisos.length === 0) return null
 
+  const aparatos = (a: KitchenPendingAlert) => a.devices.map(d => d.name ?? t('notPrinting.unknownDevice')).join(', ')
   const titulo = (a: KitchenPendingAlert) =>
     a.stale
       ? t('notPrinting.staleTitle', {
           count: a.total,
           station: a.station,
-          device: a.devices[0]?.name ?? t('notPrinting.unknownDevice'),
+          device: aparatos(a),
           time: formatTime(a.lastSeenAt),
         })
       : t('notPrinting.title', { count: a.total, station: a.station, time: formatTime(a.since) })
@@ -72,7 +82,9 @@ export function AvisoDeImpresoraQueNoImprime() {
             <div className="min-w-0 grow basis-3/4 sm:basis-0">
               <p className="font-semibold">{titulo(a)}</p>
               <p className="text-muted-foreground">
-                {a.stale ? t('notPrinting.staleDescription', { station: a.station }) : t('notPrinting.description')}
+                {a.stale
+                  ? t('notPrinting.staleDescription', { station: a.station })
+                  : t('notPrinting.description', { device: aparatos(a) })}
               </p>
               <details className="mt-2">
                 <summary className="cursor-pointer font-medium">{t('notPrinting.show')}</summary>
@@ -81,7 +93,9 @@ export function AvisoDeImpresoraQueNoImprime() {
                     <li key={i}>
                       <p className="font-medium">
                         {[c.orderNumber, c.place].filter(Boolean).join(' · ')}{' '}
-                        <span className="font-normal text-muted-foreground">{t('notPrinting.since', { time: formatTime(c.failedAt) })}</span>
+                        <span className="font-normal text-muted-foreground">
+                          {t('notPrinting.since', { time: formatTime(c.failedAt) })}
+                        </span>
                       </p>
                       <p className="text-muted-foreground">{c.items.map(r => `${r.quantity} × ${r.name}`).join(', ')}</p>
                     </li>

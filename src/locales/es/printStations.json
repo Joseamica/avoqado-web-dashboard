@@ -247,10 +247,10 @@
   "notPrinting": {
     "title_one": "{{station}} · no imprime desde las {{time}}: falta {{count}} comanda",
     "title_other": "{{station}} · no imprime desde las {{time}}: faltan {{count}} comandas",
-    "description": "Que alguien revise que la impresora esté prendida, con papel y en la red. Este aviso se quita solo cuando salgan.",
+    "description": "Lo reporta {{device}}. Que alguien revise que la impresora esté prendida y con papel, y que ese aparato esté en la misma red. Este aviso se quita solo cuando salgan.",
     "staleTitle_one": "Lo último que se supo de {{device}} ({{time}}): a {{station}} le faltaba {{count}} comanda",
     "staleTitle_other": "Lo último que se supo de {{device}} ({{time}}): a {{station}} le faltaban {{count}} comandas",
-    "staleDescription": "Ese aparato dejó de reportar, así que no sabemos si ya salieron. Revísalo en {{station}}.",
+    "staleDescription": "Desde entonces no hay noticias, así que no sabemos si ya salieron. Pregunta en {{station}}.",
     "unknownDevice": "una tablet",
     "show": "Ver comandas",
     "since": "desde las {{time}}",

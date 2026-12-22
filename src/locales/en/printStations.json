@@ -247,10 +247,10 @@
   "notPrinting": {
     "title_one": "{{station}} · not printing since {{time}}: {{count}} ticket missing",
     "title_other": "{{station}} · not printing since {{time}}: {{count}} tickets missing",
-    "description": "Have someone check that the printer is on, has paper and is on the network. This notice goes away once they print.",
+    "description": "Reported by {{device}}. Have someone check that the printer is on and has paper, and that this device is on the same network. This notice goes away once they print.",
     "staleTitle_one": "Last we heard from {{device}} ({{time}}): {{station}} was missing {{count}} ticket",
     "staleTitle_other": "Last we heard from {{device}} ({{time}}): {{station}} was missing {{count}} tickets",
-    "staleDescription": "That device stopped reporting, so we can't tell whether they printed. Check with {{station}}.",
+    "staleDescription": "We haven't heard anything since, so we can't tell whether they printed. Check with {{station}}.",
     "unknownDevice": "a tablet",
     "show": "See tickets",
     "since": "since {{time}}",

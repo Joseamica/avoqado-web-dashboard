@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import es from '@/locales/es/printStations.json'
 
 const estado = { permiso: true }
@@ -49,7 +50,9 @@ describe('AvisoDeImpresoraQueNoImprime', () => {
     estado.permiso = true
     localStorage.clear()
     getKitchenPending.mockReset()
+    vi.useFakeTimers({ now: new Date('2026-12-22T14:41:00.000Z'), shouldAdvanceTime: true })
   })
+  afterEach(() => vi.useRealTimers())
 
   it('dice la estación, desde cuándo y las comandas que faltan', async () => {
     getKitchenPending.mockResolvedValue([aviso()])
@@ -58,6 +61,28 @@ describe('AvisoDeImpresoraQueNoImprime', () => {
     expect(screen.getByText('2 × Taco')).toBeInTheDocument()
     expect(screen.getByText('1 × Agua')).toBeInTheDocument()
     expect(screen.queryByText('Quitar')).toBeNull()
+  })
+
+  it('dice qué aparatos lo reportan: puede ser esa tablet la que está en otra red, no la impresora', async () => {
+    getKitchenPending.mockResolvedValue([
+      aviso({
+        devices: [
+          { id: 'a', name: 'Caja 1' },
+          { id: 'b', name: null },
+        ],
+      }),
+    ])
+    pintar()
+    expect(await screen.findByText(/^Lo reporta Caja 1, una tablet\. .*ese aparato esté en la misma red/)).toBeInTheDocument()
+  })
+
+  it('si el panel se queda sin internet, a los 10 min deja de afirmar', async () => {
+    getKitchenPending.mockResolvedValueOnce([aviso()]).mockRejectedValue(new Error('sin red'))
+    pintar()
+    expect(await screen.findByText(/no imprime desde/)).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(11 * 60_000))
+    expect(screen.queryByText(/no imprime desde/)).toBeNull()
+    expect(screen.getByText(/^Lo último que se supo de Caja 1/)).toBeInTheDocument()
   })
 
   it('con la lista recortada dice cuántas más faltan', async () => {
