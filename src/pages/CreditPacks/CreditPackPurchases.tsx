@@ -128,7 +128,12 @@ export default function CreditPackPurchasesTab() {
     // En la duda lo dice la ventana, que sigue abierta. El «no tienes permiso» al terminar un intento en duda también se dice.
     const pendiente = intentoEnDuda(idDelIntento(accion, venueId, balance))
     setEnDuda(pendiente)
-    if (!pendiente || error.response?.status === 403) {
+    if (!pendiente && !error.response) {
+      // Lo que enseñaba ya se resolvió en otra pestaña (o venció) y no salió nada. Se cierra: el siguiente toque ahí sería otro movimiento.
+      toast({ title: t('toasts.yaNoPendiente') })
+      setRedeemingBalance(null)
+      setAdjustingBalance(null)
+    } else if (!pendiente || error.response?.status === 403) {
       toast({ title: tCommon('common.error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
     }
     queryClient.invalidateQueries({ queryKey: ['credit-pack-purchases', venueId] })

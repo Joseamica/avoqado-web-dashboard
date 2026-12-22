@@ -154,6 +154,7 @@
     "deactivateSuccess": "Paquete desactivado exitosamente",
     "redeemSuccess": "Crédito redimido exitosamente",
     "adjustSuccess": "Balance ajustado exitosamente",
+    "yaNoPendiente": "Ese movimiento ya no estaba pendiente: no se mandó nada. Revisa cuántos quedan antes de hacer otro.",
     "refundSuccess": "Compra reembolsada exitosamente",
     "error": "Ocurrió un error"
   },

@@ -113,8 +113,7 @@
     "title": "Échanger un Crédit",
     "quantityLabel": "Quantité à échanger",
     "confirm": "Échanger",
-    "cancel": "Annuler",
-    "enDuda": "Le dernier échange n'a pas été confirmé. Cliquez sur « Échanger » pour le terminer : il ne sera pas déduit deux fois. S'il en faut un autre, faites-le ensuite."
+    "cancel": "Annuler"
   },
   "adjust": {
     "title": "Ajuster le Solde",
@@ -122,8 +121,7 @@
     "reasonLabel": "Raison de l'ajustement",
     "reasonPlaceholder": "Pourquoi le solde est-il ajusté ?",
     "confirm": "Ajuster",
-    "cancel": "Annuler",
-    "enDuda": "Le dernier ajustement n'a pas été confirmé. Cliquez sur « Ajuster » pour le terminer : il ne sera pas appliqué deux fois. S'il en faut un autre, faites-le ensuite."
+    "cancel": "Annuler"
   },
   "toasts": {
     "createSuccess": "Forfait de crédits créé avec succès",

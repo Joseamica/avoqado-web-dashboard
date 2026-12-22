@@ -17,6 +17,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   api.defaults.adapter = adaptadorOriginal
+  Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true })
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
@@ -94,8 +95,13 @@ it('30 s para TODO, con la repetición incluida: al vencer queda en duda y no sa
 })
 
 it('se guarda ANTES de mandarlo: si la página se va con el envío en camino, la siguiente lo sabe', async () => {
-  void enviarIntento(ID, CORTESIA, () => new Promise(() => {}))
-  expect((await otraPagina()).intentoEnDuda(ID)).toEqual({ ...CORTESIA, clave: expect.stringMatching(/^[0-9a-f-]{36}$/) })
+  const pestana = await otraPagina()
+  let alSalir
+  void enviarIntento(ID, CORTESIA, () => {
+    alSalir = pestana.intentoEnDuda(ID)
+    return new Promise(() => {})
+  })
+  expect(alSalir).toEqual({ ...CORTESIA, clave: expect.stringMatching(/^[0-9a-f-]{36}$/) })
 })
 
 it('se pierde la respuesta y vence la sesión: al volver a entrar, el siguiente toque lleva la misma llave', async () => {
@@ -120,12 +126,17 @@ it('se olvida a las 24 h del último envío, y no deja el motivo guardado', asyn
   await falla(enviarIntento(ID, intentoEnDuda(ID)!, sinRespuesta))
   vi.setSystemTime(inicio + 46 * HORA)
   expect(intentoEnDuda(ID)).toMatchObject(CORTESIA)
+  const loQueEnseno = intentoEnDuda(ID)!
   vi.setSystemTime(inicio + 47 * HORA + 1)
   expect(intentoEnDuda(ID)).toBeUndefined()
   expect(localStorage).toHaveLength(0)
+  // La ventana que se quedó abierta desde ayer tampoco lo revive.
+  const enviar = vi.fn().mockResolvedValue(undefined)
+  await falla(enviarIntento(ID, loQueEnseno, enviar))
+  expect(enviar).not.toHaveBeenCalled()
 })
 
-it('una respuesta tardía sólo cierra lo suyo: no borra lo que otra pestaña dejó sin confirmar, ni revive lo ya terminado', async () => {
+it('una respuesta tardía sólo cierra lo suyo: no borra lo que otra pestaña dejó sin confirmar', async () => {
   const pestana = await otraPagina()
   let contestar!: () => void
   const primero = enviarIntento(ID, CORTESIA, () => new Promise<void>(r => (contestar = r)))
@@ -135,13 +146,50 @@ it('una respuesta tardía sólo cierra lo suyo: no borra lo que otra pestaña de
   contestar()
   await primero
   expect(intentoEnDuda(ID)).toEqual(segundo)
+})
 
-  let tronar!: (e: unknown) => void
-  const tercero = enviarIntento(ID, segundo!, () => new Promise<void>((_ok, no) => (tronar = no)))
-  await pestana.enviarIntento(ID, segundo!, async () => {})
-  tronar(new AxiosError('Network Error', AxiosError.ERR_NETWORK))
-  await falla(tercero)
+it('lo que esta ventana enseña ya lo rechazó el SERVIDOR en otra pestaña: no se vuelve a mandar', async () => {
+  const pestana = await otraPagina()
+  await falla(enviarIntento(ID, { quantity: -6, reason: 'Corrección' }, sinRespuesta))
+  const loQueEnseno = intentoEnDuda(ID)!
+  await falla(pestana.enviarIntento(ID, loQueEnseno, () => Promise.reject(Object.assign(new Error('No'), { response: { status: 400 } }))))
+  await pestana.enviarIntento(ID, CORTESIA, async () => {})
+  const enviar = vi.fn().mockResolvedValue(undefined)
+  await falla(enviarIntento(ID, loQueEnseno, enviar))
+  expect(enviar).not.toHaveBeenCalled()
   expect(intentoEnDuda(ID)).toBeUndefined()
+})
+
+it('la pestaña que esperaba su turno vuelve a mirar: si la otra ya lo resolvió, no lo manda otra vez', async () => {
+  // El candado del navegador (jsdom no lo trae): uno a la vez. Todos los órdenes posibles: `intentoDeCredito.dosPestanas.test.ts`.
+  let fila: Promise<unknown> = Promise.resolve()
+  const request = (_nombre: string, f: () => Promise<void>) => (fila = fila.then(f, f))
+  Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
+  const pestana = await otraPagina()
+  let rechazar!: (e: unknown) => void
+  const primera = enviarIntento(ID, { quantity: -6, reason: 'Corrección' }, () => new Promise<void>((_ok, no) => (rechazar = no)))
+  await vi.waitFor(() => expect(rechazar).toBeDefined())
+  const enviar = vi.fn().mockResolvedValue(undefined)
+  const segunda = pestana.enviarIntento(ID, pestana.intentoEnDuda(ID)!, enviar)
+  rechazar(Object.assign(new Error('No'), { response: { status: 400 } }))
+  await falla(primera)
+  await falla(segunda)
+  expect(enviar).not.toHaveBeenCalled()
+})
+
+it('con el navegador casi lleno, lo que sólo cupo en esta página no borra lo que otra pestaña sí guardó', async () => {
+  const guardar = Storage.prototype.setItem
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+    if (v.length > 400) throw new DOMException('lleno', 'QuotaExceededError')
+    guardar.call(this, k, v)
+  })
+  const pestana = await otraPagina()
+  let contestar!: () => void
+  const largo = enviarIntento(ID, { quantity: -2, reason: 'x'.repeat(400) }, () => new Promise<void>(r => (contestar = r)))
+  await falla(pestana.enviarIntento(ID, { quantity: -1, reason: 'Merma' }, sinRespuesta))
+  contestar()
+  await largo
+  expect(pestana.intentoEnDuda(ID)).toMatchObject({ quantity: -1, reason: 'Merma' })
 })
 
 it('si hay algo sin confirmar que la persona no está viendo, no manda ni lo uno ni lo otro', async () => {
@@ -164,7 +212,7 @@ it('si el navegador no deja guardar, lo recuerda la página: repetir lleva la mi
   expect(intentoEnDuda(ID)).toBeUndefined()
 })
 
-it.each(['{roto', '{}', '{"clave":"k","quantity":"2","reason":"x","enviadoEn":1}'])(
+it.each(['{roto', '{}', '{"clave":"k","quantity":"2","reason":"x","enviadoEn":9e15}'])(
   'lo guardado que no se entiende no estorba: %s',
   async basura => {
     await falla(enviarIntento(ID, CORTESIA, sinRespuesta))

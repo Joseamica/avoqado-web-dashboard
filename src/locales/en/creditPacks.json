@@ -154,6 +154,7 @@
     "deactivateSuccess": "Pack deactivated successfully",
     "redeemSuccess": "Credit redeemed successfully",
     "adjustSuccess": "Balance adjusted successfully",
+    "yaNoPendiente": "That change was no longer pending, so nothing was sent. Check how many are left before making another one.",
     "refundSuccess": "Purchase refunded successfully",
     "error": "An error occurred"
   },

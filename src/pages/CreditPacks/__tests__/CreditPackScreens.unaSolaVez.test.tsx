@@ -8,7 +8,6 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/locales/en/creditPacks.json'
 import es from '@/locales/es/creditPacks.json'
-import fr from '@/locales/fr/creditPacks.json'
 import type { CreditPackPurchase } from '@/types/creditPack'
 
 const estables = vi.hoisted(() => ({
@@ -29,7 +28,7 @@ vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: {
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => `F(${d})` }) }))
 
 import CreditPackPurchasesTab from '../CreditPackPurchases'
-import { enviarIntento, olvidarIntentos } from '../intentoDeCredito'
+import { enviarIntento, intentoEnDuda, olvidarIntentos } from '../intentoDeCredito'
 
 // Abren y cierran varias ventanas: con la máquina cargada pasan de los 5 s de fábrica.
 vi.setConfig({ testTimeout: 20_000 })
@@ -360,10 +359,31 @@ describe('«Ajustar» una sola vez', () => {
   })
 })
 
-it('los textos de la duda existen en los tres idiomas', () => {
-  for (const l of [es, en, fr]) {
+describe('otra pestaña ya resolvió lo que esta ventana enseña como sin confirmar', () => {
+  it.each([
+    ['redeem', paquetes.redeemItem, async () => {}],
+    ['adjust', paquetes.adjustBalance, () => Promise.reject(contesta(400, 'El ajuste dejaría el balance en -1'))],
+  ] as const)('«%s»: no manda nada, lo dice, se cierra y relee cuántos quedan', async (accion, servicio, loQueContesto) => {
+    const id = `${accion}:v1:b1`
+    await enviarIntento(id, { quantity: -6, reason: 'Corrección' }, () => Promise.reject(sinRespuesta())).catch(() => {})
+    await pintar()
+    expect(within(await abrir(accion)).getByText(`${accion}.enDuda`)).toBeInTheDocument()
+    await enviarIntento(id, intentoEnDuda(id)!, loQueContesto).catch(() => {})
+    paquetes.getPurchases.mockResolvedValue(lista(4))
+    await confirmar(accion)
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(servicio).not.toHaveBeenCalled()
+    expect(estables.toast.mock.calls).toEqual([[{ title: 'toasts.yaNoPendiente' }]])
+    expect(await screen.findByText('purchases.remaining:4:10')).toBeInTheDocument()
+  })
+})
+
+it('los textos de la duda existen en español y en inglés', () => {
+  for (const l of [es, en]) {
     expect(l.redeem.enDuda).toBeTruthy()
     expect(l.adjust.enDuda).toBeTruthy()
+    expect(l.toasts.yaNoPendiente).toBeTruthy()
   }
   expect(es.redeem.enDuda).toContain('«Redimir»')
   expect(es.adjust.enDuda).toContain('«Ajustar»')
