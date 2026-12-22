@@ -6,7 +6,7 @@
  * internet que no se registró) salían grises.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import es from '@/locales/es/organization.json'
@@ -98,5 +98,15 @@ describe('OrganizationActivityLog · nombre y color de cada acción', () => {
     expect(actionTone('ROLE_CHANGED')).toBe('attention')
     // Fallido sigue rojo: la negación gana.
     expect(actionTone('MASTER_LOGIN_FAILED')).toBe('destructive')
+  })
+
+  it('🔴 buscar por el nombre que enseña manda la clave de esa acción (hz:a9657299:D5)', async () => {
+    vi.mocked(getOrgActivityLogActions).mockResolvedValue(['TABLE_OPENED', 'PRODUCT_DELETED'])
+    pintar()
+    await screen.findByText('Mesa abierta')
+    fireEvent.change(screen.getByPlaceholderText(es.activityLog.searchPlaceholder), { target: { value: 'mesa ab' } })
+    await waitFor(() =>
+      expect(getOrgActivityLog).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ search: 'mesa ab', searchActions: 'TABLE_OPENED' })),
+    )
   })
 })
