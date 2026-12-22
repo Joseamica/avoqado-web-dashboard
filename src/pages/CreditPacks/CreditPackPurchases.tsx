@@ -1,7 +1,7 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ChevronDown, ChevronRight, MoreHorizontal, RefreshCcw, Search, Undo2, X } from 'lucide-react'
-import { useState, useCallback, useEffect, useMemo, type ReactNode } from 'react'
+import { useState, useCallback, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import DataTable from '@/components/data-table'
@@ -53,7 +53,8 @@ import { PurchaseOrigin } from './PurchaseOrigin'
 
 type Accion = 'redeem' | 'adjust'
 /**
- * La ventana abierta. Lo que enseña es lo que manda: el saldo de la última lectura de la lista, o el que dijo el SERVIDOR al rechazar.
+ * La ventana abierta. `balance` es el que se vio al abrirla, y su número viaja con el movimiento: sólo lo cambia el SERVIDOR al rechazar,
+ * con su aviso. Si siguiera a la lista, lo que movió otra persona cambiaría el número en silencio y el siguiente toque pasaría.
  * `enDuda`: lo que se mandó de ese saldo y sigue sin una respuesta cierta; al tocar el botón sale eso, no lo capturado.
  */
 type Ventana = { accion: Accion; balance: CreditItemBalance; purchase: CreditPackPurchase; enDuda?: IntentoDeCredito }
@@ -96,15 +97,6 @@ export default function CreditPackPurchasesTab() {
   })
   const { data: purchasesData, isLoading } = listQuery
 
-  // La ventana sigue a la lista cuando se relee. Si la compra salió del filtro, se queda con lo último que se supo de ella.
-  useEffect(() => {
-    setVentana(v => {
-      const purchase = purchasesData?.data.find(p => p.id === v?.purchase.id)
-      const balance = purchase?.itemBalances.find(b => b.id === v?.balance.id)
-      return v && purchase && balance ? { ...v, purchase, balance } : v
-    })
-  }, [purchasesData?.data])
-
   const purchases = useMemo(() => {
     let result = purchasesData?.data || []
     if (debouncedSearch) {
@@ -139,7 +131,7 @@ export default function CreditPackPurchasesTab() {
   const alFallar = (error: any, { accion, balance }: Movimiento) => {
     // En la duda lo dice la ventana, que sigue abierta. El «no tienes permiso» al terminar un intento en duda también se dice.
     const enDuda = intentoEnDuda(idDelIntento(accion, venueId, balance))
-    // Si el saldo ya era otro, el rechazo trae cuántos quedan: se ve aquí mismo, aunque la lista tarde o la compra haya salido del filtro.
+    // Un «no» que habla del saldo trae cuántos quedan: se ve aquí mismo, aunque la lista tarde o la compra haya salido del filtro.
     const quedan = error.response?.data?.details?.remaining
     setVentana(v => v && { ...v, enDuda, balance: typeof quedan === 'number' ? { ...v.balance, remainingQuantity: quedan } : v.balance })
     if (!enDuda || error.response?.status === 403) {
@@ -267,6 +259,10 @@ export default function CreditPackPurchasesTab() {
     },
     [t, formatDate],
   )
+
+  /** En la ventana, la vigencia sí es la de la lista de ahora (un Ilimitado que se estrenó mientras tanto). */
+  const saldoDeLaVentana =
+    ventana && textoDelSaldo(ventana.balance, purchasesData?.data.find(p => p.id === ventana.purchase.id) ?? ventana.purchase)
 
   const renderSubComponent = useCallback(
     (purchase: CreditPackPurchase): ReactNode | null => {
@@ -564,7 +560,7 @@ export default function CreditPackPurchasesTab() {
               {ventana.enDuda ? (
                 <p role="status" className="text-sm font-medium mt-3">{t('redeem.enDuda')}</p>
               ) : (
-                <p className="text-sm text-muted-foreground mt-1">{textoDelSaldo(ventana.balance, ventana.purchase)}</p>
+                <p className="text-sm text-muted-foreground mt-1">{saldoDeLaVentana}</p>
               )}
             </div>
             <DialogFooter>
@@ -584,7 +580,7 @@ export default function CreditPackPurchasesTab() {
               <DialogDescription>{ventana.balance.product.name}</DialogDescription>
             </DialogHeader>
             <div className="py-2 space-y-3">
-              {!ventana.enDuda && <p className="text-sm text-muted-foreground">{textoDelSaldo(ventana.balance, ventana.purchase)}</p>}
+              {!ventana.enDuda && <p className="text-sm text-muted-foreground">{saldoDeLaVentana}</p>}
               <div>
                 <Label>{t('adjust.quantityLabel')}</Label>
                 <Input type="number" value={ventana.enDuda?.quantity ?? adjustQuantity} onChange={e => setAdjustQuantity(parseInt(e.target.value) || 0)} disabled={enviando || !!ventana.enDuda} className="mt-1" />

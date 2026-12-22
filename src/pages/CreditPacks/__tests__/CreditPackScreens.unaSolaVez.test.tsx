@@ -192,6 +192,7 @@ describe('«Redimir» una sola vez', () => {
     fireEvent.click(boton)
     fireEvent.click(boton)
     await waitFor(() => expect(paquetes.redeemItem).toHaveBeenCalled())
+    expect(within(await ventana()).queryByText('redeem.enDuda')).not.toBeInTheDocument()
     soltar()
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(paquetes.redeemItem).toHaveBeenCalledTimes(1)
@@ -318,6 +319,7 @@ describe('«Ajustar» una sola vez', () => {
 
     const d = await abrir('adjust')
     expect(within(d).getByText('adjust.enDuda')).toBeInTheDocument()
+    expect(within(d).queryByText(/purchases\.remaining/)).not.toBeInTheDocument()
     expect(within(d).getByRole('spinbutton')).toHaveValue(2)
     expect(within(d).getByRole('spinbutton')).toBeDisabled()
     expect(within(d).getByRole('textbox')).toHaveValue('Cortesía')
@@ -346,16 +348,6 @@ describe('«Ajustar» una sola vez', () => {
     await confirmar('adjust')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(paquetes.adjustBalance.mock.calls).toEqual([['v1', 'b1', { quantity: 2, reason: 'Cortesía', expectedRemaining: 6 }, suLlave]])
-  })
-
-  it('un rechazo relee el saldo: la ventana enseña el de ahora, no el de cuando se abrió', async () => {
-    paquetes.adjustBalance.mockRejectedValue(contesta(400, 'El ajuste dejaría el balance en -1'))
-    await pintar()
-    expect(within(await abrir('adjust')).getByText('purchases.remaining:5:10')).toBeInTheDocument()
-    await capturar('-4', 'Corrección')
-    paquetes.getPurchases.mockResolvedValue(lista(3))
-    await confirmar('adjust')
-    expect(await within(await ventana()).findByText('purchases.remaining:3:10')).toBeInTheDocument()
   })
 
   it('desde que se toca, los datos ya no se cambian: la pantalla enseña lo mismo que se mandó', async () => {
@@ -560,33 +552,51 @@ describe('cada movimiento dice cuántos enseñaba la pantalla', () => {
     await waitFor(() => expect(mandados(paquetes.adjustBalance)).toEqual([1, 0]))
   })
 
-  it('un Ilimitado enseña cuántos usos lleva: si otra persona registra uno con esta ventana abierta, se ve, y ése es el número que viaja', async () => {
+  it('la lista se relee con la ventana abierta: el número no cambia en silencio, sigue y se manda el que se vio al abrirla', async () => {
+    paquetes.redeemItem.mockRejectedValueOnce(contesta(409, YA_SON_4, { remaining: 4 })).mockResolvedValueOnce(undefined)
+    const { releer } = await pintar()
+    await abrir('redeem')
+    paquetes.getPurchases.mockResolvedValue(lista(4)) // otra persona usó uno, y esta pestaña releyó al volver a mirarla
+    await releer()
+    expect(await screen.findByText('purchases.remaining:4:10')).toBeInTheDocument()
+    expect(within(await ventana()).getByText('purchases.remaining:5:10')).toBeInTheDocument()
+    await confirmar('redeem')
+    expect(await within(await ventana()).findByText('purchases.remaining:4:10')).toBeInTheDocument()
+    expect(estables.toast).toHaveBeenCalledWith(expect.objectContaining({ description: YA_SON_4 }))
+    await confirmar('redeem')
+    await waitFor(() => expect(mandados(paquetes.redeemItem)).toEqual([5, 4]))
+  })
+
+  it('un «no alcanza» también trae cuántos quedan: la ventana los enseña y el siguiente toque ya va con ese número', async () => {
+    paquetes.redeemItem
+      .mockRejectedValueOnce(contesta(400, 'Sólo quedan 2 créditos: no alcanzan para canjear 3', { remaining: 2 }))
+      .mockResolvedValueOnce(undefined)
+    await pintar()
+    fireEvent.change(within(await abrir('redeem')).getByRole('spinbutton'), { target: { value: '3' } })
+    await confirmar('redeem')
+    expect(await within(await ventana()).findByText('purchases.remaining:2:10')).toBeInTheDocument()
+    fireEvent.change(within(await ventana()).getByRole('spinbutton'), { target: { value: '2' } })
+    await confirmar('redeem')
+    await waitFor(() => expect(mandados(paquetes.redeemItem)).toEqual([5, 2]))
+  })
+
+  it('un Ilimitado enseña cuántos usos lleva: si otra persona registró el primero, el toque lo dice y no registra otro', async () => {
     const ilimitado = (usos: number): CreditPackPurchase => ({
       ...compra(0),
       expiresAt: usos ? '2027-01-22T06:00:00.000Z' : null,
       daysFromFirstClass: 30,
       itemBalances: [{ ...compra(0).itemBalances[0], unlimited: true, originalQuantity: 99_999, remainingQuantity: 99_999 - usos }],
     })
-    paquetes.redeemItem.mockResolvedValue(undefined)
+    paquetes.redeemItem.mockRejectedValueOnce(contesta(409, 'ahora lleva 1 uso', { remaining: 99_998 })).mockResolvedValueOnce(undefined)
     paquetes.getPurchases.mockResolvedValue(pagina(ilimitado(0)))
-    const { releer } = await pintar()
+    await pintar()
     expect(within(await abrir('redeem')).getByText('unlimited.notStarted:30')).toBeInTheDocument()
     paquetes.getPurchases.mockResolvedValue(pagina(ilimitado(1)))
-    await releer()
+    await confirmar('redeem')
+    // Ya no «empieza en su primera clase»: la vigencia sí es la de la lista de ahora.
     expect(await within(await ventana()).findByText('unlimited.active:F(2027-01-22T06:00:00.000Z):1')).toBeInTheDocument()
     await confirmar('redeem')
-    await waitFor(() => expect(mandados(paquetes.redeemItem)).toEqual([99_998]))
-  })
-
-  it('si la lista se relee con la ventana abierta, manda el número que se está viendo', async () => {
-    paquetes.redeemItem.mockResolvedValue(undefined)
-    const { releer } = await pintar()
-    await abrir('redeem')
-    paquetes.getPurchases.mockResolvedValue(lista(3))
-    await releer()
-    expect(await within(await ventana()).findByText('purchases.remaining:3:10')).toBeInTheDocument()
-    await confirmar('redeem')
-    await waitFor(() => expect(mandados(paquetes.redeemItem)).toEqual([3]))
+    await waitFor(() => expect(mandados(paquetes.redeemItem)).toEqual([99_999, 99_998]))
   })
 
   it.each([

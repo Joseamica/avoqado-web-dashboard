@@ -35,8 +35,9 @@ describe('describeBalance', () => {
     expect(d).toEqual({ kind: 'unlimited', used: 3 })
   })
 
-  it('Ilimitado reembolsado: used null (no «usó 99,999»)', () => {
-    const d = describeBalance(saldo({ unlimited: true, originalQuantity: 99999, remainingQuantity: 0 }), 'REFUNDED')
+  // En «ACTIVE»: el SERVIDOR ya dijo que quedan 0 y la lista todavía no se relee.
+  it.each(['REFUNDED', 'ACTIVE'] as const)('Ilimitado anulado (%s): used null (no «usó 99,999»)', status => {
+    const d = describeBalance(saldo({ unlimited: true, originalQuantity: 99999, remainingQuantity: 0 }), status)
     expect(d).toEqual({ kind: 'unlimited', used: null })
   })
 

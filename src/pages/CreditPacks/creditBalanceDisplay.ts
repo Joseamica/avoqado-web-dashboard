@@ -16,10 +16,11 @@ export const diasSinEstrenar = (
   p: Pick<CreditPackPurchase, 'expiresAt' | 'daysFromFirstClass'> & Partial<Pick<CreditPackPurchase, 'status'>>,
 ): number | null => (typeof p.daysFromFirstClass === 'number' && !p.expiresAt && p.status !== 'REFUNDED' ? p.daysFromFirstClass : null)
 
-/** `used` es `null` en una compra reembolsada: el saldo quedó en 0 y «usó 99,999» sería mentira. */
+/** `used` es `null` en un Ilimitado reembolsado: su saldo quedó en 0 y «usó 99,999» sería mentira. */
 export function describeBalance(b: CreditItemBalance, purchaseStatus: CreditPurchaseStatus): BalanceDisplay {
   if (b.unlimited) {
-    return { kind: 'unlimited', used: purchaseStatus === 'REFUNDED' ? null : Math.max(b.originalQuantity - b.remainingQuantity, 0) }
+    const anulado = purchaseStatus === 'REFUNDED' || b.remainingQuantity <= 0
+    return { kind: 'unlimited', used: anulado ? null : Math.max(b.originalQuantity - b.remainingQuantity, 0) }
   }
   // Ajustado por arriba de lo comprado: «6 de 1» confunde; la pantalla dice «6 disponibles».
   return { kind: 'count', remaining: b.remainingQuantity, total: b.originalQuantity, adjusted: b.remainingQuantity > b.originalQuantity }
