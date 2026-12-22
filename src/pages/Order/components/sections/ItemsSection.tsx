@@ -276,6 +276,8 @@ export function ItemsSection({ order, venueId }: Props) {
   // El descuento de un pedido de app es una promoción del canal, nunca una cortesía del negocio. Sus cargos (hz:a0119304:D2) y su total
   // con la propina una sola vez (hz:fe3173c2:D1): `totalesDelPedido`.
   const { isAppOrder, deliveryFee, total } = totalesDelPedido(order)
+  // hz:a5bfc2b4:D2: el cargo por servicio de la cuenta. En un pedido de app lo que hay sobre la comida ya sale en «Cargos del pedido».
+  const serviceCharge = isAppOrder ? 0 : Number(order.serviceChargeAmount ?? 0)
   // 100% off (discount covers full subtotal) = cortesía; anything less = descuento parcial.
   const isFullyComped = !isAppOrder && discount > 0 && subtotal > 0 && discount >= subtotal
   const discountLabel = isAppOrder
@@ -333,6 +335,12 @@ export function ItemsSection({ order, venueId }: Props) {
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t('drawer.totals.deliveryFee')}</span>
               <span className="text-foreground">{Currency(deliveryFee)}</span>
+            </div>
+          )}
+          {serviceCharge > 0 && (
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">{t('drawer.totals.serviceCharge')}</span>
+              <span className="text-foreground">{Currency(serviceCharge)}</span>
             </div>
           )}
           {tax > 0 && (

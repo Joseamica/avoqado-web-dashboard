@@ -117,12 +117,13 @@ export default function CustomerDetail() {
 	})
 
 	// Fetch customer's credit pack purchases
-	const creditsQuery = useQuery<CreditPackPurchase[]>({
+	const creditsQuery = useQuery({
 		queryKey: ['customer-credits', venueId, customerId],
 		queryFn: () => creditPackService.getCustomerPurchases(venueId, customerId!),
 		enabled: !!customerId,
 	})
-	const { data: creditPurchases } = creditsQuery
+	const creditPurchases = creditsQuery.data?.purchases
+	const totalCreditPurchases = creditsQuery.data?.total ?? 0
 	const [cambiandoVencimiento, setCambiandoVencimiento] = useState<CreditPackPurchase | null>(null)
 
 	// Adjust points mutation
@@ -502,7 +503,7 @@ export default function CustomerDetail() {
 							>
 								<span>{t('detail.tabs.credits')}</span>
 								<span className="ml-2 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-xs text-foreground bg-foreground/10 group-hover:bg-foreground/20 group-data-[state=active]:bg-background/20 group-data-[state=active]:text-background">
-									{creditPurchases?.length ?? '—'}
+									{creditPurchases ? totalCreditPurchases : '—'}
 								</span>
 							</TabsTrigger>
 						</TabsList>
@@ -623,7 +624,7 @@ export default function CustomerDetail() {
 									) : creditPurchases.length > 0 ? (
 										<div className="space-y-4">
 											{creditPurchases.map((purchase) => {
-												const statusKey = `detail.credits.status.${purchase.status}`
+												const estado = purchase.displayStatus ?? purchase.status
 												const amountPaidNum = Number(purchase.amountPaid)
 												const amountStr = Number.isFinite(amountPaidNum) ? formatCurrency(amountPaidNum) : '—'
 												// hz:79185340:D6: sus días corren desde la primera clase y todavía no hay ninguna.
@@ -635,8 +636,7 @@ export default function CustomerDetail() {
 																<div className="font-semibold truncate">{purchase.creditPack.name}</div>
 																<div className="text-xs text-muted-foreground mt-1">
 																	{t('detail.credits.purchasedAt', { date: formatDate(purchase.purchasedAt) })}
-																	{' · '}
-																	{t('detail.credits.amountPaid')}: {amountStr}
+																	{!purchase.importada && ` · ${t('detail.credits.amountPaid')}: ${amountStr}`}
 																</div>
 																<div className="text-xs text-muted-foreground">
 																	{purchase.expiresAt
@@ -659,8 +659,8 @@ export default function CustomerDetail() {
 																</div>
 																<PurchaseOrigin purchase={purchase} />
 															</div>
-															<Badge variant="outline" className={getCreditStatusBadge(purchase.status)}>
-																{t(statusKey)}
+															<Badge variant="outline" className={getCreditStatusBadge(estado)}>
+																{t(`detail.credits.status.${estado}`)}
 															</Badge>
 														</div>
 														<div className="space-y-2">
@@ -702,6 +702,11 @@ export default function CustomerDetail() {
 													</div>
 												)
 											})}
+											{totalCreditPurchases > creditPurchases.length && (
+												<p className="text-center text-sm text-muted-foreground">
+													{t('detail.credits.showingNewest', { shown: creditPurchases.length, total: totalCreditPurchases })}
+												</p>
+											)}
 										</div>
 									) : (
 										<p className="text-center text-muted-foreground py-8">

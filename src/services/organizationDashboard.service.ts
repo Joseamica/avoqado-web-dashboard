@@ -687,6 +687,8 @@ export interface OrgActivityLogEntry {
 export interface OrgActivityLogResponse {
   logs: OrgActivityLogEntry[]
   pagination: { page: number; pageSize: number; total: number; totalPages: number }
+  /** Id de la membresía → nombre, para leer quién autorizó. Un SERVIDOR viejo no lo manda. */
+  personas?: Record<string, string>
 }
 
 export interface OrgActivityLogFilters {
@@ -696,6 +698,8 @@ export interface OrgActivityLogFilters {
   staffId?: string
   action?: string
   search?: string
+  /** Claves separadas por coma: las acciones cuyo nombre en pantalla contiene `search`. */
+  searchActions?: string
   startDate?: string
   endDate?: string
 }
@@ -708,6 +712,7 @@ export async function getOrgActivityLog(orgId: string, filters?: OrgActivityLogF
   if (filters?.staffId) params.set('staffId', filters.staffId)
   if (filters?.action) params.set('action', filters.action)
   if (filters?.search) params.set('search', filters.search)
+  if (filters?.searchActions) params.set('searchActions', filters.searchActions)
   if (filters?.startDate) params.set('startDate', filters.startDate)
   if (filters?.endDate) params.set('endDate', filters.endDate)
 

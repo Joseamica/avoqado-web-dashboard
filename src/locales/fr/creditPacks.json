@@ -61,6 +61,7 @@
   "purchases": {
     "title": "Achats",
     "emptyState": "Aucun achat trouvé",
+    "searchCapped": "Trop de résultats : seuls les achats des clients les plus récents sont affichés. Saisissez davantage du nom, de l'e-mail ou du téléphone.",
     "columns": {
       "customer": "Client",
       "pack": "Forfait",
@@ -75,6 +76,7 @@
   "transactions": {
     "title": "Transactions",
     "emptyState": "Aucune transaction trouvée",
+    "searchCapped": "Trop de résultats : seules les transactions des clients les plus récents sont affichées. Saisissez davantage du nom, de l'e-mail ou du téléphone.",
     "columns": {
       "date": "Date",
       "customer": "Client",

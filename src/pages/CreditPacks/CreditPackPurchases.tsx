@@ -47,7 +47,6 @@ import { getIntlLocale } from '@/utils/i18n-locale'
 import { useVenueDateTime } from '@/utils/datetime'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
-import { includesNormalized } from '@/lib/utils'
 
 import { CambiarVencimiento } from './CambiarVencimiento'
 import { describeBalance, diasSinEstrenar, faltasText } from './creditBalanceDisplay'
@@ -58,13 +57,20 @@ import { PurchaseOrigin } from './PurchaseOrigin'
  * cuando fue en otro de sus paquetes (`otherPack`): los que quedan en éste no explican nada.
  */
 type Repetido = {
+  /** Lo que enseña esta pregunta. No se interpreta: se regresa igual con el «Sí». */
   lastTransactionId: string
   quantity: number
   createdAt: string
   createdByName: string | null
   remaining: number | null
   otherPack: boolean
+  /** Hecho a mano antes de lo de arriba. */
+  earlierQuantity?: number
+  /** Sus reservas de hoy que ya descontaron. Con `only` no hay nada hecho a mano: lo de arriba es de ellas. */
+  reservations?: { count: number; quantity: number; startsAt: string; only: boolean }
 }
+
+const SIN_COMPRAS: CreditPackPurchase[] = []
 
 export default function CreditPackPurchasesTab() {
   const { venueId, fullBasePath } = useCurrentVenue()
@@ -93,27 +99,33 @@ export default function CreditPackPurchasesTab() {
   const [adjustQuantity, setAdjustQuantity] = useState(0)
   const [adjustReason, setAdjustReason] = useState('')
 
+  const busqueda = debouncedSearch.trim()
   const listQuery = useQuery({
-    queryKey: ['credit-pack-purchases', venueId, pagination.pageIndex, pagination.pageSize, statusFilter],
+    queryKey: ['credit-pack-purchases', venueId, pagination.pageIndex, pagination.pageSize, statusFilter, busqueda],
     queryFn: () =>
       creditPackService.getPurchases(venueId, {
         page: pagination.pageIndex + 1,
         limit: pagination.pageSize,
-        status: statusFilter.length === 1 ? (statusFilter[0] as CreditPurchaseStatus) : undefined,
+        ...(statusFilter.length > 0 && { status: statusFilter as CreditPurchaseStatus[] }),
+        ...(busqueda && { search: busqueda }),
       }),
   })
-  const { data: purchasesData, isLoading } = listQuery
+  const { data: purchasesData, isLoading, isFetching } = listQuery
 
-  const purchases = useMemo(() => {
-    let result = purchasesData?.data || []
-    if (debouncedSearch) {
-      result = result.filter((p: CreditPackPurchase) => {
-        const name = [p.customer.firstName, p.customer.lastName].filter(Boolean).join(' ')
-        return includesNormalized(name, debouncedSearch) || includesNormalized(p.customer.email ?? '', debouncedSearch) || (p.customer.phone ?? '').includes(debouncedSearch)
-      })
-    }
-    return result
-  }, [purchasesData?.data, debouncedSearch])
+  // hz:c222f6db:D4: si lo filtrado cabe en menos páginas (o cambiar un vencimiento sacó la última de la lista), se regresa a la que sí hay.
+  const ultimaPagina = Math.max((purchasesData?.meta?.totalPages ?? 0) - 1, 0)
+  useEffect(() => {
+    if (purchasesData && !isFetching && pagination.pageIndex > ultimaPagina) setPagination(p => ({ ...p, pageIndex: ultimaPagina }))
+  }, [purchasesData, isFetching, pagination.pageIndex, ultimaPagina])
+  const filtrar = (estados: string[]) => {
+    setStatusFilter(estados)
+    setPagination(p => ({ ...p, pageIndex: 0 }))
+  }
+  // hz:c417f868:D1: busca el SERVIDOR, en todas las compras; antes sólo se miraban las de la página abierta.
+  const buscar = (texto: string) => {
+    setSearchTerm(texto)
+    setPagination(p => ({ ...p, pageIndex: 0 }))
+  }
 
   // Mutations
   const refundMutation = useMutation({
@@ -368,16 +380,15 @@ export default function CreditPackPurchasesTab() {
       {
         accessorKey: 'amountPaid',
         header: t('purchases.columns.amountPaid'),
-        cell: ({ row }) => <span>{formatPrice(row.original.amountPaid)}</span>,
+        cell: ({ row }) => <span>{row.original.importada ? '—' : formatPrice(row.original.amountPaid)}</span>,
       },
       {
         accessorKey: 'status',
         header: t('purchases.columns.status'),
-        cell: ({ row }) => (
-          <Badge variant={getStatusBadgeVariant(row.original.status)}>
-            {t(`status.${row.original.status}`)}
-          </Badge>
-        ),
+        cell: ({ row }) => {
+          const estado = row.original.displayStatus ?? row.original.status
+          return <Badge variant={getStatusBadgeVariant(estado)}>{t(`status.${estado}`)}</Badge>
+        },
       },
       {
         accessorKey: 'expiresAt',
@@ -460,7 +471,7 @@ export default function CreditPackPurchasesTab() {
                 type="text"
                 placeholder={tCommon('search')}
                 value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
+                onChange={e => buscar(e.target.value)}
                 className="pl-9 pr-8 h-9 w-64 rounded-full"
                 autoFocus
               />
@@ -468,7 +479,7 @@ export default function CreditPackPurchasesTab() {
                 variant="ghost"
                 size="sm"
                 className="absolute right-0 h-9 w-9 p-0 cursor-pointer"
-                onClick={() => { setSearchTerm(''); setIsSearchOpen(false) }}
+                onClick={() => { buscar(''); setIsSearchOpen(false) }}
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -485,13 +496,13 @@ export default function CreditPackPurchasesTab() {
         <FilterPill
           label={getFilterDisplayLabel(statusFilter, t('purchases.columns.status'), statusLabels)}
           isActive={statusFilter.length > 0}
-          onClear={() => setStatusFilter([])}
+          onClear={() => filtrar([])}
         >
           <CheckboxFilterContent
             title={t('purchases.columns.status')}
             options={statusOptions}
             selectedValues={statusFilter}
-            onApply={setStatusFilter}
+            onApply={filtrar}
           />
         </FilterPill>
 
@@ -500,7 +511,7 @@ export default function CreditPackPurchasesTab() {
             variant="ghost"
             size="sm"
             className="h-9 text-muted-foreground hover:text-foreground cursor-pointer"
-            onClick={() => { setStatusFilter([]); setSearchTerm(''); setIsSearchOpen(false) }}
+            onClick={() => { filtrar([]); buscar(''); setIsSearchOpen(false) }}
           >
             <X className="h-4 w-4 mr-1" />
             {t('filters.clearAll')}
@@ -508,15 +519,18 @@ export default function CreditPackPurchasesTab() {
         )}
       </div>
 
+      {purchasesData?.meta.searchCapped && <p className="text-sm text-muted-foreground">{t('purchases.searchCapped')}</p>}
+
       <DataTable
         query={listQuery}
-        data={purchases}
+        data={purchasesData?.data ?? SIN_COMPRAS}
         columns={columns}
         isLoading={isLoading}
         pagination={pagination}
         setPagination={setPagination}
         tableId="credit-pack-purchases:list"
         rowCount={purchasesData?.meta?.total || 0}
+        maxPageSize={100}
         showColumnCustomizer={false}
         renderSubComponent={renderSubComponent}
       />
@@ -623,7 +637,7 @@ export default function CreditPackPurchasesTab() {
         </Dialog>
       )}
 
-      {/* «¿Es otro?»: el SERVIDOR no movió nada, porque a esa clienta ya se le movió ese servicio hace poco. */}
+      {/* «¿Es otro?»: el SERVIDOR no movió nada, porque a esa clienta ya se le movió ese servicio hace poco o ya lo descontó su reserva de hoy. */}
       {repetido && (
         <AlertDialog open onOpenChange={() => contestable.current === repetido && cerrarMovimiento()}>
           {/* El foco va a la ventana, no a un botón: un Enter sostenido sobre «Redimir» no contesta la pregunta (como en compras). */}
@@ -637,12 +651,24 @@ export default function CreditPackPurchasesTab() {
               <AlertDialogTitle>{t('repetido.title')}</AlertDialogTitle>
               <AlertDialogDescription>
                 {[
-                  t(repetido.quantity < 0 ? 'repetido.descontado' : 'repetido.agregado', {
-                    quien: repetido.createdByName ?? t('repetido.alguien'),
-                    cantidad: Math.abs(repetido.quantity),
-                    producto: (redeemingBalance ?? adjustingBalance)?.product.name,
-                    hora: formatTime(repetido.createdAt),
-                  }),
+                  !repetido.reservations?.only &&
+                    t(repetido.quantity < 0 ? 'repetido.descontado' : 'repetido.agregado', {
+                      quien: repetido.createdByName ?? t('repetido.alguien'),
+                      cantidad: Math.abs(repetido.quantity),
+                      producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                      hora: formatTime(repetido.createdAt),
+                    }),
+                  !!repetido.earlierQuantity &&
+                    t(repetido.quantity < 0 ? 'repetido.antesDescontado' : 'repetido.antesAgregado', {
+                      count: Math.abs(repetido.earlierQuantity),
+                    }),
+                  repetido.reservations &&
+                    t('repetido.reserva', {
+                      count: repetido.reservations.count,
+                      cantidad: Math.abs(repetido.reservations.quantity),
+                      producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                      hora: formatTime(repetido.reservations.startsAt),
+                    }),
                   repetido.otherPack && t('repetido.otroPaquete'),
                   repetido.remaining !== null && t('repetido.quedan', { count: repetido.remaining }),
                 ]
