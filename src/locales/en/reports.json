@@ -1684,7 +1684,7 @@
   },
   "appliedDiscounts": {
     "title": "Discounts",
-    "info": "Discounts given on sales in the period, with their reason, who applied them and who approved them.",
+    "info": "Discounts given on sales in the period, with their reason, who applied them and who approved them. If a check was split, its discount shows on each check with its share, and the total above counts it once.",
     "noReason": "No reason",
     "totalAmount": "Total discounted",
     "count": "Discounts given",
@@ -1699,7 +1699,7 @@
       "appliedBy": "Applied by",
       "authorizedBy": "Approved by"
     },
-    "pageInfo": "Page {{page}} of {{totalPages}} · {{total}} discounts",
+    "pageInfo": "Page {{page}} of {{totalPages}} · {{total}} rows",
     "prev": "Previous",
     "next": "Next",
     "noMatches": "No discounts with that reason in the period.",
