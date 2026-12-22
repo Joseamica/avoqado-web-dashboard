@@ -1193,7 +1193,26 @@
       "command": "Command",
       "bulk": "Bulk",
       "radiusMeters": "Radius (meters)",
-      "triggerType": "Triggers"
+      "triggerType": "Triggers",
+      "autorizadoPor": "Authorized by",
+      "aprobadoPor": "Authorized by",
+      "overrideAuthorizedBy": "Authorized by",
+      "authorizedByName": "Authorized by",
+      "autorizoStaffVenueId": "Authorized by",
+      "managerStaffVenueId": "Authorized by",
+      "authorizedByStaffVenueId": "PIN of",
+      "autorizadoPorStaffVenueId": "PIN of",
+      "authorizerRole": "Role of the PIN owner",
+      "requesterRole": "Role of the requester",
+      "aplicadoPor": "Applied by",
+      "staffVenueId": "Person",
+      "capturedByStaffVenueId": "Captured by",
+      "fulfilledByStaffVenueId": "Fulfilled by",
+      "giftCardIds": "Gift cards",
+      "sobres": "Gift cards",
+      "operationKey": "Operation key",
+      "idempotencyKey": "Operation key",
+      "por": "Requested by"
     },
     "actions": {
       "ACCOUNTING_MAPPING_SEEDED": "Accounting mapping seeded",
@@ -1362,6 +1381,7 @@
       "CREDIT_PACK_PAID_DELIVERED_OVER_RULE": "Paid credit pack delivered outside its rules",
       "CREDIT_PACK_PURCHASED": "Credit pack purchased",
       "CREDIT_PACK_PURCHASE_REFUNDED": "Credit pack refunded",
+      "CREDIT_PACK_IMPORTED": "Credit pack brought from another system",
       "CREDIT_PACK_SALE_DELIVERED_BY_OTHER": "Credit pack recorded by someone else",
       "CREDIT_PACK_SHORTFALL_ABSORBED": "The business absorbed a pack shortfall",
       "CREDIT_PACK_SOLD": "Credit pack sold",
@@ -2423,6 +2443,10 @@
         "ENTER": "On entering the zone",
         "EXIT": "On leaving the zone",
         "DWELL": "While staying in the zone"
+      },
+      "por": {
+        "CLIENTA": "The customer",
+        "STAFF": "The staff"
       }
     }
   },

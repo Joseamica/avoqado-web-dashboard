@@ -1193,7 +1193,26 @@
       "command": "Orden",
       "bulk": "En lote",
       "radiusMeters": "Radio (metros)",
-      "triggerType": "Cuándo se dispara"
+      "triggerType": "Cuándo se dispara",
+      "autorizadoPor": "Autorizó",
+      "aprobadoPor": "Autorizó",
+      "overrideAuthorizedBy": "Autorizó",
+      "authorizedByName": "Autorizó",
+      "autorizoStaffVenueId": "Autorizó",
+      "managerStaffVenueId": "Autorizó",
+      "authorizedByStaffVenueId": "PIN de",
+      "autorizadoPorStaffVenueId": "PIN de",
+      "authorizerRole": "Rol de quien puso el PIN",
+      "requesterRole": "Rol de quien lo pidió",
+      "aplicadoPor": "Lo puso",
+      "staffVenueId": "Persona",
+      "capturedByStaffVenueId": "Lo capturó",
+      "fulfilledByStaffVenueId": "Lo entregó",
+      "giftCardIds": "Tarjetas de regalo",
+      "sobres": "Tarjetas de regalo",
+      "operationKey": "Clave de la operación",
+      "idempotencyKey": "Clave de la operación",
+      "por": "Lo pidió"
     },
     "actions": {
       "ACCOUNTING_MAPPING_SEEDED": "Mapeo contable generado",
@@ -1362,6 +1381,7 @@
       "CREDIT_PACK_PAID_DELIVERED_OVER_RULE": "Paquete ya cobrado, entregado fuera de regla",
       "CREDIT_PACK_PURCHASED": "Paquete de créditos comprado",
       "CREDIT_PACK_PURCHASE_REFUNDED": "Paquete de créditos reembolsado",
+      "CREDIT_PACK_IMPORTED": "Paquete traído de otro sistema",
       "CREDIT_PACK_SALE_DELIVERED_BY_OTHER": "Paquete registrado por otra persona",
       "CREDIT_PACK_SHORTFALL_ABSORBED": "El negocio absorbió el faltante de un paquete",
       "CREDIT_PACK_SOLD": "Paquete de créditos vendido",
@@ -2423,6 +2443,10 @@
         "ENTER": "Al entrar a la zona",
         "EXIT": "Al salir de la zona",
         "DWELL": "Al permanecer en la zona"
+      },
+      "por": {
+        "CLIENTA": "La clienta",
+        "STAFF": "El personal"
       }
     }
   },

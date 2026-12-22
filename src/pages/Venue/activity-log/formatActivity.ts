@@ -40,8 +40,9 @@ export function formatEntityId(entityId: string | null | undefined): FormattedEn
 
 // ── Redacción (defensa en profundidad) ────────────────────────────────────────
 
+// Permisos 4e-3 (hz:1c2e2347:D7): `auth(?!or)` deja leer `authorizedBy…`; `authorization` sigue tapando el código del banco.
 const SENSITIVE_KEY_RE =
-  /pass(word)?|secret|token|api[-_]?key|authorization|auth|cvv|clabe|\bpan\b|card[-_]?number|account[-_]?number|private[-_]?key/i
+  /pass(word)?|secret|token|api[-_]?key|authorization|auth(?!or)|cvv|clabe|\bpan\b|card[-_]?number|account[-_]?number|private[-_]?key/i
 
 export const REDACTED = '••• redacted'
 
@@ -140,6 +141,22 @@ export function detailValueOf(t: (key: string, opts?: Record<string, unknown>) =
   return (key, value) => {
     const named = map[key]?.[detailValueKey(value)]
     return typeof named === 'string' && named !== '' ? named : null
+  }
+}
+
+/**
+ * `detailValueOf` + quién es cada id: el SERVIDOR manda `personas` (id de la membresía → nombre) y decide qué llaves
+ * llevan nombre. Con un SERVIDOR viejo no llega y el detalle sale como viene.
+ */
+export function detailValueWithPeopleOf(
+  t: (key: string, opts?: Record<string, unknown>) => unknown,
+  personas?: Record<string, string>,
+): (key: string, value: string) => string | null {
+  const valueOf = detailValueOf(t)
+  return (key, value) => {
+    const persona = personas?.[value]
+    // `typeof`: un valor como «constructor» encontraría lo heredado del objeto.
+    return typeof persona === 'string' && persona ? persona : valueOf(key, value)
   }
 }
 
