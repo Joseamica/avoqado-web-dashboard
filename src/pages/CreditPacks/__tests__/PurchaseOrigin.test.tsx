@@ -183,6 +183,7 @@ describe('La compra dice de dónde vino', () => {
   })
 
   it('H6 · una compra que viene de un folio no ofrece «Reembolsar»: ofrece devolver desde la venta, con su liga', async () => {
+    permisos.lista = new Set(['orders:read', 'creditPacks:delete'])
     paquetes.getPurchases.mockResolvedValue({
       data: [
         compra({ id: 'folio', origen: { folio: 'W7K3P', orderId: 'ord0' } }),
@@ -220,7 +221,7 @@ describe('La compra dice de dónde vino', () => {
   })
 
   it('H6 · sin orders:read la compra de folio no lleva liga: el texto va sin ser un enlace', async () => {
-    permisos.lista = new Set()
+    permisos.lista = new Set(['creditPacks:delete'])
     paquetes.getPurchases.mockResolvedValue({
       data: [compra({ id: 'folio', origen: { folio: 'W7K3P', orderId: 'ord0' } })],
       meta: { page: 1, limit: 20, total: 1, totalPages: 1 },

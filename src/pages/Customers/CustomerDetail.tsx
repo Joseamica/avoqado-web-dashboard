@@ -46,6 +46,7 @@ import { getIntlLocale } from '@/utils/i18n-locale'
 import { useVenueDateTime } from '@/utils/datetime'
 import type { LoyaltyTransaction, CustomerGroup, LoyaltyTransactionType } from '@/types/customer'
 import type { CreditPackPurchase } from '@/types/creditPack'
+import { CambiarVencimiento } from '@/pages/CreditPacks/CambiarVencimiento'
 import { describeBalance, diasSinEstrenar, faltasText } from '@/pages/CreditPacks/creditBalanceDisplay'
 import { PurchaseOrigin } from '@/pages/CreditPacks/PurchaseOrigin'
 
@@ -122,6 +123,7 @@ export default function CustomerDetail() {
 		enabled: !!customerId,
 	})
 	const { data: creditPurchases } = creditsQuery
+	const [cambiandoVencimiento, setCambiandoVencimiento] = useState<CreditPackPurchase | null>(null)
 
 	// Adjust points mutation
 	const adjustPointsMutation = useMutation({
@@ -641,6 +643,18 @@ export default function CustomerDetail() {
 																		: sinEstrenar !== null
 																			? t('detail.credits.notStarted', { count: sinEstrenar })
 																			: t('detail.credits.noExpiry')}
+																	{purchase.status !== 'REFUNDED' && (
+																		<PermissionGate permission="creditPacks:update">
+																			<Button
+																				variant="link"
+																				size="sm"
+																				className="h-auto p-0 ml-2 text-xs cursor-pointer"
+																				onClick={() => setCambiandoVencimiento(purchase)}
+																			>
+																				{tPacks('actions.changeExpiration')}
+																			</Button>
+																		</PermissionGate>
+																	)}
 																</div>
 																<PurchaseOrigin purchase={purchase} />
 															</div>
@@ -699,6 +713,10 @@ export default function CustomerDetail() {
 					</Tabs>
 				</div>
 			</div>
+
+			{cambiandoVencimiento && (
+				<CambiarVencimiento venueId={venueId} purchase={cambiandoVencimiento} onClose={() => setCambiandoVencimiento(null)} />
+			)}
 
 			{/* Edit Dialog */}
 			{showEditDialog && (

@@ -14,7 +14,7 @@ import type { CreateDiscountRequest, Discount, DiscountScope, DiscountType, Upda
 import { ChevronLeft, ChevronRight, Check, Loader2 } from 'lucide-react'
 
 import { useDiscountFormData } from '../hooks/useDiscountFormData'
-import { categoriasParaGuardar, limiteParaGuardar, soloLoQueCambio, vigenciaDelFormulario, vigenciaParaFormulario } from '../paraGuardar'
+import { categoriasParaGuardar, descuentoQueCambio, limiteParaGuardar, vigenciaDelFormulario, vigenciaParaFormulario } from '../paraGuardar'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { WizardStep1BasicInfo } from './wizard-steps/WizardStep1BasicInfo'
 import { WizardStep2Scope } from './wizard-steps/WizardStep2Scope'
@@ -364,7 +364,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
       // persona guardó en medio (Codex D14 v2 r1 #1 y r3).
       // D37: las fechas, aparte: va sólo la que la persona cambió, ya en el día del negocio (`vigenciaDelFormulario`).
       updateDiscountMutation.mutate({
-        ...soloLoQueCambio(
+        ...descuentoQueCambio(
           {
             ...completeData,
             maxTotalUses: limiteParaGuardar(step3Data.maxTotalUses, true),
