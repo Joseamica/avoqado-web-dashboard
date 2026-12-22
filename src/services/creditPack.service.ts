@@ -134,6 +134,20 @@ export const creditPackService = {
 	async refundPurchase(venueId: string, purchaseId: string, data: { reason: string }): Promise<void> {
 		await api.post(`/api/v1/dashboard/venues/${venueId}/credit-packs/purchases/${purchaseId}/refund`, data)
 	},
+
+	/** hz:c222f6db:D2: `expiresOn` es `AAAA-MM-DD`, el último día que sirve en la zona del negocio. */
+	async changeExpiration(
+		venueId: string,
+		purchaseId: string,
+		cambio: { expiresOn: string; reason: string; lastSeenUpdatedAt: string },
+	): Promise<{ expiresAt: string; reservationsAfter: number }> {
+		const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/credit-packs/purchases/${purchaseId}/expiration`, cambio, {
+			signal: AbortSignal.timeout(30_000),
+		})
+		// Como en `mover`: un 200 que no trae lo guardado no prueba que quedó.
+		if (!data?.expiresAt) throw new Error('La respuesta no trae el vencimiento')
+		return data
+	},
 }
 
 export default creditPackService
