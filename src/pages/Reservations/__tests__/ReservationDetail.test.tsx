@@ -28,7 +28,7 @@ vi.mock('react-i18next', () => ({
         if (typeof p.code === 'string') return `${key}:${p.code}`
         // Los textos de «Sí llegó» llevan variables (nombre, clase, hora, cuántas): se ven en la salida para poder afirmarlas.
         const vars = Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'defaultValue'))
-        if (key.startsWith('undoNoShow') && Object.keys(vars).length > 0) return `${key}:${JSON.stringify(vars)}`
+        if (/^undo(NoShow|CheckIn)/.test(key) && Object.keys(vars).length > 0) return `${key}:${JSON.stringify(vars)}`
       }
       return key
     },
@@ -69,6 +69,7 @@ const svc = vi.hoisted(() => ({
   reschedule: vi.fn(),
   rescheduleClass: vi.fn(),
   checkIn: vi.fn(),
+  undoCheckIn: vi.fn(),
   confirmReservation: vi.fn(),
   complete: vi.fn(),
   cancelReservation: vi.fn(),
@@ -1580,5 +1581,121 @@ describe('ReservationDetail — Cancelar espera a la respuesta', () => {
     expect(reservationsEn.detail.cancel.cancelling).toBe('Cancelling…')
     expect(reservationsEs.detail.noShow.marking).toBe('Marcando…')
     expect(reservationsEn.detail.noShow.marking).toBe('Marking…')
+  })
+})
+
+// hz:nube0000:na59c6c6: una llegada marcada por error se deshace desde la ficha. El SERVIDOR cancela también su cuenta sin cobrar.
+describe('ReservationDetail — Deshacer llegada', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockReservation = createTestReservation('CHECKED_IN')
+    svc.undoCheckIn.mockResolvedValue({ outcome: 'UNDONE', reservation: createTestReservation('CONFIRMED'), cancelledOrder: null })
+  })
+
+  const abrir = async () => {
+    await renderDetail()
+    fireEvent.click(screen.getByRole('button', { name: 'undoCheckIn.button' }))
+    return screen.findByRole('alertdialog')
+  }
+  const confirmar = async () => {
+    const dialogo = await abrir()
+    const boton = within(dialogo).getByRole('button', { name: 'undoCheckIn.button' })
+    act(() => {
+      boton.click()
+      boton.click()
+    })
+    await waitFor(() => expect(svc.undoCheckIn).toHaveBeenCalled())
+  }
+
+  it('pregunta antes; al confirmar manda UNA petición con la llegada que enseña la ficha y dice qué cuenta se canceló', async () => {
+    svc.undoCheckIn.mockResolvedValue({ outcome: 'UNDONE', reservation: {}, cancelledOrder: { id: 'o1', orderNumber: 'RES-12345678' } })
+    const dialogo = await abrir()
+    expect(within(dialogo).getByText('undoCheckIn.title:{"name":"Test Guest"}')).toBeDefined()
+    expect(svc.undoCheckIn).not.toHaveBeenCalled()
+
+    mockReservation = createTestReservation('CONFIRMED')
+    const boton = within(dialogo).getByRole('button', { name: 'undoCheckIn.button' })
+    act(() => {
+      boton.click()
+      boton.click()
+    })
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith({
+        title: 'undoCheckIn.success',
+        description: 'undoCheckIn.orderCancelled:{"folio":"RES-12345678"}',
+      }),
+    )
+    expect(svc.undoCheckIn).toHaveBeenCalledTimes(1)
+    expect(svc.undoCheckIn).toHaveBeenCalledWith('test-venue', 'res-test-1', '2026-03-15T14:05:00.000Z')
+    // La ficha se vuelve a leer: otra vez «Check-in».
+    expect(await screen.findByText('actions.checkIn')).toBeDefined()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('mientras el SERVIDOR contesta, la confirmación sigue abierta y en gris', async () => {
+    let contestar!: (r: unknown) => void
+    svc.undoCheckIn.mockImplementationOnce(() => new Promise(res => (contestar = res)))
+    await confirmar()
+    expect(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'undoCheckIn.undoing' })).toBeDisabled()
+    await act(async () => contestar({ outcome: 'ALREADY_UNDONE', reservation: {}, cancelledOrder: null }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'undoCheckIn.alreadyUndone', description: undefined }))
+  })
+
+  it.each([
+    [{ code: 'CHECK_IN_UNDO_HAS_PAYMENT', details: { orderId: 'o1' } }, 'undoCheckIn.hasPayment', true],
+    [
+      { code: 'CHECK_IN_UNDO_ORDER_HAS_ITEMS', details: { orderId: 'o1', orderNumber: 'RES-1' } },
+      'undoCheckIn.orderChanged:{"folio":"RES-1"}',
+      true,
+    ],
+    [{ error: 'Forbidden', required: 'orders:cancel-unpaid', message: 'crudo' }, 'undoCheckIn.needsPermission', false],
+    [{ code: 'CHECK_IN_UNDO_NOT_APPLICABLE', message: 'La clase se canceló.' }, 'La clase se canceló.', false],
+  ])(
+    '🔴 si el SERVIDOR dice que no (%o): dice por qué, cierra y vuelve a leer; con cuenta de por medio, lleva a ella',
+    async (data, texto, conLiga) => {
+      svc.undoCheckIn.mockRejectedValue({ response: { status: 409, data } })
+      await confirmar()
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'undoCheckIn.failed', description: texto, variant: 'destructive' }),
+        ),
+      )
+      const { action } = toast.mock.calls[0][0]
+      if (conLiga) expect(action.props.children.props.to).toBe('/venues/test/orders/o1')
+      else expect(action).toBeUndefined()
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+      expect(svc.getReservation.mock.calls.length).toBeGreaterThan(1)
+    },
+  )
+
+  it('🔴 sin respuesta: no afirma nada, cierra y relee la ficha', async () => {
+    svc.undoCheckIn.mockRejectedValue({ message: 'Network Error' })
+    await confirmar()
+    await screen.findByText('detail.unknownOutcome')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(toast).not.toHaveBeenCalled()
+    expect(svc.undoCheckIn).toHaveBeenCalledTimes(1)
+  })
+
+  it('no sale donde el SERVIDOR siempre diría que no, ni sin permiso', async () => {
+    const correccion = { pending: [], resolvedAt: null, source: 'DASHBOARD', createdAt: '2026-03-15T14:05:00.000Z' }
+    for (const extra of [{ noShowCorrection: correccion }, { checkInMethod: 'PASS' }, { status: 'COMPLETED' }] as Partial<Reservation>[]) {
+      mockReservation = { ...createTestReservation('CHECKED_IN'), ...extra }
+      const { unmount } = await renderDetail()
+      expect(screen.queryByText('undoCheckIn.button')).toBeNull()
+      unmount()
+    }
+    access.allowed = ['reservations:read']
+    mockReservation = createTestReservation('CHECKED_IN')
+    await renderDetail()
+    expect(screen.queryByText('undoCheckIn.button')).toBeNull()
+  })
+
+  it('los textos', () => {
+    expect(reservationsEs.undoCheckIn.button).toBe('Deshacer llegada')
+    expect(Object.keys(reservationsEn.undoCheckIn)).toEqual(Object.keys(reservationsEs.undoCheckIn))
+    // El permiso se llama igual que en «Roles y permisos».
+    expect(reservationsEs.undoCheckIn.needsPermission).toContain('«Cancelar cuentas sin cobrar»')
   })
 })

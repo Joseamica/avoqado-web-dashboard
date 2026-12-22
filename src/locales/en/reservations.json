@@ -843,6 +843,20 @@
     "waitlistPromoteSuccess": "Customer promoted from waitlist",
     "error": "An error occurred. Please try again."
   },
+  "undoCheckIn": {
+    "button": "Undo arrival",
+    "undoing": "Undoing…",
+    "title": "Undo {{name}}'s arrival?",
+    "description": "The reservation goes back to how it was before the check-in. If the check-in opened an order that is still unpaid, it is cancelled too.",
+    "success": "Arrival undone",
+    "alreadyUndone": "This arrival was already undone",
+    "failed": "The arrival was not undone",
+    "orderCancelled": "Their unpaid order {{folio}} was cancelled.",
+    "hasPayment": "Their order already has a payment. To undo the arrival, refund it first.",
+    "orderChanged": "Their order {{folio}} no longer holds only what was booked. Review it or cancel it, then try again.",
+    "needsPermission": "Someone else recorded this arrival and its order is still unpaid. To undo it you need the “Cancel unpaid checks” permission.",
+    "viewOrder": "View order"
+  },
   "undoNoShow": {
     "button": "They showed up",
     "title": "Did {{name}} show up for {{className}} at {{time}}?",

@@ -843,6 +843,20 @@
     "waitlistPromoteSuccess": "Cliente promovido de la lista de espera",
     "error": "Ocurrió un error. Por favor intenta de nuevo."
   },
+  "undoCheckIn": {
+    "button": "Deshacer llegada",
+    "undoing": "Deshaciendo…",
+    "title": "¿Deshacer la llegada de {{name}}?",
+    "description": "La reserva regresa a como estaba antes de marcarla. Si al llegar se abrió su cuenta y sigue sin cobrar, también se cancela.",
+    "success": "Llegada deshecha",
+    "alreadyUndone": "Esta llegada ya estaba deshecha",
+    "failed": "No se deshizo la llegada",
+    "orderCancelled": "Se canceló su cuenta {{folio}}, que seguía sin cobrar.",
+    "hasPayment": "Su cuenta ya tiene un cobro. Para deshacer la llegada, primero reembólsalo.",
+    "orderChanged": "Su cuenta {{folio}} ya no trae sólo lo de la reserva. Revísala o cancélala, y vuelve a intentar.",
+    "needsPermission": "Esta llegada la marcó otra persona y su cuenta sigue sin cobrar. Para deshacerla te falta el permiso «Cancelar cuentas sin cobrar».",
+    "viewOrder": "Ver cuenta"
+  },
   "undoNoShow": {
     "button": "Sí llegó",
     "title": "¿{{name}} sí llegó a {{className}} de las {{time}}?",

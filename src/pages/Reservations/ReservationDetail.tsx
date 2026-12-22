@@ -1,5 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Check, Clock, LogIn, MapPin, Phone, Mail, User, Users, X, AlertTriangle, CalendarClock, Loader2 } from 'lucide-react'
+import {
+  CalendarDays,
+  Check,
+  Clock,
+  LogIn,
+  MapPin,
+  Phone,
+  Mail,
+  User,
+  Users,
+  X,
+  AlertTriangle,
+  CalendarClock,
+  Loader2,
+  Undo2,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { tableName } from '@/lib/tableName'
@@ -27,7 +42,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
+import { ToastAction } from '@/components/ui/toast'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { Currency } from '@/utils/currency'
@@ -56,6 +73,7 @@ function FichaDeReserva() {
   const { venueId, fullBasePath } = useCurrentVenue()
   const { reservationId } = useParams<{ reservationId: string }>()
   const { toast } = useToast()
+  const { can } = useAccess()
   const queryClient = useQueryClient()
   const { formatDate, formatTime, venueTimezone } = useVenueDateTime()
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
@@ -63,6 +81,7 @@ function FichaDeReserva() {
   // Dialog states
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [showNoShowDialog, setShowNoShowDialog] = useState(false)
+  const [showUndoCheckInDialog, setShowUndoCheckInDialog] = useState(false)
   const [showRescheduleDialog, setShowRescheduleDialog] = useState(false)
   // hz:ea4f509b:D2 (Codex r11 #1): la ventana «Cambiar de clase» es de UNA reserva (su folio); otra ficha no la hereda.
   const [cambiarClaseDe, setCambiarClaseDe] = useState<string | null>(null)
@@ -175,6 +194,7 @@ function FichaDeReserva() {
   const quedoEnDuda = (id: string, enviadoEn?: number) => {
     setCambiarClaseDe(null)
     setShowCancelDialog(false)
+    setShowUndoCheckInDialog(false)
     if (!dudaYaResuelta(queryClient, venueId, id, enviadoEn)) {
       queryClient.setQueryData(claveDeDuda(venueId, id), true)
       queryClient.resetQueries({ queryKey: ['reservation', venueId, id] })
@@ -204,6 +224,46 @@ function FichaDeReserva() {
       releerTodo(cancelada.id)
     },
     onError: (error: any, { id }) => (esRespuestaDudosa(error) ? quedoEnDuda(id) : alFallar(error)),
+  })
+
+  // hz:nube0000:na59c6c6: lo contrario del Check-in. El SERVIDOR cancela también la cuenta sin cobrar que abrió esa llegada; si ya trae
+  // un cobro u otra cosa, no deshace nada y el aviso lleva a ella.
+  const undoCheckInMutation = useMutation({
+    mutationFn: ({ id, checkedInAt }: Pick<Reservation, 'id' | 'checkedInAt'>) => reservationService.undoCheckIn(venueId, id, checkedInAt),
+    networkMode: 'always',
+    onSuccess: ({ outcome, cancelledOrder }, { id }) => {
+      toast({
+        title: t(outcome === 'ALREADY_UNDONE' ? 'undoCheckIn.alreadyUndone' : 'undoCheckIn.success'),
+        description: cancelledOrder ? t('undoCheckIn.orderCancelled', { folio: cancelledOrder.orderNumber }) : undefined,
+      })
+      setShowUndoCheckInDialog(false)
+      releerTodo(id)
+    },
+    onError: (error: any, { id }) => {
+      if (esRespuestaDudosa(error)) return quedoEnDuda(id)
+      const { code, required, message, details } = error.response.data ?? {}
+      const porQue =
+        code === 'CHECK_IN_UNDO_HAS_PAYMENT'
+          ? t('undoCheckIn.hasPayment')
+          : code === 'CHECK_IN_UNDO_ORDER_HAS_ITEMS'
+            ? t('undoCheckIn.orderChanged', { folio: details?.orderNumber })
+            : required === 'orders:cancel-unpaid'
+              ? t('undoCheckIn.needsPermission')
+              : message || t('toasts.error')
+      toast({
+        title: t('undoCheckIn.failed'),
+        description: porQue,
+        variant: 'destructive',
+        duration: 15_000,
+        action: details?.orderId ? (
+          <ToastAction altText={t('undoCheckIn.viewOrder')} asChild>
+            <Link to={`${fullBasePath}/orders/${details.orderId}`}>{t('undoCheckIn.viewOrder')}</Link>
+          </ToastAction>
+        ) : undefined,
+      })
+      setShowUndoCheckInDialog(false)
+      releerTodo(id)
+    },
   })
 
   // D5 (16-nov): lo mismo en Confirmar, Check-in y Completar: `isPending` llega un render tarde y un doble clic mandaba dos POST
@@ -326,6 +386,12 @@ function FichaDeReserva() {
   const canConfirm = reservation.status === 'PENDING'
   const canCheckIn = reservation.status === 'CONFIRMED'
   const canComplete = reservation.status === 'CHECKED_IN'
+  // Sin botón donde el SERVIDOR siempre diría que no: la llegada que corrigió un «No Show» y la de un pase.
+  const canUndoCheckIn =
+    reservation.status === 'CHECKED_IN' &&
+    !reservation.noShowCorrection &&
+    reservation.checkInMethod !== 'PASS' &&
+    can('reservations:update')
   const canNoShow = reservation.status === 'CONFIRMED'
   const canUndoNoShow = reservation.status === 'NO_SHOW' // «Sí llegó»: el botón se oculta solo sin reservations:update
   const canCancel = ['PENDING', 'CONFIRMED'].includes(reservation.status)
@@ -387,6 +453,19 @@ function FichaDeReserva() {
             <Button className="shrink-0" onClick={() => unaVez(completeMutation)} disabled={completeMutation.isPending}>
               {completeMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
               {t('actions.complete')}
+            </Button>
+          )}
+          {canUndoCheckIn && (
+            <Button
+              variant="outline"
+              className="shrink-0"
+              onClick={() => {
+                setHuboDuda(false)
+                setShowUndoCheckInDialog(true)
+              }}
+            >
+              <Undo2 className="mr-2 h-4 w-4" />
+              {t('undoCheckIn.button')}
             </Button>
           )}
           {canReschedule && (
@@ -788,6 +867,29 @@ function FichaDeReserva() {
             >
               {noShowMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {noShowMutation.isPending ? t('detail.noShow.marking') : t('actions.markNoShow')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Undo check-in Dialog */}
+      <AlertDialog open={showUndoCheckInDialog} onOpenChange={open => !undoCheckInMutation.isPending && setShowUndoCheckInDialog(open)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('undoCheckIn.title', { name: guestName })}</AlertDialogTitle>
+            <AlertDialogDescription>{t('undoCheckIn.description')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={undoCheckInMutation.isPending}>{tCommon('cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={e => {
+                e.preventDefault()
+                unaVez(undoCheckInMutation, reservation)
+              }}
+              disabled={undoCheckInMutation.isPending}
+            >
+              {undoCheckInMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {undoCheckInMutation.isPending ? t('undoCheckIn.undoing') : t('undoCheckIn.button')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

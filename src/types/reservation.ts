@@ -159,6 +159,13 @@ export interface UndoNoShowResult {
   lugaresQuitados?: string[]
 }
 
+/** Respuesta de «Deshacer llegada». `cancelledOrder`: la cuenta sin cobrar que abrió la llegada y se canceló con ella. */
+export interface UndoCheckInResult {
+  outcome: 'UNDONE' | 'ALREADY_UNDONE'
+  reservation: Reservation
+  cancelledOrder: { id: string; orderNumber: string } | null
+}
+
 export interface WaitlistEntry {
   id: string
   venueId: string
