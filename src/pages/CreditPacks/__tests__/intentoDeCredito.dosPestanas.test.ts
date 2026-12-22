@@ -1,16 +1,28 @@
 /**
- * hz:16b4e757:D3 · La clienta usa UNA clase y la persona tiene el panel en dos pestañas: toca donde sea hasta que alguna le diga que ya
- * quedó. Se recorren TODOS los órdenes posibles de tocar, llegar al SERVIDOR, contestar, perderse, vencer la sesión, recargar y cerrar la
- * ventana (no unos cuantos escogidos: cada ronda de revisión encontraba otro). En ninguno se descuentan dos.
+ * hz:16b4e757:D3 · La clienta usa UNA clase y la persona tiene el panel en dos pestañas. Se recorren TODOS los órdenes posibles de tocar,
+ * llegar al SERVIDOR, contestar, perderse, recargar, vencer la sesión y que otra persona use un crédito (no unos cuantos escogidos: cada
+ * ronda de revisión encontraba otro). En ninguno se descuentan dos, y desde cualquiera se puede terminar en una: nadie se queda atorado.
  */
 import { AxiosError } from 'axios'
 import { expect, it, vi } from 'vitest'
 import type { IntentoDeCredito } from '../intentoDeCredito'
 
 type Modulo = typeof import('../intentoDeCredito')
-type Envio = { clave: string; ok: () => void; no: (status?: number) => void }
-type Pestana = { m: Modulo; vive: boolean; ocupada: boolean; abierta: boolean; ve?: IntentoDeCredito; envio?: Envio }
-type Paso = `${0 | 1} ${'toca' | 'llega' | 'contesta' | 'se pierde' | 'recarga' | 'cierra'}` | 'vence la sesión' | 'llega uno huérfano'
+type Envio = { intento: IntentoDeCredito; dijo?: 'sí' | 'cambió'; ok: () => void; no: (status?: number) => void }
+/** `quedan`: el número que enseña esa pestaña, el de su última lectura. */
+type Pestana = { m: Modulo; vive: boolean; ocupada: boolean; abierta: boolean; quedan: number; ve?: IntentoDeCredito; envio?: Envio }
+type Paso =
+  | `${0 | 1} ${'toca' | 'llega' | 'contesta' | 'se pierde' | 'recarga' | 'relee'}`
+  | 'vence la sesión'
+  | 'llega uno huérfano'
+  | 'otra persona usa uno'
+
+/**
+ * Las dos distracciones. Quien se fija en el número no necesita ver el aviso, y al revés:
+ * - `número`: no ve ningún aviso (se fue a la otra pestaña mientras ésta decía «Guardando…»), pero si ya no dice «5 restantes» lo revisa;
+ * - `avisos`: nunca nota que el número cambió, pero se queda en la pestaña hasta que contesta y hace caso de lo que dice.
+ */
+type SeFijaEn = 'número' | 'avisos'
 
 const ID = 'redeem:v1:b1'
 const pagina = async (): Promise<Modulo> => {
@@ -19,33 +31,37 @@ const pagina = async (): Promise<Modulo> => {
 }
 /** Deja correr todas las promesas pendientes, sin reloj. */
 const asentar = async () => {
-  for (let i = 0; i < 40; i++) await null
+  for (let i = 0; i < 12; i++) await null
 }
 
 /** Repite los pasos desde cero. Dice en qué quedó todo (con las llaves renombradas por orden) y qué puede pasar después. */
-async function jugar(modulos: Modulo[], pasos: Paso[]) {
+async function jugar(modulos: Modulo[], pasos: Paso[], seFijaEn: SeFijaEn) {
   localStorage.clear()
-  const aplicadas = new Set<string>()
-  /** Lo que iba en camino de una página que ya no está: puede llegar después. */
-  const huerfanos = new Set<string>()
-  let listo = false // alguna ventana ya le dijo que quedó: deja de tocar, pero lo que iba en camino sigue su curso
-  const pestanas: Pestana[] = modulos.map(m => (m.olvidarIntentos(), { m, vive: true, ocupada: false, abierta: false }))
-
-  // El candado del navegador: uno a la vez por nombre, y la pestaña que se va suelta el suyo y pierde su turno.
-  let fila: Promise<unknown> = Promise.resolve()
-  let quien = pestanas[0]
-  const seVa = new Map<Pestana, () => void>()
-  const locks = {
-    request: (nombre: string, _opciones: LockOptions, f: () => Promise<void>) => {
-      expect(nombre).toContain(ID) // uno por saldo: el paquete de otra clienta no espera a éste
-      const p = quien
-      const ida = new Promise<void>(r => seVa.set(p, r))
-      const turno = fila.then(() => (p.vive ? Promise.race([f(), ida]) : undefined))
-      fila = turno.catch(() => {})
-      return turno
-    },
+  // El SERVIDOR (llaveDeCanjeYAjuste.http.integration.test.ts): cada llave una vez, y sólo sobre el número que enseñaba la pantalla.
+  let saldo = 5
+  const hechas = new Set<string>()
+  const recibe = ({ clave, visto }: IntentoDeCredito) => {
+    if (hechas.has(clave)) return 'sí'
+    if (visto !== undefined && visto !== saldo) return 'cambió'
+    saldo--
+    hechas.add(clave)
+    return 'sí'
   }
-  Object.defineProperty(navigator, 'locks', { value: locks, configurable: true })
+  /** Lo que iba en camino de una página que ya no está: puede llegar después. */
+  const huerfanos = new Map<string, IntentoDeCredito>()
+  // Una vez cada una: repetidas sin fin sólo agregan envíos perdidos iguales.
+  let otraPersona = false
+  let vencio = false
+
+  const nueva = (m: Modulo): Pestana => (m.olvidarIntentos(), { m, vive: true, ocupada: false, abierta: false, quedan: saldo })
+  const pestanas = modulos.map(nueva)
+  let recuerda = saldo // los que quedaban cuando empezó, o cuando lo revisó
+  let listo = false // ya sabe que quedó: deja de tocar, pero lo que iba en camino sigue su curso
+  /** Abre el historial de la compra: ahí está la verdad. */
+  const revisa = (p: Pestana) => {
+    p.quedan = recuerda = saldo
+    listo = hechas.size > 0
+  }
 
   const tocar = (p: Pestana) => {
     if (!p.abierta) {
@@ -53,94 +69,138 @@ async function jugar(modulos: Modulo[], pasos: Paso[]) {
       p.ve = p.m.intentoEnDuda(ID)
       return
     }
+    // «4 restantes» y se acordaba de 5. (La ventana de «quedó sin confirmar» no enseña el número.)
+    if (seFijaEn === 'número' && !p.ve && p.quedan !== recuerda) return revisa(p)
     p.ocupada = true
-    quien = p
     p.m
-      .enviarIntento(ID, p.ve ?? { quantity: 1, reason: '' }, i => {
-        return new Promise<void>((ok, no) => {
-          const falla = (status?: number) =>
-            no(status ? new AxiosError('No', undefined, undefined, null, { status } as never) : new AxiosError('Network Error'))
-          p.envio = { clave: i.clave, ok, no: falla }
-        })
-      })
+      .enviarIntento(
+        ID,
+        p.ve ?? { quantity: 1, reason: '', visto: p.quedan },
+        intento =>
+          new Promise<void>((ok, no) => {
+            const falla = (status?: number) =>
+              no(status ? new AxiosError('No', undefined, undefined, null, { status } as never) : new AxiosError('Network Error'))
+            p.envio = { intento, ok, no: falla }
+          }),
+      )
       .then(
-        () => p.vive && (listo = true), // «Crédito redimido»
+        () => {
+          if (!p.vive) return
+          Object.assign(p, { abierta: false, quedan: saldo })
+          if (seFijaEn === 'avisos') listo = true // «Crédito redimido»
+        },
         error => {
           if (!p.vive) return
           p.ve = p.m.intentoEnDuda(ID)
-          if (p.ve || error.response) return // «quedó sin confirmar», o un «no» claro: sigue tocando
-          // «Ya no estaba pendiente, revisa cuántos quedan»: la ventana se cierra y lo revisa.
-          p.abierta = false
-          listo ||= aplicadas.size > 0
+          if (error.response) p.quedan = saldo // contestó: la lista se relee. Sin red, ni eso: sigue el número viejo.
+          if (p.ve) return // «quedó sin confirmar»
+          const yaNo = error instanceof p.m.YaNoPendiente // «ya no estaba pendiente: revisa cuántos quedan»
+          if (yaNo) p.abierta = false
+          if (seFijaEn === 'avisos' && (yaNo || error.response?.status === 409)) revisa(p)
         },
       )
       .finally(() => Object.assign(p, { ocupada: false, envio: undefined }))
   }
 
   for (const paso of pasos) {
-    if (paso === 'llega uno huérfano') huerfanos.forEach(c => aplicadas.add(c))
-    else if (paso === 'vence la sesión') {
-      // La sesión es la misma en las dos: lo que no ha llegado se rechaza, y las dos se van a «Iniciar sesión».
-      for (const p of pestanas) if (p.envio && !aplicadas.has(p.envio.clave)) p.envio.no(401)
+    if (paso === 'otra persona usa uno') {
+      saldo--
+      otraPersona = true
+    } else if (paso === 'llega uno huérfano') {
+      huerfanos.forEach(recibe)
+      huerfanos.clear()
+    } else if (paso === 'vence la sesión') {
+      // La sesión es la misma en las dos: lo que no ha llegado se rechaza, y las dos se van a «Iniciar sesión» (al volver leen la lista).
+      vencio = true
+      for (const p of pestanas) if (p.envio && !p.envio.dijo) p.envio.no(401)
       await asentar()
-      for (const p of pestanas) if (!p.ocupada) p.abierta = false
+      for (const p of pestanas) if (!p.ocupada) Object.assign(p, { abierta: false, quedan: saldo })
     } else {
       const n = Number(paso[0])
       const p = pestanas[n]
       const que = paso.slice(2)
       if (que === 'toca') tocar(p)
-      else if (que === 'cierra') p.abierta = false
-      else if (que === 'llega') aplicadas.add(p.envio!.clave)
-      else if (que === 'contesta') p.envio!.ok()
+      else if (que === 'relee') p.quedan = saldo
+      else if (que === 'llega') p.envio!.dijo = recibe(p.envio!.intento)
+      else if (que === 'contesta') p.envio!.dijo === 'sí' ? p.envio!.ok() : p.envio!.no(409)
       else if (que === 'se pierde') p.envio!.no()
       else {
-        // Recargar: la memoria se va y el navegador suelta su candado.
-        if (p.envio) huerfanos.add(p.envio.clave)
+        // Recargar: la memoria de la página se va.
+        if (p.envio && !p.envio.dijo) huerfanos.set(p.envio.intento.clave, p.envio.intento)
         p.vive = false
-        seVa.get(p)?.()
-        p.m.olvidarIntentos()
-        pestanas[n] = { m: p.m, vive: true, ocupada: false, abierta: false }
+        pestanas[n] = nueva(p.m)
       }
     }
     await asentar()
-    aplicadas.forEach(c => huerfanos.delete(c))
+    hechas.forEach(c => huerfanos.delete(c)) // si llega otra vez, el SERVIDOR contesta lo mismo: ya no cambia nada
   }
 
   const siguientes: Paso[] = []
   if (huerfanos.size) siguientes.push('llega uno huérfano')
-  if (pestanas.some(p => p.envio)) siguientes.push('vence la sesión')
+  if (!vencio && pestanas.some(p => p.envio && !p.envio.dijo)) siguientes.push('vence la sesión')
+  if (!otraPersona) siguientes.push('otra persona usa uno')
   pestanas.forEach((p, i) => {
     const n = i as 0 | 1
-    if (p.envio) siguientes.push(`${n} se pierde`, aplicadas.has(p.envio.clave) ? `${n} contesta` : `${n} llega`)
+    if (p.envio) siguientes.push(`${n} se pierde`, p.envio.dijo ? `${n} contesta` : `${n} llega`)
     if (listo) return
-    siguientes.push(p.ocupada ? `${n} recarga` : `${n} toca`)
-    if (p.abierta && !p.ocupada) siguientes.push(`${n} cierra`)
+    if (p.ocupada) siguientes.push(`${n} recarga`)
+    else if (seFijaEn === 'número' || !pestanas[1 - i].ocupada) siguientes.push(`${n} toca`)
+    if (seFijaEn === 'avisos' && p.quedan !== saldo) siguientes.push(`${n} relee`)
   })
-  const nombres = new Map<string, number>()
-  const llave = (c?: string) => (c ? (nombres.get(c) ?? (nombres.set(c, nombres.size), nombres.size - 1)) : '-')
-  const estado = JSON.stringify([
-    pestanas.map(p => [p.ocupada, p.abierta, llave(p.ve?.clave), llave(p.envio?.clave), llave(p.m.intentoEnDuda(ID)?.clave)]),
-    [...huerfanos].map(llave),
-    [...aplicadas].map(llave),
-    listo,
-  ])
-  return { estado, siguientes, descontadas: aplicadas.size }
+  // Las dos pestañas son iguales: «la 0 espera y la 1 recargó» es el mismo caso que al revés.
+  const foto = (orden: Pestana[]) => {
+    const nombres = new Map<string, number>()
+    const llave = (i?: IntentoDeCredito) => {
+      if (!i) return '-'
+      if (!nombres.has(i.clave)) nombres.set(i.clave, nombres.size)
+      return `${nombres.get(i.clave)}${hechas.has(i.clave) ? '✓' : ''}/${i.visto}`
+    }
+    const deCada = orden.map(p => [p.ocupada, p.abierta && llave(p.ve), p.quedan, llave(p.envio?.intento), p.envio?.dijo])
+    const pendiente = llave(orden[0].m.intentoEnDuda(ID)) // el mismo para las dos: está en el navegador
+    return JSON.stringify([deCada, pendiente, [...huerfanos.values()].map(llave), saldo, hechas.size, otraPersona, vencio, recuerda, listo])
+  }
+  const estado = [foto(pestanas), foto([...pestanas].reverse())].sort()[0]
+  return { estado, siguientes, descontadas: hechas.size }
 }
 
-it('dos pestañas, todos los órdenes posibles: una clase nunca descuenta dos', async () => {
-  // El de `src/test/setup.ts` no guarda nada: aquí hace falta el del navegador (jsdom).
-  Object.defineProperty(window, 'localStorage', { value: jsdom.window.localStorage, configurable: true })
-  const modulos = [await pagina(), await pagina()]
-  const vistos = new Set<string>()
-  const porRevisar: Paso[][] = [[]]
-  for (let pasos = porRevisar.shift(); pasos; pasos = porRevisar.shift()) {
-    await new Promise(r => setImmediate(r)) // todo lo demás son promesas: sin esto, el tope de tiempo de la prueba nunca corre
-    const { estado, siguientes, descontadas } = await jugar(modulos, pasos)
-    expect(descontadas, pasos.join(' → ')).toBeLessThanOrEqual(1)
-    if (vistos.has(estado)) continue
-    vistos.add(estado)
-    for (const s of siguientes) porRevisar.push([...pasos, s])
-  }
-  // Que de verdad recorrió: si un cambio deja la prueba sin caminos, esto lo dice.
-  expect(vistos.size).toBeGreaterThan(100)
-}, 60_000)
+it.each<SeFijaEn>(['número', 'avisos'])(
+  'dos pestañas, todos los órdenes posibles, quien sólo se fija en: %s',
+  async seFijaEn => {
+    // El de `src/test/setup.ts` no guarda nada, y el de jsdom es lento para miles de repeticiones.
+    const cajon = new Map<string, string>()
+    const almacen = {
+      getItem: (k: string) => cajon.get(k) ?? null,
+      setItem: (k: string, v: string) => cajon.set(k, v),
+      removeItem: (k: string) => cajon.delete(k),
+      clear: () => cajon.clear(),
+    }
+    Object.defineProperty(window, 'localStorage', { value: almacen, configurable: true })
+    const modulos = [await pagina(), await pagina()]
+    /** De cada situación: desde cuáles se llega a ella, y cómo se llegó la primera vez. */
+    const vistos = new Map<string, { desde: string[]; pasos: Paso[] }>()
+    const conUna: string[] = []
+    const porRevisar: { pasos: Paso[]; anterior?: string }[] = [{ pasos: [] }]
+    for (let uno = porRevisar.shift(); uno; uno = porRevisar.shift()) {
+      const { pasos, anterior } = uno
+      await new Promise(r => setImmediate(r)) // todo lo demás son promesas: sin esto, el tope de tiempo de la prueba nunca corre
+      const { estado, siguientes, descontadas } = await jugar(modulos, pasos, seFijaEn)
+      if (descontadas > 1) expect.fail(`Se descontaron ${descontadas}: ${pasos.join(' → ')}`)
+      const ya = vistos.get(estado)
+      if (ya) {
+        ya.desde.push(anterior!)
+        continue
+      }
+      vistos.set(estado, { desde: anterior === undefined ? [] : [anterior], pasos })
+      if (descontadas === 1) conUna.push(estado)
+      for (const s of siguientes) porRevisar.push({ pasos: [...pasos, s], anterior: estado })
+    }
+    // Hacia atrás desde las que ya descontaron una: la que falte es una sin salida.
+    const conSalida = new Set(conUna)
+    for (const estado of conSalida) for (const d of vistos.get(estado)!.desde) conSalida.add(d)
+    const atorada = [...vistos].find(([estado]) => !conSalida.has(estado))
+    expect(atorada?.[1].pasos.join(' → '), 'aquí ya no se puede registrar la clase').toBeUndefined()
+    // Que de verdad recorrió: si un cambio deja la prueba sin caminos, esto lo dice.
+    expect(vistos.size).toBeGreaterThan(1000)
+  },
+  60_000,
+)

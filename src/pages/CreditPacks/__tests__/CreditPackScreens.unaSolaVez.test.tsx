@@ -1,6 +1,7 @@
 /**
  * hz:16b4e757:D3 · «Redimir» y «Ajustar» se aplican una sola vez aunque se pierda la respuesta. Lo que no tiene una respuesta cierta
- * conserva su llave y sus datos: repetir (en la misma ventana o al volver a abrirla) termina ESE intento, nunca empieza otro.
+ * conserva su llave y sus datos: repetir (en la misma ventana o al volver a abrirla) termina ESE intento, nunca empieza otro. Y cada uno
+ * dice cuántos enseñaba la pantalla: si ya son otros, el SERVIDOR no mueve nada.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -24,6 +25,8 @@ vi.mock('react-i18next', () => ({ useTranslation: () => estables.i18n }))
 vi.mock('@/services/creditPack.service', () => ({ default: paquetes }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: estables.toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+const permisos = vi.hoisted(() => ({ lista: new Set<string>() }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => permisos.lista.has(p) }) }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => `F(${d})` }) }))
 
@@ -63,6 +66,8 @@ async function pintar(qc = new QueryClient({ defaultOptions: { queries: { retry:
   await screen.findByText('Ana López')
   fireEvent.click(within(screen.getAllByRole('row')[1]).getAllByRole('button')[0])
   return {
+    /** La lista se relee sola: al volver a esta pestaña, por ejemplo. */
+    releer: () => qc.invalidateQueries(),
     /** Atrás y Adelante del navegador: la misma sesión y el mismo cliente de datos, otra pantalla. */
     irYVolver: async () => {
       unmount()
@@ -88,6 +93,12 @@ const abrir = async (accion: 'redeem' | 'adjust') => {
 }
 const confirmar = async (accion: 'redeem' | 'adjust') =>
   fireEvent.click(within(await ventana()).getByRole('button', { name: `${accion}.confirm` }))
+const llenar = async (accion: 'redeem' | 'adjust') => {
+  if (accion === 'redeem') return
+  const d = await ventana()
+  fireEvent.change(within(d).getByRole('spinbutton'), { target: { value: '-1' } })
+  fireEvent.change(within(d).getByRole('textbox'), { target: { value: 'Merma' } })
+}
 const llaves = (servicio: ReturnType<typeof vi.fn>) => servicio.mock.calls.map(c => c[3])
 
 beforeEach(() => {
@@ -96,6 +107,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'localStorage', { value: jsdom.window.localStorage, configurable: true })
   localStorage.clear()
   olvidarIntentos()
+  permisos.lista = new Set(['creditPacks:redeem', 'creditPacks:update'])
   for (const f of Object.values(paquetes)) f.mockReset()
   paquetes.getPurchases.mockResolvedValue(lista(5))
 })
@@ -230,14 +242,31 @@ describe('«Redimir» una sola vez', () => {
     expect(within(await ventana()).queryByText(/purchases\.remaining/)).not.toBeInTheDocument()
   })
 
-  it('sin permiso al terminar un canje en duda: dice el motivo y sigue diciendo que hay una duda', async () => {
-    paquetes.redeemItem.mockRejectedValueOnce(sinRespuesta()).mockRejectedValueOnce(contesta(403, 'No tienes permiso'))
+  it('la computadora se durmió un día con el canje en camino: no dice que «no se mandó nada», porque sí salió', async () => {
+    let tronar!: (e: unknown) => void
+    paquetes.redeemItem.mockReturnValue(new Promise<void>((_r, no) => (tronar = no)))
+    await pintar()
+    await abrir('redeem')
+    await confirmar('redeem')
+    await waitFor(() => expect(paquetes.redeemItem).toHaveBeenCalled())
+    const unDia = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 3_600_000)
+    paquetes.getPurchases.mockResolvedValue(lista(4))
+    tronar(sinRespuesta())
+    await waitFor(() => expect(estables.toast.mock.calls).toEqual([[expect.objectContaining({ description: 'toasts.error' })]]))
+    unDia.mockRestore()
+    expect(await within(await ventana()).findByText('purchases.remaining:4:10')).toBeInTheDocument()
+  })
+
+  it('sin permiso al terminar un canje en duda: lo dice (el SERVIDOR lo manda en inglés) y sigue diciendo que hay una duda', async () => {
+    paquetes.redeemItem
+      .mockRejectedValueOnce(sinRespuesta())
+      .mockRejectedValueOnce(contesta(403, "Permission 'creditPacks:redeem' required"))
     await pintar()
     await abrir('redeem')
     await confirmar('redeem')
     await within(await ventana()).findByText('redeem.enDuda')
     await confirmar('redeem')
-    await waitFor(() => expect(estables.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'No tienes permiso' })))
+    await waitFor(() => expect(estables.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'errors.noPermission' })))
     expect(await within(await ventana()).findByText('redeem.enDuda')).toBeInTheDocument()
   })
 })
@@ -300,7 +329,7 @@ describe('«Ajustar» una sola vez', () => {
     await abrir('adjust')
     await capturar('-1', 'Merma')
     let suLlave = ''
-    await enviarIntento('adjust:v1:b1', { quantity: 2, reason: 'Cortesía' }, i => {
+    await enviarIntento('adjust:v1:b1', { quantity: 2, reason: 'Cortesía', visto: 6 }, i => {
       suLlave = i.clave
       return Promise.reject(sinRespuesta())
     }).catch(() => {})
@@ -312,7 +341,7 @@ describe('«Ajustar» una sola vez', () => {
     expect(within(await ventana()).getByRole('textbox')).toHaveValue('Cortesía')
     await confirmar('adjust')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(paquetes.adjustBalance.mock.calls).toEqual([['v1', 'b1', { quantity: 2, reason: 'Cortesía' }, suLlave]])
+    expect(paquetes.adjustBalance.mock.calls).toEqual([['v1', 'b1', { quantity: 2, reason: 'Cortesía', expectedRemaining: 6 }, suLlave]])
   })
 
   it('un rechazo relee el saldo: la ventana enseña el de ahora, no el de cuando se abrió', async () => {
@@ -355,7 +384,62 @@ describe('«Ajustar» una sola vez', () => {
     await waitFor(() => expect(estables.toast).toHaveBeenCalledWith({ title: 'toasts.adjustSuccess' }))
     const [a, b] = paquetes.adjustBalance.mock.calls
     expect(b).toEqual(a)
-    expect(a).toEqual(['v1', 'b1', { quantity: 2, reason: 'Cortesía' }, expect.stringMatching(/^[0-9a-f-]{36}$/)])
+    // También los 5 que se veían al tocar, aunque la lista ya diga 7: si lo perdido no llegó y el saldo es otro, tampoco entra ahora.
+    expect(a).toEqual(['v1', 'b1', { quantity: 2, reason: 'Cortesía', expectedRemaining: 5 }, expect.stringMatching(/^[0-9a-f-]{36}$/)])
+  })
+})
+
+describe('lo que quedó sin confirmar se termina antes de empezar otro, aunque se toque el otro botón', () => {
+  const dejarEnDuda = (accion: 'redeem' | 'adjust') =>
+    enviarIntento(`${accion}:v1:b1`, { quantity: 2, reason: 'Corrección', visto: 5 }, () => Promise.reject(sinRespuesta())).catch(() => {})
+  const tocar = async (accion: 'redeem' | 'adjust') =>
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`actions\\.${accion}`) }))
+
+  it.each([
+    ['redeem', 'adjust', paquetes.redeemItem],
+    ['adjust', 'redeem', paquetes.adjustBalance],
+  ] as const)(
+    'queda en duda «%s» y se toca «%s»: enseña y termina ése; ya resuelto, abre el que se toca',
+    async (enDuda, otro, servicio) => {
+      servicio.mockResolvedValue(undefined)
+      await dejarEnDuda(enDuda)
+      await pintar()
+      await tocar(otro)
+      expect(within(await ventana()).getByText(`${enDuda}.enDuda`)).toBeInTheDocument()
+      await confirmar(enDuda)
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(servicio).toHaveBeenCalledTimes(1)
+
+      await waitFor(() => expect(screen.getByRole('button', { name: new RegExp(`actions\\.${otro}`) })).toBeEnabled())
+      await tocar(otro)
+      expect(within(await ventana()).getByText(`${otro}.title`)).toBeInTheDocument()
+      expect(within(await ventana()).queryByText(/enDuda/)).not.toBeInTheDocument()
+    },
+  )
+
+  it.each([
+    ['adjust', 'redeem', paquetes.adjustBalance],
+    ['redeem', 'adjust', paquetes.redeemItem],
+  ] as const)(
+    'la ventana de «%s» ya estaba abierta cuando otra pestaña dejó en duda «%s»: no manda el suyo, enseña ése',
+    async (abierta, enDuda, servicio) => {
+      await pintar()
+      await tocar(abierta)
+      await llenar(abierta)
+      await dejarEnDuda(enDuda)
+      await confirmar(abierta)
+      expect(within(await ventana()).getByText(`${enDuda}.enDuda`)).toBeInTheDocument()
+      expect(servicio).not.toHaveBeenCalled()
+    },
+  )
+
+  it('quien no puede ajustar no se queda sin redimir por un ajuste que dejó otra persona en este navegador', async () => {
+    permisos.lista = new Set(['creditPacks:redeem'])
+    await dejarEnDuda('adjust')
+    await pintar()
+    await tocar('redeem')
+    expect(within(await ventana()).getByText('redeem.title')).toBeInTheDocument()
+    expect(within(await ventana()).queryByText(/enDuda/)).not.toBeInTheDocument()
   })
 })
 
@@ -365,7 +449,7 @@ describe('otra pestaña ya resolvió lo que esta ventana enseña como sin confir
     ['adjust', paquetes.adjustBalance, () => Promise.reject(contesta(400, 'El ajuste dejaría el balance en -1'))],
   ] as const)('«%s»: no manda nada, lo dice, se cierra y relee cuántos quedan', async (accion, servicio, loQueContesto) => {
     const id = `${accion}:v1:b1`
-    await enviarIntento(id, { quantity: -6, reason: 'Corrección' }, () => Promise.reject(sinRespuesta())).catch(() => {})
+    await enviarIntento(id, { quantity: -6, reason: 'Corrección', visto: 5 }, () => Promise.reject(sinRespuesta())).catch(() => {})
     await pintar()
     expect(within(await abrir(accion)).getByText(`${accion}.enDuda`)).toBeInTheDocument()
     await enviarIntento(id, intentoEnDuda(id)!, loQueContesto).catch(() => {})
@@ -377,6 +461,72 @@ describe('otra pestaña ya resolvió lo que esta ventana enseña como sin confir
     expect(estables.toast.mock.calls).toEqual([[{ title: 'toasts.yaNoPendiente' }]])
     expect(await screen.findByText('purchases.remaining:4:10')).toBeInTheDocument()
   })
+})
+
+describe('cada movimiento dice cuántos enseñaba la pantalla', () => {
+  const YA_SON_4 = 'Este saldo cambió mientras lo veías: ahora quedan 4. No se movió nada; revísalo antes de volver a intentarlo.'
+  const mandados = (servicio: ReturnType<typeof vi.fn>) => servicio.mock.calls.map(c => c[2].expectedRemaining)
+  /** Lo que se teclea antes de confirmar: «Redimir» ya trae su 1. */
+
+  it.each([
+    ['redeem', paquetes.redeemItem, 1],
+    ['adjust', paquetes.adjustBalance, -1],
+  ] as const)(
+    '«%s»: el saldo ya es otro → dice cuántos quedan, no se cierra y el siguiente toque lleva ese número',
+    async (accion, servicio, cantidad) => {
+      servicio.mockRejectedValueOnce(contesta(409, YA_SON_4)).mockResolvedValueOnce(undefined)
+      await pintar()
+      expect(within(await abrir(accion)).getByText('purchases.remaining:5:10')).toBeInTheDocument()
+      await llenar(accion)
+      paquetes.getPurchases.mockResolvedValue(lista(4)) // otra persona usó uno con esta ventana abierta
+      await confirmar(accion)
+
+      expect(await within(await ventana()).findByText('purchases.remaining:4:10')).toBeInTheDocument()
+      expect(estables.toast.mock.calls).toEqual([[expect.objectContaining({ description: YA_SON_4 })]])
+      expect(within(await ventana()).getByRole('spinbutton')).toHaveValue(cantidad)
+      await confirmar(accion)
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(mandados(servicio)).toEqual([5, 4])
+      expect(new Set(llaves(servicio)).size).toBe(2)
+    },
+  )
+
+  it('si la lista se relee con la ventana abierta, manda el número que se está viendo', async () => {
+    paquetes.redeemItem.mockResolvedValue(undefined)
+    const { releer } = await pintar()
+    await abrir('redeem')
+    paquetes.getPurchases.mockResolvedValue(lista(3))
+    await releer()
+    expect(await within(await ventana()).findByText('purchases.remaining:3:10')).toBeInTheDocument()
+    await confirmar('redeem')
+    await waitFor(() => expect(mandados(paquetes.redeemItem)).toEqual([3]))
+  })
+
+  it.each([
+    ['redeem', paquetes.redeemItem],
+    ['adjust', paquetes.adjustBalance],
+  ] as const)(
+    '«%s» dos veces seguidas con la lista lenta: son dos, y el segundo no se abre con el número de antes',
+    async (accion, servicio) => {
+      servicio.mockResolvedValue(undefined)
+      await pintar()
+      await abrir(accion)
+      await llenar(accion)
+      let llegar!: (l: ReturnType<typeof lista>) => void
+      paquetes.getPurchases.mockReturnValue(new Promise(r => (llegar = r)))
+      await confirmar(accion)
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(estables.toast).toHaveBeenCalledWith({ title: `toasts.${accion}Success` })
+      expect(screen.getByRole('button', { name: new RegExp(`actions\\.${accion}`) })).toBeDisabled()
+      llegar(lista(4))
+      await waitFor(() => expect(screen.getByRole('button', { name: new RegExp(`actions\\.${accion}`) })).toBeEnabled())
+      expect(within(await abrir(accion)).getByText('purchases.remaining:4:10')).toBeInTheDocument()
+      await llenar(accion)
+      await confirmar(accion)
+      await waitFor(() => expect(mandados(servicio)).toEqual([5, 4]))
+      expect(new Set(llaves(servicio)).size).toBe(2)
+    },
+  )
 })
 
 it('los textos de la duda existen en español y en inglés', () => {
