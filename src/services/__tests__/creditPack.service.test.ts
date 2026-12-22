@@ -53,7 +53,7 @@ it('«Redimir» y «Ajustar» mandan su Idempotency-Key y un plazo', async () =>
   await creditPackService.adjustBalance('v1', 'b1', { quantity: 2, reason: 'Cortesía' }, 'llave-2')
   const base = '/api/v1/dashboard/venues/v1/credit-packs/balances/b1'
   expect(mockPost.mock.calls).toEqual([
-    [`${base}/redeem`, { quantity: 1 }, { headers: { 'Idempotency-Key': 'llave-1' }, timeout: 30_000 }],
-    [`${base}/adjust`, { quantity: 2, reason: 'Cortesía' }, { headers: { 'Idempotency-Key': 'llave-2' }, timeout: 30_000 }],
+    [`${base}/redeem`, { quantity: 1 }, { headers: { 'Idempotency-Key': 'llave-1' }, signal: expect.any(AbortSignal) }],
+    [`${base}/adjust`, { quantity: 2, reason: 'Cortesía' }, { headers: { 'Idempotency-Key': 'llave-2' }, signal: expect.any(AbortSignal) }],
   ])
 })

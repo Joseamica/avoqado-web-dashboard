@@ -55,15 +55,19 @@ const lista = (quedan: number) => ({ data: [compra(quedan)], meta: { page: 1, li
 const sinRespuesta = () => Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
 const contesta = (status: number, message = 'No') => Object.assign(new Error(message), { response: { status, data: { message } } })
 
-async function pintar() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+async function pintar(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+  const { unmount } = render(
     <QueryClientProvider client={qc}>
       <CreditPackPurchasesTab />
     </QueryClientProvider>,
   )
   await screen.findByText('Ana López')
   fireEvent.click(within(screen.getAllByRole('row')[1]).getAllByRole('button')[0])
+  /** Atrás y Adelante del navegador: la misma sesión y el mismo cliente de datos, otra pantalla. */
+  return async () => {
+    unmount()
+    await pintar(qc)
+  }
 }
 
 const ventana = () => screen.findByRole('dialog')
@@ -219,6 +223,36 @@ describe('«Ajustar» una sola vez', () => {
   it('enseña cuántos quedan antes de ajustar', async () => {
     await pintar()
     expect(within(await abrir('adjust')).getByText('purchases.remaining:5:10')).toBeInTheDocument()
+  })
+
+  it('con Atrás y Adelante a media petición no se abre otra ventana: al fallar, abre con lo que de verdad se mandó', async () => {
+    let tronar!: (e: unknown) => void
+    paquetes.adjustBalance.mockReturnValueOnce(new Promise<void>((_r, no) => (tronar = no)))
+    const irYVolver = await pintar()
+    await abrir('adjust')
+    await capturar('2', 'Cortesía')
+    await confirmar('adjust')
+    await waitFor(() => expect(paquetes.adjustBalance).toHaveBeenCalled())
+    await irYVolver()
+
+    expect(await screen.findByRole('button', { name: /actions\.adjust/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /actions\.redeem/ })).toBeDisabled()
+    tronar(sinRespuesta())
+    await waitFor(() => expect(screen.getByRole('button', { name: /actions\.adjust/ })).toBeEnabled())
+    const d = await abrir('adjust')
+    expect(within(d).getByText('adjust.enDuda')).toBeInTheDocument()
+    expect(within(d).getByRole('spinbutton')).toHaveValue(2)
+    expect(within(d).getByRole('textbox')).toHaveValue('Cortesía')
+  })
+
+  it('un rechazo relee el saldo: la ventana enseña el de ahora, no el de cuando se abrió', async () => {
+    paquetes.adjustBalance.mockRejectedValue(contesta(400, 'El ajuste dejaría el balance en -1'))
+    await pintar()
+    expect(within(await abrir('adjust')).getByText('purchases.remaining:5:10')).toBeInTheDocument()
+    await capturar('-4', 'Corrección')
+    paquetes.getPurchases.mockResolvedValue(lista(3))
+    await confirmar('adjust')
+    expect(await within(await ventana()).findByText('purchases.remaining:3:10')).toBeInTheDocument()
   })
 
   it('desde que se toca, los datos ya no se cambian: la pantalla enseña lo mismo que se mandó', async () => {

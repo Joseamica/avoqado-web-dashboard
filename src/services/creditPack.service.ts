@@ -38,7 +38,7 @@ const conPreciosNumericos = (pack: CreditPack): CreditPack => ({
 	items: pack.items?.map(item => (item.product ? { ...item, product: { ...item.product, price: Number(item.product.price) } } : item)),
 })
 
-const conClave = (clave: string) => ({ headers: { 'Idempotency-Key': clave }, timeout: 30_000 })
+const conClave = (clave: string) => ({ headers: { 'Idempotency-Key': clave }, signal: AbortSignal.timeout(30_000) })
 
 export const creditPackService = {
 	// ==================== CRUD ====================

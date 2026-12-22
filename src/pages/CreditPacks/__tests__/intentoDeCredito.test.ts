@@ -1,6 +1,6 @@
 /** hz:16b4e757:D3 · Con el axios de verdad (`src/api.ts` repite solo una vez) y un adaptador falso: qué llave sale en cada envío. */
-import { AxiosError, type InternalAxiosRequestConfig } from 'axios'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { AxiosError, CanceledError, type InternalAxiosRequestConfig } from 'axios'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import api from '@/api'
 import creditPackService from '@/services/creditPack.service'
 import { enviarIntento, intentoEnDuda, olvidarIntentos } from '../intentoDeCredito'
@@ -51,4 +51,24 @@ it('un 403 sin ningún envío perdido sí es un «no»: el siguiente toque es ot
   expect(intentoEnDuda('redeem:v1:b1')).toBeUndefined()
   await redimir()
   expect(new Set(llaves).size).toBe(2)
+})
+
+it('30 s para TODO, con la repetición incluida: al vencer queda en duda y no sale otra', async () => {
+  const plazo = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(plazo.signal)
+  let salidas = 0
+  api.defaults.adapter = config => {
+    salidas += 1
+    if (salidas === 1) return Promise.reject(new AxiosError('Network Error', AxiosError.ERR_NETWORK, config))
+    // El SERVIDOR colgado: sólo termina cuando vence el plazo que ya venía corriendo.
+    return new Promise((_ok, no) => {
+      config.signal?.addEventListener?.('abort', () => no(new CanceledError(undefined, config)))
+      setTimeout(() => plazo.abort(), 20)
+    })
+  }
+  expect(await redimir()).toBe('falló')
+  expect(timeout).toHaveBeenCalledExactlyOnceWith(30_000)
+  expect(salidas).toBe(2)
+  expect(intentoEnDuda('redeem:v1:b1')).toBeDefined()
+  timeout.mockRestore()
 })
