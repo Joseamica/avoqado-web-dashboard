@@ -81,7 +81,8 @@ function FichaDeReserva() {
   // Dialog states
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [showNoShowDialog, setShowNoShowDialog] = useState(false)
-  const [showUndoCheckInDialog, setShowUndoCheckInDialog] = useState(false)
+  // hz:nube0000:na59c6c6: la reserva tal como se veía al preguntar. Si mientras tanto llega otra vez, se deshace ÉSA llegada, no la nueva.
+  const [deshacerLlegadaDe, setDeshacerLlegadaDe] = useState<Reservation | null>(null)
   const [showRescheduleDialog, setShowRescheduleDialog] = useState(false)
   // hz:ea4f509b:D2 (Codex r11 #1): la ventana «Cambiar de clase» es de UNA reserva (su folio); otra ficha no la hereda.
   const [cambiarClaseDe, setCambiarClaseDe] = useState<string | null>(null)
@@ -194,7 +195,7 @@ function FichaDeReserva() {
   const quedoEnDuda = (id: string, enviadoEn?: number) => {
     setCambiarClaseDe(null)
     setShowCancelDialog(false)
-    setShowUndoCheckInDialog(false)
+    setDeshacerLlegadaDe(null)
     if (!dudaYaResuelta(queryClient, venueId, id, enviadoEn)) {
       queryClient.setQueryData(claveDeDuda(venueId, id), true)
       queryClient.resetQueries({ queryKey: ['reservation', venueId, id] })
@@ -236,7 +237,7 @@ function FichaDeReserva() {
         title: t(outcome === 'ALREADY_UNDONE' ? 'undoCheckIn.alreadyUndone' : 'undoCheckIn.success'),
         description: cancelledOrder ? t('undoCheckIn.orderCancelled', { folio: cancelledOrder.orderNumber }) : undefined,
       })
-      setShowUndoCheckInDialog(false)
+      setDeshacerLlegadaDe(null)
       releerTodo(id)
     },
     onError: (error: any, { id }) => {
@@ -261,7 +262,7 @@ function FichaDeReserva() {
           </ToastAction>
         ) : undefined,
       })
-      setShowUndoCheckInDialog(false)
+      setDeshacerLlegadaDe(null)
       releerTodo(id)
     },
   })
@@ -461,7 +462,7 @@ function FichaDeReserva() {
               className="shrink-0"
               onClick={() => {
                 setHuboDuda(false)
-                setShowUndoCheckInDialog(true)
+                setDeshacerLlegadaDe(reservation)
               }}
             >
               <Undo2 className="mr-2 h-4 w-4" />
@@ -873,18 +874,21 @@ function FichaDeReserva() {
       </AlertDialog>
 
       {/* Undo check-in Dialog */}
-      <AlertDialog open={showUndoCheckInDialog} onOpenChange={open => !undoCheckInMutation.isPending && setShowUndoCheckInDialog(open)}>
+      <AlertDialog open={!!deshacerLlegadaDe} onOpenChange={() => !undoCheckInMutation.isPending && setDeshacerLlegadaDe(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('undoCheckIn.title', { name: guestName })}</AlertDialogTitle>
-            <AlertDialogDescription>{t('undoCheckIn.description')}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {t('undoCheckIn.description')}
+              {(deshacerLlegadaDe ?? reservation).depositStatus === 'PAID' && ` ${t('undoCheckIn.depositKept')}`}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={undoCheckInMutation.isPending}>{tCommon('cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={e => {
                 e.preventDefault()
-                unaVez(undoCheckInMutation, reservation)
+                if (deshacerLlegadaDe) unaVez(undoCheckInMutation, deshacerLlegadaDe)
               }}
               disabled={undoCheckInMutation.isPending}
             >

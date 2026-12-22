@@ -848,6 +848,7 @@
     "undoing": "Undoing…",
     "title": "Undo {{name}}'s arrival?",
     "description": "The reservation goes back to how it was before the check-in. If the check-in opened an order that is still unpaid, it is cancelled too.",
+    "depositKept": "The deposit paid online stays on the reservation.",
     "success": "Arrival undone",
     "alreadyUndone": "This arrival was already undone",
     "failed": "The arrival was not undone",

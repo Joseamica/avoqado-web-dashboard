@@ -1678,6 +1678,36 @@ describe('ReservationDetail — Deshacer llegada', () => {
     expect(svc.undoCheckIn).toHaveBeenCalledTimes(1)
   })
 
+  it('🔴 con la pregunta abierta llega otra vez: deshace la llegada que se enseñaba, no la nueva', async () => {
+    const { qc } = await renderDetail()
+    fireEvent.click(screen.getByRole('button', { name: 'undoCheckIn.button' }))
+    const dialogo = await screen.findByRole('alertdialog')
+    // Otra persona la deshizo y la clienta volvió a llegar; la ficha se relee sola con la pregunta abierta.
+    mockReservation = { ...createTestReservation('CHECKED_IN'), checkedInAt: '2026-03-15T14:40:00.000Z', internalNotes: 'Volvió a llegar' }
+    void qc.invalidateQueries()
+    await screen.findByText('Volvió a llegar')
+
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'undoCheckIn.button' }))
+
+    await waitFor(() => expect(svc.undoCheckIn).toHaveBeenCalledWith('test-venue', 'res-test-1', '2026-03-15T14:05:00.000Z'))
+  })
+
+  it('con anticipo pagado en línea, la pregunta dice que se conserva; sin él, no lo menciona', async () => {
+    for (const [depositStatus, sale] of [
+      ['PAID', true],
+      ['PENDING', false],
+      [null, false],
+    ] as const) {
+      mockReservation = { ...createTestReservation('CHECKED_IN'), depositAmount: 100, depositStatus }
+      const { unmount } = await renderDetail()
+      fireEvent.click(screen.getByRole('button', { name: 'undoCheckIn.button' }))
+      const dialogo = await screen.findByRole('alertdialog')
+      expect(within(dialogo).getByText(/undoCheckIn\.description/)).toBeDefined()
+      expect(!!within(dialogo).queryByText(/undoCheckIn\.depositKept/)).toBe(sale)
+      unmount()
+    }
+  })
+
   it('no sale donde el SERVIDOR siempre diría que no, ni sin permiso', async () => {
     const correccion = { pending: [], resolvedAt: null, source: 'DASHBOARD', createdAt: '2026-03-15T14:05:00.000Z' }
     for (const extra of [{ noShowCorrection: correccion }, { checkInMethod: 'PASS' }, { status: 'COMPLETED' }] as Partial<Reservation>[]) {

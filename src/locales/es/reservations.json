@@ -848,6 +848,7 @@
     "undoing": "Deshaciendo…",
     "title": "¿Deshacer la llegada de {{name}}?",
     "description": "La reserva regresa a como estaba antes de marcarla. Si al llegar se abrió su cuenta y sigue sin cobrar, también se cancela.",
+    "depositKept": "El anticipo pagado en línea se conserva en la reserva.",
     "success": "Llegada deshecha",
     "alreadyUndone": "Esta llegada ya estaba deshecha",
     "failed": "No se deshizo la llegada",
