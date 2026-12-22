@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from '@/components/ui/textarea'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useAccess } from '@/hooks/use-access'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
 import customerService from '@/services/customer.service'
@@ -47,12 +48,14 @@ export function CustomersAwaitingApproval({ venueId }: { venueId: string }) {
 
   const canApprove = can('customers:approve')
 
-  // Sin el permiso no se consulta siquiera: el endpoint respondería 403 y el error saldría en
-  // una pantalla donde el usuario no puede hacer nada al respecto.
+  // El endpoint pide las dos cosas, permiso y RESERVATIONS en el plan. Sin una no se consulta siquiera: respondería 403 y el error
+  // saldría en una pantalla donde el usuario no puede hacer nada al respecto. Mientras el plan carga, se espera.
+  const reservas = useTierFeatureAccess('RESERVATIONS')
+  const puedeConsultar = canApprove && !reservas.isLoading && reservas.hasAccess
   const approvalsQuery = useQuery({
     queryKey: ['customers-awaiting-approval', venueId],
     queryFn: () => customerService.getCustomersAwaitingApproval(venueId, { pageSize: 20 }),
-    enabled: Boolean(venueId) && canApprove,
+    enabled: Boolean(venueId) && puedeConsultar,
   })
   const { data } = approvalsQuery
 
@@ -92,7 +95,7 @@ export function CustomersAwaitingApproval({ venueId }: { venueId: string }) {
   })
 
   const pending = data?.data ?? []
-  if (!canApprove) return null
+  if (!puedeConsultar) return null
   // Nada que revisar (o el negocio no tiene la aprobación prendida) ⇒ no se pinta nada. Si no se pudo leer, se dice: alguien puede estar esperando.
   if (pending.length === 0) return <AvisoDeCarga query={approvalsQuery} hayDatos={data !== undefined} />
 
