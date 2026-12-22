@@ -635,8 +635,7 @@ export default function CustomerDetail() {
 																<div className="font-semibold truncate">{purchase.creditPack.name}</div>
 																<div className="text-xs text-muted-foreground mt-1">
 																	{t('detail.credits.purchasedAt', { date: formatDate(purchase.purchasedAt) })}
-																	{' · '}
-																	{t('detail.credits.amountPaid')}: {amountStr}
+																	{!purchase.importada && ` · ${t('detail.credits.amountPaid')}: ${amountStr}`}
 																</div>
 																<div className="text-xs text-muted-foreground">
 																	{purchase.expiresAt

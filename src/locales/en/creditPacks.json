@@ -258,7 +258,8 @@
     "returnedNoAmountNoClasses": "Returned by {{who}} on {{date}}",
     "returnedNoWhoNoAmount_one": "Returned on {{date}}, {{count}} class",
     "returnedNoWhoNoAmount_other": "Returned on {{date}}, {{count}} classes",
-    "returnedNoWhoNoAmountNoClasses": "Returned on {{date}}"
+    "returnedNoWhoNoAmountNoClasses": "Returned on {{date}}",
+    "imported": "Brought from another system"
   },
   "notSold": {
     "label": "Not on sale",
