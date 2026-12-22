@@ -26,6 +26,8 @@ export interface VenueActivityLogFilters {
 export interface VenueActivityLogResponse {
   logs: VenueActivityLogEntry[]
   pagination: { page: number; pageSize: number; total: number; totalPages: number }
+  /** Id de la membresía → nombre, para leer quién autorizó. Un SERVIDOR viejo no lo manda. */
+  personas?: Record<string, string>
 }
 
 export async function getVenueActivityLog(
