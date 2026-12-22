@@ -847,7 +847,7 @@
     "button": "Deshacer llegada",
     "undoing": "Deshaciendo…",
     "title": "¿Deshacer la llegada de {{name}}?",
-    "markedAt": "Se marcó a las {{time}}.",
+    "markedAt": "Se marcó a las {{time}} del {{date}}.",
     "description": "La reserva regresa a como estaba antes de marcarla. Si al llegar se abrió su cuenta y sigue sin cobrar, también se cancela.",
     "depositKept": "El anticipo pagado en línea se conserva en la reserva.",
     "success": "Llegada deshecha",

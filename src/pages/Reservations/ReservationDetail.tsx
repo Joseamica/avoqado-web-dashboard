@@ -879,7 +879,11 @@ function FichaDeReserva() {
           <AlertDialogHeader>
             <AlertDialogTitle>{t('undoCheckIn.title', { name: guestName })}</AlertDialogTitle>
             <AlertDialogDescription>
-              {deshacerLlegadaDe?.checkedInAt && `${t('undoCheckIn.markedAt', { time: formatTime(deshacerLlegadaDe.checkedInAt) })} `}
+              {deshacerLlegadaDe?.checkedInAt &&
+                `${t('undoCheckIn.markedAt', {
+                  time: formatTime(deshacerLlegadaDe.checkedInAt),
+                  date: formatDate(deshacerLlegadaDe.checkedInAt),
+                })} `}
               {t('undoCheckIn.description')}
               {(deshacerLlegadaDe ?? reservation).depositStatus === 'PAID' && ` ${t('undoCheckIn.depositKept')}`}
             </AlertDialogDescription>
