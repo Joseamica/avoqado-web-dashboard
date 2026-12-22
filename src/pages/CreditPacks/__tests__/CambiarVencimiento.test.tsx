@@ -130,6 +130,23 @@ describe('la ventana', () => {
     expect(paquetes.changeExpiration.mock.calls[1]).toEqual(paquetes.changeExpiration.mock.calls[0])
   })
 
+  it('la duda cruza la medianoche: todavía deja repetir', async () => {
+    paquetes.changeExpiration.mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
+    abrir()
+    llenar(dia(0))
+    fireEvent.click(guardar())
+    await screen.findByText('expiration.enDuda')
+    vi.useFakeTimers({ now: Date.now() + 86_400_000, toFake: ['Date'] })
+    try {
+      fireEvent.click(guardar())
+      await waitFor(() => expect(paquetes.changeExpiration).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(guardar()).toBeEnabled())
+      expect(screen.queryByText('expiration.outOfRange')).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('si otra persona ya lo cambió, dice por qué y se cierra; otro «no» la deja abierta', async () => {
     paquetes.changeExpiration
       .mockRejectedValueOnce(contesta(400, { message: 'No se puede' }))

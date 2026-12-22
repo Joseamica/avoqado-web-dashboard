@@ -64,7 +64,8 @@ export function CambiarVencimiento({ venueId, purchase, onClose }: { venueId: st
     },
   })
   const enviar = () => conCandado(() => guardar.mutateAsync()).catch(() => undefined) // lo dice `onError`
-  const fechaSirve = fecha >= hoy && fecha <= tope
+  // En la duda se repite lo mismo aunque ya haya pasado la medianoche: el SERVIDOR lo reconoce si quedó, y si no, dice por qué no.
+  const fechaSirve = enDuda || (fecha >= hoy && fecha <= tope)
 
   return (
     <Dialog open onOpenChange={() => !guardar.isPending && onClose()}>
