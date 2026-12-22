@@ -57,12 +57,15 @@ import { PurchaseOrigin } from './PurchaseOrigin'
  * cuando fue en otro de sus paquetes (`otherPack`): los que quedan en éste no explican nada.
  */
 type Repetido = {
+  /** Lo que enseña esta pregunta. No se interpreta: se regresa igual con el «Sí». */
   lastTransactionId: string
   quantity: number
   createdAt: string
   createdByName: string | null
   remaining: number | null
   otherPack: boolean
+  /** Hecho a mano antes de lo de arriba. */
+  earlierQuantity?: number
   /** Sus reservas de hoy que ya descontaron. Con `only` no hay nada hecho a mano: lo de arriba es de ellas. */
   reservations?: { count: number; quantity: number; startsAt: string; only: boolean }
 }
@@ -629,6 +632,10 @@ export default function CreditPackPurchasesTab() {
                       cantidad: Math.abs(repetido.quantity),
                       producto: (redeemingBalance ?? adjustingBalance)?.product.name,
                       hora: formatTime(repetido.createdAt),
+                    }),
+                  !!repetido.earlierQuantity &&
+                    t(repetido.quantity < 0 ? 'repetido.antesDescontado' : 'repetido.antesAgregado', {
+                      count: Math.abs(repetido.earlierQuantity),
                     }),
                   repetido.reservations &&
                     t('repetido.reserva', {
