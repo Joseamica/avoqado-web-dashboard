@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
-import { ChevronDown, ChevronRight, MoreHorizontal, RefreshCcw, Search, Undo2, X } from 'lucide-react'
+import { CalendarClock, ChevronDown, ChevronRight, MoreHorizontal, RefreshCcw, Search, Undo2, X } from 'lucide-react'
 import { useState, useCallback, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -49,6 +49,7 @@ import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/l
 import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { includesNormalized } from '@/lib/utils'
 
+import { CambiarVencimiento } from './CambiarVencimiento'
 import { describeBalance, diasSinEstrenar, faltasText } from './creditBalanceDisplay'
 import { PurchaseOrigin } from './PurchaseOrigin'
 
@@ -85,6 +86,7 @@ export default function CreditPackPurchasesTab() {
   // Dialog state
   const [refundingPurchase, setRefundingPurchase] = useState<CreditPackPurchase | null>(null)
   const [refundReason, setRefundReason] = useState('')
+  const [cambiandoVencimiento, setCambiandoVencimiento] = useState<CreditPackPurchase | null>(null)
   const [redeemingBalance, setRedeemingBalance] = useState<CreditItemBalance | null>(null)
   // Vencimiento de la compra del saldo que se canjea: un Ilimitado lo enseña en lugar del restante (D679).
   const [redeemingPurchase, setRedeemingPurchase] = useState<CreditPackPurchase | null>(null)
@@ -386,40 +388,46 @@ export default function CreditPackPurchasesTab() {
         id: 'actions',
         header: tCommon('actions'),
         cell: ({ row }) => {
-          if (row.original.status !== 'ACTIVE') return null
+          const puedeCambiarVencimiento = row.original.status !== 'REFUNDED' && can('creditPacks:update')
+          const puedeReembolsar = row.original.status === 'ACTIVE' && can('creditPacks:delete')
+          if (!puedeCambiarVencimiento && !puedeReembolsar) return null
           return (
             <div onClick={e => e.stopPropagation()}>
-              <PermissionGate permission="creditPacks:delete">
-                <DropdownMenu modal={false}>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" className="h-8 w-8 p-0 cursor-pointer">
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" sideOffset={5} className="w-48">
-                    {row.original.origen && !can('orders:read') ? (
-                      // Sin permiso de ver ventas no hay liga a su venta: el texto va sin enlace.
-                      <DropdownMenuItem disabled>
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" className="h-8 w-8 p-0 cursor-pointer">
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" sideOffset={5} className="w-52">
+                  {puedeCambiarVencimiento && (
+                    <DropdownMenuItem onClick={() => setCambiandoVencimiento(row.original)} className="cursor-pointer">
+                      <CalendarClock className="h-4 w-4 mr-2" />
+                      {t('actions.changeExpiration')}
+                    </DropdownMenuItem>
+                  )}
+                  {!puedeReembolsar ? null : row.original.origen && !can('orders:read') ? (
+                    // Sin permiso de ver ventas no hay liga a su venta: el texto va sin enlace.
+                    <DropdownMenuItem disabled>
+                      <Undo2 className="h-4 w-4 mr-2" />
+                      {t('actions.refundFromOrder')}
+                    </DropdownMenuItem>
+                  ) : row.original.origen ? (
+                    // Una compra que viene de un folio se devuelve en su venta («Devolver paquete»): aquí no hay «Reembolsar».
+                    <DropdownMenuItem asChild className="cursor-pointer">
+                      <Link to={`${fullBasePath}/orders/${row.original.origen.orderId}`}>
                         <Undo2 className="h-4 w-4 mr-2" />
                         {t('actions.refundFromOrder')}
-                      </DropdownMenuItem>
-                    ) : row.original.origen ? (
-                      // Una compra que viene de un folio se devuelve en su venta («Devolver paquete»): aquí no hay «Reembolsar».
-                      <DropdownMenuItem asChild className="cursor-pointer">
-                        <Link to={`${fullBasePath}/orders/${row.original.origen.orderId}`}>
-                          <Undo2 className="h-4 w-4 mr-2" />
-                          {t('actions.refundFromOrder')}
-                        </Link>
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem onClick={() => setRefundingPurchase(row.original)} className="text-red-600 cursor-pointer">
-                        <Undo2 className="h-4 w-4 mr-2" />
-                        {t('actions.refund')}
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </PermissionGate>
+                      </Link>
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem onClick={() => setRefundingPurchase(row.original)} className="text-red-600 cursor-pointer">
+                      <Undo2 className="h-4 w-4 mr-2" />
+                      {t('actions.refund')}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           )
         },
@@ -501,6 +509,10 @@ export default function CreditPackPurchasesTab() {
         showColumnCustomizer={false}
         renderSubComponent={renderSubComponent}
       />
+
+      {cambiandoVencimiento && (
+        <CambiarVencimiento venueId={venueId} purchase={cambiandoVencimiento} onClose={() => setCambiandoVencimiento(null)} />
+      )}
 
       {/* Refund Dialog */}
       {refundingPurchase && (
