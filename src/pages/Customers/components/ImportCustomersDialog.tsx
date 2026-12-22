@@ -163,9 +163,9 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
           lista = lista.map(f => {
             const r = porFila.get(f.renglon.fila)
             if (!r) return f
-            if (r.resultado === 'IMPORTADA') return { ...f, importada: true }
+            // «Ya estaba» aquí es que entró después de revisarlo: casi siempre, la tanda cuya respuesta se perdió.
+            if (r.resultado === 'IMPORTADA' || r.resultado === 'YA_ESTABA') return { ...f, importada: true }
             if (r.resultado === 'CAMBIO' && r.ahora) return { ...f, aceptada: false, revisado: r.ahora }
-            if (r.resultado === 'YA_ESTABA') return { ...f, revisado: { ...f.revisado, estado: 'YA_ESTABA', avisos: [] } }
             return { ...f, revisado: { ...f.revisado, estado: 'ERROR', avisos: [], error: r.error } }
           })
           cambios += resultados.filter(r => r.resultado === 'CAMBIO').length
@@ -245,7 +245,7 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
       contentClassName="bg-muted/30"
       actions={
         hayLista &&
-        (cuantas.IMPORTADA > 0 && porMandar === 0 && !ocupado ? (
+        (porMandar === 0 && !ocupado && (cuantas.IMPORTADA > 0 || pendientes.length === 0) ? (
           <Button onClick={onClose}>{t('import.finish')}</Button>
         ) : (
           <Button onClick={guardar} disabled={!!ocupado || porMandar === 0} data-tour="customers-import-submit">

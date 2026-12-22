@@ -54,7 +54,9 @@ const invalidar = vi.fn()
 
 function pintar() {
   const i18n = i18next.createInstance()
-  i18n.use(initReactI18next).init({ lng: 'es', ns: ['customers', 'common'], resources: { es: { customers: es, common: { close: 'Cerrar' } } } })
+  i18n
+    .use(initReactI18next)
+    .init({ lng: 'es', ns: ['customers', 'common'], resources: { es: { customers: es, common: { close: 'Cerrar' } } } })
   const cliente = new QueryClient()
   cliente.invalidateQueries = invalidar as never
   render(
@@ -132,7 +134,11 @@ it('lo que cambió desde la vista previa regresa a «Por revisar» con lo de aho
     {
       fila: 2,
       resultado: 'CAMBIO',
-      ahora: revisado(2, 'Ana López', { estado: 'POR_REVISAR', huella: 'nueva', avisos: [{ codigo: 'YA_TIENE_PAQUETE', texto: 'Ya tiene 8 CLASES' }] }),
+      ahora: revisado(2, 'Ana López', {
+        estado: 'POR_REVISAR',
+        huella: 'nueva',
+        avisos: [{ codigo: 'YA_TIENE_PAQUETE', texto: 'Ya tiene 8 CLASES' }],
+      }),
     },
   ])
   await subir(revisado(2, 'Ana López'))
@@ -143,7 +149,9 @@ it('lo que cambió desde la vista previa regresa a «Por revisar» con lo de aho
 })
 
 it('algo que cambió pero sigue listo también se vuelve a enseñar antes de guardarse', async () => {
-  servicio.importCustomerRows.mockResolvedValueOnce([{ fila: 2, resultado: 'CAMBIO', ahora: revisado(2, 'Ana López', { huella: 'nueva' }) }])
+  servicio.importCustomerRows.mockResolvedValueOnce([
+    { fila: 2, resultado: 'CAMBIO', ahora: revisado(2, 'Ana López', { huella: 'nueva' }) },
+  ])
   await subir(revisado(2, 'Ana López'))
   await userEvent.click(await importar())
   expect(await screen.findByText(/1 cambió desde que lo revisaste/)).toBeInTheDocument()
@@ -185,7 +193,9 @@ it.each([
 
 it('sin permiso de paquetes: enseña lo que contestó el SERVIDOR', async () => {
   servicio.leerExcel.mockResolvedValue({ rows: [renglon(2, 'Ana')], unknownHeaders: [] })
-  servicio.previewCustomerImport.mockRejectedValue({ response: { status: 403, data: { message: 'Para importar paquetes necesitas permiso' } } })
+  servicio.previewCustomerImport.mockRejectedValue({
+    response: { status: 403, data: { message: 'Para importar paquetes necesitas permiso' } },
+  })
   pintar()
   await userEvent.upload(screen.getByLabelText('Sube tu archivo'), new File(['x'], 'x.xlsx'))
   expect(await screen.findByRole('alert')).toHaveTextContent('Para importar paquetes necesitas permiso')
@@ -209,4 +219,21 @@ it('antes de importar, «los que faltan» no cuenta los que sí van a entrar; al
   expect(screen.queryByRole('button', { name: /^Importar \d/ })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Listo' }))
   expect(alCerrar).toHaveBeenCalled()
+})
+
+it('tras un corte, lo que ya había entrado cuenta como importado: ella importó las dos', async () => {
+  servicio.importCustomerRows.mockRejectedValueOnce(new Error('Network Error'))
+  servicio.importCustomerRows.mockResolvedValueOnce([
+    { fila: 2, resultado: 'YA_ESTABA' },
+    { fila: 3, resultado: 'IMPORTADA' },
+  ])
+  await subir(revisado(2, 'Ana López'), revisado(3, 'Bea Ruiz'))
+  await userEvent.click(await importar())
+  await userEvent.click(await screen.findByRole('button', { name: 'Seguir donde se quedó' }))
+  expect(await screen.findByText('2 importados')).toBeInTheDocument()
+})
+
+it('el mismo archivo otra vez: no hay nada que importar y el botón es «Listo»', async () => {
+  await subir(revisado(2, 'Ana López', { estado: 'YA_ESTABA' }))
+  expect(await screen.findByRole('button', { name: 'Listo' })).toBeEnabled()
 })
