@@ -230,8 +230,9 @@ export function TuPlanLibre({
         {basicoSinAcceso && <p className="text-sm text-muted-foreground">{t('plan.basic.inactive', { name: basicoSinAcceso })}</p>}
         {acceso && <p className="text-sm">{acceso}</p>}
         {suscripcion && <p className="text-sm">{suscripcion}</p>}
-        {/* Quien trae un plan de hoy conserva su fecha, su aviso y sus botones. El contrato de un plan nuevo (`planId`) no. */}
-        {origen.kind !== 'NONE' && !origen.planId && (
+        {/* Quien trae un plan de hoy conserva su fecha, su aviso y sus botones. No: el contrato de un plan nuevo (`planId`), ni una
+            cortesía de hoy con un acceso nuevo encima (`local`), que nombraría dos planes. Clásica y contrato siguen: cobran. */}
+        {origen.kind !== 'NONE' && !origen.planId && !(origen.kind === 'COMP' && local) && (
           <EstadoDelPlanDeHoy
             {...deHoy}
             origin={origen}

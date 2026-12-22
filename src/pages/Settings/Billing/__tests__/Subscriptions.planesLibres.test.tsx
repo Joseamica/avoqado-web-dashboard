@@ -1085,6 +1085,21 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
     expect(boton('Actualizar método de pago')).toBeNull()
   })
 
+  it('un acceso nuevo encima de una cortesía de hoy: el encabezado no nombra también la cortesía vieja', async () => {
+    await deHoy(
+      { kind: 'COMP', tier: 'PRO', currentPeriodEnd: '2026-12-31T00:00:00.000Z' },
+      { planLocal: { tipo: 'CORTESIA', planId: 'pro', planName: 'Pro', hasta: '2027-03-31T00:00:00.000Z' } },
+    )
+    expect(screen.getByText(/^Tu acceso actual: .*2027-03-31$/)).toBeInTheDocument()
+    expect(screen.queryByText(/es de cortesía hasta el 2026-12-31/)).toBeNull()
+  })
+
+  it('un acceso nuevo encima de una suscripción clásica: conserva sus botones, que sigue cobrando', async () => {
+    await deHoy(CLASSIC_PRO, { planLocal: { tipo: 'CORTESIA', planId: 'pro', planName: 'Pro', hasta: '2027-03-31T00:00:00.000Z' } })
+    expect(boton('Cancelar plan')).toBeEnabled()
+    expect(boton('Actualizar método de pago')).toBeEnabled()
+  })
+
   it('contrato de campaña: «Cancelar renovación»', async () => {
     await deHoy({ kind: 'CONTRACT', tier: 'PRO', contractId: 'hc_1', contractRevision: 3 })
     expect(boton('Cancelar renovación')).toBeEnabled()
