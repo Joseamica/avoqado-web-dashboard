@@ -1708,7 +1708,7 @@
   },
   "kitchenHistory": {
     "title": "Historial de cocina",
-    "info": "Cada comanda que entró a tu pantalla de cocina: a qué hora entró, a qué hora se marcó lista y cuánto tardó. La hora de «Lista» es cuando alguien la tocó en la pantalla.",
+    "info": "Cada comanda que entró a tu pantalla de cocina y cuánto tardó. «Entró» es cuando se mandó a la cocina; «Lista», cuando alguien la marcó en la pantalla.",
     "cards": {
       "tickets": "Comandas",
       "inKitchen_one": "{{count}} en cocina",
@@ -1725,7 +1725,7 @@
       "allAtOnce": "Marcadas de golpe",
       "allAtOnceInfo": "Cinco o más de la misma estación, marcadas casi al mismo tiempo. Su hora no dice cuánto tardó la cocina.",
       "unmarked": "Sin marcar",
-      "unmarkedInfo": "Cuando terminó el día no estaban marcadas como listas en la cocina."
+      "unmarkedInfo": "Ya no son de hoy y no están marcadas como listas en la cocina."
     },
     "filters": {
       "allStations": "Todas las estaciones",
@@ -1745,7 +1745,8 @@
       "cancelled": "Cancelada",
       "allAtOnce": "De golpe"
     },
-    "openedAt": "Se abrió en {{table}}",
+    "orderedAt": "Se pidió en {{table}}",
+    "noStation": "Sin estación",
     "detail": {
       "open": "Ver los productos de {{order}}",
       "started": "Empezó {{time}}",

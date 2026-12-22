@@ -2,7 +2,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import reports from '@/locales/es/reports.json'
 import KitchenHistory from '../KitchenHistory'
 
@@ -26,7 +26,7 @@ const periodo = (dias: number) => {
 vi.mock('@/components/date-range-picker', () => ({
   DateRangePicker: ({ onUpdate }: { onUpdate: (v: unknown) => void }) => (
     <>
-      {[92, 93].map(d => (
+      {[7, 92, 93].map(d => (
         <button key={d} type="button" onClick={() => onUpdate({ range: periodo(d) })}>{`${d} días`}</button>
       ))}
     </>
@@ -66,7 +66,7 @@ const comanda = (id: string, extra: Record<string, unknown> = {}) => ({
   orderId: `o-${id}`,
   folio: `F-${id}`,
   cuenta: `Mesa ${id}`,
-  seAbrioEn: null,
+  sePidioEn: null,
   tipo: 'DINE_IN',
   estacion: 'Cocina',
   entro: '2026-11-15T14:05:00.000Z',
@@ -129,7 +129,23 @@ function renderPage() {
 const renglon = async (cuenta: string) => (await screen.findByText(cuenta)).closest('tr')!
 const buscar = (texto: string) =>
   fireEvent.change(screen.getByPlaceholderText('Buscar por mesa, nombre o folio'), { target: { value: texto } })
+const opcionesDeEstacion = () => screen.getAllByRole('option').map(o => o.getAttribute('value'))
+const elegirEstacion = (id: string) => fireEvent.change(screen.getByRole('combobox', { name: 'station' }), { target: { value: id } })
 const atenuada = () => document.querySelector('[aria-busy="true"]')
+const esqueleto = () => document.querySelector('.animate-pulse')
+/** Va el esqueleto y no queda nada de la respuesta anterior: ni un renglón, ni una cifra, ni un «no hay». */
+const soloEsqueleto = () => {
+  expect(esqueleto()).toBeInTheDocument()
+  expect(screen.queryByText('Mesa 12')).not.toBeInTheDocument()
+  expect(screen.queryByText('120')).not.toBeInTheDocument()
+  expect(screen.queryByText(CUALQUIER_VACIO)).not.toBeInTheDocument()
+}
+/** Contesta y le da su turno a la página para pintarlo: sin eso, «no cambió nada» se afirmaría antes de tiempo. */
+const contestar = (espera: ReturnType<typeof diferida>, respuesta: unknown) =>
+  act(async () => {
+    espera.resolve(respuesta)
+    await new Promise(r => setTimeout(r, 20))
+  })
 
 describe('KitchenHistory', () => {
   beforeEach(() => {
@@ -138,6 +154,10 @@ describe('KitchenHistory', () => {
     m.hasAccess = true
     m.can = true
     m.fetch.mockResolvedValue(reporte())
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    act(() => onlineManager.setOnline(true))
   })
 
   it('enseña las cuatro cifras con sus aclaraciones', async () => {
@@ -401,8 +421,7 @@ describe('KitchenHistory', () => {
     m.fetch.mockReturnValue(diferida().promise)
     cambiar()
     await waitFor(() => expect(m.fetch).toHaveBeenCalledTimes(2))
-    expect(screen.queryByText(CUALQUIER_VACIO)).not.toBeInTheDocument()
-    expect(atenuada()).toContainElement(screen.getByText('Comandas')) // las cifras siguen, atenuadas
+    soloEsqueleto()
   })
 
   it('más de 92 días: no pide nada y lo dice; al corregirlo, carga', async () => {
@@ -431,6 +450,19 @@ describe('KitchenHistory', () => {
     else expect(enlace).not.toBeInTheDocument()
   })
 
+  it('sin pantalla de cocina, el cartel no parpadea mientras se vuelve a preguntar', async () => {
+    m.fetch.mockResolvedValue({ ...sinComandas(), conPantalla: false, estaciones: [] })
+    renderPage()
+    const cartel = await screen.findByText('Todavía no usas la pantalla de cocina')
+    m.fetch.mockReturnValue(diferida().promise)
+    vi.setSystemTime(Date.now() + 31_000)
+    act(() => onlineManager.setOnline(false))
+    act(() => onlineManager.setOnline(true)) // al volver la red se pregunta otra vez
+    await waitFor(() => expect(m.fetch).toHaveBeenCalledTimes(2))
+    expect(cartel).toBeInTheDocument()
+    expect(esqueleto()).not.toBeInTheDocument()
+  })
+
   it('sin el plan no pide nada', () => {
     m.hasAccess = false
     renderPage()
@@ -445,8 +477,9 @@ describe('KitchenHistory', () => {
     const selector = screen.getByRole('combobox', { name: 'station' })
     fireEvent.change(selector, { target: { value: 's1' } })
     await waitFor(() => expect(m.fetch).toHaveBeenLastCalledWith('v1', expect.objectContaining({ stationId: 's1', page: 1 })))
-    await waitFor(() => expect(atenuada()).toBeNull())
+    await screen.findByText('Mesa 12')
     expect(screen.getByRole('combobox', { name: 'station' })).toHaveValue('s1')
+    expect(opcionesDeEstacion()).toEqual(['', 'all', 's1'])
   })
 
   it('con una sola estación no sale el selector, ni su nombre en cada comanda, ni «todas las estaciones»', async () => {
@@ -464,28 +497,44 @@ describe('KitchenHistory', () => {
     expect(await screen.findByText('de 80 comandas')).toBeInTheDocument()
   })
 
-  it('si la cuenta cambió de mesa, dice dónde se abrió: en su renglón, tras la estación si también sale', async () => {
-    m.fetch.mockResolvedValue(reporte({ rows: [comanda('12', { seAbrioEn: 'Mesa 7' }), comanda('5')] }))
+  it('si la cuenta cambió de mesa, dice en cuál se pidió: en su renglón, tras la estación si también sale', async () => {
+    m.fetch.mockResolvedValue(reporte({ rows: [comanda('12', { sePidioEn: 'Mesa 7' }), comanda('5')] }))
     renderPage()
     const cuenta = async (mesa: string) => (await renglon(mesa)).cells[1]
-    expect(within(await cuenta('Mesa 12')).getByText('Se abrió en Mesa 7')).toBeInTheDocument()
-    expect(await cuenta('Mesa 12')).toHaveTextContent(/^Mesa 12CocinaSe abrió en Mesa 7$/)
+    expect(within(await cuenta('Mesa 12')).getByText('Se pidió en Mesa 7')).toBeInTheDocument()
+    expect(await cuenta('Mesa 12')).toHaveTextContent(/^Mesa 12CocinaSe pidió en Mesa 7$/)
     expect(await cuenta('Mesa 5')).toHaveTextContent(/^Mesa 5Cocina$/)
 
     fireEvent.change(screen.getByRole('combobox', { name: 'station' }), { target: { value: 's2' } })
-    expect(await cuenta('Mesa 12')).toHaveTextContent(/^Mesa 12Se abrió en Mesa 7$/)
+    expect(await cuenta('Mesa 12')).toHaveTextContent(/^Mesa 12Se pidió en Mesa 7$/)
   })
 
-  it('con varias estaciones, cada comanda dice la suya bajo la cuenta; al elegir una, ya no', async () => {
+  it('con varias estaciones, cada comanda dice la suya o «Sin estación» bajo la cuenta; al elegir una, ya no', async () => {
     m.fetch.mockResolvedValue(reporte({ rows: [comanda('12'), comanda('7', { estacion: 'Barra' }), comanda('3', { estacion: null })] }))
     renderPage()
     const cuenta = async (mesa: string) => (await renglon(mesa)).cells[1]
     expect(within(await cuenta('Mesa 12')).getByText('Cocina')).toBeInTheDocument()
     expect(within(await cuenta('Mesa 7')).getByText('Barra')).toBeInTheDocument()
-    expect(await cuenta('Mesa 3')).toHaveTextContent(/^Mesa 3$/)
+    expect(await cuenta('Mesa 3')).toHaveTextContent(/^Mesa 3Sin estación$/)
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'station' }), { target: { value: 's2' } })
+    elegirEstacion('s2')
     expect(await cuenta('Mesa 12')).toHaveTextContent(/^Mesa 12$/)
+    expect(await cuenta('Mesa 3')).toHaveTextContent(/^Mesa 3$/)
+  })
+
+  it('con una sola estación, «Sin estación» sale sólo en la comanda que no lleva ninguna', async () => {
+    m.fetch.mockResolvedValue(
+      reporte({ estaciones: [{ id: 's2', name: 'Cocina' }], rows: [comanda('12'), comanda('3', { estacion: null })] }),
+    )
+    renderPage()
+    expect((await renglon('Mesa 12')).cells[1]).toHaveTextContent(/^Mesa 12$/)
+    expect((await renglon('Mesa 3')).cells[1]).toHaveTextContent(/^Mesa 3Sin estación$/)
+  })
+
+  it('en un negocio sin estaciones, ninguna comanda dice «Sin estación»', async () => {
+    m.fetch.mockResolvedValue(reporte({ estaciones: [], rows: [comanda('3', { estacion: null })] }))
+    renderPage()
+    expect((await renglon('Mesa 3')).cells[1]).toHaveTextContent(/^Mesa 3$/)
   })
 
   it('buscar espera 300 ms, regresa a la página 1 y nunca pide la búsqueda nueva con la página vieja', async () => {
@@ -500,31 +549,212 @@ describe('KitchenHistory', () => {
     expect(m.fetch).toHaveBeenLastCalledWith('v1', expect.objectContaining({ q: 'mesa 7', page: 1 }))
   })
 
-  it('mientras llega la búsqueda la tabla se atenúa; si falla, sale el aviso y no los datos de antes', async () => {
+  it.each<[string, () => void, Record<string, unknown>]>([
+    ['otra estación', () => elegirEstacion('s1'), { stationId: 's1' }],
+    ['otras fechas', () => fireEvent.click(screen.getByRole('button', { name: '92 días' })), { from: '2026-08-01T10:00:00.000Z' }],
+    ['otra búsqueda', () => buscar('barra'), { q: 'barra' }],
+  ])('con %s no queda nada de lo anterior desde que se toca hasta que llega lo suyo', async (_, cambiar, pedido) => {
+    renderPage()
+    await screen.findByText('Mesa 12')
+    const espera = diferida()
+    m.fetch.mockReturnValue(espera.promise)
+    cambiar()
+    soloEsqueleto()
+    await waitFor(() => expect(m.fetch).toHaveBeenLastCalledWith('v1', expect.objectContaining(pedido)))
+    soloEsqueleto()
+
+    await contestar(espera, reporte({ rows: [comanda('7')], resumen: { ...reporte().resumen, comandas: 44 } }))
+    expect(screen.getByText('Mesa 7')).toBeInTheDocument()
+    expect(screen.getByText('44')).toBeInTheDocument()
+    expect(esqueleto()).not.toBeInTheDocument()
+  })
+
+  it('al regresar a «Todas» nunca dice «de todas las estaciones» con el tiempo de una sola', async () => {
+    renderPage()
+    await screen.findByText('de 80 comandas de todas las estaciones')
+    m.fetch.mockResolvedValue(reporte({ resumen: { ...reporte().resumen, tiempoTipico: { segundos: 1260, de: 30 } } }))
+    elegirEstacion('s1')
+    expect(await screen.findByText('de 30 comandas')).toBeInTheDocument()
+
+    // Recién contestada, la de todas sale al instante y sin pedirla otra vez.
+    elegirEstacion('all')
+    expect(screen.getByText('10 min')).toBeInTheDocument()
+    expect(screen.getByText('de 80 comandas de todas las estaciones')).toBeInTheDocument()
+    expect(m.fetch).toHaveBeenCalledTimes(2)
+
+    // Con otras fechas no está guardada: se espera.
+    elegirEstacion('s1')
+    fireEvent.click(screen.getByRole('button', { name: '92 días' }))
+    await screen.findByText('de 30 comandas')
+    const espera = diferida()
+    m.fetch.mockReturnValue(espera.promise)
+    elegirEstacion('all')
+    await waitFor(() => expect(m.fetch).toHaveBeenCalledTimes(4))
+    soloEsqueleto()
+    expect(screen.queryByText(/de todas las estaciones/)).not.toBeInTheDocument()
+    await contestar(espera, reporte())
+    expect(screen.getByText('de 80 comandas de todas las estaciones')).toBeInTheDocument()
+  })
+
+  it('la respuesta de un filtro que ya se quitó no cambia nada, llegue antes o después que la del nuevo', async () => {
+    renderPage()
+    await screen.findByText('Mesa 12')
+    const [primera, segunda, ultima] = [diferida(), diferida(), diferida()]
+    for (const espera of [primera, segunda, ultima]) m.fetch.mockReturnValueOnce(espera.promise)
+    elegirEstacion('s1')
+    fireEvent.click(screen.getByRole('button', { name: '92 días' }))
+    elegirEstacion('s2')
+    expect(m.fetch).toHaveBeenCalledTimes(4)
+
+    await contestar(primera, reporte({ rows: [comanda('1')] }))
+    soloEsqueleto()
+    expect(screen.queryByText('Mesa 1')).not.toBeInTheDocument()
+    await contestar(ultima, reporte({ rows: [comanda('3')] }))
+    expect(screen.getByText('Mesa 3')).toBeInTheDocument()
+    await contestar(segunda, reporte({ rows: [comanda('2')] }))
+    expect(screen.getByText('Mesa 3')).toBeInTheDocument()
+    expect(screen.queryByText('Mesa 2')).not.toBeInTheDocument()
+  })
+
+  it('al pasar de página, la de antes se queda atenuada hasta que llega la otra', async () => {
+    renderPage()
+    await screen.findByText('Mesa 12')
+    const espera = diferida()
+    m.fetch.mockReturnValue(espera.promise)
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+    await waitFor(() => expect(m.fetch).toHaveBeenLastCalledWith('v1', expect.objectContaining({ page: 2 })))
+    expect(atenuada()).toContainElement(screen.getByText('Mesa 12'))
+    expect(atenuada()).toContainElement(screen.getByText('120'))
+    expect(esqueleto()).not.toBeInTheDocument()
+
+    await contestar(espera, reporte({ rows: [comanda('7')], pagination: { page: 2, pageSize: 50, total: 120, totalPages: 3 } }))
+    expect(screen.getByText('Mesa 7')).toBeInTheDocument()
+    expect(atenuada()).toBeNull()
+  })
+
+  it('mientras llega una búsqueda, y también si falla, el buscador conserva el foco y el selector sus estaciones', async () => {
+    renderPage()
+    await screen.findByText('Mesa 12')
+    const selector = screen.getByRole('combobox', { name: 'station' })
+    const buscador = screen.getByRole('searchbox')
+    const siguenAhi = () => {
+      expect(buscador).toHaveFocus()
+      expect(screen.getByRole('combobox', { name: 'station' })).toBe(selector)
+      expect(opcionesDeEstacion()).toEqual(['', 'all', 's1', 's2'])
+    }
+    const espera = diferida()
+    m.fetch.mockReturnValue(espera.promise)
+    buscador.focus()
+    buscar('barra')
+    siguenAhi()
+    await waitFor(() => expect(m.fetch).toHaveBeenCalledTimes(2))
+    siguenAhi()
+    await act(async () => espera.reject({ response: { status: 400 } }))
+    await screen.findByRole('alert', {}, { timeout: 4000 })
+    siguenAhi()
+  })
+
+  it('un periodo sin comandas que se vuelve a pedir no quita el selector antes de saberlo', async () => {
+    const ponerFechas = (dias: string) => fireEvent.click(screen.getByRole('button', { name: dias }))
+    renderPage()
+    await screen.findByText('Mesa 12')
+    m.fetch.mockResolvedValueOnce({ ...sinComandas(), estaciones: [] })
+    ponerFechas('92 días')
+    await screen.findByText(CUALQUIER_VACIO)
+    expect(screen.queryByRole('combobox', { name: 'station' })).not.toBeInTheDocument()
+    ponerFechas('7 días')
+    await screen.findByText('Mesa 12')
+
+    vi.setSystemTime(Date.now() + 31_000)
+    const espera = diferida()
+    m.fetch.mockReturnValue(espera.promise)
+    ponerFechas('92 días')
+    await waitFor(() => expect(m.fetch).toHaveBeenCalledTimes(4))
+    soloEsqueleto()
+    expect(opcionesDeEstacion()).toEqual(['', 'all', 's1', 's2'])
+    await contestar(espera, { ...sinComandas(), estaciones: [] })
+    expect(screen.getByText(CUALQUIER_VACIO)).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'station' })).not.toBeInTheDocument()
+  })
+
+  it('mientras llega la búsqueda va el esqueleto; si falla, sale el aviso y no los datos de antes', async () => {
     renderPage()
     await screen.findByText('Mesa 12')
     const espera = diferida()
     m.fetch.mockReturnValue(espera.promise)
     buscar('barra')
-    await waitFor(() => expect(atenuada()).not.toBeNull())
-    expect(atenuada()).toContainElement(screen.getByText('Mesa 12'))
+    await waitFor(() => expect(m.fetch).toHaveBeenCalledTimes(2))
+    soloEsqueleto()
     await act(async () => espera.reject({ response: { status: 400 } }))
     expect(await screen.findByRole('button', { name: /reintentar|retry/i }, { timeout: 4000 })).toBeInTheDocument()
+    expect(esqueleto()).not.toBeInTheDocument()
     expect(screen.queryByText('Mesa 12')).not.toBeInTheDocument()
     expect(screen.queryByText('120')).not.toBeInTheDocument()
   })
 
-  it('sin red, la búsqueda nueva no enseña lo de antes como su respuesta', async () => {
+  describe('una búsqueda que no dio nada y se repite pasados 30 s', () => {
+    const SIN_RESULTADOS = 'No hay comandas con esa búsqueda en el periodo.'
+    /** «zzz» ya contestó cero, se borró y pasaron 31 s. Sólo se mueve la fecha: los 300 ms del buscador siguen siendo de verdad. */
+    const ceroVencido = async () => {
+      m.fetch.mockImplementation((_v: string, f: { q?: string }) => Promise.resolve(f.q ? sinComandas() : reporte()))
+      renderPage()
+      await screen.findByText('Mesa 12')
+      buscar('zzz')
+      await screen.findByText(SIN_RESULTADOS)
+      buscar('')
+      await screen.findByText('Mesa 12')
+      vi.setSystemTime(Date.now() + 31_000)
+    }
+
+    it.each([
+      ['trae una comanda', () => reporte({ rows: [comanda('7')] }), 'Mesa 7'],
+      ['vuelve en cero', sinComandas, SIN_RESULTADOS],
+    ])('no dice «no hay» hasta que llega la respuesta (%s)', async (_, respuesta, alFinal) => {
+      await ceroVencido()
+      const espera = diferida()
+      m.fetch.mockReturnValue(espera.promise)
+      buscar('zzz')
+      await waitFor(() => expect(m.fetch).toHaveBeenCalledTimes(3))
+      soloEsqueleto()
+      await contestar(espera, respuesta())
+      expect(screen.getByText(alFinal)).toBeInTheDocument()
+      expect(esqueleto()).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['falla', () => m.fetch.mockRejectedValue({ response: { status: 500 } })],
+      ['no hay red', () => act(() => onlineManager.setOnline(false))],
+    ])('si %s, sale el aviso: ni «no hay» ni el esqueleto puesto', async (_, estropear) => {
+      await ceroVencido()
+      estropear()
+      buscar('zzz')
+      expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toBeInTheDocument()
+      expect(screen.queryByText(CUALQUIER_VACIO)).not.toBeInTheDocument()
+      expect(esqueleto()).not.toBeInTheDocument()
+    })
+  })
+
+  it.each([
+    ['la búsqueda nueva', () => buscar('barra')],
+    ['la página siguiente', () => fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))],
+  ])('sin red, %s no enseña lo de antes como su respuesta ni se queda cargando', async (_, pedir) => {
     renderPage()
     await screen.findByText('Mesa 12')
     act(() => onlineManager.setOnline(false))
-    try {
-      buscar('barra')
-      expect(await screen.findByRole('alert')).toBeInTheDocument()
-      expect(screen.queryByText('Mesa 12')).not.toBeInTheDocument()
-    } finally {
-      act(() => onlineManager.setOnline(true))
-    }
+    pedir()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByText('Mesa 12')).not.toBeInTheDocument()
+    expect(esqueleto()).not.toBeInTheDocument()
+  })
+
+  it('sin red desde la primera carga, sale el aviso y no el esqueleto; al volver, carga sola', async () => {
+    act(() => onlineManager.setOnline(false))
+    renderPage()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(esqueleto()).not.toBeInTheDocument()
+    act(() => onlineManager.setOnline(true))
+    expect(await screen.findByText('Mesa 12')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('403: el aviso, y ni cifras ni estaciones ni tabla', async () => {
@@ -543,8 +773,8 @@ describe('KitchenHistory', () => {
     const deA = diferida()
     const deB = diferida()
     m.fetch.mockImplementation((venueId: string) => (venueId === 'v1' ? deA.promise : deB.promise))
-    fireEvent.change(screen.getByRole('combobox', { name: 'station' }), { target: { value: 's1' } })
-    await waitFor(() => expect(atenuada()).not.toBeNull())
+    elegirEstacion('s1')
+    await waitFor(() => expect(m.fetch).toHaveBeenCalledTimes(2))
 
     m.venueId = 'v2'
     vista.repintar()
@@ -571,6 +801,6 @@ describe('KitchenHistory', () => {
     expect(screen.getByText('Mesa B')).toBeInTheDocument()
     expect(screen.getByText('44')).toBeInTheDocument()
     expect(screen.queryByText('Mesa 12')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('option').map(o => o.getAttribute('value'))).toEqual(['', 'all', 'b1', 'b2'])
+    expect(opcionesDeEstacion()).toEqual(['', 'all', 'b1', 'b2'])
   })
 })

@@ -20,7 +20,7 @@ const comanda = {
   orderId: 'o1',
   folio: 'A-1',
   cuenta: 'Mesa 12',
-  seAbrioEn: null,
+  sePidioEn: null,
   tipo: 'DINE_IN',
   estacion: 'Cocina',
   entro: '2026-12-20T20:00:00.000Z',
@@ -42,12 +42,12 @@ const comanda = {
   })),
 }
 
-function reporte(rows: unknown[]) {
+function reporte(rows: unknown[], estaciones: unknown[]) {
   return {
     from: '2026-12-14T10:00:00.000Z',
     to: '2026-12-21T09:59:59.999Z',
     conPantalla: true,
-    estaciones: [{ id: 's1', name: 'Cocina' }],
+    estaciones,
     resumen: {
       comandas: rows.length,
       listas: rows.length,
@@ -62,8 +62,12 @@ function reporte(rows: unknown[]) {
   }
 }
 
-const responder = (route: Route, rows: unknown[]) =>
-  route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: reporte(rows) }) })
+const responder = (route: Route, rows: unknown[], estaciones: unknown[] = [{ id: 's1', name: 'Cocina' }]) =>
+  route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ success: true, data: reporte(rows, estaciones) }),
+  })
 
 /** Sesión + la ruta del reporte. Devuelve las URL que se pidieron. */
 async function preparar(
@@ -135,7 +139,7 @@ test('1 — el buscador conserva foco y texto, pide una sola vez y no dice «no 
   await buscador(page).pressSequentially('Mesa 12', { delay: 40 })
   await expect.poll(() => pedidas.some(u => u.searchParams.has('q'))).toBe(true)
   await expect(page.getByText(CUALQUIER_VACIO)).toHaveCount(0)
-  await expect(page.locator('.animate-pulse')).toBeVisible()
+  await expect(page.locator('.animate-pulse').first()).toBeVisible()
   soltar()
   await expect(page.getByRole('button', { name: 'See the items of Mesa 12' })).toBeVisible()
 
@@ -178,7 +182,7 @@ test('2 — cargando, periodo vacío, búsqueda sin resultados y error se ven di
 
 test('3 — «Mesa 12» no se parte en dos renglones y la página no se desborda', async ({ page }) => {
   // Con las tres, «Lista» y «Tardó» llevan su insignia y «Cuenta», su segundo renglón: es cuando menos lugar queda.
-  const sinMarcar = { ...comanda, id: 'k2', cuenta: 'Mesa 4', seAbrioEn: 'Mesa 9', estado: 'SIN_MARCAR', lista: null, segundos: null }
+  const sinMarcar = { ...comanda, id: 'k2', cuenta: 'Mesa 4', sePidioEn: 'Mesa 9', estado: 'SIN_MARCAR', lista: null, segundos: null }
   const deGolpe = { ...comanda, id: 'k3', cuenta: 'Mesa 7', deGolpe: true, segundos: 6120 }
   await preparar(page, route => responder(route, [comanda, sinMarcar, deGolpe]))
   await entrarPorElMenu(page)
@@ -187,7 +191,7 @@ test('3 — «Mesa 12» no se parte en dos renglones y la página no se desborda
   for (const width of [1440, 1280, 1024, 768, 375]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(boton).toBeVisible()
-    await expect(page.getByText('Opened at Mesa 9', { exact: true })).toBeVisible()
+    await expect(page.getByText('Ordered at Mesa 9', { exact: true })).toBeVisible()
     await expect.poll(async () => (await boton.boundingBox())!.height).toBeLessThan(30)
     await sinDesborde(page)
   }
@@ -222,6 +226,42 @@ test('5 — en el plan Gratis el renglón lleva la insignia Pro, la página ense
   await expect(insignia(hermano)).toHaveCount(0)
   await page.waitForLoadState('networkidle')
   expect(pedidas).toEqual([])
+})
+
+test('7 — al elegir una estación no queda nada de las demás, y ni el buscador ni el selector se mueven', async ({ page }) => {
+  let soltar!: () => void
+  const retenida = new Promise<void>(r => (soltar = r))
+  const estaciones = [
+    { id: 's1', name: 'Cocina' },
+    { id: 's2', name: 'Barra' },
+  ]
+  const deBarra = { ...comanda, id: 'k2', cuenta: 'Mesa 4', estacion: 'Barra' }
+  const pedidas = await preparar(page, async route => {
+    const barra = new URL(route.request().url()).searchParams.get('stationId') === 's2'
+    if (barra) await retenida
+    return responder(route, barra ? [deBarra] : [comanda, deBarra], estaciones)
+  })
+  await entrarPorElMenu(page)
+  const mesa12 = page.getByRole('button', { name: 'See the items of Mesa 12' })
+  await expect(mesa12).toBeVisible()
+
+  const selector = page.getByRole('combobox', { name: 'Station' })
+  const lugares = async () => [await selector.boundingBox(), await buscador(page).boundingBox()]
+  const antes = await lugares()
+  await selector.click()
+  await page.getByRole('option', { name: 'Barra' }).click()
+  await expect.poll(() => pedidas.some(u => u.searchParams.get('stationId') === 's2')).toBe(true)
+  await expect(page.locator('.animate-pulse').first()).toBeVisible()
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await expect(page.getByText('across all stations')).toHaveCount(0)
+  await expect(selector).toHaveText('Barra')
+  expect(await lugares()).toEqual(antes)
+
+  soltar()
+  await expect(page.getByRole('button', { name: 'See the items of Mesa 4' })).toBeVisible()
+  await expect(mesa12).toHaveCount(0)
+  await expect(page.locator('.animate-pulse')).toHaveCount(0)
+  expect(await lugares()).toEqual(antes)
 })
 
 test.describe('en una pantalla táctil', () => {

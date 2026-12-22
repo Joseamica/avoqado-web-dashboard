@@ -1708,7 +1708,7 @@
   },
   "kitchenHistory": {
     "title": "Kitchen history",
-    "info": "Every ticket that reached your kitchen display: when it came in, when it was marked ready and how long it took. \"Ready\" is the moment someone tapped it on the display.",
+    "info": "Every ticket that reached your kitchen display and how long it took. \"In\" is when it was sent to the kitchen; \"Ready\" is when someone marked it on the display.",
     "cards": {
       "tickets": "Tickets",
       "inKitchen_one": "{{count}} in the kitchen",
@@ -1725,7 +1725,7 @@
       "allAtOnce": "Marked all at once",
       "allAtOnceInfo": "Five or more from the same station, marked almost at the same time. Their time does not show how long the kitchen took.",
       "unmarked": "Not marked",
-      "unmarkedInfo": "They were not marked ready in the kitchen when the day ended."
+      "unmarkedInfo": "They are no longer from today and are not marked ready in the kitchen."
     },
     "filters": {
       "allStations": "All stations",
@@ -1745,7 +1745,8 @@
       "cancelled": "Cancelled",
       "allAtOnce": "All at once"
     },
-    "openedAt": "Opened at {{table}}",
+    "orderedAt": "Ordered at {{table}}",
+    "noStation": "No station",
     "detail": {
       "open": "See the items of {{order}}",
       "started": "Started {{time}}",

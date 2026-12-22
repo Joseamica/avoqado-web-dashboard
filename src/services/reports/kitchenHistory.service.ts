@@ -25,8 +25,8 @@ export interface KitchenHistoryTicket {
   orderId: string | null
   folio: string
   cuenta: string | null
-  /** La mesa donde se abrió la cuenta, sólo si después la cambiaron. */
-  seAbrioEn: string | null
+  /** La mesa en que se pidió esta comanda, sólo si hoy la cuenta está en otra. */
+  sePidioEn: string | null
   tipo: string
   estacion: string | null
   entro: string
@@ -67,7 +67,8 @@ export interface KitchenHistoryFilters {
 export async function fetchKitchenHistory(venueId: string, f: KitchenHistoryFilters): Promise<KitchenHistoryReport> {
   const response = await api.get<{ success: boolean; data: KitchenHistoryReport }>(
     `/api/v1/dashboard/reports/venues/${venueId}/kitchen-history`,
-    { params: { ...f, ...DIA_DE_NEGOCIO } },
+    // El cliente HTTP no tiene plazo: sin éste, un servidor que no contesta dejaría la página cargando para siempre.
+    { params: { ...f, ...DIA_DE_NEGOCIO }, timeout: 30_000 },
   )
   return response.data.data
 }

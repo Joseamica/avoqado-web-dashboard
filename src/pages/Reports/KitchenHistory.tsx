@@ -46,6 +46,9 @@ const DIAS_MAXIMOS = 92
 const CELDA = 'px-4 py-3 align-top text-sm max-md:flex max-md:justify-between max-md:gap-3 max-md:py-1'
 const ETIQUETA = 'max-md:before:shrink-0 max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]'
 
+/** La llave sin su página: la misma sucursal, fechas, estación y búsqueda. */
+const sinPagina = (llave: readonly unknown[]) => JSON.stringify(llave, (campo, valor) => (campo === 'page' ? undefined : valor))
+
 export default function KitchenHistory() {
   const { venueId } = useCurrentVenue()
   return (
@@ -66,6 +69,7 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
 
   const [dateRange, setDateRange] = useState(() => getLast7Days(venueTimezone, HORA_DE_CORTE))
   const [station, setStation] = useState<{ id: string; name: string } | null>(null)
+  const [estaciones, setEstaciones] = useState<KitchenHistoryReport['estaciones']>([])
   const [texto, setTexto] = useState('')
   const q = useDebounce(texto.trim(), 300)
   const [pagina, setPagina] = useState({ q: '', n: 1 })
@@ -86,28 +90,33 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
     [dateRange.from, dateRange.to, pagina.n, station, q],
   )
 
+  const queryKey = kitchenHistoryKeys.report(venueId ?? '', filters)
   const query = useQuery({
-    queryKey: kitchenHistoryKeys.report(venueId ?? '', filters),
+    queryKey,
     queryFn: () => fetchKitchenHistory(venueId!, filters),
     // El candado de la ruta deja pintar la página mientras cargan los permisos: sin esto la petición sale antes del «acceso denegado».
     enabled: !!venueId && can('reports:read') && hasAccess && !demasiadoLargo,
     staleTime: 30_000,
     retry: (intentos, error) => intentos < 1 && !esSinPermiso(error),
     refetchOnWindowFocus: false,
-    // Mientras llega lo nuevo se deja lo anterior, sólo si es de la misma sucursal.
-    placeholderData: (previo: KitchenHistoryReport | undefined, anterior) => (anterior?.queryKey[1] === venueId ? previo : undefined),
+    // Lo anterior se deja sólo al pasar de página: con otro filtro serían cifras de otra pregunta.
+    placeholderData: (previo: KitchenHistoryReport | undefined, anterior) =>
+      anterior && sinPagina(anterior.queryKey) === sinPagina(queryKey) ? previo : undefined,
   })
   const prohibido = esSinPermiso(query.error)
-  // Sin red, lo anterior no es la respuesta de lo que se pidió: no se enseña como tal.
-  const data = prohibido || demasiadoLargo || (query.isPaused && query.isPlaceholderData) ? undefined : query.data
-  const cargando = data === undefined && !demasiadoLargo && !falloDeCarga(query)
+  const fallo = falloDeCarga(query)
+  // Un cero guardado no se da por bueno mientras se vuelve a pedir ni si eso falla. El de quien no tiene pantalla sí: su cartel parpadearía.
+  const ceroEnDuda = query.data?.conPantalla && query.data.pagination.total === 0 && (query.isFetching || fallo)
+  // Lo escrito ya es otra pregunta aunque tarde 300 ms en salir. Y sin red, la página anterior no es la respuesta de la que se pidió.
+  const enDuda = texto.trim() !== q || ceroEnDuda || (query.isPaused && query.isPlaceholderData)
+  const data = prohibido || demasiadoLargo || enDuda ? undefined : query.data
+  const cargando = data === undefined && !demasiadoLargo && !fallo
   const sinPantalla = data?.conPantalla === false
-  // Lo que se ve todavía no es la respuesta de lo que está pedido o escrito (la búsqueda espera 300 ms).
-  const buscando = query.isPlaceholderData || texto.trim() !== q
 
-  const estaciones = data?.estaciones ?? []
-  // Con varias a la vez, cada comanda dice la suya y el tiempo típico dice que es de todas.
-  const mezcladas = estaciones.length > 1 && !station
+  // Las de la última respuesta: mientras llega la siguiente, el selector no se va ni pierde opciones.
+  if (data && data.estaciones !== estaciones) setEstaciones(data.estaciones)
+  // Cuántas se ven a la vez. Con varias, cada comanda dice la suya y el tiempo típico dice que es de todas.
+  const juntas = station ? 0 : estaciones.length
   const opciones = station && !estaciones.some(e => e.id === station.id) ? [...estaciones, station] : estaciones
 
   const handleDateRangeUpdate = ({ range }: { range: { from: Date; to: Date | undefined } }) => {
@@ -200,16 +209,12 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
 
       {data && !sinPantalla && (
         <div className={cn('space-y-6 transition-opacity', query.isPlaceholderData && 'opacity-60')} aria-busy={query.isPlaceholderData}>
-          <Cifras resumen={data.resumen} mezcladas={mezcladas} />
+          <Cifras resumen={data.resumen} mezcladas={juntas > 1} />
           {data.pagination.total === 0 ? (
-            buscando ? (
-              <Skeleton className="h-96 w-full rounded-2xl" />
-            ) : (
-              <Vacio>{t(`kitchenHistory.empty.${station ? 'filtered' : q ? 'search' : 'period'}`)}</Vacio>
-            )
+            <Vacio>{t(`kitchenHistory.empty.${station ? 'filtered' : q ? 'search' : 'period'}`)}</Vacio>
           ) : (
             <GlassCard className="overflow-hidden">
-              <Tabla rows={data.rows} conEstacion={mezcladas} />
+              <Tabla rows={data.rows} juntas={juntas} />
               <div className="flex items-center justify-between gap-3 border-t border-border/50 px-4 py-3">
                 <p className="text-xs text-muted-foreground">
                   {t('kitchenHistory.pageInfo', { ...data.pagination, count: data.pagination.total })}
@@ -343,7 +348,7 @@ function Cifras({ resumen, mezcladas }: { resumen: KitchenHistoryReport['resumen
   )
 }
 
-function Tabla({ rows, conEstacion }: { rows: KitchenHistoryTicket[]; conEstacion: boolean }) {
+function Tabla({ rows, juntas }: { rows: KitchenHistoryTicket[]; juntas: number }) {
   const { t } = useTranslation('reports')
   const [abiertas, setAbiertas] = useState<string[]>([])
   const columnas = (['in', 'order', 'items', 'ready', 'took'] as const).map(c => t(`kitchenHistory.columns.${c}`))
@@ -365,7 +370,7 @@ function Tabla({ rows, conEstacion }: { rows: KitchenHistoryTicket[]; conEstacio
               key={r.id}
               r={r}
               columnas={columnas}
-              conEstacion={conEstacion}
+              juntas={juntas}
               abierta={abiertas.includes(r.id)}
               alternar={() => setAbiertas(a => (a.includes(r.id) ? a.filter(id => id !== r.id) : [...a, r.id]))}
             />
@@ -379,13 +384,13 @@ function Tabla({ rows, conEstacion }: { rows: KitchenHistoryTicket[]; conEstacio
 function Comanda({
   r,
   columnas,
-  conEstacion,
+  juntas,
   abierta,
   alternar,
 }: {
   r: KitchenHistoryTicket
   columnas: string[]
-  conEstacion: boolean
+  juntas: number
   abierta: boolean
   alternar: () => void
 }) {
@@ -393,6 +398,8 @@ function Comanda({
   const { formatDateTime, formatTime } = useVenueDateTime()
   const duracion = useDuracion()
   const cuenta = r.cuenta ?? r.folio
+  // Con una sola estación, la única que hace falta decir es que no lleva ninguna.
+  const estacion = r.estacion ? juntas > 1 && r.estacion : juntas > 0 && t('kitchenHistory.noStation')
   const vivos = r.productos.filter(p => p.cantidad > p.cancelados)
   const piezas = vivos.reduce((n, p) => n + p.cantidad - p.cancelados, 0)
   // Los grupos que se ven al abrirla y que siguen vivos; lo inmediato cuenta como uno.
@@ -417,9 +424,9 @@ function Comanda({
               <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', !abierta && '-rotate-90')} />
               <span className="wrap-anywhere">{cuenta}</span>
             </button>
-            {conEstacion && r.estacion && <span className="text-xs text-muted-foreground md:pl-5">{r.estacion}</span>}
-            {r.seAbrioEn && (
-              <span className="text-xs text-muted-foreground md:pl-5">{t('kitchenHistory.openedAt', { table: r.seAbrioEn })}</span>
+            {estacion && <span className="text-xs text-muted-foreground md:pl-5">{estacion}</span>}
+            {r.sePidioEn && (
+              <span className="text-xs text-muted-foreground md:pl-5">{t('kitchenHistory.orderedAt', { table: r.sePidioEn })}</span>
             )}
           </div>
         </td>
