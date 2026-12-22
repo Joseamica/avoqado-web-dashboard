@@ -37,9 +37,9 @@ export function StampRewardsSection({ order }: Props) {
   const queryClient = useQueryClient()
 
   const customerId = idDelClienteDeLaVenta(order)
-  // Una cuenta ya cobrada no se puede modificar: el servidor lo rechaza y la pantalla
+  // Una cuenta ya cobrada o cancelada no se puede modificar: el servidor lo rechaza y la pantalla
   // no debe prometer lo contrario.
-  const cuentaAbierta = order.paymentStatus === 'PENDING'
+  const cuentaAbierta = order.paymentStatus === 'PENDING' && order.status !== 'CANCELLED' && order.status !== 'DELETED'
 
   const estado = useQuery({
     queryKey: ['stamp-card', venueId, customerId],
@@ -57,7 +57,8 @@ export function StampRewardsSection({ order }: Props) {
       // anterior y cobra de más. Se probó tocando el botón, no leyendo el código.
       queryClient.invalidateQueries({ queryKey: ['order', venueId, order.id] })
       queryClient.invalidateQueries({ queryKey: ['stamp-card', venueId, customerId] })
-      queryClient.invalidateQueries({ queryKey: ['orders'] })
+      queryClient.invalidateQueries({ queryKey: ['orders-infinite', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['orders-summary', venueId] })
       toast({
         title: t('card.redeem.done'),
         description: t('card.redeem.applied', { reward: result.rewardLabel, amount: Currency(result.discountAmount) }),

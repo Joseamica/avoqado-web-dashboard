@@ -5,6 +5,7 @@
   "errorPrefix": "Failed to load orders",
   "summaryUnavailable": "Impossible de charger les totaux. Le tableau reste disponible, mais nous n'afficherons pas de zéros potentiellement incorrects.",
   "counter": "Counter",
+  "customerWithoutName": "Client sans nom",
   "columns": {
     "date": "Date",
     "orderNumber": "Order #",

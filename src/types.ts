@@ -1095,8 +1095,8 @@ export interface Order {
   venueId: string
   venue?: Venue
   customerId?: string | null
-  /** La ficha de `customerId`. Opcional: un servidor anterior no la manda. Para saber de quién es la venta, `clienteDeLaVenta`. */
-  customer?: (Pick<OrderCustomer['customer'], 'id' | 'firstName' | 'lastName' | 'phone'> & { email?: string | null }) | null
+  /** La ficha de `customerId`: sólo el nombre. Un servidor anterior no la manda. De quién es la venta lo dice `clienteDeLaVenta`. */
+  customer?: { id: string; firstName: string | null; lastName: string | null; phone?: string | null; email?: string | null } | null
   tableId: string | null
   table?: TableSimple | null
   staffId: string | null

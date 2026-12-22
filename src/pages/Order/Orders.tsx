@@ -712,8 +712,7 @@ export default function Orders() {
             return <span className="text-sm text-muted-foreground">—</span>
           }
 
-          // Una ficha puede tener sólo teléfono: sin esto el botón saldría vacío.
-          const customerName = nombreDelClienteDeLaVenta(row.original) || customer.phone || '—'
+          const customerName = nombreDelClienteDeLaVenta(row.original) || t('customerWithoutName')
           // «Por cobrar» sigue siendo sólo de las ventas con lista de clientes, como en el reporte por cobrar del servidor: una mesa
           // abierta con su clienta puesta en el POS todavía no es una deuda.
           const isPayLater =

@@ -26,7 +26,7 @@ export function DetailsSection({ order, venueTimezone }: Props) {
   const cliente = clienteDeLaVenta(order)
   const email = order.customerEmail || cliente?.email
   const phone = order.customerPhone || cliente?.phone
-  const customerName = nombreDelClienteDeLaVenta(order)
+  const customerName = nombreDelClienteDeLaVenta(order) || (cliente && t('customerWithoutName'))
   const server = order.servedBy ?? order.createdBy
   const serverName = server ? `${server.firstName ?? ''} ${server.lastName ?? ''}`.trim() : null
   const createdAt = DateTime.fromISO(order.createdAt, { zone: 'utc' })

@@ -1,4 +1,4 @@
-import type { Order, OrderCustomer } from '@/types'
+import type { Order } from '@/types'
 
 /**
  * De quién es la venta (hz:77a5490e:D1). La mesa del POS guarda a su clienta en la cabecera (`customerId`) y deja vacía la lista
@@ -7,15 +7,15 @@ import type { Order, OrderCustomer } from '@/types'
  */
 export function idDelClienteDeLaVenta(order: Order): string | null {
   const lista = order.orderCustomers ?? []
-  return lista.find(oc => oc.isPrimary)?.customerId ?? order.customerId ?? lista[0]?.customerId ?? null
+  // `customer?.id` y no `customerId`: un servidor anterior manda el id sin la ficha, y no se ofrece un premio sin decir de quién es.
+  return lista.find(oc => oc.isPrimary)?.customerId ?? order.customer?.id ?? lista[0]?.customerId ?? null
 }
 
-/** Su ficha, siempre de la MISMA persona que el id. `null` si el servidor no la mandó (uno anterior sólo manda el id de la cabecera). */
+/** Su ficha, siempre de la MISMA persona que el id. La de la cabecera sólo trae su nombre. */
 export function clienteDeLaVenta(order: Order): NonNullable<Order['customer']> | null {
   const id = idDelClienteDeLaVenta(order)
   if (!id) return null
-  const deLaLista: OrderCustomer['customer'] | undefined = order.orderCustomers?.find(oc => oc.customerId === id)?.customer
-  return deLaLista ?? (order.customer?.id === id ? order.customer : null)
+  return order.orderCustomers?.find(oc => oc.customerId === id)?.customer ?? (order.customer?.id === id ? order.customer : null)
 }
 
 export function nombreDelClienteDeLaVenta(order: Order): string {

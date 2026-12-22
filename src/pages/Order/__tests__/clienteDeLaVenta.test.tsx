@@ -1,23 +1,25 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Order } from '@/types'
 
 // hz:77a5490e:D1: la mesa del POS guarda a su clienta en la cabecera (`customerId`) y no en la lista `orderCustomers`: el panel no
 // decía quién era ni ofrecía su premio. La regla es la del servidor (`beneficiarioDeLaVenta`): primaria y, sin ella, la cabecera.
-const m = vi.hoisted(() => ({ getStatus: vi.fn() }))
+const m = vi.hoisted(() => ({ getStatus: vi.fn(), redeem: vi.fn() }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/hooks/use-terminology', () => ({ useTerminology: () => ({ category: 'FOOD_SERVICE', term: (k: string) => k }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => d }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
-vi.mock('@/services/walletCard.service', () => ({ stampCardService: { getStatus: m.getStatus, redeem: vi.fn() } }))
+vi.mock('@/services/walletCard.service', () => ({ stampCardService: { getStatus: m.getStatus, redeem: m.redeem } }))
 
 import { clienteDeLaVenta, idDelClienteDeLaVenta, nombreDelClienteDeLaVenta } from '@/pages/Order/clienteDeLaVenta'
 import { DetailsSection } from '@/pages/Order/components/sections/DetailsSection'
 import { StampRewardsSection } from '@/pages/Order/components/StampRewardsSection'
+
+afterEach(cleanup)
 
 const beto = { id: 'c-beto', firstName: 'Beto', lastName: 'Ruiz', phone: '5550000002', email: null }
 const ana = { id: 'c-ana', firstName: 'Ana', lastName: 'López', phone: '5550000001', email: 'ana@example.test' }
@@ -25,7 +27,9 @@ const liga = (c: typeof ana, isPrimary: boolean) => ({ customerId: c.id, isPrima
 const venta = (extra: object) =>
   ({ id: 'o1', type: 'DINE_IN', source: 'POS', createdAt: '2026-12-22T12:00:00Z', paymentStatus: 'PENDING', ...extra }) as unknown as Order
 
-const mesaDelPos = venta({ customerId: 'c-ana', customer: ana, orderCustomers: [] })
+// Lo que manda el servidor de la cabecera: sólo el nombre.
+const anaEnLaCabecera = { id: 'c-ana', firstName: 'Ana', lastName: 'López' }
+const mesaDelPos = venta({ customerId: 'c-ana', customer: anaEnLaCabecera, orderCustomers: [] })
 
 describe('clienteDeLaVenta', () => {
   it('mesa del POS: la clienta sale de la cabecera', () => {
@@ -52,17 +56,11 @@ describe('clienteDeLaVenta', () => {
     expect(idDelClienteDeLaVenta(o)).toBe('c-beto')
   })
 
-  it('servidor anterior (manda el id y no la ficha): se sabe el id y no se inventa un nombre', () => {
+  it('servidor anterior (manda el id de la cabecera y no la ficha): se queda como antes, sin nombre ni premio', () => {
     const o = venta({ customerId: 'c-ana', orderCustomers: [] })
-    expect(idDelClienteDeLaVenta(o)).toBe('c-ana')
-    expect(clienteDeLaVenta(o)).toBeNull()
-    expect(nombreDelClienteDeLaVenta(o)).toBe('')
-  })
-
-  it('servidor anterior con lista sin primaria: el nombre nunca es de otra persona que el id', () => {
-    const o = venta({ customerId: 'c-ana', orderCustomers: [liga(beto, false)] })
-    expect(idDelClienteDeLaVenta(o)).toBe('c-ana')
-    expect(clienteDeLaVenta(o)).toBeNull()
+    expect([idDelClienteDeLaVenta(o), clienteDeLaVenta(o), nombreDelClienteDeLaVenta(o)]).toEqual([null, null, ''])
+    const conLista = venta({ customerId: 'c-ana', orderCustomers: [liga(beto, false)] })
+    expect([idDelClienteDeLaVenta(conLista), clienteDeLaVenta(conLista)?.id]).toEqual(['c-beto', 'c-beto'])
   })
 
   it('sin cliente: nada', () => {
@@ -72,11 +70,15 @@ describe('clienteDeLaVenta', () => {
 })
 
 describe('«Detalles» y «Premio por cobrar» de una mesa del POS', () => {
-  it('«Detalles» dice quién es, con su teléfono y correo', () => {
-    render(<DetailsSection order={mesaDelPos} venueTimezone="America/Mexico_City" />)
+  it('«Detalles» dice quién es; una ficha sin nombre lo dice, y sin clienta no sale el renglón', () => {
+    const { rerender } = render(<DetailsSection order={mesaDelPos} venueTimezone="America/Mexico_City" />)
     expect(screen.getByText('Ana López')).toBeTruthy()
-    expect(screen.getByText('5550000001')).toBeTruthy()
-    expect(screen.getByText('ana@example.test')).toBeTruthy()
+    rerender(
+      <DetailsSection order={venta({ customer: { id: 'c-x', firstName: null, lastName: null } })} venueTimezone="America/Mexico_City" />,
+    )
+    expect(screen.getByText('customerWithoutName')).toBeTruthy()
+    rerender(<DetailsSection order={venta({ customer: null })} venueTimezone="America/Mexico_City" />)
+    expect(screen.queryByText('drawer.details.customer')).toBeNull()
   })
 
   it('«Detalles»: nombre, teléfono y correo son de la MISMA persona', () => {
@@ -92,15 +94,41 @@ describe('«Detalles» y «Premio por cobrar» de una mesa del POS', () => {
     expect(screen.queryByText('ana@example.test')).toBeNull()
   })
 
-  it('ofrece su premio con «Aplicar», pedido con el id de la clienta', async () => {
-    m.getStatus.mockResolvedValue({ rewardsToClaim: [{ id: 'r1', rewardLabel: '20 % en tu cuenta', createdAt: '2026-12-09' }] })
+  const conPremio = (order: Order, cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => {
+    m.getStatus.mockClear().mockResolvedValue({ rewardsToClaim: [{ id: 'r1', rewardLabel: '20 % en tu cuenta', createdAt: '2026-12-09' }] })
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <StampRewardsSection order={mesaDelPos} />
+      <QueryClientProvider client={cliente}>
+        <StampRewardsSection order={order} />
       </QueryClientProvider>,
     )
-    await waitFor(() => expect(screen.getByText('20 % en tu cuenta')).toBeTruthy())
+    return cliente
+  }
+
+  it('ofrece su premio con «Aplicar», y al aplicarlo se vuelven a pedir la cuenta, el listado y su resumen', async () => {
+    const releidas: unknown[] = []
+    const cliente = conPremio(mesaDelPos)
+    vi.spyOn(cliente, 'invalidateQueries').mockImplementation(async f => void releidas.push(f?.queryKey))
+    m.redeem.mockResolvedValue({ rewardLabel: '20 % en tu cuenta', discountAmount: 22 })
+    fireEvent.click(await screen.findByRole('button', { name: 'card.redeem.action' }))
+    await waitFor(() => expect(releidas).toHaveLength(4))
     expect(m.getStatus).toHaveBeenCalledWith('v1', 'c-ana')
-    expect(screen.getAllByRole('button', { name: 'card.redeem.action' })).toHaveLength(1)
+    expect(m.redeem).toHaveBeenCalledWith('v1', 'r1', 'o1')
+    expect(releidas).toEqual([
+      ['order', 'v1', 'o1'],
+      ['stamp-card', 'v1', 'c-ana'],
+      ['orders-infinite', 'v1'],
+      ['orders-summary', 'v1'],
+    ])
+  })
+
+  it.each([
+    ['cancelada (queda con el pago pendiente)', { status: 'CANCELLED' }],
+    ['ya pagada', { paymentStatus: 'PAID' }],
+    ['de un servidor anterior, que no dice de quién es', { customer: undefined }],
+  ])('cuenta %s: ni pregunta por premios ni los ofrece', async (_n, extra) => {
+    conPremio({ ...mesaDelPos, ...extra } as Order)
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.getStatus).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })
