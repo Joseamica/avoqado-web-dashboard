@@ -2,7 +2,7 @@
 // la tarjeta, la obligación y su revisión, el apunte, la vía de «Paga 12 meses». Sin el dato que necesita, el botón no se pinta.
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import type { PlanState } from '@/services/features.service'
 import { TuPlanLibre } from '../TuPlanLibre'
@@ -62,26 +62,39 @@ const base = (over: Partial<PlanState>): PlanState =>
     ...over,
   }) as unknown as PlanState
 
-function pinta(plan: PlanState, can = () => true) {
+function pinta(plan: PlanState, can: (permiso: string) => boolean = () => true) {
   const onAccion = vi.fn()
+  // La ruta real de la página (venueRoutes: settings/billing/{subscriptions/(index), payment-methods}), para seguir las ligas.
   render(
-    <MemoryRouter>
-      <TuPlanLibre
-        plan={plan}
-        grid={{ entries: [], planesDeLaOferta: {} } as never}
-        escalera={[
-          { id: 'FREE', nombre: 'Inicial', rango: 0 },
-          { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
-        ]}
-        planesPublicos={[]}
-        can={can}
-        onAccion={onAccion}
-        canCard
-        busy={false}
-        onCancel={vi.fn()}
-        onReactivate={vi.fn()}
-        onUpdatePayment={vi.fn()}
-      />
+    <MemoryRouter initialEntries={['/venues/demo/settings/billing/subscriptions']}>
+      <Routes>
+        <Route path="venues/:slug/settings/billing">
+          <Route path="subscriptions">
+            <Route
+              index
+              element={
+                <TuPlanLibre
+                  plan={plan}
+                  grid={{ entries: [], planesDeLaOferta: {} } as never}
+                  escalera={[
+                    { id: 'FREE', nombre: 'Inicial', rango: 0 },
+                    { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
+                  ]}
+                  planesPublicos={[]}
+                  can={can}
+                  onAccion={onAccion}
+                  canCard
+                  busy={false}
+                  onCancel={vi.fn()}
+                  onReactivate={vi.fn()}
+                  onUpdatePayment={vi.fn()}
+                />
+              }
+            />
+          </Route>
+          <Route path="payment-methods" element={<p>pestaña Métodos de pago</p>} />
+        </Route>
+      </Routes>
     </MemoryRouter>,
   )
   return onAccion
@@ -106,6 +119,29 @@ describe('TuPlanLibre · botones de D3b', () => {
         gratis: 'Inicial',
       },
     })
+  })
+
+  const CON_SUSCRIPCION = { ...OB, tipo: 'SUSCRIPCION' as const, id: 'sub1' }
+
+  it('con la suscripción al día, «Cambiar tarjeta» es una liga a «Métodos de pago», en el orden del SERVIDOR', async () => {
+    const onAccion = pinta(base({ botones: ['HABLAR', 'QUITAR_TARJETA', 'CAMBIAR_TARJETA'], obligacion: CON_SUSCRIPCION }))
+    const liga = screen.getByRole('link', { name: 'Cambiar tarjeta' })
+    expect(liga).toHaveAttribute('data-tour', 'tu-plan-cambiar-tarjeta')
+    const quitar = screen.getByRole('button', { name: 'Quitar tarjeta' })
+    expect(quitar.compareDocumentPosition(liga) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await userEvent.click(liga)
+    expect(screen.getByText('pestaña Métodos de pago')).toBeInTheDocument()
+    expect(onAccion).not.toHaveBeenCalled()
+  })
+
+  it('sin «Gestionar métodos de pago» no sale «Cambiar tarjeta»; «Quitar tarjeta» sí', () => {
+    pinta(
+      base({ botones: ['QUITAR_TARJETA', 'CAMBIAR_TARJETA'], obligacion: CON_SUSCRIPCION }),
+      permiso => permiso !== 'billing:payment-methods:manage',
+    )
+    expect(screen.queryByRole('link', { name: 'Cambiar tarjeta' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cambiar tarjeta' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Quitar tarjeta' })).toBeInTheDocument()
   })
 
   it('«Quitar tarjeta» manda hasta cuándo llega lo pagado (`sigueHasta`), no el día del cobro', async () => {

@@ -3,6 +3,7 @@
 // transferencia llega con D3c.
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { salesWhatsAppLink } from '@/config/plan-catalog'
@@ -108,7 +109,12 @@ export function TuPlanLibre({
   const fallo = plan.cobroFallido && fecha(plan.cobroFallido.el) && fecha(plan.cobroFallido.hasta) ? plan.cobroFallido : null
   const mensaje = texto(plan.mensajeDelCobro)
 
-  const botones = botonesQueSePintan(plan.botones, can)
+  // Con el plan ya pagado (suscripción), la tarjeta se cambia en «Métodos de pago», con su permiso: la ventana de aquí es sólo para
+  // una tarjeta guardada que todavía no cobra (APUNTE).
+  const tarjetaEnMetodos = ob?.tipo === 'SUSCRIPCION'
+  const botones = botonesQueSePintan(plan.botones, can).filter(
+    boton => boton !== 'CAMBIAR_TARJETA' || !tarjetaEnMetodos || can('billing:payment-methods:manage'),
+  )
   const subeA = plan.subeA && texto(plan.subeA.planId) && texto(plan.subeA.planName) ? plan.subeA : null
   const elegir = destinoDeElegir(plan.botones)
 
@@ -263,6 +269,14 @@ export function TuPlanLibre({
                   >
                     {t('tuPlan.hablar')}
                   </a>
+                )
+              if (boton === 'CAMBIAR_TARJETA' && tarjetaEnMetodos)
+                return (
+                  <Button key={boton} asChild size="sm" variant={i === 0 ? 'default' : 'outline'}>
+                    <Link to="../payment-methods" relative="path" data-tour="tu-plan-cambiar-tarjeta">
+                      {etiquetaDe(boton)}
+                    </Link>
+                  </Button>
                 )
               const accion = accionDe(boton)
               // «Pagar con tarjeta» desde Gratis (sin plan que pagar) o «Sube a…» sin nombre: se elige en la tabla.
