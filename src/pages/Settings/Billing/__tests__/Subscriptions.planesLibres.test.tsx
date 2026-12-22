@@ -1115,6 +1115,76 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
     expect(document.querySelector('[data-tour="plan-status"]')).toBeNull()
   })
 
+  describe('su columna dice lo que paga, no el precio de la oferta de hoy', () => {
+    // Los ids de verdad (PRO, PREMIUM): Pro se vende hoy en $799 + IVA y Premium en $1,269 + IVA.
+    const lista = (nombre: string, price: number) => planDeLaOferta(nombre, price, ['CFDI'], { usuarios: null, listPrice: price })
+    beforeEach(() => {
+      vi.mocked(getVenuePlanTierInfo).mockResolvedValue({
+        tier: 'PRO',
+        exempt: false,
+        planLadder: [
+          { id: 'gratis', nombre: 'Gratis', rango: 0 },
+          { id: 'PRO', nombre: 'Pro', rango: 2 },
+          { id: 'PREMIUM', nombre: 'Premium', rango: 3 },
+        ],
+      } as never)
+      vi.mocked(hybridBilling.featureGrid).mockResolvedValue({
+        ...GRID_LIBRES,
+        planesDeLaOferta: {
+          PRO: lista('Pro', 926.84),
+          'PRO:YEARLY': lista('Pro', 9036.4),
+          PREMIUM: lista('Premium', 1472.04),
+          'PREMIUM:YEARLY': lista('Premium', 14720.4),
+        },
+      } as never)
+    })
+    const precioDe = (id: string) => within(columna(id)).getByTestId('tu-plan-version')
+
+    it('un precio de antes: el suyo, también con «Anual» elegido; los demás planes, el de hoy', async () => {
+      await deHoy(CLASSIC_PRO, { planId: 'PRO' })
+      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · Usuarios sin tope · + IVA')
+      expect(precioDe('PREMIUM')).toHaveTextContent('$1,269.00/mes · Usuarios sin tope · + IVA')
+      await userEvent.click(screen.getByRole('button', { name: 'Anual' }))
+      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · Usuarios sin tope · + IVA')
+      expect(precioDe('PREMIUM')).toHaveTextContent('$12,690.00/año · Usuarios sin tope · + IVA')
+    })
+
+    it('paga al año: su precio del año, aunque la tabla esté en «Mensual»', async () => {
+      await deHoy({ ...CLASSIC_PRO, interval: 'year', price: { base: 9990, gross: 11588.4, currency: 'MXN' } }, { planId: 'PRO' })
+      expect(precioDe('PRO')).toHaveTextContent('$9,990.00/año · Usuarios sin tope · + IVA')
+    })
+
+    it('con cupón: lo que paga con el descuento, con IVA incluido como su renglón de arriba', async () => {
+      const discount = { gross: 694.84, percentOff: null, duration: 'repeating', endsAt: '2026-12-27T00:00:00.000Z' }
+      await deHoy({ ...CLASSIC_PRO, discount }, { planId: 'PRO' })
+      expect(precioDe('PRO')).toHaveTextContent('$694.84/mes · Usuarios sin tope · IVA incluido')
+    })
+
+    it('una cortesía de otro plan encima: lo que paga sale en la columna de SU suscripción', async () => {
+      await deHoy(CLASSIC_PRO, {
+        planId: 'PREMIUM',
+        planLocal: { tipo: 'CORTESIA', planId: 'PREMIUM', planName: 'Premium', hasta: '2027-03-31T00:00:00.000Z' },
+      })
+      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · Usuarios sin tope · + IVA')
+      expect(precioDe('PREMIUM')).toHaveTextContent('$1,269.00/mes · Usuarios sin tope · + IVA')
+    })
+
+    it('su plan ya no se vende: lo que paga, nunca «No disponible por ahora»', async () => {
+      vi.mocked(hybridBilling.featureGrid).mockResolvedValue({
+        ...GRID_LIBRES,
+        planesDeLaOferta: { PREMIUM: lista('Premium', 1472.04) },
+      } as never)
+      await deHoy(CLASSIC_PRO, { planId: 'PRO' })
+      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · + IVA')
+      expect(within(columna('PRO')).queryByText('No disponible por ahora')).toBeNull()
+    })
+
+    it('cortesía de hoy, sin nada que pagar: el precio de la oferta', async () => {
+      await deHoy({ kind: 'COMP', tier: 'PRO', currentPeriodEnd: '2026-12-31T00:00:00.000Z' }, { planId: 'PRO' })
+      expect(precioDe('PRO')).toHaveTextContent('$799.00/mes · Usuarios sin tope · + IVA')
+    })
+  })
+
   it('sin «Gestionar Suscripciones»: cancelar y tarjeta apagados', async () => {
     access.manage = false
     await deHoy(CLASSIC_PRO)

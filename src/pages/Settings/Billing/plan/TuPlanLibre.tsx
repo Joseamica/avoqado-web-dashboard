@@ -192,8 +192,12 @@ export function TuPlanLibre({
   const usuariosTexto = (usuarios: number | null | undefined) =>
     usuarios === null ? t('tuPlan.tabla.sinTope') : typeof usuarios === 'number' ? t('tuPlan.tabla.usuarios', { count: usuarios }) : null
   // Como la fila de hoy (PlanRow): sólo un precio de lista se anuncia «+ IVA»; lo demás, con IVA incluido.
-  const precioTexto = (precio: number, ivaAparte = false) =>
-    `${money(ivaAparte ? sinIva(precio) : precio)}${t(intervalo === 'YEARLY' ? 'plan.perYear' : 'plan.perMonth')}`
+  const precioTexto = (precio: number, ivaAparte = false, alAnio = intervalo === 'YEARLY') =>
+    `${money(ivaAparte ? sinIva(precio) : precio)}${t(alAnio ? 'plan.perYear' : 'plan.perMonth')}`
+  // Quien trae un plan de hoy ve en su columna lo que de verdad paga, con su periodicidad (como su fila de hoy, `planPillPrice`): su
+  // precio puede ser de antes o traer cupón. El contrato de un plan nuevo lo trae en `suVersion`.
+  const pagaHoy = !origen.planId && origen.tier && origen.price ? (origen.discount?.gross ?? origen.price.gross) : null
+  const pagaHoyMasIva = origen.kind === 'CLASSIC' && !origen.discount
 
   const ofertas = grid.planesDeLaOferta ?? {}
   const conAnual = escalera.some(p => p.rango > 0 && ofertas[`${p.id}:YEARLY`])
@@ -328,6 +332,8 @@ export function TuPlanLibre({
             const oferta = peldano.rango > 0 ? ofertaDe(peldano.id) : undefined
             // Codex d3a r1 H7: «Tu versión» sólo si es otra; la de un plan que ya no se vende es la misma publicación (un renglón).
             const suVersion = oferta?.suVersion && oferta.suVersion.publicationId !== oferta.publicationId ? oferta.suVersion : undefined
+            const loQuePaga =
+              pagaHoy !== null && origen.tier === peldano.id ? precioTexto(pagaHoy, pagaHoyMasIva, origen.interval === 'year') : null
             return (
               <article
                 key={peldano.id}
@@ -356,7 +362,11 @@ export function TuPlanLibre({
                     )}
                   </>
                 ) : !oferta ? (
-                  <p className="text-sm text-muted-foreground">{t('plan.notOnSale')}</p>
+                  loQuePaga ? (
+                    renglon('tu-plan-version', loQuePaga, pagaHoyMasIva, undefined, [])
+                  ) : (
+                    <p className="text-sm text-muted-foreground">{t('plan.notOnSale')}</p>
+                  )
                 ) : (
                   <>
                     {suVersion ? (
@@ -381,8 +391,8 @@ export function TuPlanLibre({
                     ) : (
                       renglon(
                         'tu-plan-version',
-                        precioTexto(oferta.price, esPrecioDeLista(oferta)),
-                        esPrecioDeLista(oferta),
+                        loQuePaga ?? precioTexto(oferta.price, esPrecioDeLista(oferta)),
+                        loQuePaga ? pagaHoyMasIva : esPrecioDeLista(oferta),
                         oferta.usuarios,
                         oferta.includedFeatureCodes,
                       )
