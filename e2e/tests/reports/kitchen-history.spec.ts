@@ -65,9 +65,14 @@ const responder = (route: Route, rows: unknown[]) =>
   route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: reporte(rows) }) })
 
 /** Sesión + la ruta del reporte. Devuelve las URL que se pidieron. */
-async function preparar(page: Page, contestar: (route: Route, q: string | null) => unknown, permisos?: string[]) {
+async function preparar(
+  page: Page,
+  contestar: (route: Route, q: string | null) => unknown,
+  permisos?: string[],
+  planState?: { planTier: 'GRATIS'; grandfathered: false },
+) {
   const venue = createMockVenue({ id: 'venue-alpha', slug: 'venue-alpha', ...(permisos ? { permissions: permisos } : {}) })
-  await setupApiMocks(page, { userRole: permisos ? StaffRole.MANAGER : StaffRole.OWNER, venues: [venue] })
+  await setupApiMocks(page, { userRole: permisos ? StaffRole.MANAGER : StaffRole.OWNER, venues: [venue], planState })
   // El recorrido de bienvenida del Inicio tapa el menú: se da por visto.
   await page.route('**/api/v1/dashboard/venues/*/onboarding-state', route =>
     route.fulfill({
@@ -95,11 +100,15 @@ async function abrir(page: Page, url: string) {
   await page.addStyleTag({ content: '.tsqd-parent-container, .tsqd-open-btn-container { display: none !important }' })
 }
 
-async function entrarPorElMenu(page: Page) {
+async function irPorElMenu(page: Page) {
   await abrir(page, '/venues/venue-alpha/home')
   await page.getByRole('button', { name: 'Reports', exact: true }).click()
   await renglonDelMenu(page).click()
   await expect(page).toHaveURL(new RegExp(`${PAGINA}$`))
+}
+
+async function entrarPorElMenu(page: Page) {
+  await irPorElMenu(page)
   await expect(page.getByRole('heading', { name: 'Kitchen history' })).toBeVisible()
 }
 
@@ -107,7 +116,8 @@ const buscador = (page: Page) => page.getByRole('searchbox', { name: 'Search by 
 /** Ni la página ni la caja de la tabla (que esconde el desborde tras su propio desplazamiento) quedan más anchas que su espacio. */
 async function sinDesborde(page: Page) {
   const sobra = (el: Element) => el.scrollWidth - el.clientWidth
-  await expect.poll(() => page.locator('html').evaluate(sobra)).toBeLessThanOrEqual(0)
+  // La página se desplaza dentro de <main>: `html` nunca crece porque `body` y `#root` recortan lo que sobra.
+  await expect.poll(() => page.locator('main').evaluate(sobra)).toBeLessThanOrEqual(0)
   await expect.poll(() => page.getByRole('table').locator('..').evaluate(sobra)).toBeLessThanOrEqual(0)
 }
 
@@ -184,5 +194,22 @@ test('4 — sin reports:read no hay renglón en el menú, ni página, ni petici�
   await page.getByRole('button', { name: 'Reports', exact: true }).click()
   await expect(menu(page).getByRole('link', { name: 'Accounts Receivable' })).toBeVisible()
   await expect(renglonDelMenu(page)).toHaveCount(0)
+  expect(pedidas).toEqual([])
+})
+
+test('5 — en el plan Gratis el renglón lleva la insignia Pro, la página enseña el cartel y no pide nada', async ({ page }) => {
+  const gratis = { planTier: 'GRATIS', grandfathered: false } as const
+  const pedidas = await preparar(page, route => responder(route, [comanda]), undefined, gratis)
+  // Sin el encabezado: con el cartel, la página queda borrosa detrás y oculta a los lectores de pantalla.
+  await irPorElMenu(page)
+
+  await expect(page.getByText('This feature is part of the Pro plan. Upgrade to start using it.')).toBeVisible()
+  // Sin `premiumLocked` no hay insignia; sin `gatedFeature` sale la corona de Premium. El hermano sin candado no lleva ninguna.
+  const insignia = (renglon: ReturnType<Page['locator']>) => renglon.locator('[title^="Included in"]')
+  await expect(insignia(renglonDelMenu(page))).toHaveAttribute('title', 'Included in the Pro Plan')
+  const hermano = menu(page).getByRole('link', { name: 'Sales Summary' })
+  await expect(hermano).toBeVisible()
+  await expect(insignia(hermano)).toHaveCount(0)
+  await page.waitForLoadState('networkidle')
   expect(pedidas).toEqual([])
 })
