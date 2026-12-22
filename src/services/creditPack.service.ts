@@ -26,7 +26,8 @@ const buildTransactionQueryString = (params: TransactionQueryParams): string => 
 	if (params.page) searchParams.append('page', params.page.toString())
 	if (params.limit) searchParams.append('limit', params.limit.toString())
 	if (params.customerId) searchParams.append('customerId', params.customerId)
-	if (params.type) searchParams.append('type', params.type)
+	if (params.type?.length) searchParams.append('type', params.type.join(','))
+	if (params.search) searchParams.append('search', params.search)
 	const qs = searchParams.toString()
 	return qs ? `?${qs}` : ''
 }
@@ -106,7 +107,7 @@ export const creditPackService = {
 		// Backend returns { transactions, total, page, limit, totalPages }
 		return {
 			data: raw.transactions ?? raw.data ?? [],
-			meta: { page: raw.page ?? 1, limit: raw.limit ?? 20, total: raw.total ?? 0, totalPages: raw.totalPages ?? 1 },
+			meta: { page: raw.page ?? 1, limit: raw.limit ?? 20, total: raw.total ?? 0, totalPages: raw.totalPages ?? 1, searchCapped: raw.searchCapped },
 		}
 	},
 

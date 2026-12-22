@@ -76,6 +76,7 @@
   "transactions": {
     "title": "Transactions",
     "emptyState": "Aucune transaction trouvée",
+    "searchCapped": "Trop de résultats : seules les transactions des clients les plus récents sont affichées. Saisissez davantage du nom, de l'e-mail ou du téléphone.",
     "columns": {
       "date": "Date",
       "customer": "Client",
