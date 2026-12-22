@@ -20,6 +20,7 @@ const comanda = {
   orderId: 'o1',
   folio: 'A-1',
   cuenta: 'Mesa 12',
+  seAbrioEn: null,
   tipo: 'DINE_IN',
   estacion: 'Cocina',
   entro: '2026-12-20T20:00:00.000Z',
@@ -176,16 +177,17 @@ test('2 — cargando, periodo vacío, búsqueda sin resultados y error se ven di
 })
 
 test('3 — «Mesa 12» no se parte en dos renglones y la página no se desborda', async ({ page }) => {
-  // Con las tres, «Lista» y «Tardó» llevan su insignia: es cuando menos lugar queda.
-  const sinMarcar = { ...comanda, id: 'k2', cuenta: 'Mesa 4', estado: 'SIN_MARCAR', lista: null, segundos: null }
+  // Con las tres, «Lista» y «Tardó» llevan su insignia y «Cuenta», su segundo renglón: es cuando menos lugar queda.
+  const sinMarcar = { ...comanda, id: 'k2', cuenta: 'Mesa 4', seAbrioEn: 'Mesa 9', estado: 'SIN_MARCAR', lista: null, segundos: null }
   const deGolpe = { ...comanda, id: 'k3', cuenta: 'Mesa 7', deGolpe: true, segundos: 6120 }
   await preparar(page, route => responder(route, [comanda, sinMarcar, deGolpe]))
   await entrarPorElMenu(page)
 
   const boton = page.getByRole('button', { name: 'See the items of Mesa 12' })
-  for (const width of [1280, 1024, 768, 375]) {
+  for (const width of [1440, 1280, 1024, 768, 375]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(boton).toBeVisible()
+    await expect(page.getByText('Opened at Mesa 9', { exact: true })).toBeVisible()
     await expect.poll(async () => (await boton.boundingBox())!.height).toBeLessThan(30)
     await sinDesborde(page)
   }

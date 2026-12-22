@@ -106,6 +106,8 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
   const buscando = query.isPlaceholderData || texto.trim() !== q
 
   const estaciones = data?.estaciones ?? []
+  // Con varias a la vez, cada comanda dice la suya y el tiempo típico dice que es de todas.
+  const mezcladas = estaciones.length > 1 && !station
   const opciones = station && !estaciones.some(e => e.id === station.id) ? [...estaciones, station] : estaciones
 
   const handleDateRangeUpdate = ({ range }: { range: { from: Date; to: Date | undefined } }) => {
@@ -198,7 +200,7 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
 
       {data && !sinPantalla && (
         <div className={cn('space-y-6 transition-opacity', query.isPlaceholderData && 'opacity-60')} aria-busy={query.isPlaceholderData}>
-          <Cifras resumen={data.resumen} />
+          <Cifras resumen={data.resumen} mezcladas={mezcladas} />
           {data.pagination.total === 0 ? (
             buscando ? (
               <Skeleton className="h-96 w-full rounded-2xl" />
@@ -207,7 +209,7 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
             )
           ) : (
             <GlassCard className="overflow-hidden">
-              <Tabla rows={data.rows} conEstacion={estaciones.length > 1 && !station} />
+              <Tabla rows={data.rows} conEstacion={mezcladas} />
               <div className="flex items-center justify-between gap-3 border-t border-border/50 px-4 py-3">
                 <p className="text-xs text-muted-foreground">
                   {t('kitchenHistory.pageInfo', { ...data.pagination, count: data.pagination.total })}
@@ -295,7 +297,7 @@ function useDuracion() {
   }
 }
 
-function Cifras({ resumen }: { resumen: KitchenHistoryReport['resumen'] }) {
+function Cifras({ resumen, mezcladas }: { resumen: KitchenHistoryReport['resumen']; mezcladas: boolean }) {
   const { t } = useTranslation('reports')
   const duracion = useDuracion()
   const tipico = resumen.tiempoTipico
@@ -312,7 +314,11 @@ function Cifras({ resumen }: { resumen: KitchenHistoryReport['resumen'] }) {
       label: t('kitchenHistory.cards.typical'),
       info: t('kitchenHistory.cards.typicalInfo'),
       valor: tipico ? duracion(tipico.segundos) : <Desconocido />,
-      notas: [tipico ? t('kitchenHistory.cards.typicalOf', { count: tipico.de }) : t('kitchenHistory.cards.typicalMissing')],
+      notas: [
+        tipico
+          ? t(`kitchenHistory.cards.${mezcladas ? 'typicalOfAll' : 'typicalOf'}`, { count: tipico.de })
+          : t('kitchenHistory.cards.typicalMissing'),
+      ],
     },
     { label: t('kitchenHistory.cards.allAtOnce'), info: t('kitchenHistory.cards.allAtOnceInfo'), valor: resumen.deGolpe, notas: [] },
     { label: t('kitchenHistory.cards.unmarked'), info: t('kitchenHistory.cards.unmarkedInfo'), valor: resumen.sinMarcar, notas: [] },
@@ -412,6 +418,9 @@ function Comanda({
               <span className="wrap-anywhere">{cuenta}</span>
             </button>
             {conEstacion && r.estacion && <span className="text-xs text-muted-foreground md:pl-5">{r.estacion}</span>}
+            {r.seAbrioEn && (
+              <span className="text-xs text-muted-foreground md:pl-5">{t('kitchenHistory.openedAt', { table: r.seAbrioEn })}</span>
+            )}
           </div>
         </td>
         <td className={cn(CELDA, ETIQUETA, 'md:w-full md:max-w-0')} data-label={columnas[2]}>

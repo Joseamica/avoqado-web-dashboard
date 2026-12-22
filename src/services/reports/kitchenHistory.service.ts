@@ -25,6 +25,8 @@ export interface KitchenHistoryTicket {
   orderId: string | null
   folio: string
   cuenta: string | null
+  /** La mesa donde se abrió la cuenta, sólo si después la cambiaron. */
+  seAbrioEn: string | null
   tipo: string
   estacion: string | null
   entro: string

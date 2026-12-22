@@ -1708,7 +1708,7 @@
   },
   "kitchenHistory": {
     "title": "Historial de cocina",
-    "info": "Cada comanda que entró desde que prendiste tu primera pantalla de cocina: a qué hora entró, a qué hora se marcó lista y cuánto tardó. La hora de «Lista» es cuando alguien la tocó en la pantalla.",
+    "info": "Cada comanda que entró a tu pantalla de cocina: a qué hora entró, a qué hora se marcó lista y cuánto tardó. La hora de «Lista» es cuando alguien la tocó en la pantalla.",
     "cards": {
       "tickets": "Comandas",
       "inKitchen_one": "{{count}} en cocina",
@@ -1718,12 +1718,14 @@
       "typical": "Tiempo típico",
       "typicalOf_one": "de {{count}} comanda",
       "typicalOf_other": "de {{count}} comandas",
+      "typicalOfAll_one": "de {{count}} comanda de todas las estaciones",
+      "typicalOfAll_other": "de {{count}} comandas de todas las estaciones",
       "typicalInfo": "La mitad de las comandas tardó menos y la otra mitad, más. No cuenta las marcadas de golpe ni las que esperaron un tiempo.",
       "typicalMissing": "Faltan comandas marcadas para calcularlo",
       "allAtOnce": "Marcadas de golpe",
       "allAtOnceInfo": "Cinco o más de la misma estación, marcadas casi al mismo tiempo. Su hora no dice cuánto tardó la cocina.",
       "unmarked": "Sin marcar",
-      "unmarkedInfo": "Seguían pendientes en la pantalla cuando terminó el día."
+      "unmarkedInfo": "Cuando terminó el día no estaban marcadas como listas."
     },
     "filters": {
       "allStations": "Todas las estaciones",
@@ -1743,6 +1745,7 @@
       "cancelled": "Cancelada",
       "allAtOnce": "De golpe"
     },
+    "openedAt": "Se abrió en {{table}}",
     "detail": {
       "open": "Ver los productos de {{order}}",
       "started": "Empezó {{time}}",

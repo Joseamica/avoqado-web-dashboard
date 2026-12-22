@@ -1708,7 +1708,7 @@
   },
   "kitchenHistory": {
     "title": "Kitchen history",
-    "info": "Every ticket that came in since you turned on your first kitchen display: when it came in, when it was marked ready and how long it took. \"Ready\" is the moment someone tapped it on the display.",
+    "info": "Every ticket that reached your kitchen display: when it came in, when it was marked ready and how long it took. \"Ready\" is the moment someone tapped it on the display.",
     "cards": {
       "tickets": "Tickets",
       "inKitchen_one": "{{count}} in the kitchen",
@@ -1718,12 +1718,14 @@
       "typical": "Typical time",
       "typicalOf_one": "from {{count}} ticket",
       "typicalOf_other": "from {{count}} tickets",
+      "typicalOfAll_one": "from {{count}} ticket across all stations",
+      "typicalOfAll_other": "from {{count}} tickets across all stations",
       "typicalInfo": "Half of the tickets took less and the other half took more. It leaves out tickets marked all at once and those that waited for a course.",
       "typicalMissing": "Not enough marked tickets to calculate it",
       "allAtOnce": "Marked all at once",
       "allAtOnceInfo": "Five or more from the same station, marked almost at the same time. Their time does not show how long the kitchen took.",
-      "unmarked": "Never marked",
-      "unmarkedInfo": "They were still pending on the display when the day ended."
+      "unmarked": "Not marked",
+      "unmarkedInfo": "They were not marked ready when the day ended."
     },
     "filters": {
       "allStations": "All stations",
@@ -1738,11 +1740,12 @@
       "took": "Took"
     },
     "status": {
-      "unmarked": "Never marked",
+      "unmarked": "Not marked",
       "inKitchen": "In the kitchen",
       "cancelled": "Cancelled",
       "allAtOnce": "All at once"
     },
+    "openedAt": "Opened at {{table}}",
     "detail": {
       "open": "See the items of {{order}}",
       "started": "Started {{time}}",

@@ -66,6 +66,7 @@ const comanda = (id: string, extra: Record<string, unknown> = {}) => ({
   orderId: `o-${id}`,
   folio: `F-${id}`,
   cuenta: `Mesa ${id}`,
+  seAbrioEn: null,
   tipo: 'DINE_IN',
   estacion: 'Cocina',
   entro: '2026-11-15T14:05:00.000Z',
@@ -145,7 +146,7 @@ describe('KitchenHistory', () => {
     expect(screen.getByText('3 en cocina')).toBeInTheDocument()
     expect(screen.getByText('1 cancelada')).toBeInTheDocument()
     expect(screen.getByText('10 min')).toBeInTheDocument()
-    expect(screen.getByText('de 80 comandas')).toBeInTheDocument()
+    expect(screen.getByText('de 80 comandas de todas las estaciones')).toBeInTheDocument()
     expect(screen.getByText('Marcadas de golpe').parentElement!.parentElement).toHaveTextContent('9')
     expect(screen.getByRole('button', { name: reports.kitchenHistory.cards.unmarkedInfo })).toBeInTheDocument()
     expect(screen.getByText('Página 1 de 3 · 120 comandas')).toBeInTheDocument()
@@ -448,11 +449,31 @@ describe('KitchenHistory', () => {
     expect(screen.getByRole('combobox', { name: 'station' })).toHaveValue('s1')
   })
 
-  it('con una sola estación no sale el selector, ni su nombre en cada comanda', async () => {
+  it('con una sola estación no sale el selector, ni su nombre en cada comanda, ni «todas las estaciones»', async () => {
     m.fetch.mockResolvedValue(reporte({ estaciones: [{ id: 's2', name: 'Cocina' }] }))
     renderPage()
     expect((await renglon('Mesa 12')).cells[1]).toHaveTextContent(/^Mesa 12$/)
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(screen.getByText('de 80 comandas')).toBeInTheDocument()
+  })
+
+  it('el tiempo típico dice que es de todas las estaciones; al elegir una, ya no', async () => {
+    renderPage()
+    expect(await screen.findByText('de 80 comandas de todas las estaciones')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('combobox', { name: 'station' }), { target: { value: 's2' } })
+    expect(await screen.findByText('de 80 comandas')).toBeInTheDocument()
+  })
+
+  it('si la cuenta cambió de mesa, dice dónde se abrió: en su renglón, tras la estación si también sale', async () => {
+    m.fetch.mockResolvedValue(reporte({ rows: [comanda('12', { seAbrioEn: 'Mesa 7' }), comanda('5')] }))
+    renderPage()
+    const cuenta = async (mesa: string) => (await renglon(mesa)).cells[1]
+    expect(within(await cuenta('Mesa 12')).getByText('Se abrió en Mesa 7')).toBeInTheDocument()
+    expect(await cuenta('Mesa 12')).toHaveTextContent(/^Mesa 12CocinaSe abrió en Mesa 7$/)
+    expect(await cuenta('Mesa 5')).toHaveTextContent(/^Mesa 5Cocina$/)
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'station' }), { target: { value: 's2' } })
+    expect(await cuenta('Mesa 12')).toHaveTextContent(/^Mesa 12Se abrió en Mesa 7$/)
   })
 
   it('con varias estaciones, cada comanda dice la suya bajo la cuenta; al elegir una, ya no', async () => {
