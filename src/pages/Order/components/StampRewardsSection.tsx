@@ -41,7 +41,8 @@ export function StampRewardsSection({ order }: Props) {
   // no debe prometer lo contrario.
   // Un pedido de la tienda en línea, sólo si ya le ligaron a su clienta: con tarjeta su total quedó fijo, y el panel no sabe cómo se paga.
   const deLaTienda = order.source === 'WEB' && !order.orderCustomers?.some(oc => oc.isPrimary)
-  const cuentaAbierta = order.paymentStatus === 'PENDING' && order.status !== 'CANCELLED' && order.status !== 'DELETED' && !deLaTienda
+  // `DELETED` lo manda el servidor y el tipo del panel no lo tiene.
+  const cuentaAbierta = order.paymentStatus === 'PENDING' && !['CANCELLED', 'DELETED'].includes(order.status) && !deLaTienda
 
   const estado = useQuery({
     queryKey: ['stamp-card', venueId, customerId],

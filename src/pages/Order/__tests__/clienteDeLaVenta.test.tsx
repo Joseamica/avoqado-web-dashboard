@@ -82,7 +82,7 @@ describe('«Detalles» y «Premio por cobrar» de una mesa del POS', () => {
   })
 
   it('«Detalles»: el teléfono escrito en la cuenta se dice «en la cuenta», salvo que sea el de su ficha o no haya clienta', () => {
-    const etiqueta = (o: Partial<Order>) => {
+    const etiqueta = (o: object) => {
       cleanup()
       render(<DetailsSection order={venta({ customerPhone: '555', ...o })} venueTimezone="America/Mexico_City" />)
       return screen.getByText('555').previousSibling?.textContent
