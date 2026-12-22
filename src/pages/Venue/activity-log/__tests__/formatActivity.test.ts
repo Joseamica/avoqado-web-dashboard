@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  accionesQueSeLlaman,
   actionTone,
   dateFilterToRange,
   detailValueOf,
@@ -365,5 +366,25 @@ describe('catálogo i18n: dinero sin turno está registrado en los 3 idiomas', (
 
   it('la acción histórica PAYMENT_PENDING_POST_CLOSE_RECONCILIATION sigue legible por fallback', () => {
     expect(formatActionFallback('PAYMENT_PENDING_POST_CLOSE_RECONCILIATION')).toBe('Payment pending post close reconciliation')
+  })
+})
+
+describe('accionesQueSeLlaman (hz:a9657299:D5)', () => {
+  const nombres: Record<string, string> = {
+    'activityLog.actions.ORDER_PREVIOUS_PRICE_HONORED': 'Precio anterior respetado',
+    'activityLog.actions.SHIFT_CLOSED': 'Caja cerrada automáticamente',
+  }
+  const t = (key: string, opts?: Record<string, unknown>) => nombres[key] ?? String(opts?.defaultValue)
+  const acciones = ['ORDER_PREVIOUS_PRICE_HONORED', 'SHIFT_CLOSED', 'ALGO_NUEVO_DE_PRECIO']
+
+  it('encuentra por el nombre que se ve, sin acentos ni mayúsculas, también el de respaldo', () => {
+    expect(accionesQueSeLlaman('  PRECIO ', acciones, t)).toBe('ORDER_PREVIOUS_PRICE_HONORED,ALGO_NUEVO_DE_PRECIO')
+    expect(accionesQueSeLlaman('automaticamente', acciones, t)).toBe('SHIFT_CLOSED')
+  })
+
+  it('sin coincidencias, sin texto o con la lista sin cargar no manda nada', () => {
+    expect(accionesQueSeLlaman('zzz', acciones, t)).toBeUndefined()
+    expect(accionesQueSeLlaman('  ', acciones, t)).toBeUndefined()
+    expect(accionesQueSeLlaman('precio', undefined, t)).toBeUndefined()
   })
 })
