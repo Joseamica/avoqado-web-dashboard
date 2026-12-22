@@ -582,10 +582,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // 4. Normal user with venues → smart venue selection (Stripe/Shopify pattern)
         // Priority: 1) Last accessed venue from localStorage, 2) Highest role venue, 3) First venue
         const getSmartVenue = () => {
+          // hz:627e2d60:D8: el login ya trae las sucursales suspendidas del dueño; se entra a una sólo si no hay otra que opere.
+          const operan = userVenues.filter((v: any) => !['SUSPENDED', 'ADMIN_SUSPENDED', 'CLOSED'].includes(v.status))
+          const candidatas = operan.length ? operan : userVenues
           // Check localStorage for last used venue
           const lastUsedSlug = localStorage.getItem('avoqado_current_venue_slug')
           if (lastUsedSlug) {
-            const lastUsedVenue = userVenues.find((v: any) => v.slug === lastUsedSlug)
+            const lastUsedVenue = candidatas.find((v: any) => v.slug === lastUsedSlug)
             if (lastUsedVenue) return lastUsedVenue
           }
 
@@ -601,8 +604,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             HOST: 30,
             VIEWER: 10,
           }
-          const sorted = [...userVenues].sort((a: any, b: any) => (roleHierarchy[b.role] || 0) - (roleHierarchy[a.role] || 0))
-          return sorted[0] || userVenues[0]
+          const sorted = [...candidatas].sort((a: any, b: any) => (roleHierarchy[b.role] || 0) - (roleHierarchy[a.role] || 0))
+          return sorted[0]
         }
 
         const defaultVenue = getSmartVenue()

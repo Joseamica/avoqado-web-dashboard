@@ -3,10 +3,13 @@ import { AlertTriangle, Ban, XCircle, MessageCircle, Mail, RefreshCw, Building2,
 import { Button } from '@/components/ui/button'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
+import { SuspendedPlanNote } from '@/components/billing/SuspendedPlanNote'
 
 interface VenueSuspendedScreenProps {
   status: 'SUSPENDED' | 'ADMIN_SUSPENDED' | 'CLOSED'
   venueName: string
+  /** Only for who can see the plan (owner/admin): shows until when it is paid. */
+  planVenueId?: string
   suspensionReason?: string | null
   canReactivate: boolean
   onReactivate?: () => void
@@ -20,6 +23,7 @@ const SUPPORT_EMAIL = 'hola@avoqado.io'
 export function VenueSuspendedScreen({
   status,
   venueName,
+  planVenueId,
   suspensionReason,
   canReactivate,
   onReactivate,
@@ -112,6 +116,8 @@ export function VenueSuspendedScreen({
                 <p className="text-sm text-foreground">{suspensionReason}</p>
               </div>
             )}
+
+            {planVenueId && <SuspendedPlanNote venueId={planVenueId} />}
 
             {/* Actions */}
             <div className="space-y-3">

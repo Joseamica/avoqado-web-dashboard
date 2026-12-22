@@ -38,6 +38,7 @@ import { esIdDeRegistro } from './lib/esIdDeRegistro'
 import { ChatReferencesProvider } from './context/ChatReferencesContext'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import api from './api'
+import { useToast } from './hooks/use-toast'
 import { LoadingScreen } from './components/spinner'
 
 // Segmentos que son sólo carpeta (no hay pantalla en esa ruta): la miga los pinta como texto, sin liga (evita el 404).
@@ -184,6 +185,8 @@ const routeKeyMap: Record<string, string> = {
 
 function DashboardContent() {
   const { t } = useTranslation()
+  const { t: tVenue } = useTranslation('venue')
+  const { toast } = useToast()
   const location = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -312,6 +315,13 @@ function DashboardContent() {
       queryClient.invalidateQueries({ queryKey: ['status'] })
       window.location.reload()
     },
+    onError: (error: any) => {
+      toast({
+        title: tVenue('venueSuspended.reactivateErrorTitle'),
+        description: error?.response?.data?.message || tVenue('venueSuspended.reactivateError'),
+        variant: 'destructive',
+      })
+    },
   })
 
   // Si está cargando el venue, mostrar estado de carga
@@ -327,12 +337,16 @@ function DashboardContent() {
   const isSuperadmin = user?.role === StaffRole.SUPERADMIN
 
   if (venue && (isVenueSuspended || isVenueAdminSuspended || isVenueClosed) && !isSuperadmin) {
-    const canReactivate = isVenueSuspended && [StaffRole.OWNER, StaffRole.ADMIN].includes(user?.role as StaffRole)
+    // El puesto en ESTA sucursal: quien es cajera en una y administradora en otra ve «Reactivar» donde administra (Codex diseño r2 #6).
+    const roleHere = user?.venues?.find(v => v.id === venue.id)?.role ?? user?.role
+    const isOwnerOrAdmin = [StaffRole.OWNER, StaffRole.ADMIN].includes(roleHere as StaffRole)
+    const canReactivate = isVenueSuspended && isOwnerOrAdmin
 
     return (
       <VenueSuspendedScreen
         status={venue.status as 'SUSPENDED' | 'ADMIN_SUSPENDED' | 'CLOSED'}
         venueName={venue.name}
+        planVenueId={isOwnerOrAdmin && !isVenueClosed ? venue.id : undefined}
         suspensionReason={venue.suspensionReason}
         canReactivate={canReactivate}
         onReactivate={() => reactivateVenueMutation.mutate()}

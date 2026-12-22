@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
+import { SuspendedPlanNote } from '@/components/billing/SuspendedPlanNote'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { ToastAction } from '@/components/ui/toast'
@@ -799,6 +800,7 @@ export default function BasicInfo() {
             <AlertDialogTitle>{t('edit.suspendDialog.title')}</AlertDialogTitle>
             <AlertDialogDescription>{t('edit.suspendDialog.description', { venueName: venue.name })}</AlertDialogDescription>
           </AlertDialogHeader>
+          {showSuspendDialog && venueId && <SuspendedPlanNote venueId={venueId} />}
           <div className="mt-4">
             <label className="text-sm font-medium text-foreground">{t('edit.suspendDialog.reasonLabel')}</label>
             <Textarea
