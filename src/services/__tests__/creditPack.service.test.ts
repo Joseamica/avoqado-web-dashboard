@@ -47,6 +47,28 @@ describe('creditPackService: el precio llega como número', () => {
   })
 })
 
+// hz:cf6cbc51:D5: un renglón para varias clases. Al leer llegan `alsoProductIds` y `covers`; al guardar, `alsoProductIds` va aunque sea `[]`.
+it('los renglones de varias clases pasan tal cual, al leer y al guardar', async () => {
+  const [hatha] = paqueteDelServidor.items
+  const compartido = { ...hatha, alsoProductIds: ['p2'], covers: [{ id: 'p1', name: 'Hatha', type: 'CLASS' }, { id: 'p2', name: 'Yin', type: 'CLASS' }] }
+  mockGet.mockResolvedValue({ data: { ...paqueteDelServidor, items: [compartido, hatha] } })
+  const { items } = await creditPackService.getCreditPack('v1', 'cp1')
+  const conPrecio = { product: { ...hatha.product, price: 290.5 } }
+  expect(items).toEqual([{ ...compartido, ...conPrecio }, { ...hatha, ...conPrecio }])
+
+  mockPost.mockResolvedValue({ data: { id: 'cp1' } })
+  const nuevo = {
+    name: '8 CLASES',
+    price: 1000,
+    items: [
+      { productId: 'p1', alsoProductIds: ['p2'], quantity: 8, unlimited: false },
+      { productId: 'p3', alsoProductIds: [], quantity: 1, unlimited: false },
+    ],
+  }
+  await creditPackService.createCreditPack('v1', nuevo)
+  expect(mockPost.mock.calls).toEqual([['/api/v1/dashboard/venues/v1/credit-packs', nuevo]])
+})
+
 // hz:16b4e757:D3: sin la llave, el SERVIDOR descuenta en cada envío; sin plazo, la ventana giraba sin fin con el SERVIDOR colgado.
 it('«Redimir» y «Ajustar» mandan su Idempotency-Key, lo último que enseñaron y un plazo', async () => {
   mockPost.mockResolvedValue({ data: { id: 'mov-1' } })
