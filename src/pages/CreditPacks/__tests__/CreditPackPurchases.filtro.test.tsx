@@ -30,7 +30,7 @@ const pinta = (qc = client()) => {
   return qc
 }
 const siguiente = () => fireEvent.click(screen.getByRole('button', { name: /next|siguiente/i }))
-const ultimaPeticion = () => paquetes.getPurchases.mock.calls.at(-1)?.[1]
+const ultimaPeticion = () => paquetes.getPurchases.mock.lastCall?.[1]
 
 beforeEach(() => {
   vi.clearAllMocks()
