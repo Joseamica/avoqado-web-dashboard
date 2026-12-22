@@ -33,15 +33,13 @@
         "confirmContractCta": "Sí, cancelar la renovación",
         "keepContractCta": "Conservar la renovación"
       },
+      "temporaryNote": "No necesitas pausarlo: en Gratis no se borra nada y puedes seguir cobrando. Cuando regreses, aquí mismo puedes volver a un plan de pago.",
       "offer": {
         "discountBody": "Quédate y te damos 30% de descuento por 3 meses.",
         "acceptCta": "Aceptar y quedarme",
         "applying": "Aplicando...",
-        "pauseCta": "Pausar mi plan 2 meses",
         "discountSuccess": "¡Listo! 30% off aplicado.",
-        "pauseSuccess": "¡Listo! Tu plan está en pausa.",
-        "error": "No se pudo aplicar la oferta. Intenta de nuevo.",
-        "pauseBody": "Pausamos tu cobro 2 meses y conservas tus datos y tu configuración."
+        "error": "No se pudo aplicar la oferta. Intenta de nuevo."
       },
       "confirm": {
         "cancelCta": "Sí, cancelar mi plan",
