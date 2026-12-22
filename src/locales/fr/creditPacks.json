@@ -132,8 +132,7 @@
     "redeemSuccess": "Crédit échangé avec succès",
     "adjustSuccess": "Solde ajusté avec succès",
     "refundSuccess": "Achat remboursé avec succès",
-    "error": "Une erreur est survenue",
-    "enDudaTitle": "Confirmation impossible"
+    "error": "Une erreur est survenue"
   },
   "status": {
     "active": "Actif",

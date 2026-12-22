@@ -87,7 +87,7 @@ beforeEach(() => {
 })
 
 describe('«Redimir» una sola vez', () => {
-  it('se pierde la respuesta: la ventana sigue abierta, lo dice, relee el saldo y repetir lleva la MISMA llave', async () => {
+  it('se pierde la respuesta: la ventana sigue abierta, lo dice, relee la lista y repetir lleva la MISMA llave', async () => {
     paquetes.redeemItem.mockRejectedValueOnce(sinRespuesta()).mockResolvedValueOnce(undefined)
     await pintar()
     await abrir('redeem')
@@ -96,8 +96,9 @@ describe('«Redimir» una sola vez', () => {
 
     expect(await within(await ventana()).findByText('redeem.enDuda')).toBeInTheDocument()
     expect(estables.toast).not.toHaveBeenCalled()
-    // El saldo que se enseña es el releído, no la copia con la que se abrió.
-    expect(await within(await ventana()).findByText('purchases.remaining:4:10')).toBeInTheDocument()
+    // La lista de atrás se relee; la ventana ya no enseña un restante: no se sabe cuál es.
+    expect(await screen.findByText('purchases.remaining:4:10')).toBeInTheDocument()
+    expect(within(await ventana()).queryByText(/purchases\.remaining/)).not.toBeInTheDocument()
 
     await confirmar('redeem')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -169,18 +170,42 @@ describe('«Redimir» una sola vez', () => {
     expect(estables.toast).toHaveBeenCalledTimes(1)
   })
 
-  it('si cerró la ventana mientras guardaba, la duda se avisa con un toast', async () => {
+  it('mientras guarda no se cierra: lo que diga al terminar siempre es de ESTE paquete', async () => {
     let tronar!: (e: unknown) => void
     paquetes.redeemItem.mockReturnValue(new Promise<void>((_r, no) => (tronar = no)))
     await pintar()
     await abrir('redeem')
     await confirmar('redeem')
     await waitFor(() => expect(paquetes.redeemItem).toHaveBeenCalled())
-    await cerrar('redeem')
+    expect(await within(await ventana()).findByRole('button', { name: 'common.saving' })).toBeDisabled()
+    expect(within(await ventana()).getByRole('button', { name: 'redeem.cancel' })).toBeDisabled()
+    fireEvent.keyDown(await ventana(), { key: 'Escape' })
+    expect(within(await ventana()).getByRole('spinbutton')).toBeDisabled()
     tronar(sinRespuesta())
-    await waitFor(() =>
-      expect(estables.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'toasts.enDudaTitle', description: 'redeem.enDuda' })),
-    )
+    expect(await within(await ventana()).findByText('redeem.enDuda')).toBeInTheDocument()
+  })
+
+  it('el canje que agotó el paquete lo saca del filtro «Activo»: la ventana no enseña el saldo viejo', async () => {
+    paquetes.getPurchases.mockResolvedValue(lista(1))
+    paquetes.redeemItem.mockRejectedValueOnce(sinRespuesta())
+    await pintar()
+    await abrir('redeem')
+    paquetes.getPurchases.mockResolvedValue({ data: [], meta: { page: 1, limit: 20, total: 0, totalPages: 0 } })
+    await confirmar('redeem')
+    await waitFor(() => expect(screen.queryByText('Ana López')).not.toBeInTheDocument())
+    expect(within(await ventana()).getByText('redeem.enDuda')).toBeInTheDocument()
+    expect(within(await ventana()).queryByText(/purchases\.remaining/)).not.toBeInTheDocument()
+  })
+
+  it('sin permiso al terminar un canje en duda: dice el motivo y sigue diciendo que hay una duda', async () => {
+    paquetes.redeemItem.mockRejectedValueOnce(sinRespuesta()).mockRejectedValueOnce(contesta(403, 'No tienes permiso'))
+    await pintar()
+    await abrir('redeem')
+    await confirmar('redeem')
+    await within(await ventana()).findByText('redeem.enDuda')
+    await confirmar('redeem')
+    await waitFor(() => expect(estables.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'No tienes permiso' })))
+    expect(await within(await ventana()).findByText('redeem.enDuda')).toBeInTheDocument()
   })
 })
 
@@ -194,6 +219,16 @@ describe('«Ajustar» una sola vez', () => {
   it('enseña cuántos quedan antes de ajustar', async () => {
     await pintar()
     expect(within(await abrir('adjust')).getByText('purchases.remaining:5:10')).toBeInTheDocument()
+  })
+
+  it('desde que se toca, los datos ya no se cambian: la pantalla enseña lo mismo que se mandó', async () => {
+    paquetes.adjustBalance.mockReturnValue(new Promise<void>(() => {}))
+    await pintar()
+    await abrir('adjust')
+    await capturar('2', 'Cortesía')
+    await confirmar('adjust')
+    await waitFor(async () => expect(within(await ventana()).getByRole('spinbutton')).toBeDisabled())
+    expect(within(await ventana()).getByRole('textbox')).toBeDisabled()
   })
 
   it('en la duda los datos se quedan fijos, también al reabrir, y repetir manda lo mismo con la misma llave', async () => {
@@ -224,7 +259,6 @@ it('los textos de la duda existen en los tres idiomas', () => {
   for (const l of [es, en, fr]) {
     expect(l.redeem.enDuda).toBeTruthy()
     expect(l.adjust.enDuda).toBeTruthy()
-    expect(l.toasts.enDudaTitle).toBeTruthy()
   }
   expect(es.redeem.enDuda).toContain('«Redimir»')
   expect(es.adjust.enDuda).toContain('«Ajustar»')

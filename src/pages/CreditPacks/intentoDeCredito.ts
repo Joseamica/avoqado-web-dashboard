@@ -11,29 +11,31 @@ import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
  */
 export type IntentoDeCredito = { clave: string; quantity: number; reason: string }
 
-const abiertos = new Map<string, IntentoDeCredito>()
+const enDuda = new Map<string, IntentoDeCredito>()
 
-export const intentoAbierto = (id: string): IntentoDeCredito | undefined => abiertos.get(id)
+/** El intento de este saldo que sigue sin una respuesta cierta, también mientras se está terminando. */
+export const intentoEnDuda = (id: string): IntentoDeCredito | undefined => enDuda.get(id)
 
 /** Sólo para las pruebas. */
-export const olvidarIntentos = () => abiertos.clear()
+export const olvidarIntentos = () => enDuda.clear()
 
 export async function enviarIntento(
   id: string,
   datos: Omit<IntentoDeCredito, 'clave'>,
   enviar: (intento: IntentoDeCredito) => Promise<void>,
 ): Promise<void> {
-  const previo = abiertos.get(id)
+  const previo = enDuda.get(id)
   const intento = previo ?? { clave: crypto.randomUUID(), ...datos }
-  abiertos.set(id, intento)
   try {
     await enviar(intento)
-    abiertos.delete(id)
+    enDuda.delete(id)
   } catch (error) {
-    // Un 401 o 403 se contesta antes de mirar la llave: si ya había un envío en duda, no dice nada de él.
-    const status = (error as { response?: { status?: number } }).response?.status
-    const noLoDice = !!previo && (status === 401 || status === 403)
-    if (!sinRespuestaClara(error) && !noLoDice) abiertos.delete(id)
+    // Un 401 o 403 se contesta antes de mirar la llave: si ya había un envío perdido (el del toque anterior, o el que `src/api.ts`
+    // acaba de repetir solo: `_retry`), no dice nada de él.
+    const { response, config } = error as { response?: { status?: number }; config?: { _retry?: unknown } }
+    const noLoDice = (!!previo || config?._retry === true) && (response?.status === 401 || response?.status === 403)
+    if (sinRespuestaClara(error) || noLoDice) enDuda.set(id, intento)
+    else enDuda.delete(id)
     throw error
   }
 }

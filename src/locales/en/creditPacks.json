@@ -155,8 +155,7 @@
     "redeemSuccess": "Credit redeemed successfully",
     "adjustSuccess": "Balance adjusted successfully",
     "refundSuccess": "Purchase refunded successfully",
-    "error": "An error occurred",
-    "enDudaTitle": "We couldn't confirm"
+    "error": "An error occurred"
   },
   "status": {
     "active": "Active",

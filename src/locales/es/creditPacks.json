@@ -155,8 +155,7 @@
     "redeemSuccess": "Crédito redimido exitosamente",
     "adjustSuccess": "Balance ajustado exitosamente",
     "refundSuccess": "Compra reembolsada exitosamente",
-    "error": "Ocurrió un error",
-    "enDudaTitle": "No pudimos confirmar"
+    "error": "Ocurrió un error"
   },
   "status": {
     "active": "Activo",
