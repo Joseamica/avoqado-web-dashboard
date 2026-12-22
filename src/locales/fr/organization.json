@@ -515,7 +515,94 @@
       "aplicadoPor": "Appliqué par",
       "staffVenueId": "Personne",
       "capturedByStaffVenueId": "Saisi par",
-      "fulfilledByStaffVenueId": "Remis par"
+      "fulfilledByStaffVenueId": "Remis par",
+      "giftCardIds": "Cartes-cadeaux",
+      "sobres": "Cartes-cadeaux",
+      "operationKey": "Clé de l'opération",
+      "idempotencyKey": "Clé de l'opération",
+      "por": "Demandé par"
+    },
+    "detailValues": {
+      "previousStatus": {
+        "ACTIVE": "Active",
+        "SUSPENDED": "Suspended",
+        "CLOSED": "Closed"
+      },
+      "newStatus": {
+        "ACTIVE": "Active",
+        "SUSPENDED": "Suspended",
+        "CLOSED": "Closed"
+      },
+      "camino": {
+        "cancelOrder": "Cancel the check on the POS",
+        "abandonedOrdersCleanup": "Automatic cleanup of abandoned checks",
+        "cancelAreaTicketCheckout": "Cancel a voucher checkout",
+        "returnGiftBalance": "Return the balance and cancel",
+        "updateOrder": "Cancel the check from the dashboard",
+        "deleteOrder": "Delete the check from the dashboard",
+        "voidItems": "Void items on the terminal",
+        "mesa": "Table check",
+        "mostrador": "Counter sale",
+        "reapertura": "Check reopened by a payment"
+      },
+      "canal": {
+        "recordOrderPayment": "Recorded payment",
+        "reconcileOrderFromPayments": "Payment reconciliation",
+        "manualPayment": "Manual payment from the dashboard",
+        "payCashOrder_cola": "Cash collected offline",
+        "payCashOrder_registro": "Cash on the POS"
+      },
+      "estadoAntes": {
+        "ACTIVE": "Active",
+        "SCHEDULED": "Scheduled",
+        "ENDED": "Ended"
+      },
+      "limit": {
+        "NONE": "No limit",
+        "ONCE_PER_DAY": "Once per day",
+        "ONCE_PER_PROMOTION": "Once per promotion"
+      },
+      "accountType": {
+        "PRIMARY": "Primary",
+        "SECONDARY": "Secondary",
+        "TERTIARY": "Tertiary"
+      },
+      "reason": {
+        "No reason provided": "No reason given"
+      },
+      "command": {
+        "LOCK": "Lock",
+        "UNLOCK": "Unlock",
+        "MAINTENANCE_MODE": "Maintenance mode",
+        "EXIT_MAINTENANCE": "Exit maintenance",
+        "REACTIVATE": "Reactivate",
+        "REMOTE_ACTIVATE": "Remote activation",
+        "RESTART": "Restart",
+        "SHUTDOWN": "Shut down",
+        "CLEAR_CACHE": "Clear cache",
+        "FORCE_UPDATE": "Force update",
+        "REQUEST_UPDATE": "Request update",
+        "INSTALL_VERSION": "Install a version",
+        "SYNC_DATA": "Sync data",
+        "FACTORY_RESET": "Factory reset",
+        "EXPORT_LOGS": "Export logs",
+        "UPDATE_CONFIG": "Update configuration",
+        "REFRESH_MENU": "Refresh menu",
+        "UPDATE_MERCHANT": "Change merchant",
+        "FETCH_ANGELPAY_MERCHANTS": "Fetch AngelPay merchants",
+        "SCHEDULE": "Scheduled command",
+        "GEOFENCE_TRIGGER": "Geofence",
+        "TIME_RULE": "Time rule"
+      },
+      "triggerType": {
+        "ENTER": "On entering the zone",
+        "EXIT": "On leaving the zone",
+        "DWELL": "While staying in the zone"
+      },
+      "por": {
+        "CLIENTA": "La cliente",
+        "STAFF": "Le personnel"
+      }
     },
     "actions": {
       "ACCOUNTING_MAPPING_SEEDED": "Correspondance comptable générée",

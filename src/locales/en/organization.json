@@ -1207,7 +1207,12 @@
       "aplicadoPor": "Applied by",
       "staffVenueId": "Person",
       "capturedByStaffVenueId": "Captured by",
-      "fulfilledByStaffVenueId": "Fulfilled by"
+      "fulfilledByStaffVenueId": "Fulfilled by",
+      "giftCardIds": "Gift cards",
+      "sobres": "Gift cards",
+      "operationKey": "Operation key",
+      "idempotencyKey": "Operation key",
+      "por": "Requested by"
     },
     "actions": {
       "ACCOUNTING_MAPPING_SEEDED": "Accounting mapping seeded",
@@ -2437,6 +2442,10 @@
         "ENTER": "On entering the zone",
         "EXIT": "On leaving the zone",
         "DWELL": "While staying in the zone"
+      },
+      "por": {
+        "CLIENTA": "The customer",
+        "STAFF": "The staff"
       }
     }
   },
