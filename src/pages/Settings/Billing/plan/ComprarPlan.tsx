@@ -373,11 +373,14 @@ function VentanaDeCompra({
               <p>{t('tuPlan.d3b.compra.dejaras', { lista: cotizacion.quote.droppedFeatureCodes.map(nombreDe).join(', ') })}</p>
             )}
             {cotizacion.aviso && <p className="text-muted-foreground">{cotizacion.aviso}</p>}
-            <p className="text-muted-foreground">
-              {cotizacion.paymentCard?.last4
-                ? t('tuPlan.d3b.compra.conTarjeta', { last4: cotizacion.paymentCard.last4 })
-                : t('tuPlan.d3b.compra.sinTarjeta')}
-            </p>
+            {/* Sin tarjeta y sin nada que cobrar no se abre Stripe: no se anuncia. */}
+            {(hoy > 0 || cotizacion.paymentCard?.last4) && (
+              <p className="text-muted-foreground">
+                {cotizacion.paymentCard?.last4
+                  ? t('tuPlan.d3b.compra.conTarjeta', { last4: cotizacion.paymentCard.last4 })
+                  : t('tuPlan.d3b.compra.sinTarjeta')}
+              </p>
+            )}
           </div>
         )}
 

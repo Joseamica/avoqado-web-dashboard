@@ -126,6 +126,22 @@ describe('ComprarPlan (D3b)', () => {
     expect(planesLibres.aceptar).not.toHaveBeenCalled()
   })
 
+  const STRIPE = 'Al pagar te llevamos a la página segura de Stripe.'
+
+  it('con $0 por cobrar y sin tarjeta no dice que te lleva a Stripe: no hay nada que pagar', async () => {
+    vi.mocked(planesLibres.cotizar).mockResolvedValue({ ...cotizacion({ dueNow: '0.00' }), aviso: 'Lo que ya pagaste lo cubre.' })
+    abrir()
+    expect(await screen.findByText('Hoy se cobra $0.00')).toBeInTheDocument()
+    expect(screen.getByText('Lo que ya pagaste lo cubre.')).toBeInTheDocument()
+    expect(screen.queryByText(STRIPE)).not.toBeInTheDocument()
+  })
+
+  it('con algo por cobrar y sin tarjeta sí lo dice', async () => {
+    abrir()
+    expect(await screen.findByText('Hoy se cobra $578.84')).toBeInTheDocument()
+    expect(screen.getByText(STRIPE)).toBeInTheDocument()
+  })
+
   it('🔴 «Pagar» guarda la compra ANTES de aceptarla, y dos toques son una sola compra', async () => {
     let guardadaAlAceptar: unknown = 'sin leer'
     let soltar!: (v: { purchaseId: string; status: string }) => void
