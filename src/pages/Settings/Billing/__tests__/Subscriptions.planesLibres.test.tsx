@@ -1160,6 +1160,21 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
       expect(precioDe('PRO')).toHaveTextContent('$694.84/mes · Usuarios sin tope · IVA incluido')
     })
 
+    it('una campaña de antes: lo que cobra su contrato, con IVA incluido', async () => {
+      await deHoy(
+        {
+          kind: 'CONTRACT',
+          tier: 'PRO',
+          price: { base: 500, gross: 580, currency: 'MXN' },
+          interval: 'month',
+          contractId: 'hc_1',
+          contractRevision: 3,
+        },
+        { planId: 'PRO' },
+      )
+      expect(precioDe('PRO')).toHaveTextContent('$580.00/mes · Usuarios sin tope · IVA incluido')
+    })
+
     it('una cortesía de otro plan encima: lo que paga sale en la columna de SU suscripción', async () => {
       await deHoy(CLASSIC_PRO, {
         planId: 'PREMIUM',
