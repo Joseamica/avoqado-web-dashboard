@@ -211,6 +211,8 @@ export default function InventoryHistory() {
         if (wasteCost) {
           if (wasteCost.kind !== 'amount') return false
           totalCost = Math.abs(wasteCost.amount)
+        } else if (isCostCorrection(movement)) {
+          totalCost = Math.abs(movement.totalCost ?? 0)
         } else {
           const movementType = (movement.type || '').toUpperCase()
           const showCostTypes = ['PURCHASE', 'RECEIVED', 'COUNT']
@@ -382,8 +384,9 @@ export default function InventoryHistory() {
             return <span className="text-muted-foreground">-</span>
           }
 
+          // Una corrección de costo trae su diferencia en pesos y no tiene precio por unidad.
           const unitCost = movement.unitCost || movement.cost || 0
-          if (!unitCost) {
+          if (!unitCost && !isCostCorrection(movement)) {
             return <span className="text-muted-foreground">-</span>
           }
 
