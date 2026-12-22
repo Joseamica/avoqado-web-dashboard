@@ -36,7 +36,7 @@ async function jugar(modulos: Modulo[], pasos: Paso[]) {
   let quien = pestanas[0]
   const seVa = new Map<Pestana, () => void>()
   const locks = {
-    request: (nombre: string, f: () => Promise<void>) => {
+    request: (nombre: string, _opciones: LockOptions, f: () => Promise<void>) => {
       expect(nombre).toContain(ID) // uno por saldo: el paquete de otra clienta no espera a éste
       const p = quien
       const ida = new Promise<void>(r => seVa.set(p, r))

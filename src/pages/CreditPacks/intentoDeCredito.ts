@@ -88,6 +88,6 @@ export async function enviarIntento(
   }
   // También antes de formarse: si otra pestaña lo está mandando, al terminar ya no habría nada pendiente y éste saldría como uno nuevo.
   revisar()
-  // La que llega segunda espera y vuelve a mirar. Si la pestaña se va, el navegador suelta el candado. Fuera de HTTPS no existe.
-  return navigator.locks ? navigator.locks.request(llaveLocal(id), mandar) : mandar()
+  // La que llega segunda espera (30 s a lo más) y vuelve a mirar. Si la pestaña se va, el navegador suelta el candado. Sin HTTPS no existe.
+  return navigator.locks ? navigator.locks.request(llaveLocal(id), { signal: AbortSignal.timeout(30_000) }, mandar) : mandar()
 }

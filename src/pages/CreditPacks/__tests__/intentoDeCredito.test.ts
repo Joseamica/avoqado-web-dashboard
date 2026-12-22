@@ -163,7 +163,7 @@ it('lo que esta ventana enseña ya lo rechazó el SERVIDOR en otra pestaña: no 
 it('la pestaña que esperaba su turno vuelve a mirar: si la otra ya lo resolvió, no lo manda otra vez', async () => {
   // El candado del navegador (jsdom no lo trae): uno a la vez. Todos los órdenes posibles: `intentoDeCredito.dosPestanas.test.ts`.
   let fila: Promise<unknown> = Promise.resolve()
-  const request = (_nombre: string, f: () => Promise<void>) => (fila = fila.then(f, f))
+  const request = (_nombre: string, _opciones: LockOptions, f: () => Promise<void>) => (fila = fila.then(f, f))
   Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
   const pestana = await otraPagina()
   let rechazar!: (e: unknown) => void
@@ -175,6 +175,23 @@ it('la pestaña que esperaba su turno vuelve a mirar: si la otra ya lo resolvió
   await falla(primera)
   await falla(segunda)
   expect(enviar).not.toHaveBeenCalled()
+})
+
+it('si la otra pestaña no suelta su turno, a los 30 s deja de esperar: sigue en duda y no mandó nada', async () => {
+  await falla(enviarIntento(ID, CORTESIA, sinRespuesta))
+  const pendiente = intentoEnDuda(ID)!
+  const plazo = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(plazo.signal)
+  const request = (_nombre: string, { signal }: LockOptions) =>
+    new Promise((_ok, no) => signal!.addEventListener('abort', () => no(signal!.reason)))
+  Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
+  const enviar = vi.fn().mockResolvedValue(undefined)
+  const espera = enviarIntento(ID, pendiente, enviar)
+  plazo.abort()
+  await falla(espera)
+  expect(timeout).toHaveBeenCalledExactlyOnceWith(30_000)
+  expect(enviar).not.toHaveBeenCalled()
+  expect(intentoEnDuda(ID)).toEqual(pendiente)
 })
 
 it('con el navegador casi lleno, lo que sólo cupo en esta página no borra lo que otra pestaña sí guardó', async () => {
