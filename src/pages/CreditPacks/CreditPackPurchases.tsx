@@ -57,12 +57,17 @@ import { PurchaseOrigin } from './PurchaseOrigin'
  * cuando fue en otro de sus paquetes (`otherPack`): los que quedan en éste no explican nada.
  */
 type Repetido = {
+  /** Lo que enseña esta pregunta. No se interpreta: se regresa igual con el «Sí». */
   lastTransactionId: string
   quantity: number
   createdAt: string
   createdByName: string | null
   remaining: number | null
   otherPack: boolean
+  /** Hecho a mano antes de lo de arriba. */
+  earlierQuantity?: number
+  /** Sus reservas de hoy que ya descontaron. Con `only` no hay nada hecho a mano: lo de arriba es de ellas. */
+  reservations?: { count: number; quantity: number; startsAt: string; only: boolean }
 }
 
 const SIN_COMPRAS: CreditPackPurchase[] = []
@@ -375,7 +380,7 @@ export default function CreditPackPurchasesTab() {
       {
         accessorKey: 'amountPaid',
         header: t('purchases.columns.amountPaid'),
-        cell: ({ row }) => <span>{formatPrice(row.original.amountPaid)}</span>,
+        cell: ({ row }) => <span>{row.original.importada ? '—' : formatPrice(row.original.amountPaid)}</span>,
       },
       {
         accessorKey: 'status',
@@ -632,7 +637,7 @@ export default function CreditPackPurchasesTab() {
         </Dialog>
       )}
 
-      {/* «¿Es otro?»: el SERVIDOR no movió nada, porque a esa clienta ya se le movió ese servicio hace poco. */}
+      {/* «¿Es otro?»: el SERVIDOR no movió nada, porque a esa clienta ya se le movió ese servicio hace poco o ya lo descontó su reserva de hoy. */}
       {repetido && (
         <AlertDialog open onOpenChange={() => contestable.current === repetido && cerrarMovimiento()}>
           {/* El foco va a la ventana, no a un botón: un Enter sostenido sobre «Redimir» no contesta la pregunta (como en compras). */}
@@ -646,12 +651,24 @@ export default function CreditPackPurchasesTab() {
               <AlertDialogTitle>{t('repetido.title')}</AlertDialogTitle>
               <AlertDialogDescription>
                 {[
-                  t(repetido.quantity < 0 ? 'repetido.descontado' : 'repetido.agregado', {
-                    quien: repetido.createdByName ?? t('repetido.alguien'),
-                    cantidad: Math.abs(repetido.quantity),
-                    producto: (redeemingBalance ?? adjustingBalance)?.product.name,
-                    hora: formatTime(repetido.createdAt),
-                  }),
+                  !repetido.reservations?.only &&
+                    t(repetido.quantity < 0 ? 'repetido.descontado' : 'repetido.agregado', {
+                      quien: repetido.createdByName ?? t('repetido.alguien'),
+                      cantidad: Math.abs(repetido.quantity),
+                      producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                      hora: formatTime(repetido.createdAt),
+                    }),
+                  !!repetido.earlierQuantity &&
+                    t(repetido.quantity < 0 ? 'repetido.antesDescontado' : 'repetido.antesAgregado', {
+                      count: Math.abs(repetido.earlierQuantity),
+                    }),
+                  repetido.reservations &&
+                    t('repetido.reserva', {
+                      count: repetido.reservations.count,
+                      cantidad: Math.abs(repetido.reservations.quantity),
+                      producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                      hora: formatTime(repetido.reservations.startsAt),
+                    }),
                   repetido.otherPack && t('repetido.otroPaquete'),
                   repetido.remaining !== null && t('repetido.quedan', { count: repetido.remaining }),
                 ]

@@ -1381,6 +1381,7 @@
       "CREDIT_PACK_PAID_DELIVERED_OVER_RULE": "Paid credit pack delivered outside its rules",
       "CREDIT_PACK_PURCHASED": "Credit pack purchased",
       "CREDIT_PACK_PURCHASE_REFUNDED": "Credit pack refunded",
+      "CREDIT_PACK_IMPORTED": "Credit pack brought from another system",
       "CREDIT_PACK_SALE_DELIVERED_BY_OTHER": "Credit pack recorded by someone else",
       "CREDIT_PACK_SHORTFALL_ABSORBED": "The business absorbed a pack shortfall",
       "CREDIT_PACK_SOLD": "Credit pack sold",
