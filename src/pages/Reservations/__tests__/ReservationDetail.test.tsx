@@ -1611,6 +1611,8 @@ describe('ReservationDetail — Deshacer llegada', () => {
     svc.undoCheckIn.mockResolvedValue({ outcome: 'UNDONE', reservation: {}, cancelledOrder: { id: 'o1', orderNumber: 'RES-12345678' } })
     const dialogo = await abrir()
     expect(within(dialogo).getByText('undoCheckIn.title:{"name":"Test Guest"}')).toBeDefined()
+    // La hora distingue esta llegada de otra más nueva de la misma persona.
+    expect(within(dialogo).getByText(/undoCheckIn\.markedAt:\{"time":"14:05"\}/)).toBeDefined()
     expect(svc.undoCheckIn).not.toHaveBeenCalled()
 
     mockReservation = createTestReservation('CONFIRMED')
