@@ -373,11 +373,13 @@ function VentanaDeCompra({
               <p>{t('tuPlan.d3b.compra.dejaras', { lista: cotizacion.quote.droppedFeatureCodes.map(nombreDe).join(', ') })}</p>
             )}
             {cotizacion.aviso && <p className="text-muted-foreground">{cotizacion.aviso}</p>}
-            {/* Sin tarjeta y sin nada que cobrar no se abre Stripe: no se anuncia. */}
+            {/* Con $0 hoy, la tarjeta es la de los cobros de después. Sin tarjeta y sin nada que cobrar no se abre Stripe: no se anuncia. */}
             {(hoy > 0 || cotizacion.paymentCard?.last4) && (
               <p className="text-muted-foreground">
                 {cotizacion.paymentCard?.last4
-                  ? t('tuPlan.d3b.compra.conTarjeta', { last4: cotizacion.paymentCard.last4 })
+                  ? t(hoy > 0 ? 'tuPlan.d3b.compra.conTarjeta' : 'tuPlan.d3b.compra.tarjetaDespues', {
+                      last4: cotizacion.paymentCard.last4,
+                    })
                   : t('tuPlan.d3b.compra.sinTarjeta')}
               </p>
             )}

@@ -127,13 +127,34 @@ describe('ComprarPlan (D3b)', () => {
   })
 
   const STRIPE = 'Al pagar te llevamos a la página segura de Stripe.'
+  const HOY = 'Se cobra a tu tarjeta ••4242.'
+  const DESPUES = 'Tus siguientes cobros van a tu tarjeta ••4242.'
+  const paymentCard = { last4: '4242', brand: 'visa' }
 
-  it('con $0 por cobrar y sin tarjeta no dice que te lleva a Stripe: no hay nada que pagar', async () => {
+  it('con $0 por cobrar y sin tarjeta no dice que te lleva a Stripe ni nombra una tarjeta: no hay nada que pagar', async () => {
     vi.mocked(planesLibres.cotizar).mockResolvedValue({ ...cotizacion({ dueNow: '0.00' }), aviso: 'Lo que ya pagaste lo cubre.' })
     abrir()
     expect(await screen.findByText('Hoy se cobra $0.00')).toBeInTheDocument()
     expect(screen.getByText('Lo que ya pagaste lo cubre.')).toBeInTheDocument()
     expect(screen.queryByText(STRIPE)).not.toBeInTheDocument()
+    expect(screen.queryByText(/tarjeta/)).not.toBeInTheDocument()
+  })
+
+  // El saldo a favor que hoy lo cubre todo se acaba: la DUEÑA ve antes de confirmar a qué tarjeta se le cobrará después.
+  it('con $0 por cobrar y tarjeta dice a cuál van los siguientes cobros, no que hoy se le cobra', async () => {
+    vi.mocked(planesLibres.cotizar).mockResolvedValue({ ...cotizacion({ dueNow: '0.00' }), paymentCard })
+    abrir()
+    expect(await screen.findByText('Hoy se cobra $0.00')).toBeInTheDocument()
+    expect(screen.getByText(DESPUES)).toBeInTheDocument()
+    expect(screen.queryByText(HOY)).not.toBeInTheDocument()
+  })
+
+  it('con algo por cobrar y tarjeta dice que se cobra a ésa', async () => {
+    vi.mocked(planesLibres.cotizar).mockResolvedValue({ ...cotizacion(), paymentCard })
+    abrir()
+    expect(await screen.findByText('Hoy se cobra $578.84')).toBeInTheDocument()
+    expect(screen.getByText(HOY)).toBeInTheDocument()
+    expect(screen.queryByText(DESPUES)).not.toBeInTheDocument()
   })
 
   it('con algo por cobrar y sin tarjeta sí lo dice', async () => {

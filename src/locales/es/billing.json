@@ -979,6 +979,7 @@
         "hoySeCobra": "Hoy se cobra {{amount}}",
         "credito": "Ya se descuentan {{amount}} de lo que no usaste.",
         "conTarjeta": "Se cobra a tu tarjeta ••{{last4}}.",
+        "tarjetaDespues": "Tus siguientes cobros van a tu tarjeta ••{{last4}}.",
         "sinTarjeta": "Al pagar te llevamos a la página segura de Stripe.",
         "pagar": "Pagar {{amount}}",
         "confirmar": "Confirmar cambio",

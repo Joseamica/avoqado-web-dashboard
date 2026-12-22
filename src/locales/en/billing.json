@@ -979,6 +979,7 @@
         "hoySeCobra": "Charged today: {{amount}}",
         "credito": "{{amount}} of unused time is already discounted.",
         "conTarjeta": "Charged to your card ••{{last4}}.",
+        "tarjetaDespues": "Your next charges go to your card ••{{last4}}.",
         "sinTarjeta": "To pay, we'll take you to Stripe's secure page.",
         "pagar": "Pay {{amount}}",
         "confirmar": "Confirm change",
