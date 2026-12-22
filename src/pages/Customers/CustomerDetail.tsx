@@ -623,7 +623,7 @@ export default function CustomerDetail() {
 									) : creditPurchases.length > 0 ? (
 										<div className="space-y-4">
 											{creditPurchases.map((purchase) => {
-												const statusKey = `detail.credits.status.${purchase.status}`
+												const estado = purchase.displayStatus ?? purchase.status
 												const amountPaidNum = Number(purchase.amountPaid)
 												const amountStr = Number.isFinite(amountPaidNum) ? formatCurrency(amountPaidNum) : '—'
 												// hz:79185340:D6: sus días corren desde la primera clase y todavía no hay ninguna.
@@ -659,8 +659,8 @@ export default function CustomerDetail() {
 																</div>
 																<PurchaseOrigin purchase={purchase} />
 															</div>
-															<Badge variant="outline" className={getCreditStatusBadge(purchase.status)}>
-																{t(statusKey)}
+															<Badge variant="outline" className={getCreditStatusBadge(estado)}>
+																{t(`detail.credits.status.${estado}`)}
 															</Badge>
 														</div>
 														<div className="space-y-2">

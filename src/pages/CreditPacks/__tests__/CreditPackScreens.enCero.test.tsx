@@ -79,7 +79,9 @@ describe('«Ajustar» en un paquete en 0', () => {
 
   it('compra que ya venció pero sigue «Activa»: el renglón en 0 no saca botón; el que tiene saldo queda como siempre', async () => {
     const itemBalances = [saldo('Yoga', 0), saldo('Barre', 2)]
-    expect(await botones({ status: 'ACTIVE', expiresAt: AYER, itemBalances })).toEqual({ redimir: 1, ajustar: 1 })
+    expect(await botones({ status: 'ACTIVE', displayStatus: 'EXPIRED', expiresAt: AYER, itemBalances })).toEqual({ redimir: 1, ajustar: 1 })
+    // hz:c222f6db:D4: su etiqueta dice lo que manda el SERVIDOR; los botones siguen con `status`.
+    expect(screen.getByText('status.EXPIRED')).toBeInTheDocument()
   })
 
   it.each([
