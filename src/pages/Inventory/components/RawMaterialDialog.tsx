@@ -19,6 +19,7 @@ import { supplierService } from '@/services/supplier.service'
 import { guardadoSinConfirmar } from '@/services/purchaseOrder.service'
 import { Loader2, Info, Package, DollarSign, BarChart3, FileText, Wand2, Sparkles, Timer, Truck } from 'lucide-react'
 import { ALL_UNIT_OPTIONS, RAW_MATERIAL_CATEGORY_OPTIONS } from '@/lib/inventory-constants'
+import { Currency } from '@/utils/currency'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import type { IvaCompra } from '../PurchaseOrders/impuestoDeLaOrden'
 
@@ -487,14 +488,16 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   const updateMutation = useMutation({
     mutationFn: ({ datos, ligar }: { datos: UpdateRawMaterialDto & { supplierIds?: string[] }; ligar: PorLigar }) =>
       rawMaterialsApi.update(venueId, ligar.insumo!, datos),
-    onSuccess: async (_result: any, { ligar }) => {
+    onSuccess: async (result: any, { ligar }) => {
       const fallidos = await linkSuppliers(ligar.insumo!, ligar)
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['inventory-history', venueId] })
       queryClient.invalidateQueries({ queryKey: ['rawMaterial', venueId, ligar.insumo] })
       // El asistente de órdenes de compra guarda su catálogo con otra llave, y de ahí sale el IVA de cada renglón.
       queryClient.invalidateQueries({ queryKey: ['raw-materials', venueId] })
       toast({
         title: t('rawMaterials.messages.updated'),
+        description: avisoDeCosto(result?.data?.data?.stockCostCorrection),
         variant: 'default',
       })
       avisarFallidos(fallidos)
@@ -509,10 +512,21 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         setError('sku', { type: 'server', message: t('rawMaterials.validation.skuDuplicate') })
         scrollToField('sku')
       } else {
-        toast({ title: 'Error', description: msg || 'Failed to update raw material', variant: 'destructive' })
+        // Sin respuesta, `Toaster` cambia «Network Error» por «Por favor revisa tu conexión…».
+        toast({ title: 'Error', description: msg || error.message, variant: 'destructive' })
       }
     },
   })
+
+  // hz:bda06625:D1: al corregir el costo, lo que ya hay toma el costo nuevo; se le dice cuánto valía y cuánto vale, y si algo conservó
+  // el suyo. Un SERVIDOR de antes no manda el dato: queda el aviso de siempre.
+  const avisoDeCosto = (c?: { before: number; after: number; keptOwnPrice: boolean }) =>
+    [
+      c && c.before !== c.after && t('rawMaterials.messages.stockCostCorrected', { before: Currency(c.before), after: Currency(c.after) }),
+      c?.keptOwnPrice && t('rawMaterials.messages.stockCostKept'),
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined
 
   // Codex r5 #1: si mientras se guardaba el DUEÑO ya abrió otro insumo, no se le cierra ni se le borra lo que lleva.
   const sigueAbierta = (ligar: PorLigar) => {

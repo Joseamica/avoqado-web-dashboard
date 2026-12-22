@@ -23,6 +23,11 @@ const CASOS: [string, string, string][] = [
   ['Saldo inicial (datos de demostración)', 'Saldo inicial (datos de demostración)', 'Opening balance (demo data)'],
   ['Saldo inicial (importación de menú)', 'Saldo inicial (importación de menú)', 'Opening balance (menu import)'],
   ['Ajuste de existencias (asistente de producto)', 'Ajuste de existencias (asistente de producto)', 'Stock adjustment (product wizard)'],
+  [
+    'Corrección de costo: lo que había valía $2,500.00 y ahora vale $25.00',
+    'Corrección de costo: lo que había valía $2,500.00 y ahora vale $25.00',
+    'Cost correction: the stock on hand was worth $2,500.00 and is now worth $25.00',
+  ],
   ['Compra a proveedor', 'Compra a proveedor', 'Purchase from supplier'],
   ['Producción', 'Producción', 'Production'],
   ['Producción deshecha', 'Producción deshecha', 'Production undone'],

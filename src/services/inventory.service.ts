@@ -878,6 +878,8 @@ export interface GlobalInventoryMovement extends InventoryMovement {
   /** Con signo (negativo = salió valor). En una merma CON folio, `null` = «sin valorar». */
   totalCost: number | null
   supplierName?: string
+  /** Quién hizo el movimiento; un SERVIDOR de antes no lo manda. */
+  staffName?: string | null
   /** Folio de merma; null si el movimiento no pertenece a una merma registrada con folio. */
   wasteReportId?: string | null
   wasteReasonCode?: string | null
