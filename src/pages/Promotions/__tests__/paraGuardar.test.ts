@@ -6,6 +6,7 @@ import {
   categoriasParaGuardar,
   limiteParaGuardar,
   siCambio,
+  descuentoQueCambio,
   soloLoQueCambio,
   vigenciaDelFormulario,
   vigenciaParaFormulario,
@@ -178,5 +179,18 @@ describe('Vigencia en el día del negocio (D37)', () => {
     expect(zonaValida('')).toBe(CDMX)
     expect(zonaValida(undefined)).toBe(CDMX)
     expect(zonaValida(TIJUANA)).toBe(TIJUANA)
+  })
+})
+
+describe('hz:ca356e9f:D1 · el tipo y su número van juntos', () => {
+  const abierto = { name: 'Pan', type: 'FIXED_AMOUNT', value: 50 }
+  it('cambiar sólo el tipo manda también el número que se ve en pantalla (otro pudo guardar 100 en medio)', () => {
+    expect(descuentoQueCambio({ ...abierto, type: 'PERCENTAGE' }, abierto)).toEqual({ type: 'PERCENTAGE', value: 50 })
+  })
+  it('cambiar sólo el número manda también su tipo', () => {
+    expect(descuentoQueCambio({ ...abierto, value: 60 }, abierto)).toEqual({ type: 'FIXED_AMOUNT', value: 60 })
+  })
+  it('sin tocar ninguno, no se manda ninguno', () => {
+    expect(descuentoQueCambio({ ...abierto, name: 'Casa' }, abierto)).toEqual({ name: 'Casa' })
   })
 })
