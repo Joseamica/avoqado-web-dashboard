@@ -63,6 +63,8 @@ type Repetido = {
   createdByName: string | null
   remaining: number | null
   otherPack: boolean
+  /** Sólo si lo descontó su reserva de hoy: la hora de la clase (un SERVIDOR anterior no la manda). */
+  reservationStartsAt?: string
 }
 
 export default function CreditPackPurchasesTab() {
@@ -607,7 +609,7 @@ export default function CreditPackPurchasesTab() {
         </Dialog>
       )}
 
-      {/* «¿Es otro?»: el SERVIDOR no movió nada, porque a esa clienta ya se le movió ese servicio hace poco. */}
+      {/* «¿Es otro?»: el SERVIDOR no movió nada, porque a esa clienta ya se le movió ese servicio hace poco o ya lo descontó su reserva de hoy. */}
       {repetido && (
         <AlertDialog open onOpenChange={() => contestable.current === repetido && cerrarMovimiento()}>
           {/* El foco va a la ventana, no a un botón: un Enter sostenido sobre «Redimir» no contesta la pregunta (como en compras). */}
@@ -621,11 +623,11 @@ export default function CreditPackPurchasesTab() {
               <AlertDialogTitle>{t('repetido.title')}</AlertDialogTitle>
               <AlertDialogDescription>
                 {[
-                  t(repetido.quantity < 0 ? 'repetido.descontado' : 'repetido.agregado', {
-                    quien: repetido.createdByName ?? t('repetido.alguien'),
+                  t(repetido.reservationStartsAt ? 'repetido.reserva' : repetido.quantity < 0 ? 'repetido.descontado' : 'repetido.agregado', {
+                    ...(!repetido.reservationStartsAt && { quien: repetido.createdByName ?? t('repetido.alguien') }),
                     cantidad: Math.abs(repetido.quantity),
                     producto: (redeemingBalance ?? adjustingBalance)?.product.name,
-                    hora: formatTime(repetido.createdAt),
+                    hora: formatTime(repetido.reservationStartsAt ?? repetido.createdAt),
                   }),
                   repetido.otherPack && t('repetido.otroPaquete'),
                   repetido.remaining !== null && t('repetido.quedan', { count: repetido.remaining }),

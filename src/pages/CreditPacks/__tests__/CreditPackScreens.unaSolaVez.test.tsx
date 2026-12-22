@@ -362,3 +362,13 @@ it('si se le descontó de otro de sus paquetes, lo dice en lugar de cuántos que
     await within(await pregunta()).findByText(`repetido.descontado:Lupita:1:Yoga:H(${A_LAS}) repetido.otroPaquete`),
   ).toBeInTheDocument()
 })
+
+// hz:b32ef103:D4: el crédito se descontó al reservar; la hora que ayuda a contestar es la de la clase, no la de cuando reservó.
+it('si ya lo descontó su reserva de hoy, dice la hora de la clase y no quién', async () => {
+  const CLASE = '2026-12-22T16:00:00.000Z'
+  paquetes.redeemItem.mockRejectedValueOnce(yaHayOtro('t1', { createdByName: null, quantity: -2, reservationStartsAt: CLASE }))
+  await pintar()
+  fireEvent.click(await screen.findByRole('button', { name: /actions\.redeem/ }))
+  fireEvent.click(within(await ventana()).getByRole('button', { name: 'redeem.confirm' }))
+  expect(await within(await pregunta()).findByText(`repetido.reserva:2:Yoga:H(${CLASE}) repetido.quedan:4`)).toBeInTheDocument()
+})
