@@ -1682,6 +1682,15 @@ describe('ReservationDetail — Deshacer llegada', () => {
     expect(svc.undoCheckIn).toHaveBeenCalledTimes(1)
   })
 
+  it('🔴 sin respuesta y al releer ya hay otra llegada, aunque sea del mismo minuto: lo dice, para no deshacer la verdadera', async () => {
+    svc.undoCheckIn.mockRejectedValue({ message: 'Network Error' })
+    const dialogo = await abrir()
+    mockReservation = { ...createTestReservation('CHECKED_IN'), checkedInAt: '2026-03-15T14:05:41.000Z' }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'undoCheckIn.button' }))
+    await screen.findByText('undoCheckIn.anotherArrival')
+    expect(screen.queryByText('detail.unknownOutcome')).toBeNull()
+  })
+
   it('🔴 con la pregunta abierta llega otra vez: deshace la llegada que se enseñaba, no la nueva', async () => {
     const { qc } = await renderDetail()
     fireEvent.click(screen.getByRole('button', { name: 'undoCheckIn.button' }))
@@ -1728,6 +1737,8 @@ describe('ReservationDetail — Deshacer llegada', () => {
 
   it('los textos', () => {
     expect(reservationsEs.undoCheckIn.button).toBe('Deshacer llegada')
+    // Igual que en el POS.
+    expect(reservationsEs.undoCheckIn.anotherArrival).toBe('Esa llegada ya se deshizo. La de ahora es otra, más nueva: revísala.')
     expect(Object.keys(reservationsEn.undoCheckIn)).toEqual(Object.keys(reservationsEs.undoCheckIn))
     // El permiso se llama igual que en «Roles y permisos».
     expect(reservationsEs.undoCheckIn.needsPermission).toContain('«Cancelar cuentas sin cobrar»')

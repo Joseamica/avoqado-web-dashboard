@@ -852,6 +852,7 @@
     "depositKept": "The deposit paid online stays on the reservation.",
     "success": "Arrival undone",
     "alreadyUndone": "This arrival was already undone",
+    "anotherArrival": "That arrival was already undone. The current one is another, newer one: check it.",
     "failed": "The arrival was not undone",
     "orderCancelled": "Their order {{folio}} was cancelled.",
     "hasPayment": "Their order already has a payment. To undo the arrival, refund it first.",

@@ -90,7 +90,8 @@ function FichaDeReserva() {
   // pantalla y lo dice («No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.»); la pantalla no deduce nada ni lo reenvía.
   // Codex r13 #3: el aviso de duda de ESTA reserva vive en la caché por folio (lo escribe también la mutación aunque la ventana ya no
   // esté), así que la ficha que se abra después de salir y volver lo enseña igual. Nunca se pide al SERVIDOR.
-  const { data: huboDuda = false } = useQuery({
+  // hz:nube0000:na59c6c6: si lo que quedó en duda fue deshacer una llegada, guarda cuál (su `checkedInAt`).
+  const { data: huboDuda = false } = useQuery<boolean | string>({
     queryKey: claveDeDuda(venueId, reservationId),
     queryFn: () => false,
     enabled: false,
@@ -192,12 +193,12 @@ function FichaDeReserva() {
   }
   // Sin respuesta: la ventana se cierra y la ficha se vuelve a leer DESDE CERO (`resetQueries`): mientras llega se ve el «Cargando…» de
   // siempre, nunca la reserva de antes con sus botones (Codex r12 #1). Si RECEPCIÓN lo repite y ya había quedado, el SERVIDOR lo frena.
-  const quedoEnDuda = (id: string, enviadoEn?: number) => {
+  const quedoEnDuda = (id: string, enviadoEn?: number, duda: boolean | string = true) => {
     setCambiarClaseDe(null)
     setShowCancelDialog(false)
     setDeshacerLlegadaDe(null)
     if (!dudaYaResuelta(queryClient, venueId, id, enviadoEn)) {
-      queryClient.setQueryData(claveDeDuda(venueId, id), true)
+      queryClient.setQueryData(claveDeDuda(venueId, id), duda)
       queryClient.resetQueries({ queryKey: ['reservation', venueId, id] })
     }
     releerTodo(id)
@@ -240,8 +241,8 @@ function FichaDeReserva() {
       setDeshacerLlegadaDe(null)
       releerTodo(id)
     },
-    onError: (error: any, { id }) => {
-      if (esRespuestaDudosa(error)) return quedoEnDuda(id)
+    onError: (error: any, { id, checkedInAt }) => {
+      if (esRespuestaDudosa(error)) return quedoEnDuda(id, undefined, checkedInAt ?? true)
       const { code, required, message, details } = error.response.data ?? {}
       const porQue =
         code === 'CHECK_IN_UNDO_HAS_PAYMENT'
@@ -337,10 +338,12 @@ function FichaDeReserva() {
     },
   })
 
+  // Al releer ya hay otra llegada: aquélla sí se deshizo. Se dice, para que nadie deshaga la verdadera (como en el POS).
+  const yaEsOtraLlegada = typeof huboDuda === 'string' && !!reservation?.checkedInAt && reservation.checkedInAt !== huboDuda
   const avisoDeDuda = huboDuda && (
     <div role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-input bg-muted p-3 text-sm">
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-      <span>{t('detail.unknownOutcome')}</span>
+      <span>{t(yaEsOtraLlegada ? 'undoCheckIn.anotherArrival' : 'detail.unknownOutcome')}</span>
     </div>
   )
 
