@@ -62,7 +62,7 @@ it('30 s para TODO, con la repetición incluida: al vencer queda en duda y no sa
     if (salidas === 1) return Promise.reject(new AxiosError('Network Error', AxiosError.ERR_NETWORK, config))
     // El SERVIDOR colgado: sólo termina cuando vence el plazo que ya venía corriendo.
     return new Promise((_ok, no) => {
-      config.signal?.addEventListener?.('abort', () => no(new CanceledError(undefined, config)))
+      config.signal?.addEventListener?.('abort', () => no(Object.assign(new CanceledError(), { config })))
       setTimeout(() => plazo.abort(), 20)
     })
   }
