@@ -542,6 +542,7 @@
     "downloadMissing_other": "Descargar los {{count}} que faltan",
     "missingFile": "Clientes que faltan.xlsx",
     "notSaved": "No se importó",
+    "finish": "Listo",
     "reviewAgain": "Revisar otra vez",
     "otherFile": "Subir otro archivo",
     "showMore": "Mostrar más ({{count}})",

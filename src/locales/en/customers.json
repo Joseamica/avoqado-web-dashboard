@@ -542,6 +542,7 @@
     "downloadMissing_other": "Download the {{count}} missing",
     "missingFile": "Missing customers.xlsx",
     "notSaved": "Not imported",
+    "finish": "Done",
     "reviewAgain": "Review again",
     "otherFile": "Upload another file",
     "showMore": "Show more ({{count}})",

@@ -199,3 +199,14 @@ it('el formato sale con la lista de paquetes; si no se pueden leer, sale sin ell
   await userEvent.click(screen.getByRole('button', { name: 'Descargar formato' }))
   await waitFor(() => expect(servicio.crearFormato).toHaveBeenLastCalledWith([]))
 })
+
+it('antes de importar, «los que faltan» no cuenta los que sí van a entrar; al terminar, el botón es «Listo» y cierra', async () => {
+  todoBien()
+  await subir(revisado(2, 'Ana López'), CON_ERROR)
+  expect(await screen.findByRole('button', { name: 'Descargar el que falta' })).toBeInTheDocument()
+  await userEvent.click(await importar())
+  await screen.findByText('1 importado')
+  expect(screen.queryByRole('button', { name: /^Importar \d/ })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Listo' }))
+  expect(alCerrar).toHaveBeenCalled()
+})

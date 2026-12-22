@@ -65,7 +65,9 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
   }, [filas])
   const delGrupo = useMemo(() => filas.filter(f => grupoDe(f) === grupo), [filas, grupo])
   const porMandar = useMemo(() => filas.filter(seManda).length, [filas])
-  const faltan = useMemo(() => filas.filter(falta), [filas])
+  const pendientes = useMemo(() => filas.filter(falta), [filas])
+  // Lo que está por mandarse sólo «falta» si se cortó a la mitad.
+  const faltan = useMemo(() => pendientes.filter(f => cortado || !seManda(f)), [pendientes, cortado])
   /** «Aceptar las 12 con nota»: sólo las que no traen otro aviso, para que nada se acepte sin leerse. */
   const porAviso = useMemo(() => {
     const n = new Map<AvisoDelRenglon, number>()
@@ -136,9 +138,9 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
   const guardar = () =>
     unaALaVez('GUARDANDO', async () => {
       let lista = filas
-      const pendientes = lista.filter(seManda)
+      const porEnviar = lista.filter(seManda)
       const hechas = cortado ? avance.van : 0
-      const total = hechas + pendientes.length
+      const total = hechas + porEnviar.length
       let van = hechas
       let cambios = 0
       setAvance({ van, total })
@@ -146,7 +148,7 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
       setCambiaron(0)
       try {
         for (const tanda of enTandas(
-          pendientes.map(f => ({ ...f, persona: f.revisado.persona })),
+          porEnviar.map(f => ({ ...f, persona: f.revisado.persona })),
           POR_TANDA,
         )) {
           const resultados = await importCustomerRows(
@@ -182,8 +184,7 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
       }
     })
 
-  const aceptar = (fila: number, aceptada: boolean) =>
-    setFilas(antes => antes.map(f => (f.renglon.fila === fila ? { ...f, aceptada } : f)))
+  const aceptar = (fila: number, aceptada: boolean) => setFilas(antes => antes.map(f => (f.renglon.fila === fila ? { ...f, aceptada } : f)))
   const aceptarTodas = (codigo: AvisoDelRenglon) =>
     setFilas(antes =>
       antes.map(f =>
@@ -225,7 +226,10 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
     if (!p.ilimitado) partes.push(t('import.left', { left: p.quedan, total: p.de }))
     partes.push(t('import.boughtOn', { date: dia(p.compradoEl) }))
     if (sinPaquete) partes.push(t(`import.noPack.${sinPaquete}`))
-    else partes.push(p.venceEl ? t('import.expiresOn', { date: dia(p.venceEl) }) : t(p.desdeLaPrimera ? 'import.fromFirstClass' : 'import.neverExpires'))
+    else
+      partes.push(
+        p.venceEl ? t('import.expiresOn', { date: dia(p.venceEl) }) : t(p.desdeLaPrimera ? 'import.fromFirstClass' : 'import.neverExpires'),
+      )
     return partes.join(' · ')
   }
 
@@ -240,12 +244,15 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
       title={t('import.title')}
       contentClassName="bg-muted/30"
       actions={
-        hayLista && (
+        hayLista &&
+        (cuantas.IMPORTADA > 0 && porMandar === 0 && !ocupado ? (
+          <Button onClick={onClose}>{t('import.finish')}</Button>
+        ) : (
           <Button onClick={guardar} disabled={!!ocupado || porMandar === 0} data-tour="customers-import-submit">
             {guardando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {cortado ? t('import.resume') : t('import.submit', { count: porMandar })}
           </Button>
-        )
+        ))
       }
     >
       <div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
@@ -338,26 +345,26 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
                   </Button>
                 ))}
               {faltan.length > 0 && !guardando && (
-                <>
-                  <Button size="sm" variant="ghost" onClick={descargarFaltantes}>
-                    <Download className="mr-2 h-4 w-4" />
-                    {t('import.downloadMissing', { count: faltan.length })}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!!ocupado}
-                    onClick={() =>
-                      revisar(
-                        async () => faltan.map(f => f.renglon),
-                        filas.filter(f => !falta(f)),
-                      )
-                    }
-                  >
-                    <RefreshCw className="mr-2 h-4 w-4" />
-                    {t('import.reviewAgain')}
-                  </Button>
-                </>
+                <Button size="sm" variant="ghost" onClick={descargarFaltantes}>
+                  <Download className="mr-2 h-4 w-4" />
+                  {t('import.downloadMissing', { count: faltan.length })}
+                </Button>
+              )}
+              {pendientes.length > 0 && !guardando && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!!ocupado}
+                  onClick={() =>
+                    revisar(
+                      async () => pendientes.map(f => f.renglon),
+                      filas.filter(f => !falta(f)),
+                    )
+                  }
+                >
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                  {t('import.reviewAgain')}
+                </Button>
               )}
               <Button size="sm" variant="ghost" disabled={!!ocupado} onClick={() => inputRef.current?.click()}>
                 <Upload className="mr-2 h-4 w-4" />
