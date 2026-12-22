@@ -9,7 +9,9 @@ import KitchenHistory from '../KitchenHistory'
 const m = vi.hoisted(() => ({ fetch: vi.fn(), venueId: 'v1', hasAccess: true, can: true }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: m.venueId, fullBasePath: '/venues/demo' }) }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Mexico_City' } }) }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => m.can && p === 'printers:read' }) }))
+vi.mock('@/hooks/use-access', () => ({
+  useAccess: () => ({ can: (p: string) => p === 'reports:read' || (m.can && p === 'printers:read') }),
+}))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: m.hasAccess }) }))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
 vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))

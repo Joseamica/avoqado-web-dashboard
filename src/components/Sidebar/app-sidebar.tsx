@@ -44,6 +44,7 @@
   Calculator,
   Inbox,
   Landmark,
+  ChefHat,
   Percent,
   Scale,
   Upload,
@@ -961,6 +962,15 @@ export function AppSidebar({
         icon: Percent,
         permission: 'reports:read',
         keywords: ['descuentos', 'motivo de descuento', 'ajuste de precio', 'discounts', 'por qué'],
+      },
+      {
+        title: t('sidebar:reportsMenu.kitchenHistory'),
+        url: 'reports/kitchen-history',
+        icon: ChefHat,
+        permission: 'reports:read',
+        premiumLocked: !hasFeatureAccess('KITCHEN_DISPLAY'),
+        gatedFeature: 'KITCHEN_DISPLAY',
+        keywords: ['cocina', 'comandas', 'kds', 'tiempos', 'cuánto tarda la cocina', 'pantalla de cocina'],
       },
       {
         title: t('sidebar:reportsMenu.promotions'),

@@ -122,7 +122,8 @@
     "taxes": "Impuestos",
     "voids": "Productos cancelados",
     "modifiers": "Modificadores",
-    "appliedDiscounts": "Descuentos"
+    "appliedDiscounts": "Descuentos",
+    "kitchenHistory": "Historial de cocina"
   },
   "playtelecom": {
     "title": "PlayTelecom",

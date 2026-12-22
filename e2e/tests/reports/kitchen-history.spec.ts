@@ -1,0 +1,188 @@
+/**
+ * Reportes › «Historial de cocina» (hz:nube0000:na45839e): se llega por el menú, el buscador no pierde el foco, cada estado se ve
+ * distinto, la comanda no se parte en renglones y sin `reports:read` no hay renglón, página ni petición.
+ * El idioma de las pruebas es inglés (`en/reports.json`). Playwright empata rutas en orden inverso: la del reporte va DESPUÉS de setupApiMocks.
+ */
+import { test, expect, type Page, type Route } from '@playwright/test'
+import { setupApiMocks } from '../../fixtures/api-mocks'
+import { StaffRole, createMockVenue } from '../../fixtures/mock-data'
+
+test.setTimeout(45_000)
+test.use({ viewport: { width: 1280, height: 900 } })
+
+const PAGINA = '/venues/venue-alpha/reports/kitchen-history'
+const VACIO_PERIODO = 'No tickets reached the kitchen display in this period.'
+const VACIO_BUSQUEDA = 'No tickets match that search in this period.'
+const CUALQUIER_VACIO = /No tickets (reached|match)|not using the kitchen display/
+
+const comanda = {
+  id: 'k1',
+  orderId: 'o1',
+  folio: 'A-1',
+  cuenta: 'Mesa 12',
+  tipo: 'DINE_IN',
+  estacion: 'Cocina',
+  entro: '2026-12-20T20:00:00.000Z',
+  estado: 'LISTA',
+  lista: '2026-12-20T20:12:00.000Z',
+  segundos: 720,
+  deGolpe: false,
+  productos: ['Hamburguesa con queso y tocino', 'Ensalada de la casa con aderezo aparte', 'Agua fresca grande'].map((nombre, i) => ({
+    id: `p${i}`,
+    nombre,
+    cantidad: 2,
+    cancelados: 0,
+    modificadores: [],
+    notas: null,
+    tiempo: null,
+    empezo: null,
+    lista: '2026-12-20T20:12:00.000Z',
+    segundos: 720,
+  })),
+}
+
+function reporte(rows: unknown[]) {
+  return {
+    from: '2026-12-14T10:00:00.000Z',
+    to: '2026-12-21T09:59:59.999Z',
+    conPantalla: true,
+    estaciones: [{ id: 's1', name: 'Cocina' }],
+    resumen: {
+      comandas: rows.length,
+      listas: rows.length,
+      canceladas: 0,
+      enCocina: 0,
+      sinMarcar: 0,
+      deGolpe: 0,
+      tiempoTipico: rows.length ? { segundos: 720, de: rows.length } : null,
+    },
+    rows,
+    pagination: { page: 1, pageSize: 50, total: rows.length, totalPages: 1 },
+  }
+}
+
+const responder = (route: Route, rows: unknown[]) =>
+  route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: reporte(rows) }) })
+
+/** Sesión + la ruta del reporte. Devuelve las URL que se pidieron. */
+async function preparar(page: Page, contestar: (route: Route, q: string | null) => unknown, permisos?: string[]) {
+  const venue = createMockVenue({ id: 'venue-alpha', slug: 'venue-alpha', ...(permisos ? { permissions: permisos } : {}) })
+  await setupApiMocks(page, { userRole: permisos ? StaffRole.MANAGER : StaffRole.OWNER, venues: [venue] })
+  // El recorrido de bienvenida del Inicio tapa el menú: se da por visto.
+  await page.route('**/api/v1/dashboard/venues/*/onboarding-state', route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { 'platform-welcome-completed': true } }),
+    }),
+  )
+  const pedidas: URL[] = []
+  await page.route('**/reports/venues/*/kitchen-history**', route => {
+    const url = new URL(route.request().url())
+    pedidas.push(url)
+    return contestar(route, url.searchParams.get('q'))
+  })
+  return pedidas
+}
+
+// Acotado al menú lateral: la miga de pan lleva el mismo texto.
+const menu = (page: Page) => page.locator('[data-sidebar="sidebar"]')
+const renglonDelMenu = (page: Page) => menu(page).getByRole('link', { name: 'Kitchen history' })
+
+/** En desarrollo, las herramientas de TanStack Query tapan la esquina del menú. */
+async function abrir(page: Page, url: string) {
+  await page.goto(url)
+  await page.addStyleTag({ content: '.tsqd-parent-container, .tsqd-open-btn-container { display: none !important }' })
+}
+
+async function entrarPorElMenu(page: Page) {
+  await abrir(page, '/venues/venue-alpha/home')
+  await page.getByRole('button', { name: 'Reports', exact: true }).click()
+  await renglonDelMenu(page).click()
+  await expect(page).toHaveURL(new RegExp(`${PAGINA}$`))
+  await expect(page.getByRole('heading', { name: 'Kitchen history' })).toBeVisible()
+}
+
+const buscador = (page: Page) => page.getByRole('searchbox', { name: 'Search by table, name or order number' })
+/** Ni la página ni la caja de la tabla (que esconde el desborde tras su propio desplazamiento) quedan más anchas que su espacio. */
+async function sinDesborde(page: Page) {
+  const sobra = (el: Element) => el.scrollWidth - el.clientWidth
+  await expect.poll(() => page.locator('html').evaluate(sobra)).toBeLessThanOrEqual(0)
+  await expect.poll(() => page.getByRole('table').locator('..').evaluate(sobra)).toBeLessThanOrEqual(0)
+}
+
+test('1 — el buscador conserva foco y texto cuando llega la respuesta, y pide una sola vez', async ({ page }) => {
+  const pedidas = await preparar(page, async (route, q) => {
+    if (q) await new Promise(r => setTimeout(r, 800))
+    return responder(route, q ? [comanda] : [])
+  })
+  await entrarPorElMenu(page)
+  await expect(page.getByText(VACIO_PERIODO)).toBeVisible()
+
+  await buscador(page).pressSequentially('Mesa 12', { delay: 40 })
+  await expect(page.getByRole('button', { name: 'See the items of Mesa 12' })).toBeVisible()
+
+  await expect(buscador(page)).toBeFocused()
+  await expect(buscador(page)).toHaveValue('Mesa 12')
+  expect(pedidas.map(u => u.searchParams.get('q')).filter(q => q !== null)).toEqual(['Mesa 12'])
+})
+
+test('2 — cargando, periodo vacío, búsqueda sin resultados y error se ven distintos', async ({ page }) => {
+  let soltar!: () => void
+  const retenida = new Promise<void>(r => (soltar = r))
+  let falla = false
+  const pedidas = await preparar(page, async route => {
+    if (falla) return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' })
+    await retenida
+    return responder(route, [])
+  })
+  await entrarPorElMenu(page)
+
+  // Cargando: la petición ya salió y no se ha contestado.
+  await expect.poll(() => pedidas.length).toBeGreaterThan(0)
+  await expect(page.locator('.animate-pulse').first()).toBeVisible()
+  await expect(page.getByText(CUALQUIER_VACIO)).toHaveCount(0)
+  await expect(page.getByRole('table')).toHaveCount(0)
+
+  soltar()
+  await expect(page.getByText(VACIO_PERIODO)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+
+  await buscador(page).fill('zzz')
+  await expect(page.getByText(VACIO_BUSQUEDA)).toBeVisible()
+  await expect(page.getByText(VACIO_PERIODO)).toHaveCount(0)
+
+  falla = true
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(page.getByText(CUALQUIER_VACIO)).toHaveCount(0)
+  await expect(page.getByRole('table')).toHaveCount(0)
+})
+
+test('3 — «Mesa 12» no se parte en dos renglones y la página no se desborda', async ({ page }) => {
+  await preparar(page, route => responder(route, [comanda]))
+  await entrarPorElMenu(page)
+
+  const boton = page.getByRole('button', { name: 'See the items of Mesa 12' })
+  await expect(boton).toBeVisible()
+  expect((await boton.boundingBox())!.height).toBeLessThan(30)
+  await sinDesborde(page)
+
+  await page.setViewportSize({ width: 375, height: 800 })
+  await expect(boton).toBeVisible()
+  await sinDesborde(page)
+})
+
+test('4 — sin reports:read no hay renglón en el menú, ni página, ni petición', async ({ page }) => {
+  // Conserva otro reporte para que el grupo «Reports» exista y la ausencia del renglón diga algo.
+  const pedidas = await preparar(page, route => responder(route, [comanda]), ['orders:read', 'tpv-reports:pay-later-aging'])
+
+  await abrir(page, PAGINA)
+  await expect(page.getByText('Access Denied')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Kitchen history' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Reports', exact: true }).click()
+  await expect(menu(page).getByRole('link', { name: 'Accounts Receivable' })).toBeVisible()
+  await expect(renglonDelMenu(page)).toHaveCount(0)
+  expect(pedidas).toEqual([])
+})

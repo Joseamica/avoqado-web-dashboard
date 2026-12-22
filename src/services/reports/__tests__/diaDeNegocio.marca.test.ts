@@ -10,6 +10,7 @@ const getMock = vi.fn()
 vi.mock('@/api', () => ({ default: { get: (...args: unknown[]) => getMock(...args) } }))
 
 import { fetchAppliedDiscounts } from '@/services/reports/appliedDiscounts.service'
+import { fetchKitchenHistory } from '@/services/reports/kitchenHistory.service'
 import { fetchPaymentMethods } from '@/services/reports/paymentMethods.service'
 import { fetchPromotionSales } from '@/services/reports/promotions.service'
 import { fetchRefunds } from '@/services/reports/refunds.service'
@@ -44,6 +45,7 @@ describe('los reportes de la fase 1 mandan diaDeNegocio=1', () => {
     ['Reembolsos', () => fetchRefunds(R)],
     ['Promociones', () => fetchPromotionSales(R)],
     ['Descuentos aplicados', () => fetchAppliedDiscounts({ venueId: 'v1', from: DESDE, to: HASTA, page: 1 })],
+    ['Historial de cocina', () => fetchKitchenHistory('v1', { from: DESDE, to: HASTA, page: 1 })],
     ['Tipos de pago: lo que te costaron', () => getTenderCommissions('v1')],
     ['Tarjetas de regalo: resumen del periodo', () => getGiftCardSummary('v1', { from: '2026-12-01', to: '2026-12-05' })],
     ['Sugerencias de venta: desempeño', () => upsellService.getPerformance('v1')],

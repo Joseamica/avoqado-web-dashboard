@@ -89,7 +89,8 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
   const query = useQuery({
     queryKey: kitchenHistoryKeys.report(venueId ?? '', filters),
     queryFn: () => fetchKitchenHistory(venueId!, filters),
-    enabled: !!venueId && hasAccess && !demasiadoLargo,
+    // El candado de la ruta deja pintar la página mientras cargan los permisos: sin esto la petición sale antes del «acceso denegado».
+    enabled: !!venueId && can('reports:read') && hasAccess && !demasiadoLargo,
     staleTime: 30_000,
     retry: (intentos, error) => intentos < 1 && !esSinPermiso(error),
     refetchOnWindowFocus: false,

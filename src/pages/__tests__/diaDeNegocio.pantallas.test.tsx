@@ -130,6 +130,7 @@ import AppliedDiscounts from '@/pages/Reports/AppliedDiscounts'
 import BankAndCash from '@/pages/Reports/BankAndCash'
 import BusinessSummary from '@/pages/Reports/BusinessSummary'
 import IncomeStatement from '@/pages/Reports/IncomeStatement'
+import KitchenHistory from '@/pages/Reports/KitchenHistory'
 import PaymentMethods from '@/pages/Reports/PaymentMethods'
 import PromotionSales from '@/pages/Reports/PromotionSales'
 import Refunds from '@/pages/Reports/Refunds'
@@ -254,6 +255,15 @@ const FASE_1: Caso[] = [
     nombre: 'Descuentos aplicados',
     pantalla: () => <AppliedDiscounts />,
     ruta: /discounts\/applied/,
+    desde: 'from',
+    hasta: 'to',
+    marca: true,
+    selector: true,
+  },
+  {
+    nombre: 'Historial de cocina',
+    pantalla: () => <KitchenHistory />,
+    ruta: /reports\/venues\/v1\/kitchen-history/,
     desde: 'from',
     hasta: 'to',
     marca: true,
