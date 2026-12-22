@@ -48,10 +48,12 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { includesNormalized } from '@/lib/utils'
 
 import { describeBalance, diasSinEstrenar, faltasText } from './creditBalanceDisplay'
-import { enviarIntento, intentoEnDuda } from './intentoDeCredito'
+import { enviarIntento, intentoEnDuda, type IntentoDeCredito } from './intentoDeCredito'
 import { PurchaseOrigin } from './PurchaseOrigin'
 
-type Movimiento = { balance: CreditItemBalance; quantity: number; reason: string }
+/** Con `clave`, el que quedó sin confirmar y la ventana está enseñando. */
+type Movimiento = { balance: CreditItemBalance; quantity: number; reason: string; clave?: string }
+const idDelIntento = (accion: 'redeem' | 'adjust', venueId: string, balance: CreditItemBalance) => `${accion}:${venueId}:${balance.id}`
 
 export default function CreditPackPurchasesTab() {
   const { venueId, fullBasePath } = useCurrentVenue()
@@ -78,6 +80,8 @@ export default function CreditPackPurchasesTab() {
   const [adjustingBalance, setAdjustingBalance] = useState<CreditItemBalance | null>(null)
   const [adjustQuantity, setAdjustQuantity] = useState(0)
   const [adjustReason, setAdjustReason] = useState('')
+  /** Lo que la ventana abierta enseña como sin confirmar. Al tocar el botón sale eso o lo capturado: siempre lo que se está viendo. */
+  const [enDuda, setEnDuda] = useState<IntentoDeCredito>()
 
   const listQuery = useQuery({
     queryKey: ['credit-pack-purchases', venueId, pagination.pageIndex, pagination.pageSize, statusFilter],
@@ -120,10 +124,11 @@ export default function CreditPackPurchasesTab() {
   const enviando = useIsMutating({ mutationKey: ['mover-credito'] }) > 0
   // Un doble clic llega antes de que el botón se apague: el segundo no se manda (serían dos avisos por un solo canje).
   const yaEnviando = () => queryClient.isMutating({ mutationKey: ['mover-credito'] }) > 0
-  const idDelIntento = (accion: 'redeem' | 'adjust', balance: CreditItemBalance) => `${accion}:${venueId}:${balance.id}`
   const alFallar = (error: any, accion: 'redeem' | 'adjust', balance: CreditItemBalance) => {
     // En la duda lo dice la ventana, que sigue abierta. El «no tienes permiso» al terminar un intento en duda también se dice.
-    if (!intentoEnDuda(idDelIntento(accion, balance)) || error.response?.status === 403) {
+    const pendiente = intentoEnDuda(idDelIntento(accion, venueId, balance))
+    setEnDuda(pendiente)
+    if (!pendiente || error.response?.status === 403) {
       toast({ title: tCommon('common.error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
     }
     queryClient.invalidateQueries({ queryKey: ['credit-pack-purchases', venueId] })
@@ -136,8 +141,8 @@ export default function CreditPackPurchasesTab() {
 
   const redeemMutation = useMutation({
     mutationKey: ['mover-credito'],
-    mutationFn: ({ balance, quantity, reason }: Movimiento) =>
-      enviarIntento(idDelIntento('redeem', balance), { quantity, reason }, intento =>
+    mutationFn: ({ balance, ...pedido }: Movimiento) =>
+      enviarIntento(idDelIntento('redeem', venueId, balance), pedido, intento =>
         creditPackService.redeemItem(venueId, balance.id, { quantity: intento.quantity }, intento.clave),
       ),
     onSuccess: () => {
@@ -147,12 +152,11 @@ export default function CreditPackPurchasesTab() {
     },
     onError: (error, { balance }) => alFallar(error, 'redeem', balance),
   })
-  const canjeEnDuda = !!redeemingBalance && !!intentoEnDuda(idDelIntento('redeem', redeemingBalance))
 
   const adjustMutation = useMutation({
     mutationKey: ['mover-credito'],
-    mutationFn: ({ balance, quantity, reason }: Movimiento) =>
-      enviarIntento(idDelIntento('adjust', balance), { quantity, reason }, intento =>
+    mutationFn: ({ balance, ...pedido }: Movimiento) =>
+      enviarIntento(idDelIntento('adjust', venueId, balance), pedido, intento =>
         creditPackService.adjustBalance(venueId, balance.id, { quantity: intento.quantity, reason: intento.reason }, intento.clave),
       ),
     onSuccess: () => {
@@ -162,7 +166,6 @@ export default function CreditPackPurchasesTab() {
     },
     onError: (error, { balance }) => alFallar(error, 'adjust', balance),
   })
-  const ajusteEnDuda = !!adjustingBalance && !!intentoEnDuda(idDelIntento('adjust', adjustingBalance))
 
   const toggleRow = useCallback((id: string) => {
     setExpandedRows(prev => {
@@ -252,7 +255,7 @@ export default function CreditPackPurchasesTab() {
                           ajustar un saldo a mano sigue siendo ADMINISTRAR (`creditPacks:update`).
                           Con un solo gate el boton se le escondia a quien el server SI autoriza. */}
                       <PermissionGate permission="creditPacks:redeem">
-                        <Button size="sm" variant="outline" className="cursor-pointer" disabled={enviando} onClick={() => { setRedeemingBalance(balance); setRedeemingPurchase(purchase); setRedeemQuantity(intentoEnDuda(`redeem:${venueId}:${balance.id}`)?.quantity ?? 1) }}>
+                        <Button size="sm" variant="outline" className="cursor-pointer" disabled={enviando} onClick={() => { setRedeemingBalance(balance); setRedeemingPurchase(purchase); setRedeemQuantity(1); setEnDuda(intentoEnDuda(idDelIntento('redeem', venueId, balance))) }}>
                           <RefreshCcw className="h-3 w-3 mr-1" />
                           {t('actions.redeem')}
                         </Button>
@@ -260,7 +263,7 @@ export default function CreditPackPurchasesTab() {
                       {/* Un Ilimitado no tiene saldo que ajustar (el SERVIDOR lo rechaza con CREDIT_UNLIMITED_NO_ADJUST). */}
                       {saldo.kind === 'count' && (
                         <PermissionGate permission="creditPacks:update">
-                          <Button size="sm" variant="outline" className="cursor-pointer" disabled={enviando} onClick={() => { const previo = intentoEnDuda(`adjust:${venueId}:${balance.id}`); setAdjustingBalance(balance); setAdjustQuantity(previo?.quantity ?? 0); setAdjustReason(previo?.reason ?? '') }}>
+                          <Button size="sm" variant="outline" className="cursor-pointer" disabled={enviando} onClick={() => { setAdjustingBalance(balance); setAdjustQuantity(0); setAdjustReason(''); setEnDuda(intentoEnDuda(idDelIntento('adjust', venueId, balance))) }}>
                             {t('actions.adjust')}
                           </Button>
                         </PermissionGate>
@@ -511,7 +514,7 @@ export default function CreditPackPurchasesTab() {
               {/* En la duda no se enseña restante ni vigencia: son los de antes de ese canje, y pudo haber quedado. */}
               {redeemingBalance.unlimited ? (
                 // Ilimitado: se registra 1 uso, sin máximo ni restante (D679).
-                !canjeEnDuda && (
+                !enDuda && (
                   <p className="text-sm text-muted-foreground">
                     {redeemingPurchase && diasSinEstrenar(redeemingPurchase) !== null
                       ? t('unlimited.notStarted', { count: diasSinEstrenar(redeemingPurchase) })
@@ -521,19 +524,19 @@ export default function CreditPackPurchasesTab() {
               ) : (
                 <>
                   <Label>{t('redeem.quantityLabel')}</Label>
-                  <Input type="number" min={1} max={redeemingBalance.remainingQuantity} value={redeemQuantity} onChange={e => setRedeemQuantity(parseInt(e.target.value) || 1)} disabled={enviando || canjeEnDuda} className="mt-1" />
-                  {!canjeEnDuda && (
+                  <Input type="number" min={1} max={redeemingBalance.remainingQuantity} value={enDuda?.quantity ?? redeemQuantity} onChange={e => setRedeemQuantity(parseInt(e.target.value) || 1)} disabled={enviando || !!enDuda} className="mt-1" />
+                  {!enDuda && (
                     <p className="text-sm text-muted-foreground mt-1">
                       {restantes(redeemingBalance)}
                     </p>
                   )}
                 </>
               )}
-              {canjeEnDuda && <p role="status" className="text-sm font-medium mt-3">{t('redeem.enDuda')}</p>}
+              {enDuda && <p role="status" className="text-sm font-medium mt-3">{t('redeem.enDuda')}</p>}
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setRedeemingBalance(null)} disabled={enviando}>{t('redeem.cancel')}</Button>
-              <Button onClick={() => !yaEnviando() && redeemMutation.mutate({ balance: redeemingBalance, quantity: redeemQuantity, reason: '' })} disabled={enviando}>{enviando ? tCommon('common.saving') : t('redeem.confirm')}</Button>
+              <Button onClick={() => !yaEnviando() && redeemMutation.mutate({ balance: redeemingBalance, ...(enDuda ?? { quantity: redeemQuantity, reason: '' }) })} disabled={enviando}>{enviando ? tCommon('common.saving') : t('redeem.confirm')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -548,24 +551,24 @@ export default function CreditPackPurchasesTab() {
               <DialogDescription>{adjustingBalance.product.name}</DialogDescription>
             </DialogHeader>
             <div className="py-2 space-y-3">
-              {!ajusteEnDuda && (
+              {!enDuda && (
                 <p className="text-sm text-muted-foreground">
                   {restantes(adjustingBalance)}
                 </p>
               )}
               <div>
                 <Label>{t('adjust.quantityLabel')}</Label>
-                <Input type="number" value={adjustQuantity} onChange={e => setAdjustQuantity(parseInt(e.target.value) || 0)} disabled={enviando || ajusteEnDuda} className="mt-1" />
+                <Input type="number" value={enDuda?.quantity ?? adjustQuantity} onChange={e => setAdjustQuantity(parseInt(e.target.value) || 0)} disabled={enviando || !!enDuda} className="mt-1" />
               </div>
               <div>
                 <Label>{t('adjust.reasonLabel')}</Label>
-                <Textarea value={adjustReason} onChange={e => setAdjustReason(e.target.value)} placeholder={t('adjust.reasonPlaceholder')} disabled={enviando || ajusteEnDuda} className="mt-1" />
+                <Textarea value={enDuda?.reason ?? adjustReason} onChange={e => setAdjustReason(e.target.value)} placeholder={t('adjust.reasonPlaceholder')} disabled={enviando || !!enDuda} className="mt-1" />
               </div>
-              {ajusteEnDuda && <p role="status" className="text-sm font-medium">{t('adjust.enDuda')}</p>}
+              {enDuda && <p role="status" className="text-sm font-medium">{t('adjust.enDuda')}</p>}
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setAdjustingBalance(null)} disabled={enviando}>{t('adjust.cancel')}</Button>
-              <Button onClick={() => !yaEnviando() && adjustMutation.mutate({ balance: adjustingBalance, quantity: adjustQuantity, reason: adjustReason })} disabled={enviando || !adjustReason || adjustQuantity === 0}>{enviando ? tCommon('common.saving') : t('adjust.confirm')}</Button>
+              <Button onClick={() => !yaEnviando() && adjustMutation.mutate({ balance: adjustingBalance, ...(enDuda ?? { quantity: adjustQuantity, reason: adjustReason }) })} disabled={enviando || (!enDuda && (!adjustReason || adjustQuantity === 0))}>{enviando ? tCommon('common.saving') : t('adjust.confirm')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

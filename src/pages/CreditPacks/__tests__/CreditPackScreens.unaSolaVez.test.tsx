@@ -29,7 +29,7 @@ vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: {
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => `F(${d})` }) }))
 
 import CreditPackPurchasesTab from '../CreditPackPurchases'
-import { olvidarIntentos } from '../intentoDeCredito'
+import { enviarIntento, olvidarIntentos } from '../intentoDeCredito'
 
 // Abren y cierran varias ventanas: con la máquina cargada pasan de los 5 s de fábrica.
 vi.setConfig({ testTimeout: 20_000 })
@@ -63,10 +63,18 @@ async function pintar(qc = new QueryClient({ defaultOptions: { queries: { retry:
   )
   await screen.findByText('Ana López')
   fireEvent.click(within(screen.getAllByRole('row')[1]).getAllByRole('button')[0])
-  /** Atrás y Adelante del navegador: la misma sesión y el mismo cliente de datos, otra pantalla. */
-  return async () => {
-    unmount()
-    await pintar(qc)
+  return {
+    /** Atrás y Adelante del navegador: la misma sesión y el mismo cliente de datos, otra pantalla. */
+    irYVolver: async () => {
+      unmount()
+      await pintar(qc)
+    },
+    /** Recargar, o volver a entrar tras vencer o cerrar la sesión: la memoria de la página y su cliente de datos se fueron. */
+    entrarOtraVez: async () => {
+      unmount()
+      olvidarIntentos()
+      await pintar()
+    },
   }
 }
 
@@ -85,6 +93,9 @@ const llaves = (servicio: ReturnType<typeof vi.fn>) => servicio.mock.calls.map(c
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // El de `src/test/setup.ts` no guarda nada: aquí hace falta el del navegador (jsdom).
+  Object.defineProperty(window, 'localStorage', { value: jsdom.window.localStorage, configurable: true })
+  localStorage.clear()
   olvidarIntentos()
   for (const f of Object.values(paquetes)) f.mockReset()
   paquetes.getPurchases.mockResolvedValue(lista(5))
@@ -185,8 +196,27 @@ describe('«Redimir» una sola vez', () => {
     expect(within(await ventana()).getByRole('button', { name: 'redeem.cancel' })).toBeDisabled()
     fireEvent.keyDown(await ventana(), { key: 'Escape' })
     expect(within(await ventana()).getByRole('spinbutton')).toBeDisabled()
+    // Va en camino por primera vez: todavía no hay ninguna duda que decir.
+    expect(within(await ventana()).queryByText('redeem.enDuda')).not.toBeInTheDocument()
+    expect(within(await ventana()).getByText('purchases.remaining:5:10')).toBeInTheDocument()
     tronar(sinRespuesta())
     expect(await within(await ventana()).findByText('redeem.enDuda')).toBeInTheDocument()
+  })
+
+  it('se pierde la respuesta y vence la sesión: al volver a entrar la ventana lo dice y termina el MISMO canje', async () => {
+    paquetes.redeemItem.mockRejectedValueOnce(sinRespuesta()).mockResolvedValue(undefined)
+    const { entrarOtraVez } = await pintar()
+    await abrir('redeem')
+    paquetes.getPurchases.mockResolvedValue(lista(4))
+    await confirmar('redeem')
+    await within(await ventana()).findByText('redeem.enDuda')
+    await entrarOtraVez()
+
+    expect(within(await abrir('redeem')).getByText('redeem.enDuda')).toBeInTheDocument()
+    await confirmar('redeem')
+    await waitFor(() => expect(estables.toast).toHaveBeenCalledWith({ title: 'toasts.redeemSuccess' }))
+    const [a, b] = llaves(paquetes.redeemItem)
+    expect(b).toBe(a)
   })
 
   it('el canje que agotó el paquete lo saca del filtro «Activo»: la ventana no enseña el saldo viejo', async () => {
@@ -228,7 +258,7 @@ describe('«Ajustar» una sola vez', () => {
   it('con Atrás y Adelante a media petición no se abre otra ventana: al fallar, abre con lo que de verdad se mandó', async () => {
     let tronar!: (e: unknown) => void
     paquetes.adjustBalance.mockReturnValueOnce(new Promise<void>((_r, no) => (tronar = no)))
-    const irYVolver = await pintar()
+    const { irYVolver } = await pintar()
     await abrir('adjust')
     await capturar('2', 'Cortesía')
     await confirmar('adjust')
@@ -243,6 +273,47 @@ describe('«Ajustar» una sola vez', () => {
     expect(within(d).getByText('adjust.enDuda')).toBeInTheDocument()
     expect(within(d).getByRole('spinbutton')).toHaveValue(2)
     expect(within(d).getByRole('textbox')).toHaveValue('Cortesía')
+  })
+
+  it('cerrar sesión con +2 en camino: al volver, la ventana enseña ese +2 y repetir manda lo mismo, nunca otra cosa', async () => {
+    paquetes.adjustBalance.mockReturnValueOnce(new Promise<void>(() => {})).mockResolvedValue(undefined)
+    const { entrarOtraVez } = await pintar()
+    await abrir('adjust')
+    await capturar('2', 'Cortesía')
+    await confirmar('adjust')
+    await waitFor(() => expect(paquetes.adjustBalance).toHaveBeenCalled())
+    await entrarOtraVez()
+
+    const d = await abrir('adjust')
+    expect(within(d).getByText('adjust.enDuda')).toBeInTheDocument()
+    expect(within(d).getByRole('spinbutton')).toHaveValue(2)
+    expect(within(d).getByRole('spinbutton')).toBeDisabled()
+    expect(within(d).getByRole('textbox')).toHaveValue('Cortesía')
+    await confirmar('adjust')
+    await waitFor(() => expect(estables.toast).toHaveBeenCalledWith({ title: 'toasts.adjustSuccess' }))
+    const [a, b] = paquetes.adjustBalance.mock.calls
+    expect(b).toEqual(a)
+  })
+
+  it('otra pestaña dejó un +2 sin confirmar: el −1 capturado aquí no sale; primero se enseña y se termina el +2', async () => {
+    paquetes.adjustBalance.mockResolvedValue(undefined)
+    await pintar()
+    await abrir('adjust')
+    await capturar('-1', 'Merma')
+    let suLlave = ''
+    await enviarIntento('adjust:v1:b1', { quantity: 2, reason: 'Cortesía' }, i => {
+      suLlave = i.clave
+      return Promise.reject(sinRespuesta())
+    }).catch(() => {})
+    await confirmar('adjust')
+
+    expect(await within(await ventana()).findByText('adjust.enDuda')).toBeInTheDocument()
+    expect(paquetes.adjustBalance).not.toHaveBeenCalled()
+    expect(within(await ventana()).getByRole('spinbutton')).toHaveValue(2)
+    expect(within(await ventana()).getByRole('textbox')).toHaveValue('Cortesía')
+    await confirmar('adjust')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(paquetes.adjustBalance.mock.calls).toEqual([['v1', 'b1', { quantity: 2, reason: 'Cortesía' }, suLlave]])
   })
 
   it('un rechazo relee el saldo: la ventana enseña el de ahora, no el de cuando se abrió', async () => {

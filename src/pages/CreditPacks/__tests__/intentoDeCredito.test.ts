@@ -1,4 +1,7 @@
-/** hz:16b4e757:D3 · Con el axios de verdad (`src/api.ts` repite solo una vez) y un adaptador falso: qué llave sale en cada envío. */
+/**
+ * hz:16b4e757:D3 · Con el axios de verdad (`src/api.ts` repite solo una vez) y un adaptador falso: qué llave sale en cada envío, y qué
+ * recuerda el navegador cuando la página que lo mandó ya no está.
+ */
 import { AxiosError, CanceledError, type InternalAxiosRequestConfig } from 'axios'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import api from '@/api'
@@ -6,10 +9,27 @@ import creditPackService from '@/services/creditPack.service'
 import { enviarIntento, intentoEnDuda, olvidarIntentos } from '../intentoDeCredito'
 
 const adaptadorOriginal = api.defaults.adapter
-beforeEach(() => olvidarIntentos())
+beforeEach(() => {
+  // El de `src/test/setup.ts` no guarda nada: aquí hace falta el del navegador (jsdom).
+  Object.defineProperty(window, 'localStorage', { value: jsdom.window.localStorage, configurable: true })
+  localStorage.clear()
+  olvidarIntentos()
+})
 afterEach(() => {
   api.defaults.adapter = adaptadorOriginal
+  vi.restoreAllMocks()
+  vi.useRealTimers()
 })
+
+const ID = 'redeem:v1:b1'
+const CORTESIA = { quantity: 2, reason: 'Cortesía' }
+const sinRespuesta = () => Promise.reject(new AxiosError('Network Error', AxiosError.ERR_NETWORK))
+const falla = (p: Promise<unknown>) => expect(p).rejects.toThrow()
+/** Otra copia del módulo en el MISMO navegador: la página recargada, la que se abre al volver a entrar u otra pestaña. */
+const otraPagina = async () => {
+  vi.resetModules()
+  return import('../intentoDeCredito')
+}
 
 const contesta = (config: InternalAxiosRequestConfig, status: number) => {
   const response = { status, statusText: '', headers: {}, config, data: { message: 'No' } }
@@ -28,8 +48,9 @@ function guion(...desenlaces: ('corte' | number)[]) {
   }
   return llaves
 }
+/** Como la ventana: si hay algo sin confirmar, eso es lo que se manda. */
 const redimir = () =>
-  enviarIntento('redeem:v1:b1', { quantity: 1, reason: '' }, i =>
+  enviarIntento(ID, intentoEnDuda(ID) ?? { quantity: 1, reason: '' }, i =>
     creditPackService.redeemItem('v1', 'b1', { quantity: i.quantity }, i.clave),
   ).then(
     () => 'hecho',
@@ -39,7 +60,7 @@ const redimir = () =>
 it('la repetición SOLA de axios recibe un 403: no dice nada del envío que se perdió, y el siguiente toque lleva la misma llave', async () => {
   const llaves = guion('corte', 403, 200)
   expect(await redimir()).toBe('falló')
-  expect(intentoEnDuda('redeem:v1:b1')).toBeDefined()
+  expect(intentoEnDuda(ID)).toBeDefined()
   expect(await redimir()).toBe('hecho')
   expect(llaves).toHaveLength(3)
   expect(new Set(llaves).size).toBe(1)
@@ -48,7 +69,7 @@ it('la repetición SOLA de axios recibe un 403: no dice nada del envío que se p
 it('un 403 sin ningún envío perdido sí es un «no»: el siguiente toque es otro', async () => {
   const llaves = guion(403, 200)
   expect(await redimir()).toBe('falló')
-  expect(intentoEnDuda('redeem:v1:b1')).toBeUndefined()
+  expect(intentoEnDuda(ID)).toBeUndefined()
   await redimir()
   expect(new Set(llaves).size).toBe(2)
 })
@@ -69,6 +90,85 @@ it('30 s para TODO, con la repetición incluida: al vencer queda en duda y no sa
   expect(await redimir()).toBe('falló')
   expect(timeout).toHaveBeenCalledExactlyOnceWith(30_000)
   expect(salidas).toBe(2)
-  expect(intentoEnDuda('redeem:v1:b1')).toBeDefined()
-  timeout.mockRestore()
+  expect(intentoEnDuda(ID)).toBeDefined()
 })
+
+it('se guarda ANTES de mandarlo: si la página se va con el envío en camino, la siguiente lo sabe', async () => {
+  void enviarIntento(ID, CORTESIA, () => new Promise(() => {}))
+  expect((await otraPagina()).intentoEnDuda(ID)).toEqual({ ...CORTESIA, clave: expect.stringMatching(/^[0-9a-f-]{36}$/) })
+})
+
+it('se pierde la respuesta y vence la sesión: al volver a entrar, el siguiente toque lleva la misma llave', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {}) // jsdom no sabe navegar a «Iniciar sesión»
+  const llaves = guion('corte', 401)
+  expect(await redimir()).toBe('falló')
+  expect(llaves).toHaveLength(2)
+
+  const { enviarIntento: enviar, intentoEnDuda: leer } = await otraPagina()
+  let otraVez = ''
+  await enviar(ID, leer(ID)!, async i => void (otraVez = i.clave))
+  expect(otraVez).toBe(llaves[0])
+  expect(leer(ID)).toBeUndefined()
+})
+
+it('se olvida a las 24 h del último envío, y no deja el motivo guardado', async () => {
+  const HORA = 3_600_000
+  const inicio = Date.now()
+  vi.useFakeTimers({ toFake: ['Date'], now: inicio })
+  await falla(enviarIntento(ID, CORTESIA, sinRespuesta))
+  vi.setSystemTime(inicio + 23 * HORA)
+  await falla(enviarIntento(ID, intentoEnDuda(ID)!, sinRespuesta))
+  vi.setSystemTime(inicio + 46 * HORA)
+  expect(intentoEnDuda(ID)).toMatchObject(CORTESIA)
+  vi.setSystemTime(inicio + 47 * HORA + 1)
+  expect(intentoEnDuda(ID)).toBeUndefined()
+  expect(localStorage).toHaveLength(0)
+})
+
+it('una respuesta tardía sólo cierra lo suyo: no borra lo que otra pestaña dejó sin confirmar, ni revive lo ya terminado', async () => {
+  const pestana = await otraPagina()
+  let contestar!: () => void
+  const primero = enviarIntento(ID, CORTESIA, () => new Promise<void>(r => (contestar = r)))
+  await pestana.enviarIntento(ID, pestana.intentoEnDuda(ID)!, async () => {})
+  await falla(pestana.enviarIntento(ID, { quantity: -1, reason: 'Merma' }, sinRespuesta))
+  const segundo = pestana.intentoEnDuda(ID)
+  contestar()
+  await primero
+  expect(intentoEnDuda(ID)).toEqual(segundo)
+
+  let tronar!: (e: unknown) => void
+  const tercero = enviarIntento(ID, segundo!, () => new Promise<void>((_ok, no) => (tronar = no)))
+  await pestana.enviarIntento(ID, segundo!, async () => {})
+  tronar(new AxiosError('Network Error', AxiosError.ERR_NETWORK))
+  await falla(tercero)
+  expect(intentoEnDuda(ID)).toBeUndefined()
+})
+
+it('si hay algo sin confirmar que la persona no está viendo, no manda ni lo uno ni lo otro', async () => {
+  const pestana = await otraPagina()
+  await falla(pestana.enviarIntento(ID, CORTESIA, sinRespuesta))
+  const enviar = vi.fn().mockResolvedValue(undefined)
+  await falla(enviarIntento(ID, { quantity: -1, reason: 'Merma' }, enviar))
+  expect(enviar).not.toHaveBeenCalled()
+  expect(intentoEnDuda(ID)).toMatchObject(CORTESIA)
+})
+
+it('si el navegador no deja guardar, lo recuerda la página: repetir lleva la misma llave', async () => {
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('lleno', 'QuotaExceededError')
+  })
+  const llaves = guion('corte', 'corte', 200)
+  expect(await redimir()).toBe('falló')
+  expect(await redimir()).toBe('hecho')
+  expect(new Set(llaves).size).toBe(1)
+  expect(intentoEnDuda(ID)).toBeUndefined()
+})
+
+it.each(['{roto', '{}', '{"clave":"k","quantity":"2","reason":"x","enviadoEn":1}'])(
+  'lo guardado que no se entiende no estorba: %s',
+  async basura => {
+    await falla(enviarIntento(ID, CORTESIA, sinRespuesta))
+    localStorage.setItem(localStorage.key(0)!, basura)
+    expect(intentoEnDuda(ID)).toBeUndefined()
+  },
+)
