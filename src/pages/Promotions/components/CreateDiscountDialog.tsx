@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Form } from '@/components/ui/form'
 import { useToast } from '@/hooks/use-toast'
 import discountService from '@/services/discount.service'
-import type { CreateDiscountRequest } from '@/types/discount'
+import type { CreateDiscountRequest, Discount } from '@/types/discount'
 import { DiscountType, DiscountScope } from '@/types'
 
 import { DiscountFormFields } from './DiscountFormFields'
@@ -20,7 +20,7 @@ import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 
 interface CreateDiscountDialogProps {
   venueId: string
-  onSuccess: (discountId: string) => void
+  onSuccess: (discount: Discount) => void
 }
 
 export function CreateDiscountDialog({ venueId, onSuccess }: CreateDiscountDialogProps) {
@@ -86,7 +86,7 @@ export function CreateDiscountDialog({ venueId, onSuccess }: CreateDiscountDialo
         title: t('discounts.toasts.createSuccess'),
       })
       queryClient.invalidateQueries({ queryKey: ['discounts', venueId] })
-      onSuccess(data.id)
+      onSuccess(data)
       setOpen(false)
     },
     onError: (error: any) => {
@@ -164,7 +164,14 @@ export function CreateDiscountDialog({ venueId, onSuccess }: CreateDiscountDialo
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 py-4">
+          {/* En React el submit de una ventana sube al formulario que la contiene: sin frenarlo, «Crear Cupón» se guardaba solo. */}
+          <form
+            onSubmit={e => {
+              e.stopPropagation()
+              form.handleSubmit(onSubmit)(e)
+            }}
+            className="space-y-6 py-4"
+          >
             <DiscountFormFields
               form={form}
               products={products}
