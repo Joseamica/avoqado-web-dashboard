@@ -83,6 +83,8 @@ export interface Reservation {
     firstName: string
     lastName: string
   } | null
+  /** hz:97e5caff:D1: su cuenta, si sigue sin cobrar. null = no debe nada; ausente = no se sabe (server anterior). */
+  unpaidOrder?: { id: string; orderNumber: string; amountDueCents: number; isTableOrder: boolean } | null
   depositAmount: number | null
   depositStatus: DepositStatus | null
   /** hz:ea4f509b:D2: la devolución del depósito al cancelar. Opcionales: un server previo no los manda. */

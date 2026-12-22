@@ -161,6 +161,7 @@
     "windowChangedDescription": "Actualizamos el servicio y la disponibilidad. Selecciona nuevamente un horario antes de guardar."
   },
   "detail": {
+    "unpaidOrder": "Falta cobrar {{amount}} de su cuenta {{folio}}.",
     "title": "Reservación {{code}}",
     "schedule": "Horario",
     "confirmationCode": "Código de confirmación",
