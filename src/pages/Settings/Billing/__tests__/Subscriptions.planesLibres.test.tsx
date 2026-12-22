@@ -5,7 +5,13 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Subscriptions from '../Subscriptions'
-import { downgradeVenueToFree, getDowngradePreview, getVenuePlan, getVenuePlanTierInfo } from '@/services/features.service'
+import {
+  downgradeVenueToFree,
+  getDowngradePreview,
+  getVenuePlan,
+  getVenuePlanTierInfo,
+  reactivateVenuePlan,
+} from '@/services/features.service'
 import { hybridBilling } from '@/services/hybridBilling.service'
 import { OFERTA_V1, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
 import type { OfertaDePlanes } from '@/hooks/usePlanOffer'
@@ -14,7 +20,7 @@ vi.mock('@/hooks/usePlanOffer', async () => {
   const f = await import('@/hooks/__tests__/planOfferFixtures')
   return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
 })
-const access = { manage: true, role: 'OWNER' }
+const access = { manage: true, cards: true, role: 'OWNER' }
 vi.mock('react-i18next', async () => {
   const { default: es } = await import('@/locales/es/billing.json')
   const lookup = (key: string) => key.split('.').reduce((node: any, part) => node?.[part], es)
@@ -37,7 +43,8 @@ vi.mock('@/hooks/use-current-venue', () => ({
 vi.mock('@/hooks/use-access', () => ({
   useAccess: () => ({
     role: access.role,
-    can: (permission: string) => (permission === 'billing:subscriptions:manage' ? access.manage : true),
+    can: (permission: string) =>
+      permission === 'billing:subscriptions:manage' ? access.manage : permission === 'billing:payment-methods:manage' ? access.cards : true,
   }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
@@ -229,6 +236,7 @@ const aviso = 'No pudimos cargar tus planes.'
 beforeEach(() => {
   ofertaActual.valor = OFERTA_LIBRES
   access.manage = true
+  access.cards = true
   access.role = 'OWNER'
   vi.mocked(getVenuePlan)
     .mockReset()
@@ -242,6 +250,8 @@ beforeEach(() => {
   vi.mocked(hybridBilling.replacements).mockResolvedValue({ standaloneFeatureCodes: [], items: [] } as never)
   vi.mocked(getDowngradePreview).mockReset()
   vi.mocked(downgradeVenueToFree).mockReset()
+  vi.mocked(reactivateVenuePlan).mockReset()
+  vi.mocked(hybridBilling.cancelContract).mockReset()
   vi.mocked(hybridBilling.quote).mockReset()
 })
 
@@ -986,5 +996,122 @@ describe('Codex d3a r3: «Tu plan» con lo que llegó al entrar, y una baja desc
 
     await act(async () => answer({ id: 'quote_1' }))
     expect(screen.queryByText('compra abierta')).toBeNull()
+  })
+})
+
+// Quien ya traía un plan de hoy (clásica, campaña o cortesía) conserva en «Tu plan» su fecha, su aviso y sus botones.
+describe('«Tu plan» de quien trae un plan de hoy', () => {
+  const deHoy = async (origin: object, extra: object = {}) => {
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan(origin, {
+        ...LIBRES,
+        botones: ['HABLAR'],
+        planId: 'pro',
+        planName: 'Pro',
+        planLocal: null,
+        obligacion: null,
+        mensajeDelCobro: null,
+        hasPlan: true,
+        state: 'active',
+        planTier: 'PRO',
+        ...extra,
+      }) as never,
+    )
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Pro' })
+  }
+  const boton = (name: string) => screen.queryByRole('button', { name })
+
+  it('al día: cuándo se renueva, cancelar y actualizar la tarjeta, prendidos', async () => {
+    await deHoy(CLASSIC_PRO)
+    expect(screen.getByText('Se renueva el 2026-10-27')).toBeInTheDocument()
+    expect(boton('Cancelar plan')).toBeEnabled()
+    expect(boton('Actualizar método de pago')).toBeEnabled()
+  })
+
+  it('«Cancelar plan» abre la ventana y manda la baja una sola vez', async () => {
+    vi.mocked(getDowngradePreview).mockResolvedValue({ ...PREVIEW, required: false } as never)
+    vi.mocked(downgradeVenueToFree).mockResolvedValue({} as never)
+    await deHoy(CLASSIC_PRO)
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar plan' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByText('Es muy caro'))
+    await userEvent.dblClick(within(dialog).getByRole('button', { name: 'Sí, cancelar mi plan' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(downgradeVenueToFree).toHaveBeenCalledTimes(1)
+    expect(downgradeVenueToFree).toHaveBeenCalledWith('venue', [], { reason: 'TOO_EXPENSIVE' })
+  })
+
+  it('si hay que elegir, sale «quién se queda»', async () => {
+    vi.mocked(getDowngradePreview).mockResolvedValue(PREVIEW as never)
+    await deHoy(CLASSIC_PRO)
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar plan' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByText('Es muy caro'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sí, cancelar mi plan' }))
+    expect(await screen.findByRole('heading', { name: 'Elige quién se queda' })).toBeInTheDocument()
+    expect(downgradeVenueToFree).not.toHaveBeenCalled()
+  })
+
+  it('en prueba con tarjeta: el primer cobro', async () => {
+    await deHoy(CLASSIC_PRO, { state: 'trial' })
+    expect(screen.getByText('Tu primer cobro será el 2026-10-27.')).toBeInTheDocument()
+  })
+
+  it('cobro fallido: el aviso con su fecha y la tarjeta', async () => {
+    await deHoy(CLASSIC_PRO, { state: 'past_due', gracePeriodEndsAt: '2026-11-03T00:00:00.000Z' })
+    expect(screen.getByRole('alert')).toHaveTextContent('antes del 2026-11-03')
+    expect(boton('Actualizar método de pago')).toBeEnabled()
+  })
+
+  it('suspendido: su aviso y la tarjeta', async () => {
+    await deHoy(CLASSIC_PRO, { state: 'suspended' })
+    expect(screen.getByRole('alert')).toHaveTextContent('el acceso de pago está en pausa')
+    expect(boton('Actualizar método de pago')).toBeEnabled()
+  })
+
+  it('ya cancelado: «Reanudar» reactiva y no sale «Cancelar plan»', async () => {
+    vi.mocked(reactivateVenuePlan).mockResolvedValue({} as never)
+    await deHoy({ ...CLASSIC_PRO, cancelAt: '2026-10-27T00:00:00.000Z' })
+    expect(boton('Cancelar plan')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Reanudar' }))
+    await waitFor(() => expect(reactivateVenuePlan).toHaveBeenCalledWith('venue'))
+  })
+
+  it('cortesía: hasta cuándo, sin cancelar ni tarjeta', async () => {
+    await deHoy({ kind: 'COMP', tier: 'PRO', currentPeriodEnd: '2026-12-31T00:00:00.000Z' })
+    expect(screen.getByText('Tu plan Plus es de cortesía hasta el 2026-12-31.')).toBeInTheDocument()
+    expect(boton('Cancelar plan')).toBeNull()
+    expect(boton('Actualizar método de pago')).toBeNull()
+  })
+
+  it('contrato de campaña: «Cancelar renovación»', async () => {
+    await deHoy({ kind: 'CONTRACT', tier: 'PRO', contractId: 'hc_1', contractRevision: 3 })
+    expect(boton('Cancelar renovación')).toBeEnabled()
+    expect(boton('Actualizar método de pago')).toBeNull()
+  })
+
+  it('contrato de un plan nuevo (con planId): ni «Cancelar renovación» ni la fila', async () => {
+    await deHoy(
+      { kind: 'CONTRACT', tier: 'PRO', planId: 'pro', contractId: 'hc_1', contractRevision: 3 },
+      { botones: ['QUITAR_TARJETA'], obligacion: LIBRES.obligacion },
+    )
+    expect(boton('Cancelar renovación')).toBeNull()
+    expect(document.querySelector('[data-tour="plan-status"]')).toBeNull()
+  })
+
+  it('sin «Gestionar Suscripciones»: cancelar y tarjeta apagados', async () => {
+    access.manage = false
+    await deHoy(CLASSIC_PRO)
+    expect(boton('Cancelar plan')).toBeDisabled()
+    expect(boton('Actualizar método de pago')).toBeDisabled()
+  })
+
+  it('sin «Gestionar Métodos de Pago»: sólo la tarjeta apagada, con su aviso', async () => {
+    access.cards = false
+    await deHoy(CLASSIC_PRO)
+    expect(boton('Cancelar plan')).toBeEnabled()
+    expect(boton('Actualizar método de pago')).toBeDisabled()
+    expect(screen.getByText(/Para poner o cambiar la tarjeta del plan/)).toBeInTheDocument()
   })
 })

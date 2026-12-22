@@ -1,6 +1,5 @@
 // src/pages/Settings/Billing/plan/PlanRow.tsx
 import { useTranslation } from 'react-i18next'
-import { AlertCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,6 +10,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { sinIva } from '@/lib/sinIva'
 import { usePlanOffer, useNombresDelPlan } from '@/hooks/usePlanOffer'
+import { EstadoDelPlanDeHoy } from './EstadoDelPlanDeHoy'
 import { basicNotice, planPillPrice, tierFeatureCount, type PlanTarget } from './planActions'
 
 const TIERS: PlanTarget[] = ['FREE', 'PRO', 'PREMIUM']
@@ -51,14 +51,9 @@ export function PlanRow(props: PlanRowProps) {
   const oferta = usePlanOffer()
   const tierName = useNombresDelPlan(planState?.cotizacion)
   const pro = tierName('PRO')
-  const originTier = origin.tier ? tierName(origin.tier) : ''
-  const until = origin.cancelAt ?? origin.currentPeriodEnd
-  const untilText = until ? formatDate(until) : null
   // D4 + D6 (5-nov-2026): sólo `suspended` está sin acceso. `past_due` lo CONSERVA (gracia de cobranza o en espera del
   // 4.º intento de Stripe): decir ahí «el acceso está en pausa» era falso.
   const suspended = origin.kind === 'CLASSIC' && planState?.state === 'suspended'
-  const pagoPendiente = origin.kind === 'CLASSIC' && planState?.state === 'past_due'
-  const graciaHasta = pagoPendiente && planState?.gracePeriodEndsAt ? formatDate(planState.gracePeriodEndsAt) : null
   // Mensual/Anual only matters to the classic checkout: a paid plan picked while on Gratis.
   const quedarseConLaPrueba = origin.kind === 'COMP' && !!origin.firstChargeAt && selected === current
   // B2: con la prueba ya terminada en Stripe (la baja no llegó), «Tu plan» compra como desde Gratis: también elige mensual o anual.
@@ -77,44 +72,7 @@ export function PlanRow(props: PlanRowProps) {
     cotizacion,
     oferta,
   }
-  // D5: con un cupón vigente, lo que paga, hasta cuándo y el precio después — nunca sólo el precio de lista.
-  const descuento = origin.kind === 'CLASSIC' ? origin.discount : null
-  const discountText =
-    descuento && origin.price
-      ? descuento.duration === 'repeating' && descuento.endsAt
-        ? t('plan.row.discountUntil', {
-            price: money(descuento.gross),
-            date: formatDate(descuento.endsAt),
-            list: money(origin.price.gross),
-          })
-        : descuento.duration === 'forever'
-          ? t('plan.row.discountForever', { price: money(descuento.gross) })
-          : t('plan.row.discountOnce', { price: money(descuento.gross), list: money(origin.price.gross) })
-      : null
   const basic = basicNotice(planState, origin)
-  const statusText =
-    basic?.kind === 'TRIAL_ENDS_FREE'
-      ? basic.date
-        ? t('plan.basic.trialEnds', { date: formatDate(basic.date) })
-        : t('plan.basic.trialEndsNoDate')
-      : origin.kind === 'COMP'
-        ? untilText
-          ? t('plan.row.comp', { tier: originTier, date: untilText })
-          : t('plan.row.compNoDate', { tier: originTier })
-        : origin.cancelAt
-          ? t(origin.kind === 'CONTRACT' ? 'plan.row.endsContract' : 'plan.row.endsClassic', { tier: originTier, date: untilText })
-          : origin.faltaTarjeta && (planState?.trialEndsAt ?? until)
-            ? // B2: una prueba SIN tarjeta no «se renueva»: Stripe la cancela si nadie pone la tarjeta.
-              t('plan.row.trialNoCard', { date: formatDate(planState?.trialEndsAt ?? until), tier: originTier })
-            : pruebaTerminada
-              ? // B2 (b2-r6 #4): Stripe ya terminó la prueba (la baja no llegó): ni «se renueva» ni «primer cobro».
-                null
-              : untilText
-                ? // D3 full-testing WARN 3: en prueba con tarjeta, esa fecha es el PRIMER cobro, no una renovación.
-                  planState?.state === 'trial'
-                  ? t('plan.row.firstChargeOn', { date: untilText })
-                  : t('currentPlan.renewsOn', { date: untilText })
-                : null
 
   return (
     <section className="space-y-3" data-tour="plan-row">
@@ -224,73 +182,17 @@ export function PlanRow(props: PlanRowProps) {
         </a>
       </div>
 
-      {grandfathered ? (
-        <p className="text-sm text-muted-foreground" data-tour="plan-status">
-          {t('plan.row.founder')}
-        </p>
-      ) : origin.kind === 'NONE' ? null : (
-        <div className="flex flex-wrap items-center gap-3 text-sm" data-tour="plan-status">
-          {suspended ? (
-            <p role="alert" className="flex items-center gap-2 text-destructive">
-              <AlertCircle className="h-4 w-4" />
-              {t('plan.row.paymentPending')}
-            </p>
-          ) : pagoPendiente ? (
-            <p role="alert" className="flex items-center gap-2 text-destructive">
-              <AlertCircle className="h-4 w-4" />
-              {graciaHasta ? t('plan.row.paymentPendingUntil', { date: graciaHasta }) : t('plan.row.paymentPendingNoDate')}
-            </p>
-          ) : origin.kind === 'CONTRACT' && origin.paymentIssue ? (
-            <p role="alert" className="flex items-center gap-2 text-destructive">
-              <AlertCircle className="h-4 w-4" />
-              {t('hybrid.fundingIssue')}
-            </p>
-          ) : (
-            <>
-              {statusText && <p className="text-muted-foreground">{statusText}</p>}
-              {discountText && (
-                <p className="text-muted-foreground" data-tour="plan-discount">
-                  {discountText}
-                </p>
-              )}
-            </>
-          )}
-          {/* Debiendo no hay «Reanudar»: lo que regresa el plan es pagar. Cancelar sí: Stripe deja de intentar el cobro. */}
-          {origin.kind === 'CLASSIC' &&
-            !((suspended || pagoPendiente) && origin.cancelAt) &&
-            (origin.cancelAt ? (
-              <Button size="sm" disabled={!canManage || busy} onClick={props.onReactivate} data-tour="plan-reactivate">
-                {basic?.kind === 'TRIAL_ENDS_FREE' ? t('plan.basic.stayPro', { pro }) : t('plan.row.resume')}
-              </Button>
-            ) : (
-              <Button size="sm" variant="outline" disabled={!canManage || busy} onClick={props.onCancel} data-tour="plan-cancel">
-                {t('currentPlan.actions.cancel')}
-              </Button>
-            ))}
-          {origin.kind === 'CLASSIC' && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!canManage || !props.canCard || busy}
-              onClick={props.onUpdatePayment}
-              data-tour="plan-update-payment"
-            >
-              {t('currentPlan.actions.updatePayment')}
-            </Button>
-          )}
-          {origin.kind === 'CONTRACT' && !origin.cancelAt && (
-            <Button size="sm" variant="outline" disabled={!canManage || busy} onClick={props.onCancel} data-tour="plan-cancel">
-              {t('hybrid.cancelContract')}
-            </Button>
-          )}
-        </div>
-      )}
-      {/* hz:a3cf9914:D31: apagado se explica, con las dos casillas que pide (Codex r5 #5: también si faltan las dos). */}
-      {origin.kind === 'CLASSIC' && !props.canCard && (
-        <p className="text-xs text-muted-foreground" data-tour="plan-card-permission">
-          {t('plan.selection.cardPermission')}
-        </p>
-      )}
+      <EstadoDelPlanDeHoy
+        origin={origin}
+        planState={planState}
+        grandfathered={grandfathered}
+        canManage={canManage}
+        canCard={props.canCard}
+        busy={busy}
+        onCancel={props.onCancel}
+        onReactivate={props.onReactivate}
+        onUpdatePayment={props.onUpdatePayment}
+      />
 
       {basic && basic.kind !== 'TRIAL_ENDS_FREE' && !grandfathered && (
         <div className="flex flex-wrap items-center gap-3 text-sm" data-tour="plan-basic">

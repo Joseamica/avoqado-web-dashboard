@@ -610,6 +610,11 @@ export default function Subscriptions() {
               nombresDeFunciones={oferta.featureNames}
               can={can}
               onAccion={abrirAccion}
+              canCard={canCard}
+              busy={busy}
+              onCancel={() => setCancelOpen(true)}
+              onReactivate={() => ops.reactivate.mutate()}
+              onUpdatePayment={() => ops.portal.mutate()}
             />
             <ComprarPlan venueId={venueId} plan={comprar} onClose={() => setComprar(null)} />
             <TarjetaDelPlan

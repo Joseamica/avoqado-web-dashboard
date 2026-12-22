@@ -76,6 +76,11 @@ function pinta(plan: PlanState, can = () => true) {
         planesPublicos={[]}
         can={can}
         onAccion={onAccion}
+        canCard
+        busy={false}
+        onCancel={vi.fn()}
+        onReactivate={vi.fn()}
+        onUpdatePayment={vi.fn()}
       />
     </MemoryRouter>,
   )

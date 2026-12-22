@@ -173,6 +173,8 @@ export interface PlanOrigin {
    * terminar). Sólo viaja entonces; un servidor anterior no lo manda.
    */
   faltaTarjeta?: true
+  /** Planes libres: sólo en el contrato de un plan nuevo. */
+  planId?: string
 }
 
 /**

@@ -18,6 +18,7 @@ import { getIntlLocale } from '@/utils/i18n-locale'
 import { botonesQueSePintan, destinoDeElegir, type BotonDeTuPlan } from './botonesDeTuPlan'
 import type { CambioDeLaTarjeta } from './CambioDeLaTarjeta'
 import type { PlanAComprar } from './ComprarPlan'
+import { EstadoDelPlanDeHoy, type EstadoDelPlanDeHoyProps } from './EstadoDelPlanDeHoy'
 import type { DeudaDelPlan } from './PagarAhora'
 import { originOf } from './planActions'
 import type { PlanDeLaTarjeta } from './TarjetaDelPlan'
@@ -44,6 +45,7 @@ export function TuPlanLibre({
   nombresDeFunciones,
   can,
   onAccion,
+  ...deHoy
 }: {
   plan: PlanState
   grid: FeatureGrid
@@ -53,7 +55,7 @@ export function TuPlanLibre({
   nombresDeFunciones?: Record<string, { es?: string; en?: string; fr?: string }>
   can: (permiso: string) => boolean
   onAccion: (accion: AccionDeTuPlan) => void
-}) {
+} & Pick<EstadoDelPlanDeHoyProps, 'canCard' | 'busy' | 'onCancel' | 'onReactivate' | 'onUpdatePayment'>) {
   const { t, i18n } = useTranslation('billing')
   const { formatDate } = useVenueDateTime()
   const nombreDelTier = useNombresDelPlan(plan.cotizacion)
@@ -228,6 +230,16 @@ export function TuPlanLibre({
         {basicoSinAcceso && <p className="text-sm text-muted-foreground">{t('plan.basic.inactive', { name: basicoSinAcceso })}</p>}
         {acceso && <p className="text-sm">{acceso}</p>}
         {suscripcion && <p className="text-sm">{suscripcion}</p>}
+        {/* Quien trae un plan de hoy conserva su fecha, su aviso y sus botones. El contrato de un plan nuevo (`planId`) no. */}
+        {origen.kind !== 'NONE' && !origen.planId && (
+          <EstadoDelPlanDeHoy
+            {...deHoy}
+            origin={origen}
+            planState={plan}
+            grandfathered={plan.grandfathered ?? false}
+            canManage={can(MANAGE)}
+          />
+        )}
         {fallo ? (
           <p role="alert" className="text-sm text-destructive">
             {mensaje ?? t('tuPlan.cobroFallido', { el: fecha(fallo.el), hasta: fecha(fallo.hasta) })}
