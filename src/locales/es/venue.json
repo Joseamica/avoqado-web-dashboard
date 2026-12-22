@@ -789,7 +789,15 @@
       }
     }
   },
+  "suspendedPlan": {
+    "active": "Tu plan está pagado hasta el {{date}} y no se renovará mientras la sucursal esté suspendida. Si se reactiva antes de esa fecha, sigue igual. Si se reactiva después, tendrás que contratarlo otra vez y podrías perder un precio de promoción.",
+    "trial": "Tu prueba termina el {{date}}. Si para entonces la sucursal sigue suspendida, no se te cobrará y el plan terminará.",
+    "canceling": "Tu plan ya estaba cancelado y termina el {{date}}. No habrá más cobros.",
+    "generic": "Mientras la sucursal esté suspendida no se renovará lo que tengas contratado con Avoqado. Conservas lo que ya pagaste. Si se reactiva cuando eso ya venció, tendrás que contratarlo otra vez y podrías perder un precio de promoción. Un pago que ya tenías pendiente se puede seguir cobrando."
+  },
   "venueSuspended": {
+    "reactivateErrorTitle": "No se pudo reactivar la sucursal",
+    "reactivateError": "Revisa tu conexión e inténtalo de nuevo.",
     "title": "Sucursal suspendida",
     "adminTitle": "Sucursal suspendida por el administrador",
     "closedTitle": "Sucursal cerrada",

@@ -23,7 +23,7 @@ import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ScrollText, Sear
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { iconFor, TONE_STYLES } from './activity-log/actionDisplay'
-import { actionLabel, actionTone, dateFilterToRange, formatEntityId, groupByDay, toDetailRows, detailValueWithPeopleOf } from './activity-log/formatActivity'
+import { accionesQueSeLlaman, actionLabel, actionTone, dateFilterToRange, formatEntityId, groupByDay, toDetailRows, detailValueWithPeopleOf } from './activity-log/formatActivity'
 
 // ── Pantalla ──────────────────────────────────────────────────────────────────
 
@@ -44,6 +44,13 @@ function VenueActivityLog() {
 
   const dateRange = useMemo(() => dateFilterToRange(dateFilter), [dateFilter])
 
+  const accionesQuery = useQuery<string[]>({
+    queryKey: ['venue-activity-log-actions', venueId],
+    queryFn: () => getVenueActivityLogActions(venueId!),
+    enabled: !!venueId,
+  })
+  const { data: availableActions } = accionesQuery
+
   const filters: VenueActivityLogFilters = useMemo(
     () => ({
       page,
@@ -51,9 +58,9 @@ function VenueActivityLog() {
       ...(actionFilter && { action: actionFilter }),
       ...(staffFilter && { staffId: staffFilter }),
       ...dateRange,
-      ...(debouncedSearch && { search: debouncedSearch }),
+      ...(debouncedSearch && { search: debouncedSearch, searchActions: accionesQueSeLlaman(debouncedSearch, availableActions, t) }),
     }),
-    [page, actionFilter, staffFilter, dateRange, debouncedSearch],
+    [page, actionFilter, staffFilter, dateRange, debouncedSearch, availableActions, t],
   )
 
   const bitacora = useQuery<VenueActivityLogResponse>({
@@ -63,13 +70,6 @@ function VenueActivityLog() {
     placeholderData: previous => previous,
   })
   const { data, isFetching } = bitacora
-
-  const accionesQuery = useQuery<string[]>({
-    queryKey: ['venue-activity-log-actions', venueId],
-    queryFn: () => getVenueActivityLogActions(venueId!),
-    enabled: !!venueId,
-  })
-  const { data: availableActions } = accionesQuery
 
   const equipoQuery = useQuery({
     queryKey: ['venue-activity-log-staff', venueId],

@@ -1,17 +1,20 @@
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Ban, XCircle, MessageCircle, Mail, RefreshCw, Building2, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Link } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
+import { SuspendedPlanNote } from '@/components/billing/SuspendedPlanNote'
 
 interface VenueSuspendedScreenProps {
   status: 'SUSPENDED' | 'ADMIN_SUSPENDED' | 'CLOSED'
   venueName: string
+  /** Only for who can suspend and reactivate it: shows until when its plan is paid. */
+  planVenueId?: string
   suspensionReason?: string | null
   canReactivate: boolean
   onReactivate?: () => void
   isReactivating?: boolean
-  otherVenuesAvailable: boolean
+  /** Lleva a otra sucursal que opera, como el menú de sucursales (mueve también la sesión). Sin otra, no sale el botón. */
+  onSelectOther?: () => void
 }
 
 const SUPPORT_WHATSAPP = 'https://wa.me/525640070001?text=Hola%2C%20necesito%20ayuda%20con%20mi%20establecimiento%20suspendido'
@@ -20,11 +23,12 @@ const SUPPORT_EMAIL = 'hola@avoqado.io'
 export function VenueSuspendedScreen({
   status,
   venueName,
+  planVenueId,
   suspensionReason,
   canReactivate,
   onReactivate,
   isReactivating = false,
-  otherVenuesAvailable,
+  onSelectOther,
 }: VenueSuspendedScreenProps) {
   const { t } = useTranslation('venue')
   const { logout } = useAuth()
@@ -113,6 +117,8 @@ export function VenueSuspendedScreen({
               </div>
             )}
 
+            {planVenueId && <SuspendedPlanNote venueId={planVenueId} />}
+
             {/* Actions */}
             <div className="space-y-3">
               {/* Reactivate button - only for SUSPENDED with permission */}
@@ -153,11 +159,9 @@ export function VenueSuspendedScreen({
               </div>
 
               {/* Link to select another venue */}
-              {otherVenuesAvailable && (
-                <Button variant="ghost" className="w-full text-muted-foreground" asChild>
-                  <Link to="/venues">
-                    {t('venueSuspended.selectOther', { defaultValue: 'Seleccionar otra sucursal' })}
-                  </Link>
+              {onSelectOther && (
+                <Button variant="ghost" className="w-full text-muted-foreground" onClick={onSelectOther}>
+                  {t('venueSuspended.selectOther', { defaultValue: 'Seleccionar otra sucursal' })}
                 </Button>
               )}
 

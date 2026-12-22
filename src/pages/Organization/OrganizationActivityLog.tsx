@@ -22,7 +22,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { iconFor, TONE_STYLES } from '@/pages/Venue/activity-log/actionDisplay'
-import { actionLabel, actionTone, formatEntityId, toDetailRows, detailValueWithPeopleOf } from '@/pages/Venue/activity-log/formatActivity'
+import { accionesQueSeLlaman, actionLabel, actionTone, formatEntityId, toDetailRows, detailValueWithPeopleOf } from '@/pages/Venue/activity-log/formatActivity'
 
 // ── Component ──
 
@@ -45,6 +45,12 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
 
   const debouncedSearch = useDebounce(searchTerm, 300)
 
+  const { data: availableActions } = useQuery<string[]>({
+    queryKey: ['org-activity-log-actions', orgId],
+    queryFn: () => getOrgActivityLogActions(orgId!),
+    enabled: !!orgId,
+  })
+
   // Build filters
   const filters: OrgActivityLogFilters = useMemo(
     () => ({
@@ -52,9 +58,9 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
       pageSize,
       ...(venueFilter !== 'all' && { venueId: venueFilter }),
       ...(actionFilter !== 'all' && { action: actionFilter }),
-      ...(debouncedSearch && { search: debouncedSearch }),
+      ...(debouncedSearch && { search: debouncedSearch, searchActions: accionesQueSeLlaman(debouncedSearch, availableActions, t) }),
     }),
-    [page, pageSize, venueFilter, actionFilter, debouncedSearch],
+    [page, pageSize, venueFilter, actionFilter, debouncedSearch, availableActions, t],
   )
 
   // Data fetching
@@ -68,12 +74,6 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
   const { data: venues } = useQuery({
     queryKey: ['organization', 'venues', orgId],
     queryFn: () => getOrganizationVenues(orgId!),
-    enabled: !!orgId,
-  })
-
-  const { data: availableActions } = useQuery<string[]>({
-    queryKey: ['org-activity-log-actions', orgId],
-    queryFn: () => getOrgActivityLogActions(orgId!),
     enabled: !!orgId,
   })
 

@@ -13,13 +13,13 @@ import { useVenueDateTime } from '@/utils/datetime'
  * mostrador no trae `origen` (no dice «Tienda»); la devolución se pinta aunque no haya `origen`. Sin nombre de quien devolvió
  * (el negocio ya no tiene a esa persona), la frase queda sin «por …».
  */
-export function PurchaseOrigin({ purchase }: { purchase: Pick<CreditPackPurchase, 'origen' | 'devolucion'> }) {
+export function PurchaseOrigin({ purchase }: { purchase: Pick<CreditPackPurchase, 'origen' | 'devolucion' | 'importada'> }) {
   const { t, i18n } = useTranslation('creditPacks')
   const { can } = useAccess()
   const { fullBasePath } = useCurrentVenue()
   const { formatDate } = useVenueDateTime()
-  const { origen, devolucion } = purchase
-  if (!origen && !devolucion) return null
+  const { origen, devolucion, importada } = purchase
+  if (!origen && !devolucion && !importada) return null
 
   let returned: string | null = null
   if (devolucion) {
@@ -46,6 +46,7 @@ export function PurchaseOrigin({ purchase }: { purchase: Pick<CreditPackPurchase
 
   return (
     <div className="space-y-0.5 text-xs text-muted-foreground">
+      {importada && <div>{t('origin.imported')}</div>}
       {origen && (
         <div>
           {/* La liga lleva a una venta: sin orders:read, el texto va solo. */}

@@ -83,6 +83,7 @@
   "purchases": {
     "title": "Purchases",
     "emptyState": "No purchases found",
+    "searchCapped": "Too many matches: only purchases from the newest customers are shown. Type more of the name, email or phone.",
     "columns": {
       "customer": "Customer",
       "pack": "Pack",
@@ -97,6 +98,7 @@
   "transactions": {
     "title": "Transactions",
     "emptyState": "No transactions found",
+    "searchCapped": "Too many matches: only transactions from the newest customers are shown. Type more of the name, email or phone.",
     "columns": {
       "date": "Date",
       "customer": "Customer",
@@ -168,6 +170,12 @@
     "title": "Is this another one?",
     "descontado": "{{quien}} already deducted {{cantidad}} of {{producto}} at {{hora}}.",
     "agregado": "{{quien}} already added {{cantidad}} of {{producto}} at {{hora}}.",
+    "antesDescontado_one": "{{count}} more had already been deducted before that.",
+    "antesDescontado_other": "{{count}} more had already been deducted before that.",
+    "antesAgregado_one": "{{count}} more had already been added before that.",
+    "antesAgregado_other": "{{count}} more had already been added before that.",
+    "reserva_one": "Their {{producto}} booking today at {{hora}} already deducted {{cantidad}}.",
+    "reserva_other": "Their {{count}} {{producto}} bookings today already deducted {{cantidad}}.",
     "alguien": "Someone",
     "otroPaquete": "It was from another of their packs.",
     "quedan_zero": "None left.",
@@ -252,7 +260,8 @@
     "returnedNoAmountNoClasses": "Returned by {{who}} on {{date}}",
     "returnedNoWhoNoAmount_one": "Returned on {{date}}, {{count}} class",
     "returnedNoWhoNoAmount_other": "Returned on {{date}}, {{count}} classes",
-    "returnedNoWhoNoAmountNoClasses": "Returned on {{date}}"
+    "returnedNoWhoNoAmountNoClasses": "Returned on {{date}}",
+    "imported": "Brought from another system"
   },
   "notSold": {
     "label": "Not on sale",

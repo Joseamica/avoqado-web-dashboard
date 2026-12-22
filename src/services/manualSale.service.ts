@@ -117,7 +117,7 @@ const HEADER_TO_FIELD: Record<string, keyof ManualSaleRow> = {
  * sitio. NO afecta a "Estado" — ése simplemente no está en el mapa, y debe seguir
  * fuera: en el archivo real es la entidad federativa.
  */
-function normalizeHeader(raw: string): string {
+export function normalizeHeader(raw: string): string {
   return raw
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -169,7 +169,7 @@ const STRING_FIELDS = new Set<keyof ManualSaleRow>([
  * browsers and some test/jsdom environments don't implement the newer Blob
  * method, but `FileReader` is universally supported).
  */
-function readFileAsArrayBuffer(file: File): Promise<ArrayBuffer> {
+export function readFileAsArrayBuffer(file: File): Promise<ArrayBuffer> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(reader.result as ArrayBuffer)
@@ -195,7 +195,7 @@ function formatDateOnly(date: Date): string {
  * (2026-05-21) — an off-by-one that filed every sale one day early. UTC getters read back
  * the exact day the operator typed.
  */
-function formatExcelDateUTC(date: Date): string {
+export function formatExcelDateUTC(date: Date): string {
   const year = date.getUTCFullYear()
   const month = String(date.getUTCMonth() + 1).padStart(2, '0')
   const day = String(date.getUTCDate()).padStart(2, '0')
@@ -226,7 +226,7 @@ function normalizeSaleDate(rawValue: unknown): string {
 }
 
 /** Reads a raw cell value out of exceljs's `Cell`, unwrapping rich-text/formula shapes. */
-function readCellValue(cellValue: ExcelJS.CellValue): unknown {
+export function readCellValue(cellValue: ExcelJS.CellValue): unknown {
   if (cellValue === null || cellValue === undefined) {
     return undefined
   }

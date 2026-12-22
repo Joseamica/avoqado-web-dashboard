@@ -593,7 +593,7 @@ export function DiscountFormFields({ form, products, categoryOptions, customerGr
                 <Label>{t('discounts.form.fields.isStackable')}</Label>
                 <TooltipProvider>
                   <Tooltip>
-                    <TooltipTrigger>
+                    <TooltipTrigger type="button">
                       <Info className="h-4 w-4 text-muted-foreground" />
                     </TooltipTrigger>
                     <TooltipContent>

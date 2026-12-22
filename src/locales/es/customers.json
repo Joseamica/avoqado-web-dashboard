@@ -53,6 +53,7 @@
       "title": "Paquetes de Créditos",
       "description": "Compras activas y créditos restantes por producto",
       "emptyState": "Este cliente no ha comprado paquetes de créditos",
+      "showingNewest": "Se muestran las {{shown}} compras más nuevas de {{total}}. Las demás están en Paquetes de Créditos › Compras.",
       "remaining": "{{remaining}} de {{total}}",
       "remainingAdjusted": "{{remaining}} disponibles",
       "expires": "Expira {{date}}",
@@ -288,7 +289,8 @@
     "assignToGroup": "Asignar a Grupo",
     "removeFromGroup": "Remover del Grupo",
     "settleBalance": "Liquidar Saldo",
-    "privacyNotice": "Aviso de privacidad"
+    "privacyNotice": "Aviso de privacidad",
+    "import": "Importar"
   },
   "settleBalance": {
     "title": "Liquidar Saldo Pendiente",
@@ -487,5 +489,79 @@
     "notAllowed": "Sólo se puede cambiar el teléfono de un saldo a favor.",
     "error": "No se pudo cambiar el teléfono. Intenta de nuevo.",
     "seeCard": "Ver la tarjeta de este saldo"
+  },
+  "import": {
+    "title": "Importar clientes",
+    "step1": "1. Descarga el formato",
+    "step1Help": "Trae las columnas y la lista de tus paquetes. Un renglón por paquete; si alguien tiene dos, va en dos renglones.",
+    "downloadTemplate": "Descargar formato",
+    "templateFile": "Importar clientes.xlsx",
+    "step2": "2. Sube tu archivo",
+    "step2Help": "Antes de guardar te enseñamos qué va a pasar con cada renglón.",
+    "upload": "Sube tu archivo",
+    "chooseFile": "Elegir archivo",
+    "reviewing": "Revisando…",
+    "noCharge": "No se cobra nada, no cuenta como venta y no les llega ningún correo ni WhatsApp.",
+    "submit": "Importar {{count}}",
+    "resume": "Seguir donde se quedó",
+    "saving": "Guardando… {{done}} de {{total}}",
+    "cut": "Se cortó la conexión. Van {{done}} de {{total}}. Lo que ya entró no se repite.",
+    "done_one": "{{count}} importado",
+    "done_other": "{{count}} importados",
+    "changed_one": "{{count}} cambió desde que lo revisaste. Vuelve a verlo antes de importarlo.",
+    "changed_other": "{{count}} cambiaron desde que los revisaste. Vuelve a verlos antes de importarlos.",
+    "unusedColumns": "No usamos estas columnas: {{columns}}",
+    "groups": {
+      "ERROR": "Con error",
+      "POR_REVISAR": "Por revisar",
+      "SIN_PAQUETE": "Sin su paquete",
+      "LISTA": "Listos",
+      "IMPORTADA": "Importados",
+      "YA_ESTABA": "Ya estaban"
+    },
+    "acceptAll": {
+      "MISMO_NOMBRE": "Ya los revisé: aceptar los {{count}}",
+      "OTROS_DATOS": "Son la misma persona: aceptar los {{count}}",
+      "YA_TIENE_PAQUETE": "Darles otro paquete: aceptar los {{count}}",
+      "NOTA": "Ya leí las notas: aceptar los {{count}}",
+      "SIN_ESTRENAR": "No han empezado: aceptar los {{count}}",
+      "NO_SE_PUEDE_USAR": "Aceptar los {{count}} sin clases disponibles"
+    },
+    "accept": "Aceptar a {{name}}",
+    "noName": "(sin nombre)",
+    "row": "Renglón {{row}}",
+    "onlyCustomer": "Sólo el cliente, sin paquete",
+    "left": "le quedan {{left}} de {{total}}",
+    "boughtOn": "comprado el {{date}}",
+    "expiresOn": "vence el {{date}}",
+    "neverExpires": "no vence",
+    "fromFirstClass": "sus días empiezan con su primera clase",
+    "noPack": {
+      "VENCIDO_NUEVA": "ya venció: entra el cliente, sin este paquete",
+      "VENCIDO_EXISTE": "ya venció: este paquete no se agrega",
+      "SIN_CLASES_NUEVA": "ya no le quedan clases: entra el cliente, sin este paquete",
+      "SIN_CLASES_EXISTE": "ya no le quedan clases: este paquete no se agrega"
+    },
+    "downloadMissing_one": "Descargar el que falta",
+    "downloadMissing_other": "Descargar los {{count}} que faltan",
+    "missingFile": "Clientes que faltan.xlsx",
+    "notSaved": "No se importó",
+    "finish": "Listo",
+    "reviewAgain": "Revisar otra vez",
+    "otherFile": "Subir otro archivo",
+    "showMore": "Mostrar más ({{count}})",
+    "previewFailed": "No pudimos revisar el archivo. Revisa tu conexión y vuelve a subirlo.",
+    "tooBig": "El archivo es muy grande: súbelo en dos partes.",
+    "downloadFailed": "No se pudo descargar. Vuelve a intentar.",
+    "fileErrors": {
+      "NO_ES_EXCEL": "No pudimos leer ese archivo. Guárdalo como Excel (.xlsx) y vuelve a subirlo.",
+      "SIN_ENCABEZADOS": "No encontramos las columnas Nombre y Teléfono. Usa el formato de aquí, sin cambiar los títulos.",
+      "VACIO": "El archivo no trae clientes. Llena al menos un renglón.",
+      "DEMASIADAS": "Trae más de {{max}} renglones: súbelo en dos partes."
+    },
+    "leaveTitle": "¿Salir sin importar?",
+    "leaveBody": "Lo que ya se importó se queda. Lo demás no se guarda: al volver, sube el archivo otra vez y no se repite nada.",
+    "stay": "Seguir aquí",
+    "leave": "Salir sin importar"
   }
 }
