@@ -94,7 +94,8 @@
       "activity": "Activity"
     },
     "details": {
-      "accountName": "Name on the check",
+      "accountEmail": "Email on the check",
+      "accountPhone": "Phone on the check",
       "email": "Email",
       "phone": "Phone",
       "customer": "Customer",

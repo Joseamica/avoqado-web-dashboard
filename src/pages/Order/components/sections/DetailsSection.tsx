@@ -27,10 +27,9 @@ export function DetailsSection({ order, venueTimezone }: Props) {
   const email = order.customerEmail || cliente?.email
   const phone = order.customerPhone || cliente?.phone
   const customerName = nombreDelClienteDeLaVenta(order) || (cliente && t('customerWithoutName'))
-  // El correo y el teléfono escritos en la cuenta son de quien dice la cuenta: si no es la clienta de ahora, se dice de quién son.
-  const nombreEnLaCuenta = order.customerName?.trim()
-  const contactoDeOtroNombre =
-    cliente && (order.customerEmail || order.customerPhone) && nombreEnLaCuenta?.localeCompare(customerName ?? '', 'es', { sensitivity: 'base' })
+  // Lo escrito en la cuenta puede ser de otra persona: el POS lo conserva al cambiar a la clienta. Se dice que es de la cuenta.
+  const emailDeLaCuenta = cliente && order.customerEmail && order.customerEmail !== cliente.email
+  const phoneDeLaCuenta = cliente && order.customerPhone && order.customerPhone !== cliente.phone
   const server = order.servedBy ?? order.createdBy
   const serverName = server ? `${server.firstName ?? ''} ${server.lastName ?? ''}`.trim() : null
   const createdAt = DateTime.fromISO(order.createdAt, { zone: 'utc' })
@@ -47,9 +46,8 @@ export function DetailsSection({ order, venueTimezone }: Props) {
     <section>
       <h2 className="text-lg font-semibold text-foreground mb-3">{t('drawer.sections.details')}</h2>
       <div className="rounded-lg border border-border bg-background px-4">
-        {contactoDeOtroNombre ? <Row label={t('drawer.details.accountName')}>{nombreEnLaCuenta}</Row> : null}
-        {email && <Row label={t('drawer.details.email')}>{email}</Row>}
-        {phone && <Row label={t('drawer.details.phone')}>{phone}</Row>}
+        {email && <Row label={t(emailDeLaCuenta ? 'drawer.details.accountEmail' : 'drawer.details.email')}>{email}</Row>}
+        {phone && <Row label={t(phoneDeLaCuenta ? 'drawer.details.accountPhone' : 'drawer.details.phone')}>{phone}</Row>}
         {customerName && <Row label={t('drawer.details.customer')}>{customerName}</Row>}
         <Row label={t('drawer.details.createdAt')}>{createdAt}</Row>
         <Row label={t('drawer.details.source')}>

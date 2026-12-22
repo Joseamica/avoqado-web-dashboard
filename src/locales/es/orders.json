@@ -95,7 +95,8 @@
       "activity": "Actividad"
     },
     "details": {
-      "accountName": "Nombre en la cuenta",
+      "accountEmail": "Email en la cuenta",
+      "accountPhone": "Teléfono en la cuenta",
       "email": "Email",
       "phone": "Teléfono",
       "customer": "Cliente",

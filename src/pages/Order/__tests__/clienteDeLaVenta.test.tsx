@@ -81,15 +81,15 @@ describe('«Detalles» y «Premio por cobrar» de una mesa del POS', () => {
     expect(screen.queryByText('drawer.details.customer')).toBeNull()
   })
 
-  it('«Detalles»: el teléfono escrito en la cuenta a otro nombre dice de quién es; al mismo nombre, no sobra el renglón', () => {
-    const conContacto = (customerName: string | null) => venta({ customer: anaEnLaCabecera, customerName, customerPhone: '555' })
-    const { rerender } = render(<DetailsSection order={conContacto('Beatriz')} venueTimezone="America/Mexico_City" />)
-    expect(screen.getByText('drawer.details.accountName').nextSibling?.textContent).toBe('Beatriz')
-    for (const mismo of ['ana lopez', null]) {
-      rerender(<DetailsSection order={conContacto(mismo)} venueTimezone="America/Mexico_City" />)
-      expect(screen.queryByText('drawer.details.accountName')).toBeNull()
-      expect(screen.getByText('555')).toBeTruthy()
+  it('«Detalles»: el teléfono escrito en la cuenta se dice «en la cuenta», salvo que sea el de su ficha o no haya clienta', () => {
+    const etiqueta = (o: Partial<Order>) => {
+      cleanup()
+      render(<DetailsSection order={venta({ customerPhone: '555', ...o })} venueTimezone="America/Mexico_City" />)
+      return screen.getByText('555').previousSibling?.textContent
     }
+    expect(etiqueta({ customer: anaEnLaCabecera, customerName: 'Ana López' })).toBe('drawer.details.accountPhone')
+    expect(etiqueta({ orderCustomers: [liga({ ...beto, phone: '555' }, true)] })).toBe('drawer.details.phone')
+    expect(etiqueta({ customer: null })).toBe('drawer.details.phone')
   })
 
   it('«Detalles»: nombre, teléfono y correo son de la MISMA persona', () => {
@@ -132,10 +132,15 @@ describe('«Detalles» y «Premio por cobrar» de una mesa del POS', () => {
     ])
   })
 
+  it('pedido de la tienda en línea al que ya le ligaron a su clienta (paga al recoger): sigue ofreciendo su premio', async () => {
+    conPremio(venta({ source: 'WEB' as Order['source'], customer: anaEnLaCabecera, orderCustomers: [liga(ana, true)] }))
+    expect(await screen.findByRole('button', { name: 'card.redeem.action' })).toBeTruthy()
+  })
+
   it.each([
     ['cancelada (queda con el pago pendiente)', { status: 'CANCELLED' }],
     ['ya pagada', { paymentStatus: 'PAID' }],
-    ['de la tienda en línea (con tarjeta su total es fijo)', { source: 'WEB' }],
+    ['de la tienda en línea sin clienta ligada (con tarjeta su total es fijo)', { source: 'WEB' }],
     ['de un servidor anterior, que no dice de quién es', { customer: undefined }],
   ])('cuenta %s: ni pregunta por premios ni los ofrece', async (_n, extra) => {
     conPremio({ ...mesaDelPos, ...extra } as Order)
