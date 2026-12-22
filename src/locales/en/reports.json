@@ -1771,7 +1771,7 @@
       "filtered": "No tickets match those filters in this period.",
       "noDisplayTitle": "You are not using the kitchen display yet",
       "noDisplayText": "The kitchen sees tickets on a tablet and marks them ready. Once you use it, you will see here when each one came in, when it went out and how long it took.",
-      "noDisplayAction": "Go to Print stations"
+      "noDisplayAction": "Go to Printers & stations"
     },
     "pageInfo_one": "Page {{page}} of {{totalPages}} · {{total}} ticket",
     "pageInfo_other": "Page {{page}} of {{totalPages}} · {{total}} tickets",

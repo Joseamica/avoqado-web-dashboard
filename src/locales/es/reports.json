@@ -1771,7 +1771,7 @@
       "filtered": "No hay comandas con esos filtros en el periodo.",
       "noDisplayTitle": "Todavía no usas la pantalla de cocina",
       "noDisplayText": "La cocina ve las comandas en una tablet y las marca listas. Al usarla, aquí verás a qué hora entró cada una, a qué hora salió y cuánto tardó.",
-      "noDisplayAction": "Ir a Estaciones de impresión"
+      "noDisplayAction": "Ir a Impresoras y estaciones"
     },
     "pageInfo_one": "Página {{page}} de {{totalPages}} · {{total}} comanda",
     "pageInfo_other": "Página {{page}} de {{totalPages}} · {{total}} comandas",

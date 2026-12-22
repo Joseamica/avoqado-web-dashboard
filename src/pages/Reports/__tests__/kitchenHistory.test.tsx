@@ -5,6 +5,7 @@ import { AxiosError } from 'axios'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '@/api'
+import printStations from '@/locales/es/printStations.json'
 import reports from '@/locales/es/reports.json'
 import KitchenHistory from '../KitchenHistory'
 
@@ -502,7 +503,7 @@ describe('KitchenHistory', () => {
     expect(screen.getByText(reports.kitchenHistory.empty.noDisplayText)).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(screen.queryByText('Comandas')).not.toBeInTheDocument()
-    const enlace = screen.queryByRole('link', { name: 'Ir a Estaciones de impresión' })
+    const enlace = screen.queryByRole('link', { name: `Ir a ${printStations.title}` })
     if (can) expect(enlace).toHaveAttribute('href', '/venues/demo/print-stations')
     else expect(enlace).not.toBeInTheDocument()
   })
