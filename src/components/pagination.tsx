@@ -8,9 +8,11 @@ interface DataTablePaginationProps<TData> {
   table: TableType<TData>
   /** Si no cargó la lista, un «0 de 0» se lee como si no hubiera datos. */
   ocultarConteo?: boolean
+  /** El tope del SERVIDOR para esta lista: pedirle más la deja sin cargar. */
+  maxPageSize?: number
 }
 
-export function DataTablePagination<TData>({ table, ocultarConteo = false }: DataTablePaginationProps<TData>) {
+export function DataTablePagination<TData>({ table, ocultarConteo = false, maxPageSize = 200 }: DataTablePaginationProps<TData>) {
   const { t } = useTranslation()
   // Safety checks - only render pagination if the table is properly initialized
   if (!table || !table.getState || !table.getFilteredRowModel || !table.getFilteredRowModel().rows) {
@@ -43,7 +45,7 @@ export function DataTablePagination<TData>({ table, ocultarConteo = false }: Dat
                 <SelectValue placeholder={table.getState().pagination.pageSize} />
               </SelectTrigger>
               <SelectContent side="top">
-                {[10, 20, 30, 50, 100, 200].map(pageSize => (
+                {[10, 20, 30, 50, 100, 200].filter(n => n <= maxPageSize).map(pageSize => (
                   <SelectItem key={pageSize} value={`${pageSize}`}>
                     {pageSize}
                   </SelectItem>

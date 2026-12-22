@@ -53,6 +53,7 @@
       "title": "Paquetes de Créditos",
       "description": "Compras activas y créditos restantes por producto",
       "emptyState": "Este cliente no ha comprado paquetes de créditos",
+      "showingNewest": "Se muestran las {{shown}} compras más nuevas de {{total}}. Las demás están en Paquetes de Créditos › Compras.",
       "remaining": "{{remaining}} de {{total}}",
       "remainingAdjusted": "{{remaining}} disponibles",
       "expires": "Expira {{date}}",

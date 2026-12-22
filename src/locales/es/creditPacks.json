@@ -83,6 +83,7 @@
   "purchases": {
     "title": "Compras",
     "emptyState": "No se encontraron compras",
+    "searchCapped": "Hay demasiadas coincidencias: sólo se muestran compras de los clientes más nuevos. Escribe más del nombre, correo o teléfono.",
     "columns": {
       "customer": "Cliente",
       "pack": "Paquete",
@@ -97,6 +98,7 @@
   "transactions": {
     "title": "Transacciones",
     "emptyState": "No se encontraron transacciones",
+    "searchCapped": "Hay demasiadas coincidencias: sólo se muestran transacciones de los clientes más nuevos. Escribe más del nombre, correo o teléfono.",
     "columns": {
       "date": "Fecha",
       "customer": "Cliente",

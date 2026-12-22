@@ -14,9 +14,10 @@ import { useDebounce } from '@/hooks/useDebounce'
 import creditPackService from '@/services/creditPack.service'
 import type { CreditTransaction, CreditTransactionType } from '@/types/creditPack'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { includesNormalized } from '@/lib/utils'
 
 import { describeMovement } from './creditBalanceDisplay'
+
+const SIN_MOVIMIENTOS: CreditTransaction[] = []
 
 export default function CreditPackTransactionsTab() {
   const { venueId } = useCurrentVenue()
@@ -29,27 +30,28 @@ export default function CreditPackTransactionsTab() {
   const debouncedSearch = useDebounce(searchTerm, 300)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
 
+  const busqueda = debouncedSearch.trim()
   const listQuery = useQuery({
-    queryKey: ['credit-pack-transactions', venueId, pagination.pageIndex, pagination.pageSize, typeFilter],
+    queryKey: ['credit-pack-transactions', venueId, pagination.pageIndex, pagination.pageSize, typeFilter, busqueda],
     queryFn: () =>
       creditPackService.getTransactions(venueId, {
         page: pagination.pageIndex + 1,
         limit: pagination.pageSize,
-        type: typeFilter.length === 1 ? (typeFilter[0] as CreditTransactionType) : undefined,
+        ...(typeFilter.length > 0 && { type: typeFilter as CreditTransactionType[] }),
+        ...(busqueda && { search: busqueda }),
       }),
   })
   const { data: transactionsData, isLoading } = listQuery
 
-  const transactions = useMemo(() => {
-    let result = transactionsData?.data || []
-    if (debouncedSearch) {
-      result = result.filter((tx: CreditTransaction) => {
-        const name = [tx.customer.firstName, tx.customer.lastName].filter(Boolean).join(' ')
-        return includesNormalized(name, debouncedSearch) || includesNormalized(tx.customer.email ?? '', debouncedSearch) || (tx.customer.phone ?? '').includes(debouncedSearch)
-      })
-    }
-    return result
-  }, [transactionsData?.data, debouncedSearch])
+  // hz:bc31488e:D1: filtra y busca el SERVIDOR, en todos los movimientos; cambiar un filtro regresa a la página 1.
+  const filtrar = (tipos: string[]) => {
+    setTypeFilter(tipos)
+    setPagination(p => ({ ...p, pageIndex: 0 }))
+  }
+  const buscar = (texto: string) => {
+    setSearchTerm(texto)
+    setPagination(p => ({ ...p, pageIndex: 0 }))
+  }
 
   const formatDate = useCallback(
     (dateStr: string) =>
@@ -210,7 +212,7 @@ export default function CreditPackTransactionsTab() {
                 type="text"
                 placeholder={tCommon('search')}
                 value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
+                onChange={e => buscar(e.target.value)}
                 className="pl-9 pr-8 h-9 w-64 rounded-full"
                 autoFocus
               />
@@ -218,7 +220,7 @@ export default function CreditPackTransactionsTab() {
                 variant="ghost"
                 size="sm"
                 className="absolute right-0 h-9 w-9 p-0 cursor-pointer"
-                onClick={() => { setSearchTerm(''); setIsSearchOpen(false) }}
+                onClick={() => { buscar(''); setIsSearchOpen(false) }}
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -236,13 +238,13 @@ export default function CreditPackTransactionsTab() {
         <FilterPill
           label={getFilterDisplayLabel(typeFilter, t('transactions.columns.type'), typeLabels)}
           isActive={typeFilter.length > 0}
-          onClear={() => setTypeFilter([])}
+          onClear={() => filtrar([])}
         >
           <CheckboxFilterContent
             title={t('transactions.columns.type')}
             options={typeOptions}
             selectedValues={typeFilter}
-            onApply={setTypeFilter}
+            onApply={filtrar}
           />
         </FilterPill>
 
@@ -252,7 +254,7 @@ export default function CreditPackTransactionsTab() {
             variant="ghost"
             size="sm"
             className="h-9 text-muted-foreground hover:text-foreground cursor-pointer"
-            onClick={() => { setTypeFilter([]); setSearchTerm(''); setIsSearchOpen(false) }}
+            onClick={() => { filtrar([]); buscar(''); setIsSearchOpen(false) }}
           >
             <X className="h-4 w-4 mr-1" />
             {t('filters.clearAll')}
@@ -260,15 +262,18 @@ export default function CreditPackTransactionsTab() {
         )}
       </div>
 
+      {transactionsData?.meta.searchCapped && <p className="text-sm text-muted-foreground">{t('transactions.searchCapped')}</p>}
+
       <DataTable
         query={listQuery}
-        data={transactions}
+        data={transactionsData?.data ?? SIN_MOVIMIENTOS}
         columns={columns}
         isLoading={isLoading}
         pagination={pagination}
         setPagination={setPagination}
         tableId="credit-pack-transactions:list"
         rowCount={transactionsData?.meta?.total || 0}
+        maxPageSize={100}
         showColumnCustomizer={false}
       />
     </div>

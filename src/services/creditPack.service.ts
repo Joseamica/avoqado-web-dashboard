@@ -15,7 +15,8 @@ const buildPurchaseQueryString = (params: PurchaseQueryParams): string => {
 	if (params.page) searchParams.append('page', params.page.toString())
 	if (params.limit) searchParams.append('limit', params.limit.toString())
 	if (params.customerId) searchParams.append('customerId', params.customerId)
-	if (params.status) searchParams.append('status', params.status)
+	if (params.status?.length) searchParams.append('status', params.status.join(','))
+	if (params.search) searchParams.append('search', params.search)
 	const qs = searchParams.toString()
 	return qs ? `?${qs}` : ''
 }
@@ -25,7 +26,8 @@ const buildTransactionQueryString = (params: TransactionQueryParams): string => 
 	if (params.page) searchParams.append('page', params.page.toString())
 	if (params.limit) searchParams.append('limit', params.limit.toString())
 	if (params.customerId) searchParams.append('customerId', params.customerId)
-	if (params.type) searchParams.append('type', params.type)
+	if (params.type?.length) searchParams.append('type', params.type.join(','))
+	if (params.search) searchParams.append('search', params.search)
 	const qs = searchParams.toString()
 	return qs ? `?${qs}` : ''
 }
@@ -83,15 +85,17 @@ export const creditPackService = {
 		// Backend returns { purchases, total, page, limit, totalPages }
 		return {
 			data: raw.purchases ?? raw.data ?? [],
-			meta: { page: raw.page ?? 1, limit: raw.limit ?? 20, total: raw.total ?? 0, totalPages: raw.totalPages ?? 1 },
+			meta: { page: raw.page ?? 1, limit: raw.limit ?? 20, total: raw.total ?? 0, totalPages: raw.totalPages ?? 1, searchCapped: raw.searchCapped },
 		}
 	},
 
-	async getCustomerPurchases(venueId: string, customerId: string): Promise<CreditPackPurchase[]> {
+	/** Las compras más nuevas de una clienta y cuántas son en total (`total` > las que vienen: hay más). */
+	async getCustomerPurchases(venueId: string, customerId: string): Promise<{ purchases: CreditPackPurchase[]; total: number }> {
 		const response = await api.get(`/api/v1/dashboard/venues/${venueId}/credit-packs/purchases/${customerId}`)
 		// Backend returns { purchases, total, page, limit, totalPages } — same shape as the list endpoint.
 		const raw = response.data
-		return Array.isArray(raw) ? raw : (raw.purchases ?? raw.data ?? [])
+		const purchases: CreditPackPurchase[] = Array.isArray(raw) ? raw : (raw.purchases ?? raw.data ?? [])
+		return { purchases, total: raw.total ?? purchases.length }
 	},
 
 	// ==================== TRANSACTIONS ====================
@@ -103,7 +107,7 @@ export const creditPackService = {
 		// Backend returns { transactions, total, page, limit, totalPages }
 		return {
 			data: raw.transactions ?? raw.data ?? [],
-			meta: { page: raw.page ?? 1, limit: raw.limit ?? 20, total: raw.total ?? 0, totalPages: raw.totalPages ?? 1 },
+			meta: { page: raw.page ?? 1, limit: raw.limit ?? 20, total: raw.total ?? 0, totalPages: raw.totalPages ?? 1, searchCapped: raw.searchCapped },
 		}
 	},
 

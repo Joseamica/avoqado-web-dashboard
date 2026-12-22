@@ -73,8 +73,8 @@ const saldoIlimitado = {
   unlimited: true,
 }
 
-async function abrirCreditos(compras: CreditPackPurchase[]) {
-  servicios.paquetes.getCustomerPurchases.mockResolvedValue(compras)
+async function abrirCreditos(purchases: CreditPackPurchase[], total = purchases.length) {
+  servicios.paquetes.getCustomerPurchases.mockResolvedValue({ purchases, total })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <MemoryRouter initialEntries={['/clientes/cu1']}>
@@ -87,7 +87,7 @@ async function abrirCreditos(compras: CreditPackPurchase[]) {
   )
   const pestana = await screen.findByRole('tab', { name: /detail\.tabs\.credits/ })
   await userEvent.setup().click(pestana)
-  await screen.findByText(compras[0].creditPack.name)
+  await screen.findByText(purchases[0].creditPack.name)
 }
 const tarjeta = (nombre: string) => screen.getByText(nombre).closest('.border.rounded-lg') as HTMLElement
 
@@ -146,5 +146,19 @@ describe('Ficha de la clienta · vigencia de un paquete', () => {
       compra({ daysFromFirstClass: 30, expiresAt: VENCE, itemBalances: [{ ...saldoIlimitado, remainingQuantity: 99998 }] }),
     ])
     expect(await screen.findByText(`unlimited.active:F(${VENCE}):1`)).toBeInTheDocument()
+  })
+})
+
+// hz:c417f868:D1: la ficha trae las 20 más nuevas y no decía que había más.
+describe('Ficha de la clienta · más compras de las que se ven', () => {
+  it('la pestaña cuenta todas y abajo dice cuántas se muestran', async () => {
+    await abrirCreditos([compra({})], 23)
+    expect(screen.getByRole('tab', { name: /detail\.tabs\.credits/ })).toHaveTextContent('23')
+    expect(screen.getByText(/detail\.credits\.showingNewest/)).toBeInTheDocument()
+  })
+
+  it('si están todas, no dice nada', async () => {
+    await abrirCreditos([compra({})])
+    expect(screen.queryByText(/showingNewest/)).not.toBeInTheDocument()
   })
 })
