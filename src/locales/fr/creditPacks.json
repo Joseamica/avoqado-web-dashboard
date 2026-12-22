@@ -113,7 +113,8 @@
     "title": "Échanger un Crédit",
     "quantityLabel": "Quantité à échanger",
     "confirm": "Échanger",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "enDuda": "Le dernier échange n'a pas été confirmé. Cliquez sur « Échanger » pour le terminer : il ne sera pas déduit deux fois. S'il en faut un autre, faites-le ensuite."
   },
   "adjust": {
     "title": "Ajuster le Solde",
@@ -121,7 +122,8 @@
     "reasonLabel": "Raison de l'ajustement",
     "reasonPlaceholder": "Pourquoi le solde est-il ajusté ?",
     "confirm": "Ajuster",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "enDuda": "Le dernier ajustement n'a pas été confirmé. Cliquez sur « Ajuster » pour le terminer : il ne sera pas appliqué deux fois. S'il en faut un autre, faites-le ensuite."
   },
   "toasts": {
     "createSuccess": "Forfait de crédits créé avec succès",
@@ -130,7 +132,8 @@
     "redeemSuccess": "Crédit échangé avec succès",
     "adjustSuccess": "Solde ajusté avec succès",
     "refundSuccess": "Achat remboursé avec succès",
-    "error": "Une erreur est survenue"
+    "error": "Une erreur est survenue",
+    "enDudaTitle": "Confirmation impossible"
   },
   "status": {
     "active": "Actif",

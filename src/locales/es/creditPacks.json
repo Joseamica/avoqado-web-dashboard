@@ -136,7 +136,8 @@
     "title": "Redimir Crédito",
     "quantityLabel": "Cantidad a redimir",
     "confirm": "Redimir",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "enDuda": "El último canje quedó sin confirmar. Toca «Redimir» para terminarlo: no se descuenta dos veces. Si va a usar otro, redímelo después."
   },
   "adjust": {
     "title": "Ajustar Balance",
@@ -144,7 +145,8 @@
     "reasonLabel": "Razón del ajuste",
     "reasonPlaceholder": "¿Por qué se ajusta el balance?",
     "confirm": "Ajustar",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "enDuda": "El último ajuste quedó sin confirmar. Toca «Ajustar» para terminarlo: no se aplica dos veces. Si necesitas otro, hazlo después."
   },
   "toasts": {
     "createSuccess": "Paquete de créditos creado exitosamente",
@@ -153,7 +155,8 @@
     "redeemSuccess": "Crédito redimido exitosamente",
     "adjustSuccess": "Balance ajustado exitosamente",
     "refundSuccess": "Compra reembolsada exitosamente",
-    "error": "Ocurrió un error"
+    "error": "Ocurrió un error",
+    "enDudaTitle": "No pudimos confirmar"
   },
   "status": {
     "active": "Activo",

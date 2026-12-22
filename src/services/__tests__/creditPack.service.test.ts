@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // así al guardar y la validación del servidor (`price: z.number()`) contesta «Se esperaba un número y llegó texto»
 // (Mindform BSF, 22-nov-2026). El servicio es la única puerta por la que entran los paquetes al panel.
 const mockGet = vi.fn()
+const mockPost = vi.fn()
 vi.mock('@/api', () => ({
-  default: { get: (...args: unknown[]) => mockGet(...args) },
+  default: { get: (...args: unknown[]) => mockGet(...args), post: (...args: unknown[]) => mockPost(...args) },
 }))
 
 import { creditPackService } from '@/services/creditPack.service'
@@ -43,4 +44,16 @@ describe('creditPackService: el precio llega como número', () => {
     expect(pack.maxPerCustomer).toBeNull()
     expect(pack.items[0].quantity).toBe(4)
   })
+})
+
+// hz:16b4e757:D3: sin la llave, el SERVIDOR descuenta en cada envío; sin plazo, la ventana giraba sin fin con el SERVIDOR colgado.
+it('«Redimir» y «Ajustar» mandan su Idempotency-Key y un plazo', async () => {
+  mockPost.mockResolvedValue({ data: {} })
+  await creditPackService.redeemItem('v1', 'b1', { quantity: 1 }, 'llave-1')
+  await creditPackService.adjustBalance('v1', 'b1', { quantity: 2, reason: 'Cortesía' }, 'llave-2')
+  const base = '/api/v1/dashboard/venues/v1/credit-packs/balances/b1'
+  expect(mockPost.mock.calls).toEqual([
+    [`${base}/redeem`, { quantity: 1 }, { headers: { 'Idempotency-Key': 'llave-1' }, timeout: 30_000 }],
+    [`${base}/adjust`, { quantity: 2, reason: 'Cortesía' }, { headers: { 'Idempotency-Key': 'llave-2' }, timeout: 30_000 }],
+  ])
 })

@@ -38,6 +38,8 @@ const conPreciosNumericos = (pack: CreditPack): CreditPack => ({
 	items: pack.items?.map(item => (item.product ? { ...item, product: { ...item.product, price: Number(item.product.price) } } : item)),
 })
 
+const conClave = (clave: string) => ({ headers: { 'Idempotency-Key': clave }, timeout: 30_000 })
+
 export const creditPackService = {
 	// ==================== CRUD ====================
 
@@ -100,12 +102,13 @@ export const creditPackService = {
 
 	// ==================== BALANCE OPERATIONS ====================
 
-	async redeemItem(venueId: string, balanceId: string, data: { quantity: number; reservationId?: string }): Promise<void> {
-		await api.post(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/redeem`, data)
+	/** `clave`: la del intento (`intentoDeCredito.ts`). Con plazo: el SERVIDOR colgado no deja la ventana girando sin fin. */
+	async redeemItem(venueId: string, balanceId: string, data: { quantity: number; reservationId?: string }, clave: string): Promise<void> {
+		await api.post(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/redeem`, data, conClave(clave))
 	},
 
-	async adjustBalance(venueId: string, balanceId: string, data: { quantity: number; reason: string }): Promise<void> {
-		await api.post(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/adjust`, data)
+	async adjustBalance(venueId: string, balanceId: string, data: { quantity: number; reason: string }, clave: string): Promise<void> {
+		await api.post(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/adjust`, data, conClave(clave))
 	},
 
 	async refundPurchase(venueId: string, purchaseId: string, data: { reason: string }): Promise<void> {

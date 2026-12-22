@@ -136,7 +136,8 @@
     "title": "Redeem Credit",
     "quantityLabel": "Quantity to redeem",
     "confirm": "Redeem",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "enDuda": "The last redemption wasn't confirmed. Click “Redeem” to finish it: it won't be deducted twice. If you need another one, redeem it afterwards."
   },
   "adjust": {
     "title": "Adjust Balance",
@@ -144,7 +145,8 @@
     "reasonLabel": "Adjustment reason",
     "reasonPlaceholder": "Why is the balance being adjusted?",
     "confirm": "Adjust",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "enDuda": "The last adjustment wasn't confirmed. Click “Adjust” to finish it: it won't be applied twice. If you need another one, make it afterwards."
   },
   "toasts": {
     "createSuccess": "Credit pack created successfully",
@@ -153,7 +155,8 @@
     "redeemSuccess": "Credit redeemed successfully",
     "adjustSuccess": "Balance adjusted successfully",
     "refundSuccess": "Purchase refunded successfully",
-    "error": "An error occurred"
+    "error": "An error occurred",
+    "enDudaTitle": "We couldn't confirm"
   },
   "status": {
     "active": "Active",

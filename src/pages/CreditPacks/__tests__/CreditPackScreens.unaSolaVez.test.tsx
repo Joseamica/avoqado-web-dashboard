@@ -1,0 +1,229 @@
+/**
+ * hz:16b4e757:D3 · «Redimir» y «Ajustar» se aplican una sola vez aunque se pierda la respuesta. Lo que no tiene una respuesta cierta
+ * conserva su llave y sus datos: repetir (en la misma ventana o al volver a abrirla) termina ESE intento, nunca empieza otro.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import en from '@/locales/en/creditPacks.json'
+import es from '@/locales/es/creditPacks.json'
+import fr from '@/locales/fr/creditPacks.json'
+import type { CreditPackPurchase } from '@/types/creditPack'
+
+const estables = vi.hoisted(() => ({
+  i18n: {
+    t: (k: string, o?: Record<string, unknown> | string) =>
+      typeof o === 'object' ? [k, ...Object.entries(o).flatMap(([c, v]) => (c === 'defaultValue' ? [] : [String(v)]))].join(':') : k,
+    i18n: { language: 'es' },
+  },
+  toast: vi.fn(),
+}))
+const paquetes = vi.hoisted(() => ({ getPurchases: vi.fn(), redeemItem: vi.fn(), adjustBalance: vi.fn(), refundPurchase: vi.fn() }))
+
+vi.mock('react-i18next', () => ({ useTranslation: () => estables.i18n }))
+vi.mock('@/services/creditPack.service', () => ({ default: paquetes }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: estables.toast }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => `F(${d})` }) }))
+
+import CreditPackPurchasesTab from '../CreditPackPurchases'
+import { olvidarIntentos } from '../intentoDeCredito'
+
+// Abren y cierran varias ventanas: con la máquina cargada pasan de los 5 s de fábrica.
+vi.setConfig({ testTimeout: 20_000 })
+
+const compra = (quedan: number): CreditPackPurchase => ({
+  id: 'c1',
+  venueId: 'v1',
+  customerId: 'cu1',
+  customer: { id: 'cu1', firstName: 'Ana', lastName: 'López' },
+  creditPackId: 'pk1',
+  creditPack: { name: '10 clases' },
+  purchasedAt: '2026-11-22T06:00:00.000Z',
+  expiresAt: '2027-01-22T06:00:00.000Z',
+  status: 'ACTIVE',
+  amountPaid: 2500,
+  itemBalances: [
+    { id: 'b1', productId: 'p1', product: { id: 'p1', name: 'Yoga', type: 'CLASS' }, originalQuantity: 10, remainingQuantity: quedan },
+  ],
+  createdAt: '2026-11-22T06:00:00.000Z',
+})
+const lista = (quedan: number) => ({ data: [compra(quedan)], meta: { page: 1, limit: 20, total: 1, totalPages: 1 } })
+
+const sinRespuesta = () => Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
+const contesta = (status: number, message = 'No') => Object.assign(new Error(message), { response: { status, data: { message } } })
+
+async function pintar() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <CreditPackPurchasesTab />
+    </QueryClientProvider>,
+  )
+  await screen.findByText('Ana López')
+  fireEvent.click(within(screen.getAllByRole('row')[1]).getAllByRole('button')[0])
+}
+
+const ventana = () => screen.findByRole('dialog')
+const cerrar = async (accion: 'redeem' | 'adjust') => {
+  fireEvent.click(within(await ventana()).getByRole('button', { name: `${accion}.cancel` }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+}
+const abrir = async (accion: 'redeem' | 'adjust') => {
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`actions\\.${accion}`) }))
+  return ventana()
+}
+const confirmar = async (accion: 'redeem' | 'adjust') =>
+  fireEvent.click(within(await ventana()).getByRole('button', { name: `${accion}.confirm` }))
+const llaves = (servicio: ReturnType<typeof vi.fn>) => servicio.mock.calls.map(c => c[3])
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  olvidarIntentos()
+  for (const f of Object.values(paquetes)) f.mockReset()
+  paquetes.getPurchases.mockResolvedValue(lista(5))
+})
+
+describe('«Redimir» una sola vez', () => {
+  it('se pierde la respuesta: la ventana sigue abierta, lo dice, relee el saldo y repetir lleva la MISMA llave', async () => {
+    paquetes.redeemItem.mockRejectedValueOnce(sinRespuesta()).mockResolvedValueOnce(undefined)
+    await pintar()
+    await abrir('redeem')
+    paquetes.getPurchases.mockResolvedValue(lista(4))
+    await confirmar('redeem')
+
+    expect(await within(await ventana()).findByText('redeem.enDuda')).toBeInTheDocument()
+    expect(estables.toast).not.toHaveBeenCalled()
+    // El saldo que se enseña es el releído, no la copia con la que se abrió.
+    expect(await within(await ventana()).findByText('purchases.remaining:4:10')).toBeInTheDocument()
+
+    await confirmar('redeem')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(estables.toast).toHaveBeenCalledWith({ title: 'toasts.redeemSuccess' })
+    const [primera, segunda] = llaves(paquetes.redeemItem)
+    expect(primera).toMatch(/^[0-9a-f-]{36}$/)
+    expect(segunda).toBe(primera)
+  })
+
+  it('cerrar en la duda y volver a abrir, aunque el saldo ya cambió, termina el mismo intento; el siguiente es otro', async () => {
+    paquetes.redeemItem.mockRejectedValueOnce(sinRespuesta()).mockResolvedValue(undefined)
+    await pintar()
+    await abrir('redeem')
+    paquetes.getPurchases.mockResolvedValue(lista(4))
+    await confirmar('redeem')
+    await within(await ventana()).findByText('redeem.enDuda')
+    await cerrar('redeem')
+
+    expect(within(await abrir('redeem')).getByText('redeem.enDuda')).toBeInTheDocument()
+    await confirmar('redeem')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    expect(within(await abrir('redeem')).queryByText('redeem.enDuda')).not.toBeInTheDocument()
+    await confirmar('redeem')
+    await waitFor(() => expect(paquetes.redeemItem).toHaveBeenCalledTimes(3))
+    const [a, b, c] = llaves(paquetes.redeemItem)
+    expect(b).toBe(a)
+    expect(c).not.toBe(a)
+  })
+
+  it('un «no» claro del SERVIDOR es un «no»: dice el motivo y el siguiente intento lleva otra llave', async () => {
+    paquetes.redeemItem.mockRejectedValue(contesta(400, 'Los creditos han expirado'))
+    await pintar()
+    await abrir('redeem')
+    await confirmar('redeem')
+    await waitFor(() => expect(estables.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Los creditos han expirado' })))
+    expect(within(await ventana()).queryByText('redeem.enDuda')).not.toBeInTheDocument()
+    await confirmar('redeem')
+    await waitFor(() => expect(paquetes.redeemItem).toHaveBeenCalledTimes(2))
+    const [a, b] = llaves(paquetes.redeemItem)
+    expect(b).not.toBe(a)
+  })
+
+  it.each([401, 403, 429])('después de una duda, un %s no dice nada del envío anterior: conserva la llave', async status => {
+    paquetes.redeemItem.mockRejectedValueOnce(sinRespuesta()).mockRejectedValueOnce(contesta(status)).mockResolvedValueOnce(undefined)
+    await pintar()
+    await abrir('redeem')
+    await confirmar('redeem')
+    await within(await ventana()).findByText('redeem.enDuda')
+    await confirmar('redeem')
+    await waitFor(() => expect(paquetes.redeemItem).toHaveBeenCalledTimes(2))
+    await waitFor(async () => expect(within(await ventana()).getByRole('button', { name: 'redeem.confirm' })).toBeEnabled())
+    await confirmar('redeem')
+    await waitFor(() => expect(paquetes.redeemItem).toHaveBeenCalledTimes(3))
+    expect(new Set(llaves(paquetes.redeemItem)).size).toBe(1)
+  })
+
+  it('un doble clic manda la misma llave, no dos canjes', async () => {
+    let soltar!: () => void
+    paquetes.redeemItem.mockReturnValue(new Promise<void>(r => (soltar = r)))
+    await pintar()
+    const boton = within(await abrir('redeem')).getByRole('button', { name: 'redeem.confirm' })
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    await waitFor(() => expect(paquetes.redeemItem).toHaveBeenCalled())
+    expect(new Set(llaves(paquetes.redeemItem)).size).toBe(1)
+    soltar()
+  })
+
+  it('si cerró la ventana mientras guardaba, la duda se avisa con un toast', async () => {
+    let tronar!: (e: unknown) => void
+    paquetes.redeemItem.mockReturnValue(new Promise<void>((_r, no) => (tronar = no)))
+    await pintar()
+    await abrir('redeem')
+    await confirmar('redeem')
+    await waitFor(() => expect(paquetes.redeemItem).toHaveBeenCalled())
+    await cerrar('redeem')
+    tronar(sinRespuesta())
+    await waitFor(() =>
+      expect(estables.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'toasts.enDudaTitle', description: 'redeem.enDuda' })),
+    )
+  })
+})
+
+describe('«Ajustar» una sola vez', () => {
+  const capturar = async (cantidad: string, razon: string) => {
+    const d = await ventana()
+    fireEvent.change(within(d).getByRole('spinbutton'), { target: { value: cantidad } })
+    fireEvent.change(within(d).getByRole('textbox'), { target: { value: razon } })
+  }
+
+  it('enseña cuántos quedan antes de ajustar', async () => {
+    await pintar()
+    expect(within(await abrir('adjust')).getByText('purchases.remaining:5:10')).toBeInTheDocument()
+  })
+
+  it('en la duda los datos se quedan fijos, también al reabrir, y repetir manda lo mismo con la misma llave', async () => {
+    paquetes.adjustBalance.mockRejectedValueOnce(contesta(504)).mockResolvedValueOnce(undefined)
+    await pintar()
+    await abrir('adjust')
+    await capturar('2', 'Cortesía')
+    paquetes.getPurchases.mockResolvedValue(lista(7))
+    await confirmar('adjust')
+    expect(await within(await ventana()).findByText('adjust.enDuda')).toBeInTheDocument()
+    expect(within(await ventana()).getByRole('spinbutton')).toBeDisabled()
+    expect(within(await ventana()).getByRole('textbox')).toBeDisabled()
+    await cerrar('adjust')
+
+    const otraVez = await abrir('adjust')
+    expect(within(otraVez).getByRole('spinbutton')).toHaveValue(2)
+    expect(within(otraVez).getByRole('spinbutton')).toBeDisabled()
+    expect(within(otraVez).getByRole('textbox')).toHaveValue('Cortesía')
+    await confirmar('adjust')
+    await waitFor(() => expect(estables.toast).toHaveBeenCalledWith({ title: 'toasts.adjustSuccess' }))
+    const [a, b] = paquetes.adjustBalance.mock.calls
+    expect(b).toEqual(a)
+    expect(a).toEqual(['v1', 'b1', { quantity: 2, reason: 'Cortesía' }, expect.stringMatching(/^[0-9a-f-]{36}$/)])
+  })
+})
+
+it('los textos de la duda existen en los tres idiomas', () => {
+  for (const l of [es, en, fr]) {
+    expect(l.redeem.enDuda).toBeTruthy()
+    expect(l.adjust.enDuda).toBeTruthy()
+    expect(l.toasts.enDudaTitle).toBeTruthy()
+  }
+  expect(es.redeem.enDuda).toContain('«Redimir»')
+  expect(es.adjust.enDuda).toContain('«Ajustar»')
+})

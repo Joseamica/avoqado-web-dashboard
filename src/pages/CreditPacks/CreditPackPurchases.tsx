@@ -48,7 +48,10 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { includesNormalized } from '@/lib/utils'
 
 import { describeBalance, diasSinEstrenar, faltasText } from './creditBalanceDisplay'
+import { enviarIntento, intentoAbierto } from './intentoDeCredito'
 import { PurchaseOrigin } from './PurchaseOrigin'
+
+type Movimiento = { balance: CreditItemBalance; quantity: number; reason: string }
 
 export default function CreditPackPurchasesTab() {
   const { venueId, fullBasePath } = useCurrentVenue()
@@ -112,32 +115,47 @@ export default function CreditPackPurchasesTab() {
     },
   })
 
+  // hz:16b4e757:D3: cada intento viaja con su saldo (la ventana se puede cerrar o cambiar mientras guarda) y con su llave.
+  const idDelIntento = (accion: 'redeem' | 'adjust', balance: CreditItemBalance) => `${accion}:${venueId}:${balance.id}`
+  /** El saldo de la lista ya releída, no la copia con la que se abrió la ventana. */
+  const saldoVigente = (balance: CreditItemBalance) => purchases.flatMap(p => p.itemBalances).find(b => b.id === balance.id) ?? balance
+  const alFallar = (error: any, accion: 'redeem' | 'adjust', balance: CreditItemBalance, abierta: CreditItemBalance | null) => {
+    if (!intentoAbierto(idDelIntento(accion, balance))) {
+      toast({ title: tCommon('common.error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
+      return
+    }
+    // No se sabe si quedó: se relee el saldo y lo dice la ventana; si ya la cerró, un aviso.
+    queryClient.invalidateQueries({ queryKey: ['credit-pack-purchases', venueId] })
+    if (abierta?.id !== balance.id) toast({ title: t('toasts.enDudaTitle'), description: t(`${accion}.enDuda`), variant: 'destructive' })
+  }
+
   const redeemMutation = useMutation({
-    mutationFn: () => creditPackService.redeemItem(venueId, redeemingBalance!.id, { quantity: redeemQuantity }),
-    onSuccess: () => {
+    mutationFn: ({ balance, quantity, reason }: Movimiento) =>
+      enviarIntento(idDelIntento('redeem', balance), { quantity, reason }, intento =>
+        creditPackService.redeemItem(venueId, balance.id, { quantity: intento.quantity }, intento.clave),
+      ),
+    onSuccess: (_r, { balance }) => {
       toast({ title: t('toasts.redeemSuccess') })
       queryClient.invalidateQueries({ queryKey: ['credit-pack-purchases', venueId] })
-      setRedeemingBalance(null)
-      setRedeemQuantity(1)
+      setRedeemingBalance(abierta => (abierta?.id === balance.id ? null : abierta))
     },
-    onError: (error: any) => {
-      toast({ title: tCommon('common.error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+    onError: (error, { balance }) => alFallar(error, 'redeem', balance, redeemingBalance),
   })
+  const canjeEnDuda = !!redeemingBalance && !redeemMutation.isPending && !!intentoAbierto(idDelIntento('redeem', redeemingBalance))
 
   const adjustMutation = useMutation({
-    mutationFn: () => creditPackService.adjustBalance(venueId, adjustingBalance!.id, { quantity: adjustQuantity, reason: adjustReason }),
-    onSuccess: () => {
+    mutationFn: ({ balance, quantity, reason }: Movimiento) =>
+      enviarIntento(idDelIntento('adjust', balance), { quantity, reason }, intento =>
+        creditPackService.adjustBalance(venueId, balance.id, { quantity: intento.quantity, reason: intento.reason }, intento.clave),
+      ),
+    onSuccess: (_r, { balance }) => {
       toast({ title: t('toasts.adjustSuccess') })
       queryClient.invalidateQueries({ queryKey: ['credit-pack-purchases', venueId] })
-      setAdjustingBalance(null)
-      setAdjustQuantity(0)
-      setAdjustReason('')
+      setAdjustingBalance(abierta => (abierta?.id === balance.id ? null : abierta))
     },
-    onError: (error: any) => {
-      toast({ title: tCommon('common.error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+    onError: (error, { balance }) => alFallar(error, 'adjust', balance, adjustingBalance),
   })
+  const ajusteEnDuda = !!adjustingBalance && !adjustMutation.isPending && !!intentoAbierto(idDelIntento('adjust', adjustingBalance))
 
   const toggleRow = useCallback((id: string) => {
     setExpandedRows(prev => {
@@ -227,7 +245,7 @@ export default function CreditPackPurchasesTab() {
                           ajustar un saldo a mano sigue siendo ADMINISTRAR (`creditPacks:update`).
                           Con un solo gate el boton se le escondia a quien el server SI autoriza. */}
                       <PermissionGate permission="creditPacks:redeem">
-                        <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => { setRedeemingBalance(balance); setRedeemingPurchase(purchase); setRedeemQuantity(1) }}>
+                        <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => { setRedeemingBalance(balance); setRedeemingPurchase(purchase); setRedeemQuantity(intentoAbierto(`redeem:${venueId}:${balance.id}`)?.quantity ?? 1) }}>
                           <RefreshCcw className="h-3 w-3 mr-1" />
                           {t('actions.redeem')}
                         </Button>
@@ -235,7 +253,7 @@ export default function CreditPackPurchasesTab() {
                       {/* Un Ilimitado no tiene saldo que ajustar (el SERVIDOR lo rechaza con CREDIT_UNLIMITED_NO_ADJUST). */}
                       {saldo.kind === 'count' && (
                         <PermissionGate permission="creditPacks:update">
-                          <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => { setAdjustingBalance(balance); setAdjustQuantity(0); setAdjustReason('') }}>
+                          <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => { const previo = intentoAbierto(`adjust:${venueId}:${balance.id}`); setAdjustingBalance(balance); setAdjustQuantity(previo?.quantity ?? 0); setAdjustReason(previo?.reason ?? '') }}>
                             {t('actions.adjust')}
                           </Button>
                         </PermissionGate>
@@ -254,7 +272,7 @@ export default function CreditPackPurchasesTab() {
         </div>
       )
     },
-    [expandedRows, t, formatDate],
+    [expandedRows, t, formatDate, venueId],
   )
 
   const columns: ColumnDef<CreditPackPurchase>[] = useMemo(
@@ -493,16 +511,17 @@ export default function CreditPackPurchasesTab() {
               ) : (
                 <>
                   <Label>{t('redeem.quantityLabel')}</Label>
-                  <Input type="number" min={1} max={redeemingBalance.remainingQuantity} value={redeemQuantity} onChange={e => setRedeemQuantity(parseInt(e.target.value) || 1)} className="mt-1" />
+                  <Input type="number" min={1} max={redeemingBalance.remainingQuantity} value={redeemQuantity} onChange={e => setRedeemQuantity(parseInt(e.target.value) || 1)} disabled={canjeEnDuda} className="mt-1" />
                   <p className="text-sm text-muted-foreground mt-1">
-                    {t('purchases.remaining', { remaining: redeemingBalance.remainingQuantity, original: redeemingBalance.originalQuantity })}
+                    {t('purchases.remaining', { remaining: saldoVigente(redeemingBalance).remainingQuantity, original: redeemingBalance.originalQuantity })}
                   </p>
                 </>
               )}
+              {canjeEnDuda && <p role="status" className="text-sm font-medium mt-3">{t('redeem.enDuda')}</p>}
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setRedeemingBalance(null)}>{t('redeem.cancel')}</Button>
-              <Button onClick={() => redeemMutation.mutate()} disabled={redeemMutation.isPending}>{t('redeem.confirm')}</Button>
+              <Button onClick={() => redeemMutation.mutate({ balance: redeemingBalance, quantity: redeemQuantity, reason: '' })} disabled={redeemMutation.isPending}>{t('redeem.confirm')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -517,18 +536,22 @@ export default function CreditPackPurchasesTab() {
               <DialogDescription>{adjustingBalance.product.name}</DialogDescription>
             </DialogHeader>
             <div className="py-2 space-y-3">
+              <p className="text-sm text-muted-foreground">
+                {t('purchases.remaining', { remaining: saldoVigente(adjustingBalance).remainingQuantity, original: adjustingBalance.originalQuantity })}
+              </p>
               <div>
                 <Label>{t('adjust.quantityLabel')}</Label>
-                <Input type="number" value={adjustQuantity} onChange={e => setAdjustQuantity(parseInt(e.target.value) || 0)} className="mt-1" />
+                <Input type="number" value={adjustQuantity} onChange={e => setAdjustQuantity(parseInt(e.target.value) || 0)} disabled={ajusteEnDuda} className="mt-1" />
               </div>
               <div>
                 <Label>{t('adjust.reasonLabel')}</Label>
-                <Textarea value={adjustReason} onChange={e => setAdjustReason(e.target.value)} placeholder={t('adjust.reasonPlaceholder')} className="mt-1" />
+                <Textarea value={adjustReason} onChange={e => setAdjustReason(e.target.value)} placeholder={t('adjust.reasonPlaceholder')} disabled={ajusteEnDuda} className="mt-1" />
               </div>
+              {ajusteEnDuda && <p role="status" className="text-sm font-medium">{t('adjust.enDuda')}</p>}
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setAdjustingBalance(null)}>{t('adjust.cancel')}</Button>
-              <Button onClick={() => adjustMutation.mutate()} disabled={adjustMutation.isPending || !adjustReason || adjustQuantity === 0}>{t('adjust.confirm')}</Button>
+              <Button onClick={() => adjustMutation.mutate({ balance: adjustingBalance, quantity: adjustQuantity, reason: adjustReason })} disabled={adjustMutation.isPending || !adjustReason || adjustQuantity === 0}>{t('adjust.confirm')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
