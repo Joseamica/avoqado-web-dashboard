@@ -21,6 +21,8 @@ const mockCan = vi.fn()
 vi.mock('@/hooks/use-access', () => ({
   useAccess: () => ({ can: mockCan, canAny: () => true, canAll: () => true, role: 'OWNER' }),
 }))
+const mockReservas = vi.fn()
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: (f: string) => mockReservas(f) }))
 vi.mock('@/components/PermissionGate', () => ({
   PermissionGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }))
@@ -73,6 +75,7 @@ describe('CustomersAwaitingApproval', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockCan.mockReturnValue(true)
+    mockReservas.mockReturnValue({ hasAccess: true, isLoading: false })
     mockGetAwaiting.mockResolvedValue({ ...RESPONSE_FIXTURE, data: [ANA], meta: { ...RESPONSE_FIXTURE.meta, total: 1 } })
     mockDecide.mockResolvedValue({ approvalStatus: 'APPROVED', approvalVersion: 3, changed: true })
   })
@@ -84,6 +87,20 @@ describe('CustomersAwaitingApproval', () => {
 
     await waitFor(() => expect(container).toBeEmptyDOMElement())
     // No basta con ocultar la UI: el endpoint respondería 403 y ensuciaría la consola.
+    expect(mockGetAwaiting).not.toHaveBeenCalled()
+  })
+
+  // El SERVIDOR exige RESERVATIONS en esa ruta: sin ella contesta 403 y salía «No tienes permiso» al dueño en plan Gratis.
+  it.each([
+    ['sin reservaciones en su plan', { hasAccess: false, isLoading: false }],
+    ['mientras el plan todavía carga', { hasAccess: true, isLoading: true }],
+  ])('🔴 %s no consulta ni pinta nada', async (_caso, acceso) => {
+    mockReservas.mockReturnValue(acceso)
+
+    const { container } = renderTray()
+
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
+    expect(mockReservas).toHaveBeenCalledWith('RESERVATIONS')
     expect(mockGetAwaiting).not.toHaveBeenCalled()
   })
 

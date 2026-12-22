@@ -1161,6 +1161,8 @@ export interface Order {
   facturaEnCancelacion?: boolean
   /** Cargos del comercio de un pedido de app (bolsa, envío propio), en pesos; la factura los timbra aparte. Llega como texto. */
   deliveryFeeAmount?: number | string
+  /** Cargo por servicio de la cuenta, en pesos; suma al total. */
+  serviceChargeAmount?: number | string
 }
 
 // Junction table for many-to-many Order <-> Customer relationship

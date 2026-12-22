@@ -38,6 +38,15 @@ const conPreciosNumericos = (pack: CreditPack): CreditPack => ({
 	items: pack.items?.map(item => (item.product ? { ...item, product: { ...item.product, price: Number(item.product.price) } } : item)),
 })
 
+/**
+ * «Redimir» o «Ajustar», con la llave de su ventana. El «sí» de nuestra ruta trae el movimiento: un 200 con otra cosa (la página de un
+ * intermediario) no prueba que quedó y, como no trae `response`, la ventana sigue en la duda.
+ */
+const mover = async (url: string, data: object, clave: string): Promise<void> => {
+	const { data: movimiento } = await api.post(url, data, { headers: { 'Idempotency-Key': clave }, signal: AbortSignal.timeout(30_000) })
+	if (!movimiento?.id) throw new Error('La respuesta no trae el movimiento')
+}
+
 export const creditPackService = {
 	// ==================== CRUD ====================
 
@@ -100,16 +109,44 @@ export const creditPackService = {
 
 	// ==================== BALANCE OPERATIONS ====================
 
-	async redeemItem(venueId: string, balanceId: string, data: { quantity: number; reservationId?: string }): Promise<void> {
-		await api.post(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/redeem`, data)
+	/**
+	 * `clave`: la de la ventana (`useLlaveDeLaVentana`). `lastSeenTransactionId`: el último movimiento que la ventana ya enseñó (`null`: ninguno);
+	 * si hay uno más nuevo, 409 «¿Es otro?». Con plazo: el SERVIDOR colgado no deja la ventana girando sin fin.
+	 */
+	async redeemItem(
+		venueId: string,
+		balanceId: string,
+		data: { quantity: number; lastSeenTransactionId: string | null; reservationId?: string },
+		clave: string,
+	): Promise<void> {
+		await mover(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/redeem`, data, clave)
 	},
 
-	async adjustBalance(venueId: string, balanceId: string, data: { quantity: number; reason: string }): Promise<void> {
-		await api.post(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/adjust`, data)
+	async adjustBalance(
+		venueId: string,
+		balanceId: string,
+		data: { quantity: number; reason: string; lastSeenTransactionId: string | null },
+		clave: string,
+	): Promise<void> {
+		await mover(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/adjust`, data, clave)
 	},
 
 	async refundPurchase(venueId: string, purchaseId: string, data: { reason: string }): Promise<void> {
 		await api.post(`/api/v1/dashboard/venues/${venueId}/credit-packs/purchases/${purchaseId}/refund`, data)
+	},
+
+	/** hz:c222f6db:D2: `expiresOn` es `AAAA-MM-DD`, el último día que sirve en la zona del negocio. */
+	async changeExpiration(
+		venueId: string,
+		purchaseId: string,
+		cambio: { expiresOn: string; reason: string; lastSeenUpdatedAt: string },
+	): Promise<{ expiresAt: string; reservationsAfter: number }> {
+		const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/credit-packs/purchases/${purchaseId}/expiration`, cambio, {
+			signal: AbortSignal.timeout(30_000),
+		})
+		// Como en `mover`: un 200 que no trae lo guardado no prueba que quedó.
+		if (!data?.expiresAt) throw new Error('La respuesta no trae el vencimiento')
+		return data
 	},
 }
 
