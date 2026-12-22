@@ -85,7 +85,8 @@
     "bebidasPorSalida": {
       "label": "Bebidas por salida",
       "help": "Cuántas bebidas o alimentos aceptas para clases que terminan en los mismos 15 minutos.",
-      "error": "Escribe un número entero de 1 a 100."
+      "error": "Escribe un número entero de 1 a 100.",
+      "cajaSinActualizar": "Tus clientas todavía no lo ven: actualiza la terminal o el POS y ábrelo una vez."
     },
     "manualPause": "Pausar pedidos",
     "manualPauseHelp": "Mientras esté pausada no llegan pedidos nuevos.",
@@ -426,6 +427,7 @@
     "alreadyPaid": "Ya pagó {{paid}}",
     "collectAtRegister": "Se cobra en caja",
     "orderedAt": "Pidió {{time}}",
+    "orderedOn": "Pidió el {{date}}, {{time}}",
     "paidTag": "Pagado",
     "products_one": "{{count}} producto",
     "products_other": "{{count}} productos",
@@ -446,6 +448,7 @@
     "retry": "Reintentar",
     "loadMoreFailed": "No pudimos cargar más folios. Vuelve a intentar.",
     "paidAt": "Pagado a las {{time}}",
+    "paidOn": "Pagado el {{date}}, {{time}}",
     "reloadInboxFirst": "Primero recarga la Bandeja",
     "readyChip": "Listo",
     "packBadge": "Paquete"
@@ -459,6 +462,7 @@
   "alLlegar": {
     "title": "Se prepara al llegar",
     "help": "Pedidos hechos sin caja prendida o fuera de horario. Se cobran y se preparan cuando la clienta llega a la caja; antes no son venta.",
+    "helpSalida": "Los pidieron para cuando termine su clase: se cobran cuando pasan por la caja y salen solos a su hora.",
     "valeHasta": "Vale hasta {{time}}",
     "vencio": "Venció",
     "cancelado": "Cancelado",

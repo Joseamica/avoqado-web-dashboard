@@ -60,6 +60,8 @@ export interface OnlineOrderingSettings {
   alLlegarCajasViejasHayMas?: boolean
   /** hz:a5bfc2b4:D1 · Bebidas o alimentos que la barra acepta para clases que terminan en los mismos 15 min (1–100). Opcional: un servidor viejo no lo manda. */
   bebidasPorSalida?: number
+  /** hz:a5bfc2b4:D1 · `cajaCapaz: false` = ninguna caja que entienda los pedidos para la salida se abrió en 7 días. Opcional: servidor viejo. */
+  salidas?: { cajaCapaz: boolean }
 }
 
 /** hz:a5bfc2b4:D1 · A qué salida de clase va un pedido (`hora` en ISO). Opcional: un servidor viejo no lo manda y el pedido se ve como siempre. */
@@ -216,6 +218,7 @@ export interface FolioOrder extends InboxOrder {
   paidAt?: string | null
   channel?: string | null
   salida?: SalidaDelPedido
+  esDeSalida?: true
 }
 
 /** Un pedido guardado «Se prepara al llegar» (sin caja prendida o fuera de horario). `total` en PESOS. */

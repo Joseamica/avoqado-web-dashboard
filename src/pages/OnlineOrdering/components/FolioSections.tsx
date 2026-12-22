@@ -14,7 +14,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 import { useExtraPages } from '../hooks/useExtraPages'
 import { marcaDelPedido } from '../lib/marcaDelPedido'
-import { useTextoDeSalida } from '../lib/salidaDelPedido'
+import { useDiaSiNoEsHoy, useTextoDeSalida } from '../lib/salidaDelPedido'
 import { foliosModeIsLive, toPayModeIsLive } from '../lib/toPayLive'
 import { AlLlegarSection } from './AlLlegarSection'
 import { CardRefundButton } from './CardRefundSheet'
@@ -231,6 +231,7 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
   const { t } = useTranslation('onlineOrdering')
   const { formatTime } = useVenueDateTime()
   const textoDeSalida = useTextoDeSalida()
+  const diaSiNoEsHoy = useDiaSiNoEsHoy()
   // D661: «Devolviendo…» (la devolución reservada) no se entrega ni se marca «Listo»: el SERVIDOR los rechaza.
   const marked = !!marcaDelPedido(order)
   const partial = section === 'toPay' && order.remaining > 0 && order.remaining < order.total
@@ -238,6 +239,11 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
   const left = order.acceptDeadlineAt ? Date.parse(order.acceptDeadlineAt) - nowServer : null
   const minutes = left === null ? null : Math.ceil(left / 60_000)
   const salidaTexto = section === 'toPay' && order.salida ? textoDeSalida(order.salida, nowServer) : null
+
+  const pagado = section === 'toDeliver' && !!order.paidAt
+  const cuando = pagado ? order.paidAt! : order.createdAt
+  // hz:a5bfc2b4:D1: un pedido de salida puede venir de otro día; la sola hora lo haría pasar por uno de hoy.
+  const dia = order.esDeSalida ? diaSiNoEsHoy(cuando, nowServer) : null
 
   return (
     <div data-testid={`folio-${order.orderId}`} className="space-y-3 rounded-xl border border-input bg-card p-4">
@@ -264,9 +270,9 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
         </div>
       </div>
       <p className="text-sm text-muted-foreground">
-        {section === 'toDeliver' && order.paidAt
-          ? t('folio.paidAt', { time: formatTime(order.paidAt) })
-          : t('folio.orderedAt', { time: formatTime(order.createdAt) })}{' '}
+        {dia
+          ? t(pagado ? 'folio.paidOn' : 'folio.orderedOn', { date: dia, time: formatTime(cuando) })
+          : t(pagado ? 'folio.paidAt' : 'folio.orderedAt', { time: formatTime(cuando) })}{' '}
         · {t('folio.products', { count: units })}
       </p>
       <ul className="space-y-0.5 text-sm">

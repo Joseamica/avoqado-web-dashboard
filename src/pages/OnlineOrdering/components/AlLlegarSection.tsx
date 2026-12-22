@@ -126,7 +126,8 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, nowServer, canCa
         {t('alLlegar.title')}{' '}
         <span className="text-muted-foreground">({data.counts.alLlegar ?? list.filter(g => !g.desenlace).length})</span>
       </h2>
-      <p className="text-xs text-muted-foreground">{t('alLlegar.help')}</p>
+      {list.some(g => !g.salida) && <p className="text-xs text-muted-foreground">{t('alLlegar.help')}</p>}
+      {list.some(g => g.salida) && <p className="text-xs text-muted-foreground">{t('alLlegar.helpSalida')}</p>}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {list.map(g => {
           const closed = closedLabel(g)

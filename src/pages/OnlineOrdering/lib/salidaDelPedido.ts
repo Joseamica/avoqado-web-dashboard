@@ -28,3 +28,14 @@ export function useTextoDeSalida() {
     return salida.clase ? t('salida.conClase', { linea, clase: salida.clase }) : linea
   }
 }
+
+/** hz:a5bfc2b4:D1 · «21 dic» si `hora` no es de hoy (en la zona del negocio, contra `ahora`, la hora del SERVIDOR); si es de hoy, `null`. */
+export function useDiaSiNoEsHoy() {
+  const { i18n } = useTranslation('onlineOrdering')
+  const { formatDateISO } = useVenueDateTime()
+  const locale = getIntlLocale(i18n?.language)
+  return (hora: string, ahora: number): string | null => {
+    const dia = formatDateISO(hora)
+    return dia === formatDateISO(new Date(ahora)) ? null : DateTime.fromISO(dia).setLocale(locale).toFormat('d LLL')
+  }
+}

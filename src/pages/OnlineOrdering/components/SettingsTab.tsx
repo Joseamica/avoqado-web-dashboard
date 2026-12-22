@@ -380,6 +380,8 @@ export function SettingsTab() {
   const cardNadieOn = !!watch('cardOnlineNadie')
   const alLlegarOn = !!watch('prepareOnArrival')
   const alLlegarBloqueado = settings?.alLlegarBloqueo === 'NO_AL_LLEGAR_DEVICE'
+  // Con este aviso a la vista no se repite el de «Bebidas por salida». (El de «bloqueado» sale con el interruptor apagado: ahí no hay campo.)
+  const alLlegarSinOfrecer = alLlegarBloqueado && alLlegarOn && !!settings?.prepareOnArrival
   const merchantStatus = settings?.card?.merchantStatus ?? 'NOT_CONNECTED'
   // Sólo con un Stripe que cobra se puede usar el switch; sin él va apagado y en gris (founder, 3-nov).
   const cardAvailable = merchantStatus === 'READY'
@@ -988,7 +990,7 @@ export function SettingsTab() {
                 />
               </div>
               <p className="text-xs text-muted-foreground">{t('settings.alLlegar.help')}</p>
-              {alLlegarBloqueado && alLlegarOn && settings.prepareOnArrival && (
+              {alLlegarSinOfrecer && (
                 <p role="status" className="text-xs font-medium">
                   {t('settings.alLlegar.offNow')}
                 </p>
@@ -1090,6 +1092,11 @@ export function SettingsTab() {
                 ) : (
                   <p id="oo-bebidas-help" className="text-xs text-muted-foreground">
                     {t('settings.bebidasPorSalida.help')}
+                  </p>
+                )}
+                {settings.salidas?.cajaCapaz === false && !alLlegarSinOfrecer && (
+                  <p role="status" className="text-xs font-medium">
+                    {t('settings.bebidasPorSalida.cajaSinActualizar')}
                   </p>
                 )}
                 {avisoOtraPersona('bebidasPorSalida')}
