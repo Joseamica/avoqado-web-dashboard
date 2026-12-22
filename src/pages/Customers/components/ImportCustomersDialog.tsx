@@ -4,6 +4,16 @@ import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
@@ -28,13 +38,16 @@ const POR_TANDA = 50
 const POR_PAGINA = 50
 const ERRORES_DEL_ARCHIVO = ['NO_ES_EXCEL', 'SIN_ENCABEZADOS', 'VACIO', 'DEMASIADAS']
 
-type Grupo = RenglonRevisado['estado'] | 'IMPORTADA'
+type Grupo = RenglonRevisado['estado'] | 'SIN_PAQUETE' | 'IMPORTADA'
 /** Primero lo que ella tiene que ver. */
-const GRUPOS: Grupo[] = ['ERROR', 'POR_REVISAR', 'LISTA', 'IMPORTADA', 'YA_ESTABA']
+const GRUPOS: Grupo[] = ['ERROR', 'POR_REVISAR', 'SIN_PAQUETE', 'LISTA', 'IMPORTADA', 'YA_ESTABA']
 
 type Fila = { renglon: RenglonDelExcel; revisado: RenglonRevisado; aceptada: boolean; importada: boolean }
 
-const grupoDe = (f: Fila): Grupo => (f.importada ? 'IMPORTADA' : f.revisado.estado)
+const porDecidir = (f: Fila) => !f.importada && (f.revisado.estado === 'ERROR' || f.revisado.estado === 'POR_REVISAR')
+/** Un paquete que no se entrega (venció o sin clases) se ve aparte, aunque la persona sí entre o ya estuviera: nunca pasa por «ya estaba». */
+const grupoDe = (f: Fila): Grupo =>
+  f.revisado.sinPaquete && !porDecidir(f) ? 'SIN_PAQUETE' : f.importada ? 'IMPORTADA' : f.revisado.estado
 const seManda = (f: Fila) => !f.importada && (f.revisado.estado === 'LISTA' || (f.revisado.estado === 'POR_REVISAR' && f.aceptada))
 const falta = (f: Fila) => !f.importada && f.revisado.estado !== 'YA_ESTABA'
 
@@ -57,17 +70,19 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
   const [cambiaron, setCambiaron] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [sinUsar, setSinUsar] = useState<string[]>([])
+  const [preguntarSalida, setPreguntarSalida] = useState(false)
 
   const cuantas = useMemo(() => {
-    const n = { ERROR: 0, POR_REVISAR: 0, LISTA: 0, IMPORTADA: 0, YA_ESTABA: 0 } as Record<Grupo, number>
+    const n = { ERROR: 0, POR_REVISAR: 0, SIN_PAQUETE: 0, LISTA: 0, IMPORTADA: 0, YA_ESTABA: 0 } as Record<Grupo, number>
     for (const f of filas) n[grupoDe(f)] += 1
     return n
   }, [filas])
   const delGrupo = useMemo(() => filas.filter(f => grupoDe(f) === grupo), [filas, grupo])
+  const importados = useMemo(() => filas.filter(f => f.importada).length, [filas])
   const porMandar = useMemo(() => filas.filter(seManda).length, [filas])
   const pendientes = useMemo(() => filas.filter(falta), [filas])
-  // Lo que está por mandarse sólo «falta» si se cortó a la mitad.
-  const faltan = useMemo(() => pendientes.filter(f => cortado || !seManda(f)), [pendientes, cortado])
+  // Lo que está por mandarse sólo «falta» si se cortó a la mitad; un paquete que no entra falta siempre.
+  const faltan = useMemo(() => filas.filter(f => f.revisado.sinPaquete || (falta(f) && (cortado || !seManda(f)))), [filas, cortado])
   /** «Aceptar las 12 con nota»: sólo las que no traen otro aviso, para que nada se acepte sin leerse. */
   const porAviso = useMemo(() => {
     const n = new Map<AvisoDelRenglon, number>()
@@ -106,14 +121,18 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
     else setError(respuesta?.data?.message ?? t('import.previewFailed'))
   }
 
-  const revisar = (leer: () => Promise<RenglonDelExcel[]>, yaImportadas: Fila[] = []) =>
+  const revisar = (
+    leer: () => Promise<RenglonDelExcel[]>,
+    yaImportadas: Fila[] = [],
+    seguiaIgual: (r: RenglonRevisado) => boolean = () => false,
+  ) =>
     unaALaVez('REVISANDO', async () => {
       try {
         const renglones = await leer()
         const revisados = await previewCustomerImport(venueId, renglones)
         const lista = [
           ...yaImportadas,
-          ...renglones.map((renglon, i) => ({ renglon, revisado: revisados[i], aceptada: false, importada: false })),
+          ...renglones.map((renglon, i) => ({ renglon, revisado: revisados[i], aceptada: seguiaIgual(revisados[i]), importada: false })),
         ].sort((a, b) => a.renglon.fila - b.renglon.fila)
         setFilas(lista)
         setCambiaron(0)
@@ -210,7 +229,10 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
       crearFaltantes(
         faltan.map(({ renglon, revisado }) => ({
           renglon,
-          motivo: revisado.error ?? (revisado.avisos.map(a => a.texto).join(' · ') || t('import.notSaved')),
+          motivo:
+            [revisado.error, revisado.sinPaquete && t(`import.noPack.${revisado.sinPaquete}`), ...revisado.avisos.map(a => a.texto)]
+              .filter(Boolean)
+              .join(' · ') || t('import.notSaved'),
         })),
       ),
       t('import.missingFile'),
@@ -233,19 +255,35 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
     return partes.join(' · ')
   }
 
+  /** Al revisar otra vez, la palomita se queda sólo si se ve exactamente lo mismo que ella aceptó. */
+  const conSuPalomita = (r: RenglonRevisado) =>
+    filas.some(
+      f =>
+        f.aceptada &&
+        f.renglon.fila === r.fila &&
+        f.revisado.huella === r.huella &&
+        String(f.revisado.avisos.map(a => a.texto)) === String(r.avisos.map(a => a.texto)),
+    )
+
   const guardando = ocupado === 'GUARDANDO'
+  /** Cerrar tira las palomitas y lo que falta tras un corte: se pregunta antes. */
+  const cerrar = () => {
+    if (guardando) return
+    if (cortado || filas.some(f => f.aceptada && !f.importada)) setPreguntarSalida(true)
+    else onClose()
+  }
   const hayLista = filas.length > 0
 
   return (
     <FullScreenModal
       open={open}
-      onClose={() => !guardando && onClose()}
+      onClose={cerrar}
       closeDisabled={guardando}
       title={t('import.title')}
       contentClassName="bg-muted/30"
       actions={
         hayLista &&
-        (porMandar === 0 && !ocupado && (cuantas.IMPORTADA > 0 || pendientes.length === 0) ? (
+        (porMandar === 0 && !ocupado && (importados > 0 || pendientes.length === 0) ? (
           <Button onClick={onClose}>{t('import.finish')}</Button>
         ) : (
           <Button onClick={guardar} disabled={!!ocupado || porMandar === 0} data-tour="customers-import-submit">
@@ -255,6 +293,18 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
         ))
       }
     >
+      <AlertDialog open={preguntarSalida} onOpenChange={setPreguntarSalida}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('import.leaveTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('import.leaveBody')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('import.stay')}</AlertDialogCancel>
+            <AlertDialogAction onClick={onClose}>{t('import.leave')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
         <input
           ref={inputRef}
@@ -306,10 +356,10 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
                 <Progress value={avance.total ? (avance.van / avance.total) * 100 : 0} />
               </section>
             )}
-            {!guardando && cuantas.IMPORTADA > 0 && (
+            {!guardando && importados > 0 && (
               <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-input bg-card p-4" aria-live="polite">
                 <CheckCircle2 className="h-5 w-5 text-primary" />
-                <p className="font-medium">{t('import.done', { count: cuantas.IMPORTADA })}</p>
+                <p className="font-medium">{t('import.done', { count: importados })}</p>
               </section>
             )}
             {cambiaron > 0 && !guardando && (
@@ -359,6 +409,7 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
                     revisar(
                       async () => pendientes.map(f => f.renglon),
                       filas.filter(f => !falta(f)),
+                      conSuPalomita,
                     )
                   }
                 >

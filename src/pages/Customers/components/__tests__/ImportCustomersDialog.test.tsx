@@ -172,10 +172,11 @@ it('al final se descargan los que faltan, con qué corregir', async () => {
 
 it('dice qué se entendió de cada paquete y si sólo entra el cliente', async () => {
   await subir(revisado(2, 'Ana López'), revisado(5, 'Dora Gil', { sinPaquete: 'VENCIDO' }))
-  const ana = (await screen.findByText('Ana López')).closest('li')!
+  expect(within((await screen.findByText('Dora Gil')).closest('li')!).getByText(/ya venció: queda sin paquete/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Listos · 1' }))
+  const ana = screen.getByText('Ana López').closest('li')!
   expect(within(ana).getByText(/le quedan 5 de 8/)).toBeInTheDocument()
   expect(within(ana).getByText(/vence el 14 ene 2027/)).toBeInTheDocument()
-  expect(within(screen.getByText('Dora Gil').closest('li')!).getByText(/ya venció: sólo entra el cliente/)).toBeInTheDocument()
 })
 
 it.each([
@@ -236,4 +237,46 @@ it('tras un corte, lo que ya había entrado cuenta como importado: ella importó
 it('el mismo archivo otra vez: no hay nada que importar y el botón es «Listo»', async () => {
   await subir(revisado(2, 'Ana López', { estado: 'YA_ESTABA' }))
   expect(await screen.findByRole('button', { name: 'Listo' })).toBeEnabled()
+})
+
+it('un paquete que no entra se ve aparte, no como «Ya estaban», y se puede descargar con su motivo', async () => {
+  const nota = [{ codigo: 'NOTA' as const, texto: 'le dimos un mes más' }]
+  await subir(
+    revisado(2, 'Ana López', { estado: 'YA_ESTABA' }),
+    revisado(3, 'Eva Sol', { estado: 'YA_ESTABA', clienta: 'EXISTE', sinPaquete: 'VENCIDO', avisos: nota }),
+  )
+  expect(await screen.findByRole('button', { name: 'Sin su paquete · 1' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByText(/ya venció: queda sin paquete/)).toBeInTheDocument()
+  expect(screen.getByText('le dimos un mes más')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Descargar el que falta' }))
+  expect(servicio.crearFaltantes).toHaveBeenCalledWith([
+    { renglon: renglon(3, 'Eva Sol'), motivo: 'ya venció: queda sin paquete · le dimos un mes más' },
+  ])
+})
+
+it('una persona nueva que entra sin su paquete: cuenta como importada y sigue diciendo que le falta', async () => {
+  todoBien()
+  await subir(revisado(2, 'Dora Gil', { sinPaquete: 'SIN_CLASES' }))
+  await userEvent.click(await importar())
+  expect(await screen.findByText('1 importado')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Sin su paquete · 1' })).toBeInTheDocument()
+})
+
+it('«Revisar otra vez» conserva la palomita si no cambió nada, y la quita si cambió', async () => {
+  const otra = revisado(5, 'Dora Gil', { estado: 'POR_REVISAR', avisos: [{ codigo: 'NOTA', texto: 'pagó doble' }] })
+  await subir(POR_REVISAR, otra)
+  for (const casilla of await screen.findAllByRole('checkbox')) await userEvent.click(casilla)
+  servicio.previewCustomerImport.mockResolvedValue([POR_REVISAR, { ...otra, huella: 'otra' }])
+  await userEvent.click(screen.getByRole('button', { name: 'Revisar otra vez' }))
+  await waitFor(() => expect(screen.getByRole('checkbox', { name: /Dora Gil/ })).not.toBeChecked())
+  expect(screen.getByRole('checkbox', { name: /Bea Ruiz/ })).toBeChecked()
+})
+
+it('cerrar con palomitas puestas pregunta antes; sin nada que perder, cierra', async () => {
+  await subir(POR_REVISAR)
+  await userEvent.click(await screen.findByRole('checkbox'))
+  await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+  expect(alCerrar).not.toHaveBeenCalled()
+  await userEvent.click(await screen.findByRole('button', { name: 'Salir sin importar' }))
+  expect(alCerrar).toHaveBeenCalledTimes(1)
 })

@@ -513,6 +513,7 @@
     "groups": {
       "ERROR": "Con error",
       "POR_REVISAR": "Por revisar",
+      "SIN_PAQUETE": "Sin su paquete",
       "LISTA": "Listos",
       "IMPORTADA": "Importados",
       "YA_ESTABA": "Ya estaban"
@@ -535,8 +536,8 @@
     "neverExpires": "no vence",
     "fromFirstClass": "sus días empiezan con su primera clase",
     "noPack": {
-      "VENCIDO": "ya venció: sólo entra el cliente",
-      "SIN_CLASES": "ya no le quedan clases: sólo entra el cliente"
+      "VENCIDO": "ya venció: queda sin paquete",
+      "SIN_CLASES": "ya no le quedan clases: queda sin paquete"
     },
     "downloadMissing_one": "Descargar el que falta",
     "downloadMissing_other": "Descargar los {{count}} que faltan",
@@ -554,6 +555,10 @@
       "SIN_ENCABEZADOS": "No encontramos las columnas Nombre y Teléfono. Usa el formato de aquí, sin cambiar los títulos.",
       "VACIO": "El archivo no trae clientes. Llena al menos un renglón.",
       "DEMASIADAS": "Trae más de {{max}} renglones: súbelo en dos partes."
-    }
+    },
+    "leaveTitle": "¿Salir sin importar?",
+    "leaveBody": "Lo que ya se importó se queda. Lo demás no se guarda: al volver, sube el archivo otra vez y no se repite nada.",
+    "stay": "Seguir aquí",
+    "leave": "Salir sin importar"
   }
 }

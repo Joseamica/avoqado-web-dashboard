@@ -513,6 +513,7 @@
     "groups": {
       "ERROR": "With errors",
       "POR_REVISAR": "To review",
+      "SIN_PAQUETE": "Without their pack",
       "LISTA": "Ready",
       "IMPORTADA": "Imported",
       "YA_ESTABA": "Already there"
@@ -535,8 +536,8 @@
     "neverExpires": "does not expire",
     "fromFirstClass": "its days start with the first class",
     "noPack": {
-      "VENCIDO": "already expired: only the customer is added",
-      "SIN_CLASES": "no classes left: only the customer is added"
+      "VENCIDO": "already expired: no pack is added",
+      "SIN_CLASES": "no classes left: no pack is added"
     },
     "downloadMissing_one": "Download the missing one",
     "downloadMissing_other": "Download the {{count}} missing",
@@ -554,6 +555,10 @@
       "SIN_ENCABEZADOS": "We could not find the Name and Phone columns. Use the template from here without changing the titles.",
       "VACIO": "The file has no customers. Fill in at least one row.",
       "DEMASIADAS": "It has more than {{max}} rows: upload it in two parts."
-    }
+    },
+    "leaveTitle": "Leave without importing?",
+    "leaveBody": "What was already imported stays. The rest is not saved: when you come back, upload the file again and nothing repeats.",
+    "stay": "Stay here",
+    "leave": "Leave without importing"
   }
 }
