@@ -4,6 +4,7 @@ import type { Order } from '@/types'
 import { getOrderTypeConfig } from '@/utils/orderStatus'
 import { DateTime } from 'luxon'
 import { useTranslation } from 'react-i18next'
+import { clienteDeLaVenta, nombreDelClienteDeLaVenta } from '../../clienteDeLaVenta'
 
 interface Props {
   order: Order
@@ -22,17 +23,10 @@ export function DetailsSection({ order, venueTimezone }: Props) {
   const { category, term } = useTerminology()
   const isNonFoodService = category !== 'FOOD_SERVICE'
 
-  const primaryOrderCustomer = order.orderCustomers?.[0]?.customer
-  const email = order.customerEmail || (order as any).customer?.email || primaryOrderCustomer?.email
-  const phone = order.customerPhone || (order as any).customer?.phone || primaryOrderCustomer?.phone
-  const customerName = primaryOrderCustomer
-    ? [primaryOrderCustomer.firstName, primaryOrderCustomer.lastName]
-        .filter(part => typeof part === 'string' && part.trim().length > 0)
-        .join(' ')
-        .trim()
-    : (order as any).customer
-      ? `${(order as any).customer.firstName ?? ''} ${(order as any).customer.lastName ?? ''}`.trim()
-      : null
+  const cliente = clienteDeLaVenta(order)
+  const email = order.customerEmail || cliente?.email
+  const phone = order.customerPhone || cliente?.phone
+  const customerName = nombreDelClienteDeLaVenta(order)
   const server = order.servedBy ?? order.createdBy
   const serverName = server ? `${server.firstName ?? ''} ${server.lastName ?? ''}`.trim() : null
   const createdAt = DateTime.fromISO(order.createdAt, { zone: 'utc' })

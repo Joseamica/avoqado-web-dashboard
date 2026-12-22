@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useDebounce } from '@/hooks/useDebounce'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { nombreDelClienteDeLaVenta } from '@/pages/Order/clienteDeLaVenta'
 import { getOrders } from '@/services/order.service'
 import type { Order } from '@/types'
 import { Currency } from '@/utils/currency'
@@ -38,12 +39,7 @@ interface PaginaDeVentas {
 }
 
 function nombreDelCliente(order: Order): string {
-  const cliente = order.orderCustomers?.[0]?.customer
-  const nombre = [cliente?.firstName, cliente?.lastName]
-    .filter(parte => typeof parte === 'string' && parte.trim().length > 0)
-    .join(' ')
-    .trim()
-  return nombre || order.customerName || ''
+  return nombreDelClienteDeLaVenta(order) || order.customerName || ''
 }
 
 /**

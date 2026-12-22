@@ -13,6 +13,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { stampCardService } from '@/services/walletCard.service'
 import { Currency } from '@/utils/currency'
 import type { Order } from '@/types'
+import { idDelClienteDeLaVenta } from '../clienteDeLaVenta'
 
 /**
  * Los premios de cartilla que este cliente ya ganó y todavía no cobra.
@@ -35,7 +36,7 @@ export function StampRewardsSection({ order }: Props) {
   const { toast } = useToast()
   const queryClient = useQueryClient()
 
-  const customerId = order.orderCustomers?.find(oc => oc.isPrimary)?.customerId ?? order.orderCustomers?.[0]?.customerId
+  const customerId = idDelClienteDeLaVenta(order)
   // Una cuenta ya cobrada no se puede modificar: el servidor lo rechaza y la pantalla
   // no debe prometer lo contrario.
   const cuentaAbierta = order.paymentStatus === 'PENDING'
