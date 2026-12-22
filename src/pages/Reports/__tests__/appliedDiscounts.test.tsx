@@ -82,8 +82,28 @@ describe('AppliedDiscounts', () => {
     expect(screen.getByText('Sin motivo')).toBeInTheDocument()
     expect(screen.getByText('tardó la orden')).toBeInTheDocument()
     expect(screen.getByText('Ana López')).toBeInTheDocument()
-    expect(screen.getByText('Página 1 de 3 · 120 descuentos')).toBeInTheDocument()
+    expect(screen.getByText('Página 1 de 3 · 120 renglones')).toBeInTheDocument()
     expect(m.fetch).toHaveBeenCalledWith(expect.objectContaining({ venueId: 'v1', page: 1, pageSize: 50 }))
+  })
+
+  // Una cuenta separada en dos es UN descuento con dos renglones (hz:cf2c4372:D4): el pie no puede decir «2 descuentos» debajo de un «1».
+  it('el descuento de una cuenta separada se cuenta una vez y el pie dice cuántos renglones hay', async () => {
+    const { rows } = reporte()
+    m.fetch.mockResolvedValue(
+      reporte({
+        totales: { count: 1, amount: 25 },
+        porMotivo: [{ reason: null, count: 1, amount: 25 }],
+        rows: [
+          { ...rows[0], id: 'od-1', orderNumber: 'A-12', amount: 12 },
+          { ...rows[0], id: 'od-2', orderNumber: 'A-13', amount: 13 },
+        ],
+        pagination: { page: 1, pageSize: 50, total: 2, totalPages: 1 },
+      }),
+    )
+    renderPage()
+    expect((await screen.findByText('Descuentos dados')).previousElementSibling).toHaveTextContent(/^1$/)
+    expect(screen.getByText('Página 1 de 1 · 2 renglones')).toBeInTheDocument()
+    expect(screen.queryByText(/2 descuentos/)).not.toBeInTheDocument()
   })
 
   it('tocar un motivo filtra la lista desde la página 1; tocar «Sin motivo» manda el valor especial', async () => {
