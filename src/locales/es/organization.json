@@ -1193,7 +1193,21 @@
       "command": "Orden",
       "bulk": "En lote",
       "radiusMeters": "Radio (metros)",
-      "triggerType": "Cuándo se dispara"
+      "triggerType": "Cuándo se dispara",
+      "autorizadoPor": "Autorizó",
+      "aprobadoPor": "Autorizó",
+      "overrideAuthorizedBy": "Autorizó",
+      "authorizedByName": "Autorizó",
+      "autorizoStaffVenueId": "Autorizó",
+      "managerStaffVenueId": "Autorizó",
+      "authorizedByStaffVenueId": "PIN de",
+      "autorizadoPorStaffVenueId": "PIN de",
+      "authorizerRole": "Rol de quien puso el PIN",
+      "requesterRole": "Rol de quien lo pidió",
+      "aplicadoPor": "Lo puso",
+      "staffVenueId": "Persona",
+      "capturedByStaffVenueId": "Lo capturó",
+      "fulfilledByStaffVenueId": "Lo entregó"
     },
     "actions": {
       "ACCOUNTING_MAPPING_SEEDED": "Mapeo contable generado",

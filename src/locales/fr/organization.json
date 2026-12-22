@@ -501,7 +501,21 @@
       "total": "Total",
       "totalPesos": "Total (MXN)",
       "userRole": "Rôle",
-      "venueId": "Établissement"
+      "venueId": "Établissement",
+      "autorizadoPor": "Autorisé par",
+      "aprobadoPor": "Autorisé par",
+      "overrideAuthorizedBy": "Autorisé par",
+      "authorizedByName": "Autorisé par",
+      "autorizoStaffVenueId": "Autorisé par",
+      "managerStaffVenueId": "Autorisé par",
+      "authorizedByStaffVenueId": "Code PIN de",
+      "autorizadoPorStaffVenueId": "Code PIN de",
+      "authorizerRole": "Rôle du titulaire du PIN",
+      "requesterRole": "Rôle du demandeur",
+      "aplicadoPor": "Appliqué par",
+      "staffVenueId": "Personne",
+      "capturedByStaffVenueId": "Saisi par",
+      "fulfilledByStaffVenueId": "Remis par"
     },
     "actions": {
       "ACCOUNTING_MAPPING_SEEDED": "Correspondance comptable générée",

@@ -1193,7 +1193,21 @@
       "command": "Command",
       "bulk": "Bulk",
       "radiusMeters": "Radius (meters)",
-      "triggerType": "Triggers"
+      "triggerType": "Triggers",
+      "autorizadoPor": "Authorized by",
+      "aprobadoPor": "Authorized by",
+      "overrideAuthorizedBy": "Authorized by",
+      "authorizedByName": "Authorized by",
+      "autorizoStaffVenueId": "Authorized by",
+      "managerStaffVenueId": "Authorized by",
+      "authorizedByStaffVenueId": "PIN of",
+      "autorizadoPorStaffVenueId": "PIN of",
+      "authorizerRole": "Role of the PIN owner",
+      "requesterRole": "Role of the requester",
+      "aplicadoPor": "Applied by",
+      "staffVenueId": "Person",
+      "capturedByStaffVenueId": "Captured by",
+      "fulfilledByStaffVenueId": "Fulfilled by"
     },
     "actions": {
       "ACCOUNTING_MAPPING_SEEDED": "Accounting mapping seeded",
