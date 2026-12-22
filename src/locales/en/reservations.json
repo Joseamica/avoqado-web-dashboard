@@ -855,8 +855,8 @@
     "anotherArrival": "That arrival was already undone. The current one is another, newer one: check it.",
     "failed": "The arrival was not undone",
     "orderCancelled": "Their order {{folio}} was cancelled.",
-    "hasPayment": "Their order already has a payment. To undo the arrival, refund it first.",
-    "orderChanged": "Their order {{folio}} no longer holds only what was booked. Review it or cancel it, then try again.",
+    "hasPayment": "Their order already has a payment: while it does, the arrival can’t be undone.",
+    "orderChanged": "Their order {{folio}} no longer holds only what was booked: while that’s the case, the arrival can’t be undone.",
     "needsPermission": "Someone else recorded this arrival and its order is still unpaid. To undo it you need the “Cancel unpaid checks” permission.",
     "viewOrder": "View order"
   },
