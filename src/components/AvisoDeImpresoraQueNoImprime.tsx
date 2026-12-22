@@ -67,9 +67,9 @@ export function AvisoDeImpresoraQueNoImprime() {
           key={a.key}
           className={`rounded-xl border p-4 text-sm ${a.stale ? 'border-input bg-muted/40' : 'border-destructive/50 bg-destructive/10'}`}
         >
-          <div className="flex items-start gap-3">
+          <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap">
             <Printer className={`mt-0.5 h-5 w-5 shrink-0 ${a.stale ? 'text-muted-foreground' : 'text-destructive'}`} />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 grow basis-3/4 sm:basis-0">
               <p className="font-semibold">{titulo(a)}</p>
               <p className="text-muted-foreground">
                 {a.stale ? t('notPrinting.staleDescription', { station: a.station }) : t('notPrinting.description')}
@@ -93,11 +93,11 @@ export function AvisoDeImpresoraQueNoImprime() {
               </details>
             </div>
             {a.stale ? (
-              <Button variant="ghost" size="sm" data-tour="not-printing-dismiss" onClick={() => quitar(a.key)}>
+              <Button variant="ghost" size="sm" className="ml-8 sm:ml-0" data-tour="not-printing-dismiss" onClick={() => quitar(a.key)}>
                 <X className="mr-1 h-4 w-4" /> {t('notPrinting.dismiss')}
               </Button>
             ) : (
-              <Button variant="outline" size="sm" data-tour="not-printing-go-to-printers" asChild>
+              <Button variant="outline" size="sm" className="ml-8 sm:ml-0" data-tour="not-printing-go-to-printers" asChild>
                 <Link to={`${fullBasePath}/settings/print-stations`}>{t('notPrinting.goToPrinters')}</Link>
               </Button>
             )}
