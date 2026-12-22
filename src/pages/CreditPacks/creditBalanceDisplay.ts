@@ -16,6 +16,13 @@ export const diasSinEstrenar = (
   p: Pick<CreditPackPurchase, 'expiresAt' | 'daysFromFirstClass'> & Partial<Pick<CreditPackPurchase, 'status'>>,
 ): number | null => (typeof p.daysFromFirstClass === 'number' && !p.expiresAt && p.status !== 'REFUNDED' ? p.daysFromFirstClass : null)
 
+/**
+ * hz:c222f6db:D4 · El estado que se ENSEÑA: una compra vencida se queda `ACTIVE` en el SERVIDOR (cambiarle el vencimiento la revive), y aquí
+ * se pinta «Expirado», con la misma regla del filtro de Compras. Para decidir botones se sigue usando `status`.
+ */
+export const estadoVisible = (p: Pick<CreditPackPurchase, 'status' | 'expiresAt'>): CreditPurchaseStatus =>
+  p.status === 'ACTIVE' && p.expiresAt && new Date(p.expiresAt) <= new Date() ? 'EXPIRED' : p.status
+
 /** `used` es `null` en una compra reembolsada: el saldo quedó en 0 y «usó 99,999» sería mentira. */
 export function describeBalance(b: CreditItemBalance, purchaseStatus: CreditPurchaseStatus): BalanceDisplay {
   if (b.unlimited) {

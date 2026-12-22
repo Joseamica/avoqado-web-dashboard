@@ -50,7 +50,7 @@ import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { includesNormalized } from '@/lib/utils'
 
 import { CambiarVencimiento } from './CambiarVencimiento'
-import { describeBalance, diasSinEstrenar, faltasText } from './creditBalanceDisplay'
+import { describeBalance, diasSinEstrenar, estadoVisible, faltasText } from './creditBalanceDisplay'
 import { PurchaseOrigin } from './PurchaseOrigin'
 
 /**
@@ -373,11 +373,10 @@ export default function CreditPackPurchasesTab() {
       {
         accessorKey: 'status',
         header: t('purchases.columns.status'),
-        cell: ({ row }) => (
-          <Badge variant={getStatusBadgeVariant(row.original.status)}>
-            {t(`status.${row.original.status}`)}
-          </Badge>
-        ),
+        cell: ({ row }) => {
+          const estado = estadoVisible(row.original)
+          return <Badge variant={getStatusBadgeVariant(estado)}>{t(`status.${estado}`)}</Badge>
+        },
       },
       {
         accessorKey: 'expiresAt',

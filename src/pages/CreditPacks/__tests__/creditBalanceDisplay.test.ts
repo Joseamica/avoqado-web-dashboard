@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import es from '@/locales/es/creditPacks.json'
 import en from '@/locales/en/creditPacks.json'
 import type { CreditItemBalance, CreditTransaction } from '@/types/creditPack'
-import { describeBalance, describeMovement, faltasText } from '../creditBalanceDisplay'
+import { describeBalance, describeMovement, estadoVisible, faltasText } from '../creditBalanceDisplay'
 
 const saldo = (over: Partial<CreditItemBalance>): CreditItemBalance => ({
   id: 'b1',
@@ -27,6 +27,23 @@ const movimiento = (over: Partial<CreditTransaction>): CreditTransaction => ({
   quantity: -1,
   createdAt: '2026-11-22T10:00:00.000Z',
   ...over,
+})
+
+// hz:c222f6db:D4: el SERVIDOR deja una compra vencida en ACTIVE.
+describe('estadoVisible', () => {
+  const AYER = new Date(Date.now() - 86_400_000).toISOString()
+  const MANANA = new Date(Date.now() + 86_400_000).toISOString()
+
+  it.each([
+    ['ACTIVE', AYER, 'EXPIRED'],
+    ['ACTIVE', MANANA, 'ACTIVE'],
+    ['ACTIVE', undefined, 'ACTIVE'],
+    ['EXHAUSTED', AYER, 'EXHAUSTED'],
+    ['REFUNDED', AYER, 'REFUNDED'],
+    ['EXPIRED', AYER, 'EXPIRED'],
+  ] as const)('%s con vencimiento %s se enseña %s', (status, expiresAt, esperado) => {
+    expect(estadoVisible({ status, expiresAt })).toBe(esperado)
+  })
 })
 
 describe('describeBalance', () => {
