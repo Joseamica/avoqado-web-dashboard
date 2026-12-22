@@ -150,8 +150,8 @@
   },
   "repetido": {
     "title": "¿Es otro?",
-    "descontado": "{{quien}} ya descontó {{cantidad}} de {{producto}} a las {{hora}}.",
-    "agregado": "{{quien}} ya agregó {{cantidad}} de {{producto}} a las {{hora}}.",
+    "descontado": "{{quien}} ya descontó {{cantidad}} de {{producto}} a las {{hora}}",
+    "agregado": "{{quien}} ya agregó {{cantidad}} de {{producto}} a las {{hora}}",
     "alguien": "Alguien",
     "quedan_one": "Queda {{count}}.",
     "quedan_other": "Quedan {{count}}.",

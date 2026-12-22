@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { setupApiMocks } from '../../fixtures/api-mocks'
 import { createMockVenue } from '../../fixtures/mock-data'
 
+test.use({ locale: 'es-MX' })
+
 const VENUE = createMockVenue({
   id: 'venue-alpha',
   name: 'Venue Alpha',
@@ -62,22 +64,22 @@ async function abrir(page: Page, s: Base) {
 const ventana = (page: Page) => page.getByRole('dialog')
 const pregunta = (page: Page) => page.getByRole('alertdialog')
 const tocarRedimir = async (page: Page) => {
-  await page.getByRole('button', { name: /^(Redimir|Redeem)$/ }).click()
+  await page.getByRole('button', { name: 'Redimir', exact: true }).click()
   await expect(ventana(page)).toBeVisible()
 }
-const redimir = (page: Page) =>
-  ventana(page)
-    .getByRole('button', { name: /^(Redimir|Redeem)$/ })
-    .click()
-const contestar = async (page: Page, boton: RegExp) => {
-  await expect(pregunta(page)).toContainText(/Lupita .*Yoga/)
+const redimir = (page: Page) => ventana(page).getByRole('button', { name: 'Redimir', exact: true }).click()
+const contestar = async (page: Page, boton: string) => {
+  await expect(pregunta(page)).toContainText(/Lupita ya descontó 1 de Yoga a las 9:55 a\.m\. Quedan \d\./)
   await page.waitForTimeout(600) // el segundo clic de un doble clic no contesta la pregunta
   await pregunta(page).getByRole('button', { name: boton }).click()
   await expect(pregunta(page)).toBeHidden()
   await expect(ventana(page)).toBeHidden()
 }
 
-test('un canje se ve en la lista sin recargar; la otra pestaña, que no se enteró, pregunta antes de descontar otro', async ({ page, context }) => {
+test('un canje se ve en la lista sin recargar; la otra pestaña, que no se enteró, pregunta antes de descontar otro', async ({
+  page,
+  context,
+}) => {
   const s: Base = { quedan: 5, ultimo: null }
   const otra = await context.newPage()
   await abrir(otra, s)
@@ -86,17 +88,17 @@ test('un canje se ve en la lista sin recargar; la otra pestaña, que no se enter
   await tocarRedimir(page)
   await redimir(page)
   await expect(ventana(page)).toBeHidden()
-  await expect(page.getByText(/^4 (de|of) 5/)).toBeVisible()
+  await expect(page.getByText(/^4 de 5/)).toBeVisible()
 
   await redimir(otra)
-  await contestar(otra, /^(No, ya quedó|No, it's already done)$/)
-  await expect(otra.getByText(/^4 (de|of) 5/)).toBeVisible()
+  await contestar(otra, 'No, ya quedó')
+  await expect(otra.getByText(/^4 de 5/)).toBeVisible()
   expect(s.quedan).toBe(4)
 
   // La hija, o la segunda clase del día: es otro de verdad.
   await tocarRedimir(otra)
   await redimir(otra)
-  await contestar(otra, /^(Sí, redimir otro|Yes, redeem another)$/)
-  await expect(otra.getByText(/^3 (de|of) 5/)).toBeVisible()
+  await contestar(otra, 'Sí, redimir otro')
+  await expect(otra.getByText(/^3 de 5/)).toBeVisible()
   expect(s.quedan).toBe(3)
 })
