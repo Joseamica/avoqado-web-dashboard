@@ -1745,7 +1745,7 @@
       "unmarked": "Not marked",
       "inKitchen": "In the kitchen",
       "onPaper": "On paper",
-      "onPaperInfo": "The display didn't answer, so the POS printed it. Nobody marked it, so there is no time.",
+      "onPaperInfo": "The display didn't answer, so the POS printed it. Nobody finished marking it, so there is no time.",
       "cancelled": "Cancelled",
       "allAtOnce": "All at once"
     },

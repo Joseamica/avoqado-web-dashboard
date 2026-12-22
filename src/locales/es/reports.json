@@ -1745,7 +1745,7 @@
       "unmarked": "Sin marcar",
       "inKitchen": "En cocina",
       "onPaper": "En papel",
-      "onPaperInfo": "La pantalla no contestó y la caja la imprimió. Nadie la marcó, por eso no hay hora.",
+      "onPaperInfo": "La pantalla no contestó y la caja la imprimió. Nadie la terminó de marcar, por eso no hay hora.",
       "cancelled": "Cancelada",
       "allAtOnce": "De golpe"
     },

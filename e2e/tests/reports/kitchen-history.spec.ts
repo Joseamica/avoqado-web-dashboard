@@ -326,7 +326,7 @@ test.describe('en una pantalla táctil', () => {
     await abrir(page, PAGINA)
 
     // La de una tarjeta y la de un renglón.
-    for (const texto of [/^Half of the tickets/, /^The display didn't answer/]) {
+    for (const texto of [/^Half of the tickets/, /Nobody finished marking it/]) {
       const i = page.getByRole('button', { name: texto })
       await i.tap()
       // La descripción es la del tooltip abierto; mirar sólo el tooltip lo alcanzaría a ver mientras se cierra.

@@ -272,6 +272,8 @@ describe('KitchenHistory', () => {
       expect(fila).not.toHaveTextContent('14:19')
     }
     sigueEnPapel()
+    // Con una pieza ya marcada, «Nadie la marcó» se contradiría con su hora.
+    expect(within(fila).getByRole('button', { name: /Nadie la terminó de marcar/ })).toBeInTheDocument()
     fireEvent.click(within(fila).getByRole('button', { name: 'Ver los productos de Mesa 12' }))
     const [marcada, sinMarcar] = within(fila.nextElementSibling as HTMLElement).getAllByRole('listitem')
     expect(marcada).toHaveTextContent('14:19')
