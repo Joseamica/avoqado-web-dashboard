@@ -165,7 +165,7 @@ describe('en Paquetes › Compras', () => {
     await userEvent.setup().click(menu)
     expect(!!screen.queryByText('actions.refund')).toBe(status === 'ACTIVE')
     fireEvent.click(await screen.findByText('actions.changeExpiration'))
-    expect(await screen.findByRole('dialog')).toHaveTextContent('4X2 ILIMITADO')
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Ana López · 4X2 ILIMITADO')
   })
 
   it('devuelta, o sin permiso de ajustar ni de reembolsar: no hay menú', async () => {

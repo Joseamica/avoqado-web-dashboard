@@ -29,6 +29,7 @@ export function CambiarVencimiento({ venueId, purchase, onClose }: { venueId: st
   const [fecha, setFecha] = useState(() => (purchase.expiresAt ? formatDateISO(purchase.expiresAt) : ''))
   const [razon, setRazon] = useState('')
   const [enDuda, setEnDuda] = useState(false)
+  const cliente = [purchase.customer?.firstName, purchase.customer?.lastName].filter(Boolean).join(' ')
   const hoy = formatDateISO(new Date())
   const tope = `${Number(hoy.slice(0, 4)) + 5}${hoy.slice(4)}`
 
@@ -70,7 +71,7 @@ export function CambiarVencimiento({ venueId, purchase, onClose }: { venueId: st
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t('expiration.title')}</DialogTitle>
-          <DialogDescription>{purchase.creditPack.name}</DialogDescription>
+          <DialogDescription>{[cliente, purchase.creditPack.name].filter(Boolean).join(' · ')}</DialogDescription>
         </DialogHeader>
         <div className="py-2 space-y-3">
           <div>
