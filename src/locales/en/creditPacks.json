@@ -153,6 +153,7 @@
     "descontado": "{{quien}} already deducted {{cantidad}} of {{producto}} at {{hora}}.",
     "agregado": "{{quien}} already added {{cantidad}} of {{producto}} at {{hora}}.",
     "alguien": "Someone",
+    "quedan_zero": "None left.",
     "quedan_one": "{{count}} left.",
     "quedan_other": "{{count}} left.",
     "no": "No, it's already done",
