@@ -77,6 +77,11 @@ describe('«Ajustar» en un paquete en 0', () => {
     expect(await botones({ status: 'ACTIVE', itemBalances: [saldo('Yoga', 0), saldo('Barre', 2)] })).toEqual({ redimir: 1, ajustar: 2 })
   })
 
+  it('compra que ya venció pero sigue «Activa»: el renglón en 0 no saca botón; el que tiene saldo queda como siempre', async () => {
+    const itemBalances = [saldo('Yoga', 0), saldo('Barre', 2)]
+    expect(await botones({ status: 'ACTIVE', expiresAt: AYER, itemBalances })).toEqual({ redimir: 1, ajustar: 1 })
+  })
+
   it.each([
     ['agotada y ya vencida', { expiresAt: AYER }],
     ['vencida', { status: 'EXPIRED' as const, expiresAt: AYER }],
