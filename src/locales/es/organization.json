@@ -2378,6 +2378,7 @@
       "TARJETA_DEL_PLAN_INTERVALO_CAMBIADO": "Cobro del plan cambiado entre mensual y anual",
       "TARJETA_DEL_PLAN_QUITADA": "Tarjeta del plan quitada",
       "TARJETA_DEL_PLAN_SUSCRIPCION_CANCELADA": "Cobro automático del plan detenido",
+      "TARJETA_PREDETERMINADA_CAMBIADA": "Tarjeta predeterminada cambiada",
       "PROVIDER_COST_SAVED": "Costo del procesador guardado",
       "RONDA_TARDIA_EN_CUENTA_APARTE": "Ronda sin internet llegó con la cuenta ya cobrada: va en una cuenta aparte",
       "SEAT_CAP_RESTORED": "Usuarios reactivados por el tope del plan",
