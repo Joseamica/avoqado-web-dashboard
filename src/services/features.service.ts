@@ -464,6 +464,11 @@ export interface SeatStatus {
   }
   /** Cuándo empezó el SERVIDOR esta lectura: de dos, manda la más nueva (Codex c12). Opcional: un SERVIDOR anterior no la manda. */
   readAt?: string
+  /**
+   * El tope es de un plan nuevo: su nombre y el plan que da más lugares (`sube: null` = ninguno; `usuarios: null` = sin límite).
+   * Opcional: un SERVIDOR anterior no lo manda, y un plan de los de hoy tampoco.
+   */
+  limite?: { plan: string; sube: { plan: string; usuarios: number | null } | null }
 }
 
 export interface SeatCapSuspendedPerson {

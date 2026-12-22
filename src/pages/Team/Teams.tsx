@@ -130,6 +130,21 @@ function TeamsContent() {
   const seatCapReached = seatStatus?.allowed === false
   const [showSeatCapUpsell, setShowSeatCapUpsell] = useState(false)
 
+  // La ventana y el aviso rojo dicen lo mismo. Con un plan nuevo (`limite`) se nombra el que tiene: no todo tope es el de Gratis.
+  const textosDelTope = () => {
+    const limite = seatStatus?.limite
+    if (!limite) return { title: t('seatCap.title'), desc: t('seatCap.desc'), cta: t('seatCap.cta') }
+    const { plan, sube } = limite
+    const datos = { plan, count: seatStatus.cap ?? 0, sube: sube?.plan, usuarios: sube?.usuarios }
+    const desc = !sube ? 'seatCap.planDescContact' : sube.usuarios === null ? 'seatCap.planDescUnlimited' : 'seatCap.planDescUsers'
+    return {
+      title: t('seatCap.planTitle', datos),
+      desc: t(desc, datos),
+      cta: sube ? t('seatCap.planCta', datos) : t('seatCap.planCtaView'),
+    }
+  }
+  const tope = textosDelTope()
+
   // Navigate to the plan/billing portal to upgrade to Pro.
   const goToUpgrade = useCallback(() => {
     setShowSeatCapUpsell(false)
@@ -955,8 +970,8 @@ function TeamsContent() {
               setShowInviteDialog(false)
               queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
               toast({
-                title: t('seatCap.title'),
-                description: t('seatCap.desc'),
+                title: tope.title,
+                description: tope.desc,
                 variant: 'destructive',
               })
               setShowSeatCapUpsell(true)
@@ -1249,9 +1264,9 @@ function TeamsContent() {
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-amber-400/15 text-amber-400">
                 <Sparkles className="h-5 w-5" />
               </div>
-              <DialogTitle>{t('seatCap.title')}</DialogTitle>
+              <DialogTitle>{tope.title}</DialogTitle>
             </div>
-            <DialogDescription>{t('seatCap.desc')}</DialogDescription>
+            <DialogDescription>{tope.desc}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="ghost" className="text-muted-foreground cursor-pointer" onClick={() => setShowSeatCapUpsell(false)}>
@@ -1259,7 +1274,7 @@ function TeamsContent() {
             </Button>
             <Button data-tour="team-seatcap-upgrade" onClick={goToUpgrade} className="cursor-pointer">
               <Sparkles className="h-4 w-4 mr-2" />
-              {t('seatCap.cta')}
+              {tope.cta}
             </Button>
           </DialogFooter>
         </DialogContent>
