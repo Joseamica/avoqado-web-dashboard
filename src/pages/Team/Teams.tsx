@@ -973,7 +973,9 @@ function TeamsContent() {
               setShowInviteDialog(false)
               // La llena puede ser otra sucursal («Dar acceso a todas las sucursales»): cuál es y con qué plan lo dice el SERVIDOR.
               toast({ title: tCommon('error'), description: mensaje, variant: 'destructive' })
-              // La ventana habla del plan de ésta: sólo sale si su cupo, vuelto a leer, dice que está llena.
+              // La ventana habla del plan de ésta: sólo sale si su cupo, vuelto a leer, dice que está llena. Antes se cancela la lectura que
+              // siga en camino: sin datos todavía, `refetch` regresa ésa misma, que pudo salir antes de que alguien ampliara el plan.
+              void queryClient.cancelQueries({ queryKey: ['seatStatus', venueId] })
               void releerCupo().then(({ isSuccess, data }) => {
                 if (isSuccess && data?.allowed === false) setShowSeatCapUpsell(true)
               })

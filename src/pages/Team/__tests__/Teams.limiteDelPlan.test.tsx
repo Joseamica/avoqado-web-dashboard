@@ -104,10 +104,13 @@ const abrirVentana = () => {
   return within(screen.getByRole('dialog'))
 }
 
+// Lo que ya contestó llega a la pantalla.
+const asentar = () => act(() => new Promise<void>(r => setTimeout(r, 0)))
+
 // La lectura número `n` del cupo ya contestó (o falló) y la pantalla ya la tiene.
 const leido = async (n: number) => {
   await waitFor(() => expect(m.leerCupo).toHaveBeenCalledTimes(n))
-  await act(() => new Promise<void>(r => setTimeout(r, 0)))
+  await asentar()
 }
 
 // El SERVIDOR rechaza a alguien del formulario: el aviso rojo sale en ese momento, sin esperar nada, y dice su mensaje.
@@ -244,11 +247,35 @@ describe('Equipo: el SERVIDOR rechaza a alguien del formulario', () => {
     soloElAviso()
   })
 
+  // Sin datos todavía, `refetch` regresa la petición que ya iba en camino: la que salió antes de que alguien ampliara el plan (r3 #6).
+  it('la primera lectura sigue en camino y la nueva dice que aquí cabe: sólo el aviso, aunque la vieja conteste «llena» al final', async () => {
+    let contestarLaVieja!: (cupo: typeof basicoLleno) => void
+    m.leerCupo.mockReturnValueOnce(new Promise(r => (contestarLaVieja = r))).mockResolvedValue(conLugar)
+    pintar()
+    rechazar()
+    await asentar()
+    contestarLaVieja(basicoLleno)
+    await asentar()
+    soloElAviso()
+    expect(m.leerCupo).toHaveBeenCalledTimes(2)
+  })
+
+  it('la primera lectura sigue en camino y la nueva dice que está llena: el aviso y la ventana, con el plan de la nueva', async () => {
+    let contestarLaVieja!: (cupo: typeof basicoLleno) => void
+    m.leerCupo.mockReturnValueOnce(new Promise(r => (contestarLaVieja = r))).mockResolvedValue(basicoLleno)
+    pintar()
+    rechazar()
+    await ventanaDeBasico()
+    contestarLaVieja(lleno({ cap: 2 }))
+    await asentar()
+    await ventanaDeBasico()
+  })
+
   it('el cupo no llega nunca: sólo el aviso', async () => {
     m.leerCupo.mockReturnValue(new Promise(() => {}))
     pintar()
     rechazar()
-    await leido(1)
+    await leido(2)
     soloElAviso()
   })
 
