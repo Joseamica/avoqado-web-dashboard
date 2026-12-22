@@ -198,6 +198,7 @@ export function TuPlanLibre({
   // precio puede ser de antes o traer cupón. El contrato de un plan nuevo lo trae en `suVersion`.
   const pagaHoy = !origen.planId && origen.tier && origen.price ? (origen.discount?.gross ?? origen.price.gross) : null
   const pagaHoyMasIva = origen.kind === 'CLASSIC' && !origen.discount
+  const pagaHoyTexto = pagaHoy !== null ? precioTexto(pagaHoy, pagaHoyMasIva, origen.interval === 'year') : null
 
   const ofertas = grid.planesDeLaOferta ?? {}
   const conAnual = escalera.some(p => p.rango > 0 && ofertas[`${p.id}:YEARLY`])
@@ -240,6 +241,12 @@ export function TuPlanLibre({
         {basicoSinAcceso && <p className="text-sm text-muted-foreground">{t('plan.basic.inactive', { name: basicoSinAcceso })}</p>}
         {acceso && <p className="text-sm">{acceso}</p>}
         {suscripcion && <p className="text-sm">{suscripcion}</p>}
+        {/* Sin acceso por falta de pago y con su plan ya fuera de la venta, la escalera no trae su columna: lo que paga se dice aquí. */}
+        {pagaHoyTexto && origen.tier && !escalera.some(p => p.id === origen.tier) && (
+          <p className="text-sm">
+            {[nombreDelTier(origen.tier), pagaHoyTexto, t(pagaHoyMasIva ? 'plan.plusIva' : 'plan.ivaIncluded')].join(' · ')}
+          </p>
+        )}
         {/* Quien trae un plan de hoy conserva su fecha, su aviso y sus botones. No: el contrato de un plan nuevo (`planId`), ni una
             cortesía de hoy con un acceso nuevo encima (`local`), que nombraría dos planes. Clásica y contrato siguen: cobran. */}
         {origen.kind !== 'NONE' && !origen.planId && !(origen.kind === 'COMP' && local) && (
@@ -332,8 +339,7 @@ export function TuPlanLibre({
             const oferta = peldano.rango > 0 ? ofertaDe(peldano.id) : undefined
             // Codex d3a r1 H7: «Tu versión» sólo si es otra; la de un plan que ya no se vende es la misma publicación (un renglón).
             const suVersion = oferta?.suVersion && oferta.suVersion.publicationId !== oferta.publicationId ? oferta.suVersion : undefined
-            const loQuePaga =
-              pagaHoy !== null && origen.tier === peldano.id ? precioTexto(pagaHoy, pagaHoyMasIva, origen.interval === 'year') : null
+            const loQuePaga = origen.tier === peldano.id ? pagaHoyTexto : null
             return (
               <article
                 key={peldano.id}
