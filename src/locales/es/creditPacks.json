@@ -115,6 +115,7 @@
     "refundFromOrder": "Devolver desde la venta",
     "redeem": "Redimir",
     "adjust": "Ajustar Balance",
+    "changeExpiration": "Cambiar vencimiento",
     "viewPurchases": "Ver Compras",
     "removeItem": "Eliminar producto"
   },
@@ -147,6 +148,21 @@
     "confirm": "Ajustar",
     "cancel": "Cancelar",
     "enDuda": "No supimos si quedó. Toca «Ajustar» otra vez: si ya se aplicó, no se aplica otra vez."
+  },
+  "expiration": {
+    "title": "Cambiar vencimiento",
+    "dateLabel": "Vence el",
+    "wholeDay": "Sirve todo ese día.",
+    "outOfRange": "Elige una fecha de hoy a 5 años.",
+    "stopsFirstClass": "Con una fecha puesta, deja de contar desde la primera clase.",
+    "reasonLabel": "Razón del cambio",
+    "reasonPlaceholder": "Ej. Lo compró el 9 de diciembre",
+    "confirm": "Guardar",
+    "cancel": "Cancelar",
+    "success": "El paquete ahora vence el {{date}}",
+    "reservationsAfter_one": "Queda {{count}} reserva después de esa fecha. No se canceló.",
+    "reservationsAfter_other": "Quedan {{count}} reservas después de esa fecha. No se cancelaron.",
+    "enDuda": "No supimos si quedó. Toca «Guardar» otra vez: si ya se cambió, no pasa nada."
   },
   "repetido": {
     "title": "¿Es otro?",

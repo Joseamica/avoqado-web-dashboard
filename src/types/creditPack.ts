@@ -62,6 +62,8 @@ export interface CreditPackPurchase {
 	/** `devueltoCents` falta si quien lo ve no puede ver pagos. */
 	devolucion?: { estado: 'DEVUELTO'; origen?: 'PUERTA' | 'RETIRAR' | 'POR_FUERA'; devueltoCents?: number; quien: string; at: string; clasesRetiradas: number }
 	createdAt: string
+	/** La versión que se vio: «Cambiar vencimiento» la manda para no pisar un cambio de otra persona. */
+	updatedAt?: string
 }
 
 export interface CreditItemBalance {
