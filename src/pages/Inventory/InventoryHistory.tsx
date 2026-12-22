@@ -402,7 +402,7 @@ export default function InventoryHistory() {
 
           const salida = totalCost < 0
           return (
-            <span className={salida ? 'font-medium text-destructive' : 'font-medium'}>
+            <span className={salida ? 'font-medium whitespace-nowrap text-destructive' : 'font-medium whitespace-nowrap'}>
               {salida ? `−${Currency(Math.abs(totalCost))}` : Currency(totalCost)}
             </span>
           )
