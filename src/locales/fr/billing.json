@@ -129,7 +129,7 @@
         "confirmContractCta": "Oui, résilier le renouvellement",
         "keepContractCta": "Garder le renouvellement"
       },
-      "temporaryNote": "Inutile de le mettre en pause : avec le forfait Gratuit, rien n'est supprimé et vous pouvez continuer à encaisser. À votre retour, réactivez-le ici même.",
+      "temporaryNote": "Inutile de le mettre en pause : avec le forfait Gratuit, rien n'est supprimé et vous pouvez continuer à encaisser. À votre retour, vous pourrez reprendre un forfait payant ici même.",
       "offer": {
         "discountBody": "Restez et profitez de 30 % de réduction pendant 3 mois.",
         "acceptCta": "Accepter et rester",
