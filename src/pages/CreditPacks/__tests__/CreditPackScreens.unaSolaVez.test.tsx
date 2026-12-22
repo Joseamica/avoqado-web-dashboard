@@ -16,6 +16,8 @@ const estables = vi.hoisted(() => ({
     i18n: { language: 'es' },
   },
   toast: vi.fn(),
+  /** Lo que tarda esta computadora en pintar la pregunta (`formatTime` sólo lo usa ella). */
+  pintarTarda: 0,
 }))
 const paquetes = vi.hoisted(() => ({ getPurchases: vi.fn(), redeemItem: vi.fn(), adjustBalance: vi.fn(), refundPurchase: vi.fn() }))
 
@@ -26,7 +28,13 @@ vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId:
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/utils/datetime', () => ({
-  useVenueDateTime: () => ({ formatDate: (d: string) => `F(${d})`, formatTime: (d: string) => `H(${d})` }),
+  useVenueDateTime: () => ({
+    formatDate: (d: string) => `F(${d})`,
+    formatTime: (d: string) => {
+      for (const fin = Date.now() + estables.pintarTarda; Date.now() < fin; );
+      return `H(${d})`
+    },
+  }),
 }))
 
 import CreditPackPurchasesTab from '../CreditPackPurchases'
@@ -219,12 +227,17 @@ describe.each([
     expect(servicio.mock.calls.map(c => c[2].lastSeenTransactionId)).toEqual([null, 't1', 't2'])
   })
 
-  it('el segundo clic de un doble clic no contesta la pregunta, caiga en el botón que caiga', async () => {
+  it.each([
+    ['', 0],
+    [', tampoco si la computadora tarda más de medio segundo en pintarla', RATO_DEL_DOBLE_CLIC_MS + 50],
+  ])('el segundo clic de un doble clic no contesta la pregunta, caiga en el botón que caiga%s', async (_, tarda) => {
     servicio.mockRejectedValueOnce(yaHayOtro('t1')).mockResolvedValueOnce(undefined)
     await pintar()
     await abrir()
+    estables.pintarTarda = tarda
     await confirmar()
     const q = await pregunta()
+    estables.pintarTarda = 0
     fireEvent.click(within(q).getByRole('button', { name: si }))
     fireEvent.click(within(q).getByRole('button', { name: 'repetido.no' }))
     expect(servicio).toHaveBeenCalledTimes(1)
