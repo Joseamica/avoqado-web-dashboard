@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ChevronDown, ChevronRight, MoreHorizontal, RefreshCcw, Search, Undo2, X } from 'lucide-react'
-import { useState, useCallback, useMemo, type ReactNode } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import DataTable from '@/components/data-table'
@@ -64,8 +64,6 @@ type Repetido = {
   remaining: number | null
   otherPack: boolean
 }
-/** La pregunta sale donde estaba el botón: el segundo clic de un doble clic no la contesta. */
-const esDelDobleClic = ({ desde }: { desde: number }) => Date.now() - desde < RATO_DEL_DOBLE_CLIC_MS
 
 export default function CreditPackPurchasesTab() {
   const { venueId, fullBasePath } = useCurrentVenue()
@@ -136,7 +134,16 @@ export default function CreditPackPurchasesTab() {
   const [enDuda, setEnDuda] = useState(false)
   /** Un envío que no quedó o no se sabe: lo que la ventana enseñaba al abrirse (cuántos quedan, si ya empezó) pudo cambiar. */
   const [saldoViejo, setSaldoViejo] = useState(false)
-  const [repetido, setRepetido] = useState<(Repetido & { desde: number }) | null>(null)
+  const [repetido, setRepetido] = useState<Repetido | null>(null)
+  /**
+   * La pregunta que ya lleva medio segundo EN PANTALLA: sale donde estaba el botón, y el segundo clic de un doble clic no la contesta. No cuenta
+   * desde que llegó la respuesta: una computadora lenta tarda más que eso en pintarla.
+   */
+  const contestable = useRef<Repetido | null>(null)
+  useEffect(() => {
+    const rato = setTimeout(() => (contestable.current = repetido), RATO_DEL_DOBLE_CLIC_MS)
+    return () => clearTimeout(rato)
+  }, [repetido])
   /** El último movimiento que esta ventana ya enseñó: «Sí, es otro» vale para ése. */
   const [visto, setVisto] = useState<string | null>(null)
   const cerrarMovimiento = () => {
@@ -162,7 +169,7 @@ export default function CreditPackPurchasesTab() {
       const sinSaber = sinRespuestaClara(error)
       setEnDuda(sinSaber)
       setSaldoViejo(true)
-      if (code === 'CREDIT_LOOKS_REPEATED') setRepetido({ ...details, desde: Date.now() })
+      if (code === 'CREDIT_LOOKS_REPEATED') setRepetido(details)
       else if (!sinSaber) toast({ title: tCommon('common.error'), description: message || t('toasts.error'), variant: 'destructive' })
     },
     onSettled: () => {
@@ -602,7 +609,7 @@ export default function CreditPackPurchasesTab() {
 
       {/* «¿Es otro?»: el SERVIDOR no movió nada, porque a esa clienta ya se le movió ese servicio hace poco. */}
       {repetido && (
-        <AlertDialog open onOpenChange={() => !esDelDobleClic(repetido) && cerrarMovimiento()}>
+        <AlertDialog open onOpenChange={() => contestable.current === repetido && cerrarMovimiento()}>
           {/* El foco va a la ventana, no a un botón: un Enter sostenido sobre «Redimir» no contesta la pregunta (como en compras). */}
           <AlertDialogContent
             onOpenAutoFocus={e => {
@@ -629,7 +636,7 @@ export default function CreditPackPurchasesTab() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('repetido.no')}</AlertDialogCancel>
-              <Button onClick={() => !esDelDobleClic(repetido) && siEsOtro(repetido)}>{redeemingBalance ? t('repetido.siRedimir') : t('repetido.siAjustar')}</Button>
+              <Button onClick={() => contestable.current === repetido && siEsOtro(repetido)}>{redeemingBalance ? t('repetido.siRedimir') : t('repetido.siAjustar')}</Button>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
