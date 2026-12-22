@@ -240,6 +240,7 @@ describe.each([
     await abrir()
     await confirmar()
     await waitFor(() => expect(estables.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Los creditos han expirado' })))
+    expect(within(await ventana()).queryByText('purchases.remaining:5:10')).not.toBeInTheDocument() // lo que enseñaba al abrirse ya no es de fiar
     expect(within(await ventana()).queryByText(`${accion}.enDuda`)).not.toBeInTheDocument()
     expect(within(await ventana()).getByRole('spinbutton')).toBeEnabled()
   })
@@ -281,4 +282,31 @@ it('sumar dice «ya agregó», y un Ilimitado no enseña cuántos quedan', async
   fireEvent.click(await screen.findByRole('button', { name: /actions\.redeem/ }))
   fireEvent.click(within(await ventana()).getByRole('button', { name: 'redeem.confirm' }))
   expect(await within(await pregunta()).findByText(`repetido.agregado:Lupita:2:Yoga:H(${A_LAS})`)).toBeInTheDocument()
+})
+
+// Codex código r8 #3: el SERVIDOR ya había empezado sus 30 días y la ventana seguía diciendo que faltaba la primera clase.
+it('un Ilimitado sin estrenar: si el uso no se confirmó, la ventana ya no dice que empieza en su primera clase', async () => {
+  const sinEstrenar = lista(99_999)
+  Object.assign(sinEstrenar.data[0], { expiresAt: null, daysFromFirstClass: 30 })
+  sinEstrenar.data[0].itemBalances[0].unlimited = true
+  paquetes.getPurchases.mockResolvedValue(sinEstrenar)
+  paquetes.redeemItem.mockRejectedValueOnce(sinRespuesta())
+  await pintar()
+  fireEvent.click(await screen.findByRole('button', { name: /actions\.redeem/ }))
+  const d = await ventana()
+  expect(within(d).getByText('unlimited.notStarted:30')).toBeInTheDocument()
+  fireEvent.click(within(d).getByRole('button', { name: 'redeem.confirm' }))
+  expect(await within(d).findByText('redeem.enDuda')).toBeInTheDocument()
+  expect(within(d).queryByText('unlimited.notStarted:30')).not.toBeInTheDocument()
+})
+
+// Codex código r8 #5: con dos paquetes, «ya descontó 1. Quedan 10» no se entendía: esos 10 son de éste, y el que bajó fue el otro.
+it('si se le descontó de otro de sus paquetes, lo dice en lugar de cuántos quedan en éste', async () => {
+  paquetes.redeemItem.mockRejectedValueOnce(yaHayOtro('t1', { remaining: null, otherPack: true }))
+  await pintar()
+  fireEvent.click(await screen.findByRole('button', { name: /actions\.redeem/ }))
+  fireEvent.click(within(await ventana()).getByRole('button', { name: 'redeem.confirm' }))
+  expect(
+    await within(await pregunta()).findByText(`repetido.descontado:Lupita:1:Yoga:H(${A_LAS}) repetido.otroPaquete`),
+  ).toBeInTheDocument()
 })

@@ -52,8 +52,18 @@ import { includesNormalized } from '@/lib/utils'
 import { describeBalance, diasSinEstrenar, faltasText } from './creditBalanceDisplay'
 import { PurchaseOrigin } from './PurchaseOrigin'
 
-/** Lo que ya se le movió a esa clienta y esta ventana no había enseñado (409 `CREDIT_LOOKS_REPEATED`). `remaining` es `null` en un Ilimitado. */
-type Repetido = { lastTransactionId: string; quantity: number; createdAt: string; createdByName: string | null; remaining: number | null }
+/**
+ * Lo que ya se le movió a esa clienta y esta ventana no había enseñado (409 `CREDIT_LOOKS_REPEATED`). `remaining` es `null` en un Ilimitado y
+ * cuando fue en otro de sus paquetes (`otherPack`): los que quedan en éste no explican nada.
+ */
+type Repetido = {
+  lastTransactionId: string
+  quantity: number
+  createdAt: string
+  createdByName: string | null
+  remaining: number | null
+  otherPack: boolean
+}
 /** La pregunta sale donde estaba el botón: el segundo clic de un doble clic no la contesta. */
 const esDelDobleClic = ({ desde }: { desde: number }) => Date.now() - desde < RATO_DEL_DOBLE_CLIC_MS
 
@@ -124,6 +134,8 @@ export default function CreditPackPurchasesTab() {
   const { llave } = useLlaveDeLaVentana(!!(redeemingBalance || adjustingBalance))
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const [enDuda, setEnDuda] = useState(false)
+  /** Un envío que no quedó o no se sabe: lo que la ventana enseñaba al abrirse (cuántos quedan, si ya empezó) pudo cambiar. */
+  const [saldoViejo, setSaldoViejo] = useState(false)
   const [repetido, setRepetido] = useState<(Repetido & { desde: number }) | null>(null)
   /** El último movimiento que esta ventana ya enseñó: «Sí, es otro» vale para ése. */
   const [visto, setVisto] = useState<string | null>(null)
@@ -134,6 +146,7 @@ export default function CreditPackPurchasesTab() {
     setAdjustQuantity(0)
     setAdjustReason('')
     setEnDuda(false)
+    setSaldoViejo(false)
     setRepetido(null)
     setVisto(null)
   }
@@ -148,6 +161,7 @@ export default function CreditPackPurchasesTab() {
       const { code, details, message } = error.response?.data ?? {}
       const sinSaber = sinRespuestaClara(error)
       setEnDuda(sinSaber)
+      setSaldoViejo(true)
       if (code === 'CREDIT_LOOKS_REPEATED') setRepetido({ ...details, desde: Date.now() })
       else if (!sinSaber) toast({ title: tCommon('common.error'), description: message || t('toasts.error'), variant: 'destructive' })
     },
@@ -531,17 +545,18 @@ export default function CreditPackPurchasesTab() {
             <div className="py-2">
               {redeemingBalance.unlimited ? (
                 // Ilimitado: se registra 1 uso, sin máximo ni restante (D679).
-                <p className="text-sm text-muted-foreground">
-                  {redeemingPurchase && diasSinEstrenar(redeemingPurchase) !== null
-                    ? t('unlimited.notStarted', { count: diasSinEstrenar(redeemingPurchase) })
-                    : t('unlimited.expiresOn', { date: formatDate(redeemingPurchase?.expiresAt) })}
-                </p>
+                !saldoViejo && (
+                  <p className="text-sm text-muted-foreground">
+                    {redeemingPurchase && diasSinEstrenar(redeemingPurchase) !== null
+                      ? t('unlimited.notStarted', { count: diasSinEstrenar(redeemingPurchase) })
+                      : t('unlimited.expiresOn', { date: formatDate(redeemingPurchase?.expiresAt) })}
+                  </p>
+                )
               ) : (
                 <>
                   <Label>{t('redeem.quantityLabel')}</Label>
                   <Input type="number" min={1} max={redeemingBalance.remainingQuantity} value={redeemQuantity} onChange={e => setRedeemQuantity(parseInt(e.target.value) || 1)} disabled={enviando || enDuda} className="mt-1" />
-                  {/* En la duda ya no se sabe si ese número es cierto. */}
-                  {!enDuda && (
+                  {!saldoViejo && (
                     <p className="text-sm text-muted-foreground mt-1">
                       {t('purchases.remaining', { remaining: redeemingBalance.remainingQuantity, original: redeemingBalance.originalQuantity })}
                     </p>
@@ -605,6 +620,7 @@ export default function CreditPackPurchasesTab() {
                     producto: (redeemingBalance ?? adjustingBalance)?.product.name,
                     hora: formatTime(repetido.createdAt),
                   }),
+                  repetido.otherPack && t('repetido.otroPaquete'),
                   repetido.remaining !== null && t('repetido.quedan', { count: repetido.remaining }),
                 ]
                   .filter(Boolean)
