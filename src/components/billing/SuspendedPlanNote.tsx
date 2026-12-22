@@ -30,7 +30,10 @@ export function SuspendedPlanNote({ venueId }: { venueId: string }) {
   const copy = suspendedPlanCopy(data)
 
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-input bg-muted/30 p-4 text-sm text-foreground" data-testid="suspended-plan-note">
+    <div
+      className="flex items-start gap-3 rounded-lg border border-input bg-muted/30 p-4 text-sm text-foreground"
+      data-testid="suspended-plan-note"
+    >
       <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
       {/* Mientras carga ya se lee lo que siempre es cierto: la ventana no espera ni salta vacía. */}
       <p aria-busy={isPending}>{t(`suspendedPlan.${copy.key}`, copy.date ? { date: formatDate(copy.date) } : {})}</p>

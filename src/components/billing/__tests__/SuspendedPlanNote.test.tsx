@@ -17,7 +17,8 @@ vi.mock('react-i18next', () => ({
 }))
 
 const FIN = '2027-01-15T12:00:00.000Z'
-const plan = (over: object) => ({ stripeSubscriptionId: 'sub_1', state: 'active', currentPeriodEnd: FIN, trialEndsAt: null, ...over }) as any
+const plan = (over: object) =>
+  ({ stripeSubscriptionId: 'sub_1', state: 'active', currentPeriodEnd: FIN, trialEndsAt: null, ...over }) as any
 const pintar = () =>
   render(
     <QueryClientProvider client={new QueryClient()}>
