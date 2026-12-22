@@ -123,7 +123,7 @@ function TeamsContent() {
   // ─── Free-plan seat cap ────────────────────────────────────────────────────
   // Proactive paywall on "Invitar": Free venues at the 2-seat cap can't add users.
   // `allowed === false` ⇒ blocked. `cap === null` ⇒ unlimited (paid/exempt).
-  const { data: seatStatus } = useQuery({
+  const { data: seatStatus, refetch: releerCupo } = useQuery({
     queryKey: ['seatStatus', venueId],
     queryFn: () => getVenueSeatStatus(venueId),
     enabled: !!venueId,
@@ -131,7 +131,7 @@ function TeamsContent() {
   const seatCapReached = seatStatus?.allowed === false
   const [showSeatCapUpsell, setShowSeatCapUpsell] = useState(false)
 
-  // La ventana y el aviso rojo dicen lo mismo. Con un plan nuevo (`limite`) se nombra el que tiene: no todo tope es el de Gratis.
+  // Lo que dice la ventana. Con un plan nuevo (`limite`) se nombra el que tiene: no todo tope es el de Gratis.
   // Quien no puede mejorar el plan no ve el botón (rebotaría en «Acceso denegado»): se le dice a quién pedírselo (`cta: null`).
   const puedeMejorar = usePuedeMejorarElPlan()
   const textosDelTope = () => {
@@ -970,21 +970,13 @@ function TeamsContent() {
               queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
             }}
             onSeatCapReached={mensaje => {
-              // Reactive fallback: the backend rejected at the cap (raced past
-              // the proactive gate). Close the form, refresh the gate, upsell.
               setShowInviteDialog(false)
-              queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
-              // Sin el cupo leído no se sabe qué plan tiene: lo dice el mensaje del SERVIDOR. La ventana sale en el siguiente toque.
-              if (!seatStatus) {
-                toast({ title: tCommon('error'), description: mensaje, variant: 'destructive' })
-                return
-              }
-              toast({
-                title: tope.title,
-                description: tope.desc,
-                variant: 'destructive',
+              // La llena puede ser otra sucursal («Dar acceso a todas las sucursales»): cuál es y con qué plan lo dice el SERVIDOR.
+              toast({ title: tCommon('error'), description: mensaje, variant: 'destructive' })
+              // La ventana habla del plan de ésta: sólo sale si su cupo, vuelto a leer, dice que está llena.
+              void releerCupo().then(({ isSuccess, data }) => {
+                if (isSuccess && data?.allowed === false) setShowSeatCapUpsell(true)
               })
-              setShowSeatCapUpsell(true)
             }}
           />
         </PermissionGate>

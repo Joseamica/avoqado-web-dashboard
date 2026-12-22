@@ -1,7 +1,7 @@
-// Equipo, «ya no caben más»: con `limite` (planes nuevos) la ventana y el aviso rojo dicen el plan que el negocio tiene; sin él,
-// salen como siempre. Traductor i18next de verdad con es/*.json, para que el singular/plural sea el real.
+// Equipo, «ya no caben más»: con `limite` (planes nuevos) la ventana dice el plan que el negocio tiene; sin él, sale como siempre. El
+// aviso rojo dice siempre el mensaje del SERVIDOR. Traductor i18next de verdad con es/*.json, para que el singular/plural sea el real.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SeatStatus } from '@/services/features.service'
@@ -9,6 +9,7 @@ import Teams from '../Teams'
 
 const m = vi.hoisted(() => ({
   rol: 'OWNER',
+  venueId: 'v1',
   leerCupo: vi.fn(),
   toast: vi.fn(),
   mensajeDelServidor:
@@ -31,7 +32,7 @@ vi.mock('react-i18next', async () => {
   }
 })
 vi.mock('@/api', () => ({ default: { get: async () => ({ data: {} }) } }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/demo' }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: m.venueId, fullBasePath: '/venues/demo' }) }))
 vi.mock('@/hooks/useWhiteLabelConfig', () => ({ useWhiteLabelConfig: () => ({}) }))
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({ staffInfo: { role: m.rol }, activeVenue: { timezone: 'America/Mexico_City' } }),
@@ -65,20 +66,29 @@ vi.mock('@/services/team.service', () => ({
 
 beforeEach(() => {
   m.rol = 'OWNER'
+  m.venueId = 'v1'
   m.leerCupo.mockReset()
   m.toast.mockReset()
 })
 
 const lleno = (cupo: Partial<SeatStatus>) => ({ allowed: false, exempt: false, current: cupo.cap, ...cupo })
 
-const pintar = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+const pintar = () => {
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const arbol = () => (
+    <QueryClientProvider client={cliente}>
       <MemoryRouter>
         <Teams />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  const { rerender } = render(arbol())
+  const irA = (venueId: string) => {
+    m.venueId = venueId
+    rerender(arbol())
+  }
+  return { irA }
+}
 
 // El candado en el botón dice que el cupo ya se leyó.
 const cupoLeido = () => waitFor(() => expect(document.querySelector('[data-tour="team-invite-btn"] .lucide-lock')).not.toBeNull())
@@ -92,6 +102,18 @@ const montar = async (cupo: Partial<SeatStatus>) => {
 const abrirVentana = () => {
   fireEvent.click(document.querySelector('[data-tour="team-invite-btn"]') as HTMLElement)
   return within(screen.getByRole('dialog'))
+}
+
+// La lectura número `n` del cupo ya contestó (o falló) y la pantalla ya la tiene.
+const leido = async (n: number) => {
+  await waitFor(() => expect(m.leerCupo).toHaveBeenCalledTimes(n))
+  await act(() => new Promise<void>(r => setTimeout(r, 0)))
+}
+
+// El SERVIDOR rechaza a alguien del formulario: el aviso rojo sale en ese momento, sin esperar nada, y dice su mensaje.
+const rechazar = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'rechazo del servidor', hidden: true }))
+  expect(m.toast.mock.calls).toEqual([[{ title: 'Error', description: m.mensajeDelServidor, variant: 'destructive' }]])
 }
 
 const casos: [string, Partial<SeatStatus>, string, string, string][] = [
@@ -140,8 +162,7 @@ describe('Equipo: «Llegaste al límite» dice el plan que tiene', () => {
     expect(ventana.getByText(texto)).toBeInTheDocument()
     expect(ventana.getByRole('button', { name: boton })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'rechazo del servidor', hidden: true }))
-    expect(m.toast).toHaveBeenCalledWith({ title: titulo, description: texto, variant: 'destructive' })
+    rechazar()
   })
 })
 
@@ -175,37 +196,85 @@ describe('Equipo: quien no puede mejorar el plan no ve el botón que la rebotar�
     expect(ventana.getByText(texto)).toBeInTheDocument()
     expect(ventana.queryByRole('button', { name: /Mejora|Ver mi plan|Cancelar/ })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'rechazo del servidor', hidden: true }))
-    expect(m.toast).toHaveBeenCalledWith({ title: titulo, description: texto, variant: 'destructive' })
-
     fireEvent.click(ventana.getByRole('button', { name: 'Entendido' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    rechazar()
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 })
 
-// Sin el cupo no se sabe qué plan tiene, y «tu plan Gratis» era inventado. El 403 sí lo nombra (Codex r1 #4).
-describe('Equipo: el SERVIDOR rechaza antes de haber leído el cupo', () => {
-  const rechazar = () => {
-    fireEvent.click(screen.getByRole('button', { name: 'rechazo del servidor' }))
-    expect(m.toast.mock.calls).toEqual([[{ title: 'Error', description: m.mensajeDelServidor, variant: 'destructive' }]])
+// El rechazo puede ser de otra sucursal («Dar acceso a todas las sucursales») y la ventana habla del plan de ésta: sólo se abre si su
+// cupo, vuelto a leer, dice que está llena. Sin él, «tu plan Gratis» era inventado (Codex r1 #4 y r2 #4).
+describe('Equipo: el SERVIDOR rechaza a alguien del formulario', () => {
+  const conLugar: SeatStatus = { allowed: true, exempt: false, cap: null, current: 4 }
+  const basicoLleno = lleno({ cap: 3, limite: { plan: 'Básico', sube: { plan: 'Pro', usuarios: null } } })
+  const soloElAviso = () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(document.body).not.toHaveTextContent('Gratis')
   }
+  const ventanaDeBasico = async () => {
+    const ventana = within(await screen.findByRole('dialog'))
+    expect(ventana.getByRole('heading', { name: 'Llegaste al límite de tu plan Básico' })).toBeInTheDocument()
+    expect(ventana.getByText('Tu plan Básico permite 3 usuarios. Mejora a Pro para agregar usuarios ilimitados.')).toBeInTheDocument()
+  }
 
-  it('el cupo no llega nunca: el aviso rojo dice el mensaje del SERVIDOR y la ventana no se abre', () => {
+  it('la llena es otra sucursal y aquí cabe: sólo el aviso', async () => {
+    m.leerCupo.mockResolvedValue(conLugar)
+    pintar()
+    await leido(1)
+    rechazar()
+    await leido(2)
+    soloElAviso()
+  })
+
+  it('alguien ocupó aquí el último lugar con el formulario abierto: el aviso y la ventana, con el plan recién leído', async () => {
+    m.leerCupo.mockResolvedValueOnce(conLugar).mockResolvedValue(basicoLleno)
+    pintar()
+    await leido(1)
+    rechazar()
+    await ventanaDeBasico()
+  })
+
+  it('no se pudo volver a leer: sólo el aviso, aunque la lectura de antes dijera que está llena', async () => {
+    await montar({ cap: 2 })
+    m.leerCupo.mockRejectedValue(new Error('sin cupo'))
+    rechazar()
+    await leido(2)
+    soloElAviso()
+  })
+
+  it('el cupo no llega nunca: sólo el aviso', async () => {
     m.leerCupo.mockReturnValue(new Promise(() => {}))
     pintar()
     rechazar()
+    await leido(1)
+    soloElAviso()
   })
 
-  it('su lectura falló: lo mismo, y el siguiente toque ya abre la ventana con su plan', async () => {
-    m.leerCupo.mockRejectedValueOnce(new Error('sin cupo'))
+  it('la primera lectura falló y la siguiente dice que está llena: el aviso, y la ventana sale sola', async () => {
+    m.leerCupo.mockRejectedValueOnce(new Error('sin cupo')).mockResolvedValue(basicoLleno)
     pintar()
-    await waitFor(() => expect(m.leerCupo.mock.settledResults[0]?.type).toBe('rejected'))
-    m.leerCupo.mockResolvedValue(lleno({ cap: 3, limite: { plan: 'Básico', sube: { plan: 'Pro', usuarios: null } } }))
+    await leido(1)
+    rechazar()
+    await ventanaDeBasico()
+  })
+
+  it('cambia de sucursal mientras se vuelve a leer: la ventana no se abre en la otra, aunque también esté llena', async () => {
+    let contestar!: (cupo: typeof basicoLleno) => void
+    m.leerCupo
+      .mockResolvedValueOnce(conLugar)
+      .mockReturnValueOnce(new Promise(r => (contestar = r)))
+      .mockResolvedValue(basicoLleno)
+    const { irA } = pintar()
+    await leido(1)
     rechazar()
 
+    irA('v2')
     await cupoLeido()
-    expect(abrirVentana().getByRole('heading', { name: 'Llegaste al límite de tu plan Básico' })).toBeInTheDocument()
+    contestar(basicoLleno)
+    await leido(3)
+    expect(m.leerCupo.mock.calls).toEqual([['v1'], ['v1'], ['v2']])
+    soloElAviso()
   })
 })
