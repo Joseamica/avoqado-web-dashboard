@@ -5,6 +5,7 @@
  */
 import api from '@/api'
 import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 
 export interface KitchenHistoryProduct {
   id: string
@@ -64,11 +65,14 @@ export interface KitchenHistoryFilters {
   q?: string
 }
 
-export async function fetchKitchenHistory(venueId: string, f: KitchenHistoryFilters): Promise<KitchenHistoryReport> {
+export async function fetchKitchenHistory(
+  venueId: string,
+  f: KitchenHistoryFilters,
+  config?: ConfigDeLectura,
+): Promise<KitchenHistoryReport> {
   const response = await api.get<{ success: boolean; data: KitchenHistoryReport }>(
     `/api/v1/dashboard/reports/venues/${venueId}/kitchen-history`,
-    // El cliente HTTP no tiene plazo: sin éste, un servidor que no contesta dejaría la página cargando para siempre.
-    { params: { ...f, ...DIA_DE_NEGOCIO }, timeout: 30_000 },
+    { params: { ...f, ...DIA_DE_NEGOCIO }, ...config },
   )
   return response.data.data
 }

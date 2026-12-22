@@ -1,6 +1,7 @@
 /**
- * Reportes › «Historial de cocina» (hz:nube0000:na45839e): se llega por el menú, el buscador no pierde el foco, cada estado se ve
- * distinto, la comanda no se parte en renglones, las «i» abren al tocarlas y sin `reports:read` no hay renglón, página ni petición.
+ * Reportes › «Historial de cocina» (hz:nube0000:na45839e): se llega por el menú, el buscador no pierde el foco, los filtros no se mueven
+ * al cargar, cada estado se ve distinto, la comanda no se parte en renglones, las «i» abren al tocarlas y sin `reports:read` no hay
+ * renglón, página ni petición.
  * El idioma de las pruebas es inglés (`en/reports.json`). Playwright empata rutas en orden inverso: la del reporte va DESPUÉS de setupApiMocks.
  */
 import { test, expect, type Page, type Route } from '@playwright/test'
@@ -62,6 +63,10 @@ function reporte(rows: unknown[], estaciones: unknown[]) {
   }
 }
 
+const DOS_ESTACIONES = [
+  { id: 's1', name: 'Cocina' },
+  { id: 's2', name: 'Barra' },
+]
 const responder = (route: Route, rows: unknown[], estaciones: unknown[] = [{ id: 's1', name: 'Cocina' }]) =>
   route.fulfill({
     status: 200,
@@ -118,6 +123,8 @@ async function entrarPorElMenu(page: Page) {
 }
 
 const buscador = (page: Page) => page.getByRole('searchbox', { name: 'Search by table, name or order number' })
+/** Si la tipografía llega a media prueba, cambia lo que mide el texto y parecería que los filtros se movieron. */
+const tipografiaLista = (page: Page) => page.evaluate(() => document.fonts.ready.then(() => {}))
 /** Ni la página ni la caja de la tabla (que esconde el desborde tras su propio desplazamiento) quedan más anchas que su espacio. */
 async function sinDesborde(page: Page) {
   const sobra = (el: Element) => el.scrollWidth - el.clientWidth
@@ -231,15 +238,11 @@ test('5 — en el plan Gratis el renglón lleva la insignia Pro, la página ense
 test('7 — al elegir una estación no queda nada de las demás, y ni el buscador ni el selector se mueven', async ({ page }) => {
   let soltar!: () => void
   const retenida = new Promise<void>(r => (soltar = r))
-  const estaciones = [
-    { id: 's1', name: 'Cocina' },
-    { id: 's2', name: 'Barra' },
-  ]
   const deBarra = { ...comanda, id: 'k2', cuenta: 'Mesa 4', estacion: 'Barra' }
   const pedidas = await preparar(page, async route => {
     const barra = new URL(route.request().url()).searchParams.get('stationId') === 's2'
     if (barra) await retenida
-    return responder(route, barra ? [deBarra] : [comanda, deBarra], estaciones)
+    return responder(route, barra ? [deBarra] : [comanda, deBarra], DOS_ESTACIONES)
   })
   await entrarPorElMenu(page)
   const mesa12 = page.getByRole('button', { name: 'See the items of Mesa 12' })
@@ -263,6 +266,53 @@ test('7 — al elegir una estación no queda nada de las demás, y ni el buscado
   await expect(page.locator('.animate-pulse')).toHaveCount(0)
   expect(await lugares()).toEqual(antes)
 })
+
+test('8 — con la tabla llena, el selector y el buscador no se mueven mientras carga, ni con la página bajada', async ({ playwright }) => {
+  // El navegador de las pruebas esconde las barras de desplazamiento. Aquí hace falta una que ocupe lugar: al irse, movía los filtros.
+  const navegador = await playwright.chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] })
+  const page = await navegador.newPage({ viewport: { width: 1920, height: 945 } })
+  const llena = Array.from({ length: 50 }, (_, i) => ({ ...comanda, id: `k${i}`, cuenta: `Mesa ${i}` }))
+  // Las búsquedas nunca se contestan.
+  await preparar(page, (route, q) => (q ? undefined : responder(route, llena, DOS_ESTACIONES)))
+  await abrir(page, PAGINA)
+  await page.addStyleTag({ content: '::-webkit-scrollbar { width: 15px; height: 15px }' })
+
+  const main = page.locator('main')
+  const lugares = async () => [await page.getByRole('combobox', { name: 'Station' }).boundingBox(), await buscador(page).boundingBox()]
+  for (const bajada of [0, 60]) {
+    await buscador(page).fill('')
+    await expect(page.getByRole('button', { name: 'See the items of Mesa 49' })).toBeVisible()
+    await tipografiaLista(page)
+    expect(await main.evaluate(el => (el as HTMLElement).offsetWidth - el.clientWidth)).toBe(15)
+    expect(await main.evaluate((el, y) => ((el.scrollTop = y), el.scrollTop), bajada)).toBe(bajada)
+
+    const antes = await lugares()
+    await buscador(page).fill('x')
+    await expect(page.locator('.animate-pulse').first()).toBeVisible()
+    expect.soft(await lugares(), `con la página bajada ${bajada} px`).toEqual(antes)
+  }
+  await navegador.close()
+})
+
+for (const width of [1280, 390])
+  test(`9 — en la primera carga, el selector aparece sin mover el buscador (${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    let soltar!: () => void
+    const retenida = new Promise<void>(r => (soltar = r))
+    const pedidas = await preparar(page, async route => {
+      await retenida
+      return responder(route, [comanda], DOS_ESTACIONES)
+    })
+    await abrir(page, PAGINA)
+    await expect.poll(() => pedidas.length).toBeGreaterThan(0)
+    await expect(page.locator('.animate-pulse').first()).toBeVisible()
+    await tipografiaLista(page)
+    const antes = await buscador(page).boundingBox()
+
+    soltar()
+    await expect(page.getByRole('combobox', { name: 'Station' })).toBeVisible()
+    expect(await buscador(page).boundingBox()).toEqual(antes)
+  })
 
 test.describe('en una pantalla táctil', () => {
   test.use({ viewport: { width: 375, height: 800 }, hasTouch: true })

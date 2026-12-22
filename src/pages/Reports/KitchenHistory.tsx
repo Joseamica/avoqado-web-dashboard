@@ -3,7 +3,7 @@
  * entrada, su cuenta, sus productos, a qué hora quedó lista y cuánto tardó. Al abrirla salen sus productos, cada uno con su hora.
  * Las duraciones son las del SERVIDOR: aquí nunca se restan horas, y lo que no se sabe es «—», nunca 0.
  */
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -27,7 +27,7 @@ import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useDebounce } from '@/hooks/useDebounce'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { esSinPermiso } from '@/lib/reintentoSinPermiso'
+import { esSinPermiso, leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { cn } from '@/lib/utils'
 import {
   fetchKitchenHistory,
@@ -76,6 +76,7 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
   // Se ajusta al pintar, no en un efecto: así la búsqueda nueva nunca se pide con la página de la anterior.
   if (pagina.q !== q) setPagina({ q, n: 1 })
   const irAPagina = (n: number) => setPagina({ q, n })
+  const raiz = useRef<HTMLDivElement>(null)
 
   const demasiadoLargo = Math.round((dateRange.to.getTime() - dateRange.from.getTime()) / 86_400_000) > DIAS_MAXIMOS
   const filters = useMemo<KitchenHistoryFilters>(
@@ -93,13 +94,15 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
   const queryKey = kitchenHistoryKeys.report(venueId ?? '', filters)
   const query = useQuery({
     queryKey,
-    queryFn: () => fetchKitchenHistory(venueId!, filters),
+    // 30 s en total, reintentos incluidos.
+    queryFn: leerConPlazoTotal(config => fetchKitchenHistory(venueId!, filters, config)),
     // El candado de la ruta deja pintar la página mientras cargan los permisos: sin esto la petición sale antes del «acceso denegado».
     enabled: !!venueId && can('reports:read') && hasAccess && !demasiadoLargo,
     staleTime: 30_000,
-    retry: (intentos, error) => intentos < 1 && !esSinPermiso(error),
+    retry: false,
     refetchOnWindowFocus: false,
-    // Lo anterior se deja sólo al pasar de página: con otro filtro serían cifras de otra pregunta.
+    // A propósito no es `keepPreviousData`: con otro filtro serían cifras de otra pregunta, y el buscador no se desmonta porque está
+    // fuera de lo que carga.
     placeholderData: (previo: KitchenHistoryReport | undefined, anterior) =>
       anterior && sinPagina(anterior.queryKey) === sinPagina(queryKey) ? previo : undefined,
   })
@@ -127,7 +130,8 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
   }
 
   return (
-    <div className="p-4 md:p-6 space-y-6">
+    // Mientras carga conserva el alto que tenía: si se encoge, la barra de desplazamiento se va y los filtros brincan.
+    <div ref={raiz} className="p-4 md:p-6 space-y-6" style={{ minHeight: cargando ? raiz.current?.offsetHeight : undefined }}>
       <PageTitleWithInfo title={t('kitchenHistory.title')} className="text-2xl font-bold" tooltip={t('kitchenHistory.info')} />
 
       {!sinPantalla && (
@@ -143,7 +147,17 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
           />
           <LeyendaDelCorte />
           {!prohibido && (
-            <div className="flex w-full flex-col gap-3 sm:ml-auto sm:w-auto sm:flex-row">
+            <>
+              {/* Va antes que el selector, que llega con la respuesta: así no lo mueve al aparecer. */}
+              <Input
+                type="search"
+                value={texto}
+                onChange={e => setTexto(e.target.value)}
+                maxLength={100}
+                placeholder={t('kitchenHistory.filters.search')}
+                aria-label={t('kitchenHistory.filters.search')}
+                className="w-full sm:w-72"
+              />
               {(station || opciones.length > 1) && (
                 <Select
                   name="station"
@@ -166,16 +180,7 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
                   </SelectContent>
                 </Select>
               )}
-              <Input
-                type="search"
-                value={texto}
-                onChange={e => setTexto(e.target.value)}
-                maxLength={100}
-                placeholder={t('kitchenHistory.filters.search')}
-                aria-label={t('kitchenHistory.filters.search')}
-                className="w-full sm:w-72"
-              />
-            </div>
+            </>
           )}
         </div>
       )}

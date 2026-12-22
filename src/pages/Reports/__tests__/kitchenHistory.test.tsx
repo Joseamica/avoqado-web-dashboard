@@ -1,12 +1,14 @@
 // Historial de cocina (hz:nube0000:na45839e): cifras, estados de cada comanda, detalle por tiempo, filtros, vacíos y fallos.
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { AxiosError } from 'axios'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import api from '@/api'
 import reports from '@/locales/es/reports.json'
 import KitchenHistory from '../KitchenHistory'
 
-const m = vi.hoisted(() => ({ fetch: vi.fn(), venueId: 'v1', hasAccess: true, can: true }))
+const m = vi.hoisted(() => ({ fetch: vi.fn(), config: undefined as any, venueId: 'v1', hasAccess: true, can: true }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: m.venueId, fullBasePath: '/venues/demo' }) }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Mexico_City' } }) }))
 vi.mock('@/hooks/use-access', () => ({
@@ -35,7 +37,11 @@ vi.mock('@/components/date-range-picker', () => ({
 vi.mock('@/components/LeyendaDelCorte', () => ({ LeyendaDelCorte: () => null }))
 vi.mock('@/components/PageTitleWithInfo', () => ({ PageTitleWithInfo: ({ title }: { title: string }) => <h1>{title}</h1> }))
 vi.mock('@/services/reports/kitchenHistory.service', () => ({
-  fetchKitchenHistory: (...a: unknown[]) => m.fetch(...a),
+  // El plazo y la cancelación van aparte: `m.fetch` sólo ve qué se pidió.
+  fetchKitchenHistory: (v: string, f: unknown, config: unknown) => {
+    m.config = config
+    return m.fetch(v, f)
+  },
   kitchenHistoryKeys: { report: (v: string, f: unknown) => ['kitchen-history', v, f] },
 }))
 vi.mock('react-i18next', () => {
@@ -114,7 +120,7 @@ const diferida = () => {
 }
 
 function renderPage() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const qc = new QueryClient()
   const arbol = () => (
     <QueryClientProvider client={qc}>
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -147,6 +153,8 @@ const contestar = (espera: ReturnType<typeof diferida>, respuesta: unknown) =>
     await new Promise(r => setTimeout(r, 20))
   })
 
+const redDeVerdad = api.defaults.adapter
+
 describe('KitchenHistory', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -158,6 +166,7 @@ describe('KitchenHistory', () => {
   afterEach(() => {
     vi.useRealTimers()
     act(() => onlineManager.setOnline(true))
+    api.defaults.adapter = redDeVerdad
   })
 
   it('enseña las cuatro cifras con sus aclaraciones', async () => {
@@ -690,6 +699,61 @@ describe('KitchenHistory', () => {
     expect(esqueleto()).not.toBeInTheDocument()
     expect(screen.queryByText('Mesa 12')).not.toBeInTheDocument()
     expect(screen.queryByText('120')).not.toBeInTheDocument()
+  })
+
+  it('borrar la búsqueda antes de que conteste regresa a lo de antes, y su respuesta ya no cambia nada', async () => {
+    renderPage()
+    await screen.findByText('Mesa 12')
+    const espera = diferida()
+    m.fetch.mockReturnValueOnce(espera.promise)
+    buscar('barra')
+    await waitFor(() => expect(m.fetch).toHaveBeenLastCalledWith('v1', expect.objectContaining({ q: 'barra' })))
+    soloEsqueleto()
+    const sigueLoDeAntes = () => {
+      expect(screen.getByText('Mesa 12')).toBeInTheDocument()
+      expect(screen.getByText('120')).toBeInTheDocument()
+      expect(esqueleto()).not.toBeInTheDocument()
+    }
+    buscar('')
+    await screen.findByText('Mesa 12')
+    sigueLoDeAntes()
+    await contestar(espera, reporte({ rows: [comanda('7')], resumen: { ...reporte().resumen, comandas: 44 } }))
+    sigueLoDeAntes()
+    expect(screen.queryByText('Mesa 7')).not.toBeInTheDocument()
+  })
+
+  it('con un servidor que nunca contesta, a los 30 s sale el aviso con «Reintentar» y ya no hay esqueleto', async () => {
+    vi.useFakeTimers()
+    // El servicio y el cliente HTTP son los de verdad. La red calla: la petición sólo se corta cuando vence el plazo que lleva.
+    const servicio = await vi.importActual<typeof import('@/services/reports/kitchenHistory.service')>(
+      '@/services/reports/kitchenHistory.service',
+    )
+    m.fetch.mockImplementation((v, f) => servicio.fetchKitchenHistory(v, f, m.config))
+    api.defaults.adapter = config =>
+      new Promise((_, cortar) => {
+        if (config.timeout) setTimeout(() => cortar(new AxiosError('timeout', AxiosError.ECONNABORTED, config)), config.timeout)
+      })
+    renderPage()
+    await act(() => vi.advanceTimersByTimeAsync(29_900))
+    soloEsqueleto()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(200))
+    expect(within(screen.getByRole('alert')).getByRole('button', { name: /reintentar|retry/i })).toBeInTheDocument()
+    expect(esqueleto()).not.toBeInTheDocument()
+  })
+
+  it('un fallo pasajero se repite solo, sin aviso', async () => {
+    vi.useFakeTimers()
+    m.fetch.mockRejectedValueOnce({ response: { status: 503 } })
+    renderPage()
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    expect(m.fetch).toHaveBeenCalledTimes(1)
+    soloEsqueleto()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(700))
+    expect(m.fetch).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('Mesa 12')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   describe('una búsqueda que no dio nada y se repite pasados 30 s', () => {
