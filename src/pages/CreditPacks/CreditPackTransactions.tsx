@@ -13,6 +13,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useDebounce } from '@/hooks/useDebounce'
 import creditPackService from '@/services/creditPack.service'
 import type { CreditTransaction, CreditTransactionType } from '@/types/creditPack'
+import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { includesNormalized } from '@/lib/utils'
 
@@ -59,6 +60,12 @@ export default function CreditPackTransactionsTab() {
       }),
     [i18n.language],
   )
+
+  // La clase, a la hora de la sucursal. Ese formato nace nuevo en cada pintado y con él las columnas: igual que en «Compras», sólo cambia
+  // con la zona y el idioma.
+  const { formatDateTime: conHora, venueTimezone } = useVenueDateTime()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const formatDateTime = useCallback(conHora, [venueTimezone, i18n.language])
 
   const getTypeBadgeVariant = useCallback((type: CreditTransactionType) => {
     switch (type) {
@@ -143,7 +150,11 @@ export default function CreditPackTransactionsTab() {
         id: 'detail',
         header: t('transactions.columns.detail', { defaultValue: 'Detalle' }),
         cell: ({ row }) => {
-          const productName = row.original.creditItemBalance?.product?.name
+          // De un saldo que sirve para varias clases, la que se usó y cuándo es: «Yin · 14 ene 2027, 7:00 a.m.» (hz:cf6cbc51:D5).
+          const { usedFor } = row.original
+          const productName = usedFor
+            ? `${usedFor.name} · ${formatDateTime(usedFor.startsAt)}`
+            : row.original.creditItemBalance?.product?.name
           const qty = row.original.quantity
           const isPositive = ['PURCHASE', 'ADJUST'].includes(row.original.type) && qty > 0
           // La compra o la anulación de un Ilimitado mueven 99,999 por dentro: se dice «Ilimitado» (D679).
@@ -194,7 +205,7 @@ export default function CreditPackTransactionsTab() {
         },
       },
     ],
-    [t, formatDate, getTypeBadgeVariant],
+    [t, formatDate, formatDateTime, getTypeBadgeVariant],
   )
 
   return (

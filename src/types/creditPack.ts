@@ -90,6 +90,9 @@ export interface CreditTransaction {
 	reason?: string
 	reservationId?: string
 	creditItemBalance?: { unlimited?: boolean; product: { id: string; name: string } }
+	/** hz:cf6cbc51:D5: la clase de la reserva que lo usó. Sólo viene si el saldo sirve para varias clases y el movimiento nació de una
+	 * reserva; sin él, el nombre es el de `product`, como siempre. */
+	usedFor?: { name: string; startsAt: string }
 	creditPackPurchase?: { creditPack: { name: string } }
 	createdBy?: { staff: { firstName: string; lastName: string } } | null
 	createdAt: string

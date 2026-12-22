@@ -1,7 +1,7 @@
 /**
- * hz:cf6cbc51:D5 · Un renglón para varias clases en la lista de paquetes y en el aviso al apagar una clase, con los textos reales. Los
- * nombres salen de `covers`: el `product.name` de la lista sólo nombra las que hoy aceptan paquetes (es lo que lee la caja). El paquete
- * se vende mientras quede UNA clase que sirva.
+ * hz:cf6cbc51:D5 · Un renglón para varias clases en la lista de paquetes, en Movimientos y en el aviso al apagar una clase, con los
+ * textos reales. Los nombres salen de `covers`: el `product.name` de la lista sólo nombra las que hoy aceptan paquetes (es lo que lee la
+ * caja). El paquete se vende mientras quede UNA clase que sirva.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { configure, render, screen, within } from '@testing-library/react'
@@ -14,13 +14,16 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import common from '@/locales/es/common.json'
 import creditPacks from '@/locales/es/creditPacks.json'
 
-const paquetes = vi.hoisted(() => ({ getCreditPacks: vi.fn() }))
+const paquetes = vi.hoisted(() => ({ getCreditPacks: vi.fn(), getTransactions: vi.fn() }))
 
 vi.mock('@/services/creditPack.service', () => ({ default: paquetes }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
+// La sucursal está en otra zona que la máquina que corre la prueba (la Mac, en el centro; el CI, en UTC).
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Tijuana' } }) }))
 
 import CreditPacks from '../CreditPacks'
+import CreditPackTransactionsTab from '../CreditPackTransactions'
 import { PaquetesQueDejanDeVenderse } from '../PaquetesQueDejanDeVenderse'
 
 vi.setConfig({ testTimeout: 30_000 })
@@ -117,6 +120,30 @@ describe('Lista de paquetes', () => {
     expect((await fila('Ninguna disponible')).getByText(/: «Hatha» no está disponible\./)).toBeInTheDocument()
     expect((await fila('Ninguna')).getByText('No se vende')).toBeInTheDocument()
     expect((await fila('Ninguna')).getByText(/^Lo frena «Hatha o Yin»:/)).toBeInTheDocument()
+  })
+})
+
+describe('Movimientos', () => {
+  const canje = (id: string, over: object = {}) => ({
+    id,
+    venueId: 'v1',
+    customerId: 'cu1',
+    customer: { firstName: 'Ana' },
+    type: 'REDEEM',
+    quantity: -1,
+    creditItemBalance: { product: { id: 'ashtanga', name: 'Ashtanga, Hatha y 4 más' } },
+    createdAt: '2027-01-10T18:00:00.000Z',
+    ...over,
+  })
+
+  it('dice qué clase se usó y cuándo es, a la hora de la sucursal; sin ese dato, el nombre del saldo como hoy', async () => {
+    paquetes.getTransactions.mockResolvedValue({
+      data: [canje('reserva', { usedFor: { name: 'Yin', startsAt: '2027-01-14T15:00:00.000Z' } }), canje('a mano')],
+      meta: { page: 1, limit: 20, total: 2, totalPages: 1 },
+    })
+    pintar(<CreditPackTransactionsTab />)
+    expect(await screen.findByText('Yin · 14 ene 2027, 7:00 a.m.')).toBeInTheDocument()
+    expect(screen.getByText('Ashtanga, Hatha y 4 más')).toBeInTheDocument()
   })
 })
 
