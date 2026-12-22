@@ -245,6 +245,42 @@ describe.each([
     expect(within(await ventana()).getByRole('spinbutton')).toBeEnabled()
   })
 
+  // La tabla completa (Codex código r9): con el primero en duda, qué deja cada respuesta del siguiente clic. Sólo la resuelve lo que el SERVIDOR
+  // contesta después de mirar la llave; el permiso va después de ella, así que un 403 sí dice que no quedó.
+  it.each([
+    ['otra vez sin respuesta', sinRespuesta(), true],
+    ['408', contesta(408, {}), true],
+    ['429', contesta(429, {}), true],
+    ['503', contesta(503, {}), true],
+    ['el primero sigue en curso', contesta(409, { error: 'IDEMPOTENCY_IN_FLIGHT' }), true],
+    ['400', contesta(400, { message: 'No' }), false],
+    ['403', contesta(403, { message: 'No' }), false],
+    ['404', contesta(404, { message: 'No' }), false],
+  ])('en la duda y luego %s', async (_nombre, segunda, sigueEnDuda) => {
+    servicio.mockRejectedValueOnce(sinRespuesta()).mockRejectedValueOnce(segunda).mockResolvedValueOnce(undefined)
+    await pintar()
+    await abrir()
+    await confirmar()
+    await enDuda()
+    await confirmar()
+    await waitFor(() => expect(servicio).toHaveBeenCalledTimes(2))
+    await waitFor(async () => expect(await boton(`${accion}.confirm`)).toBeEnabled())
+    const d = within(await ventana())
+    if (sigueEnDuda) {
+      expect(d.getByText(`${accion}.enDuda`)).toBeInTheDocument()
+      expect(d.getByRole('spinbutton')).toBeDisabled()
+      expect(estables.toast).not.toHaveBeenCalled()
+    } else {
+      expect(d.queryByText(`${accion}.enDuda`)).not.toBeInTheDocument()
+      expect(d.getByRole('spinbutton')).toBeEnabled()
+      expect(estables.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'No' }))
+    }
+    expect(d.queryByText('purchases.remaining:5:10')).not.toBeInTheDocument()
+    await confirmar()
+    await sinVentanas()
+    expect(new Set(servicio.mock.calls.map(c => c[3])).size).toBe(1)
+  })
+
   it('un doble clic manda uno solo; mientras guarda no se cierra ni se edita', async () => {
     let soltar!: () => void
     servicio.mockReturnValue(new Promise<void>(r => (soltar = r)))
