@@ -231,6 +231,11 @@ export default function CreditPackPurchasesTab() {
   const renderSubComponent = useCallback(
     (purchase: CreditPackPurchase): ReactNode | null => {
       if (!expandedRows.has(purchase.id)) return null
+      // hz:b32ef103:D3: un saldo en 0 también se ajusta: así se regresa el último crédito canjeado por error. Ya vencida la compra, no
+      // serviría (la vencida suele seguir ACTIVE: nada la pasa a EXPIRED).
+      const ajustableEnCero =
+        (purchase.status === 'ACTIVE' || purchase.status === 'EXHAUSTED') &&
+        (!purchase.expiresAt || new Date(purchase.expiresAt) > new Date())
       return (
         <div className="px-12 py-4">
           <h4 className="font-medium mb-3 text-sm">{t('purchases.balances')}</h4>
@@ -239,6 +244,7 @@ export default function CreditPackPurchasesTab() {
               // Un Ilimitado es 99,999 por dentro: se enseña «Ilimitado · vence el … · usó N», nunca el número (D679).
               const saldo = describeBalance(balance, purchase.status)
               const sinEstrenar = diasSinEstrenar(purchase)
+              const canjeable = purchase.status === 'ACTIVE' && balance.remainingQuantity > 0
               return (
                 <div key={balance.id} className="flex items-center justify-between p-3 rounded-xl border border-border/50 bg-muted/30">
                   <div>
@@ -253,18 +259,20 @@ export default function CreditPackPurchasesTab() {
                         : t('purchases.remaining', { remaining: saldo.remaining, original: saldo.total })}
                     </span>
                   </div>
-                  {purchase.status === 'ACTIVE' && balance.remainingQuantity > 0 && (
+                  {(canjeable || ajustableEnCero) && (
                     <div className="flex gap-2">
                       {/* Canjear y ajustar dejaron de compartir permiso (founder, 2026-08-16):
                           canjear es OPERAR (`creditPacks:redeem`, que el mostrador ya trae) y
                           ajustar un saldo a mano sigue siendo ADMINISTRAR (`creditPacks:update`).
                           Con un solo gate el boton se le escondia a quien el server SI autoriza. */}
-                      <PermissionGate permission="creditPacks:redeem">
-                        <Button size="sm" variant="outline" className="cursor-pointer" disabled={enviando} onClick={() => { setRedeemingBalance(balance); setRedeemingPurchase(purchase); setRedeemQuantity(1); setEnDuda(intentoEnDuda(idDelIntento('redeem', venueId, balance))) }}>
-                          <RefreshCcw className="h-3 w-3 mr-1" />
-                          {t('actions.redeem')}
-                        </Button>
-                      </PermissionGate>
+                      {canjeable && (
+                        <PermissionGate permission="creditPacks:redeem">
+                          <Button size="sm" variant="outline" className="cursor-pointer" disabled={enviando} onClick={() => { setRedeemingBalance(balance); setRedeemingPurchase(purchase); setRedeemQuantity(1); setEnDuda(intentoEnDuda(idDelIntento('redeem', venueId, balance))) }}>
+                            <RefreshCcw className="h-3 w-3 mr-1" />
+                            {t('actions.redeem')}
+                          </Button>
+                        </PermissionGate>
+                      )}
                       {/* Un Ilimitado no tiene saldo que ajustar (el SERVIDOR lo rechaza con CREDIT_UNLIMITED_NO_ADJUST). */}
                       {saldo.kind === 'count' && (
                         <PermissionGate permission="creditPacks:update">
