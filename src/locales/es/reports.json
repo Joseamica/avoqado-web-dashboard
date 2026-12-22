@@ -1748,7 +1748,6 @@
       "started": "Empezó {{time}}",
       "cancelled_one": "{{count}} cancelado",
       "cancelled_other": "{{count}} cancelados",
-      "courses_one": "{{count}} tiempo",
       "courses_other": "{{count}} tiempos"
     },
     "unknown": "Sin dato",
@@ -1761,11 +1760,13 @@
       "period": "No entraron comandas a la pantalla de cocina en el periodo.",
       "rangeTooLong": "Elige un periodo de hasta 3 meses.",
       "search": "No hay comandas con esa búsqueda en el periodo.",
+      "filtered": "No hay comandas con esos filtros en el periodo.",
       "noDisplayTitle": "Todavía no usas la pantalla de cocina",
       "noDisplayText": "La cocina ve las comandas en una tablet y las marca listas. Al usarla, aquí verás a qué hora entró cada una, a qué hora salió y cuánto tardó.",
       "noDisplayAction": "Ir a Estaciones de impresión"
     },
-    "pageInfo": "Página {{page}} de {{totalPages}} · {{total}} comandas",
+    "pageInfo_one": "Página {{page}} de {{totalPages}} · {{total}} comanda",
+    "pageInfo_other": "Página {{page}} de {{totalPages}} · {{total}} comandas",
     "prev": "Anterior",
     "next": "Siguiente"
   }

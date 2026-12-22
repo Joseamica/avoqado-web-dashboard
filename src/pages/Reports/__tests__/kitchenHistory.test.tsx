@@ -240,7 +240,7 @@ describe('KitchenHistory', () => {
     renderPage()
     const fila = await renglon('Mesa 12')
     expect(within(fila).getByText('Sin dato')).toBeInTheDocument()
-    expect(within(fila).getByText('1 tiempo')).toBeInTheDocument()
+    expect(within(fila).getByText('2 tiempos')).toBeInTheDocument()
 
     const abrir = within(fila).getByRole('button', { name: 'Ver los productos de Mesa 12' })
     expect(abrir).toHaveAttribute('aria-expanded', 'false')
@@ -264,6 +264,78 @@ describe('KitchenHistory', () => {
 
     fireEvent.click(abrir)
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
+  })
+
+  it('«N tiempos» sólo con dos o más grupos vivos: un tiempo cancelado entero no cuenta', async () => {
+    const flan = producto({ id: 'p2', nombre: 'Flan', tiempo: 'Segundo tiempo' })
+    m.fetch.mockResolvedValue(
+      reporte({
+        rows: [
+          comanda('12', { productos: [producto(), { ...flan, cancelados: 2 }] }),
+          comanda('7', { productos: [flan] }),
+          comanda('8', { productos: [producto(), flan] }),
+        ],
+      }),
+    )
+    renderPage()
+    expect(await renglon('Mesa 12')).not.toHaveTextContent(/tiempos?/)
+    expect(await renglon('Mesa 7')).not.toHaveTextContent(/tiempos?/)
+    expect(await renglon('Mesa 8')).toHaveTextContent('2 tiempos')
+  })
+
+  it('en el detalle, sin hora ni duración sale un solo «Sin dato»; si falta una, el suyo', async () => {
+    m.fetch.mockResolvedValue(
+      reporte({
+        rows: [
+          comanda('12', { productos: [producto({ lista: null, segundos: null }), producto({ id: 'p2', nombre: 'Agua', segundos: null })] }),
+        ],
+      }),
+    )
+    renderPage()
+    const fila = await renglon('Mesa 12')
+    fireEvent.click(within(fila).getByRole('button', { name: 'Ver los productos de Mesa 12' }))
+    const [sinNada, sinDuracion] = within(fila.nextElementSibling as HTMLElement).getAllByRole('listitem')
+    expect(within(sinNada).getAllByText('Sin dato')).toHaveLength(1)
+    expect(within(sinDuracion).getAllByText('Sin dato')).toHaveLength(1)
+    expect(sinDuracion).toHaveTextContent('14:19')
+  })
+
+  it('con estación elegida y sin comandas suyas, el vacío habla de los filtros, haya o no búsqueda', async () => {
+    renderPage()
+    await screen.findByText('Mesa 12')
+    m.fetch.mockResolvedValue(reporte({ rows: [], pagination: { page: 1, pageSize: 50, total: 0, totalPages: 1 } }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'station' }), { target: { value: 's1' } })
+    expect(await screen.findByText('No hay comandas con esos filtros en el periodo.')).toBeInTheDocument()
+    buscar('zzz')
+    await waitFor(() => expect(m.fetch).toHaveBeenLastCalledWith('v1', expect.objectContaining({ q: 'zzz', stationId: 's1' })))
+    expect(await screen.findByText('No hay comandas con esos filtros en el periodo.')).toBeInTheDocument()
+  })
+
+  it('un solo resultado: «1 comanda»', async () => {
+    m.fetch.mockResolvedValue(reporte({ pagination: { page: 1, pageSize: 50, total: 1, totalPages: 1 } }))
+    renderPage()
+    expect(await screen.findByText('Página 1 de 1 · 1 comanda')).toBeInTheDocument()
+  })
+
+  it('si falla la página 2, hay salida de regreso a la 1', async () => {
+    m.fetch.mockImplementation((_v: string, f: { page: number }) =>
+      f.page === 1 ? Promise.resolve(reporte()) : Promise.reject({ response: { status: 400 } }),
+    )
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Siguiente' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'loadFailure.backToFirstPage' }, { timeout: 4000 }))
+    expect(await screen.findByText('Mesa 12')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('cambiar el periodo regresa a la página 1', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Siguiente' }))
+    await waitFor(() => expect(m.fetch).toHaveBeenLastCalledWith('v1', expect.objectContaining({ page: 2 })))
+    fireEvent.click(screen.getByRole('button', { name: '92 días' }))
+    await waitFor(() =>
+      expect(m.fetch).toHaveBeenLastCalledWith('v1', expect.objectContaining({ from: '2026-08-01T10:00:00.000Z', page: 1 })),
+    )
   })
 
   it('sin tiempo típico: «Sin dato» y por qué', async () => {
@@ -318,11 +390,11 @@ describe('KitchenHistory', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Siguiente' }))
     await waitFor(() => expect(m.fetch).toHaveBeenLastCalledWith('v1', expect.objectContaining({ page: 2 })))
     m.fetch.mockResolvedValue(reporte({ estaciones: [] }))
-    const selector = screen.getByRole('combobox', { name: 'Estación' })
+    const selector = screen.getByRole('combobox', { name: 'station' })
     fireEvent.change(selector, { target: { value: 's1' } })
     await waitFor(() => expect(m.fetch).toHaveBeenLastCalledWith('v1', expect.objectContaining({ stationId: 's1', page: 1 })))
     await waitFor(() => expect(atenuada()).toBeNull())
-    expect(screen.getByRole('combobox', { name: 'Estación' })).toHaveValue('s1')
+    expect(screen.getByRole('combobox', { name: 'station' })).toHaveValue('s1')
   })
 
   it('con una sola estación no sale el selector', async () => {
@@ -387,7 +459,7 @@ describe('KitchenHistory', () => {
     const deA = diferida()
     const deB = diferida()
     m.fetch.mockImplementation((venueId: string) => (venueId === 'v1' ? deA.promise : deB.promise))
-    fireEvent.change(screen.getByRole('combobox', { name: 'Estación' }), { target: { value: 's1' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'station' }), { target: { value: 's1' } })
     await waitFor(() => expect(atenuada()).not.toBeNull())
 
     m.venueId = 'v2'

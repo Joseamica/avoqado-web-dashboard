@@ -15,6 +15,7 @@ import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { GlassCard } from '@/components/ui/glass-card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -37,10 +38,6 @@ import {
   type KitchenHistoryTicket,
 } from '@/services/reports/kitchenHistory.service'
 import { getLast7Days, useVenueDateTime } from '@/utils/datetime'
-
-const GlassCard: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className }) => (
-  <div className={cn('relative rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm shadow-sm', className)}>{children}</div>
-)
 
 const PAGE_SIZE = 50
 // El tope del servidor: con días completos, `to - from` redondea al número de días del periodo.
@@ -135,7 +132,7 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
             <div className="flex w-full flex-col gap-3 sm:ml-auto sm:w-auto sm:flex-row">
               {(station || opciones.length > 1) && (
                 <Select
-                  name={t('kitchenHistory.filters.station')}
+                  name="station"
                   value={station?.id ?? 'all'}
                   onValueChange={id => {
                     setStation(opciones.find(e => e.id === id) ?? null)
@@ -169,7 +166,11 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
         </div>
       )}
 
-      <AvisoDeCarga query={query} hayDatos={data !== undefined} />
+      <AvisoDeCarga
+        query={query}
+        hayDatos={data !== undefined}
+        volverAlInicio={pagina.n > 1 && data === undefined ? () => irAPagina(1) : undefined}
+      />
 
       {demasiadoLargo && <Vacio>{t('kitchenHistory.empty.rangeTooLong')}</Vacio>}
 
@@ -196,12 +197,14 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
         <div className={cn('space-y-6 transition-opacity', query.isPlaceholderData && 'opacity-60')} aria-busy={query.isPlaceholderData}>
           <Cifras resumen={data.resumen} />
           {data.pagination.total === 0 ? (
-            <Vacio>{t(q ? 'kitchenHistory.empty.search' : 'kitchenHistory.empty.period')}</Vacio>
+            <Vacio>{t(`kitchenHistory.empty.${station ? 'filtered' : q ? 'search' : 'period'}`)}</Vacio>
           ) : (
             <GlassCard className="overflow-hidden">
               <Tabla rows={data.rows} />
               <div className="flex items-center justify-between gap-3 border-t border-border/50 px-4 py-3">
-                <p className="text-xs text-muted-foreground">{t('kitchenHistory.pageInfo', { ...data.pagination })}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t('kitchenHistory.pageInfo', { ...data.pagination, count: data.pagination.total })}
+                </p>
                 <div className="flex items-center gap-2">
                   <Button
                     variant="outline"
@@ -322,28 +325,30 @@ function Tabla({ rows }: { rows: KitchenHistoryTicket[] }) {
   const [abiertas, setAbiertas] = useState<string[]>([])
   const columnas = (['in', 'order', 'items', 'ready', 'took'] as const).map(c => t(`kitchenHistory.columns.${c}`))
   return (
-    <table className="w-full max-md:block">
-      <thead className="max-md:sr-only">
-        <tr className="border-b border-border/50 bg-muted/30 text-xs font-medium text-muted-foreground">
-          {columnas.map(c => (
-            <th key={c} className="px-4 py-3 text-left">
-              {c}
-            </th>
+    <div className="overflow-x-auto">
+      <table className="w-full max-md:block">
+        <thead className="max-md:sr-only">
+          <tr className="border-b border-border/50 bg-muted/30 text-xs font-medium text-muted-foreground">
+            {columnas.map(c => (
+              <th key={c} className="px-4 py-3 text-left">
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="max-md:block">
+          {rows.map(r => (
+            <Comanda
+              key={r.id}
+              r={r}
+              columnas={columnas}
+              abierta={abiertas.includes(r.id)}
+              alternar={() => setAbiertas(a => (a.includes(r.id) ? a.filter(id => id !== r.id) : [...a, r.id]))}
+            />
           ))}
-        </tr>
-      </thead>
-      <tbody className="max-md:block">
-        {rows.map(r => (
-          <Comanda
-            key={r.id}
-            r={r}
-            columnas={columnas}
-            abierta={abiertas.includes(r.id)}
-            alternar={() => setAbiertas(a => (a.includes(r.id) ? a.filter(id => id !== r.id) : [...a, r.id]))}
-          />
-        ))}
-      </tbody>
-    </table>
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -364,7 +369,8 @@ function Comanda({
   const cuenta = r.cuenta ?? r.folio
   const vivos = r.productos.filter(p => p.cantidad > p.cancelados)
   const piezas = vivos.reduce((n, p) => n + p.cantidad - p.cancelados, 0)
-  const tiempos = new Set(r.productos.map(p => p.tiempo).filter(Boolean)).size
+  // Los grupos que se ven al abrirla y que siguen vivos; lo inmediato cuenta como uno.
+  const tiempos = agruparPorTiempo(vivos).length
   const estado = { SIN_MARCAR: 'unmarked', EN_COCINA: 'inKitchen', CANCELADA: 'cancelled', LISTA: null }[r.estado]
 
   return (
@@ -373,7 +379,7 @@ function Comanda({
         <td className={cn(CELDA, ETIQUETA, 'md:whitespace-nowrap')} data-label={columnas[0]}>
           {formatDateTime(r.entro)}
         </td>
-        <td className={cn(CELDA, ETIQUETA)} data-label={columnas[1]}>
+        <td className={cn(CELDA, ETIQUETA, 'md:min-w-48')} data-label={columnas[1]}>
           <button
             type="button"
             onClick={alternar}
@@ -382,7 +388,7 @@ function Comanda({
             className="flex cursor-pointer items-center gap-1 rounded text-left font-medium"
           >
             <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', !abierta && '-rotate-90')} />
-            <span className="break-all">{cuenta}</span>
+            <span className="wrap-anywhere">{cuenta}</span>
           </button>
         </td>
         <td className={cn(CELDA, ETIQUETA, 'md:w-full md:max-w-0')} data-label={columnas[2]}>
@@ -392,7 +398,7 @@ function Comanda({
                 ? `${piezas} · ${vivos.map(p => p.nombre).join(', ')}`
                 : t('kitchenHistory.detail.cancelled', { count: r.productos.reduce((n, p) => n + p.cancelados, 0) })}
             </p>
-            {tiempos > 0 && <p className="text-xs text-muted-foreground">{t('kitchenHistory.detail.courses', { count: tiempos })}</p>}
+            {tiempos > 1 && <p className="text-xs text-muted-foreground">{t('kitchenHistory.detail.courses', { count: tiempos })}</p>}
           </div>
         </td>
         <td className={cn(CELDA, ETIQUETA, 'md:whitespace-nowrap')} data-label={columnas[3]}>
@@ -427,17 +433,22 @@ function Comanda({
   )
 }
 
-/** Los productos, agrupados por tiempo en el orden en que los manda el servidor. */
-function Productos({ productos }: { productos: KitchenHistoryProduct[] }) {
-  const { t } = useTranslation('reports')
-  const { formatTime } = useVenueDateTime()
-  const duracion = useDuracion()
+/** Grupos seguidos del mismo tiempo, en el orden en que los manda el servidor. */
+function agruparPorTiempo(productos: KitchenHistoryProduct[]) {
   const grupos: Array<{ tiempo: string | null; productos: KitchenHistoryProduct[] }> = []
   for (const p of productos) {
     const ultimo = grupos[grupos.length - 1]
     if (ultimo && ultimo.tiempo === p.tiempo) ultimo.productos.push(p)
     else grupos.push({ tiempo: p.tiempo, productos: [p] })
   }
+  return grupos
+}
+
+function Productos({ productos }: { productos: KitchenHistoryProduct[] }) {
+  const { t } = useTranslation('reports')
+  const { formatTime } = useVenueDateTime()
+  const duracion = useDuracion()
+  const grupos = agruparPorTiempo(productos)
   return (
     <div className="space-y-3">
       {grupos.map(g => (
@@ -460,7 +471,12 @@ function Productos({ productos }: { productos: KitchenHistoryProduct[] }) {
                     {p.cancelados > 0 && <span>{t('kitchenHistory.detail.cancelled', { count: p.cancelados })}</span>}
                     {/* Lo anulado después de entregarse conserva su hora; lo cancelado sin hora no lleva «—». */}
                     {p.lista ? <span>{formatTime(p.lista)}</span> : !cancelado && <Desconocido />}
-                    {p.segundos !== null ? <span className="text-foreground">{duracion(p.segundos)}</span> : !cancelado && <Desconocido />}
+                    {/* Sin hora tampoco hay duración: con el «—» de arriba basta. */}
+                    {p.segundos !== null ? (
+                      <span className="text-foreground">{duracion(p.segundos)}</span>
+                    ) : (
+                      !cancelado && p.lista && <Desconocido />
+                    )}
                   </div>
                 </li>
               )
