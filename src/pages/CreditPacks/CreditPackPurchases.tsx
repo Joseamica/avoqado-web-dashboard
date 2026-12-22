@@ -129,7 +129,11 @@ export default function CreditPackPurchasesTab() {
     if (abierta?.id !== balance.id) toast({ title: t('toasts.enDudaTitle'), description: t(`${accion}.enDuda`), variant: 'destructive' })
   }
 
+  // Un doble clic llega antes de que el botón se apague: el segundo no se manda (serían dos avisos por un solo canje).
+  const yaEnviando = () => queryClient.isMutating({ mutationKey: ['mover-credito'] }) > 0
+
   const redeemMutation = useMutation({
+    mutationKey: ['mover-credito'],
     mutationFn: ({ balance, quantity, reason }: Movimiento) =>
       enviarIntento(idDelIntento('redeem', balance), { quantity, reason }, intento =>
         creditPackService.redeemItem(venueId, balance.id, { quantity: intento.quantity }, intento.clave),
@@ -144,6 +148,7 @@ export default function CreditPackPurchasesTab() {
   const canjeEnDuda = !!redeemingBalance && !redeemMutation.isPending && !!intentoAbierto(idDelIntento('redeem', redeemingBalance))
 
   const adjustMutation = useMutation({
+    mutationKey: ['mover-credito'],
     mutationFn: ({ balance, quantity, reason }: Movimiento) =>
       enviarIntento(idDelIntento('adjust', balance), { quantity, reason }, intento =>
         creditPackService.adjustBalance(venueId, balance.id, { quantity: intento.quantity, reason: intento.reason }, intento.clave),
@@ -521,7 +526,7 @@ export default function CreditPackPurchasesTab() {
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setRedeemingBalance(null)}>{t('redeem.cancel')}</Button>
-              <Button onClick={() => redeemMutation.mutate({ balance: redeemingBalance, quantity: redeemQuantity, reason: '' })} disabled={redeemMutation.isPending}>{t('redeem.confirm')}</Button>
+              <Button onClick={() => !yaEnviando() && redeemMutation.mutate({ balance: redeemingBalance, quantity: redeemQuantity, reason: '' })} disabled={redeemMutation.isPending || adjustMutation.isPending}>{t('redeem.confirm')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -551,7 +556,7 @@ export default function CreditPackPurchasesTab() {
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setAdjustingBalance(null)}>{t('adjust.cancel')}</Button>
-              <Button onClick={() => adjustMutation.mutate({ balance: adjustingBalance, quantity: adjustQuantity, reason: adjustReason })} disabled={adjustMutation.isPending || !adjustReason || adjustQuantity === 0}>{t('adjust.confirm')}</Button>
+              <Button onClick={() => !yaEnviando() && adjustMutation.mutate({ balance: adjustingBalance, quantity: adjustQuantity, reason: adjustReason })} disabled={adjustMutation.isPending || redeemMutation.isPending || !adjustReason || adjustQuantity === 0}>{t('adjust.confirm')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

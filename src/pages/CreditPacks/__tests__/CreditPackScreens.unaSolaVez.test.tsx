@@ -155,7 +155,7 @@ describe('«Redimir» una sola vez', () => {
     expect(new Set(llaves(paquetes.redeemItem)).size).toBe(1)
   })
 
-  it('un doble clic manda la misma llave, no dos canjes', async () => {
+  it('un doble clic manda un solo canje y un solo aviso', async () => {
     let soltar!: () => void
     paquetes.redeemItem.mockReturnValue(new Promise<void>(r => (soltar = r)))
     await pintar()
@@ -163,8 +163,10 @@ describe('«Redimir» una sola vez', () => {
     fireEvent.click(boton)
     fireEvent.click(boton)
     await waitFor(() => expect(paquetes.redeemItem).toHaveBeenCalled())
-    expect(new Set(llaves(paquetes.redeemItem)).size).toBe(1)
     soltar()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(paquetes.redeemItem).toHaveBeenCalledTimes(1)
+    expect(estables.toast).toHaveBeenCalledTimes(1)
   })
 
   it('si cerró la ventana mientras guardaba, la duda se avisa con un toast', async () => {
