@@ -102,7 +102,6 @@ const plan = (origin: object, extra: object = {}) => ({
   paymentMethod: null,
   stripeSubscriptionId: null,
   retentionOfferEligible: false,
-  pauseOfferEligible: false,
   grandfathered: false,
   origin: { ...NO_ORIGIN, ...origin },
   ...extra,

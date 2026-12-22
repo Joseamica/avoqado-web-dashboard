@@ -153,10 +153,10 @@ export function usePlanOperations(venueId: string, openCheckout: () => void) {
     },
   })
   const offer = useMutation({
-    mutationFn: (kind: 'discount' | 'pause') => applyRetentionOffer(venueId, kind),
-    onSuccess: async (_, kind) => {
+    mutationFn: () => applyRetentionOffer(venueId),
+    onSuccess: async () => {
       await refresh()
-      toast({ title: t(kind === 'pause' ? 'plan.cancel.offer.pauseSuccess' : 'plan.cancel.offer.discountSuccess') })
+      toast({ title: t('plan.cancel.offer.discountSuccess') })
     },
     onError: failToast('plan.cancel.offer.error'),
   })
