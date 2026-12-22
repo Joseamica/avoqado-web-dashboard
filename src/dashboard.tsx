@@ -16,6 +16,7 @@ import { VenueSuspendedScreen } from './components/VenueSuspendedScreen'
 import { StaffRole } from './types'
 import { isDemoVenueStatus, isOutOfServiceVenueStatus } from './types/superadmin'
 import { useCurrentVenue } from './hooks/use-current-venue'
+import { useAccess } from './hooks/use-access'
 import { Button } from './components/ui/button'
 import { Shield, ArrowLeft } from 'lucide-react'
 import { NotificationBell } from './components/notifications/NotificationBell'
@@ -192,6 +193,7 @@ function DashboardContent() {
   const queryClient = useQueryClient()
   const { user, authorizeVenue, allVenues, activeVenue, switchVenue } = useAuth()
   const { venue, venueSlug, fullBasePath, isLoading, hasVenueAccess } = useCurrentVenue()
+  const { access, can } = useAccess()
   const { customSegments } = useBreadcrumb()
 
   // Mount the inventory welcome tour orchestrator here (stable across
@@ -337,17 +339,18 @@ function DashboardContent() {
   const isSuperadmin = user?.role === StaffRole.SUPERADMIN
 
   if (venue && (isVenueSuspended || isVenueAdminSuspended || isVenueClosed) && !isSuperadmin) {
-    // El puesto en ESTA sucursal: quien es cajera en una y administradora en otra ve «Reactivar» donde administra (Codex diseño r2 #6).
+    // El permiso que pide el SERVIDOR para suspender y reactivar: el dueño de la organización lo tiene aunque aquí su puesto sea otro.
+    // Mientras carga, o si no carga, el puesto en ESTA sucursal (quien es cajera aquí y administradora en otra no la reactiva).
     const roleHere = user?.venues?.find(v => v.id === venue.id)?.role ?? user?.role
-    const isOwnerOrAdmin = [StaffRole.OWNER, StaffRole.ADMIN].includes(roleHere as StaffRole)
-    const canReactivate = isVenueSuspended && isOwnerOrAdmin
+    const canManage = access ? can('venues:manage') : [StaffRole.OWNER, StaffRole.ADMIN].includes(roleHere as StaffRole)
+    const canReactivate = isVenueSuspended && canManage
     const otra = user?.venues?.find(v => v.id !== venue.id && !isOutOfServiceVenueStatus(v.status))
 
     return (
       <VenueSuspendedScreen
         status={venue.status as 'SUSPENDED' | 'ADMIN_SUSPENDED' | 'CLOSED'}
         venueName={venue.name}
-        planVenueId={isOwnerOrAdmin && !isVenueClosed ? venue.id : undefined}
+        planVenueId={canManage && !isVenueClosed ? venue.id : undefined}
         suspensionReason={venue.suspensionReason}
         canReactivate={canReactivate}
         onReactivate={() => reactivateVenueMutation.mutate()}

@@ -7,7 +7,7 @@ import { SuspendedPlanNote } from '@/components/billing/SuspendedPlanNote'
 interface VenueSuspendedScreenProps {
   status: 'SUSPENDED' | 'ADMIN_SUSPENDED' | 'CLOSED'
   venueName: string
-  /** Only for who can see the plan (owner/admin): shows until when it is paid. */
+  /** Only for who can suspend and reactivate it: shows until when its plan is paid. */
   planVenueId?: string
   suspensionReason?: string | null
   canReactivate: boolean
