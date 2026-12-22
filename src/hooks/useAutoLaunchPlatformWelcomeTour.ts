@@ -6,8 +6,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { usePlatformWelcomeTour } from '@/hooks/usePlatformWelcomeTour'
 import { useOnboardingKey } from '@/hooks/useOnboardingState'
 import { getPlatformTourState } from '@/lib/platform-tour-state'
-import { sucursalOpera } from '@/lib/sucursalAlEntrar'
-import { isDemoVenueStatus } from '@/types/superadmin'
+import { isDemoVenueStatus, isOutOfServiceVenueStatus } from '@/types/superadmin'
 import { StaffRole } from '@/types'
 
 /**
@@ -62,7 +61,7 @@ export function useAutoLaunchPlatformWelcomeTour(): { start: () => void; cancel:
     if (isDemoVenueStatus(venue?.status)) return
 
     // Suspendida o cerrada: lo único en pantalla es «Reactivar sucursal» y el tour lo taparía (hz:627e2d60:D8).
-    if (!sucursalOpera({ status: venue?.status })) return
+    if (isOutOfServiceVenueStatus(venue?.status)) return
 
     // En celular el tour se abre encima de la lista de «siguientes pasos», que es lo primero que el
     // cliente nuevo tiene que ver al terminar el alta (D18, 28-oct). Ahí no se lanza solo: la lista

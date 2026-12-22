@@ -12,7 +12,6 @@ import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { identifyUser, resetUser } from '@/lib/posthog'
 import { prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
-import { sucursalAlEntrar } from '@/lib/sucursalAlEntrar'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
 import { pageForOtherVenue } from '@/utils/pageForOtherVenue'
 
@@ -581,7 +580,32 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
 
         // 4. Normal user with venues → smart venue selection (Stripe/Shopify pattern)
-        const defaultVenue = sucursalAlEntrar(userVenues as any[])!
+        // Priority: 1) Last accessed venue from localStorage, 2) Highest role venue, 3) First venue
+        const getSmartVenue = () => {
+          // Check localStorage for last used venue
+          const lastUsedSlug = localStorage.getItem('avoqado_current_venue_slug')
+          if (lastUsedSlug) {
+            const lastUsedVenue = userVenues.find((v: any) => v.slug === lastUsedSlug)
+            if (lastUsedVenue) return lastUsedVenue
+          }
+
+          // Find venue with highest role
+          const roleHierarchy: Record<string, number> = {
+            SUPERADMIN: 100,
+            OWNER: 90,
+            ADMIN: 80,
+            MANAGER: 70,
+            CASHIER: 60,
+            WAITER: 50,
+            KITCHEN: 40,
+            HOST: 30,
+            VIEWER: 10,
+          }
+          const sorted = [...userVenues].sort((a: any, b: any) => (roleHierarchy[b.role] || 0) - (roleHierarchy[a.role] || 0))
+          return sorted[0] || userVenues[0]
+        }
+
+        const defaultVenue = getSmartVenue()
         const basePath = getVenueBasePath(defaultVenue)
         const defaultPage = getVenueDefaultPage(defaultVenue)
         console.log('[AUTH] 🏠 Redirect to smart venue:', defaultVenue.slug, `${basePath}/${defaultPage}`)

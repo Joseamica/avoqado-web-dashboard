@@ -14,7 +14,7 @@ import { TrialStatusBanner } from './components/TrialStatusBanner'
 import { PaymentSetupAlert } from './components/PaymentSetupAlert'
 import { VenueSuspendedScreen } from './components/VenueSuspendedScreen'
 import { StaffRole } from './types'
-import { isDemoVenueStatus } from './types/superadmin'
+import { isDemoVenueStatus, isOutOfServiceVenueStatus } from './types/superadmin'
 import { useCurrentVenue } from './hooks/use-current-venue'
 import { Button } from './components/ui/button'
 import { Shield, ArrowLeft } from 'lucide-react'
@@ -35,7 +35,6 @@ import { useDemoTour } from './hooks/useDemoTour'
 import { useTranslation } from 'react-i18next'
 import { BreadcrumbProvider, useBreadcrumb } from './context/BreadcrumbContext'
 import { esIdDeRegistro } from './lib/esIdDeRegistro'
-import { sucursalAlEntrar, sucursalOpera } from './lib/sucursalAlEntrar'
 import { ChatReferencesProvider } from './context/ChatReferencesContext'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import api from './api'
@@ -342,7 +341,7 @@ function DashboardContent() {
     const roleHere = user?.venues?.find(v => v.id === venue.id)?.role ?? user?.role
     const isOwnerOrAdmin = [StaffRole.OWNER, StaffRole.ADMIN].includes(roleHere as StaffRole)
     const canReactivate = isVenueSuspended && isOwnerOrAdmin
-    const otra = sucursalAlEntrar((user?.venues ?? []).filter(v => v.id !== venue.id && sucursalOpera(v)))
+    const otra = user?.venues?.find(v => v.id !== venue.id && !isOutOfServiceVenueStatus(v.status))
 
     return (
       <VenueSuspendedScreen
