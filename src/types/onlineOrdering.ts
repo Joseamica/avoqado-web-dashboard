@@ -68,6 +68,8 @@ export interface OnlineOrderingSettings {
 export interface SalidaDelPedido {
   hora: string
   clase: string
+  /** Sólo en uno ya pagado que espera su hora: cuándo se manda a preparar solo (ISO). */
+  sale?: string
 }
 
 export interface CajaVieja {
@@ -245,7 +247,8 @@ export interface ToPayResponse {
   requiresAcceptance: boolean
   showTile: boolean
   pollSeconds: number
-  counts: { toPay: number; toDeliver: number; alLlegar?: number }
+  /** `enEspera` (hz:a5bfc2b4:D1): cuántos de `toDeliver` esperan su hora. Opcional: un servidor viejo no lo manda. */
+  counts: { toPay: number; toDeliver: number; enEspera?: number; alLlegar?: number }
   toPay: FolioOrder[]
   toDeliver: FolioOrder[]
   /** Ausente en un servidor viejo. */

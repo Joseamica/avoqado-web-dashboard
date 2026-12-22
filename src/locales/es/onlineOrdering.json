@@ -418,7 +418,8 @@
     "note": "Los folios se cobran en caja (terminal o POS). Aquí los ves, cancelas los falsos y marcas lo entregado.",
     "sections": {
       "toPay": "Por pagar",
-      "toDeliver": "Por entregar"
+      "toDeliver": "Por entregar",
+      "salenSolos": "Salen solos a su hora"
     },
     "expiresIn": "Vence en {{minutes}} min",
     "expiresAt": "Vence a las {{time}}",
@@ -449,6 +450,8 @@
     "loadMoreFailed": "No pudimos cargar más folios. Vuelve a intentar.",
     "paidAt": "Pagado a las {{time}}",
     "paidOn": "Pagado el {{date}}, {{time}}",
+    "saleSolaAt": "Pagado · sale sola a las {{time}}",
+    "saleSolaOn": "Pagado · sale sola el {{date}}, {{time}}",
     "reloadInboxFirst": "Primero recarga la Bandeja",
     "readyChip": "Listo",
     "packBadge": "Paquete"

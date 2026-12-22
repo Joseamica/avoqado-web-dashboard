@@ -81,11 +81,14 @@ export const getInbox = async (venueId: string, opts: { tray: boolean; status?: 
   return { ...data, enviadoEn }
 }
 
-/** Folios de «Nadie»: por pagar y por entregar. Sin cabecera de latido a propósito. `section`+`cursor` piden la siguiente página. */
+/**
+ * Folios de «Nadie»: por pagar y por entregar. Sin cabecera de latido a propósito. `section`+`cursor` piden la siguiente página.
+ * hz:a5bfc2b4:D1: `salidas=1` pide también los ya pagados que esperan su hora (en la URL, como `pausaSola`); un servidor viejo lo ignora.
+ */
 export const getToPay = async (
   venueId: string,
   params?: { section?: 'toPay' | 'toDeliver' | 'alLlegar'; cursor?: string },
-): Promise<ToPayResponse> => (await api.get(`${base(venueId)}/orders/to-pay`, { params })).data.data
+): Promise<ToPayResponse> => (await api.get(`${base(venueId)}/orders/to-pay`, { params: { ...params, salidas: 1 } })).data.data
 
 /** «Se prepara al llegar»: cancela un guardado. El desenlace dice qué pasó de verdad (puede haber llegado o vencido antes). */
 export const cancelarGuardado = async (venueId: string, guardadoId: string): Promise<{ outcome: GuardadoCancelOutcome }> =>

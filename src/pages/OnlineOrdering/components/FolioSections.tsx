@@ -25,6 +25,13 @@ export type FolioHide = { section: 'toPay' | 'toDeliver'; status: string; remain
 export type FolioAction = 'ready' | 'delivered' | 'cancelFolio'
 type Section = 'toPay' | 'toDeliver'
 
+/**
+ * hz:a5bfc2b4:D1 · Uno de «Por entregar» ya pagado que espera su hora: trae `salida.sale`. El que se devuelve completo mientras espera llega
+ * sin ella y se queda con éstos (`enEspera` lo sigue contando) hasta que el servidor lo cierra, en segundos.
+ */
+const esperaSuHora = (o: FolioOrder) => !!o.salida && (!!o.salida.sale || !!marcaDelPedido(o))
+const cuandoSale = (o: FolioOrder) => Date.parse(o.salida?.sale ?? o.salida?.hora ?? '')
+
 interface Props {
   venueId: string
   canAnswer: boolean
@@ -159,7 +166,32 @@ export function FolioSections({
   const toDeliverList = build('toDeliver')
   // Un folio nunca sale en las dos secciones: si ya está por entregar, ya no está por pagar.
   const inDeliver = new Set(toDeliverList.map(o => o.orderId))
-  const lists: Record<Section, FolioOrder[]> = { toPay: build('toPay').filter(o => !inDeliver.has(o.orderId)), toDeliver: toDeliverList }
+  // hz:a5bfc2b4:D1: lo que espera su hora va aparte, debajo, y no cuenta en el número de «Por entregar»: todavía no hay nada que entregar.
+  const esperan = toDeliverList.filter(esperaSuHora).sort((a, b) => cuandoSale(a) - cuandoSale(b))
+  const enEspera = data.counts.enEspera ?? esperan.length
+  const lists: Record<Section, FolioOrder[]> = {
+    toPay: build('toPay').filter(o => !inDeliver.has(o.orderId)),
+    toDeliver: toDeliverList.filter(o => !esperaSuHora(o)),
+  }
+  const tarjetas = (section: Section, list: FolioOrder[]) => (
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {list.map(order => (
+        <FolioCard
+          key={order.orderId}
+          venueId={venueId}
+          order={order}
+          section={section}
+          nowServer={nowServer}
+          stale={isError}
+          canAnswer={canAnswer}
+          canCancel={canCancel}
+          canRefund={canRefund}
+          busy={busy || actionsLocked}
+          onAct={a => onAct(order, a)}
+        />
+      ))}
+    </div>
+  )
 
   return (
     <div className="space-y-4" data-testid="folio-sections">
@@ -168,8 +200,8 @@ export function FolioSections({
       {foliosLive && actionsLocked && <p className="text-sm font-medium">{t('folio.reloadInboxFirst')}</p>}
       {(foliosLive ? (['toPay', 'toDeliver'] as const) : []).map(section => {
         const list = lists[section]
-        // Un folio quitado de «Por pagar» por estar ya en «Por entregar» no debe contradecir el número ni el «Mostrando».
-        const removed = section === 'toPay' ? build('toPay').length - list.length : 0
+        // Un folio quitado de «Por pagar» por estar ya en «Por entregar» no debe contradecir el número ni el «Mostrando»; el que espera, tampoco.
+        const removed = section === 'toPay' ? build('toPay').length - list.length : enEspera
         const total = data.counts[section] - removed
         const { next, loading, loadMore } = more[section]
         return (
@@ -183,22 +215,17 @@ export function FolioSections({
             {list.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t(section === 'toPay' ? 'folio.emptyToPay' : 'folio.emptyToDeliver')}</p>
             ) : (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {list.map(order => (
-                  <FolioCard
-                    key={order.orderId}
-                    venueId={venueId}
-                    order={order}
-                    section={section}
-                    nowServer={nowServer}
-                    stale={isError}
-                    canAnswer={canAnswer}
-                    canCancel={canCancel}
-                    canRefund={canRefund}
-                    busy={busy || actionsLocked}
-                    onAct={a => onAct(order, a)}
-                  />
-                ))}
+              tarjetas(section, list)
+            )}
+            {section === 'toDeliver' && (enEspera > 0 || esperan.length > 0) && (
+              <div className="space-y-2 pt-2" data-tour="online-inbox-salen-solos">
+                <h3 className="text-sm font-semibold">
+                  {t('folio.sections.salenSolos')} <span className="text-muted-foreground">({enEspera})</span>
+                </h3>
+                {esperan.length < enEspera && (
+                  <p className="text-xs text-muted-foreground">{t('inbox.sections.showing', { shown: esperan.length, total: enEspera })}</p>
+                )}
+                {tarjetas(section, esperan)}
               </div>
             )}
             {next && (
@@ -238,10 +265,14 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
   const units = order.items.reduce((n, i) => n + i.quantity, 0)
   const left = order.acceptDeadlineAt ? Date.parse(order.acceptDeadlineAt) - nowServer : null
   const minutes = left === null ? null : Math.ceil(left / 60_000)
-  const salidaTexto = section === 'toPay' && order.salida ? textoDeSalida(order.salida, nowServer) : null
+  // hz:a5bfc2b4:D1: el que espera su hora sale solo. Aquí no se marca ni se devuelve, y «Preparar ya» es de la caja que imprime.
+  const espera = section === 'toDeliver' && esperaSuHora(order)
+  const salidaTexto = (section === 'toPay' || espera) && order.salida ? textoDeSalida(order.salida, nowServer) : null
+  // Devuelto (o devolviéndose) mientras espera: ya no se promete que sale.
+  const sale = espera && !marked ? order.salida?.sale : undefined
 
   const pagado = section === 'toDeliver' && !!order.paidAt
-  const cuando = pagado ? order.paidAt! : order.createdAt
+  const cuando = sale ?? (pagado ? order.paidAt! : order.createdAt)
   // hz:a5bfc2b4:D1: un pedido de salida puede venir de otro día; la sola hora lo haría pasar por uno de hoy.
   const dia = order.esDeSalida ? diaSiNoEsHoy(cuando, nowServer) : null
 
@@ -271,10 +302,11 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
       </div>
       <p className="text-sm text-muted-foreground">
         {dia
-          ? t(pagado ? 'folio.paidOn' : 'folio.orderedOn', { date: dia, time: formatTime(cuando) })
-          : t(pagado ? 'folio.paidAt' : 'folio.orderedAt', { time: formatTime(cuando) })}{' '}
+          ? t(sale ? 'folio.saleSolaOn' : pagado ? 'folio.paidOn' : 'folio.orderedOn', { date: dia, time: formatTime(cuando) })
+          : t(sale ? 'folio.saleSolaAt' : pagado ? 'folio.paidAt' : 'folio.orderedAt', { time: formatTime(cuando) })}{' '}
         · {t('folio.products', { count: units })}
       </p>
+      {espera && salidaTexto && <p className="break-words text-sm text-muted-foreground">{salidaTexto}</p>}
       <ul className="space-y-0.5 text-sm">
         {order.items.map((item, i) => (
           <li key={i} className="break-words">
@@ -323,7 +355,7 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
         </div>
       )}
 
-      {section === 'toDeliver' && canAnswer && !marked && (
+      {section === 'toDeliver' && !espera && canAnswer && !marked && (
         <div className="flex flex-wrap gap-2">
           {order.status !== 'READY' && (
             <Button variant="outline" className="flex-1" disabled={busy} onClick={() => onAct('ready')}>
@@ -336,7 +368,7 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
         </div>
       )}
       {/* D661: un pedido pagado con tarjeta en línea se «cancela y devuelve» aquí (el botón sólo sale con la tarjeta cobrada). */}
-      {section === 'toDeliver' && canRefund && <CardRefundButton venueId={venueId} order={order} />}
+      {section === 'toDeliver' && !espera && canRefund && <CardRefundButton venueId={venueId} order={order} />}
     </div>
   )
 }

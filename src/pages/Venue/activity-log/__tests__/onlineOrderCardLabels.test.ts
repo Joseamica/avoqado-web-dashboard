@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import es from '@/locales/es/organization.json'
 import en from '@/locales/en/organization.json'
-import { actionTone } from '../formatActivity'
+import { actionTone, toDetailRows } from '../formatActivity'
 
 type Bitacora = { activityLog: { actions: Record<string, string> } }
 
@@ -87,5 +87,27 @@ describe('bitácora: pedido para la salida cerrado por el sistema (hz:a5bfc2b4:D
     const [b, e] = [es, en].map(x => (x as unknown as Bitacora).activityLog.actions)
     expect(b.ONLINE_ORDER_CANCELLED_CLASS).toBe('Pedido para la salida cancelado: ya no tiene esa clase, o la barra no abre a esa hora')
     expect(e.ONLINE_ORDER_CANCELLED_CLASS).toEqual(expect.stringMatching(/\S/))
+  })
+})
+
+describe('bitácora: el pedido para la salida que espera su hora (hz:a5bfc2b4:D1)', () => {
+  it('ONLINE_ORDER_REOPENED (se pagó ya cerrado y vuelve a esperar) tiene su texto en español y en inglés', () => {
+    const [b, e] = [es, en].map(x => (x as unknown as Bitacora).activityLog.actions)
+    expect(b.ONLINE_ORDER_REOPENED).toBe('Pedido en línea reabierto: ya está pagado y espera su hora')
+    expect(e.ONLINE_ORDER_REOPENED).toEqual(expect.stringMatching(/\S/))
+    expect(actionTone('ONLINE_ORDER_REOPENED')).toBe('neutral')
+  })
+
+  it('«Preparar ya» (ONLINE_ORDER_ACCEPTED con `yaMismo`) se lee «Adelantó la preparación: Sí»', () => {
+    const fila = (x: unknown) => {
+      const { detailKeys } = (x as { activityLog: { detailKeys: Record<string, string> } }).activityLog
+      return toDetailRows(
+        { yaMismo: true },
+        k => detailKeys[k] ?? null,
+        w => (w === 'yes' ? 'Sí' : w),
+      )[0]
+    }
+    expect(fila(es)).toEqual({ key: 'yaMismo', label: 'Adelantó la preparación', value: 'Sí' })
+    expect(fila(en).label).not.toBe('yaMismo')
   })
 })
