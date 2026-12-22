@@ -15,7 +15,7 @@ type Sucursal = { slug: string; role?: string | null; status?: string | null }
 export const sucursalOpera = (v: Pick<Sucursal, 'status'>) => !['SUSPENDED', 'ADMIN_SUSPENDED', 'CLOSED'].includes(v.status ?? '')
 
 /**
- * A qué sucursal se entra (login, `/` y las ligas `/go/…`): la última usada; si no, donde se tiene el puesto más alto.
+ * A qué sucursal se entra al iniciar sesión: la última usada; si no, donde se tiene el puesto más alto.
  * A una suspendida sólo si no hay otra que opere: el login del dueño ya las trae (hz:627e2d60:D8).
  */
 export function sucursalAlEntrar<T extends Sucursal>(venues: T[]): T | undefined {

@@ -358,7 +358,40 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     // SUPERADMIN users should have access to all venues and superadmin routes
     if (accessibleVenues.length > 0 || isSuperAdmin) {
-      const defaultVenue = sucursalAlEntrar(accessibleVenues as any[]) ?? allVenues[0]
+      // STRIPE/SHOPIFY PATTERN: Smart venue selection for login redirect
+      // Priority: 1) Last accessed venue, 2) Highest role venue, 3) First venue
+      const getSmartDefaultVenue = () => {
+        // 1. Check localStorage for last used venue (Stripe pattern)
+        const lastUsedSlug = localStorage.getItem('avoqado_current_venue_slug')
+        if (lastUsedSlug) {
+          const lastUsedVenue = accessibleVenues.find((v: any) => v.slug === lastUsedSlug)
+          if (lastUsedVenue) return lastUsedVenue
+        }
+
+        // 2. Find venue with highest role (OWNER > ADMIN > MANAGER > etc.)
+        const roleHierarchy: Record<string, number> = {
+          SUPERADMIN: 100,
+          OWNER: 90,
+          ADMIN: 80,
+          MANAGER: 70,
+          CASHIER: 60,
+          WAITER: 50,
+          KITCHEN: 40,
+          HOST: 30,
+          VIEWER: 10,
+        }
+        const sortedByRole = [...accessibleVenues].sort((a: any, b: any) => {
+          const roleA = roleHierarchy[a.role] || 0
+          const roleB = roleHierarchy[b.role] || 0
+          return roleB - roleA // Higher role first
+        })
+        if (sortedByRole.length > 0) return sortedByRole[0]
+
+        // 3. Fallback to first venue
+        return accessibleVenues[0] || allVenues[0]
+      }
+
+      const defaultVenue = getSmartDefaultVenue()
 
       // Redirigir desde rutas base a la home del venue por defecto (unless SUPERADMIN going to /superadmin)
       if (location.pathname === '/' || location.pathname === '/login') {

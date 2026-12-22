@@ -35,7 +35,7 @@ import { useDemoTour } from './hooks/useDemoTour'
 import { useTranslation } from 'react-i18next'
 import { BreadcrumbProvider, useBreadcrumb } from './context/BreadcrumbContext'
 import { esIdDeRegistro } from './lib/esIdDeRegistro'
-import { sucursalOpera } from './lib/sucursalAlEntrar'
+import { sucursalAlEntrar, sucursalOpera } from './lib/sucursalAlEntrar'
 import { ChatReferencesProvider } from './context/ChatReferencesContext'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import api from './api'
@@ -191,7 +191,7 @@ function DashboardContent() {
   const location = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { user, authorizeVenue, allVenues, activeVenue } = useAuth()
+  const { user, authorizeVenue, allVenues, activeVenue, switchVenue } = useAuth()
   const { venue, venueSlug, fullBasePath, isLoading, hasVenueAccess } = useCurrentVenue()
   const { customSegments } = useBreadcrumb()
 
@@ -342,6 +342,7 @@ function DashboardContent() {
     const roleHere = user?.venues?.find(v => v.id === venue.id)?.role ?? user?.role
     const isOwnerOrAdmin = [StaffRole.OWNER, StaffRole.ADMIN].includes(roleHere as StaffRole)
     const canReactivate = isVenueSuspended && isOwnerOrAdmin
+    const otra = sucursalAlEntrar((user?.venues ?? []).filter(v => v.id !== venue.id && sucursalOpera(v)))
 
     return (
       <VenueSuspendedScreen
@@ -352,7 +353,7 @@ function DashboardContent() {
         canReactivate={canReactivate}
         onReactivate={() => reactivateVenueMutation.mutate()}
         isReactivating={reactivateVenueMutation.isPending}
-        otherVenuesAvailable={(user?.venues ?? []).some(v => v.id !== venue.id && sucursalOpera(v))}
+        onSelectOther={otra && (() => void switchVenue(otra.slug).catch(() => {}))}
       />
     )
   }

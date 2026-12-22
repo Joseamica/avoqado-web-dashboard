@@ -6,25 +6,21 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 /**
  * Qué pasa con lo pagado de una sucursal suspendida (founder, 22-dic: suspender detiene la renovación y conserva lo pagado).
- * Sin el dato exacto (no cargó, no hay fecha) dice lo que siempre es cierto; nunca una fecha supuesta.
+ * Da una fecha sólo si es segura: del plan que hoy se paga, sin nada atorado y todavía por venir. En lo demás (deuda, regalado, no
+ * cargó) dice lo que siempre es cierto: una suspendida ya no recibe los avisos de Stripe y su deuda guardada puede estar vieja.
  */
-export function suspendedPlanCopy(plan: PlanState | undefined): { key: string; date?: string } {
-  if (!plan) return { key: 'generic' }
-  // Plan de campaña o Básico: su contrato trae su fecha. Con un pago atorado no se promete nada.
+export function suspendedPlanCopy(plan: PlanState | undefined, ahora = Date.now()): { key: string; date?: string } {
+  const con = (key: string, date?: string | null) => (date && Date.parse(date) > ahora ? { key, date } : { key: 'generic' })
+  if (!plan) return con('generic')
   const contrato = plan.origin?.kind === 'CONTRACT' ? plan.origin : plan.basicPlan
-  if (contrato && !('paymentIssue' in contrato && contrato.paymentIssue)) {
-    if (contrato.cancelAt) return { key: 'canceling', date: contrato.cancelAt }
-    if (contrato.currentPeriodEnd) return { key: 'active', date: contrato.currentPeriodEnd }
+  if (contrato) {
+    if ('paymentIssue' in contrato && contrato.paymentIssue) return con('generic')
+    return contrato.cancelAt ? con('canceling', contrato.cancelAt) : con('active', contrato.currentPeriodEnd)
   }
-  // La fila clásica sólo habla si hoy es lo que se paga: una vieja, dada de baja por deuda, sigue diciendo «suspended» sin deber nada.
-  if (contrato || !plan.stripeSubscriptionId || plan.origin?.kind === 'NONE') return { key: 'generic' }
-  const { state, trialEndsAt, currentPeriodEnd, cancelAtPeriodEnd } = plan
-  // Canceló debiendo: ese cobro ya no se intenta.
-  if (state === 'past_due' || state === 'suspended') return { key: cancelAtPeriodEnd ? 'generic' : 'pastDue' }
-  if (state === 'trial' && trialEndsAt) return { key: 'trial', date: trialEndsAt }
-  if (state === 'canceling' && currentPeriodEnd) return { key: 'canceling', date: currentPeriodEnd }
-  if (state === 'active' && currentPeriodEnd) return { key: 'active', date: currentPeriodEnd }
-  return { key: 'generic' }
+  if (!plan.stripeSubscriptionId || plan.origin?.kind === 'NONE') return con('generic')
+  if (plan.state === 'trial') return con('trial', plan.trialEndsAt)
+  if (plan.state === 'canceling' || plan.state === 'active') return con(plan.state, plan.currentPeriodEnd)
+  return con('generic')
 }
 
 export function SuspendedPlanNote({ venueId }: { venueId: string }) {

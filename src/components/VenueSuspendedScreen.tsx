@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Ban, XCircle, MessageCircle, Mail, RefreshCw, Building2, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Link } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
 import { SuspendedPlanNote } from '@/components/billing/SuspendedPlanNote'
 
@@ -14,7 +13,8 @@ interface VenueSuspendedScreenProps {
   canReactivate: boolean
   onReactivate?: () => void
   isReactivating?: boolean
-  otherVenuesAvailable: boolean
+  /** Lleva a otra sucursal que opera, como el menú de sucursales (mueve también la sesión). Sin otra, no sale el botón. */
+  onSelectOther?: () => void
 }
 
 const SUPPORT_WHATSAPP = 'https://wa.me/525640070001?text=Hola%2C%20necesito%20ayuda%20con%20mi%20establecimiento%20suspendido'
@@ -28,7 +28,7 @@ export function VenueSuspendedScreen({
   canReactivate,
   onReactivate,
   isReactivating = false,
-  otherVenuesAvailable,
+  onSelectOther,
 }: VenueSuspendedScreenProps) {
   const { t } = useTranslation('venue')
   const { logout } = useAuth()
@@ -159,11 +159,9 @@ export function VenueSuspendedScreen({
               </div>
 
               {/* Link to select another venue */}
-              {otherVenuesAvailable && (
-                <Button variant="ghost" className="w-full text-muted-foreground" asChild>
-                  <Link to="/">
-                    {t('venueSuspended.selectOther', { defaultValue: 'Seleccionar otra sucursal' })}
-                  </Link>
+              {onSelectOther && (
+                <Button variant="ghost" className="w-full text-muted-foreground" onClick={onSelectOther}>
+                  {t('venueSuspended.selectOther', { defaultValue: 'Seleccionar otra sucursal' })}
                 </Button>
               )}
 
