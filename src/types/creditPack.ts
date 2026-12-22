@@ -61,6 +61,8 @@ export interface CreditPackPurchase {
 	faltas?: { noLlego: number; cancelTarde: number }
 	/** Sólo si la compra se pagó en el folio de la tienda (hz:433063d4:D18). */
 	origen?: { folio: string; orderId: string }
+	/** hz:c222f6db:D1: la trajeron de otro sistema (Excel); aquí no se cobró. */
+	importada?: boolean
 	/** Sólo si se devolvió desde el folio: lo devuelto de verdad (todas las devoluciones del renglón), en centavos. */
 	/** `devueltoCents` falta si quien lo ve no puede ver pagos. */
 	devolucion?: { estado: 'DEVUELTO'; origen?: 'PUERTA' | 'RETIRAR' | 'POR_FUERA'; devueltoCents?: number; quien: string; at: string; clasesRetiradas: number }
@@ -121,19 +123,24 @@ export type UpdateCreditPackRequest = Omit<Partial<CreateCreditPackRequest>, 'ma
 
 export interface PurchaseQueryParams {
 	customerId?: string
-	status?: CreditPurchaseStatus
+	status?: CreditPurchaseStatus[]
+	/** Nombre, correo o teléfono de la clienta. */
+	search?: string
 	page?: number
 	limit?: number
 }
 
 export interface TransactionQueryParams {
 	customerId?: string
-	type?: CreditTransactionType
+	type?: CreditTransactionType[]
+	/** Nombre, correo o teléfono de la clienta. */
+	search?: string
 	page?: number
 	limit?: number
 }
 
 export interface PaginatedResponse<T> {
 	data: T[]
-	meta: { page: number; limit: number; total: number; totalPages: number }
+	/** `searchCapped`: la búsqueda encontró a más clientes que el tope; sólo viene lo de los más nuevos. */
+	meta: { page: number; limit: number; total: number; totalPages: number; searchCapped?: boolean }
 }

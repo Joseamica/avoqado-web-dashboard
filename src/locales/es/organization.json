@@ -1381,6 +1381,7 @@
       "CREDIT_PACK_PAID_DELIVERED_OVER_RULE": "Paquete ya cobrado, entregado fuera de regla",
       "CREDIT_PACK_PURCHASED": "Paquete de créditos comprado",
       "CREDIT_PACK_PURCHASE_REFUNDED": "Paquete de créditos reembolsado",
+      "CREDIT_PACK_IMPORTED": "Paquete traído de otro sistema",
       "CREDIT_PACK_SALE_DELIVERED_BY_OTHER": "Paquete registrado por otra persona",
       "CREDIT_PACK_SHORTFALL_ABSORBED": "El negocio absorbió el faltante de un paquete",
       "CREDIT_PACK_SOLD": "Paquete de créditos vendido",
