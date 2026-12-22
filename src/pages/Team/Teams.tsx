@@ -1285,7 +1285,7 @@ function TeamsContent() {
                 </Button>
               </>
             ) : (
-              <Button onClick={() => setShowSeatCapUpsell(false)} className="cursor-pointer">
+              <Button data-tour="team-seatcap-understood" onClick={() => setShowSeatCapUpsell(false)} className="cursor-pointer">
                 {t('suspendedByCap.dismiss')}
               </Button>
             )}
