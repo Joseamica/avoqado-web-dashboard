@@ -319,6 +319,8 @@ export interface PlanState {
     estado: 'AL_DIA' | 'COBRANDO' | 'FALLO' | 'REVISAR'
     seCobraEl: string | null
     hasta: string | null
+    /** Hasta cuándo llega lo que ya pagó (o su prueba) de ESE plan, si hoy corre; null si no. Un SERVIDOR anterior no lo manda. */
+    sigueHasta?: string | null
   } | null
 }
 

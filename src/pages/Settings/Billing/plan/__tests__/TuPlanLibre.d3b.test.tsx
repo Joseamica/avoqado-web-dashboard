@@ -96,11 +96,38 @@ describe('TuPlanLibre · botones de D3b', () => {
         revision: 7,
         planName: 'Básico',
         ultimos4: '4242',
-        seCobraEl: '2027-01-15T06:00:00.000Z',
+        sigueHasta: null,
         enLaGracia: false,
         gratis: 'Inicial',
       },
     })
+  })
+
+  it('«Quitar tarjeta» manda hasta cuándo llega lo pagado (`sigueHasta`), no el día del cobro', async () => {
+    const onAccion = pinta(base({ botones: ['QUITAR_TARJETA'], obligacion: { ...OB, sigueHasta: '2027-01-10T06:00:00.000Z' } }))
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar tarjeta' }))
+    expect(onAccion.mock.lastCall?.[0].cambio.sigueHasta).toBe('2027-01-10T06:00:00.000Z')
+  })
+
+  it.each([
+    [57884, 'Tu suscripción: Básico, se cobra el 2027-01-15 · $578.84'],
+    [null, 'Tu suscripción: Básico, se cobra el 2027-01-15'],
+  ])('al día (importe %s) dice cuándo se cobra', (importeCents, renglon) => {
+    pinta(base({ botones: [], obligacion: { ...OB, importeCents } }))
+    expect(screen.getByText(renglon)).toBeInTheDocument()
+  })
+
+  it.each(['COBRANDO', 'FALLO', 'REVISAR'] as const)('con el cobro en %s no promete fecha ni importe', estado => {
+    pinta(base({ botones: [], obligacion: { ...OB, estado } }))
+    expect(screen.getByText('Tu suscripción: Básico')).toBeInTheDocument()
+    expect(screen.queryByText(/se cobra el/)).toBeNull()
+  })
+
+  it('sin plan (Gratis) con su suscripción viva: el plan, lo que se cobrará y «Quitar tarjeta»', () => {
+    pinta(base({ planId: 'FREE', planTier: 'GRATIS', planName: 'Inicial', botones: ['QUITAR_TARJETA'] }))
+    expect(screen.getByRole('heading', { name: 'Tu plan: Inicial' })).toBeInTheDocument()
+    expect(screen.getByText('Tu suscripción: Básico, se cobra el 2027-01-15 · $578.84')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Quitar tarjeta' })).toBeInTheDocument()
   })
 
   it('«Paga 12 meses» va por su vía: APUNTE con el apunte, COMPRA y PAGAR_HOY compran el anual, GUARDAR guarda la tarjeta anual', async () => {

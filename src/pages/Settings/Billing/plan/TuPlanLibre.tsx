@@ -79,7 +79,8 @@ export function TuPlanLibre({
       ? t(`tuPlan.acceso.${TIPOS_DE_ACCESO.includes(local.tipo) ? local.tipo : 'otro'}`, { plan: local.planName, date: fecha(local.hasta) })
       : null
   const ob = plan.obligacion
-  const cobraEl = fecha(ob?.seCobraEl)
+  // Sólo al día se promete el cobro: cobrando, fallido o en revisión, la fecha y el importe ya no son ciertos.
+  const cobraEl = ob?.estado === 'AL_DIA' ? fecha(ob.seCobraEl) : null
   // Codex d3a r1 H8: con un plan local (cortesía, prueba) encima de una suscripción clásica o un contrato de antes, el SERVIDOR no manda
   // obligación, pero esa suscripción sigue cobrando por fuera. La clásica se dice aquí con lo que ya trae su origen; el contrato de
   // antes sale en «Tus compras».
@@ -131,7 +132,7 @@ export function TuPlanLibre({
                 revision: ob.revision,
                 planName: ob.planName,
                 ultimos4: cobro?.ultimos4 ?? null,
-                seCobraEl: ob.seCobraEl ?? null,
+                sigueHasta: ob.sigueHasta ?? null,
                 enLaGracia: ob.estado === 'FALLO' || ob.estado === 'REVISAR',
                 gratis: gratisNombre,
               },
