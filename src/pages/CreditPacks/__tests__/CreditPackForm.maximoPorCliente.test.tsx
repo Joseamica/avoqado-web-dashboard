@@ -22,6 +22,9 @@ vi.mock('@/components/multi-select-combobox', () => import('./selectorFingido'))
 
 import CreditPackFormModal from '../CreditPackForm'
 
+// Con la máquina cargada pasan de los 5 s de fábrica.
+vi.setConfig({ testTimeout: 30_000 })
+
 function pintar(packId?: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const envoltura = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>

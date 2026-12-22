@@ -7,9 +7,12 @@ type T = TFunction<'creditPacks'>
 export const enLista = (lang: string | undefined, type: 'conjunction' | 'disjunction', partes: string[]) =>
   new Intl.ListFormat(getIntlLocale(lang), { type }).format(partes)
 
-/** Las clases de un renglón, siempre por nombre: hasta tres completas; de cuatro en adelante, «Ashtanga, Hatha y 4 más». */
+/** Siempre en orden español, aunque el panel esté en otro idioma: el SERVIDOR, la tablet y la página los juntan así. */
+export const porNombre = (a: string, b: string) => a.localeCompare(b, 'es')
+
+/** Las clases de un renglón, por nombre y sin repetir: hasta tres completas; de cuatro en adelante, «Ashtanga, Hatha y 4 más». */
 const nombreJunto = (t: T, lang: string | undefined, nombres: string[]) => {
-  const orden = [...nombres].sort((a, b) => a.localeCompare(b, getIntlLocale(lang)))
+  const orden = [...new Set(nombres)].sort(porNombre)
   return orden.length <= 3
     ? enLista(lang, 'disjunction', orden)
     : enLista(lang, 'conjunction', [...orden.slice(0, 2), t('contents.more', { n: orden.length - 2 })])

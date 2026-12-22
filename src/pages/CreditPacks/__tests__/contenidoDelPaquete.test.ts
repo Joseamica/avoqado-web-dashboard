@@ -1,6 +1,7 @@
 /**
  * hz:cf6cbc51:D5 · Qué trae un paquete, en una frase: la usan el resumen del formulario y la lista. Los nombres de un renglón van
- * SIEMPRE en orden alfabético (el SERVIDOR los junta igual); los renglones, en su orden.
+ * SIEMPRE en orden alfabético español, también con el panel en inglés, y sin repetir (el SERVIDOR los junta igual); los renglones, en
+ * su orden.
  */
 import i18next from 'i18next'
 import { describe, expect, it } from 'vitest'
@@ -32,6 +33,10 @@ describe('contenidoDelPaquete', () => {
     ['en', ['Hatha'], '8 for Hatha'],
     ['en', ['Yin', 'Hatha'], '8 for Hatha or Yin'],
     ['en', SEIS, '8 for Ashtanga, Hatha, and 4 more'],
+    ['es', ['Niñas', 'Ninjas'], '8 en Ninjas o Niñas'],
+    ['en', ['Niñas', 'Ninjas'], '8 for Ninjas or Niñas'],
+    ['es', ['Yoga', 'Yoga'], '8 en Yoga'],
+    ['es', ['Yoga', 'Hatha', 'Yoga', 'Yin'], '8 en Hatha, Yin o Yoga'],
   ])('%s %j → «%s»', (lang, nombres, esperado) => {
     expect(contenido(lang, [{ nombres, quantity: 8 }])).toBe(esperado)
   })

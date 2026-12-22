@@ -165,6 +165,15 @@ describe('Crear', () => {
     ])
   })
 
+  it('sin elegir nada no guarda, y lo dice en el renglón', async () => {
+    pintar()
+    await selectores()
+    llenarLoDemas()
+    guardar()
+    expect(await screen.findByText('El producto es requerido')).toBeInTheDocument()
+    expect(paquetes.createCreditPack).not.toHaveBeenCalled()
+  })
+
   it('sin cantidad no inventa un total', async () => {
     pintar()
     await marcar(0, HATHA, YIN)
@@ -183,7 +192,7 @@ describe('Crear', () => {
   it('una clase de otro renglón sale apagada: «Ya está en otro renglón»; al quitar ese renglón, se libera', async () => {
     pintar()
     await marcar(0, HATHA)
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar producto' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar otro renglón' }))
     const segundo = await marcar(1, HATHA, YIN)
     expect(segundo).toHaveTextContent(/^Yin$/)
 
@@ -230,6 +239,18 @@ describe('Editar', () => {
     expect(await renglonesQueManda(paquetes.updateCreditPack)).toStrictEqual([
       { productId: 'yin', alsoProductIds: ['hatha', 'vinyasa', 'ashtanga', 'restaurativo'], quantity: 8, unlimited: false },
     ])
+  })
+
+  it('si los productos no cargan lo dice: la lista sólo trae las del paquete y parecería completa', async () => {
+    red.get.mockRejectedValueOnce(new Error('500'))
+    paquetes.getCreditPack.mockResolvedValue(paquete([compartido()]))
+    pintar('pk1')
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos actualizar esta lista: puede estar incompleta o desactualizada.')
+    expect((await selectores())[0]).toHaveTextContent(/^AshtangaHathaPrenatalRestaurativoVinyasaYin$/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(await marcar(0, MASAJE)).toHaveTextContent('Masaje')
   })
 
   it('cambiar sólo el nombre no manda los renglones', async () => {

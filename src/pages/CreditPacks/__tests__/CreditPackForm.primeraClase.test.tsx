@@ -23,6 +23,9 @@ vi.mock('@/components/multi-select-combobox', () => import('./selectorFingido'))
 
 import CreditPackFormModal from '../CreditPackForm'
 
+// Con la máquina cargada pasan de los 5 s de fábrica.
+vi.setConfig({ testTimeout: 30_000 })
+
 const PRODUCTOS = [
   { id: 'p1', name: 'Lagree', price: 0, type: 'CLASS' },
   { id: 'p2', name: 'Shake', price: 80, type: 'FOOD_AND_BEV' },

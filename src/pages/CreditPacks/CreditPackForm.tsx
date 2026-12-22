@@ -20,9 +20,8 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import creditPackService from '@/services/creditPack.service'
 import { CREDIT_PACK_BADGE_ICONS, type CreateCreditPackRequest, type CreditPackBadgeIcon } from '@/types/creditPack'
-import { getIntlLocale } from '@/utils/i18n-locale'
 import api from '@/api'
-import { contenidoDelPaquete } from './contenidoDelPaquete'
+import { contenidoDelPaquete, porNombre } from './contenidoDelPaquete'
 import { clasesDelRenglon } from './paqueteVendible'
 
 interface ProductOption {
@@ -573,7 +572,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
 
               {/* Items Card */}
               <div className="rounded-2xl border border-border/50 bg-card p-6 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
                     <div className="p-2 rounded-xl bg-gradient-to-br from-purple-500/20 to-purple-500/5">
                       <Package className="w-4 h-4 text-purple-600 dark:text-purple-400" />
@@ -592,11 +591,14 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
                   </Button>
                 </div>
 
+                {/* Sin los productos, la lista sólo trae las clases del paquete y parecería completa. Al crear, la lista vacía ya lo dice. */}
+                {isEditing && <AvisoDeCarga query={productsQuery} hayDatos />}
+
                 {fields.map((field, index) => {
                   const ilimitado = renglones?.[index]?.unlimited === true
                   const cantidad = renglones?.[index]?.quantity
                   const elegidos = renglones?.[index]?.productIds ?? []
-                  const clases = elegidos.map(claseDe).sort((a, b) => a.name.localeCompare(b.name, getIntlLocale(i18n.language)))
+                  const clases = elegidos.map(claseDe).sort((a, b) => porNombre(a.name, b.name))
                   const enOtros = new Set((renglones ?? []).flatMap((r, i) => (i === index ? [] : r.productIds)))
                   const enTotal = clases.every(c => c.type === 'CLASS')
                     ? t(ilimitado ? 'form.sharedUnlimitedClasses' : 'form.sharedTotalClasses', { total: cantidad, n: clases.length })

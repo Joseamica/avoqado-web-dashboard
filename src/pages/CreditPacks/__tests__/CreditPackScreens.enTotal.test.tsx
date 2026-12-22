@@ -109,14 +109,14 @@ describe('Lista de paquetes', () => {
     paquetes.getCreditPacks.mockResolvedValue([
       paquete('Queda una', [renglon([clase('Hatha', NO_DISPONIBLE), clase('Vinyasa'), clase('Yin', NO_ACEPTA)])]),
       paquete('Ninguna disponible', [renglon([clase('Yin', NO_ACEPTA), clase('Hatha', NO_DISPONIBLE)])]),
-      paquete('Ninguna', [renglon([clase('Hatha', NO_ACEPTA), clase('Yin', NO_ACEPTA)])], ['Hatha', 'Yin']),
+      paquete('Ninguna', [renglon([clase('Hatha', NO_ACEPTA), clase('Yin', NO_ACEPTA)])], ['Hatha o Yin']),
     ])
     pintar(<CreditPacks />)
     expect((await fila('Queda una')).queryByText(/No se vende|Sólo en caja/)).not.toBeInTheDocument()
     expect((await fila('Ninguna disponible')).getByText('Sólo en caja')).toBeInTheDocument()
     expect((await fila('Ninguna disponible')).getByText(/: «Hatha» no está disponible\./)).toBeInTheDocument()
     expect((await fila('Ninguna')).getByText('No se vende')).toBeInTheDocument()
-    expect((await fila('Ninguna')).getByText(/^Lo frena «Hatha», «Yin»:/)).toBeInTheDocument()
+    expect((await fila('Ninguna')).getByText(/^Lo frena «Hatha o Yin»:/)).toBeInTheDocument()
   })
 })
 

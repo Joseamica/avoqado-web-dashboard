@@ -37,7 +37,7 @@
       "maxPerCustomer": "Máximo por Cliente",
       "displayOrder": "Orden de Display",
       "items": "Productos del paquete",
-      "addItem": "Agregar producto",
+      "addItem": "Agregar otro renglón",
       "usableFor": "Se puede usar en",
       "quantity": "Cantidad",
       "unlimited": "Ilimitado",
