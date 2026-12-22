@@ -65,6 +65,7 @@ interface InviteTeamMemberFormProps {
    * Called when the backend rejects the invite with HTTP 403 + code
    * `SEAT_CAP_REACHED` (the venue is at its plan's seat cap). The parent shows the
    * upsell instead of a generic error toast. `mensaje` is the server's: it names the plan.
+   * Without this prop, the usual error toast says that same message.
    */
   onSeatCapReached?: (mensaje: string) => void
   /**
@@ -474,10 +475,10 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
         const errorMessage = error.response?.data?.message || ''
         const invitationId = error.response?.data?.existingInvitationId
 
-        // Free-plan seat cap: surface the Pro upsell instead of a generic error.
-        if (error.response?.status === 403 && error.response?.data?.code === 'SEAT_CAP_REACHED') {
+        // Seat cap: surface the upsell instead of a generic error, if the parent has one (else, the toast below).
+        if (onSeatCapReached && error.response?.status === 403 && error.response?.data?.code === 'SEAT_CAP_REACHED') {
           pendingInviteMetaRef.current = null
-          onSeatCapReached?.(errorMessage)
+          onSeatCapReached(errorMessage)
           return
         }
 
