@@ -31,7 +31,9 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => estables.acceso }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
-vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => `F(${d})` }) }))
+vi.mock('@/utils/datetime', () => ({
+  useVenueDateTime: () => ({ formatDate: (d: string) => `F(${d})`, formatDateTime: (d: string) => d }),
+}))
 
 import CreditPackPurchasesTab from '../CreditPackPurchases'
 import CreditPackTransactionsTab from '../CreditPackTransactions'

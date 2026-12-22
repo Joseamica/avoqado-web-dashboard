@@ -145,6 +145,15 @@ describe('Movimientos', () => {
     expect(await screen.findByText('Yin · 14 ene 2027, 7:00 a.m.')).toBeInTheDocument()
     expect(screen.getByText('Ashtanga, Hatha y 4 más')).toBeInTheDocument()
   })
+
+  it('«Fecha» también va a la hora de la sucursal: lo de anoche a las 11:30 no sale como de hoy', async () => {
+    paquetes.getTransactions.mockResolvedValue({
+      data: [canje('de noche', { createdAt: '2027-01-11T07:30:00.000Z' })],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    })
+    pintar(<CreditPackTransactionsTab />)
+    expect(await screen.findByText('10 ene 2027, 11:30 p.m.')).toBeInTheDocument()
+  })
 })
 
 describe('Aviso al apagar «Acepta paquetes» en Yin', () => {

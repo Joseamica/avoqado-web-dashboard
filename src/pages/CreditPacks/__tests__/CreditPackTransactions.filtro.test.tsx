@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => estables.i18n }))
 vi.mock('@/api', () => ({ default: api }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDateTime: (d: string) => d }) }))
 
 import CreditPackTransactionsTab from '../CreditPackTransactions'
 

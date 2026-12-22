@@ -14,7 +14,6 @@ import { useDebounce } from '@/hooks/useDebounce'
 import creditPackService from '@/services/creditPack.service'
 import type { CreditTransaction, CreditTransactionType } from '@/types/creditPack'
 import { useVenueDateTime } from '@/utils/datetime'
-import { getIntlLocale } from '@/utils/i18n-locale'
 
 import { describeMovement } from './creditBalanceDisplay'
 
@@ -54,17 +53,8 @@ export default function CreditPackTransactionsTab() {
     setPagination(p => ({ ...p, pageIndex: 0 }))
   }
 
-  const formatDate = useCallback(
-    (dateStr: string) =>
-      new Date(dateStr).toLocaleString(getIntlLocale(i18n.language), {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }),
-    [i18n.language],
-  )
-
-  // La clase, a la hora de la sucursal. Ese formato nace nuevo en cada pintado y con él las columnas: igual que en «Compras», sólo cambia
-  // con la zona y el idioma.
+  // Las dos fechas, a la hora de la sucursal. Ese formato nace nuevo en cada pintado y con él las columnas: igual que en «Compras», sólo
+  // cambia con la zona y el idioma.
   const { formatDateTime: conHora, venueTimezone } = useVenueDateTime()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const formatDateTime = useCallback(conHora, [venueTimezone, i18n.language])
@@ -116,7 +106,7 @@ export default function CreditPackTransactionsTab() {
       {
         accessorKey: 'createdAt',
         header: t('transactions.columns.date'),
-        cell: ({ row }) => <span className="text-sm">{formatDate(row.original.createdAt)}</span>,
+        cell: ({ row }) => <span className="text-sm">{formatDateTime(row.original.createdAt)}</span>,
       },
       {
         accessorKey: 'customer',
@@ -207,7 +197,7 @@ export default function CreditPackTransactionsTab() {
         },
       },
     ],
-    [t, formatDate, formatDateTime, getTypeBadgeVariant],
+    [t, formatDateTime, getTypeBadgeVariant],
   )
 
   return (
