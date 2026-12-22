@@ -1,12 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
 import { LoadingButton } from '@/components/loading-button'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Form } from '@/components/ui/form'
 import { useToast } from '@/hooks/use-toast'
 import discountService from '@/services/discount.service'
@@ -20,17 +19,23 @@ import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 
 interface CreateDiscountDialogProps {
   venueId: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onSuccess: (discount: Discount) => void
 }
 
-export function CreateDiscountDialog({ venueId, onSuccess }: CreateDiscountDialogProps) {
+/**
+ * Va FUERA de cualquier `<form>` y de cualquier lista desplegable. En React los eventos de una ventana suben a quien la contiene:
+ * dentro del formulario del cupón, crear el descuento guardaba también el cupón; dentro de la lista, ésta tomaba lo tecleado
+ * como búsqueda y se llevaba la ventana al cerrarse.
+ */
+export function CreateDiscountDialog({ venueId, open, onOpenChange, onSuccess }: CreateDiscountDialogProps) {
   const { t } = useTranslation('promotions')
   const { t: tCommon } = useTranslation()
   const { toast } = useToast()
   // D37: «Válido desde/hasta» son días del negocio, en su zona.
   const venueTimezone = zonaValida(useVenueDateTime().venueTimezone)
   const queryClient = useQueryClient()
-  const [open, setOpen] = useState(false)
 
   const { products, categoryOptions, customerGroupOptions, dayOptions, isLoading: _isLoading } = useDiscountFormData(venueId)
 
@@ -87,7 +92,7 @@ export function CreateDiscountDialog({ venueId, onSuccess }: CreateDiscountDialo
       })
       queryClient.invalidateQueries({ queryKey: ['discounts', venueId] })
       onSuccess(data)
-      setOpen(false)
+      onOpenChange(false)
     },
     onError: (error: any) => {
       toast({
@@ -150,28 +155,15 @@ export function CreateDiscountDialog({ venueId, onSuccess }: CreateDiscountDialo
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" className="w-full justify-start font-normal" onClick={e => e.stopPropagation()}>
-          <Plus className="mr-2 h-4 w-4" />
-          {t('discounts.create.title')}
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t('discounts.create.title')}</DialogTitle>
           <DialogDescription>{t('discounts.create.subtitle')}</DialogDescription>
         </DialogHeader>
 
         <Form {...form}>
-          {/* En React el submit de una ventana sube al formulario que la contiene: sin frenarlo, «Crear Cupón» se guardaba solo. */}
-          <form
-            onSubmit={e => {
-              e.stopPropagation()
-              form.handleSubmit(onSubmit)(e)
-            }}
-            className="space-y-6 py-4"
-          >
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 py-4">
             <DiscountFormFields
               form={form}
               products={products}
@@ -181,7 +173,7 @@ export function CreateDiscountDialog({ venueId, onSuccess }: CreateDiscountDialo
             />
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 {tCommon('cancel')}
               </Button>
               <LoadingButton loading={mutation.isPending} type="submit">
