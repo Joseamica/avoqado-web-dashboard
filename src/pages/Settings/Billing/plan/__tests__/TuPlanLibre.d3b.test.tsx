@@ -158,6 +158,16 @@ describe('TuPlanLibre · botones de D3b', () => {
     expect(screen.getByText(renglon)).toBeInTheDocument()
   })
 
+  it.each([
+    ['MONTHLY', 57884, 'Tu suscripción: Básico, $578.84 al mes. Se renueva el 2027-01-15'],
+    ['YEARLY', 578840, 'Tu suscripción: Básico, $5,788.40 al año. Se renueva el 2027-01-15'],
+    ['MONTHLY', null, 'Tu suscripción: Básico, se cobra el 2027-01-15'],
+    [null, 57884, 'Tu suscripción: Básico, se cobra el 2027-01-15'],
+  ] as const)('suscripción al día (%s, %s) dice cuánto cuesta y cuándo se renueva', (intervalo, importeCents, renglon) => {
+    pinta(base({ botones: [], obligacion: { ...CON_SUSCRIPCION, intervalo, importeCents } }))
+    expect(screen.getByText(renglon)).toBeInTheDocument()
+  })
+
   it.each(['COBRANDO', 'FALLO', 'REVISAR'] as const)('con el cobro en %s no promete fecha ni importe', estado => {
     pinta(base({ botones: [], obligacion: { ...OB, estado } }))
     expect(screen.getByText('Tu suscripción: Básico')).toBeInTheDocument()

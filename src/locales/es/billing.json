@@ -908,6 +908,8 @@
     },
     "suscripcion": {
       "conImporte": "Tu suscripción: {{plan}}, se cobra el {{date}} · {{amount}}",
+      "seRenuevaAlMes": "Tu suscripción: {{plan}}, {{amount}} al mes. Se renueva el {{date}}",
+      "seRenuevaAlAno": "Tu suscripción: {{plan}}, {{amount}} al año. Se renueva el {{date}}",
       "conFecha": "Tu suscripción: {{plan}}, se cobra el {{date}}",
       "sola": "Tu suscripción: {{plan}}"
     },

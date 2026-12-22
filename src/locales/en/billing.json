@@ -908,6 +908,8 @@
     },
     "suscripcion": {
       "conImporte": "Your subscription: {{plan}}, charged on {{date}} · {{amount}}",
+      "seRenuevaAlMes": "Your subscription: {{plan}}, {{amount}} per month. Renews on {{date}}",
+      "seRenuevaAlAno": "Your subscription: {{plan}}, {{amount}} per year. Renews on {{date}}",
       "conFecha": "Your subscription: {{plan}}, charged on {{date}}",
       "sola": "Your subscription: {{plan}}"
     },

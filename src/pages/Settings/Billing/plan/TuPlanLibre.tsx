@@ -92,10 +92,14 @@ export function TuPlanLibre({
   const clasica = !ob && porFuera && origen.kind === 'CLASSIC' && origen.tier ? origen : null
   const renuevaEl =
     clasica && !clasica.cancelAt && !clasica.faltaTarjeta && plan.state === 'active' ? fecha(clasica.currentPeriodEnd) : null
+  // El importe de una suscripción es su precio, no lo que se cobrará ese día (con saldo a favor o pendiente se cobra otra cosa): se dice
+  // como precio por mes o por año. El de un APUNTE sí es lo que se cobrará.
+  const porPeriodo = ob?.intervalo === 'YEARLY' ? 'seRenuevaAlAno' : ob?.intervalo === 'MONTHLY' ? 'seRenuevaAlMes' : null
+  const conImporte = ob?.tipo !== 'SUSCRIPCION' ? 'conImporte' : porPeriodo
   const suscripcion =
     ob && texto(ob.planName)
-      ? cobraEl && typeof ob.importeCents === 'number'
-        ? t('tuPlan.suscripcion.conImporte', { plan: ob.planName, date: cobraEl, amount: money(ob.importeCents / 100) })
+      ? cobraEl && conImporte && typeof ob.importeCents === 'number'
+        ? t(`tuPlan.suscripcion.${conImporte}`, { plan: ob.planName, date: cobraEl, amount: money(ob.importeCents / 100) })
         : cobraEl
           ? t('tuPlan.suscripcion.conFecha', { plan: ob.planName, date: cobraEl })
           : t('tuPlan.suscripcion.sola', { plan: ob.planName })
