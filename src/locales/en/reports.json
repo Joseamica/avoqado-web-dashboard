@@ -1708,11 +1708,13 @@
   },
   "kitchenHistory": {
     "title": "Kitchen history",
-    "info": "Every ticket that reached your kitchen display and how long it took. \"In\" is when it was sent to the kitchen; \"Ready\" is when someone marked it on the display.",
+    "info": "Every ticket for your kitchen display and how long it took. \"In\" is when it was sent to the kitchen; \"Ready\" is when someone marked it on the display.",
     "cards": {
       "tickets": "Tickets",
       "inKitchen_one": "{{count}} in the kitchen",
       "inKitchen_other": "{{count}} in the kitchen",
+      "onPaper_one": "{{count}} on paper",
+      "onPaper_other": "{{count}} on paper",
       "cancelled_one": "{{count}} cancelled",
       "cancelled_other": "{{count}} cancelled",
       "typical": "Typical time",
@@ -1742,6 +1744,8 @@
     "status": {
       "unmarked": "Not marked",
       "inKitchen": "In the kitchen",
+      "onPaper": "On paper",
+      "onPaperInfo": "The display didn't answer, so the POS printed it. Nobody marked it, so there is no time.",
       "cancelled": "Cancelled",
       "allAtOnce": "All at once"
     },

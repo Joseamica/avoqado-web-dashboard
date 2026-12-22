@@ -1708,11 +1708,13 @@
   },
   "kitchenHistory": {
     "title": "Historial de cocina",
-    "info": "Cada comanda que entró a tu pantalla de cocina y cuánto tardó. «Entró» es cuando se mandó a la cocina; «Lista», cuando alguien la marcó en la pantalla.",
+    "info": "Cada comanda de tu pantalla de cocina y cuánto tardó. «Entró» es cuando se mandó a la cocina; «Lista», cuando alguien la marcó en la pantalla.",
     "cards": {
       "tickets": "Comandas",
       "inKitchen_one": "{{count}} en cocina",
       "inKitchen_other": "{{count}} en cocina",
+      "onPaper_one": "{{count}} en papel",
+      "onPaper_other": "{{count}} en papel",
       "cancelled_one": "{{count}} cancelada",
       "cancelled_other": "{{count}} canceladas",
       "typical": "Tiempo típico",
@@ -1742,6 +1744,8 @@
     "status": {
       "unmarked": "Sin marcar",
       "inKitchen": "En cocina",
+      "onPaper": "En papel",
+      "onPaperInfo": "La pantalla no contestó y la caja la imprimió. Nadie la marcó, por eso no hay hora.",
       "cancelled": "Cancelada",
       "allAtOnce": "De golpe"
     },

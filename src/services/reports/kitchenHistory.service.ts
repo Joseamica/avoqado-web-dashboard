@@ -31,7 +31,8 @@ export interface KitchenHistoryTicket {
   tipo: string
   estacion: string | null
   entro: string
-  estado: 'LISTA' | 'EN_COCINA' | 'SIN_MARCAR' | 'CANCELADA'
+  /** `EN_PAPEL`: ninguna pantalla contestó y la caja la imprimió; sigue así mientras falte una pieza por marcar. */
+  estado: 'LISTA' | 'EN_COCINA' | 'EN_PAPEL' | 'SIN_MARCAR' | 'CANCELADA'
   lista: string | null
   segundos: number | null
   deGolpe: boolean
@@ -48,6 +49,7 @@ export interface KitchenHistoryReport {
     listas: number
     canceladas: number
     enCocina: number
+    enPapel: number
     sinMarcar: number
     deGolpe: number
     tiempoTipico: { segundos: number; de: number } | null

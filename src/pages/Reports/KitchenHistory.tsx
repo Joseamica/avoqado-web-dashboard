@@ -317,6 +317,7 @@ function Cifras({ resumen, mezcladas }: { resumen: KitchenHistoryReport['resumen
       valor: resumen.comandas,
       notas: [
         resumen.enCocina > 0 && t('kitchenHistory.cards.inKitchen', { count: resumen.enCocina }),
+        resumen.enPapel > 0 && t('kitchenHistory.cards.onPaper', { count: resumen.enPapel }),
         resumen.canceladas > 0 && t('kitchenHistory.cards.cancelled', { count: resumen.canceladas }),
       ],
     },
@@ -409,7 +410,7 @@ function Comanda({
   const piezas = vivos.reduce((n, p) => n + p.cantidad - p.cancelados, 0)
   // Los grupos que se ven al abrirla y que siguen vivos; lo inmediato cuenta como uno.
   const tiempos = agruparPorTiempo(vivos).length
-  const estado = { SIN_MARCAR: 'unmarked', EN_COCINA: 'inKitchen', CANCELADA: 'cancelled', LISTA: null }[r.estado]
+  const estado = { SIN_MARCAR: 'unmarked', EN_COCINA: 'inKitchen', EN_PAPEL: 'onPaper', CANCELADA: 'cancelled', LISTA: null }[r.estado]
 
   return (
     <Fragment>
@@ -447,7 +448,10 @@ function Comanda({
         </td>
         <td className={cn(CELDA, ETIQUETA, 'md:whitespace-nowrap')} data-label={columnas[3]}>
           {estado ? (
-            <Badge variant="outline">{t(`kitchenHistory.status.${estado}`)}</Badge>
+            <span className="flex items-center gap-1">
+              <Badge variant="outline">{t(`kitchenHistory.status.${estado}`)}</Badge>
+              {estado === 'onPaper' && <Explica texto={t('kitchenHistory.status.onPaperInfo')} />}
+            </span>
           ) : r.lista ? (
             <span>{formatTime(r.lista)}</span>
           ) : (

@@ -43,6 +43,8 @@ const comanda = {
   })),
 }
 
+const enPapel = { ...comanda, id: 'k4', cuenta: 'Mesa 5', estado: 'EN_PAPEL', lista: null, segundos: null }
+
 function reporte(rows: unknown[], estaciones: unknown[]) {
   return {
     from: '2026-12-14T10:00:00.000Z',
@@ -54,6 +56,7 @@ function reporte(rows: unknown[], estaciones: unknown[]) {
       listas: rows.length,
       canceladas: 0,
       enCocina: 0,
+      enPapel: rows.filter(r => (r as typeof comanda).estado === 'EN_PAPEL').length,
       sinMarcar: 0,
       deGolpe: 0,
       tiempoTipico: rows.length ? { segundos: 720, de: rows.length } : null,
@@ -188,10 +191,10 @@ test('2 — cargando, periodo vacío, búsqueda sin resultados y error se ven di
 })
 
 test('3 — «Mesa 12» no se parte en dos renglones y la página no se desborda', async ({ page }) => {
-  // Con las tres, «Lista» y «Tardó» llevan su insignia y «Cuenta», su segundo renglón: es cuando menos lugar queda.
+  // Con las cuatro, «Lista» y «Tardó» llevan su insignia con su «i» y «Cuenta», su segundo renglón: es cuando menos lugar queda.
   const sinMarcar = { ...comanda, id: 'k2', cuenta: 'Mesa 4', sePidioEn: 'Mesa 9', estado: 'SIN_MARCAR', lista: null, segundos: null }
   const deGolpe = { ...comanda, id: 'k3', cuenta: 'Mesa 7', deGolpe: true, segundos: 6120 }
-  await preparar(page, route => responder(route, [comanda, sinMarcar, deGolpe]))
+  await preparar(page, route => responder(route, [comanda, sinMarcar, deGolpe, enPapel]))
   await entrarPorElMenu(page)
 
   const boton = page.getByRole('button', { name: 'See the items of Mesa 12' })
@@ -199,6 +202,7 @@ test('3 — «Mesa 12» no se parte en dos renglones y la página no se desborda
     await page.setViewportSize({ width, height: 900 })
     await expect(boton).toBeVisible()
     await expect(page.getByText('Ordered at Mesa 9', { exact: true })).toBeVisible()
+    await expect(page.getByText('1 on paper', { exact: true })).toBeVisible()
     await expect.poll(async () => (await boton.boundingBox())!.height).toBeLessThan(30)
     await sinDesborde(page)
   }
@@ -318,15 +322,18 @@ test.describe('en una pantalla táctil', () => {
   test.use({ viewport: { width: 375, height: 800 }, hasTouch: true })
 
   test('6 — tocar una «i» abre su explicación, y tocar fuera la cierra', async ({ page }) => {
-    await preparar(page, route => responder(route, [comanda]))
+    await preparar(page, route => responder(route, [enPapel]))
     await abrir(page, PAGINA)
 
-    const i = page.getByRole('button', { name: /^Half of the tickets/ })
-    await i.tap()
-    // La descripción es la del tooltip abierto; mirar sólo el tooltip lo alcanzaría a ver mientras se cierra.
-    await expect(i).toHaveAccessibleDescription(/^Half of the tickets/)
-    await expect(page.getByRole('tooltip')).toBeVisible()
-    await page.getByRole('heading', { name: 'Kitchen history' }).tap()
-    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    // La de una tarjeta y la de un renglón.
+    for (const texto of [/^Half of the tickets/, /^The display didn't answer/]) {
+      const i = page.getByRole('button', { name: texto })
+      await i.tap()
+      // La descripción es la del tooltip abierto; mirar sólo el tooltip lo alcanzaría a ver mientras se cierra.
+      await expect(i).toHaveAccessibleDescription(texto)
+      await expect(page.getByRole('tooltip')).toBeVisible()
+      await page.getByRole('heading', { name: 'Kitchen history' }).tap()
+      await expect(page.getByRole('tooltip')).toHaveCount(0)
+    }
   })
 })

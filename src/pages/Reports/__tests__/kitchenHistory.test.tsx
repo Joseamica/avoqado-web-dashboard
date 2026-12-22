@@ -97,6 +97,7 @@ const reporte = (extra: Record<string, unknown> = {}) => ({
     listas: 100,
     canceladas: 1,
     enCocina: 3,
+    enPapel: 0,
     sinMarcar: 7,
     deGolpe: 9,
     tiempoTipico: { segundos: 600, de: 80 },
@@ -187,6 +188,18 @@ describe('KitchenHistory', () => {
     })
   })
 
+  it.each([
+    [0, ['3 en cocina', '1 cancelada']],
+    [1, ['3 en cocina', '1 en papel', '1 cancelada']],
+    [12, ['3 en cocina', '12 en papel', '1 cancelada']],
+  ])('la tarjeta «Comandas» dice cuántas salieron en papel, sólo si hay (%i)', async (enPapel, notas) => {
+    m.fetch.mockResolvedValue(reporte({ resumen: { ...reporte().resumen, enPapel } }))
+    renderPage()
+    const tarjeta = (await screen.findByText('Comandas')).parentElement!.parentElement!
+    const [, , ...debajo] = within(tarjeta).getAllByRole('paragraph')
+    expect(debajo.map(p => p.textContent)).toEqual(notas)
+  })
+
   it('una comanda lista: cuenta, productos en dos renglones a lo más, hora y minutos', async () => {
     renderPage()
     const fila = await renglon('Mesa 12')
@@ -225,6 +238,7 @@ describe('KitchenHistory', () => {
     ['SIN_MARCAR', 'Sin marcar'],
     ['CANCELADA', 'Cancelada'],
     ['EN_COCINA', 'En cocina'],
+    ['EN_PAPEL', 'En papel'],
   ])('%s: lo dice, sin ningún «min» y con «Sin dato» en lo que no se sabe', async (estado, texto) => {
     m.fetch.mockResolvedValue(reporte({ rows: [comanda('12', { estado, lista: null, segundos: null })] }))
     renderPage()
@@ -232,6 +246,38 @@ describe('KitchenHistory', () => {
     expect(within(fila).getByText(texto)).toBeInTheDocument()
     expect(fila).not.toHaveTextContent('min')
     expect(within(fila).getByText('Sin dato')).toHaveClass('sr-only')
+  })
+
+  it('«En papel» lleva su «i», que al tocarla dice por qué no hay hora; los demás estados no la llevan', async () => {
+    const { onPaperInfo } = reports.kitchenHistory.status
+    const sinHora = (id: string, estado: string) => comanda(id, { estado, lista: null, segundos: null })
+    m.fetch.mockResolvedValue(
+      reporte({ rows: [sinHora('1', 'EN_PAPEL'), sinHora('2', 'SIN_MARCAR'), sinHora('3', 'EN_COCINA'), sinHora('4', 'CANCELADA')] }),
+    )
+    renderPage()
+    const lista = (await renglon('Mesa 1')).cells[3]
+    expect(lista).toHaveTextContent(/^En papel$/)
+    expect(screen.getAllByRole('button', { name: onPaperInfo })).toHaveLength(1)
+    fireEvent.click(within(lista).getByRole('button', { name: onPaperInfo }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(onPaperInfo)
+  })
+
+  it('en papel con una pieza marcada: su hora sale al abrirla y la comanda sigue «En papel»', async () => {
+    const productos = [producto(), producto({ id: 'p2', nombre: 'Agua', lista: null, segundos: null })]
+    m.fetch.mockResolvedValue(reporte({ rows: [comanda('12', { estado: 'EN_PAPEL', lista: null, segundos: null, productos })] }))
+    renderPage()
+    const fila = await renglon('Mesa 12')
+    const sigueEnPapel = () => {
+      expect(fila.cells[3]).toHaveTextContent(/^En papel$/)
+      expect(fila).not.toHaveTextContent('14:19')
+    }
+    sigueEnPapel()
+    fireEvent.click(within(fila).getByRole('button', { name: 'Ver los productos de Mesa 12' }))
+    const [marcada, sinMarcar] = within(fila.nextElementSibling as HTMLElement).getAllByRole('listitem')
+    expect(marcada).toHaveTextContent('14:19')
+    expect(marcada).toHaveTextContent('14 min')
+    expect(within(sinMarcar).getAllByText('Sin dato')).toHaveLength(1)
+    sigueEnPapel()
   })
 
   it('lista sin hora escrita: «Sin dato» en «Lista» y en «Tardó»', async () => {
