@@ -219,6 +219,7 @@ export interface FolioOrder extends InboxOrder {
   /** Hora del pago (ISO); el servidor puede no mandarla. */
   paidAt?: string | null
   channel?: string | null
+  /** hz:a5bfc2b4:D1: en «Por entregar», espera su hora el que la trae (ya soltado llega sin ella); la hora sólo se dice si trae `sale`. */
   salida?: SalidaDelPedido
   esDeSalida?: true
 }

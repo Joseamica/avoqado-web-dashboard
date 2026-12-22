@@ -29,6 +29,9 @@ vi.mock('@/services/onlineOrdering.service', async importOriginal => ({
 import type { FolioOrder, ToPayResponse } from '@/types/onlineOrdering'
 import { FolioSections } from '../components/FolioSections'
 
+// Pinta la bandeja entera varias veces: con la máquina cargada, los 5 s de fábrica daban rojos falsos.
+vi.setConfig({ testTimeout: 30_000 })
+
 // «Ahora» del servidor: 22 dic, 00:10 en Tokio (21 dic, 15:10 UTC; en México es el 21 a las 9:10).
 const SERVER = '2026-12-21T15:10:00.000Z'
 const PAGADO = '2026-12-21T15:05:00.000Z' // hoy, 12:05 a.m.
@@ -81,6 +84,7 @@ const respuesta = (
 })
 
 const TITULO = 'Salen solos a su hora'
+const VACIO = 'Cuando se cobre un folio en caja, aparece aquí para que lo marques listo y entregado.'
 const pintar = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -146,6 +150,20 @@ describe('Bandeja · los dos grupos de «Por entregar»', () => {
     expect(within(grupo()!).getByText('Mostrando 0 de 2')).toBeInTheDocument()
   })
 
+  it('si la primera página trae sólo de los que esperan, no dice que no hay nada por entregar: viene en la que sigue', async () => {
+    const counts = { toDeliver: 2, enEspera: 1 }
+    const p1 = respuesta([espera('e1')], counts, 'CUR1')
+    const p2 = respuesta([pagado('n1')], counts)
+    getToPay.mockImplementation(async (_v: string, p?: { cursor?: string }) => (p?.cursor ? p2 : p1))
+    pintar()
+    expect(await screen.findByRole('heading', { name: 'Por entregar (1)' })).toBeInTheDocument()
+    expect(screen.getByText('Mostrando 0 de 1')).toBeInTheDocument()
+    expect(screen.queryByText(VACIO)).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cargar más' }))
+    await waitFor(() => expect(folios()).toEqual({ arriba: ['n1'], esperan: ['e1'] }))
+  })
+
   it('sin `enEspera` se cuentan los que se ven', async () => {
     await vista(respuesta([espera('e1'), pagado('n1')]))
     expect(screen.getByRole('heading', { name: 'Por entregar (1)' })).toBeInTheDocument()
@@ -157,11 +175,6 @@ describe('Bandeja · los dos grupos de «Por entregar»', () => {
     ['un servidor viejo (sin `salida` ni `enEspera`)', {}, {}],
     ['ninguno espera', {}, { enEspera: 0 }],
     ['el de salida que ya se soltó (sin `salida`)', { esDeSalida: true as const }, { enEspera: 0 }],
-    [
-      'el que ya se soltó y todavía trae su `salida`, sin `sale`',
-      { esDeSalida: true as const, salida: { hora: '2026-12-22T00:00:00.000Z', clase: 'Yoga' } },
-      { enEspera: 0 },
-    ],
   ])('%s: como hoy', async (_, over, counts) => {
     await vista(respuesta([pagado('n1', over), pagado('n2', { ...over, status: 'READY' })], counts))
     expect(screen.getByRole('heading', { name: 'Por entregar (2)' })).toBeInTheDocument()
@@ -172,9 +185,24 @@ describe('Bandeja · los dos grupos de «Por entregar»', () => {
     expect(botones('n2')).toEqual(['Entregado'])
   })
 
+  it('espera el que trae `salida`, aunque no diga a qué hora sale: va con los suyos, sin prometer hora y sin botones', async () => {
+    const sinHora = pagado('e1', { esDeSalida: true, salida: { hora: '2026-12-22T00:00:00.000Z', clase: 'Yoga' } })
+    await vista(respuesta([sinHora, pagado('n1')], { enEspera: 1 }))
+    expect(folios()).toEqual({ arriba: ['n1'], esperan: ['e1'] })
+    expect(screen.getByRole('heading', { name: 'Por entregar (1)' })).toBeInTheDocument()
+    expect(within(grupo()!).getByRole('heading', { name: `${TITULO} (1)` })).toBeInTheDocument()
+    const card = screen.getByTestId('folio-e1')
+    expect(card).toHaveTextContent('Pagado a las 12:05 a.m. · 1 producto')
+    expect(card).toHaveTextContent('Para la salida de hoy, 9:00 a.m. · Yoga')
+    expect(card).not.toHaveTextContent('sale sola')
+    expect(botones('e1')).toEqual([])
+    expect(botones('n1')).toEqual(['Listo', 'Entregado'])
+  })
+
   it('a su hora sube con los demás y ya se puede marcar', async () => {
     const qc = await vista(respuesta([espera('e1')], { enEspera: 1 }))
     expect(screen.getByRole('heading', { name: 'Por entregar (0)' })).toBeInTheDocument()
+    expect(screen.getByText(VACIO)).toBeInTheDocument()
     expect(botones('e1')).toEqual([])
 
     getToPay.mockResolvedValue(respuesta([pagado('e1', { esDeSalida: true })], { enEspera: 0 }))
@@ -265,9 +293,10 @@ describe('Bandeja · la tarjeta de uno que espera', () => {
   it('los textos nuevos existen en es y en', () => {
     expect(esOnline.folio.sections).toHaveProperty('salenSolos', TITULO)
     expect(Object.keys(enOnline.folio.sections).sort()).toEqual(Object.keys(esOnline.folio.sections).sort())
-    for (const k of ['saleSolaAt', 'saleSolaOn']) {
-      expect(esOnline.folio).toHaveProperty(k)
-      expect(enOnline.folio).toHaveProperty(k)
-    }
+    // Con los mismos huecos: si el inglés perdiera `{{time}}`, la tarjeta dejaría de decir la hora sin que nada avise.
+    const huecos = (s: string) => s.match(/\{\{\w+\}\}/g)?.sort()
+    expect(huecos(esOnline.folio.saleSolaAt)).toEqual(['{{time}}'])
+    expect(huecos(esOnline.folio.saleSolaOn)).toEqual(['{{date}}', '{{time}}'])
+    for (const k of ['saleSolaAt', 'saleSolaOn'] as const) expect(huecos(enOnline.folio[k])).toEqual(huecos(esOnline.folio[k]))
   })
 })

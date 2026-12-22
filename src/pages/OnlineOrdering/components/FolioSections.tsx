@@ -26,10 +26,10 @@ export type FolioAction = 'ready' | 'delivered' | 'cancelFolio'
 type Section = 'toPay' | 'toDeliver'
 
 /**
- * hz:a5bfc2b4:D1 · Uno de «Por entregar» ya pagado que espera su hora: trae `salida.sale`. El que se devuelve completo mientras espera llega
- * sin ella y se queda con éstos (`enEspera` lo sigue contando) hasta que el servidor lo cierra, en segundos.
+ * hz:a5bfc2b4:D1 · La regla, la misma en las cajas: en «Por entregar», espera su hora el que trae `salida` (ya soltado llega sin ella). La hora
+ * sólo se dice si trae `sale`: el que se devolvió completo mientras espera no la trae, y sigue aquí los segundos que tarda en cerrarse.
  */
-const esperaSuHora = (o: FolioOrder) => !!o.salida && (!!o.salida.sale || !!marcaDelPedido(o))
+const esperaSuHora = (o: FolioOrder) => !!o.salida
 const cuandoSale = (o: FolioOrder) => Date.parse(o.salida?.sale ?? o.salida?.hora ?? '')
 
 interface Props {
@@ -212,10 +212,10 @@ export function FolioSections({
             {list.length < total && (
               <p className="text-xs text-muted-foreground">{t('inbox.sections.showing', { shown: list.length, total })}</p>
             )}
-            {list.length === 0 ? (
+            {list.length > 0 && tarjetas(section, list)}
+            {/* Con más páginas, lo que falta puede venir en la que sigue: no se dice que no hay nada. */}
+            {list.length === 0 && !next && (
               <p className="text-sm text-muted-foreground">{t(section === 'toPay' ? 'folio.emptyToPay' : 'folio.emptyToDeliver')}</p>
-            ) : (
-              tarjetas(section, list)
             )}
             {section === 'toDeliver' && (enEspera > 0 || esperan.length > 0) && (
               <div className="space-y-2 pt-2" data-tour="online-inbox-salen-solos">
@@ -267,7 +267,7 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
   const minutes = left === null ? null : Math.ceil(left / 60_000)
   // hz:a5bfc2b4:D1: el que espera su hora sale solo. Aquí no se marca ni se devuelve, y «Preparar ya» es de la caja que imprime.
   const espera = section === 'toDeliver' && esperaSuHora(order)
-  const salidaTexto = (section === 'toPay' || espera) && order.salida ? textoDeSalida(order.salida, nowServer) : null
+  const salidaTexto = order.salida ? textoDeSalida(order.salida, nowServer) : null
   // Devuelto (o devolviéndose) mientras espera: ya no se promete que sale.
   const sale = espera && !marked ? order.salida?.sale : undefined
 

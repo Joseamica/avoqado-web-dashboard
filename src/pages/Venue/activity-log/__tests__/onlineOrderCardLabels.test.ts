@@ -98,16 +98,23 @@ describe('bitácora: el pedido para la salida que espera su hora (hz:a5bfc2b4:D1
     expect(actionTone('ONLINE_ORDER_REOPENED')).toBe('neutral')
   })
 
+  const fila = (x: unknown, data: Record<string, unknown>) => {
+    const { detailKeys } = (x as { activityLog: { detailKeys: Record<string, string> } }).activityLog
+    return toDetailRows(
+      data,
+      k => detailKeys[k] ?? null,
+      w => (w === 'yes' ? 'Sí' : w),
+    )[0]
+  }
+
   it('«Preparar ya» (ONLINE_ORDER_ACCEPTED con `yaMismo`) se lee «Adelantó la preparación: Sí»', () => {
-    const fila = (x: unknown) => {
-      const { detailKeys } = (x as { activityLog: { detailKeys: Record<string, string> } }).activityLog
-      return toDetailRows(
-        { yaMismo: true },
-        k => detailKeys[k] ?? null,
-        w => (w === 'yes' ? 'Sí' : w),
-      )[0]
-    }
-    expect(fila(es)).toEqual({ key: 'yaMismo', label: 'Adelantó la preparación', value: 'Sí' })
-    expect(fila(en).label).not.toBe('yaMismo')
+    expect(fila(es, { yaMismo: true })).toEqual({ key: 'yaMismo', label: 'Adelantó la preparación', value: 'Sí' })
+    expect(fila(en, { yaMismo: true }).label).not.toBe('yaMismo')
+  })
+
+  it('el que queda esperando (ONLINE_ORDER_ACCEPTED con `sale`) dice «Sale a preparar», no «sale»', () => {
+    const data = { sale: '2026-12-21T23:45:00.000Z' }
+    expect(fila(es, data).label).toBe('Sale a preparar')
+    expect(fila(en, data).label).toBe('Goes to prep')
   })
 })

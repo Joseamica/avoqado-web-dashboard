@@ -419,7 +419,7 @@
     "sections": {
       "toPay": "To pay",
       "toDeliver": "To hand over",
-      "salenSolos": "Come out on their own at the right time"
+      "salenSolos": "Sent to prep automatically"
     },
     "expiresIn": "Expires in {{minutes}} min",
     "expiresAt": "Expires at {{time}}",
@@ -450,8 +450,8 @@
     "loadMoreFailed": "We couldn't load more folios. Try again.",
     "paidAt": "Paid at {{time}}",
     "paidOn": "Paid on {{date}}, {{time}}",
-    "saleSolaAt": "Paid · comes out on its own at {{time}}",
-    "saleSolaOn": "Paid · comes out on its own on {{date}}, {{time}}",
+    "saleSolaAt": "Paid · goes to prep at {{time}}",
+    "saleSolaOn": "Paid · goes to prep on {{date}}, {{time}}",
     "reloadInboxFirst": "Reload the Inbox first",
     "readyChip": "Ready",
     "packBadge": "Pack"

@@ -1194,6 +1194,7 @@
       "bulk": "Bulk",
       "radiusMeters": "Radius (meters)",
       "triggerType": "Triggers",
+      "sale": "Goes to prep",
       "yaMismo": "Prepared ahead of time"
     },
     "actions": {

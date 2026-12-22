@@ -1194,6 +1194,7 @@
       "bulk": "En lote",
       "radiusMeters": "Radio (metros)",
       "triggerType": "Cuándo se dispara",
+      "sale": "Sale a preparar",
       "yaMismo": "Adelantó la preparación"
     },
     "actions": {
