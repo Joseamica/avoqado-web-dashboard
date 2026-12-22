@@ -1115,6 +1115,7 @@
       "intentId": "Envío del aparato",
       "deviceId": "Aparato",
       "abiertaSinRedEn": "Abierta sin internet el",
+      "horaDelAparato": "Hora en la tablet (UTC)",
       "visitaNueva": "Visita nueva",
       "cuentasDeOtroMesero": "Cuentas de otro mesero",
       "cuentaOriginal": "Cuenta original",

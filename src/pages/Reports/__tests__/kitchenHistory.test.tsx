@@ -49,7 +49,7 @@ vi.mock('react-i18next', () => {
 
 const producto = (extra: Record<string, unknown> = {}) => ({
   id: 'p1',
-  nombre: 'Flautas',
+  nombre: 'Enchiladas',
   cantidad: 2,
   cancelados: 0,
   modificadores: [],
@@ -98,6 +98,9 @@ const reporte = (extra: Record<string, unknown> = {}) => ({
   pagination: { page: 1, pageSize: 50, total: 120, totalPages: 3 },
   ...extra,
 })
+
+const sinComandas = () => reporte({ rows: [], pagination: { page: 1, pageSize: 50, total: 0, totalPages: 1 } })
+const CUALQUIER_VACIO = /^No (entraron|hay) comandas/
 
 const diferida = () => {
   let resolve!: (v: unknown) => void
@@ -154,10 +157,10 @@ describe('KitchenHistory', () => {
     })
   })
 
-  it('una comanda lista: cuenta, productos en una línea, hora y minutos', async () => {
+  it('una comanda lista: cuenta, productos en dos renglones a lo más, hora y minutos', async () => {
     renderPage()
     const fila = await renglon('Mesa 12')
-    expect(within(fila).getByText('3 · Flautas, Agua')).toHaveClass('truncate')
+    expect(within(fila).getByText('3 · Enchiladas, Agua')).toHaveClass('line-clamp-2')
     expect(within(fila).getByText('D 14:05')).toBeInTheDocument()
     expect(within(fila).getByText('14:19')).toBeInTheDocument()
     expect(within(fila).getByText('14 min')).toBeInTheDocument()
@@ -185,7 +188,7 @@ describe('KitchenHistory', () => {
       }),
     )
     renderPage()
-    expect(within(await renglon('F-9')).getByText('2 · Flautas')).toBeInTheDocument()
+    expect(within(await renglon('F-9')).getByText('2 · Enchiladas')).toBeInTheDocument()
   })
 
   it.each([
@@ -213,6 +216,13 @@ describe('KitchenHistory', () => {
     const fila = await renglon('Mesa 12')
     expect(within(fila).getByText('De golpe')).toBeInTheDocument()
     expect(within(fila).getByRole('button', { name: reports.kitchenHistory.cards.allAtOnceInfo })).toBeInTheDocument()
+  })
+
+  it('tocar una «i» abre su explicación', async () => {
+    renderPage()
+    const { typicalInfo } = reports.kitchenHistory.cards
+    fireEvent.click(await screen.findByRole('button', { name: typicalInfo }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(typicalInfo)
   })
 
   it('varios tiempos: sin «Tardó» en la comanda; al abrirla, cada producto con su hora, minutos y «Empezó»', async () => {
@@ -250,13 +260,13 @@ describe('KitchenHistory', () => {
     expect(abrir).toHaveAttribute('aria-expanded', 'true')
 
     const detalle = fila.nextElementSibling as HTMLElement
-    const [flautas, pastel, cafe] = within(detalle).getAllByRole('listitem')
-    expect(flautas).toHaveTextContent('2 × Flautas')
-    expect(flautas).toHaveTextContent('Sin crema')
-    expect(flautas).toHaveTextContent('bien doradas')
-    expect(flautas).toHaveTextContent('14:19')
-    expect(flautas).toHaveTextContent('14 min')
-    expect(flautas).not.toHaveTextContent('Empezó')
+    const [enchiladas, pastel, cafe] = within(detalle).getAllByRole('listitem')
+    expect(enchiladas).toHaveTextContent('2 × Enchiladas')
+    expect(enchiladas).toHaveTextContent('Sin crema')
+    expect(enchiladas).toHaveTextContent('bien doradas')
+    expect(enchiladas).toHaveTextContent('14:19')
+    expect(enchiladas).toHaveTextContent('14 min')
+    expect(enchiladas).not.toHaveTextContent('Empezó')
     expect(pastel).toHaveTextContent('Empezó 14:25')
     expect(pastel).toHaveTextContent('14:40')
     expect(pastel).toHaveTextContent('15 min')
@@ -355,6 +365,45 @@ describe('KitchenHistory', () => {
     expect(await screen.findByText('No hay comandas con esa búsqueda en el periodo.')).toBeInTheDocument()
   })
 
+  it.each([
+    ['trae comandas', () => reporte(), 'Mesa 12'],
+    ['tampoco trae', sinComandas, 'No hay comandas con esa búsqueda en el periodo.'],
+  ])('tras una búsqueda en cero, la siguiente no dice «no hay» hasta saberlo (%s)', async (_, respuesta, alFinal) => {
+    m.fetch.mockResolvedValue(sinComandas())
+    renderPage()
+    const buscador = await screen.findByPlaceholderText('Buscar por mesa, nombre o folio')
+    buscar('zzz')
+    await screen.findByText('No hay comandas con esa búsqueda en el periodo.')
+
+    const espera = diferida()
+    m.fetch.mockReturnValue(espera.promise)
+    buscar('mesa 12')
+    expect(screen.queryByText(CUALQUIER_VACIO)).not.toBeInTheDocument()
+    expect(document.querySelector('.animate-pulse')).toBeInTheDocument()
+    expect(m.fetch).toHaveBeenCalledTimes(2) // todavía no la pide
+    await waitFor(() => expect(m.fetch).toHaveBeenCalledTimes(3))
+    expect(screen.queryByText(CUALQUIER_VACIO)).not.toBeInTheDocument()
+
+    await act(async () => espera.resolve(respuesta()))
+    expect(await screen.findByText(alFinal)).toBeInTheDocument()
+    expect(document.querySelector('.animate-pulse')).not.toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Buscar por mesa, nombre o folio')).toBe(buscador)
+  })
+
+  it.each([
+    ['otra estación', () => fireEvent.change(screen.getByRole('combobox', { name: 'station' }), { target: { value: 's1' } })],
+    ['otras fechas', () => fireEvent.click(screen.getByRole('button', { name: '92 días' }))],
+  ])('sin comandas, al pedir %s tampoco dice «no hay» hasta saberlo', async (_, cambiar) => {
+    m.fetch.mockResolvedValue(sinComandas())
+    renderPage()
+    await screen.findByText(CUALQUIER_VACIO)
+    m.fetch.mockReturnValue(diferida().promise)
+    cambiar()
+    await waitFor(() => expect(m.fetch).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText(CUALQUIER_VACIO)).not.toBeInTheDocument()
+    expect(atenuada()).toContainElement(screen.getByText('Comandas')) // las cifras siguen, atenuadas
+  })
+
   it('más de 92 días: no pide nada y lo dice; al corregirlo, carga', async () => {
     renderPage()
     await screen.findByText('Mesa 12')
@@ -399,11 +448,23 @@ describe('KitchenHistory', () => {
     expect(screen.getByRole('combobox', { name: 'station' })).toHaveValue('s1')
   })
 
-  it('con una sola estación no sale el selector', async () => {
-    m.fetch.mockResolvedValue(reporte({ estaciones: [{ id: 's1', name: 'Barra' }] }))
+  it('con una sola estación no sale el selector, ni su nombre en cada comanda', async () => {
+    m.fetch.mockResolvedValue(reporte({ estaciones: [{ id: 's2', name: 'Cocina' }] }))
     renderPage()
-    await screen.findByText('Mesa 12')
+    expect((await renglon('Mesa 12')).cells[1]).toHaveTextContent(/^Mesa 12$/)
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('con varias estaciones, cada comanda dice la suya bajo la cuenta; al elegir una, ya no', async () => {
+    m.fetch.mockResolvedValue(reporte({ rows: [comanda('12'), comanda('7', { estacion: 'Barra' }), comanda('3', { estacion: null })] }))
+    renderPage()
+    const cuenta = async (mesa: string) => (await renglon(mesa)).cells[1]
+    expect(within(await cuenta('Mesa 12')).getByText('Cocina')).toBeInTheDocument()
+    expect(within(await cuenta('Mesa 7')).getByText('Barra')).toBeInTheDocument()
+    expect(await cuenta('Mesa 3')).toHaveTextContent(/^Mesa 3$/)
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'station' }), { target: { value: 's2' } })
+    expect(await cuenta('Mesa 12')).toHaveTextContent(/^Mesa 12$/)
   })
 
   it('buscar espera 300 ms, regresa a la página 1 y nunca pide la búsqueda nueva con la página vieja', async () => {

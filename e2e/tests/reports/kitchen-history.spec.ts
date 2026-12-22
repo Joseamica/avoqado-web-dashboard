@@ -1,6 +1,6 @@
 /**
  * Reportes › «Historial de cocina» (hz:nube0000:na45839e): se llega por el menú, el buscador no pierde el foco, cada estado se ve
- * distinto, la comanda no se parte en renglones y sin `reports:read` no hay renglón, página ni petición.
+ * distinto, la comanda no se parte en renglones, las «i» abren al tocarlas y sin `reports:read` no hay renglón, página ni petición.
  * El idioma de las pruebas es inglés (`en/reports.json`). Playwright empata rutas en orden inverso: la del reporte va DESPUÉS de setupApiMocks.
  */
 import { test, expect, type Page, type Route } from '@playwright/test'
@@ -121,15 +121,21 @@ async function sinDesborde(page: Page) {
   await expect.poll(() => page.getByRole('table').locator('..').evaluate(sobra)).toBeLessThanOrEqual(0)
 }
 
-test('1 — el buscador conserva foco y texto cuando llega la respuesta, y pide una sola vez', async ({ page }) => {
+test('1 — el buscador conserva foco y texto, pide una sola vez y no dice «no hay» antes de saberlo', async ({ page }) => {
+  let soltar!: () => void
+  const retenida = new Promise<void>(r => (soltar = r))
   const pedidas = await preparar(page, async (route, q) => {
-    if (q) await new Promise(r => setTimeout(r, 800))
+    if (q) await retenida
     return responder(route, q ? [comanda] : [])
   })
   await entrarPorElMenu(page)
   await expect(page.getByText(VACIO_PERIODO)).toBeVisible()
 
   await buscador(page).pressSequentially('Mesa 12', { delay: 40 })
+  await expect.poll(() => pedidas.some(u => u.searchParams.has('q'))).toBe(true)
+  await expect(page.getByText(CUALQUIER_VACIO)).toHaveCount(0)
+  await expect(page.locator('.animate-pulse')).toBeVisible()
+  soltar()
   await expect(page.getByRole('button', { name: 'See the items of Mesa 12' })).toBeVisible()
 
   await expect(buscador(page)).toBeFocused()
@@ -170,17 +176,19 @@ test('2 — cargando, periodo vacío, búsqueda sin resultados y error se ven di
 })
 
 test('3 — «Mesa 12» no se parte en dos renglones y la página no se desborda', async ({ page }) => {
-  await preparar(page, route => responder(route, [comanda]))
+  // Con las tres, «Lista» y «Tardó» llevan su insignia: es cuando menos lugar queda.
+  const sinMarcar = { ...comanda, id: 'k2', cuenta: 'Mesa 4', estado: 'SIN_MARCAR', lista: null, segundos: null }
+  const deGolpe = { ...comanda, id: 'k3', cuenta: 'Mesa 7', deGolpe: true, segundos: 6120 }
+  await preparar(page, route => responder(route, [comanda, sinMarcar, deGolpe]))
   await entrarPorElMenu(page)
 
   const boton = page.getByRole('button', { name: 'See the items of Mesa 12' })
-  await expect(boton).toBeVisible()
-  expect((await boton.boundingBox())!.height).toBeLessThan(30)
-  await sinDesborde(page)
-
-  await page.setViewportSize({ width: 375, height: 800 })
-  await expect(boton).toBeVisible()
-  await sinDesborde(page)
+  for (const width of [1280, 1024, 768, 375]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(boton).toBeVisible()
+    await expect.poll(async () => (await boton.boundingBox())!.height).toBeLessThan(30)
+    await sinDesborde(page)
+  }
 })
 
 test('4 — sin reports:read no hay renglón en el menú, ni página, ni petición', async ({ page }) => {
@@ -212,4 +220,21 @@ test('5 — en el plan Gratis el renglón lleva la insignia Pro, la página ense
   await expect(insignia(hermano)).toHaveCount(0)
   await page.waitForLoadState('networkidle')
   expect(pedidas).toEqual([])
+})
+
+test.describe('en una pantalla táctil', () => {
+  test.use({ viewport: { width: 375, height: 800 }, hasTouch: true })
+
+  test('6 — tocar una «i» abre su explicación, y tocar fuera la cierra', async ({ page }) => {
+    await preparar(page, route => responder(route, [comanda]))
+    await abrir(page, PAGINA)
+
+    const i = page.getByRole('button', { name: /^Half of the tickets/ })
+    await i.tap()
+    // La descripción es la del tooltip abierto; mirar sólo el tooltip lo alcanzaría a ver mientras se cierra.
+    await expect(i).toHaveAccessibleDescription(/^Half of the tickets/)
+    await expect(page.getByRole('tooltip')).toBeVisible()
+    await page.getByRole('heading', { name: 'Kitchen history' }).tap()
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+  })
 })

@@ -102,6 +102,8 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
   const data = prohibido || demasiadoLargo || (query.isPaused && query.isPlaceholderData) ? undefined : query.data
   const cargando = data === undefined && !demasiadoLargo && !falloDeCarga(query)
   const sinPantalla = data?.conPantalla === false
+  // Lo que se ve todavía no es la respuesta de lo que está pedido o escrito (la búsqueda espera 300 ms).
+  const buscando = query.isPlaceholderData || texto.trim() !== q
 
   const estaciones = data?.estaciones ?? []
   const opciones = station && !estaciones.some(e => e.id === station.id) ? [...estaciones, station] : estaciones
@@ -198,10 +200,14 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
         <div className={cn('space-y-6 transition-opacity', query.isPlaceholderData && 'opacity-60')} aria-busy={query.isPlaceholderData}>
           <Cifras resumen={data.resumen} />
           {data.pagination.total === 0 ? (
-            <Vacio>{t(`kitchenHistory.empty.${station ? 'filtered' : q ? 'search' : 'period'}`)}</Vacio>
+            buscando ? (
+              <Skeleton className="h-96 w-full rounded-2xl" />
+            ) : (
+              <Vacio>{t(`kitchenHistory.empty.${station ? 'filtered' : q ? 'search' : 'period'}`)}</Vacio>
+            )
           ) : (
             <GlassCard className="overflow-hidden">
-              <Tabla rows={data.rows} />
+              <Tabla rows={data.rows} conEstacion={estaciones.length > 1 && !station} />
               <div className="flex items-center justify-between gap-3 border-t border-border/50 px-4 py-3">
                 <p className="text-xs text-muted-foreground">
                   {t('kitchenHistory.pageInfo', { ...data.pagination, count: data.pagination.total })}
@@ -245,11 +251,21 @@ function Vacio({ children }: { children: React.ReactNode }) {
 }
 
 function Explica({ texto }: { texto: string }) {
+  const [open, setOpen] = useState(false)
   return (
     <TooltipProvider delayDuration={0}>
-      <Tooltip>
+      <Tooltip open={open} onOpenChange={setOpen}>
         <TooltipTrigger asChild>
-          <button type="button" aria-label={texto} className="cursor-pointer text-muted-foreground/70 hover:text-foreground">
+          <button
+            type="button"
+            aria-label={texto}
+            onClick={e => {
+              // Sin preventDefault Radix lo cierra al hacer clic, y en una pantalla táctil no hay cursor que lo abra.
+              e.preventDefault()
+              setOpen(true)
+            }}
+            className="cursor-pointer text-muted-foreground/70 hover:text-foreground"
+          >
             <Info className="h-3.5 w-3.5" />
           </button>
         </TooltipTrigger>
@@ -321,7 +337,7 @@ function Cifras({ resumen }: { resumen: KitchenHistoryReport['resumen'] }) {
   )
 }
 
-function Tabla({ rows }: { rows: KitchenHistoryTicket[] }) {
+function Tabla({ rows, conEstacion }: { rows: KitchenHistoryTicket[]; conEstacion: boolean }) {
   const { t } = useTranslation('reports')
   const [abiertas, setAbiertas] = useState<string[]>([])
   const columnas = (['in', 'order', 'items', 'ready', 'took'] as const).map(c => t(`kitchenHistory.columns.${c}`))
@@ -343,6 +359,7 @@ function Tabla({ rows }: { rows: KitchenHistoryTicket[] }) {
               key={r.id}
               r={r}
               columnas={columnas}
+              conEstacion={conEstacion}
               abierta={abiertas.includes(r.id)}
               alternar={() => setAbiertas(a => (a.includes(r.id) ? a.filter(id => id !== r.id) : [...a, r.id]))}
             />
@@ -356,11 +373,13 @@ function Tabla({ rows }: { rows: KitchenHistoryTicket[] }) {
 function Comanda({
   r,
   columnas,
+  conEstacion,
   abierta,
   alternar,
 }: {
   r: KitchenHistoryTicket
   columnas: string[]
+  conEstacion: boolean
   abierta: boolean
   alternar: () => void
 }) {
@@ -377,24 +396,27 @@ function Comanda({
   return (
     <Fragment>
       <tr className="border-b border-border/30 transition-colors hover:bg-muted/20 max-md:block max-md:py-2">
-        <td className={cn(CELDA, ETIQUETA, 'md:whitespace-nowrap')} data-label={columnas[0]}>
+        <td className={cn(CELDA, ETIQUETA, 'md:min-w-30 xl:whitespace-nowrap')} data-label={columnas[0]}>
           {formatDateTime(r.entro)}
         </td>
         <td className={cn(CELDA, ETIQUETA, 'md:min-w-48')} data-label={columnas[1]}>
-          <button
-            type="button"
-            onClick={alternar}
-            aria-expanded={abierta}
-            aria-label={t('kitchenHistory.detail.open', { order: cuenta })}
-            className="flex cursor-pointer items-center gap-1 rounded text-left font-medium"
-          >
-            <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', !abierta && '-rotate-90')} />
-            <span className="wrap-anywhere">{cuenta}</span>
-          </button>
+          <div className="flex flex-col items-start max-md:items-end">
+            <button
+              type="button"
+              onClick={alternar}
+              aria-expanded={abierta}
+              aria-label={t('kitchenHistory.detail.open', { order: cuenta })}
+              className="flex cursor-pointer items-center gap-1 rounded text-left font-medium"
+            >
+              <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', !abierta && '-rotate-90')} />
+              <span className="wrap-anywhere">{cuenta}</span>
+            </button>
+            {conEstacion && r.estacion && <span className="text-xs text-muted-foreground md:pl-5">{r.estacion}</span>}
+          </div>
         </td>
         <td className={cn(CELDA, ETIQUETA, 'md:w-full md:max-w-0')} data-label={columnas[2]}>
           <div className="min-w-0">
-            <p className="truncate">
+            <p className="line-clamp-2">
               {vivos.length > 0
                 ? `${piezas} · ${vivos.map(p => p.nombre).join(', ')}`
                 : t('kitchenHistory.detail.cancelled', { count: r.productos.reduce((n, p) => n + p.cancelados, 0) })}

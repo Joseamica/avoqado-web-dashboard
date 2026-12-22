@@ -1115,6 +1115,7 @@
       "intentId": "Device submission",
       "deviceId": "Device",
       "abiertaSinRedEn": "Opened offline at",
+      "horaDelAparato": "Time on the tablet (UTC)",
       "visitaNueva": "New visit",
       "cuentasDeOtroMesero": "Another server's checks",
       "cuentaOriginal": "Original check",

@@ -1723,7 +1723,7 @@
       "allAtOnce": "Marked all at once",
       "allAtOnceInfo": "Five or more from the same station, marked almost at the same time. Their time does not show how long the kitchen took.",
       "unmarked": "Never marked",
-      "unmarkedInfo": "The day ended and nobody marked them ready."
+      "unmarkedInfo": "They were still pending on the display when the day ended."
     },
     "filters": {
       "allStations": "All stations",

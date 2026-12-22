@@ -1723,7 +1723,7 @@
       "allAtOnce": "Marcadas de golpe",
       "allAtOnceInfo": "Cinco o más de la misma estación, marcadas casi al mismo tiempo. Su hora no dice cuánto tardó la cocina.",
       "unmarked": "Sin marcar",
-      "unmarkedInfo": "Terminó el día y nadie las marcó listas."
+      "unmarkedInfo": "Seguían pendientes en la pantalla cuando terminó el día."
     },
     "filters": {
       "allStations": "Todas las estaciones",
