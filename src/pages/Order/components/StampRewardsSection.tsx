@@ -39,7 +39,9 @@ export function StampRewardsSection({ order }: Props) {
   const customerId = idDelClienteDeLaVenta(order)
   // Una cuenta ya cobrada o cancelada no se puede modificar: el servidor lo rechaza y la pantalla
   // no debe prometer lo contrario.
-  const cuentaAbierta = order.paymentStatus === 'PENDING' && order.status !== 'CANCELLED' && order.status !== 'DELETED'
+  // Un pedido de la tienda en línea tampoco: con tarjeta su total ya quedó fijo, y el panel no sabe cómo se paga.
+  const cuentaAbierta =
+    order.paymentStatus === 'PENDING' && order.status !== 'CANCELLED' && order.status !== 'DELETED' && order.source !== 'WEB'
 
   const estado = useQuery({
     queryKey: ['stamp-card', venueId, customerId],

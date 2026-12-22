@@ -81,6 +81,17 @@ describe('«Detalles» y «Premio por cobrar» de una mesa del POS', () => {
     expect(screen.queryByText('drawer.details.customer')).toBeNull()
   })
 
+  it('«Detalles»: el teléfono escrito en la cuenta a otro nombre dice de quién es; al mismo nombre, no sobra el renglón', () => {
+    const conContacto = (customerName: string | null) => venta({ customer: anaEnLaCabecera, customerName, customerPhone: '555' })
+    const { rerender } = render(<DetailsSection order={conContacto('Beatriz')} venueTimezone="America/Mexico_City" />)
+    expect(screen.getByText('drawer.details.accountName').nextSibling?.textContent).toBe('Beatriz')
+    for (const mismo of ['ana lopez', null]) {
+      rerender(<DetailsSection order={conContacto(mismo)} venueTimezone="America/Mexico_City" />)
+      expect(screen.queryByText('drawer.details.accountName')).toBeNull()
+      expect(screen.getByText('555')).toBeTruthy()
+    }
+  })
+
   it('«Detalles»: nombre, teléfono y correo son de la MISMA persona', () => {
     render(
       <DetailsSection
@@ -124,6 +135,7 @@ describe('«Detalles» y «Premio por cobrar» de una mesa del POS', () => {
   it.each([
     ['cancelada (queda con el pago pendiente)', { status: 'CANCELLED' }],
     ['ya pagada', { paymentStatus: 'PAID' }],
+    ['de la tienda en línea (con tarjeta su total es fijo)', { source: 'WEB' }],
     ['de un servidor anterior, que no dice de quién es', { customer: undefined }],
   ])('cuenta %s: ni pregunta por premios ni los ofrece', async (_n, extra) => {
     conPremio({ ...mesaDelPos, ...extra } as Order)
