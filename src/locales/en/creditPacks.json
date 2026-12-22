@@ -83,6 +83,7 @@
   "purchases": {
     "title": "Purchases",
     "emptyState": "No purchases found",
+    "searchCapped": "Too many matches: only purchases from the newest customers are shown. Type more of the name, email or phone.",
     "columns": {
       "customer": "Customer",
       "pack": "Pack",

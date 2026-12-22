@@ -121,7 +121,9 @@ export type UpdateCreditPackRequest = Omit<Partial<CreateCreditPackRequest>, 'ma
 
 export interface PurchaseQueryParams {
 	customerId?: string
-	status?: CreditPurchaseStatus
+	status?: CreditPurchaseStatus[]
+	/** Nombre, correo o teléfono de la clienta. */
+	search?: string
 	page?: number
 	limit?: number
 }
@@ -135,5 +137,6 @@ export interface TransactionQueryParams {
 
 export interface PaginatedResponse<T> {
 	data: T[]
-	meta: { page: number; limit: number; total: number; totalPages: number }
+	/** `searchCapped`: la búsqueda encontró a más clientes que el tope; sólo vienen compras de los más nuevos. */
+	meta: { page: number; limit: number; total: number; totalPages: number; searchCapped?: boolean }
 }

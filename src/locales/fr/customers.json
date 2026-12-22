@@ -53,6 +53,7 @@
       "title": "Forfaits de Crédits",
       "description": "Achats actifs et crédits restants par produit",
       "emptyState": "Ce client n'a aucun achat de forfait de crédits",
+      "showingNewest": "Affichage des {{shown}} achats les plus récents sur {{total}}. Les autres sont dans Forfaits de crédits › Achats.",
       "remaining": "{{remaining}} sur {{total}}",
       "remainingAdjusted": "{{remaining}} disponibles",
       "expires": "Expire le {{date}}",
