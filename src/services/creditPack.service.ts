@@ -38,7 +38,14 @@ const conPreciosNumericos = (pack: CreditPack): CreditPack => ({
 	items: pack.items?.map(item => (item.product ? { ...item, product: { ...item.product, price: Number(item.product.price) } } : item)),
 })
 
-const conClave = (clave: string) => ({ headers: { 'Idempotency-Key': clave }, signal: AbortSignal.timeout(30_000) })
+/**
+ * «Redimir» o «Ajustar», con la llave de su ventana. El «sí» de nuestra ruta trae el movimiento: un 200 con otra cosa (la página de un
+ * intermediario) no prueba que quedó y, como no trae `response`, la ventana sigue en la duda.
+ */
+const mover = async (url: string, data: object, clave: string): Promise<void> => {
+	const { data: movimiento } = await api.post(url, data, { headers: { 'Idempotency-Key': clave }, signal: AbortSignal.timeout(30_000) })
+	if (!movimiento?.id) throw new Error('La respuesta no trae el movimiento')
+}
 
 export const creditPackService = {
 	// ==================== CRUD ====================
@@ -112,7 +119,7 @@ export const creditPackService = {
 		data: { quantity: number; lastSeenTransactionId: string | null; reservationId?: string },
 		clave: string,
 	): Promise<void> {
-		await api.post(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/redeem`, data, conClave(clave))
+		await mover(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/redeem`, data, clave)
 	},
 
 	async adjustBalance(
@@ -121,7 +128,7 @@ export const creditPackService = {
 		data: { quantity: number; reason: string; lastSeenTransactionId: string | null },
 		clave: string,
 	): Promise<void> {
-		await api.post(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/adjust`, data, conClave(clave))
+		await mover(`/api/v1/dashboard/venues/${venueId}/credit-packs/balances/${balanceId}/adjust`, data, clave)
 	},
 
 	async refundPurchase(venueId: string, purchaseId: string, data: { reason: string }): Promise<void> {

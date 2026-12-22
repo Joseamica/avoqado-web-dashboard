@@ -57,7 +57,7 @@ const lista = (quedan: number) => ({
 })
 
 const sinRespuesta = () => Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
-const contesta = (status: number, data: object) => Object.assign(new Error('no'), { response: { status, data } })
+const contesta = (status: number, data: unknown) => Object.assign(new Error('no'), { response: { status, data } })
 const A_LAS = '2026-12-22T15:55:00.000Z'
 const yaHayOtro = (id: string, over: object = {}) =>
   contesta(409, {
@@ -245,14 +245,17 @@ describe.each([
     expect(within(await ventana()).getByRole('spinbutton')).toBeEnabled()
   })
 
-  // La tabla completa (Codex código r9): con el primero en duda, qué deja cada respuesta del siguiente clic. Sólo la resuelve lo que el SERVIDOR
-  // contesta después de mirar la llave; el permiso va después de ella, así que un 403 sí dice que no quedó.
+  // La tabla completa (Codex código r9 y r10): con el primero en duda, qué deja cada respuesta del siguiente clic. Sólo la resuelve lo que el
+  // SERVIDOR contesta después de mirar la llave; el permiso va después de ella, así que un 403 suyo sí dice que no quedó. El de otro, no.
   it.each([
     ['otra vez sin respuesta', sinRespuesta(), true],
     ['408', contesta(408, {}), true],
     ['429', contesta(429, {}), true],
     ['503', contesta(503, {}), true],
     ['el primero sigue en curso', contesta(409, { error: 'IDEMPOTENCY_IN_FLIGHT' }), true],
+    ['400 de un intermediario', contesta(400, '<html>Bad Request</html>'), true],
+    ['403 de un intermediario', contesta(403, '<html>Access denied</html>'), true],
+    ['404 de un intermediario', contesta(404, { title: 'Not Found' }), true],
     ['400', contesta(400, { message: 'No' }), false],
     ['403', contesta(403, { message: 'No' }), false],
     ['404', contesta(404, { message: 'No' }), false],

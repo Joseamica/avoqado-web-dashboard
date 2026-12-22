@@ -9,6 +9,7 @@ vi.mock('@/api', () => ({
   default: { get: (...args: unknown[]) => mockGet(...args), post: (...args: unknown[]) => mockPost(...args) },
 }))
 
+import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { creditPackService } from '@/services/creditPack.service'
 
 const paqueteDelServidor = {
@@ -48,7 +49,7 @@ describe('creditPackService: el precio llega como número', () => {
 
 // hz:16b4e757:D3: sin la llave, el SERVIDOR descuenta en cada envío; sin plazo, la ventana giraba sin fin con el SERVIDOR colgado.
 it('«Redimir» y «Ajustar» mandan su Idempotency-Key, lo último que enseñaron y un plazo', async () => {
-  mockPost.mockResolvedValue({ data: {} })
+  mockPost.mockResolvedValue({ data: { id: 'mov-1' } })
   await creditPackService.redeemItem('v1', 'b1', { quantity: 1, lastSeenTransactionId: null }, 'llave-1')
   await creditPackService.adjustBalance('v1', 'b1', { quantity: 2, reason: 'Cortesía', lastSeenTransactionId: 't1' }, 'llave-2')
   const base = '/api/v1/dashboard/venues/v1/credit-packs/balances/b1'
@@ -57,4 +58,14 @@ it('«Redimir» y «Ajustar» mandan su Idempotency-Key, lo último que enseñar
     [`${base}/redeem`, { quantity: 1, lastSeenTransactionId: null }, con('llave-1')],
     [`${base}/adjust`, { quantity: 2, reason: 'Cortesía', lastSeenTransactionId: 't1' }, con('llave-2')],
   ])
+})
+
+// Codex código r10: la página de un intermediario con 200 decía «Crédito redimido exitosamente» sin que se moviera nada.
+it.each(['<html>Acepta los términos del WiFi</html>', '', {}, null])('un 200 que no trae el movimiento (%j) no es un «sí»: queda en duda', async cuerpo => {
+  mockPost.mockResolvedValue({ data: cuerpo })
+  const rechazos = await Promise.all([
+    creditPackService.redeemItem('v1', 'b1', { quantity: 1, lastSeenTransactionId: null }, 'llave-1').catch(e => e),
+    creditPackService.adjustBalance('v1', 'b1', { quantity: 2, reason: 'Cortesía', lastSeenTransactionId: null }, 'llave-2').catch(e => e),
+  ])
+  expect(rechazos.map(e => e instanceof Error && sinRespuestaClara(e))).toEqual([true, true])
 })
