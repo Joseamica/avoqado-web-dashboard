@@ -363,12 +363,16 @@ it('si se le descontó de otro de sus paquetes, lo dice en lugar de cuántos que
   ).toBeInTheDocument()
 })
 
-// hz:b32ef103:D4: el crédito se descontó al reservar; la hora que ayuda a contestar es la de la clase, no la de cuando reservó.
-it('si ya lo descontó su reserva de hoy, dice la hora de la clase y no quién', async () => {
+// hz:b32ef103:D4: el crédito se descontó al reservar; la hora que ayuda a contestar es la de la clase, no la de cuando reservó. Y si además hay uno hecho
+// a mano, van los dos: con uno solo, quien toma dos clases el mismo día parecería deber la otra.
+it.each([
+  ['sólo su reserva', { createdByName: null, quantity: -2 }, { count: 1, quantity: -2, only: true }, 'repetido.reserva:1:2:Yoga:H(CLASE)'],
+  ['a mano y dos reservas', {}, { count: 2, quantity: -3, only: false }, `repetido.descontado:Lupita:1:Yoga:H(${A_LAS}) repetido.reserva:2:3:Yoga:H(CLASE)`],
+])('dice todo lo que ya se le descontó hoy: %s', async (_n, hecho, reservas, texto) => {
   const CLASE = '2026-12-22T16:00:00.000Z'
-  paquetes.redeemItem.mockRejectedValueOnce(yaHayOtro('t1', { createdByName: null, quantity: -2, reservationStartsAt: CLASE }))
+  paquetes.redeemItem.mockRejectedValueOnce(yaHayOtro('t1', { ...hecho, reservations: { ...reservas, startsAt: CLASE } }))
   await pintar()
   fireEvent.click(await screen.findByRole('button', { name: /actions\.redeem/ }))
   fireEvent.click(within(await ventana()).getByRole('button', { name: 'redeem.confirm' }))
-  expect(await within(await pregunta()).findByText(`repetido.reserva:2:Yoga:H(${CLASE}) repetido.quedan:4`)).toBeInTheDocument()
+  expect(await within(await pregunta()).findByText(`${texto.replace('CLASE', CLASE)} repetido.quedan:4`)).toBeInTheDocument()
 })

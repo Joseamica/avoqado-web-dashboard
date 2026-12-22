@@ -63,8 +63,8 @@ type Repetido = {
   createdByName: string | null
   remaining: number | null
   otherPack: boolean
-  /** Sólo si lo descontó su reserva de hoy: la hora de la clase (un SERVIDOR anterior no la manda). */
-  reservationStartsAt?: string
+  /** Sus reservas de hoy que ya descontaron. Con `only` no hay nada hecho a mano: lo de arriba es de ellas. */
+  reservations?: { count: number; quantity: number; startsAt: string; only: boolean }
 }
 
 export default function CreditPackPurchasesTab() {
@@ -623,12 +623,20 @@ export default function CreditPackPurchasesTab() {
               <AlertDialogTitle>{t('repetido.title')}</AlertDialogTitle>
               <AlertDialogDescription>
                 {[
-                  t(repetido.reservationStartsAt ? 'repetido.reserva' : repetido.quantity < 0 ? 'repetido.descontado' : 'repetido.agregado', {
-                    ...(!repetido.reservationStartsAt && { quien: repetido.createdByName ?? t('repetido.alguien') }),
-                    cantidad: Math.abs(repetido.quantity),
-                    producto: (redeemingBalance ?? adjustingBalance)?.product.name,
-                    hora: formatTime(repetido.reservationStartsAt ?? repetido.createdAt),
-                  }),
+                  !repetido.reservations?.only &&
+                    t(repetido.quantity < 0 ? 'repetido.descontado' : 'repetido.agregado', {
+                      quien: repetido.createdByName ?? t('repetido.alguien'),
+                      cantidad: Math.abs(repetido.quantity),
+                      producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                      hora: formatTime(repetido.createdAt),
+                    }),
+                  repetido.reservations &&
+                    t('repetido.reserva', {
+                      count: repetido.reservations.count,
+                      cantidad: Math.abs(repetido.reservations.quantity),
+                      producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                      hora: formatTime(repetido.reservations.startsAt),
+                    }),
                   repetido.otherPack && t('repetido.otroPaquete'),
                   repetido.remaining !== null && t('repetido.quedan', { count: repetido.remaining }),
                 ]
