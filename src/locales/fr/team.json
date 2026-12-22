@@ -121,7 +121,8 @@
   "seatCap": {
     "title": "Vous avez atteint la limite de votre forfait Gratuit",
     "desc": "Le forfait Gratuit permet 2 utilisateurs. Passez à Pro pour ajouter des utilisateurs illimités.",
-    "cta": "Passer à Pro"
+    "cta": "Passer à Pro",
+    "descAskOwner": "Le forfait Gratuit permet 2 utilisateurs. Pour en ajouter, demandez à la personne qui gère le forfait de passer à un forfait supérieur."
   },
   "tabs": {
     "members": "Membres",

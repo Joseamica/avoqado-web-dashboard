@@ -63,6 +63,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import EditTeamMemberForm from './components/EditTeamMemberForm'
 import InviteTeamMemberDialog from './components/InviteTeamMemberDialog'
 import { SeatCapSuspendedNotice } from './components/SeatCapSuspendedNotice'
+import { usePuedeMejorarElPlan } from './usePuedeMejorarElPlan'
 import { PermissionGate } from '@/components/PermissionGate'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
@@ -131,17 +132,21 @@ function TeamsContent() {
   const [showSeatCapUpsell, setShowSeatCapUpsell] = useState(false)
 
   // La ventana y el aviso rojo dicen lo mismo. Con un plan nuevo (`limite`) se nombra el que tiene: no todo tope es el de Gratis.
+  // Quien no puede mejorar el plan no ve el botón (rebotaría en «Acceso denegado»): se le dice a quién pedírselo (`cta: null`).
+  const puedeMejorar = usePuedeMejorarElPlan()
   const textosDelTope = () => {
     const limite = seatStatus?.limite
-    if (!limite) return { title: t('seatCap.title'), desc: t('seatCap.desc'), cta: t('seatCap.cta') }
+    if (!limite) {
+      const title = t('seatCap.title')
+      if (!puedeMejorar) return { title, desc: t('seatCap.descAskOwner'), cta: null }
+      return { title, desc: t('seatCap.desc'), cta: t('seatCap.cta') }
+    }
     const { plan, sube } = limite
     const datos = { plan, count: seatStatus.cap ?? 0, sube: sube?.plan, usuarios: sube?.usuarios }
+    const title = t('seatCap.planTitle', datos)
+    if (!puedeMejorar) return { title, desc: t('seatCap.planDescAskOwner', datos), cta: null }
     const desc = !sube ? 'seatCap.planDescContact' : sube.usuarios === null ? 'seatCap.planDescUnlimited' : 'seatCap.planDescUsers'
-    return {
-      title: t('seatCap.planTitle', datos),
-      desc: t(desc, datos),
-      cta: sube ? t('seatCap.planCta', datos) : t('seatCap.planCtaView'),
-    }
+    return { title, desc: t(desc, datos), cta: sube ? t('seatCap.planCta', datos) : t('seatCap.planCtaView') }
   }
   const tope = textosDelTope()
 
@@ -1269,13 +1274,21 @@ function TeamsContent() {
             <DialogDescription>{tope.desc}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button variant="ghost" className="text-muted-foreground cursor-pointer" onClick={() => setShowSeatCapUpsell(false)}>
-              {tCommon('cancel')}
-            </Button>
-            <Button data-tour="team-seatcap-upgrade" onClick={goToUpgrade} className="cursor-pointer">
-              <Sparkles className="h-4 w-4 mr-2" />
-              {tope.cta}
-            </Button>
+            {tope.cta ? (
+              <>
+                <Button variant="ghost" className="text-muted-foreground cursor-pointer" onClick={() => setShowSeatCapUpsell(false)}>
+                  {tCommon('cancel')}
+                </Button>
+                <Button data-tour="team-seatcap-upgrade" onClick={goToUpgrade} className="cursor-pointer">
+                  <Sparkles className="h-4 w-4 mr-2" />
+                  {tope.cta}
+                </Button>
+              </>
+            ) : (
+              <Button onClick={() => setShowSeatCapUpsell(false)} className="cursor-pointer">
+                {t('suspendedByCap.dismiss')}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

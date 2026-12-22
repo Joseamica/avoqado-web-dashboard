@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SeatStatus } from '@/services/features.service'
 import Teams from '../Teams'
 
-const m = vi.hoisted(() => ({ leerCupo: vi.fn(), toast: vi.fn() }))
+const m = vi.hoisted(() => ({ rol: 'OWNER', leerCupo: vi.fn(), toast: vi.fn() }))
 
 vi.mock('react-i18next', async () => {
   const { createInstance } = await import('i18next')
@@ -28,9 +28,12 @@ vi.mock('@/api', () => ({ default: { get: async () => ({ data: {} }) } }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/demo' }) }))
 vi.mock('@/hooks/useWhiteLabelConfig', () => ({ useWhiteLabelConfig: () => ({}) }))
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ staffInfo: { role: 'OWNER' }, activeVenue: { timezone: 'America/Mexico_City' } }),
+  useAuth: () => ({ staffInfo: { role: m.rol }, activeVenue: { timezone: 'America/Mexico_City' } }),
 }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+// Como de verdad: la gerente no trae los permisos de facturación.
+vi.mock('@/hooks/use-access', () => ({
+  useAccess: () => ({ role: m.rol, can: (p: string) => m.rol === 'OWNER' || !p.startsWith('billing:') }),
+}))
 vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: (r: string) => r, getColor: () => undefined }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/useTeamInvitationTour', () => ({ useTeamInvitationTour: () => {} }))
@@ -53,6 +56,7 @@ vi.mock('@/services/team.service', () => ({
 }))
 
 beforeEach(() => {
+  m.rol = 'OWNER'
   m.leerCupo.mockReset()
   m.toast.mockReset()
 })
@@ -123,5 +127,43 @@ describe('Equipo: «Llegaste al límite» dice el plan que tiene', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'rechazo del servidor', hidden: true }))
     expect(m.toast).toHaveBeenCalledWith({ title: titulo, description: texto, variant: 'destructive' })
+  })
+})
+
+const casosSinPermiso: [string, Partial<SeatStatus>, string, string][] = [
+  [
+    'con `limite`',
+    { cap: 3, limite: { plan: 'Básico', sube: { plan: 'Pro', usuarios: null } } },
+    'Llegaste al límite de tu plan Básico',
+    'Tu plan Básico permite 3 usuarios. Para agregar más, pídele a quien administra el plan que lo mejore.',
+  ],
+  [
+    'sin `limite`',
+    { cap: 2 },
+    'Llegaste al límite de tu plan Gratis',
+    'El plan Gratis permite 2 usuarios. Para agregar más, pídele a quien administra el plan que lo mejore.',
+  ],
+  [
+    'tope de 1: singular',
+    { cap: 1, limite: { plan: 'Solo', sube: null } },
+    'Llegaste al límite de tu plan Solo',
+    'Tu plan Solo permite 1 usuario. Para agregar más, pídele a quien administra el plan que lo mejore.',
+  ],
+]
+
+describe('Equipo: quien no puede mejorar el plan no ve el botón que la rebotaría', () => {
+  it.each(casosSinPermiso)('gerente, %s', async (_caso, cupo, titulo, texto) => {
+    m.rol = 'MANAGER'
+    await montar(cupo)
+    const ventana = abrirVentana()
+    expect(ventana.getByRole('heading', { name: titulo })).toBeInTheDocument()
+    expect(ventana.getByText(texto)).toBeInTheDocument()
+    expect(ventana.queryByRole('button', { name: /Mejora|Ver mi plan|Cancelar/ })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'rechazo del servidor', hidden: true }))
+    expect(m.toast).toHaveBeenCalledWith({ title: titulo, description: texto, variant: 'destructive' })
+
+    fireEvent.click(ventana.getByRole('button', { name: 'Entendido' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 })

@@ -13,7 +13,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import {
@@ -22,14 +21,7 @@ import {
   type SeatCapSuspendedPerson,
   type SeatStatus,
 } from '@/services/features.service'
-
-/**
- * «Mejora tu plan» lleva a Facturación › Suscripciones: la abren ADMIN, OWNER y SUPERADMIN con `billing:read` y
- * `billing:subscriptions:read`, como sus dos rutas (venueRoutes). Sin los tres, el botón rebotaría (Codex c4 #3).
- */
-const PUESTOS_DE_FACTURACION = ['ADMIN', 'OWNER', 'SUPERADMIN']
-// Los de la ruta de Suscripciones y el de cambiar el plan ahí (Codex c5 #6): sin éste la página abre con los controles apagados.
-const PERMISOS_DE_SUSCRIPCIONES = ['billing:read', 'billing:subscriptions:read', 'billing:subscriptions:manage']
+import { usePuedeMejorarElPlan } from '../usePuedeMejorarElPlan'
 
 const nombreDe = (p: SeatCapSuspendedPerson) => `${p.firstName} ${p.lastName}`.trim()
 
@@ -70,7 +62,7 @@ export function SeatCapSuspendedNotice({
 }) {
   const { t } = useTranslation('team')
   const { toast } = useToast()
-  const { can, role } = useAccess()
+  const puedeMejorar = usePuedeMejorarElPlan()
   const queryClient = useQueryClient()
   const suspendidas = seatStatus?.suspendedByCap
   // `abierta` aparte del resultado: al cerrar, la ventana se desvanece con lo que dijo y no con «Volviendo a activar…».
@@ -146,7 +138,6 @@ export function SeatCapSuspendedNotice({
   if (!hayApagadas && !ventana?.abierta) return null
 
   const lugar = seatStatus?.cap == null ? Infinity : Math.max(0, seatStatus.cap - seatStatus.current)
-  const puedeMejorar = PERMISOS_DE_SUSCRIPCIONES.every(p => can(p)) && PUESTOS_DE_FACTURACION.includes(String(role))
   const lista = (nombres: string[]) => nombres.join(', ')
   const resultado = ventana?.resultado ?? null
 
