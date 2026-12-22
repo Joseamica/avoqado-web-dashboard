@@ -1,0 +1,71 @@
+/**
+ * hz:c222f6db:D4 · En Compras, filtrar desde la página 2 pedía la página 2 de lo filtrado: «Expirado» salía vacío aunque hubiera vencidas.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { beforeEach, expect, it, vi } from 'vitest'
+
+const estables = vi.hoisted(() => ({ i18n: { t: (k: string) => k, i18n: { language: 'es' } } }))
+const paquetes = vi.hoisted(() => ({ getPurchases: vi.fn() }))
+
+vi.mock('react-i18next', () => ({ useTranslation: () => estables.i18n }))
+vi.mock('@/services/creditPack.service', () => ({ default: paquetes }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => d }) }))
+
+import CreditPackPurchasesTab from '../CreditPackPurchases'
+
+const AYER = new Date(Date.now() - 86_400_000).toISOString()
+const compra = (n: number) => ({
+  id: `c${n}`, venueId: 'v1', customerId: 'cu1', customer: { id: 'cu1', firstName: `Ana ${n}` }, creditPackId: 'pk1', creditPack: { name: '5 clases' },
+  purchasedAt: AYER, expiresAt: AYER, status: 'ACTIVE', displayStatus: 'EXPIRED', amountPaid: 500, itemBalances: [], createdAt: AYER,
+})
+let total: { todas: number; EXPIRED: number }
+const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const pinta = (qc = client()) => {
+  render(<QueryClientProvider client={qc}><CreditPackPurchasesTab /></QueryClientProvider>)
+  return qc
+}
+const siguiente = () => fireEvent.click(screen.getByRole('button', { name: /next|siguiente/i }))
+const ultimaPeticion = () => paquetes.getPurchases.mock.calls.at(-1)?.[1]
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  total = { todas: 41, EXPIRED: 3 }
+  // Como el SERVIDOR: una página que no existe contesta vacía, no con error.
+  paquetes.getPurchases.mockImplementation(async (_v: string, { page, limit, status }: { page: number; limit: number; status?: 'EXPIRED' }) => {
+    const n = total[status ?? 'todas']
+    const desde = (page - 1) * limit
+    return {
+      data: Array.from({ length: Math.max(Math.min(n - desde, limit), 0) }, (_, i) => compra(desde + i + 1)),
+      meta: { page, limit, total: n, totalPages: Math.ceil(n / limit) },
+    }
+  })
+})
+
+it('filtrar «Expirado» desde la página 2 enseña las vencidas, en la página 1', async () => {
+  pinta()
+  await screen.findByText('Ana 1')
+  siguiente()
+  await screen.findByText('Ana 21')
+  fireEvent.click(screen.getByRole('button', { name: /purchases\.columns\.status/ }))
+  fireEvent.click(await screen.findByText('status.EXPIRED', { selector: '[role=dialog] *' }))
+  fireEvent.click(screen.getByRole('button', { name: /apply|aplicar/i }))
+  await screen.findByText('Ana 3')
+  expect(ultimaPeticion()).toEqual({ page: 1, limit: 20, status: 'EXPIRED' })
+})
+
+it('si la última página se queda sin compras, regresa a la que sí tiene', async () => {
+  total.todas = 21
+  const qc = pinta()
+  await screen.findByText('Ana 1')
+  siguiente()
+  await screen.findByText('Ana 21')
+  total.todas = 20
+  await qc.invalidateQueries({ queryKey: ['credit-pack-purchases'] })
+  await screen.findByText('Ana 20')
+  await waitFor(() => expect(ultimaPeticion()).toMatchObject({ page: 1 }))
+})

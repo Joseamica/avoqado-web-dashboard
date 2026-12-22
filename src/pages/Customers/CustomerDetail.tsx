@@ -47,7 +47,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import type { LoyaltyTransaction, CustomerGroup, LoyaltyTransactionType } from '@/types/customer'
 import type { CreditPackPurchase } from '@/types/creditPack'
 import { CambiarVencimiento } from '@/pages/CreditPacks/CambiarVencimiento'
-import { describeBalance, diasSinEstrenar, estadoVisible, faltasText } from '@/pages/CreditPacks/creditBalanceDisplay'
+import { describeBalance, diasSinEstrenar, faltasText } from '@/pages/CreditPacks/creditBalanceDisplay'
 import { PurchaseOrigin } from '@/pages/CreditPacks/PurchaseOrigin'
 
 import CustomerForm from './components/CustomerForm'
@@ -623,7 +623,7 @@ export default function CustomerDetail() {
 									) : creditPurchases.length > 0 ? (
 										<div className="space-y-4">
 											{creditPurchases.map((purchase) => {
-												const estado = estadoVisible(purchase)
+												const estado = purchase.displayStatus ?? purchase.status
 												const amountPaidNum = Number(purchase.amountPaid)
 												const amountStr = Number.isFinite(amountPaidNum) ? formatCurrency(amountPaidNum) : '—'
 												// hz:79185340:D6: sus días corren desde la primera clase y todavía no hay ninguna.

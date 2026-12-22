@@ -52,6 +52,9 @@ export interface CreditPackPurchase {
 	 * vacío, todavía no se estrena (no hay primera clase). */
 	daysFromFirstClass?: number | null
 	status: CreditPurchaseStatus
+	/** hz:c222f6db:D4: el estado que se ENSEÑA. Una compra vencida sigue `ACTIVE` en `status` (cambiarle el vencimiento la revive) y aquí dice
+	 * `EXPIRED`. Los botones se deciden con `status`. Un SERVIDOR anterior no lo manda. */
+	displayStatus?: CreditPurchaseStatus
 	amountPaid: number
 	itemBalances: CreditItemBalance[]
 	/** Sólo en compras con un Ilimitado (D679): faltas contadas por reserva; no castigan. */

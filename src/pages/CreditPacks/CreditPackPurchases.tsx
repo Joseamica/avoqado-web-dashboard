@@ -50,7 +50,7 @@ import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { includesNormalized } from '@/lib/utils'
 
 import { CambiarVencimiento } from './CambiarVencimiento'
-import { describeBalance, diasSinEstrenar, estadoVisible, faltasText } from './creditBalanceDisplay'
+import { describeBalance, diasSinEstrenar, faltasText } from './creditBalanceDisplay'
 import { PurchaseOrigin } from './PurchaseOrigin'
 
 /**
@@ -103,6 +103,16 @@ export default function CreditPackPurchasesTab() {
       }),
   })
   const { data: purchasesData, isLoading } = listQuery
+
+  // hz:c222f6db:D4: si lo filtrado cabe en menos páginas (o cambiar un vencimiento sacó la última de la lista), se regresa a la que sí hay.
+  const ultimaPagina = Math.max((purchasesData?.meta?.totalPages ?? 0) - 1, 0)
+  useEffect(() => {
+    if (purchasesData && pagination.pageIndex > ultimaPagina) setPagination(p => ({ ...p, pageIndex: ultimaPagina }))
+  }, [purchasesData, pagination.pageIndex, ultimaPagina])
+  const filtrar = (estados: string[]) => {
+    setStatusFilter(estados)
+    setPagination(p => ({ ...p, pageIndex: 0 }))
+  }
 
   const purchases = useMemo(() => {
     let result = purchasesData?.data || []
@@ -374,7 +384,7 @@ export default function CreditPackPurchasesTab() {
         accessorKey: 'status',
         header: t('purchases.columns.status'),
         cell: ({ row }) => {
-          const estado = estadoVisible(row.original)
+          const estado = row.original.displayStatus ?? row.original.status
           return <Badge variant={getStatusBadgeVariant(estado)}>{t(`status.${estado}`)}</Badge>
         },
       },
@@ -484,13 +494,13 @@ export default function CreditPackPurchasesTab() {
         <FilterPill
           label={getFilterDisplayLabel(statusFilter, t('purchases.columns.status'), statusLabels)}
           isActive={statusFilter.length > 0}
-          onClear={() => setStatusFilter([])}
+          onClear={() => filtrar([])}
         >
           <CheckboxFilterContent
             title={t('purchases.columns.status')}
             options={statusOptions}
             selectedValues={statusFilter}
-            onApply={setStatusFilter}
+            onApply={filtrar}
           />
         </FilterPill>
 
@@ -499,7 +509,7 @@ export default function CreditPackPurchasesTab() {
             variant="ghost"
             size="sm"
             className="h-9 text-muted-foreground hover:text-foreground cursor-pointer"
-            onClick={() => { setStatusFilter([]); setSearchTerm(''); setIsSearchOpen(false) }}
+            onClick={() => { filtrar([]); setSearchTerm(''); setIsSearchOpen(false) }}
           >
             <X className="h-4 w-4 mr-1" />
             {t('filters.clearAll')}
