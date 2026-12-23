@@ -14,6 +14,8 @@ import creditPackService from '@/services/creditPack.service'
 import type { CreditPackPurchase } from '@/types/creditPack'
 import { useVenueDateTime } from '@/utils/datetime'
 
+import { palabrasDelPaquete, tiposDe } from './palabrasDelPaquete'
+
 /**
  * hz:c222f6db:D2 · «Cambiar vencimiento» de un paquete ya comprado (Paquetes › Compras y ficha del cliente › Créditos). `purchase` es la
  * compra como se veía al abrir: si cambió después, el SERVIDOR lo rechaza en vez de pisarla. Repetir tras una duda no necesita llave: con la
@@ -90,7 +92,11 @@ export function CambiarVencimiento({ venueId, purchase, onClose }: { venueId: st
             <p className="text-sm text-muted-foreground mt-1">
               {fecha && !fechaSirve ? t('expiration.outOfRange') : t('expiration.wholeDay')}
             </p>
-            {purchase.daysFromFirstClass != null && <p className="text-sm text-muted-foreground mt-1">{t('expiration.stopsFirstClass')}</p>}
+            {purchase.daysFromFirstClass != null && (
+              <p className="text-sm text-muted-foreground mt-1">
+                {t('expiration.stopsFirstClass', palabrasDelPaquete(tiposDe(purchase.itemBalances)).reserva)}
+              </p>
+            )}
           </div>
           <div>
             <Label htmlFor="vencimiento-razon">{t('expiration.reasonLabel')}</Label>

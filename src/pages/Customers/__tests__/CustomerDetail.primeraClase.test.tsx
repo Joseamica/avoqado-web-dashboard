@@ -112,6 +112,19 @@ describe('Ficha de la clienta · vigencia de un paquete', () => {
     expect(screen.queryByText('detail.credits.noExpiry')).not.toBeInTheDocument()
   })
 
+  it('hz:05efe1a4:D2 · una de citas dice «primera cita» y una de las dos cosas «primera clase o cita», también en su Ilimitado', async () => {
+    const facial = { ...saldoIlimitado, product: { id: 'p3', name: 'Facial', type: 'APPOINTMENTS_SERVICE' } }
+    const sinFecha = { daysFromFirstClass: 30, expiresAt: null }
+    await abrirCreditos([
+      compra({ ...sinFecha, creditPack: { name: 'Faciales' }, itemBalances: [facial] }),
+      compra({ ...sinFecha, id: 'c2', creditPack: { name: 'De todo' }, itemBalances: [facial, { ...saldoIlimitado, id: 'b2' }] }),
+    ])
+    for (const llave of ['detail.credits.notStarted', 'unlimited.notStarted']) {
+      expect(within(tarjeta('Faciales')).getByText(`${llave}:30:cita`)).toBeInTheDocument()
+      expect(within(tarjeta('De todo')).getAllByText(`${llave}:30:mixto`)[0]).toBeInTheDocument()
+    }
+  })
+
   it('una compra reembolsada que nunca se estrenó no dice «Empieza en su primera clase»', async () => {
     await abrirCreditos([compra({ daysFromFirstClass: 30, expiresAt: null, status: 'REFUNDED' })])
     expect(screen.queryByText(/notStarted/)).not.toBeInTheDocument()

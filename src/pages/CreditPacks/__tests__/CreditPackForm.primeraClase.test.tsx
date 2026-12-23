@@ -9,7 +9,7 @@ import { useState, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const estables = vi.hoisted(() => ({
-  i18n: { t: (k: string) => k, i18n: { language: 'es' } },
+  i18n: { t: (k: string, o?: { context?: string }) => (o?.context ? `${k}:${o.context}` : k), i18n: { language: 'es' } },
 }))
 const paquetes = vi.hoisted(() => ({ getCreditPack: vi.fn(), createCreditPack: vi.fn(), updateCreditPack: vi.fn() }))
 const red = vi.hoisted(() => ({ get: vi.fn() }))
@@ -63,7 +63,7 @@ const sinFormulario = () => screen.queryByPlaceholderText('form.placeholders.val
 
 const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
 const campoDias = () => screen.getByPlaceholderText('form.placeholders.validityDays')
-const interruptor = () => screen.getByRole('switch', { name: 'form.fields.validityStartsOnFirstClass' })
+const interruptor = () => screen.getByRole('switch', { name: /^form\.fields\.validityStartsOnFirstClass/ })
 
 async function llenarAlta() {
   fireEvent.click(await screen.findByRole('button', { name: 'elegir Lagree' }))
@@ -274,6 +274,33 @@ describe('CreditPackForm · vigencia desde la primera clase', () => {
     pintar('pk1')
     await screen.findByText('Corte')
     expect(screen.getByText('form.validityStartsOnFirstClassOtherCredit')).toBeInTheDocument()
+  })
+
+  // hz:05efe1a4:D2: el interruptor, su ayuda y la del Ilimitado hablan de lo que trae el paquete.
+  it.each([
+    ['clases', [renglonClase], ''],
+    ['clases y un shake', [renglonClase, renglonShake], ''],
+    ['citas', [renglonCita], ':cita'],
+    ['clases y citas', [renglonClase, renglonCita], ':mixto'],
+    [
+      'un renglón para una clase y una cita',
+      [{ ...renglonClase, alsoProductIds: ['p3'], covers: [renglonClase.product, renglonCita.product] }],
+      ':mixto',
+    ],
+  ])('un paquete de %s usa su palabra', async (_caso, items, context) => {
+    paquetes.getCreditPack.mockResolvedValue(paquete({ validityDays: 30, items }))
+    pintar('pk1')
+    expect(await screen.findByText(`form.validityStartsOnFirstClassHelp${context}`)).toBeInTheDocument()
+    expect(screen.getByText(`form.fields.validityStartsOnFirstClass${context}`)).toBeInTheDocument()
+  })
+
+  it('la ayuda del Ilimitado habla de SU renglón; sin elegir nada dice las dos', async () => {
+    paquetes.getCreditPack.mockResolvedValue(paquete({ validityDays: 30, items: [renglonClase, renglonCita] }))
+    pintar('pk1')
+    expect(await screen.findByText('form.unlimitedHelp')).toBeInTheDocument()
+    expect(screen.getByText('form.unlimitedHelp:cita')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'form.fields.addItem' }))
+    expect(await screen.findByText('form.unlimitedHelp:mixto')).toBeInTheDocument()
   })
 
   it('con días negativos el interruptor se apaga también en el estado: al volver a 30 sigue apagado', async () => {

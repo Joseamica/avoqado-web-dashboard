@@ -57,6 +57,9 @@ function pintar(ui: ReactNode) {
   )
 }
 
+const CLASE = { id: 'p1', name: 'Lagree', type: 'CLASS' }
+const CITA = { id: 'p9', name: 'Facial', type: 'APPOINTMENTS_SERVICE' }
+
 const paquete = (over: Partial<CreditPack>): CreditPack => ({
   id: 'pk1',
   venueId: 'v1',
@@ -65,7 +68,7 @@ const paquete = (over: Partial<CreditPack>): CreditPack => ({
   currency: 'MXN',
   active: true,
   displayOrder: 0,
-  items: [],
+  items: [{ id: 'i1', productId: 'p1', quantity: 10, product: { id: 'p1', name: 'Lagree', type: 'CLASS', price: 0 } }],
   createdAt: '',
   updatedAt: '',
   ...over,
@@ -82,7 +85,7 @@ const compra = (over: Partial<CreditPackPurchase>): CreditPackPurchase => ({
   expiresAt: null,
   status: 'ACTIVE',
   amountPaid: 1000,
-  itemBalances: [],
+  itemBalances: [{ id: 'b0', productId: 'p1', product: CLASE, originalQuantity: 10, remainingQuantity: 10 }],
   createdAt: '2027-01-02T06:00:00.000Z',
   ...over,
 })
@@ -139,6 +142,20 @@ describe('Lista de paquetes · vigencia', () => {
     expect(within(fila('Viejo')).getByText('validity.days:60')).toBeInTheDocument()
     expect(within(fila('Sin días')).getByText('validity.noExpiry')).toBeInTheDocument()
   })
+
+  it('hz:05efe1a4:D2 · uno de citas dice «primera cita», y el que trae de las dos (aunque sea en un renglón) «primera clase o cita»', async () => {
+    const desde = { validityDays: 30, validityStartsOnFirstClass: true }
+    const renglon = { id: 'i', productId: 'p9', quantity: 8, product: { ...CITA, price: 0 } }
+    paquetes.getCreditPacks.mockResolvedValue([
+      paquete({ id: 'a', name: 'Faciales', ...desde, items: [renglon] }),
+      paquete({ id: 'b', name: 'De todo', ...desde, items: [{ ...renglon, covers: [CLASE, CITA] }] }),
+    ])
+    pintar(<CreditPacks />)
+    await screen.findByText('Faciales')
+    const fila = (nombre: string) => screen.getByText(nombre).closest('tr') as HTMLElement
+    expect(within(fila('Faciales')).getByText('validity.fromFirstClass:30:cita')).toBeInTheDocument()
+    expect(within(fila('De todo')).getByText('validity.fromFirstClass:30:mixto')).toBeInTheDocument()
+  })
 })
 
 describe('Compras · vigencia', () => {
@@ -170,6 +187,22 @@ describe('Compras · vigencia', () => {
     expect(within(fila('Bea Ruiz')).getByText(`F(${VENCE})`)).toBeInTheDocument()
     expect(within(fila('Cata Gil')).getByText('validity.noExpiry')).toBeInTheDocument()
     expect(within(fila('Dora Paz')).getByText(`F(${VENCE})`)).toBeInTheDocument()
+  })
+
+  it('hz:05efe1a4:D2 · una compra de citas dice «cita» en la columna, en su Ilimitado y en «Canjear»; con una clase, las dos', async () => {
+    const facial = { ...saldoIlimitado, id: 'b-facial', product: CITA }
+    await abrir([compra({ daysFromFirstClass: 30, expiresAt: null, itemBalances: [facial] })])
+    expect(screen.getByText('validity.notStarted:30:cita')).toBeInTheDocument()
+    abrirTodas()
+    expect(await screen.findByText('unlimited.notStarted:30:cita')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: /actions\.redeem/ }))
+    expect(within(await screen.findByRole('dialog')).getByText('unlimited.notStarted:30:cita')).toBeInTheDocument()
+  })
+
+  it('hz:05efe1a4:D2 · la palabra es de toda la compra, no de cada saldo', async () => {
+    await abrir([compra({ daysFromFirstClass: 30, expiresAt: null, itemBalances: [saldoIlimitado, { ...saldoClase, product: CITA }] })])
+    abrirTodas()
+    expect(await screen.findByText('unlimited.notStarted:30:mixto')).toBeInTheDocument()
   })
 
   it('una compra reembolsada que nunca se estrenó no dice «Empieza en su primera clase»', async () => {

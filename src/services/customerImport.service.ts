@@ -38,6 +38,8 @@ export type RenglonRevisado = {
     quedan: number | null
     de: number | null
     ilimitado: boolean
+    /** hz:05efe1a4:D2: los tipos de lo que trae el paquete. Un SERVIDOR anterior no los manda. */
+    productTypes?: string[]
   } | null
   sinPaquete?: 'VENCIDO' | 'SIN_CLASES'
   avisos: { codigo: AvisoDelRenglon; texto: string }[]
