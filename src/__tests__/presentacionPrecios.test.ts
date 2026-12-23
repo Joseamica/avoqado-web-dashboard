@@ -154,4 +154,17 @@ describe('precios.html: la oferta nueva suma los planes que llegan en `planesLib
     // Sueltas 114,600 · Básico 57,884 + 44,700 = 102,584 · Pro 92,684. Ahorro 21,916; sin IVA, 188.93. De Pro sólo falta Lealtad.
     expect(consejo(d)).toBe('💡 Te conviene el plan Pro: $799.00 + IVA/mes, ahorras $188.93 + IVA al mes y trae 1 función más.')
   })
+
+  it.each([
+    ['sin precio', { price: null }],
+    ['en $0', { price: 0 }],
+    ['sin nombre', { name: undefined }],
+  ])('un plan nuevo %s nunca se enseña ni se recomienda: la página dice que no pudo cargar', async (_, mal) => {
+    const body = nueva() as { success: true; data: { planesLibres: object[] } }
+    Object.assign(body.data.planesLibres[0], mal)
+    const { document: d } = cargarPagina('precios.html', () => ({ status: 200, body }))
+    await espera()
+    expect(textos(d, '#planes .card')).toEqual([])
+    expect(d.body.textContent).toContain('No pudimos cargar')
+  })
 })

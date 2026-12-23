@@ -277,6 +277,8 @@
     const data = (await r.json()).data
     // Los planes nuevos llegan aparte. Van al final: un empate lo gana SUELTO, luego Pro, Premium y luego ellos, como en el SERVIDOR.
     for (const p of data.planesLibres || []) {
+      // Un plan dañado saldría en «$0.00» y hasta se recomendaría: mejor «No pudimos cargar los precios».
+      if (!(p.price > 0 && p.name)) throw new Error('oferta dañada')
       data.plans.push({ tier: p.id, name: p.name, displayName: p.name, price: p.price })
       for (const f of data.features) if (p.includes.includes(f.id)) f.includedIn.push(p.id)
     }
