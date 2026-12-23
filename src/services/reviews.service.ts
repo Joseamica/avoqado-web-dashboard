@@ -30,7 +30,7 @@ export interface ReviewsPage {
     averageRating: number
     ratingCounts: Record<1 | 2 | 3 | 4 | 5, number>
     sentiment: { positive: number; neutral: number; negative: number }
-    /** % de cambio del promedio de los últimos 7 días contra los 7 anteriores; 0 si no hay con qué comparar. */
+    /** % que cambió el promedio de los últimos 7 días contra los 7 anteriores; 0 si el rango no trae completas las dos semanas. */
     trend: number
   }
 }
@@ -57,7 +57,7 @@ export async function fetchReviews(venueId: string, query: ReviewsQuery, signal?
  * panel nuevo no dependa de cuál se publica primero.
  * ponytail: se borra, con su prueba, cuando el SERVIDOR con `page` esté en producción.
  */
-function enElNavegador(todas: Review[], { page, ratings, sentiment, search, sort }: ReviewsQuery): ReviewsPage {
+function enElNavegador(todas: Review[], { fromDate, toDate, page, ratings, sentiment, search, sort }: ReviewsQuery): ReviewsPage {
   const filtradas = todas.filter(
     r =>
       (ratings.length === 0 || ratings.includes(r.overallRating)) &&
@@ -77,9 +77,10 @@ function enElNavegador(todas: Review[], { page, ratings, sentiment, search, sort
 
   const promedio = (lista: Review[]) => (lista.length ? lista.reduce((suma, r) => suma + r.overallRating, 0) / lista.length : 0)
   const cuantas = (cumple: (estrellas: number) => boolean) => filtradas.filter(r => cumple(r.overallRating)).length
-  const haceDias = (r: Review) => (Date.now() - Date.parse(r.createdAt)) / 86_400_000
-  const ultimaSemana = promedio(filtradas.filter(r => haceDias(r) <= 7))
-  const semanaAnterior = promedio(filtradas.filter(r => haceDias(r) > 7 && haceDias(r) <= 14))
+  const haceDias = (fecha: string) => (Date.now() - Date.parse(fecha)) / 86_400_000
+  const dosSemanas = haceDias(fromDate) >= 14 && haceDias(toDate) <= 0
+  const ultimaSemana = promedio(filtradas.filter(r => haceDias(r.createdAt) <= 7))
+  const semanaAnterior = promedio(filtradas.filter(r => haceDias(r.createdAt) > 7 && haceDias(r.createdAt) <= 14))
   return {
     reviews: filtradas.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
     pagination: { page, pageSize: PAGE_SIZE, total: filtradas.length, totalPages: Math.max(1, Math.ceil(filtradas.length / PAGE_SIZE)) },
@@ -94,7 +95,7 @@ function enElNavegador(todas: Review[], { page, ratings, sentiment, search, sort
         5: cuantas(n => n === 5),
       },
       sentiment: { positive: cuantas(n => n >= 4), neutral: cuantas(n => n === 3), negative: cuantas(n => n < 3) },
-      trend: ultimaSemana && semanaAnterior ? (ultimaSemana / semanaAnterior - 1) * 100 : 0,
+      trend: dosSemanas && ultimaSemana && semanaAnterior ? (ultimaSemana / semanaAnterior - 1) * 100 : 0,
     },
   }
 }

@@ -1,6 +1,6 @@
 // «Reseñas» (hz:6297cec3:D3): lo que se ve es del rango elegido, en días del negocio, con los números y las páginas del SERVIDOR.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/locales/en/reviews.json'
 import es from '@/locales/es/reviews.json'
@@ -22,11 +22,17 @@ vi.mock('@/components/PageTitleWithInfo', () => ({
 }))
 vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 const HOY = { from: new Date('2026-12-23T08:00:00.000Z'), to: new Date('2026-12-24T07:59:59.999Z') }
+const SEMANA_PASADA = { from: new Date('2026-12-14T08:00:00.000Z'), to: new Date('2026-12-21T07:59:59.999Z') }
 vi.mock('@/components/date-range-picker', () => ({
   DateRangePicker: ({ onUpdate }: { onUpdate: (v: unknown) => void }) => (
-    <button type="button" onClick={() => onUpdate({ range: HOY })}>
-      elegir hoy
-    </button>
+    <>
+      <button type="button" onClick={() => onUpdate({ range: HOY })}>
+        elegir hoy
+      </button>
+      <button type="button" onClick={() => onUpdate({ range: SEMANA_PASADA })}>
+        elegir semana pasada
+      </button>
+    </>
   ),
 }))
 // Los textos de verdad: una llave que falta sale con ⛔ en vez de esconderse detrás de su `defaultValue`.
@@ -83,6 +89,18 @@ const pintar = () => {
   const { rerender } = render(pagina())
   return { repintar: () => rerender(pagina()) }
 }
+const nuncaContesta = () => new Promise<never>(() => {})
+const VACIA = {
+  reviews: [],
+  pagination: { page: 1, pageSize: 20, total: 0, totalPages: 1 },
+  stats: {
+    totalInRange: 0,
+    averageRating: 0,
+    ratingCounts: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+    sentiment: { positive: 0, neutral: 0, negative: 0 },
+    trend: 0,
+  },
+}
 const ultimaPeticion = () => m.get.mock.lastCall![1].params
 const barras = () => Array.from(document.querySelectorAll<HTMLElement>('[style*="height"]')).map(b => b.style.height)
 
@@ -94,7 +112,10 @@ beforeEach(() => {
   m.get.mockImplementation(servidorNuevo)
   m.delete.mockResolvedValue({})
 })
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  onlineManager.setOnline(true)
+  vi.useRealTimers()
+})
 
 describe('lo que pide', () => {
   it('el último año en días completos del negocio, por páginas de 20', async () => {
@@ -176,19 +197,7 @@ describe('lo que enseña', () => {
   })
 
   it('un rango sin reseñas no dice que el negocio nunca ha tenido', async () => {
-    m.get.mockResolvedValue({
-      data: {
-        reviews: [],
-        pagination: { page: 1, pageSize: 20, total: 0, totalPages: 1 },
-        stats: {
-          totalInRange: 0,
-          averageRating: 0,
-          ratingCounts: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
-          sentiment: { positive: 0, neutral: 0, negative: 0 },
-          trend: 0,
-        },
-      },
-    })
+    m.get.mockResolvedValue({ data: VACIA })
     pintar()
     expect(await screen.findByText('No hay reseñas en este período')).toBeInTheDocument()
     expect(screen.queryByText('Aún no hay reseñas')).toBeNull()
@@ -233,6 +242,67 @@ describe('lo que enseña', () => {
   })
 })
 
+describe('mientras llega lo que se acaba de elegir', () => {
+  const nadaDeAntes = () => {
+    expect(screen.getByText('Cargando reseñas...')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/Clienta|Basado en|No hay reseñas|Página|115/)
+  }
+
+  it.each([
+    ['otro rango', () => fireEvent.click(screen.getByText('elegir hoy'))],
+    ['otra calificación', () => fireEvent.click(screen.getByTitle('4 estrellas'))],
+    // Lo escrito tarda 300 ms en salir, y ya es otra pregunta.
+    ['otra búsqueda', () => fireEvent.change(screen.getByRole('textbox'), { target: { value: 'café' } })],
+  ])('%s: no enseña lo anterior como si fuera la respuesta', async (_caso, elegir) => {
+    pintar()
+    await screen.findByText('Clienta 0')
+    m.get.mockImplementation(nuncaContesta)
+    elegir()
+    nadaDeAntes()
+  })
+
+  it('de un rango sin reseñas a otro: no sigue diciendo que no hay', async () => {
+    m.get.mockResolvedValue({ data: VACIA })
+    pintar()
+    await screen.findByText('No hay reseñas en este período')
+    m.get.mockImplementation(nuncaContesta)
+    fireEvent.click(screen.getByText('elegir hoy'))
+    nadaDeAntes()
+  })
+
+  it.each([
+    ['otra página', () => fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))],
+    ['otro orden', () => fireEvent.change(screen.getByRole('combobox'), { target: { value: 'oldest' } })],
+  ])('%s: los números son los mismos y se quedan; sólo la lista se atenúa', async (_caso, elegir) => {
+    pintar()
+    await screen.findByText('Clienta 0')
+    m.get.mockImplementation(nuncaContesta)
+    elegir()
+    expect(screen.getByText('Basado en 115 reseña(s)')).toBeInTheDocument()
+    expect(screen.getByText('Clienta 0').closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText('Cargando reseñas...')).toBeNull()
+  })
+
+  it('sin red tampoco deja la página anterior como si fuera la que se pidió', async () => {
+    pintar()
+    await screen.findByText('Clienta 0')
+    act(() => onlineManager.setOnline(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+    await waitFor(() => expect(screen.queryByText('Clienta 0')).toBeNull())
+  })
+
+  it('si falla una página que no es la primera, hay cómo volver', async () => {
+    pintar()
+    await screen.findByText('Clienta 0')
+    m.get.mockRejectedValue(new Error('sin respuesta'))
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+    const volver = await screen.findByRole('button', { name: 'loadFailure.backToFirstPage' }, { timeout: 4000 })
+    m.get.mockImplementation(servidorNuevo)
+    fireEvent.click(volver)
+    expect(await screen.findByText('Clienta 0')).toBeInTheDocument()
+  })
+})
+
 describe('con el SERVIDOR anterior, que manda todo el rango junto y sin contar', () => {
   // 45: las pares de 5 estrellas y las nones de 2; las primeras 14 son de la última semana.
   const TODAS = Array.from({ length: 45 }, (_, i) =>
@@ -243,7 +313,10 @@ describe('con el SERVIDOR anterior, que manda todo el rango junto y sin contar',
     }),
   )
 
-  beforeEach(() => m.get.mockResolvedValue({ data: { reviews: TODAS } }))
+  // Con llaves: lo que devuelve un `beforeEach`, vitest lo llama al terminar la prueba.
+  beforeEach(() => {
+    m.get.mockResolvedValue({ data: { reviews: TODAS } })
+  })
 
   it('mismos números y mismas páginas', async () => {
     pintar()
@@ -255,6 +328,21 @@ describe('con el SERVIDOR anterior, que manda todo el rango junto y sin contar',
     expect(screen.queryByText('Clienta 20')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
     await screen.findByText('Clienta 20')
+  })
+
+  it('«vs semana pasada» sólo sale si el rango trae completas las dos semanas', async () => {
+    const dosSemanas = ['2026-12-23', '2026-12-19', '2026-12-16', '2026-12-14'].map((dia, i) =>
+      resena(i, { overallRating: i < 2 ? 5 : 4, createdAt: `${dia}T20:00:00.000Z` }),
+    )
+    m.get.mockImplementation(async (_url, { params }) => ({
+      data: { reviews: dosSemanas.filter(r => r.createdAt >= params.fromDate && r.createdAt <= params.toDate) },
+    }))
+    pintar()
+    await screen.findByText('Clienta 0')
+    expect(screen.getByText(/25\.0% vs semana pasada/)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('elegir semana pasada'))
+    await screen.findByText('Basado en 3 reseña(s)')
+    expect(screen.queryByText(/vs semana pasada/)).toBeNull()
   })
 
   it('mismos filtros, búsqueda sin acentos y orden', async () => {

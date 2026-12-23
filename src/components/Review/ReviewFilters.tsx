@@ -75,7 +75,8 @@ export function ReviewFilters({ filters, onFiltersChange, totalCount, filteredCo
   return (
     <Card>
       <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
+        {/* El alto del contador en dos renglones: si sale o se va, los filtros no brincan. */}
+        <div className="flex min-h-9 items-center justify-between">
           <div className="flex items-center gap-2">
             <CardTitle className="text-base">{t('filters.title')}</CardTitle>
             {hasActiveFilters && totalCount !== undefined && (

@@ -20,20 +20,24 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useDebounce } from '@/hooks/useDebounce'
-import { fetchReviews, type ReviewSort, type ReviewsQuery } from '@/services/reviews.service'
+import { fetchReviews, type ReviewSort, type ReviewsPage, type ReviewsQuery } from '@/services/reviews.service'
 import { StaffRole, Review } from '@/types'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Settings } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { cn } from '@/lib/utils'
 import { zonaValida } from '@/utils/datetime'
 import { DateTime } from 'luxon'
+
+/** De qué reseñas habla una petición: ni la página ni el orden cambian cuáles son ni sus números. */
+const deCuales = ([, , query]: readonly unknown[]) => JSON.stringify({ ...(query as ReviewsQuery), page: 0, sort: '' })
 
 export default function ReviewSummary() {
   const { venueId } = useCurrentVenue()
@@ -100,6 +104,8 @@ function Resenas({ venueId }: { venueId: string | null }) {
     }
   }
 
+  const texto = filters.searchQuery.trim()
+  const search = useDebounce(texto, 300)
   // `sources` y `responseStatus` están apagados en ReviewFilters: al prenderlos, el SERVIDOR también tiene que filtrarlos.
   const query: ReviewsQuery = {
     fromDate: selectedRange.from.toISOString(),
@@ -108,25 +114,32 @@ function Resenas({ venueId }: { venueId: string | null }) {
     // Copia ordenada: elegir 4 y 5 o 5 y 4 es la misma pregunta.
     ratings: [...filters.ratings].sort(),
     sentiment: filters.sentiment,
-    search: useDebounce(filters.searchQuery.trim(), 300),
+    search,
     sort: sortBy,
   }
+  const queryKey = ['reviews', venueId, query] as const
   const reviewsQuery = useQuery({
-    queryKey: ['reviews', venueId, query],
+    queryKey,
     queryFn: ({ signal }) => fetchReviews(venueId!, query, signal),
     enabled: !!venueId,
     staleTime: 30_000,
     retry: 1,
     refetchOnWindowFocus: false,
-    placeholderData: keepPreviousData,
+    // Con otro rango o filtro, lo anterior son cifras de otra pregunta: se dice «Cargando».
+    placeholderData: (previa: ReviewsPage | undefined, anterior) =>
+      anterior && deCuales(anterior.queryKey) === deCuales(queryKey) ? previa : undefined,
   })
-  // Sin red, lo anterior no es la respuesta de lo que se acaba de elegir.
-  const pagina = reviewsQuery.isPlaceholderData && reviewsQuery.isPaused ? undefined : reviewsQuery.data
-  const leidas = pagina !== undefined
   const fallo = falloDeCarga(reviewsQuery)
+  // Como en Historial de cocina: un cero guardado no se da por bueno mientras se vuelve a pedir, y lo escrito ya es otra pregunta
+  // aunque tarde 300 ms en salir. Sin red, la página anterior no es la respuesta de la que se pidió.
+  const ceroEnDuda = reviewsQuery.data?.pagination.total === 0 && (reviewsQuery.isFetching || fallo)
+  const enDuda = texto !== search || ceroEnDuda || (reviewsQuery.isPlaceholderData && reviewsQuery.isPaused)
+  const pagina = enDuda ? undefined : reviewsQuery.data
+  const cargando = !pagina && !fallo
+  const raiz = useRef<HTMLDivElement>(null)
   const totalPages = pagina?.pagination.totalPages ?? 1
   // Si ya no hay tantas páginas (se borró la única reseña de la última), la última que sí existe.
-  if (pagina && !reviewsQuery.isPlaceholderData && currentPage > totalPages) setCurrentPage(totalPages)
+  if (pagina && !reviewsQuery.isPlaceholderData && !reviewsQuery.isFetching && currentPage > totalPages) setCurrentPage(totalPages)
 
   // Reset to page 1 when filters change
   const handleFiltersChange = (newFilters: ReviewFiltersState) => {
@@ -146,11 +159,9 @@ function Resenas({ venueId }: { venueId: string | null }) {
     setResponseDialogOpen(true)
   }
 
-  // Lo anterior sigue a la vista mientras llega lo que se acaba de elegir, para que los filtros no brinquen bajo el cursor.
-  const atenuada = cn('transition-opacity', reviewsQuery.isPlaceholderData && 'opacity-60')
-
   return (
-    <div className="p-6 space-y-6">
+    // Mientras carga conserva el alto que tenía: si se encoge, la barra de desplazamiento se va y los filtros brincan.
+    <div ref={raiz} className="p-6 space-y-6" style={{ minHeight: cargando ? raiz.current?.offsetHeight : undefined }}>
       {/* Header */}
       <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
         <PageTitleWithInfo title={t('title')} className="text-xl font-bold text-foreground" tooltip={t('info.page')} />
@@ -175,12 +186,20 @@ function Resenas({ venueId }: { venueId: string | null }) {
         </div>
       </div>
 
-      <AvisoDeCarga query={reviewsQuery} hayDatos={leidas} />
+      <AvisoDeCarga
+        query={reviewsQuery}
+        hayDatos={!!pagina}
+        volverAlInicio={currentPage > 1 && !pagina ? () => setCurrentPage(1) : undefined}
+      />
 
       {/* Stats */}
-      {pagina && (
-        <div className={atenuada} aria-busy={reviewsQuery.isPlaceholderData}>
-          <ReviewStats total={pagina.pagination.total} stats={pagina.stats} />
+      {pagina && <ReviewStats total={pagina.pagination.total} stats={pagina.stats} />}
+      {/* Del alto de las tarjetas, para que los filtros de abajo no brinquen bajo el cursor. */}
+      {cargando && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map(n => (
+            <Skeleton key={n} className="h-[138px] rounded-xl" />
+          ))}
         </div>
       )}
 
@@ -219,7 +238,7 @@ function Resenas({ venueId }: { venueId: string | null }) {
 
           {/* Reviews Grid */}
           {!pagina ? (
-            !fallo && (
+            cargando && (
               <div className="flex items-center justify-center py-12">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                 <span className="ml-2 text-foreground">{t('loading')}</span>
@@ -235,7 +254,10 @@ function Resenas({ venueId }: { venueId: string | null }) {
               </p>
             </div>
           ) : (
-            <div className={cn('space-y-4', atenuada)} aria-busy={reviewsQuery.isPlaceholderData}>
+            <div
+              className={cn('space-y-4 transition-opacity', reviewsQuery.isPlaceholderData && 'opacity-60')}
+              aria-busy={reviewsQuery.isPlaceholderData}
+            >
               {pagina.reviews.map(review => (
                 <ReviewCard
                   key={review.id}
