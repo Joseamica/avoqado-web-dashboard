@@ -223,6 +223,24 @@ export async function deletePrinter(venueId: string, printerId: string): Promise
 
 // ── Gateway ─────────────────────────────────────────────────────────────────
 
+/** Una estación cuya impresora no está sacando comandas (hz:ffa5d034:D3). `stale` = el aparato que lo dijo dejó de reportar. */
+export interface KitchenPendingAlert {
+  key: string
+  station: string
+  since: string
+  total: number
+  stale: boolean
+  lastSeenAt: string
+  devices: { id: string; name: string | null }[]
+  /** Hasta 20 por aparato; `total` es el número real. */
+  tickets: { orderNumber: string; place: string | null; failedAt: string; items: { name: string; quantity: number }[] }[]
+}
+
+export async function getKitchenPending(venueId: string): Promise<KitchenPendingAlert[]> {
+  const res = await api.get(`${base(venueId)}/kitchen-pending`)
+  return res.data.data.alerts
+}
+
 export async function getGateway(venueId: string): Promise<Gateway | null> {
   const res = await api.get(`${base(venueId)}/gateway`)
   return res.data.data

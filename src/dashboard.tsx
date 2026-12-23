@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react'
 import DashboardCommandPalette from './components/Sidebar/DashboardCommandPalette'
 import type { SidebarMeta } from './components/Sidebar/app-sidebar'
 import { DemoBanner } from './components/DemoBanner'
+import { AvisoDeImpresoraQueNoImprime } from '@/components/AvisoDeImpresoraQueNoImprime'
 import { TrialStatusBanner } from './components/TrialStatusBanner'
 import { PaymentSetupAlert } from './components/PaymentSetupAlert'
 import { VenueSuspendedScreen } from './components/VenueSuspendedScreen'
@@ -521,6 +522,9 @@ function DashboardContent() {
 
         {/* Trial Status Banner - show for non-demo venues with active feature trials */}
         {venue?.status !== 'TRIAL' && venue?.status !== 'LIVE_DEMO' && <TrialStatusBanner />}
+
+        {/* Una impresora de cocina que no imprime se ve desde cualquier página (hz:ffa5d034:D3). */}
+        <AvisoDeImpresoraQueNoImprime />
 
         <div className="flex flex-col flex-1 gap-4 p-4">
           {/* Main Content */}

@@ -13,6 +13,7 @@ import type {
   StaffSchedulePayload,
   StaffScheduleResult,
   ProductStaffResult,
+  UndoCheckInResult,
   UndoNoShowPlan,
   UndoNoShowResult,
 } from '@/types/reservation'
@@ -108,6 +109,16 @@ export const reservationService = {
 
   async checkIn(venueId: string, id: string): Promise<Reservation> {
     const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/check-in`)
+    return response.data
+  },
+
+  /** `expectedCheckedInAt`: la llegada que enseña la pantalla; si la reserva ya trae otra más nueva, el SERVIDOR no la toca. */
+  async undoCheckIn(venueId: string, id: string, expectedCheckedInAt: string | null): Promise<UndoCheckInResult> {
+    const response = await api.post(
+      `/api/v1/dashboard/venues/${venueId}/reservations/${id}/check-in/undo`,
+      { expectedCheckedInAt },
+      PLAZO_DE_UN_CAMBIO,
+    )
     return response.data
   },
 

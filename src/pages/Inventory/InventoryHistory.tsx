@@ -28,7 +28,7 @@ import { isFolioWaste, wasteCostDisplay, wasteUnrecordedOf } from './historyWast
 import { wasteReasonLabelKey } from '@/lib/inventoryWaste'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
 import { filtrosQueNoLleganAlArchivo, rangoInicialDelExporte } from './historyExport'
-import { translateReason } from './movementReason'
+import { isCostCorrection, translateReason } from './movementReason'
 
 /** Valor del filtro para un movimiento sin proveedor: no cambia con el idioma. */
 const NO_SUPPLIER = '__none__'
@@ -211,6 +211,8 @@ export default function InventoryHistory() {
         if (wasteCost) {
           if (wasteCost.kind !== 'amount') return false
           totalCost = Math.abs(wasteCost.amount)
+        } else if (isCostCorrection(movement)) {
+          totalCost = Math.abs(movement.totalCost ?? 0)
         } else {
           const movementType = (movement.type || '').toUpperCase()
           const showCostTypes = ['PURCHASE', 'RECEIVED', 'COUNT']
@@ -378,12 +380,13 @@ export default function InventoryHistory() {
           // - PURCHASE/RECEIVED: acquisition cost
           // - COUNT: value impact of recount adjustment
           const showCostTypes = ['PURCHASE', 'RECEIVED', 'COUNT']
-          if (!showCostTypes.includes(movementType)) {
+          if (!showCostTypes.includes(movementType) && !isCostCorrection(movement)) {
             return <span className="text-muted-foreground">-</span>
           }
 
+          // Una corrección de costo trae su diferencia en pesos y no tiene precio por unidad.
           const unitCost = movement.unitCost || movement.cost || 0
-          if (!unitCost) {
+          if (!unitCost && !isCostCorrection(movement)) {
             return <span className="text-muted-foreground">-</span>
           }
 
@@ -399,7 +402,7 @@ export default function InventoryHistory() {
 
           const salida = totalCost < 0
           return (
-            <span className={salida ? 'font-medium text-destructive' : 'font-medium'}>
+            <span className={salida ? 'font-medium whitespace-nowrap text-destructive' : 'font-medium whitespace-nowrap'}>
               {salida ? `−${Currency(Math.abs(totalCost))}` : Currency(totalCost)}
             </span>
           )
@@ -452,7 +455,7 @@ export default function InventoryHistory() {
                 <ArrowDown className="h-4 w-4 text-foreground" />
               )}
               <span className="text-muted-foreground">
-                {qty} {reasonLabel}
+                {isCostCorrection(row.original) ? reasonLabel : `${qty} ${reasonLabel}`}
               </span>
               {unrecorded !== null && (
                 <span className="text-xs text-muted-foreground">{t('history.waste.unrecorded', { quantity: Number(unrecorded.toFixed(3)) })}</span>
@@ -821,9 +824,9 @@ export default function InventoryHistory() {
                 </div>
 
                 {/* Ajuste */}
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-4">
                   <span className="text-sm font-medium text-muted-foreground">{t('history.adjustment')}</span>
-                  <span className="text-sm text-foreground">
+                  <span className="text-sm text-foreground text-right">
                     {(() => {
                       const qty = Math.abs(selectedMovement.previousStock - selectedMovement.newStock)
                       const isPositive = selectedMovement.newStock > selectedMovement.previousStock ||
@@ -864,6 +867,17 @@ export default function InventoryHistory() {
                   </div>
                 )}
 
+                {/* Corrección de costo: cuánto cambió lo que había */}
+                {isCostCorrection(selectedMovement) && (
+                  <div className="flex justify-between">
+                    <span className="text-sm font-medium text-muted-foreground">{t('history.detail.valueChange')}</span>
+                    <span className="text-sm text-foreground">
+                      {(selectedMovement.totalCost ?? 0) < 0 ? '−' : '+'}
+                      {Currency(Math.abs(selectedMovement.totalCost ?? 0))}
+                    </span>
+                  </div>
+                )}
+
                 {/* Merma con folio: motivo por código, costo real y «sin existencia» */}
                 {isFolioWaste(selectedMovement) && (
                   <>
@@ -893,6 +907,13 @@ export default function InventoryHistory() {
                       </div>
                     )}
                   </>
+                )}
+
+                {selectedMovement.staffName && (
+                  <div className="flex justify-between">
+                    <span className="text-sm font-medium text-muted-foreground">{t('history.export.columns.staff')}</span>
+                    <span className="text-sm text-foreground">{selectedMovement.staffName}</span>
+                  </div>
                 )}
 
                 {/* Proveedor - if available */}
