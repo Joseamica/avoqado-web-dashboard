@@ -62,12 +62,14 @@ type Repetido = {
   quantity: number
   createdAt: string
   createdByName: string | null
+  /** De qué fue, si no es de este paquete: otro de los suyos también paga esa clase (hz:cf6cbc51:D5). En las reservas, igual. */
+  productName?: string
   remaining: number | null
   otherPack: boolean
   /** Hecho a mano antes de lo de arriba. */
   earlierQuantity?: number
   /** Sus reservas de hoy que ya descontaron. Con `only` no hay nada hecho a mano: lo de arriba es de ellas. */
-  reservations?: { count: number; quantity: number; startsAt: string; only: boolean }
+  reservations?: { count: number; quantity: number; startsAt: string; only: boolean; productName?: string }
 }
 
 const SIN_COMPRAS: CreditPackPurchase[] = []
@@ -655,7 +657,7 @@ export default function CreditPackPurchasesTab() {
                     t(repetido.quantity < 0 ? 'repetido.descontado' : 'repetido.agregado', {
                       quien: repetido.createdByName ?? t('repetido.alguien'),
                       cantidad: Math.abs(repetido.quantity),
-                      producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                      producto: repetido.productName ?? (redeemingBalance ?? adjustingBalance)?.product.name,
                       hora: formatTime(repetido.createdAt),
                     }),
                   !!repetido.earlierQuantity &&
@@ -666,7 +668,7 @@ export default function CreditPackPurchasesTab() {
                     t('repetido.reserva', {
                       count: repetido.reservations.count,
                       cantidad: Math.abs(repetido.reservations.quantity),
-                      producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                      producto: repetido.reservations.productName ?? (redeemingBalance ?? adjustingBalance)?.product.name,
                       hora: formatTime(repetido.reservations.startsAt),
                     }),
                   repetido.otherPack && t('repetido.otroPaquete'),

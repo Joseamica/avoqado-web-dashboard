@@ -370,6 +370,14 @@ it.each([
   ['a mano y dos reservas', {}, { count: 2, quantity: -3, only: false }, `repetido.descontado:Lupita:1:Yoga:H(${A_LAS}) repetido.reserva:2:3:Yoga:H(CLASE)`],
   ['tres a mano', { earlierQuantity: -2 }, null, `repetido.descontado:Lupita:1:Yoga:H(${A_LAS}) repetido.antesDescontado:2`],
   ['sumó dos veces', { quantity: 2, earlierQuantity: 3 }, null, `repetido.agregado:Lupita:2:Yoga:H(${A_LAS}) repetido.antesAgregado:3`],
+  // hz:cf6cbc51:D5: otro de sus paquetes también paga esta clase; se nombra lo que de verdad se movió, no el paquete que se está tocando.
+  ['a mano, de un paquete para varias clases', { productName: 'Hatha o Yoga' }, null, `repetido.descontado:Lupita:1:Hatha o Yoga:H(${A_LAS})`],
+  [
+    'sus reservas, de clases distintas',
+    { createdByName: null, quantity: -2 },
+    { count: 2, quantity: -2, only: true, productName: 'Hatha y Yoga' },
+    'repetido.reserva:2:2:Hatha y Yoga:H(CLASE)',
+  ],
 ])('dice todo lo que ya se le descontó hoy: %s', async (_n, hecho, reservas, texto) => {
   const CLASE = '2026-12-22T16:00:00.000Z'
   paquetes.redeemItem.mockRejectedValueOnce(yaHayOtro('t1', { ...hecho, ...(reservas && { reservations: { ...reservas, startsAt: CLASE } }) }))
