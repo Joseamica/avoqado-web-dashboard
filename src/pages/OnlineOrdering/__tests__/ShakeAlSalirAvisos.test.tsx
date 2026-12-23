@@ -41,7 +41,7 @@ import { SettingsTab } from '../components/SettingsTab'
 
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
-const AVISO = 'Tus clientas todavía no lo ven: actualiza la terminal o el POS y ábrelo una vez.'
+const AVISO = 'Tus clientas todavía no lo ven: actualiza la terminal o el POS y ábrelo una vez con alguien que pueda cobrar.'
 
 const ajustes = (over: Record<string, unknown> = {}) => ({
   enabled: false,
@@ -108,6 +108,34 @@ describe('Ajustes · aviso bajo «Bebidas por salida»', () => {
     await abrir(over)
     expect(campo()).toBeInTheDocument()
     expect(screen.queryByText(AVISO)).toBeNull()
+  })
+
+  it('sin clases no salen el campo ni el aviso, y guardar otro ajuste no manda las bebidas', async () => {
+    await abrir({ salidas: { cajaCapaz: false, hayClases: false } })
+    expect(campo()).toBeNull()
+    expect(screen.queryByText(AVISO)).toBeNull()
+    updateSettings.mockResolvedValue(ajustes({ minOrderAmount: 80, salidas: { cajaCapaz: false, hayClases: false } }))
+    fireEvent.change(screen.getByLabelText(esOnline.settings.minOrder), { target: { value: '80' } })
+    await guardar()
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith('venue-1', { minOrderAmount: 80 }))
+  })
+
+  it('si las clases se van con las bebidas a medio editar, «Guardar» no las manda', async () => {
+    await abrir({ salidas: { cajaCapaz: true, hayClases: true } })
+    fireEvent.change(campo()!, { target: { value: '10' } })
+    getSettings.mockResolvedValue(ajustes({ salidas: { cajaCapaz: true, hayClases: false } }))
+    await releer()
+    await waitFor(() => expect(campo()).toBeNull())
+    updateSettings.mockResolvedValue(ajustes({ minOrderAmount: 80, salidas: { cajaCapaz: true, hayClases: false } }))
+    fireEvent.change(screen.getByLabelText(esOnline.settings.minOrder), { target: { value: '80' } })
+    await guardar()
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith('venue-1', { minOrderAmount: 80 }))
+  })
+
+  it('con clases: el campo y el aviso, como siempre', async () => {
+    await abrir({ salidas: { cajaCapaz: false, hayClases: true } })
+    expect(campo()).toHaveValue(6)
+    expect(screen.getByText(AVISO)).toBeInTheDocument()
   })
 
   it('sin el campo a la vista no sale', async () => {

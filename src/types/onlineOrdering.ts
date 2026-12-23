@@ -60,8 +60,8 @@ export interface OnlineOrderingSettings {
   alLlegarCajasViejasHayMas?: boolean
   /** hz:a5bfc2b4:D1 · Bebidas o alimentos que la barra acepta para clases que terminan en los mismos 15 min (1–100). Opcional: un servidor viejo no lo manda. */
   bebidasPorSalida?: number
-  /** hz:a5bfc2b4:D1 · `cajaCapaz: false` = ninguna caja que entienda los pedidos para la salida se abrió en 7 días. Opcional: servidor viejo. */
-  salidas?: { cajaCapaz: boolean }
+  /** hz:a5bfc2b4:D1 · `cajaCapaz: false` = ninguna caja que entienda los pedidos para la salida se abrió en 7 días; `hayClases: false` = el negocio no tiene clases. Opcional: servidor viejo. */
+  salidas?: { cajaCapaz: boolean; hayClases?: boolean }
 }
 
 /** hz:a5bfc2b4:D1 · A qué salida de clase va un pedido (`hora` en ISO). Opcional: un servidor viejo no lo manda y el pedido se ve como siempre. */

@@ -389,8 +389,9 @@ export function SettingsTab() {
   const hasPayment = noOne || payAtPickup || (cardOn && merchantStatus === 'READY')
 
   const watched = watch()
-  // Sólo con «Nadie» (el servidor ofrece pedidos para la salida sólo cuando nadie confirma) y el interruptor prendido.
-  bebidasVisible.current = noOne && alLlegarOn && typeof settings?.bebidasPorSalida === 'number'
+  // Sólo con «Nadie» (el servidor ofrece pedidos para la salida sólo cuando nadie confirma), el interruptor prendido y un negocio con
+  // clases (sin `hayClases`, servidor anterior, se muestra).
+  bebidasVisible.current = noOne && alLlegarOn && typeof settings?.bebidasPorSalida === 'number' && settings.salidas?.hayClases !== false
   const hasChanges =
     !!saved && Object.keys(buildPatch(bebidasVisible.current ? watched : { ...watched, bebidasPorSalida: undefined }, saved)).length > 0
   // Ruling 65: los campos que se editan aquí (distintos de lo guardado) y que otra persona cambió en el SERVIDOR desde la lectura sobre

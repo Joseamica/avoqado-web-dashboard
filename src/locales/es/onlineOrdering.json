@@ -86,7 +86,7 @@
       "label": "Bebidas por salida",
       "help": "Cuántas bebidas o alimentos aceptas para clases que terminan en los mismos 15 minutos.",
       "error": "Escribe un número entero de 1 a 100.",
-      "cajaSinActualizar": "Tus clientas todavía no lo ven: actualiza la terminal o el POS y ábrelo una vez."
+      "cajaSinActualizar": "Tus clientas todavía no lo ven: actualiza la terminal o el POS y ábrelo una vez con alguien que pueda cobrar."
     },
     "manualPause": "Pausar pedidos",
     "manualPauseHelp": "Mientras esté pausada no llegan pedidos nuevos.",

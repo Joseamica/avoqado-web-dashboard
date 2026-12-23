@@ -86,7 +86,7 @@
       "label": "Drinks per class exit",
       "help": "How many drinks or food items you accept for classes that end within the same 15 minutes.",
       "error": "Enter a whole number from 1 to 100.",
-      "cajaSinActualizar": "Your customers don't see it yet: update the terminal or the POS and open it once."
+      "cajaSinActualizar": "Your customers don't see it yet: update the terminal or the POS and open it once as someone who can take payments."
     },
     "manualPause": "Pause orders",
     "manualPauseHelp": "While paused, no new orders arrive.",
