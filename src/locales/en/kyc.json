@@ -94,6 +94,7 @@
     "approveDialog": {
       "title": "Approve KYC Verification",
       "description": "Are you sure you want to approve KYC for {{venueName}}? This will allow them to accept payments.",
+      "descriptionOutOfService": "Its documents will be approved, but {{venueName}} will stay suspended or closed. Reactivating it is a separate decision, made in “Change status”.",
       "cancel": "Cancel"
     },
     "rejectDialog": {
@@ -118,6 +119,7 @@
     "toast": {
       "approveSuccess": "KYC Approved",
       "approveDescription": "{{venueName}} has been approved and can now accept payments.",
+      "approveDescriptionOutOfService": "{{venueName}}'s documents were approved. The venue is still suspended or closed.",
       "approveFailed": "Approval Failed",
       "rejectSuccess": "KYC Rejected",
       "rejectDescription": "{{venueName}} has been notified of the rejection.",

@@ -30,6 +30,7 @@ import {
   ExternalLink,
 } from 'lucide-react'
 import { superadminAPI } from '@/services/superadmin.service'
+import { isOutOfServiceVenueStatus } from '@/types/superadmin'
 import { useVenueDateTime } from '@/utils/datetime'
 
 interface _KYCDocument {
@@ -54,6 +55,7 @@ interface KYCData {
     name: string
     slug: string
     entityType: string
+    status?: string
     kycStatus: string
     kycSubmittedAt: string | null
     kycCompletedAt: string | null
@@ -105,10 +107,13 @@ const KYCReview: React.FC = () => {
   // Approve mutation
   const approveMutation = useMutation({
     mutationFn: () => superadminAPI.approveKYC(venueId!),
-    onSuccess: () => {
+    onSuccess: aprobado => {
       toast({
         title: t('review.toast.approveSuccess'),
-        description: t('review.toast.approveDescription', { venueName: kycData?.venue.name }),
+        description: t(
+          isOutOfServiceVenueStatus(aprobado?.status) ? 'review.toast.approveDescriptionOutOfService' : 'review.toast.approveDescription',
+          { venueName: kycData?.venue.name },
+        ),
       })
       queryClient.invalidateQueries({ queryKey: ['kyc-review', venueId] })
       queryClient.invalidateQueries({ queryKey: ['superadmin-venues'] })
@@ -548,7 +553,9 @@ const KYCReview: React.FC = () => {
           <DialogHeader>
             <DialogTitle>{t('review.approveDialog.title')}</DialogTitle>
             <DialogDescription>
-              {t('review.approveDialog.description', { venueName: venue.name })}
+              {t(isOutOfServiceVenueStatus(venue.status) ? 'review.approveDialog.descriptionOutOfService' : 'review.approveDialog.description', {
+                venueName: venue.name,
+              })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

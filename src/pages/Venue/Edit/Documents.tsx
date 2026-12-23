@@ -20,6 +20,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 import { StaffRole } from '@/types'
 import { superadminAPI } from '@/services/superadmin.service'
+import { isOutOfServiceVenueStatus } from '@/types/superadmin'
 
 interface VenueDocuments {
   id: string
@@ -38,6 +39,7 @@ interface VenueDocuments {
   legalName: string | null
   fiscalRegime: string | null
   entityType: 'PERSONA_FISICA' | 'PERSONA_MORAL' | null
+  status?: string
   // KYC status
   kycStatus: string
   kycRejectionReason: string | null
@@ -165,12 +167,14 @@ export default function VenueDocuments() {
   // Superadmin: Approve KYC mutation
   const approveKycMutation = useMutation({
     mutationFn: () => superadminAPI.approveKYC(venueId!),
-    onSuccess: () => {
+    onSuccess: aprobado => {
       toast({
         title: t('edit.documents.superadmin.approveSuccess', { defaultValue: 'KYC Aprobado' }),
-        description: t('edit.documents.superadmin.approveSuccessDesc', {
-          defaultValue: 'La documentación KYC ha sido aprobada exitosamente.',
-        }),
+        description: isOutOfServiceVenueStatus(aprobado?.status)
+          ? t('kyc:review.toast.approveDescriptionOutOfService', { venueName: venue?.name })
+          : t('edit.documents.superadmin.approveSuccessDesc', {
+              defaultValue: 'La documentación KYC ha sido aprobada exitosamente.',
+            }),
       })
       setIsApproveDialogOpen(false)
       queryClient.invalidateQueries({ queryKey: ['venue-documents', venueId] })
@@ -727,9 +731,12 @@ export default function VenueDocuments() {
               {t('edit.documents.superadmin.approveDialogTitle', { defaultValue: 'Confirmar Aprobación' })}
             </DialogTitle>
             <DialogDescription>
-              {t('edit.documents.superadmin.approveDialogDesc', {
-                defaultValue: '¿Estás seguro de que deseas aprobar la documentación KYC de esta sucursal? La sucursal podrá comenzar a procesar pagos reales.',
-              })}
+              {isOutOfServiceVenueStatus(venue?.status)
+                ? t('kyc:review.approveDialog.descriptionOutOfService', { venueName: venue?.name })
+                : t('edit.documents.superadmin.approveDialogDesc', {
+                    defaultValue:
+                      '¿Estás seguro de que deseas aprobar la documentación KYC de esta sucursal? La sucursal podrá comenzar a procesar pagos reales.',
+                  })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
