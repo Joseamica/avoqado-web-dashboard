@@ -869,7 +869,8 @@
         "reviewing": "We are reviewing your documents",
         "missing": "We need your documents to ship it",
         "explanation": "We ship your terminal as soon as we approve them. If we do not approve them, we refund you in full.",
-        "cta": "Activate payments"
+        "cta": "Activate payments",
+        "askOwner": "Ask the owner or an administrator to upload them under “Activate payments” on their Home page."
       },
       "title": "Order",
       "notFound": "Order not found",

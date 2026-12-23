@@ -1,15 +1,16 @@
 /** La terminal se paga desde el día 1 y se envía al aprobar los documentos: qué ve el dueño antes de pagar y después (hz:7ec64f51:D2). */
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const estado = vi.hoisted(() => ({ kycStatus: 'NOT_SUBMITTED', pedido: {} as Record<string, unknown> }))
+const estado = vi.hoisted(() => ({ kycStatus: 'NOT_SUBMITTED', rol: 'OWNER', espera: true, pedido: {} as Record<string, unknown> }))
 
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, canAny: () => true, canAll: () => true }) }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio', venue: { kycStatus: estado.kycStatus, status: 'ACTIVE' } }),
 }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { role: estado.rol } }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: () => '' }) }))
 vi.mock('react-i18next', () => ({
@@ -19,6 +20,7 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/services/tpvOrder.service', () => ({
   tpvOrderService: {
+    waitsForDocuments: async () => estado.espera,
     getById: async () => ({
       id: 'o1',
       orderNumber: 'AVO-1',
@@ -48,6 +50,8 @@ const pintar = (ui: React.ReactNode) =>
 
 beforeEach(() => {
   estado.kycStatus = 'NOT_SUBMITTED'
+  estado.rol = 'OWNER'
+  estado.espera = true
   estado.pedido = {}
 })
 
@@ -65,9 +69,22 @@ describe('antes de pagar', () => {
     await screen.findByText('purchaseWizard.step1.title')
     expect(screen.queryByText(aviso)).not.toBeInTheDocument()
   })
+
+  it('sin documentos aprobados pero ya con cuenta de cobro (lo dice el SERVIDOR): tampoco', async () => {
+    estado.espera = false
+    pintar(<TerminalPurchaseWizard open onOpenChange={() => {}} />)
+    await waitFor(() => expect(screen.queryByText(aviso)).not.toBeInTheDocument())
+  })
 })
 
 describe('después de pagar, en el pedido', () => {
+  it('a una gerente le dice a quién pedírselo: «Activar mis cobros» no le abre', async () => {
+    estado.rol = 'MANAGER'
+    pintar(<TerminalOrderDetail />)
+    expect(await screen.findByText(/Pídele al dueño o a un administrador/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Activar mis cobros' })).not.toBeInTheDocument()
+  })
+
   it('sin mandar documentos: dice qué falta y lleva a mandarlos', async () => {
     pintar(<TerminalOrderDetail />)
     expect(await screen.findByText('Para enviarla faltan tus documentos')).toBeInTheDocument()
@@ -81,9 +98,13 @@ describe('después de pagar, en el pedido', () => {
     expect(screen.queryByRole('link', { name: 'Activar mis cobros' })).not.toBeInTheDocument()
   })
 
-  it('🔴 pagado por SPEI ya no enseña «haz la transferencia»: pagaría dos veces', async () => {
+  it.each([
+    ['pagado', { paymentStatus: 'PAID' }],
+    ['con el comprobante arriba', { paymentStatus: 'PROOF_UPLOADED', fulfillmentStatus: 'NEW' }],
+    ['vencido', { paymentStatus: 'EXPIRED', fulfillmentStatus: 'NEW' }],
+  ])('🔴 SPEI %s ya no enseña «haz la transferencia»: pagaría dos veces', async (_n, pedido) => {
     const speiRecipient = { beneficiary: 'Avoqado', bank: 'BBVA', clabe: '012', rfc: 'X', amountCents: 100, concept: 'AVO-1' }
-    estado.pedido = { paymentMethod: 'SPEI', speiRecipient }
+    estado.pedido = { paymentMethod: 'SPEI', speiRecipient, ...pedido }
     pintar(<TerminalOrderDetail />)
     await screen.findByText(/AVO-1/)
     expect(screen.queryByText('Datos para tu transferencia SPEI')).not.toBeInTheDocument()
@@ -91,6 +112,7 @@ describe('después de pagar, en el pedido', () => {
 
   it.each([
     ['documentos aprobados', 'VERIFIED', {}],
+    ['ya con cuenta de cobro', 'NOT_SUBMITTED', { waitsForDocuments: false }],
     ['todavía sin pagar', 'NOT_SUBMITTED', { paymentStatus: 'AWAITING_PAYMENT', fulfillmentStatus: 'NEW' }],
     ['reembolsado', 'REJECTED', { paymentStatus: 'REFUNDED', fulfillmentStatus: 'CANCELLED' }],
   ])('%s: sin aviso', async (_n, kycStatus, pedido) => {

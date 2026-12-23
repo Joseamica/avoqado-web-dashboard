@@ -43,7 +43,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
-import { canMoveMoney } from '@/lib/kyc-utils'
+import { useTerminalWaitsForDocuments } from '@/hooks/use-terminal-waits-for-documents'
 import { isTerminalOnline } from '@/lib/terminal-status'
 import { useDebounce } from '@/hooks/useDebounce'
 import { paymentProviderAPI, type MerchantAccount } from '@/services/paymentProvider.service'
@@ -143,7 +143,7 @@ export default function Tpvs() {
   // opening so a refresh doesn't re-trigger the wizard mid-flow.
   // La terminal se compra desde el día 1 y se envía al aprobar los documentos (founder, 23-dic-2026; cambia su D5 del 17-sep). El freno
   // del envío vive en el SERVIDOR (`assignSerials`); aquí sólo se avisa antes de pagar.
-  const seEnviaAlAprobar = !canMoveMoney(venue ?? null)
+  const seEnviaAlAprobar = useTerminalWaitsForDocuments(venue ?? null, venueId)
 
   useEffect(() => {
     if (searchParams.get('action') === 'buy') {

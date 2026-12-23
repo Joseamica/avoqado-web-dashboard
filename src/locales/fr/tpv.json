@@ -515,7 +515,8 @@
         "reviewing": "Nous examinons vos documents",
         "missing": "Il nous faut vos documents pour l’expédier",
         "explanation": "Nous expédions votre terminal dès que nous les approuvons. Sinon, nous vous remboursons intégralement.",
-        "cta": "Activer mes encaissements"
+        "cta": "Activer mes encaissements",
+        "askOwner": "Demandez au propriétaire ou à un administrateur de les envoyer depuis « Activez vos encaissements », sur sa page d’accueil."
       }
     }
   }

@@ -893,7 +893,8 @@
         "reviewing": "Estamos revisando tus documentos",
         "missing": "Para enviarla faltan tus documentos",
         "explanation": "Enviamos tu terminal en cuanto los aprobemos. Si no los aprobamos, te devolvemos todo tu dinero.",
-        "cta": "Activar mis cobros"
+        "cta": "Activar mis cobros",
+        "askOwner": "Pídele al dueño o a un administrador que los suba en «Activa tus cobros», en su Inicio."
       },
       "title": "Pedido",
       "notFound": "Pedido no encontrado",

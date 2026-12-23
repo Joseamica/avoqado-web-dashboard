@@ -17,7 +17,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { useAuth } from '@/context/AuthContext'
 import { canMoveMoney } from '@/lib/kyc-utils'
+import { StaffRole } from '@/types'
 import { useVenueDateTime } from '@/utils/datetime'
 import { formatMxnCents } from '@/config/tpvCatalog'
 import {
@@ -51,6 +53,7 @@ export default function TerminalOrderDetail() {
   const { t: tCommon } = useTranslation('common')
   const { id } = useParams<{ id: string }>()
   const { venue, venueId, fullBasePath } = useCurrentVenue()
+  const { user } = useAuth()
   const [searchParams] = useSearchParams()
   const { formatDate } = useVenueDateTime()
   const { toast } = useToast()
@@ -100,7 +103,10 @@ export default function TerminalOrderDetail() {
     )
   }
 
-  const esperaDocumentos = order.paymentStatus === 'PAID' && order.fulfillmentStatus === 'AWAITING_SERIALS' && !canMoveMoney(venue ?? null)
+  const esperaDocumentos = order.paymentStatus === 'PAID' && order.fulfillmentStatus === 'AWAITING_SERIALS' && !canMoveMoney(venue ?? null) && order.waitsForDocuments !== false
+  // «Activar mis cobros» sólo abre para dueño y administrador: a una gerente la regresaría al inicio sin explicarle nada.
+  const rol = (venue as { role?: string } | null)?.role ?? user?.role
+  const puedeActivar = rol === StaffRole.OWNER || rol === StaffRole.ADMIN || rol === StaffRole.SUPERADMIN
   const yaLosEnvio = venue?.kycStatus === 'PENDING_REVIEW' || venue?.kycStatus === 'IN_REVIEW'
 
   return (
@@ -140,7 +146,14 @@ export default function TerminalOrderDetail() {
                 defaultValue: 'Enviamos tu terminal en cuanto los aprobemos. Si no los aprobamos, te devolvemos todo tu dinero.',
               })}
             </p>
-            {!yaLosEnvio && (
+            {!yaLosEnvio && !puedeActivar && (
+              <p>
+                {t('orders.detail.documents.askOwner', {
+                  defaultValue: 'Pídele al dueño o a un administrador que los suba en «Activa tus cobros», en su Inicio.',
+                })}
+              </p>
+            )}
+            {!yaLosEnvio && puedeActivar && (
               <Button asChild size="sm">
                 <Link to={`${fullBasePath}/activar-cobros`}>
                   {t('orders.detail.documents.cta', { defaultValue: 'Activar mis cobros' })}
@@ -227,8 +240,8 @@ export default function TerminalOrderDetail() {
         </CardContent>
       </Card>
 
-      {/* SPEI bank details + upload. Ya pagado no: «haz la transferencia» le pediría pagar otra vez mientras espera sus documentos. */}
-      {order.paymentMethod === 'SPEI' && order.speiRecipient && order.paymentStatus !== 'PAID' && order.paymentStatus !== 'REFUNDED' && (
+      {/* SPEI bank details + upload. Pagado, reembolsado o vencido no: «haz la transferencia» le pediría pagar otra vez, o tarde. */}
+      {order.paymentMethod === 'SPEI' && order.speiRecipient && ['AWAITING_PROOF', 'PROOF_UPLOADED', 'REJECTED'].includes(order.paymentStatus) && (
         <SpeiPaymentSection order={order} />
       )}
 
@@ -349,8 +362,8 @@ function SpeiPaymentSection({ order }: { order: TerminalOrder }) {
 
   return (
     <>
-      {/* Bank details */}
-      <Card className="border-input">
+      {/* Bank details. Con el comprobante arriba ya transfirió: volver a enseñarlos lo invita a pagar dos veces. */}
+      {!showProofUploaded && (<Card className="border-input">
         <CardHeader>
           <CardTitle className="text-base">
             {t('orders.detail.spei.bankDetailsTitle', {
@@ -384,7 +397,7 @@ function SpeiPaymentSection({ order }: { order: TerminalOrder }) {
             value={order.orderNumber}
           />
         </CardContent>
-      </Card>
+      </Card>)}
 
       {/* Rejection notice */}
       {order.paymentStatus === 'REJECTED' && (

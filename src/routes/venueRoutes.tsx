@@ -527,9 +527,9 @@ export function createVenueRoutes(): RouteObject[] {
       ],
     },
 
-    // Aparatos — listado y detalle son LECTURA y quedan libres (§4.4). 🔴 La COMPRA de terminal
-    // conserva su candado (D5) y vive DENTRO de la pantalla: una terminal sin cuenta procesadora
-    // no puede cobrar, así que venderla antes es venderle al cliente un aparato que no le sirve.
+    // Aparatos — listado y detalle son LECTURA y quedan libres (§4.4). La COMPRA de terminal
+    // vive DENTRO de la pantalla: se paga desde el día 1 y se envía al aprobar los documentos (founder,
+    // 23-dic-2026; cambia su D5). El freno del envío está en el SERVIDOR.
     {
       element: <PermissionProtectedRoute permission="tpv:read" />,
       children: [

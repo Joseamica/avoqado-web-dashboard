@@ -17,6 +17,7 @@ import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useTerminalWaitsForDocuments } from '@/hooks/use-terminal-waits-for-documents'
 import { paymentActivationService, type PaymentActivationStatus } from '@/services/paymentActivation.service'
 import { cn } from '@/lib/utils'
 import { StaffRole } from '@/types'
@@ -56,6 +57,8 @@ export function PaymentActivationCard() {
   // Sin leer, un paso ya hecho (terminal comprada, documentos) saldría como pendiente: no se pintan «0 de 4» ni los pasos.
   const sinLeer = data === undefined && falloDeCarga(activationQuery)
 
+  const seEnviaAlAprobar = useTerminalWaitsForDocuments((esDueño ? venue : null) ?? null, venueId)
+
   const kycStatus = data?.kycStatus ?? (venue as { kycStatus?: string } | null)?.kycStatus ?? null
   const kycEnviado = kycStatus === 'PENDING_REVIEW' || kycStatus === 'IN_REVIEW' || kycStatus === 'VERIFIED'
 
@@ -89,10 +92,10 @@ export function PaymentActivationCard() {
         // Ya pagada cuenta como hecha aunque la serie todavía no exista: si no, Inicio le ofrecería comprar otra.
         hecho: (data?.terminalsCount ?? 0) > 0 || !!data?.terminalOrderId,
         // Se compra desde el día 1 y se envía al aprobar los documentos (founder, 23-dic-2026; cambia su D5 del 17-sep).
-        nota: data?.terminalsCount ? undefined : t('paymentActivation.terminalHint', { defaultValue: 'La enviamos en cuanto aprobemos tus documentos.' }),
+        nota: data?.terminalsCount || !seEnviaAlAprobar ? undefined : t('paymentActivation.terminalHint', { defaultValue: 'La enviamos en cuanto aprobemos tus documentos.' }),
       },
     ],
-    [data, kycEnviado, t],
+    [data, kycEnviado, seEnviaAlAprobar, t],
   )
 
   if (!esDueño) return null

@@ -13,7 +13,7 @@ import { Progress } from '@/components/ui/progress'
 import { CartLine } from '@/config/tpvCatalog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { canMoveMoney } from '@/lib/kyc-utils'
+import { useTerminalWaitsForDocuments } from '@/hooks/use-terminal-waits-for-documents'
 import { tpvOrderService } from '@/services/tpvOrder.service'
 
 import { Step1Configuration } from './wizard-steps/Step1Configuration'
@@ -72,6 +72,7 @@ export function TerminalPurchaseWizard({
   // Explicit prop wins (onboarding /setup has no venue in the URL); otherwise
   // use the current-venue context (normal /venues/:slug/devices usage).
   const venueId = venueIdProp ?? venueIdFromContext
+  const seEnviaAlAprobar = useTerminalWaitsForDocuments(venue ?? null, venueId)
 
   const [currentStep, setCurrentStep] = useState<WizardStep>(1)
   const [cart, setCart] = useState<CartLine[]>([])
@@ -335,7 +336,7 @@ export function TerminalPurchaseWizard({
 
         {/* Antes de elegir y antes de pagar: se envía al aprobar los documentos, y si no se aprueban se devuelve todo (hz:7ec64f51:D2).
             En el alta (`/setup`) todavía no hay sucursal en la URL y sus documentos nunca están aprobados: también se avisa. */}
-        {(currentStep === 1 || currentStep === 4) && !canMoveMoney(venue ?? null) && (
+        {(currentStep === 1 || currentStep === 4) && seEnviaAlAprobar && (
           <Alert>
             <AlertDescription>
               {t('purchaseWizard.shipsAfterDocuments', {
