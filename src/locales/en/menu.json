@@ -183,7 +183,7 @@
       "assignments": "Assignments"
     },
     "products": {
-      "removedGoToUncategorized": "Products you remove move to «Sin categoría».",
+      "removedGoToUncategorized": "Products you remove move to «Sin categoría»: they stay on sale, with that category's printer, schedule, SAT code and discounts.",
       "cannotRemoveFromUncategorized": "Products can't be removed here: to take one out, add it to another category."
     },
     "reports": {

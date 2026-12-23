@@ -107,6 +107,9 @@ describe('selectores de productos de una categoría con variantes (Tarea 13)', (
 
     await userEvent.click(screen.getByRole('button', { name: 'categoryDetail.buttons.save' }))
     await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(1))
-    expect(svc.updateMenuCategory.mock.calls[0][2].avoqadoProducts.map((p: { value: string }) => p.value)).toEqual(['pm', 'ca'])
+    // Viaja sólo lo que cambió (hz:5fad4f26:D11): la variante que ya estaba no se reenvía ni va como quitada, y se queda.
+    const cuerpo = svc.updateMenuCategory.mock.calls[0][2]
+    expect(cuerpo.avoqadoProducts.map((p: { value: string }) => p.value)).toEqual(['ca'])
+    expect(cuerpo.removedProductIds).toEqual(['go'])
   })
 })

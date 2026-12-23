@@ -183,7 +183,7 @@
       "assignments": "Asignaciones"
     },
     "products": {
-      "removedGoToUncategorized": "Los productos que quites pasan a «Sin categoría».",
+      "removedGoToUncategorized": "Los productos que quites pasan a «Sin categoría»: se siguen vendiendo, con la impresora, el horario, la clave SAT y los descuentos de esa categoría.",
       "cannotRemoveFromUncategorized": "Aquí no se quitan productos: para sacar uno, agrégalo a otra categoría."
     },
     "reports": {
