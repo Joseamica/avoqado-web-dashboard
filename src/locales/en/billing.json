@@ -318,6 +318,7 @@
       "deferredNote": "Your free trial continues until {{date}}, and the first charge happens that day. You can cancel before then and pay nothing.",
       "keepPlan": "Keep {{tier}}",
       "trialCardSummary": "Your trial ends on {{date}}. With your card, {{price}} is charged that day and nothing before.",
+      "trialNoCardThenFree": "If you don't add a card, you move to Free that day.",
       "amountUnavailable": "We couldn't work out what will be charged when your trial ends. Try again in a few minutes.",
       "trialWithCard": "Your trial ends on {{date}}; {{price}} will be charged to your card ••••{{last4}} that day. You can change it or cancel.",
       "portalNote": "You'll add your card on Stripe's secure page and come back here.",

@@ -36,7 +36,8 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
     props.onPonerTarjeta && !origin.cancelAt && !suspended && !pagoPendiente ? planState?.cotizacion?.estadoDeLaPrueba : undefined
   const textoDeLaPrueba = prueba ? describirPrueba(prueba, { t, formatDate, money }) : null
   // Nunca «Poner mi tarjeta» sin decir cuánto se cobrará: sin el monto de Stripe se queda «Actualizar método de pago».
-  const ponerTarjeta = prueba?.estado === 'SIN_TARJETA' && textoDeLaPrueba ? props.onPonerTarjeta : undefined
+  const sinTarjeta = prueba?.estado === 'SIN_TARJETA'
+  const ponerTarjeta = sinTarjeta && textoDeLaPrueba ? props.onPonerTarjeta : undefined
   // D5: con un cupón vigente, lo que paga, hasta cuándo y el precio después — nunca sólo el precio de lista.
   const descuento = origin.kind === 'CLASSIC' ? origin.discount : null
   const discountText =
@@ -102,7 +103,12 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
             </p>
           ) : (
             <>
-              {statusText && <p className="text-muted-foreground">{statusText}</p>}
+              {statusText && (
+                <p className="text-muted-foreground">
+                  {statusText}
+                  {sinTarjeta && ` ${t('plan.selection.trialNoCardThenFree')}`}
+                </p>
+              )}
               {discountText && (
                 <p className="text-muted-foreground" data-tour="plan-discount">
                   {discountText}

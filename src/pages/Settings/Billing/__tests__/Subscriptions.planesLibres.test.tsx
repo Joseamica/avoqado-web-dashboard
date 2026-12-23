@@ -1340,9 +1340,11 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
       vi.unstubAllGlobals()
     })
 
-    it('sin tarjeta: cuánto se cobra y cuándo, y «Poner mi tarjeta» primero, en lugar de «Actualizar método de pago»', async () => {
+    it('sin tarjeta: cuánto se cobra y cuándo, qué pasa si no la pone, y «Poner mi tarjeta» en lugar de «Actualizar método de pago»', async () => {
       await enPrueba(prueba('SIN_TARJETA'))
-      expect(dice()).toBe('Tu prueba termina el 2027-01-20. Con tu tarjeta, ese día se cobran $926.84 y nada antes.')
+      expect(dice()).toBe(
+        'Tu prueba termina el 2027-01-20. Con tu tarjeta, ese día se cobran $926.84 y nada antes. Si no pones tarjeta, ese día pasas a Gratis.',
+      )
       expect(screen.getByText('Pondrás tu tarjeta en la página segura de Stripe y volverás aquí.')).toBeInTheDocument()
       expect(botones()).toEqual(['Poner mi tarjeta', 'Cancelar plan'])
     })
@@ -1352,7 +1354,7 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
         'sin tarjeta y sin el monto (Stripe no contestó)',
         prueba('SIN_TARJETA', null),
         {},
-        'Tu prueba termina el 2027-01-20; pon tu tarjeta para seguir con Pro.',
+        'Tu prueba termina el 2027-01-20; pon tu tarjeta para seguir con Pro. Si no pones tarjeta, ese día pasas a Gratis.',
       ],
       [
         'con tarjeta',
