@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Subscriptions from '../Subscriptions'
 import {
+  createPlanCheckoutSession,
   downgradeVenueToFree,
   getDowngradePreview,
   getVenuePlan,
@@ -21,6 +22,7 @@ vi.mock('@/hooks/usePlanOffer', async () => {
   return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
 })
 const access = { manage: true, cards: true, role: 'OWNER' }
+const toastSpy = vi.hoisted(() => vi.fn())
 vi.mock('react-i18next', async () => {
   const { default: es } = await import('@/locales/es/billing.json')
   const lookup = (key: string) => key.split('.').reduce((node: any, part) => node?.[part], es)
@@ -47,7 +49,7 @@ vi.mock('@/hooks/use-access', () => ({
       permission === 'billing:subscriptions:manage' ? access.manage : permission === 'billing:payment-methods:manage' ? access.cards : true,
   }),
 }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastSpy }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }))
 vi.mock('@/lib/hybridIntent', () => ({
   saveHybridAttempt: vi.fn(),
@@ -238,6 +240,7 @@ beforeEach(() => {
   access.manage = true
   access.cards = true
   access.role = 'OWNER'
+  toastSpy.mockClear()
   vi.mocked(getVenuePlan)
     .mockReset()
     .mockResolvedValue(plan({}, LIBRES) as never)
@@ -259,7 +262,8 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
   it('encabezado: el plan por su nombre, su acceso de hoy y su suscripción en dos renglones, y el mensaje del cobro tal cual', async () => {
     renderPage()
     expect(await screen.findByRole('heading', { name: 'Tu plan: Básico' })).toBeInTheDocument()
-    expect(screen.getByText('Tu acceso actual: Básico de prueba hasta el 2027-01-05')).toBeInTheDocument()
+    // Su fin guardado es el primer instante SIN acceso (el 5 a las 0:00): se dice el último día con él, como en el SUPERADMIN.
+    expect(screen.getByText('Tu acceso actual: Básico de prueba hasta el 2027-01-04')).toBeInTheDocument()
     expect(screen.getByText(/^Tu suscripción: Pro, se cobra el 2027-01-05 · \$1,158\.84$/)).toBeInTheDocument()
     expect(screen.getByText(LIBRES.mensajeDelCobro)).toBeInTheDocument()
     // Ni la fila clásica ni la compra de plan del panel.
@@ -513,6 +517,63 @@ describe('la página de hoy no cambia', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     // Una lectura por la invalidación y otra por el cambio de modo.
     await waitFor(() => expect(vi.mocked(getVenuePlan).mock.calls.length).toBeGreaterThanOrEqual(lecturas + 2))
+  })
+})
+
+// Ensayo de la prueba final (23-dic): el SERVIDOR la rechazaba bien, pero la página se quedaba en «No pudimos cargar tus planes».
+describe('la primera oferta se publica con la página ya abierta', () => {
+  const PRECIOS_DE_ANTES = { ...GRID_LIBRES, planesDeLaOferta: undefined }
+  const mensaje = 'La oferta cambió. Revisa el precio antes de pagar. No se te cobró nada.'
+  const abiertaDesdeAntes = async () => {
+    ofertaActual.valor = OFERTA_V1
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { modoDelPlan: 'CLASICO' }) as never)
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue(PRECIOS_DE_ANTES as never)
+    renderPage()
+    await screen.findByRole('radio', { name: /Gratis/ })
+    // Se publica: lo que se lea desde ahora ya es lo nuevo. Los precios tardan más que «Tu plan».
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, LIBRES) as never)
+    let llegan: () => void = () => undefined
+    vi.mocked(hybridBilling.featureGrid).mockReturnValue(
+      new Promise(resolve => {
+        llegan = () => {
+          ofertaActual.valor = OFERTA_LIBRES
+          resolve(GRID_LIBRES as never)
+        }
+      }),
+    )
+    return () => act(async () => llegan())
+  }
+  const soloFaltanLosPrecios = async () => {
+    await waitFor(() => expect(getVenuePlanTierInfo).toHaveBeenCalled())
+    await waitFor(() => expect(client.isFetching()).toBeLessThanOrEqual(1))
+    await act(async () => undefined)
+  }
+
+  it('al querer pagar: no se cobra, salen los planes nuevos y el mensaje del SERVIDOR no se pierde', async () => {
+    vi.mocked(createPlanCheckoutSession).mockRejectedValue({
+      response: { status: 409, data: { code: 'OFFER_CHANGED', message: mensaje } },
+    })
+    const llegan = await abiertaDesdeAntes()
+    await userEvent.click(screen.getByRole('radio', { name: /Pro/ }))
+    await userEvent.click(document.querySelector('[data-tour="plan-review"]') as HTMLButtonElement)
+    await soloFaltanLosPrecios()
+    // Mientras llegan los precios se espera: ni el aviso rojo ni la página de antes.
+    expect(screen.queryByText(aviso)).toBeNull()
+    expect(screen.queryByRole('radio', { name: /Gratis/ })).toBeNull()
+    await llegan()
+    await waitFor(() => expect(columna('pro')).toBeInTheDocument())
+    expect(screen.queryByText(aviso)).toBeNull()
+    expect(toastSpy).toHaveBeenCalledWith({ title: mensaje })
+  })
+
+  it('al volver a la pestaña: espera los precios nuevos, sin el aviso rojo de por medio', async () => {
+    const llegan = await abiertaDesdeAntes()
+    act(() => void client.invalidateQueries())
+    await soloFaltanLosPrecios()
+    expect(screen.queryByText(aviso)).toBeNull()
+    await llegan()
+    await waitFor(() => expect(columna('pro')).toBeInTheDocument())
+    expect(toastSpy).not.toHaveBeenCalled()
   })
 })
 
@@ -1099,7 +1160,7 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
       { kind: 'COMP', tier: 'PRO', currentPeriodEnd: '2026-12-31T00:00:00.000Z' },
       { planLocal: { tipo: 'CORTESIA', planId: 'pro', planName: 'Pro', hasta: '2027-03-31T00:00:00.000Z' } },
     )
-    expect(screen.getByText(/^Tu acceso actual: .*2027-03-31$/)).toBeInTheDocument()
+    expect(screen.getByText(/^Tu acceso actual: .*2027-03-30$/)).toBeInTheDocument()
     expect(screen.queryByText(/es de cortesía hasta el 2026-12-31/)).toBeNull()
   })
 

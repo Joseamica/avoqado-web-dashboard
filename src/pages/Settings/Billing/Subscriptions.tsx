@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePlanOffer, useNombresDelPlan } from '@/hooks/usePlanOffer'
 import type { CotizacionDeTuPlan } from '@/services/features.service'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useTranslation } from 'react-i18next'
@@ -129,6 +129,11 @@ export default function Subscriptions() {
   const deAntes = (query: { dataUpdatedAt: number }) => query.dataUpdatedAt < montadoEn
   const releyendo = (query: { dataUpdatedAt: number; isFetching: boolean }) => deAntes(query) && query.isFetching
   const esperando = releyendo(plan) || releyendo(grid) || (libres && releyendo(planTier))
+  // La oferta se publicó con la página ya abierta: «Tu plan» ya es LIBRES y los precios o la oferta pública, leídos antes, todavía no la
+  // traen. Mientras se vuelven a leer se espera; si aun así falta, el aviso.
+  const releyendoOferta = useIsFetching({ queryKey: ['plan-offer'], exact: true }) > 0
+  const llegaLaOferta =
+    libres && ((!grid.data?.planesDeLaOferta && grid.isFetching) || (oferta.estado === 'servidor' && !oferta.planes && releyendoOferta))
   // r2 H4: sin leer, no hay modo (los datos de antes no deciden nada).
   const modo: ModoDeTuPlan | null =
     plan.data && !sinLeer
@@ -141,7 +146,7 @@ export default function Subscriptions() {
             // de antes (sale el aviso con «Reintentar»).
             escalera: deAntes(planTier) || noLeida(planTier) ? undefined : planTier.escalera,
             planesPublicos: oferta.estado === 'servidor' ? oferta.planes : undefined,
-            cargando: (libres && planTier.isLoading) || oferta.estado === 'cargando',
+            cargando: (libres && planTier.isLoading) || oferta.estado === 'cargando' || llegaLaOferta,
             escaleraReleyendo: libres && planTier.isFetching,
           })
       : null
@@ -354,6 +359,8 @@ export default function Subscriptions() {
     const antes = modoAnterior.current
     modoAnterior.current = modo
     if (antes === null || antes === modo) return
+    // «La oferta cambió… No se te cobró nada»: el mensaje no se va con la página que lo enseñaba.
+    if (error && modo === 'LIBRES') toast({ title: error.message })
     generacion.current += 1
     setCancelOpen(false)
     setReconcile(null)
@@ -369,7 +376,7 @@ export default function Subscriptions() {
     setCambio(null)
     setDeuda(null)
     if (modo !== null) void queryClient.invalidateQueries({ queryKey: ['venuePlan', venueId] })
-  }, [modo, queryClient, venueId])
+  }, [modo, queryClient, venueId]) // eslint-disable-line react-hooks/exhaustive-deps
   const reintentarTuPlan = () => {
     for (const queryKey of [['venuePlan', venueId], ['featureGrid', venueId], planTierQueryKey(venueId), ['plan-offer']])
       void queryClient.invalidateQueries({ queryKey })
@@ -415,9 +422,10 @@ export default function Subscriptions() {
     const code = serverCode(value)
     if (code === 'PLAN_ABSORBE_SUELTA') return setClassicRejected(true)
     // D3: la oferta «hoy $0» caducó (quedan menos de 2 días); B2: la oferta cambió o el comprobante ya no sirve. Se dice por qué
-    // (el mensaje del SERVIDOR) y se vuelve a leer el plan, sin abrir ningún pago.
-    if (code === 'COBRO_DIFERIDO_CADUCO' || OFERTA_CAMBIADA.includes(code ?? ''))
-      void queryClient.invalidateQueries({ queryKey: ['venuePlan', venueId] })
+    // (el mensaje del SERVIDOR) y se vuelve a leer el plan, sin abrir ningún pago. Si la oferta cambió, también los precios y la oferta:
+    // pudo estrenar los planes nuevos.
+    if (OFERTA_CAMBIADA.includes(code ?? '')) reintentarTuPlan()
+    else if (code === 'COBRO_DIFERIDO_CADUCO') void queryClient.invalidateQueries({ queryKey: ['venuePlan', venueId] })
     fail(value)
   }
   const checkout = async (vars: CheckoutVars) => {

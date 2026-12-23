@@ -77,9 +77,12 @@ export function TuPlanLibre({
   const suPlan = texto(plan.planId) ?? (basicoSinAcceso ? (escalera.find(p => p.rango <= 0)?.id ?? null) : null)
 
   const local = plan.planLocal
+  // El fin guardado es el primer instante SIN acceso: se dice el último día con él, el mismo que escribió quien dio la cortesía.
+  const fin = Date.parse(texto(local?.hasta) ?? '')
+  const ultimoDia = Number.isNaN(fin) ? null : fecha(new Date(fin - 1).toISOString())
   const acceso =
-    local && texto(local.planName) && fecha(local.hasta)
-      ? t(`tuPlan.acceso.${TIPOS_DE_ACCESO.includes(local.tipo) ? local.tipo : 'otro'}`, { plan: local.planName, date: fecha(local.hasta) })
+    local && texto(local.planName) && ultimoDia
+      ? t(`tuPlan.acceso.${TIPOS_DE_ACCESO.includes(local.tipo) ? local.tipo : 'otro'}`, { plan: local.planName, date: ultimoDia })
       : null
   const ob = plan.obligacion
   // Sólo al día se promete el cobro: cobrando, fallido o en revisión, la fecha y el importe ya no son ciertos.
