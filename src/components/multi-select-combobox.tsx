@@ -68,7 +68,7 @@ export function MultiSelectCombobox({
                 <div
                   key={item.value}
                   className={cn(
-                    'flex items-center gap-1 bg-primary/10 text-primary px-2.5 py-1 rounded-full text-xs font-medium transition-colors',
+                    'flex max-w-full items-center gap-1 bg-primary/10 text-primary px-2.5 py-1 rounded-full text-xs font-medium transition-colors',
                     !item.disabled && !disabled && 'cursor-pointer hover:bg-primary/20',
                   )}
                   onClick={e => {
@@ -77,8 +77,8 @@ export function MultiSelectCombobox({
                     onChange(selected.filter(i => i.value !== item.value))
                   }}
                 >
-                  {item.label}
-                  {!item.disabled && !disabled && <X className="h-3 w-3 opacity-60 hover:opacity-100" />}
+                  <span className="truncate">{item.label}</span>
+                  {!item.disabled && !disabled && <X className="h-3 w-3 shrink-0 opacity-60 hover:opacity-100" />}
                 </div>
               ))}
             </div>
