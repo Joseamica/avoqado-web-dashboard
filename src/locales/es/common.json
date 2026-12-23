@@ -248,6 +248,7 @@
   "errors": {
     "unauthorized": "No autorizado",
     "noPermission": "No tienes permiso para realizar esta acción",
+    "missingPermission": "No tienes permiso para hacer esto. Pídeselo a quien administra el negocio.",
     "offline": "Sin conexión a internet",
     "offlineDescription": "Por favor revisa tu conexión a internet e intenta de nuevo.",
     "connectionIssue": "Problema de conexión",
