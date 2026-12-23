@@ -5,6 +5,7 @@
   "errorPrefix": "Error al cargar ventas",
   "summaryUnavailable": "No pudimos cargar los totales. La tabla sigue disponible, pero no mostraremos ceros que puedan ser incorrectos.",
   "counter": "Mostrador",
+  "customerWithoutName": "Cliente sin nombre",
   "columns": {
     "date": "Fecha",
     "orderNumber": "Folio",
@@ -94,6 +95,8 @@
       "activity": "Actividad"
     },
     "details": {
+      "accountEmail": "Email en la cuenta",
+      "accountPhone": "Teléfono en la cuenta",
       "email": "Email",
       "phone": "Teléfono",
       "customer": "Cliente",

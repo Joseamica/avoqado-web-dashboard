@@ -83,6 +83,8 @@ export interface Reservation {
     firstName: string
     lastName: string
   } | null
+  /** hz:97e5caff:D1: su cuenta, si sigue sin cobrar. null = no debe nada; ausente = no se sabe (server anterior). */
+  unpaidOrder?: { id: string; orderNumber: string; amountDueCents: number; isTableOrder: boolean } | null
   depositAmount: number | null
   depositStatus: DepositStatus | null
   /** hz:ea4f509b:D2: la devolución del depósito al cancelar. Opcionales: un server previo no los manda. */
@@ -157,6 +159,13 @@ export interface UndoNoShowResult {
   correction: { id: string; pending: string[]; resolvedAt: string | null }
   /** Lugares que tenía y ya ocupa otra reserva: no se le regresan (hz:ea4f509b:D2). */
   lugaresQuitados?: string[]
+}
+
+/** Respuesta de «Deshacer llegada». `cancelledOrder`: la cuenta sin cobrar que abrió la llegada y se canceló con ella. */
+export interface UndoCheckInResult {
+  outcome: 'UNDONE' | 'ALREADY_UNDONE'
+  reservation: Reservation
+  cancelledOrder: { id: string; orderNumber: string } | null
 }
 
 export interface WaitlistEntry {

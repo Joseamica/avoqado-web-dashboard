@@ -2520,12 +2520,20 @@
       "previousStatus": {
         "ACTIVE": "Activa",
         "SUSPENDED": "Suspendida",
-        "CLOSED": "Cerrada"
+        "CLOSED": "Cerrada",
+        "ADMIN_SUSPENDED": "Suspendida por Avoqado",
+        "PENDING_ACTIVATION": "En revisión",
+        "ONBOARDING": "En configuración",
+        "TRIAL": "Demo"
       },
       "newStatus": {
         "ACTIVE": "Activa",
         "SUSPENDED": "Suspendida",
-        "CLOSED": "Cerrada"
+        "CLOSED": "Cerrada",
+        "ADMIN_SUSPENDED": "Suspendida por Avoqado",
+        "PENDING_ACTIVATION": "En revisión",
+        "ONBOARDING": "En configuración",
+        "TRIAL": "Demo"
       },
       "camino": {
         "cancelOrder": "Cancelar la cuenta en el POS",

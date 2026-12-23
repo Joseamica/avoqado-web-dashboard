@@ -2520,12 +2520,20 @@
       "previousStatus": {
         "ACTIVE": "Active",
         "SUSPENDED": "Suspended",
-        "CLOSED": "Closed"
+        "CLOSED": "Closed",
+        "ADMIN_SUSPENDED": "Suspended by Avoqado",
+        "PENDING_ACTIVATION": "Under review",
+        "ONBOARDING": "Being set up",
+        "TRIAL": "Demo"
       },
       "newStatus": {
         "ACTIVE": "Active",
         "SUSPENDED": "Suspended",
-        "CLOSED": "Closed"
+        "CLOSED": "Closed",
+        "ADMIN_SUSPENDED": "Suspended by Avoqado",
+        "PENDING_ACTIVATION": "Under review",
+        "ONBOARDING": "Being set up",
+        "TRIAL": "Demo"
       },
       "camino": {
         "cancelOrder": "Cancel the check on the POS",
