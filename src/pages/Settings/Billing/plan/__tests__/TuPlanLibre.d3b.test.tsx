@@ -349,4 +349,23 @@ describe('TuPlanLibre · botones de D3b', () => {
     expect(columna('BASICO_2').getByRole('button', { name: 'Elegir' })).toBeInTheDocument()
     expect(screen.queryByText('Ya lo pagas')).toBeNull()
   })
+
+  // R4-2: en Gratis con su suscripción viva (se le devolvió el cobro) no «ya lo paga»: la columna dice cómo recuperarlo.
+  it('en Gratis con un cobro programado, el plan que perdió trae «Elegir», que pide primero quitar la tarjeta', async () => {
+    toast.mockClear()
+    const onAccion = pinta(
+      base({ ...CON_COBRO_PROGRAMADO, planId: 'FREE', planTier: 'GRATIS', planName: 'Inicial' }),
+      () => true,
+      BASICO_Y_PRO,
+    )
+    expect(columna('PRO').getByRole('button', { name: 'Elegir' })).toBeInTheDocument()
+    expect(screen.queryByText('Ya lo pagas')).toBeNull()
+    await userEvent.click(columna('BASICO_2').getByRole('button', { name: 'Elegir' }))
+    expect(toast).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        title: 'Primero toca «Quitar tarjeta»: todavía tienes un cobro programado de tu plan anterior. Después eliges Básico aquí mismo.',
+      }),
+    )
+    expect(onAccion).not.toHaveBeenCalled()
+  })
 })

@@ -385,8 +385,13 @@ export function TuPlanLibre({
             // de la columna quedaba a tres pantallas.
             const seElige = !!oferta && !oferta.fueraDeVenta && !esSuyo
             // Lo que ya paga al día (una suscripción, en este intervalo) el SERVIDOR no lo vuelve a vender (`PLAN_YA_CONTRATADO`): pasa
-            // con una cortesía mayor encima.
-            const yaLoPaga = ob?.tipo === 'SUSCRIPCION' && ob.estado === 'AL_DIA' && ob.planId === peldano.id && ob.intervalo === intervalo
+            // con una cortesía mayor encima. En Gratis con esa suscripción viva (se le devolvió el cobro) no: «Elegir» dice cómo recuperarlo.
+            const yaLoPaga =
+              elegir !== 'RESOLVER_COBRO' &&
+              ob?.tipo === 'SUSCRIPCION' &&
+              ob.estado === 'AL_DIA' &&
+              ob.planId === peldano.id &&
+              ob.intervalo === intervalo
             const botonElegir =
               seElige && yaLoPaga ? (
                 <p className="text-sm text-muted-foreground">{t('tuPlan.tabla.yaLoPagas')}</p>
