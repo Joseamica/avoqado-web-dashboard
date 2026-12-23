@@ -651,7 +651,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                             conteo del panel puede estar viejo o contar como personas los lugares de un grupo (Codex r1-r3). */}
                         {t('classSession.cancelConfirmRule', {
                           defaultValue:
-                            'Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Check-in» y «No Show» se quedan como están: esta cancelación no les devuelve su clase.',
+                            'Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Llegó» y «No se presentó» se quedan como están: esta cancelación no les devuelve su clase.',
                         })}{' '}
                         {t('classSession.cancelConfirmEmpty', { defaultValue: 'Esta acción no se puede deshacer.' })}
                       </AlertDialogDescription>
