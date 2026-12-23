@@ -1,4 +1,6 @@
 // src/components/billing/__tests__/FeatureGate.test.tsx
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -716,9 +718,9 @@ describe('FeatureGate', () => {
 
     // D5 (hz:e5b93316:D6): con 3 toques en 30 días, el SERVIDOR sugiere «Sube a <plan>». Ninguna pantalla los mandaba.
     describe('el toque a una función cerrada', () => {
-      const cerrada = () => (
+      const cerrada = (sinToque?: boolean) => (
         <QueryClientProvider client={new QueryClient()}>
-          <FeatureGate feature="CFDI">
+          <FeatureGate feature="CFDI" sinToque={sinToque}>
             <div>secret content</div>
           </FeatureGate>
         </QueryClientProvider>
@@ -739,6 +741,28 @@ describe('FeatureGate', () => {
         await act(async () => {})
         expect(mockToqueCerrado).toHaveBeenCalledTimes(1)
         expect(screen.getByText('featureGate.upgrade:Básico')).toBeInTheDocument()
+      })
+
+      it('🔴 un cartel de paso (`sinToque`) sale igual, con su botón, pero no cuenta como «quiso usarla»', () => {
+        conPlanNuevo({ CFDI: 'BASICO_2' })
+        render(cerrada(true))
+        expect(screen.getByText('featureGate.upgrade:Básico')).toBeInTheDocument()
+        expect(mockToqueCerrado).not.toHaveBeenCalled()
+      })
+
+      // En estas pantallas el candado es un pedazo: quien las abrió iba a otra cosa. Sin `sinToque`, tres visitas al Resumen de ventas
+      // sugerían «Sube a …» sin que nadie hubiera querido usar la función.
+      it.each([
+        ['Resumen de ventas', 'Reports/SalesSummary.tsx', 'feature="ADVANCED_REPORTS"'],
+        ['la lista de órdenes de compra', 'Inventory/PurchaseOrders/PurchaseOrdersPage.tsx', 'feature="CFDI"'],
+        ['el detalle de una orden de compra', 'Inventory/PurchaseOrders/components/InvoiceSection.tsx', 'feature="CFDI"'],
+        ['Google', 'Settings/GoogleIntegration.tsx', 'feature="GOOGLE_REVIEW_REDIRECT"'],
+        ['el formulario de un modificador', 'Menu/Modifiers/LinkedProductField.tsx', 'feature={LINKED_PRODUCT_FEATURE}'],
+      ])('🔴 en %s el candado va con `sinToque`', (_pantalla, archivo, funcion) => {
+        const codigo = readFileSync(resolve(__dirname, '../../../pages', archivo), 'utf8')
+        const candados = [...codigo.matchAll(/<FeatureGate\b[^>]*>/g)].map(([candado]) => candado).filter(c => c.includes(funcion))
+        expect(candados).toHaveLength(1)
+        expect(candados[0]).toMatch(/\ssinToque[\s>]/)
       })
 
       it.each([

@@ -324,7 +324,7 @@ export default function GoogleIntegration() {
       )}
 
       {/* Google Review Redirect Card (PRO-gated) */}
-      <FeatureGate feature="GOOGLE_REVIEW_REDIRECT">
+      <FeatureGate feature="GOOGLE_REVIEW_REDIRECT" sinToque>
         <Card>
           <CardHeader>
             <CardTitle>{t('reviewRedirect.title')}</CardTitle>

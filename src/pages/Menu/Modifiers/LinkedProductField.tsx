@@ -34,7 +34,13 @@ interface LinkedProductFieldProps {
 const LINKED_PRODUCT_FEATURE: string | null = 'ADVANCED_REPORTS'
 
 function CandadoDePlan({ children }: { children: React.ReactNode }) {
-  return LINKED_PRODUCT_FEATURE ? <FeatureGate feature={LINKED_PRODUCT_FEATURE}>{children}</FeatureGate> : <>{children}</>
+  return LINKED_PRODUCT_FEATURE ? (
+    <FeatureGate feature={LINKED_PRODUCT_FEATURE} sinToque>
+      {children}
+    </FeatureGate>
+  ) : (
+    <>{children}</>
+  )
 }
 
 /**

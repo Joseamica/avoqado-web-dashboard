@@ -19,6 +19,11 @@ interface FeatureGateProps {
   feature: string
   /** Override the advertised/required tier; defaults to the plan the SERVER lists (`usePlanQueAbre`). */
   requiredTier?: TierId
+  /**
+   * Este candado es un pedazo de una pantalla que se abrió por otra cosa: el cartel sale igual, pero verlo no cuenta como «quiso usarla».
+   * La página o la pestaña que la persona eligió abrir no lo lleva.
+   */
+  sinToque?: boolean
   children: React.ReactNode
 }
 
@@ -72,7 +77,7 @@ function FueraDeLosPlanes({ feature, texto, children }: { feature: string; texto
   )
 }
 
-export function FeatureGate({ feature, requiredTier, children }: FeatureGateProps) {
+export function FeatureGate({ feature, requiredTier, sinToque, children }: FeatureGateProps) {
   const { t } = useTranslation('billing')
   const { fullBasePath, venueId } = useCurrentVenue()
   const navigate = useNavigate()
@@ -100,7 +105,7 @@ export function FeatureGate({ feature, requiredTier, children }: FeatureGateProp
   const tierName = planEnLaLista?.displayName ?? requiredPlan?.nombre ?? nombreDelTier
 
   // Planes libres D5: el SERVIDOR sugiere «Sube a <plan>» a quien quiso usar algo cerrado; se entera aquí. Si falla, nadie lo nota.
-  const avisarElToque = !hasAccess && canSeePrices && !!requiredPlan && requiredPlan.id !== 'FREE'
+  const avisarElToque = !sinToque && !hasAccess && canSeePrices && !!requiredPlan && requiredPlan.id !== 'FREE'
   useEffect(() => {
     if (avisarElToque && venueId) planesLibres.toqueCerrado(venueId, feature).catch(() => undefined)
   }, [avisarElToque, venueId, feature])
