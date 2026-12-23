@@ -1,5 +1,6 @@
 import axios, { AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
 import { emitImpersonationError, extractImpersonationErrorCode, IMPERSONATION_ERROR_CODES } from './lib/impersonation-errors'
+import { faltaPermiso } from './utils/apiError'
 
 // Connection status tracking
 let isOnline = navigator.onLine
@@ -220,6 +221,15 @@ api.interceptors.response.use(
       if (loginRedirectUrl) {
         window.location.href = loginRedirectUrl
       }
+    }
+
+    // Cientos de pantallas enseñan `data.message` o `data.error` tal cual, y los de falta de permiso llegan en inglés («Permission
+    // 'inventory:update' required», «Forbidden»). Sólo cambian esos textos: `required`, `code` y el status se quedan (hz:10fba840:D1).
+    const sinPermiso = faltaPermiso(error)
+    if (sinPermiso) {
+      const data = error.response.data
+      data.message = sinPermiso
+      if (data.error) data.error = sinPermiso
     }
 
     return Promise.reject(error)

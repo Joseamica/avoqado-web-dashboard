@@ -279,6 +279,14 @@ describe('quién autorizó', () => {
     })
   })
   it.each([
+    ['es', 'Productos', 'Insumos', 'Folio', 'Cargo por servicio'],
+    ['en', 'Products', 'Ingredients', 'Order number', 'Service charge'],
+  ])('%s: los datos de una cortesía y de un cargo por servicio se leen', async (idioma, items, insumos, orderNumber, serviceChargeId) => {
+    const { detailKeys } = (await import(`../../../../locales/${idioma}/organization.json`)).default.activityLog
+    // `items` de una producción deshecha son insumos, no productos.
+    expect(detailKeys).toMatchObject({ items, items_InventoryProductionRun: insumos, orderNumber, serviceChargeId })
+  })
+  it.each([
     ['es', 'Tarjetas de regalo', 'Clave de la operación', 'Lo pidió', 'La clienta', 'El personal'],
     ['en', 'Gift cards', 'Operation key', 'Requested by', 'The customer', 'The staff'],
     ['fr', 'Cartes-cadeaux', 'Clé de l\'opération', 'Demandé par'],

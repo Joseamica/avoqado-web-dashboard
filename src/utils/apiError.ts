@@ -1,3 +1,21 @@
+import i18n from 'i18next'
+
+/**
+ * El 403 de `checkPermission` del SERVIDOR (falta un permiso), dicho en palabras; `undefined` si el rechazo es otro (hz:446f6f48:D6).
+ * Llega en inglés: con `required` (`checkPermission`), como «Permission 'tpv:read' required» a secas (`verifyAccess`) o «No access to
+ * this venue» si le quitaron la sucursal con el panel abierto. Los de plan, «Ver como» y el modo demo traen su motivo y pasan tal cual.
+ */
+export function faltaPermiso(err: unknown): string | undefined {
+  const r = (
+    err as { response?: { status?: unknown; data?: { error?: unknown; message?: unknown; required?: unknown } } } | null | undefined
+  )?.response
+  if (r?.status !== 403 || !r.data) return undefined
+  const { error, message, required } = r.data
+  const enIngles = typeof message === 'string' && /^(Permission '.+' required|No access to this venue)$/.test(message)
+  if (!enIngles && !(error === 'Forbidden' && required)) return undefined
+  return i18n.t('common:errors.missingPermission')
+}
+
 /**
  * Extrae el mensaje legible de un error de axios para mostrarlo en un toast.
  *
@@ -8,7 +26,7 @@
  * 2026-09-01 con la subida del CSD.
  */
 export function apiErrorDescription(err: any): string {
-  return err?.response?.data?.message ?? err?.response?.data?.error ?? err?.message ?? ''
+  return faltaPermiso(err) ?? err?.response?.data?.message ?? err?.response?.data?.error ?? err?.message ?? ''
 }
 
 /**
@@ -20,7 +38,11 @@ export function textoDelServidor(err: unknown): string | undefined {
   const data = (err as { response?: { data?: unknown } } | null | undefined)?.response?.data as
     { error?: unknown; message?: unknown } | undefined
   if (!data || typeof data !== 'object') return undefined
-  for (const v of [data.error, data.message]) if (typeof v === 'string' && v.trim() !== '') return v
+  const sinPermiso = faltaPermiso(err)
+  if (sinPermiso) return sinPermiso
+  // «Forbidden» no es un motivo: si el SERVIDOR mandó otro texto, va ése.
+  const textos = data.error === 'Forbidden' ? [data.message, data.error] : [data.error, data.message]
+  for (const v of textos) if (typeof v === 'string' && v.trim() !== '') return v
   return undefined
 }
 
@@ -32,7 +54,7 @@ export function textoDelServidor(err: unknown): string | undefined {
  */
 export function mensajeDelServidor4xx(err: unknown): string | undefined {
   const r = (err as { response?: { status?: unknown; data?: { message?: unknown } } } | null | undefined)?.response
-  const m = r?.data?.message
+  const m = faltaPermiso(err) ?? r?.data?.message
   const es4xx = typeof r?.status === 'number' && r.status >= 400 && r.status < 500
   return es4xx && typeof m === 'string' && m.trim() !== '' ? m : undefined
 }

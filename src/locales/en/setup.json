@@ -159,7 +159,7 @@
     "help": {
       "awaitingSpei": "Upload your proof from TPV → Orders when you're ready.",
       "speiReceived": "We'll email you once we approve it.",
-      "paid": "We'll assign your terminal in the next few hours.",
+      "paid": "We ship it as soon as we approve your documents.",
       "shipped": "We sent the shipping details to your email.",
       "delivered": "Start charging from TPV → Equipment.",
       "rejected": "You can try again or skip this step."

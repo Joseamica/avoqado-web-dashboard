@@ -5,17 +5,21 @@
 // flip to PAID once the webhook fires.
 
 import { useEffect, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Check, Copy, FileText, Upload } from 'lucide-react'
 
 import { PermissionGate } from '@/components/PermissionGate'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { useAuth } from '@/context/AuthContext'
+import { canMoveMoney } from '@/lib/kyc-utils'
+import { StaffRole } from '@/types'
 import { useVenueDateTime } from '@/utils/datetime'
 import { formatMxnCents } from '@/config/tpvCatalog'
 import {
@@ -37,7 +41,7 @@ const PAYMENT_STATUS_LABELS: Record<TerminalOrderPaymentStatus, string> = {
 
 const FULFILLMENT_STATUS_LABELS: Record<TerminalOrderFulfillmentStatus, string> = {
   NEW: 'Nuevo',
-  AWAITING_SERIALS: 'Pendiente de asignar',
+  AWAITING_SERIALS: 'Por preparar',
   SERIALS_ASSIGNED: 'Listo para enviar',
   SHIPPED: 'Enviado',
   DELIVERED: 'Entregado',
@@ -48,7 +52,8 @@ export default function TerminalOrderDetail() {
   const { t } = useTranslation('tpv')
   const { t: tCommon } = useTranslation('common')
   const { id } = useParams<{ id: string }>()
-  const { venueId } = useCurrentVenue()
+  const { venue, venueId, fullBasePath } = useCurrentVenue()
+  const { user } = useAuth()
   const [searchParams] = useSearchParams()
   const { formatDate } = useVenueDateTime()
   const { toast } = useToast()
@@ -98,6 +103,12 @@ export default function TerminalOrderDetail() {
     )
   }
 
+  const esperaDocumentos = order.paymentStatus === 'PAID' && order.fulfillmentStatus === 'AWAITING_SERIALS' && !canMoveMoney(venue ?? null) && order.waitsForDocuments !== false
+  // «Activar mis cobros» sólo abre para dueño y administrador: a una gerente la regresaría al inicio sin explicarle nada.
+  const rol = (venue as { role?: string } | null)?.role ?? user?.role
+  const puedeActivar = rol === StaffRole.OWNER || rol === StaffRole.ADMIN || rol === StaffRole.SUPERADMIN
+  const yaLosEnvio = venue?.kycStatus === 'PENDING_REVIEW' || venue?.kycStatus === 'IN_REVIEW'
+
   return (
     <div className="max-w-4xl mx-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
@@ -120,6 +131,38 @@ export default function TerminalOrderDetail() {
           </span>
         </div>
       </div>
+
+      {/* Pagada y sin documentos aprobados: qué sigue, para que no parezca que se perdió (hz:7ec64f51:D2) */}
+      {esperaDocumentos && (
+        <Alert>
+          <AlertTitle>
+            {yaLosEnvio
+              ? t('orders.detail.documents.reviewing', { defaultValue: 'Estamos revisando tus documentos' })
+              : t('orders.detail.documents.missing', { defaultValue: 'Para enviarla faltan tus documentos' })}
+          </AlertTitle>
+          <AlertDescription className="space-y-3">
+            <p>
+              {t('orders.detail.documents.explanation', {
+                defaultValue: 'Enviamos tu terminal en cuanto los aprobemos. Si no los aprobamos, te devolvemos todo tu dinero.',
+              })}
+            </p>
+            {!yaLosEnvio && !puedeActivar && (
+              <p>
+                {t('orders.detail.documents.askOwner', {
+                  defaultValue: 'Pídele al dueño o a un administrador que los suba en «Activa tus cobros», en su Inicio.',
+                })}
+              </p>
+            )}
+            {!yaLosEnvio && puedeActivar && (
+              <Button asChild size="sm">
+                <Link to={`${fullBasePath}/activar-cobros`}>
+                  {t('orders.detail.documents.cta', { defaultValue: 'Activar mis cobros' })}
+                </Link>
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Items */}
       <Card className="border-input">
@@ -197,8 +240,8 @@ export default function TerminalOrderDetail() {
         </CardContent>
       </Card>
 
-      {/* SPEI bank details + upload */}
-      {order.paymentMethod === 'SPEI' && order.speiRecipient && (
+      {/* SPEI bank details + upload. Pagado, reembolsado o vencido no: «haz la transferencia» le pediría pagar otra vez, o tarde. */}
+      {order.paymentMethod === 'SPEI' && order.speiRecipient && ['AWAITING_PROOF', 'PROOF_UPLOADED', 'REJECTED'].includes(order.paymentStatus) && (
         <SpeiPaymentSection order={order} />
       )}
 
@@ -319,8 +362,8 @@ function SpeiPaymentSection({ order }: { order: TerminalOrder }) {
 
   return (
     <>
-      {/* Bank details */}
-      <Card className="border-input">
+      {/* Bank details. Con el comprobante arriba ya transfirió: volver a enseñarlos lo invita a pagar dos veces. */}
+      {!showProofUploaded && (<Card className="border-input">
         <CardHeader>
           <CardTitle className="text-base">
             {t('orders.detail.spei.bankDetailsTitle', {
@@ -354,7 +397,7 @@ function SpeiPaymentSection({ order }: { order: TerminalOrder }) {
             value={order.orderNumber}
           />
         </CardContent>
-      </Card>
+      </Card>)}
 
       {/* Rejection notice */}
       {order.paymentStatus === 'REJECTED' && (
