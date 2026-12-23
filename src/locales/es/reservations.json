@@ -835,6 +835,7 @@
     "confirmSuccess": "Reservación confirmada",
     "checkInSuccess": "Check-in realizado",
     "completeSuccess": "Reservación completada",
+    "alreadyChanged": "La reserva ya está en «{{status}}». Te la enseñamos actualizada.",
     "noShowSuccess": "Marcada como No Show",
     "rescheduleSuccess": "Reservación reagendada",
     "rescheduleTimeDoesNotExist": "Esa hora no existe por el cambio de horario; elige otra",
