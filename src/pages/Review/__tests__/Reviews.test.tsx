@@ -230,6 +230,43 @@ describe('lo que enseña', () => {
     expect(screen.queryByText('No hay reseñas que coincidan con tus filtros')).toBeNull()
   })
 
+  it('si esa página vuelve a existir, «Siguiente» sí avanza a ella', async () => {
+    let total = 41
+    m.get.mockImplementation(async (_url, { params }) => {
+      const desde = (params.page - 1) * 20
+      const { data } = await servidorNuevo(_url, { params })
+      return {
+        data: {
+          ...data,
+          reviews: Array.from({ length: Math.max(0, Math.min(20, total - desde)) }, (_, i) => resena(desde + i)),
+          pagination: { ...data.pagination, total, totalPages: Math.ceil(total / 20) },
+        },
+      }
+    })
+    m.delete.mockImplementation(async () => {
+      total = 40
+      return {}
+    })
+    const siguiente = () => fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+    pintar()
+    await screen.findByText('Clienta 0')
+    siguiente()
+    await screen.findByText('Clienta 20')
+    siguiente()
+    await screen.findByText('Clienta 40')
+    fireEvent.click(document.querySelector('.lucide-trash-2, .lucide-trash2')!.closest('button')!)
+    fireEvent.click(await screen.findByRole('button', { name: 'delete' }))
+    await screen.findByText('Página 2 de 2')
+    total = 41
+    vi.setSystemTime(Date.now() + 31_000)
+    fireEvent.click(screen.getByRole('button', { name: 'Anterior' }))
+    await screen.findByText('Página 1 de 3')
+    siguiente()
+    await screen.findByText('Página 2 de 3')
+    siguiente()
+    expect(await screen.findByText('Clienta 40')).toBeInTheDocument()
+  })
+
   it('al cambiar de negocio no se ven las del anterior mientras llegan las suyas', async () => {
     const { repintar } = pintar()
     await screen.findByText('Clienta 0')
@@ -267,6 +304,26 @@ describe('mientras llega lo que se acaba de elegir', () => {
     await screen.findByText('No hay reseñas en este período')
     m.get.mockImplementation(nuncaContesta)
     fireEvent.click(screen.getByText('elegir hoy'))
+    nadaDeAntes()
+  })
+
+  it('un cero guardado no se da por bueno mientras se vuelve a pedir', async () => {
+    m.get.mockResolvedValue({ data: VACIA })
+    pintar()
+    await screen.findByText('No hay reseñas en este período')
+    m.get.mockImplementation(servidorNuevo)
+    fireEvent.click(screen.getByText('elegir hoy'))
+    await screen.findByText('Clienta 0')
+    // Lo guardado ya tiene más de 30 s: al volver al primer rango se pide otra vez.
+    vi.setSystemTime(Date.now() + 31_000)
+    m.get.mockResolvedValueOnce({ data: VACIA })
+    fireEvent.click(screen.getByText('elegir semana pasada'))
+    await screen.findByText('No hay reseñas en este período')
+    fireEvent.click(screen.getByText('elegir hoy'))
+    await screen.findByText('Clienta 0')
+    vi.setSystemTime(Date.now() + 31_000)
+    m.get.mockImplementation(nuncaContesta)
+    fireEvent.click(screen.getByText('elegir semana pasada'))
     nadaDeAntes()
   })
 

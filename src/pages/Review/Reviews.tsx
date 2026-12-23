@@ -132,7 +132,7 @@ function Resenas({ venueId }: { venueId: string | null }) {
   const fallo = falloDeCarga(reviewsQuery)
   // Como en Historial de cocina: un cero guardado no se da por bueno mientras se vuelve a pedir, y lo escrito ya es otra pregunta
   // aunque tarde 300 ms en salir. Sin red, la página anterior no es la respuesta de la que se pidió.
-  const ceroEnDuda = reviewsQuery.data?.pagination.total === 0 && (reviewsQuery.isFetching || fallo)
+  const ceroEnDuda = reviewsQuery.data?.pagination.total === 0 && reviewsQuery.isFetching
   const enDuda = texto !== search || ceroEnDuda || (reviewsQuery.isPlaceholderData && reviewsQuery.isPaused)
   const pagina = enDuda ? undefined : reviewsQuery.data
   const cargando = !pagina && !fallo
