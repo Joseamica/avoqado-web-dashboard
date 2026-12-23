@@ -490,7 +490,7 @@
     },
     "review": "Revoir",
     "start": "Commencer",
-    "terminalBlocked": "Disponible une fois vos documents envoyés : un terminal sans encaissements actifs ne peut rien encaisser.",
+    "terminalHint": "Nous l’expédions dès que vos documents sont approuvés.",
     "pageSubtitle": "Nous ne demandons que ce qui ne figure pas dans vos documents. Vos données fiscales et bancaires sont lues à partir de ce que vous téléversez.",
     "sections": {
       "business": "Votre établissement",

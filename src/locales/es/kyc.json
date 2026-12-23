@@ -28,10 +28,10 @@
       "action": "Comenzar Ahora"
     },
     "pending": {
-      "message": "Verificación en progreso - Todas las funciones se desbloquearán una vez que tu KYC sea aprobado (usualmente 1-2 días hábiles)"
+      "message": "Estamos revisando tus documentos. Normalmente tarda de 1 a 2 días hábiles."
     },
     "rejected": {
-      "message": "Verificación KYC rechazada - Por favor revisa la razón del rechazo y vuelve a enviar tus documentos",
+      "message": "Necesitamos que corrijas tus documentos. Revisa qué falta y vuelve a enviarlos.",
       "action": "Reenviar"
     }
   },

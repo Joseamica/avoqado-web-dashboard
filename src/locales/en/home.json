@@ -530,7 +530,7 @@
     },
     "review": "Review",
     "start": "Start",
-    "terminalBlocked": "Available once you submit your documents: a terminal without active payments cannot charge.",
+    "terminalHint": "We ship it as soon as we approve your documents.",
     "pageSubtitle": "We only ask for what isn't in your documents. We read your tax and bank details from what you upload.",
     "sections": {
       "business": "Your business",

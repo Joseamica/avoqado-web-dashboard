@@ -28,10 +28,10 @@
       "action": "Commencer Maintenant"
     },
     "pending": {
-      "message": "Vérification en cours - Toutes les fonctionnalités seront débloquées une fois votre KYC approuvé (généralement 1-2 jours ouvrables)"
+      "message": "Nous examinons vos documents. Cela prend généralement 1 à 2 jours ouvrables."
     },
     "rejected": {
-      "message": "Vérification KYC rejetée - Veuillez vérifier la raison du rejet et soumettre à nouveau vos documents",
+      "message": "Vos documents doivent être corrigés. Vérifiez ce qui manque et renvoyez-les.",
       "action": "Soumettre à Nouveau"
     }
   },
