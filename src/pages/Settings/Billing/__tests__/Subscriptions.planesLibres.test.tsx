@@ -165,7 +165,7 @@ const GRID_LIBRES = {
       suVersion: { ofertaNumero: 2, publicationId: 'pub_b2', price: 499, includedFeatureCodes: ['LOYALTY_PROGRAM', 'CFDI'], usuarios: 3 },
     }),
     'basico:YEARLY': planDeLaOferta('Básico', 5990, ['RESERVATIONS', 'CFDI'], { usuarios: 5 }),
-    viejo: planDeLaOferta('Clásico 2025', 899, ['CFDI'], { usuarios: null, fueraDeVenta: true }),
+    viejo: planDeLaOferta('Clásico 2025', 899, ['CFDI'], { usuarios: null, fueraDeVenta: true, listPrice: 899 }),
     pro: planDeLaOferta('Pro', 999, ['RESERVATIONS', 'LOYALTY_PROGRAM', 'CFDI'], { usuarios: null }),
   },
 }
@@ -351,7 +351,7 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...LIBRES, planId: 'viejo', planName: 'Clásico 2025' }) as never)
     renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Clásico 2025' })
-    expect(within(columna('viejo')).getByText('$899.00/mes · Usuarios sin tope · IVA incluido')).toBeInTheDocument()
+    expect(within(columna('viejo')).getByText('$775.00/mes · Usuarios sin tope · + IVA')).toBeInTheDocument()
     expect(screen.queryByText('Ya no se vende')).toBeNull()
     expect(screen.queryByText('Se renueva igual')).toBeNull()
     expect(within(columna('viejo')).queryByText('Elegir')).toBeNull()
