@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Info, Tag, Globe, BellRing } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { CategoryPolicy, DerivedRow, GlobalPolicy } from '../../types/profitability'
@@ -145,7 +145,7 @@ export function PolicyDrawer({ open, onOpenChange, rows, isLoading, isError, foc
                 <div className="flex items-center justify-between gap-4 mb-1">
                   <Label className="text-sm font-medium">{t('profitability.policy.computeBy')}</Label>
                   <TooltipProvider>
-                    <Tooltip>
+                    <TapTooltip>
                       <TooltipTrigger asChild>
                         <button className="text-muted-foreground hover:text-foreground">
                           <Info className="h-3.5 w-3.5" />
@@ -158,7 +158,7 @@ export function PolicyDrawer({ open, onOpenChange, rows, isLoading, isError, foc
                           <strong>Markup 50%</strong>: {t('profitability.policy.markupHelp')}
                         </p>
                       </TooltipContent>
-                    </Tooltip>
+                    </TapTooltip>
                   </TooltipProvider>
                 </div>
                 <RadioGroup

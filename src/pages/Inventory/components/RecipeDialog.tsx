@@ -19,7 +19,7 @@ import { AddIngredientDialog } from './AddIngredientDialog'
 import { recipeCostBreakdown, recipeLineBatchCost } from '../recipeCost'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { costoDelRenglon, enUnidadDelInsumo } from '../recipeUnits'
 
 interface ProductWithRecipe {
@@ -385,7 +385,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                   <div className="flex items-center gap-2">
                     <Label htmlFor="portionYield">{t('recipes.fields.portionYield')} *</Label>
                     <TooltipProvider delayDuration={200}>
-                      <Tooltip>
+                      <TapTooltip>
                         <TooltipTrigger asChild>
                           <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                         </TooltipTrigger>
@@ -403,7 +403,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                             </div>
                           </div>
                         </TooltipContent>
-                      </Tooltip>
+                      </TapTooltip>
                     </TooltipProvider>
                   </div>
                   <Input

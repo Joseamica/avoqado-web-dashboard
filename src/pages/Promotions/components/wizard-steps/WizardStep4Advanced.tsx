@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { DiscountType } from '@/types/discount'
 
 interface WizardStep4AdvancedProps {
@@ -43,14 +43,14 @@ export function WizardStep4Advanced({ form, discountType }: WizardStep4AdvancedP
                 <Zap className="h-4 w-4 text-yellow-500" />
                 <Label className="font-medium">{t('discounts.form.fields.isAutomatic')}</Label>
                 <TooltipProvider>
-                  <Tooltip>
+                  <TapTooltip>
                     <TooltipTrigger asChild>
                       <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                     </TooltipTrigger>
                     <TooltipContent className="max-w-sm" side="right">
                       <div className="space-y-2">
                         <p className="font-semibold">{t('discounts.wizard.hints.automatic.title')}</p>
-                        <p className="text-sm text-muted-foreground">{t('discounts.wizard.hints.automatic.description')}</p>
+                        <p className="text-sm text-background/70">{t('discounts.wizard.hints.automatic.description')}</p>
                         <div className="bg-yellow-50 dark:bg-yellow-950/30 p-2 rounded-md border border-yellow-200 dark:border-yellow-800">
                           <p className="text-xs text-yellow-900 dark:text-yellow-100">
                             <strong>{t('discounts.wizard.hints.automatic.example')}</strong>
@@ -61,7 +61,7 @@ export function WizardStep4Advanced({ form, discountType }: WizardStep4AdvancedP
                         </div>
                       </div>
                     </TooltipContent>
-                  </Tooltip>
+                  </TapTooltip>
                 </TooltipProvider>
               </div>
               <p className="text-sm text-muted-foreground">{t('discounts.form.hints.automatic')}</p>
@@ -88,14 +88,14 @@ export function WizardStep4Advanced({ form, discountType }: WizardStep4AdvancedP
                     <div className="flex items-center gap-2">
                       <FormLabel>{t('discounts.form.fields.priority')}</FormLabel>
                       <TooltipProvider>
-                        <Tooltip>
+                        <TapTooltip>
                           <TooltipTrigger asChild>
                             <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                           </TooltipTrigger>
                           <TooltipContent className="max-w-sm" side="right">
                             <div className="space-y-2">
                               <p className="font-semibold">{t('discounts.wizard.hints.priority.title')}</p>
-                              <p className="text-sm text-muted-foreground">{t('discounts.wizard.hints.priority.description')}</p>
+                              <p className="text-sm text-background/70">{t('discounts.wizard.hints.priority.description')}</p>
                               <div className="bg-blue-50 dark:bg-blue-950/30 p-2 rounded-md border border-blue-200 dark:border-blue-800">
                                 <p className="text-xs text-blue-900 dark:text-blue-100">
                                   {t('discounts.wizard.hints.priority.example')}
@@ -103,7 +103,7 @@ export function WizardStep4Advanced({ form, discountType }: WizardStep4AdvancedP
                               </div>
                             </div>
                           </TooltipContent>
-                        </Tooltip>
+                        </TapTooltip>
                       </TooltipProvider>
                     </div>
                     <FormControl>
@@ -139,14 +139,14 @@ export function WizardStep4Advanced({ form, discountType }: WizardStep4AdvancedP
               <div className="flex items-center gap-2">
                 <Label className="font-medium">{t('discounts.form.fields.isStackable')}</Label>
                 <TooltipProvider>
-                  <Tooltip>
+                  <TapTooltip>
                     <TooltipTrigger asChild>
                       <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                     </TooltipTrigger>
                     <TooltipContent className="max-w-sm" side="right">
                       <div className="space-y-2">
                         <p className="font-semibold">{t('discounts.wizard.hints.stackable.title')}</p>
-                        <p className="text-sm text-muted-foreground">{t('discounts.wizard.hints.stackable.description')}</p>
+                        <p className="text-sm text-background/70">{t('discounts.wizard.hints.stackable.description')}</p>
                         <div className="space-y-1">
                           <div className="bg-green-50 dark:bg-green-950/30 p-2 rounded-md border border-green-200 dark:border-green-800">
                             <p className="text-xs text-green-900 dark:text-green-100">
@@ -167,7 +167,7 @@ export function WizardStep4Advanced({ form, discountType }: WizardStep4AdvancedP
                         </div>
                       </div>
                     </TooltipContent>
-                  </Tooltip>
+                  </TapTooltip>
                 </TooltipProvider>
               </div>
               <p className="text-sm text-muted-foreground">{t('discounts.form.hints.stackable')}</p>
@@ -199,14 +199,14 @@ export function WizardStep4Advanced({ form, discountType }: WizardStep4AdvancedP
               <div className="flex items-center gap-2">
                 <Label className="font-medium">{t('discounts.form.fields.applyBeforeTax')}</Label>
                 <TooltipProvider>
-                  <Tooltip>
+                  <TapTooltip>
                     <TooltipTrigger asChild>
                       <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                     </TooltipTrigger>
                     <TooltipContent className="max-w-sm" side="right">
                       <div className="space-y-2">
                         <p className="font-semibold">{t('discounts.wizard.hints.tax.title')}</p>
-                        <p className="text-sm text-muted-foreground">{t('discounts.wizard.hints.tax.description')}</p>
+                        <p className="text-sm text-background/70">{t('discounts.wizard.hints.tax.description')}</p>
                         <div className="bg-blue-50 dark:bg-blue-950/30 p-2 rounded-md border border-blue-200 dark:border-blue-800">
                           <p className="text-xs text-blue-900 dark:text-blue-100">
                             <strong>{t('discounts.wizard.hints.tax.example')}</strong>
@@ -217,7 +217,7 @@ export function WizardStep4Advanced({ form, discountType }: WizardStep4AdvancedP
                         </div>
                       </div>
                     </TooltipContent>
-                  </Tooltip>
+                  </TapTooltip>
                 </TooltipProvider>
               </div>
               <p className="text-sm text-muted-foreground">{t('discounts.form.hints.applyBeforeTax')}</p>
