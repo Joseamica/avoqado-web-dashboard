@@ -50,7 +50,7 @@ export function InvoiceSection(props: Props) {
   // Sin la función CFDI, el candado de plan del panel (el mismo de «Facturas sin orden»), con el recuadro borroso detrás.
   return (
     <div className="mt-8">
-      <FeatureGate feature="CFDI">
+      <FeatureGate feature="CFDI" sinToque>
         <InvoiceSectionBody {...props} />
       </FeatureGate>
     </div>

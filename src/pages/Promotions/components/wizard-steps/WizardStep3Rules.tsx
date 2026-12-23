@@ -6,7 +6,7 @@ import MultipleSelector, { Option } from '@/components/multi-selector'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 interface WizardStep3RulesProps {
   form: UseFormReturn<any>
@@ -36,14 +36,14 @@ export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
           <div className="flex items-center gap-2">
             <CardTitle className="text-base">{t('discounts.form.sections.rulesLimits')}</CardTitle>
             <TooltipProvider>
-              <Tooltip>
+              <TapTooltip>
                 <TooltipTrigger asChild>
                   <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent className="max-w-sm" side="right">
                   <div className="space-y-2">
                     <p className="font-semibold">{t('discounts.wizard.hints.limits.title')}</p>
-                    <p className="text-sm text-muted-foreground">{t('discounts.wizard.hints.limits.description')}</p>
+                    <p className="text-sm text-background/70">{t('discounts.wizard.hints.limits.description')}</p>
                     <ul className="text-xs space-y-1 list-disc list-inside">
                       <li>{t('discounts.wizard.hints.limits.minPurchase')}</li>
                       <li>{t('discounts.wizard.hints.limits.maxDiscount')}</li>
@@ -52,7 +52,7 @@ export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
                     </ul>
                   </div>
                 </TooltipContent>
-              </Tooltip>
+              </TapTooltip>
             </TooltipProvider>
           </div>
           <CardDescription>{t('discounts.wizard.hints.limits.subtitle')}</CardDescription>
@@ -206,14 +206,14 @@ export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
                 <div className="flex items-center gap-2">
                   <FormLabel className="mb-0">{t('discounts.form.fields.daysOfWeek')}</FormLabel>
                   <TooltipProvider>
-                    <Tooltip>
+                    <TapTooltip>
                       <TooltipTrigger asChild>
                         <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                       </TooltipTrigger>
                       <TooltipContent className="max-w-xs" side="right">
                         <p>{t('discounts.wizard.hints.time.daysOfWeek')}</p>
                       </TooltipContent>
-                    </Tooltip>
+                    </TapTooltip>
                   </TooltipProvider>
                 </div>
                 <FormControl>

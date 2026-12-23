@@ -61,7 +61,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { PermissionGate } from '@/components/PermissionGate'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { FilterPill } from '@/components/filters/FilterPill'
 import { CheckboxFilterContent } from '@/components/filters/CheckboxFilterContent'
 import { RangeFilterContent } from '@/components/filters/RangeFilterContent'
@@ -651,14 +651,14 @@ export default function RawMaterials() {
         header: () => (
           <div className="flex items-center justify-center">
             <TooltipProvider>
-              <Tooltip>
+              <TapTooltip>
                 <TooltipTrigger asChild>
                   <Info className="h-4 w-4 2xl:hidden cursor-pointer" />
                 </TooltipTrigger>
                 <TooltipContent>
                   <p>{t('rawMaterials.fields.confirmedStockTooltip')}</p>
                 </TooltipContent>
-              </Tooltip>
+              </TapTooltip>
             </TooltipProvider>
             <span className="hidden 2xl:inline">{t('rawMaterials.fields.confirmedStock')}</span>
           </div>

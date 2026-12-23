@@ -299,7 +299,7 @@ function DayHeading({ day, timezone }: { day: string; timezone: string }) {
 
 function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?: Record<string, string> }) {
   const { t } = useTranslation('organization')
-  const { formatDateTime, formatTime } = useVenueDateTime()
+  const { formatDateTime, formatTime, venueTimezone } = useVenueDateTime()
   const [expanded, setExpanded] = useState(false)
 
   const tone = actionTone(log.action)
@@ -316,13 +316,16 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
         log.data,
         key => {
           const full = `activityLog.detailKeys.${key}`
-          const translated = t(full)
+          // La misma clave quiere decir otra cosa en otra entidad (`tier` de un plan o de un referido): `clave_Entidad`, si existe.
+          const translated = t(full, { context: log.entity })
           return translated === full ? null : translated
         },
         word => t(`activityLog.words.${word}`),
-        detailValueWithPeopleOf(t, personas),
+        detailValueWithPeopleOf(t, personas, formatDateTime),
       ),
-    [log.data, personas, t],
+    // `formatDateTime` nace nuevo en cada pintado (se arregla en hz:c222f6db:D5) y sólo cambia con la zona y el idioma, que `t` ya trae.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [log.data, log.entity, personas, t, venueTimezone],
   )
   const hasDetails = detailRows.length > 0
 
@@ -412,7 +415,7 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
           {detailRows.map(row => (
             <div key={row.key} className="flex gap-2 text-xs">
               <dt className="min-w-0 flex-shrink-0 font-medium text-muted-foreground">{row.label}</dt>
-              <dd className="min-w-0 flex-1 break-all text-foreground">{row.value}</dd>
+              <dd className="min-w-0 flex-1 break-words text-foreground">{row.value}</dd>
             </div>
           ))}
         </dl>

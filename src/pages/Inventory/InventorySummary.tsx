@@ -8,7 +8,7 @@ import { Tabs, TabsContent } from '@/components/ui/tabs'
 import DataTable from '@/components/data-table'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { FilterPill, FilterPillBar, CheckboxFilterContent, AmountFilterContent, type AmountFilter } from '@/components/filters'
 import { YieldStatusHoverCard } from './components/YieldStatusHoverCard'
 import { AdjustStockDialog } from './components/AdjustStockDialog'
@@ -373,7 +373,7 @@ export default function InventorySummary() {
         header: () => (
           <div className="flex items-center gap-1 cursor-help">
             <TooltipProvider>
-              <Tooltip>
+              <TapTooltip>
                 <TooltipTrigger asChild>
                   <span className="border-b border-dotted border-muted-foreground/50">{tInventory('stockOverview.columns.confirmed')}</span>
                 </TooltipTrigger>
@@ -382,7 +382,7 @@ export default function InventorySummary() {
                     {tInventory('stockOverview.columns.confirmedHint')}
                   </p>
                 </TooltipContent>
-              </Tooltip>
+              </TapTooltip>
             </TooltipProvider>
           </div>
         ),
@@ -525,14 +525,14 @@ export default function InventorySummary() {
         header: () => (
           <div className="flex items-center gap-1 cursor-help">
             <TooltipProvider>
-              <Tooltip>
+              <TapTooltip>
                 <TooltipTrigger asChild>
                   <span className="border-b border-dotted border-muted-foreground/50">{tInventory('stockOverview.columns.theoretical')}</span>
                 </TooltipTrigger>
                 <TooltipContent>
                   <p className="max-w-xs">{tInventory('stockOverview.columns.theoreticalHint')}</p>
                 </TooltipContent>
-              </Tooltip>
+              </TapTooltip>
             </TooltipProvider>
           </div>
         ),

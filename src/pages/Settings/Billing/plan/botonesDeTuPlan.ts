@@ -1,5 +1,7 @@
 // Planes libres D3a: los diez botones que el SERVIDOR pone en «Tu plan» (`botones` de GET /plan), con su destino y su permiso, en
 // una sola tabla (Codex d3 plan r1 #7, r2 H6). La página nunca ofrece lo que el SERVIDOR no mandó.
+import type { PlanState } from '@/services/features.service'
+
 const MANAGE = 'billing:subscriptions:manage'
 
 /**
@@ -48,11 +50,19 @@ export function botonesQueSePintan(botones: unknown, can: (permiso: string) => b
 }
 
 /**
- * «Elegir» otro plan de pago (Codex d3 plan r3 H7): abre la compra (D3b) sólo si el SERVIDOR la ofrece (`PAGAR_CON_TARJETA` o
- * `SUBE_A`); si no, lleva a `HABLAR`; sin ninguno de los dos, no hay «Elegir».
+ * «Elegir» otro plan de pago: abre la compra sólo si el SERVIDOR se lo vende (`puedeElegirOtroPlan`, la regla de su cotización). Con su
+ * último cobro sin pagar o cobrándose no se lo vende, pero lo resuelve ella: «Elegir» le dice cómo. Ya en Gratis (`enGratis`), también si
+ * le queda un cobro con fecha por quitar de su plan anterior; con un plan en uso no: quitarlo le quitaría su renovación sin destrabar la compra.
+ * Lo demás (un plan de hoy) va a `HABLAR`, si el SERVIDOR lo manda. Cambia de plan sola, sin WhatsApp (founder, 4-dic):
+ * docs/audit/2026-12-04-planes-libres/promesa.md
  */
-export function destinoDeElegir(botones: unknown): 'COMPRA' | 'HABLAR' | null {
-  const lista = conocidos(botones)
-  if (lista.includes('PAGAR_CON_TARJETA') || lista.includes('SUBE_A')) return 'COMPRA'
+export function destinoDeElegir(
+  plan: Pick<PlanState, 'botones' | 'puedeElegirOtroPlan' | 'obligacion'>,
+  enGratis: boolean,
+): 'COMPRA' | 'RESOLVER_COBRO' | 'HABLAR' | null {
+  if (plan.puedeElegirOtroPlan === true) return 'COMPRA'
+  const lista = conocidos(plan.botones)
+  if (lista.includes('PAGAR_AHORA') || plan.obligacion?.estado === 'COBRANDO') return 'RESOLVER_COBRO'
+  if (enGratis && lista.includes('QUITAR_TARJETA') && plan.obligacion?.seCobraEl) return 'RESOLVER_COBRO'
   return lista.includes('HABLAR') ? 'HABLAR' : null
 }

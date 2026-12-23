@@ -134,7 +134,19 @@
   "seatCap": {
     "title": "Llegaste al límite de tu plan Gratis",
     "desc": "El plan Gratis permite 2 usuarios. Mejora a Pro para agregar usuarios ilimitados.",
-    "cta": "Mejora a Pro"
+    "cta": "Mejora a Pro",
+    "descAskOwner": "El plan Gratis permite 2 usuarios. Para agregar más, pídele a quien administra el plan que lo mejore.",
+    "planTitle": "Llegaste al límite de tu plan {{plan}}",
+    "planDescUnlimited_one": "Tu plan {{plan}} permite {{count}} usuario. Mejora a {{sube}} para agregar usuarios ilimitados.",
+    "planDescUnlimited_other": "Tu plan {{plan}} permite {{count}} usuarios. Mejora a {{sube}} para agregar usuarios ilimitados.",
+    "planDescUsers_one": "Tu plan {{plan}} permite {{count}} usuario. Mejora a {{sube}} para tener hasta {{usuarios}} usuarios.",
+    "planDescUsers_other": "Tu plan {{plan}} permite {{count}} usuarios. Mejora a {{sube}} para tener hasta {{usuarios}} usuarios.",
+    "planDescContact_one": "Tu plan {{plan}} permite {{count}} usuario. Escríbenos para agregar más.",
+    "planDescContact_other": "Tu plan {{plan}} permite {{count}} usuarios. Escríbenos para agregar más.",
+    "planCta": "Mejora a {{sube}}",
+    "planCtaView": "Ver mi plan",
+    "planDescAskOwner_one": "Tu plan {{plan}} permite {{count}} usuario. Para agregar más, pídele a quien administra el plan que lo mejore.",
+    "planDescAskOwner_other": "Tu plan {{plan}} permite {{count}} usuarios. Para agregar más, pídele a quien administra el plan que lo mejore."
   },
   "suspendedByCap": {
     "title_one": "{{count}} persona está apagada por el límite de tu plan",
