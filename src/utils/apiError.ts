@@ -2,15 +2,17 @@ import i18n from 'i18next'
 
 /**
  * El 403 de `checkPermission` del SERVIDOR (falta un permiso), dicho en palabras; `undefined` si el rechazo es otro (hz:446f6f48:D6).
- * Llega en inglés: «Permission 'menu:update' required», con `required`, o «No access to this venue» si le quitaron la sucursal con el
- * panel abierto. Los de plan, «Ver como» y el modo demo traen su propio motivo y pasan tal cual.
+ * Llega en inglés: con `required` (`checkPermission`), como «Permission 'tpv:read' required» a secas (`verifyAccess`) o «No access to
+ * this venue» si le quitaron la sucursal con el panel abierto. Los de plan, «Ver como» y el modo demo traen su motivo y pasan tal cual.
  */
-function faltaPermiso(err: unknown): string | undefined {
+export function faltaPermiso(err: unknown): string | undefined {
   const r = (
     err as { response?: { status?: unknown; data?: { error?: unknown; message?: unknown; required?: unknown } } } | null | undefined
   )?.response
-  if (r?.status !== 403 || r.data?.error !== 'Forbidden') return undefined
-  if (!r.data.required && r.data.message !== 'No access to this venue') return undefined
+  if (r?.status !== 403 || !r.data) return undefined
+  const { error, message, required } = r.data
+  const enIngles = typeof message === 'string' && /^(Permission '.+' required|No access to this venue)$/.test(message)
+  if (!enIngles && !(error === 'Forbidden' && required)) return undefined
   return i18n.t('common:errors.missingPermission')
 }
 
