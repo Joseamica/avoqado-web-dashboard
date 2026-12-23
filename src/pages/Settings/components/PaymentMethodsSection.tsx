@@ -164,7 +164,7 @@ export function PaymentMethodsSection({
     <>
       <Card data-payment-methods-section>
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CreditCard className="h-5 w-5" />
               <CardTitle>{t('paymentMethods.title')}</CardTitle>
@@ -177,7 +177,8 @@ export function PaymentMethodsSection({
           <CardDescription>{t('paymentMethods.subtitle')}</CardDescription>
           {avisoSinPermiso && <p className="text-sm text-muted-foreground">{t('paymentMethods.needManage')}</p>}
         </CardHeader>
-        <CardContent>
+        {/* `@container`: las columnas van según el ancho de la sección, no el de la ventana (con los dos menús abiertos, una laptop da poco). */}
+        <CardContent className="@container">
           <AvisoDeCarga query={paymentMethodsQuery} hayDatos={paymentMethods !== undefined} />
           {loadingPaymentMethods ? (
             <p className="text-muted-foreground">{t('loading')}</p>
@@ -190,7 +191,7 @@ export function PaymentMethodsSection({
               </AlertDescription>
             </Alert>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3">
               {paymentMethods.map(method => {
                 const isDefault = defaultPaymentMethodLast4 === method.card.last4 || method.isDefault
                 const isRemoving = removingPaymentMethodId === method.id
@@ -199,7 +200,7 @@ export function PaymentMethodsSection({
                   <Card key={method.id} className={isDefault ? 'border-primary' : ''}>
                     <CardContent className="p-4 space-y-3">
                       {/* Card brand */}
-                      <div className="flex items-start justify-between">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="flex items-center gap-2">
                           {getIcon(method.card.brand)}
                           <div>
@@ -229,7 +230,7 @@ export function PaymentMethodsSection({
                             <Button
                               variant="outline"
                               size="sm"
-                              className="flex-1"
+                              className="h-auto min-h-8 flex-1 whitespace-normal py-1"
                               onClick={() => setDefaultPaymentMethodMutation.mutate(method.id)}
                               disabled={setDefaultPaymentMethodMutation.isPending}
                             >

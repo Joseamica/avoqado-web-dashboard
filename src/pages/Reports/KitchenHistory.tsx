@@ -7,10 +7,11 @@ import { Fragment, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { ChefHat, ChevronDown, ChevronLeft, ChevronRight, Info } from 'lucide-react'
+import { ChefHat, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { DateRangePicker } from '@/components/date-range-picker'
+import { InfoTip } from '@/components/InfoTip'
 import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Badge } from '@/components/ui/badge'
@@ -19,7 +20,6 @@ import { GlassCard } from '@/components/ui/glass-card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -262,31 +262,6 @@ function Vacio({ children }: { children: React.ReactNode }) {
   )
 }
 
-function Explica({ texto }: { texto: string }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <TooltipProvider delayDuration={0}>
-      <Tooltip open={open} onOpenChange={setOpen}>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label={texto}
-            onClick={e => {
-              // Sin preventDefault Radix lo cierra al hacer clic, y en una pantalla táctil no hay cursor que lo abra.
-              e.preventDefault()
-              setOpen(true)
-            }}
-            className="cursor-pointer text-muted-foreground/70 hover:text-foreground"
-          >
-            <Info className="h-3.5 w-3.5" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-xs leading-relaxed">{texto}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  )
-}
-
 function Desconocido() {
   const { t } = useTranslation('reports')
   return (
@@ -340,7 +315,7 @@ function Cifras({ resumen, mezcladas }: { resumen: KitchenHistoryReport['resumen
         <GlassCard key={c.label} className="p-4">
           <div className="flex items-center gap-1.5">
             <p className="text-xs text-muted-foreground">{c.label}</p>
-            {c.info && <Explica texto={c.info} />}
+            {c.info && <InfoTip text={c.info} iconClassName="h-3.5 w-3.5" />}
           </div>
           <p className="text-2xl font-bold tracking-tight">{c.valor}</p>
           {c.notas.filter(Boolean).map(nota => (
@@ -450,7 +425,7 @@ function Comanda({
           {estado ? (
             <span className="flex items-center gap-1">
               <Badge variant="outline">{t(`kitchenHistory.status.${estado}`)}</Badge>
-              {estado === 'onPaper' && <Explica texto={t('kitchenHistory.status.onPaperInfo')} />}
+              {estado === 'onPaper' && <InfoTip text={t('kitchenHistory.status.onPaperInfo')} iconClassName="h-3.5 w-3.5" />}
             </span>
           ) : r.lista ? (
             <span>{formatTime(r.lista)}</span>
@@ -464,7 +439,7 @@ function Comanda({
             {r.deGolpe && (
               <span className="flex items-center gap-1">
                 <Badge variant="outline">{t('kitchenHistory.status.allAtOnce')}</Badge>
-                <Explica texto={t('kitchenHistory.cards.allAtOnceInfo')} />
+                <InfoTip text={t('kitchenHistory.cards.allAtOnceInfo')} iconClassName="h-3.5 w-3.5" />
               </span>
             )}
           </div>

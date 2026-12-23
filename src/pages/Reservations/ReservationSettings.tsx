@@ -15,7 +15,7 @@ import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -259,7 +259,7 @@ const REMINDER_OFFSET_OPTIONS: NumberOption[] = [
 function InfoTooltip({ content }: { content: ReactNode }) {
   return (
     <TooltipProvider delayDuration={150}>
-      <Tooltip>
+      <TapTooltip>
         <TooltipTrigger asChild>
           <button
             type="button"
@@ -272,7 +272,7 @@ function InfoTooltip({ content }: { content: ReactNode }) {
         <TooltipContent side="top" align="start" className="max-w-xs text-xs leading-relaxed">
           {content}
         </TooltipContent>
-      </Tooltip>
+      </TapTooltip>
     </TooltipProvider>
   )
 }

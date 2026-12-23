@@ -1,9 +1,7 @@
 import { isValidElement, useEffect, useId, type ReactNode } from 'react'
-import { Info } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { InfoTip } from '@/components/InfoTip'
 import { useDocumentTitleContext } from '@/hooks/useDocumentTitleContext'
 import { buildDocumentTitle } from '@/lib/document-title'
-import { cn } from '@/lib/utils'
 
 type PageTitleWithInfoProps = {
   title: ReactNode
@@ -18,11 +16,7 @@ function extractTitleText(node: ReactNode): string {
   }
 
   if (Array.isArray(node)) {
-    return node
-      .map(extractTitleText)
-      .filter(Boolean)
-      .join(' ')
-      .trim()
+    return node.map(extractTitleText).filter(Boolean).join(' ').trim()
   }
 
   if (isValidElement(node)) {
@@ -54,18 +48,7 @@ export function PageTitleWithInfo({ title, tooltip, className, iconClassName }: 
   return (
     <div className="flex items-center gap-2">
       <h1 className={className}>{title}</h1>
-      {tooltip ? (
-        <TooltipProvider delayDuration={0}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" aria-label={tooltip} className="cursor-pointer text-muted-foreground/70 hover:text-foreground">
-                <Info className={cn('h-4 w-4', iconClassName)} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-xs leading-relaxed">{tooltip}</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      ) : null}
+      {tooltip ? <InfoTip text={tooltip} iconClassName={iconClassName} /> : null}
     </div>
   )
 }

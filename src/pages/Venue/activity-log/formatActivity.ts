@@ -110,22 +110,26 @@ export function toDetailRows(
 ): DetailRow[] {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return []
   const safe = redactSensitive(data) as Record<string, unknown>
-  return Object.entries(safe).map(([key, value]) => {
-    const label = labelOf(key)
-    const named = typeof value === 'string' && value !== '' ? (valueOf?.(key, value) ?? null) : null
-    if (named) return { key, label: label ?? key, value: named }
-    return {
-      key,
-      // Sin traducción se muestra el nombre crudo del campo, nunca la clave i18n
-      // ("detailKeys.loQueSea"). Quién decide eso es el llamador, que es el único
-      // que sabe bajo qué prefijo vive la clave.
-      label: label ?? key,
-      // `…Cents` llega en centavos (convención del servidor). Con etiqueta, ésta
-      // dice «(MXN)» y el valor va en pesos; sin etiqueta se queda crudo, porque
-      // el nombre del campo que se ve sigue diciendo «Cents».
-      value: label && /Cents$/.test(key) && typeof value === 'number' ? (value / 100).toFixed(2) : formatDetailValue(value, word),
+  const named = (key: string, value: unknown) => (typeof value === 'string' && value !== '' ? (valueOf?.(key, value) ?? value) : value)
+  const textOf = (key: string, value: unknown): string => {
+    // `…Cents` llega en centavos (convención del servidor). Con etiqueta, ésta
+    // dice «(MXN)» y el valor va en pesos; sin etiqueta se queda crudo, porque
+    // el nombre del campo que se ve sigue diciendo «Cents».
+    if (/Cents$/.test(key) && typeof value === 'number' && labelOf(key)) return (value / 100).toFixed(2)
+    // Una lista de ids internos sigue diciendo cuántos son: con uno conocido, los demás saldrían crudos.
+    if (Array.isArray(value)) return formatDetailValue(value.every(isOpaqueIdString) ? value : value.map(v => named(key, v)), word)
+    if (value && typeof value === 'object') {
+      const fields = Object.entries(value)
+      // Un solo nivel (`antes`, `despues`) se lee igual que el resto del detalle; lo más hondo y los mapas por id, como están.
+      if (fields.length > 0 && fields.every(([k, v]) => !isOpaqueId(k) && (v === null || typeof v !== 'object')))
+        return fields.map(([k, v]) => `${labelOf(k) ?? k}: ${textOf(k, v)}`).join(' · ')
     }
-  })
+    return formatDetailValue(named(key, value), word)
+  }
+  // Sin traducción se muestra el nombre crudo del campo, nunca la clave i18n
+  // ("detailKeys.loQueSea"). Quién decide eso es el llamador, que es el único
+  // que sabe bajo qué prefijo vive la clave.
+  return Object.entries(safe).map(([key, value]) => ({ key, label: labelOf(key) ?? key, value: textOf(key, value) }))
 }
 
 /**
@@ -136,27 +140,39 @@ export function toDetailRows(
 export const detailValueKey = (value: string) => value.replace(/[:.]/g, '_')
 
 export function detailValueOf(t: (key: string, opts?: Record<string, unknown>) => unknown): (key: string, value: string) => string | null {
-  const raw = t('activityLog.detailValues', { returnObjects: true })
-  const map = raw && typeof raw === 'object' ? (raw as Record<string, Record<string, unknown> | undefined>) : {}
+  const mapOf = (path: string) => {
+    const raw = t(path, { returnObjects: true })
+    return raw && typeof raw === 'object' ? (raw as Record<string, Record<string, unknown> | undefined>) : {}
+  }
+  // Las funciones se llaman como en «Tu plan»: el mismo texto, sin copiarlo aquí.
+  const features = mapOf('billing:hybrid.featureNames')
+  const map = { ...mapOf('activityLog.detailValues'), featureCodes: features, featureCode: features }
   return (key, value) => {
     const named = map[key]?.[detailValueKey(value)]
     return typeof named === 'string' && named !== '' ? named : null
   }
 }
 
+const ISO_DATE_TIME_RE = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/
+
 /**
  * `detailValueOf` + quién es cada id: el SERVIDOR manda `personas` (id de la membresía → nombre) y decide qué llaves
  * llevan nombre. Con un SERVIDOR viejo no llega y el detalle sale como viene.
+ *
+ * Y una fecha con hora (`…T…Z`) sale con `formatDateTime`, el del negocio; un día suelto (`2026-12-20`) se queda como viene.
  */
 export function detailValueWithPeopleOf(
   t: (key: string, opts?: Record<string, unknown>) => unknown,
   personas?: Record<string, string>,
+  formatDateTime?: (iso: string) => string,
 ): (key: string, value: string) => string | null {
   const valueOf = detailValueOf(t)
   return (key, value) => {
     const persona = personas?.[value]
     // `typeof`: un valor como «constructor» encontraría lo heredado del objeto.
-    return typeof persona === 'string' && persona ? persona : valueOf(key, value)
+    if (typeof persona === 'string' && persona) return persona
+    if (formatDateTime && ISO_DATE_TIME_RE.test(value) && !Number.isNaN(Date.parse(value))) return formatDateTime(value)
+    return valueOf(key, value)
   }
 }
 

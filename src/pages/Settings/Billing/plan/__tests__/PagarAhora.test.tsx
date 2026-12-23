@@ -64,7 +64,11 @@ describe('PagarAhora (D3b)', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/\$/)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
-    expect(await screen.findByRole('link', { name: 'Abrir la página de pago' })).toHaveAttribute('href', 'https://invoice.stripe.com/i/abc')
+    const pagar = await screen.findByRole('link', { name: 'Abrir la página de pago' })
+    expect(pagar).toHaveAttribute('href', 'https://invoice.stripe.com/i/abc')
+    // El botón que importa es el del pago: «Cerrar» no compite con él.
+    expect(pagar).toHaveClass('bg-primary')
+    expect(screen.getByRole('button', { name: 'Cerrar' })).not.toHaveClass('bg-primary')
     // Codex d3b r2 #5: la factura no se sigue sola; no promete lo que no hace.
     expect(screen.queryByText('Cuando pagues, esta pantalla se actualiza sola.')).not.toBeInTheDocument()
     expect(screen.getByText('Cuando la pagues, cierra esta ventana: «Tu plan» se vuelve a leer.')).toBeInTheDocument()
@@ -93,6 +97,7 @@ describe('PagarAhora (D3b)', () => {
     soltar({ tipo: 'COMPRA', quoteId: 'q1', quoteHash: 'b'.repeat(64) })
     await waitFor(() => expect(planesLibres.aceptar).toHaveBeenCalledWith('venue', 'q1', { quoteHash: 'b'.repeat(64), clientKey: llave }))
     expect(await screen.findByText('Listo: ya tienes Básico.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toHaveClass('bg-primary')
     expect(readHybridAttempt('venue')).toBeNull()
     expect(readPagoAhora('venue')).toBeNull()
   })
@@ -138,6 +143,42 @@ describe('PagarAhora (D3b)', () => {
       await screen.findByText('Esta compra se canceló o venció. Puedes empezar otra; si ya la habías pagado, escríbenos antes.'),
     ).toBeInTheDocument()
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('🔴 COMPRA que se paga en la página de Stripe: «Cerrar» tampoco compite con esa liga', async () => {
+    vi.mocked(planesLibres.pagarAhora).mockResolvedValue({ tipo: 'COMPRA', quoteId: 'q1', quoteHash: 'b'.repeat(64) })
+    vi.mocked(planesLibres.aceptar).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue({ id: 'q1', status: 'PAYMENT_PENDING' } as never)
+    abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
+    expect(await screen.findByRole('link', { name: 'Abrir la página de pago' })).toHaveClass('bg-primary')
+    expect(screen.getByRole('button', { name: 'Cerrar' })).not.toHaveClass('bg-primary')
+  })
+
+  it('🔴 la pagó y no se pudo entregar: la estamos revisando, y la única liga es la de WhatsApp', async () => {
+    vi.mocked(planesLibres.pagarAhora).mockResolvedValue({ tipo: 'COMPRA', quoteId: 'q1', quoteHash: 'b'.repeat(64) })
+    vi.mocked(planesLibres.aceptar).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue({
+      id: 'q1',
+      status: 'PAYMENT_PENDING',
+      lastIssue: 'HYBRID_DELIVERY_UNVERIFIED',
+    } as never)
+    abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
+    expect(
+      await screen.findByText('Tu compra de Básico tuvo un problema y la estamos revisando. No la pagues otra vez.'),
+    ).toBeInTheDocument()
+    const hablar = screen.getByRole('link').getAttribute('href')!
+    expect(hablar).toContain('https://wa.me/')
+    expect(decodeURIComponent(hablar)).toContain('sobre mi plan Básico de Avoqado')
   })
 
   it('un 409 vuelve a leer «Tu plan»', async () => {

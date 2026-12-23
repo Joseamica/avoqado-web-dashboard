@@ -63,6 +63,11 @@ describe('planesLibres.service (D3b)', () => {
     expect(api.post).toHaveBeenCalledWith(`${BASE}/pagar-ahora`, { clientKey: 'llave-12345' })
   })
 
+  it('el toque a una función cerrada va de fondo: si falla, la pantalla sigue como si nada', async () => {
+    await planesLibres.toqueCerrado('v1', 'CFDI')
+    expect(api.post).toHaveBeenCalledWith(`${BASE}/toque-cerrado`, { featureCode: 'CFDI' }, { deFondo: true })
+  })
+
   it('la vista previa de quién se queda puede ser la de un plan', async () => {
     await getDowngradePreview('v1', { planId: 'BASICO_2', intervalo: 'MONTHLY' })
     expect(api.get).toHaveBeenCalledWith(`${BASE}/downgrade-preview`, { params: { planId: 'BASICO_2', intervalo: 'MONTHLY' } })

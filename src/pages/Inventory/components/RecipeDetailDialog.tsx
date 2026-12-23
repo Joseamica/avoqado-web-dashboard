@@ -21,7 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useNavigate } from 'react-router-dom'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
@@ -379,7 +379,7 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
                           <th className="text-right px-3 pb-2 font-medium border-b border-border/40">Cantidad</th>
                           <th className="text-right px-3 pb-2 font-medium border-b border-border/40">
                             <TooltipProvider>
-                              <Tooltip>
+                              <TapTooltip>
                                 <TooltipTrigger asChild>
                                   <span className="cursor-help underline decoration-dotted decoration-muted-foreground/40 underline-offset-2">
                                     Alcanza para
@@ -389,7 +389,7 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
                                   Cuántas porciones de esta receta podrías hacer si éste fuera el único ingrediente que limita.
                                   El menor de la columna determina la capacidad real de producción.
                                 </TooltipContent>
-                              </Tooltip>
+                              </TapTooltip>
                             </TooltipProvider>
                           </th>
                           <th className="text-right px-3 pb-2 font-medium border-b border-border/40">Costo / porción</th>

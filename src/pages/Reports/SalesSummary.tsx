@@ -2858,7 +2858,7 @@ export default function SalesSummary() {
               <li>• {t('salesSummary.basic.upsell.compare')}</li>
             </ul>
           </div>
-          <FeatureGate feature="ADVANCED_REPORTS">
+          <FeatureGate feature="ADVANCED_REPORTS" sinToque>
             <div aria-hidden className="min-h-[12rem]" />
           </FeatureGate>
         </div>
