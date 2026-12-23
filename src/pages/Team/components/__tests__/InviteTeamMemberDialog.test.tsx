@@ -12,7 +12,7 @@ Element.prototype.setPointerCapture = () => {}
 Element.prototype.releasePointerCapture = () => {}
 Element.prototype.scrollIntoView = () => {}
 
-const m = vi.hoisted(() => ({ invitar: vi.fn(), sucursales: [] as { id: string }[] }))
+const m = vi.hoisted(() => ({ invitar: vi.fn(), toast: vi.fn(), sucursales: [] as { id: string }[] }))
 
 vi.mock('react-i18next', async () => {
   const es = (await import('@/locales/es/team.json')).default as Record<string, unknown>
@@ -33,7 +33,7 @@ vi.mock('@/context/AuthContext', () => ({
     activeVenue: { organizationId: 'org1' },
   }),
 }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/use-role-config', () => ({
   useRoleConfig: () => ({ getDisplayName: (role: string) => role, isRoleActive: () => true }),
 }))
@@ -48,10 +48,10 @@ import InviteTeamMemberDialog from '../InviteTeamMemberDialog'
 const AMBOS =
   'Escribe sólo uno. Con PIN entra hoy a la terminal y al POS, sin correo. Con correo le llega una invitación para entrar al panel.'
 
-function montar() {
+function montar(onSeatCapReached?: (mensaje: string) => void) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <InviteTeamMemberDialog open onClose={() => undefined} venueId="v1" onSuccess={() => undefined} />
+      <InviteTeamMemberDialog open onClose={() => undefined} venueId="v1" onSuccess={() => undefined} onSeatCapReached={onSeatCapReached} />
     </QueryClientProvider>,
   )
 }
@@ -207,6 +207,31 @@ describe('Agregar al equipo: una sola forma', () => {
     liberar({ isTPVOnly: true, invitation: { email: '' } })
     await new Promise(r => setTimeout(r, 0))
     expect(m.invitar).toHaveBeenCalledTimes(1)
+  })
+
+  // El texto completo del SERVIDOR: dice «invitaciones pendientes» y aun así no es el caso de reenviar una invitación.
+  const PLAN_LLENO =
+    'Llegaste al límite de 3 usuarios de tu plan Básico (incluye invitaciones pendientes). Mejora tu plan para agregar más usuarios.'
+  const agregarConElPlanLleno = async (onSeatCapReached?: (mensaje: string) => void) => {
+    m.invitar.mockRejectedValue({ response: { status: 403, data: { code: 'SEAT_CAP_REACHED', message: PLAN_LLENO } } })
+    montar(onSeatCapReached)
+    await datos()
+    await escribir('pin', '4821')
+    await waitFor(() => expect(boton('Agregar al equipo')).toBeEnabled())
+    await userEvent.click(boton('Agregar al equipo'))
+  }
+
+  it('plan lleno: el mensaje del SERVIDOR, que nombra el plan, llega a la pantalla que abrió la forma, sin aviso rojo', async () => {
+    const onSeatCapReached = vi.fn()
+    await agregarConElPlanLleno(onSeatCapReached)
+    await waitFor(() => expect(onSeatCapReached.mock.calls).toEqual([[PLAN_LLENO]]))
+    expect(m.toast).not.toHaveBeenCalled()
+  })
+
+  it('plan lleno sin nadie que lo escuche (el «Equipo» de la organización): lo dice el aviso rojo de siempre', async () => {
+    await agregarConElPlanLleno()
+    // `error` es la clave de «Error» en common.json; aquí sólo se leen los textos de team.json.
+    await waitFor(() => expect(m.toast.mock.calls).toEqual([[{ title: 'error', description: PLAN_LLENO, variant: 'destructive' }]]))
   })
 
   it('«Dar acceso a todas las sucursales» sólo para dueño o administrador (el SERVIDOR lo aplica desde ADMIN)', async () => {

@@ -48,6 +48,7 @@ import type { LoyaltyTransaction, CustomerGroup, LoyaltyTransactionType } from '
 import type { CreditPackPurchase } from '@/types/creditPack'
 import { CambiarVencimiento } from '@/pages/CreditPacks/CambiarVencimiento'
 import { describeBalance, diasSinEstrenar, faltasText } from '@/pages/CreditPacks/creditBalanceDisplay'
+import { palabrasDelPaquete, tiposDe } from '@/pages/CreditPacks/palabrasDelPaquete'
 import { PurchaseOrigin } from '@/pages/CreditPacks/PurchaseOrigin'
 
 import CustomerForm from './components/CustomerForm'
@@ -629,6 +630,7 @@ export default function CustomerDetail() {
 												const amountStr = Number.isFinite(amountPaidNum) ? formatCurrency(amountPaidNum) : '—'
 												// hz:79185340:D6: sus días corren desde la primera clase y todavía no hay ninguna.
 												const sinEstrenar = diasSinEstrenar(purchase)
+												const { reserva } = palabrasDelPaquete(tiposDe(purchase.itemBalances))
 												return (
 													<div key={purchase.id} className="border rounded-lg p-4">
 														<div className="flex items-start justify-between mb-3 gap-3">
@@ -642,7 +644,7 @@ export default function CustomerDetail() {
 																	{purchase.expiresAt
 																		? t('detail.credits.expires', { date: formatDate(purchase.expiresAt) })
 																		: sinEstrenar !== null
-																			? t('detail.credits.notStarted', { count: sinEstrenar })
+																			? t('detail.credits.notStarted', { count: sinEstrenar, ...reserva })
 																			: t('detail.credits.noExpiry')}
 																	{purchase.status !== 'REFUNDED' && (
 																		<PermissionGate permission="creditPacks:update">
@@ -681,7 +683,7 @@ export default function CustomerDetail() {
 																				? saldo.used === null
 																					? tPacks('unlimited.refunded')
 																					: sinEstrenar !== null
-																						? tPacks('unlimited.notStarted', { count: sinEstrenar })
+																						? tPacks('unlimited.notStarted', { count: sinEstrenar, ...reserva })
 																						: tPacks('unlimited.active', { date: formatDate(purchase.expiresAt), used: saldo.used })
 																				: saldo.adjusted
 																					? t('detail.credits.remainingAdjusted', { remaining: saldo.remaining })

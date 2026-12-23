@@ -1,5 +1,5 @@
 import axios, { AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
-import { emitImpersonationError, extractImpersonationErrorCode } from './lib/impersonation-errors'
+import { emitImpersonationError, extractImpersonationErrorCode, IMPERSONATION_ERROR_CODES } from './lib/impersonation-errors'
 import { faltaPermiso } from './utils/apiError'
 
 // Connection status tracking
@@ -90,7 +90,8 @@ declare module 'axios' {
      * D54: `true` = lectura OPCIONAL (un aviso que acompaña a un formulario). Si falla, la pantalla sigue como si no
      * existiera: un 401 no manda a iniciar sesión (se perdería lo que la persona tiene capturado; su siguiente clic sí la
      * manda), un corte de red no prende «Servidor no disponible» y la petición no se repite sola. Quien la llama trata el
-     * error como «sin dato».
+     * error como «sin dato». También una escritura que nadie pidió (el toque a una función cerrada): en «Ver como», su rechazo
+     * por «sólo lectura» no se avisa.
      */
     deFondo?: boolean
   }
@@ -204,6 +205,7 @@ api.interceptors.response.use(
     if (status === 401 || status === 403) {
       const impersonationCode = extractImpersonationErrorCode(error)
       if (impersonationCode) {
+        if (deFondo && impersonationCode === IMPERSONATION_ERROR_CODES.READ_ONLY) return Promise.reject(error)
         emitImpersonationError({
           code: impersonationCode,
           message: error.response?.data?.message,

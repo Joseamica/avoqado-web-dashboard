@@ -20,7 +20,7 @@ import { guardadoSinConfirmar } from '@/services/purchaseOrder.service'
 import { Loader2, Info, Package, DollarSign, BarChart3, FileText, Wand2, Sparkles, Timer, Truck } from 'lucide-react'
 import { ALL_UNIT_OPTIONS, RAW_MATERIAL_CATEGORY_OPTIONS } from '@/lib/inventory-constants'
 import { Currency } from '@/utils/currency'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import type { IvaCompra } from '../PurchaseOrders/impuestoDeLaOrden'
 
 // D8 (hz:b269897f:D8): el orden en que se ofrece el IVA de compra; el 16 % es el de fábrica (también el de un SERVIDOR viejo).
@@ -722,14 +722,14 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       </Label>
       {helpKey && (
         <TooltipProvider delayDuration={200}>
-          <Tooltip>
+          <TapTooltip>
             <TooltipTrigger asChild>
               <Info className="h-4 w-4 text-muted-foreground cursor-help" />
             </TooltipTrigger>
             <TooltipContent className="max-w-sm bg-popover text-popover-foreground border border-border">
               <p className="text-sm">{t(helpKey)}</p>
             </TooltipContent>
-          </Tooltip>
+          </TapTooltip>
         </TooltipProvider>
       )}
     </div>

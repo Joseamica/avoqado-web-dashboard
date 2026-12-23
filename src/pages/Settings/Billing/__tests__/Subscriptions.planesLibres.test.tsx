@@ -5,7 +5,14 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Subscriptions from '../Subscriptions'
-import { downgradeVenueToFree, getDowngradePreview, getVenuePlan, getVenuePlanTierInfo } from '@/services/features.service'
+import {
+  createPlanCheckoutSession,
+  downgradeVenueToFree,
+  getDowngradePreview,
+  getVenuePlan,
+  getVenuePlanTierInfo,
+  reactivateVenuePlan,
+} from '@/services/features.service'
 import { hybridBilling } from '@/services/hybridBilling.service'
 import { OFERTA_V1, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
 import type { OfertaDePlanes } from '@/hooks/usePlanOffer'
@@ -14,7 +21,8 @@ vi.mock('@/hooks/usePlanOffer', async () => {
   const f = await import('@/hooks/__tests__/planOfferFixtures')
   return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
 })
-const access = { manage: true, role: 'OWNER' }
+const access = { manage: true, cards: true, role: 'OWNER' }
+const toastSpy = vi.hoisted(() => vi.fn())
 vi.mock('react-i18next', async () => {
   const { default: es } = await import('@/locales/es/billing.json')
   const lookup = (key: string) => key.split('.').reduce((node: any, part) => node?.[part], es)
@@ -37,10 +45,11 @@ vi.mock('@/hooks/use-current-venue', () => ({
 vi.mock('@/hooks/use-access', () => ({
   useAccess: () => ({
     role: access.role,
-    can: (permission: string) => (permission === 'billing:subscriptions:manage' ? access.manage : true),
+    can: (permission: string) =>
+      permission === 'billing:subscriptions:manage' ? access.manage : permission === 'billing:payment-methods:manage' ? access.cards : true,
   }),
 }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastSpy }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }))
 vi.mock('@/lib/hybridIntent', () => ({
   saveHybridAttempt: vi.fn(),
@@ -48,6 +57,7 @@ vi.mock('@/lib/hybridIntent', () => ({
   readTarjetaPendiente: () => null,
   clearTarjetaPendiente: vi.fn(),
   readPagoAhora: () => null,
+  clearHybridAttempt: vi.fn(),
 }))
 vi.mock('@/services/features.service', () => ({
   getVenuePlan: vi.fn(),
@@ -60,7 +70,15 @@ vi.mock('@/services/features.service', () => ({
   applyRetentionOffer: vi.fn(),
 }))
 vi.mock('@/services/hybridBilling.service', () => ({
-  hybridBilling: { featureGrid: vi.fn(), replacements: vi.fn(), quote: vi.fn(), cancelContract: vi.fn() },
+  hybridBilling: {
+    featureGrid: vi.fn(),
+    replacements: vi.fn(),
+    quote: vi.fn(),
+    cancelContract: vi.fn(),
+    current: vi.fn(),
+    resume: vi.fn(),
+    purchase: vi.fn(),
+  },
 }))
 vi.mock('@/components/billing/HybridBillingPanel', () => ({
   HybridBillingPanel: ({ soloFunciones, checkoutOpen }: { soloFunciones?: boolean; checkoutOpen?: boolean }) => (
@@ -147,7 +165,7 @@ const GRID_LIBRES = {
       suVersion: { ofertaNumero: 2, publicationId: 'pub_b2', price: 499, includedFeatureCodes: ['LOYALTY_PROGRAM', 'CFDI'], usuarios: 3 },
     }),
     'basico:YEARLY': planDeLaOferta('Básico', 5990, ['RESERVATIONS', 'CFDI'], { usuarios: 5 }),
-    viejo: planDeLaOferta('Clásico 2025', 899, ['CFDI'], { usuarios: null, fueraDeVenta: true }),
+    viejo: planDeLaOferta('Clásico 2025', 899, ['CFDI'], { usuarios: null, fueraDeVenta: true, listPrice: 899 }),
     pro: planDeLaOferta('Pro', 999, ['RESERVATIONS', 'LOYALTY_PROGRAM', 'CFDI'], { usuarios: null }),
   },
 }
@@ -229,7 +247,9 @@ const aviso = 'No pudimos cargar tus planes.'
 beforeEach(() => {
   ofertaActual.valor = OFERTA_LIBRES
   access.manage = true
+  access.cards = true
   access.role = 'OWNER'
+  toastSpy.mockClear()
   vi.mocked(getVenuePlan)
     .mockReset()
     .mockResolvedValue(plan({}, LIBRES) as never)
@@ -240,8 +260,11 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue(GRID_LIBRES as never)
   vi.mocked(hybridBilling.replacements).mockResolvedValue({ standaloneFeatureCodes: [], items: [] } as never)
+  vi.mocked(hybridBilling.current).mockReset()
   vi.mocked(getDowngradePreview).mockReset()
   vi.mocked(downgradeVenueToFree).mockReset()
+  vi.mocked(reactivateVenuePlan).mockReset()
+  vi.mocked(hybridBilling.cancelContract).mockReset()
   vi.mocked(hybridBilling.quote).mockReset()
 })
 
@@ -249,7 +272,8 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
   it('encabezado: el plan por su nombre, su acceso de hoy y su suscripción en dos renglones, y el mensaje del cobro tal cual', async () => {
     renderPage()
     expect(await screen.findByRole('heading', { name: 'Tu plan: Básico' })).toBeInTheDocument()
-    expect(screen.getByText('Tu acceso actual: Básico de prueba hasta el 2027-01-05')).toBeInTheDocument()
+    // Su fin guardado es el primer instante SIN acceso (el 5 a las 0:00): se dice el último día con él, como en el SUPERADMIN.
+    expect(screen.getByText('Tu acceso actual: Básico de prueba hasta el 2027-01-04')).toBeInTheDocument()
     expect(screen.getByText(/^Tu suscripción: Pro, se cobra el 2027-01-05 · \$1,158\.84$/)).toBeInTheDocument()
     expect(screen.getByText(LIBRES.mensajeDelCobro)).toBeInTheDocument()
     // Ni la fila clásica ni la compra de plan del panel.
@@ -318,6 +342,21 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     expect(within(viejo).queryByText('Elegir')).toBeNull()
   })
 
+  it('🔴 H6: el suyo, oculto (entró con su liga): no dice «Ya no se vende» ni «Se renueva igual»; tampoco «Elegir»', async () => {
+    const { viejo, ...otros } = GRID_LIBRES.planesDeLaOferta
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue({
+      ...GRID_LIBRES,
+      planesDeLaOferta: { ...otros, viejo: { ...viejo, oculto: true } },
+    } as never)
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...LIBRES, planId: 'viejo', planName: 'Clásico 2025' }) as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Clásico 2025' })
+    expect(within(columna('viejo')).getByText('$775.00/mes · Usuarios sin tope · + IVA')).toBeInTheDocument()
+    expect(screen.queryByText('Ya no se vende')).toBeNull()
+    expect(screen.queryByText('Se renueva igual')).toBeNull()
+    expect(within(columna('viejo')).queryByText('Elegir')).toBeNull()
+  })
+
   it('«Elegir» lleva a HABLAR cuando el SERVIDOR no ofrece la compra; con la compra ofrecida, abre la compra de ESE plan (D3b)', async () => {
     const vista = renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
@@ -325,13 +364,61 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     expect(elegir).toHaveAttribute('href', expect.stringContaining('https://wa.me/'))
     vista.unmount()
 
-    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...LIBRES, botones: ['PAGAR_CON_TARJETA', 'HABLAR'] }) as never)
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan({}, { ...LIBRES, botones: ['PAGAR_CON_TARJETA', 'HABLAR'], puedeElegirOtroPlan: true }) as never,
+    )
     renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
     // Desde Gratis no hay plan que pagar arriba: «Elige tu plan» lleva a la tabla.
     expect(screen.getByRole('link', { name: 'Elige tu plan' })).toHaveAttribute('href', '#tu-plan-tabla')
     await userEvent.click(within(columna('pro')).getByRole('button', { name: 'Elegir' }))
     await waitFor(() => expect(getDowngradePreview).toHaveBeenCalledWith('venue', { planId: 'pro', intervalo: 'MONTHLY' }))
+  })
+
+  it('con su tarjeta guardada también: arriba no hay «Pagar con tarjeta» ni «Sube a…», y «Elegir» abre la compra', async () => {
+    const conTarjeta = { ...LIBRES, botones: ['CAMBIAR_TARJETA', 'QUITAR_TARJETA', 'HABLAR'], puedeElegirOtroPlan: true }
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, conTarjeta) as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    await userEvent.click(within(columna('pro')).getByRole('button', { name: 'Elegir' }))
+    await waitFor(() => expect(getDowngradePreview).toHaveBeenCalledWith('venue', { planId: 'pro', intervalo: 'MONTHLY' }))
+  })
+
+  describe('H13: «Elegir» va junto al precio, antes de la lista de funciones', () => {
+    const DESDE_GRATIS = { ...LIBRES, planId: 'gratis', planName: 'Gratis', planLocal: null, obligacion: null, mensajeDelCobro: null }
+    const abre = async (extra: object) => {
+      vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...DESDE_GRATIS, ...extra }) as never)
+      renderPage()
+      await screen.findByRole('heading', { name: /^Tu plan: / })
+    }
+    const vaDespues = (antes: Element, despues: Element) =>
+      expect(antes.compareDocumentPosition(despues) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    it.each([
+      ['abre la compra', { puedeElegirOtroPlan: true }],
+      ['dice cómo resolver su cobro', { puedeElegirOtroPlan: false, botones: ['PAGAR_AHORA', 'HABLAR'] }],
+      ['abre WhatsApp', { puedeElegirOtroPlan: false, botones: ['HABLAR'] }],
+    ])('🔴 %s: en cada columna que se puede elegir, después del precio y antes de la primera función', async (_, extra) => {
+      await abre(extra)
+      for (const [id, precio] of [
+        ['basico', /\$499\.00\/mes/],
+        ['pro', /\$999\.00\/mes/],
+      ] as const) {
+        const [elegir, ...otros] = columna(id).querySelectorAll('[data-tour="tu-plan-elegir"]')
+        expect(elegir).toHaveTextContent('Elegir')
+        expect(otros).toHaveLength(0)
+        vaDespues(within(columna(id)).getByText(precio), elegir)
+        vaDespues(elegir, columna(id).querySelector('li') as Element)
+      }
+      // Uno que ya no se vende sale con su precio (tuvo ese plan), pero no se elige.
+      expect(within(columna('viejo')).queryByText('Elegir')).toBeNull()
+    })
+
+    it('🔴 con su versión y la de hoy, va en la suya: es la que le cotiza la compra', async () => {
+      await abre({ puedeElegirOtroPlan: true })
+      expect(within(within(columna('basico')).getByTestId('tu-plan-version-suya')).getByRole('button', { name: 'Elegir' })).toBeEnabled()
+      expect(within(within(columna('basico')).getByTestId('tu-plan-version-hoy')).queryByText('Elegir')).toBeNull()
+    })
   })
 
   it('el Básico híbrido de hoy (planName null, planId null): el nombre del Básico, nunca vacío; ninguna columna dice «Tu plan»', async () => {
@@ -506,6 +593,89 @@ describe('la página de hoy no cambia', () => {
   })
 })
 
+// Ensayo de la prueba final (23-dic): el SERVIDOR la rechazaba bien, pero la página se quedaba en «No pudimos cargar tus planes».
+// B4 (ensayo, H3): decía «Cuando pagues, esta pantalla se actualiza sola», y sólo se quitaba el recuadro.
+describe('la compra retomada se entrega con la página abierta', () => {
+  it('🔴 «Tu plan: Gratis» pasa a «Tu plan: Pro» sin recargar', async () => {
+    const compra = { id: 'q1', status: 'PAYMENT_PENDING', lastIssue: null, quote: { lines: [{ name: 'Pro' }] } }
+    const SIN_PLAN = { modoDelPlan: 'LIBRES', botones: ['HABLAR'], planId: 'gratis', planName: 'Gratis' }
+    vi.mocked(hybridBilling.current)
+      .mockResolvedValueOnce(compra as never)
+      .mockResolvedValue(null)
+    vi.mocked(hybridBilling.resume).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue({ ...compra, status: 'COMPLETED' } as never)
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, SIN_PLAN) as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Gratis' })
+    const retomar = await screen.findByRole('button', { name: 'Retomar el pago' })
+    // La paga en Stripe y el SERVIDOR la entrega: desde aquí ya contesta el plan nuevo.
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...SIN_PLAN, planId: 'pro', planName: 'Pro' }) as never)
+    await userEvent.click(retomar)
+    expect(await screen.findByRole('heading', { name: 'Tu plan: Pro' })).toBeInTheDocument()
+    expect(screen.queryByText(/esperando el pago/)).toBeNull()
+  })
+})
+
+describe('la primera oferta se publica con la página ya abierta', () => {
+  const PRECIOS_DE_ANTES = { ...GRID_LIBRES, planesDeLaOferta: undefined }
+  const mensaje = 'La oferta cambió. Revisa el precio antes de pagar. No se te cobró nada.'
+  const abiertaDesdeAntes = async () => {
+    ofertaActual.valor = OFERTA_V1
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { modoDelPlan: 'CLASICO' }) as never)
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue(PRECIOS_DE_ANTES as never)
+    renderPage()
+    await screen.findByRole('radio', { name: /Gratis/ })
+    // Se publica: lo que se lea desde ahora ya es lo nuevo. Los precios tardan más que «Tu plan».
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, LIBRES) as never)
+    let llegan: () => void = () => undefined
+    vi.mocked(hybridBilling.featureGrid).mockReturnValue(
+      new Promise(resolve => {
+        llegan = () => {
+          ofertaActual.valor = OFERTA_LIBRES
+          resolve(GRID_LIBRES as never)
+        }
+      }),
+    )
+    return () => act(async () => llegan())
+  }
+  const soloFaltanLosPrecios = async () => {
+    await waitFor(() => expect(getVenuePlanTierInfo).toHaveBeenCalled())
+    await waitFor(() => expect(client.isFetching()).toBeLessThanOrEqual(1))
+    await act(async () => undefined)
+  }
+
+  it('al querer pagar: no se cobra, salen los planes nuevos y el mensaje del SERVIDOR no se pierde', async () => {
+    vi.mocked(createPlanCheckoutSession).mockRejectedValue({
+      response: { status: 409, data: { code: 'OFFER_CHANGED', message: mensaje } },
+    })
+    const llegan = await abiertaDesdeAntes()
+    await userEvent.click(screen.getByRole('radio', { name: /Pro/ }))
+    await userEvent.click(document.querySelector('[data-tour="plan-review"]') as HTMLButtonElement)
+    await soloFaltanLosPrecios()
+    // Mientras llegan los precios se espera: ni el aviso rojo ni la página de antes.
+    expect(screen.queryByText(aviso)).toBeNull()
+    expect(screen.queryByRole('radio', { name: /Gratis/ })).toBeNull()
+    await llegan()
+    await waitFor(() => expect(columna('pro')).toBeInTheDocument())
+    expect(screen.queryByText(aviso)).toBeNull()
+    expect(toastSpy).toHaveBeenCalledWith({ title: mensaje })
+  })
+
+  it('al volver a la pestaña: espera los precios nuevos, sin el aviso rojo de por medio', async () => {
+    const llegan = await abiertaDesdeAntes()
+    act(() => void client.invalidateQueries())
+    await soloFaltanLosPrecios()
+    expect(screen.queryByText(aviso)).toBeNull()
+    await llegan()
+    await waitFor(() => expect(columna('pro')).toBeInTheDocument())
+    expect(toastSpy).not.toHaveBeenCalled()
+  })
+})
+
 describe('Codex d3a r1: lo que no se ve ni se compra con planes libres', () => {
   const sinPanel = () => {
     expect(screen.queryByText('panel de funciones sueltas')).toBeNull()
@@ -674,6 +844,59 @@ describe('Codex d3a r1: lo que no se ve ni se compra con planes libres', () => {
     const gratis = columna('gratis')
     expect(within(gratis).getByText('Pasas a Gratis el 2027-02-19 si no lo renuevas')).toBeInTheDocument()
     expect(within(gratis).queryByText(/2027-01-17/)).toBeNull()
+  })
+
+  describe('H8: arriba, hasta cuándo tiene su plan', () => {
+    // Con el reloj de verdad: una fecha fija de la prueba dejaría de ser «vigente» al pasar ese día.
+    const dentroDe = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString()
+    const encabezado = () => within(document.querySelector('[data-tour="tu-plan-encabezado"]') as HTMLElement)
+    const PASA_EL = dentroDe(3)
+    const AVISO = `Pasas a Gratis el ${PASA_EL.slice(0, 10)} si no lo renuevas`
+    const SIN_COBRO = { ...LIBRES, planLocal: null, obligacion: null, mensajeDelCobro: null, pasaAGratisEl: PASA_EL }
+    const abre = async (extra: object = {}, origin: object = {}) => {
+      vi.mocked(getVenuePlan).mockResolvedValue(plan(origin, { ...SIN_COBRO, ...extra }) as never)
+      renderPage()
+      await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    }
+
+    it('🔴 en sus 3 días, ya sin tarjeta: lo dice arriba, no sólo en la columna de Gratis', async () => {
+      await abre()
+      expect(encabezado().getByText(AVISO)).toBeInTheDocument()
+      expect(within(columna('gratis')).getByText(AVISO)).toBeInTheDocument()
+    })
+
+    it('🔴 en los 3 días de después de una prueba: el renglón de la prueba (un día que ya pasó) y, debajo, hasta cuándo', async () => {
+      const terminoEl = dentroDe(-0.5)
+      await abre({ planLocal: { ...LIBRES.planLocal, hasta: terminoEl } })
+      const prueba = encabezado().getByText(/^Tu acceso actual: Básico de prueba hasta el /)
+      expect(prueba.compareDocumentPosition(encabezado().getByText(AVISO)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it.each([
+      ['su acceso, hasta su último día', { planLocal: { ...LIBRES.planLocal, hasta: dentroDe(0.01) } }, {}],
+      ['el mensaje del cobro', { mensajeDelCobro: 'Pagado hasta el 5 ene 2027 · sin cobro automático.' }, {}],
+      ['su suscripción', { obligacion: LIBRES.obligacion }, {}],
+      ['el cobro que no pasó', { cobroFallido: { el: dentroDe(-1), hasta: dentroDe(2) } }, {}],
+      ['un contrato de hoy que ya no se renueva', {}, { kind: 'CONTRACT', tier: 'PRO', contractId: 'hc_1', cancelAt: dentroDe(1) }],
+      [
+        'la suscripción de hoy que sigue cobrando',
+        { planLocal: { ...LIBRES.planLocal, hasta: dentroDe(-0.5) } },
+        { ...CLASSIC_PRO, currentPeriodEnd: dentroDe(10) },
+      ],
+    ])('si arriba ya lo dice %s, no se repite', async (_, extra, origin) => {
+      await abre(extra, origin)
+      expect(encabezado().queryByText(/Pasas a Gratis/)).toBeNull()
+    })
+
+    it('el contrato de hoy cuya fecha ya pasó no cuenta: se dice hasta cuándo', async () => {
+      await abre({}, { kind: 'CONTRACT', tier: 'PRO', contractId: 'hc_1', cancelAt: dentroDe(-1) })
+      expect(encabezado().getByText(AVISO)).toBeInTheDocument()
+    })
+
+    it('sin el día del SERVIDOR no se inventa', async () => {
+      await abre({ pasaAGratisEl: null })
+      expect(screen.queryByText(/Pasas a Gratis/)).toBeNull()
+    })
   })
 
   it('H7: «Tu versión» igual a la de hoy es un solo renglón', async () => {
@@ -986,5 +1209,269 @@ describe('Codex d3a r3: «Tu plan» con lo que llegó al entrar, y una baja desc
 
     await act(async () => answer({ id: 'quote_1' }))
     expect(screen.queryByText('compra abierta')).toBeNull()
+  })
+})
+
+// Quien ya traía un plan de hoy (clásica, campaña o cortesía) conserva en «Tu plan» su fecha, su aviso y sus botones.
+describe('«Tu plan» de quien trae un plan de hoy', () => {
+  const deHoy = async (origin: object, extra: object = {}) => {
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan(origin, {
+        ...LIBRES,
+        botones: ['HABLAR'],
+        planId: 'pro',
+        planName: 'Pro',
+        planLocal: null,
+        obligacion: null,
+        mensajeDelCobro: null,
+        hasPlan: true,
+        state: 'active',
+        planTier: 'PRO',
+        ...extra,
+      }) as never,
+    )
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Pro' })
+  }
+  const boton = (name: string) => screen.queryByRole('button', { name })
+
+  it('al día: cuándo se renueva, cancelar y actualizar la tarjeta, prendidos', async () => {
+    await deHoy(CLASSIC_PRO)
+    expect(screen.getByText('Se renueva el 2026-10-27')).toBeInTheDocument()
+    expect(boton('Cancelar plan')).toBeEnabled()
+    expect(boton('Actualizar método de pago')).toBeEnabled()
+  })
+
+  it('«Cancelar plan» abre la ventana y manda la baja una sola vez', async () => {
+    vi.mocked(getDowngradePreview).mockResolvedValue({ ...PREVIEW, required: false } as never)
+    vi.mocked(downgradeVenueToFree).mockResolvedValue({} as never)
+    await deHoy(CLASSIC_PRO)
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar plan' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByText('Es muy caro'))
+    await userEvent.dblClick(within(dialog).getByRole('button', { name: 'Sí, cancelar mi plan' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(downgradeVenueToFree).toHaveBeenCalledTimes(1)
+    expect(downgradeVenueToFree).toHaveBeenCalledWith('venue', [], { reason: 'TOO_EXPENSIVE' })
+  })
+
+  it('si hay que elegir, sale «quién se queda»', async () => {
+    vi.mocked(getDowngradePreview).mockResolvedValue(PREVIEW as never)
+    await deHoy(CLASSIC_PRO)
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar plan' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByText('Es muy caro'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sí, cancelar mi plan' }))
+    expect(await screen.findByRole('heading', { name: 'Elige quién se queda' })).toBeInTheDocument()
+    expect(downgradeVenueToFree).not.toHaveBeenCalled()
+  })
+
+  it('en prueba con tarjeta: el primer cobro', async () => {
+    await deHoy(CLASSIC_PRO, { state: 'trial' })
+    expect(screen.getByText('Tu primer cobro será el 2026-10-27.')).toBeInTheDocument()
+  })
+
+  it('cobro fallido: el aviso con su fecha y la tarjeta', async () => {
+    await deHoy(CLASSIC_PRO, { state: 'past_due', gracePeriodEndsAt: '2026-11-03T00:00:00.000Z' })
+    expect(screen.getByRole('alert')).toHaveTextContent('antes del 2026-11-03')
+    expect(boton('Actualizar método de pago')).toBeEnabled()
+  })
+
+  it('suspendido: su aviso y la tarjeta', async () => {
+    await deHoy(CLASSIC_PRO, { state: 'suspended' })
+    expect(screen.getByRole('alert')).toHaveTextContent('el acceso de pago está en pausa')
+    expect(boton('Actualizar método de pago')).toBeEnabled()
+  })
+
+  it('ya cancelado: «Reanudar» reactiva y no sale «Cancelar plan»', async () => {
+    vi.mocked(reactivateVenuePlan).mockResolvedValue({} as never)
+    await deHoy({ ...CLASSIC_PRO, cancelAt: '2026-10-27T00:00:00.000Z' })
+    expect(boton('Cancelar plan')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Reanudar' }))
+    await waitFor(() => expect(reactivateVenuePlan).toHaveBeenCalledWith('venue'))
+  })
+
+  // A una cortesía de hoy el SERVIDOR le ofrece pagar con tarjeta sin decir de qué plan (`planDeLaTarjeta`): se elige en la tabla.
+  const CORTESIA = { kind: 'COMP', tier: 'PRO', currentPeriodEnd: '2026-12-31T00:00:00.000Z' }
+  const PARA_PAGAR = { botones: ['PAGAR_CON_TARJETA', 'HABLAR'], puedeElegirOtroPlan: true }
+
+  it('cortesía: hasta cuándo, sin cancelar ni tarjeta; para pagar, «Elige tu plan» en la tabla o «Habla con nosotros»', async () => {
+    await deHoy(CORTESIA, PARA_PAGAR)
+    expect(screen.getByText('Tu plan Plus es de cortesía hasta el 2026-12-31.')).toBeInTheDocument()
+    expect(boton('Cancelar plan')).toBeNull()
+    expect(boton('Actualizar método de pago')).toBeNull()
+    expect(boton('Pagar con tarjeta')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Elige tu plan' })).toHaveAttribute('href', '#tu-plan-tabla')
+    expect(screen.getByRole('link', { name: 'Habla con nosotros' })).toBeInTheDocument()
+    expect(within(columna('basico')).getByRole('button', { name: 'Elegir' })).toBeEnabled()
+    expect(within(columna('pro')).queryByText('Elegir')).toBeNull()
+  })
+
+  it('un acceso nuevo encima de una cortesía de hoy: el encabezado no nombra también la cortesía vieja', async () => {
+    await deHoy(
+      { kind: 'COMP', tier: 'PRO', currentPeriodEnd: '2026-12-31T00:00:00.000Z' },
+      { planLocal: { tipo: 'CORTESIA', planId: 'pro', planName: 'Pro', hasta: '2027-03-31T00:00:00.000Z' } },
+    )
+    expect(screen.getByText(/^Tu acceso actual: .*2027-03-30$/)).toBeInTheDocument()
+    expect(screen.queryByText(/es de cortesía hasta el 2026-12-31/)).toBeNull()
+  })
+
+  it('un acceso nuevo encima de una suscripción clásica: conserva sus botones, que sigue cobrando', async () => {
+    await deHoy(CLASSIC_PRO, { planLocal: { tipo: 'CORTESIA', planId: 'pro', planName: 'Pro', hasta: '2027-03-31T00:00:00.000Z' } })
+    expect(boton('Cancelar plan')).toBeEnabled()
+    expect(boton('Actualizar método de pago')).toBeEnabled()
+  })
+
+  it('contrato de campaña: «Cancelar renovación»', async () => {
+    await deHoy({ kind: 'CONTRACT', tier: 'PRO', contractId: 'hc_1', contractRevision: 3 })
+    expect(boton('Cancelar renovación')).toBeEnabled()
+    expect(boton('Actualizar método de pago')).toBeNull()
+  })
+
+  it('contrato de un plan nuevo (con planId): ni «Cancelar renovación» ni la fila', async () => {
+    await deHoy(
+      { kind: 'CONTRACT', tier: 'PRO', planId: 'pro', contractId: 'hc_1', contractRevision: 3 },
+      { botones: ['QUITAR_TARJETA'], obligacion: LIBRES.obligacion },
+    )
+    expect(boton('Cancelar renovación')).toBeNull()
+    expect(document.querySelector('[data-tour="plan-status"]')).toBeNull()
+  })
+
+  describe('su columna dice lo que paga, no el precio de la oferta de hoy', () => {
+    // Los ids de verdad (PRO, PREMIUM): Pro se vende hoy en $799 + IVA y Premium en $1,269 + IVA.
+    const lista = (nombre: string, price: number) => planDeLaOferta(nombre, price, ['CFDI'], { usuarios: null, listPrice: price })
+    beforeEach(() => {
+      vi.mocked(getVenuePlanTierInfo).mockResolvedValue({
+        tier: 'PRO',
+        exempt: false,
+        planLadder: [
+          { id: 'gratis', nombre: 'Gratis', rango: 0 },
+          { id: 'PRO', nombre: 'Pro', rango: 2 },
+          { id: 'PREMIUM', nombre: 'Premium', rango: 3 },
+        ],
+      } as never)
+      vi.mocked(hybridBilling.featureGrid).mockResolvedValue({
+        ...GRID_LIBRES,
+        planesDeLaOferta: {
+          PRO: lista('Pro', 926.84),
+          'PRO:YEARLY': lista('Pro', 9036.4),
+          PREMIUM: lista('Premium', 1472.04),
+          'PREMIUM:YEARLY': lista('Premium', 14720.4),
+        },
+      } as never)
+    })
+    const precioDe = (id: string) => within(columna(id)).getByTestId('tu-plan-version')
+
+    it('un precio de antes: el suyo, también con «Anual» elegido; los demás planes, el de hoy', async () => {
+      await deHoy(CLASSIC_PRO, { planId: 'PRO' })
+      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · Usuarios sin tope · + IVA')
+      expect(precioDe('PREMIUM')).toHaveTextContent('$1,269.00/mes · Usuarios sin tope · + IVA')
+      await userEvent.click(screen.getByRole('button', { name: 'Anual' }))
+      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · Usuarios sin tope · + IVA')
+      expect(precioDe('PREMIUM')).toHaveTextContent('$12,690.00/año · Usuarios sin tope · + IVA')
+    })
+
+    it('paga al año: su precio del año, aunque la tabla esté en «Mensual»', async () => {
+      await deHoy({ ...CLASSIC_PRO, interval: 'year', price: { base: 9990, gross: 11588.4, currency: 'MXN' } }, { planId: 'PRO' })
+      expect(precioDe('PRO')).toHaveTextContent('$9,990.00/año · Usuarios sin tope · + IVA')
+    })
+
+    it('con cupón: lo que paga con el descuento, con IVA incluido como su renglón de arriba', async () => {
+      const discount = { gross: 694.84, percentOff: null, duration: 'repeating', endsAt: '2026-12-27T00:00:00.000Z' }
+      await deHoy({ ...CLASSIC_PRO, discount }, { planId: 'PRO' })
+      expect(precioDe('PRO')).toHaveTextContent('$694.84/mes · Usuarios sin tope · IVA incluido')
+    })
+
+    it('una campaña de antes: lo que cobra su contrato, con IVA incluido', async () => {
+      await deHoy(
+        {
+          kind: 'CONTRACT',
+          tier: 'PRO',
+          price: { base: 500, gross: 580, currency: 'MXN' },
+          interval: 'month',
+          contractId: 'hc_1',
+          contractRevision: 3,
+        },
+        { planId: 'PRO' },
+      )
+      expect(precioDe('PRO')).toHaveTextContent('$580.00/mes · Usuarios sin tope · IVA incluido')
+    })
+
+    it('una cortesía de otro plan encima: lo que paga sale en la columna de SU suscripción', async () => {
+      await deHoy(CLASSIC_PRO, {
+        planId: 'PREMIUM',
+        planLocal: { tipo: 'CORTESIA', planId: 'PREMIUM', planName: 'Premium', hasta: '2027-03-31T00:00:00.000Z' },
+      })
+      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · Usuarios sin tope · + IVA')
+      expect(precioDe('PREMIUM')).toHaveTextContent('$1,269.00/mes · Usuarios sin tope · + IVA')
+    })
+
+    it('su plan ya no se vende: lo que paga, nunca «No disponible por ahora»', async () => {
+      vi.mocked(hybridBilling.featureGrid).mockResolvedValue({
+        ...GRID_LIBRES,
+        planesDeLaOferta: { PREMIUM: lista('Premium', 1472.04) },
+      } as never)
+      await deHoy(CLASSIC_PRO, { planId: 'PRO' })
+      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · + IVA')
+      expect(within(columna('PRO')).queryByText('No disponible por ahora')).toBeNull()
+    })
+
+    const encabezado = () => within(document.querySelector('[data-tour="tu-plan-encabezado"]') as HTMLElement)
+
+    it.each([
+      ['al mes', {}, 'Plus · $999.00/mes · + IVA'],
+      ['al año', { interval: 'year', price: { base: 9990, gross: 11588.4, currency: 'MXN' } }, 'Plus · $9,990.00/año · + IVA'],
+      [
+        'con cupón',
+        { discount: { gross: 694.84, percentOff: null, duration: 'forever', endsAt: null } },
+        'Plus · $694.84/mes · IVA incluido',
+      ],
+    ])('suspendida y con su plan ya sin columna: lo que paga sale en el encabezado (%s)', async (_, origin, renglon) => {
+      // La escalera sale del acceso (ya Gratis) y de lo que está a la venta: no trae Pro.
+      vi.mocked(getVenuePlanTierInfo).mockResolvedValue({
+        tier: 'FREE',
+        exempt: false,
+        planLadder: [
+          { id: 'gratis', nombre: 'Gratis', rango: 0 },
+          { id: 'PREMIUM', nombre: 'Premium', rango: 3 },
+        ],
+      } as never)
+      vi.mocked(hybridBilling.featureGrid).mockResolvedValue({
+        ...GRID_LIBRES,
+        planesDeLaOferta: { PREMIUM: lista('Premium', 1472.04) },
+      } as never)
+      await deHoy({ ...CLASSIC_PRO, ...origin }, { planId: 'PRO', state: 'suspended' })
+      expect(columna('PRO')).toBeNull()
+      expect(encabezado().getByText(renglon)).toBeInTheDocument()
+      expect(encabezado().getByRole('alert')).toHaveTextContent('el acceso de pago está en pausa')
+    })
+
+    it('suspendida pero con su columna: el precio sale ahí y no se repite en el encabezado', async () => {
+      await deHoy(CLASSIC_PRO, { planId: 'PRO', state: 'suspended' })
+      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · Usuarios sin tope · + IVA')
+      expect(encabezado().queryByText(/\$999\.00/)).toBeNull()
+    })
+
+    it('cortesía de hoy, sin nada que pagar: el precio de la oferta, sin «Elegir» en el suyo', async () => {
+      await deHoy(CORTESIA, { planId: 'PRO', ...PARA_PAGAR })
+      expect(precioDe('PRO')).toHaveTextContent('$799.00/mes · Usuarios sin tope · + IVA')
+      expect(within(columna('PRO')).queryByText('Elegir')).toBeNull()
+      expect(within(columna('PREMIUM')).getByRole('button', { name: 'Elegir' })).toBeEnabled()
+    })
+  })
+
+  it('sin «Gestionar Suscripciones»: cancelar y tarjeta apagados', async () => {
+    access.manage = false
+    await deHoy(CLASSIC_PRO)
+    expect(boton('Cancelar plan')).toBeDisabled()
+    expect(boton('Actualizar método de pago')).toBeDisabled()
+  })
+
+  it('sin «Gestionar Métodos de Pago»: sólo la tarjeta apagada, con su aviso', async () => {
+    access.cards = false
+    await deHoy(CLASSIC_PRO)
+    expect(boton('Cancelar plan')).toBeEnabled()
+    expect(boton('Actualizar método de pago')).toBeDisabled()
+    expect(screen.getByText(/Para poner o cambiar la tarjeta del plan/)).toBeInTheDocument()
   })
 })

@@ -173,6 +173,8 @@ export interface PlanOrigin {
    * terminar). Sólo viaja entonces; un servidor anterior no lo manda.
    */
   faltaTarjeta?: true
+  /** Planes libres: sólo en el contrato de un plan nuevo. */
+  planId?: string
 }
 
 /**
@@ -296,6 +298,8 @@ export interface PlanState {
   planLocal?: { tipo: string; planId: string; planName: string; hasta: string; finDeGracia?: string } | null
   /** Lo que el SERVIDOR deja hacer en «Tu plan» (ver `plan/botonesDeTuPlan.ts`). */
   botones?: string[]
+  /** El SERVIDOR le vende otro plan aquí mismo (la regla de su cotización). Un SERVIDOR anterior no lo manda: «Elegir» no abre la compra. */
+  puedeElegirOtroPlan?: boolean
   cobroAlVencer?: {
     estado: string
     planName: string
@@ -326,6 +330,8 @@ export interface PlanState {
     estado: 'AL_DIA' | 'COBRANDO' | 'FALLO' | 'REVISAR'
     seCobraEl: string | null
     hasta: string | null
+    /** Hasta cuándo llega lo que ya pagó (o su prueba) de ESE plan, si hoy corre; null si no. Un SERVIDOR anterior no lo manda. */
+    sigueHasta?: string | null
   } | null
 }
 
@@ -471,6 +477,11 @@ export interface SeatStatus {
   }
   /** Cuándo empezó el SERVIDOR esta lectura: de dos, manda la más nueva (Codex c12). Opcional: un SERVIDOR anterior no la manda. */
   readAt?: string
+  /**
+   * El tope es de un plan nuevo: su nombre y el plan que da más lugares (`sube: null` = ninguno; `usuarios: null` = sin límite).
+   * Opcional: un SERVIDOR anterior no lo manda, y un plan de los de hoy tampoco.
+   */
+  limite?: { plan: string; sube: { plan: string; usuarios: number | null } | null }
 }
 
 export interface SeatCapSuspendedPerson {

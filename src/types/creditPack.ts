@@ -83,6 +83,8 @@ export interface CreditItemBalance {
 	remainingQuantity: number
 	/** Ilimitado (D679): las cantidades son 99,999 por dentro y no se enseñan. */
 	unlimited?: boolean
+	/** hz:cf6cbc51:D5: sólo si el saldo sirve para varias: TODAS, por nombre. `type`: un SERVIDOR anterior no lo manda. */
+	covers?: { id: string; name: string; type?: string }[]
 }
 
 export interface CreditTransaction {

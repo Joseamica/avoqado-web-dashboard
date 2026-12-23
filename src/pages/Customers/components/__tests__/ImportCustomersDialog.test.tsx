@@ -41,6 +41,7 @@ const revisado = (fila: number, nombre: string, extra: Partial<RenglonRevisado> 
     quedan: 5,
     de: 8,
     ilimitado: false,
+    productTypes: ['CLASS'],
   },
   avisos: [],
   huella: `h${fila}`,
@@ -254,6 +255,29 @@ it('un paquete que no entra se ve aparte, no como «Ya estaban», y se puede des
   expect(servicio.crearFaltantes).toHaveBeenCalledWith([
     { renglon: renglon(3, 'Eva Sol'), motivo: 'ya venció: este paquete no se agrega · le dimos un mes más' },
   ])
+})
+
+// hz:05efe1a4:D2: la palabra sale de lo que trae el paquete de cada renglón.
+it.each([
+  ['clases', ['CLASS'], 'primera clase', 'clases', 'sin clases disponibles'],
+  ['citas', ['APPOINTMENTS_SERVICE'], 'primera cita', 'créditos', 'sin citas disponibles'],
+  ['clases y citas', ['CLASS', 'APPOINTMENTS_SERVICE'], 'primera clase o cita', 'créditos', 'sin clases ni citas disponibles'],
+])('un paquete de %s se describe con su palabra', async (_caso, productTypes, primera, unidad, sinDisponibles) => {
+  const paquete = { ...revisado(2, '').paquete!, productTypes }
+  const sinUso = {
+    estado: 'POR_REVISAR' as const,
+    paquete: { ...paquete, venceEl: null, desdeLaPrimera: true },
+    avisos: [{ codigo: 'NO_SE_PUEDE_USAR' as const, texto: 'x' }],
+  }
+  await subir(
+    revisado(2, 'Ana López', sinUso),
+    revisado(4, 'Bea Ruiz', sinUso),
+    revisado(3, 'Eva Sol', { sinPaquete: 'SIN_CLASES', paquete }),
+  )
+  expect(await screen.findByRole('button', { name: `Aceptar los 2 ${sinDisponibles}` })).toBeInTheDocument()
+  expect(screen.getAllByText(new RegExp(`sus días empiezan con su ${primera}$`))).toHaveLength(2)
+  await userEvent.click(screen.getByRole('button', { name: 'Sin su paquete · 1' }))
+  expect(screen.getByText(new RegExp(`ya no le quedan ${unidad}: entra el cliente`))).toBeInTheDocument()
 })
 
 it('una persona nueva que entra sin su paquete: cuenta como importada y sigue diciendo que le falta', async () => {

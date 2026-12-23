@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -81,7 +81,7 @@ function StatusBadge({ status }: { status: ConnectionStatus }) {
 function HelpTooltip({ children }: { children: ReactNode }) {
   return (
     <TooltipProvider delayDuration={150}>
-      <Tooltip>
+      <TapTooltip>
         <TooltipTrigger asChild>
           <button
             type="button"
@@ -94,7 +94,7 @@ function HelpTooltip({ children }: { children: ReactNode }) {
         <TooltipContent side="top" align="start" className="max-w-xs text-xs leading-relaxed">
           {children}
         </TooltipContent>
-      </Tooltip>
+      </TapTooltip>
     </TooltipProvider>
   )
 }

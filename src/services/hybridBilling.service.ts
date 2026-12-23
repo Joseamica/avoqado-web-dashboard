@@ -100,6 +100,8 @@ export type FeatureGridOffer = {
   suVersion?: { ofertaNumero: number; publicationId: string; price: number; includedFeatureCodes: string[]; usuarios: number | null }
   /** Planes libres: el plan ya no se vende y sólo sale porque este negocio es su titular. */
   fueraDeVenta?: true
+  /** Con `fueraDeVenta`: no está retirado sino oculto; se sigue vendiendo con su liga, que es como entró su titular. */
+  oculto?: true
   /** Planes libres, sólo en `planesDeLaOferta`: el tope público de usuarios del plan (`null` = sin tope; los planes por tier no lo traen). */
   usuarios?: number | null
 }
@@ -304,6 +306,7 @@ const gridOffer = z.object({
     })
     .optional(),
   fueraDeVenta: z.literal(true).optional(),
+  oculto: z.literal(true).optional(),
   usuarios: z.number().int().min(1).nullable().optional(),
 })
 const featureGridSchema = z.object({

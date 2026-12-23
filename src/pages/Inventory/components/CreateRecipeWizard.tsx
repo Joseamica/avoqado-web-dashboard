@@ -25,7 +25,7 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Progress } from '@/components/ui/progress'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -471,7 +471,7 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                       {t('recipes.fields.portionYield')} <span className="text-destructive">*</span>
                     </Label>
                     <TooltipProvider delayDuration={200}>
-                      <Tooltip>
+                      <TapTooltip>
                         <TooltipTrigger asChild>
                           <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                         </TooltipTrigger>
@@ -489,7 +489,7 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                             </div>
                           </div>
                         </TooltipContent>
-                      </Tooltip>
+                      </TapTooltip>
                     </TooltipProvider>
                   </div>
                   <p className="text-xs text-muted-foreground mb-2">{t('recipes.portionYieldHelp.hint')}</p>

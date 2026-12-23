@@ -10,7 +10,7 @@ interface InviteTeamMemberDialogProps {
   onClose: () => void
   venueId: string
   onSuccess: () => void
-  onSeatCapReached?: () => void
+  onSeatCapReached?: (mensaje: string) => void
 }
 
 /**

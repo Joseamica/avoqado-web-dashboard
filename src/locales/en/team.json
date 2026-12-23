@@ -134,7 +134,19 @@
   "seatCap": {
     "title": "You've reached your Free plan limit",
     "desc": "The Free plan allows 2 users. Upgrade to Pro to add unlimited users.",
-    "cta": "Upgrade to Pro"
+    "cta": "Upgrade to Pro",
+    "descAskOwner": "The Free plan allows 2 users. To add more, ask whoever manages the plan to upgrade it.",
+    "planTitle": "You've reached your {{plan}} plan limit",
+    "planDescUnlimited_one": "Your {{plan}} plan allows {{count}} user. Upgrade to {{sube}} to add unlimited users.",
+    "planDescUnlimited_other": "Your {{plan}} plan allows {{count}} users. Upgrade to {{sube}} to add unlimited users.",
+    "planDescUsers_one": "Your {{plan}} plan allows {{count}} user. Upgrade to {{sube}} to have up to {{usuarios}} users.",
+    "planDescUsers_other": "Your {{plan}} plan allows {{count}} users. Upgrade to {{sube}} to have up to {{usuarios}} users.",
+    "planDescContact_one": "Your {{plan}} plan allows {{count}} user. Contact us to add more.",
+    "planDescContact_other": "Your {{plan}} plan allows {{count}} users. Contact us to add more.",
+    "planCta": "Upgrade to {{sube}}",
+    "planCtaView": "View my plan",
+    "planDescAskOwner_one": "Your {{plan}} plan allows {{count}} user. To add more, ask whoever manages the plan to upgrade it.",
+    "planDescAskOwner_other": "Your {{plan}} plan allows {{count}} users. To add more, ask whoever manages the plan to upgrade it."
   },
   "suspendedByCap": {
     "title_one": "{{count}} person is turned off by your plan's limit",

@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/co
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { Currency } from '@/utils/currency'
@@ -1005,7 +1005,7 @@ export default function SalesByItem() {
                           align="right"
                         />
                         <TooltipProvider>
-                          <Tooltip>
+                          <TapTooltip>
                             <TooltipTrigger asChild>
                               <button
                                 type="button"
@@ -1019,7 +1019,7 @@ export default function SalesByItem() {
                             <TooltipContent side="top" className="max-w-[280px] text-xs">
                               {t('salesByItem.insidePackagesHelp')}
                             </TooltipContent>
-                          </Tooltip>
+                          </TapTooltip>
                         </TooltipProvider>
                       </div>
                     </th>

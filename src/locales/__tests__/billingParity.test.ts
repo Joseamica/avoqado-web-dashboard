@@ -7,6 +7,8 @@
 import { describe, expect, it } from 'vitest'
 import es from '@/locales/es/billing.json'
 import en from '@/locales/en/billing.json'
+import rhEs from '@/locales/es/rh.json'
+import rhEn from '@/locales/en/rh.json'
 
 const leaves = (value: unknown, prefix = ''): string[] =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -25,5 +27,16 @@ describe('billing translations', () => {
         const value = at(source, key)
         expect(typeof value === 'string' ? value.trim().length : 1).toBeGreaterThan(0)
       }
+  })
+
+  // El menú sale de `rh.json`: con otro nombre, estos textos mandan a una pantalla que no encuentra.
+  it.each([
+    ['es', es, rhEs],
+    ['en', en, rhEn],
+  ])('🔴 dónde volver a activar a alguien se llama como en el menú (%s)', (_, billing, rh) => {
+    const { explainBody, explainBodyNow, reassurance } = billing.plan.downgrade
+    const { alComprar, alQuitarConFecha, alQuitarSinFecha } = billing.tuPlan.d3b.quien
+    for (const texto of [explainBody, explainBodyNow, reassurance, alComprar, alQuitarConFecha, alQuitarSinFecha])
+      expect(texto).toContain(` ${rh.menu.title} › ${rh.menu.people} `)
   })
 })

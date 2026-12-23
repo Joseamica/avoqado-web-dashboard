@@ -51,6 +51,8 @@ vi.mock('@/components/billing/DowngradeReconcileDialog', () => ({
 
 const PLAN = { planId: 'BASICO_2', planName: 'Básico', intervalo: 'MONTHLY' as const }
 const LIBRE = { required: false, cap: 3, currentActive: 2, keepMax: 3, staff: [] }
+const conflicto = (code: string, message: string) => ({ response: { status: 409, data: { code, message } } })
+const EN_REVISION = ['HYBRID_DELIVERY_UNVERIFIED', 'HYBRID_PAYMENT_REVERSED', 'HYBRID_TRANSFER_REVERSED']
 const cotizacion = (over: Partial<{ id: string; dueNow: string; credit: string; dropped: string[] }> = {}) => ({
   id: over.id ?? 'compra1',
   status: 'QUOTED',
@@ -126,6 +128,43 @@ describe('ComprarPlan (D3b)', () => {
     expect(planesLibres.aceptar).not.toHaveBeenCalled()
   })
 
+  const STRIPE = 'Al pagar te llevamos a la página segura de Stripe.'
+  const HOY = 'Se cobra a tu tarjeta ••4242.'
+  const DESPUES = 'Tus siguientes cobros van a tu tarjeta ••4242.'
+  const paymentCard = { last4: '4242', brand: 'visa' }
+
+  it('con $0 por cobrar y sin tarjeta no dice que te lleva a Stripe ni nombra una tarjeta: no hay nada que pagar', async () => {
+    vi.mocked(planesLibres.cotizar).mockResolvedValue({ ...cotizacion({ dueNow: '0.00' }), aviso: 'Lo que ya pagaste lo cubre.' })
+    abrir()
+    expect(await screen.findByText('Hoy se cobra $0.00')).toBeInTheDocument()
+    expect(screen.getByText('Lo que ya pagaste lo cubre.')).toBeInTheDocument()
+    expect(screen.queryByText(STRIPE)).not.toBeInTheDocument()
+    expect(screen.queryByText(/tarjeta/)).not.toBeInTheDocument()
+  })
+
+  // El saldo a favor que hoy lo cubre todo se acaba: la DUEÑA ve antes de confirmar a qué tarjeta se le cobrará después.
+  it('con $0 por cobrar y tarjeta dice a cuál van los siguientes cobros, no que hoy se le cobra', async () => {
+    vi.mocked(planesLibres.cotizar).mockResolvedValue({ ...cotizacion({ dueNow: '0.00' }), paymentCard })
+    abrir()
+    expect(await screen.findByText('Hoy se cobra $0.00')).toBeInTheDocument()
+    expect(screen.getByText(DESPUES)).toBeInTheDocument()
+    expect(screen.queryByText(HOY)).not.toBeInTheDocument()
+  })
+
+  it('con algo por cobrar y tarjeta dice que se cobra a ésa', async () => {
+    vi.mocked(planesLibres.cotizar).mockResolvedValue({ ...cotizacion(), paymentCard })
+    abrir()
+    expect(await screen.findByText('Hoy se cobra $578.84')).toBeInTheDocument()
+    expect(screen.getByText(HOY)).toBeInTheDocument()
+    expect(screen.queryByText(DESPUES)).not.toBeInTheDocument()
+  })
+
+  it('con algo por cobrar y sin tarjeta sí lo dice', async () => {
+    abrir()
+    expect(await screen.findByText('Hoy se cobra $578.84')).toBeInTheDocument()
+    expect(screen.getByText(STRIPE)).toBeInTheDocument()
+  })
+
   it('🔴 «Pagar» guarda la compra ANTES de aceptarla, y dos toques son una sola compra', async () => {
     let guardadaAlAceptar: unknown = 'sin leer'
     let soltar!: (v: { purchaseId: string; status: string }) => void
@@ -144,6 +183,7 @@ describe('ComprarPlan (D3b)', () => {
     expect(cuerpo.quoteHash).toBe('a'.repeat(64))
     await act(async () => soltar({ purchaseId: 'compra1', status: 'ACTIVE' }))
     expect(await screen.findByText('Listo: ya tienes Básico.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toHaveClass('bg-primary')
   })
 
   it('🔴 tras recargar, la misma compra se acepta con la MISMA llave', async () => {
@@ -230,6 +270,28 @@ describe('ComprarPlan (D3b)', () => {
     releer.mockRestore()
   })
 
+  // B4 (ensayo, H4): con el error a la vista ya no está cargando nada, y se sale con un botón.
+  it.each([
+    ['la cotización falla', () => vi.mocked(planesLibres.cotizar).mockRejectedValue({ message: 'Network Error' })],
+    ['no se pudo leer quién se queda', () => vi.mocked(getDowngradePreview).mockRejectedValue({ message: 'Network Error' })],
+    ['no se pudo leer si hay otra abierta', () => vi.mocked(hybridBilling.current).mockRejectedValue({ message: 'Network Error' })],
+  ])('🔴 si %s: el error, sin «Cargando…», y «Cerrar»', async (_caso, falla) => {
+    falla()
+    const onClose = abrir()
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos completar la operación')
+    expect(screen.queryByText('Cargando…')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('mientras cotiza dice «Cargando…», sin «Cerrar» en el pie', async () => {
+    vi.mocked(planesLibres.cotizar).mockReturnValue(new Promise(() => {}))
+    abrir()
+    await waitFor(() => expect(planesLibres.cotizar).toHaveBeenCalled())
+    expect(screen.getByText('Cargando…')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cerrar' })).not.toBeInTheDocument()
+  })
+
   it('sin tarjeta guardada: la página de pago de Stripe, sólo si es de Stripe', async () => {
     vi.mocked(planesLibres.aceptar).mockResolvedValue({
       purchaseId: 'compra1',
@@ -242,6 +304,46 @@ describe('ComprarPlan (D3b)', () => {
     const enlace = await screen.findByRole('link', { name: 'Abrir la página de pago' })
     expect(enlace).toHaveAttribute('href', 'https://invoice.stripe.com/i/abc')
     expect(readHybridAttempt('venue')?.id).toBe('compra1')
+    // El botón que importa es el del pago: «Cerrar» no compite con él.
+    expect(enlace).toHaveClass('bg-primary')
+    expect(screen.getByRole('button', { name: 'Cerrar' })).not.toHaveClass('bg-primary')
+  })
+
+  it('🔴 al volver de la página de pago, si «quién se queda» no se pudo releer, no sale en rojo junto a «Falta pagar»', async () => {
+    vi.mocked(planesLibres.aceptar).mockResolvedValue({
+      purchaseId: 'compra1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/abc',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue({ ...cotizacion(), status: 'PAYMENT_PENDING' } as never)
+    abrir()
+    await userEvent.click(await screen.findByRole('button', { name: 'Pagar $578.84' }))
+    await screen.findByText('Falta pagar en la página de Stripe.')
+    vi.mocked(getDowngradePreview).mockClear().mockRejectedValue({ message: 'Network Error' })
+    act(() => void window.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(getDowngradePreview).toHaveBeenCalled())
+    await act(async () => undefined)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('Falta pagar en la página de Stripe.')).toBeInTheDocument()
+  })
+
+  it.each(EN_REVISION)('🔴 B10: la pagó y no se pudo entregar (%s) ⇒ la liga a WhatsApp, no la de pagar', async lastIssue => {
+    vi.mocked(planesLibres.aceptar).mockResolvedValue({
+      purchaseId: 'compra1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/abc',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue({ ...cotizacion(), status: 'PAYMENT_PENDING', lastIssue } as never)
+    abrir()
+    await userEvent.click(await screen.findByRole('button', { name: 'Pagar $578.84' }))
+    expect(
+      await screen.findByText('Tu compra de Básico tuvo un problema y la estamos revisando. No la pagues otra vez.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Falta pagar en la página de Stripe.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Abrir la página de pago' })).not.toBeInTheDocument()
+    const hablar = screen.getByRole('link', { name: 'Habla con nosotros' }).getAttribute('href')!
+    expect(hablar).toContain('https://wa.me/')
+    expect(decodeURIComponent(hablar)).toContain('sobre mi plan Básico de Avoqado')
   })
 
   it('🔴 si el navegador no deja guardar la compra, no se acepta', async () => {
@@ -336,11 +438,122 @@ describe('ComprarPlan (D3b)', () => {
       expect(planesLibres.cotizar).not.toHaveBeenCalled()
     })
 
+    const CHOCA =
+      'Tu negocio ya tiene un cobro automático que choca con este plan. Escríbenos y hacemos el cambio contigo; no se cobró nada.'
+    const YA_LO_PAGA = 'Ya pagas Pro con tu tarjeta y se renueva solo. Míralo en «Tu plan».'
+
+    // B4 (ensayo, H2): decía a la vez «Ya tienes una compra esperando el pago… Retómala» y, en rojo, el choque del «Pagar» de antes.
+    it('🔴 H2: «Pagar» choca con la compra de otra pestaña ⇒ enseña la que espera, sin ese error encima', async () => {
+      vi.mocked(hybridBilling.current)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValue(ABIERTA as never)
+      vi.mocked(planesLibres.aceptar).mockRejectedValue(conflicto('HYBRID_SUBSCRIPTION_OVERLAP', CHOCA))
+      abrir()
+      await userEvent.click(await screen.findByRole('button', { name: 'Pagar $578.84' }))
+      expect(await screen.findByText('Ya tienes una compra esperando el pago')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('el error de «Cancelarla» y el de «Retomar el pago» sí salen ahí, uno a la vez', async () => {
+      vi.mocked(hybridBilling.current).mockResolvedValue(ABIERTA as never)
+      vi.mocked(hybridBilling.cancel).mockRejectedValue({ message: 'Network Error' })
+      let falla: (error: unknown) => void = () => {}
+      vi.mocked(hybridBilling.resume).mockReturnValue(new Promise((_, reject) => (falla = reject)) as never)
+      abrir()
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancelarla' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos completar la operación')
+      await userEvent.click(screen.getByRole('button', { name: 'Retomar el pago' }))
+      // Mientras contesta, el error de lo que se tocó antes ya no está.
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      falla(conflicto('X', 'Esa compra ya cambió'))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Esa compra ya cambió')
+      await userEvent.click(screen.getByRole('button', { name: 'Cancelarla' }))
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('No pudimos completar la operación'))
+    })
+
+    it('🔴 M2: «Cancelarla» en una que ya se pagó ⇒ al releer ya no está: cotiza y enseña lo que contesta el SERVIDOR', async () => {
+      vi.mocked(hybridBilling.current)
+        .mockResolvedValueOnce(ABIERTA as never)
+        .mockResolvedValue(null)
+      vi.mocked(hybridBilling.cancel).mockRejectedValue(conflicto('HYBRID_ALREADY_PAID', 'El pago ya fue confirmado.'))
+      vi.mocked(planesLibres.cotizar).mockRejectedValue(conflicto('PLAN_YA_CONTRATADO', YA_LO_PAGA))
+      abrir()
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancelarla' }))
+      expect(await screen.findByText(YA_LO_PAGA)).toBeInTheDocument()
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      expect(screen.queryByText('Cargando…')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument()
+    })
+
+    it('🔴 tras el choque la pagan en la otra pestaña ⇒ al volver a ésta cotiza otra vez, sin el precio ni el error de antes', async () => {
+      vi.mocked(hybridBilling.current)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(ABIERTA as never)
+        .mockResolvedValue(null)
+      vi.mocked(planesLibres.aceptar).mockRejectedValue(conflicto('HYBRID_SUBSCRIPTION_OVERLAP', CHOCA))
+      vi.mocked(planesLibres.cotizar).mockResolvedValueOnce(cotizacion()).mockRejectedValue(conflicto('PLAN_YA_CONTRATADO', YA_LO_PAGA))
+      abrir()
+      await userEvent.click(await screen.findByRole('button', { name: 'Pagar $578.84' }))
+      await screen.findByText('Ya tienes una compra esperando el pago')
+      act(() => void window.dispatchEvent(new Event('visibilitychange')))
+      expect(await screen.findByText(YA_LO_PAGA)).toBeInTheDocument()
+      expect(screen.queryByText(CHOCA)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Pagar/ })).not.toBeInTheDocument()
+    })
+
+    it('🔴 con quién se queda ya elegido, al cancelar la que esperaba cotiza con esas personas (no se queda en «Cargando…»)', async () => {
+      vi.mocked(getDowngradePreview).mockResolvedValue({ ...LIBRE, required: true, cap: 2, currentActive: 4, keepMax: 2 })
+      vi.mocked(hybridBilling.current)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(ABIERTA as never)
+        .mockResolvedValue(null)
+      vi.mocked(planesLibres.cotizar).mockRejectedValueOnce(conflicto('HYBRID_SUBSCRIPTION_OVERLAP', CHOCA)).mockResolvedValue(cotizacion())
+      vi.mocked(hybridBilling.cancel).mockResolvedValue({ purchaseId: 'compra-vieja', status: 'CANCELLED' })
+      abrir()
+      await userEvent.click(await screen.findByRole('button', { name: 'quedarse con dos' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancelarla' }))
+      expect(await screen.findByText('Hoy se cobra $578.84')).toBeInTheDocument()
+      expect(planesLibres.cotizar).toHaveBeenLastCalledWith('venue', {
+        planId: 'BASICO_2',
+        intervalo: 'MONTHLY',
+        keepStaffVenueIds: ['sv-owner', 'sv-1'],
+      })
+    })
+
+    // B10: el SERVIDOR deja la compra como estaba y su motivo en `lastIssue`; decía «falta pagarla», con «Retomar» y «Cancelarla».
+    it.each(EN_REVISION)(
+      '🔴 B10: una pagada que no se pudo entregar (%s) ⇒ la revisamos, con WhatsApp, sin pagar ni cancelar',
+      async lastIssue => {
+        vi.mocked(hybridBilling.current).mockResolvedValue({ ...ABIERTA, lastIssue } as never)
+        abrir()
+        expect(
+          await screen.findByText('Tu compra de Pro tuvo un problema y la estamos revisando. No la pagues otra vez.'),
+        ).toBeInTheDocument()
+        const hablar = screen.getByRole('link', { name: 'Habla con nosotros' }).getAttribute('href')!
+        expect(hablar).toContain('https://wa.me/')
+        expect(decodeURIComponent(hablar)).toContain('sobre mi plan Pro de Avoqado')
+        expect(screen.queryByRole('button', { name: /Pagar|Retomar|Cancelarla/ })).not.toBeInTheDocument()
+        expect(planesLibres.cotizar).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each(['HYBRID_PROVIDER_UNKNOWN', null])('B10: con un tropiezo pasajero (%s) sigue esperando su pago, como hoy', async lastIssue => {
+      vi.mocked(hybridBilling.current).mockResolvedValue({ ...ABIERTA, lastIssue } as never)
+      abrir()
+      expect(await screen.findByText('Ya tienes una compra esperando el pago')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Retomar el pago' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Cancelarla' })).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Habla con nosotros' })).not.toBeInTheDocument()
+    })
+
     it('si no se pudo leer la compra abierta: lo dice con «Reintentar» y no cotiza a ciegas', async () => {
       vi.mocked(hybridBilling.current).mockRejectedValueOnce({ message: 'Network Error' }).mockResolvedValue(null)
       abrir()
       expect(await screen.findByRole('alert')).toBeInTheDocument()
       expect(planesLibres.cotizar).not.toHaveBeenCalled()
+      // El botón que importa es «Reintentar»: «Cerrar» no compite con él.
+      expect(screen.getByRole('button', { name: 'Cerrar' })).not.toHaveClass('bg-primary')
+      expect(screen.getByRole('button', { name: 'Reintentar' })).toHaveClass('bg-primary')
       await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
       expect(await screen.findByText('Hoy se cobra $578.84')).toBeInTheDocument()
     })

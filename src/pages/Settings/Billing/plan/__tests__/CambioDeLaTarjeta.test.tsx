@@ -8,9 +8,11 @@ import { getDowngradePreview } from '@/services/features.service'
 import { planesLibres } from '@/services/planesLibres.service'
 import { type CambioDeLaTarjeta, CambioDeLaTarjetaDialog } from '../CambioDeLaTarjeta'
 
+const idioma = vi.hoisted(() => ({ valor: 'es' as 'es' | 'en' }))
 vi.mock('react-i18next', async () => {
   const { default: es } = await import('@/locales/es/billing.json')
-  const lookup = (key: string) => key.split('.').reduce((node: any, part) => node?.[part], es)
+  const { default: en } = await import('@/locales/en/billing.json')
+  const lookup = (key: string) => key.split('.').reduce((node: any, part) => node?.[part], idioma.valor === 'en' ? en : es)
   return {
     useTranslation: () => ({
       i18n: { language: 'es' },
@@ -51,8 +53,9 @@ const QUITAR: CambioDeLaTarjeta = {
   revision: 3,
   planName: 'Básico',
   ultimos4: '4242',
-  seCobraEl: '2027-01-15T06:00:00.000Z',
+  sigueHasta: '2027-01-15T06:00:00.000Z',
   enLaGracia: false,
+  pasaAGratis: true,
   gratis: 'Gratis',
 }
 const ANUAL: CambioDeLaTarjeta = {
@@ -76,6 +79,7 @@ function abrir(cambio: CambioDeLaTarjeta, onClose = vi.fn()) {
 describe('CambioDeLaTarjetaDialog (D3b)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    idioma.valor = 'es'
     vi.mocked(planesLibres.quitarTarjeta).mockResolvedValue({ mensaje: 'Quitamos tu tarjeta', quitada: true })
     vi.mocked(planesLibres.cambiarIntervalo).mockResolvedValue({ mensaje: 'Pasaste a 12 meses' })
     vi.mocked(getDowngradePreview).mockResolvedValue(LIBRE as never)
@@ -101,17 +105,41 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     expect(await screen.findByText('El plan Gratis permite 2 usuarios')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el 2027-01-15 (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).',
+        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el 2027-01-15 (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios).',
       ),
     ).toBeInTheDocument()
   })
 
-  it('Codex d3b r5 #1: en la gracia, «quién se queda» no da la fecha del cobro que falló', async () => {
+  it.each([
+    ['', true],
+    [' (con otro acceso encima pregunta lo mismo)', false],
+  ])('Codex d3b r5 #1: en la gracia, «quién se queda» no da la fecha del cobro que falló%s', async (_caso, pasaAGratis) => {
     vi.mocked(getDowngradePreview).mockResolvedValue({ ...LIBRE, required: true, currentActive: 5 } as never)
-    abrir({ ...QUITAR, enLaGracia: true })
+    abrir({ ...QUITAR, enLaGracia: true, pasaAGratis })
+    expect(await screen.findByText('El plan Gratis permite 2 usuarios')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios).',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    ['es', 'Ya no se cobrará Básico automáticamente.'],
+    ['en', 'Básico will no longer be charged automatically.'],
+  ] as const)('sin `sigueHasta` (%s) no dice hasta cuándo sigue con el plan', (lengua, texto) => {
+    idioma.valor = lengua
+    abrir({ ...QUITAR, sigueHasta: null })
+    expect(screen.getByText(texto)).toBeInTheDocument()
+    expect(screen.queryByText(/Sigues con|You keep/)).toBeNull()
+  })
+
+  it('sin `sigueHasta`, «quién se queda» no inventa fecha', async () => {
+    vi.mocked(getDowngradePreview).mockResolvedValue({ ...LIBRE, required: true, currentActive: 5 } as never)
+    abrir({ ...QUITAR, sigueHasta: null })
     expect(
       await screen.findByText(
-        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).',
+        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios).',
       ),
     ).toBeInTheDocument()
   })
@@ -139,7 +167,7 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     vi.mocked(planesLibres.quitarTarjeta).mockImplementation(() => new Promise(resolve => (soltar = resolve)))
     const onClose = abrir(QUITAR)
     expect(screen.getByText('Quitar la tarjeta ••4242')).toBeInTheDocument()
-    expect(screen.getByText('Ya no se cobrará Básico el 2027-01-15. Sigues con Básico hasta ese día.')).toBeInTheDocument()
+    expect(screen.getByText('Ya no se cobrará Básico el 2027-01-15. Sigues con Básico hasta entonces.')).toBeInTheDocument()
     const boton = screen.getByRole('button', { name: 'Quitar tarjeta' })
     // Hasta saber si hay que elegir quién se queda, no se puede quitar.
     await waitFor(() => expect(boton).toBeEnabled())
@@ -157,6 +185,11 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     expect(
       screen.getByText('Ya no volveremos a intentar el cobro de Básico. Si no lo pagas de otra forma, pasas a Inicial.'),
     ).toBeInTheDocument()
+  })
+
+  it('en la gracia, con otro acceso encima, no dice que pasa a Gratis ni da una fecha', () => {
+    abrir({ ...QUITAR, enLaGracia: true, pasaAGratis: false })
+    expect(screen.getByText('Ya no se cobrará Básico automáticamente.')).toBeInTheDocument()
   })
 
   it('«quitada: false» (ya se cobró) se dice y no cierra', async () => {
