@@ -936,6 +936,7 @@
       "yaNoSeVende": "No longer sold",
       "seRenuevaIgual": "Renews the same",
       "elegir": "Choose",
+      "yaLoPagas": "You already pay for this",
       "pasarAGratis": "You move to {{plan}} on {{date}} unless you renew"
     },
     "d3b": {

@@ -1,6 +1,6 @@
 // Planes libres D3b (T6): cada botón de dinero de «Tu plan» pide la ventana correcta con lo que mandó el SERVIDOR (B2-S2): el plan de
 // la tarjeta, la obligación y su revisión, el apunte, la vía de «Paga 12 meses». Sin el dato que necesita, el botón no se pinta.
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -65,7 +65,9 @@ const base = (over: Partial<PlanState>): PlanState =>
     ...over,
   }) as unknown as PlanState
 
-function pinta(plan: PlanState, can: (permiso: string) => boolean = () => true) {
+const PLANES = { PRO: { price: 999, includedFeatureCodes: [] } }
+
+function pinta(plan: PlanState, can: (permiso: string) => boolean = () => true, planesDeLaOferta: Record<string, unknown> = PLANES) {
   const onAccion = vi.fn()
   // La ruta real de la página (venueRoutes: settings/billing/{subscriptions/(index), payment-methods}), para seguir las ligas.
   render(
@@ -78,7 +80,7 @@ function pinta(plan: PlanState, can: (permiso: string) => boolean = () => true) 
               element={
                 <TuPlanLibre
                   plan={plan}
-                  grid={{ entries: [], planesDeLaOferta: { PRO: { price: 999, includedFeatureCodes: [] } } } as never}
+                  grid={{ entries: [], planesDeLaOferta } as never}
                   escalera={[
                     { id: 'FREE', nombre: 'Inicial', rango: 0 },
                     { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
@@ -319,5 +321,32 @@ describe('TuPlanLibre · botones de D3b', () => {
   it('sin permiso para gestionar suscripciones, ningún botón de dinero', () => {
     pinta(base({ botones: ['PAGAR_AHORA', 'QUITAR_TARJETA', 'CAMBIAR_TARJETA'] }), () => false)
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  // R3-2: debajo de una cortesía mayor sigue pagando Básico; el SERVIDOR no se lo vuelve a vender (`PLAN_YA_CONTRATADO`).
+  const BASICO_Y_PRO = Object.fromEntries(
+    ['BASICO_2', 'BASICO_2:YEARLY', 'PRO', 'PRO:YEARLY'].map(id => [id, { price: 499, includedFeatureCodes: [] }]),
+  )
+  const conCortesiaEncima = (obligacion: unknown) =>
+    base({ planId: 'PREMIUM', planName: 'Premium', botones: [], puedeElegirOtroPlan: true, obligacion } as Partial<PlanState>)
+  const columna = (id: string) => within(document.getElementById(`tu-plan-${id}`)!)
+
+  it('en el plan que ya paga dice «Ya lo pagas» en vez de «Elegir», sólo en el intervalo que paga', async () => {
+    pinta(conCortesiaEncima(CON_SUSCRIPCION), () => true, BASICO_Y_PRO)
+    expect(columna('BASICO_2').getByText('Ya lo pagas')).toBeInTheDocument()
+    expect(columna('BASICO_2').queryByRole('button', { name: 'Elegir' })).toBeNull()
+    expect(columna('PRO').getByRole('button', { name: 'Elegir' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Anual' }))
+    expect(columna('BASICO_2').getByRole('button', { name: 'Elegir' })).toBeInTheDocument()
+    expect(columna('BASICO_2').queryByText('Ya lo pagas')).toBeNull()
+  })
+
+  it.each([
+    ['su cobro rechazado', { ...CON_SUSCRIPCION, estado: 'FALLO' }],
+    ['sólo su tarjeta guardada (todavía no paga nada)', OB],
+  ])('con %s, «Elegir» sigue igual', (_caso, obligacion) => {
+    pinta(conCortesiaEncima(obligacion), () => true, BASICO_Y_PRO)
+    expect(columna('BASICO_2').getByRole('button', { name: 'Elegir' })).toBeInTheDocument()
+    expect(screen.queryByText('Ya lo pagas')).toBeNull()
   })
 })

@@ -936,6 +936,7 @@
       "yaNoSeVende": "Ya no se vende",
       "seRenuevaIgual": "Se renueva igual",
       "elegir": "Elegir",
+      "yaLoPagas": "Ya lo pagas",
       "pasarAGratis": "Pasas a {{plan}} el {{date}} si no lo renuevas"
     },
     "d3b": {

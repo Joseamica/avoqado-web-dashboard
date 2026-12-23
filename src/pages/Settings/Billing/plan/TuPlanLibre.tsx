@@ -384,8 +384,13 @@ export function TuPlanLibre({
             // La tabla nunca ofrece lo que el SERVIDOR no (r3 H7): con la compra ofrecida, «Elegir» la abre (D3b). Va junto al precio: al pie
             // de la columna quedaba a tres pantallas.
             const seElige = !!oferta && !oferta.fueraDeVenta && !esSuyo
+            // Lo que ya paga al día (una suscripción, en este intervalo) el SERVIDOR no lo vuelve a vender (`PLAN_YA_CONTRATADO`): pasa
+            // con una cortesía mayor encima.
+            const yaLoPaga = ob?.tipo === 'SUSCRIPCION' && ob.estado === 'AL_DIA' && ob.planId === peldano.id && ob.intervalo === intervalo
             const botonElegir =
-              seElige && (elegir === 'COMPRA' || elegir === 'RESOLVER_COBRO') && can(MANAGE) ? (
+              seElige && yaLoPaga ? (
+                <p className="text-sm text-muted-foreground">{t('tuPlan.tabla.yaLoPagas')}</p>
+              ) : seElige && (elegir === 'COMPRA' || elegir === 'RESOLVER_COBRO') && can(MANAGE) ? (
                 <Button
                   variant="outline"
                   className="w-full"
