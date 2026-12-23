@@ -61,6 +61,22 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     }
   })
 
+  it('lo que alguien hizo sin internet y subió con la sesión de otra persona dice quién y qué hizo', () => {
+    // `sync.mobile.service.ts` (hz:14c40593:D7) guarda `data: { hizo, hizoId, quedoASuNombre, intentType, deviceId }`.
+    for (const b of [es, en]) {
+      const { actions, detailKeys, detailValues } = (
+        b as unknown as { activityLog: Bitacora['activityLog'] & { detailValues: Record<string, Record<string, string>> } }
+      ).activityLog
+      for (const texto of [
+        actions.POS_SYNC_DELIVERED_BY_OTHER,
+        ...['hizo', 'hizoId', 'quedoASuNombre', 'intentType', 'deviceId'].map(k => detailKeys[k]),
+        ...['OPEN_TABLE', 'ADD_ITEMS', 'PAY_CASH', 'COMP_ORDER', 'CLEAR_TABLE'].map(k => detailValues.intentType[k]),
+      ]) {
+        expect(texto).toEqual(expect.stringMatching(/\S/))
+      }
+    }
+  })
+
   it('TABLE_OPENED («Mesa abierta») y sus datos se leen en español', () => {
     const b = (es as unknown as Bitacora).activityLog
     expect(b.actions.TABLE_OPENED).toBe('Mesa abierta')
