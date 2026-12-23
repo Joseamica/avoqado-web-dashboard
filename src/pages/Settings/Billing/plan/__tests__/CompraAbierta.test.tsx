@@ -7,6 +7,7 @@ import { readHybridAttempt, saveHybridAttempt } from '@/lib/hybridIntent'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { hybridBilling } from '@/services/hybridBilling.service'
 import { CompraAbiertaDeTuPlan } from '../seguimientoDeCompra'
+import { REFRESH } from '../usePlanOperations'
 
 vi.mock('react-i18next', async () => {
   const { default: es } = await import('@/locales/es/billing.json')
@@ -192,6 +193,110 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
     expect(await screen.findByRole('link', { name: 'Abrir la página de pago' })).toBeInTheDocument()
     expect(screen.getByText('Tienes una compra de Básico esperando el pago.')).toBeInTheDocument()
+  })
+
+  // B4 (ensayo, H3): al entregarse la compra sólo se quitaba el recuadro y la página seguía en «Tu plan: Gratis» hasta recargar.
+  const releidas = (espia: { mock: { calls: unknown[][] } }) =>
+    espia.mock.calls.map(([filtro]) => (filtro as { queryKey: string[] }).queryKey.join('/'))
+  const vuelveALaPestana = () => window.dispatchEvent(new Event('visibilitychange'))
+
+  it('🔴 H3: cuando la compra deja de estar abierta, relee «Tu plan» una sola vez', async () => {
+    vi.mocked(hybridBilling.current)
+      .mockResolvedValueOnce(compra('PAYMENT_PENDING') as never)
+      .mockResolvedValueOnce(compra('PAID') as never)
+      .mockResolvedValue(null)
+    pinta()
+    await screen.findByText('Tienes una compra de Básico esperando el pago.')
+    const espia = vi.spyOn(client, 'invalidateQueries')
+    vuelveALaPestana()
+    await screen.findByText('Tu compra de Básico ya se pagó; se está activando.')
+    expect(espia).not.toHaveBeenCalled()
+    vuelveALaPestana()
+    await waitFor(() => expect(screen.queryByText(/Básico/)).not.toBeInTheDocument())
+    expect(releidas(espia)).toEqual(REFRESH.map(key => `${key}/venue`))
+    vuelveALaPestana()
+    await waitFor(() => expect(hybridBilling.current).toHaveBeenCalledTimes(4))
+    expect(espia).toHaveBeenCalledTimes(REFRESH.length)
+  })
+
+  it('🔴 H3: si pasa a ser otra, también lo relee; una vez por compra', async () => {
+    vi.mocked(hybridBilling.current)
+      .mockResolvedValueOnce(compra('PAYMENT_PENDING') as never)
+      .mockResolvedValueOnce(compra('PAYMENT_PENDING', 'q2', 'Pro') as never)
+      .mockResolvedValue(null)
+    pinta()
+    await screen.findByText('Tienes una compra de Básico esperando el pago.')
+    const espia = vi.spyOn(client, 'invalidateQueries')
+    vuelveALaPestana()
+    await screen.findByText('Tienes una compra de Pro esperando el pago.')
+    expect(espia).toHaveBeenCalledTimes(REFRESH.length)
+    vuelveALaPestana()
+    await waitFor(() => expect(screen.queryByText(/Pro/)).not.toBeInTheDocument())
+    expect(espia).toHaveBeenCalledTimes(2 * REFRESH.length)
+  })
+
+  it('H3: sin ninguna compra abierta al entrar, no relee nada', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(null)
+    pinta()
+    const espia = vi.spyOn(client, 'invalidateQueries')
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    vuelveALaPestana()
+    await waitFor(() => expect(hybridBilling.current).toHaveBeenCalledTimes(2))
+    expect(espia).not.toHaveBeenCalled()
+  })
+
+  // B10: el SERVIDOR deja la compra como estaba y su motivo en `lastIssue`; decía «esperando el pago» con «Retomar el pago».
+  const EN_REVISION = ['HYBRID_DELIVERY_UNVERIFIED', 'HYBRID_PAYMENT_REVERSED']
+  const LA_REVISAMOS = 'Tu compra de Básico tuvo un problema y la estamos revisando. No la pagues otra vez.'
+  it.each(EN_REVISION)(
+    '🔴 B10: una pagada que no se pudo entregar (%s) ⇒ la revisamos, con WhatsApp y sin «Retomar el pago»',
+    async lastIssue => {
+      vi.mocked(hybridBilling.current).mockResolvedValue({ ...compra('PAYMENT_PENDING'), lastIssue } as never)
+      pinta()
+      expect(await screen.findByText(LA_REVISAMOS)).toBeInTheDocument()
+      const hablar = screen.getByRole('link', { name: 'Habla con nosotros' }).getAttribute('href')!
+      expect(hablar).toContain('https://wa.me/')
+      expect(decodeURIComponent(hablar)).toContain('sobre mi plan Básico de Avoqado')
+      expect(screen.queryByText(/esperando el pago/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    },
+  )
+
+  it('🔴 B10: también si ya la había retomado y lo supo el seguimiento: se quita la liga de pago', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    vi.mocked(hybridBilling.resume).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue({ ...compra('PAYMENT_PENDING'), lastIssue: EN_REVISION[0] } as never)
+    pinta()
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
+    expect(await screen.findByText(LA_REVISAMOS)).toBeInTheDocument()
+    expect(screen.queryByText(/esperando el pago/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Abrir la página de pago' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Habla con nosotros' })).toBeInTheDocument()
+  })
+
+  it.each(['HYBRID_PROVIDER_UNKNOWN', null])('B10: con un tropiezo pasajero (%s) sigue esperando su pago, como hoy', async lastIssue => {
+    vi.mocked(hybridBilling.current).mockResolvedValue({ ...compra('PAYMENT_PENDING'), lastIssue } as never)
+    pinta()
+    expect(await screen.findByText('Tienes una compra de Básico esperando el pago.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retomar el pago' })).toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('H3: en el alta nada cambia: al terminar avisa al alta y no relee «Tu plan»', async () => {
+    vi.mocked(hybridBilling.current)
+      .mockResolvedValueOnce(compra('PAID') as never)
+      .mockResolvedValue(null)
+    const alTerminar = vi.fn()
+    pintaEnElAlta(alTerminar)
+    await screen.findByText('Tu compra de Básico ya se pagó; se está activando.')
+    const espia = vi.spyOn(client, 'invalidateQueries')
+    vuelveALaPestana()
+    await waitFor(() => expect(alTerminar).toHaveBeenCalled())
+    expect(espia).not.toHaveBeenCalled()
   })
 
   // Codex D2 código r1 #2: en el alta, una compra pagada en otro aparato que se está activando se vuelve a leer sola; al terminar, el alta

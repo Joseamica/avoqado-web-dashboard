@@ -1025,7 +1025,8 @@
       },
       "abierta": {
         "espera": "You have a {{lista}} purchase waiting for payment.",
-        "activando": "Your {{lista}} purchase is paid; it's being activated."
+        "activando": "Your {{lista}} purchase is paid; it's being activated.",
+        "revision": "There was a problem with your purchase of {{lista}} and we are reviewing it. Please don't pay again."
       },
       "quien": {
         "titulo": "The {{plan}} plan allows {{cap}} users",

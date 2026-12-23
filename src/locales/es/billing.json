@@ -1025,7 +1025,8 @@
       },
       "abierta": {
         "espera": "Tienes una compra de {{lista}} esperando el pago.",
-        "activando": "Tu compra de {{lista}} ya se pagó; se está activando."
+        "activando": "Tu compra de {{lista}} ya se pagó; se está activando.",
+        "revision": "Tu compra de {{lista}} tuvo un problema y la estamos revisando. No la pagues otra vez."
       },
       "quien": {
         "titulo": "El plan {{plan}} permite {{cap}} usuarios",

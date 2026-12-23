@@ -17,7 +17,15 @@ import { getDowngradePreview } from '@/services/features.service'
 import { hybridBilling, type HybridPayment } from '@/services/hybridBilling.service'
 import { type CotizacionDePlan, type Intervalo, planesLibres } from '@/services/planesLibres.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { EnlaceDePago, esPagada, NO_ABIERTA, useSeguimientoDeCompra, useTextoDelSeguimiento } from './seguimientoDeCompra'
+import {
+  EnlaceDePago,
+  enRevision,
+  esPagada,
+  HablarDeLaCompra,
+  NO_ABIERTA,
+  useSeguimientoDeCompra,
+  useTextoDelSeguimiento,
+} from './seguimientoDeCompra'
 import { esConflicto, REFRESH, serverCode, serverMessage } from './usePlanOperations'
 
 export type PlanAComprar = { planId: string; planName: string; intervalo: Intervalo }
@@ -93,6 +101,7 @@ function VentanaDeCompra({
     staleTime: 0,
   })
   const abierta = !pago && actual.data && !NO_ABIERTA.includes(actual.data.status) ? actual.data : null
+  const listaAbierta = abierta?.quote.lines.map(l => l.name).join(', ') ?? ''
   const retomar = useMutation({
     mutationFn: (c: { id: string; nombre: string }) => hybridBilling.resume(venueId, c.id),
     onSuccess: (p, c) => {
@@ -100,7 +109,6 @@ function VentanaDeCompra({
       setPago(p)
     },
     onError: failure => {
-      setError(serverMessage(failure, t('tuPlan.d3b.errorGeneral')))
       if (esConflicto(failure)) void refrescar()
     },
   })
@@ -111,10 +119,11 @@ function VentanaDeCompra({
       void actual.refetch()
     },
     onError: failure => {
-      setError(serverMessage(failure, t('tuPlan.d3b.errorGeneral')))
       if (esConflicto(failure)) void refrescar()
     },
   })
+  // B4: junto a la compra abierta sólo sale lo que falló al retomarla o cancelarla, nunca la cotización o el «Pagar» de antes (`error`).
+  const errorDeLaAbierta = retomar.error ?? cancelarAbierta.error
 
   const cotizar = useMutation({
     mutationFn: (s: Seleccion) =>
@@ -138,18 +147,20 @@ function VentanaDeCompra({
   const cotizarCon = (s: Seleccion) => {
     setSeleccion(s)
     setError(null)
+    setCotizacion(null)
     cotizar.mutate(s)
   }
 
-  // Sin personas que elegir y sin una compra abierta, se cotiza en cuanto se sabe.
+  // Sin personas que elegir (o ya elegidas) y sin una compra abierta, se cotiza en cuanto se sabe. También cuando la abierta deja de
+  // estarlo (se pagó o se canceló, aquí o en otra pestaña): lo que se cotizó o falló antes de verla ya no vale.
   const preview = quienSeQueda.data
   // Con una compra ya aceptada o retomada (`pago`), nunca se cotiza otra.
   const sinAbierta = actual.isSuccess && !abierta && !pago
   const requiereElegir = !!preview?.required && !personasListas && sinAbierta
   useEffect(() => {
-    if (sinAbierta && preview && !preview.required && !cotizacion && !cotizar.isPending && !porDejar && !error) cotizarCon({})
+    if (sinAbierta && preview && (!preview.required || personasListas) && !cotizar.isPending && !porDejar) cotizarCon(seleccion)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, plan, sinAbierta])
+  }, [preview?.required, sinAbierta])
 
   const aceptar = useMutation({
     mutationFn: ({ c, clientKey }: { c: CotizacionDePlan; clientKey: string }) =>
@@ -162,7 +173,6 @@ function VentanaDeCompra({
       const code = serverCode(failure)
       if (code === 'HYBRID_QUOTE_STALE' || code === 'HYBRID_QUOTE_EXPIRED') {
         // El precio o el plan cambió: otra cotización, y la dueña confirma otra vez el importe nuevo.
-        setCotizacion(null)
         setAviso(t('tuPlan.d3b.compra.cambioElPrecio'))
         cotizarCon(seleccion)
       } else {
@@ -235,17 +245,18 @@ function VentanaDeCompra({
       </Dialog>
     )
 
-  // Codex d3b r2 #6: una compra ya pagada sólo se está activando; no se retoma ni se cancela.
-  if (abierta && esPagada(abierta.status))
+  // Codex d3b r2 #6: una compra ya pagada sólo se está activando (o Avoqado la revisa); no se retoma ni se cancela.
+  if (abierta && (esPagada(abierta.status) || enRevision(abierta)))
     return (
       <Dialog open onOpenChange={open => !open && cerrar()}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t(onPagada ? 'tuPlan.d3b.compra.tituloAlta' : 'tuPlan.d3b.compra.titulo', { plan: plan.planName })}</DialogTitle>
             <DialogDescription>
-              {t('tuPlan.d3b.abierta.activando', { lista: abierta.quote.lines.map(l => l.name).join(', ') })}
+              {t(enRevision(abierta) ? 'tuPlan.d3b.abierta.revision' : 'tuPlan.d3b.abierta.activando', { lista: listaAbierta })}
             </DialogDescription>
           </DialogHeader>
+          {enRevision(abierta) && <HablarDeLaCompra lista={listaAbierta} />}
           <DialogFooter>
             <Button onClick={cerrar}>{t('tuPlan.d3b.cerrar')}</Button>
           </DialogFooter>
@@ -259,13 +270,11 @@ function VentanaDeCompra({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t('tuPlan.d3b.enCurso.titulo')}</DialogTitle>
-            <DialogDescription>
-              {t('tuPlan.d3b.enCurso.texto', { lista: abierta.quote.lines.map(l => l.name).join(', '), plan: plan.planName })}
-            </DialogDescription>
+            <DialogDescription>{t('tuPlan.d3b.enCurso.texto', { lista: listaAbierta, plan: plan.planName })}</DialogDescription>
           </DialogHeader>
-          {error && (
+          {errorDeLaAbierta && (
             <p role="alert" className="text-sm text-destructive">
-              {error}
+              {serverMessage(errorDeLaAbierta, t('tuPlan.d3b.errorGeneral'))}
             </p>
           )}
           <DialogFooter>
@@ -277,7 +286,7 @@ function VentanaDeCompra({
                 // Candado síncrono, compartido con «Retomar»: el segundo toque no llega al SERVIDOR.
                 if (enVuelo.current) return
                 enVuelo.current = true
-                setError(null)
+                retomar.reset()
                 cancelarAbierta.mutate(abierta.id, { onSettled: () => (enVuelo.current = false) })
               }}
               data-tour="tu-plan-comprar-cancelar-abierta"
@@ -290,11 +299,8 @@ function VentanaDeCompra({
               onClick={() => {
                 if (enVuelo.current) return
                 enVuelo.current = true
-                setError(null)
-                retomar.mutate(
-                  { id: abierta.id, nombre: abierta.quote.lines.map(l => l.name).join(', ') },
-                  { onSettled: () => (enVuelo.current = false) },
-                )
+                cancelarAbierta.reset()
+                retomar.mutate({ id: abierta.id, nombre: listaAbierta }, { onSettled: () => (enVuelo.current = false) })
               }}
               data-tour="tu-plan-comprar-retomar"
             >
@@ -327,6 +333,10 @@ function VentanaDeCompra({
       />
     )
 
+  // Un solo error a la vez, y ninguno junto al seguimiento de lo ya aceptado.
+  const errorALaVista = pago
+    ? null
+    : (error ?? (quienSeQueda.isError ? serverMessage(quienSeQueda.error, t('tuPlan.d3b.errorGeneral')) : null))
   const hoy = cotizacion ? Number(cotizacion.quote.dueNow) : 0
   const credito = cotizacion ? Number(cotizacion.quote.credit) : 0
 
@@ -340,17 +350,11 @@ function VentanaDeCompra({
               ? textoDelSeguimiento(seguimiento, nombre)
               : porDejar
                 ? t('tuPlan.d3b.compra.dejarTitulo', { plan: plan.planName })
-                : cotizacion
+                : cotizacion || errorALaVista
                   ? null
                   : t('tuPlan.d3b.cargando')}
           </DialogDescription>
         </DialogHeader>
-
-        {quienSeQueda.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {serverMessage(quienSeQueda.error, t('tuPlan.d3b.errorGeneral'))}
-          </p>
-        )}
 
         {porDejar && !pago && (
           <div className="space-y-2 text-sm" data-tour="tu-plan-comprar-dejar">
@@ -395,9 +399,9 @@ function VentanaDeCompra({
         )}
 
         {aviso && <p className="text-sm font-medium">{aviso}</p>}
-        {error && (
+        {errorALaVista && (
           <p role="alert" className="text-sm text-destructive">
-            {error}
+            {errorALaVista}
           </p>
         )}
 
@@ -412,7 +416,9 @@ function VentanaDeCompra({
               {t('tuPlan.reintentar')}
             </LoadingButton>
           ) : pago ? (
-            <Button onClick={cerrar}>{t('tuPlan.d3b.cerrar')}</Button>
+            <Button variant={seguimiento.urlDePago ? 'outline' : 'default'} onClick={cerrar}>
+              {t('tuPlan.d3b.cerrar')}
+            </Button>
           ) : porDejar ? (
             <LoadingButton
               isLoading={cotizar.isPending}
@@ -425,6 +431,8 @@ function VentanaDeCompra({
             <LoadingButton isLoading={aceptar.isPending} disabled={aceptar.isPending} onClick={pagar} data-tour="tu-plan-comprar-pagar">
               {hoy > 0 ? t('tuPlan.d3b.compra.pagar', { amount: money(hoy) }) : t('tuPlan.d3b.compra.confirmar')}
             </LoadingButton>
+          ) : errorALaVista ? (
+            <Button onClick={cerrar}>{t('tuPlan.d3b.cerrar')}</Button>
           ) : null}
         </DialogFooter>
       </DialogContent>

@@ -120,7 +120,9 @@ export function PagarAhora({ venueId, deuda, onClose }: { venueId: string; deuda
         )}
         <DialogFooter>
           {terminado ? (
-            <Button onClick={cerrar}>{t('tuPlan.d3b.cerrar')}</Button>
+            <Button variant={factura || seguimiento.urlDePago ? 'outline' : 'default'} onClick={cerrar}>
+              {t('tuPlan.d3b.cerrar')}
+            </Button>
           ) : (
             <LoadingButton
               isLoading={pagar.isPending}

@@ -57,6 +57,7 @@ vi.mock('@/lib/hybridIntent', () => ({
   readTarjetaPendiente: () => null,
   clearTarjetaPendiente: vi.fn(),
   readPagoAhora: () => null,
+  clearHybridAttempt: vi.fn(),
 }))
 vi.mock('@/services/features.service', () => ({
   getVenuePlan: vi.fn(),
@@ -69,7 +70,15 @@ vi.mock('@/services/features.service', () => ({
   applyRetentionOffer: vi.fn(),
 }))
 vi.mock('@/services/hybridBilling.service', () => ({
-  hybridBilling: { featureGrid: vi.fn(), replacements: vi.fn(), quote: vi.fn(), cancelContract: vi.fn() },
+  hybridBilling: {
+    featureGrid: vi.fn(),
+    replacements: vi.fn(),
+    quote: vi.fn(),
+    cancelContract: vi.fn(),
+    current: vi.fn(),
+    resume: vi.fn(),
+    purchase: vi.fn(),
+  },
 }))
 vi.mock('@/components/billing/HybridBillingPanel', () => ({
   HybridBillingPanel: ({ soloFunciones, checkoutOpen }: { soloFunciones?: boolean; checkoutOpen?: boolean }) => (
@@ -251,6 +260,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue(GRID_LIBRES as never)
   vi.mocked(hybridBilling.replacements).mockResolvedValue({ standaloneFeatureCodes: [], items: [] } as never)
+  vi.mocked(hybridBilling.current).mockReset()
   vi.mocked(getDowngradePreview).mockReset()
   vi.mocked(downgradeVenueToFree).mockReset()
   vi.mocked(reactivateVenuePlan).mockReset()
@@ -532,6 +542,32 @@ describe('la página de hoy no cambia', () => {
 })
 
 // Ensayo de la prueba final (23-dic): el SERVIDOR la rechazaba bien, pero la página se quedaba en «No pudimos cargar tus planes».
+// B4 (ensayo, H3): decía «Cuando pagues, esta pantalla se actualiza sola», y sólo se quitaba el recuadro.
+describe('la compra retomada se entrega con la página abierta', () => {
+  it('🔴 «Tu plan: Gratis» pasa a «Tu plan: Pro» sin recargar', async () => {
+    const compra = { id: 'q1', status: 'PAYMENT_PENDING', lastIssue: null, quote: { lines: [{ name: 'Pro' }] } }
+    const SIN_PLAN = { modoDelPlan: 'LIBRES', botones: ['HABLAR'], planId: 'gratis', planName: 'Gratis' }
+    vi.mocked(hybridBilling.current)
+      .mockResolvedValueOnce(compra as never)
+      .mockResolvedValue(null)
+    vi.mocked(hybridBilling.resume).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue({ ...compra, status: 'COMPLETED' } as never)
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, SIN_PLAN) as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Gratis' })
+    const retomar = await screen.findByRole('button', { name: 'Retomar el pago' })
+    // La paga en Stripe y el SERVIDOR la entrega: desde aquí ya contesta el plan nuevo.
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...SIN_PLAN, planId: 'pro', planName: 'Pro' }) as never)
+    await userEvent.click(retomar)
+    expect(await screen.findByRole('heading', { name: 'Tu plan: Pro' })).toBeInTheDocument()
+    expect(screen.queryByText(/esperando el pago/)).toBeNull()
+  })
+})
+
 describe('la primera oferta se publica con la página ya abierta', () => {
   const PRECIOS_DE_ANTES = { ...GRID_LIBRES, planesDeLaOferta: undefined }
   const mensaje = 'La oferta cambió. Revisa el precio antes de pagar. No se te cobró nada.'
