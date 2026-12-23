@@ -1009,6 +1009,19 @@
       "BulkCommandOperation": "Orden en lote"
     },
     "detailKeys": {
+      "cuentaPedida": "Cuenta que se quiso cobrar",
+      "importe": "Importe (MXN)",
+      "sourceOrderNumber": "Cuenta que se juntó",
+      "deshacerSeparacion": "Deshizo una separación",
+      "code": "Código",
+      "product": "Producto",
+      "fromQuantity": "Piezas antes",
+      "toQuantity": "Piezas ahora",
+      "weightKg": "Peso (kg)",
+      "amountBefore": "Importe antes (MXN)",
+      "amountAfter": "Importe ahora (MXN)",
+      "ticketTotal": "Total del vale ahora (MXN)",
+      "lineId": "Id del renglón",
       "anterior": "Antes",
       "nueva": "Ahora",
       "nota": "Nota",
@@ -1017,6 +1030,9 @@
       "quedoASuNombre": "La venta quedó a su nombre",
       "vendio": "Vendió, según la caja",
       "vendioId": "Id de quien vendió",
+      "hizo": "Quién lo hizo",
+      "hizoId": "Id de quien lo hizo",
+      "intentType": "Qué hizo",
       "previousStatus": "Estado anterior",
       "newStatus": "Estado nuevo",
       "replaced": "Reemplazó una foto",
@@ -1115,6 +1131,7 @@
       "intentId": "Envío del aparato",
       "deviceId": "Aparato",
       "abiertaSinRedEn": "Abierta sin internet el",
+      "horaDelAparato": "Hora en el aparato (UTC)",
       "visitaNueva": "Visita nueva",
       "cuentasDeOtroMesero": "Cuentas de otro mesero",
       "cuentaOriginal": "Cuenta original",
@@ -1246,9 +1263,11 @@
       "AREA_TICKET_EXTERNAL_UNCONFIRMED_CHARGE_DETECTED": "Cobro externo sin confirmar detectado",
       "AREA_TICKET_FULFILLED": "Vale entregado",
       "AREA_TICKET_ISSUED": "Vale emitido",
+      "AREA_TICKET_LINE_ADJUSTED": "Piezas de un producto de un vale cambiadas en la caja",
       "AREA_TICKET_ORDER_MATERIALIZED": "Orden generada desde el vale",
       "AREA_TICKET_PRINTED": "Vale de área impreso",
       "AREA_TICKET_PRINT_FAILED": "No se pudo imprimir el vale de área",
+      "AREA_TICKET_REMOVED_FROM_SALE": "Vale completo quitado de la venta en la caja",
       "AREA_TICKET_REPRINTED": "Vale de área reimpreso",
       "AREA_TICKET_SESSION_CLOSED_BY_SALE": "Vales de área cerrados al cobrarse la venta",
       "AREA_TICKET_SESSION_RECOVERED": "Vales de área terminados por el sistema",
@@ -1837,6 +1856,7 @@
       "ONLINE_ORDER_REJECTED_VIA_MCP": "Pedido en línea rechazado por el asistente",
       "ONLINE_ORDER_REOPENED": "Pedido en línea reabierto: ya está pagado",
       "OPEN_MASTER_CATALOG": "Catálogo maestro abierto",
+      "COBRO_EN_CUENTA_JUNTADA": "Cobro guardado en la cuenta donde quedaron sus productos",
       "ORDERS_MERGED": "Cuentas juntadas",
       "ORDER_BALANCE_REOPENED_BY_REFUND": "La cuenta vuelve a deber por un reembolso",
       "ORDER_CANCELLED": "Orden cancelada",
@@ -1965,6 +1985,7 @@
       "PLATFORM_TAXPROFILE_SAT_REJECTED": "El SAT rechazó los datos fiscales",
       "PLATFORM_TAXPROFILE_UPSERTED": "Datos fiscales de plataforma actualizados",
       "POS_EXTERNO_RECHAZADO_POR_IVA": "Venta de otro POS rechazada por el IVA",
+      "POS_SYNC_DELIVERED_BY_OTHER": "Hecho sin internet, enviado con la sesión de otra persona",
       "POS_USER_SWITCHED": "Cambio de usuario en el punto de venta",
       "PRICING_POLICY_CREATED": "Política de precios creada",
       "PRICING_POLICY_DELETED": "Política de precios eliminada",
@@ -2509,15 +2530,42 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geovalla borrada"
     },
     "detailValues": {
+      "motivo": {
+        "COBRARON_LA_CUENTA_COMPLETA": "Cobraron la cuenta completa sin saber que se había separado"
+      },
+      "intentType": {
+        "OPEN_TABLE": "Abrir una mesa",
+        "ADD_ITEMS": "Agregar productos",
+        "PAY_CASH": "Cobrar en efectivo",
+        "APPLY_DISCOUNT": "Aplicar un descuento",
+        "APPLY_SERVICE_CHARGE": "Cargo por servicio",
+        "COMP_ORDER": "Dar una cortesía",
+        "UPDATE_DETAILS": "Cambiar datos de la cuenta",
+        "CANCEL_ORDER": "Cancelar la cuenta",
+        "MOVE_ORDER": "Mover de mesa",
+        "ASSIGN_ORDER": "Cambiar de mesero",
+        "CLEAR_TABLE": "Liberar la mesa",
+        "SPLIT_ORDER": "Separar la cuenta",
+        "SPLIT_BY_SEAT": "Separar por comensal",
+        "MERGE_ORDERS": "Juntar cuentas"
+      },
       "previousStatus": {
         "ACTIVE": "Activa",
         "SUSPENDED": "Suspendida",
-        "CLOSED": "Cerrada"
+        "CLOSED": "Cerrada",
+        "ADMIN_SUSPENDED": "Suspendida por Avoqado",
+        "PENDING_ACTIVATION": "En revisión",
+        "ONBOARDING": "En configuración",
+        "TRIAL": "Demo"
       },
       "newStatus": {
         "ACTIVE": "Activa",
         "SUSPENDED": "Suspendida",
-        "CLOSED": "Cerrada"
+        "CLOSED": "Cerrada",
+        "ADMIN_SUSPENDED": "Suspendida por Avoqado",
+        "PENDING_ACTIVATION": "En revisión",
+        "ONBOARDING": "En configuración",
+        "TRIAL": "Demo"
       },
       "camino": {
         "cancelOrder": "Cancelar la cuenta en el POS",

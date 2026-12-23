@@ -42,7 +42,8 @@ import { includesNormalized } from '@/lib/utils'
 import CreditPackFormModal from './CreditPackForm'
 import CreditPackPurchasesTab from './CreditPackPurchases'
 import CreditPackTransactionsTab from './CreditPackTransactions'
-import { soloEnCaja } from './paqueteVendible'
+import { contenidoDelPaquete } from './contenidoDelPaquete'
+import { clasesDelRenglon, soloEnCaja } from './paqueteVendible'
 
 // ─── Hash-based tabs ───────────────────────────────────────
 const VALID_TABS = ['packs', 'purchases', 'transactions'] as const
@@ -220,7 +221,18 @@ export default function CreditPacks() {
         header: t('list.columns.items'),
         cell: ({ row }) => (
           <span className="text-sm text-muted-foreground">
-            {t('itemsSummary', { count: row.original.items.length })}
+            {/* hz:cf6cbc51:D5: un renglón para varias clases no es «1 producto(s)»: dice cuántas trae y en cuáles sirven. */}
+            {row.original.items.some(item => item.covers) ? (
+              <span className="inline-block first-letter:uppercase">
+                {contenidoDelPaquete(
+                  t,
+                  i18n.language,
+                  row.original.items.map(item => ({ ...item, nombres: clasesDelRenglon(item).map(c => c.name) })),
+                )}
+              </span>
+            ) : (
+              t('itemsSummary', { count: row.original.items.length })
+            )}
             {/* D679: un paquete con un renglón Ilimitado se ve así en la lista. */}
             {row.original.items.some(item => item.unlimited) && (
               <Badge variant="secondary" className="ml-2">
@@ -329,7 +341,7 @@ export default function CreditPacks() {
         ),
       },
     ],
-    [t, tCommon, formatPrice],
+    [t, i18n.language, tCommon, formatPrice],
   )
 
   // ─── Render ──────────────────────────────────────────────

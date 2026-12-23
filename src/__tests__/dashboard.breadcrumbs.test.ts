@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { getDecodedPathSegments } from '@/lib/document-title'
 
 /**
  * La miga de pan traduce cada segmento de la URL con `routeKeyMap` (src/dashboard.tsx).
@@ -89,6 +90,12 @@ describe('miga de pan · traduccion de las rutas', () => {
   it('🔴 «Exportaciones» no es liga: /exports no existe (sólo /exports/:runId) y daba 404', () => {
     expect(leer('src/dashboard.tsx')).toMatch(/SEGMENTOS_SIN_PAGINA = new Set\(\[[^\]]*'exports'/)
     expect(leer('src/routes/venueRoutes.tsx')).not.toMatch(/path:\s*'exports'/)
+  })
+
+  it('🔴 un negocio con acento sale con su nombre: la dirección del navegador llega codificada', () => {
+    // Codificada no coincidía con la sucursal y la miga decía «Caf%c3%a9 lomas».
+    expect(getDecodedPathSegments('/venues/caf%C3%A9-lomas/home')).toEqual(['venues', 'café-lomas', 'home'])
+    expect(leer('src/dashboard.tsx')).toContain('getDecodedPathSegments(location.pathname)')
   })
 
   it('no hay rutas nuevas sin traducir', () => {

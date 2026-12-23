@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react'
 import DashboardCommandPalette from './components/Sidebar/DashboardCommandPalette'
 import type { SidebarMeta } from './components/Sidebar/app-sidebar'
 import { DemoBanner } from './components/DemoBanner'
+import { AvisoDeImpresoraQueNoImprime } from '@/components/AvisoDeImpresoraQueNoImprime'
 import { TrialStatusBanner } from './components/TrialStatusBanner'
 import { PaymentSetupAlert } from './components/PaymentSetupAlert'
 import { VenueSuspendedScreen } from './components/VenueSuspendedScreen'
@@ -36,6 +37,7 @@ import { useDemoTour } from './hooks/useDemoTour'
 import { useTranslation } from 'react-i18next'
 import { BreadcrumbProvider, useBreadcrumb } from './context/BreadcrumbContext'
 import { esIdDeRegistro } from './lib/esIdDeRegistro'
+import { getDecodedPathSegments } from './lib/document-title'
 import { ChatReferencesProvider } from './context/ChatReferencesContext'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import api from './api'
@@ -96,6 +98,7 @@ const routeKeyMap: Record<string, string> = {
   groups: 'sidebar:routes.customerGroups',
   bundles: 'sidebar:routes.bundles',
   'sales-summary': 'sidebar:routes.reportSalesSummary',
+  'kitchen-history': 'sidebar:reportsMenu.kitchenHistory',
   'sales-by-item': 'sidebar:routes.reportSalesByItem',
   'sales-by-category': 'sidebar:routes.reportSalesByCategory',
   'home-charts': 'sidebar:routes.reportHomeCharts',
@@ -386,10 +389,7 @@ function DashboardContent() {
   const isWhiteLabelRoute = location.pathname.startsWith('/wl/')
   const routePrefix = isWhiteLabelRoute ? '/wl' : '/venues'
 
-  const pathSegments = location.pathname
-    .split('/')
-    .filter(segment => segment)
-    .slice(1) // Remover 'venues' o 'wl' del inicio
+  const pathSegments = getDecodedPathSegments(location.pathname).slice(1) // Remover 'venues' o 'wl' del inicio
 
   // Get the display name for a path segment
   const getDisplayName = (segment: string, index: number): string => {
@@ -521,6 +521,9 @@ function DashboardContent() {
 
         {/* Trial Status Banner - show for non-demo venues with active feature trials */}
         {venue?.status !== 'TRIAL' && venue?.status !== 'LIVE_DEMO' && <TrialStatusBanner />}
+
+        {/* Una impresora de cocina que no imprime se ve desde cualquier página (hz:ffa5d034:D3). */}
+        <AvisoDeImpresoraQueNoImprime />
 
         <div className="flex flex-col flex-1 gap-4 p-4">
           {/* Main Content */}

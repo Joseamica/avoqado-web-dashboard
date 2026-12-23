@@ -9,6 +9,10 @@ export interface CreditPackItem {
 	/** Un renglón Ilimitado trae 99,999 por dentro: nunca se enseña (D679). */
 	quantity: number
 	unlimited?: boolean
+	/** hz:cf6cbc51:D5: sólo si el renglón sirve para varias clases con una cantidad. `productId` es la primera que se eligió y aquí van las
+	 * demás; `covers` las trae TODAS, por nombre (sus banderas, sólo en la lista). Una sola clase, o un SERVIDOR anterior: no llegan. */
+	alsoProductIds?: string[]
+	covers?: { id: string; name: string; type: string; allowCreditRedemption?: boolean; deletedAt?: string | null; active?: boolean }[]
 }
 
 export const CREDIT_PACK_BADGE_ICONS = ['star', 'tag', 'flame', 'heart', 'sparkles', 'trophy'] as const
@@ -91,6 +95,9 @@ export interface CreditTransaction {
 	reason?: string
 	reservationId?: string
 	creditItemBalance?: { unlimited?: boolean; product: { id: string; name: string } }
+	/** hz:cf6cbc51:D5: la clase de la reserva que lo usó. Sólo viene si el saldo sirve para varias clases y el movimiento nació de una
+	 * reserva; sin él, el nombre es el de `product`, como siempre. */
+	usedFor?: { name: string; startsAt: string }
 	creditPackPurchase?: { creditPack: { name: string } }
 	createdBy?: { staff: { firstName: string; lastName: string } } | null
 	createdAt: string
@@ -109,8 +116,8 @@ export interface CreateCreditPackRequest {
 	badgeText?: string | null
 	badgeIcon?: CreditPackBadgeIcon | null
 	/** Cada renglón manda `unlimited` (true o false): así el SERVIDOR sabe que es un panel nuevo (D679, W4). Un Ilimitado no
-	 * manda cantidad. */
-	items: { productId: string; quantity?: number; unlimited: boolean }[]
+	 * manda cantidad. Por lo mismo `alsoProductIds` va siempre, aunque sea `[]` (hz:cf6cbc51:D5). */
+	items: { productId: string; alsoProductIds: string[]; quantity?: number; unlimited: boolean }[]
 }
 
 export type UpdateCreditPackRequest = Omit<Partial<CreateCreditPackRequest>, 'maxPerCustomer' | 'validityDays'> & {

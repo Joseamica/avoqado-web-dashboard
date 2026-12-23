@@ -1705,5 +1705,77 @@
     "noMatches": "No discounts with that reason in the period.",
     "noData": "No discounts were given in the period.",
     "reasonsTruncated": "Showing the 100 reasons with the highest amount in the period. The total above includes all of them; shorten the period to see the rest."
+  },
+  "kitchenHistory": {
+    "title": "Kitchen history",
+    "info": "Every ticket for your kitchen display and how long it took. \"In\" is when it was sent to the kitchen; \"Ready\" is when someone marked it on the display.",
+    "cards": {
+      "tickets": "Tickets",
+      "inKitchen_one": "{{count}} in the kitchen",
+      "inKitchen_other": "{{count}} in the kitchen",
+      "onPaper_one": "{{count}} on paper",
+      "onPaper_other": "{{count}} on paper",
+      "cancelled_one": "{{count}} cancelled",
+      "cancelled_other": "{{count}} cancelled",
+      "typical": "Typical time",
+      "typicalOf_one": "from {{count}} ticket",
+      "typicalOf_other": "from {{count}} tickets",
+      "typicalOfAll_one": "from {{count}} ticket across all stations",
+      "typicalOfAll_other": "from {{count}} tickets across all stations",
+      "typicalInfo": "Half of the tickets took less and the other half took more. It leaves out tickets marked all at once and those that waited for a course.",
+      "typicalMissing": "Not enough marked tickets to calculate it",
+      "allAtOnce": "Marked all at once",
+      "allAtOnceInfo": "Five or more from the same station, marked almost at the same time. Their time does not show how long the kitchen took.",
+      "unmarked": "Not marked",
+      "unmarkedInfo": "They are no longer from today and are not marked ready in the kitchen."
+    },
+    "filters": {
+      "allStations": "All stations",
+      "station": "Station",
+      "search": "Search by table, name or order number"
+    },
+    "columns": {
+      "in": "In",
+      "order": "Order",
+      "items": "Items",
+      "ready": "Ready",
+      "took": "Took"
+    },
+    "status": {
+      "unmarked": "Not marked",
+      "inKitchen": "In the kitchen",
+      "onPaper": "On paper",
+      "onPaperInfo": "The display didn't answer, so the POS printed it. Nobody finished marking it, so there is no time.",
+      "cancelled": "Cancelled",
+      "allAtOnce": "All at once"
+    },
+    "orderedAt": "Ordered at {{table}}",
+    "noStation": "No station",
+    "detail": {
+      "open": "See the items of {{order}}",
+      "started": "Started {{time}}",
+      "cancelled_one": "{{count}} cancelled",
+      "cancelled_other": "{{count}} cancelled",
+      "courses_other": "{{count}} courses"
+    },
+    "unknown": "No data",
+    "duration": {
+      "underMinute": "under 1 min",
+      "minutes": "{{m}} min",
+      "hours": "{{h}} h {{m}} min"
+    },
+    "empty": {
+      "period": "No tickets reached the kitchen display in this period.",
+      "rangeTooLong": "Choose a period of up to 3 months.",
+      "search": "No tickets match that search in this period.",
+      "filtered": "No tickets match those filters in this period.",
+      "noDisplayTitle": "You are not using the kitchen display yet",
+      "noDisplayText": "The kitchen sees tickets on a tablet and marks them ready. Once you use it, you will see here when each one came in, when it went out and how long it took.",
+      "noDisplayAction": "Go to Printers & stations"
+    },
+    "pageInfo_one": "Page {{page}} of {{totalPages}} · {{total}} ticket",
+    "pageInfo_other": "Page {{page}} of {{totalPages}} · {{total}} tickets",
+    "prev": "Previous",
+    "next": "Next"
   }
 }

@@ -36,7 +36,7 @@ import { describeOrderMutationError } from '@/pages/Order/orderMutationError'
 import api from '@/api'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
-import { cn } from '@/lib/utils'
+import { cn, includesNormalized } from '@/lib/utils'
 import {
   AlertTriangle,
   Ban,
@@ -135,6 +135,18 @@ const inBucket = (days: number): BucketKey => {
   if (days <= 60) return '31_60'
   if (days <= 90) return '61_90'
   return '90_plus'
+}
+
+// Fuera del componente: si naciera en cada pintado, `DataTable` rearmaría la lista y regresaría a la página 1.
+const buscarCuentas = (texto: string, cuentas: AgingOrder[]) => {
+  const buscado = texto.trim()
+  // Un teléfono se busca por sus dígitos: se guarda «+52 55 1234 5678» y se escribe «5512345678» o «55-1234».
+  const digitos = /^[\d\s()+-]+$/.test(buscado) ? buscado.replace(/\D/g, '') : ''
+  return cuentas.filter(
+    ({ orderNumber, tableName, customer }) =>
+      [orderNumber, tableName, customer?.name].some(dato => includesNormalized(dato ?? '', buscado)) ||
+      (digitos !== '' && (customer?.phone ?? '').replace(/\D/g, '').includes(digitos)),
+  )
 }
 
 export default function PayLaterAging() {
@@ -598,6 +610,7 @@ export default function PayLaterAging() {
               columns={columns}
               isLoading={isLoading}
               enableSearch={true}
+              onSearch={buscarCuentas}
               searchPlaceholder={t('payLaterAging.searchPlaceholder')}
               tableId="pay-later-aging:main"
               stickyFirstColumn={true}

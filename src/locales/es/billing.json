@@ -989,7 +989,7 @@
         "abrirPago": "Abrir la página de pago",
         "seActualiza": "Cuando pagues, esta pantalla se actualiza sola.",
         "registrada": "Tu compra quedó registrada; la ves en «Tus compras».",
-        "sinCobro": "Esta compra se canceló o venció sin cobrarse. Puedes empezar otra.",
+        "sinCobro": "Esta compra se canceló o venció. Puedes empezar otra; si ya la habías pagado, escríbenos antes.",
         "altaSinTerminar": "Tu pago quedó, pero no pudimos terminar tu registro. Vuelve a intentarlo."
       },
       "pagarAhora": {
