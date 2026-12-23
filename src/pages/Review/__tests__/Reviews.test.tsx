@@ -83,7 +83,7 @@ const pintar = () => {
   const { rerender } = render(pagina())
   return { repintar: () => rerender(pagina()) }
 }
-const ultimaPeticion = () => m.get.mock.calls.at(-1)![1].params
+const ultimaPeticion = () => m.get.mock.lastCall![1].params
 const barras = () => Array.from(document.querySelectorAll<HTMLElement>('[style*="height"]')).map(b => b.style.height)
 
 beforeEach(() => {
@@ -227,7 +227,7 @@ describe('lo que enseña', () => {
     m.get.mockImplementation(() => new Promise(() => {}))
     m.venue = { id: 'v2', timezone: 'America/Mexico_City' }
     repintar()
-    await waitFor(() => expect(m.get.mock.calls.at(-1)![0]).toBe('/api/v1/dashboard/venues/v2/reviews'))
+    await waitFor(() => expect(m.get.mock.lastCall![0]).toBe('/api/v1/dashboard/venues/v2/reviews'))
     expect(ultimaPeticion()).toMatchObject({ fromDate: '2025-12-24T06:00:00.000Z', toDate: '2026-12-25T05:59:59.999Z' })
     expect(screen.queryByText('Clienta 0')).toBeNull()
   })
