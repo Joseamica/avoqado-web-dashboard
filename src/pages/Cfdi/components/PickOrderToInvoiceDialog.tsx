@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useDebounce } from '@/hooks/useDebounce'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { clienteDeLaVenta, nombreDelClienteDeLaVenta } from '@/pages/Order/clienteDeLaVenta'
 import { getOrders } from '@/services/order.service'
 import type { Order } from '@/types'
 import { Currency } from '@/utils/currency'
@@ -35,15 +36,6 @@ interface PickOrderToInvoiceDialogProps {
 interface PaginaDeVentas {
   data: Order[]
   meta?: { total?: number }
-}
-
-function nombreDelCliente(order: Order): string {
-  const cliente = order.orderCustomers?.[0]?.customer
-  const nombre = [cliente?.firstName, cliente?.lastName]
-    .filter(parte => typeof parte === 'string' && parte.trim().length > 0)
-    .join(' ')
-    .trim()
-  return nombre || order.customerName || ''
 }
 
 /**
@@ -136,7 +128,10 @@ export function PickOrderToInvoiceDialog({ open, onOpenChange, onSelect }: PickO
         <p className="text-sm text-muted-foreground">{t('pickOrder.count', { count: total })}</p>
         <ul className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-input bg-card">
           {ventas.map(venta => {
-            const cliente = nombreDelCliente(venta)
+            // El nombre de la cuenta puede ser el de la clienta anterior: sólo se usa si la venta no tiene clienta.
+            const cliente = clienteDeLaVenta(venta)
+              ? nombreDelClienteDeLaVenta(venta) || t('orders:customerWithoutName')
+              : venta.customerName
             return (
               <li key={venta.id} className="flex items-center gap-4 px-4 py-3" data-tour="cfdi-pick-order-row">
                 <div className="min-w-0 flex-1">
