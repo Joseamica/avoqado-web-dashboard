@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 interface WizardStep1BasicInfoProps {
@@ -103,7 +103,7 @@ export function WizardStep1BasicInfo({ form }: WizardStep1BasicInfoProps) {
             <div className="flex items-center gap-2 mb-3">
               <FormLabel className="mb-0">{t('discounts.form.fields.type')} *</FormLabel>
               <TooltipProvider>
-                <Tooltip>
+                <TapTooltip>
                   <TooltipTrigger asChild>
                     <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                   </TooltipTrigger>
@@ -141,7 +141,7 @@ export function WizardStep1BasicInfo({ form }: WizardStep1BasicInfoProps) {
                       </div>
                     </div>
                   </TooltipContent>
-                </Tooltip>
+                </TapTooltip>
               </TooltipProvider>
             </div>
             <FormControl>

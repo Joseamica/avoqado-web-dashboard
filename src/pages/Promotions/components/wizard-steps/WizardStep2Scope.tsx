@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 interface WizardStep2ScopeProps {
@@ -85,14 +85,14 @@ export function WizardStep2Scope({ form, products, categoryOptions, customerGrou
             <div className="flex items-center gap-2 mb-3">
               <FormLabel className="mb-0">{t('discounts.form.fields.scope')} *</FormLabel>
               <TooltipProvider>
-                <Tooltip>
+                <TapTooltip>
                   <TooltipTrigger asChild>
                     <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                   </TooltipTrigger>
                   <TooltipContent className="max-w-sm" side="right">
                     <div className="space-y-2">
                       <p className="font-semibold">{t('discounts.wizard.hints.scope.title')}</p>
-                      <p className="text-sm text-muted-foreground">{t('discounts.wizard.hints.scope.description')}</p>
+                      <p className="text-sm text-background/70">{t('discounts.wizard.hints.scope.description')}</p>
                       <ul className="text-xs space-y-1 list-disc list-inside">
                         <li><strong>{t('discounts.form.scopes.ORDER')}:</strong> {t('discounts.wizard.hints.scope.order')}</li>
                         <li><strong>{t('discounts.form.scopes.ITEM')}:</strong> {t('discounts.wizard.hints.scope.item')}</li>
@@ -101,7 +101,7 @@ export function WizardStep2Scope({ form, products, categoryOptions, customerGrou
                       </ul>
                     </div>
                   </TooltipContent>
-                </Tooltip>
+                </TapTooltip>
               </TooltipProvider>
             </div>
             <FormControl>
@@ -259,14 +259,14 @@ export function WizardStep2Scope({ form, products, categoryOptions, customerGrou
             <div className="flex items-center gap-2">
               <CardTitle className="text-base">{t('discounts.bogo.title')}</CardTitle>
               <TooltipProvider>
-                <Tooltip>
+                <TapTooltip>
                   <TooltipTrigger asChild>
                     <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                   </TooltipTrigger>
                   <TooltipContent className="max-w-sm" side="right">
                     <div className="space-y-2">
                       <p className="font-semibold">{t('discounts.wizard.hints.bogo.title')}</p>
-                      <p className="text-sm text-muted-foreground">{t('discounts.wizard.hints.bogo.description')}</p>
+                      <p className="text-sm text-background/70">{t('discounts.wizard.hints.bogo.description')}</p>
                       <div className="bg-orange-50 dark:bg-orange-950/30 p-2 rounded-md border border-orange-200 dark:border-orange-800">
                         <p className="text-xs font-medium text-orange-900 dark:text-orange-100">{t('discounts.wizard.hints.bogo.example')}</p>
                         <p className="text-xs text-orange-800 dark:text-orange-200 mt-1">
@@ -275,7 +275,7 @@ export function WizardStep2Scope({ form, products, categoryOptions, customerGrou
                       </div>
                     </div>
                   </TooltipContent>
-                </Tooltip>
+                </TapTooltip>
               </TooltipProvider>
             </div>
             <CardDescription>{t('discounts.bogo.description')}</CardDescription>

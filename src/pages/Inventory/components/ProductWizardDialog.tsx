@@ -71,7 +71,7 @@ import {
   Layers,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Currency } from '@/utils/currency'
 import Cropper from 'react-easy-crop'
 import { AddIngredientDialog } from './AddIngredientDialog'
@@ -240,14 +240,14 @@ const FieldLabel = ({ htmlFor, label, required, tooltip }: { htmlFor: string; la
     </Label>
     {tooltip && (
       <TooltipProvider delayDuration={200}>
-        <Tooltip>
+        <TapTooltip>
           <TooltipTrigger asChild>
             <Info className="h-4 w-4 text-muted-foreground cursor-help" />
           </TooltipTrigger>
           <TooltipContent className="max-w-sm bg-popover text-popover-foreground border border-border">
             <p className="text-sm">{tooltip}</p>
           </TooltipContent>
-        </Tooltip>
+        </TapTooltip>
       </TooltipProvider>
     )}
   </div>
@@ -2423,7 +2423,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                   <div className="flex items-center gap-2">
                                     <Label htmlFor="portionYield">{t('recipes.fields.portionYield')} *</Label>
                                     <TooltipProvider>
-                                      <Tooltip>
+                                      <TapTooltip>
                                         <TooltipTrigger asChild>
                                           <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                                         </TooltipTrigger>
@@ -2441,7 +2441,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                             </div>
                                           </div>
                                         </TooltipContent>
-                                      </Tooltip>
+                                      </TapTooltip>
                                     </TooltipProvider>
                                   </div>
                                   <Input
