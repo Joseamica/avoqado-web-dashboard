@@ -202,8 +202,9 @@ export function TuPlanLibre({
   // Como la fila de hoy (PlanRow): sólo un precio de lista se anuncia «+ IVA»; lo demás, con IVA incluido.
   const precioTexto = (precio: number, ivaAparte = false, alAnio = intervalo === 'YEARLY') =>
     `${money(ivaAparte ? sinIva(precio) : precio)}${t(alAnio ? 'plan.perYear' : 'plan.perMonth')}`
-  // Quien trae un plan de hoy ve en su columna lo que de verdad paga, con su periodicidad (como su fila de hoy, `planPillPrice`): su
-  // precio puede ser de antes o traer cupón. El contrato de un plan nuevo lo trae en `suVersion`.
+  // Quien trae un plan de hoy ve en su columna lo que de verdad paga, con su periodicidad: su precio puede ser de antes o traer cupón.
+  // Sin cupón, el de su suscripción va «+ IVA», como las demás columnas; su fila de hoy (`planPillPrice`) lo dice con IVA incluido.
+  // El contrato de un plan nuevo lo trae en `suVersion`.
   const pagaHoy = !origen.planId && origen.tier && origen.price ? (origen.discount?.gross ?? origen.price.gross) : null
   const pagaHoyMasIva = origen.kind === 'CLASSIC' && !origen.discount
   const pagaHoyTexto = pagaHoy !== null ? precioTexto(pagaHoy, pagaHoyMasIva, origen.interval === 'year') : null

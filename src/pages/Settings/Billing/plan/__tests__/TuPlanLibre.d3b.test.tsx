@@ -202,16 +202,26 @@ describe('TuPlanLibre · botones de D3b', () => {
     expect(screen.getByText(renglon)).toBeInTheDocument()
   })
 
-  it.each(['COBRANDO', 'FALLO', 'REVISAR'] as const)('con el cobro en %s no promete fecha ni importe', estado => {
-    pinta(base({ botones: [], obligacion: { ...OB, estado } }))
-    expect(screen.getByText('Tu suscripción: Básico')).toBeInTheDocument()
-    expect(screen.queryByText(/se cobra el/)).toBeNull()
+  describe.each([OB, CON_SUSCRIPCION])('con el cobro de su $tipo sin hacer', obligacion => {
+    it.each(['COBRANDO', 'FALLO', 'REVISAR'] as const)('en %s no promete fecha ni importe', estado => {
+      pinta(base({ botones: [], obligacion: { ...obligacion, estado } }))
+      expect(screen.getByText('Tu suscripción: Básico')).toBeInTheDocument()
+      expect(screen.queryByText(/se cobra el|Se renueva el/)).toBeNull()
+    })
+
+    it.each(['FALLO', 'REVISAR'] as const)('en %s, «Pagar ahora» lleva lo que se debe y quitar dice que ya no se intenta', async estado => {
+      const onAccion = pinta(base({ botones: ['PAGAR_AHORA', 'QUITAR_TARJETA'], obligacion: { ...obligacion, estado } }))
+      await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
+      expect(onAccion).toHaveBeenLastCalledWith({ tipo: 'PAGAR_AHORA', deuda: { planName: 'Básico' } })
+      await userEvent.click(screen.getByRole('button', { name: 'Quitar tarjeta' }))
+      expect(onAccion.mock.lastCall?.[0].cambio.enLaGracia).toBe(true)
+    })
   })
 
   it('sin plan (Gratis) con su suscripción viva: el plan, lo que se cobrará y «Quitar tarjeta»', () => {
-    pinta(base({ planId: 'FREE', planTier: 'GRATIS', planName: 'Inicial', botones: ['QUITAR_TARJETA'] }))
+    pinta(base({ planId: 'FREE', planTier: 'GRATIS', planName: 'Inicial', botones: ['QUITAR_TARJETA'], obligacion: CON_SUSCRIPCION }))
     expect(screen.getByRole('heading', { name: 'Tu plan: Inicial' })).toBeInTheDocument()
-    expect(screen.getByText('Tu suscripción: Básico, se cobra el 2027-01-15 · $578.84')).toBeInTheDocument()
+    expect(screen.getByText('Tu suscripción: Básico, $578.84 al mes. Se renueva el 2027-01-15')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Quitar tarjeta' })).toBeInTheDocument()
   })
 
@@ -236,14 +246,6 @@ describe('TuPlanLibre · botones de D3b', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Paga 12 meses' }))
       expect(onAccion).toHaveBeenLastCalledWith({ tipo, plan: { planId: 'BASICO_2', planName: 'Básico', intervalo: 'YEARLY' } })
     }
-  })
-
-  it('«Pagar ahora» lleva lo que se debe; en la gracia, quitar dice que ya no se intenta', async () => {
-    const onAccion = pinta(base({ botones: ['PAGAR_AHORA', 'QUITAR_TARJETA'], obligacion: { ...OB, estado: 'FALLO' } }))
-    await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
-    expect(onAccion).toHaveBeenLastCalledWith({ tipo: 'PAGAR_AHORA', deuda: { planName: 'Básico' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Quitar tarjeta' }))
-    expect(onAccion.mock.lastCall?.[0].cambio.enLaGracia).toBe(true)
   })
 
   it('sin el dato que necesita no se pinta: «Quitar» sin obligación, «Paga 12 meses» APUNTE sin importe', () => {

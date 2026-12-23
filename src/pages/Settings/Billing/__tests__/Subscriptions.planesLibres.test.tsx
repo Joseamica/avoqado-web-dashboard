@@ -1078,11 +1078,20 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
     await waitFor(() => expect(reactivateVenuePlan).toHaveBeenCalledWith('venue'))
   })
 
-  it('cortesía: hasta cuándo, sin cancelar ni tarjeta', async () => {
-    await deHoy({ kind: 'COMP', tier: 'PRO', currentPeriodEnd: '2026-12-31T00:00:00.000Z' })
+  // A una cortesía de hoy el SERVIDOR le ofrece pagar con tarjeta sin decir de qué plan (`planDeLaTarjeta`): se elige en la tabla.
+  const CORTESIA = { kind: 'COMP', tier: 'PRO', currentPeriodEnd: '2026-12-31T00:00:00.000Z' }
+  const PARA_PAGAR = ['PAGAR_CON_TARJETA', 'HABLAR']
+
+  it('cortesía: hasta cuándo, sin cancelar ni tarjeta; para pagar, «Elige tu plan» en la tabla o «Habla con nosotros»', async () => {
+    await deHoy(CORTESIA, { botones: PARA_PAGAR })
     expect(screen.getByText('Tu plan Plus es de cortesía hasta el 2026-12-31.')).toBeInTheDocument()
     expect(boton('Cancelar plan')).toBeNull()
     expect(boton('Actualizar método de pago')).toBeNull()
+    expect(boton('Pagar con tarjeta')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Elige tu plan' })).toHaveAttribute('href', '#tu-plan-tabla')
+    expect(screen.getByRole('link', { name: 'Habla con nosotros' })).toBeInTheDocument()
+    expect(within(columna('basico')).getByRole('button', { name: 'Elegir' })).toBeEnabled()
+    expect(within(columna('pro')).queryByText('Elegir')).toBeNull()
   })
 
   it('un acceso nuevo encima de una cortesía de hoy: el encabezado no nombra también la cortesía vieja', async () => {
@@ -1230,9 +1239,11 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
       expect(encabezado().queryByText(/\$999\.00/)).toBeNull()
     })
 
-    it('cortesía de hoy, sin nada que pagar: el precio de la oferta', async () => {
-      await deHoy({ kind: 'COMP', tier: 'PRO', currentPeriodEnd: '2026-12-31T00:00:00.000Z' }, { planId: 'PRO' })
+    it('cortesía de hoy, sin nada que pagar: el precio de la oferta, sin «Elegir» en el suyo', async () => {
+      await deHoy(CORTESIA, { planId: 'PRO', botones: PARA_PAGAR })
       expect(precioDe('PRO')).toHaveTextContent('$799.00/mes · Usuarios sin tope · + IVA')
+      expect(within(columna('PRO')).queryByText('Elegir')).toBeNull()
+      expect(within(columna('PREMIUM')).getByRole('button', { name: 'Elegir' })).toBeEnabled()
     })
   })
 
