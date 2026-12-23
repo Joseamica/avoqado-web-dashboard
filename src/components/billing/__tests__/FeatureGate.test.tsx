@@ -1,6 +1,6 @@
 // src/components/billing/__tests__/FeatureGate.test.tsx
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { FeatureGate } from '../FeatureGate'
 import {
@@ -69,6 +69,12 @@ vi.mock('@/services/features.service', () => ({
   getVenueFeatures: vi.fn(),
 }))
 
+const mockToqueCerrado = vi.fn()
+vi.mock('@/services/planesLibres.service', () => ({
+  // `async`: una promesa nueva. La del propio `vi.fn` ya la atiende Vitest, y una falla que nadie atrapa no se notaría.
+  planesLibres: { toqueCerrado: async (...args: unknown[]) => mockToqueCerrado(...args) },
+}))
+
 // ---------------------------------------------------------------------------
 // Mock @tanstack/react-query's useQuery so we control planState without HTTP
 // ---------------------------------------------------------------------------
@@ -134,6 +140,7 @@ describe('FeatureGate', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     ofertaActual.valor = OFERTA_V1
+    mockToqueCerrado.mockResolvedValue(undefined)
 
     // Default useAccess: non-superadmin, non-white-label OWNER
     mockCanFeature.mockReturnValue(false)
@@ -705,6 +712,65 @@ describe('FeatureGate', () => {
       expect(screen.getByText('secret content')).toBeInTheDocument()
       expect(screen.queryByText(/featureGate\.upgrade/)).not.toBeInTheDocument()
       expect(screen.getByText('featureGate.notInPlans')).toBeInTheDocument()
+    })
+
+    // D5 (hz:e5b93316:D6): con 3 toques en 30 días, el SERVIDOR sugiere «Sube a <plan>». Ninguna pantalla los mandaba.
+    describe('el toque a una función cerrada', () => {
+      const cerrada = () => (
+        <QueryClientProvider client={new QueryClient()}>
+          <FeatureGate feature="CFDI">
+            <div>secret content</div>
+          </FeatureGate>
+        </QueryClientProvider>
+      )
+
+      it('🔴 al salir el cartel se manda una vez; volver a pintarlo no lo repite', () => {
+        conPlanNuevo({ CFDI: 'BASICO_2' })
+        const { rerender } = render(cerrada())
+        rerender(cerrada())
+        expect(screen.getByText('featureGate.tierTag:Básico')).toBeInTheDocument()
+        expect(mockToqueCerrado.mock.calls).toEqual([['venue-123', 'CFDI']])
+      })
+
+      it('🔴 si falla, nadie lo nota: el cartel sigue igual y no queda un error suelto', async () => {
+        conPlanNuevo({ CFDI: 'BASICO_2' })
+        mockToqueCerrado.mockRejectedValue(new Error('500'))
+        render(cerrada())
+        await act(async () => {})
+        expect(mockToqueCerrado).toHaveBeenCalledTimes(1)
+        expect(screen.getByText('featureGate.upgrade:Básico')).toBeInTheDocument()
+      })
+
+      it.each([
+        ['ningún plan la trae', () => conPlanNuevo({ CFDI: 'NONE' })],
+        ['la trae Gratis (no hay a qué subir)', () => conPlanNuevo({ CFDI: 'FREE' })],
+        ['el SERVIDOR no manda su escalera', () => mockUseQuery.mockReturnValue({ data: makePlanState('GRATIS'), isLoading: false })],
+        [
+          'quien la abrió no puede ver precios',
+          () => {
+            conPlanNuevo({ CFDI: 'BASICO_2' })
+            mockCan.mockReturnValue(false)
+          },
+        ],
+        [
+          'el negocio sí la tiene',
+          () =>
+            mockUseQuery.mockReturnValue({
+              data: {
+                ...makePlanState('GRATIS'),
+                grantedFeatureCodes: ['CFDI'],
+                planLadder: escalera,
+                planFeaturePlans: { CFDI: 'BASICO_2' },
+              },
+              isLoading: false,
+            }),
+        ],
+      ])('no se manda si %s', (_n, preparar) => {
+        preparar()
+        render(cerrada())
+        expect(screen.getByText('secret content')).toBeInTheDocument()
+        expect(mockToqueCerrado).not.toHaveBeenCalled()
+      })
     })
   })
 })

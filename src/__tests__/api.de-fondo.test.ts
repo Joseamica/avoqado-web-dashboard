@@ -103,4 +103,29 @@ describe('D54 · una lectura de fondo que falla no le cambia nada a la pantalla'
     expect(vistos).toEqual([code])
     expect(window.location.href).toBe(PAGINA)
   })
+
+  // hz:e5b93316:D6: el toque a una función cerrada sale solo al abrir la pantalla. En «Ver como» el SERVIDOR rechaza toda escritura: sin
+  // esto, a quien da soporte le salía «sólo lectura» en rojo por algo que no hizo.
+  it.each([
+    ['de fondo no se avisa', { deFondo: true }, []],
+    ['control: la que hizo la persona sí se avisa', undefined, [IMPERSONATION_ERROR_CODES.READ_ONLY]],
+  ])('🔴 una escritura rechazada por «sólo lectura»: %s', async (_n, opciones, esperados) => {
+    enUnaCaptura()
+    const vistos: string[] = []
+    const dejarDeOir = subscribeToImpersonationErrors(e => vistos.push(e.code))
+    api.defaults.adapter = async config => {
+      throw new AxiosError('403', AxiosError.ERR_BAD_REQUEST, config, null, {
+        status: 403,
+        statusText: 'Forbidden',
+        headers: {},
+        config,
+        data: { code: IMPERSONATION_ERROR_CODES.READ_ONLY },
+      })
+    }
+
+    await expect(api.post(RUTA, {}, opciones)).rejects.toMatchObject({ response: { status: 403 } })
+    dejarDeOir()
+
+    expect(vistos).toEqual(esperados)
+  })
 })

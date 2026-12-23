@@ -1,4 +1,5 @@
 // src/components/billing/FeatureGate.tsx
+import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -10,6 +11,7 @@ import { usePlanOffer, useNombreDelPlan } from '@/hooks/usePlanOffer'
 import { sinIva } from '@/lib/sinIva'
 import { fmtPesos } from '@/lib/fmtPesos'
 import { cn } from '@/lib/utils'
+import { planesLibres } from '@/services/planesLibres.service'
 import { Lock } from 'lucide-react'
 
 interface FeatureGateProps {
@@ -72,7 +74,7 @@ function FueraDeLosPlanes({ feature, texto, children }: { feature: string; texto
 
 export function FeatureGate({ feature, requiredTier, children }: FeatureGateProps) {
   const { t } = useTranslation('billing')
-  const { fullBasePath } = useCurrentVenue()
+  const { fullBasePath, venueId } = useCurrentVenue()
   const navigate = useNavigate()
   // Tier-aware access (gates normal venues by plan tier — unlike canFeature which is white-label-only).
   const { hasAccess, requiredTier: tierDelCatalogo, requiredPlan } = useTierFeatureAccess(feature, requiredTier)
@@ -96,6 +98,12 @@ export function FeatureGate({ feature, requiredTier, children }: FeatureGateProp
   const planEnLaLista = listaDePlanes?.find(p => p.id === requiredPlan?.id)
   // Codex D1 código r1 #3: el nombre sale de la MISMA lista que el precio; `/plan-tier` sólo si la lista no lo trae.
   const tierName = planEnLaLista?.displayName ?? requiredPlan?.nombre ?? nombreDelTier
+
+  // Planes libres D5: el SERVIDOR sugiere «Sube a <plan>» a quien quiso usar algo cerrado; se entera aquí. Si falla, nadie lo nota.
+  const avisarElToque = !hasAccess && canSeePrices && !!requiredPlan && requiredPlan.id !== 'FREE'
+  useEffect(() => {
+    if (avisarElToque && venueId) planesLibres.toqueCerrado(venueId, feature).catch(() => undefined)
+  }, [avisarElToque, venueId, feature])
 
   if (hasAccess) return <>{children}</>
   // Sin plan que la traiga, o con Gratis (no hay a qué «mejorar»: la foto del acceso aún no la trae), sin invitar a un plan.
