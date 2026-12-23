@@ -6,7 +6,9 @@ import i18n from 'i18next'
  * panel abierto. Los de plan, «Ver como» y el modo demo traen su propio motivo y pasan tal cual.
  */
 function faltaPermiso(err: unknown): string | undefined {
-  const r = (err as { response?: { status?: unknown; data?: { error?: unknown; message?: unknown; required?: unknown } } } | null | undefined)?.response
+  const r = (
+    err as { response?: { status?: unknown; data?: { error?: unknown; message?: unknown; required?: unknown } } } | null | undefined
+  )?.response
   if (r?.status !== 403 || r.data?.error !== 'Forbidden') return undefined
   if (!r.data.required && r.data.message !== 'No access to this venue') return undefined
   return i18n.t('common:errors.missingPermission')
