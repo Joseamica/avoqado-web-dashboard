@@ -57,7 +57,7 @@ export function TuPlanLibre({
   nombresDeFunciones?: Record<string, { es?: string; en?: string; fr?: string }>
   can: (permiso: string) => boolean
   onAccion: (accion: AccionDeTuPlan) => void
-} & Pick<EstadoDelPlanDeHoyProps, 'canCard' | 'busy' | 'onCancel' | 'onReactivate' | 'onUpdatePayment'>) {
+} & Pick<EstadoDelPlanDeHoyProps, 'canCard' | 'busy' | 'onCancel' | 'onReactivate' | 'onUpdatePayment' | 'onPonerTarjeta'>) {
   const { t, i18n } = useTranslation('billing')
   const { formatDate } = useVenueDateTime()
   const { toast } = useToast()
