@@ -47,6 +47,7 @@ import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { cn } from '@/lib/utils'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
@@ -148,6 +149,10 @@ function FichaDeReserva() {
     if (vigente && vigente !== reservationId) navigate(`${fullBasePath}/reservations/${vigente}`, { replace: true })
   }
 
+  // hz:97e5caff:D1: «Falta cobrar $200.00 de su cuenta RES-…»; nada si no debe o si el SERVIDOR no lo dijo.
+  const textoSinCobrar = (cuenta: Reservation['unpaidOrder']) =>
+    cuenta ? t('detail.unpaidOrder', { amount: Currency(cuenta.amountDueCents, true), folio: cuenta.orderNumber }) : undefined
+
   // Mutations
   const confirmMutation = useMutation({
     mutationFn: () => reservationService.confirmReservation(venueId, reservationId!),
@@ -171,8 +176,8 @@ function FichaDeReserva() {
 
   const completeMutation = useMutation({
     mutationFn: () => reservationService.complete(venueId, reservationId!),
-    onSuccess: () => {
-      toast({ title: t('toasts.completeSuccess') })
+    onSuccess: completada => {
+      toast({ title: t('toasts.completeSuccess'), description: textoSinCobrar(completada?.unpaidOrder) })
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
@@ -540,6 +545,27 @@ function FichaDeReserva() {
           <Button asChild variant="outline" size="sm" className="shrink-0">
             <Link to={`${fullBasePath}/reservations/${reservation.changedToReservationId}`}>{t('detail.changeClass.changedOpen')}</Link>
           </Button>
+        </div>
+      )}
+
+      {/* hz:97e5caff:D1: discreto mientras la atienden; en ámbar si ya se completó y nadie la cobró. */}
+      {reservation.unpaidOrder && ['CHECKED_IN', 'COMPLETED'].includes(reservation.status) && (
+        <div
+          role="status"
+          data-testid="cuenta-sin-cobrar"
+          className={cn(
+            'mb-4 flex flex-col gap-3 rounded-md border p-3 text-sm sm:flex-row sm:items-center sm:justify-between',
+            reservation.status === 'COMPLETED'
+              ? 'border-amber-500/40 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-950/40'
+              : 'border-input bg-muted',
+          )}
+        >
+          <p className="font-medium">{textoSinCobrar(reservation.unpaidOrder)}</p>
+          {can('orders:read') && (
+            <Button asChild variant="outline" size="sm" className="shrink-0">
+              <Link to={`${fullBasePath}/orders/${reservation.unpaidOrder.id}`}>{t('undoCheckIn.viewOrder')}</Link>
+            </Button>
+          )}
         </div>
       )}
 

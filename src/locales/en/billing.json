@@ -989,7 +989,7 @@
         "abrirPago": "Open the payment page",
         "seActualiza": "Once you pay, this screen updates on its own.",
         "registrada": "Your purchase was recorded; you'll find it in «Your purchases».",
-        "sinCobro": "This purchase was canceled or expired without being charged. You can start another one.",
+        "sinCobro": "This purchase was canceled or expired. You can start another one; if you had already paid for it, contact us first.",
         "altaSinTerminar": "Your payment went through, but we couldn't finish your sign-up. Please try again."
       },
       "pagarAhora": {

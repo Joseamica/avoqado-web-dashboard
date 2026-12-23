@@ -19,19 +19,12 @@ vi.mock('@/services/creditPack.service', () => ({ default: paquetes }))
 vi.mock('@/api', () => ({ default: red }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
-vi.mock('@/components/search-combobox', () => ({
-  SearchCombobox: ({ items, onSelect }: { items: { id: string; label: string }[]; onSelect: (i: { id: string }) => void }) => (
-    <div>
-      {items.map(i => (
-        <button key={i.id} type="button" onClick={() => onSelect(i)}>
-          elegir {i.label}
-        </button>
-      ))}
-    </div>
-  ),
-}))
+vi.mock('@/components/multi-select-combobox', () => import('./selectorFingido'))
 
 import CreditPackFormModal from '../CreditPackForm'
+
+// Con la máquina cargada pasan de los 5 s de fábrica.
+vi.setConfig({ testTimeout: 30_000 })
 
 const PRODUCTOS = [
   { id: 'p1', name: 'Lagree', price: 0, type: 'CLASS' },

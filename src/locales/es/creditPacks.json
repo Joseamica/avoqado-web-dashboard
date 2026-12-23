@@ -37,8 +37,8 @@
       "maxPerCustomer": "Máximo por Cliente",
       "displayOrder": "Orden de Display",
       "items": "Productos del paquete",
-      "addItem": "Agregar producto",
-      "product": "Producto",
+      "addItem": "Agregar otro renglón",
+      "usableFor": "Se puede usar en",
       "quantity": "Cantidad",
       "unlimited": "Ilimitado",
       "badgeText": "Etiqueta (opcional)"
@@ -49,6 +49,7 @@
       "price": "0.00",
       "validityDays": "Sin expiración",
       "maxPerCustomer": "Sin límite",
+      "usableFor": "Elige uno o varios productos",
       "displayOrder": "0",
       "badgeText": "Más popular"
     },
@@ -63,6 +64,13 @@
       "maxPerCustomerPositive": "El máximo por cliente debe ser mayor a 0; déjalo vacío para no poner límite",
       "unlimitedNeedsValidity": "Un paquete Ilimitado necesita días de vigencia"
     },
+    "inAnotherItem": "Ya está en otro renglón",
+    "sharedTotalClasses": "{{total}} en total, en cualquiera de estas {{n}}.",
+    "sharedTotal": "{{total}} en total, en cualquiera de estos {{n}}.",
+    "sharedUnlimitedClasses": "Sin límite, en cualquiera de estas {{n}}.",
+    "sharedUnlimited": "Sin límite, en cualquiera de estos {{n}}.",
+    "customerGets": "La clienta recibe: {{contenido}}.",
+    "customerGetsSeveral": "La clienta recibe: {{contenido}} ({{total}})",
     "unlimitedHelp": "Personal: sólo a nombre de quien lo compra, un lugar por clase",
     "validityStartsOnFirstClassHelp": "Si compra hoy y su primera clase es el 15 de enero, sus 30 días empiezan el 15 de enero. Si nunca reserva, no vence. Sólo aplica a compras nuevas.",
     "validityStartsOnFirstClassOtherCredit": "Usar otro crédito del paquete también los empieza",
@@ -181,6 +189,9 @@
     "quedan_zero": "Ya no queda ninguno.",
     "quedan_one": "Queda {{count}}.",
     "quedan_other": "Quedan {{count}}.",
+    "quedanDe_zero": "Ya no queda ninguno de {{producto}}.",
+    "quedanDe_one": "Queda {{count}} de {{producto}}.",
+    "quedanDe_other": "Quedan {{count}} de {{producto}}.",
     "no": "No, ya quedó",
     "siRedimir": "Sí, redimir otro",
     "siAjustar": "Sí, hacer otro ajuste"
@@ -221,6 +232,12 @@
     "notStarted_one": "Empieza en su primera clase · {{count}} día",
     "notStarted_other": "Empieza en su primera clase · {{count}} días",
     "noExpiry": "Sin expiración"
+  },
+  "contents": {
+    "one": "{{cantidad}} de {{clases}}",
+    "shared": "{{cantidad}} en {{clases}}",
+    "unlimited": "sin límite en {{clases}}",
+    "more": "{{n}} más"
   },
   "itemsSummary": "{{count}} producto(s)",
   "filters": {
@@ -268,6 +285,8 @@
     "detail": "Lo frena {{clases}}: no acepta paquetes de créditos o se borró.",
     "whenOff_one": "Está en {{count}} paquete ({{paquetes}}): no se vende mientras esto siga apagado.",
     "whenOff_other": "Está en {{count}} paquetes ({{paquetes}}): no se venden mientras esto siga apagado.",
+    "classOff_one": "{{paquetes}} ya no servirá para {{clase}} mientras esto siga apagado.",
+    "classOff_other": "{{paquetes}} ya no servirán para {{clase}} mientras esto siga apagado.",
     "onlyCounterLabel": "Sólo en caja",
     "onlyCounterDetail": "No sale en reservas ni en el kiosco: {{clases}} no está disponible. En la caja sí se vende."
   }

@@ -37,8 +37,8 @@
       "maxPerCustomer": "Max Per Customer",
       "displayOrder": "Display Order",
       "items": "Pack Items",
-      "addItem": "Add Item",
-      "product": "Product",
+      "addItem": "Add another line",
+      "usableFor": "Can be used for",
       "quantity": "Quantity",
       "unlimited": "Unlimited",
       "badgeText": "Label (optional)"
@@ -49,6 +49,7 @@
       "price": "0.00",
       "validityDays": "No expiry",
       "maxPerCustomer": "No limit",
+      "usableFor": "Choose one or more products",
       "displayOrder": "0",
       "badgeText": "Most popular"
     },
@@ -63,6 +64,13 @@
       "maxPerCustomerPositive": "Max per customer must be greater than 0; leave it empty for no limit",
       "unlimitedNeedsValidity": "An unlimited pack needs validity days"
     },
+    "inAnotherItem": "Already in another line",
+    "sharedTotalClasses": "{{total}} in total, for any of these {{n}}.",
+    "sharedTotal": "{{total}} in total, for any of these {{n}}.",
+    "sharedUnlimitedClasses": "Unlimited, for any of these {{n}}.",
+    "sharedUnlimited": "Unlimited, for any of these {{n}}.",
+    "customerGets": "The customer gets: {{contenido}}.",
+    "customerGetsSeveral": "The customer gets: {{contenido}} ({{total}})",
     "unlimitedHelp": "Personal: only in the buyer's name, one spot per class",
     "validityStartsOnFirstClassHelp": "If they buy today and their first class is on January 15, their 30 days start on January 15. If they never book, it never expires. Only applies to new purchases.",
     "validityStartsOnFirstClassOtherCredit": "Using any other credit in the pack also starts the days",
@@ -181,6 +189,9 @@
     "quedan_zero": "None left.",
     "quedan_one": "{{count}} left.",
     "quedan_other": "{{count}} left.",
+    "quedanDe_zero": "No {{producto}} credits left.",
+    "quedanDe_one": "{{count}} {{producto}} credit left.",
+    "quedanDe_other": "{{count}} {{producto}} credits left.",
     "no": "No, it's already done",
     "siRedimir": "Yes, redeem another",
     "siAjustar": "Yes, make another adjustment"
@@ -221,6 +232,12 @@
     "notStarted_one": "Starts on their first class · {{count}} day",
     "notStarted_other": "Starts on their first class · {{count}} days",
     "noExpiry": "No expiry"
+  },
+  "contents": {
+    "one": "{{cantidad}} for {{clases}}",
+    "shared": "{{cantidad}} for {{clases}}",
+    "unlimited": "unlimited for {{clases}}",
+    "more": "{{n}} more"
   },
   "itemsSummary": "{{count}} item(s)",
   "filters": {
@@ -268,6 +285,8 @@
     "detail": "Blocked by {{clases}}: it doesn't accept credit packs or was deleted.",
     "whenOff_one": "It's in {{count}} pack ({{paquetes}}): it won't sell while this is off.",
     "whenOff_other": "It's in {{count}} packs ({{paquetes}}): they won't sell while this is off.",
+    "classOff_one": "{{paquetes}} will no longer work for {{clase}} while this is off.",
+    "classOff_other": "{{paquetes}} will no longer work for {{clase}} while this is off.",
     "onlyCounterLabel": "Counter only",
     "onlyCounterDetail": "Not shown in bookings or at the kiosk: {{clases}} is not available. It still sells at checkout."
   }
