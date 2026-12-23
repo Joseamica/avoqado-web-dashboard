@@ -7,13 +7,19 @@ import type { CreditPackPurchase } from '@/types/creditPack'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
+import { palabrasDelPaquete, tiposDe } from './palabrasDelPaquete'
+
 /**
  * hz:433063d4:D18 · De dónde vino una compra de paquete: «Tienda · folio W7K3P» (liga a la cuenta) y, si se devolvió desde el folio,
  * «Devuelto por … el …: $1,000.00, 10 clases» con lo devuelto de verdad. Lo manda el SERVIDOR ya resuelto: una compra de Stripe o de
  * mostrador no trae `origen` (no dice «Tienda»); la devolución se pinta aunque no haya `origen`. Sin nombre de quien devolvió
  * (el negocio ya no tiene a esa persona), la frase queda sin «por …».
  */
-export function PurchaseOrigin({ purchase }: { purchase: Pick<CreditPackPurchase, 'origen' | 'devolucion' | 'importada'> }) {
+export function PurchaseOrigin({
+  purchase,
+}: {
+  purchase: Pick<CreditPackPurchase, 'origen' | 'devolucion' | 'importada' | 'itemBalances'>
+}) {
   const { t, i18n } = useTranslation('creditPacks')
   const { can } = useAccess()
   const { fullBasePath } = useCurrentVenue()
@@ -38,6 +44,7 @@ export function PurchaseOrigin({ purchase }: { purchase: Pick<CreditPackPurchase
     returned = t(`origin.${retirado ? 'retired' : 'returned'}${sinNombre ? 'NoWho' : ''}${sinImporte}${conClases ? '' : 'NoClasses'}`, {
       ...datos,
       count: devolucion.clasesRetiradas,
+      ...palabrasDelPaquete(tiposDe(purchase.itemBalances)).unidad,
     })
     if (retirado && (devolucion.devueltoCents ?? 0) > 0) {
       returned += ` · ${t('origin.retiredMoney', { amount: Currency(devolucion.devueltoCents!, true, i18n.language) })}`

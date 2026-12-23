@@ -22,6 +22,7 @@ import creditPackService from '@/services/creditPack.service'
 import { CREDIT_PACK_BADGE_ICONS, type CreateCreditPackRequest, type CreditPackBadgeIcon } from '@/types/creditPack'
 import api from '@/api'
 import { contenidoDelPaquete, porNombre } from './contenidoDelPaquete'
+import { palabrasDelPaquete } from './palabrasDelPaquete'
 import { clasesDelRenglon } from './paqueteVendible'
 
 interface ProductOption {
@@ -164,6 +165,8 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
   const sinDiasDeValidez = !(diasDeValidez != null && diasDeValidez > 0)
   // Un renglón que no es clase ni cita (un shake) lo canjea el estudio a mano, y eso también estrena el paquete. Si el producto
   // no está en la lista todavía, no se afirma nada.
+  // hz:05efe1a4:D2: el interruptor habla de «clase», de «cita» o de las dos, según lo elegido en todo el paquete.
+  const { reserva } = palabrasDelPaquete((renglones ?? []).flatMap(r => r.productIds.map(id => claseDe(id).type)))
   const hayCreditoQueNoEsClase = (renglones ?? []).some(r => r.productIds.some(id => (claseDe(id).type ?? 'CLASS') !== 'CLASS'))
   // hz:cf6cbc51:D5: lo que recibe la clienta, en una frase. Evita guardar seis renglones de 8 (48) queriendo «8 en total»; con un solo
   // renglón de una clase no hace falta.
@@ -480,8 +483,8 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
                   render={({ field }) => (
                     <FormItem className="flex items-center justify-between gap-4 rounded-lg border border-input px-3 py-2">
                       <div className="space-y-0.5">
-                        <FormLabel>{t('form.fields.validityStartsOnFirstClass')}</FormLabel>
-                        <FormDescription>{t('form.validityStartsOnFirstClassHelp')}</FormDescription>
+                        <FormLabel>{t('form.fields.validityStartsOnFirstClass', reserva)}</FormLabel>
+                        <FormDescription>{t('form.validityStartsOnFirstClassHelp', reserva)}</FormDescription>
                         {hayCreditoQueNoEsClase && (
                           <p className="text-[0.8rem] text-muted-foreground">{t('form.validityStartsOnFirstClassOtherCredit')}</p>
                         )}
@@ -706,7 +709,9 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
                           <FormItem className="flex items-center justify-between gap-4 rounded-lg border border-input px-3 py-2">
                             <div className="space-y-0.5">
                               <FormLabel>{t('form.fields.unlimited')}</FormLabel>
-                              <FormDescription>{t('form.unlimitedHelp')}</FormDescription>
+                              <FormDescription>
+                                {t('form.unlimitedHelp', palabrasDelPaquete(clases.map(c => c.type)).reserva)}
+                              </FormDescription>
                             </div>
                             <FormControl>
                               <Switch

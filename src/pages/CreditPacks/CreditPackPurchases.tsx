@@ -50,6 +50,7 @@ import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 
 import { CambiarVencimiento } from './CambiarVencimiento'
 import { describeBalance, diasSinEstrenar, faltasText } from './creditBalanceDisplay'
+import { palabrasDelPaquete, tiposDe } from './palabrasDelPaquete'
 import { PurchaseOrigin } from './PurchaseOrigin'
 
 /**
@@ -296,7 +297,7 @@ export default function CreditPackPurchasesTab() {
                         ? saldo.used === null
                           ? t('unlimited.refunded')
                           : sinEstrenar !== null
-                            ? t('unlimited.notStarted', { count: sinEstrenar })
+                            ? t('unlimited.notStarted', { count: sinEstrenar, ...palabrasDelPaquete(tiposDe(purchase.itemBalances)).reserva })
                             : t('unlimited.active', { date: formatDate(purchase.expiresAt), used: saldo.used })
                         : t('purchases.remaining', { remaining: saldo.remaining, original: saldo.total })}
                     </span>
@@ -398,7 +399,7 @@ export default function CreditPackPurchasesTab() {
               {row.original.expiresAt
                 ? formatDate(row.original.expiresAt)
                 : sinEstrenar !== null
-                  ? t('validity.notStarted', { count: sinEstrenar })
+                  ? t('validity.notStarted', { count: sinEstrenar, ...palabrasDelPaquete(tiposDe(row.original.itemBalances)).reserva })
                   : t('validity.noExpiry')}
             </span>
           )
@@ -583,7 +584,10 @@ export default function CreditPackPurchasesTab() {
                 !saldoViejo && (
                   <p className="text-sm text-muted-foreground">
                     {redeemingPurchase && diasSinEstrenar(redeemingPurchase) !== null
-                      ? t('unlimited.notStarted', { count: diasSinEstrenar(redeemingPurchase) })
+                      ? t('unlimited.notStarted', {
+                          count: diasSinEstrenar(redeemingPurchase),
+                          ...palabrasDelPaquete(tiposDe(redeemingPurchase.itemBalances)).reserva,
+                        })
                       : t('unlimited.expiresOn', { date: formatDate(redeemingPurchase?.expiresAt) })}
                   </p>
                 )
