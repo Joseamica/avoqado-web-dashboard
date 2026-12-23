@@ -1026,6 +1026,9 @@
       "quedoASuNombre": "La venta quedó a su nombre",
       "vendio": "Vendió, según la caja",
       "vendioId": "Id de quien vendió",
+      "hizo": "Quién lo hizo",
+      "hizoId": "Id de quien lo hizo",
+      "intentType": "Qué hizo",
       "previousStatus": "Estado anterior",
       "newStatus": "Estado nuevo",
       "replaced": "Reemplazó una foto",
@@ -1973,6 +1976,7 @@
       "PLATFORM_TAXPROFILE_SAT_REJECTED": "El SAT rechazó los datos fiscales",
       "PLATFORM_TAXPROFILE_UPSERTED": "Datos fiscales de plataforma actualizados",
       "POS_EXTERNO_RECHAZADO_POR_IVA": "Venta de otro POS rechazada por el IVA",
+      "POS_SYNC_DELIVERED_BY_OTHER": "Hecho sin internet, enviado con la sesión de otra persona",
       "POS_USER_SWITCHED": "Cambio de usuario en el punto de venta",
       "PRICING_POLICY_CREATED": "Política de precios creada",
       "PRICING_POLICY_DELETED": "Política de precios eliminada",
@@ -2517,6 +2521,22 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geovalla borrada"
     },
     "detailValues": {
+      "intentType": {
+        "OPEN_TABLE": "Abrir una mesa",
+        "ADD_ITEMS": "Agregar productos",
+        "PAY_CASH": "Cobrar en efectivo",
+        "APPLY_DISCOUNT": "Aplicar un descuento",
+        "APPLY_SERVICE_CHARGE": "Cargo por servicio",
+        "COMP_ORDER": "Dar una cortesía",
+        "UPDATE_DETAILS": "Cambiar datos de la cuenta",
+        "CANCEL_ORDER": "Cancelar la cuenta",
+        "MOVE_ORDER": "Mover de mesa",
+        "ASSIGN_ORDER": "Cambiar de mesero",
+        "CLEAR_TABLE": "Liberar la mesa",
+        "SPLIT_ORDER": "Separar la cuenta",
+        "SPLIT_BY_SEAT": "Separar por comensal",
+        "MERGE_ORDERS": "Juntar cuentas"
+      },
       "previousStatus": {
         "ACTIVE": "Activa",
         "SUSPENDED": "Suspendida",

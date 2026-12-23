@@ -4,6 +4,7 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CreditItemBalance, CreditPackPurchase } from '@/types/creditPack'
@@ -91,5 +92,26 @@ describe('«Ajustar» en un paquete en 0', () => {
     ['Ilimitado en 0', { itemBalances: [saldo('Yoga', 0, { unlimited: true })] }],
   ])('%s: ningún botón', async (_, over) => {
     expect(await botones(over)).toEqual({ redimir: 0, ajustar: 0 })
+  })
+})
+
+describe('«Ajustar» restando, tecla por tecla', () => {
+  // Con `fireEvent.change` de un golpe no se veía: el campo volvía a 0 con el «-» solo, y «-3» acababa SUMANDO 3 (hz:cf6cbc51:D5).
+  it('teclear «-3» manda -3, y con el campo vacío no se puede confirmar', async () => {
+    paquetes.adjustBalance.mockResolvedValue(undefined)
+    await botones({ status: 'ACTIVE', itemBalances: [saldo('Yoga', 5)] })
+    fireEvent.click(screen.getByRole('button', { name: /actions\.adjust/ }))
+    const ventana = within(await screen.findByRole('dialog'))
+    const user = userEvent.setup()
+
+    await user.type(ventana.getByRole('textbox'), 'Se le vendió de más')
+    expect(ventana.getByRole('button', { name: 'adjust.confirm' })).toBeDisabled()
+
+    await user.click(ventana.getByRole('spinbutton'))
+    await user.keyboard('-3')
+    expect(ventana.getByRole('spinbutton')).toHaveValue(-3)
+
+    await user.click(ventana.getByRole('button', { name: 'adjust.confirm' }))
+    expect(paquetes.adjustBalance.mock.calls[0][2]).toMatchObject({ quantity: -3, reason: 'Se le vendió de más' })
   })
 })
