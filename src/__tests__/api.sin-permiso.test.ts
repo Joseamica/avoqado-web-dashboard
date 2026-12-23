@@ -1,6 +1,6 @@
 /**
  * hz:10fba840:D1: cientos de pantallas leen `error.response.data.message` por su cuenta, y a quien le falta un permiso le salía
- * «Permission 'inventory:update' required». El cliente deja ahí el texto en palabras; lo demás de la respuesta no cambia.
+ * «Permission 'inventory:update' required» o «Forbidden». El cliente deja ahí el texto en palabras; lo demás de la respuesta no cambia.
  * Usa la instancia de axios de verdad con un adaptador falso.
  */
 import { AxiosError } from 'axios'
@@ -55,10 +55,11 @@ describe('el 403 de falta de permiso llega a la pantalla en palabras', () => {
     FALTA_UNO,
     { error: 'Forbidden', message: 'One of these permissions required: a, b', required: ['a', 'b'], userRole: 'CASHIER' },
     SIN_SUCURSAL,
-  ])('cambia sólo `message`: %o', async data => {
+    { message: "Permission 'tpv:read' required", code: 'PERMISSION_DENIED' }, // `verifyAccess`: sin `error` ni `required`
+  ])('cambia sólo los textos: %o', async data => {
     const e = await rechazo(403, data)
     expect(e.response.status).toBe(403)
-    expect(e.response.data).toEqual({ ...data, message: SIN_PERMISO })
+    expect(e.response.data).toEqual({ ...data, ...('error' in data && { error: SIN_PERMISO }), message: SIN_PERMISO })
     // Las que ya lo traducían siguen diciendo lo mismo sobre la respuesta reescrita.
     for (const leer of [textoDelServidor, apiErrorDescription, mensajeDelServidor4xx]) expect(leer(e)).toBe(SIN_PERMISO)
   })
@@ -67,6 +68,7 @@ describe('el 403 de falta de permiso llega a la pantalla en palabras', () => {
     ['Ver como, por rol', 403, { error: 'Forbidden', message: 'Solo un SUPERADMIN puede impersonar.' }],
     ['plan', 403, { error: 'Función no incluida en tu plan', message: 'Esta función es del plan Pro.', required: 'PRO' }],
     ['regla del servicio', 403, { message: 'Sólo el dueño de la organización puede…', code: 'ORG_OWNER_REQUIRED' }],
+    ['función apagada', 403, { message: "Feature 'X' is not enabled", code: 'FEATURE_NOT_ENABLED' }],
     ['otro status', 400, FALTA_UNO],
     ['sesión vencida', 401, { error: 'Unauthorized', message: 'No autorizado' }],
     ['cuerpo que no es JSON', 403, '<html>Forbidden</html>'],
