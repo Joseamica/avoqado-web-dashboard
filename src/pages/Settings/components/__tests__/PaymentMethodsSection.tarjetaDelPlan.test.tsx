@@ -4,6 +4,7 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import es from '@/locales/es/billing.json'
 import en from '@/locales/en/billing.json'
@@ -37,15 +38,31 @@ const tarjeta = (id: string, o: object = {}) => ({
   card: { brand: 'visa', last4: '4242', exp_month: 1, exp_year: 2030 },
   ...o,
 })
+/** Lo que el SERVIDOR dice de la tarjeta del plan: sin otra con qué cobrarlo, salvo que se diga. */
+const cobro = (o: object = {}) => ({ fecha: FECHA, siSeElimina: null, seCambiaEnTuPlan: false, ...o })
+const OTRA = { siSeElimina: { brand: 'mastercard', last4: '4444' } }
 const MARCA = 'Con ésta se paga tu plan'
+const PAGAR_CON_ESTA = 'Pagar mi plan con ésta'
 const deHoy = es.paymentMethods.deleteDialog
 
+const Donde = () => <output>{useLocation().pathname}</output>
+const seccion = <PaymentMethodsSection venueId="v1" />
 const pintar = async (...tarjetas: object[]) => {
   red.tarjetas = tarjetas
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <PaymentMethodsSection venueId="v1" />
-    </QueryClientProvider>,
+    <MemoryRouter initialEntries={['/venues/demo/settings/billing/payment-methods']}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        {/* Anidadas como en `venueRoutes.tsx`: de ahí sale a dónde lleva «../subscriptions». */}
+        <Routes>
+          <Route path="/venues/demo/settings/billing">
+            <Route path="payment-methods">
+              <Route index element={seccion} />
+            </Route>
+            <Route path="subscriptions" element={<Donde />} />
+          </Route>
+        </Routes>
+      </QueryClientProvider>
+    </MemoryRouter>,
   )
   await screen.findAllByText('•••• 4242')
 }
@@ -61,7 +78,7 @@ describe('PaymentMethodsSection · la tarjeta con la que se cobra el plan', () =
   })
 
   it('la marca sólo a ella, aunque otra termine igual y sea la predeterminada', async () => {
-    await pintar(tarjeta('pm1', { isDefault: true, cobroDelPlan: null }), tarjeta('pm2', { cobroDelPlan: { fecha: FECHA } }))
+    await pintar(tarjeta('pm1', { isDefault: true, cobroDelPlan: null }), tarjeta('pm2', { cobroDelPlan: cobro() }))
     expect(screen.getAllByText(MARCA)).toHaveLength(1)
     // La de la predeterminada sigue con la ventana de hoy.
     expect(eliminar(0).getByText(deHoy.description)).toBeInTheDocument()
@@ -71,7 +88,7 @@ describe('PaymentMethodsSection · la tarjeta con la que se cobra el plan', () =
   })
 
   it('al eliminarla dice qué día no habrá con qué cobrar, en la zona de la sucursal; «Eliminar de todas formas» la borra', async () => {
-    await pintar(tarjeta('pm1', { cobroDelPlan: { fecha: FECHA } }))
+    await pintar(tarjeta('pm1', { cobroDelPlan: cobro() }))
     const ventana = eliminar()
     expect(
       ventana.getByText('Con esta tarjeta se cobra tu plan. Si la eliminas, el 23 ene 2027 no habrá con qué cobrarlo.'),
@@ -82,12 +99,71 @@ describe('PaymentMethodsSection · la tarjeta con la que se cobra el plan', () =
   })
 
   it('sin una fecha segura (el pago está atrasado), lo dice sin fecha', async () => {
-    await pintar(tarjeta('pm1', { cobroDelPlan: { fecha: null } }))
+    await pintar(tarjeta('pm1', { cobroDelPlan: cobro({ fecha: null }) }))
     expect(eliminar().getByText('Con esta tarjeta se cobra tu plan. Si la eliminas, no habrá con qué cobrarlo.')).toBeInTheDocument()
   })
 
+  it('si Stripe la cobraría con otra, dice con cuál y cuándo, con los botones de siempre', async () => {
+    await pintar(tarjeta('pm1', { cobroDelPlan: cobro(OTRA) }), tarjeta('pm2', { isDefault: true, cobroDelPlan: null }))
+    const ventana = eliminar()
+    expect(
+      ventana.getByText('Con esta tarjeta se cobra tu plan. Si la eliminas, el 23 ene 2027 se cobrará con tu tarjeta ••••4444.'),
+    ).toBeInTheDocument()
+    expect(ventana.getAllByRole('button').map(b => b.textContent)).toEqual(['common:cancel', deHoy.confirm])
+    fireEvent.click(ventana.getByRole('button', { name: deHoy.confirm }))
+    await waitFor(() => expect(red.borrar).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/payment-methods/pm1'))
+  })
+
+  it('y sin una fecha segura, sólo con cuál', async () => {
+    await pintar(tarjeta('pm1', { cobroDelPlan: cobro({ fecha: null, ...OTRA }) }))
+    const ventana = eliminar()
+    expect(ventana.getByText('Con esta tarjeta se cobra tu plan. Si la eliminas, se cobrará con tu tarjeta ••••4444.')).toBeInTheDocument()
+    fireEvent.click(ventana.getByRole('button', { name: 'common:cancel' }))
+    expect(screen.queryByText('ventana-agregar-tarjeta')).toBeNull()
+  })
+
+  it('la guardada para cuando termine su prueba no se cambia aquí: el botón la lleva a «Tu plan»', async () => {
+    await pintar(tarjeta('pm1', { isDefault: true, cobroDelPlan: cobro({ seCambiaEnTuPlan: true }) }))
+    const ventana = eliminar()
+    expect(
+      ventana.getByText('Con esta tarjeta se cobra tu plan. Si la eliminas, el 23 ene 2027 no habrá con qué cobrarlo.'),
+    ).toBeInTheDocument()
+    expect(ventana.queryByText('Elegir otra')).toBeNull()
+    expect(ventana.getByRole('button', { name: 'Eliminar de todas formas' })).toBeInTheDocument()
+    fireEvent.click(ventana.getByRole('link', { name: 'Cambiarla en «Tu plan»' }))
+    expect(await screen.findByText('/venues/demo/settings/billing/subscriptions')).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(red.borrar).not.toHaveBeenCalled()
+  })
+
+  it('«Pagar mi plan con ésta» sale sólo en la predeterminada cuando el plan se cobra con otra, y la vuelve la del plan', async () => {
+    red.predeterminar.mockResolvedValue({})
+    await pintar(
+      tarjeta('pm1', { cobroDelPlan: cobro(OTRA) }),
+      tarjeta('pm2', { isDefault: true, cobroDelPlan: null }),
+      tarjeta('pm3', { cobroDelPlan: null }),
+    )
+    expect(screen.getAllByRole('button', { name: PAGAR_CON_ESTA })).toHaveLength(1)
+    // Las otras dos conservan el suyo.
+    expect(screen.getAllByRole('button', { name: es.paymentMethods.setDefaultButton })).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: PAGAR_CON_ESTA }))
+    await waitFor(() =>
+      expect(red.predeterminar).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/payment-methods/set-default', { paymentMethodId: 'pm2' }),
+    )
+  })
+
+  it.each([
+    ['ella es la del plan', { cobroDelPlan: cobro() }, { cobroDelPlan: null }],
+    ['el plan no se cobra con ninguna', { cobroDelPlan: null }, { cobroDelPlan: null }],
+    ['no se pudo saber', {}, {}],
+    ['la del plan se cambia en «Tu plan»', { cobroDelPlan: null }, { cobroDelPlan: cobro({ seCambiaEnTuPlan: true }) }],
+  ])('«Pagar mi plan con ésta» no sale si %s', async (_caso, predeterminada, otra) => {
+    await pintar(tarjeta('pm1', { isDefault: true, ...predeterminada }), tarjeta('pm2', otra))
+    expect(screen.queryByRole('button', { name: PAGAR_CON_ESTA })).toBeNull()
+  })
+
   it('«Elegir otra» con otra tarjeta: regresa a la lista y no cambia nada', async () => {
-    await pintar(tarjeta('pm1', { isDefault: true, cobroDelPlan: { fecha: FECHA } }), tarjeta('pm2', { cobroDelPlan: null }))
+    await pintar(tarjeta('pm1', { isDefault: true, cobroDelPlan: cobro() }), tarjeta('pm2', { cobroDelPlan: null }))
     fireEvent.click(eliminar().getByRole('button', { name: 'Elegir otra' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(screen.getByRole('button', { name: es.paymentMethods.setDefaultButton })).toBeEnabled()
@@ -97,7 +173,7 @@ describe('PaymentMethodsSection · la tarjeta con la que se cobra el plan', () =
   })
 
   it('«Elegir otra» cuando es la única: abre «Agregar»', async () => {
-    await pintar(tarjeta('pm1', { isDefault: true, cobroDelPlan: { fecha: FECHA } }))
+    await pintar(tarjeta('pm1', { isDefault: true, cobroDelPlan: cobro() }))
     fireEvent.click(eliminar().getByRole('button', { name: 'Elegir otra' }))
     expect(await screen.findByText('ventana-agregar-tarjeta')).toBeInTheDocument()
     expect(red.borrar).not.toHaveBeenCalled()
@@ -116,5 +192,6 @@ describe('PaymentMethodsSection · la tarjeta con la que se cobra el plan', () =
   it('el inglés trae los mismos textos', () => {
     expect(Object.keys(en.paymentMethods.deleteDialog.plan)).toEqual(Object.keys(es.paymentMethods.deleteDialog.plan))
     expect(en.paymentMethods.planBadge).toBeTruthy()
+    expect(en.paymentMethods.payPlanButton).toBeTruthy()
   })
 })

@@ -536,12 +536,16 @@
       "plan": {
         "withDate": "Con esta tarjeta se cobra tu plan. Si la eliminas, el {{date}} no habrá con qué cobrarlo.",
         "withoutDate": "Con esta tarjeta se cobra tu plan. Si la eliminas, no habrá con qué cobrarlo.",
+        "otherWithDate": "Con esta tarjeta se cobra tu plan. Si la eliminas, el {{date}} se cobrará con tu tarjeta ••••{{last4}}.",
+        "otherWithoutDate": "Con esta tarjeta se cobra tu plan. Si la eliminas, se cobrará con tu tarjeta ••••{{last4}}.",
         "chooseOther": "Elegir otra",
+        "changeInPlan": "Cambiarla en «Tu plan»",
         "confirm": "Eliminar de todas formas"
       }
     },
     "removeButton": "Eliminar",
     "setDefaultButton": "Establecer como Predeterminado",
+    "payPlanButton": "Pagar mi plan con ésta",
     "defaultBadge": "Predeterminado",
     "planBadge": "Con ésta se paga tu plan",
     "defaultDescription": "Este es tu método de pago predeterminado utilizado para suscripciones",

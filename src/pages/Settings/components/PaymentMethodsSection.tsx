@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -35,8 +36,10 @@ interface PaymentMethod {
   /**
    * Con ésta se cobra el plan: qué día, o `null` si no hay una fecha segura (cobrándose o atrasado). `null` en lugar del objeto = con ésta
    * no se cobra; sin el campo = el SERVIDOR no lo pudo saber, y no se afirma nada (hz:126035cb:D13).
+   * `siSeElimina`: con cuál se cobraría entonces (`null` = con ninguna). `seCambiaEnTuPlan`: es la guardada para cuando termine su prueba o
+   * su cortesía, y «Predeterminado» no la mueve.
    */
-  cobroDelPlan?: { fecha: string | null } | null
+  cobroDelPlan?: { fecha: string | null; siSeElimina: { last4: string | null } | null; seCambiaEnTuPlan: boolean } | null
 }
 
 interface PaymentMethodsSectionProps {
@@ -161,6 +164,23 @@ export function PaymentMethodsSection({
     return brandMap[brand.toLowerCase()] || brand.charAt(0).toUpperCase() + brand.slice(1)
   }
 
+  // El plan se cobra con una que se puede cambiar aquí: a la predeterminada, si es otra, no le sale «Establecer…», y sí «Pagar mi plan».
+  const planConOtra = !!paymentMethods?.some(m => m.cobroDelPlan && !m.cobroDelPlan.seCambiaEnTuPlan)
+  // Si la elimina no queda con qué cobrar su plan: la ventana ofrece otra salida en lugar de «Cancelar».
+  const sinConQueCobrar = !!cobroDelPlan && !cobroDelPlan.siSeElimina
+
+  const textoAlEliminar = () => {
+    if (!cobroDelPlan) return t('paymentMethods.deleteDialog.description')
+    const { fecha, siSeElimina } = cobroDelPlan
+    if (!siSeElimina)
+      return fecha
+        ? t('paymentMethods.deleteDialog.plan.withDate', { date: formatDate(fecha) })
+        : t('paymentMethods.deleteDialog.plan.withoutDate')
+    return fecha
+      ? t('paymentMethods.deleteDialog.plan.otherWithDate', { date: formatDate(fecha), last4: siSeElimina.last4 })
+      : t('paymentMethods.deleteDialog.plan.otherWithoutDate', { last4: siSeElimina.last4 })
+  }
+
   // Handle delete confirmation
   const handleDeleteConfirm = () => {
     if (deletingPaymentMethodId) {
@@ -204,6 +224,11 @@ export function PaymentMethodsSection({
               {paymentMethods.map(method => {
                 const isDefault = defaultPaymentMethodLast4 === method.card.last4 || method.isDefault
                 const isRemoving = removingPaymentMethodId === method.id
+                const usarEsta = !isDefault
+                  ? t('paymentMethods.setDefaultButton')
+                  : planConOtra && method.cobroDelPlan === null
+                    ? t('paymentMethods.payPlanButton')
+                    : null
 
                 return (
                   <Card key={method.id} className={isDefault ? 'border-primary' : ''}>
@@ -241,7 +266,7 @@ export function PaymentMethodsSection({
                       {/* Actions */}
                       {puedeAdministrar && (
                         <div className="flex gap-2">
-                          {!isDefault && (
+                          {usarEsta && (
                             <Button
                               variant="outline"
                               size="sm"
@@ -250,13 +275,13 @@ export function PaymentMethodsSection({
                               disabled={setDefaultPaymentMethodMutation.isPending}
                             >
                               <Check className="h-3 w-3 mr-1" />
-                              {t('paymentMethods.setDefaultButton')}
+                              {usarEsta}
                             </Button>
                           )}
                           <Button
                             variant="destructive"
                             size="sm"
-                            className={isDefault ? 'flex-1' : 'w-9 px-0'}
+                            className={usarEsta ? 'w-9 px-0' : 'flex-1'}
                             onClick={() => {
                               setCobroDelPlan(method.cobroDelPlan)
                               setDeletingPaymentMethodId(method.id)
@@ -269,7 +294,7 @@ export function PaymentMethodsSection({
                             ) : (
                               <>
                                 <Trash2 className="h-3 w-3" />
-                                {isDefault && <span className="ml-1 text-xs">{t('paymentMethods.removeButton')}</span>}
+                                {!usarEsta && <span className="ml-1 text-xs">{t('paymentMethods.removeButton')}</span>}
                               </>
                             )}
                           </Button>
@@ -290,21 +315,23 @@ export function PaymentMethodsSection({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('paymentMethods.deleteDialog.title')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {!cobroDelPlan
-                ? t('paymentMethods.deleteDialog.description')
-                : cobroDelPlan.fecha
-                  ? t('paymentMethods.deleteDialog.plan.withDate', { date: formatDate(cobroDelPlan.fecha) })
-                  : t('paymentMethods.deleteDialog.plan.withoutDate')}
-            </AlertDialogDescription>
+            <AlertDialogDescription>{textoAlEliminar()}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            {/* «Elegir otra» no cambia nada sola: regresa a la lista, donde está «Predeterminado»; si es la única, abre «Agregar». */}
-            <AlertDialogCancel onClick={() => cobroDelPlan && paymentMethods?.length === 1 && setShowAddPaymentDialog(true)}>
-              {cobroDelPlan ? t('paymentMethods.deleteDialog.plan.chooseOther') : t('common:cancel')}
-            </AlertDialogCancel>
+            {sinConQueCobrar && cobroDelPlan.seCambiaEnTuPlan ? (
+              <AlertDialogCancel asChild>
+                <Link to="../subscriptions" relative="path">
+                  {t('paymentMethods.deleteDialog.plan.changeInPlan')}
+                </Link>
+              </AlertDialogCancel>
+            ) : (
+              // «Elegir otra» no cambia nada sola: regresa a la lista, donde está «Predeterminado»; si es la única, abre «Agregar».
+              <AlertDialogCancel onClick={() => sinConQueCobrar && paymentMethods?.length === 1 && setShowAddPaymentDialog(true)}>
+                {sinConQueCobrar ? t('paymentMethods.deleteDialog.plan.chooseOther') : t('common:cancel')}
+              </AlertDialogCancel>
+            )}
             <AlertDialogAction onClick={handleDeleteConfirm} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              {cobroDelPlan ? t('paymentMethods.deleteDialog.plan.confirm') : t('paymentMethods.deleteDialog.confirm')}
+              {sinConQueCobrar ? t('paymentMethods.deleteDialog.plan.confirm') : t('paymentMethods.deleteDialog.confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

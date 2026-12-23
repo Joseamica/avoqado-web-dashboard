@@ -536,12 +536,16 @@
       "plan": {
         "withDate": "Your plan is charged to this card. If you remove it, there will be no card to charge on {{date}}.",
         "withoutDate": "Your plan is charged to this card. If you remove it, there will be no card to charge.",
+        "otherWithDate": "Your plan is charged to this card. If you remove it, your card ••••{{last4}} will be charged on {{date}}.",
+        "otherWithoutDate": "Your plan is charged to this card. If you remove it, your card ••••{{last4}} will be charged.",
         "chooseOther": "Choose another",
+        "changeInPlan": "Change it in “Your plan”",
         "confirm": "Remove anyway"
       }
     },
     "removeButton": "Remove",
     "setDefaultButton": "Set as Default",
+    "payPlanButton": "Pay my plan with this card",
     "defaultBadge": "Default",
     "planBadge": "This card pays for your plan",
     "defaultDescription": "This is your default payment method used for subscriptions",
