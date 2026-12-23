@@ -37,6 +37,7 @@ import { useDemoTour } from './hooks/useDemoTour'
 import { useTranslation } from 'react-i18next'
 import { BreadcrumbProvider, useBreadcrumb } from './context/BreadcrumbContext'
 import { esIdDeRegistro } from './lib/esIdDeRegistro'
+import { getDecodedPathSegments } from './lib/document-title'
 import { ChatReferencesProvider } from './context/ChatReferencesContext'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import api from './api'
@@ -388,10 +389,7 @@ function DashboardContent() {
   const isWhiteLabelRoute = location.pathname.startsWith('/wl/')
   const routePrefix = isWhiteLabelRoute ? '/wl' : '/venues'
 
-  const pathSegments = location.pathname
-    .split('/')
-    .filter(segment => segment)
-    .slice(1) // Remover 'venues' o 'wl' del inicio
+  const pathSegments = getDecodedPathSegments(location.pathname).slice(1) // Remover 'venues' o 'wl' del inicio
 
   // Get the display name for a path segment
   const getDisplayName = (segment: string, index: number): string => {

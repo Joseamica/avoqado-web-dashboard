@@ -29,7 +29,7 @@ const humanizePathSegment = (segment: string): string =>
     .trim()
     .replace(/\b\w/g, char => char.toUpperCase())
 
-const getDecodedPathSegments = (pathname: string): string[] =>
+export const getDecodedPathSegments = (pathname: string): string[] =>
   pathname
     .split('/')
     .filter(Boolean)
