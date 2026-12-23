@@ -1,14 +1,35 @@
 /** La terminal se paga desde el día 1 y se envía al aprobar los documentos: qué ve el dueño antes de pagar y después (hz:7ec64f51:D2). */
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const estado = vi.hoisted(() => ({ kycStatus: 'NOT_SUBMITTED', rol: 'OWNER', espera: true, pedido: {} as Record<string, unknown> }))
+const estado = vi.hoisted(() => ({
+  kycStatus: 'NOT_SUBMITTED',
+  rol: 'OWNER',
+  espera: true,
+  pedido: {} as Record<string, unknown>,
+  crear: vi.fn(),
+}))
+
+const DATOS = vi.hoisted(() => ({
+  name: 'Mi negocio',
+  email: 'a@b.mx',
+  phone: '5550000000',
+  address: 'Calle 1',
+  city: 'CDMX',
+  state: 'CDMX',
+  zipCode: '01000',
+  country: 'México',
+}))
 
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, canAny: () => true, canAll: () => true }) }))
 vi.mock('@/hooks/use-current-venue', () => ({
-  useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio', venue: { kycStatus: estado.kycStatus, status: 'ACTIVE' } }),
+  useCurrentVenue: () => ({
+    venueId: 'v1',
+    fullBasePath: '/venues/mi-negocio',
+    venue: Object.assign(DATOS, { kycStatus: estado.kycStatus, status: 'ACTIVE' }),
+  }),
 }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { role: estado.rol } }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
@@ -21,6 +42,7 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/services/tpvOrder.service', () => ({
   tpvOrderService: {
     waitsForDocuments: async () => estado.espera,
+    create: (...a: unknown[]) => estado.crear(...a),
     getById: async () => ({
       id: 'o1',
       orderNumber: 'AVO-1',
@@ -53,6 +75,8 @@ beforeEach(() => {
   estado.rol = 'OWNER'
   estado.espera = true
   estado.pedido = {}
+  estado.crear.mockReset()
+  window.location.hash = ''
 })
 
 describe('antes de pagar', () => {
@@ -74,6 +98,46 @@ describe('antes de pagar', () => {
     estado.espera = false
     pintar(<TerminalPurchaseWizard open onOpenChange={() => {}} />)
     await waitFor(() => expect(screen.queryByText(aviso)).not.toBeInTheDocument())
+  })
+})
+
+describe('al confirmar', () => {
+  const llegarAConfirmar = async () => {
+    pintar(<TerminalPurchaseWizard open onOpenChange={() => {}} />)
+    fireEvent.click((await screen.findAllByRole('button', { name: 'purchaseWizard.step1.catalog.add' }))[0])
+    for (const paso of [2, 3, 4]) {
+      fireEvent.click(screen.getByRole('button', { name: 'next' }))
+      await screen.findByText(`purchaseWizard.step${paso}.title`)
+    }
+    fireEvent.click(screen.getByRole('checkbox'))
+    return screen.getByRole('button', { name: 'purchaseWizard.step4.placeOrder' })
+  }
+
+  it('dos toques seguidos hacen UN pedido', async () => {
+    estado.crear.mockReturnValue(new Promise(() => {}))
+    const confirmar = await llegarAConfirmar()
+    fireEvent.click(confirmar)
+    fireEvent.click(confirmar)
+    await waitFor(() => expect(confirmar).toBeDisabled())
+    expect(estado.crear).toHaveBeenCalledTimes(1)
+  })
+
+  it('con tarjeta sigue apagado mientras abre la página de pago', async () => {
+    estado.crear.mockResolvedValue({ orderId: 'o1', redirectUrl: '#pago' })
+    const confirmar = await llegarAConfirmar()
+    fireEvent.click(confirmar)
+    await waitFor(() => expect(window.location.hash).toBe('#pago'))
+    expect(confirmar).toBeDisabled()
+  })
+
+  it('si falla, se puede volver a tocar', async () => {
+    estado.crear.mockRejectedValueOnce(new Error('sin red')).mockReturnValue(new Promise(() => {}))
+    const confirmar = await llegarAConfirmar()
+    fireEvent.click(confirmar)
+    await waitFor(() => expect(estado.crear).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(confirmar).toBeEnabled())
+    fireEvent.click(confirmar)
+    await waitFor(() => expect(estado.crear).toHaveBeenCalledTimes(2))
   })
 })
 

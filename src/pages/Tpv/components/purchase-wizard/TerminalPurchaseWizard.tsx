@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -80,6 +80,8 @@ export function TerminalPurchaseWizard({
   const [step2Data, setStep2Data] = useState<Step2Data | null>(null)
   const [buscandoDireccion, setBuscandoDireccion] = useState(false)
   const [step3Data, setStep3Data] = useState<Step3Data | null>(null)
+  // Un pedido por confirmación: el segundo toque llega antes de que el botón se apague.
+  const confirmado = useRef(false)
 
   // Clear the empty-cart error as soon as the user adds at least one item.
   useEffect(() => {
@@ -123,6 +125,8 @@ export function TerminalPurchaseWizard({
       setShowEmptyCartError(false)
       setStep2Data(null)
       setStep3Data(null)
+      confirmado.current = false
+      createOrderMutation.reset()
 
       step2Form.reset()
       step3Form.reset()
@@ -197,6 +201,7 @@ export function TerminalPurchaseWizard({
       onSuccess?.()
     },
     onError: (error: any) => {
+      confirmado.current = false
       toast({
         title: tCommon('error', { defaultValue: 'Error' }),
         description:
@@ -269,10 +274,13 @@ export function TerminalPurchaseWizard({
       })
       return
     }
+    if (confirmado.current) return
+    confirmado.current = true
     createOrderMutation.mutate()
   }
 
-  const isLoading = createOrderMutation.isPending
+  // También al terminar: con tarjeta, la página de pago tarda en abrir y el botón no se vuelve a encender.
+  const isLoading = createOrderMutation.isPending || createOrderMutation.isSuccess
 
   // Get step title
   const getStepTitle = () => {
