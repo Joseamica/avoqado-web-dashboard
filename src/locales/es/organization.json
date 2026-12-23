@@ -2673,6 +2673,23 @@
         "COBERTURA_ALARGADA": "El plan se extendió",
         "RECHAZO_DEL_BANCO": "El banco rechazó la tarjeta"
       },
+      "motivo_VenueFeature": {
+        "GRACIA_VENCIDA": "Se acabaron los días de gracia",
+        "PRIMER_COBRO": "Falló el primer cobro",
+        "CUARTO_INTENTO": "Falló el cuarto intento de cobro"
+      },
+      "motivo_IntentoDePago": {
+        "NUEVO": "Plan nuevo",
+        "RENOVAR": "Renovación",
+        "CAMBIO": "Cambio de plan",
+        "SIN_INSTRUCCION": "Sin plan elegido"
+      },
+      "antes_CobroAlVencer": {
+        "PENDIENTE": "Programado",
+        "COBRANDO": "Cobrándose",
+        "REVISAR": "En revisión",
+        "FALLO": "No se pudo cobrar"
+      },
       "intentType": {
         "OPEN_TABLE": "Abrir una mesa",
         "ADD_ITEMS": "Agregar productos",

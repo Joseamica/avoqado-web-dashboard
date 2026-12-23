@@ -2673,6 +2673,23 @@
         "COBERTURA_ALARGADA": "The plan was extended",
         "RECHAZO_DEL_BANCO": "The bank declined the card"
       },
+      "motivo_VenueFeature": {
+        "GRACIA_VENCIDA": "The grace days ran out",
+        "PRIMER_COBRO": "The first charge failed",
+        "CUARTO_INTENTO": "The fourth charge attempt failed"
+      },
+      "motivo_IntentoDePago": {
+        "NUEVO": "New plan",
+        "RENOVAR": "Renewal",
+        "CAMBIO": "Plan change",
+        "SIN_INSTRUCCION": "No plan chosen"
+      },
+      "antes_CobroAlVencer": {
+        "PENDIENTE": "Scheduled",
+        "COBRANDO": "Being charged",
+        "REVISAR": "Under review",
+        "FALLO": "Could not be charged"
+      },
       "intentType": {
         "OPEN_TABLE": "Open a table",
         "ADD_ITEMS": "Add items",

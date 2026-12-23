@@ -133,6 +133,13 @@ const VALORES: Record<string, string> = {
   featureCode: 'PLAN_PRO PLAN_PREMIUM',
 }
 
+/** Los que sólo se nombran en su entidad: `NUEVO`, `CAMBIO` o `PENDIENTE` quieren decir otra cosa en otras acciones. */
+const VALORES_DE_SU_ENTIDAD: [entidad: string, clave: string, valores: string][] = [
+  ['VenueFeature', 'motivo', 'GRACIA_VENCIDA PRIMER_COBRO CUARTO_INTENTO'],
+  ['IntentoDePago', 'motivo', 'NUEVO RENOVAR CAMBIO SIN_INSTRUCCION'],
+  ['CobroAlVencer', 'antes', 'PENDIENTE COBRANDO REVISAR FALLO'],
+]
+
 describe('cada acción del plan se lee completa', () => {
   it.each(['es', 'en'])('%s: ninguna entidad, acción ni clave se queda sin texto', lng => {
     const t = i18n.getFixedT(lng, 'organization')
@@ -149,6 +156,17 @@ describe('cada acción del plan se lee completa', () => {
   it.each(['es', 'en'])('%s: cada valor de las listas del SERVIDOR tiene nombre', lng => {
     const nombreDe = detailValueOf(i18n.getFixedT(lng, 'organization'))
     expect(Object.entries(VALORES).flatMap(([clave, valores]) => partir(valores).filter(v => !nombreDe(clave, v)))).toEqual([])
+  })
+
+  it.each(['es', 'en'])('%s: los de una sola entidad tienen nombre en ella y en las demás siguen como vienen', lng => {
+    const t = i18n.getFixedT(lng, 'organization')
+    const [conNombre, enOtra] = [true, false].map(suya =>
+      VALORES_DE_SU_ENTIDAD.flatMap(([entidad, clave, valores]) =>
+        partir(valores).filter(v => detailValueOf(t, suya ? entidad : 'Order')(clave, v)),
+      ),
+    )
+    expect(conNombre).toEqual(VALORES_DE_SU_ENTIDAD.flatMap(([, , valores]) => partir(valores)))
+    expect(enOtra).toEqual([])
   })
 
   // Las tres entidades en las que el SERVIDOR guarda por qué se canceló el plan.
@@ -287,6 +305,21 @@ const RENGLONES: [accion: string, entidad: string, titulo: string, data: Record<
     'Función de la sucursal',
     { historial: 'RECURRENTE', invoiceId: 'in_prueba', featureCode: 'PLAN_PRO' },
     ['Historial: Ya había pagado su plan', 'Factura de Stripe: in_prueba', 'Función: Plan Pro'],
+  ],
+  [
+    'PLAN_SUSPENDED_FOR_NONPAYMENT',
+    'VenueFeature',
+    'Función de la sucursal',
+    { motivo: 'GRACIA_VENCIDA', featureCode: 'PLAN_PRO' },
+    ['Motivo: Se acabaron los días de gracia', 'Función: Plan Pro'],
+  ],
+  ['PLAN_AVISO_NO_LLEGO', 'IntentoDePago', 'Pago por transferencia', { motivo: 'RENOVAR' }, ['Motivo: Renovación']],
+  [
+    'COBRO_AL_VENCER_VENCIDO',
+    'CobroAlVencer',
+    'Tarjeta del plan',
+    { motivo: 'CORTE', antes: 'FALLO' },
+    ['Motivo: El plan terminó sin este cobro', 'Antes: No se pudo cobrar'],
   ],
   // Las mismas claves en otras acciones quieren decir otra cosa: cada una con su nombre, y un valor ajeno sigue como viene.
   ['REFERRAL_TIER_UNLOCKED', 'Customer', 'Cliente', { tier: 'TIER_1' }, ['Nivel: TIER_1']],
