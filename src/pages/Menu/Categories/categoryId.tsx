@@ -573,7 +573,9 @@ function FichaDeCategoria() {
                         <FormDescription>
                           {sinCategoria
                             ? t('categoryDetail.products.cannotRemoveFromUncategorized')
-                            : t('categoryDetail.products.removedGoToUncategorized')}
+                            : data.active === false
+                              ? t('categoryDetail.products.removedFromPaused')
+                              : t('categoryDetail.products.removedGoToUncategorized')}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>

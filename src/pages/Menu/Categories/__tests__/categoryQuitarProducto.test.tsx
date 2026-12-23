@@ -126,6 +126,13 @@ describe('quitar un producto de la categoría', { timeout: 20_000 }, () => {
     expect(screen.queryByText('categoryDetail.products.cannotRemoveFromUncategorized')).not.toBeInTheDocument()
   })
 
+  it('🔴 con la categoría pausada avisa que lo que quites se vuelve a vender en línea', async () => {
+    svc.getMenuCategory.mockResolvedValue(categoria({ active: false }))
+    pintar()
+    expect(await screen.findByText('categoryDetail.products.removedFromPaused', undefined, ESPERA)).toBeInTheDocument()
+    expect(screen.queryByText('categoryDetail.products.removedGoToUncategorized')).not.toBeInTheDocument()
+  })
+
   it('🔴 una ficha abierta desde antes no manda como quitado lo que otra persona agregó mientras tanto', async () => {
     const qc = pintar()
     fireEvent.click(await chip('Hamburguesa BBQ')) // el dueño quita la BBQ y todavía no guarda
