@@ -1,8 +1,10 @@
 /**
- * Opciones de dos renglones (nombre + detalle): el campo cerrado enseña sólo el nombre.
+ * Opciones de dos renglones (nombre + detalle): el campo cerrado enseña sólo el nombre, y la lista
+ * abierta cabe en un celular.
  *
- * Vive aquí y no en vitest porque jsdom no aplica CSS: el defecto («…» pegado al nombre aunque sobre
- * espacio) y el arreglo (`data-select-detail` en `ui/select.tsx`) sólo se ven en un navegador.
+ * Vive aquí y no en vitest porque jsdom no aplica CSS: los defectos («…» pegado al nombre aunque sobre
+ * espacio; un nombre largo cortado por la orilla de la pantalla) y sus arreglos en `ui/select.tsx`
+ * sólo se ven en un navegador.
  */
 import { expect, test } from '@playwright/test'
 
@@ -43,6 +45,10 @@ test('el campo cerrado enseña sólo el nombre; la lista, nombre y detalle', asy
   const option = page.getByRole('option', { name: /Bienvenida/ })
   await expect(option).toHaveText('Bienvenida10%', { useInnerText: false })
   await expect(option.getByText('10%')).toBeVisible()
+  // Un nombre que no cabe baja de renglón: se lee completo, sin salirse por la orilla.
+  const longOption = (await page.getByRole('option').getByText(LONG_NAME).boundingBox())!
+  expect(longOption.x).toBeGreaterThanOrEqual(0)
+  expect(longOption.x + longOption.width).toBeLessThanOrEqual(375)
   await option.click()
   await expect(field).toHaveText('Bienvenida', { useInnerText: true })
 
