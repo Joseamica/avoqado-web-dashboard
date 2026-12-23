@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useState } from 'react'
@@ -29,16 +30,6 @@ interface AmountFilterContentProps {
   }
 }
 
-const defaultLabels = {
-  greaterThan: 'es mayor que',
-  lessThan: 'es menor que',
-  equalTo: 'es igual a',
-  between: 'está entre',
-  and: 'y',
-  apply: 'Aplicar',
-  clear: 'Limpiar',
-}
-
 /**
  * Amount/currency filter content for numeric range filters.
  * Stripe-style "es mayor que", "es menor que", "está entre".
@@ -52,7 +43,17 @@ export function AmountFilterContent({
   currency = '$',
   labels: customLabels,
 }: AmountFilterContentProps) {
-  const labels = { ...defaultLabels, ...customLabels }
+  const { t } = useTranslation('common')
+  const labels = {
+    greaterThan: t('filters.greaterThan', { defaultValue: 'es mayor que' }),
+    lessThan: t('filters.lessThan', { defaultValue: 'es menor que' }),
+    equalTo: t('filters.equalTo', { defaultValue: 'es igual a' }),
+    between: t('filters.between', { defaultValue: 'está entre' }),
+    and: t('filters.and', { defaultValue: 'y' }),
+    apply: t('apply', { defaultValue: 'Aplicar' }),
+    clear: t('clear', { defaultValue: 'Limpiar' }),
+    ...customLabels,
+  }
   const filter = valueProp || currentFilter
 
   const [operator, setOperator] = useState<AmountOperator>(filter?.operator || 'gt')

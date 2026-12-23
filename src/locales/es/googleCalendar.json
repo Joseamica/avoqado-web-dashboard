@@ -1,12 +1,12 @@
 {
   "title": "Google Calendar",
   "venue": {
-    "title": "Calendario del venue",
-    "description": "Sincroniza un Google Calendar maestro del venue. Los eventos en ese calendario bloquearán disponibilidad para todas las reservaciones del venue."
+    "title": "Calendario de la sucursal",
+    "description": "Sincroniza un Google Calendar maestro de la sucursal. Los eventos en ese calendario bloquearán disponibilidad para todas las reservaciones de la sucursal."
   },
   "personal": {
     "title": "Mi Google Calendar",
-    "description": "Conecta tu Google Calendar personal. Los eventos en tu calendario bloquearán tu disponibilidad como staff en todos los venues donde trabajas."
+    "description": "Conecta tu Google Calendar personal. Los eventos en tu calendario bloquearán tu disponibilidad como personal en todas las sucursales donde trabajas."
   },
   "differentFromBusiness": "Esto es independiente de Google Business Profile. No requiere verificación del negocio — usa una cuenta de Google estándar.",
   "actions": {

@@ -114,3 +114,31 @@ export function tomarTurnoParaCanjear(llave: string): boolean {
 export function reiniciarCanjesParaPruebas(): void {
   canjesDeEstaPestana.clear()
 }
+
+/**
+ * La pantalla del panel a la que iba la persona antes de «Continuar con Google» (el `returnTo` de `/login`). Google es una
+ * redirección y su vuelta sólo trae el `code`: sin guardarla, quien abría una liga de un correo caía en el inicio
+ * (hz:e67a0fbc:D2; antes sólo se guardaba la orden de compra, hz:77bc0e80:D42). La llave conserva su nombre viejo para que
+ * una vuelta que empezó antes de publicar siga sirviendo.
+ */
+export const GOOGLE_RETURN_KEY = 'avoqado_google_purchase_return'
+
+/**
+ * Sólo una ruta del propio panel: una sola `/` al inicio, sin `\` ni caracteres de control (que el navegador convertiría en
+ * otra página) y nunca la entrada misma (`/login`, `/signup`, `/auth/…`). Lo demás no se sigue.
+ */
+export function rutaDeRegresoDeGoogle(value: string | null): string | null {
+  if (!value || value.length > 2048 || !value.startsWith('/') || value.startsWith('//')) return null
+  for (const c of value) if (c === '\\' || c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) return null
+  // La ruta como la verá el enrutador: sin `//` ni segmentos `.`/`..` (que la mueven a otra), y nunca la entrada ni su alias
+  // `/go/login` (Codex r1 #2 y r2 #1). Las ligas del panel nunca traen eso.
+  let ruta: string
+  try {
+    ruta = decodeURIComponent(value.split(/[?#]/)[0])
+  } catch {
+    return null
+  }
+  if (ruta.includes('//') || ruta.split('/').some(s => s === '.' || s === '..')) return null
+  if (/^\/(?:go\/)?(?:login|signup|auth)(?:\/|$)/i.test(ruta)) return null
+  return value
+}

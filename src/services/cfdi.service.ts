@@ -211,6 +211,11 @@ export interface Emisor {
    * tipos de pago propios). Default false. Opcional: un servidor anterior no lo manda (se lee como apagado).
    */
   includeOffTerminalSalesInGlobal?: boolean
+  /**
+   * hz:b0c28cec:D3: que el cliente se facture solo con el QR del ticket de una venta cobrada SIN terminal. Sólo cuenta si es el ÚNICO RFC
+   * del negocio y no tiene comercios ligados. Default false. Opcional: un servidor anterior no lo manda (se lee como apagado).
+   */
+  autofacturaSinComercio?: boolean
   /** Opt-in: que el efectivo cuente en los libros fiscales (IVA/ISR/pólizas). Default false. */
   includeCashInAccounting: boolean
   /** Tasa de ISN (impuesto sobre nómina, estatal), fracción 0-0.10 (0.03 = 3%). */
@@ -233,6 +238,8 @@ export interface UpsertEmisorRequest {
   invoiceCashSales?: boolean
   /** C1 (T10): incluir en la global las ventas cobradas fuera de la terminal. */
   includeOffTerminalSalesInGlobal?: boolean
+  /** hz:b0c28cec:D3: autofactura con el QR del ticket de un RFC sin comercios. */
+  autofacturaSinComercio?: boolean
   /** Opt-in: que el efectivo cuente en los libros fiscales (IVA/ISR/pólizas). */
   includeCashInAccounting?: boolean
   /** Tasa de ISN (fracción 0-0.10). */
@@ -385,6 +392,16 @@ export interface ExtraccionesPendientes {
   enProceso: number
 }
 
+/** hz:0f68e878:D1: productos del menú que se facturan con la clave genérica 01010101 (aviso de Facturación). */
+export interface ProductosSinClaveSat {
+  total: number
+  /** Con 01010101 escrita en su propia ficha: ésa gana a la de la categoría, se cambia en cada producto (hasta 5 por nombre). */
+  enSuFicha: { total: number; productos: Array<{ id: string; nombre: string }> }
+  /** Categorías con más productos que la heredan (tope 5). */
+  categorias: Array<{ id: string; nombre: string; productos: number }>
+  sugerencia: { clave: string; descripcion: string } | null
+}
+
 // ─── Issue a CFDI for an order (Flow B — "Facturar una cuenta") ──────────────
 
 /**
@@ -476,6 +493,13 @@ export interface PriceContractPreview {
 }
 
 /** Cuerpo del 422 de «Facturar»: no se timbró nada; `reasons` dice por qué. */
+/** hz:9509ef76:D2: con qué forma del SAT sale la factura de lo que cobró una app (`null` si no la cobró una app). */
+export interface FormaDePagoDeApp {
+  app: string
+  clave: string
+}
+export type ClaveComprobable = '04' | '28' | '31'
+
 /** D11: respuesta de `quienFactura` (`motivo` es el código del servidor; `error`, el texto para el dueño). */
 export type QuienFactura = { listo: true } | { listo: false; motivo: string; error: string }
 
@@ -924,6 +948,21 @@ export const cfdiService = {
     return { total: Number(data?.total) || 0, enProceso: Number(data?.enProceso) || 0 }
   },
 
+  async getProductosSinClaveSat(venueId: string, signal?: AbortSignal): Promise<ProductosSinClaveSat> {
+    // Lectura de fondo (Codex r7 #4): si sólo el aviso falla, no prende «Servidor no disponible» ni manda a iniciar sesión.
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/cfdi/productos-sin-clave`, { signal, deFondo: true })
+    const data = response.data?.data ?? response.data
+    return {
+      total: Number(data?.total) || 0,
+      enSuFicha: {
+        total: Number(data?.enSuFicha?.total) || 0,
+        productos: Array.isArray(data?.enSuFicha?.productos) ? data.enSuFicha.productos : [],
+      },
+      categorias: Array.isArray(data?.categorias) ? data.categorias : [],
+      sugerencia: data?.sugerencia ?? null,
+    }
+  },
+
   async getCfdi(venueId: string, cfdiId: string): Promise<Cfdi> {
     const response = await api.get(`/api/v1/dashboard/venues/${venueId}/cfdi/${cfdiId}`)
     const data = response.data?.data ?? response.data
@@ -992,6 +1031,25 @@ export const cfdiService = {
    * el servidor responde 409 `CAMBIO_DESDE_LA_VISTA` sin tocar nada. Otros errores: 409 `NO_CONFIRMABLE`,
    * 404 `NO_ENCONTRADA`, 403 sin `cfdi:configure`. El texto para mostrar viene en `error`.
    */
+  /** hz:9509ef76:D2: la forma de pago de lo que cobró Rappi, Uber Eats o DiDi Food en esta venta (`null` si no la cobró una app). */
+  async formaDePagoDeLaVenta(venueId: string, orderId: string): Promise<FormaDePagoDeApp | null> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/orders/${orderId}/forma-de-pago-comprobada`)
+    return (response.data?.data ?? response.data)?.formaDePago ?? null
+  },
+
+  /**
+   * hz:9509ef76:D2: el dueño cambia la forma con el comprobante del cliente. `anterior` es la que vio: si otra pantalla la cambió, 409
+   * `CAMBIO_EN_OTRA_PANTALLA`; con una factura de la venta timbrándose, 409 `FACTURA_EN_CURSO`. El texto para mostrar viene en `error`.
+   */
+  async cambiarFormaDePago(
+    venueId: string,
+    orderId: string,
+    body: { clave: ClaveComprobable; anterior: string; nota: string },
+  ): Promise<{ ok: true; clave: ClaveComprobable }> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/orders/${orderId}/forma-de-pago-comprobada`, body)
+    return response.data?.data ?? response.data
+  },
+
   async confirmPriceContract(venueId: string, orderId: string, version: number, huella: string): Promise<{ ok: true }> {
     const response = await api.post(`/api/v1/dashboard/venues/${venueId}/orders/${orderId}/price-contract/confirm`, { version, huella })
     return response.data?.data ?? response.data

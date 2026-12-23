@@ -160,7 +160,8 @@
       "DEBIT_CARD": "Carte de débit",
       "DIGITAL_WALLET": "Portefeuille numérique",
       "BANK_TRANSFER": "Virement bancaire",
-      "CRYPTOCURRENCY": "Cryptomonnaie"
+      "CRYPTOCURRENCY": "Cryptomonnaie",
+      "OTHER": "Autre moyen de paiement"
     },
     "labels": {
       "receipt": "Reçu",
@@ -172,6 +173,7 @@
       "itemsTitle": "Articles commandés",
       "quantity": "Quantité: {{count}}",
       "unitPrice": "{{count}}× {{price}}",
+      "extraIncluded": "+{{price}} inclus",
       "noItems": "Aucun article individuel enregistré",
       "orderTotal": "Total de la commande",
       "subtotal": "Sous-total",

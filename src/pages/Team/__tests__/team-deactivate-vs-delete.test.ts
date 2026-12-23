@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import en from '@/locales/en/team.json'
 import es from '@/locales/es/team.json'
 import fr from '@/locales/fr/team.json'
-import { canDeactivateTeamMember } from '@/lib/permissions/roleHierarchy'
+import { canDeactivateTeamMember, puedeTocarAMiembro } from '@/lib/permissions/roleHierarchy'
 import { StaffRole } from '@/types'
 
 /**
@@ -62,5 +62,28 @@ describe('canDeactivateTeamMember', () => {
   it('no ofrece nada si todavia no se sabe quien es el usuario', () => {
     expect(canDeactivateTeamMember(undefined, StaffRole.WAITER)).toBe(false)
     expect(canDeactivateTeamMember(null, StaffRole.WAITER)).toBe(false)
+  })
+})
+
+describe('puedeTocarAMiembro (hz:4f44541a:D3): mismo rango sí, mayor no', () => {
+  it('el GERENTE no toca al DUEÑO ni al ADMIN', () => {
+    expect(puedeTocarAMiembro(StaffRole.MANAGER, StaffRole.OWNER)).toBe(false)
+    expect(puedeTocarAMiembro(StaffRole.MANAGER, StaffRole.ADMIN)).toBe(false)
+  })
+
+  it('el ADMIN no toca al DUEÑO; nadie salvo el SUPERADMIN toca a un SUPERADMIN', () => {
+    expect(puedeTocarAMiembro(StaffRole.ADMIN, StaffRole.OWNER)).toBe(false)
+    expect(puedeTocarAMiembro(StaffRole.OWNER, StaffRole.SUPERADMIN)).toBe(false)
+    expect(puedeTocarAMiembro(StaffRole.SUPERADMIN, StaffRole.SUPERADMIN)).toBe(true)
+  })
+
+  it('mismo rango y menor siguen pasando', () => {
+    expect(puedeTocarAMiembro(StaffRole.MANAGER, StaffRole.MANAGER)).toBe(true)
+    expect(puedeTocarAMiembro(StaffRole.MANAGER, StaffRole.WAITER)).toBe(true)
+    expect(puedeTocarAMiembro(StaffRole.OWNER, StaffRole.OWNER)).toBe(true)
+  })
+
+  it('sin rol de quien mira no ofrece nada', () => {
+    expect(puedeTocarAMiembro(null, StaffRole.WAITER)).toBe(false)
   })
 })

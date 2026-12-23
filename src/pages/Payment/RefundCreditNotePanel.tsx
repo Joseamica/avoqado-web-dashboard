@@ -464,11 +464,11 @@ function PorImporteDialog({
                 {esGlobal
                   ? t('creditNote.byAmount.explainGlobal', {
                       defaultValue:
-                        'Avoqado no puede comprobar cuánto se facturó de cada artículo de esta devolución. Puedes acreditar lo devuelto repartido por tasa en proporción a lo que queda de este ticket en la factura global.',
+                        'Avoqado no puede comprobar cuánto se facturó de cada producto de esta devolución. Puedes acreditar lo devuelto repartido por tasa en proporción a lo que queda de este ticket en la factura global.',
                     })
                   : t('creditNote.byAmount.explain', {
                       defaultValue:
-                        'Avoqado no puede comprobar cuánto se facturó de cada artículo de esta devolución. Puedes acreditar lo devuelto repartido por tasa en proporción a lo que queda en la factura.',
+                        'Avoqado no puede comprobar cuánto se facturó de cada producto de esta devolución. Puedes acreditar lo devuelto repartido por tasa en proporción a lo que queda en la factura.',
                     })}
               </p>
               <dl className="space-y-1.5 rounded-lg border border-input p-3 text-xs" data-testid="reparto-por-importe">

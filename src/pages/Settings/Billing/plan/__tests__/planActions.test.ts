@@ -415,6 +415,57 @@ describe('mixed changes are assisted in phase 1 (spec §4.2)', () => {
   })
 })
 
+describe('a function the plan brought is never «bought alone» because of its minimumTier today (Codex r7 #5)', () => {
+  it('🔴 a campaign Pro that came with PROMOTIONS, now moved to Premium, drops to Gratis keeping RESERVATIONS → self-serve', () => {
+    const entries = [
+      entry('BASE_POS', 'FREE', 'FREE'),
+      entry('LOYALTY_PROGRAM', 'PRO', 'PLAN', 199),
+      entry('RESERVATIONS', 'PRO', 'PLAN', 129),
+      entry('PROMOTIONS', 'PREMIUM', 'PLAN', 149),
+    ]
+    const input = {
+      ...base,
+      origin: contractOrigin('PRO', 'sub_h'),
+      target: 'FREE' as const,
+      marked: ['RESERVATIONS'],
+      grid: grid(entries),
+      replacements: replacements([
+        { subscriptionId: 'sub_h', featureCodes: ['LOYALTY_PROGRAM', 'RESERVATIONS', 'PROMOTIONS'], replaceable: true },
+      ]),
+    }
+    expect(mixedChange(input)).toBe(false)
+    expect(planOperation(input)).toMatchObject({ kind: 'HYBRID_DROP', replaceSubscriptionIds: ['sub_h'] })
+  })
+
+  it('NONE, GRANDFATHERED and FREE say nothing about where it came from: they fall to minimumTier, on the safe (assisted) side', () => {
+    for (const source of ['NONE', 'GRANDFATHERED', 'FREE'] as const) {
+      const entries = [entry('RESERVATIONS', 'PRO', 'PLAN', 129), entry('COMMISSIONS', 'PREMIUM', source, 199)]
+      const input = {
+        ...base,
+        origin: contractOrigin('PRO', 'sub_h'),
+        target: 'FREE' as const,
+        marked: ['RESERVATIONS'],
+        grid: grid(entries),
+        replacements: replacements([{ subscriptionId: 'sub_h', featureCodes: ['RESERVATIONS', 'COMMISSIONS'], replaceable: true }]),
+      }
+      expect(planOperation(input)).toEqual({ kind: 'ASSISTED', tier: 'FREE' })
+    }
+  })
+
+  it('… while a function the server marks as bought alone keeps it assisted', () => {
+    const entries = [entry('RESERVATIONS', 'PRO', 'PLAN', 129), entry('COMMISSIONS', 'PREMIUM', 'STANDALONE', 199)]
+    const input = {
+      ...base,
+      origin: contractOrigin('PRO', 'sub_h'),
+      target: 'FREE' as const,
+      marked: ['RESERVATIONS'],
+      grid: grid(entries),
+      replacements: replacements([{ subscriptionId: 'sub_h', featureCodes: ['RESERVATIONS', 'COMMISSIONS'], replaceable: true }]),
+    }
+    expect(planOperation(input)).toEqual({ kind: 'ASSISTED', tier: 'FREE' })
+  })
+})
+
 describe('the chosen offer: the promotion, or its list when the owner asked for it', () => {
   it('preferList swaps a marked function to its list offer', () => {
     const op = planOperation({

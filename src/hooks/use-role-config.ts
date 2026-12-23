@@ -1,21 +1,18 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from './use-current-venue'
 import { useAuth } from '@/context/AuthContext'
+import { useAccess } from './use-access'
 import roleConfigService, {
   getRoleDisplayNameFromConfig,
   getRoleColorFromConfig,
   isRoleActiveInConfig,
   getSortedRolesFromConfig,
 } from '@/services/role-config.service'
-import {
-  RoleConfig,
-  RoleConfigInput,
-  StaffRole,
-} from '@/types'
+import { RoleConfig, RoleConfigInput, StaffRole } from '@/types'
 import { useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { deriveBusinessCategory, getSectorRoleDisplayNames } from '@/config/sector-terminology'
-import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 
 /**
  * Query key for role configs
@@ -50,16 +47,23 @@ export function useRoleConfig() {
   // use the first venue the user has access to. This ensures role display
   // names load correctly on /organizations/:orgId/* pages.
   const effectiveVenueId = venueId || user?.venues?.[0]?.id || null
+  // En una sucursal, sólo quien tiene `role-config:read` pide los nombres: los demás se quedan con los de su giro sin un 403 por
+  // pantalla (hz:a221c0c8:D1). En páginas de la organización no hay permisos cargados de sucursal: se piden como antes.
+  const { can } = useAccess()
+  const puedeLeer = !venueId || can('role-config:read')
 
   // Fetch role configs
   const configQuery = useQuery({
     queryKey: roleConfigQueryKey(effectiveVenueId),
-    queryFn: () => roleConfigService.getRoleConfigs(effectiveVenueId!),
-    enabled: !!effectiveVenueId,
-    staleTime: 5 * 60 * 1000, // 5 minutes - configs don't change often
+    // Con límite: una lectura que no contesta no deja «Apariencia» en gris para siempre; falla y sale «Reintentar» (Codex r13 #4).
+    // 30 s en total, reintentos incluidos (Codex r17 #7).
+    queryFn: leerConPlazoTotal(config => roleConfigService.getRoleConfigs(effectiveVenueId!, config)),
+    enabled: !!effectiveVenueId && puedeLeer,
+    // Sin `staleTime`: con el default de TanStack los nombres se releen al volver a la pestaña o al abrir otra pantalla. Con 5 min,
+    // «Equipo» en otra pestaña seguía diciendo el nombre anterior tras renombrar el puesto (Codex r20 #4, hz:a3cf9914:D25).
     gcTime: 30 * 60 * 1000, // 30 minutes cache
-    // Roles sin `role-config:read` reciben 403 y se quedan con los nombres por defecto: reintentar no cambia eso.
-    retry: reintentarSalvoSinPermiso,
+    // Un 403 (p. ej. en la organización, sin el permiso en la primera sucursal) no se arregla reintentando.
+    retry: false,
   })
   const { data: configData, isLoading, error } = configQuery
 
@@ -67,9 +71,11 @@ export function useRoleConfig() {
 
   // Update configs mutation
   const updateMutation = useMutation({
-    mutationFn: (updates: RoleConfigInput[]) =>
-      roleConfigService.updateRoleConfigs(effectiveVenueId!, updates),
-    onSuccess: () => {
+    // Sin red se intenta y falla con su aviso; pausada, la pantalla esperaría «Guardando…» hasta que volviera (Codex r10 #5).
+    networkMode: 'always',
+    mutationFn: (updates: RoleConfigInput[]) => roleConfigService.updateRoleConfigs(effectiveVenueId!, updates),
+    // También si falla: sin respuesta pudo quedar, y lo que se ve después debe ser lo del SERVIDOR (Codex r11 #2).
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: roleConfigQueryKey(effectiveVenueId) })
     },
   })
@@ -94,7 +100,7 @@ export function useRoleConfig() {
    */
   const sectorRoleNames = useMemo(
     () => getSectorRoleDisplayNames(deriveBusinessCategory(currentVenue?.type), i18n.language),
-    [currentVenue?.type, i18n.language]
+    [currentVenue?.type, i18n.language],
   )
 
   /**
@@ -105,7 +111,7 @@ export function useRoleConfig() {
     (role: StaffRole | string): string => {
       return getRoleDisplayNameFromConfig(role, configs, sectorRoleNames)
     },
-    [configs, sectorRoleNames]
+    [configs, sectorRoleNames],
   )
 
   /**
@@ -116,7 +122,7 @@ export function useRoleConfig() {
     (role: StaffRole | string): string | null => {
       return getRoleColorFromConfig(role, configs)
     },
-    [configs]
+    [configs],
   )
 
   /**
@@ -127,7 +133,7 @@ export function useRoleConfig() {
     (role: StaffRole | string): boolean => {
       return isRoleActiveInConfig(role, configs)
     },
-    [configs]
+    [configs],
   )
 
   /**
@@ -142,7 +148,7 @@ export function useRoleConfig() {
    * Use this for role selectors to exclude hidden roles.
    */
   const activeRoles = useMemo(() => {
-    return sortedConfigs.filter((c) => c.isActive)
+    return sortedConfigs.filter(c => c.isActive)
   }, [sortedConfigs])
 
   /**
@@ -150,9 +156,9 @@ export function useRoleConfig() {
    */
   const getConfig = useCallback(
     (role: StaffRole | string): RoleConfig | undefined => {
-      return configs.find((c) => c.role === role)
+      return configs.find(c => c.role === role)
     },
-    [configs]
+    [configs],
   )
 
   return {

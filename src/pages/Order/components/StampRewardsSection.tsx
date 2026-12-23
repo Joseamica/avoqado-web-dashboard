@@ -106,18 +106,23 @@ export function StampRewardsSection({ order }: Props) {
               <p className="mt-0.5 text-xs text-muted-foreground">{t('card.redeem.earnedOn', { date: formatDate(premio.createdAt) })}</p>
             </div>
 
-            <PermissionGate permission="loyalty:redeem">
-              <Button
-                size="sm"
-                className="shrink-0 cursor-pointer"
-                disabled={canjear.isPending}
-                onClick={() => canjear.mutate(premio.id)}
-                data-tour="stamp-reward-redeem"
-              >
-                {canjear.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
-                {t('card.redeem.action')}
-              </Button>
-            </PermissionGate>
+            {premio.onlyAtCheckout ? (
+              // Un combo sólo se canjea en la caja al cobrar: ofrecer «Aplicar» sería un botón que el servidor rechaza.
+              <p className="shrink-0 text-xs text-muted-foreground">{t('card.redeem.onlyAtCheckout')}</p>
+            ) : (
+              <PermissionGate permission="loyalty:redeem">
+                <Button
+                  size="sm"
+                  className="shrink-0 cursor-pointer"
+                  disabled={canjear.isPending}
+                  onClick={() => canjear.mutate(premio.id)}
+                  data-tour="stamp-reward-redeem"
+                >
+                  {canjear.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                  {t('card.redeem.action')}
+                </Button>
+              </PermissionGate>
+            )}
           </div>
         ))}
       </div>

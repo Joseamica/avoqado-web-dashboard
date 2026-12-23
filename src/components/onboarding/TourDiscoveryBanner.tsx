@@ -51,18 +51,19 @@ export function TourDiscoveryBanner({
     <div
       role="status"
       className={cn(
-        'flex items-start gap-3 rounded-lg border border-input bg-muted/40 px-4 py-3',
+        'flex flex-wrap items-start gap-3 rounded-lg border border-input bg-muted/40 px-4 py-3',
         className,
       )}
     >
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
         <GraduationCap className="h-4 w-4" />
       </div>
-      <div className="min-w-0 flex-1">
+      {/* basis-48: si al texto le quedan menos de 12rem (celular), los botones bajan a su propio renglón */}
+      <div className="min-w-0 flex-1 basis-48">
         <p className="text-sm font-semibold text-foreground">{title}</p>
         <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <Button size="sm" onClick={onStart}>
           {ctaLabel ?? 'Ver tour guiado'}
         </Button>
@@ -70,7 +71,7 @@ export function TourDiscoveryBanner({
           variant="ghost"
           size="icon"
           aria-label="Cerrar"
-          onClick={() => setDismissed(true)}
+          onClick={() => setDismissed(true, { warnOnError: true })}
           className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
         >
           <X className="h-4 w-4" />

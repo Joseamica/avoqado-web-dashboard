@@ -118,7 +118,8 @@ export function RecipeUsageDialog({ open, onOpenChange, rawMaterial, onRecipeCli
                       </div>
                       <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1">
                         <span>{t('recipes.fields.currentPrice')}: {Currency(Number(product.price))}</span>
-                        <span>{t('recipes.fields.totalCost')}: {Currency(Number(product.recipe.totalCost))}</span>
+                        {/* `recipe.totalCost` es el costo de UNA porción, el mismo que usa el % de abajo. */}
+                        <span>{t('recipes.fields.costPerServing')}: {Currency(Number(product.recipe.totalCost))}</span>
                         <span className={`font-medium ${foodCostPercentage > 35 ? 'text-destructive' : foodCostPercentage > 30 ? 'text-yellow-600 dark:text-yellow-400' : 'text-green-600 dark:text-green-400'}`}>
                           {t('pricing.fields.foodCostPercentage')}: {foodCostPercentage.toFixed(1)}%
                         </span>

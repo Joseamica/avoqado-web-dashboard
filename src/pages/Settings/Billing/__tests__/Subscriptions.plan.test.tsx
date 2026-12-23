@@ -22,7 +22,7 @@ vi.mock('@/hooks/usePlanOffer', async () => {
   return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
 })
 
-const access = { manage: true }
+const access = { manage: true, card: true, cargando: false }
 vi.mock('react-i18next', async () => {
   const { default: es } = await import('@/locales/es/billing.json')
   const lookup = (key: string) => key.split('.').reduce((node: any, part) => node?.[part], es)
@@ -43,7 +43,12 @@ vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'venue', venue: { timezone: 'America/Mexico_City', name: 'Estética Luna' } }),
 }))
 vi.mock('@/hooks/use-access', () => ({
-  useAccess: () => ({ can: (permission: string) => permission !== 'billing:subscriptions:manage' || access.manage }),
+  useAccess: () => ({
+    isLoading: access.cargando,
+    can: (permission: string) =>
+      !access.cargando &&
+      (permission === 'billing:subscriptions:manage' ? access.manage : permission === 'billing:payment-methods:manage' ? access.card : true),
+  }),
 }))
 const { toastSpy } = vi.hoisted(() => ({ toastSpy: vi.fn() }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastSpy }) }))
@@ -99,7 +104,6 @@ const plan = (origin: object, extra: object = {}) => ({
   paymentMethod: null,
   stripeSubscriptionId: null,
   retentionOfferEligible: false,
-  pauseOfferEligible: false,
   grandfathered: false,
   origin: { ...NO_ORIGIN, ...origin },
   ...extra,
@@ -190,6 +194,8 @@ const review = () => document.querySelector('[data-tour="plan-review"]') as HTML
 beforeEach(() => {
   ofertaActual.valor = OFERTA_V1
   access.manage = true
+  access.card = true
+  access.cargando = false
   toastSpy.mockReset()
   vi.mocked(getVenuePlan).mockResolvedValue(plan({}) as never)
   vi.mocked(hybridBilling.featureGrid).mockResolvedValue(GRID as never)
@@ -212,6 +218,14 @@ describe('the plan row says where the plan comes from', () => {
     }
   })
 
+  // hz:8c238e5b:D2: con internet lento la consulta del plan sigue apagada mientras llegan los permisos, y se pintaba «Gratis» a quien paga.
+  it('🔴 mientras cargan los permisos: «Cargando», y no un «Gratis» que nadie leyó', () => {
+    access.cargando = true
+    renderPage()
+    expect(screen.getByText(esBilling.loading)).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  })
+
   it('Gratis is the current plan, with no status line', async () => {
     renderPage()
     const free = await screen.findByRole('radio', { name: /Gratis/ })
@@ -226,6 +240,46 @@ describe('the plan row says where the plan comes from', () => {
     expect(await screen.findByText('Se renueva el 2026-10-27')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cancelar plan' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Actualizar método de pago' })).toBeEnabled()
+    expect(document.querySelector('[data-tour="plan-card-permission"]')).toBeNull()
+  })
+
+  // hz:nube0000:nafc2676 (Codex r4): desde la lista de funciones el suspendido elegía Premium y ya no podía deshacerlo.
+  it('🔴 plan suspendido: ni los planes ni la lista de funciones dejan elegir otro; activo, sí', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO) as never)
+    const activo = renderPage()
+    // La tarjeta de la función es casilla (se vende suelta) o botón (sube de plan): cualquiera de las dos deja elegir.
+    const elegible = () => screen.queryByRole('checkbox', { name: /CFDI/ }) ?? screen.queryByRole('button', { name: /CFDI/ })
+    await waitFor(() => expect(elegible()).toBeEnabled())
+    activo.unmount()
+
+    vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO, { state: 'suspended' }) as never)
+    renderPage()
+    expect(await screen.findByText(esBilling.plan.row.paymentPending)).toBeInTheDocument()
+    expect(document.querySelector('[data-tour="feature-tile-cfdi"]')).toBeInTheDocument()
+    expect(elegible()).toBeNull()
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toBeDisabled()
+  })
+
+  // hz:a3cf9914:D31 (hz:abdd85a0:D1, founder «A»): el portal de Stripe pone la tarjeta del plan: pide también «Gestionar Métodos de Pago».
+  it('🔴 sin «Gestionar Métodos de Pago», «Actualizar método de pago» sale apagado con el aviso; «Cancelar plan» sigue', async () => {
+    access.card = false
+    vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO) as never)
+    renderPage()
+    expect(await screen.findByText('Se renueva el 2026-10-27')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Actualizar método de pago' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancelar plan' })).toBeEnabled()
+    expect(document.querySelector('[data-tour="plan-card-permission"]')).toHaveTextContent(esBilling.plan.selection.cardPermission)
+  })
+
+  // Codex r5 #5: sin NINGUNA de las dos, el aviso nombra las dos (dar sólo «Suscripciones» no prende el botón).
+  it('🔴 sin «Gestionar Suscripciones» ni «Gestionar Métodos de Pago», el aviso de la tarjeta nombra las dos', async () => {
+    access.manage = false
+    access.card = false
+    vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO) as never)
+    renderPage()
+    expect(await screen.findByText('Se renueva el 2026-10-27')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Actualizar método de pago' })).toBeDisabled()
+    expect(document.querySelector('[data-tour="plan-card-permission"]')).toHaveTextContent(esBilling.plan.selection.cardPermission)
   })
 
   it('a plan by contract: "Cancelar renovación"', async () => {
@@ -637,7 +691,8 @@ describe('what the page keeps honest when something fails or changes mid-way', (
     expect(screen.queryByRole('radio', { name: /Gratis/ })).toBeNull()
     expect(screen.queryByText('Tu plan actual')).toBeNull()
     expect(review()).toBeNull()
-    expect(screen.getByText('checkout cerrado')).toBeInTheDocument()
+    // Planes libres (Codex d3a r1 H1): sin «Tu plan» no se sabe qué se vende: tampoco el panel de compras.
+    expect(screen.queryByText('checkout cerrado')).toBeNull()
   })
 
   // D4 (5-nov): two clicks in the same instant both reached the server before `busy` disabled the button.
@@ -735,9 +790,7 @@ describe('back from Stripe', () => {
   it('D4: «¡Bienvenido a Plus!» sale de la cotización del plan releído aunque la oferta siga cargando', async () => {
     ofertaActual.valor = OFERTA_CARGANDO
     const cotizacion = { versionNumber: 2, planes: { PRO: { displayName: 'Plus', vendible: true, monthly: null, annual: null } } }
-    vi.mocked(getVenuePlan).mockResolvedValue(
-      plan(CLASSIC_PRO, { hasPlan: true, state: 'active', planTier: 'PRO', cotizacion }) as never,
-    )
+    vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO, { hasPlan: true, state: 'active', planTier: 'PRO', cotizacion }) as never)
     renderPage('/?checkout=success')
     await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ title: esBilling.plan.checkoutSuccess.replace('{{plan}}', 'Plus') }), {
       timeout: 8000,
@@ -859,6 +912,17 @@ describe('«Tu plan» con la versión del editor (B2, Task 12)', () => {
     expect(
       screen.getByText(esBilling.plan.row.trialNoCard.replace('{{date}}', '2026-12-10').replace('{{tier}}', 'Pro')),
     ).toBeInTheDocument()
+  })
+
+  it('🔴 sin «Gestionar Métodos de Pago», «Poner mi tarjeta» sale apagado con el aviso y no abre el portal', async () => {
+    access.card = false
+    vi.mocked(getVenuePlan).mockResolvedValue(enPrueba(prueba('SIN_TARJETA'), { origin: { ...PRUEBA_PRO, faltaTarjeta: true } }) as never)
+    renderPage()
+    await waitFor(() => expect(review()).toHaveTextContent(S.addCard))
+    expect(review()).toBeDisabled()
+    expect(screen.getAllByText(S.cardPermission).length).toBeGreaterThan(0)
+    await userEvent.click(review())
+    expect(getBillingPortalUrl).not.toHaveBeenCalled()
   })
 
   it('🔴 al volver con ?portal=tarjeta: CON_TARJETA → «Listo: al terminar tu prueba se cobrarán $810.84 en tu tarjeta ••••4242»; SIN_TARJETA → «Todavía no vemos tu tarjeta…»', async () => {

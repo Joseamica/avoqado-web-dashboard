@@ -6,7 +6,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import InviteAccept from '@/pages/InviteAccept'
 import { useAuth } from '@/context/AuthContext'
 import api from '@/api'
-import { consumeInviteToken } from '@/lib/pendingInvitation'
 
 /**
  * The invitation screen used to offer exactly one way in: create a password. That is the wrong ask
@@ -94,8 +93,9 @@ describe('InviteAccept — Google is a first-class way to accept', () => {
 
     await userEvent.click(button)
 
-    await waitFor(() => expect(loginWithGoogle).toHaveBeenCalledTimes(1))
-    expect(consumeInviteToken()).toBe('tok-123')
+    // El código viaja en el arranque de Google (AuthContext lo guarda): así un login normal nunca lleva uno viejo
+    // (hz:77148fd2:D2).
+    await waitFor(() => expect(loginWithGoogle).toHaveBeenCalledWith('tok-123'))
   })
 
   it('shows direct accept — not a password form — to a signed-in account with no password', async () => {

@@ -12,7 +12,7 @@
       "role": "Rol"
     },
     "searchPlaceholder": "Buscar miembro...",
-    "emptyUsers": "No hay miembros disponibles en este venue.",
+    "emptyUsers": "No hay miembros disponibles en esta sucursal.",
     "emptySearch": "Ningún usuario coincide con la búsqueda.",
     "reasonLabel": "Motivo (requerido)",
     "reasonPlaceholder": "Ej: Ticket #123 - cliente reporta que no ve pagos",
@@ -43,15 +43,15 @@
     },
     "MANAGER": {
       "name": "Gerente",
-      "description": "Supervisión — administra staff y ve reportes del venue."
+      "description": "Supervisión — administra al personal y ve reportes de la sucursal."
     },
     "ADMIN": {
       "name": "Administrador",
-      "description": "Configuración del venue — menús, promociones, integraciones."
+      "description": "Configuración de la sucursal — menús, promociones, integraciones."
     },
     "OWNER": {
       "name": "Dueño",
-      "description": "Acceso total al venue — incluye facturación y permisos."
+      "description": "Acceso total a la sucursal — incluye facturación y permisos."
     }
   },
   "banner": {

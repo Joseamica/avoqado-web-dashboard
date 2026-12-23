@@ -27,8 +27,24 @@ export const setupService = {
   /** Finalize setup and create venue. `language` is the wizard locale, persisted onto the venue for transactional emails. */
   completeSetup: (orgId: string, language?: 'es' | 'en') => api.post(`/api/v1/onboarding/organizations/${orgId}/v2/complete`, { language }),
 
-  /** Get current onboarding progress (shared with v1) */
-  getProgress: (orgId: string) => api.get(`/api/v1/onboarding/organizations/${orgId}/progress`),
+  /**
+   * Get current onboarding progress (shared with v1). Planes libres D2: con la liga de un plan oculto (`ligaDelPlan`), la cotización de
+   * Pro/Premium la incluye si ese plan es el oculto (el SERVIDOR la revisa y la firma; nunca la guarda en el progreso).
+   */
+  getProgress: (orgId: string, liga?: string | null) =>
+    liga
+      ? api.get(`/api/v1/onboarding/organizations/${orgId}/progress`, { params: { liga } })
+      : api.get(`/api/v1/onboarding/organizations/${orgId}/progress`),
+
+  /**
+   * Planes libres D2 (E1): la prueba SIN tarjeta de un plan nuevo; el SERVIDOR cierra el alta en la misma transacción. La misma
+   * `clientKey` (guardada antes de pedirla) contesta la misma prueba; `yaExistia: true` = la que el negocio ya tenía.
+   */
+  startLocalTrial: (
+    orgId: string,
+    body: { planId: string; clientKey: string; ligaToken?: string; language?: 'es' | 'en' },
+  ): Promise<{ yaExistia: boolean; prueba: { id: string; planId: string; startsAt: string; endsAt: string } }> =>
+    api.post(`/api/v1/onboarding/organizations/${orgId}/v2/start-local-trial`, body).then(res => res.data?.data ?? res.data),
 
   /** Start/initialize onboarding progress */
   startOnboarding: (orgId: string) => api.post(`/api/v1/onboarding/organizations/${orgId}/start`, undefined, { repetible: true }),

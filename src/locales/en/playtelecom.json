@@ -395,6 +395,9 @@
     "actions": "Actions",
     "addCategory": "New Category",
     "preview": "TPV Preview",
+    "orgCategories": {
+      "soloDuenoOrg": "Only the organization owner can change these categories, because they apply to every store. If you need a change, ask the organization owner."
+    },
     "orgTpvConfig": {
       "title": "Organization TPV Configuration",
       "description": "Default TPV module and attendance values for all stores in the organization. Stores with their own configuration keep their values.",
@@ -447,6 +450,7 @@
     "reload": "Reload"
   },
   "supervisor": {
+    "heatmapRangeTooLong": "This map shows up to {{max}} days. Choose a shorter range.",
     "goalDialog": {
       "createTitle": "Create Sales Goal",
       "editTitle": "Edit Goal",
@@ -474,6 +478,7 @@
     },
     "orgGoals": {
       "title": "Organization Goals",
+      "soloDuenoOrg": "Only the organization owner can change these goals, because they apply to every store. If you need a change, ask the organization owner.",
       "description": "Default goals that apply to all stores without a custom goal",
       "createTitle": "Create Organization Goal",
       "editTitle": "Edit Organization Goal",
@@ -488,7 +493,13 @@
       "revertToOrg": "Revert to organization",
       "revertConfirm": "Delete the custom goal? The store will inherit the organization goal.",
       "success": "Organization goal saved",
+      "deleteError": "Could not delete the organization goal",
       "deleteSuccess": "Organization goal deleted",
+      "deleteConfirmTitle": "Delete the organization goal?",
+      "deleteConfirmDescription": "The {{valor}} · {{periodo}} goal will be removed from every store without its own goal. You can create it again later.",
+      "deleteConfirmAction": "Delete",
+      "salesCount_one": "{{count}} sale",
+      "salesCount_other": "{{count}} sales",
       "error": "Error saving organization goal"
     },
     "tabs": {
@@ -609,13 +620,13 @@
       "omitir": "Skip",
       "error": "Error"
     },
-    "createButton": "Create {{count}} sale",
-    "createButton_plural": "Create {{count}} sales",
+    "createButton_one": "Create {{count}} sale",
+    "createButton_other": "Create {{count}} sales",
     "resultTitle": "Result",
-    "createdSummary": "{{count}} created",
-    "createdSummary_plural": "{{count}} created",
-    "omittedSummary": "{{count}} skipped",
-    "omittedSummary_plural": "{{count}} skipped",
+    "createdSummary_one": "{{count}} created",
+    "createdSummary_other": "{{count}} created",
+    "omittedSummary_one": "{{count}} skipped",
+    "omittedSummary_other": "{{count}} skipped",
     "erroredSummary": "{{count}} with error",
     "noOrg": "Could not find the current organization",
     "uploadErrorTitle": "Could not process the file",
@@ -625,17 +636,32 @@
       "approved": "Approved",
       "rejected": "Rejected"
     },
-    "rejectedCount": "{{count}} rejected",
-    "rejectedCount_plural": "{{count}} rejected",
-    "rejectedSummary": "{{count}} of them rejected",
-    "rejectedSummary_plural": "{{count}} of them rejected",
+    "rejectedCount_one": "{{count}} rejected",
+    "rejectedCount_other": "{{count}} rejected",
+    "rejectedSummary_one": "{{count}} of them rejected",
+    "rejectedSummary_other": "{{count}} of them rejected",
     "unknownHeadersTitle": "Some columns in your file are not being read",
     "unknownHeadersHint": "If any of them was meant to affect the sale (the status, for example), check that its name matches the template before confirming.",
     "retry": "Retry",
     "duplicate": "Duplicate",
     "linkingDuplicate": "This linking number was already registered on another sale",
     "portedDuplicate": "This ported number was already registered on another sale",
-    "formatHintLinking": "Excel (.xlsx) with columns: ID SIM, Promotor, ID Promotor, ID Tienda, Nombre de la Tienda, Fecha, Tipo de Venta, Forma de Pago, Monto de Venta, Número de vinculación and, on portability rows, Número portado. Optional: Estatus de Venta (Aprobada or Rechazada) and Motivo de Rechazo."
+    "duplicateOrg": "{{number}}: {{detail}}",
+    "duplicateInFile": "Also in this file: SIM {{sims}}",
+    "formatHintLinking": "Excel (.xlsx) with columns: ID SIM, Promotor, ID Promotor, ID Tienda, Nombre de la Tienda, Fecha, Tipo de Venta, Forma de Pago, Monto de Venta, Número de vinculación and, on portability rows, Número portado. Optional: Estatus de Venta (Aprobada or Rechazada) and Motivo de Rechazo.",
+    "bucketDone": {
+      "crear": "Created",
+      "omitir": "Skipped",
+      "error": "Error"
+    },
+    "resultRowsTitle": "Result per row",
+    "uploadSummary": {
+      "done": "File read",
+      "partial": "File read, with rows in error",
+      "success": "Ready to create",
+      "errors": "With error"
+    },
+    "previousResultTitle": "The previous upload finished"
   },
   "common": {
     "active": "Active",

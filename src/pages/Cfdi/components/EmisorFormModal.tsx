@@ -41,6 +41,8 @@ const emisorObject = z.object({
   invoiceCashSales: z.boolean(),
   // C1 (T10, ajuste del founder): las ventas cobradas fuera de la terminal en la global. Apagado de fábrica.
   includeOffTerminalSalesInGlobal: z.boolean(),
+  // hz:b0c28cec:D3: autofactura con el QR del ticket de un RFC sin comercios. Apagado de fábrica.
+  autofacturaSinComercio: z.boolean(),
   includeCashInAccounting: z.boolean(),
   isnRatePct: z.number().min(0).max(10), // ISN como PORCENTAJE (0-10); se guarda como fracción
 })
@@ -64,9 +66,13 @@ interface EmisorFormModalProps {
   onClose: () => void
   /** When set, edits this emisor; otherwise creates a new one. */
   emisor?: Emisor | null
+  /** hz:b0c28cec:D3: comercios ligados a ESTE RFC. Con alguno, la autofactura del ticket se prende por comercio. */
+  comerciosLigados?: number
+  /** hz:b0c28cec:D3: el negocio tiene (o tendrá, si es un alta) más de un RFC: las ventas sin terminal no se facturan. */
+  variosRfc?: boolean
 }
 
-export function EmisorFormModal({ open, onClose, emisor }: EmisorFormModalProps) {
+export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, variosRfc = false }: EmisorFormModalProps) {
   const { t } = useTranslation('cfdi')
   const upsertMutation = useUpsertEmisor()
   const bimestralOnly621 = t('emisorForm.bimestralOnly621')
@@ -84,6 +90,7 @@ export function EmisorFormModal({ open, onClose, emisor }: EmisorFormModalProps)
       globalPeriodicity: 'MENSUAL',
       invoiceCashSales: false,
       includeOffTerminalSalesInGlobal: false,
+      autofacturaSinComercio: false,
       includeCashInAccounting: false,
       isnRatePct: 0,
     },
@@ -103,11 +110,15 @@ export function EmisorFormModal({ open, onClose, emisor }: EmisorFormModalProps)
       invoiceCashSales: emisor?.invoiceCashSales ?? false,
       // Un servidor anterior a la T10 no manda el campo: apagado.
       includeOffTerminalSalesInGlobal: emisor?.includeOffTerminalSalesInGlobal ?? false,
+      autofacturaSinComercio: emisor?.autofacturaSinComercio ?? false,
       includeCashInAccounting: emisor?.includeCashInAccounting ?? false,
       isnRatePct: Math.round(Number(emisor?.isnRate ?? 0) * 100 * 100) / 100, // fracción → % (2 decimales)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, emisor])
+
+  // hz:b0c28cec:D3: con comercios ligados o varios RFC el interruptor no aplica: se ve apagado y se guarda apagado (lo que se ve).
+  const autofacturaNoAplica = variosRfc || comerciosLigados > 0
 
   const onSubmit = (values: EmisorFormValues) => {
     upsertMutation.mutate(
@@ -123,6 +134,7 @@ export function EmisorFormModal({ open, onClose, emisor }: EmisorFormModalProps)
           globalPeriodicity: values.globalPeriodicity,
           invoiceCashSales: values.invoiceCashSales,
           includeOffTerminalSalesInGlobal: values.includeOffTerminalSalesInGlobal,
+          autofacturaSinComercio: autofacturaNoAplica ? false : values.autofacturaSinComercio,
           includeCashInAccounting: values.includeCashInAccounting,
           isnRate: values.isnRatePct / 100, // % → fracción
         },
@@ -342,6 +354,36 @@ export function EmisorFormModal({ open, onClose, emisor }: EmisorFormModalProps)
                     </div>
                     <FormControl>
                       <Switch checked={field.value} onCheckedChange={field.onChange} className="cursor-pointer" />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="autofacturaSinComercio"
+                render={({ field }) => (
+                  <FormItem
+                    data-tour="emisor-form-autofactura-sin-comercio"
+                    className="flex items-center justify-between gap-3 rounded-lg border border-input p-4"
+                  >
+                    <div className="space-y-0.5 pr-2">
+                      <FormLabel>{t('emisorForm.autofacturaSinComercio')}</FormLabel>
+                      <FormDescription>
+                        {variosRfc
+                          ? t('emisorForm.autofacturaSinComercioVariosRfc')
+                          : comerciosLigados > 0
+                            ? t('emisorForm.autofacturaSinComercioConComercios')
+                            : t('emisorForm.autofacturaSinComercioHint')}
+                      </FormDescription>
+                    </div>
+                    <FormControl>
+                      <Switch
+                        checked={autofacturaNoAplica ? false : field.value}
+                        onCheckedChange={field.onChange}
+                        disabled={autofacturaNoAplica}
+                        className="cursor-pointer disabled:cursor-not-allowed"
+                      />
                     </FormControl>
                   </FormItem>
                 )}

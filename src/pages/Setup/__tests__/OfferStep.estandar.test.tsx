@@ -14,6 +14,7 @@
  * Las garantías de los caminos que la pantalla ya no ofrece (pagar hoy $694.84, anual, Gratis) se
  * trasladaron aquí, al cuerpo de la prueba (spec §6-bis 3). El servidor y sus pruebas no cambian.
  */
+import { ConQueryClient } from '@/test/conQueryClient'
 import { useEffect, useState } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -122,6 +123,7 @@ function pintarEstandar(props: Partial<React.ComponentProps<typeof OfferStep>> =
       onFreePlan={onFreePlan}
       {...props}
     />,
+    { wrapper: ConQueryClient },
   )
 }
 
@@ -519,7 +521,7 @@ describe('viñetas de los planes según el giro', () => {
     expect(await vinetas('PRO')).toEqual([
       'Cobra con tarjeta y efectivo',
       'Usuarios ilimitados',
-      'Corte y arqueo de caja',
+      'Corte de caja y conteo de efectivo',
       'Lealtad, promociones y reservas',
     ])
     expect(await vinetas('PREMIUM')).toContain('Control de inventario')

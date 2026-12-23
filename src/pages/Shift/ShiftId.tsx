@@ -20,6 +20,7 @@ import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import api from '@/api'
+import { recargarSinCortar } from './recargarSinCortar'
 import { useAccess } from '@/hooks/use-access'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -66,6 +67,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CashReconciliationSummary } from './components/CashReconciliationSummary'
 import { CorrectCashCountDialog } from './components/CorrectCashCountDialog'
 import { ShiftCashDrawerCard } from './components/ShiftCashDrawerCard'
+import { recargarTrasAviso } from './recargarTrasAviso'
 import { UnifiedPaymentSection } from './components/UnifiedPaymentSection'
 
 // ========== TYPES & INTERFACES ==========
@@ -87,6 +89,13 @@ const getShiftStatusConfig = (status: string) => {
         icon: CheckCircle2,
         color: 'text-muted-foreground',
         bg: 'bg-muted',
+        border: 'border-transparent',
+      }
+    case 'CLOSING':
+      return {
+        icon: Clock,
+        color: 'text-amber-800 dark:text-amber-400',
+        bg: 'bg-amber-100 dark:bg-amber-900/30',
         border: 'border-transparent',
       }
     case 'OPEN':
@@ -464,8 +473,10 @@ export default function ShiftId() {
   // Fetch the shift data
   const shiftQuery = useQuery({
     queryKey: ['shift', venueId, shiftId],
-    queryFn: async () => {
-      const response = await api.get(`/api/v1/dashboard/venues/${venueId}/shifts/${shiftId}`)
+    // `signal`: «Atrás» antes de que cargue corta la petición; si no, al volver se reutilizaba su respuesta vieja y un turno
+    // ya cerrado salía «Abierto» (hz:1d10e3f9:D3).
+    queryFn: async ({ signal }) => {
+      const response = await api.get(`/api/v1/dashboard/venues/${venueId}/shifts/${shiftId}`, { signal })
       return response.data
     },
   })
@@ -509,20 +520,19 @@ export default function ShiftId() {
   }, [shift])
 
   // Real-time shift updates via Socket.IO
+  // El aviso no trae importes: el recuadro dice sólo quién, y sale al instante a quien tiene abierta esta pantalla (que ya
+  // pide «Ver turnos» para entrar). Las cifras llegan con la recarga de este turno, que el SERVIDOR protege.
   useShiftSocketEvents(venueId, {
     onShiftClosed: event => {
-      if (event.shiftId === shiftId) {
-        toast({
-          title: t('notifications.shiftClosed'),
-          description: t('notifications.shiftClosedDescription', {
-            totalSales: Currency(event.totalSales || 0),
-          }),
-        })
-        queryClient.invalidateQueries({ queryKey: ['shift', venueId, shiftId] })
-        queryClient.invalidateQueries({
-          predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
-        })
-      }
+      if (event.shiftId !== shiftId) return
+      queryClient.invalidateQueries({
+        predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
+      })
+      void recargarTrasAviso(queryClient, { queryKey: ['shift', venueId, shiftId] })
+      toast({
+        title: t('notifications.shiftClosed'),
+        description: event.staffName,
+      })
     },
     onShiftUpdated: event => {
       if (event.shiftId === shiftId) {
@@ -534,8 +544,9 @@ export default function ShiftId() {
   // Real-time payment updates to refresh shift totals
   const handlePaymentCompleted = useCallback(
     (_event: any) => {
-      queryClient.invalidateQueries({ queryKey: ['shift', venueId, shiftId] })
-      queryClient.invalidateQueries({
+      // Si una lectura ya viaja, se deja terminar y se pide otra: el SERVIDOR pudo leerla antes del cobro (hz:1d10e3f9:D3).
+      void recargarSinCortar(queryClient, { queryKey: ['shift', venueId, shiftId] })
+      void recargarSinCortar(queryClient, {
         predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
       })
     },
@@ -656,6 +667,9 @@ export default function ShiftId() {
   const shiftStatus = shift?.status || (shift?.endTime ? 'CLOSED' : 'OPEN')
   const statusConfig = getShiftStatusConfig(shiftStatus)
   const StatusIcon = statusConfig.icon
+  // D3 (hz:abdd85a0:D3): un turno CLOSING (la TPV ya dice «Caja cerrándose») no se pinta «Abierto».
+  const statusLabel =
+    shiftStatus === 'CLOSED' ? t('detail.statusClosed') : shiftStatus === 'CLOSING' ? t('detail.statusClosing') : t('detail.statusOpen')
 
   // ========== RENDER ==========
   return (
@@ -675,7 +689,7 @@ export default function ShiftId() {
                     className={`${statusConfig.bg} ${statusConfig.color} ${statusConfig.border} border`}
                   >
                     <StatusIcon className="h-3 w-3 mr-1" />
-                    {shiftStatus === 'CLOSED' ? t('detail.statusClosed') : t('detail.statusOpen')}
+                    {statusLabel}
                   </Badge>
                 </div>
                 <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
@@ -762,7 +776,7 @@ export default function ShiftId() {
                       <AlertDialogHeader>
                         <AlertDialogTitle>{tCommon('superadmin.delete.title')}</AlertDialogTitle>
                         <AlertDialogDescription>
-                          {tCommon('superadmin.delete.description', { item: `Turno #${shift.turnId}` })}
+                          {tCommon('superadmin.delete.description', { item: `Corte #${shift.turnId}` })}
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
@@ -932,7 +946,7 @@ export default function ShiftId() {
                     </div>
                     <div>
                       <p className="text-sm font-medium text-foreground">
-                        {shiftStatus === 'CLOSED' ? t('detail.statusClosed') : t('detail.statusOpen')}
+                        {statusLabel}
                       </p>
                       <p className="text-[10px] text-muted-foreground">
                         {t('detail.sidebar.lastUpdate')}: {formatDateShort(shift.updatedAt, i18n.language, venueTimezone)}

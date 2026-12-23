@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { permisoCoincide, permisosQueCoinciden, type SuperCategory, type AccentColor } from '@/lib/permissions/permissionGroups'
 import PermissionToggle from './PermissionToggle'
+import { AvisoDeDependencia, useDependenciasDelEditor } from './DependenciasDelEditor'
 
 // Icon mapping for super-categories
 const ICON_MAP: Record<string, React.ReactNode> = {
@@ -73,7 +74,7 @@ const GlassCard: React.FC<{
     className={cn(
       'relative rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm',
       'shadow-sm transition-all duration-300',
-      className
+      className,
     )}
   >
     {children}
@@ -120,7 +121,7 @@ function PermissionCategoryGroup({
   }, [category.permissions, categoryKey, searchTerm, t])
 
   // Check selection state for this category
-  const { allSelected, noneSelected: _noneSelected } = useMemo(() => {
+  const { allSelected, noneSelected } = useMemo(() => {
     const selected = category.permissions.filter(p => selectedPermissions.has(p))
     return {
       allSelected: selected.length === category.permissions.length,
@@ -128,13 +129,27 @@ function PermissionCategoryGroup({
     }
   }, [category.permissions, selectedPermissions])
 
+  const dep = useDependenciasDelEditor()
+  // En el editor de PUESTOS (con dependencias a la vista) «a medias» el botón APAGA, como Square: nunca completa la categoría
+  // de un golpe y concede dinero sin que se vea. El de conjuntos (`aMediasCompleta`) completa, como antes.
+  const apagaAlTocar = dep && !dep.aMediasCompleta ? !noneSelected : allSelected
+
   // Toggle all permissions in this category
   const toggleAll = () => {
     if (disabled) return
 
+    // Editor de roles con dependencias a la vista (hz:e255fb63:D3): lo que arrastra, primero se pregunta.
+    if (dep) {
+      const candidatos = category.permissions.filter(p =>
+        apagaAlTocar ? selectedPermissions.has(p) && !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) : !selectedPermissions.has(p),
+      )
+      dep.pedir(`movil:${categoryKey}`, candidatos, !apagaAlTocar)
+      return
+    }
+
     category.permissions.forEach(permission => {
       // Skip critical permissions when deselecting
-      if (!allSelected) {
+      if (!apagaAlTocar) {
         // Selecting all
         if (!selectedPermissions.has(permission)) {
           onChange(permission, true)
@@ -168,11 +183,10 @@ function PermissionCategoryGroup({
           disabled={disabled}
           className="h-6 sm:h-7 px-1.5 sm:px-2 text-[10px] sm:text-xs text-muted-foreground hover:text-foreground flex-shrink-0"
         >
-          {allSelected
-            ? t('rolePermissions.deselectAll', 'Deselect All')
-            : t('rolePermissions.selectAll', 'Select All')}
+          {apagaAlTocar ? t('rolePermissions.deselectAll', 'Deselect All') : t('rolePermissions.selectAll', 'Select All')}
         </Button>
       </div>
+      <AvisoDeDependencia ancla={`movil:${categoryKey}`} />
 
       <div className="grid gap-1.5 sm:gap-2 sm:grid-cols-2">
         {filteredPermissions.map(permission => (
@@ -227,7 +241,7 @@ export function PermissionSuperCategory({
         key,
         ...PERMISSION_CATEGORIES[key],
       })),
-    [superCategory.categoryKeys]
+    [superCategory.categoryKeys],
   )
 
   // Calculate enabled/total counts and modifications
@@ -287,14 +301,17 @@ export function PermissionSuperCategory({
               {/* Permission count badge */}
               <Badge
                 variant={enabledCount === totalCount ? 'default' : 'outline'}
-                className={cn('text-[10px] sm:text-xs', enabledCount === totalCount && 'bg-green-500 hover:bg-green-600 text-primary-foreground')}
+                className={cn(
+                  'text-[10px] sm:text-xs',
+                  enabledCount === totalCount && 'bg-green-500 hover:bg-green-600 text-primary-foreground',
+                )}
               >
                 {enabledCount}/{totalCount}
               </Badge>
               <ChevronRight
                 className={cn(
                   'w-3.5 h-3.5 sm:w-4 sm:h-4 text-muted-foreground transition-transform duration-200',
-                  (isExpanded || shouldAutoExpand) && 'rotate-90'
+                  (isExpanded || shouldAutoExpand) && 'rotate-90',
                 )}
               />
             </div>

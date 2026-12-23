@@ -20,6 +20,8 @@ import { ColorPicker } from '@/components/ui/color-picker'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useAccess } from '@/hooks/use-access'
+import { consultaDeLaSucursal } from '@/lib/consultaDeLaSucursal'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { cn } from '@/lib/utils'
 
@@ -62,11 +64,7 @@ export function EditBrandIdentityModal({ open, onClose }: EditBrandIdentityModal
     heroImageUrl?: string | null
     primaryColor?: string | null
   }>({
-    queryKey: ['get-venue-data', venueId],
-    queryFn: async () => {
-      const res = await api.get(`/api/v1/dashboard/venues/${venueId}`)
-      return res.data
-    },
+    ...consultaDeLaSucursal(venueId),
     enabled: !!venueId && open,
   })
   const { data: venue } = venueQuery
@@ -91,14 +89,24 @@ export function EditBrandIdentityModal({ open, onClose }: EditBrandIdentityModal
     setPreviewMode('appointments')
   }, [open, venue])
 
+  // hz:a3cf9914:D31 (hz:b82ca1b7:D3): guardar la marca pide «Editar datos de la sucursal», como su ruta.
+  const { can } = useAccess()
+  const puedeGuardar = can('venues:edit-info')
+
   const saveMutation = useMutation({
     mutationFn: async () => {
-      return api.put(`/api/v1/dashboard/venues/${venueId}`, {
-        logo: logoSmall || null,
-        logoFull: logoFull || null,
-        heroImageUrl: heroImageUrl || null,
-        primaryColor: primaryColor || null,
-      })
+      // hz:a3cf9914:D31 (Codex r1 #3): sólo lo que cambió respecto de lo leído; un `null` quita la imagen (el SERVIDOR ya lo respeta).
+      const quiere = { logo: logoSmall, logoFull, heroImageUrl, primaryColor }
+      const leido = {
+        logo: venue?.logo ?? '',
+        logoFull: venue?.logoFull ?? '',
+        heroImageUrl: venue?.heroImageUrl ?? '',
+        primaryColor: venue?.primaryColor ?? '',
+      }
+      const cambios = Object.fromEntries(
+        (Object.keys(quiere) as (keyof typeof quiere)[]).filter(k => quiere[k] !== leido[k]).map(k => [k, quiere[k] || null]),
+      )
+      return api.put(`/api/v1/dashboard/venues/${venueId}`, cambios)
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
@@ -131,16 +139,24 @@ export function EditBrandIdentityModal({ open, onClose }: EditBrandIdentityModal
         </Button>
       </>
     ) : (
-      <Button
-        onClick={() => saveMutation.mutate()}
-        disabled={saveMutation.isPending || !lecturaLista}
-        className="rounded-full"
-      >
+      <>
+        {!puedeGuardar && (
+          <span className="max-w-xs text-xs text-muted-foreground" data-tour="brand-identity-permission">
+            {t('onlineBooking.brandIdentity.needPermission')}
+          </span>
+        )}
+        <Button
+          onClick={() => saveMutation.mutate()}
+          disabled={saveMutation.isPending || !lecturaLista || !puedeGuardar}
+          className="rounded-full"
+          data-tour="brand-identity-complete"
+        >
         {saveMutation.isPending ? (
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
         ) : null}
         {t('onlineBooking.brandIdentity.complete')}
-      </Button>
+        </Button>
+      </>
     )
 
   const title =

@@ -29,8 +29,8 @@ import { readHybridOffer } from '@/lib/hybridIntent'
 import { HybridOnboardingButton } from '@/components/billing/HybridOnboardingButton'
 import { FeatureCatalogBrowser } from '@/components/billing/FeatureCatalogBrowser'
 import { salesWhatsAppLink, type TierId } from '@/config/plan-catalog'
-import { nombreDeGratisEnBeneficios, useNombresDelPlan, usePlanOffer } from '@/hooks/usePlanOffer'
-import { novedadesDelPlan, valorDeCelda } from '@/config/plan-comparison'
+import { listasDelEditor, nombreDeGratisEnBeneficios, useNombresDelPlan, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
+import { comparacionConNombres, nombreDeFila, novedadesDelPlan, valorDeCelda } from '@/config/plan-comparison'
 import { setupService } from '@/services/setup.service'
 import { pedidoCompartido, type PedidoEnVuelo } from './pedidoCompartido'
 import { useToast } from '@/hooks/use-toast'
@@ -99,6 +99,12 @@ export function PlanStep({
   // B4: con la versión del editor (`quote.oferta`) los nombres, los días y los montos salen de ELLA; sin versión, lo de hoy.
   const ofertaDelAlta = quote?.oferta ?? null
   const ofertaVigente = usePlanOffer()
+  // Lo que agrega cada plan sale de las listas del SERVIDOR (sin ellas, del mapa de hoy).
+  const tierDeVigente = usePlanDeFuncion()
+  // Si la cotización es de OTRA versión que la vigente, las listas de la vigente no le corresponden: viñetas de siempre.
+  const otraVersion = !!ofertaDelAlta && ofertaVigente.estado === 'servidor' && ofertaVigente.offerVersion !== ofertaDelAlta.versionNumber
+  const tierDe = otraVersion ? undefined : tierDeVigente
+  const tablaDePlanes = comparacionConNombres(otraVersion ? undefined : listasDelEditor(ofertaVigente)?.nombres)
   const nombreDelPlan = useNombresDelPlan(ofertaDelAlta ?? undefined)
   const [selectedTier, setSelectedTier] = useState<SelectableTier>(data.plan?.tier ?? 'PRO')
   const [intervalElegido, setInterval] = useState<'monthly' | 'annual'>(data.plan?.interval ?? 'monthly')
@@ -479,7 +485,7 @@ export function PlanStep({
               )}
               {/* Lo que este plan agrega sobre el de abajo, una línea por categoría: completo, pero corto. */}
               <ul className="flex flex-col gap-2.5">
-                {novedadesDelPlan(selectedTier).map(grupo => (
+                {novedadesDelPlan(selectedTier, tierDe, tablaDePlanes).map(grupo => (
                   <li key={grupo.categoria} className="flex gap-2.5 text-sm">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-foreground" aria-hidden="true" />
                     <span>
@@ -487,8 +493,8 @@ export function PlanStep({
                       <span className="text-muted-foreground">
                         {grupo.filas
                           .map(f => {
-                            const valor = valorDeCelda(f, selectedTier)
-                            const nombre = tBilling(`plan.compare.rows.${f.key}`)
+                            const valor = valorDeCelda(f, selectedTier, tierDe)
+                            const nombre = nombreDeFila(f, tBilling, i18n?.resolvedLanguage ?? i18n?.language)
                             return typeof valor === 'string'
                               ? `${nombre} ${tBilling(`plan.compare.values.${valor}`).toLowerCase()}`
                               : nombre

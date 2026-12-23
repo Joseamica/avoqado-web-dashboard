@@ -1,10 +1,10 @@
 {
-  "title": "Turnos",
+  "title": "Cortes de caja",
   "open": "Abierto",
   "closed": "Cerrado",
   "columns": {
     "status": "Estado",
-    "shiftId": "ID Turno",
+    "shiftId": "ID del corte",
     "openTime": "Apertura",
     "closeTime": "Cierre",
     "totalTip": "Propina Total",
@@ -13,7 +13,7 @@
     "total": "Total"
   },
   "editDialog": {
-    "description": "Editar turno #{{id}}"
+    "description": "Editar corte #{{id}}"
   },
   "methods": {
     "card": "Tarjeta",
@@ -22,7 +22,7 @@
     "CARD": "Tarjeta",
     "CREDIT_CARD": "Tarjeta de Crédito",
     "DEBIT_CARD": "Tarjeta de Débito",
-    "DIGITAL_WALLET": "Billetera Digital",
+    "DIGITAL_WALLET": "Cartera digital",
     "BANK_TRANSFER": "Transferencia",
     "OTHER": "Otro"
   },
@@ -38,21 +38,22 @@
     "copied": "Copiado!"
   },
   "detail": {
-    "loading": "Cargando información del turno...",
-    "notFound": "Turno no encontrado",
-    "backToShifts": "Volver a Turnos",
+    "loading": "Cargando información del corte...",
+    "notFound": "Corte no encontrado",
+    "backToShifts": "Volver a Cortes de caja",
     "statusClosed": "Cerrado",
     "statusOpen": "Abierto",
-    "turnId": "Turno",
+    "statusClosing": "Cerrándose",
+    "turnId": "Corte",
     "copiedToClipboard": "{{label}} copiado al portapapeles",
-    "turnIdLabel": "ID de Turno",
+    "turnIdLabel": "ID del corte",
     "systemIdLabel": "ID del Sistema",
     "openTimeLabel": "Hora de Apertura",
     "closeTimeLabel": "Hora de Cierre",
     "duration": "{{hours}}h {{minutes}}m",
     "actions": {
-      "copyId": "Copiar ID del Turno",
-      "export": "Exportar datos del turno",
+      "copyId": "Copiar ID del corte",
+      "export": "Exportar datos del corte",
       "editHint": "Haz clic en los valores para editarlos"
     },
     "stats": {
@@ -66,25 +67,25 @@
     },
     "timeline": {
       "title": "Actividad reciente",
-      "shiftOpened": "Turno abierto",
-      "shiftClosed": "Turno cerrado",
+      "shiftOpened": "Caja abierta",
+      "shiftClosed": "Caja cerrada",
       "paymentReceived": "Pago recibido"
     },
     "sections": {
       "payments": "Pagos",
-      "paymentsDesc": "{{count}} pago(s) en este turno",
-      "paymentMethods": "Metodos de Pago",
-      "paymentMethodsDesc": "Desglose por tipo de pago",
+      "paymentsDesc": "{{count}} pago(s) en este corte",
+      "paymentMethods": "Formas de pago",
+      "paymentMethodsDesc": "Desglose por forma de pago",
       "financial": "Resumen Financiero",
       "financialDesc": "Desglose de ventas y propinas",
-      "shiftInfo": "Información del Turno",
-      "shiftInfoDesc": "Detalles y tiempos del turno",
+      "shiftInfo": "Información del corte",
+      "shiftInfoDesc": "Detalles y tiempos del corte",
       "staff": "Ventas por Empleado",
-      "staffDesc": "Rendimiento del equipo durante el turno",
+      "staffDesc": "Rendimiento del equipo durante el corte",
       "orders": "Ordenes",
-      "ordersDesc": "{{count}} orden(es) en este turno",
+      "ordersDesc": "{{count}} orden(es) en este corte",
       "products": "Productos Vendidos",
-      "productsDesc": "Top productos del turno",
+      "productsDesc": "Top productos del corte",
       "viewAll": "Ver todo"
     },
     "paymentBreakdown": {
@@ -103,7 +104,7 @@
     },
     "ordersList": {
       "table": "Mesa",
-      "items": "articulos",
+      "items": "productos",
       "noOrders": "Sin ordenes registradas",
       "viewOrder": "Ver orden"
     },
@@ -116,7 +117,7 @@
       "base": "Base",
       "tip": "Propina",
       "view": "Ver",
-      "noPayments": "No hay pagos registrados para este turno."
+      "noPayments": "No hay pagos registrados para este corte."
     },
     "overview": {
       "subtotal": "Subtotal",
@@ -125,10 +126,10 @@
       "ofSubtotal": "del subtotal"
     },
     "cashReconciliation": {
-      "title": "Arqueo de caja",
+      "title": "Conteo de efectivo",
       "notCounted": "Sin conteo",
-      "notCountedDescription": "El turno se cerró sin registrar el efectivo físico.",
-      "balanced": "Caja cuadrada",
+      "notCountedDescription": "La caja se cerró sin contar el efectivo.",
+      "balanced": "Sin diferencia",
       "balancedDescription": "El efectivo contado coincide con la caja esperada.",
       "shortage": "Faltante",
       "shortageDescription": "Faltaron {{amount}} frente al efectivo esperado.",
@@ -138,11 +139,11 @@
       "difference": "Diferencia"
     },
     "fields": {
-      "turnId": "ID de Turno",
+      "turnId": "ID del corte",
       "systemId": "ID del Sistema",
       "startTime": "Hora de Inicio",
       "endTime": "Hora de Fin",
-      "venueId": "ID de Sucursal",
+      "venueId": "ID de la sucursal",
       "createdAt": "Creado",
       "updatedAt": "Ultima Actualizacion"
     },
@@ -150,21 +151,21 @@
       "status": "Estado",
       "lastUpdate": "Ultima actualizacion",
       "financialSummary": "Resumen Financiero",
-      "shiftInfo": "Info del Turno",
-      "turnId": "ID de Turno",
+      "shiftInfo": "Info del corte",
+      "turnId": "ID del corte",
       "payments": "Pagos",
       "duration": "Duración",
       "additionalInfo": "Info Adicional"
     },
     "footer": {
-      "shiftId": "ID de Turno: {{id}}",
+      "shiftId": "ID del corte: {{id}}",
       "generated": "Generado: {{date}}"
     },
     "toast": {
-      "deletedDesc": "El turno ha sido eliminado exitosamente",
-      "deleteErrorDesc": "No se pudo eliminar el turno",
-      "updatedDesc": "El turno ha sido actualizado exitosamente",
-      "updateErrorDesc": "No se pudo actualizar el turno"
+      "deletedDesc": "El corte se eliminó",
+      "deleteErrorDesc": "No se pudo eliminar el corte",
+      "updatedDesc": "El corte se actualizó",
+      "updateErrorDesc": "No se pudo actualizar el corte"
     },
     "correctCount": {
       "button": "Corregir conteo",
@@ -190,19 +191,18 @@
         "NO_LINKED_DRAWER": "Este corte no tiene caja ligada (es anterior al 3-sep o no usó caja); pídele la corrección a soporte",
         "DRAWER_NOT_CLOSED": "La caja de este corte sigue abierta o se cerró sin contar",
         "NO_SIGNED_DIFFERENCE": "Este corte no tiene una diferencia firmada que corregir",
-        "COUNT_MISMATCH": "La caja y el turno no coinciden; avisa a soporte",
+        "COUNT_MISMATCH": "La caja y el corte no coinciden; avisa a soporte",
         "TOO_MANY": "Este corte ya tiene 50 correcciones; pide ayuda a soporte"
       }
     }
   },
   "notifications": {
-    "shiftOpened": "Turno Abierto",
-    "shiftClosed": "Turno Cerrado",
-    "shiftClosedDescription": "Total de ventas: {{totalSales}}"
+    "shiftOpened": "Caja abierta",
+    "shiftClosed": "Caja cerrada"
   },
   "drawer": {
-    "title": "Caja física",
-    "subtitle": "El cajón que abren y cierran tu POS y tu terminal: fondo, ventas en efectivo, entradas, salidas y el conteo al cerrar. Los turnos de arriba son las ventas por jornada; esto es el dinero físico.",
+    "title": "Caja",
+    "subtitle": "El efectivo que abren y cierran tu POS y tu terminal: fondo, ventas en efectivo, entradas, retiros y el conteo al cerrar. Los cortes de arriba son las ventas de cada jornada; esto es el efectivo.",
     "now": "La caja de ahora",
     "history": "Historial de cajas",
     "loading": "Cargando…",
@@ -215,7 +215,7 @@
     "starting": "Fondo inicial",
     "cashSales": "Ventas en efectivo",
     "payIns": "Entradas",
-    "payOuts": "Salidas",
+    "payOuts": "Retiros",
     "expected": "Esperado",
     "stillOpen": "Sigue abierta",
     "notCounted": "Sin conteo",
@@ -230,7 +230,44 @@
       "counted": "Contado",
       "result": "Resultado"
     },
-    "cashRounding": "Redondeo de efectivo"
+    "cashRounding": "Redondeo de efectivo",
+    "closingNote": "Nota del cierre",
+    "after": {
+      "title": "Llegó después de cerrar",
+      "hint": "Movimientos que entraron a esta caja después de firmar el corte. El corte de arriba no cambia: esto es sólo para que lo veas.",
+      "type": {
+        "sale": "Venta en efectivo",
+        "refund": "Reembolso en efectivo",
+        "payIn": "Entrada de efectivo",
+        "payOut": "Retiro de efectivo",
+        "other": "Movimiento"
+      },
+      "noDevice": "Aparato no disponible",
+      "more": "Ver más",
+      "total": "Total que llegó después",
+      "withBalanced": "Con lo que llegó después: {{amount}}",
+      "withOver": "Con lo que llegó después: sobrante {{amount}}",
+      "withShort": "Con lo que llegó después: faltante {{amount}}"
+    },
+    "withoutDrawer": {
+      "title": "Efectivo sin corte",
+      "subtitle": "Cobros y reembolsos en efectivo de este día que no entraron a ninguna caja.",
+      "day": "Día",
+      "empty": "No hay efectivo sin corte en este día.",
+      "total_one": "{{count}} movimiento · {{amount}}",
+      "total_other": "{{count}} movimientos · {{amount}}",
+      "viewSale": "Ver venta",
+      "col": {
+        "time": "Hora del cobro",
+        "type": "Tipo",
+        "sale": "Venta",
+        "amount": "Importe",
+        "by": "Cobró"
+      },
+      "folio": "Folio {{folio}}"
+    },
+    "fromNotice": "Corte del aviso",
+    "fromNoticeError": "No se pudo cargar el corte del aviso."
   },
   "cashMachineDoubts": {
     "title": "Cobros de la máquina en duda",
@@ -278,7 +315,7 @@
       "received": "Recibió $",
       "returned": "Devolvió $",
       "receiptTime": "Hora del comprobante (opcional)",
-      "receiptTimeHelp": "Si no la tienes, la venta queda con turno por conciliar.",
+      "receiptTimeHelp": "Si no la tienes, la venta queda con corte por conciliar.",
       "evidence": "Qué viste en la máquina",
       "evidencePlaceholder": "Ej.: la pantalla dice «Pago completado», entró $200 y dio $50 de cambio",
       "submit": "Guardar",
@@ -334,7 +371,7 @@
       "title": "Terminar el cobro {{folio}}",
       "explain": "Se registra con lo que la máquina ya dijo; no tienes que teclear nada. Si llega algo nuevo de la máquina mientras lo lees, te pedimos confirmarlo otra vez.",
       "receiptTime": "Hora del comprobante: {{time}}.",
-      "noReceiptTime": "Sin hora del comprobante: la venta queda con turno por conciliar."
+      "noReceiptTime": "Sin hora del comprobante: la venta queda con corte por conciliar."
     },
     "incidents": {
       "heading": "Otras incidencias de la máquina",

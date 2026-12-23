@@ -370,12 +370,12 @@ test.describe('Services Tab in MenuMaker', () => {
 
     // Wait for types to load
     await page
-      .getByRole('button', { name: /Regular Item|Artículo Regular/i })
+      .getByRole('button', { name: /Regular Item|Producto regular/i })
       .waitFor({ state: 'visible', timeout: 10_000 })
 
     // Regular and Food & Bev should be visible
     await expect(
-      page.getByRole('button', { name: /Regular Item|Artículo Regular/i }),
+      page.getByRole('button', { name: /Regular Item|Producto regular/i }),
     ).toBeVisible()
     await expect(
       page.getByRole('button', { name: /Food & Beverage|Bebidas y alimentos preparados/i }),

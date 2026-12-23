@@ -86,7 +86,7 @@ const METHOD_LABELS: Record<PaymentMethod, string> = {
   CASH: 'Efectivo',
   CREDIT_CARD: 'Tarjeta de crédito',
   DEBIT_CARD: 'Tarjeta de débito',
-  DIGITAL_WALLET: 'Billetera digital',
+  DIGITAL_WALLET: 'Cartera digital',
   BANK_TRANSFER: 'Transferencia bancaria',
   CRYPTOCURRENCY: 'Criptomoneda',
   OTHER: 'Otro',

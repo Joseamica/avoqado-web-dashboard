@@ -20,7 +20,7 @@ import {
   TooltipTrigger,
   TooltipProvider,
 } from '@/components/ui/tooltip'
-import { useStoresSalesHeatmap } from '@/hooks/useStoresAnalysis'
+import { useStoresSalesHeatmap, MAX_DIAS_DEL_MAPA, rangoPasaDelMaximoDelMapa } from '@/hooks/useStoresAnalysis'
 import { exportToExcel, generateFilename } from '@/utils/export'
 import type { SalesHeatmapStaff } from '@/services/storesAnalysis.service'
 
@@ -136,6 +136,16 @@ export function SalesHeatmap({ startDate, endDate, filterVenueId, currency = 'MX
       rows.push(row)
     }
     await exportToExcel(rows, generateFilename('ventas'), 'Ventas')
+  }
+
+  if (rangoPasaDelMaximoDelMapa(startDate, endDate)) {
+    return (
+      <GlassCard className="p-6">
+        <p className="text-muted-foreground text-sm text-center py-8">
+          {t('supervisor.heatmapRangeTooLong', { max: MAX_DIAS_DEL_MAPA })}
+        </p>
+      </GlassCard>
+    )
   }
 
   if (isLoading) {

@@ -21,6 +21,7 @@ import { falloDeCarga, type EstadoDeCarga } from '@/lib/falloDeCarga'
 import { GripVertical, Image as ImageIcon, Search, Info, Upload } from 'lucide-react'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useToast } from '@/hooks/use-toast'
 import { useNavigate } from 'react-router-dom'
 import { useMenuMakerHeader } from './MenuMakerLayout'
 import { includesNormalized } from '@/lib/utils'
@@ -100,6 +101,7 @@ function SortableProduct({
 
 export default function Overview() {
   const { t } = useTranslation('menu')
+  const { toast } = useToast()
   const navigate = useNavigate()
   const { venueId, venueSlug: _venueSlug, fullBasePath } = useCurrentVenue()
   const queryClient = useQueryClient()
@@ -204,6 +206,18 @@ export default function Overview() {
     },
   })
 
+  // hz:f12ba928:D1: un orden que no se guardó no se queda pintado como si sí; vuelve el guardado y se dice.
+  const [ordenRechazado, setOrdenRechazado] = useState(0)
+  const alFallarElOrden = (error: unknown) => {
+    setOrdenRechazado(n => n + 1)
+    toast({
+      title: t('modifiers.toasts.updateError'),
+      description:
+        (error as { response?: { data?: { message?: string } } } | null)?.response?.data?.message ?? t('common:errors.checkConnection'),
+      variant: 'destructive',
+    })
+  }
+
   useEffect(() => {
     if (menusData) {
       const initialOrder = menusData.map(menu => menu.id)
@@ -227,7 +241,7 @@ export default function Overview() {
       setCategoryOrders(initialCategoryOrders)
       setExpandedMenus(initialExpandedState)
     }
-  }, [menusData])
+  }, [menusData, ordenRechazado])
 
   useEffect(() => {
     if (productsData) {
@@ -250,7 +264,7 @@ export default function Overview() {
 
       setLocalProductOrder(initialProductOrders)
     }
-  }, [productsData])
+  }, [productsData, ordenRechazado])
 
   const toggleMenuActiveMutation = useMutation({
     mutationFn: ({ menuId, active }: { menuId: string; active: boolean }) => menuService.updateMenu(venueId!, menuId, { active }),
@@ -264,6 +278,7 @@ export default function Overview() {
 
   const updateMenuOrderMutation = useMutation({
     mutationFn: (orderData: { id: string; displayOrder: number }[]) => menuService.reorderMenus(venueId!, orderData),
+    onError: alFallarElOrden,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['menus', venueId] })
     },
@@ -271,6 +286,7 @@ export default function Overview() {
 
   const updateCategoryOrderMutation = useMutation({
     mutationFn: (orderData: { id: string; displayOrder: number }[]) => menuService.reorderMenuCategories(venueId!, orderData),
+    onError: alFallarElOrden,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['menus', venueId] })
     },
@@ -278,6 +294,7 @@ export default function Overview() {
 
   const updateProductOrderMutation = useMutation({
     mutationFn: (orderData: { id: string; displayOrder: number }[]) => menuService.reorderProducts(venueId!, orderData),
+    onError: alFallarElOrden,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products', venueId] })
     },

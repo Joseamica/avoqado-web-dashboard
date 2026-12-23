@@ -10,11 +10,12 @@ import { usePlanOffer, useNombreDelPlan } from '@/hooks/usePlanOffer'
 import { sinIva } from '@/lib/sinIva'
 import { fmtPesos } from '@/lib/fmtPesos'
 import { cn } from '@/lib/utils'
+import { Lock } from 'lucide-react'
 
 interface FeatureGateProps {
   /** Feature code that gates this content (e.g. 'CFDI'). */
   feature: string
-  /** Override the advertised/required tier; defaults to getTierForFeature(feature). */
+  /** Override the advertised/required tier; defaults to the plan the SERVER lists (`usePlanQueAbre`). */
   requiredTier?: TierId
   children: React.ReactNode
 }
@@ -35,27 +36,94 @@ const ACCENT: Record<string, string> = {
   enterprise: 'text-slate-300',
 }
 
+/**
+ * El SERVIDOR quitó la función de todos los planes: no se manda a contratar un plan que no la trae (Codex r7). Quien la pagó
+ * suelta ya entró por la concesión; a los demás, escribirnos (o pedírsela al dueño).
+ */
+function FueraDeLosPlanes({ feature, texto, children }: { feature: string; texto: string; children: React.ReactNode }) {
+  const { t } = useTranslation('billing')
+  const { canPurchase } = useFeaturePrice(feature, { enabled: false })
+  return (
+    <div className="relative grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-input">
+      <div aria-hidden className="pointer-events-none col-start-1 row-start-1 select-none opacity-50 blur-[5px]">
+        {children}
+      </div>
+      <div className="relative z-10 col-start-1 row-start-1 grid place-items-center p-4">
+        <div className="w-full max-w-sm rounded-2xl border border-input bg-popover p-7 text-center shadow-2xl">
+          <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-muted text-muted-foreground">
+            <Lock className="h-6 w-6" />
+          </div>
+          <p className="mx-auto mb-3 max-w-[30ch] text-sm text-muted-foreground">{texto}</p>
+          {canPurchase ? (
+            <a
+              className="text-xs underline underline-offset-2 hover:text-foreground"
+              href={`mailto:hola@avoqado.io?subject=${encodeURIComponent(t('featureGate.aloneContactSubject', { feature }))}`}
+            >
+              {t('featureGate.aloneContact')}
+            </a>
+          ) : (
+            <p className="mb-1 text-xs text-muted-foreground">{t('featureGate.askOwner')}</p>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function FeatureGate({ feature, requiredTier, children }: FeatureGateProps) {
   const { t } = useTranslation('billing')
   const { fullBasePath } = useCurrentVenue()
   const navigate = useNavigate()
   // Tier-aware access (gates normal venues by plan tier — unlike canFeature which is white-label-only).
-  const { hasAccess, requiredTier: tierId } = useTierFeatureAccess(feature, requiredTier)
+  const { hasAccess, requiredTier: tierDelCatalogo, requiredPlan } = useTierFeatureAccess(feature, requiredTier)
+  // Planes libres: el plan que abre la función (Básico, por ejemplo) manda sobre el tier, que sólo pone el ícono y el color.
+  const tierId: TierId | null = !requiredPlan
+    ? tierDelCatalogo
+    : requiredPlan.id === 'FREE'
+      ? 'FREE'
+      : tierDelCatalogo && tierDelCatalogo !== 'FREE'
+        ? tierDelCatalogo
+        : 'PRO'
   // Sólo se pide el precio cuando el cartel se va a dibujar (`!hasAccess`).
   const { price: precioSuelto, ivaAparte, canSeePrices, canPurchase } = useFeaturePrice(feature, { enabled: !hasAccess })
   // B4: el nombre y el precio del plan salen de la oferta vigente del SERVIDOR; sin ella (cargando / sin dato) no hay línea de precio.
   const oferta = usePlanOffer({ enabled: !hasAccess })
-  const tierName = useNombreDelPlan(tierId, { enabled: !hasAccess })
+  // Sin plan que la traiga (`null`), el nombre no se pinta: el hook sólo necesita un nivel válido.
+  const nombreDelTier = useNombreDelPlan(tierId ?? 'PRO', { enabled: !hasAccess })
+  // Planes libres: el precio sale de la lista `planes` de la oferta pública. Sólo una lista válida que ya no lo trae dice «fuera de
+  // venta»; cargando, sin dato o sin la lista (SERVIDOR anterior), ni precio ni «fuera de venta» (Codex D1 plan r1 #5).
+  const listaDePlanes = requiredPlan && oferta.estado === 'servidor' ? oferta.planes : undefined
+  const planEnLaLista = listaDePlanes?.find(p => p.id === requiredPlan?.id)
+  // Codex D1 código r1 #3: el nombre sale de la MISMA lista que el precio; `/plan-tier` sólo si la lista no lo trae.
+  const tierName = planEnLaLista?.displayName ?? requiredPlan?.nombre ?? nombreDelTier
 
   if (hasAccess) return <>{children}</>
+  // Sin plan que la traiga, o con Gratis (no hay a qué «mejorar»: la foto del acceso aún no la trae), sin invitar a un plan.
+  if (tierId === null || tierId === 'FREE')
+    return (
+      <FueraDeLosPlanes
+        feature={feature}
+        texto={tierId === null ? t('featureGate.notInPlans') : t('featureGate.bodyNotOnSale', { tier: tierName })}
+      >
+        {children}
+      </FueraDeLosPlanes>
+    )
 
   const def = getTierDef(tierId)
   const Icon = def.icon
   const planDePago = tierId === 'PRO' || tierId === 'PREMIUM' ? tierId : null
   const ofertaDelPlan = planDePago && oferta.estado === 'servidor' ? oferta[planDePago] : null
   // Sólo un 200 puede decir que el plan no se vende hoy: ni precio ni botón para contratarlo (r2 #8).
-  const planFueraDeVenta = ofertaDelPlan?.onSale === false
-  const precioDelPlan = ofertaDelPlan && ofertaDelPlan.onSale ? ofertaDelPlan.monthly.netCents / 100 : null
+  const planFueraDeVenta = requiredPlan
+    ? listaDePlanes !== undefined && (planEnLaLista === undefined || planEnLaLista.monthly === null)
+    : ofertaDelPlan?.onSale === false
+  const precioDelPlan = requiredPlan
+    ? planEnLaLista?.monthly
+      ? planEnLaLista.monthly.netCents / 100
+      : null
+    : ofertaDelPlan && ofertaDelPlan.onSale
+      ? ofertaDelPlan.monthly.netCents / 100
+      : null
 
   return (
     // 🔴 El cartel va EN el flujo, en la misma celda que el contenido borroso (E6a-fix F7, QA H2): el contenedor mide lo que

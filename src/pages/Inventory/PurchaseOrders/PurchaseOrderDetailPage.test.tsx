@@ -1,34 +1,544 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import PurchaseOrderDetailPage from './PurchaseOrderDetailPage'
-import { purchaseOrderService, PurchaseOrderStatus, PurchaseOrderItemStatus, Unit, type PurchaseOrder } from '@/services/purchaseOrder.service'
+import AutoReorderSettings from '../AutoReorderSettings'
+import api from '@/api'
+import * as inventoryService from '@/services/inventory.service'
+import {
+  purchaseOrderService,
+  PurchaseOrderStatus,
+  PurchaseOrderItemStatus,
+  Unit,
+  type PurchaseOrder,
+  type AutoReorderReview,
+} from '@/services/purchaseOrder.service'
 
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venue: { id: 'venue' }, fullBasePath: '/venues/test' }) }))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueId: 'venue', venue: { id: 'venue' }, fullBasePath: '/venues/test' }),
+}))
+vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: React.ReactNode }) => children }))
+const socket = new EventEmitter()
+vi.mock('@/context/SocketContext', () => ({ useSocket: () => ({ socket }) }))
+const canEdit = vi.hoisted(() => vi.fn(() => true))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: canEdit }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => ({ setCustomSegment: vi.fn(), clearCustomSegment: vi.fn() }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock('@/hooks/use-unit-translation', () => ({ useUnitTranslation: () => ({ formatUnitWithQuantity: (_qty: number, unit: string) => unit }) }))
-vi.mock('./components/POActions', () => ({ POActions: () => null }))
+const toast = vi.hoisted(() => vi.fn())
+// D54: el aviso «Ya pedido» hace su propia lectura y tiene su prueba (components/__tests__/YaPedido.test.tsx).
+vi.mock('./components/YaPedido', () => ({ useYaPedido: () => () => undefined, AvisoYaPedido: () => null }))
+
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string, values?: Record<string, string>) => (values ? `${key} ${JSON.stringify(values)}` : key) }),
+}))
+vi.mock('@/hooks/use-unit-translation', () => ({
+  useUnitTranslation: () => ({ formatUnitWithQuantity: (_qty: number, unit: string) => unit }),
+}))
+vi.mock('./components/POActions', () => ({ POActions: ({ onSave }: { onSave: () => void }) => <button onClick={onSave}>guardar</button> }))
 vi.mock('./components/InvoiceSection', () => ({ InvoiceSection: () => null }))
+// Sólo se finge la hora; lo demás del módulo queda de verdad (otros componentes de la página lo usan).
+vi.mock('@/utils/datetime', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/utils/datetime')>()),
+  useVenueDateTime: () => ({ formatTime: () => '10:32' }),
+}))
 
 const order: PurchaseOrder = {
-  id: 'po', venueId: 'venue', supplierId: 'supplier', orderNumber: 'XML-test', status: PurchaseOrderStatus.APPROVED,
-  orderDate: new Date().toISOString(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), createdById: 'staff',
-  subtotal: '900', total: '1044', taxRate: '0' as unknown as number, taxAmount: '144', commissionRate: 0, commission: '0',
-  supplier: { name: 'Proveedor' }, items: [{ id: 'item', purchaseOrderId: 'po', rawMaterialId: 'raw', quantityOrdered: 3, quantityReceived: 0,
-    unit: Unit.KILOGRAM, unitPrice: '300', total: '900', receiveStatus: PurchaseOrderItemStatus.PENDING,
-    rawMaterial: { id: 'raw', name: 'Harina', unit: Unit.GRAM } }],
+  id: 'po',
+  venueId: 'venue',
+  supplierId: 'supplier',
+  orderNumber: 'XML-test',
+  status: PurchaseOrderStatus.APPROVED,
+  orderDate: new Date().toISOString(),
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  createdById: 'staff',
+  subtotal: '900',
+  total: '1044',
+  taxRate: '0' as unknown as number,
+  taxAmount: '144',
+  commissionRate: 0,
+  commission: '0',
+  supplier: { name: 'Proveedor' },
+  items: [
+    {
+      id: 'item',
+      purchaseOrderId: 'po',
+      rawMaterialId: 'raw',
+      quantityOrdered: 3,
+      quantityReceived: 0,
+      unit: Unit.KILOGRAM,
+      unitPrice: '300',
+      total: '900',
+      receiveStatus: PurchaseOrderItemStatus.PENDING,
+      rawMaterial: { id: 'raw', name: 'Harina', unit: Unit.GRAM },
+    },
+  ],
 }
 
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
-function mount(value = order) {
-  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockResolvedValue({ data: value } as any)
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <MemoryRouter initialEntries={['/orders/po']}><Routes><Route path="/orders/:poId" element={<PurchaseOrderDetailPage />} /></Routes></MemoryRouter>
-  </QueryClientProvider>)
+const pendingReview = {
+  state: 'PENDING',
+  reviewKey: 'seen',
+  review: {
+    orderNumber: order.orderNumber,
+    venueName: 'QA',
+    supplierName: 'Proveedor',
+    to: 'qa@example.invalid',
+    shippingAddress: 'QA',
+    items: [],
+    subtotal: '900',
+    tax: '144',
+    total: '1044',
+  },
+} satisfies AutoReorderReview
+const pendingOrder = { ...order, status: PurchaseOrderStatus.DRAFT, autoGenerated: true, autoReorderReview: pendingReview }
+
+it.each([
+  ['AUTO_REORDER_MATERIAL_CHANGED', 'autoReview.materialChanged'],
+  ['AUTO_REORDER_RECENT_REJECTION', 'autoReview.recentRejection'],
+  ['AUTO_REORDER_REVIEW_CHANGED', 'autoReview.reviewChanged'],
+])('shows the localized reason for a blocked send (%s)', async (code, translation) => {
+  const send = vi.spyOn(purchaseOrderService, 'confirmAutoReorder').mockRejectedValue({
+    response: { status: 409, data: { code, message: 'Conflicto del servidor' } },
+  })
+  mount(pendingOrder)
+  fireEvent.click(await screen.findByRole('button', { name: 'autoReview.send' }))
+  expect(await screen.findByText(translation)).toBeInTheDocument()
+  expect(send).toHaveBeenCalledExactlyOnceWith('venue', 'po', 'seen')
+  expect(screen.getByRole('button', { name: 'actions.cancelOrder' })).toBeInTheDocument()
+})
+
+afterEach(() => {
+  cleanup()
+  onlineManager.setOnline(true)
+  focusManager.setFocused(undefined)
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  toast.mockReset()
+  canEdit.mockReturnValue(true)
+})
+function mount(value: PurchaseOrder | Error = order) {
+  vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
+  const lectura = vi.spyOn(purchaseOrderService, 'getPurchaseOrder')
+  if (value instanceof Error) lectura.mockRejectedValue(value)
+  else lectura.mockResolvedValue({ data: value } as any)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/orders/po']}>
+        <Routes>
+          <Route path="/orders/:poId" element={<PurchaseOrderDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return client
 }
+
+it.each(['FAILED', 'SENT'] as const)('b17: refreshes an open order when the email becomes %s and stops polling', async state => {
+  vi.useFakeTimers()
+  focusManager.setFocused(true)
+  const sent = { ...order, status: PurchaseOrderStatus.SENT, autoGenerated: true, autoReorderResend: { blockedReason: null } }
+  const confirmed: PurchaseOrder = { ...sent, autoReorderReview: { state: 'SENDING', revision: 0, canResend: false } }
+  mount(confirmed)
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(screen.getByText('statuses.SENT')).toBeVisible()
+  expect(screen.getByText('autoReview.sending')).toBeVisible()
+
+  const getOrder = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  const autoReorderReview = state === 'FAILED' ? { state, reason: 'SERVICE', revision: 0 } : { state, delivered: true }
+  getOrder.mockResolvedValue({ success: true, data: { ...sent, autoReorderReview } })
+  act(() => {
+    socket.emit('auto_reorder_order_updated', { venueId: 'other-venue', purchaseOrderId: 'po' })
+    socket.emit('auto_reorder_order_updated', { venueId: 'venue', purchaseOrderId: 'other-order' })
+  })
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(getOrder).toHaveBeenCalledTimes(2)
+  act(() => {
+    socket.emit('auto_reorder_order_updated', { venueId: 'venue', purchaseOrderId: 'po' })
+  })
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(screen.getByText(state === 'FAILED' ? 'autoReview.emailServiceHelp' : 'autoReview.emailSent')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'autoReview.resendEmail' })).toBeEnabled()
+  expect(screen.getByText('statuses.SENT')).toBeVisible()
+  expect(getOrder).toHaveBeenCalledTimes(3)
+  await act(() => vi.advanceTimersByTimeAsync(180_000))
+  expect(getOrder).toHaveBeenCalledTimes(3)
+})
+
+it.each([false, true])('r27-4: finds a late acceptance on focus without polling a failed email (uncertain: %s)', async uncertain => {
+  vi.useFakeTimers()
+  focusManager.setFocused(true)
+  const sent = { ...order, status: PurchaseOrderStatus.SENT, autoGenerated: true, autoReorderResend: { blockedReason: null } }
+  const email = { state: 'FAILED', reason: 'SERVICE', revision: 0, uncertain } as const
+  mount({ ...sent, autoReorderReview: email })
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(screen.getByText(uncertain ? 'autoReview.emailUncertainHelp' : 'autoReview.emailServiceHelp')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'autoReview.resendEmail' })).toBeVisible()
+  const getOrder = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  getOrder.mockResolvedValue({ success: true, data: { ...sent, autoReorderReview: { state: 'SENT', delivered: true } } })
+  await act(() => vi.advanceTimersByTimeAsync(180_000))
+  expect(getOrder).toHaveBeenCalledTimes(2)
+  act(() => focusManager.setFocused(false))
+  act(() => focusManager.setFocused(true))
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(screen.getByText('autoReview.emailSent')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'autoReview.resendEmail' })).toBeEnabled()
+})
+
+it('b22: shows Reenviar correo while the email says Correo enviado', async () => {
+  mount({
+    ...order,
+    status: PurchaseOrderStatus.SENT,
+    autoGenerated: true,
+    autoReorderResend: { blockedReason: null },
+    autoReorderReview: { state: 'SENT' },
+  })
+  expect(await screen.findByText('autoReview.emailSent')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'autoReview.resendEmail' })).toBeEnabled()
+})
+
+it('r27-2: a received order hides a stale failure and resend action', async () => {
+  mount({
+    ...order,
+    status: PurchaseOrderStatus.RECEIVED,
+    autoGenerated: true,
+    autoReorderReview: { state: 'FAILED', reason: 'SERVICE', revision: 0 },
+  })
+  expect(await screen.findByText('statuses.RECEIVED')).toBeVisible()
+  expect(screen.queryByText('autoReview.emailServiceHelp')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'autoReview.resendEmail' })).toBeNull()
+})
+
+it('picks up a permanent bounce after acceptance even when the venue socket misses it', async () => {
+  vi.useFakeTimers()
+  focusManager.setFocused(true)
+  const sent = { ...order, status: PurchaseOrderStatus.SENT, autoGenerated: true, autoReorderResend: { blockedReason: null } }
+  mount({ ...sent, autoReorderReview: { state: 'SENT' } })
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(screen.getByText('autoReview.emailSent')).toBeVisible()
+  const getOrder = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  getOrder.mockResolvedValue({
+    success: true,
+    data: { ...sent, autoReorderReview: { state: 'FAILED', reason: 'RECIPIENT', revision: 0 } },
+  })
+  await act(() => vi.advanceTimersByTimeAsync(181_000))
+  expect(screen.getByText('autoReview.emailRecipientHelp')).toBeVisible()
+  expect(screen.getByText('statuses.SENT')).toBeVisible()
+  await act(() => vi.advanceTimersByTimeAsync(180_000))
+  expect(getOrder).toHaveBeenCalledTimes(3)
+})
+
+it.each([true, false])('confirms once for two clicks (secure context: %s)', async secure => {
+  if (!secure) vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+  const sent = { ...order, status: PurchaseOrderStatus.SENT, autoGenerated: true, autoReorderResend: { blockedReason: null } }
+  const resend = vi.spyOn(purchaseOrderService, 'resendAutoReorderEmail').mockResolvedValue({ state: 'SENT' })
+  mount({ ...sent, autoReorderReview: { state: 'SENDING', revision: 0, canResend: false } })
+  const open = await screen.findByRole('button', { name: 'autoReview.resendEmail' })
+  fireEvent.click(open)
+  const dialog = screen.getByRole('alertdialog', { name: 'autoReview.resendEmail' })
+  expect(dialog).toHaveTextContent('autoReview.resendConfirmation {"proveedor":"Proveedor"}')
+  expect(resend).not.toHaveBeenCalled()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'common:cancel' }))
+  expect(resend).not.toHaveBeenCalled()
+  fireEvent.click(open)
+  const confirm = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'autoReview.resendEmail' })
+  act(() => {
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+  })
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  expect(resend).toHaveBeenCalledExactlyOnceWith('venue', 'po', secure ? expect.any(String) : expect.stringMatching(/^[a-f0-9]{32}$/))
+  expect(open).toBeEnabled()
+})
+
+it.each([{}, { response: { status: 503 } }, { code: 'ERR_CANCELED' }])(
+  'r31-1: keeps the window and repeats the same confirmation after %j',
+  async error => {
+    const sent = { ...order, status: PurchaseOrderStatus.SENT, autoGenerated: true, autoReorderResend: { blockedReason: null } }
+    const resend = vi
+      .spyOn(purchaseOrderService, 'resendAutoReorderEmail')
+      .mockRejectedValueOnce(error)
+      .mockResolvedValue({ state: 'SENT' })
+    mount(sent)
+    fireEvent.click(await screen.findByRole('button', { name: 'autoReview.resendEmail' }))
+    const dialog = within(screen.getByRole('alertdialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'autoReview.resendEmail' }))
+    expect(await dialog.findByText('autoReview.resendUnconfirmed')).toBeVisible()
+    fireEvent.click(dialog.getByRole('button', { name: 'common:retry' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(resend.mock.calls[0]).toEqual(['venue', 'po', expect.any(String)])
+    expect(resend.mock.calls[1]).toEqual(resend.mock.calls[0])
+
+    fireEvent.click(screen.getByRole('button', { name: 'autoReview.resendEmail' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'autoReview.resendEmail' }))
+    await waitFor(() => expect(resend).toHaveBeenCalledTimes(3))
+    expect(resend.mock.calls[2][2]).not.toBe(resend.mock.calls[0][2])
+  },
+)
+
+it('r31-1: an uncertain response from the mail provider also offers the same retry', async () => {
+  const sent = { ...order, status: PurchaseOrderStatus.SENT, autoGenerated: true, autoReorderResend: { blockedReason: null } }
+  const resend = vi
+    .spyOn(purchaseOrderService, 'resendAutoReorderEmail')
+    .mockResolvedValueOnce({ state: 'FAILED', reason: 'SERVICE', uncertain: true })
+    .mockResolvedValueOnce({ state: 'SENT' })
+  mount(sent)
+  fireEvent.click(await screen.findByRole('button', { name: 'autoReview.resendEmail' }))
+  const dialog = within(screen.getByRole('alertdialog'))
+  fireEvent.click(dialog.getByRole('button', { name: 'autoReview.resendEmail' }))
+  expect(await dialog.findByText('autoReview.resendUnconfirmed')).toBeVisible()
+  fireEvent.click(dialog.getByRole('button', { name: 'common:retry' }))
+  await waitFor(() => expect(resend).toHaveBeenCalledTimes(2))
+  expect(resend.mock.calls[1]).toEqual(resend.mock.calls[0])
+})
+
+it.each(['resend', 'send', 'cancel pending'] as const)(
+  'r31-2: %s fails offline immediately and never sends after reconnecting',
+  async action => {
+    const sent = { ...order, status: PurchaseOrderStatus.SENT, autoGenerated: true, autoReorderResend: { blockedReason: null } }
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: { state: 'SENT' } } })
+    const client = mount(action === 'resend' ? sent : pendingOrder)
+    const openButton = action === 'resend' ? 'autoReview.resendEmail' : action === 'send' ? 'autoReview.send' : 'actions.cancelOrder'
+    const open = await screen.findByRole('button', { name: openButton })
+    if (action !== 'send') fireEvent.click(open)
+    const button = action === 'send' ? open : within(screen.getByRole('alertdialog')).getByRole('button', { name: openButton })
+    const connection = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    act(() => onlineManager.setOnline(false))
+    fireEvent.click(button)
+
+    await waitFor(() => expect(client.getMutationCache().getAll()[0]?.state.status).toBe('error'))
+    expect(await screen.findByText('common:errors.offline')).toBeVisible()
+    if (action !== 'send') {
+      const close = within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: action === 'resend' ? 'common:cancel' : 'common:goBack',
+      })
+      expect(close).toBeEnabled()
+      fireEvent.click(close)
+    }
+    cleanup()
+    connection.mockReturnValue(true)
+    await act(async () => {
+      onlineManager.setOnline(true)
+      await client.resumePausedMutations()
+    })
+    expect(post).not.toHaveBeenCalled()
+  },
+)
+
+it.each([
+  [PurchaseOrderStatus.CANCELLED, 'ORDER_NOT_SENT'],
+  [PurchaseOrderStatus.RECEIVED, 'ORDER_NOT_SENT'],
+  [PurchaseOrderStatus.PARTIAL, 'ORDER_NOT_SENT'],
+  [PurchaseOrderStatus.SENT, 'DEMO'],
+  [PurchaseOrderStatus.SENT, 'NO_EMAIL'],
+] as const)('b22: shows why resend is blocked for %s (%s)', async (status, blockedReason) => {
+  mount({ ...order, status, autoGenerated: true, approvedAt: '2026-12-07T18:00:00.000Z', autoReorderResend: { blockedReason } })
+  expect(await screen.findByText(`autoReview.resendBlocked.${blockedReason}`)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'autoReview.resendEmail' })).toBeNull()
+})
+
+it('recorrido de la unión W-2: un borrador del reorden cancelado antes de enviarse no habla de reenviar el correo', async () => {
+  mount({
+    ...order,
+    status: PurchaseOrderStatus.CANCELLED,
+    autoGenerated: true,
+    approvedAt: null,
+    autoReorderResend: { blockedReason: 'ORDER_NOT_SENT' },
+  })
+  await screen.findByText(order.orderNumber)
+  expect(screen.queryByText('autoReview.resendBlocked.ORDER_NOT_SENT')).toBeNull()
+})
+
+it('b22: hides resend from staff without the edit permission', async () => {
+  canEdit.mockReturnValue(false)
+  mount({
+    ...order,
+    status: PurchaseOrderStatus.SENT,
+    autoGenerated: true,
+    autoReorderResend: { blockedReason: null },
+    autoReorderReview: { state: 'FAILED', reason: 'RECIPIENT', revision: 2 },
+  })
+  expect(await screen.findByText('autoReview.emailRecipientHelp')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'autoReview.resendEmail' })).toBeNull()
+})
+
+it.each([
+  ['DISABLED', 'autoReview.disabledHelp'],
+  ['PLAN_REQUIRED', 'autoReview.planRequiredHelp'],
+] as const)('r19-4: disables Enviar al proveedor with the reason %s', async (sendBlockedReason, help) => {
+  mount({ ...pendingOrder, autoReorderReview: { ...pendingReview, sendBlockedReason } })
+  expect(await screen.findByRole('button', { name: 'autoReview.send' })).toBeDisabled()
+  expect(screen.getByText(help)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'actions.cancelOrder' })).toBeEnabled()
+})
+
+it.each([
+  ['disabled', { ...pendingOrder, autoReorderReview: { ...pendingReview, sendBlockedReason: 'DISABLED' } }, 'autoReview.disabledHelp'],
+  ['cancelled', { ...order, autoGenerated: true, status: PurchaseOrderStatus.CANCELLED }, 'statuses.CANCELLED'],
+] satisfies Array<[string, PurchaseOrder, string]>)(
+  'r20-5: refreshes the open draft on focus when reorder was %s elsewhere',
+  async (change, updated, updatedText) => {
+    vi.useFakeTimers()
+    focusManager.setFocused(true)
+    mount(pendingOrder)
+    await act(() => vi.advanceTimersByTimeAsync(30))
+    expect(screen.getByRole('button', { name: 'autoReview.send' })).toBeEnabled()
+    const getOrder = vi.mocked(purchaseOrderService.getPurchaseOrder)
+    act(() => focusManager.setFocused(false))
+    getOrder.mockResolvedValue({ success: true, data: updated })
+    await act(() => vi.advanceTimersByTimeAsync(180_000))
+    expect(getOrder).toHaveBeenCalledTimes(2)
+
+    act(() => focusManager.setFocused(true))
+    await act(() => vi.advanceTimersByTimeAsync(30))
+    expect(screen.queryByText(updatedText)).toBeVisible()
+    const send = screen.queryByRole('button', { name: 'autoReview.send' })
+    if (change === 'disabled') expect(send).toBeDisabled()
+    else expect(send).not.toBeInTheDocument()
+    expect(getOrder).toHaveBeenCalledTimes(3)
+
+    await act(() => vi.advanceTimersByTimeAsync(180_000))
+    expect(getOrder).toHaveBeenCalledTimes(3)
+  },
+)
+
+it('r21-3: a failed focus refresh disables sending until the order is reloaded', async () => {
+  focusManager.setFocused(true)
+  const send = vi.spyOn(purchaseOrderService, 'confirmAutoReorder')
+  mount(pendingOrder)
+  const button = await screen.findByRole('button', { name: 'autoReview.send' })
+  expect(button).toBeEnabled()
+  const getOrder = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  act(() => focusManager.setFocused(false))
+  getOrder.mockRejectedValueOnce(new Error('Network Error'))
+  act(() => focusManager.setFocused(true))
+  await waitFor(() => expect(getOrder).toHaveBeenCalledTimes(3))
+  expect(await screen.findByText('loadFailure.partial')).toBeVisible()
+  expect(button).toBeDisabled()
+  expect(button).toHaveAccessibleDescription(/loadFailure.partial/)
+  fireEvent.click(button)
+  expect(send).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+  await waitFor(() => expect(button).toBeEnabled())
+  expect(getOrder).toHaveBeenCalledTimes(4)
+  expect(screen.queryByText('loadFailure.partial')).not.toBeInTheDocument()
+})
+
+it('r20-5: saving reorder settings refreshes the open draft in the same tab', async () => {
+  const config = { enabled: true, dailyCapMxn: 1000, minUrgency: 'LOW' } as const
+  vi.spyOn(inventoryService, 'getAutoReorderSettings').mockResolvedValue({
+    config,
+    hasDeliveryAddress: true,
+    preview: { totalSuggestions: 0, criticalCount: 0, items: [] },
+  })
+  const save = vi.spyOn(inventoryService, 'updateAutoReorderSettings').mockImplementation(async (_venueId, nextConfig) => {
+    vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({
+      success: true,
+      data: { ...pendingOrder, autoReorderReview: { ...pendingReview, sendBlockedReason: 'DISABLED' } },
+    })
+    return { config: { ...config, ...nextConfig } }
+  })
+  const client = mount(pendingOrder)
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <AutoReorderSettings />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByRole('button', { name: 'autoReview.send' })).toBeEnabled()
+  fireEvent.click(await screen.findByRole('switch'))
+  fireEvent.click(screen.getByRole('button', { name: 'autoReorder.save' }))
+  await waitFor(() => expect(save).toHaveBeenCalledWith('venue', { enabled: false }))
+  expect(await screen.findByText('autoReview.disabledHelp')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'autoReview.send' })).toBeDisabled()
+})
+
+it.each([
+  [new Error('Snapshot read failed'), 'autoReorder.runNowFailed'],
+  [{ isAxiosError: true, response: { data: { code: 'AUTO_REORDER_BUSY' } } }, 'autoReorder.runNowBusy'],
+])('reports a failed manual reorder run as %j', async (failure, title) => {
+  vi.spyOn(inventoryService, 'getAutoReorderSettings').mockResolvedValue({
+    config: { enabled: true, dailyCapMxn: null, minUrgency: 'LOW' },
+    hasDeliveryAddress: true,
+    preview: { totalSuggestions: 0, criticalCount: 0, items: [] },
+  })
+  vi.spyOn(inventoryService, 'runAutoReorderNow').mockRejectedValue(failure)
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <AutoReorderSettings />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'autoReorder.runNow' }))
+  await waitFor(() => expect(toast).toHaveBeenCalledExactlyOnceWith({ title, variant: 'destructive' }))
+})
+
+it('r29-1: a branch event removes the send action when another manager cancels the draft', async () => {
+  mount(pendingOrder)
+  expect(await screen.findByRole('button', { name: 'autoReview.send' })).toBeEnabled()
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({
+    success: true,
+    data: { ...pendingOrder, status: PurchaseOrderStatus.CANCELLED, autoReorderReview: undefined },
+  })
+  act(() => {
+    socket.emit('auto_reorder_order_updated', { venueId: 'venue', purchaseOrderId: 'po' })
+  })
+  expect(await screen.findByText('statuses.CANCELLED')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'autoReview.send' })).not.toBeInTheDocument()
+})
+
+it('r30-3: shows the cancellation issued before the first read returns', async () => {
+  type OrderResponse = Awaited<ReturnType<typeof purchaseOrderService.getPurchaseOrder>>
+  let returnFirstRead!: (response: OrderResponse) => void
+  const initial = new Promise<OrderResponse>(resolve => {
+    returnFirstRead = resolve
+  })
+  const getOrder = vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockReturnValueOnce(initial)
+  mount(pendingOrder)
+  await waitFor(() => expect(getOrder).toHaveBeenCalledTimes(1))
+  getOrder.mockResolvedValue({
+    success: true,
+    data: { ...pendingOrder, status: PurchaseOrderStatus.CANCELLED, autoReorderReview: undefined },
+  })
+  await act(async () => {
+    socket.emit('auto_reorder_order_updated', { venueId: 'venue', purchaseOrderId: 'po' })
+    returnFirstRead({ success: true, data: pendingOrder })
+  })
+  expect(await screen.findByText('statuses.CANCELLED')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'autoReview.send' })).not.toBeInTheDocument()
+  expect(getOrder).toHaveBeenCalledTimes(2)
+})
+
+it.each([PurchaseOrderStatus.SENT, PurchaseOrderStatus.CONFIRMED, PurchaseOrderStatus.RECEIVED, PurchaseOrderStatus.CANCELLED])(
+  'r29-1: rereads a %s automatic order on focus without polling after delivery',
+  async status => {
+    vi.useFakeTimers()
+    focusManager.setFocused(true)
+    const before = { ...order, status, autoGenerated: true, autoReorderReview: { state: 'SENT', delivered: true } } satisfies PurchaseOrder
+    mount(before)
+    await act(() => vi.advanceTimersByTimeAsync(30))
+    expect(screen.getByText(`statuses.${status}`)).toBeInTheDocument()
+    if (status === PurchaseOrderStatus.SENT) expect(screen.getByText('autoReview.emailSent')).toBeVisible()
+
+    const getOrder = vi.mocked(purchaseOrderService.getPurchaseOrder)
+    const nextStatus = status === PurchaseOrderStatus.CANCELLED ? PurchaseOrderStatus.RECEIVED : PurchaseOrderStatus.CANCELLED
+    getOrder.mockResolvedValue({ success: true, data: { ...before, status: nextStatus } })
+    await act(() => vi.advanceTimersByTimeAsync(180_000))
+    expect(getOrder).toHaveBeenCalledTimes(2)
+
+    act(() => focusManager.setFocused(false))
+    act(() => focusManager.setFocused(true))
+    await act(() => vi.advanceTimersByTimeAsync(30))
+    expect(screen.getByText(`statuses.${nextStatus}`)).toBeVisible()
+    expect(getOrder).toHaveBeenCalledTimes(3)
+  },
+)
 
 it('shows purchase quantity in kg while inventory stores grams', async () => {
   mount()
@@ -56,4 +566,1704 @@ it('keeps presentation names and actual zero tax on manual orders', async () => 
   await screen.findByText('Harina')
   expect(screen.getByText('3 caja')).toBeInTheDocument()
   expect(screen.getByText('details.tax (0%)')).toBeInTheDocument()
+})
+
+// hz:a66e7173:D14 (founder 4-dic «A») · «Recibir artículo» manda CUÁNTOS LLEGARON AHORA (nunca el total) con UN número de envío;
+// si la respuesta se pierde, sólo «Repetir» lo vuelve a mandar, con el MISMO número, y el servidor no suma dos veces.
+const renglon = (id: string, nombre: string, extra: Partial<PurchaseOrder['items'][number]> = {}) => ({
+  ...order.items[0],
+  id,
+  rawMaterialId: id,
+  rawMaterial: { id, name: nombre, unit: Unit.KILOGRAM },
+  quantityOrdered: 10,
+  ...extra,
+})
+const conDos = {
+  ...order,
+  items: [renglon('a', 'Harina', { quantityReceived: 10, receiveStatus: PurchaseOrderItemStatus.RECEIVED }), renglon('b', 'Azucar')],
+} as PurchaseOrder
+const sinRespuesta = () => Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
+const rechazo = (status: number, code?: string, message = 'El servidor dijo que no') =>
+  Object.assign(new Error(String(status)), { response: { status, data: { code, message } } })
+
+function recibirEnDialogo(nombre: string, cuantos?: string) {
+  const row = screen
+    .getAllByText(nombre)
+    .map(n => n.closest('tr')!)
+    .find(r => within(r).queryByRole('button', { name: 'actions.receive' }))!
+  fireEvent.click(within(row).getByRole('button', { name: 'actions.receive' }))
+  const ventana = screen.getByRole('dialog')
+  if (cuantos !== undefined) fireEvent.change(within(ventana).getByRole('textbox'), { target: { value: cuantos } })
+  fireEvent.click(within(ventana).getByRole('button', { name: 'actions.save' }))
+}
+const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'guardar' }))
+
+it('Guardar manda lo que llegó ahora con un número de envío; no reenvía el renglón ya recibido ni usa el PUT', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockResolvedValue({ success: true })
+  mount(conDos)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar')
+  guardar()
+
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+  expect(envio).toHaveBeenCalledWith(
+    'venue',
+    'po',
+    [{ itemId: 'b', receivedQuantity: 10, quantityReceivedBefore: 0 }],
+    expect.stringMatching(/^[0-9a-f-]{36}$/),
+  )
+  expect(put).not.toHaveBeenCalled()
+  // La orden releída sigue sin estar «Recibida»: no se dice «Orden recibida» (Codex r6 #3).
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSavedPartial' }))
+})
+
+it('si la orden releída quedó Cancelada, sólo dice «Recepción guardada» (Codex r7)', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount(conDos)
+  await screen.findByText('Azucar')
+  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockImplementation(
+    async () => ({ data: envio.mock.calls.length ? { ...conDos, status: PurchaseOrderStatus.CANCELLED } : conDos }) as any,
+  )
+  recibirEnDialogo('Azucar')
+  guardar()
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSaved' }))
+})
+
+it('si la orden releída ya quedó «Recibida», dice «Orden recibida» (Codex r6 #3)', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount(conDos)
+  await screen.findByText('Azucar')
+  // Después del envío, la orden releída ya viene «Recibida».
+  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockImplementation(
+    async () => ({ data: envio.mock.calls.length ? { ...conDos, status: PurchaseOrderStatus.RECEIVED } : conDos }) as any,
+  )
+  recibirEnDialogo('Azucar')
+  guardar()
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSuccess' }))
+})
+
+it('con 3 de 10 ya guardados y 2 que llegan ahora, manda 2 (el delta), no 5', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount({
+    ...order,
+    items: [renglon('a', 'Harina', { quantityReceived: 3, receiveStatus: PurchaseOrderItemStatus.RECEIVED })],
+  } as PurchaseOrder)
+  await screen.findAllByText('Harina')
+  recibirEnDialogo('Harina', '2')
+  guardar()
+
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+  expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'a', receivedQuantity: 2, quantityReceivedBefore: 3 }])
+})
+
+it('dos capturas del mismo renglón se suman sin el ruido del flotante (0.6 + 1.1 = 1.7)', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount({ ...order, items: [renglon('a', 'Harina', { quantityOrdered: 1.7 })] } as PurchaseOrder)
+  await screen.findByText('Harina')
+  recibirEnDialogo('Harina', '0.6')
+  recibirEnDialogo('Harina', '1.1')
+  guardar()
+
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+  expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'a', receivedQuantity: 1.7, quantityReceivedBefore: 0 }])
+})
+
+it('«Deshacer» quita lo capturado y no manda nada', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockResolvedValue({ success: true })
+  mount({
+    ...order,
+    items: [renglon('a', 'Harina', { quantityReceived: 3, receiveStatus: PurchaseOrderItemStatus.RECEIVED })],
+  } as PurchaseOrder)
+  await screen.findAllByText('Harina')
+  expect(screen.queryByRole('button', { name: 'actions.undo' })).not.toBeInTheDocument()
+  recibirEnDialogo('Harina', '2')
+  fireEvent.click(screen.getByRole('button', { name: 'actions.undo' }))
+  guardar()
+
+  await new Promise(r => setTimeout(r, 20))
+  expect(envio).not.toHaveBeenCalled()
+  expect(put).not.toHaveBeenCalled()
+})
+
+it('una recarga de la orden NO borra lo capturado (Codex r3 #5)', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const get = vi
+    .spyOn(purchaseOrderService, 'getPurchaseOrder')
+    .mockResolvedValue({ data: { ...order, items: [renglon('a', 'Harina'), renglon('b', 'Azucar')] } } as any)
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/orders/po']}>
+        <Routes>
+          <Route path="/orders/:poId" element={<PurchaseOrderDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar', '5')
+  // Otro gerente recibió 4 de Harina y la orden se recarga sola (volver a la pestaña).
+  get.mockResolvedValue({
+    data: {
+      ...order,
+      items: [renglon('a', 'Harina', { quantityReceived: 4, receiveStatus: PurchaseOrderItemStatus.RECEIVED }), renglon('b', 'Azucar')],
+    },
+  } as any)
+  await client.refetchQueries({ queryKey: ['purchase-order', 'venue', 'po'] })
+  await waitFor(() => expect(screen.getAllByText('Harina')).toHaveLength(2))
+  guardar()
+
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+  expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'b', receivedQuantity: 5, quantityReceivedBefore: 0 }])
+})
+
+it('«Dañado» sigue por el PUT de hoy y manda el «Ya recibidos» que se veía al marcarlo (hz:b269897f:D1)', async () => {
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockResolvedValue({ success: true })
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount()
+  await screen.findByText('Harina')
+  fireEvent.pointerDown(screen.getByText('Harina').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  guardar()
+
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+  expect(put).toHaveBeenCalledWith('venue', 'po', 'item', {
+    receiveStatus: PurchaseOrderItemStatus.DAMAGED,
+    quantityReceived: 0,
+    quantityReceivedBefore: 0,
+  })
+  expect(envio).not.toHaveBeenCalled()
+})
+
+it('🔴 «ya se recargó» sólo si la recarga funcionó (Codex r3 #4)', async () => {
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(rechazo(409, 'RECEIVE_ORDER_CHANGED', 'La orden cambió'))
+  mount(conDos)
+  await screen.findByText('Azucar')
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockRejectedValue(sinRespuesta())
+  recibirEnDialogo('Azucar')
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0].description).toContain('actions.receiveReloadFailed')
+  expect(toast.mock.calls[0][0].description).not.toContain('actions.receiveReloaded')
+  // hz:b269897f:D1 · El 409 prueba que no entró nada: el envío se suelta y la captura se borra aunque la recarga falle.
+  expect(toast.mock.calls[0][0].description).toContain('actions.receiveOrderChanged')
+  expect(screen.queryByRole('button', { name: 'actions.undo' })).not.toBeInTheDocument()
+})
+
+it('mientras se guarda no se puede capturar otro renglón', async () => {
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockReturnValue(new Promise(() => undefined))
+  mount({ ...order, items: [renglon('a', 'Harina'), renglon('b', 'Azucar')] } as PurchaseOrder)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Harina')
+  guardar()
+
+  await waitFor(() =>
+    expect(within(screen.getByText('Azucar').closest('tr')!).getByRole('button', { name: 'actions.receive' })).toBeDisabled(),
+  )
+})
+
+it('el PUT y el envío salen sin la repetición sola del cliente HTTP; el envío lleva su número en Idempotency-Key', async () => {
+  const put = vi.spyOn(api, 'put').mockResolvedValue({ data: { success: true } })
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { success: true } })
+  await purchaseOrderService.updatePurchaseOrderItemStatus('venue', 'po', 'item', {
+    receiveStatus: PurchaseOrderItemStatus.DAMAGED,
+    quantityReceived: 0,
+  })
+  await purchaseOrderService.recibirEnvio('venue', 'po', [{ itemId: 'item', receivedQuantity: 1 }], 'llave-1')
+  expect(put.mock.calls[0][2]).toEqual({ repetible: false })
+  expect(post).toHaveBeenCalledWith(
+    '/api/v1/dashboard/venues/venue/inventory/purchase-orders/po/receive-delivery',
+    { items: [{ itemId: 'item', receivedQuantity: 1 }] },
+    { headers: { 'Idempotency-Key': 'llave-1' }, repetible: false },
+  )
+})
+
+// D43 (Codex r2 #7): lo que no es una cantidad apaga «Guardar» desde que se escribe y, al salir del campo, lo marca con el aviso.
+it.each(['0', '-5', '0.0004', 'abc', '', '1,500'])('«¿Cuántos llegaron ahora?» rechaza %j', async texto => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount()
+  await screen.findByText('Harina')
+  recibirEnDialogo('Harina', texto)
+  const ventana = within(screen.getByRole('dialog'))
+  expect(ventana.getByRole('button', { name: 'actions.save' })).toBeDisabled()
+  fireEvent.blur(ventana.getByRole('textbox'))
+  expect(ventana.getByText('actions.receiveInvalidQuantity')).toBeInTheDocument()
+  fireEvent.click(ventana.getByRole('button', { name: 'common:cancel' }))
+  guardar()
+  await new Promise(r => setTimeout(r, 20))
+  expect(envio).not.toHaveBeenCalled()
+})
+
+it('más de lo que falta por recibir no se acepta', async () => {
+  mount({
+    ...order,
+    items: [renglon('a', 'Harina', { quantityReceived: 8, receiveStatus: PurchaseOrderItemStatus.RECEIVED })],
+  } as PurchaseOrder)
+  await screen.findAllByText('Harina')
+  fireEvent.click(screen.getByRole('button', { name: 'actions.receive' }))
+  fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox'), { target: { value: '3' } })
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'actions.save' })).toBeDisabled()
+})
+
+it('«Recibir todo» manda lo que FALTA de cada renglón, no el total, y se salta los dañados guardados', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount({
+    ...order,
+    items: [
+      renglon('a', 'Harina', { quantityReceived: 4, receiveStatus: PurchaseOrderItemStatus.RECEIVED }),
+      renglon('b', 'Azucar'),
+      renglon('c', 'Sal', { receiveStatus: PurchaseOrderItemStatus.DAMAGED }),
+    ],
+  } as PurchaseOrder)
+  await screen.findByText('Azucar')
+  fireEvent.click(screen.getByRole('button', { name: 'actions.receiveAll' }))
+  guardar()
+
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+  expect(envio.mock.calls[0][2]).toEqual([
+    { itemId: 'a', receivedQuantity: 6, quantityReceivedBefore: 4 },
+    { itemId: 'b', receivedQuantity: 10, quantityReceivedBefore: 0 },
+  ])
+})
+
+it('con lo que llegó y un «Dañado» juntos, manda primero el envío y después el PUT; el panel ya no pide recalcular (Codex r4 #1 y #3)', async () => {
+  const orden: string[] = []
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockImplementation(async () => (orden.push('envio'), { success: true }))
+  vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockImplementation(async () => (orden.push('dañado'), { success: true }))
+  mount({ ...order, items: [renglon('a', 'Harina'), renglon('b', 'Azucar')] } as PurchaseOrder)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Harina')
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSavedPartial' }))
+  expect(orden).toEqual(['envio', 'dañado'])
+  expect(purchaseOrderService.recalculateStatus).not.toHaveBeenCalled()
+})
+
+it('🔴 una recarga que contesta 200 con otra cosa (un portal) no cuenta como «ya se recargó» (Codex r4 #5)', async () => {
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(rechazo(409, 'RECEIVE_ORDER_CHANGED', 'La orden cambió'))
+  mount(conDos)
+  await screen.findByText('Azucar')
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue('<html>portal</html>' as any)
+  recibirEnDialogo('Azucar')
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0].description).toContain('actions.receiveReloadFailed')
+})
+
+it('al marcar un renglón «Dañado» avisa que la reposición va en una orden nueva (hz:a66e7173:D16)', async () => {
+  mount({ ...order, items: [renglon('a', 'Harina'), renglon('b', 'Azucar')] } as PurchaseOrder)
+  await screen.findByText('Azucar')
+  expect(screen.queryByText('details.replacementHint')).toBeNull()
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  expect(screen.getByText('details.replacementHint')).toBeInTheDocument()
+})
+
+// hz:ca369b5a:D2 · Un renglón recibido a medias se pinta en dos filas; cada una lleva SU subtotal, no el del renglón entero.
+it('renglón recibido a medias: cada fila lleva su subtotal, también en presentación, y el Subtotal general no cambia', async () => {
+  const recibido = { receiveStatus: PurchaseOrderItemStatus.RECEIVED }
+  mount({
+    ...order,
+    subtotal: '1400',
+    items: [
+      renglon('a', 'Harina', { ...recibido, quantityReceived: 5, unitPrice: '30', total: '300' }),
+      renglon('b', 'Azucar', { quantityOrdered: 2, unitPrice: '50', total: '100' }),
+      renglon('c', 'Huevo', {
+        ...recibido,
+        quantityOrdered: 4,
+        quantityReceived: 1,
+        unitPrice: '250',
+        total: '1000',
+        presentationName: 'caja',
+      }),
+    ],
+  } as PurchaseOrder)
+  const filas = (nombre: string) => screen.getAllByText(nombre).map(n => n.closest('tr')!)
+  await screen.findByText('Azucar')
+
+  const [harinaRecibida, harinaFalta] = filas('Harina')
+  expect(within(harinaRecibida).getByText('$150.00')).toBeInTheDocument()
+  expect(within(harinaFalta).getByText('$150.00')).toBeInTheDocument()
+  expect(screen.queryByText('$300.00')).not.toBeInTheDocument()
+
+  expect(within(filas('Azucar')[0]).getByText('$100.00')).toBeInTheDocument()
+
+  const [huevoRecibido, huevoFalta] = filas('Huevo')
+  expect(within(huevoRecibido).getByText('1 caja')).toBeInTheDocument()
+  expect(within(huevoRecibido).getAllByText('$250.00')).toHaveLength(2) // precio por caja y subtotal de 1 caja
+  expect(within(huevoFalta).getByText('3 caja')).toBeInTheDocument()
+  expect(within(huevoFalta).getByText('$750.00')).toBeInTheDocument()
+  expect(screen.queryByText('$1,000.00')).not.toBeInTheDocument()
+
+  expect(screen.getByText('$1,400.00')).toBeInTheDocument()
+})
+
+// hz:ca369b5a:D2 · La fila de lo que falta muestra la cantidad en milésimas exactas: 10 − 9.9 es 0.1, no 0.09999999999999964.
+it('renglón recibido a medias con decimales: la fila de lo que falta muestra 0.1, sin el ruido del flotante', async () => {
+  mount({
+    ...order,
+    subtotal: '100',
+    items: [
+      renglon('a', 'Harina', {
+        receiveStatus: PurchaseOrderItemStatus.RECEIVED,
+        quantityOrdered: 10,
+        quantityReceived: 9.9,
+        unitPrice: '10',
+        total: '100',
+      }),
+    ],
+  } as PurchaseOrder)
+  await screen.findAllByText('Harina')
+  const [harinaRecibida, harinaFalta] = screen.getAllByText('Harina').map(n => n.closest('tr')!)
+  expect(within(harinaRecibida).getByText('$99.00')).toBeInTheDocument()
+  expect(within(harinaFalta).getByText(/^0\.1\s/)).toBeInTheDocument()
+  expect(within(harinaFalta).getByText('$1.00')).toBeInTheDocument()
+  expect(screen.queryByText(/0\.0999/)).not.toBeInTheDocument()
+})
+
+// D51 (hz:77bc0e80:D51): «Editar tarifas» guarda con la versión con que se abrió la orden; si otra persona la cambió
+// mientras tanto, el SERVIDOR contesta 409 y la pantalla lo dice y vuelve a leer la orden en vez de un error genérico.
+async function abrirTarifas() {
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.editFees' }))
+  await screen.findByRole('button', { name: 'actions.save' })
+}
+
+it('«Editar tarifas» manda la versión con que se abrió la orden', async () => {
+  const fees = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockResolvedValue({ success: true })
+  mount({ ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:00:00.123Z' })
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(fees).toHaveBeenCalledTimes(1))
+  expect(fees.mock.calls[0][2]).toMatchObject({ version: '2026-12-07T18:00:00.123Z' })
+})
+
+it('si las tarifas devuelven 409 conserva lo escrito y muestra la orden vigente', async () => {
+  vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockRejectedValue({
+    response: { status: 409, data: { code: 'PURCHASE_ORDER_CHANGED' } },
+  })
+  mount({ ...order, status: PurchaseOrderStatus.DRAFT, taxRate: 0.16 })
+  await abrirTarifas()
+  const input = screen.getByLabelText('actions.taxRate')
+  fireEvent.change(input, { target: { value: '8' } })
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({ data: { ...order, notes: 'Nota vigente' } })
+  fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+  expect(await screen.findByText('messages.changedWhileEditing')).toBeInTheDocument()
+  expect(await screen.findByText(/messages.currentOrder.*Nota vigente/)).toBeInTheDocument()
+  expect(input).toHaveValue('8')
+  expect(screen.getByRole('button', { name: 'actions.save' })).toBeDisabled()
+})
+
+it('si la orden se recarga con el diálogo de tarifas abierto, «Guardar» manda la versión con que se abrió (Codex r1 #2)', async () => {
+  const fees = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockResolvedValue({ success: true })
+  const client = mount({ ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:00:00.123Z' })
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  // Otra persona guardó: la recarga trae una versión nueva, pero el formulario sigue con lo que se vio al abrir.
+  const get = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  get.mockResolvedValue({ data: { ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:05:00.000Z' } } as any)
+  const lecturas = get.mock.calls.length
+  await client.invalidateQueries()
+  await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(lecturas))
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(fees).toHaveBeenCalledTimes(1))
+  expect(fees.mock.calls[0][2]).toMatchObject({ version: '2026-12-07T18:00:00.123Z' })
+})
+
+it('si se pierde la respuesta a Editar tarifas, repite la misma petición', async () => {
+  const fees = vi
+    .spyOn(purchaseOrderService, 'updatePurchaseOrderFees')
+    .mockRejectedValueOnce(rechazo(504))
+    .mockResolvedValueOnce({ success: true })
+  mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+  await abrirTarifas()
+  fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'messages.retrySave' }))
+  await waitFor(() => expect(fees).toHaveBeenCalledTimes(2))
+  expect(fees.mock.calls[1]).toEqual(fees.mock.calls[0])
+})
+
+it('tarifas y edición con versión conservan su política de reintento sin cabeceras propias', async () => {
+  const put = vi.spyOn(api, 'put').mockResolvedValue({ data: { success: true } })
+  await purchaseOrderService.updatePurchaseOrderFees('v1', 'po1', { taxRate: 0.16, version: '2026-12-07T18:00:00.123Z' })
+  await purchaseOrderService.updatePurchaseOrder('v1', 'po1', { notes: 'x', version: '2026-12-07T18:00:00.123Z' } as any)
+  await purchaseOrderService.updatePurchaseOrder('v1', 'po1', { status: PurchaseOrderStatus.CONFIRMED })
+  expect(put.mock.calls[0][2]).toEqual({ repetible: false })
+  expect(put.mock.calls[1][2]).toEqual({ repetible: false })
+  expect(put.mock.calls[2][2]).toBeUndefined()
+})
+
+it('🔴 «Editar tarifas» abierto en una orden no viaja a otra: al pasar a otra orden el diálogo se cierra (Codex r2 #5)', async () => {
+  vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
+  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockImplementation(
+    async (_venueId: string, id: string) => ({ data: { ...order, id, status: PurchaseOrderStatus.DRAFT } }) as any,
+  )
+  const IrAOtra = () => {
+    const navigate = useNavigate()
+    return <button onClick={() => navigate('/orders/po-b')}>ir a otra</button>
+  }
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/orders/po']}>
+        <Routes>
+          <Route
+            path="/orders/:poId"
+            element={
+              <>
+                <PurchaseOrderDetailPage />
+                <IrAOtra />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  expect(await screen.findByText('actions.editFeesTitle')).toBeInTheDocument()
+  fireEvent.click(screen.getByText('ir a otra', { selector: 'button' }))
+  // Ya cargó la otra orden (su botón vuelve a verse) y el diálogo con los datos de la primera no reaparece.
+  await waitFor(() => expect(vi.mocked(purchaseOrderService.getPurchaseOrder).mock.calls.some(c => c[1] === 'po-b')).toBe(true))
+  await screen.findByText('actions.editFees')
+  expect(screen.queryByText('actions.editFeesTitle')).toBeNull()
+})
+
+it('🔴 mientras la orden se vuelve a pedir (tras conciliar la factura), «Editar tarifas» espera y abre con la versión nueva (Codex r3 #3)', async () => {
+  const fees = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockResolvedValue({ success: true })
+  const client = mount({ ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:00:00.123Z' })
+  const boton = (await screen.findByText('actions.editFees')).closest('button')!
+  let contestar!: (v: unknown) => void
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockImplementation(() => new Promise(r => (contestar = r)) as never)
+  void client.invalidateQueries({ queryKey: ['purchase-order'] })
+  await waitFor(() => expect(boton).toBeDisabled())
+  fireEvent.click(boton)
+  expect(screen.queryByText('actions.editFeesTitle')).toBeNull()
+  const actualizada = { ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:05:00.000Z' }
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({ data: actualizada })
+  contestar({ data: actualizada })
+  await waitFor(() => expect(boton).toBeEnabled())
+  fireEvent.click(boton)
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(fees).toHaveBeenCalledTimes(1))
+  expect(fees.mock.calls[0][2]).toMatchObject({ version: '2026-12-07T18:05:00.000Z' })
+})
+
+it('🔴 la respuesta del guardado de la orden A no cierra «Editar tarifas» de la orden B ni avisa ahí (Codex r3 #4)', async () => {
+  let contestarA!: (v: unknown) => void
+  const fees = vi
+    .spyOn(purchaseOrderService, 'updatePurchaseOrderFees')
+    .mockImplementationOnce(() => new Promise(r => (contestarA = r)) as never)
+  vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
+  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockImplementation(
+    async (_venueId: string, id: string) => ({ data: { ...order, id, status: PurchaseOrderStatus.DRAFT } }) as any,
+  )
+  const IrAOtra = () => {
+    const navigate = useNavigate()
+    return <button onClick={() => navigate('/orders/po-b')}>ir a otra</button>
+  }
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/orders/po']}>
+        <Routes>
+          <Route
+            path="/orders/:poId"
+            element={
+              <>
+                <PurchaseOrderDetailPage />
+                <IrAOtra />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(fees).toHaveBeenCalledTimes(1))
+  expect(fees.mock.calls[0][1]).toBe('po')
+  fireEvent.click(screen.getByText('ir a otra', { selector: 'button' }))
+  await waitFor(() => expect(vi.mocked(purchaseOrderService.getPurchaseOrder).mock.calls.some(c => c[1] === 'po-b')).toBe(true))
+  const botonB = (await screen.findByText('actions.editFees')).closest('button')!
+  await waitFor(() => expect(botonB).toBeEnabled())
+  fireEvent.click(botonB)
+  expect(await screen.findByText('actions.editFeesTitle')).toBeInTheDocument()
+
+  contestarA({ success: true })
+  await waitFor(() => expect(vi.mocked(purchaseOrderService.getPurchaseOrder).mock.calls.length).toBeGreaterThan(0))
+  await new Promise(r => setTimeout(r, 50))
+  expect(screen.getByText('actions.editFeesTitle')).toBeInTheDocument()
+  expect(toast).not.toHaveBeenCalledWith({ description: 'actions.updateFeesSuccess' })
+})
+
+it('r6-4: al vencer la lectura, dice por qué los editores están apagados y Reintentar los vuelve a habilitar', async () => {
+  const currentOrder = { ...order, status: PurchaseOrderStatus.DRAFT }
+  const getOrder = purchaseOrderService.getPurchaseOrder
+  const client = mount(currentOrder)
+  const fees = await screen.findByRole('button', { name: 'actions.editFees' })
+  const controller = new AbortController()
+  const plazo = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+  const get = vi
+    .spyOn(api, 'get')
+    .mockImplementation(
+      (_url, config) => new Promise((_resolve, reject) => config?.signal?.addEventListener?.('abort', () => reject(new Error('timeout')))),
+    )
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockImplementation(getOrder)
+  void client.invalidateQueries({ queryKey: ['purchase-order'] })
+  await waitFor(() => expect(get.mock.calls[0]?.[1]?.signal).toBe(controller.signal))
+  expect(plazo).toHaveBeenCalledWith(20_000)
+  expect(fees).toBeDisabled()
+  expect(screen.getByText('messages.loadingOrderForEdit')).toBeInTheDocument()
+  act(() => controller.abort())
+  expect(await screen.findByText('messages.detailReloadFailed')).toBeInTheDocument()
+  expect(fees).toBeDisabled()
+
+  get.mockResolvedValue({ data: { data: currentOrder } })
+  fireEvent.click(screen.getByRole('button', { name: 'messages.retrySave' }))
+  await waitFor(() => expect(fees).toBeEnabled())
+})
+
+it('🔴 si la recarga de la orden falla, «Editar tarifas» queda apagado hasta que se lea bien: con la versión vieja daría un 409 falso (D51 r4 #5)', async () => {
+  const client = mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+  const boton = (await screen.findByText('actions.editFees')).closest('button')!
+  await waitFor(() => expect(boton).toBeEnabled())
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
+  await client.invalidateQueries({ queryKey: ['purchase-order'] }).catch(() => undefined)
+  await waitFor(() => expect(boton).toBeDisabled())
+  fireEvent.click(boton)
+  expect(screen.queryByText('actions.editFeesTitle')).toBeNull()
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({ data: { ...order, status: PurchaseOrderStatus.DRAFT } } as any)
+  await client.invalidateQueries({ queryKey: ['purchase-order'] })
+  await waitFor(() => expect(boton).toBeEnabled())
+})
+
+function montarConDosOrdenes() {
+  vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
+  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockImplementation(
+    async (_venueId: string, id: string) =>
+      ({ data: { ...order, id, orderNumber: id === 'po' ? 'OC-A' : 'OC-B', status: PurchaseOrderStatus.DRAFT } }) as any,
+  )
+  const Ir = () => {
+    const navigate = useNavigate()
+    return (
+      <>
+        <button onClick={() => navigate('/orders/po-b')}>ir a otra</button>
+        <button onClick={() => navigate('/lista')}>ir a la lista</button>
+      </>
+    )
+  }
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/orders/po']}>
+        <Routes>
+          <Route
+            path="/orders/:poId"
+            element={
+              <>
+                <PurchaseOrderDetailPage />
+                <Ir />
+              </>
+            }
+          />
+          <Route path="/lista" element={<p>lista de órdenes</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+it('🔴 el guardado tardío de A no avisa ni cierra el diálogo de B', async () => {
+  let contestarA!: (v: unknown) => void
+  vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockImplementationOnce(() => new Promise(r => (contestarA = r)) as never)
+  montarConDosOrdenes()
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(purchaseOrderService.updatePurchaseOrderFees).toHaveBeenCalledTimes(1))
+  fireEvent.click(screen.getByText('ir a otra', { selector: 'button' }))
+  const botonB = (await screen.findByText('actions.editFees')).closest('button')!
+  await waitFor(() => expect(botonB).toBeEnabled())
+  fireEvent.click(botonB)
+  expect(await screen.findByText('actions.editFeesTitle')).toBeInTheDocument()
+  await act(async () => {
+    contestarA({ success: true })
+  })
+  expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ description: 'actions.updateFeesSuccess' }))
+  expect(screen.getByText('actions.editFeesTitle')).toBeInTheDocument()
+})
+
+it('🔴 el guardado tardío de A puede invalidar su caché aunque se haya cerrado el detalle', async () => {
+  let contestarA!: (v: unknown) => void
+  vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockImplementationOnce(() => new Promise(r => (contestarA = r)) as never)
+  montarConDosOrdenes()
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(purchaseOrderService.updatePurchaseOrderFees).toHaveBeenCalledTimes(1))
+  fireEvent.click(screen.getByText('ir a la lista', { selector: 'button' }))
+  await screen.findByText('lista de órdenes')
+  await act(async () => {
+    contestarA({ success: true })
+  })
+  expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ description: 'actions.updateFeesSuccess' }))
+})
+
+it('r5-6: sin red no se puede abrir Editar tarifas con el caché y se puede reintentar', async () => {
+  const client = mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+  const boton = await screen.findByRole('button', { name: 'actions.editFees' })
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockRejectedValueOnce(sinRespuesta())
+  act(() => onlineManager.setOnline(false))
+  try {
+    await client.invalidateQueries({ queryKey: ['purchase-order', 'venue', 'po'] })
+    await waitFor(() => expect(boton).toBeDisabled())
+    expect(screen.getByRole('button', { name: 'messages.retrySave' })).toBeEnabled()
+  } finally {
+    act(() => onlineManager.setOnline(true))
+  }
+})
+
+it('r5-7: reabrir Editar tarifas del mismo folio no entrega a la captura nueva la respuesta de la anterior', async () => {
+  let contestar!: (v: unknown) => void
+  const fees = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockImplementationOnce(
+    () =>
+      new Promise(r => {
+        contestar = r
+      }),
+  )
+  mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.editFees' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.save' }))
+  await waitFor(() => expect(fees).toHaveBeenCalledTimes(1))
+  fireEvent.click(screen.getByRole('button', { name: /cancel/ }))
+  await waitFor(() => expect(screen.queryByText('actions.editFeesTitle')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'actions.editFees' }))
+  await screen.findByText('actions.editFeesTitle')
+  await act(async () => {
+    contestar({ success: true, data: { id: 'po' } })
+  })
+  expect(screen.getByText('actions.editFeesTitle')).toBeInTheDocument()
+  expect(toast).not.toHaveBeenCalledWith({ description: 'actions.updateFeesSuccess' })
+})
+
+// hz:b269897f:D1 (dirección 1, founder 7-dic) · Cada renglón lleva el «Ya recibidos» que se veía al capturarlo. Si otra entrega lo
+// movió, el SERVIDOR contesta «La orden cambió» sin escribir nada, y la pantalla conserva sólo lo capturado sobre lo que todavía se ve.
+const dosEnCero = { ...order, items: [renglon('a', 'Harina'), renglon('b', 'Azucar')] } as PurchaseOrder
+const conHarinaEn4 = {
+  ...order,
+  items: [renglon('a', 'Harina', { quantityReceived: 4, receiveStatus: PurchaseOrderItemStatus.RECEIVED }), renglon('b', 'Azucar')],
+} as PurchaseOrder
+const ordenCambio = () => rechazo(409, 'RECEIVE_ORDER_CHANGED', 'La orden cambió. Vuelve a abrirla.')
+
+it('🔴 el envío lleva el «Ya recibidos» de cuando se capturó, no el de una recarga posterior', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const get = vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockResolvedValue({ data: dosEnCero } as any)
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/orders/po']}>
+        <Routes>
+          <Route path="/orders/:poId" element={<PurchaseOrderDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await screen.findByText('Harina')
+  recibirEnDialogo('Harina', '2')
+  // Otra persona recibe 4 de Harina y la orden se recarga sola: lo que se vio al capturar sigue siendo 0.
+  get.mockResolvedValue({ data: conHarinaEn4 } as any)
+  await client.refetchQueries({ queryKey: ['purchase-order', 'venue', 'po'] })
+  // 4 guardadas + 2 capturadas: faltan 4.
+  await waitFor(() => expect(screen.getByText('4 KILOGRAM')).toBeInTheDocument())
+  recibirEnDialogo('Harina', '1')
+  guardar()
+
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+  expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'a', receivedQuantity: 3, quantityReceivedBefore: 0 }])
+})
+
+it('🔴 «La orden cambió» con Harina movida y Azúcar igual: se borra TODA la captura, el aviso lo explica y nada se vuelve a mandar solo', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValueOnce(ordenCambio()).mockResolvedValue({ success: true })
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockResolvedValue({ success: true })
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Harina', '2')
+  recibirEnDialogo('Azucar', '3')
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({ data: conHarinaEn4 } as any)
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  const aviso = toast.mock.calls[0][0].description
+  // El aviso lo dice el panel; el «Vuelve a abrirla» del SERVIDOR no sale, porque la orden ya se recargó (full-testing, 8-dic).
+  expect(aviso).not.toContain('Vuelve a abrirla')
+  expect(aviso).toContain('actions.receiveOrderChanged')
+  expect(aviso).toContain('actions.receiveReloaded')
+  expect(toast.mock.calls[0][0].duration).toBe(20_000)
+  // La tabla enseña la orden al día (Harina 4) y ninguna captura queda: ni de Harina ni de Azúcar.
+  await waitFor(() => expect(within(screen.getAllByText('Harina')[0].closest('tr')!).getByText('4 KILOGRAM')).toBeInTheDocument())
+  expect(screen.queryByRole('button', { name: 'actions.undo' })).not.toBeInTheDocument()
+
+  guardar()
+  await new Promise(r => setTimeout(r, 20))
+  expect(envio).toHaveBeenCalledTimes(1)
+  expect(put).not.toHaveBeenCalled()
+})
+
+it('🔴 «Dañado» con «La orden cambió»: se descarta el cambio de ese renglón y el aviso lo nombra (Codex r4 #7)', async () => {
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockRejectedValue(ordenCambio())
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  // Mientras tanto otra persona recibió 2 de Azúcar.
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({
+    data: { ...dosEnCero, items: [dosEnCero.items[0], { ...dosEnCero.items[1], quantityReceived: 2 }] },
+  } as any)
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(put).toHaveBeenCalledWith('venue', 'po', 'b', {
+    receiveStatus: PurchaseOrderItemStatus.DAMAGED,
+    quantityReceived: 0,
+    quantityReceivedBefore: 0,
+  })
+  // Lo rechazado fue sólo el «Dañado»: no se pide «vuelve a capturar lo que llegó» (Codex r7 #1).
+  expect(toast.mock.calls[0][0].description).toContain('actions.receiveItemsChanged')
+  expect(toast.mock.calls[0][0].description).not.toContain('actions.receiveOrderChanged')
+  await waitFor(() => expect(screen.queryByText('details.replacementHint')).not.toBeInTheDocument())
+  guardar()
+  await new Promise(r => setTimeout(r, 20))
+  expect(put).toHaveBeenCalledTimes(1)
+})
+
+it('🔴 lo que llegó entra y el «Dañado» de otro renglón da «La orden cambió»: dice que la Harina se guardó y no pide recapturarla (Codex r7 #1)', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockRejectedValue(ordenCambio())
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Harina', '2')
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(envio).toHaveBeenCalledTimes(1)
+  expect(put).toHaveBeenCalledTimes(1)
+  const aviso = toast.mock.calls[0][0].description
+  expect(aviso).toContain('actions.receiveSavedItems {"items":"Harina"}')
+  expect(aviso).toContain('actions.receiveItemsChanged')
+  expect(aviso).not.toContain('actions.receiveOrderChanged')
+})
+
+// hz:b269897f:D1, camino D (founder 8-dic): con la respuesta perdida el panel no guarda el envío ni lo repite.
+it('🔴 respuesta perdida: borra la captura, relee la orden y dice que no se supo; no queda «Repetir»', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(sinRespuesta())
+  mount(conDos)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar', '4')
+  // El envío sí entró: la orden releída lo trae.
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({
+    data: { ...conDos, items: [conDos.items[0], { ...conDos.items[1], quantityReceived: 4 }] },
+  } as any)
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0]).toMatchObject({
+    variant: 'destructive',
+    title: 'actions.receiveUnknownTitle',
+    description: 'actions.receiveUnknown',
+  })
+  expect(envio).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole('button', { name: 'actions.undo' })).not.toBeInTheDocument()
+  // Recibido a medias: la fila de lo recibido enseña los 4 que entraron.
+  await waitFor(() => expect(within(screen.getAllByText('Azucar')[0].closest('tr')!).getByText('4 KILOGRAM')).toBeInTheDocument())
+})
+
+it('🔴 sin respuesta y sin poder releer, el aviso pide actualizar; recapturar lleva lo que se ve y el SERVIDOR decide', async () => {
+  const envio = vi
+    .spyOn(purchaseOrderService, 'recibirEnvio')
+    .mockRejectedValueOnce(sinRespuesta())
+    .mockRejectedValueOnce(rechazo(409, 'RECEIVE_ORDER_CHANGED', 'La orden cambió'))
+  mount(conDos)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar', '4')
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockRejectedValue(sinRespuesta())
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0].description).toBe('actions.receiveUnknownNoReload')
+  // Recaptura sobre lo que se ve (0): si el primero entró, el SERVIDOR (que tiene 4) contesta «La orden cambió» y no suma.
+  recibirEnDialogo('Azucar', '4')
+  guardar()
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
+  expect(envio.mock.calls[1][2]).toEqual([{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }])
+  expect(envio.mock.calls[1][3]).not.toBe(envio.mock.calls[0][3])
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(2))
+  expect(toast.mock.calls[1][0].description).toContain('actions.receiveOrderChanged')
+})
+
+it('un 2xx que no es el del servidor (sin success:true) tampoco da por recibido', async () => {
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue('<html>portal</html>' as any)
+  mount(conDos)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar')
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0].title).toBe('actions.receiveUnknownTitle')
+})
+
+it('un 403 del servidor no entró: la captura se queda y dice el motivo', async () => {
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(rechazo(403, undefined, 'Te falta el permiso de recibir'))
+  mount(conDos)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar')
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0].description).toContain('Te falta el permiso de recibir')
+  expect(screen.getByRole('button', { name: 'actions.undo' })).toBeInTheDocument()
+})
+
+it('🔴 un «Dañado» cuyo PUT contesta un 200 ajeno no se da por guardado: se borra su marca y dice que no se supo (Codex r14 #6)', async () => {
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockResolvedValue('<html>portal</html>' as any)
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Harina', '2')
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  const aviso = toast.mock.calls[0][0].description
+  expect(aviso).toContain('actions.receiveSavedItems {"items":"Harina"}')
+  expect(aviso).toContain('actions.receiveUnknownItem {"item":"Azucar"}')
+  expect(aviso).not.toContain('actions.receiveSuccess')
+  expect(screen.queryByText('details.damaged')).not.toBeInTheDocument()
+})
+
+// hz:b269897f:D1 · La marca en la pestaña de r15 («No supimos si se guardó» al recargar) se quitó con el «¿Son otras?» del SERVIDOR
+// (founder 8-dic «A»): si alguien vuelve a capturar lo que ya entró, el SERVIDOR pregunta.
+it('🔴 sin saber si entró lo que llegó, el «Dañado» no salió: sigue marcado y el aviso lo nombra (Codex r15 #5)', async () => {
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(sinRespuesta())
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus')
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Harina', '2')
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(put).not.toHaveBeenCalled()
+  expect(toast.mock.calls[0][0].description).toContain('actions.receiveStatusNotSent {"items":"Azucar"}')
+  expect(screen.getByText('details.damaged')).toBeInTheDocument()
+})
+
+it('🔴 el envío en duda que dejó la versión anterior del panel se suelta y se avisa una vez (Codex r14 #2, r19 #2)', async () => {
+  sessionStorage.setItem(
+    'avoqado:recepcion-en-duda:venue:po',
+    JSON.stringify({ llave: 'k1', items: [{ itemId: 'b', receivedQuantity: 2 }] }),
+  )
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio')
+  mount(conDos)
+  await screen.findByText('Azucar')
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0]).toMatchObject({ title: 'actions.receiveUnknownTitle', description: 'actions.receiveUnknown' })
+  expect(sessionStorage.getItem('avoqado:recepcion-en-duda:venue:po')).toBeNull()
+  expect(envio).not.toHaveBeenCalled()
+})
+
+// hz:b269897f:D1, founder 8-dic «A»: el SERVIDOR pregunta «¿Son otras?» si la misma cantidad entró hace minutos en ese renglón.
+// Datos que el SERVIDOR sí puede dar (Codex r19 #6): de 10 pedidas ya hay 4 recibidas a la vista y se capturan otras 4.
+const conAzucarEn4 = (
+  harina: Partial<PurchaseOrder['items'][number]> = { quantityReceived: 10, receiveStatus: PurchaseOrderItemStatus.RECEIVED },
+) =>
+  ({
+    ...order,
+    items: [
+      renglon('a', 'Harina', harina),
+      renglon('b', 'Azucar', { quantityReceived: 4, receiveStatus: PurchaseOrderItemStatus.RECEIVED }),
+    ],
+  }) as PurchaseOrder
+const repetida = () =>
+  Object.assign(new Error('409'), {
+    response: {
+      status: 409,
+      data: {
+        code: 'RECEIVE_LOOKS_REPEATED',
+        message: '¿Son otras?',
+        details: {
+          repetidos: [
+            { itemId: 'b', nombre: 'Azucar', cantidad: 4, unidad: 'KILOGRAM', recibidoEn: new Date().toISOString(), por: 'Ana López' },
+          ],
+        },
+      },
+    },
+  })
+
+it('🔴 «¿Son otras?»: pregunta sin borrar la captura; «Sí, llegaron otras» la manda otra vez con la confirmación', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValueOnce(repetida()).mockResolvedValueOnce({ success: true })
+  mount(conAzucarEn4())
+  await screen.findAllByText('Azucar')
+  recibirEnDialogo('Azucar', '4')
+  // La pregunta sale de inmediato: no espera a releer la orden, aunque esa lectura no conteste (Codex r20 #2).
+  const lectura = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  const lecturas = lectura.mock.calls.length
+  lectura.mockImplementation(() => new Promise(() => {}))
+  guardar()
+
+  const ventana = await screen.findByRole('alertdialog')
+  expect(lectura).toHaveBeenCalledTimes(lecturas)
+  // El foco queda en la ventana, no en un botón: un Enter sostenido no quita ni manda nada (Codex r21 #2).
+  expect(ventana).toHaveFocus()
+  expect(within(ventana).getByText(/Ana López/)).toBeInTheDocument()
+  expect(toast).not.toHaveBeenCalled()
+  lectura.mockResolvedValue({ data: conAzucarEn4() } as any)
+  fireEvent.click(within(ventana).getByRole('button', { name: 'actions.receiveRepeatedConfirm' }))
+
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
+  expect(envio.mock.calls[1][2]).toEqual([{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 4 }])
+  expect(envio.mock.calls[1][4]).toBe(true)
+  expect(envio.mock.calls[1][3]).not.toBe(envio.mock.calls[0][3])
+  expect(envio.mock.calls[0]).toHaveLength(4)
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSavedPartial' }))
+})
+
+it('«Volver» cierra la ventana sin tocar la captura ni mandar nada; el siguiente «Guardar» manda lo mismo y vuelve a preguntar', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(repetida())
+  mount(conAzucarEn4())
+  await screen.findAllByText('Azucar')
+  recibirEnDialogo('Azucar', '4')
+  guardar()
+
+  const ventana = await screen.findByRole('alertdialog')
+  // Con teclado se llega a la lista antes que a los botones, para poder leerla entera (Codex r24 #2).
+  expect(ventana.querySelector('[data-tour="po-receive-repeated-list"]')).toHaveAttribute('tabindex', '0')
+  expect(within(ventana).getByText('actions.receiveRepeatedHint')).toBeInTheDocument()
+  fireEvent.click(within(ventana).getByRole('button', { name: 'actions.receiveRepeatedBack' }))
+
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  expect(toast).not.toHaveBeenCalled()
+  expect(envio).toHaveBeenCalledTimes(1)
+  // Con teclado, el foco regresa a la tabla de artículos (Codex r22 #4) y NUNCA a un botón: la tecla que cerró la ventana, sostenida,
+  // no activa «Deshacer» ni nada más (Codex r23 #1).
+  const tabla = document.querySelector<HTMLElement>('[data-tour="po-items-table"]')!
+  await waitFor(() => expect(tabla).toHaveFocus())
+  fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+  fireEvent.keyUp(document.activeElement!, { key: 'Enter' })
+  expect(document.activeElement).toBe(tabla)
+  expect(within(tabla).getAllByRole('button', { name: 'actions.undo' }).length).toBeGreaterThan(0)
+  // La captura sigue igual: otro «Guardar» manda lo mismo, sin confirmación, y la pregunta vuelve.
+  guardar()
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
+  expect(envio.mock.calls[1][2]).toEqual(envio.mock.calls[0][2])
+  expect(envio.mock.calls[1]).toHaveLength(4)
+  expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+})
+
+it('🔴 con otro renglón y un «Dañado» en la captura, «Volver» no manda ni quita nada; ENCARGADO deshace lo repetido y lo demás sale con «Guardar» (Codex r17 a r21)', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValueOnce(repetida()).mockResolvedValueOnce({ success: true })
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockResolvedValue({ success: true })
+  mount({ ...conAzucarEn4({}), items: [...conAzucarEn4({}).items, renglon('c', 'Sal')] } as PurchaseOrder)
+  await screen.findAllByText('Azucar')
+  recibirEnDialogo('Azucar', '4')
+  recibirEnDialogo('Harina', '3')
+  fireEvent.pointerDown(screen.getByText('Sal').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  guardar()
+
+  const ventana = await screen.findByRole('alertdialog')
+  fireEvent.click(within(ventana).getByRole('button', { name: 'actions.receiveRepeatedBack' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  // Nada salió solo: ni lo demás ni el «Dañado».
+  expect(envio).toHaveBeenCalledTimes(1)
+  expect(put).not.toHaveBeenCalled()
+
+  // ENCARGADO quita él mismo lo repetido (Azucar) con «Deshacer» y guarda lo demás.
+  const filaDeLoCapturado = screen
+    .getAllByText('Azucar')
+    .map(n => n.closest('tr')!)
+    .find(r => within(r).queryByRole('button', { name: 'actions.undo' }))!
+  fireEvent.click(within(filaDeLoCapturado).getByRole('button', { name: 'actions.undo' }))
+  guardar()
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
+  expect(envio.mock.calls[1][2]).toEqual([{ itemId: 'a', receivedQuantity: 3, quantityReceivedBefore: 0 }])
+  expect(envio.mock.calls[1]).toHaveLength(4)
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+  expect(put.mock.calls[0][2]).toBe('c')
+})
+
+// D56 (#15 y #23b): «Recibir» sólo donde hay «Guardar» (los estados que acepta receive-delivery) y con permiso.
+it.each([
+  [PurchaseOrderStatus.CANCELLED, true, false],
+  [PurchaseOrderStatus.PENDING_APPROVAL, true, false],
+  [PurchaseOrderStatus.REJECTED, true, false],
+  [PurchaseOrderStatus.SENT, false, false],
+  [PurchaseOrderStatus.SENT, true, true],
+  [PurchaseOrderStatus.DRAFT, true, true],
+])('D56: una orden %s (con permiso: %s) ofrece recibir: %s', async (status, permiso, recibe) => {
+  canEdit.mockReturnValue(permiso)
+  mount({ ...order, status })
+  expect(await screen.findByText('Harina')).toBeInTheDocument()
+  expect(screen.queryAllByRole('button', { name: 'actions.receive' })).toHaveLength(recibe ? 1 : 0)
+  expect(screen.queryAllByRole('button', { name: 'actions.receiveAll' })).toHaveLength(recibe ? 1 : 0)
+})
+
+it('D56: sin permiso, lo que FALTA de un renglón parcial no dice «Recibido»', async () => {
+  canEdit.mockReturnValue(false)
+  mount({ ...order, status: PurchaseOrderStatus.PARTIAL, items: [{ ...order.items[0], quantityReceived: 1 }] })
+  expect(await screen.findAllByText('Harina')).toHaveLength(2)
+  expect(screen.getAllByText('details.received')).toHaveLength(1)
+})
+
+it.each([
+  [true, 1],
+  [false, 0],
+])('D56: con permiso de editar: %s, «Editar tarifas» aparece %s veces', async (permiso, veces) => {
+  canEdit.mockReturnValue(permiso)
+  mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+  expect(await screen.findByText('Harina')).toBeInTheDocument()
+  expect(screen.queryAllByRole('button', { name: 'actions.editFees' })).toHaveLength(veces)
+})
+
+// D56 (#23a): «$1.0049999» junto a un importe de $2.01 no se redondea a «$1.00».
+it('D56: el precio unitario se muestra con los decimales que tiene', async () => {
+  mount({ ...order, items: [{ ...order.items[0], quantityOrdered: 2, unitPrice: '1.0049999', total: '2.01' }] })
+  expect(await screen.findByText('Harina')).toBeInTheDocument()
+  expect(screen.getByRole('cell', { name: '$1.0049999' })).toBeInTheDocument()
+})
+
+// D56 (#7 y #8): con un reenvío en duda, nada que venga después afirma que falló; y una confirmación que ya no sirve sólo se cierra.
+describe('D56: la duda de un reenvío no se descarta', () => {
+  const sent = { ...order, status: PurchaseOrderStatus.SENT, autoGenerated: true, autoReorderResend: { blockedReason: null } }
+  const rechazo = (status: number, code?: string, message = 'Rechazado') => ({
+    isAxiosError: true,
+    response: { status, data: { code, message } },
+  })
+  async function reintentar(segundo: () => Promise<unknown>) {
+    const resend = vi
+      .spyOn(purchaseOrderService, 'resendAutoReorderEmail')
+      .mockRejectedValueOnce({ isAxiosError: true })
+      .mockImplementation(segundo as never)
+    const client = mount(sent)
+    fireEvent.click(await screen.findByRole('button', { name: 'autoReview.resendEmail' }))
+    const dialog = within(screen.getByRole('alertdialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'autoReview.resendEmail' }))
+    await dialog.findByText('autoReview.resendUnconfirmed')
+    fireEvent.click(dialog.getByRole('button', { name: 'common:retry' }))
+    await waitFor(() => expect(resend).toHaveBeenCalledTimes(2))
+    return { client, resend, dialog }
+  }
+
+  it('un «no salió» del proveedor en el reintento deja la duda y se puede volver a intentar', async () => {
+    const { dialog } = await reintentar(() => Promise.resolve({ state: 'FAILED', reason: 'SERVICE' }))
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'common:retry' })).toBeEnabled())
+    expect(dialog.getByText('autoReview.resendUnconfirmed')).toBeVisible()
+  })
+
+  it('sin permiso (403) en el reintento ya no se ofrece reintentar, y la duda se queda', async () => {
+    const { dialog } = await reintentar(() => Promise.reject(rechazo(403, undefined, 'Necesitas permiso')))
+    expect(await dialog.findByText('Necesitas permiso')).toBeVisible()
+    expect(dialog.getByText('autoReview.resendUnconfirmed')).toBeVisible()
+    expect(dialog.queryByRole('button', { name: 'common:retry' })).toBeNull()
+    expect(dialog.getByRole('button', { name: 'common:close' })).toBeEnabled()
+  })
+
+  it.each(['RESEND_KEY_EXPIRED', 'RESEND_REQUEST_CHANGED'])('con %s sólo se puede cerrar, sin perder la duda', async code => {
+    const { dialog, resend } = await reintentar(() => Promise.reject(rechazo(409, code, 'Abre una nueva confirmación.')))
+    expect(await dialog.findByText('Abre una nueva confirmación.')).toBeVisible()
+    expect(dialog.getByText('autoReview.resendUnconfirmed')).toBeVisible()
+    expect(dialog.queryByRole('button', { name: 'common:retry' })).toBeNull()
+    expect(dialog.queryByRole('button', { name: 'autoReview.resendEmail' })).toBeNull()
+    fireEvent.click(dialog.getByRole('button', { name: 'common:close' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(resend).toHaveBeenCalledTimes(2)
+  })
+
+  it('si mientras tanto llega una entrega, la ventana no se cierra sola: dice la duda y sólo «Cerrar»', async () => {
+    const resend = vi.spyOn(purchaseOrderService, 'resendAutoReorderEmail').mockRejectedValue({ isAxiosError: true })
+    const client = mount(sent)
+    fireEvent.click(await screen.findByRole('button', { name: 'autoReview.resendEmail' }))
+    const dialog = within(screen.getByRole('alertdialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'autoReview.resendEmail' }))
+    await dialog.findByText('autoReview.resendUnconfirmed')
+    vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({
+      data: { ...sent, status: PurchaseOrderStatus.PARTIAL, autoReorderResend: { blockedReason: 'ORDER_NOT_SENT' } },
+    } as any)
+    await act(() => client.invalidateQueries())
+    await waitFor(() => expect(dialog.queryByRole('button', { name: 'common:retry' })).toBeNull())
+    expect(dialog.getByText('autoReview.resendUnconfirmed')).toBeVisible()
+    expect(dialog.getByRole('button', { name: 'common:close' })).toBeVisible()
+    expect(resend).toHaveBeenCalledTimes(1)
+  })
+})
+
+// hz:b269897f:D8 · El detalle de una orden por renglón enseña el IVA de cada renglón y, con dos tasas, el desglose; el total ajustado por
+// «Dañado» / «No tramitado» quita el IVA de ESE renglón. Una orden en cabecera se ve y se ajusta como siempre.
+const linea = (
+  id: string,
+  nombre: string,
+  ivaCompra: 'IVA_16' | 'IVA_0' | 'EXENTO' | null,
+  extra: Partial<PurchaseOrder['items'][number]> = {},
+) => renglon(id, nombre, { quantityOrdered: 1, unitPrice: '100', total: '100', ivaCompra, ...extra })
+const porRenglon = (items: PurchaseOrder['items'], extra: Partial<PurchaseOrder> = {}) =>
+  ({ ...order, ivaPorRenglon: true, taxRate: 0.08, items, ...extra }) as PurchaseOrder
+const mixta = porRenglon([linea('t', 'Tortilla', 'IVA_0'), linea('d', 'Detergente', 'IVA_16')], {
+  subtotal: '200',
+  taxAmount: '16',
+  total: '216',
+  ivaPorTasa: [
+    { tasa: '0.1600', base: '100.00', importe: '16.00' },
+    { tasa: '0.0000', base: '100.00', importe: '0.00' },
+  ],
+})
+const dePedido = (nombre: string) => screen.getByText(nombre).closest('tr')!
+const marcarDanado = async (nombre: string) => {
+  fireEvent.pointerDown(dePedido(nombre).querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+}
+const granTotal = () => screen.getByText('details.grandTotal').parentElement!
+
+it('D8: la orden mixta enseña el IVA de cada renglón y el desglose de las dos tasas con lo que guardó el SERVIDOR', async () => {
+  mount(mixta)
+  await screen.findByText('Tortilla')
+  expect(within(dePedido('Tortilla')).getByText('wizard.ivaCompra.IVA_0')).toBeInTheDocument()
+  expect(within(dePedido('Detergente')).getByText('wizard.ivaCompra.IVA_16')).toBeInTheDocument()
+  expect(screen.getByText('details.tax')).toBeInTheDocument() // la columna «IVA»
+  expect(screen.getByText('details.taxEstimated').parentElement).toHaveTextContent('$16.00')
+  expect(screen.getByText('details.taxOnBase {"tasa":"16","base":"$100.00","importe":"$16.00"}')).toBeInTheDocument()
+  expect(screen.getByText('details.zeroRateOnBase {"etiqueta":"wizard.ivaCompra.IVA_0","base":"$100.00"}')).toBeInTheDocument()
+  expect(granTotal()).toHaveTextContent('$216.00')
+  expect(screen.queryByText(/details\.tax \(/)).not.toBeInTheDocument() // sin el porcentaje mezclado de la cabecera
+})
+
+it('D8: al marcar «Dañado» el detergente, el total ajustado quita su IVA con la tasa de ESE renglón: $100.00, no $108.00', async () => {
+  mount(mixta)
+  await screen.findByText('Tortilla')
+  await marcarDanado('Detergente')
+  expect(granTotal()).toHaveTextContent('$100.00')
+  expect(screen.queryByText('$108.00')).not.toBeInTheDocument()
+  // queda UNA tasa: sin desglose, con «IVA estimado» sin porcentaje y en $0.00
+  expect(screen.queryByText(/details\.taxOnBase/)).not.toBeInTheDocument()
+  expect(screen.getByText('details.taxEstimated').parentElement).toHaveTextContent('$0.00')
+})
+
+it('D8: «Dañado» el renglón de tasa 0 deja el IVA del que queda al 16 %: $116.00', async () => {
+  mount(mixta)
+  await screen.findByText('Tortilla')
+  await marcarDanado('Tortilla')
+  expect(granTotal()).toHaveTextContent('$116.00')
+  expect(screen.getByText('details.taxEstimated').parentElement).toHaveTextContent('$16.00')
+})
+
+it('D8: 0 % y exento comparten fila, con su nombre; al quitar un renglón el desglose se rehace con los que quedan y suma', async () => {
+  const cuatro = porRenglon(
+    [
+      linea('t', 'Tortilla', 'IVA_0'),
+      linea('p', 'Pan', 'EXENTO'),
+      linea('d', 'Detergente', 'IVA_16'),
+      linea('j', 'Jabon', 'IVA_16', { receiveStatus: PurchaseOrderItemStatus.DAMAGED }),
+    ],
+    {
+      subtotal: '400',
+      taxAmount: '32',
+      total: '432',
+      ivaPorTasa: [
+        { tasa: '0.1600', base: '200.00', importe: '32.00' },
+        { tasa: '0.0000', base: '200.00', importe: '0.00' },
+      ],
+    },
+  )
+  mount(cuatro)
+  await screen.findByText('Tortilla')
+  // el «Dañado» ya guardado quita el jabón: base 16 % = $100, 0 % y exento = $200, IVA $16, total $316
+  expect(screen.getByText('details.taxOnBase {"tasa":"16","base":"$100.00","importe":"$16.00"}')).toBeInTheDocument()
+  expect(screen.getByText('details.zeroRateOnBase {"etiqueta":"details.zeroAndExempt","base":"$200.00"}')).toBeInTheDocument()
+  expect(screen.getByText('details.taxEstimated').parentElement).toHaveTextContent('$16.00')
+  expect(granTotal()).toHaveTextContent('$316.00')
+})
+
+it('D8: una orden por renglón de una sola tasa dice «IVA estimado» sin porcentaje y sin desglose', async () => {
+  mount(
+    porRenglon([linea('a', 'Aceite', 'IVA_16'), linea('b', 'Sal', 'IVA_16')], {
+      subtotal: '200',
+      taxAmount: '32',
+      total: '232',
+      taxRate: 0.16,
+      ivaPorTasa: [{ tasa: '0.1600', base: '200.00', importe: '32.00' }],
+    }),
+  )
+  await screen.findByText('Aceite')
+  expect(screen.getByText('details.taxEstimated').parentElement).toHaveTextContent('$32.00')
+  expect(screen.queryByText(/details\.taxOnBase|details\.zeroRateOnBase/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/16\s?%/)).not.toBeInTheDocument()
+})
+
+it('D8: un renglón sin IVA guardado en una orden por renglón cuenta como 16 % (el valor de fábrica de la base)', async () => {
+  mount(
+    porRenglon([linea('a', 'Aceite', null), linea('b', 'Sal', 'IVA_0')], {
+      subtotal: '200',
+      taxAmount: '16',
+      total: '216',
+      ivaPorTasa: [
+        { tasa: '0.1600', base: '100.00', importe: '16.00' },
+        { tasa: '0.0000', base: '100.00', importe: '0.00' },
+      ],
+    }),
+  )
+  await screen.findByText('Aceite')
+  expect(within(dePedido('Aceite')).getByText('wizard.ivaCompra.IVA_16')).toBeInTheDocument()
+  await marcarDanado('Sal')
+  expect(granTotal()).toHaveTextContent('$116.00')
+})
+
+it('D8: una orden en cabecera no estrena columna ni desglose y se ajusta como hoy (IVA de cabecera × lo que queda)', async () => {
+  mount({
+    ...order,
+    subtotal: '200',
+    taxRate: 0.16,
+    taxAmount: '32',
+    total: '232',
+    items: [linea('a', 'Aceite', null), linea('b', 'Sal', null)],
+  } as PurchaseOrder)
+  await screen.findByText('Aceite')
+  expect(screen.queryByText(/wizard\.ivaCompra/)).not.toBeInTheDocument()
+  expect(screen.queryByText('details.taxEstimated')).not.toBeInTheDocument()
+  expect(screen.getByText('details.tax (16%)')).toBeInTheDocument()
+  await marcarDanado('Sal')
+  expect(granTotal()).toHaveTextContent('$116.00')
+})
+
+// CEDIS fase 1 (hz:8c61d087:D1): «Pesar en báscula». Un solo campo «Cartón total»: lo que se ve es lo que se guarda.
+describe('pesar en báscula', () => {
+  const abrirBascula = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'actions.receive' }))
+    const ventana = within(screen.getByRole('dialog'))
+    fireEvent.click(ventana.getByRole('button', { name: 'actions.weigh.open' }))
+    const escribir = (campo: RegExp, valor: string) => fireEvent.change(ventana.getByLabelText(campo), { target: { value: valor } })
+    return {
+      ventana,
+      escribir,
+      usar: () => ventana.getByRole('button', { name: /actions\.weigh\.use/ }),
+      carton: () => ventana.getByLabelText(/actions\.weigh\.carton/),
+      guardarRenglon: () => fireEvent.click(ventana.getByRole('button', { name: 'actions.save' })),
+    }
+  }
+  const CAJAS = /actions\.weigh\.boxes/
+  const CARTON = /actions\.weigh\.carton/
+  const BASCULA = /actions\.weigh\.scale/
+  const NOTA = /actions\.weigh\.note/
+  const enviado = async (envio: ReturnType<typeof espiarEnvio>) => {
+    guardar()
+    await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+    return envio.mock.calls[0][2]
+  }
+  const espiarEnvio = () => vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+
+  // El renglón va en kilos (3 kg pedidos). Báscula 3.1 − 0.4 de cartón = 2.7 kg.
+  describe('en kilos', () => {
+    const pesar = async (nota?: string) => {
+      await screen.findAllByText('Harina')
+      const b = abrirBascula()
+      b.escribir(BASCULA, '3.1')
+      b.escribir(CARTON, '0.4')
+      if (nota !== undefined) b.escribir(NOTA, nota)
+      fireEvent.click(b.usar())
+      return b
+    }
+
+    it('🔴 llena «¿Cuántos llegaron?» con el neto y «Guardar» manda la pesada', async () => {
+      const envio = espiarEnvio()
+      mount()
+      const b = await pesar()
+      expect(b.ventana.getByLabelText('actions.receiveHowManyNow')).toHaveValue('2.7')
+      b.guardarRenglon()
+      expect(await enviado(envio)).toEqual([
+        { itemId: 'item', receivedQuantity: 2.7, quantityReceivedBefore: 0, pesadas: [{ empaques: 0, bruto: 3.1, empaqueVacio: 0.4 }] },
+      ])
+    })
+
+    it('🔴 con la nota MENOR que el neto entra la nota, y la pesada viaja con ella', async () => {
+      const envio = espiarEnvio()
+      mount()
+      const b = await pesar('2.5')
+      expect(b.ventana.getByLabelText('actions.receiveHowManyNow')).toHaveValue('2.5')
+      b.guardarRenglon()
+      expect(await enviado(envio)).toEqual([
+        {
+          itemId: 'item',
+          receivedQuantity: 2.5,
+          quantityReceivedBefore: 0,
+          pesadas: [{ empaques: 0, bruto: 3.1, empaqueVacio: 0.4, nota: 2.5 }],
+        },
+      ])
+    })
+
+    it('🔴 con la nota MAYOR que el neto entra lo pesado', async () => {
+      mount()
+      const b = await pesar('3')
+      expect(b.ventana.getByLabelText('actions.receiveHowManyNow')).toHaveValue('2.7')
+    })
+
+    it('🔴 dos capturas pesadas del mismo renglón viajan cada una con su nota (Codex r1 #2)', async () => {
+      const envio = espiarEnvio()
+      mount()
+      ;(await pesar('1')).guardarRenglon()
+      ;(await pesar('1.5')).guardarRenglon()
+      expect(await enviado(envio)).toEqual([
+        {
+          itemId: 'item',
+          receivedQuantity: 2.5,
+          quantityReceivedBefore: 0,
+          pesadas: [
+            { empaques: 0, bruto: 3.1, empaqueVacio: 0.4, nota: 1 },
+            { empaques: 0, bruto: 3.1, empaqueVacio: 0.4, nota: 1.5 },
+          ],
+        },
+      ])
+    })
+
+    it('🔴 si lo pesado pasa de lo que falta, lo dice, no deja usarlo y no anuncia que entra (Codex r11 N5)', async () => {
+      mount()
+      await screen.findByText('Harina')
+      const b = abrirBascula()
+      b.escribir(BASCULA, '3.6')
+      b.escribir(CARTON, '0.4')
+      b.escribir(NOTA, '4')
+      expect(b.ventana.getByText(/^actions\.weigh\.more/)).toBeInTheDocument()
+      expect(b.ventana.queryByText(/^actions\.weigh\.enters/)).toBeNull()
+      expect(b.usar()).toBeDisabled()
+    })
+
+    it('🔴 una báscula o una nota que no se puede leer lo dice y no deja usar el peso', async () => {
+      mount()
+      await screen.findByText('Harina')
+      const b = abrirBascula()
+      b.escribir(BASCULA, '1,149')
+      expect(b.ventana.getByText('actions.weigh.scaleInvalid')).toBeInTheDocument()
+      b.escribir(BASCULA, '3.1')
+      b.escribir(CARTON, '0.4')
+      b.escribir(NOTA, '1,096')
+      expect(b.ventana.getByText('actions.weigh.noteInvalid')).toBeInTheDocument()
+      expect(b.usar()).toBeDisabled()
+    })
+
+    it('🔴 el cartón se escribe siempre (0 si viene a granel): en blanco o con 4 decimales no deja usar (Codex r9 #2, r10 #2)', async () => {
+      const presentaciones = vi.spyOn(inventoryService, 'getRawMaterialPresentations')
+      mount()
+      await screen.findByText('Harina')
+      const b = abrirBascula()
+      b.escribir(BASCULA, '2.3')
+      expect(b.ventana.getByText('actions.weigh.cartonNeeded')).toBeInTheDocument()
+      expect(b.usar()).toBeDisabled()
+      for (const malo of ['2.0001', '-1', 'abc']) {
+        b.escribir(CARTON, malo)
+        expect(b.ventana.getByText('actions.weigh.cartonNeeded')).toBeInTheDocument()
+        expect(b.usar()).toBeDisabled()
+      }
+      b.escribir(CARTON, '0')
+      expect(b.ventana.queryByText('actions.weigh.cartonNeeded')).toBeNull()
+      expect(b.usar()).toBeEnabled()
+      // En kilos no se adivina de qué empaque es (Codex r11 N3).
+      expect(presentaciones).not.toHaveBeenCalled()
+    })
+
+    it('🔴 si después cambia la cantidad a mano, la pesada ya no viaja (el SERVIDOR la rechazaría)', async () => {
+      const envio = espiarEnvio()
+      mount()
+      const b = await pesar()
+      b.escribir(/actions\.receiveHowManyNow/, '2.5')
+      b.guardarRenglon()
+      expect(await enviado(envio)).toEqual([{ itemId: 'item', receivedQuantity: 2.5, quantityReceivedBefore: 0 }])
+    })
+
+    it('🔴 no se mezcla una captura pesada con otra a mano (Codex r6 #6)', async () => {
+      const envio = espiarEnvio()
+      mount()
+      ;(await pesar('1')).guardarRenglon()
+      fireEvent.click(screen.getByRole('button', { name: 'actions.receive' }))
+      const ventana = within(screen.getByRole('dialog'))
+      fireEvent.change(ventana.getByLabelText('actions.receiveHowManyNow'), { target: { value: '0.5' } })
+      fireEvent.click(ventana.getByRole('button', { name: 'actions.save' }))
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'actions.weigh.mixedBoxes' }))
+      fireEvent.click(ventana.getByRole('button', { name: 'common:cancel' }))
+      expect(await enviado(envio)).toEqual([
+        {
+          itemId: 'item',
+          receivedQuantity: 1,
+          quantityReceivedBefore: 0,
+          pesadas: [{ empaques: 0, bruto: 3.1, empaqueVacio: 0.4, nota: 1 }],
+        },
+      ])
+    })
+
+    it('REGRESIÓN: un renglón en presentación sin factor no ofrece pesar', async () => {
+      mount({ ...order, items: [{ ...order.items[0], presentationName: 'caja' }] } as PurchaseOrder)
+      await screen.findByText('Harina')
+      fireEvent.click(screen.getByRole('button', { name: 'actions.receive' }))
+      expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'actions.weigh.open' })).toBeNull()
+    })
+  })
+
+  // «Las cajas cuentan, los kilos pagan»: 3 cajas de huevo de 22 kg estimados a $748 la caja ($34 el kilo), insumo en kilos.
+  describe('en cajas', () => {
+    const enCajas = (renglon: Partial<PurchaseOrder['items'][number]> = {}) =>
+      ({
+        ...order,
+        items: [
+          {
+            ...order.items[0],
+            presentationName: 'Caja',
+            presentationFactor: '22',
+            unitPrice: '748',
+            total: '2244',
+            rawMaterial: { id: 'raw', name: 'Harina', unit: Unit.KILOGRAM },
+            ...renglon,
+          },
+        ],
+      }) as PurchaseOrder
+    const presentacion = (name: string, factorToBase: string, tareWeight: string | null, isPurchase = false) => ({
+      id: name,
+      rawMaterialId: 'raw',
+      venueId: 'venue',
+      name,
+      factorToBase,
+      tareWeight,
+      isPurchase,
+      isDefaultOut: false,
+    })
+    const BOLSA = presentacion('Bolsa', '1', '0.1', true)
+    // Dos presentaciones con cartón: se usa la del renglón («Caja», 2 kg), no la de compra («Bolsa»). Codex r4 #7.
+    const presentaciones = (caja = presentacion('Caja', '22', '2')) =>
+      vi.spyOn(inventoryService, 'getRawMaterialPresentations').mockResolvedValue([BOLSA, caja])
+    const pesarCajas = async (cajas: string, bascula: string, nota?: string) => {
+      await screen.findByText('Harina')
+      const b = abrirBascula()
+      b.escribir(CAJAS, cajas)
+      await waitFor(() => expect(b.carton()).toHaveValue(String(Number(cajas) * 2)))
+      b.escribir(BASCULA, bascula)
+      if (nota !== undefined) b.escribir(NOTA, nota)
+      return b
+    }
+    const PESADA = { empaques: 2, bruto: 45, empaqueVacio: 4, nota: 99 }
+
+    it('🔴 las cajas llenan «¿Cuántos llegaron?», el cartón total sale calculado, dice los kilos que entran y manda la pesada', async () => {
+      presentaciones()
+      const envio = espiarEnvio()
+      mount(enCajas())
+      // 45 kg − 2 cajas × 2 kg = 41 kg; la nota dice 43 ⇒ entran 41.
+      const b = await pesarCajas('2', '45', '43')
+      expect(b.ventana.getByText(/^actions\.weigh\.cartonFrom/)).toBeInTheDocument()
+      // Dice los kilos que entran y cuántos se descuentan de la nota; el dinero no lo calcula la pantalla (Codex r7).
+      expect(b.ventana.getByText(/^actions\.weigh\.boxesEnter/)).toBeInTheDocument()
+      expect(b.ventana.getByText(/^actions\.weigh\.noteLess/)).toBeInTheDocument()
+      fireEvent.click(b.usar())
+      expect(b.ventana.getByLabelText('actions.receiveHowManyNow')).toHaveValue('2')
+      b.guardarRenglon()
+      expect(await enviado(envio)).toEqual([
+        { itemId: 'item', receivedQuantity: 2, quantityReceivedBefore: 0, pesadas: [{ ...PESADA, nota: 43 }] },
+      ])
+    })
+
+    it('🔴 el cartón corregido es el que viaja; si cambian las cajas, se vuelve a calcular', async () => {
+      presentaciones()
+      const envio = espiarEnvio()
+      mount(enCajas())
+      const b = await pesarCajas('2', '45', '99')
+      b.escribir(CARTON, '3.5')
+      b.escribir(CAJAS, '3')
+      expect(b.carton()).toHaveValue('6')
+      b.escribir(CAJAS, '2')
+      b.escribir(CARTON, '3.5')
+      fireEvent.click(b.usar())
+      b.guardarRenglon()
+      expect(await enviado(envio)).toEqual([
+        { itemId: 'item', receivedQuantity: 2, quantityReceivedBefore: 0, pesadas: [{ ...PESADA, empaqueVacio: 3.5 }] },
+      ])
+    })
+
+    it('🔴 la «Caja» de hoy ya no es la de la orden (otro contenido): no presta su cartón, se escribe (Codex r11 N2)', async () => {
+      presentaciones(presentacion('Caja', '30', '3'))
+      mount(enCajas())
+      await screen.findByText('Harina')
+      const b = abrirBascula()
+      b.escribir(CAJAS, '1')
+      b.escribir(BASCULA, '23')
+      b.escribir(NOTA, '22')
+      expect(await b.ventana.findByText('actions.weigh.cartonNeeded')).toBeInTheDocument()
+      expect(b.carton()).toHaveValue('')
+      expect(b.usar()).toBeDisabled()
+      b.escribir(CARTON, '2')
+      expect(b.usar()).toBeEnabled()
+    })
+
+    it('🔴 el empaque vacío cambió mientras el navegador tenía el anterior: espera al de hoy (Codex r10 #4)', async () => {
+      const lectura = presentaciones(presentacion('Caja', '22', '1'))
+      mount(enCajas())
+      await screen.findByText('Harina')
+      let b = abrirBascula()
+      b.escribir(CAJAS, '1')
+      await waitFor(() => expect(b.carton()).toHaveValue('1'))
+      fireEvent.click(b.ventana.getByRole('button', { name: 'actions.weigh.close' }))
+      fireEvent.click(b.ventana.getByRole('button', { name: 'common:cancel' }))
+      let llega: (v: unknown) => void = () => undefined
+      lectura.mockReturnValue(new Promise(r => (llega = r)) as never)
+      b = abrirBascula()
+      b.escribir(CAJAS, '1')
+      b.escribir(BASCULA, '23')
+      b.escribir(NOTA, '22')
+      expect(b.carton()).toHaveValue('')
+      expect(b.ventana.getByText(/^actions\.weigh\.cartonLoading/)).toBeInTheDocument()
+      expect(b.usar()).toBeDisabled()
+      llega([BOLSA, presentacion('Caja', '22', '2')])
+      await waitFor(() => expect(b.carton()).toHaveValue('2'))
+      expect(b.usar()).toBeEnabled()
+    })
+
+    it('🔴 más cajas de las que faltan: lo dice, no deja usarlo y no anuncia que entran (Codex r11 N5)', async () => {
+      presentaciones()
+      mount(enCajas())
+      const b = await pesarCajas('4', '90', '80')
+      expect(b.ventana.getByText(/^actions\.weigh\.boxesMore/)).toBeInTheDocument()
+      expect(b.ventana.queryByText(/^actions\.weigh\.boxesEnter/)).toBeNull()
+      expect(b.usar()).toBeDisabled()
+    })
+
+    it('🔴 una segunda pesada en blanco no se pasa por alto: se escribe o se quita (Codex r12 #1)', async () => {
+      presentaciones()
+      mount(enCajas())
+      const b = await pesarCajas('2', '25', '43')
+      expect(b.usar()).toBeEnabled()
+      fireEvent.click(b.ventana.getByRole('button', { name: 'actions.weigh.addWeighing' }))
+      expect(b.ventana.getByText('actions.weigh.scaleBlank')).toBeInTheDocument()
+      expect(b.ventana.queryByText(/^actions\.weigh\.boxesEnter/)).toBeNull()
+      expect(b.usar()).toBeDisabled()
+      fireEvent.change(b.ventana.getByLabelText(/actions\.weigh\.scale \{"n":2/), { target: { value: '20' } })
+      expect(b.usar()).toHaveTextContent('"kilos":"41"')
+      fireEvent.click(b.ventana.getByRole('button', { name: /actions\.weigh\.removeWeighing \{"n":2/ }))
+      expect(b.usar()).toHaveTextContent('"kilos":"21"')
+    })
+
+    it('🔴 la nota es obligatoria: sin ella no deja usar el peso ni anuncia kilos (Codex r5 #4, r6 #1, r11 N5)', async () => {
+      presentaciones()
+      mount(enCajas())
+      const b = await pesarCajas('2', '45')
+      expect(b.usar()).toBeDisabled()
+      expect(b.ventana.getByText('actions.weigh.noteHintBoxes')).toBeInTheDocument()
+      expect(b.ventana.queryByText(/^actions\.weigh\.boxesEnter/)).toBeNull()
+    })
+
+    it('🔴 una captura pesada y otra a mano del mismo renglón no se mezclan (Codex r4 #8)', async () => {
+      presentaciones()
+      const envio = espiarEnvio()
+      mount(enCajas())
+      const b = await pesarCajas('2', '45', '99')
+      fireEvent.click(b.usar())
+      b.guardarRenglon()
+      fireEvent.click(screen.getByRole('button', { name: 'actions.receive' }))
+      const ventana = within(screen.getByRole('dialog'))
+      fireEvent.change(ventana.getByLabelText('actions.receiveHowManyNow'), { target: { value: '1' } })
+      fireEvent.click(ventana.getByRole('button', { name: 'actions.save' }))
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'actions.weigh.mixedBoxes' }))
+      fireEvent.click(ventana.getByRole('button', { name: 'common:cancel' }))
+      expect(await enviado(envio)).toEqual([{ itemId: 'item', receivedQuantity: 2, quantityReceivedBefore: 0, pesadas: [PESADA] }])
+    })
+
+    it('🔴 «Recibir todo» no tira lo ya pesado (Codex r4 #8)', async () => {
+      presentaciones()
+      const envio = espiarEnvio()
+      mount(enCajas())
+      const b = await pesarCajas('2', '45', '99')
+      fireEvent.click(b.usar())
+      b.guardarRenglon()
+      fireEvent.click(screen.getByRole('button', { name: 'actions.receiveAll' }))
+      // Quedó una caja sin recibir: se dice (Codex r5 #8).
+      expect(toast).toHaveBeenCalledWith({ description: expect.stringMatching(/^actions\.weigh\.receiveAllKept/) })
+      expect(await enviado(envio)).toEqual([{ itemId: 'item', receivedQuantity: 2, quantityReceivedBefore: 0, pesadas: [PESADA] }])
+    })
+
+    it('🔴 con la báscula abierta, «Guardar» espera a «Usar» o «No pesar» (Codex r5 #2)', async () => {
+      presentaciones()
+      mount(enCajas())
+      const b = await pesarCajas('2', '45', '43')
+      expect(b.ventana.getByRole('button', { name: 'actions.save' })).toBeDisabled()
+      // Y no se pregunta dos veces cuántas llegaron.
+      expect(b.ventana.queryByLabelText('actions.receiveHowManyNow')).toBeNull()
+      fireEvent.click(b.ventana.getByRole('button', { name: 'actions.weigh.close' }))
+      expect(b.ventana.getByLabelText('actions.receiveHowManyNow')).toBeInTheDocument()
+      expect(b.ventana.getByRole('button', { name: 'actions.save' })).toBeEnabled()
+    })
+
+    it.each(['falla', 'sin red'])(
+      '🔴 si el empaque vacío no llega (%s), el cartón se escribe a mano (Codex r5 #3, r7 #4, r8 #1)',
+      async caso => {
+        vi.spyOn(inventoryService, 'getRawMaterialPresentations').mockRejectedValue(new Error('red'))
+        mount(enCajas())
+        await screen.findByText('Harina')
+        if (caso === 'sin red') {
+          // Se va la red antes de abrir la báscula: la consulta queda en pausa, ni cargando ni con error.
+          onlineManager.setOnline(false)
+          onTestFinished(() => onlineManager.setOnline(true))
+        }
+        const b = abrirBascula()
+        b.escribir(CAJAS, '2')
+        b.escribir(BASCULA, '45')
+        b.escribir(NOTA, '43')
+        expect(await b.ventana.findByText('actions.weigh.cartonNeeded')).toBeInTheDocument()
+        expect(b.usar()).toBeDisabled()
+        b.escribir(CARTON, '4')
+        expect(b.usar()).toBeEnabled()
+      },
+    )
+
+    it.each([
+      [1, false],
+      [10, true],
+    ])(
+      '🔴 %i × 22.1234 kg: «Pesar» sale sólo si lo pedido cabe en 3 decimales (%s); es lo que acepta el SERVIDOR (Codex r10)',
+      async (pedidas, sale) => {
+        mount(enCajas({ quantityOrdered: pedidas, presentationFactor: '22.1234' }))
+        await screen.findByText('Harina')
+        fireEvent.click(screen.getByRole('button', { name: 'actions.receive' }))
+        const boton = within(screen.getByRole('dialog')).queryByRole('button', { name: 'actions.weigh.open' })
+        expect(Boolean(boton)).toBe(sale)
+      },
+    )
+  })
+})
+
+it('🔴 un envío pesado va a su propia ruta: un SERVIDOR anterior no lo recibe como cajas estimadas (Codex r11 N1)', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { success: true } })
+  const items = [{ itemId: 'item', receivedQuantity: 2, pesadas: [{ empaques: 2, bruto: 45, empaqueVacio: 4, nota: 43 }] }]
+  await purchaseOrderService.recibirEnvio('venue', 'po', items, 'llave-1')
+  expect(post).toHaveBeenCalledWith(
+    '/api/v1/dashboard/venues/venue/inventory/purchase-orders/po/receive-weighed-delivery',
+    { items },
+    { headers: { 'Idempotency-Key': 'llave-1' }, repetible: false },
+  )
+})
+
+// hz:5e629f81:D1 · Un renglón con lo que falta cerrado dice cuánto se pidió al principio y cuánto se cerró; uno sin cerrar, nada.
+it('renglón con lo que falta cerrado: junto a lo pedido dice «pediste 10 (1 cerrado)»', async () => {
+  mount({
+    ...order,
+    status: PurchaseOrderStatus.RECEIVED,
+    items: [
+      renglon('a', 'Harina', {
+        quantityOrdered: 9,
+        quantityReceived: 9,
+        quantityOrderedOriginal: '10',
+        receiveStatus: PurchaseOrderItemStatus.RECEIVED,
+      }),
+      renglon('b', 'Azucar', { quantityReceived: 10, quantityOrderedOriginal: null, receiveStatus: PurchaseOrderItemStatus.RECEIVED }),
+    ],
+  } as PurchaseOrder)
+  const harina = (await screen.findByText('Harina')).closest('tr')!
+  expect(within(harina).getByText('details.closedNote {"original":10,"cerrado":1}')).toBeInTheDocument()
+  expect(within(screen.getByText('Azucar').closest('tr')!).queryByText(/details\.closedNote/)).toBeNull()
 })

@@ -7,6 +7,8 @@ const mockToast = vi.fn()
 const mockCan = vi.fn()
 const mockTierAccess = vi.fn()
 
+// Planes libres (Codex D1 código r1 #1 y r2 #1): el texto nombra el plan que trae la función; aquí, el de hoy.
+vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => ({ plan: 'Pro', planes: 'Pro y Premium' }) }))
 vi.mock('@/api', () => ({ default: { put: (...args: unknown[]) => mockPut(...args) } }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: mockToast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: mockCan }) }))

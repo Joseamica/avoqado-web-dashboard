@@ -6,11 +6,21 @@ When you fix or implement something, you MUST NOT break something else. Before c
 
 ## Pre-Deploy Checklist
 
-Before pushing any changes:
+Before opening the PR («una sola verificación», since 2026-12-20; the recipe and its exceptions live in the workspace root `AGENTS.md`,
+«Verificar»):
 
-- [ ] `npm run build` passes (TypeScript + Vite)
-- [ ] `npm run lint` passes
-- [ ] `npm run test:e2e` passes (Playwright E2E tests)
+- [ ] Your vitest files + `src/pages/__tests__/` (cross-page tests that break when someone else's change touches a page), via `avq-verify`
+- [ ] `npm run typecheck` via `avq-verify`, and eslint of the files you touched
+- [ ] If you touched permissions: `npm run check:permissions`; if you touched `src/services/`: `npm run check:endpoints` (each
+      route written out in a service exists in the server; it cannot see URLs built from variables). The CI runs neither. Both read the main `avoqado-server` checkout, also from a
+      worktree (under a second; no `node_modules` needed); if your change needs a server branch that is not merged yet, point
+      them at it with `AVQ_SERVER_DIR=<that worktree>`
+- [ ] If the PR changes how things are tested (workflows, `vitest.config`, test scripts): everything the CI runs, including `lint:i18n`
+      and Playwright
+
+Before merging:
+
+- [ ] The full vitest suite, the build and Playwright: the PR's CI, green on the exact commit you merge
 - [ ] All user-facing text uses `t('...')` with en + es translations
 - [ ] Arrays/objects passed to DataTable are memoized
 - [ ] Theme-aware colors used (no hardcoded grays)
@@ -37,7 +47,8 @@ Always verify features work correctly across roles:
 
 ## Git Policy
 
-- **Never commit without explicit user permission**
+- **Commits y unir: manda `AGENTS.md` de la raíz del workspace («Árbol, git y base»).** Lo tuyo terminado y sellado se commitea y se une a `develop` sin preguntar; `main`
+  (producción), sólo con el «publica» del founder
 - **Never kill or restart dev servers manually** — Vite and nodemon auto-reload on file save
 - **Never use `pkill`, `kill`, or restart commands** on dev servers
 - Include `Co-Authored-By` when AI assists with commits

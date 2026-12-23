@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -40,22 +41,6 @@ interface DateFilterContentProps {
   }
 }
 
-const defaultLabels = {
-  inTheLast: 'está en los últimos',
-  before: 'es antes de',
-  after: 'es después de',
-  between: 'está entre',
-  on: 'es en',
-  hours: 'horas',
-  days: 'días',
-  weeks: 'semanas',
-  months: 'meses',
-  and: 'y',
-  apply: 'Aplicar',
-  clear: 'Limpiar',
-  timezone: 'Zona horaria',
-}
-
 /**
  * Date/time filter content for date range filters.
  * Stripe-style "está en los últimos X días".
@@ -70,7 +55,23 @@ export function DateFilterContent({
   showTimezone = true,
   labels: customLabels,
 }: DateFilterContentProps) {
-  const labels = { ...defaultLabels, ...customLabels }
+  const { t } = useTranslation('common')
+  const labels = {
+    inTheLast: t('filters.inTheLast', { defaultValue: 'está en los últimos' }),
+    before: t('filters.before', { defaultValue: 'es antes de' }),
+    after: t('filters.after', { defaultValue: 'es después de' }),
+    between: t('filters.between', { defaultValue: 'está entre' }),
+    on: t('filters.on', { defaultValue: 'es en' }),
+    hours: t('filters.hours', { defaultValue: 'horas' }),
+    days: t('filters.days', { defaultValue: 'días' }),
+    weeks: t('filters.weeks', { defaultValue: 'semanas' }),
+    months: t('filters.months', { defaultValue: 'meses' }),
+    and: t('filters.and', { defaultValue: 'y' }),
+    apply: t('apply', { defaultValue: 'Aplicar' }),
+    clear: t('clear', { defaultValue: 'Limpiar' }),
+    timezone: t('filters.timezone', { defaultValue: 'Zona horaria' }),
+    ...customLabels,
+  }
   const filter = valueProp || currentFilter
 
   const [operator, setOperator] = useState<DateOperator>(filter?.operator || 'last')

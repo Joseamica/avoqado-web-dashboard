@@ -68,7 +68,7 @@ const DESCRIPTORS: Record<MasterCatalogErrorCode, CodeDescriptor> = {
     defaultTitle: 'Este producto se da de alta en el Catálogo maestro',
     descriptionKey: 'masterCatalog:errors.governanceRequired.description',
     defaultDescription:
-      'Tu organización activó el Catálogo maestro, así que los productos que se venden se crean ahí y se publican a las sucursales. Volver a intentarlo aquí no va a funcionar.',
+      'Tu negocio activó el Catálogo maestro, así que los productos que se venden se crean ahí y se publican a las sucursales. Volver a intentarlo aquí no va a funcionar.',
   },
   CODE_ALREADY_ASSIGNED: {
     nonRetryable: true,

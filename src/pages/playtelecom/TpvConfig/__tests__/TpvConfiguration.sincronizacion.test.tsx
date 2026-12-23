@@ -22,7 +22,8 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 // Las mismas referencias en cada pintada, como las da AuthContext: un objeto nuevo por pintada reiniciaría el formulario.
 const auth = vi.hoisted(() => ({ activeVenue: { id: 'v1', name: 'Tienda', slug: 'tienda' }, user: { role: 'OWNER' } }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+const acceso = vi.hoisted(() => ({ denegados: [] as string[] }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => !acceso.denegados.includes(p) }) }))
 vi.mock('@/hooks/useStoresAnalysis', () => ({ useStoresStorePerformance: () => ({ data: undefined }) }))
 vi.mock('@/services/stockDashboard.service', () => ({ getItemCategories: async () => ({}) }))
 vi.mock('@/services/tpv-messages.service', () => ({ getTpvMessages: async () => ({}) }))
@@ -37,12 +38,12 @@ vi.mock('@/api', () => ({
 }))
 vi.mock('@/components/address-autocomplete', () => ({ AddressAutocomplete: () => null }))
 vi.mock('@/components/timezone-combobox', () => ({
-  TimezoneCombobox: ({ onValueChange }: { onValueChange: (v: string) => void }) => (
+  TimezoneCombobox: ({ onValueChange, disabled }: { onValueChange: (v: string) => void; disabled?: boolean }) => (
     <>
-      <button type="button" onClick={() => onValueChange('America/Tijuana')}>
+      <button type="button" disabled={disabled} onClick={() => onValueChange('America/Tijuana')}>
         zona-tijuana
       </button>
-      <button type="button" onClick={() => onValueChange('America/Mexico_City')}>
+      <button type="button" disabled={disabled} onClick={() => onValueChange('America/Mexico_City')}>
         zona-cdmx
       </button>
     </>
@@ -99,6 +100,7 @@ async function guardarYResponder(conteos: { terminalsUpdated?: number; terminals
 
 beforeEach(() => {
   toast.mockClear()
+  acceso.denegados = []
   vi.mocked(tpvSettingsService.getVenueSettings).mockResolvedValue({ ...BASE })
 })
 
@@ -186,6 +188,59 @@ describe('TpvConfiguration — datos de la tienda (D5)', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'playtelecom:tpvConfig.venueInfoSaved' }))
     expect(toast).not.toHaveBeenCalledWith(avisoDeRecarga)
   })
+
+  // hz:a3cf9914:D31 (parada tras Codex r14): «Información de la tienda» manda sólo lo que la persona puede editar. Un GERENTE con «Editar datos de la sucursal» no manda la zona horaria (le daba 403 si otra persona la había cambiado).
+  it('🔴 un GERENTE sin venues:manage guarda el nombre y no manda la zona horaria', async () => {
+    acceso.denegados = ['venues:manage']
+    putApi.mockClear()
+    abrir()
+    const user = userEvent.setup()
+    await user.type(await screen.findByPlaceholderText('Nombre de la tienda'), ' Centro')
+    await user.click(screen.getByRole('button', { name: 'common:saveChanges' }))
+    await waitFor(() => expect(putApi).toHaveBeenCalled())
+    expect(putApi.mock.calls[0][1]).toMatchObject({ name: 'Tienda Centro' })
+    expect(putApi.mock.calls[0][1]).not.toHaveProperty('timezone')
+  })
+
+  // hz:25800c00:D2: manda lo que la persona tocó. Con la ficha completa, un dato que nadie tocó podía escribirse con su valor de antes.
+  it('un ADMIN o DUEÑO que sólo cambia el nombre manda sólo el nombre', async () => {
+    putApi.mockClear()
+    abrir()
+    const user = userEvent.setup()
+    await user.type(await screen.findByPlaceholderText('Nombre de la tienda'), ' Norte')
+    await user.click(screen.getByRole('button', { name: 'common:saveChanges' }))
+    await waitFor(() => expect(putApi).toHaveBeenCalledTimes(1))
+    expect(putApi.mock.calls[0][1]).toEqual({ name: 'Tienda Norte' })
+  })
+
+  // Codex r16 #3: si la zona no viajó (le quitaron venues:manage con la ficha abierta), no sale «Guardaste otra zona horaria».
+  it('🔴 la zona que ya no puede cambiar no viaja ni dispara el aviso de recargar', async () => {
+    putApi.mockClear()
+    abrir()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'zona-tijuana' }))
+    acceso.denegados = ['venues:manage']
+    await user.type(screen.getByPlaceholderText('Nombre de la tienda'), ' Sur')
+    await user.click(screen.getByRole('button', { name: 'common:saveChanges' }))
+    await waitFor(() => expect(putApi).toHaveBeenCalled())
+    expect(putApi.mock.calls[0][1]).not.toHaveProperty('timezone')
+    await waitFor(() => expect(toast).toHaveBeenCalled())
+    expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ duration: Infinity }))
+  })
+
+  it('🔴 sin venues:manage (un GERENTE con la casilla): la zona horaria va apagada; el nombre sí se edita', async () => {
+    acceso.denegados = ['venues:manage']
+    abrir()
+    expect(await screen.findByRole('button', { name: 'zona-tijuana' })).toBeDisabled()
+    expect(screen.getByPlaceholderText('Nombre de la tienda')).not.toBeDisabled()
+  })
+
+  it('sin «Editar datos de la sucursal»: el nombre va apagado y dice qué permiso pedir', async () => {
+    acceso.denegados = ['venues:edit-info']
+    abrir()
+    expect(await screen.findByPlaceholderText('Nombre de la tienda')).toBeDisabled()
+    expect(screen.getByText('venue:edit.needDataPermission')).toBeInTheDocument()
+  })
 })
 
 describe('TpvConfiguration — sin leer los ajustes no se ofrecen los módulos (D4)', () => {
@@ -249,6 +304,9 @@ describe('TpvConfiguration — sin leer los ajustes no se ofrecen los módulos (
     expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
     await moduloYGuardar()
     await waitFor(() => expect(tpvSettingsService.updateVenueSettings).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(tpvSettingsService.updateVenueSettings).mock.calls[0][1]).toMatchObject({ enableBarcodeScanner: false, enableCashPayments: false })
+    expect(vi.mocked(tpvSettingsService.updateVenueSettings).mock.calls[0][1]).toMatchObject({
+      enableBarcodeScanner: false,
+      enableCashPayments: false,
+    })
   })
 })

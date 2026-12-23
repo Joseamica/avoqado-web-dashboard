@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => {
 vi.mock('react-i18next', () => ({ useTranslation: () => mocks.i18n }))
 vi.mock('@/api', () => ({ default: { post: vi.fn(), get: vi.fn() } }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'IQ' } }) }))
+// Un DUEÑO: ve las cuatro pestañas (la de tokens incluida). El gerente vive en History.permisos.test.tsx (hz:11b514ad:D1).
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, role: 'OWNER', isLoading: false }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-token-budget', () => ({ formatTokenCount: (n: number) => String(n) }))
 vi.mock('@/services/features.service', () => ({ getVenueInvoices: (...a: unknown[]) => mocks.facturas(...a), downloadInvoice: vi.fn() }))
@@ -21,7 +23,15 @@ import History from '../History'
 vi.setConfig({ testTimeout: 30_000 })
 configure({ asyncUtilTimeout: 10_000 })
 
-const factura = { id: 'i1', number: '001', description: 'Plan Pro', created: 1_790_000_000, amount_due: 99900, currency: 'mxn', status: 'paid' }
+const factura = {
+  id: 'i1',
+  number: '001',
+  description: 'Plan Pro',
+  created: 1_790_000_000,
+  amount_due: 99900,
+  currency: 'mxn',
+  status: 'paid',
+}
 const sinTokens = { purchases: { records: [] } }
 
 let client: QueryClient

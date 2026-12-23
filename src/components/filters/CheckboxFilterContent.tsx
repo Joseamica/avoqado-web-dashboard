@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { EstadoDeOpciones, type FuenteDeOpciones } from './EstadoDeOpciones'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -38,12 +39,13 @@ export function CheckboxFilterContent({
   onApply,
   onClose,
   searchable = false,
-  searchPlaceholder = 'Buscar...',
-  applyLabel = 'Aplicar',
-  clearLabel = 'Limpiar',
+  searchPlaceholder,
+  applyLabel,
+  clearLabel,
   emptyLabel,
   fuente,
 }: CheckboxFilterContentProps) {
+  const { t } = useTranslation('common')
   const [localSelected, setLocalSelected] = useState<string[]>(selectedValues)
   const [searchTerm, setSearchTerm] = useState('')
 
@@ -74,7 +76,7 @@ export function CheckboxFilterContent({
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder={searchPlaceholder}
+              placeholder={searchPlaceholder ?? t('search', { defaultValue: 'Buscar...' })}
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               className="h-8 pl-8 text-sm"
@@ -86,7 +88,7 @@ export function CheckboxFilterContent({
       <div className="max-h-[280px] overflow-y-auto p-2">
         <EstadoDeOpciones fuente={fuente} hayOpciones={options.length > 0} emptyLabel={emptyLabel} />
         {options.length === 0 ? null : filteredOptions.length === 0 ? (
-          <p className="py-4 text-center text-sm text-muted-foreground">{emptyLabel ?? 'Sin resultados'}</p>
+          <p className="py-4 text-center text-sm text-muted-foreground">{emptyLabel ?? t('filters.noResults', { defaultValue: 'Sin resultados' })}</p>
         ) : (
           <div className="space-y-1">
             {/* Seleccionar todos master toggle — matches Shopify/Carbon pattern */}
@@ -119,7 +121,7 @@ export function CheckboxFilterContent({
                     }}
                     className="h-4 w-4"
                   />
-                  <span className="flex-1">{searchTerm ? 'Seleccionar visibles' : 'Seleccionar todos'}</span>
+                  <span className="flex-1">{searchTerm ? t('filters.selectVisible', { defaultValue: 'Seleccionar visibles' }) : t('filters.selectAll', { defaultValue: 'Seleccionar todos' })}</span>
                   <span className="text-xs text-muted-foreground">({filteredOptions.length})</span>
                 </label>
                 <div className="my-1 h-px bg-border" />

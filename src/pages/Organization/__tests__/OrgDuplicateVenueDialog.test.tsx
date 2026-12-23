@@ -30,12 +30,20 @@ vi.mock('@/components/address-autocomplete', () => ({
     id,
     onAddressSelect,
     onTextChange,
+    onBuscando,
   }: {
     id?: string
     onAddressSelect: (p: unknown) => void
     onTextChange?: (s: string) => void
+    onBuscando?: (buscando: boolean) => void
   }) => (
     <div>
+      <button type="button" onClick={() => onBuscando?.(true)}>
+        google-busca
+      </button>
+      <button type="button" onClick={() => onBuscando?.(false)}>
+        google-contesta
+      </button>
       <input id={id} aria-label="direccion-texto" onChange={e => onTextChange?.(e.target.value)} />
       <button type="button" onClick={() => onAddressSelect(PLACE)}>
         elegir-direccion
@@ -157,6 +165,15 @@ describe.each([
     expect(screen.queryByRole('button', { name: 'Duplicar tienda' })).toBeNull()
   })
 
+  it('🔴 si el tope del plan copió gente apagada, el aviso dice cuántas (hz:fcd47470:D1)', async () => {
+    const user = userEvent.setup()
+    duplicar.mockResolvedValue({ venueId: NUEVA.id, slug: NUEVA.slug, name: NUEVA.name, seatCapSuspended: 2 })
+    pintar(pantalla)
+    await abrirYLlenar(user)
+    await user.click(crear())
+    expect(await screen.findByText(/^2 personas quedaron apagadas porque no caben en tu plan/)).toBeInTheDocument()
+  })
+
   it('🔴 al crear: cierra, la tienda aparece en ESTA lista sin recargar y salen los dos pendientes', async () => {
     const user = userEvent.setup()
     duplicar.mockResolvedValue({ venueId: NUEVA.id, slug: NUEVA.slug, name: NUEVA.name })
@@ -166,6 +183,7 @@ describe.each([
     await user.click(crear())
 
     expect(await screen.findByText('BAE LOMAS 4 (4120) ya está activa')).toBeInTheDocument()
+    expect(screen.queryByText(/apagada/)).toBeNull() // un servidor anterior no manda el dato, o cupieron todos
     expect(screen.queryByRole('dialog')).toBeNull()
     // la lista, no el aviso: el nombre solo, en su tarjeta o renglón
     expect(await screen.findByText(NUEVA.name)).toBeInTheDocument()
@@ -314,9 +332,9 @@ describe('el diálogo «Duplicar tienda»', () => {
   })
 
   it.each([
-    [403, 'module_disabled', 'Esta función no está prendida para tu organización.'],
+    [403, 'module_disabled', 'Esta función no está prendida para tu negocio.'],
     [400, 'VENUE_NAME_TAKEN', 'Ya hay una tienda con ese nombre o número. Cámbialo e inténtalo de nuevo.'],
-    [400, 'SUPERVISOR_NOT_IN_ORG', 'Ese supervisor ya no es de tu organización. Elige a otro.'],
+    [400, 'SUPERVISOR_NOT_IN_ORG', 'Ese supervisor ya no es de tu negocio. Elige a otro.'],
     [400, 'TEMPLATE_NOT_ACTIVE', 'La tienda modelo ya no está activa. Elige otra.'],
     [400, 'TEMPLATE_HAS_PAID_PLAN', 'La tienda modelo tiene un plan de pago, y no se puede copiar. Elige otra.'],
   ])('🔴 un %s %s muestra su texto propio sin cerrar el diálogo', async (status, code, texto) => {
@@ -394,4 +412,16 @@ describe('el diálogo «Duplicar tienda»', () => {
     await waitFor(() => expect(duplicar).toHaveBeenCalledTimes(3))
     expect((duplicar.mock.calls[2][1] as { idempotencyKey: string }).idempotencyKey).not.toBe(primera)
   })
+})
+
+// hz:25800c00:D3: el campo real, mientras Google contesta, ni se edita ni deja que la respuesta pise lo corregido, pero sólo si se le pide.
+it('mientras Google contesta otra sugerencia no se crea la tienda con la dirección de antes', async () => {
+  const user = userEvent.setup()
+  pintar('org')
+  const dialogo = await abrirYLlenar(user)
+  expect(crear()).toBeEnabled()
+  await user.click(within(dialogo).getByRole('button', { name: 'google-busca' }))
+  expect(crear()).toBeDisabled()
+  await user.click(within(dialogo).getByRole('button', { name: 'google-contesta' }))
+  expect(crear()).toBeEnabled()
 })

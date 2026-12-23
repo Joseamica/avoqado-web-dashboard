@@ -20,7 +20,8 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MAX_OPCIONES, MAX_TEXTO_OPCION } from '@/features/product-variants/combinations'
-import { codigoDelError, mensajeDeVariantes } from '@/features/product-variants/errors'
+import { codigoDelError } from '@/features/product-variants/errors'
+import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
 import { cuerpoDeAgrupar, partirEnOpciones, type EstadoAgrupar } from '@/features/product-variants/groupExisting'
 import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { useErrorDeEscritura } from '@/features/product-variants/useErrorDeEscritura'
@@ -508,6 +509,7 @@ function ResumenDeVistaPrevia(p: {
  */
 function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & { shopify: OrigenShopify }) {
   const { t } = useTranslation('variants')
+  const mensaje = useMensajeDeVariantes()
   const { toast } = useToast()
   const invalidar = useInvalidarCatalogo()
   const alFallar = useErrorDeEscritura(venueId)
@@ -623,7 +625,7 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
         )}
         {falloDeCarga(vista) && (
           <div role="alert" className="space-y-2 rounded-xl border border-input bg-card p-4 text-sm">
-            <p className="text-destructive">{mensajeDeVariantes(vista.error, t)}</p>
+            <p className="text-destructive">{mensaje(vista.error)}</p>
             <div data-tour="group-existing-retry">
               <BotonReintentar query={vista} />
             </div>

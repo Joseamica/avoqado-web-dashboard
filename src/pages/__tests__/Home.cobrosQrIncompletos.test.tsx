@@ -15,6 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({
   actual: (() => Promise.resolve({})) as () => Promise<unknown>,
   compara: (() => Promise.resolve({})) as () => Promise<unknown>,
+  ventasActual: (() => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })) as () => Promise<unknown>,
+  ventasCompara: (() => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })) as () => Promise<unknown>,
   calendario: (() => Promise.resolve({ data: [] })) as () => Promise<unknown>,
   puedeLiquidacion: true,
   ANIO_COMPARA: 2020,
@@ -27,6 +29,10 @@ vi.mock('@/services/dashboard.progressive.service', () => ({
   DashboardProgressiveService: class {
     getBasicMetrics(rango: { from: Date }) {
       return rango.from.getUTCFullYear() === m.ANIO_COMPARA ? m.compara() : m.actual()
+    }
+    // El desglose de ventas del Inicio va en su propia petición (Asana 1221065540549451, dirección B).
+    getVentasDelInicio(rango: { from: Date }) {
+      return rango.from.getUTCFullYear() === m.ANIO_COMPARA ? m.ventasCompara() : m.ventasActual()
     }
   },
 }))
@@ -51,7 +57,11 @@ vi.mock('@/utils/datetime', async importOriginal => {
     getPreviousPeriod: () => rango(2020),
   }
 })
-vi.mock('@/utils/dashboard-comparison', () => ({ buildCompareOptions: () => [], detectRangeKind: () => 'day' }))
+vi.mock('@/utils/dashboard-comparison', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/utils/dashboard-comparison')>()),
+  buildCompareOptions: () => [],
+  detectRangeKind: () => 'day',
+}))
 vi.mock('@/components/KYCStatusBanner', () => ({ KYCStatusBanner: () => null }))
 vi.mock('@/components/home/McpAnnouncementBanner', () => ({ McpAnnouncementBanner: () => null }))
 vi.mock('@/components/home/McpConnectCard', () => ({ McpConnectCard: () => null }))
@@ -104,6 +114,8 @@ beforeEach(() => {
   m.actual = () => Promise.resolve(ventas)
   m.compara = () => Promise.resolve(ventas)
   m.calendario = () => Promise.resolve({ data: [] })
+  m.ventasActual = () => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })
+  m.ventasCompara = () => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })
   m.puedeLiquidacion = true
 })
 afterEach(() => {
@@ -117,7 +129,7 @@ describe('Inicio con cobros QR incompletos', () => {
     pintar()
     await screen.findByText(AVISO)
     expect(ventasNetas()).toBeInTheDocument()
-    expect(document.body.textContent).toMatch(/1,000/)
+    await waitFor(() => expect(document.body.textContent).toMatch(/1,000/))
   })
 
   it('🔴 sólo el periodo de COMPARACIÓN viene marcado: también avisa', async () => {

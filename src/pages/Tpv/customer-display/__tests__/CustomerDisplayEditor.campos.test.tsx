@@ -1,8 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OFERTA_CON_LISTAS as OFERTA_CON_LISTAS_TIPADA, OFERTA_V1_CON_LISTAS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+
+// La fixture se tipa como la unión de la oferta; aquí se lee como la versión del servidor (con sus planes).
+const OFERTA_CON_LISTAS = OFERTA_CON_LISTAS_TIPADA as any
 import {
   previewCustomerDisplay,
   uploadCustomerDisplayLogo,
@@ -15,12 +19,26 @@ import { enderezarLogo } from '../enderezarLogo'
 import { medirImagen } from '../medirImagen'
 import { DISENO_DE_FABRICA } from '../model'
 
+// Planes libres: sin v2 (como hoy); el plan de las promos sale de la oferta simulada abajo.
+const venueTier = vi.hoisted(() => ({ valor: {} as Record<string, unknown> }))
+vi.mock('@/hooks/use-tier-feature-access', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()),
+  useVenueTier: () => venueTier.valor,
+}))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (k: string, o?: Record<string, unknown>) => (o ? `${k} ${JSON.stringify(o)}` : k),
     i18n: { language: 'es' },
   }),
 }))
+// La oferta de planes la manda el SERVIDOR: aquí se simula, con la v1 por default.
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
+afterEach(() => {
+  ofertaActual.valor = OFERTA_V1_CON_LISTAS
+})
 const toast = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/services/customerDisplay.service', () => ({
@@ -262,8 +280,39 @@ describe('CustomerDisplayEditor — campos y vista previa', () => {
 
   it('promos en reposo: se ven con candado, sin botón de compra; el texto depende del plan', async () => {
     await pintar()
-    expect(screen.getByText('editor.promosPro')).toBeInTheDocument()
+    expect(screen.getByText('editor.promosPro {"plan":"plan.tiers.pro.name"}')).toBeInTheDocument() // la v1: «Pro», como hoy
     expect(screen.queryByRole('button', { name: /planes|plans/i })).not.toBeInTheDocument()
+  })
+
+  it('D7 · promos en reposo: dice el plan de la versión vigente (renombrado) y, si ya ningún plan las trae, no recomienda uno', async () => {
+    const nombres = { ...OFERTA_CON_LISTAS.featureNames, CUSTOMER_DISPLAY_PROMOS: { es: 'Promos', en: 'Promos', fr: 'Promos' } }
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      featureNames: nombres,
+      PRO: { ...OFERTA_CON_LISTAS.PRO, features: [...OFERTA_CON_LISTAS.PRO.features, 'CUSTOMER_DISPLAY_PROMOS'] },
+    } as never
+    await pintar()
+    expect(screen.getByText('editor.promosPro {"plan":"Plus"}')).toBeInTheDocument()
+    cleanup()
+    ofertaActual.valor = { ...OFERTA_CON_LISTAS, featureNames: nombres } as never
+    await pintar()
+    expect(screen.getByText('editor.promosNoPlan')).toBeInTheDocument()
+  })
+
+  it('🔴 Codex D1 código r2 #2: si la v2 ya no las trae en ningún plan, ni el texto ni la insignia recomiendan uno', async () => {
+    // Las listas clásicas todavía ponen las promos en Pro («Plus»), pero /plan-tier dice que ningún plan de la v2 las trae.
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      PRO: { ...OFERTA_CON_LISTAS.PRO, features: [...OFERTA_CON_LISTAS.PRO.features, 'CUSTOMER_DISPLAY_PROMOS'] },
+    } as never
+    venueTier.valor = { escalera: [{ id: 'FREE', nombre: 'Gratis', rango: 0 }], planDeLaFuncion: () => null }
+    try {
+      await pintar()
+      expect(screen.getByText('editor.promosNoPlan')).toBeInTheDocument()
+      expect(screen.queryByText('Plus')).not.toBeInTheDocument()
+    } finally {
+      venueTier.valor = {}
+    }
   })
 
   it('si el negocio ya tiene el código, el candado dice que viene incluido', async () => {

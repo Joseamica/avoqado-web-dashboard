@@ -17,7 +17,7 @@ export function ProductTypeSelector({ selectedType, onSelect }: ProductTypeSelec
   const types = [
     {
       id: 'PHYSICAL',
-      label: 'Artículo físico',
+      label: 'Producto físico',
       description: 'Productos con stock, SKU y envíos',
       icon: Package,
     },
@@ -42,7 +42,7 @@ export function ProductTypeSelector({ selectedType, onSelect }: ProductTypeSelec
     {
       id: 'BUNDLE',
       label: 'Paquete / Combo',
-      description: 'Agrupa artículos existentes con precio especial',
+      description: 'Agrupa productos existentes con precio especial',
       icon: Layers,
     },
   ]

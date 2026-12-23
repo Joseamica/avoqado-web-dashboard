@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   products: vi.fn(),
   toast: vi.fn(),
 }))
+// Planes libres (Codex D1 código r1 #1): el texto nombra el plan que trae la función; aquí, el de hoy.
+vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => ({ plan: 'Pro', planes: 'Pro y Premium' }) }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, o?: Record<string, unknown>) => (o ? `${key} ${JSON.stringify(o)}` : key),

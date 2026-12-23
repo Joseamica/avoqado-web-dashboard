@@ -1,6 +1,46 @@
 import api from '@/api'
+import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
 
 // Types for chunked data loading
+/** «Ventas netas», brutas, descuentos y devoluciones del Inicio: las mismas del Resumen de ventas (Asana 1221065540549451). */
+export interface DesgloseDeVentas {
+  grossSales: number | null
+  discounts: number | null
+  refunds: number
+  netSales: number | null
+}
+
+/** Un periodo de «Ventas por hora laboral» (hz:117e7d39:D5). `ventasPorHora` la calcula el SERVIDOR al centavo; `null` = sin cifra. */
+export interface PeriodoPorHora {
+  inicio: string
+  fin: string
+  enCurso: boolean
+  cobrado: number
+  segundos: number
+  checadas: number
+  porRevisar: number
+  ventasPorHora: number | null
+  legacyUnavailable?: true
+}
+
+export type VentasPorHoraLaboral =
+  | { sinPermiso: string }
+  | {
+      checadorApagado: boolean
+      actual: PeriodoPorHora | { noEmpieza: true; inicio: string }
+      anterior: PeriodoPorHora | null
+    }
+
+/**
+ * Las tarjetas de «Gráficas (Home)» que antes salían siempre en 0 (tablero hz:117e7d39:D1). `null` = el periodo no tiene ese
+ * dato (sin órdenes, sin comensales capturados, nadie checó, cero reservas para un %): la tarjeta dice «—», nunca 0.
+ */
+export interface IndicadoresDelTablero {
+  orderStats: { totalOrders: number; avgItemsPerOrder: number | null; uniqueCustomers: number; avgCovers: number | null }
+  /** `null` = quien mira no tiene permiso de Reservaciones. */
+  reservationStats: { total: number; noShowRate: number | null; cancellationRate: number | null } | null
+}
+
 export interface BasicMetricsData {
   /** Listas de compatibilidad, ACOTADAS por el server (ver `meta`). Los KPIs salen de `summary`. */
   payments: any[]
@@ -13,17 +53,6 @@ export interface BasicMetricsData {
   performanceByWeekday?: number[]
   responseMode?: 'aggregated-v1'
   meta?: { paymentsTruncated: boolean; paymentsTotal: number; reviewsTruncated: boolean; reviewsTotal: number }
-  orderStats?: {
-    totalOrders: number
-    avgItemsPerOrder: number
-    uniqueCustomers: number
-    totalDiscounts: number
-    avgCovers: number
-  }
-  laborStats?: {
-    totalLaborHours: number
-    activeShifts: number
-  }
   /** Aditivo (D15): el servidor no pudo leer todos los cobros del sistema anterior de QR; estas cifras pueden estar incompletas. */
   legacyUnavailable?: true
 }
@@ -65,18 +94,33 @@ export interface DateRange {
 // API service for progressive dashboard data loading
 export class DashboardProgressiveService {
   private venueId: string
+  /** hz:117e7d39:D6: la marca del día de negocio en cada petición. Sólo el Inicio la pide; «Gráficas (Home)» y su exporte, no. */
+  private marca: Partial<typeof DIA_DE_NEGOCIO>
 
-  constructor(venueId: string) {
+  constructor(venueId: string, diaDeNegocio = false) {
     this.venueId = venueId
+    this.marca = diaDeNegocio ? DIA_DE_NEGOCIO : {}
   }
 
   // Get basic metrics (priority load)
+  /**
+   * Dirección B (founder, 1-dic): el desglose de ventas del Inicio va en su propia petición, para que nada del Inicio lo espere.
+   * `ventas: null` = al Resumen le faltaron cobros del QR anterior (no se enseña a medias).
+   */
+  async getVentasDelInicio(dateRange: DateRange): Promise<{ ventas: DesgloseDeVentas | null }> {
+    const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/basic-metrics/ventas`, {
+      params: { fromDate: dateRange.from.toISOString(), toDate: dateRange.to.toISOString(), ...this.marca },
+    })
+    return response.data
+  }
+
   async getBasicMetrics(dateRange: DateRange): Promise<BasicMetricsData> {
     const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/basic-metrics`, {
       params: {
         fromDate: dateRange.from.toISOString(),
         toDate: dateRange.to.toISOString(),
         responseMode: 'aggregated-v1',
+        ...this.marca,
       },
     })
     return response.data
@@ -99,6 +143,7 @@ export class DashboardProgressiveService {
           kind,
           limit: 500,
           ...(cursor ? { cursor } : {}),
+          ...this.marca,
         },
       })
       const page = response.data as { items?: any[]; nextCursor?: string | null; legacyUnavailable?: true }
@@ -143,7 +188,27 @@ export class DashboardProgressiveService {
       params: {
         fromDate: dateRange.from.toISOString(),
         toDate: dateRange.to.toISOString(),
+        ...this.marca,
       },
+    })
+    return response.data
+  }
+
+  async getIndicadores(dateRange: DateRange): Promise<IndicadoresDelTablero> {
+    const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/metrics/indicadores`, {
+      params: { fromDate: dateRange.from.toISOString(), toDate: dateRange.to.toISOString(), ...this.marca },
+    })
+    return response.data
+  }
+
+  /** «Ventas por hora laboral» (hz:117e7d39:D5): el periodo y el de comparación en días de negocio (4:00 a. m.), con su cifra. */
+  async getVentasPorHoraLaboral(
+    dias: { desde: string; hasta: string; anteriorDesde: string; anteriorHasta: string; mover: string },
+    signal?: AbortSignal,
+  ): Promise<VentasPorHoraLaboral> {
+    const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/ventas-por-hora-laboral`, {
+      params: { ...dias, ...this.marca },
+      signal,
     })
     return response.data
   }
@@ -164,6 +229,7 @@ export class DashboardProgressiveService {
       params: {
         fromDate: dateRange.from.toISOString(),
         toDate: dateRange.to.toISOString(),
+        ...this.marca,
       },
     })
     return response.data

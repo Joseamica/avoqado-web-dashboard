@@ -151,7 +151,7 @@ export function AreaDeReportesField({ venueId, areasDelNegocio, value, onChange 
         <p className="text-xs text-muted-foreground">{t('categoryDetail.reports.areaHelp')}</p>
         {sinPlanDeReportes && (
           <p data-tour="category-report-area-plan" className="flex items-center gap-2 rounded-xl border border-input bg-muted p-3 text-xs">
-            <VenueTierBadge tier={reportes.requiredTier} />
+            <VenueTierBadge tier={reportes.requiredTier} nombre={reportes.requiredPlan?.nombre} />
             <span>{t('categoryDetail.reports.planHint')}</span>
           </p>
         )}

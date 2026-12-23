@@ -20,6 +20,7 @@ import { ANCLA_FOCO } from '../foco'
 import { INSIGNIA_SEDE as INSIGNIA } from '../insigniaSede'
 import { mensajeLegible } from '../rangos'
 import { ParticipacionSedeDialog } from './ParticipacionSedeDialog'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 
 type Accion = 'activar' | 'desactivar'
 /** Precio suelto ya listo para anunciar: sin IVA si es de lista (`ivaAparte`), tal cual si es una oferta. */
@@ -109,12 +110,26 @@ function AntesDeActivar({ data, precio, irA }: { data: EstadoSedesDto; precio: P
   )
 }
 
-/** Cómo se consigue pago al personal en una sede sin el plan: el plan Pro o suelto (con su precio, si se conoce). */
+/** Cómo se consigue pago al personal en una sede sin el plan: el plan que lo trae, o suelto (con su precio, si se conoce). */
 function SinPlan({ precio }: { precio: PrecioAviso }) {
   const { t } = useTranslation('staffPay')
-  return (
-    <p className="text-sm text-muted-foreground">{precio == null ? t('sedes.sinPlan') : t(precio.ivaAparte ? 'sedes.sinPlanPrecio' : 'sedes.sinPlanPrecioIvaIncluido', { precio: Currency(precio.monto) })}</p>
-  )
+  // Codex D1 código r1 #1: el plan que de verdad trae la función (con planes libres, p. ej. Básico), nunca «Pro» escrito a mano.
+  // Codex D1 código r2 #3: el renglón habla de OTRA sucursal: el plan que ELLA puede comprar (la oferta pública).
+  const pagoEn = usePlanQueTrae({ deOtraSucursal: true })('SERVICE_PAY')
+  const plan = pagoEn?.plan
+  const texto =
+    precio == null
+      ? plan
+        ? t('sedes.sinPlan', { plan })
+        : t('sedes.sinPlanFuera')
+      : precio.ivaAparte
+        ? plan
+          ? t('sedes.sinPlanPrecio', { plan, precio: Currency(precio.monto) })
+          : t('sedes.sinPlanPrecioFuera', { precio: Currency(precio.monto) })
+        : plan
+          ? t('sedes.sinPlanPrecioIvaIncluido', { plan, precio: Currency(precio.monto) })
+          : t('sedes.sinPlanPrecioIvaIncluidoFuera', { precio: Currency(precio.monto) })
+  return <p className="text-sm text-muted-foreground">{texto}</p>
 }
 
 function TarjetaDeSede({

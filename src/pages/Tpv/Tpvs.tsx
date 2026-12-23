@@ -53,7 +53,14 @@ import { TpvCommandType } from '@/types/tpv-commands'
 import { useTranslation } from 'react-i18next'
 import { ActivationCodeDialog } from './ActivationCodeDialog'
 import { ActivateTerminalModal } from './components/ActivateTerminalModal'
-import { asignadasQueBloquean, cuentasAlQuitar, cuentasAlVincular, getActivationRoute, sePuedeVincular } from './deviceListPresentation'
+import {
+  asignadasQueBloquean,
+  cuentasAlQuitar,
+  cuentasAlVincular,
+  cuentasQueHeredaDelNegocio,
+  getActivationRoute,
+  sePuedeVincular,
+} from './deviceListPresentation'
 import {
   DeviceAppVersionCell,
   DeviceBatteryCell,
@@ -318,6 +325,13 @@ export default function Tpvs() {
     enabled: isSuperadmin && hasPaymentCapableDevice,
   })
   const { data: merchantAccounts = [] } = merchantAccountsQuery
+
+  // SUPERADMIN: las cuentas del negocio. Una terminal sin cuentas propias cobra con ellas (misma llave que el resto del panel).
+  const venuePaymentConfigQuery = useQuery({
+    queryKey: ['venue-payment-config', venueId],
+    queryFn: () => paymentProviderAPI.getVenuePaymentConfig(venueId!),
+    enabled: isSuperadmin && Boolean(venueId) && hasPaymentCapableDevice,
+  })
 
   // Create lookup map: terminalId -> assignedMerchantIds
   const terminalMerchantMap = useMemo(() => {
@@ -601,6 +615,13 @@ export default function Tpvs() {
 
               // Check if venue has any merchant accounts at all
               const hasNoMerchantAccounts = merchantAccounts.length === 0
+              // Sin cuentas propias cobra con las del negocio. Sin leerlas no se afirma «Sin asignar».
+              const configDelNegocio = venuePaymentConfigQuery.data
+              const heredadas = cuentasQueHeredaDelNegocio<MerchantAccount>(assignedIds, [
+                configDelNegocio?.primaryAccount,
+                configDelNegocio?.secondaryAccount,
+                configDelNegocio?.tertiaryAccount,
+              ])
 
               return (
                 <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
@@ -647,6 +668,35 @@ export default function Tpvs() {
                         </Badge>
                       ))}
                     </div>
+                  ) : heredadas.length > 0 ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <div className="flex items-center gap-1 flex-wrap cursor-help">
+                          {heredadas.map((account: MerchantAccount) => (
+                            <Badge
+                              key={account.id}
+                              variant="outline"
+                              onClick={e => {
+                                e.stopPropagation()
+                                setViewingAccount(account)
+                              }}
+                              className="text-xs py-0 px-1.5 h-5 border-dashed font-normal text-muted-foreground cursor-pointer hover:bg-muted"
+                            >
+                              <span className="truncate max-w-[80px]">
+                                {account.displayName?.split(' ')[0] || account.provider?.name?.slice(0, 8)}
+                              </span>
+                            </Badge>
+                          ))}
+                          <span className="text-xs text-muted-foreground">del negocio</span>
+                        </div>
+                      </TooltipTrigger>
+                      <TooltipContent side="left">
+                        <p className="text-xs">Esta terminal no tiene cuentas propias: cobra con las del negocio.</p>
+                        <p className="text-xs text-muted-foreground">Si le vinculas una con «+», cobrará sólo con ésa.</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  ) : assignedIds.length === 0 && configDelNegocio === undefined ? (
+                    <span className="text-xs text-muted-foreground">—</span>
                   ) : hasNoMerchantAccounts ? (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -1040,8 +1090,17 @@ export default function Tpvs() {
               hayDatos={!loadFailed}
               volverAlInicio={loadFailed && pagination.pageIndex > 0 ? () => setPagination(prev => ({ ...prev, pageIndex: 0 })) : undefined}
             />
-            {/* Superadmin: la columna «Cuentas» sale de estas dos, no de la lista. */}
-            <AvisoDeCarga query={falloDeCarga(superadminTerminalsQuery) ? superadminTerminalsQuery : merchantAccountsQuery} hayDatos />
+            {/* Superadmin: la columna «Cuentas» sale de estas tres, no de la lista. */}
+            <AvisoDeCarga
+              query={
+                falloDeCarga(superadminTerminalsQuery)
+                  ? superadminTerminalsQuery
+                  : falloDeCarga(merchantAccountsQuery)
+                    ? merchantAccountsQuery
+                    : venuePaymentConfigQuery
+              }
+              hayDatos
+            />
             {loadFailed ? null : (
               // Tabla cuando el CONTENIDO mide ≥ 64rem; tarjetas cuando no. Se mide el contenedor,
               // no la pantalla: la barra lateral se come ~16rem y por eso la tabla se partía.

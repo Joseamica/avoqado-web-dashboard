@@ -1,7 +1,7 @@
 {
   "title": "Canales de E-commerce",
   "noChannels": "No hay canales de e-commerce",
-  "venueNotFound": "Venue no encontrado",
+  "venueNotFound": "Sucursal no encontrada",
   "columns": {
     "channel": "Canal",
     "contactEmail": "Email de Contacto",
@@ -68,7 +68,7 @@
       "channelNamePlaceholder": "Web Principal",
       "channelNameHelp": "Identificador interno — no lo verán tus clientes",
       "businessNameLabel": "Nombre del negocio",
-      "businessNamePlaceholder": "Mi Negocio SA de CV",
+      "businessNamePlaceholder": "Mi negocio SA de CV",
       "rfcLabel": "RFC (opcional)",
       "rfcPlaceholder": "ABC123456XYZ",
       "contactEmailLabel": "Email de contacto",

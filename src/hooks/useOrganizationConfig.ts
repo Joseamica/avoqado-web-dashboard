@@ -4,6 +4,7 @@
  */
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import {
   getOrgGoals,
   createOrgGoal,
@@ -23,6 +24,7 @@ import {
   getOrgZones,
   getOrgPromoterLocationSettings,
   updateVenuePromoterLocationSettings,
+  type OrgGoal,
   type CreateOrgGoalInput,
   type UpdateOrgGoalInput,
   type CreateItemCategoryDto,
@@ -60,8 +62,7 @@ export function useUpdateOrgConfigGoal() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ goalId, data }: { goalId: string; data: UpdateOrgGoalInput }) =>
-      updateOrgGoal(orgId!, goalId, data),
+    mutationFn: ({ goalId, data }: { goalId: string; data: UpdateOrgGoalInput }) => updateOrgGoal(orgId!, goalId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'goals'] })
     },
@@ -74,7 +75,12 @@ export function useDeleteOrgConfigGoal() {
 
   return useMutation({
     mutationFn: (goalId: string) => deleteOrgGoal(orgId!, goalId),
-    onSuccess: () => {
+    // Sin conexión, TanStack PAUSA la petición en silencio y la ventana de confirmación se quedaría girando:
+    // que salga y falle, para que el toast lo diga y la ventana se pueda cerrar (hz:e2ddd08c:D1, Codex r2).
+    networkMode: 'always',
+    onSuccess: (_data, goalId) => {
+      // La fila borrada sale de la lista YA: si la recarga tarda o falla, no se queda ofreciendo «Borrar» otra vez (Codex r3).
+      queryClient.setQueryData<OrgGoal[]>(['org-config', orgId, 'goals'], old => old?.filter(g => g.id !== goalId))
       queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'goals'] })
     },
   })
@@ -194,8 +200,7 @@ export function useCreateOrgConfigCategory() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (data: CreateItemCategoryDto) =>
-      createOrgCategory(orgId!, data),
+    mutationFn: (data: CreateItemCategoryDto) => createOrgCategory(orgId!, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'categories'] })
     },
@@ -207,8 +212,7 @@ export function useUpdateOrgConfigCategory() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ categoryId, data }: { categoryId: string; data: UpdateItemCategoryDto }) =>
-      updateOrgCategory(orgId!, categoryId, data),
+    mutationFn: ({ categoryId, data }: { categoryId: string; data: UpdateItemCategoryDto }) => updateOrgCategory(orgId!, categoryId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'categories'] })
     },
@@ -237,6 +241,8 @@ export function useOrgTeam(options?: { enabled?: boolean }) {
     queryFn: () => getOrgTeam(orgId!),
     enabled: options?.enabled !== false && !!orgId,
     staleTime: 30000,
+    // Quien no es dueña de la organización recibe 403 (hz:f65dda20:D5): reintentarlo sólo la dejaba esperando.
+    retry: reintentarSalvoSinPermiso,
   })
 }
 

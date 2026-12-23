@@ -170,7 +170,7 @@ export default function CatalogPublicationsPage() {
           </CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-3">
             <div className="space-y-2">
-              <Label htmlFor="publication-item">{t('masterCatalog.publications.itemId', { defaultValue: 'ID del artículo' })}</Label>
+              <Label htmlFor="publication-item">{t('masterCatalog.publications.itemId', { defaultValue: 'ID del producto corporativo' })}</Label>
               <Input id="publication-item" value={catalogItemId} onChange={event => setCatalogItemId(event.target.value)} />
             </div>
             <div className="space-y-2">
@@ -178,7 +178,7 @@ export default function CatalogPublicationsPage() {
               <Input id="publication-venue" value={venueId} onChange={event => setVenueId(event.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="publication-product">{t('masterCatalog.publications.productId', { defaultValue: 'ID del producto' })}</Label>
+              <Label htmlFor="publication-product">{t('masterCatalog.publications.productId', { defaultValue: 'ID del producto en la sucursal' })}</Label>
               <Input id="publication-product" value={productId} onChange={event => setProductId(event.target.value)} />
             </div>
             <div className="space-y-2 md:col-span-2">

@@ -523,7 +523,7 @@ export default function SalesDetail() {
   if (!orgId) {
     return (
       <div className="p-6">
-        <p className="text-muted-foreground">No se pudo determinar la organización.</p>
+        <p className="text-muted-foreground">No se pudo determinar el negocio.</p>
       </div>
     )
   }
@@ -535,7 +535,7 @@ export default function SalesDetail() {
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Ventas — Detalle</h1>
           <p className="text-xs sm:text-sm text-muted-foreground">
-            {organization?.name ?? 'Organización'} · Aprobar o rechazar documentación
+            {organization?.name ?? 'Negocio'} · Aprobar o rechazar documentación
           </p>
         </div>
       </div>

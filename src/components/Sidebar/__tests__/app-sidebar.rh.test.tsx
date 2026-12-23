@@ -154,7 +154,7 @@ describe('Menú «RH» (fase 1a)', () => {
     const turnos = secciones.sales.find(i => i.url === 'shifts')!
 
     expect(secciones.team.map(i => i.url)).not.toContain('shifts')
-    expect(turnos.title).toBe('Turnos de caja')
+    expect(turnos.title).toBe('Cortes de caja')
     expect(turnos.permission).toBe('shifts:read')
   })
 

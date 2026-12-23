@@ -16,7 +16,7 @@
     "columns": {
       "name": "Nombre",
       "price": "Precio",
-      "items": "Items",
+      "items": "Productos",
       "validity": "Validez",
       "status": "Estado"
     },
@@ -33,10 +33,11 @@
       "price": "Precio",
       "currency": "Moneda",
       "validityDays": "Días de Validez",
+      "validityStartsOnFirstClass": "Contar los días desde la primera clase reservada",
       "maxPerCustomer": "Máximo por Cliente",
       "displayOrder": "Orden de Display",
-      "items": "Items del Paquete",
-      "addItem": "Agregar Item",
+      "items": "Productos del paquete",
+      "addItem": "Agregar producto",
       "product": "Producto",
       "quantity": "Cantidad",
       "unlimited": "Ilimitado",
@@ -55,13 +56,17 @@
       "nameRequired": "El nombre es requerido",
       "priceRequired": "El precio es requerido",
       "pricePositive": "El precio debe ser mayor a 0",
-      "itemsRequired": "Se requiere al menos un item",
+      "itemsRequired": "Se requiere al menos un producto",
       "productRequired": "El producto es requerido",
       "quantityRequired": "La cantidad es requerida",
       "quantityPositive": "La cantidad debe ser mayor a 0",
+      "maxPerCustomerPositive": "El máximo por cliente debe ser mayor a 0; déjalo vacío para no poner límite",
       "unlimitedNeedsValidity": "Un paquete Ilimitado necesita días de vigencia"
     },
     "unlimitedHelp": "Personal: sólo a nombre de quien lo compra, un lugar por clase",
+    "validityStartsOnFirstClassHelp": "Si compra hoy y su primera clase es el 15 de enero, sus 30 días empiezan el 15 de enero. Si nunca reserva, no vence. Sólo aplica a compras nuevas.",
+    "validityStartsOnFirstClassOtherCredit": "Usar otro crédito del paquete también los empieza",
+    "validityStartsOnFirstClassNeedsDays": "Pon primero los días de validez",
     "badgeTitle": "Destacar este paquete (opcional)",
     "badgeHelp": "Sale arriba del paquete en tu página de reservas, por ejemplo \"Más popular\"",
     "badgeIconsNeedText": "Escribe primero la etiqueta",
@@ -78,6 +83,7 @@
   "purchases": {
     "title": "Compras",
     "emptyState": "No se encontraron compras",
+    "searchCapped": "Hay demasiadas coincidencias: sólo se muestran compras de los clientes más nuevos. Escribe más del nombre, correo o teléfono.",
     "columns": {
       "customer": "Cliente",
       "pack": "Paquete",
@@ -92,6 +98,7 @@
   "transactions": {
     "title": "Transacciones",
     "emptyState": "No se encontraron transacciones",
+    "searchCapped": "Hay demasiadas coincidencias: sólo se muestran transacciones de los clientes más nuevos. Escribe más del nombre, correo o teléfono.",
     "columns": {
       "date": "Fecha",
       "customer": "Cliente",
@@ -107,10 +114,12 @@
     "deactivate": "Desactivar",
     "save": "Guardar Cambios",
     "refund": "Reembolsar",
+    "refundFromOrder": "Devolver desde la venta",
     "redeem": "Redimir",
     "adjust": "Ajustar Balance",
+    "changeExpiration": "Cambiar vencimiento",
     "viewPurchases": "Ver Compras",
-    "removeItem": "Eliminar Item"
+    "removeItem": "Eliminar producto"
   },
   "deactivate": {
     "title": "Desactivar Paquete",
@@ -130,7 +139,8 @@
     "title": "Redimir Crédito",
     "quantityLabel": "Cantidad a redimir",
     "confirm": "Redimir",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "enDuda": "No supimos si quedó. Toca «Redimir» otra vez: si ya se descontó, no se descuenta otra vez."
   },
   "adjust": {
     "title": "Ajustar Balance",
@@ -138,7 +148,42 @@
     "reasonLabel": "Razón del ajuste",
     "reasonPlaceholder": "¿Por qué se ajusta el balance?",
     "confirm": "Ajustar",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "enDuda": "No supimos si quedó. Toca «Ajustar» otra vez: si ya se aplicó, no se aplica otra vez."
+  },
+  "expiration": {
+    "title": "Cambiar vencimiento",
+    "dateLabel": "Vence el",
+    "wholeDay": "Sirve todo ese día.",
+    "outOfRange": "Elige una fecha de hoy a 5 años.",
+    "stopsFirstClass": "Con una fecha puesta, deja de contar desde la primera clase.",
+    "reasonLabel": "Razón del cambio",
+    "reasonPlaceholder": "Ej. Lo compró el 9 de diciembre",
+    "confirm": "Guardar",
+    "cancel": "Cancelar",
+    "success": "El paquete ahora vence el {{date}}",
+    "reservationsAfter_one": "Queda {{count}} reserva después de esa fecha. No se canceló.",
+    "reservationsAfter_other": "Quedan {{count}} reservas después de esa fecha. No se cancelaron.",
+    "enDuda": "No supimos si quedó. Toca «Guardar» otra vez: si ya se cambió, no pasa nada."
+  },
+  "repetido": {
+    "title": "¿Es otro?",
+    "descontado": "{{quien}} ya descontó {{cantidad}} de {{producto}} a las {{hora}}",
+    "agregado": "{{quien}} ya agregó {{cantidad}} de {{producto}} a las {{hora}}",
+    "antesDescontado_one": "Antes ya se había descontado {{count}} más.",
+    "antesDescontado_other": "Antes ya se habían descontado {{count}} más.",
+    "antesAgregado_one": "Antes ya se había agregado {{count}} más.",
+    "antesAgregado_other": "Antes ya se habían agregado {{count}} más.",
+    "reserva_one": "Su reserva de {{producto}} de hoy a las {{hora}} ya descontó {{cantidad}}.",
+    "reserva_other": "Sus {{count}} reservas de {{producto}} de hoy ya descontaron {{cantidad}}.",
+    "alguien": "Alguien",
+    "otroPaquete": "Fue en otro de sus paquetes.",
+    "quedan_zero": "Ya no queda ninguno.",
+    "quedan_one": "Queda {{count}}.",
+    "quedan_other": "Quedan {{count}}.",
+    "no": "No, ya quedó",
+    "siRedimir": "Sí, redimir otro",
+    "siAjustar": "Sí, hacer otro ajuste"
   },
   "toasts": {
     "createSuccess": "Paquete de créditos creado exitosamente",
@@ -171,9 +216,13 @@
   },
   "validity": {
     "days": "{{days}} días",
+    "fromFirstClass_one": "{{count}} día desde la primera clase",
+    "fromFirstClass_other": "{{count}} días desde la primera clase",
+    "notStarted_one": "Empieza en su primera clase · {{count}} día",
+    "notStarted_other": "Empieza en su primera clase · {{count}} días",
     "noExpiry": "Sin expiración"
   },
-  "itemsSummary": "{{count}} item(s)",
+  "itemsSummary": "{{count}} producto(s)",
   "filters": {
     "clearAll": "Limpiar filtros"
   },
@@ -182,11 +231,44 @@
     "active": "Ilimitado · vence el {{date}} · usó {{used}}",
     "refunded": "Ilimitado · reembolsado",
     "expiresOn": "Ilimitado · vence el {{date}}",
+    "notStarted_one": "Ilimitado · empieza en su primera clase · {{count}} día",
+    "notStarted_other": "Ilimitado · empieza en su primera clase · {{count}} días",
     "faltas": "Faltas: {{noLlego}} · {{cancelTarde}}",
     "noLlego_one": "{{count}} sin llegar",
     "noLlego_other": "{{count}} sin llegar",
     "cancelTarde_one": "{{count}} cancelación tardía",
     "cancelTarde_other": "{{count}} cancelaciones tardías",
     "voided": "Ilimitado anulado"
+  },
+  "origin": {
+    "store": "Tienda · folio {{folio}}",
+    "returned_one": "Devuelto por {{who}} el {{date}}: {{amount}}, {{count}} clase",
+    "returned_other": "Devuelto por {{who}} el {{date}}: {{amount}}, {{count}} clases",
+    "returnedNoClasses": "Devuelto por {{who}} el {{date}}: {{amount}}",
+    "returnedNoWho_one": "Devuelto el {{date}}: {{amount}}, {{count}} clase",
+    "returnedNoWho_other": "Devuelto el {{date}}: {{amount}}, {{count}} clases",
+    "returnedNoWhoNoClasses": "Devuelto el {{date}}: {{amount}}",
+    "retired_one": "Retirado por {{who}} el {{date}}: {{count}} clase",
+    "retired_other": "Retirado por {{who}} el {{date}}: {{count}} clases",
+    "retiredNoClasses": "Retirado por {{who}} el {{date}}",
+    "retiredNoWho_one": "Retirado el {{date}}: {{count}} clase",
+    "retiredNoWho_other": "Retirado el {{date}}: {{count}} clases",
+    "retiredNoWhoNoClasses": "Retirado el {{date}}",
+    "retiredMoney": "Se devolvieron {{amount}}",
+    "returnedNoAmount_one": "Devuelto por {{who}} el {{date}}: {{count}} clase",
+    "returnedNoAmount_other": "Devuelto por {{who}} el {{date}}: {{count}} clases",
+    "returnedNoAmountNoClasses": "Devuelto por {{who}} el {{date}}",
+    "returnedNoWhoNoAmount_one": "Devuelto el {{date}}: {{count}} clase",
+    "returnedNoWhoNoAmount_other": "Devuelto el {{date}}: {{count}} clases",
+    "returnedNoWhoNoAmountNoClasses": "Devuelto el {{date}}",
+    "imported": "Traído de otro sistema"
+  },
+  "notSold": {
+    "label": "No se vende",
+    "detail": "Lo frena {{clases}}: no acepta paquetes de créditos o se borró.",
+    "whenOff_one": "Está en {{count}} paquete ({{paquetes}}): no se vende mientras esto siga apagado.",
+    "whenOff_other": "Está en {{count}} paquetes ({{paquetes}}): no se venden mientras esto siga apagado.",
+    "onlyCounterLabel": "Sólo en caja",
+    "onlyCounterDetail": "No sale en reservas ni en el kiosco: {{clases}} no está disponible. En la caja sí se vende."
   }
 }

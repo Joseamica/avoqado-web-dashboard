@@ -70,7 +70,19 @@ AlertDialogDescription.displayName = AlertDialogPrimitive.Description.displayNam
 const AlertDialogAction = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Action>,
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Action>
->(({ className, ...props }, ref) => <AlertDialogPrimitive.Action ref={ref} className={cn(buttonVariants(), className)} {...props} />)
+>(({ className, onClick, ...props }, ref) => (
+  <AlertDialogPrimitive.Action
+    ref={ref}
+    className={cn(buttonVariants(), className)}
+    onClick={event => {
+      // hz:cf054374:D1: con el primer clic la ventana se cierra, pero se desvanece 200 ms con este botón todavía vivo: el
+      // segundo clic de un doble clic volvía a correr su acción (dos «Limpiar caché» a la misma terminal). Cerrándose, ya no hace nada.
+      if (event.currentTarget.closest('[role="alertdialog"]')?.getAttribute('data-state') === 'closed') return event.preventDefault()
+      onClick?.(event)
+    }}
+    {...props}
+  />
+))
 AlertDialogAction.displayName = AlertDialogPrimitive.Action.displayName
 
 const AlertDialogCancel = React.forwardRef<

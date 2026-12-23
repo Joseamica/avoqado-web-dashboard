@@ -29,7 +29,7 @@
   },
   "step2": {
     "title": "Cuéntanos sobre tu negocio",
-    "subtitle": "Esto es lo que usaremos en tus correos, recibos y mensajes a los clientes",
+    "subtitle": "Esto es lo que usaremos en tus correos, tickets y mensajes a los clientes",
     "businessNameLabel": "Nombre del negocio",
     "businessNamePlaceholder": "Ej: Tacos El Dorado",
     "businessNameRequired": "El nombre del negocio es requerido",
@@ -55,7 +55,7 @@
     "entityTypePlaceholder": "Selecciona el tipo de entidad",
     "commercialNameLabel": "Nombre comercial",
     "commercialNamePlaceholder": "Nombre con el que se conoce tu negocio",
-    "commercialNameHint": "Este es el nombre que tus clientes verán en sus recibos y estados de cuenta",
+    "commercialNameHint": "Este es el nombre que tus clientes verán en sus tickets y estados de cuenta",
     "entityTypeRequired": "Selecciona el tipo de entidad de tu negocio",
     "helpLink": "Ayúdame a averiguarlo"
   },
@@ -320,6 +320,8 @@
     "declineAuthentication": "No se completó la autorización de tu banco. Inténtalo otra vez o usa otra tarjeta.",
     "genericError": "No pudimos procesar el pago. Intenta de nuevo.",
     "alreadyActivated": "Ya tienes el plan {{tier}} activo en este negocio.",
+    "alreadyActivatedMonthly": "Ya tienes el plan {{tier}} activo en este negocio, con pago mensual.",
+    "alreadyActivatedAnnual": "Ya tienes el plan {{tier}} activo en este negocio, con pago anual.",
     "activeWithoutOffer": "Tu plan {{tier}} ya está activo con los días de prueba, así que la oferta no se puede aplicar encima. No te cobramos nada ahora.",
     "activeWithoutOfferPaid": "Ya tienes activo el plan {{tier}} que pagaste en un intento anterior, así que la oferta no se puede aplicar encima. No te cobramos otra vez.",
     "alreadyActiveTitle": "Tu plan ya está activo",
@@ -367,6 +369,8 @@
     "yourOffer": "Oferta de tu anuncio",
     "trialPrice": "30 días gratis",
     "thenPerMonth": "Luego {{price}} al mes",
+    "thenPerYear": "Luego {{price}} al año",
+    "orPerMonth": "o {{price}} mes a mes",
     "withoutOffer": "sin la oferta",
     "offerPrice": "{{price}} al mes por {{count}} meses",
     "offerPrice_one": "{{price}} al mes por {{count}} mes",
@@ -377,11 +381,19 @@
     "proTagline": "Para vender y cuadrar tu caja",
     "premiumTagline": "Para facturar y controlar tu inventario",
     "enterpriseTagline": "Para cadenas y franquicias",
+    "benefitParts": {
+      "unlimitedUsers": "usuarios ilimitados",
+      "loyalty": "lealtad",
+      "promotions": "promociones",
+      "reservations": "reservas",
+      "cashCut": "corte de caja",
+      "cashCount": "conteo de efectivo"
+    },
     "benefits": {
       "pro": {
         "1": "Cobra con tarjeta y efectivo",
         "2": "Mesas y usuarios ilimitados",
-        "3": "Corte y arqueo de caja",
+        "3": "Corte de caja y conteo de efectivo",
         "4": "Lealtad, promociones y reservas"
       },
       "premium": {
@@ -400,7 +412,7 @@
         "pro": {
           "1": "Cobra con tarjeta y efectivo",
           "2": "Usuarios y cajas ilimitados",
-          "3": "Corte y arqueo de caja",
+          "3": "Corte de caja y conteo de efectivo",
           "4": "Lealtad y promociones"
         },
         "premium": {
@@ -428,7 +440,7 @@
         "pro": {
           "1": "Cobra con tarjeta y efectivo",
           "2": "Usuarios ilimitados",
-          "3": "Corte y arqueo de caja",
+          "3": "Corte de caja y conteo de efectivo",
           "4": "Lealtad, promociones y reservas"
         },
         "premium": {
@@ -471,6 +483,13 @@
     "noCardSubtitle_one": "{{count}} día gratis, sin tarjeta.",
     "noCardLegal": "Tu prueba termina el {{fecha}}. Para seguir con {{plan}}, pon tu tarjeta antes en «Tu plan»; si no, ese día tu negocio sigue en Gratis. No te pedimos tarjeta ahora.",
     "noCardWithCardLegal": "Al terminar tu prueba el {{fecha}} se cobrarán {{monto}} en tu tarjeta {{brand}} ••••{{last4}}; puedes quitarla o cambiarla antes en la página de Stripe desde «Tu plan».",
+    "recoveredMonthly": "Ya tenías un plan en curso: quedó {{plan}} con pago mensual. En «Tu plan» ves cuánto se cobrará.",
+    "recoveredAnnual": "Ya tenías un plan en curso: quedó {{plan}} con pago anual. En «Tu plan» ves cuánto se cobrará.",
+    "intervalLabel": "Forma de pago",
+    "intervalMonthly": "Mensual",
+    "intervalAnnual": "Anual",
+    "noCardLegalAnnual": "Tu prueba termina el {{fecha}}. Para seguir con {{plan}}, pon tu tarjeta antes en «Tu plan»: se cobrarán {{monto}} por un año completo. Si no la pones, ese día tu negocio sigue en Gratis. No te pedimos tarjeta ahora.",
+    "noCardWithCardLegalAnnual": "Al terminar tu prueba el {{fecha}} se cobrarán {{monto}} por un año completo en tu tarjeta {{brand}} ••••{{last4}}; puedes quitarla o cambiarla antes en la página de Stripe desde «Tu plan».",
     "balanceNote": "Si tu cuenta tiene saldo a favor o pendiente en Stripe, se aplica en tu recibo.",
     "cardUnknown": "No pudimos revisar tu cuenta de Stripe. Intenta en unos minutos.",
     "startNoCard": "Empezar mis {{count}} días gratis",
@@ -480,7 +499,23 @@
     "payTodayTitle": "Contrata {{plan}}",
     "payTodayLegal": "Al pagar autorizas a Avoqado a cobrar {{monto}} al {{periodo}} a esta tarjeta hasta que canceles. Cancela cuando quieras desde Facturación.",
     "payToday": "Pagar {{price}} y entrar",
-    "periodMonthly": "mes"
+    "periodMonthly": "mes",
+    "forYou": "Para ti",
+    "newPlanUsers": "Hasta {{count}} usuarios",
+    "newPlanUsers_one": "Hasta {{count}} usuario",
+    "newPlanUnlimitedUsers": "Usuarios ilimitados",
+    "moreFeatures": "y {{count}} funciones más",
+    "moreFeatures_one": "y {{count}} función más",
+    "localTrialTitle": "Empieza tu prueba de {{plan}}",
+    "localTrialSubtitle_one": "{{count}} día gratis, sin tarjeta",
+    "localTrialLegal": "No se te cobra nada. Al terminar tu prueba tienes 3 días para pagar; si no, tu negocio pasa a Gratis.",
+    "localTrialStart": "Empezar mi prueba gratis",
+    "localTrialError": "No pudimos empezar tu prueba. Vuelve a intentarlo.",
+    "localTrialOfferChanged": "Ese plan cambió. Estos son los planes que puedes elegir.",
+    "ligaMuerta": "Este plan ya no está disponible. Estos son los planes que puedes elegir.",
+    "loadingPlans": "Cargando planes…",
+    "plansLoadError": "No pudimos cargar los planes.",
+    "localTrialSubtitle": "{{count}} días gratis, sin tarjeta"
   },
   "done": {
     "title": "Todo listo",
@@ -494,6 +529,10 @@
     "trialWithCard": "Tu prueba de {{plan}} termina el {{date}}; ese día se cobrará tu tarjeta ••••{{last4}}. Puedes quitarla en «Tu plan».",
     "trialNoCharge": "Tu prueba de {{plan}} termina el {{date}}; no se cobrará nada.",
     "trialNoCard": "Tu prueba de {{plan}} termina el {{date}}. Para seguir con {{plan}}, pon tu tarjeta en «Tu plan»; si no, sigues en Gratis.",
-    "trialCardUnknown": "Tu prueba de {{plan}} termina el {{date}}. Revisa en «Tu plan» qué tarjeta se cobrará ese día; si no hay ninguna, tu negocio sigue en Gratis."
+    "trialCardUnknown": "Tu prueba de {{plan}} termina el {{date}}. Revisa en «Tu plan» qué tarjeta se cobrará ese día; si no hay ninguna, tu negocio sigue en Gratis.",
+    "localTrial": "Tu prueba de {{plan}} termina el {{date}}. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada en automático.",
+    "localTrialWithCard": "Tu prueba de {{plan}} termina el {{date}}; ese día se cobrará la tarjeta que guardaste. Puedes quitarla en «Tu plan».",
+    "localTrialWithCardOtherDay": "Tu prueba de {{plan}} termina el {{date}}. El {{chargeDate}} se cobrará la tarjeta que guardaste. Puedes quitarla en «Tu plan».",
+    "localTrialCardPending": "Tu prueba de {{plan}} termina el {{date}}. Revisa el cobro de tu tarjeta en «Tu plan»."
   }
 }

@@ -231,7 +231,7 @@ export default function SalesExecutive() {
   if (!orgId) {
     return (
       <div className="p-6">
-        <p className="text-muted-foreground">No se pudo determinar la organización.</p>
+        <p className="text-muted-foreground">No se pudo determinar el negocio.</p>
       </div>
     )
   }
@@ -243,7 +243,7 @@ export default function SalesExecutive() {
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Ventas</h1>
           <p className="text-xs sm:text-sm text-muted-foreground truncate">
-            {organization?.name ?? 'Organización'} · Solo ventas confirmadas
+            {organization?.name ?? 'Negocio'} · Solo ventas confirmadas
             {periodLabel ? ` · Histórico completo: ${periodLabel}` : ''}
           </p>
         </div>

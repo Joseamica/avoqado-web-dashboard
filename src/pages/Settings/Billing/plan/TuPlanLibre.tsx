@@ -1,0 +1,401 @@
+// Planes libres D3a: «Tu plan» que se ve (plan B2-B4, «D3a»; Codex d3 plan r1 #8–#10, r2 H7, r3 H7): el plan por su nombre, su acceso y
+// su suscripción, y la tabla de planes. D3b: los botones de tarjeta y compra avisan `onAccion` y la página abre su ventana. La
+// transferencia llega con D3c.
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { salesWhatsAppLink } from '@/config/plan-catalog'
+import type { PlanQueAbreLaFuncion } from '@/hooks/use-tier-feature-access'
+import { useNombresDelPlan } from '@/hooks/usePlanOffer'
+import { esPrecioDeLista, sinIva } from '@/lib/sinIva'
+import { cn } from '@/lib/utils'
+import type { PlanState } from '@/services/features.service'
+import type { FeatureGrid, FeatureGridOffer } from '@/services/hybridBilling.service'
+import type { PlanPublico } from '@/services/planOffer.service'
+import { useVenueDateTime } from '@/utils/datetime'
+import { getIntlLocale } from '@/utils/i18n-locale'
+import { botonesQueSePintan, destinoDeElegir, type BotonDeTuPlan } from './botonesDeTuPlan'
+import type { CambioDeLaTarjeta } from './CambioDeLaTarjeta'
+import type { PlanAComprar } from './ComprarPlan'
+import type { DeudaDelPlan } from './PagarAhora'
+import { originOf } from './planActions'
+import type { PlanDeLaTarjeta } from './TarjetaDelPlan'
+
+type Intervalo = 'MONTHLY' | 'YEARLY'
+const TIPOS_DE_ACCESO = ['CORTESIA', 'PRUEBA', 'PREPAGO', 'PRORROGA']
+const MANAGE = 'billing:subscriptions:manage'
+
+/** Lo que pide un botón de dinero (D3b): la página abre su ventana. */
+export type AccionDeTuPlan =
+  | { tipo: 'COMPRAR'; plan: PlanAComprar }
+  | { tipo: 'TARJETA'; plan: PlanDeLaTarjeta }
+  | { tipo: 'CAMBIO'; cambio: CambioDeLaTarjeta }
+  | { tipo: 'PAGAR_AHORA'; deuda: DeudaDelPlan }
+
+/** Un texto del SERVIDOR sólo cuenta si es texto con algo: un valor que no cuadra no se pinta. */
+const texto = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value : null)
+
+export function TuPlanLibre({
+  plan,
+  grid,
+  escalera,
+  planesPublicos,
+  nombresDeFunciones,
+  can,
+  onAccion,
+}: {
+  plan: PlanState
+  grid: FeatureGrid
+  escalera: PlanQueAbreLaFuncion[]
+  planesPublicos: PlanPublico[]
+  /** Los nombres de la oferta pública (`featureNames`), para lo que la cuadrícula no nombra. */
+  nombresDeFunciones?: Record<string, { es?: string; en?: string; fr?: string }>
+  can: (permiso: string) => boolean
+  onAccion: (accion: AccionDeTuPlan) => void
+}) {
+  const { t, i18n } = useTranslation('billing')
+  const { formatDate } = useVenueDateTime()
+  const nombreDelTier = useNombresDelPlan(plan.cotizacion)
+  const [intervalo, setIntervalo] = useState<Intervalo>('MONTHLY')
+  const idioma = (['es', 'en', 'fr'] as const).find(code => i18n.language?.startsWith(code)) ?? 'es'
+  const money = (value: number) => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(value)
+  const fecha = (value: unknown) => (texto(value) ? formatDate(value as string) : null)
+
+  // Nunca vacío: el de la v2, el del Básico híbrido de hoy (r1 #10) o el del tier. Con el Básico híbrido de antes (`planId: null`) manda
+  // el Básico: `planName` puede ser el de una prueba de Pro ya terminada (Codex d3a r5 #1). Si ya no da acceso, no es su plan (está en
+  // Gratis) y se avisa como en la página de hoy (PlanRow) (r4 #4).
+  const basico = plan.planId == null ? plan.basicPlan : null
+  const basicoSinAcceso = basico && !basico.active ? texto(basico.name) : null
+  const nombre = basico
+    ? ((basico.active ? texto(basico.name) : null) ?? nombreDelTier('FREE'))
+    : (texto(plan.planName) ?? nombreDelTier(!plan.planTier || plan.planTier === 'GRATIS' ? 'FREE' : plan.planTier))
+  // r6 #2: el Básico de antes sin acceso está en Gratis: su columna dice «Tu plan».
+  const suPlan = texto(plan.planId) ?? (basicoSinAcceso ? (escalera.find(p => p.rango <= 0)?.id ?? null) : null)
+
+  const local = plan.planLocal
+  const acceso =
+    local && texto(local.planName) && fecha(local.hasta)
+      ? t(`tuPlan.acceso.${TIPOS_DE_ACCESO.includes(local.tipo) ? local.tipo : 'otro'}`, { plan: local.planName, date: fecha(local.hasta) })
+      : null
+  const ob = plan.obligacion
+  const cobraEl = fecha(ob?.seCobraEl)
+  // Codex d3a r1 H8: con un plan local (cortesía, prueba) encima de una suscripción clásica o un contrato de antes, el SERVIDOR no manda
+  // obligación, pero esa suscripción sigue cobrando por fuera. La clásica se dice aquí con lo que ya trae su origen; el contrato de
+  // antes sale en «Tus compras».
+  const origen = originOf(plan)
+  const porFuera = !!local && (origen.kind === 'CLASSIC' || origen.kind === 'CONTRACT')
+  const clasica = !ob && porFuera && origen.kind === 'CLASSIC' && origen.tier ? origen : null
+  const renuevaEl =
+    clasica && !clasica.cancelAt && !clasica.faltaTarjeta && plan.state === 'active' ? fecha(clasica.currentPeriodEnd) : null
+  const suscripcion =
+    ob && texto(ob.planName)
+      ? cobraEl && typeof ob.importeCents === 'number'
+        ? t('tuPlan.suscripcion.conImporte', { plan: ob.planName, date: cobraEl, amount: money(ob.importeCents / 100) })
+        : cobraEl
+          ? t('tuPlan.suscripcion.conFecha', { plan: ob.planName, date: cobraEl })
+          : t('tuPlan.suscripcion.sola', { plan: ob.planName })
+      : clasica?.tier
+        ? renuevaEl
+          ? t('tuPlan.suscripcion.conFecha', { plan: nombreDelTier(clasica.tier), date: renuevaEl })
+          : t('tuPlan.suscripcion.sola', { plan: nombreDelTier(clasica.tier) })
+        : null
+  // Codex d3a r3 #2: el día en que pasa a Gratis lo dice el SERVIDOR (toda la cadena de periodos con su gracia; null si algo lo renueva).
+  const pasaAGratisEl = fecha(plan.pasaAGratisEl)
+  const fallo = plan.cobroFallido && fecha(plan.cobroFallido.el) && fecha(plan.cobroFallido.hasta) ? plan.cobroFallido : null
+  const mensaje = texto(plan.mensajeDelCobro)
+
+  const botones = botonesQueSePintan(plan.botones, can)
+  const subeA = plan.subeA && texto(plan.subeA.planId) && texto(plan.subeA.planName) ? plan.subeA : null
+  const elegir = destinoDeElegir(plan.botones)
+
+  // D3b: qué pide cada botón, con lo que mandó el SERVIDOR (B2-S2). Sin el dato que necesita, el botón no se pinta.
+  const intervaloDe = (value: unknown): Intervalo => (value === 'YEARLY' ? 'YEARLY' : 'MONTHLY')
+  const cobro = plan.cobroAlVencer
+  const deLaTarjeta = plan.planDeLaTarjeta && texto(plan.planDeLaTarjeta.planId) ? plan.planDeLaTarjeta : null
+  const gratisNombre = escalera.find(p => p.rango <= 0)?.nombre ?? nombreDelTier('FREE')
+  const accionDe = (boton: BotonDeTuPlan): AccionDeTuPlan | null => {
+    switch (boton) {
+      case 'PAGAR_CON_TARJETA':
+        return deLaTarjeta ? { tipo: 'COMPRAR', plan: { ...deLaTarjeta, intervalo: intervaloDe(ob?.intervalo) } } : null
+      case 'GUARDAR_TARJETA':
+      case 'CAMBIAR_TARJETA':
+        return deLaTarjeta ? { tipo: 'TARJETA', plan: { ...deLaTarjeta, intervalo: intervaloDe(cobro?.intervalo ?? ob?.intervalo) } } : null
+      case 'QUITAR_TARJETA':
+        return ob && texto(ob.id) && typeof ob.revision === 'number'
+          ? {
+              tipo: 'CAMBIO',
+              cambio: {
+                tipo: 'QUITAR',
+                obligacionId: ob.id,
+                revision: ob.revision,
+                planName: ob.planName,
+                ultimos4: cobro?.ultimos4 ?? null,
+                seCobraEl: ob.seCobraEl ?? null,
+                enLaGracia: ob.estado === 'FALLO' || ob.estado === 'REVISAR',
+                gratis: gratisNombre,
+              },
+            }
+          : null
+      case 'PAGA_12_MESES': {
+        const doce = plan.pagaDoce
+        if (!doce || !texto(doce.planId)) return null
+        if (doce.via === 'APUNTE')
+          return cobro && texto(cobro.apunteId) && typeof doce.importeCents === 'number'
+            ? {
+                tipo: 'CAMBIO',
+                cambio: {
+                  tipo: 'ANUAL',
+                  apunteId: cobro.apunteId,
+                  revision: cobro.revision,
+                  planName: doce.planName,
+                  importeCents: doce.importeCents,
+                  desde: cobro.seCobraEl ?? null,
+                },
+              }
+            : null
+        const anual = { planId: doce.planId, planName: doce.planName, intervalo: 'YEARLY' as const }
+        return doce.via === 'GUARDAR' ? { tipo: 'TARJETA', plan: anual } : { tipo: 'COMPRAR', plan: anual }
+      }
+      case 'PAGAR_AHORA':
+        return { tipo: 'PAGAR_AHORA', deuda: { planName: ob?.planName ?? nombre } }
+      case 'SUBE_A':
+        return subeA ? { tipo: 'COMPRAR', plan: { planId: subeA.planId, planName: subeA.planName, intervalo } } : null
+      default:
+        return null
+    }
+  }
+  const etiquetaDe = (boton: BotonDeTuPlan) =>
+    boton === 'SUBE_A' && subeA ? t('tuPlan.d3b.botones.SUBE_A', { plan: subeA.planName }) : t(`tuPlan.d3b.botones.${boton}`)
+
+  const nombresPorCodigo = new Map(grid.entries.flatMap(e => (e.featureCode ? [[e.featureCode, e.names] as const] : [])))
+  const nombreDeFuncion = (code: string) => {
+    const deLaCuadricula = nombresPorCodigo.get(code)
+    const deLaOferta = nombresDeFunciones?.[code]
+    return (
+      texto(deLaCuadricula?.[idioma]) ??
+      texto(deLaOferta?.[idioma]) ??
+      texto(deLaCuadricula?.es) ??
+      texto(deLaOferta?.es) ??
+      t(`hybrid.featureNames.${code}`, { defaultValue: code })
+    )
+  }
+  const usuariosTexto = (usuarios: number | null | undefined) =>
+    usuarios === null ? t('tuPlan.tabla.sinTope') : typeof usuarios === 'number' ? t('tuPlan.tabla.usuarios', { count: usuarios }) : null
+  // Como la fila de hoy (PlanRow): sólo un precio de lista se anuncia «+ IVA»; lo demás, con IVA incluido.
+  const precioTexto = (precio: number, ivaAparte = false) =>
+    `${money(ivaAparte ? sinIva(precio) : precio)}${t(intervalo === 'YEARLY' ? 'plan.perYear' : 'plan.perMonth')}`
+
+  const ofertas = grid.planesDeLaOferta ?? {}
+  const conAnual = escalera.some(p => p.rango > 0 && ofertas[`${p.id}:YEARLY`])
+  const ofertaDe = (id: string): FeatureGridOffer | undefined => ofertas[intervalo === 'YEARLY' ? `${id}:YEARLY` : id]
+
+  const funciones = (codes: string[], otras?: string[]) => (
+    <ul className="flex flex-wrap gap-1.5 text-sm">
+      {codes.map(code => (
+        <li key={code} className="flex items-center gap-1 rounded-full border border-input px-2.5 py-0.5">
+          {nombreDeFuncion(code)}
+          {otras && !otras.includes(code) && (
+            <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+              {t('tuPlan.tabla.cambia')}
+            </Badge>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+  const renglon = (
+    testId: string,
+    titulo: string,
+    ivaAparte: boolean,
+    usuarios: number | null | undefined,
+    codes: string[],
+    otras?: string[],
+  ) => (
+    <div className="space-y-2" data-testid={testId}>
+      <p className="text-sm font-medium">
+        {[titulo, usuariosTexto(usuarios), t(ivaAparte ? 'plan.plusIva' : 'plan.ivaIncluded')].filter(Boolean).join(' · ')}
+      </p>
+      {funciones(codes, otras)}
+    </div>
+  )
+
+  return (
+    <div className="space-y-6">
+      <section className="space-y-2 rounded-2xl border border-input p-5 sm:p-6" data-tour="tu-plan-encabezado">
+        <h2 className="text-xl font-semibold">{t('tuPlan.titulo', { plan: nombre })}</h2>
+        {basicoSinAcceso && <p className="text-sm text-muted-foreground">{t('plan.basic.inactive', { name: basicoSinAcceso })}</p>}
+        {acceso && <p className="text-sm">{acceso}</p>}
+        {suscripcion && <p className="text-sm">{suscripcion}</p>}
+        {fallo ? (
+          <p role="alert" className="text-sm text-destructive">
+            {mensaje ?? t('tuPlan.cobroFallido', { el: fecha(fallo.el), hasta: fecha(fallo.hasta) })}
+          </p>
+        ) : (
+          mensaje && <p className="text-sm text-muted-foreground">{mensaje}</p>
+        )}
+        {botones.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 pt-1 text-sm">
+            {botones.map((boton, i) => {
+              if (boton === 'HABLAR')
+                return (
+                  <a
+                    key={boton}
+                    className="underline"
+                    href={salesWhatsAppLink(t('tuPlan.hablarMensaje', { plan: nombre }))}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-tour="tu-plan-hablar"
+                  >
+                    {t('tuPlan.hablar')}
+                  </a>
+                )
+              const accion = accionDe(boton)
+              // «Pagar con tarjeta» desde Gratis (sin plan que pagar) o «Sube a…» sin nombre: se elige en la tabla.
+              if (!accion)
+                return boton === 'PAGAR_CON_TARJETA' || boton === 'SUBE_A' ? (
+                  <a key={boton} className="underline" href="#tu-plan-tabla" data-tour="tu-plan-sube-a">
+                    {boton === 'SUBE_A' ? t('tuPlan.subeASinNombre') : t('tuPlan.d3b.botones.ELIGE')}
+                  </a>
+                ) : null
+              return (
+                <Button
+                  key={boton}
+                  size="sm"
+                  variant={i === 0 ? 'default' : 'outline'}
+                  onClick={() => onAccion(accion)}
+                  data-tour={`tu-plan-${boton.toLowerCase().replace(/_/g, '-')}`}
+                >
+                  {etiquetaDe(boton)}
+                </Button>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      <section id="tu-plan-tabla" tabIndex={-1} className="space-y-4" data-tour="tu-plan-tabla">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">{t('tuPlan.tabla.titulo')}</h2>
+          {conAnual && (
+            <div className="flex rounded-lg border border-input p-0.5 text-sm" role="group" data-tour="tu-plan-intervalo">
+              {(['MONTHLY', 'YEARLY'] as const).map(value => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={intervalo === value}
+                  onClick={() => setIntervalo(value)}
+                  className={cn('cursor-pointer rounded-md px-3 py-1', intervalo === value && 'bg-foreground text-background')}
+                >
+                  {t(value === 'YEARLY' ? 'plan.billing.annual' : 'plan.billing.monthly')}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {escalera.map(peldano => {
+            const esSuyo = suPlan === peldano.id
+            const gratis = peldano.rango <= 0 ? planesPublicos.find(p => p.id === peldano.id) : undefined
+            const oferta = peldano.rango > 0 ? ofertaDe(peldano.id) : undefined
+            // Codex d3a r1 H7: «Tu versión» sólo si es otra; la de un plan que ya no se vende es la misma publicación (un renglón).
+            const suVersion = oferta?.suVersion && oferta.suVersion.publicationId !== oferta.publicationId ? oferta.suVersion : undefined
+            return (
+              <article
+                key={peldano.id}
+                id={`tu-plan-${peldano.id}`}
+                className={cn(
+                  'flex flex-col gap-3 rounded-2xl border border-input bg-card p-5',
+                  esSuyo && 'border-foreground ring-1 ring-foreground',
+                )}
+                data-tour="tu-plan-columna"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-lg font-semibold">{peldano.nombre}</h3>
+                  {esSuyo && <Badge variant="soft">{t('tuPlan.tabla.tuPlan')}</Badge>}
+                </div>
+                {peldano.rango <= 0 ? (
+                  <>
+                    <p className="text-sm font-medium">{t('tuPlan.tabla.sinCosto')}</p>
+                    {usuariosTexto(gratis?.usuarios) && <p className="text-sm">{usuariosTexto(gratis?.usuarios)}</p>}
+                    {gratis && funciones(gratis.features)}
+                    {/* Gratis no es una compra (r2 H7): sólo dice cuándo pasa a Gratis, el día que manda el SERVIDOR (también al Básico
+                        híbrido de antes). Quitar la renovación llega con D3b. */}
+                    {!esSuyo && pasaAGratisEl && (
+                      <p className="text-sm text-muted-foreground">
+                        {t('tuPlan.tabla.pasarAGratis', { date: pasaAGratisEl, plan: peldano.nombre })}
+                      </p>
+                    )}
+                  </>
+                ) : !oferta ? (
+                  <p className="text-sm text-muted-foreground">{t('plan.notOnSale')}</p>
+                ) : (
+                  <>
+                    {suVersion ? (
+                      <>
+                        {renglon(
+                          'tu-plan-version-suya',
+                          t('tuPlan.tabla.tuVersion', { precio: precioTexto(suVersion.price) }),
+                          false,
+                          suVersion.usuarios,
+                          suVersion.includedFeatureCodes,
+                          oferta.includedFeatureCodes,
+                        )}
+                        {renglon(
+                          'tu-plan-version-hoy',
+                          t('tuPlan.tabla.hoy', { precio: precioTexto(oferta.price, esPrecioDeLista(oferta)) }),
+                          esPrecioDeLista(oferta),
+                          oferta.usuarios,
+                          oferta.includedFeatureCodes,
+                          suVersion.includedFeatureCodes,
+                        )}
+                      </>
+                    ) : (
+                      renglon(
+                        'tu-plan-version',
+                        precioTexto(oferta.price, esPrecioDeLista(oferta)),
+                        esPrecioDeLista(oferta),
+                        oferta.usuarios,
+                        oferta.includedFeatureCodes,
+                      )
+                    )}
+                    {oferta.fueraDeVenta && (
+                      <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
+                        <span>{t('tuPlan.tabla.yaNoSeVende')}</span>
+                        {/* §3.9: el suyo se sigue renovando igual aunque ya no se venda. */}
+                        {esSuyo && <span>{t('tuPlan.tabla.seRenuevaIgual')}</span>}
+                      </p>
+                    )}
+                    {/* La tabla nunca ofrece lo que el SERVIDOR no (r3 H7): con la compra ofrecida, «Elegir» la abre (D3b). */}
+                    {!esSuyo && !oferta.fueraDeVenta && elegir === 'COMPRA' && can(MANAGE) && (
+                      <Button
+                        variant="outline"
+                        className="mt-auto"
+                        onClick={() => onAccion({ tipo: 'COMPRAR', plan: { planId: peldano.id, planName: peldano.nombre, intervalo } })}
+                        data-tour="tu-plan-elegir"
+                      >
+                        {t('tuPlan.tabla.elegir')}
+                      </Button>
+                    )}
+                    {!esSuyo && !oferta.fueraDeVenta && elegir === 'HABLAR' && (
+                      <Button asChild variant="outline" className="mt-auto">
+                        <a
+                          href={salesWhatsAppLink(t('tuPlan.elegirMensaje', { plan: peldano.nombre }))}
+                          target="_blank"
+                          rel="noreferrer"
+                          data-tour="tu-plan-elegir"
+                        >
+                          {t('tuPlan.tabla.elegir')}
+                        </a>
+                      </Button>
+                    )}
+                  </>
+                )}
+              </article>
+            )
+          })}
+        </div>
+      </section>
+    </div>
+  )
+}

@@ -93,7 +93,7 @@
       "payCta": "Continuer vers le paiement",
       "title": "Choisissez qui reste",
       "explainTitle": "Le forfait Gratuit permet {{cap}} utilisateurs",
-      "explainBody": "Le forfait Gratuit permet {{cap}} utilisateurs et vous en avez {{currentActive}} actifs. Choisissez qui reste ; les autres sont désactivés à la fin de votre période payée (ils ne sont pas supprimés : ils reviennent si vous repassez à Pro).",
+      "explainBody": "Le forfait Gratuit permet {{cap}} utilisateurs et vous en avez {{currentActive}} actifs. Choisissez qui reste ; les autres sont désactivés à la fin de votre forfait (ils ne sont pas supprimés : ils reviennent si vous repassez à Pro).",
       "counter": "{{selected}}/{{keepMax}} sélectionnés",
       "scheduledOn": "Votre forfait passe à Gratuit le {{date}}",
       "rosterLabel": "Votre équipe",
@@ -102,6 +102,7 @@
       "confirmCta": "Confirmer et passer à Gratuit",
       "confirming": "Enregistrement…",
       "successToast": "Votre forfait passera à Gratuit à la fin de la période. Les utilisateurs choisis restent.",
+      "owesToast": "C'est fait. Nous n'essaierons plus d'encaisser la facture impayée.",
       "scheduledToast": "Votre forfait passera à Gratuit à la fin de la période payée.",
       "errorToast": "Impossible de changer votre forfait. Réessayez."
     },
@@ -109,6 +110,8 @@
       "reason": {
         "title": "Avant de partir, pourquoi annulez-vous ?",
         "subtitlePlan": "Votre réponse parvient à l'équipe Avoqado. Votre forfait {{tier}} reste actif jusqu'au {{date}} ; ensuite, vous passez au forfait Gratuit.",
+        "subtitlePlanOwes": "Votre réponse parvient à l'équipe Avoqado. Nous n'essaierons plus d'encaisser la facture impayée. Vous gardez {{tier}} jusqu'au {{date}} ; ensuite, vous passez au forfait Gratuit.",
+        "subtitlePlanOwesNoDate": "Votre réponse parvient à l'équipe Avoqado. Nous n'essaierons plus d'encaisser la facture impayée de {{tier}} et vous restez au forfait Gratuit.",
         "subtitlePlanNoDate": "Votre réponse parvient à l'équipe Avoqado. Votre forfait {{tier}} reste actif jusqu'à la fin de votre période payée ; ensuite, vous passez au forfait Gratuit.",
         "subtitleContract": "Votre réponse parvient à l'équipe Avoqado. {{name}} ne sera plus renouvelé à partir du {{date}}.",
         "subtitleContractNoDate": "Votre réponse parvient à l'équipe Avoqado. {{name}} ne sera plus renouvelé à la fin de sa période payée.",
@@ -126,14 +129,12 @@
         "confirmContractCta": "Oui, résilier le renouvellement",
         "keepContractCta": "Garder le renouvellement"
       },
+      "temporaryNote": "Inutile de le mettre en pause : avec le forfait Gratuit, rien n'est supprimé et vous pouvez continuer à encaisser. À votre retour, vous pourrez reprendre un forfait payant ici même.",
       "offer": {
         "discountBody": "Restez et profitez de 30 % de réduction pendant 3 mois.",
-        "pauseBody": "Nous suspendons votre facturation pendant 2 mois et vous conservez vos données et vos réglages.",
         "acceptCta": "Accepter et rester",
         "applying": "Application…",
-        "pauseCta": "Mettre mon forfait en pause 2 mois",
         "discountSuccess": "C'est fait ! 30 % de réduction appliqués.",
-        "pauseSuccess": "C'est fait ! Votre forfait est en pause.",
         "error": "Impossible d'appliquer l'offre. Réessayez."
       },
       "confirm": {
@@ -608,6 +609,7 @@
     "tierTag": "Inclus dans {{tier}}",
     "body": "Cette fonction fait partie du plan {{tier}}. Passez au niveau supérieur pour l'utiliser.",
     "upgrade": "Passer à {{tier}}",
+    "notInPlans": "Cette fonction n’est plus incluse dans les forfaits : écrivez-nous",
     "seeAll": "Voir tous les plans",
     "aloneContact": "écrivez-nous pour l’ajouter",
     "aloneContactSubject": "Je souhaite ajouter la fonctionnalité {{feature}}"

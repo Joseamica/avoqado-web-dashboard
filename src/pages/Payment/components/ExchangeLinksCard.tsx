@@ -47,6 +47,8 @@ interface ExchangeDetail {
     kind: string
     method: string | null
     amountCents: number
+    /** Nombre del tipo de pago del negocio con que se cobró la diferencia (TENDER; opcional: un server viejo o un dato viejo no lo manda). */
+    tenderLabel?: string
     /** Saldo a favor (opcional: un server viejo o un cambio sin saldo no lo manda). */
     storeCredit?: { customerName: string; amountCents: number; newBalanceCents: number; phoneLast4: string; phoneMismatch: boolean }
   }
@@ -148,7 +150,13 @@ export function ExchangeDetailContent({ exchangeId }: { exchangeId: string }) {
         <p>{t(data.applied ? 'exchange.settled' : 'exchange.requestedSettlement')}</p>
         <p>{settlementKeys[data.settlement.kind] ? t(settlementKeys[data.settlement.kind]) : data.settlement.kind}</p>
         {data.settlement.method && (
-          <p>{methodKeys[data.settlement.method] ? t(methodKeys[data.settlement.method]) : data.settlement.method}</p>
+          <p>
+            {data.settlement.method === 'TENDER' && data.settlement.tenderLabel
+              ? data.settlement.tenderLabel
+              : methodKeys[data.settlement.method]
+                ? t(methodKeys[data.settlement.method])
+                : data.settlement.method}
+          </p>
         )}
         <p>{t('exchange.settlementAmount', { amount: money(data.settlement.amountCents) })}</p>
         {data.settlement.storeCredit && (

@@ -99,7 +99,7 @@ describe('InventorySummary — existencias agrupadas por familia', () => {
     const familia = screen.getByText('Playera').closest('tr')!
     expect(within(familia).getByText('familias.variantes:2')).toBeInTheDocument()
     expect(within(familia).getAllByText('11').length).toBeGreaterThan(0)
-    expect(within(familia).getByText(/Stock Bajo/)).toBeInTheDocument() // la talla S está bajo su mínimo
+    expect(within(familia).getByText('stockOverview.lowStock')).toBeInTheDocument() // la talla S está bajo su mínimo
     expect(editores(familia)).toHaveLength(0)
     expect(editores()).toHaveLength(1) // sólo Agua
 
@@ -125,7 +125,7 @@ describe('InventorySummary — existencias agrupadas por familia', () => {
     })
     await waitFor(() => expect(screen.queryByText('Aceite')).not.toBeInTheDocument())
 
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'stockOverview.adjust.save' }))
     await waitFor(() => expect(mocks.adjust).toHaveBeenCalledTimes(1))
     expect(mocks.adjust).toHaveBeenCalledWith('v1', 'b', expect.anything())
     expect(mocks.adjust).not.toHaveBeenCalledWith('v1', 'c', expect.anything())

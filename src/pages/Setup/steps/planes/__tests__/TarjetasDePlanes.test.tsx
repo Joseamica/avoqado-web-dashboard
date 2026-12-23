@@ -14,11 +14,18 @@ import enSetup from '@/locales/en/setup.json'
 import esSetup from '@/locales/es/setup.json'
 import esBilling from '@/locales/es/billing.json'
 
+import { OFERTA_CARGANDO, OFERTA_CON_LISTAS, OFERTA_V1, OFERTA_V1_CON_LISTAS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+import type { OfertaDePlanes } from '@/hooks/usePlanOffer'
+
 import type { LaunchOfferView, PlanQuote } from '../../../launchOffer.types'
 import { TarjetasDePlanes } from '../TarjetasDePlanes'
 
 const celular = vi.hoisted(() => ({ valor: false }))
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => celular.valor }))
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
 
 const i18n = i18next.createInstance()
 beforeAll(async () => {
@@ -77,6 +84,7 @@ const tarjeta = (plan: 'PRO' | 'PREMIUM' | 'ENTERPRISE') => document.querySelect
 
 beforeEach(() => {
   celular.valor = false
+  ofertaActual.valor = OFERTA_V1
 })
 
 describe('TarjetasDePlanes sin campaña', () => {
@@ -92,7 +100,7 @@ describe('TarjetasDePlanes sin campaña', () => {
     for (const beneficio of [
       'Cobra con tarjeta y efectivo',
       'Mesas y usuarios ilimitados',
-      'Corte y arqueo de caja',
+      'Corte de caja y conteo de efectivo',
       'Lealtad, promociones y reservas',
     ]) {
       expect(within(tarjeta('PRO')).getByText(beneficio)).toBeInTheDocument()
@@ -236,7 +244,7 @@ describe('TarjetasDePlanes — viñetas según el giro (D13)', () => {
     expect(textos('PRO')).toEqual([
       'Cobra con tarjeta y efectivo',
       'Usuarios y cajas ilimitados',
-      'Corte y arqueo de caja',
+      'Corte de caja y conteo de efectivo',
       'Lealtad y promociones',
     ])
     expect(textos('PREMIUM')).toEqual([
@@ -259,7 +267,7 @@ describe('TarjetasDePlanes — viñetas según el giro (D13)', () => {
     expect(textos('PRO')).toEqual([
       'Cobra con tarjeta y efectivo',
       'Usuarios ilimitados',
-      'Corte y arqueo de caja',
+      'Corte de caja y conteo de efectivo',
       'Lealtad, promociones y reservas',
     ])
     expect(textos('PREMIUM')).toEqual(['Todo lo de Pro', 'Facturación CFDI', 'Control de inventario', 'Comisiones del personal'])
@@ -386,6 +394,30 @@ describe('TarjetasDePlanes con la versión del editor (planes editables, B2)', (
     },
   })
 
+  it('sin tarjeta enseña primero el precio anual (el que la LANDING trae elegido) y luego el mensual', () => {
+    const base = conOferta({}).oferta!
+    pinta({
+      plazo: 'annual',
+      planQuote: conOferta({ PRO: { ...base.planes.PRO, annual: opcion(903640, 779000, '2026-12-15T18:00:00.000Z') } }),
+    })
+    const textos = within(tarjeta('PRO'))
+      .getAllByText(/al año|mes a mes/)
+      .map(n => n.textContent)
+    expect(textos).toEqual(['Luego $7,790.00 + IVA = $9,036.40 al año', 'o $799.00 + IVA = $926.84 mes a mes'])
+  })
+
+  it('con tarjeta no ofrece el anual: ese camino cobra por mes', () => {
+    const base = conOferta({}).oferta!
+    pinta({
+      plazo: 'annual',
+      planQuote: conOferta({
+        PRO: { ...base.planes.PRO, requiresCard: true, annual: opcion(903640, 779000, '2026-12-15T18:00:00.000Z') },
+      }),
+    })
+    expect(within(tarjeta('PRO')).queryByText(/al año/)).not.toBeInTheDocument()
+    expect(within(tarjeta('PRO')).getByText('Luego $799.00 + IVA = $926.84 al mes')).toBeInTheDocument()
+  })
+
   it('B4: con la versión, el título y el botón llevan el nombre de ESA versión («Plus»); sin versión, el de marca', () => {
     const base = conOferta({})
     pinta({
@@ -469,5 +501,220 @@ describe('TarjetasDePlanes con la versión del editor (planes editables, B2)', (
     expect(screen.queryByText(/sin tarjeta/)).not.toBeInTheDocument()
     expect(within(tarjeta('PREMIUM')).getByText('Todo lo de Pro')).toBeInTheDocument()
     expect(screen.getByText(/Luego \$999\.00 \+ IVA = \$1,158\.84 al mes/)).toBeInTheDocument()
+  })
+})
+
+/**
+ * Recorrido real de la fase 2 (3-dic, hallazgo A): con la versión 3 publicada (Promociones sólo en Premium), el alta seguía
+ * diciendo en Pro «Lealtad, promociones y reservas» y, ya contratado, Promociones salía con candado «Premium».
+ */
+describe('🔴 con la versión del editor, cada viñeta sólo promete lo que su plan trae (planes editables, fase 2)', () => {
+  type Servidor = Extract<OfertaDePlanes, { estado: 'servidor' }>
+  const textos = (plan: 'PRO' | 'PREMIUM') => Array.from(tarjeta(plan).querySelectorAll('li')).map(li => li.textContent)
+  const enVenta = { onSale: true, requiresCard: true, trialDays: 30, monthly: null, annual: null }
+  const cotizacionDeLaVersion = (versionNumber: number): PlanQuote => ({
+    ...cotizacion,
+    oferta: {
+      versionNumber,
+      free: { displayName: 'Gratis' },
+      planes: { PRO: { displayName: 'Pro', ...enVenta }, PREMIUM: { displayName: 'Premium', ...enVenta } },
+    },
+  })
+  /** La v4 de los simulacros (Reservas en Gratis, Promociones en Premium) sin los códigos que se piden por plan. */
+  const v4Sin = (pro: string[], premium: string[]): OfertaDePlanes => {
+    const o = OFERTA_CON_LISTAS as Servidor
+    return {
+      ...o,
+      PRO: { ...o.PRO!, features: o.PRO!.features!.filter(c => !pro.includes(c)) },
+      PREMIUM: { ...o.PREMIUM!, features: o.PREMIUM!.features!.filter(c => !premium.includes(c)) },
+    }
+  }
+
+  it('Promociones sube a Premium: Pro ya no la promete en ningún giro y dice lo que sí trae', () => {
+    ofertaActual.valor = OFERTA_CON_LISTAS
+    const esperado = {
+      restaurante: [
+        'Cobra con tarjeta y efectivo',
+        'Mesas y usuarios ilimitados',
+        'Corte de caja y conteo de efectivo',
+        'Lealtad y reservas',
+      ],
+      comercio: ['Cobra con tarjeta y efectivo', 'Usuarios y cajas ilimitados', 'Corte de caja y conteo de efectivo', 'Lealtad'],
+      servicios: ['Cobra con tarjeta y efectivo', 'Citas y reservas', 'Usuarios ilimitados', 'Lealtad'],
+      generico: ['Cobra con tarjeta y efectivo', 'Usuarios ilimitados', 'Corte de caja y conteo de efectivo', 'Lealtad y reservas'],
+    }
+    for (const [beneficios, pro] of Object.entries(esperado)) {
+      const { unmount } = pinta({ beneficios: beneficios as keyof typeof esperado, planQuote: cotizacionDeLaVersion(4) })
+      expect(textos('PRO')).toEqual(pro)
+      unmount()
+    }
+    pinta({ planQuote: cotizacionDeLaVersion(4) })
+    expect(textos('PREMIUM')).toEqual([
+      'Todo lo de Pro',
+      'Facturación CFDI',
+      'Inventario con recetas y costeo',
+      'Delivery: Uber Eats, Rappi y DiDi',
+    ])
+  })
+
+  it('una función que el plan deja de traer no se promete: «Mesas» sale de Pro y Delivery de todos los planes', () => {
+    ofertaActual.valor = v4Sin(['TABLE_SERVICE'], ['DELIVERY_CHANNELS'])
+    pinta({ planQuote: cotizacionDeLaVersion(4) })
+    expect(textos('PRO')).toEqual([
+      'Cobra con tarjeta y efectivo',
+      'Usuarios ilimitados',
+      'Corte de caja y conteo de efectivo',
+      'Lealtad y reservas',
+    ])
+    expect(textos('PREMIUM')).toEqual(['Todo lo de Pro', 'Facturación CFDI', 'Inventario con recetas y costeo'])
+  })
+
+  it('el arqueo sale de Pro: la viñeta sigue prometiendo el corte de caja, que traen todos los planes (Codex r1)', () => {
+    ofertaActual.valor = v4Sin(['CASH_RECONCILIATION'], [])
+    for (const beneficios of ['restaurante', 'comercio', 'generico'] as const) {
+      const { unmount } = pinta({ beneficios, planQuote: cotizacionDeLaVersion(4) })
+      expect(textos('PRO')[2]).toBe('Corte de caja')
+      unmount()
+    }
+  })
+
+  it('con las listas de hoy publicadas como versión del editor, las viñetas quedan idénticas en los 4 giros', () => {
+    for (const beneficios of ['restaurante', 'comercio', 'servicios', 'generico'] as const) {
+      ofertaActual.valor = OFERTA_V1
+      const hoy = pinta({ beneficios })
+      const deHoy = { PRO: textos('PRO'), PREMIUM: textos('PREMIUM') }
+      hoy.unmount()
+      ofertaActual.valor = { ...(OFERTA_V1_CON_LISTAS as Servidor), offerVersion: 2 }
+      const conVersion = pinta({ beneficios, planQuote: cotizacionDeLaVersion(2) })
+      expect({ PRO: textos('PRO'), PREMIUM: textos('PREMIUM') }).toEqual(deHoy)
+      conVersion.unmount()
+    }
+  })
+
+  it('sin versión del editor, con otra versión vigente o sin la oferta cargada: las viñetas de siempre', () => {
+    const deSiempre = [
+      'Cobra con tarjeta y efectivo',
+      'Mesas y usuarios ilimitados',
+      'Corte de caja y conteo de efectivo',
+      'Lealtad, promociones y reservas',
+    ]
+    const casos: [OfertaDePlanes, PlanQuote][] = [
+      [OFERTA_CON_LISTAS, cotizacion],
+      [OFERTA_CON_LISTAS, cotizacionDeLaVersion(3)],
+      [OFERTA_CARGANDO, cotizacionDeLaVersion(4)],
+    ]
+    for (const [vigente, planQuote] of casos) {
+      ofertaActual.valor = vigente
+      const { unmount } = pinta({ planQuote })
+      expect(textos('PRO')).toEqual(deSiempre)
+      unmount()
+    }
+  })
+
+  it('en inglés también dice sólo lo que queda', async () => {
+    ofertaActual.valor = OFERTA_CON_LISTAS
+    await i18n.changeLanguage('en')
+    try {
+      pinta({ planQuote: cotizacionDeLaVersion(4) })
+      expect(textos('PRO')).toContain('Loyalty and reservations')
+      expect(textos('PRO').join(' ')).not.toMatch(/promotions|plans\./)
+    } finally {
+      await i18n.changeLanguage('es')
+    }
+  })
+})
+
+describe('planes libres D2-3: los planes nuevos en el alta', () => {
+  const precioBasico = { netCents: 49900, grossCents: 57884 }
+  const basico = {
+    id: 'BASICO_2',
+    displayName: 'Básico',
+    rango: 1,
+    features: ['RESERVATIONS', 'LOYALTY_PROGRAM', 'CASH_RECONCILIATION', 'PROMOTIONS', 'CFDI', 'COMMISSIONS'],
+    usuarios: 3,
+    monthly: precioBasico,
+    annual: precioBasico,
+    requiresCard: false,
+    trialDays: 30,
+    camino: 'PRUEBA_LOCAL' as const,
+  }
+  const diario = {
+    ...basico,
+    id: 'DIARIO',
+    displayName: 'Diario',
+    rango: 4,
+    features: ['CFDI'],
+    usuarios: null,
+    requiresCard: true,
+    trialDays: 0,
+    camino: 'COMPRA' as const,
+  }
+  const nombres = {
+    RESERVATIONS: { es: 'Reservaciones' },
+    LOYALTY_PROGRAM: { es: 'Lealtad' },
+    CASH_RECONCILIATION: { es: 'Arqueo' },
+    PROMOTIONS: { es: 'Promociones' },
+    CFDI: { es: 'Facturas' },
+    COMMISSIONS: { es: 'Comisiones' },
+  }
+  const orden = () => [...document.querySelectorAll<HTMLElement>('article[data-plan]')].map(a => a.dataset.plan)
+
+  it('Básico va antes que Pro con su prueba, su precio del servidor y su tope; Enterprise baja a enlace', async () => {
+    const onElegirNuevo = vi.fn()
+    pinta({ planesNuevos: [basico, diario], orden: ['BASICO_2', 'PRO', 'PREMIUM', 'DIARIO'], onElegirNuevo, nombresDeFunciones: nombres })
+    expect(orden()).toEqual(['BASICO_2', 'PRO', 'PREMIUM', 'DIARIO'])
+    const b = document.querySelector<HTMLElement>('[data-plan="BASICO_2"]')!
+    expect(within(b).getByRole('heading', { name: 'Básico' })).toBeInTheDocument()
+    expect(within(b).getByText('30 días gratis, sin tarjeta')).toBeInTheDocument()
+    expect(within(b).getByText(/Luego \$499\.00 \+ IVA = \$578\.84 al mes/)).toBeInTheDocument()
+    expect(within(b).getByText('Hasta 3 usuarios')).toBeInTheDocument()
+    expect(within(document.querySelector<HTMLElement>('[data-plan="DIARIO"]')!).getByText('Usuarios ilimitados')).toBeInTheDocument()
+    expect(
+      within(document.querySelector<HTMLElement>('[data-plan="DIARIO"]')!).getByText(/\$499\.00 \+ IVA = \$578\.84 al mes/),
+    ).toBeInTheDocument()
+    expect(document.querySelector('[data-plan="ENTERPRISE"]')).toBeNull()
+    expect(screen.getByRole('button', { name: /Habla con ventas/ })).toBeInTheDocument()
+    await userEvent.click(within(b).getByRole('button', { name: 'Elegir Básico' }))
+    expect(onElegirNuevo).toHaveBeenCalledWith(basico)
+  })
+
+  it('sus viñetas: hasta 4 funciones, primero las destacadas del giro, y «y N funciones más»', () => {
+    pinta({
+      planesNuevos: [basico],
+      orden: ['BASICO_2', 'PRO'],
+      onElegirNuevo: vi.fn(),
+      nombresDeFunciones: nombres,
+      destacadas: ['CFDI', 'PROMOTIONS'],
+    })
+    const b = document.querySelector<HTMLElement>('[data-plan="BASICO_2"]')!
+    const vinetas = within(b)
+      .getAllByRole('listitem')
+      .map(li => li.textContent)
+    expect(vinetas).toEqual(['Facturas', 'Promociones', 'Reservaciones', 'Lealtad', 'y 2 funciones más'])
+  })
+
+  it('el plan de la liga lleva «Para ti» y va destacado; Pro pierde «Recomendado»', () => {
+    pinta({ planesNuevos: [basico], orden: ['BASICO_2', 'PRO', 'PREMIUM'], deLaLiga: 'BASICO_2', onElegirNuevo: vi.fn() })
+    expect(within(document.querySelector<HTMLElement>('[data-plan="BASICO_2"]')!).getByText('Para ti')).toBeInTheDocument()
+    expect(screen.queryByText('Recomendado')).toBeNull()
+    expect(document.querySelector('[data-plan="BASICO_2"]')!.className).toMatch(/border-2/)
+    expect(tarjeta('PRO').className).not.toMatch(/border-2/)
+  })
+
+  it('un Pro oculto abierto por la liga lleva «Para ti»', () => {
+    pinta({ planesNuevos: [basico], orden: ['BASICO_2', 'PRO'], deLaLiga: 'PRO', onElegirNuevo: vi.fn() })
+    expect(within(tarjeta('PRO')).getByText('Para ti')).toBeInTheDocument()
+  })
+
+  it('con un cobro en vuelo, también los planes nuevos quedan apagados', () => {
+    pinta({ planesNuevos: [basico], orden: ['BASICO_2', 'PRO'], bloqueado: true, onElegirNuevo: vi.fn() })
+    expect(
+      within(document.querySelector<HTMLElement>('[data-plan="BASICO_2"]')!).getByRole('button', { name: 'Elegir Básico' }),
+    ).toBeDisabled()
+  })
+
+  it('sin planes nuevos, las tarjetas de hoy (Pro, Premium y Enterprise)', () => {
+    pinta({ planesNuevos: [], orden: [] })
+    expect(orden()).toEqual(['PRO', 'PREMIUM', 'ENTERPRISE'])
   })
 })

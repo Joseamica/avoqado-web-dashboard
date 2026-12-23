@@ -73,7 +73,7 @@
     }
   },
   "printers": {
-    "intro": "Registra cada impresora física del local. Puedes conectarla por red (WiFi/Ethernet) o por Bluetooth. La impresora de recibos y vales de cada caja no va aquí, ni la que va conectada por cable (USB) a la computadora de la caja: se agregan en la propia caja, en Más › Ajustes › Impresoras y cajón.",
+    "intro": "Registra cada impresora física de la sucursal. Puedes conectarla por red (WiFi/Ethernet) o por Bluetooth. La impresora de tickets y vales de cada caja no va aquí, ni la que va conectada por cable (USB) a la computadora de la caja: se agregan en la propia caja, en Más › Ajustes › Impresoras y cajón.",
     "empty": "Aún no hay impresoras registradas.",
     "add": "Agregar impresora",
     "createTitle": "Nueva impresora",
@@ -129,7 +129,7 @@
     }
   },
   "gateway": {
-    "intro": "El gateway es el dispositivo (una tablet) que queda encendido y controla las impresoras en la red del local.",
+    "intro": "El gateway es el dispositivo (una tablet) que queda encendido y controla las impresoras en la red de la sucursal.",
     "none": "Sin gateway designado. Designa una tablet para que controle las impresoras.",
     "set": "Designar gateway",
     "edit": "Cambiar gateway",
@@ -214,13 +214,14 @@
   "kitchenDisplay": {
     "title": "Pantalla de cocina",
     "description": "Las comandas de esta estación aparecen en la tablet de cocina.",
-    "proBadge": "PRO",
     "switchLabel": "Pantalla de cocina de {{name}}",
     "readOnly": "Sólo quien configura impresoras puede cambiarla.",
     "soloAvoqado": "Sólo Avoqado la ve: la pantalla todavía no está abierta a clientes.",
     "pilotOn": "Avoqado la prendió como prueba. Puedes apagarla.",
-    "planLapsed": "Tu plan ya no incluye la pantalla de cocina: las comandas salen en papel. Vuelve a Pro para usarla, o apágala.",
-    "requiresPro": "La pantalla de cocina es del plan Pro.",
+    "planLapsed": "Tu plan ya no incluye la pantalla de cocina: las comandas salen en papel. Vuelve a {{plan}} para usarla, o apágala.",
+    "planLapsedFuera": "Tu plan ya no incluye la pantalla de cocina: las comandas salen en papel. Ya no viene en los planes: escríbenos, o apágala.",
+    "requiresPro": "La pantalla de cocina es del plan {{plan}}.",
+    "requiresProFuera": "La pantalla de cocina ya no se incluye en los planes: escríbenos.",
     "seePlans": "Ver planes",
     "askOwner": "Pídele al dueño que mejore el plan.",
     "saveFirst": "Guarda la estación para poder prender su pantalla de cocina.",

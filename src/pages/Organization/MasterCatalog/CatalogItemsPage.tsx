@@ -25,7 +25,7 @@ export default function CatalogItemsPage() {
   const kindLabel = (kind: string) =>
     ({
       RETAIL_PRODUCT: t('masterCatalog.kind.retailProduct', { defaultValue: 'Producto de retail' }),
-      PREPARED_DISH: t('masterCatalog.kind.preparedDish', { defaultValue: 'Platillo preparado' }),
+      PREPARED_DISH: t('masterCatalog.kind.preparedDish', { defaultValue: 'Producto preparado' }),
     })[kind] ?? kind
 
   const statusLabel = (status: string) =>
@@ -44,7 +44,7 @@ export default function CatalogItemsPage() {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            {t('masterCatalog.items.title', { defaultValue: 'Artículos corporativos' })}
+            {t('masterCatalog.items.title', { defaultValue: 'Productos corporativos' })}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t('masterCatalog.items.description', {
@@ -64,7 +64,7 @@ export default function CatalogItemsPage() {
             <Button asChild data-tour="master-catalog-create-item">
               <Link to={`/organizations/${orgId}/master-catalog/items/new`}>
                 <Plus aria-hidden="true" />
-                {t('masterCatalog.items.create', { defaultValue: 'Crear artículo' })}
+                {t('masterCatalog.items.create', { defaultValue: 'Crear producto' })}
               </Link>
             </Button>
           )}
@@ -74,7 +74,7 @@ export default function CatalogItemsPage() {
       <Card>
         <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle>{t('masterCatalog.items.listTitle', { defaultValue: 'Artículos corporativos' })}</CardTitle>
+            <CardTitle>{t('masterCatalog.items.listTitle', { defaultValue: 'Productos corporativos' })}</CardTitle>
             <CardDescription>
               {t('masterCatalog.items.listDescription', { defaultValue: 'Los SKU se muestran como texto para conservar ceros iniciales.' })}
             </CardDescription>
@@ -96,7 +96,7 @@ export default function CatalogItemsPage() {
               variant="outline"
               size="icon"
               onClick={catalog.refresh}
-              aria-label={t('masterCatalog.items.refresh', { defaultValue: 'Recargar artículos' })}
+              aria-label={t('masterCatalog.items.refresh', { defaultValue: 'Recargar productos' })}
             >
               <RefreshCw aria-hidden="true" />
             </Button>
@@ -106,7 +106,7 @@ export default function CatalogItemsPage() {
           {leido && <AvisoDeCarga query={catalog.query} hayDatos />}
           {!leido && falloDeCarga(catalog.query) ? (
             <div role="alert" className="space-y-3 text-sm text-destructive">
-              <p>{t('masterCatalog.items.loadError', { defaultValue: 'No se pudieron cargar los artículos.' })}</p>
+              <p>{t('masterCatalog.items.loadError', { defaultValue: 'No se pudieron cargar los productos.' })}</p>
               <BotonReintentar query={catalog.query} />
             </div>
           ) : !leido ? (
@@ -115,7 +115,7 @@ export default function CatalogItemsPage() {
               aria-label={t('masterCatalog.loading', { defaultValue: 'Cargando catálogo' })}
             />
           ) : (
-            <Table aria-label={t('masterCatalog.items.tableLabel', { defaultValue: 'Artículos corporativos' })}>
+            <Table aria-label={t('masterCatalog.items.tableLabel', { defaultValue: 'Productos corporativos' })}>
               <TableHeader>
                 <TableRow>
                   <TableHead>{t('masterCatalog.columns.sku', { defaultValue: 'SKU' })}</TableHead>
@@ -147,7 +147,7 @@ export default function CatalogItemsPage() {
                 {catalog.items.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-                      {t('masterCatalog.items.empty', { defaultValue: 'No hay artículos con este estado.' })}
+                      {t('masterCatalog.items.empty', { defaultValue: 'No hay productos con este estado.' })}
                     </TableCell>
                   </TableRow>
                 )}

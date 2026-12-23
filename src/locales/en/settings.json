@@ -49,6 +49,56 @@
     "submit": "Update password"
   },
   "rolePermissions": {
+    "niveles": {
+      "titulo": "Permission level",
+      "ayuda": "A level ticks a list of checkboxes for you. Below you can see each one and adjust it.",
+      "basico": {
+        "nombre": "Basic",
+        "frase": "Basic permissions to sell and take payments, without sensitive money movements.",
+        "ejemplos": "Examples: servers, cashiers, hosts"
+      },
+      "ampliado": {
+        "nombre": "Extended",
+        "frase": "More permissions, such as refunds, comps, voids, inventory and shifts.",
+        "ejemplos": "Examples: managers, shift leads"
+      },
+      "completo": {
+        "nombre": "Full",
+        "frase": "All permissions, except paying for or changing the Avoqado plan.",
+        "ejemplos": "Examples: owners, partners, administrators"
+      },
+      "personalizado": "Custom.",
+      "cercano": "Close to {{nivel}}: {{diferencia}}.",
+      "cercanoAmbos": "Close to {{nivel}}: {{sobran}} and {{faltan}}.",
+      "sobran_one": "{{count}} extra permission",
+      "sobran_other": "{{count}} extra permissions",
+      "faltan_one": "{{count}} missing permission",
+      "faltan_other": "{{count}} missing permissions",
+      "motivoPropio": "You can't change the level of your own role: some permissions are protected. Adjust individual checkboxes.",
+      "motivoSoloLectura": "This role isn't edited by checkboxes.",
+      "motivoAviso": "Resolve the notice above first.",
+      "motivoOcupado": "Saving… Wait for it to finish.",
+      "motivoTodos": "Turn off «All permissions» to choose a level.",
+      "personalizar": {
+        "nombre": "Personalizar",
+        "frase": "You pick each checkbox, below.",
+        "ejemplos": "For a role that fits no level"
+      },
+      "motivoViejo": "Reload the page to choose a level.",
+      "nota": {
+        "aplicado": "{{nivel}} level applied.",
+        "yaTiene": "It already has that level.",
+        "dinero": "Money permissions turned on: {{lista}}.",
+        "omitidas": "Not turned on (your role cannot grant them or they depend on something you cannot see): {{lista}}.",
+        "noQuitadas": "Left on because other permissions depend on them: {{lista}}."
+      },
+      "columna": "Level",
+      "categoria": {
+        "leQueda": "The person keeps: {{lista}}.",
+        "leQuedaMas": "The person keeps: {{lista}} and {{mas}} more.",
+        "leQuedaNada": "The person keeps nothing from this category."
+      }
+    },
     "title": "Role Permissions",
     "description": "Customize permissions for each role in your venue",
     "tabs": {
@@ -385,8 +435,8 @@
       "history:read": "View History",
       "payment-methods:read": "View Payment Methods",
       "payment-methods:manage": "Manage Payment Methods",
-      "tokens:read": "View AI Tokens",
-      "tokens:purchase": "Purchase AI Tokens",
+      "tokens:read": "View AI Tokens (Admin and Owner only)",
+      "tokens:purchase": "Purchase AI Tokens (Admin and Owner only)",
       "settle-balance": "Settle Balance",
       "view_own": "View Own",
       "org-manage": "Manage Organization",
@@ -398,6 +448,11 @@
       "payout": "Process Payout",
       "pay-later": "Pay Later",
       "pay-later-aging": "Pay Later Aging"
+    },
+    "expandGroup": "Show “{{group}}” permissions",
+    "collapseGroup": "Hide “{{group}}” permissions",
+    "groupTitles": {
+      "tpv_command": "Remote commands"
     },
     "permissionLabels": {
       "home_read": "View home dashboard",
@@ -449,6 +504,7 @@
       "inventory_delete": "Delete inventory items",
       "inventory_adjust": "Adjust inventory quantities",
       "inventory_log-waste": "Log waste (from the point of sale)",
+      "inventory_pos-section": "Open «Inventory» on the point of sale",
       "reviews_read": "View customer reviews",
       "reviews_respond": "Respond to reviews",
       "teams_read": "View team members",
@@ -468,6 +524,7 @@
       "settings_manage": "Manage general settings",
       "venues_read": "View venue settings",
       "venues_update": "Edit venue settings",
+      "venues_edit-info": "Edit location details",
       "customers_read": "View customers",
       "customers_create": "Add customers",
       "customers_update": "Edit customer information",
@@ -582,6 +639,7 @@
       "payments_resolve-no-instrument": "Confirm at the terminal that no card was presented",
       "payments_reconcile-uncharged": "Release a sale when the terminal didn't charge",
       "payments_refund-to-cash": "Refund in cash a payment that wasn't made in cash",
+      "payments_pos-section": "Open «Sales» on the point of sale",
       "payment_create-manual": "Record a manual payment",
       "payment-link_read": "View payment links",
       "payment-link_create": "Create payment links",
@@ -655,6 +713,8 @@
       "customers_approve": "Approve new customers",
       "cash-drawer_view-expected": "See expected drawer cash (not a blind count)",
       "cash-drawer_pay-out": "Withdraw cash from the drawer",
+      "cash-drawer_pos-section": "Use «Cash drawer» and «End of day» on the point of sale",
+      "cash-registers_manage": "Manage cash registers",
       "cash-machine_configure": "Set up the machine on the device",
       "cash-machine_resolve": "Resolve cash machine payments in doubt",
       "marketing_read": "View the privacy notice",
@@ -667,14 +727,17 @@
       "accion": "“{{accion}}” everywhere"
     },
     "permissionDescriptions": {
+      "venues_edit-info": "Name, address, contact, logo, cover and colors of the location, in «Settings › Venue information». Business type, time zone, currency and whether it sells stay with the owner and the admin.",
       "orders_read-all": "Without this permission, on the POS and the terminal the person sees everyone's pending checks, but only the paid ones in their name or that they charged. Whoever refunds or reprints other people's checks needs it. Reports and the web dashboard have their own permissions.",
-      "tpv_command": "Enables the specific remote command options below.",
+      "tpv_command": "Clear cache, sync, refresh the menu, export logs, check for updates and factory reset. Lock, maintenance, restart, shut down and configure have their own checkbox and don't need this one.",
       "tpv_command_wipe": "Permanently deletes all data on the device. This action cannot be undone.",
       "tpv_command_shutdown": "The device will need to be physically powered on to use again.",
       "tpv-factory-reset_execute": "Resets the device to its original factory settings. All local data will be lost.",
       "payments_refund": "Allows processing partial or full refunds on completed transactions.",
+      "payments_pos-section": "Shows the «Sales» tab on the tablet with every paid sale and «View sale» after a payment. Refunding still needs its own permission. Without it they are hidden; the pending-sales notice still shows, with «Review» instead of «View sales».",
       "inventory_adjust": "Allows manual quantity adjustments without creating a purchase order.",
       "inventory_log-waste": "Lets staff log from the point-of-sale app what was thrown out, broken or expired. It doesn't show stock levels or allow other adjustments.",
+      "inventory_pos-section": "Shows the «Inventory» tab on the tablet, including transfers between locations. What they can see and change there is still decided by «View inventory» and the other inventory permissions. Without it the tab is hidden.",
       "customers_settle-balance": "Allows marking pending accounts receivable balances as paid.",
       "commissions_payout": "Allows processing approved commission payments to employees.",
       "commissions_view_own": "Employees can view their own commissions and sales goals.",
@@ -689,7 +752,9 @@
       "shifts_close": "Generates the cash register cut with the shift's sales summary.",
       "orders_merge": "Allows combining two open checks into one and closing the source check. This cannot be undone.",
       "cash-drawer_view-expected": "Sees during the day how much cash should be in the physical drawer. Without it the cashier counts blind and sees the result on close.",
-      "cash-drawer_pay-out": "Take cash out of the drawer mid-shift (drops, payouts). Without it, the cashier needs a manager PIN."
+      "cash-drawer_pay-out": "Take cash out of the drawer mid-shift (drops, payouts). Without it, the cashier needs a manager PIN.",
+      "cash-drawer_pos-section": "Shows «Cash drawer» and «End of day» under «More» on the tablet and the «Open drawer» button when charging with the drawer closed. It turns on together with «View payments and transactions» and «Process payments», which opening, closing and counting the drawer need; withdrawing cash needs its own permission. Without it they are hidden: with the drawer closed, the tablet asks for someone who has it to open it.",
+      "cash-registers_manage": "Choose which cash register each device charges into (or «None»). Opening and closing the register keep their own permissions."
     },
     "resources": {
       "home": "Home",
@@ -739,7 +804,34 @@
       "goals": "Goals",
       "billing": "Billing",
       "cash-drawer": "Cash drawer",
+      "cash-registers": "Cash registers",
       "cash-machine": "Cash machine"
+    },
+    "dependencias": {
+      "necesita": "Needs: {{nombres}}",
+      "seActivara": "{{nombres}} will also be turned on",
+      "seActivaran": "{{nombres}} will also be turned on",
+      "seApagara": "{{nombres}} will also be turned off (it needs this one)",
+      "seApagaran": "{{nombres}} will also be turned off (they need this one)",
+      "activarLasDos": "Turn on both",
+      "activar": "Turn on",
+      "apagarLasDos": "Turn off both",
+      "apagar": "Turn off",
+      "cancelar": "Cancel",
+      "sinPermisosNuevos": "From now on this role won't automatically get Avoqado's new permissions",
+      "recargaFallo": "Could not reload the role. Check your connection and tap “Reload” again.",
+      "recargar": "Reload",
+      "recargaLaPagina": "Reload the page: the permissions changed since you opened them.",
+      "noSePuedeQuitar": "Can't remove «{{permiso}}»: «{{loNecesita}}» needs it. Remove both.",
+      "puestoNoEditable": "This role can’t be edited from «Roles & Permissions».",
+      "restablecerListaExacta": "This role will be saved with Avoqado’s default permissions and, from now on, won’t automatically get Avoqado’s new permissions. This action cannot be undone.",
+      "revertirDescarta": "Unsaved changes on this screen, including Appearance, will be discarded.",
+      "sinConfirmar": "We couldn’t confirm whether it was saved: the connection dropped or the server didn’t answer. Tap “Reload” to see how it ended up; if it didn’t save, make your changes again.",
+      "aparienciaNoSeGuardo": "Nothing was saved: {{motivo}}",
+      "aparienciaSiQuedo": "The appearance of “{{role}}” was saved; the other notice tells you what happened with the permissions.",
+      "colorNoSeQuita": "A color is already saved: to change it, pick another one. Going back to the default color isn’t possible yet.",
+      "salirEnDuda": "We couldn’t confirm whether your last changes were saved. If you leave, anything not saved is lost: open it again to see how it ended up.",
+      "aparienciaSinPermiso": "You don’t have permission to see the roles’ name and appearance. Ask whoever manages your business."
     },
     "impliedByInline": "included in",
     "includedInBadge": "Included",
@@ -793,6 +885,7 @@
       "viewQueueLink": "View charges to confirm and incidents",
       "policiesDisabledNote": "These policies only apply when another checkout charges this area's tickets.",
       "skuHint": "Every product and every paid extra in this area needs its SKU set to the other cashier's code: that is what gets printed on the ticket.",
+      "inventoryHint": "This area's stock goes down when the ticket is issued, even if the location uses «Consumir al pagar»: Avoqado never sees the other cashier's charge.",
       "confirmDialog": {
         "title": "Change the settlement route?",
         "description": "This area's tickets will be charged at another checkout. Avoqado will not record those sales or issue an invoice for them.",

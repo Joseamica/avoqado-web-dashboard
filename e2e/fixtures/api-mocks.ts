@@ -7,6 +7,7 @@ import {
   MockDowngradePreview,
   MockVenueFeatureStatus,
   type MockFeatureGrid,
+  type MockUser,
   createMockVenue,
   createMockUser,
   createAuthStatusResponse,
@@ -55,6 +56,8 @@ export interface SetupApiMocksOptions {
     standaloneFeatureCodes?: string[]
     items?: { subscriptionId: string; featureCodes: string[]; replaceable: boolean }[]
   }
+  /** Campos extra del usuario de la sesión, p. ej. `organizationMemberships` para que sea dueño de la ORGANIZACIÓN. */
+  userOverrides?: Partial<MockUser> & Record<string, unknown>
 }
 
 // ─── Setup ──────────────────────────────────────────────────────
@@ -85,7 +88,7 @@ export async function setupApiMocks(page: Page, options: SetupApiMocksOptions = 
   // Assign userRole to each venue
   const venuesWithRole = venues.map(v => ({ ...v, role: userRole }))
 
-  const user = createMockUser(userRole, venuesWithRole)
+  const user = createMockUser(userRole, venuesWithRole, options.userOverrides)
   const authResponse = createAuthStatusResponse(user)
 
   // ── 1. Catch-all FIRST (lowest priority in LIFO) ─────────────

@@ -10,6 +10,7 @@
  */
 
 import api from '@/api'
+import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
 
 // ============================================================
 // Types
@@ -79,6 +80,7 @@ export async function fetchRefunds(filters: RefundsReportFilters): Promise<Refun
     params: {
       startDate: filters.startDate,
       endDate: filters.endDate,
+      ...DIA_DE_NEGOCIO, // hz:117e7d39:D6
     },
     // Tell the backend which venue is active — without this header it would fall
     // back to the (possibly stale) JWT venue after a deep-link/refresh.

@@ -22,6 +22,10 @@ import type { UseFormReturn } from 'react-hook-form'
 import es from '@/locales/es/cfdi.json'
 import en from '@/locales/en/cfdi.json'
 import type { PriceContractPreview } from '@/services/cfdi.service'
+import { OFERTA_CON_LISTAS as OFERTA_CON_LISTAS_TIPADA, OFERTA_V1_CON_LISTAS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+
+// La fixture se tipa como la unión de la oferta; aquí se lee como la versión del servidor (con sus planes).
+const OFERTA_CON_LISTAS = OFERTA_CON_LISTAS_TIPADA as any
 
 const traducir = (key: string, opts?: Record<string, unknown>) => {
   const get = (k: string) => k.split('.').reduce<any>((o, p) => o?.[p], es as any)
@@ -40,6 +44,11 @@ vi.mock('react-i18next', () => ({
 const svc = vi.hoisted(() => ({ issueCfdiForOrder: vi.fn(), confirmPriceContract: vi.fn(), quienFactura: vi.fn() }))
 vi.mock('@/services/cfdi.service', () => ({ default: svc, cfdiService: svc }))
 
+// La oferta de planes la manda el SERVIDOR: aquí se simula, con la v1 por default.
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'venue-1' }) }))
@@ -607,5 +616,46 @@ describe('IssueCfdiDialog · onIssued', () => {
     facturar()
     await screen.findByText('Falta la clave SAT de un producto.')
     expect(onIssued).not.toHaveBeenCalled()
+  })
+})
+
+describe('IssueCfdiDialog — D7 · el 403 nombra el plan que trae la facturación', () => {
+  beforeEach(() => {
+    svc.quienFactura.mockResolvedValue({ listo: true })
+    permisos.actuales = new Set(['cfdi:issue', 'cfdi:view'])
+    ofertaActual.valor = OFERTA_V1_CON_LISTAS
+  })
+  const factura403 = async () => {
+    svc.issueCfdiForOrder.mockRejectedValueOnce(errorHttp(403, { error: '' }))
+    renderDialog()
+    llenarReceptor()
+    facturar()
+    await waitFor(() => expect(toast).toHaveBeenCalled())
+    return toast.mock.calls[toast.mock.calls.length - 1][0].title as string
+  }
+
+  it('con la v1 dice «viene en el plan Premium», como siempre', async () => {
+    expect(await factura403()).toBe(es.issueDialog.errors.forbidden.replace('{{plan}}', 'plan.tiers.premium.name')) // el `t` simulado de este archivo devuelve la llave del nombre de hoy
+    expect(es.issueDialog.errors.forbidden).toContain('{{plan}}')
+  })
+
+  it('con la facturación en otro plan, dice ese plan', async () => {
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      PRO: { ...OFERTA_CON_LISTAS.PRO, features: [...OFERTA_CON_LISTAS.PRO.features, 'CFDI'] },
+      featureNames: { ...OFERTA_CON_LISTAS.featureNames, CFDI: { es: 'Facturación', en: 'Invoicing', fr: 'Invoicing' } },
+    } as never
+    expect(await factura403()).toContain('viene en el plan Plus')
+  })
+
+  it('si ya ningún plan la trae, no recomienda un plan', async () => {
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      PREMIUM: { ...OFERTA_CON_LISTAS.PREMIUM, features: OFERTA_CON_LISTAS.PREMIUM.features.filter(c => c !== 'CFDI') },
+      featureNames: { ...OFERTA_CON_LISTAS.featureNames, CFDI: { es: 'Facturación', en: 'Invoicing', fr: 'Invoicing' } },
+    } as never
+    const titulo = await factura403()
+    expect(titulo).toBe(es.issueDialog.errors.forbiddenSinPlan)
+    expect(titulo).not.toMatch(/Premium|Plus|Pro/)
   })
 })

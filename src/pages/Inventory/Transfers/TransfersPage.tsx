@@ -202,7 +202,7 @@ export default function TransfersPage() {
       {
         id: 'itemCount',
         accessorKey: 'itemCount',
-        header: 'Artículos',
+        header: 'Productos',
         cell: ({ row }) => <div className="text-sm">{row.original.itemCount}</div>,
       },
       {

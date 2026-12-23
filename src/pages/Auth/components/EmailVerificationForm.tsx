@@ -77,13 +77,13 @@ export function EmailVerificationForm({ email, wizardVersion, onVerified }: Emai
       {/* OTP Input - Larger and more prominent */}
       <div className="px-4">
         <InputOTP maxLength={6} value={code} onChange={setCode} onComplete={handleComplete}>
-          <InputOTPGroup className="gap-3">
-            <InputOTPSlot index={0} className="w-16 h-16 text-2xl rounded-lg border-2" />
-            <InputOTPSlot index={1} className="w-16 h-16 text-2xl rounded-lg border-2" />
-            <InputOTPSlot index={2} className="w-16 h-16 text-2xl rounded-lg border-2" />
-            <InputOTPSlot index={3} className="w-16 h-16 text-2xl rounded-lg border-2" />
-            <InputOTPSlot index={4} className="w-16 h-16 text-2xl rounded-lg border-2" />
-            <InputOTPSlot index={5} className="w-16 h-16 text-2xl rounded-lg border-2" />
+          <InputOTPGroup className="gap-2 sm:gap-3">
+            <InputOTPSlot index={0} className="w-11 h-12 text-xl sm:w-16 sm:h-16 sm:text-2xl rounded-lg border-2" />
+            <InputOTPSlot index={1} className="w-11 h-12 text-xl sm:w-16 sm:h-16 sm:text-2xl rounded-lg border-2" />
+            <InputOTPSlot index={2} className="w-11 h-12 text-xl sm:w-16 sm:h-16 sm:text-2xl rounded-lg border-2" />
+            <InputOTPSlot index={3} className="w-11 h-12 text-xl sm:w-16 sm:h-16 sm:text-2xl rounded-lg border-2" />
+            <InputOTPSlot index={4} className="w-11 h-12 text-xl sm:w-16 sm:h-16 sm:text-2xl rounded-lg border-2" />
+            <InputOTPSlot index={5} className="w-11 h-12 text-xl sm:w-16 sm:h-16 sm:text-2xl rounded-lg border-2" />
           </InputOTPGroup>
         </InputOTP>
       </div>

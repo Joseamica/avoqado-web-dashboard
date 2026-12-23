@@ -51,7 +51,7 @@ export function DepositApprovalDialog({ open, onOpenChange, entry, expectedAmoun
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg" hasTitle>
         <DialogHeader>
-          <DialogTitle>{t('managers.deposit.title', { defaultValue: 'Verificar Deposito Bancario' })}</DialogTitle>
+          <DialogTitle>{t('managers.deposit.title', { defaultValue: 'Verificar Depósito Bancario' })}</DialogTitle>
           <DialogDescription>
             {t('managers.deposit.description', {
               defaultValue: 'Verifica la foto del recibo bancario e ingresa el monto depositado.',
@@ -85,7 +85,7 @@ export function DepositApprovalDialog({ open, onOpenChange, entry, expectedAmoun
                 <Info className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
                 <p className="text-xs text-amber-300">
                   {t('managers.deposit.cashHint', {
-                    defaultValue: 'En este turno, {{name}} vendio en efectivo {{amount}}',
+                    defaultValue: 'En este turno, {{name}} vendió en efectivo {{amount}}',
                     name: entry.promoterName,
                     amount: formatMoney(expectedAmount),
                   })}
@@ -113,7 +113,7 @@ export function DepositApprovalDialog({ open, onOpenChange, entry, expectedAmoun
                   {t('managers.deposit.noReceipt', { defaultValue: 'Sin foto de recibo bancario' })}
                 </p>
                 <p className="text-xs text-muted-foreground/60 mt-1">
-                  {t('managers.deposit.noReceiptHint', { defaultValue: 'El promotor no subio evidencia del deposito' })}
+                  {t('managers.deposit.noReceiptHint', { defaultValue: 'El promotor no subió evidencia del depósito' })}
                 </p>
               </div>
             )}
@@ -121,7 +121,7 @@ export function DepositApprovalDialog({ open, onOpenChange, entry, expectedAmoun
             {/* Deposit amount input */}
             <div className="space-y-2">
               <Label htmlFor="deposit-amount">
-                {t('managers.deposit.amountLabel', { defaultValue: 'Monto Verificado del Deposito ($)' })}
+                {t('managers.deposit.amountLabel', { defaultValue: 'Monto Verificado del Depósito ($)' })}
               </Label>
               <Input
                 id="deposit-amount"

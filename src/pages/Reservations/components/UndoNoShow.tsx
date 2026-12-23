@@ -141,7 +141,12 @@ export function UndoNoShowButton({
       const abiertos = result.correction.resolvedAt ? [] : result.correction.pending
       toast({
         title: result.outcome === 'ALREADY_UNDONE' ? t('undoNoShow.alreadyUndone') : t('undoNoShow.success'),
-        description: abiertos.length > 0 ? abiertos.map(pendingText).join(' · ') : undefined,
+        // Si otra persona ya tenía su lugar, se dice: la corrección no se lo regresa (hz:ea4f509b:D2, Codex r2 #5).
+        description:
+          [
+            ...abiertos.map(pendingText),
+            ...(result.lugaresQuitados?.length ? [t('undoNoShow.spotsTaken', { count: result.lugaresQuitados.length })] : []),
+          ].join(' · ') || undefined,
       })
       setPlan(null)
       refresh()
@@ -202,7 +207,9 @@ export function UndoNoShowButton({
                 )}
                 {plan.clearFee && (
                   <PlanRow icon={Banknote}>
-                    {plan.feeAmount != null ? t('undoNoShow.rows.feeAmount', { amount: Currency(plan.feeAmount) }) : t('undoNoShow.rows.fee')}
+                    {plan.feeAmount != null
+                      ? t('undoNoShow.rows.feeAmount', { amount: Currency(plan.feeAmount) })
+                      : t('undoNoShow.rows.fee')}
                   </PlanRow>
                 )}
                 {plan.restoreDeposit && (

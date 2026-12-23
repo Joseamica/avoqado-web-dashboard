@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Info, ListChecks, Package, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -37,6 +37,7 @@ import { PermissionGate } from '@/components/PermissionGate'
 import type { Modifier } from '@/types'
 import CreateModifier from '../createModifier'
 import EditModifier from '../EditModifier'
+import { cambiarVinculos, fallaronDe, nombresDe, VinculosAMedias } from '../vinculosDelGrupo'
 
 interface ModifiersManagerDialogProps {
   venueId: string
@@ -52,7 +53,8 @@ type GroupFormValues = {
   description: string
   required: boolean
   minSelections: number | undefined
-  maxSelections: number | undefined
+  /** `null` = «Sin máximo» (no `undefined`: react-hook-form lo trata como «sin valor» y deja el de antes). */
+  maxSelections: number | null | undefined
   /** La misma opción se puede elegir varias veces (encargo a508f4). Sólo cuenta con máximo mayor a 1. */
   allowRepeat: boolean
   products: Option[]
@@ -131,7 +133,8 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
       description: group.description ?? '',
       required: group.required ?? false,
       minSelections: typeof group.minSelections === 'number' ? group.minSelections : 0,
-      maxSelections: typeof group.maxSelections === 'number' ? group.maxSelections : 1,
+      // hz:5fad4f26:D10 (Codex r2 #3): sin máximo guardado, un grupo de varias es «Sin máximo» (vacío), no 1; uno de una sola es 1.
+      maxSelections: typeof group.maxSelections === 'number' ? group.maxSelections : group.allowMultiple ? null : 1,
       allowRepeat: group.allowRepeat ?? false,
       // Una variante que ya tiene el grupo (lo heredó de su familia) no se quita desde aquí: el server lo rechaza con 409.
       products: allProducts
@@ -147,75 +150,107 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
     queryClient.invalidateQueries({ queryKey: ['products', venueId] })
   }
 
+  /**
+   * Lo que «Guardar» va a mandar, decidido AL TOCARLO (hz:5fad4f26:D10, Codex r1 #5): una recarga mientras el grupo está en vuelo
+   * reinicia el formulario y ya no se sabría qué productos ligar o quitar. `null` si los límites que se ven no cuadran.
+   */
+  const planDelGuardado = (values: GroupFormValues) => {
+    // hz:5fad4f26:D10: sólo lo que se editó (Codex r2 #3 ya lo hacía con «repetir»): reenviar el mínimo y el máximo que trajo un grupo
+    // heredado (mínimo 4, máximo 2) hacía que el esquema del SERVIDOR rechazara hasta un cambio de nombre.
+    const editado = form.formState.dirtyFields
+    const minimo = values.minSelections ?? 0
+    // Vacío = «Sin máximo» (Codex r2 #3): deja elegir varias y no hay límite contra el cual comparar el mínimo.
+    const maximo = values.maxSelections
+    const dejaVarias = maximo == null || maximo > 1
+    // Codex r1 #4: al tocar el mínimo o el máximo, los dos números que se ven tienen que cuadrar; el SERVIDOR ya no baja el mínimo solo.
+    if ((editado.minSelections || editado.maxSelections) && maximo != null && minimo > maximo) {
+      form.setError('minSelections', { message: t('modifiers.editor.minMayorQueMax', { min: minimo, max: maximo }) })
+      return null
+    }
+    const cambiosDelGrupo = {
+      ...(editado.name ? { name: values.name.trim() } : {}),
+      ...(editado.description ? { description: values.description.trim() } : {}),
+      ...(editado.required ? { required: values.required } : {}),
+      ...(editado.minSelections ? { minSelections: minimo } : {}),
+      // Con el máximo va el mínimo que se ve; a selección única, «repetir» se apaga (si no, reaparecía al volver a subir el máximo).
+      ...(editado.maxSelections
+        ? { maxSelections: maximo ?? null, allowMultiple: dejaVarias, minSelections: minimo, ...(dejaVarias ? {} : { allowRepeat: false }) }
+        : {}),
+      // Repetir sólo vale si deja elegir varias; con máximo 1 se guarda apagado.
+      ...(editado.allowRepeat ? { allowRepeat: dejaVarias && values.allowRepeat } : {}),
+    }
+    const desiredIds = editado.products ? values.products.map(p => p.value) : []
+    const currentIds = editado.products
+      ? (allProducts ?? []).filter(p => p.modifierGroups?.some(mg => mg.groupId === modifierGroupId)).map(p => p.id)
+      : []
+    return {
+      cambiosDelGrupo,
+      agregar: desiredIds.filter(id => !currentIds.includes(id)),
+      quitar: currentIds.filter(id => !desiredIds.includes(id)),
+    }
+  }
+
+  // Un solo envío a la vez desde el clic (Codex r1 #6): el botón se apaga hasta el siguiente render, y dos clics seguidos alcanzaban.
+  const enviando = useRef(false)
+
   const saveGroupMutation = useMutation({
-    mutationFn: async (values: GroupFormValues) => {
+    mutationFn: async (plan: NonNullable<ReturnType<typeof planDelGuardado>>) => {
       if (!modifierGroupId) return
-
-      const tasks: Promise<unknown>[] = []
-
-      const groupFieldsDirty =
-        form.formState.dirtyFields.name ||
-        form.formState.dirtyFields.description ||
-        form.formState.dirtyFields.required ||
-        form.formState.dirtyFields.minSelections ||
-        form.formState.dirtyFields.maxSelections ||
-        form.formState.dirtyFields.allowRepeat
-
-      if (groupFieldsDirty) {
-        const maxSelections = values.maxSelections ?? 1
-        tasks.push(
-          updateModifierGroup(venueId, modifierGroupId, {
-            name: values.name.trim(),
-            description: values.description.trim(),
-            required: values.required,
-            minSelections: values.minSelections ?? 0,
-            maxSelections,
-            allowMultiple: maxSelections > 1,
-            // Sólo si se tocó (Codex r2 #3): otro guardado con el formulario viejo no apaga lo que prendió alguien más (o el MCP).
-            // Repetir sólo vale si deja elegir varias; con máximo 1 se guarda apagado.
-            ...(form.formState.dirtyFields.allowRepeat ? { allowRepeat: maxSelections > 1 && values.allowRepeat } : {}),
-          }),
-        )
-      }
-
-      if (form.formState.dirtyFields.products) {
-        const desiredIds = values.products.map(p => p.value)
-        const currentIds = (allProducts ?? []).filter(p => p.modifierGroups?.some(mg => mg.groupId === modifierGroupId)).map(p => p.id)
-
-        // hz:960ee149:D1: sin `displayOrder`. La posición del producto en esta lista no es la del grupo dentro del producto;
-        // el orden de los grupos de cada producto se acomoda en su editor.
-        for (const productId of desiredIds) {
-          if (!currentIds.includes(productId)) {
-            tasks.push(assignModifierGroupToProduct(venueId, productId, { modifierGroupId }))
-          }
-        }
-        for (const productId of currentIds) {
-          if (!desiredIds.includes(productId)) {
-            tasks.push(removeModifierGroupFromProduct(venueId, productId, modifierGroupId))
-          }
-        }
-      }
-
-      await Promise.all(tasks)
+      // Primero el grupo y, sólo si el SERVIDOR lo acepta, los productos: a la vez, un grupo rechazado dejaba el vínculo guardado.
+      if (Object.keys(plan.cambiosDelGrupo).length > 0) await updateModifierGroup(venueId, modifierGroupId, plan.cambiosDelGrupo)
+      // hz:960ee149:D1: sin `displayOrder`. La posición del producto en esta lista no es la del grupo dentro del producto;
+      // el orden de los grupos de cada producto se acomoda en su editor.
+      await cambiarVinculos([
+        ...plan.agregar.map(productId => ({
+          productId,
+          correr: () => assignModifierGroupToProduct(venueId, productId, { modifierGroupId }),
+        })),
+        ...plan.quitar.map(productId => ({ productId, correr: () => removeModifierGroupFromProduct(venueId, productId, modifierGroupId) })),
+      ])
     },
     onSuccess: () => {
       toast({ title: t('modifiers.toasts.updated'), description: t('modifiers.toasts.saved') })
       invalidate()
     },
     onError: (error: any) => {
+      if (error instanceof VinculosAMedias) {
+        const ok = error.quedaron.length ? ` ${t('modifiers.editor.vinculosQuedaron', { ok: nombresDe(error.quedaron, allProducts) })}` : ''
+        toast({
+          title: t('modifiers.toasts.updateError'),
+          description: `${t('modifiers.editor.vinculosAMedias', { fallaron: fallaronDe(error, allProducts) })}${ok}`,
+          variant: 'destructive',
+        })
+        invalidate()
+        return
+      }
       toast({
         title: t('modifiers.toasts.updateError'),
         description: error.response?.data?.message || error.message,
         variant: 'destructive',
       })
     },
+    onSettled: () => {
+      enviando.current = false
+    },
   })
 
-  // La caja exige ese mínimo y sólo ofrece los activos: quitar de más dejaría el producto imposible de vender.
-  const activos = group?.modifiers?.filter(m => m.active !== false).length ?? 0
-  const minimoDelGrupo = group?.required ? (group.minSelections ?? 1) : 0
-  const noAlcanzaElMinimo = activos - 1 < minimoDelGrupo
+  const guardarGrupo = () => {
+    if (enviando.current) return
+    enviando.current = true
+    form.handleSubmit(
+      values => {
+        const plan = planDelGuardado(values)
+        if (plan) saveGroupMutation.mutate(plan)
+        else enviando.current = false
+      },
+      () => {
+        enviando.current = false
+      },
+    )()
+  }
 
+  // Quitar de más dejaría el producto imposible de vender: lo decide el SERVIDOR (`minimoDelGrupo.ts`, cuenta también las opciones que se
+  // repiten) y su motivo sale en el aviso de error (hz:5fad4f26:D10). Contar filas aquí bloqueaba quitar «Roja» con «Verde» repetible.
   const archiveModifierMutation = useMutation({
     mutationFn: (modifierId: string) => archiveModifier(venueId, modifierGroupId!, modifierId),
     onSuccess: () => {
@@ -253,7 +288,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
               type="button"
               data-tour="modifier-editor-save"
               disabled={!lecturaLista || !form.formState.isDirty || saveGroupMutation.isPending}
-              onClick={form.handleSubmit(values => saveGroupMutation.mutate(values))}
+              onClick={guardarGrupo}
             >
               {saveGroupMutation.isPending ? t('modifiers.toasts.saving') : t('modifiers.forms.save')}
             </Button>
@@ -398,10 +433,11 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
                               type="number"
                               min={1}
                               className="h-12 text-base"
+                              placeholder={t('modifiers.editor.sinMaximo')}
                               value={field.value ?? ''}
                               onChange={e => {
                                 const raw = e.target.value
-                                field.onChange(raw === '' ? undefined : parseInt(raw))
+                                field.onChange(raw === '' ? null : parseInt(raw))
                               }}
                             />
                           </FormControl>
@@ -415,7 +451,8 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
                     control={form.control}
                     name="allowRepeat"
                     render={({ field }) => {
-                      const dejaVarias = (form.watch('maxSelections') ?? 1) > 1
+                      const maximo = form.watch('maxSelections')
+                      const dejaVarias = maximo == null || maximo > 1
                       return (
                         <FormItem
                           className="flex flex-row items-center justify-between rounded-lg border border-input p-3"
@@ -568,16 +605,14 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
           <AlertDialogHeader>
             <AlertDialogTitle>{t('modifiers.editor.deleteTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {noAlcanzaElMinimo
-                ? t('modifiers.editor.deleteBlockedByMinimum', { count: minimoDelGrupo })
-                : t('modifiers.editor.deleteDescription', { name: modifierToDelete?.name ?? '' })}
+              {t('modifiers.editor.deleteDescription', { name: modifierToDelete?.name ?? '' })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{tCommon('cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={archiveModifierMutation.isPending || noAlcanzaElMinimo}
+              disabled={archiveModifierMutation.isPending}
               onClick={() => modifierToDelete && archiveModifierMutation.mutate(modifierToDelete.id)}
             >
               {archiveModifierMutation.isPending ? t('modifiers.dialogs.delete.deleting') : t('modifiers.dialogs.delete.delete')}

@@ -308,7 +308,7 @@ describe('Devolver a la tarjeta', () => {
   })
 
   it('🔴 un 5xx sin código no dice «No hubo respuesta» (el SERVIDOR contestó); sin respuesta, sí', async () => {
-    expect(esOnline.cardRefund.notDefinitive).toBe('La respuesta no fue definitiva. Reintenta con lo mismo: no se devuelve dos veces.')
+    expect(esOnline.cardRefund.notDefinitive).toBe('La respuesta no fue definitiva. Reintenta con lo mismo: no se reembolsa dos veces.')
     createCardRefund.mockRejectedValueOnce(http(500, {}))
     const { unmount } = await abrir()
     await motivo()
@@ -1194,8 +1194,8 @@ describe('Devolver a la tarjeta', () => {
     // ── Ruling 101 (rotura de c171d1d4): el rechazo de saldo a favor de un intento VIEJO no cambia lo que la gerente eligió después.
     // Sólo la hoja que enseña ESE intento pasa a «A su tarjeta»; a las demás, como mucho, se les avisa. ──
     it('🔴 el 422 atrasado de un intento anterior no cambia a tarjeta lo elegido: el siguiente POST sigue siendo saldo a favor', async () => {
-      expect(esOnline.cardRefund.nadie.submitCard).toBe('Devolver {{amount}} a la tarjeta')
-      expect(esOnline.cardRefund.nadie.submitStoreCredit).toBe('Devolver {{amount}} como saldo a favor')
+      expect(esOnline.cardRefund.nadie.submitCard).toBe('Reembolsar {{amount}} a la tarjeta')
+      expect(esOnline.cardRefund.nadie.submitStoreCredit).toBe('Reembolsar {{amount}} como saldo a favor')
       expect(enOnline.cardRefund.nadie.submitCard).toBe('Refund {{amount}} to the card')
       expect(enOnline.cardRefund.nadie.submitStoreCredit).toBe('Refund {{amount}} as store credit')
       const bloqueado = 'El saldo de Ana está bloqueado; un gerente lo puede desbloquear.'
@@ -1355,7 +1355,7 @@ describe('Devolver a la tarjeta', () => {
       expect(esOnline.cardRefund.lockedExit_one).toBe('Si no se resuelve, en 1 minuto podrás elegir otra vez.')
       // Cierto en los tres caminos: respuesta no definitiva, sin respuesta, y la primera petición todavía en camino.
       expect(esOnline.cardRefund.lockedTitle).toBe(
-        'Mandamos esta devolución y todavía no hay una respuesta definitiva; reintenta con lo mismo.',
+        'Mandamos este reembolso y todavía no hay una respuesta definitiva; reintenta con lo mismo.',
       )
       expect(enOnline.cardRefund.lockedTitle).toBe("We sent this refund and there's no definitive answer yet; retry it as it is.")
       vi.useFakeTimers({ shouldAdvanceTime: true })
@@ -1407,7 +1407,7 @@ describe('Devolver a la tarjeta', () => {
         'cardRefund.nadie.nothingLeft',
       ],
     ])('«Nadie» %s: la hoja dice el estado real, no «nada por devolver» a secas', async (_n, fila, texto) => {
-      expect(esOnline.cardRefund.nadie.inProcess).toBe('Devolución en proceso')
+      expect(esOnline.cardRefund.nadie.inProcess).toBe('Reembolso en proceso')
       listCardRefunds.mockResolvedValue([fila])
       await abrir(nadieOrder({ status: 'COMPLETED' }), 'cardRefund.nadie.open')
       expect(screen.getByText(texto)).toBeInTheDocument()

@@ -24,6 +24,16 @@ vi.mock('@/hooks/use-cfdi', () => ({
   useReplaceCfdi: () => ({ mutate, isPending: false }),
 }))
 
+// hz:9509ef76:D2: el recuadro de la forma de pago de una app tiene su propia prueba (FormaDePagoDeApp.test.tsx). Aquí sólo se finge
+// su aviso de «ocupado» (el cambio abierto o guardándose).
+vi.mock('../FormaDePagoDeApp', () => ({
+  FormaDePagoDeApp: ({ onOcupado }: { onOcupado?: (o: boolean) => void }) => (
+    <button type="button" onClick={() => onOcupado?.(true)}>
+      fingir-cambio-abierto
+    </button>
+  ),
+}))
+
 import { ReplaceCfdiDialog } from '../ReplaceCfdiDialog'
 
 const factura = {
@@ -62,6 +72,15 @@ describe('ReplaceCfdiDialog', () => {
     expect(dialog).toHaveTextContent('A-14')
     expect(dialog).toHaveTextContent(es.replaceDialog.step1)
     expect(dialog).toHaveTextContent(es.replaceDialog.step2)
+  })
+
+  it('🔴 Codex código r1 #1 · con el cambio de forma de pago abierto no deja sustituir (saldría con la de antes)', () => {
+    render(<ReplaceCfdiDialog cfdi={{ ...factura, orderId: 'o1' } as Cfdi} onOpenChange={() => {}} />)
+    expect(screen.getByRole('button', { name: es.replaceDialog.confirm })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'fingir-cambio-abierto' }))
+    expect(screen.getByRole('button', { name: es.replaceDialog.confirm })).toBeDisabled()
+    confirmar()
+    expect(mutate).not.toHaveBeenCalled()
   })
 
   it('cancelación confirmada ⇒ dice que la anterior quedó cancelada', async () => {

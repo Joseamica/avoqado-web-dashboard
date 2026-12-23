@@ -105,7 +105,8 @@
     "disclosureInvoiced": "“Invoiced” is an approximation from the period's stamped CFDIs; it may not match each sale to the cent.",
     "disclosureResult": "“Revenue − fees” is not profit: it still excludes cost of goods, payroll and other expenses.",
     "cogs": "Cost of goods sold",
-    "cogsTip": "Cost of the inventory consumed by what you sold (recipes and products, FIFO).",
+    "cogsTip": "Cost of the inventory consumed by what you sold (recipes and products, FIFO). What goes back to inventory through a refund with «Restock» is subtracted in the period it returns.",
+    "cogsReturned": "Negative: more went back to inventory than went out (refunds with «Restock» from earlier sales).",
     "grossProfit": "Gross profit",
     "grossProfitTip": "Net revenue minus cost of goods sold. Does not subtract expenses, payroll or taxes."
   },
@@ -253,6 +254,7 @@
     "toast": {
       "closed": "Period {{period}} closed",
       "reopened": "Period {{period}} reopened",
+      "needsFiscalSetup": "This location has no RFC set up yet. Set up invoicing and try again.",
       "error": "Could not update the period lock"
     }
   },
@@ -261,6 +263,7 @@
     "subtitle": "Your double-entry postings (each one balances: debits = credits)",
     "newEntry": "New entry",
     "generate": "Generate entries",
+    "generatePeriod": "Month to generate",
     "emptyTitle": "You don't have any entries yet",
     "emptyBody": "Record your first manual entry. Each entry must balance: total debits equal total credits.",
     "error": "Could not load the journal.",
@@ -299,8 +302,10 @@
       "generateNone": "No new entries — already generated",
       "generateMapping": "Some accounts are unmapped in Accounting setup",
       "generateError": "Could not generate the entries",
+      "generatePeriodClosed": "{{period}} is closed. Reopen it from “Period close” to generate its entries.",
       "generateWaitingFee": "{{count}} card payment(s) are waiting for their processing fee: generate again in a few minutes to post them, and don't close the month until they are.",
-      "generateStuckFee": "{{count}} have their fee calculation stuck: ask support to review it."
+      "generateStuckFee": "{{count}} have their fee calculation stuck: ask support to review it.",
+      "generateInactiveAccount": "{{count}} cancelled order(s) are still not reversed: their entry uses an inactive account ({{cuentas}}). Ask support to reactivate it and generate again."
     }
   },
   "trialBalance": {
@@ -477,10 +482,12 @@
     "basic": {
       "today": "Today",
       "todayBadge": "Today only",
-      "historyLocked": "History is available on Pro.",
+      "historyLocked": "History is available on {{plan}}.",
+      "historyLockedFuera": "History is no longer included in the plans.",
       "historyCta": "Upgrade plan",
       "upsell": {
-        "title": "Unlock full reporting with Pro",
+        "title": "Unlock full reports with {{plan}}",
+        "titleFuera": "Full reports are no longer included in the plans",
         "history": "View sales from any day or date range",
         "periods": "See your sales by hour, day, week and month",
         "breakdowns": "Detailed breakdowns by merchant and payment type",
@@ -580,9 +587,7 @@
       "tooLarge": "Too many results",
       "tooLargeHint": "Narrow the range with filters or use CSV/Excel.",
       "premium": {
-        "title": "Detailed export requires Premium",
-        "body": "Export one row per transaction with every column in CSV, Excel or PDF.",
-        "cta": "Upgrade to Premium"
+        "body": "Export one row per transaction with every column in CSV, Excel or PDF."
       }
     },
     "filters": {
@@ -830,6 +835,7 @@
       "hourlySum": "Hourly summary",
       "dailySum": "Day of week summary",
       "allDaySubtitle": "All day (0:00-23:59 {{timezone}} time)",
+      "allDayBusinessSubtitle": "All day (4:00 a.m. – 3:59 a.m. the next day, {{timezone}} time)",
       "allWeekSubtitle": "All days in the period",
       "allWeeksSubtitle": "All weeks in the period",
       "allMonthsSubtitle": "All months in the period",
@@ -988,6 +994,17 @@
     "beta": "Beta",
     "pageInfo": "Your sales for the period: totals, by channel and payment method, by hour or day, and when the money reaches your bank.",
     "empty": "There were no sales in this period.",
+    "cancellations": {
+      "title": "Cancellations",
+      "help": "From accounts opened in this period",
+      "cancelled_one": "1 cancelled account",
+      "cancelled_other": "{{count}} cancelled accounts",
+      "withVoids_one": "1 account with voided items",
+      "withVoids_other": "{{count}} accounts with voided items",
+      "loading": "Loading cancellations…",
+      "error": "Couldn't load cancellations",
+      "empty": "No cancellations in this period"
+    },
     "apart": "Separate: not part of «Net collected»",
     "legend": {
       "positive": "Adds",
@@ -1034,7 +1051,8 @@
     "variantes_other": "{{count}} variants",
     "verVariantes": "Show variants of {{name}}",
     "chart": {
-      "title": "Sales by Period"
+      "title": "Sales by Period",
+      "noData": "No sales in this period"
     },
     "columns": {
       "item": "Item",
@@ -1098,7 +1116,9 @@
           "serviceOption": "Service option",
           "serviceOptionDesc": "Group by service type",
           "itemType": "Item type",
-          "itemTypeDesc": "Group by product type"
+          "itemTypeDesc": "Group by product type",
+          "brand": "Brand",
+          "brandDesc": "Groups by the product's brand"
         }
       },
       "filterBy": {
@@ -1118,7 +1138,9 @@
     "totals": {
       "label": "Total"
     },
-    "insidePackagesHelp": "Units sold as an extra linked to this item (for example, inside a combo). They add no money: the price is in the main product. “Total” = units sold + inside packages. It uses the extra's current link: if you change it, past days change too."
+    "insidePackagesHelp": "Units sold as an extra linked to this item (for example, inside a combo). They add no money: the price is in the main product. “Total” = units sold + inside packages. It uses the extra's current link: if you change it, past days change too.",
+    "roundingAdjustment": "Rounding adjustment",
+    "noBrand": "No brand"
   },
   "salesByCategory": {
     "title": "Sales by Category",
@@ -1166,6 +1188,25 @@
       "unavailable": "We couldn't load the areas, so the report is shown ungrouped. The sales are complete.",
       "categoryCount_one": "{{count}} category",
       "categoryCount_other": "{{count}} categories"
+    },
+    "cost": {
+      "columns": {
+        "cost": "Cost",
+        "grossProfit": "Gross profit",
+        "margin": "Margin",
+        "estimatedCost": "Estimated cost",
+        "itemsWithoutCost": "Items without cost"
+      },
+      "noCost": "No cost",
+      "noCostHint": "No item in this group has a cost: add a cost to its recipe or product to see its profit.",
+      "estimated": "{{amount}} estimated",
+      "estimatedHint": "{{amount}} of the cost uses today's recipe or product cost: those sales have no cost recorded for what they took from inventory (they don't track inventory, the check is still open or the movement has no cost).",
+      "missing_one": "{{count}} item without cost",
+      "missing_other": "{{count}} items without cost",
+      "missingHint": "Those items have no cost on their recipe or product: their sales are left out of profit and margin.",
+      "summaryEstimated": "Profit is approximate: {{estimated}} of the cost is estimated with today's cost.",
+      "summaryMissing_one": "{{count}} item has no cost: its sales are left out of profit and margin.",
+      "summaryMissing_other": "{{count}} items have no cost: their sales are left out of profit and margin."
     }
   },
   "paymentMethods": {
@@ -1438,8 +1479,8 @@
   },
   "isr": {
     "title": "Income tax · Provisional payment",
-    "subtitle": "Estimate of your monthly income tax (individual, by tax ID).",
-    "preliminarBanner": "ESTIMATE: it excludes prior-year losses and profit-sharing. VAT is computed by real rate (16%/8%/0%) and only falls back to 16% where no rate applies. The general-regime tariff is the 2024/2025 one (in force in 2026 unless newly published). Do not use as a final payment without your accountant.",
+    "subtitle": "Estimate of your monthly income tax (by tax ID).",
+    "preliminarBanner": "ESTIMATE: individuals do not subtract profit-sharing; companies subtract the profit-sharing paid that you capture. VAT is computed by real rate (16%/8%/0%) and only falls back to 16% where no rate applies. The general-regime tariff is the one for the period's year (2026: Annex 8 of the 2026 RMF). Do not use as a final payment without your accountant.",
     "zeroBody": "No sales collected this period: no income tax accrues. Remember to file even if it is zero.",
     "excedeTope": "Your cumulative income exceeds $3,500,000/year: you can no longer be in RESICO; switch to the general regime.",
     "ingresosMes": "Income collected this month",
@@ -1460,13 +1501,45 @@
     "retencionesIsrHint": "ISR your corporate clients withheld (captured below). Reduces your ISR due.",
     "perdidasAnteriores": "Prior-year losses",
     "perdidasHint": "Prior-year tax loss applied this period (captured below, capped at your profit).",
+    "coeficienteRow": "Profit coefficient",
+    "coeficienteDesdeHint": "The one you captured since {{mes}} (below).",
+    "coeficienteCero": "Coefficient 0: no provisional payment this month.",
+    "ptuAplicada": "Profit-sharing paid (applied up to this month)",
+    "ptuAplicadaHint": "Profit-sharing paid during the year is subtracted in equal parts from May to December, never above the profit.",
+    "utilidadSociedadHint": "Income × coefficient − profit-sharing − losses.",
+    "isrCausadoSociedad": "Tax accrued (30%)",
+    "pagosPreviosSociedad": "Prior provisional payments (estimate)",
+    "pagosPreviosSociedadHint": "Estimate: it assumes you paid what this calculation said each month. If you paid a different amount, your accountant adjusts it.",
+    "retencionesIsrSociedadHint": "ISR withheld from you from January to this month (captured below), for example by banks on interest. It is credited against the payment.",
+    "faltaCoeficiente": {
+      "title": "The profit coefficient is missing",
+      "body": "Your tax ID belongs to a company: its provisional payment uses the profit coefficient from its last annual return (the SAT prefills it in your provisional payment), and the one for {{mes}} is missing. Capture it below; if you had no provisional payment that month (first year of operations, or January and February of the second), capture 0."
+    },
+    "rfcVariasOrgs": {
+      "title": "This tax ID is in several organizations",
+      "body": "A company's income tax uses a single profit coefficient and this tax ID is in more than one Avoqado organization. Contact support to keep it in just one."
+    },
+    "coeficiente": {
+      "title": "Profit coefficient (company)",
+      "description": "It is the one from your last annual return: the SAT prefills it in your provisional payment. Capture it once and it applies from the month you choose until you capture another one (for example, after filing your annual return). Capture 0 if you have no provisional payment that month. Profit-sharing paid during the year is subtracted from May to December.",
+      "coefLabel": "Coefficient (up to 4 decimals)",
+      "ptuLabel": "Profit-sharing paid during the year (pesos)",
+      "vigente": "In effect: {{coef}} since {{mes}}.",
+      "sinCapturar": "Not captured yet.",
+      "save": "Save from {{mes}}",
+      "saving": "Saving…",
+      "saved": "Coefficient saved from {{mes}}",
+      "saveError": "Could not save the coefficient",
+      "soloLectura": "Only people who manage accounting can change it.",
+      "ptuInvalida": "Profit sharing goes in pesos, with no sign and up to 2 decimals."
+    },
     "isrAPagar": "Income tax to pay (estimate)",
     "regime": {
       "RESICO": "RESICO",
       "GENERAL": "General regime"
     },
     "disclosureEstimate": "This is an estimate: your accountant computes and files the final income tax.",
-    "disclosureRegime": "RESICO applies a low rate (1%–2.5%) on collections, with no deductions. The general regime applies the progressive tariff on your profit (income − deductions).",
+    "disclosureRegime": "RESICO applies a low rate (1%–2.5%) on collections, with no deductions. Under the general regime, an individual pays the progressive tariff on their profit (income − deductions) and a company (12-character tax ID) pays 30% of its income × its profit coefficient.",
     "giftCardsNotice": {
       "main": "The estimated income tax {{sold}} and {{balance}}; your accountant should adjust it using the gift cards report.",
       "soldNotIncluded": "does not include {{amount}} of gift cards sold {{when}}",
@@ -1474,11 +1547,14 @@
       "balanceIncluded": "does include {{amount}} paid with gift card balance",
       "balanceRefunded": "does subtract {{amount}} of refunds on what was paid with gift card balance",
       "whenPeriod": "in the period",
-      "whenYear": "so far this fiscal year"
+      "whenYear": "so far this fiscal year",
+      "storeCredit": "The estimated income tax subtracts {{amount}} of refunds given as store credit so far this fiscal year; if you file on a cash basis, your accountant can subtract them only once your customer spends that credit.",
+      "costOfGoods": "The estimated income tax does not subtract the cost of goods sold ({{amount}} so far this fiscal year): as an individual you deduct your merchandise and supply purchases when you pay them, so only purchases that are paid and deductible in your CFDI mailbox count."
     },
     "disclosureTariff": "It excludes VAT, social security, payroll income-tax withholding and state payroll tax; those are computed separately.",
     "retencion": {
       "title": "Sales withholding for the period",
+      "descriptionSociedad": "Capture the ISR withheld from you this month (for example, by banks on your interest) so it is credited, and the IVA withheld if any. The company's income tax adds up what was withheld from January to this month. Leave zero or blank if nothing was withheld.",
       "description": "If your clients are companies (personas morales), they withheld ISR and IVA when paying you. Capture it here so your ISR and IVA due aren't overstated. Leave zero or blank if nothing was withheld.",
       "isrLabel": "ISR withheld (pesos)",
       "ivaLabel": "IVA withheld (pesos)",
@@ -1608,7 +1684,7 @@
   },
   "appliedDiscounts": {
     "title": "Discounts",
-    "info": "Discounts given on sales in the period, with their reason, who applied them and who approved them.",
+    "info": "Discounts given on sales in the period, with their reason, who applied them and who approved them. If a check was split, its discount shows on each check with its share, and the total above counts it once.",
     "noReason": "No reason",
     "totalAmount": "Total discounted",
     "count": "Discounts given",
@@ -1623,7 +1699,7 @@
       "appliedBy": "Applied by",
       "authorizedBy": "Approved by"
     },
-    "pageInfo": "Page {{page}} of {{totalPages}} · {{total}} discounts",
+    "pageInfo": "Page {{page}} of {{totalPages}} · {{total}} rows",
     "prev": "Previous",
     "next": "Next",
     "noMatches": "No discounts with that reason in the period.",

@@ -40,8 +40,15 @@ vi.mock('react-router-dom', async importOriginal => ({
   useNavigate: () => navigateSpy,
 }))
 
+// Planes libres: una prueba fija el plan que abre los pases (por /plan-tier); las demás usan el gancho real.
+const venue = vi.hoisted(() => ({ tier: undefined as Record<string, unknown> | undefined }))
+vi.mock('@/hooks/use-tier-feature-access', async importOriginal => {
+  const real = await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()
+  return { ...real, useVenueTier: () => venue.tier ?? real.useVenueTier() }
+})
+
 import { TotalPassCard } from '../TotalPassCard'
-import { OFERTA_V1, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+import { OFERTA_CON_LISTAS, OFERTA_V1, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
 
 vi.mock('@/hooks/usePlanOffer', async () => {
   const f = await import('@/hooks/__tests__/planOfferFixtures')
@@ -439,6 +446,16 @@ describe('TotalPassCard', () => {
     expect(screen.getByRole('button', { name: 'totalpass.disconnect' })).toBeDisabled()
   })
 
+  it('planes libres: pausada por el plan, «Mejora a» nombra el plan que trae los pases (Básico)', () => {
+    venue.tier = { planDeLaFuncion: () => ({ id: 'BASICO_2', nombre: 'Básico', rango: 1 }) }
+    try {
+      renderCard(CONNECTED, true, true)
+      expect(screen.getByRole('button', { name: 'billing:featureGate.upgrade:{"tier":"Básico"}' })).toBeInTheDocument()
+    } finally {
+      venue.tier = undefined
+    }
+  })
+
   // R62 (pausa suave): sin plan y conectada ⇒ aviso, el CTA del paywall y Desconectar; nada de llave, modo ni clases.
   it('pausada por el plan (ACTIVE): aviso, «Mejora a Pro» lleva a Suscripciones y Desconectar sin el aviso del portal', async () => {
     const user = userEvent.setup()
@@ -506,5 +523,30 @@ describe('TotalPassCard', () => {
     ofertaActual.valor = OFERTA_V2_PLUS
     renderCard(CONNECTED, true, true)
     expect(screen.getByRole('button', { name: 'billing:featureGate.upgrade:{"tier":"Plus"}' })).toBeInTheDocument()
+  })
+
+  describe('con las listas de funciones del servidor', () => {
+    const o = OFERTA_CON_LISTAS as Extract<typeof OFERTA_CON_LISTAS, { estado: 'servidor' }>
+    const sinPases = (codes?: string[]) => codes?.filter(c => c !== 'AGGREGATOR_PASSES')
+
+    it('con los pases movidos a Premium, el aviso de la pausa dice «Mejora a Premium»', () => {
+      ofertaActual.valor = { ...o, PRO: { ...o.PRO, features: sinPases(o.PRO.features) } }
+      renderCard(CONNECTED, true, true)
+      expect(screen.getByRole('button', { name: 'billing:featureGate.upgrade:{"tier":"Premium"}' })).toBeInTheDocument()
+    })
+
+    it('con los pases en Gratis no invita a «Mejora a Gratis» ni dice el texto de sin plan', () => {
+      ofertaActual.valor = { ...o, FREE: { ...o.FREE, features: [...(o.FREE.features ?? []), 'AGGREGATOR_PASSES'] } }
+      renderCard(CONNECTED, true, true)
+      expect(screen.queryByRole('button', { name: /featureGate\.upgrade/ })).not.toBeInTheDocument()
+      expect(screen.queryByText('billing:featureGate.notInPlans')).not.toBeInTheDocument()
+    })
+
+    it('si ya no la trae ningún plan, no invita a mejorar: «ya no se incluye en los planes»', () => {
+      ofertaActual.valor = { ...o, PRO: { ...o.PRO, features: sinPases(o.PRO.features) }, PREMIUM: { ...o.PREMIUM, features: sinPases(o.PREMIUM.features) } }
+      renderCard(CONNECTED, true, true)
+      expect(screen.getByText('billing:featureGate.notInPlans')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /featureGate\.upgrade/ })).not.toBeInTheDocument()
+    })
   })
 })

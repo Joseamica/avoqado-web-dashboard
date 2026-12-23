@@ -39,11 +39,11 @@
     "zeroTitle": "Sin ventas en el periodo",
     "zeroBody": "No hay ventas cobradas en las fechas seleccionadas. Prueba ampliando el rango de fechas.",
     "grossSales": "Ventas brutas",
-    "grossSalesTip": "Total facturado en el periodo, antes de devoluciones (incluye IVA).",
-    "refunds": "Devoluciones",
+    "grossSalesTip": "Total facturado en el periodo, antes de reembolsos (incluye IVA).",
+    "refunds": "Reembolsos",
     "refundsCount": "{{n}} reembolsos",
     "netRevenue": "Ingreso neto",
-    "netRevenueTip": "Ventas brutas menos devoluciones (lo que realmente entró).",
+    "netRevenueTip": "Ventas brutas menos reembolsos (lo que realmente entró).",
     "taxableBase": "Base gravable",
     "taxableBaseTip": "Ventas sin IVA de lo que lleva IVA (16 %, 8 % y 0 %). Lo exento y lo no objeto van aparte.",
     "iva": "IVA trasladado",
@@ -71,7 +71,7 @@
     "exento": "exento",
     "noObjeto": "no objeto",
     "aproximadoBadge": "Aproximado",
-    "aproximado": "Ventas y devoluciones con IVA aproximado: {{count}}. No se pudo saber su IVA exacto: mezclan productos de distinto IVA y no queda registrado a qué producto le tocó un descuento o una devolución, vienen de un sistema que no dice si su precio ya incluía el IVA, o la venta trae un descuento mayor que sus productos o se devolvió más de lo cobrado. Su IVA se calculó en proporción.",
+    "aproximado": "Ventas y reembolsos con IVA aproximado: {{count}}. No se pudo saber su IVA exacto: mezclan productos de distinto IVA y no queda registrado a qué producto le tocó un descuento o un reembolso, vienen de un sistema que no dice si su precio ya incluía el IVA, o la venta trae un descuento mayor que sus productos o se reembolsó más de lo cobrado. Su IVA se calculó en proporción.",
     "nota": "Nota",
     "notaFacturas": "El IVA se calcula por tasa sobre lo cobrado y puede diferir por centavos del desglose de tus facturas"
   },
@@ -81,7 +81,7 @@
     "zeroTitle": "Sin ventas en el periodo",
     "zeroBody": "No hay ventas cobradas en las fechas seleccionadas. Prueba ampliando el rango de fechas.",
     "netRevenue": "Ingreso neto",
-    "netRevenueTip": "Lo que realmente entró: ventas menos devoluciones (incluye IVA).",
+    "netRevenueTip": "Lo que realmente entró: ventas menos reembolsos (incluye IVA).",
     "invoicedPct": "Facturado",
     "invoicedOf": "{{count}} CFDIs timbrados",
     "invoicedPctTip": "Porcentaje del ingreso neto ya amparado por un CFDI timbrado en el periodo.",
@@ -105,7 +105,8 @@
     "disclosureInvoiced": "«Facturado» es una aproximación con los CFDIs timbrados del periodo; puede no coincidir al centavo con cada venta.",
     "disclosureResult": "«Ingreso − comisiones» no es utilidad: todavía no resta costo de ventas, nómina ni otros gastos.",
     "cogs": "Costo de ventas",
-    "cogsTip": "Costo del inventario consumido en lo vendido (recetas y productos, FIFO).",
+    "cogsTip": "Costo del inventario consumido en lo vendido (recetas y productos, FIFO). Lo que regresa al inventario por un reembolso con «Reabastecer» se resta en el periodo en que regresa.",
+    "cogsReturned": "Negativo: regresó al inventario más de lo que salió (reembolsos con «Reabastecer» de ventas anteriores).",
     "grossProfit": "Utilidad bruta",
     "grossProfitTip": "Ingreso neto menos costo de ventas. No resta gastos, nómina ni impuestos."
   },
@@ -115,7 +116,7 @@
     "cashTotal": "Efectivo (caja)",
     "cashTotalTip": "Total cobrado en efectivo: se queda en tu caja, no pasa por el banco.",
     "electronicTotal": "Electrónico (banco)",
-    "electronicTotalTip": "Total cobrado con tarjeta, transferencia, monedero, etc. (antes de comisiones).",
+    "electronicTotalTip": "Total cobrado con tarjeta, transferencia, cartera digital, etc. (antes de comisiones).",
     "fees": "Comisiones",
     "netToBank": "Neto al banco",
     "netToBankTip": "Lo que debería depositarte el banco: electrónico menos comisiones de procesamiento.",
@@ -132,7 +133,7 @@
       "cash": "Efectivo",
       "card": "Tarjetas",
       "transfer": "Transferencias",
-      "wallet": "Monederos digitales",
+      "wallet": "Carteras digitales",
       "crypto": "Cripto",
       "other": "Otros"
     },
@@ -147,7 +148,7 @@
     "rfcLabel": "RFC {{rfc}}",
     "error": "No se pudo cargar el catálogo de cuentas.",
     "needsFiscalSetupTitle": "Primero configura tu facturación",
-    "needsFiscalSetupBody": "El catálogo de cuentas es por RFC. Este local aún no tiene un RFC/emisor fiscal configurado. Configura la facturación (CFDI) y vuelve aquí.",
+    "needsFiscalSetupBody": "El catálogo de cuentas es por RFC. Esta sucursal aún no tiene un RFC/emisor fiscal configurado. Configura la facturación (CFDI) y vuelve aquí.",
     "goToFiscalConfig": "Ir a configuración fiscal",
     "emptyTitle": "Aún no tienes catálogo de cuentas",
     "emptyBody": "Genera un catálogo base ya mapeado al código agrupador del SAT y adaptado a tu giro. Después puedes ajustarlo.",
@@ -189,7 +190,7 @@
       "natureHint": "La naturaleza (deudora/acreedora) se asigna automáticamente según el tipo de cuenta."
     },
     "disclosureSat": "Catálogo base verificado contra el código agrupador del SAT (c_CuentasSAT / Anexo 24). Puedes editarlo y agregar cuentas.",
-    "disclosureScope": "El catálogo es por contribuyente (RFC), no por local: todos los locales del mismo RFC comparten el mismo catálogo.",
+    "disclosureScope": "El catálogo es por contribuyente (RFC), no por sucursal: todas las sucursales del mismo RFC comparten el mismo catálogo.",
     "toast": {
       "seeded": "Catálogo base generado ({{count}} cuentas)",
       "seedError": "No se pudo generar el catálogo base",
@@ -253,6 +254,7 @@
     "toast": {
       "closed": "Periodo {{period}} cerrado",
       "reopened": "Periodo {{period}} reabierto",
+      "needsFiscalSetup": "Esta sucursal aún no tiene RFC configurado. Configura la facturación y vuelve a intentarlo.",
       "error": "No se pudo actualizar el candado de periodo"
     }
   },
@@ -261,6 +263,7 @@
     "subtitle": "Tus asientos de doble partida (cada uno cuadra: cargos = abonos)",
     "newEntry": "Nueva póliza",
     "generate": "Generar pólizas",
+    "generatePeriod": "Mes a generar",
     "emptyTitle": "Aún no tienes pólizas",
     "emptyBody": "Registra tu primer asiento manual. Cada póliza debe cuadrar: la suma de cargos igual a la suma de abonos.",
     "error": "No se pudo cargar el libro diario.",
@@ -270,7 +273,7 @@
     "source": {
       "MANUAL": "Manual",
       "PAYMENT": "Cobro",
-      "REFUND": "Devolución",
+      "REFUND": "Reembolso",
       "CFDI": "CFDI",
       "COGS": "Costo",
       "ADJUSTMENT": "Ajuste",
@@ -299,8 +302,10 @@
       "generateNone": "Sin pólizas nuevas — ya estaban generadas",
       "generateMapping": "Faltan cuentas por asignar en Configuración contable",
       "generateError": "No se pudieron generar las pólizas",
+      "generatePeriodClosed": "El mes {{period}} está cerrado. Reábrelo desde «Cierre de periodo» para generar sus pólizas.",
       "generateWaitingFee": "{{count}} pago(s) con tarjeta todavía esperan que se calcule su comisión: vuelve a generar en unos minutos y saldrán con la comisión real. No cierres el mes hasta que salgan.",
-      "generateStuckFee": "{{count}} tienen el cálculo de la comisión detenido: pide a soporte que lo revise."
+      "generateStuckFee": "{{count}} tienen el cálculo de la comisión detenido: pide a soporte que lo revise.",
+      "generateInactiveAccount": "{{count}} pedido(s) cancelado(s) siguen sin anular: su póliza usa una cuenta inactiva ({{cuentas}}). Pide a soporte que la reactive y vuelve a generar."
     }
   },
   "trialBalance": {
@@ -350,10 +355,10 @@
   },
   "cashBasisVat": {
     "title": "IVA en flujo de efectivo · DIOT",
-    "subtitle": "El IVA que causaste por lo que cobraste este mes (por RFC, suma todos tus locales)",
+    "subtitle": "El IVA que causaste por lo que cobraste este mes (por RFC, suma todas tus sucursales)",
     "preliminarBanner": "PRELIMINAR: ya descuenta tu IVA acreditable de gastos PAGADOS (Buzón de CFDIs). No incluye el IVA que clientes te hayan retenido en ventas. No lo uses como pago final sin tu contador.",
     "zeroBody": "Sin ventas cobradas este periodo. RECUERDA: aunque no tengas actividad, normalmente debes presentar tu declaración de IVA en ceros.",
-    "multiOrg": "Este RFC opera locales en más de una organización de Avoqado; el cálculo los suma todos (es por contribuyente).",
+    "multiOrg": "Este RFC opera sucursales en más de un negocio de Avoqado; el cálculo incluye todas las sucursales de ese RFC (es por contribuyente).",
     "cardTitle": "IVA en flujo de efectivo",
     "ivaTrasladado": "IVA trasladado cobrado (causado del periodo)",
     "baseGravable": "Base gravable",
@@ -384,7 +389,7 @@
     "diotMismatch": "⚠ El IVA de la DIOT no cuadra con el IVA-flujo; revisa el desglose por tasa."
   },
   "payLaterAging": {
-    "title": "Cuentas por Cobrar",
+    "title": "Cuentas por cobrar",
     "subtitle": "Órdenes \"Pagar Después\" agrupadas por antigüedad de vencimiento",
     "liveBadge": "Actualizado cada minuto",
     "totalLabel": "Total por cobrar",
@@ -477,13 +482,15 @@
     "basic": {
       "today": "Hoy",
       "todayBadge": "Solo hoy",
-      "historyLocked": "El histórico está disponible en Pro.",
+      "historyLocked": "El histórico está disponible en {{plan}}.",
+      "historyLockedFuera": "El histórico ya no se incluye en los planes.",
       "historyCta": "Mejorar plan",
       "upsell": {
-        "title": "Desbloquea los reportes completos con Pro",
+        "title": "Desbloquea los reportes completos con {{plan}}",
+        "titleFuera": "Los reportes completos ya no se incluyen en los planes",
         "history": "Consulta las ventas de cualquier día o rango de fechas",
         "periods": "Consulta tus ventas por hora, día, semana y mes",
-        "breakdowns": "Desgloses detallados por comercio y tipo de pago",
+        "breakdowns": "Desgloses detallados por comercio y forma de pago",
         "export": "Exporta tus reportes a Excel, CSV o PDF",
         "compare": "Compara contra el periodo anterior o el mismo periodo del año pasado"
       }
@@ -510,10 +517,10 @@
       "sections": {
         "label": "Secciones a incluir",
         "totals": "Totales",
-        "paymentMethods": "Desglose por método de pago",
+        "paymentMethods": "Desglose por forma de pago",
         "cardTypes": "Detalle por tipo de tarjeta",
-        "cardTypesDisabledHint": "Quita el filtro de método de pago para incluir el detalle por tipo de tarjeta.",
-        "paymentMethodsDisabledHint": "Quita el filtro de método de pago para incluir el desglose por método.",
+        "cardTypesDisabledHint": "Quita el filtro de forma de pago para incluir el detalle por tipo de tarjeta.",
+        "paymentMethodsDisabledHint": "Quita el filtro de forma de pago para incluir el desglose por forma de pago.",
         "merchantAccounts": "Desglose por comercio",
         "merchantAccountsQrHint": "Los cobros del QR anterior no tienen comercio.",
         "statement": "Estado del periodo",
@@ -524,7 +531,7 @@
       },
       "filters": {
         "label": "Filtros",
-        "paymentMethod": "Método de pago",
+        "paymentMethod": "Forma de pago",
         "paymentMethodOptions": {
           "all": "Todos",
           "cash": "Efectivo",
@@ -545,7 +552,7 @@
           "all": "Todos"
         },
         "staff": "Mesero",
-        "shift": "Turno",
+        "shift": "Corte de caja",
         "shiftOptions": {
           "all": "Todos"
         }
@@ -580,9 +587,7 @@
       "tooLarge": "Demasiados resultados",
       "tooLargeHint": "Reduce el rango con filtros o usa CSV/Excel.",
       "premium": {
-        "title": "La exportación detallada requiere Premium",
-        "body": "Exporta una fila por transacción con todas las columnas en CSV, Excel o PDF.",
-        "cta": "Mejorar a Premium"
+        "body": "Exporta una fila por transacción con todas las columnas en CSV, Excel o PDF."
       }
     },
     "filters": {
@@ -593,7 +598,7 @@
     "sections": {
       "summary": "Resumen",
       "summaryDesc": "Desglose de las ventas del periodo",
-      "paymentMethods": "Métodos de pago",
+      "paymentMethods": "Formas de pago",
       "paymentMethodsDesc": "Distribución por forma de pago"
     },
     "columns": {
@@ -602,15 +607,15 @@
       "amount": "Monto"
     },
     "tableColumns": {
-      "method": "Método de pago",
+      "method": "Forma de pago",
       "percentage": "Porcentaje"
     },
     "rows": {
       "grossSales": "Ventas brutas",
-      "items": "Artículos",
+      "items": "Productos",
       "serviceCosts": "Cargos por servicio",
       "discounts": "Descuentos",
-      "refunds": "Devoluciones",
+      "refunds": "Reembolsos",
       "netSales": "Ventas netas",
       "deferredSales": "Sin cobrar",
       "taxes": "Impuestos incluidos",
@@ -628,36 +633,36 @@
       "cashRounding": "Redondeo de efectivo"
     },
     "tooltips": {
-      "grossSales": "Lo vendido en cuentas ya cobradas (artículos y cargos por servicio), antes de descuentos y devoluciones. Las cuentas abiertas van en «Sin cobrar»",
-      "items": "Ventas de artículos al precio cobrado (con el IVA incluido), antes de descuentos, cortesías y reembolsos",
+      "grossSales": "Lo vendido en cuentas ya cobradas (productos y cargos por servicio), antes de descuentos y reembolsos. Las cuentas abiertas van en «Sin cobrar»",
+      "items": "Ventas de productos al precio cobrado (con el IVA incluido), antes de descuentos, cortesías y reembolsos",
       "serviceCosts": "Cargos que se suman a la cuenta, como servicio, descorche o entrega propia. Son venta y ya están dentro de las ventas brutas; la propina va aparte",
       "discounts": "Descuentos aplicados a los pedidos, incluyendo promociones y cupones",
-      "refunds": "Lo que devolviste a tus clientes en el periodo, también las devoluciones parciales",
-      "netSales": "Ventas brutas menos descuentos y devoluciones. Ya trae los impuestos adentro",
+      "refunds": "Lo que reembolsaste a tus clientes en el periodo, también los reembolsos parciales",
+      "netSales": "Ventas brutas menos descuentos y reembolsos. Ya trae los impuestos adentro",
       "deferredSales": "Cuentas abiertas o pagadas a medias: lo que todavía deben, sin propina. No cuentan como venta hasta que se cobren",
       "deferredSalesOld": "Lo que todavía deben las cuentas abiertas o pagadas a medias, con propina",
       "grossSalesOld": "Importe total de ventas antes de aplicar descuentos y reembolsos",
       "totalCollectedOld": "Dinero recibido: ventas netas + propinas - comisiones de plataforma",
-      "totalCollectedMovements": "Los pagos de este filtro (menos sus devoluciones) + propinas - comisiones de plataforma y de terceros",
-      "netProfitMovements": "Los pagos de este filtro (menos sus devoluciones) - comisiones de plataforma, de terceros y a empleados",
+      "totalCollectedMovements": "Los pagos de este filtro (menos sus reembolsos) + propinas - comisiones de plataforma y de terceros",
+      "netProfitMovements": "Los pagos de este filtro (menos sus reembolsos) - comisiones de plataforma, de terceros y a empleados",
       "netProfitOld": "Ventas netas - comisiones de plataforma - comisiones a empleados. No resta lo que te costó lo que vendiste",
       "taxes": "El IVA y los demás impuestos de las ventas del periodo. Ya vienen dentro de tus precios y de «Ventas netas»: es informativo, no se suma",
       "tips": "Propinas recibidas por el personal durante el período",
       "platformFees": "Comisiones cobradas por Avoqado por procesamiento de pagos y uso de la plataforma",
-      "tenderCommissions": "Lo que se quedan Rappi, Uber Eats, DiDi o un tipo de pago con comisión (vales, por ejemplo) de cada cobro. No es de Avoqado",
+      "tenderCommissions": "Lo que se quedan Rappi, Uber Eats, DiDi o una forma de pago con comisión (vales, por ejemplo) de cada cobro. No es de Avoqado",
       "staffCommissions": "Comisiones de tus empleados según las reglas de comisiones del negocio. No las resta «Neto cobrado»; sí «Ganancia neta»",
       "totalCollected": "Dinero recibido: ventas netas + propinas - comisiones de plataforma y de terceros",
       "totalCollectedWithGiftCards": "Ventas netas + propinas − comisiones. No incluye lo cargado en tarjetas de regalo (va en su renglón) y sí incluye lo que se pagó con saldo de tarjeta.",
       "totalCollectedWithGiftCardsNoLoadsRow": "Ventas netas + propinas − comisiones. No incluye lo cargado en tarjetas de regalo y sí incluye lo que se pagó con saldo de tarjeta.",
-      "totalCollectedSettlement": "El tiempo de depósito varía según el método de pago: tarjetas de débito y crédito se liquidan en {{debitDays}} día(s) hábil(es), mientras que Amex e internacionales tardan {{amexDays}} día(s) hábil(es).",
+      "totalCollectedSettlement": "El tiempo de depósito varía según la forma de pago: tarjetas de débito y crédito se liquidan en {{debitDays}} día(s) hábil(es), mientras que Amex e internacionales tardan {{amexDays}} día(s) hábil(es).",
       "netProfit": "Ventas netas - comisiones de plataforma - comisiones de terceros - comisiones a empleados. No resta lo que te costó lo que vendiste",
       "giftCardLoads": "Saldo que vendiste en tarjetas de regalo, menos las cancelaciones. No es venta todavía: cuenta como venta cuando el cliente lo usa.",
       "paidWithGiftCardBalance": "Parte de las ventas y propinas que se pagó con saldo de tarjetas de regalo, menos lo devuelto al saldo. Ese dinero entró cuando se vendió la tarjeta.",
       "packagesSoldOnline": "Paquetes de clases que tus clientes compraron en línea en el periodo, por el día en que Avoqado confirmó el cobro. No es venta todavía ni entra a «Neto cobrado»: lo cobraste por adelantado y se usa en sus clases. Los paquetes vendidos en la caja ya están en las ventas.",
-      "reservationDeposits": "Depósitos que tus clientes pagaron en línea para apartar una reserva, por el día en que Avoqado confirmó el cobro, menos los que devolviste en el periodo. No es venta ni entra a «Neto cobrado»: es un anticipo.",
-      "totalCollectedVsStatement": "Puede no dar lo mismo que «Te queda» del estado del periodo: aquí cuentan las ventas ya cobradas, en el día de la venta; allá, cada cobro y cada devolución en el día en que pasó (también los abonos de cuentas abiertas).",
-      "chargedAmount": "Los cobros de este filtro en el periodo, con propina, sin las devoluciones. Cobrado − devoluciones − comisiones = Neto cobrado",
-      "tipsMovements": "Las propinas de estos cobros, menos las devueltas. Ya vienen dentro de «Cobrado» y de «Devoluciones»: no se suman otra vez",
+      "reservationDeposits": "Depósitos que tus clientes pagaron en línea para apartar una reserva, por el día en que Avoqado confirmó el cobro, menos los que reembolsaste en el periodo. No es venta ni entra a «Neto cobrado»: es un anticipo.",
+      "totalCollectedVsStatement": "Puede no dar lo mismo que «Te queda» del estado del periodo: aquí cuentan las ventas ya cobradas, en el día de la venta; allá, cada cobro y cada reembolso en el día en que pasó (también los abonos de cuentas abiertas).",
+      "chargedAmount": "Los cobros de este filtro en el periodo, con propina, sin los reembolsos. Cobrado − reembolsos − comisiones = Neto cobrado",
+      "tipsMovements": "Las propinas de estos cobros, menos las reembolsadas. Ya vienen dentro de «Cobrado» y de «Reembolsos»: no se suman otra vez",
       "cashRounding": "Lo que de más o de menos entró a la caja al redondear los cobros en efectivo. No es venta: las ventas y «Neto cobrado» quedan exactos."
     },
     "giftBalanceLine_one": "Además, {{amount}} se pagó con saldo de tarjetas de regalo (1 cobro). Ese dinero entró cuando se vendieron.",
@@ -672,12 +677,12 @@
     "packagesOtherCurrency_other": "Además, en otra moneda (no se suma): {{amount}} · {{count}} paquetes",
     "depositsCountLabel_one": "cobrado",
     "depositsCountLabel_other": "cobrados",
-    "depositsCountLabelWithRefunds_one": "cobrado · {{refunded}} devuelto",
-    "depositsCountLabelWithRefunds_other": "cobrados · {{refunded}} devuelto",
+    "depositsCountLabelWithRefunds_one": "cobrado · {{refunded}} reembolsado",
+    "depositsCountLabelWithRefunds_other": "cobrados · {{refunded}} reembolsado",
     "unpaidOrdersLabel_one": "cuenta",
     "unpaidOrdersLabel_other": "cuentas",
-    "refundsCountLabel_one": "devolución",
-    "refundsCountLabel_other": "devoluciones",
+    "refundsCountLabel_one": "reembolso",
+    "refundsCountLabel_other": "reembolsos",
     "paymentMethodsEmpty": "En este periodo no hubo cobros con tarjeta, efectivo u otros métodos.",
     "settlement": {
       "label": "Liquidación",
@@ -725,7 +730,7 @@
           "gauge": "Barra",
           "gaugeDesc": "Barra horizontal con desglose de porcentajes",
           "pie": "Gráfica circular",
-          "pieDesc": "Dona con el reparto por método de pago",
+          "pieDesc": "Dona con el reparto por forma de pago",
           "table": "Tabla",
           "tableDesc": "Vista detallada en formato tabla"
         },
@@ -755,10 +760,10 @@
         "filteredMessage": "Quita el filtro para ver la distribución completa",
         "hiddenMetricsMessage": "Con un filtro de pago no salen las ventas brutas, los descuentos ni los impuestos: una cuenta se puede pagar con varios métodos y no se pueden repartir.",
         "paymentMethod": {
-          "label": "Método de pago",
+          "label": "Forma de pago",
           "options": {
             "all": "Todos los métodos",
-            "allDesc": "Sin filtro de método de pago",
+            "allDesc": "Sin filtro de forma de pago",
             "cash": "Efectivo",
             "cashDesc": "Solo pagos en efectivo",
             "card": "Tarjeta",
@@ -792,17 +797,17 @@
         "allMetrics": "Todas las métricas",
         "options": {
           "grossSales": "Ventas brutas",
-          "grossSalesDesc": "Ventas de cuentas ya cobradas: artículos (con modificadores) y cargos por servicio",
-          "items": "Artículos",
-          "itemsDesc": "Ventas de artículos al precio cobrado (con el IVA incluido), antes de descuentos, cortesías y reembolsos",
+          "grossSalesDesc": "Ventas de cuentas ya cobradas: productos (con modificadores) y cargos por servicio",
+          "items": "Productos",
+          "itemsDesc": "Ventas de productos al precio cobrado (con el IVA incluido), antes de descuentos, cortesías y reembolsos",
           "serviceCosts": "Cargos por servicio",
           "serviceCostsDesc": "Cargos que se suman a la cuenta (servicio, descorche, entrega propia). Son venta; la propina no",
           "discounts": "Descuentos",
           "discountsDesc": "Deducciones aplicadas a tus ventas por promociones, cupones o cortesías",
-          "refunds": "Devoluciones",
-          "refundsDesc": "Lo que devolviste a tus clientes en el periodo, también las devoluciones parciales",
+          "refunds": "Reembolsos",
+          "refundsDesc": "Lo que reembolsaste a tus clientes en el periodo, también los reembolsos parciales",
           "netSales": "Ventas netas",
-          "netSalesDesc": "Ventas brutas menos devoluciones, descuentos y cortesías",
+          "netSalesDesc": "Ventas brutas menos reembolsos, descuentos y cortesías",
           "deferredSales": "Sin cobrar",
           "deferredSalesDesc": "Lo que todavía deben las cuentas abiertas o pagadas a medias. No cuenta como venta hasta que se cobre",
           "taxes": "Impuestos",
@@ -830,6 +835,7 @@
       "hourlySum": "Resumen por horas",
       "dailySum": "Resumen por días de la semana",
       "allDaySubtitle": "Todo el día (0:00-23:59 hora de {{timezone}})",
+      "allDayBusinessSubtitle": "Todo el día (4:00 a. m. – 3:59 a. m. del día siguiente, hora de {{timezone}})",
       "allWeekSubtitle": "Todos los días del período",
       "allWeeksSubtitle": "Todas las semanas del período",
       "allMonthsSubtitle": "Todos los meses del período",
@@ -850,30 +856,30 @@
         "lastDepositLanded": "último depósito debió caer ~{{date}}",
         "otherRow": "Otros métodos",
         "cardDetailToggle": "Ver detalle por tipo de tarjeta",
-        "refunds": "Devoluciones ({{count}})",
-        "tenderCommissions": "Comisión de plataformas y tipos de pago (según la tasa que configuraste)",
-        "cancelledRefunds": "Incluye {{amount}} devueltos de cuentas canceladas: aquí se restan porque el dinero sí salió; en «Ventas netas» no, porque esas ventas tampoco se cuentan.",
+        "refunds": "Reembolsos ({{count}})",
+        "tenderCommissions": "Comisión de plataformas y formas de pago (según la tasa que configuraste)",
+        "cancelledRefunds": "Incluye {{amount}} reembolsados de cuentas canceladas: aquí se restan porque el dinero sí salió; en «Ventas netas» no, porque esas ventas tampoco se cuentan.",
         "bankRowNegative": "Se descuenta de tu banco",
-        "bankRefunds": "ya descuenta {{amount}} de devoluciones",
+        "bankRefunds": "ya descuenta {{amount}} de reembolsos",
         "cashRounding": "Redondeo de efectivo (en el cajón, no es venta)",
-        "tenderRow": "Comisión de plataformas y tipos de pago",
-        "otherTypesToggle": "Ver por tipo de pago",
+        "tenderRow": "Comisión de plataformas y formas de pago",
+        "otherTypesToggle": "Ver por forma de pago",
         "otherTypeCommission": "comisión de la plataforma {{amount}}",
         "foreignCurrency": "Movimientos en otra moneda, sin convertir y fuera de las cuentas en pesos: {{amounts}}",
         "otherTypes": {
           "CARD": "Tarjeta de otra terminal",
           "CASH": "Efectivo que no entró a la caja",
           "BANK_TRANSFER": "Transferencia",
-          "DIGITAL_WALLET": "Monedero digital",
+          "DIGITAL_WALLET": "Cartera digital",
           "CRYPTOCURRENCY": "Cripto",
-          "OTHER": "Otro método",
+          "OTHER": "Otra forma de pago",
           "QR_LEGACY": "QR del sistema anterior"
         },
         "foreignCurrencyItem": "{{amount}} neto ({{charges}}, {{refunds}})",
         "foreignCurrencyCharges_one": "{{count}} cobro",
         "foreignCurrencyCharges_other": "{{count}} cobros",
-        "foreignCurrencyRefunds_one": "{{count}} devolución",
-        "foreignCurrencyRefunds_other": "{{count}} devoluciones"
+        "foreignCurrencyRefunds_one": "{{count}} reembolso",
+        "foreignCurrencyRefunds_other": "{{count}} reembolsos"
       },
       "merchants": {
         "title": "Por comercio",
@@ -884,7 +890,7 @@
           "net": "Neto a recibir",
           "share": "Parte",
           "payout": "Depósito",
-          "refunds": "Devoluciones"
+          "refunds": "Reembolsos"
         },
         "payout": {
           "lands": "Cae ~{{date}}",
@@ -920,7 +926,7 @@
         "merchantLine": "comisión {{fee}} · recibes {{net}}",
         "note": "Estimado según las reglas de liquidación de cada comercio (días hábiles + festivos). La confirmación real llegará cuando conectemos tu banco. El efectivo no aparece aquí: ya está en tu mano."
       },
-      "filteredNote": "El estado de cuenta se muestra sin filtros de método de pago."
+      "filteredNote": "El estado de cuenta se muestra sin filtros de forma de pago."
     },
     "settlementWeek": {
       "title": "Cuándo cae (semana)",
@@ -953,7 +959,7 @@
       "transactions_one": "{{count}} cobro",
       "transactions_other": "{{count}} cobros",
       "empty": "No hubo ventas en este periodo.",
-      "filteredNote": "Las ventas por canal sólo salen sin filtro de método de pago ni de comercio: con un filtro el reporte cuenta cobros, no cuentas.",
+      "filteredNote": "Las ventas por canal sólo salen sin filtro de forma de pago ni de comercio: con un filtro el reporte cuenta cobros, no cuentas.",
       "names": {
         "COUNTER": "Mostrador",
         "TABLES": "Mesas",
@@ -986,8 +992,19 @@
       "ordersWithoutLegacy_other": "{{count}} pedidos (sin los del QR anterior)"
     },
     "beta": "Beta",
-    "pageInfo": "Tus ventas del periodo: los totales, por canal y por método de pago, por hora o por día, y cuándo cae el dinero a tu banco.",
+    "pageInfo": "Tus ventas del periodo: los totales, por canal y por forma de pago, por hora o por día, y cuándo cae el dinero a tu banco.",
     "empty": "No hubo ventas en este periodo.",
+    "cancellations": {
+      "title": "Cancelaciones",
+      "help": "De las cuentas abiertas en este periodo",
+      "cancelled_one": "1 cuenta cancelada",
+      "cancelled_other": "{{count}} cuentas canceladas",
+      "withVoids_one": "1 cuenta con productos cancelados",
+      "withVoids_other": "{{count}} cuentas con productos cancelados",
+      "loading": "Cargando cancelaciones…",
+      "error": "No se pudieron cargar las cancelaciones",
+      "empty": "Sin cancelaciones en este periodo"
+    },
     "apart": "Aparte: no entra en «Neto cobrado»",
     "legend": {
       "positive": "Suma",
@@ -997,9 +1014,9 @@
     "movementsLabel": "movimientos",
     "netProfitCaption": "Neto cobrado sin propinas (son del personal) y sin comisiones a empleados",
     "paymentSplit": {
-      "title": "Por método de pago",
-      "tooltip": "Cómo se reparte por método de pago lo registrado en el periodo. Es otra cuenta: no es «Neto cobrado» ni «Cobraste», y no resta comisiones. Puede traer propinas, abonos de cuentas abiertas y pagos con saldo (de tarjetas de regalo o a favor), que no siempre son dinero nuevo del periodo.",
-      "titleWithTotal": "Por método de pago · {{amount}}"
+      "title": "Por forma de pago",
+      "tooltip": "Cómo se reparte por forma de pago lo registrado en el periodo. Es otra cuenta: no es «Neto cobrado» ni «Cobraste», y no resta comisiones. Puede traer propinas, abonos de cuentas abiertas y pagos con saldo (de tarjetas de regalo o a favor), que no siempre son dinero nuevo del periodo.",
+      "titleWithTotal": "Por forma de pago · {{amount}}"
     },
     "compare": {
       "label": "Comparar con",
@@ -1024,8 +1041,8 @@
     }
   },
   "salesByItem": {
-    "title": "Ventas por artículo",
-    "subtitle": "Desglose de ventas por artículo del período",
+    "title": "Ventas por producto",
+    "subtitle": "Desglose de ventas por producto del período",
     "noData": "Sin datos de ventas para este período",
     "insidePromotion": "{{units}} dentro de «{{name}}»",
     "insidePromotions": "Vendido dentro de {{n}} promociones",
@@ -1034,15 +1051,16 @@
     "variantes_other": "{{count}} variantes",
     "verVariantes": "Ver variantes de {{name}}",
     "chart": {
-      "title": "Ventas por período"
+      "title": "Ventas por período",
+      "noData": "No hay ventas en este periodo"
     },
     "columns": {
-      "item": "Artículo",
+      "item": "Producto",
       "sku": "SKU",
       "category": "Categoría",
       "promotion": "Dentro de promoción",
       "unit": "Unidad",
-      "itemsSold": "Artículos vendidos",
+      "itemsSold": "Productos vendidos",
       "unitsSold": "Unidades vendidas",
       "insidePackages": "Dentro de paquete",
       "totalUnits": "Total",
@@ -1052,7 +1070,7 @@
     },
     "summary": {
       "title": "Resumen",
-      "itemsSold": "Artículos vendidos",
+      "itemsSold": "Productos vendidos",
       "unitsSold": "Unidades vendidas",
       "grossSales": "Ventas brutas",
       "discounts": "Descuentos",
@@ -1080,16 +1098,16 @@
       },
       "groupBy": {
         "label": "Mostrar por",
-        "description": "Agrupa artículos por diferentes criterios",
-        "longDescription": "Elige cómo segmentar los artículos en el informe. Esto afecta cómo se organizan los datos en la tabla.",
+        "description": "Agrupa productos por diferentes criterios",
+        "longDescription": "Elige cómo segmentar los productos en el informe. Esto afecta cómo se organizan los datos en la tabla.",
         "options": {
           "none": "Ninguno",
           "noneDesc": "Sin agrupar (opción predeterminada)",
           "category": "Categoría",
-          "categoryDesc": "Agrupa por categoría del artículo",
+          "categoryDesc": "Agrupa por categoría del producto",
           "channel": "Canal",
           "channelDesc": "Agrupa por canal de venta",
-          "paymentMethod": "Método de pago",
+          "paymentMethod": "Forma de pago",
           "paymentMethodDesc": "Agrupa por forma de pago",
           "device": "Dispositivo",
           "deviceDesc": "Agrupa por dispositivo",
@@ -1097,13 +1115,15 @@
           "sourceDesc": "Agrupa por origen del pedido",
           "serviceOption": "Opción de servicio",
           "serviceOptionDesc": "Agrupa por tipo de servicio",
-          "itemType": "Tipo de artículo",
-          "itemTypeDesc": "Agrupa por tipo de producto"
+          "itemType": "Tipo de producto",
+          "itemTypeDesc": "Agrupa por tipo de producto",
+          "brand": "Marca",
+          "brandDesc": "Agrupa por la marca del producto (Sabritas, Peñafiel…)"
         }
       },
       "filterBy": {
         "label": "Filtrar por",
-        "description": "Filtra artículos por criterios específicos"
+        "description": "Filtra productos por criterios específicos"
       }
     },
     "filters": {
@@ -1118,7 +1138,9 @@
     "totals": {
       "label": "Total"
     },
-    "insidePackagesHelp": "Unidades que se vendieron como extra ligado a este platillo (por ejemplo, dentro de un paquete). No suman dinero: el precio va en el producto principal. «Total» = unidades vendidas + dentro de paquete. Se usa la liga actual del extra: si la cambias, también cambian los días pasados."
+    "insidePackagesHelp": "Unidades que se vendieron como extra ligado a este producto (por ejemplo, dentro de un paquete). No suman dinero: el precio va en el producto principal. «Total» = unidades vendidas + dentro de paquete. Se usa la liga actual del extra: si la cambias, también cambian los días pasados.",
+    "roundingAdjustment": "Ajuste de redondeo",
+    "noBrand": "Sin marca"
   },
   "salesByCategory": {
     "title": "Ventas por categoría",
@@ -1129,7 +1151,7 @@
     },
     "columns": {
       "category": "Categoría",
-      "itemsSold": "Artículos vendidos",
+      "itemsSold": "Productos vendidos",
       "unitsSold": "Unidades vendidas",
       "grossSales": "Ventas brutas",
       "discounts": "Descuentos",
@@ -1166,10 +1188,29 @@
       "unavailable": "No pudimos cargar las áreas, así que el reporte sale sin agrupar. Las ventas sí están completas.",
       "categoryCount_one": "{{count}} categoría",
       "categoryCount_other": "{{count}} categorías"
+    },
+    "cost": {
+      "columns": {
+        "cost": "Costo",
+        "grossProfit": "Ganancia",
+        "margin": "Margen",
+        "estimatedCost": "Costo estimado",
+        "itemsWithoutCost": "Productos sin costo"
+      },
+      "noCost": "Sin costo",
+      "noCostHint": "Ningún producto de este grupo tiene costo: ponle costo a su receta o al producto para ver su ganancia.",
+      "estimated": "{{amount}} estimado",
+      "estimatedHint": "{{amount}} del costo se calculó con el costo de hoy de la receta o del producto: esas ventas no tienen el costo de lo que descontaron del inventario (no llevan inventario, la cuenta sigue abierta o el movimiento no trae costo).",
+      "missing_one": "{{count}} producto sin costo",
+      "missing_other": "{{count}} productos sin costo",
+      "missingHint": "Esos productos no tienen costo en su receta ni en el producto: sus ventas no entran a la ganancia ni al margen.",
+      "summaryEstimated": "La ganancia es aproximada: {{estimated}} del costo es estimado con el costo de hoy.",
+      "summaryMissing_one": "{{count}} producto no tiene costo: sus ventas no entran a la ganancia ni al margen.",
+      "summaryMissing_other": "{{count}} productos no tienen costo: sus ventas no entran a la ganancia ni al margen."
     }
   },
   "paymentMethods": {
-    "title": "Métodos de pago",
+    "title": "Formas de pago",
     "noData": "Sin pagos para este período",
     "columns": {
       "method": "Método",
@@ -1256,7 +1297,7 @@
       "CASH": "Efectivo",
       "CREDIT_CARD": "Tarjeta de crédito",
       "DEBIT_CARD": "Tarjeta de débito",
-      "DIGITAL_WALLET": "Monedero digital",
+      "DIGITAL_WALLET": "Cartera digital",
       "BANK_TRANSFER": "Transferencia",
       "CRYPTOCURRENCY": "Cripto",
       "OTHER": "Otro"
@@ -1271,7 +1312,7 @@
     "loadError": "No se pudo cargar el reporte de promociones",
     "exportCsv": "Exportar CSV",
     "byPeriod": "Cómo se movió en el tiempo",
-    "footnote": "Cada promoción cuenta como un renglón. Los productos que la integran aparecen por separado en Ventas por artículo, marcados con el nombre del combo: son dos vistas del mismo dinero, no se suman.",
+    "footnote": "Cada promoción cuenta como un renglón. Los productos que la integran aparecen por separado en Ventas por producto, marcados con el nombre del combo: son dos vistas del mismo dinero, no se suman.",
     "needsReview": "{{n}} venta(s) quedaron marcadas para revisión: la promoción estaba archivada o fuera de vigencia al registrarse, así que entraron a precio de lista.",
     "rowNeedsReview": "{{n}} para revisión",
     "periods": {
@@ -1423,7 +1464,7 @@
   },
   "fiscalReadiness": {
     "title": "Preparación fiscal",
-    "subtitle": "Qué le falta a este local para empezar a operar la contabilidad fiscal.",
+    "subtitle": "Qué le falta a esta sucursal para empezar a operar la contabilidad fiscal.",
     "summary": {
       "ok": "{{n}} listos",
       "warn": "{{n}} por revisar",
@@ -1438,12 +1479,12 @@
   },
   "isr": {
     "title": "ISR · Pago provisional",
-    "subtitle": "Estimación de tu ISR del mes (persona física, por RFC).",
-    "preliminarBanner": "ESTIMACIÓN: no incluye pérdidas de ejercicios anteriores ni PTU. El IVA se calcula por tasa real (16%/8%/0%) y sólo cae a 16% donde no haya tasa. La tarifa del régimen general es la 2024/2025 (vigente en 2026 salvo publicación nueva). No lo uses como pago final sin tu contador.",
+    "subtitle": "Estimación de tu ISR del mes (por RFC).",
+    "preliminarBanner": "ESTIMACIÓN: la persona física no resta la PTU; la sociedad resta la PTU pagada que captures. El IVA se calcula por tasa real (16%/8%/0%) y sólo cae a 16% donde no haya tasa. La tarifa del régimen general es la del año del periodo (2026: Anexo 8 de la RMF 2026). No lo uses como pago final sin tu contador.",
     "zeroBody": "Sin ventas cobradas este periodo: no se causa ISR. Recuerda presentar tu declaración aunque sea en ceros.",
     "excedeTope": "Tus ingresos acumulados rebasan los $3,500,000 anuales: ya no puedes tributar en RESICO; cambia a régimen general.",
     "ingresosMes": "Ingresos cobrados del mes",
-    "ingresosMesHint": "Lo que efectivamente cobraste este mes, sin IVA (todos tus locales del RFC).",
+    "ingresosMesHint": "Lo que efectivamente cobraste este mes, sin IVA (todas tus sucursales del RFC).",
     "tasaAplicada": "Tasa RESICO aplicada",
     "ingresosAcum": "Ingresos acumulados (ejercicio)",
     "deduccionesAcum": "Deducciones autorizadas",
@@ -1460,13 +1501,45 @@
     "retencionesIsrHint": "ISR que tus clientes morales te retuvieron (capturado abajo). Reduce tu ISR a pagar.",
     "perdidasAnteriores": "Pérdidas de ejercicios anteriores",
     "perdidasHint": "Pérdida fiscal de años previos aplicada este periodo (capturada abajo, topada a tu utilidad).",
+    "coeficienteRow": "Coeficiente de utilidad",
+    "coeficienteDesdeHint": "El que capturaste desde {{mes}} (abajo).",
+    "coeficienteCero": "Coeficiente 0: este mes no hay pago provisional.",
+    "ptuAplicada": "PTU pagada (aplicada hasta este mes)",
+    "ptuAplicadaHint": "La PTU pagada en el ejercicio se resta en partes iguales de mayo a diciembre, sin pasar de la utilidad.",
+    "utilidadSociedadHint": "Ingresos × coeficiente − PTU − pérdidas.",
+    "isrCausadoSociedad": "ISR causado (30 %)",
+    "pagosPreviosSociedad": "Pagos provisionales previos (estimado)",
+    "pagosPreviosSociedadHint": "Estimado: supone que pagaste lo que este cálculo decía cada mes. Si pagaste otra cantidad, tu contador lo ajusta.",
+    "retencionesIsrSociedadHint": "ISR que te retuvieron de enero a este mes (capturado abajo), por ejemplo el de los bancos sobre intereses. Se acredita al pago.",
+    "faltaCoeficiente": {
+      "title": "Falta el coeficiente de utilidad",
+      "body": "Tu RFC es de una sociedad: su pago provisional se calcula con el coeficiente de utilidad de su última declaración anual (el SAT lo precarga en tu pago provisional), y falta el de {{mes}}. Captúralo abajo; si ese mes no te tocaba pago provisional (primer año de operaciones, o enero y febrero del segundo), captura 0."
+    },
+    "rfcVariasOrgs": {
+      "title": "Este RFC está en varios negocios",
+      "body": "El ISR de una sociedad usa un solo coeficiente de utilidad y este RFC está en más de un negocio de Avoqado. Escríbenos a soporte para dejar ese RFC en un solo negocio."
+    },
+    "coeficiente": {
+      "title": "Coeficiente de utilidad (sociedad)",
+      "description": "Es el de tu última declaración anual: el SAT lo precarga en tu pago provisional. Se captura una vez y aplica desde el mes que elijas hasta que captures otro (por ejemplo, al presentar tu anual). Captura 0 si ese mes no te toca pago provisional. La PTU pagada en el ejercicio se resta de mayo a diciembre.",
+      "coefLabel": "Coeficiente (hasta 4 decimales)",
+      "ptuLabel": "PTU pagada en el ejercicio (pesos)",
+      "vigente": "Vigente: {{coef}} desde {{mes}}.",
+      "sinCapturar": "Aún no capturado.",
+      "save": "Guardar desde {{mes}}",
+      "saving": "Guardando…",
+      "saved": "Coeficiente guardado desde {{mes}}",
+      "saveError": "No se pudo guardar el coeficiente",
+      "soloLectura": "Sólo quien administra la contabilidad puede cambiarlo.",
+      "ptuInvalida": "La PTU va en pesos, sin signo y con hasta 2 decimales."
+    },
     "isrAPagar": "ISR a pagar (estimado)",
     "regime": {
       "RESICO": "RESICO",
       "GENERAL": "Régimen general"
     },
     "disclosureEstimate": "Es una estimación: el ISR definitivo lo calcula y presenta tu contador.",
-    "disclosureRegime": "RESICO aplica una tasa baja (1%–2.5%) sobre lo cobrado, sin deducciones. El régimen general aplica la tarifa progresiva sobre tu utilidad (ingresos − deducciones).",
+    "disclosureRegime": "RESICO aplica una tasa baja (1%–2.5%) sobre lo cobrado, sin deducciones. En régimen general, la persona física paga la tarifa progresiva sobre su utilidad (ingresos − deducciones) y la sociedad (RFC de 12) el 30 % de sus ingresos × su coeficiente de utilidad.",
     "giftCardsNotice": {
       "main": "El ISR estimado {{sold}} y {{balance}}; tu contador debe ajustarlo con el reporte de tarjetas.",
       "soldNotIncluded": "no incluye {{amount}} de tarjetas de regalo cobradas {{when}}",
@@ -1474,11 +1547,14 @@
       "balanceIncluded": "sí incluye {{amount}} pagado con saldo de tarjetas",
       "balanceRefunded": "sí resta {{amount}} de devoluciones de lo pagado con saldo de tarjetas",
       "whenPeriod": "en el periodo",
-      "whenYear": "en lo que va del ejercicio"
+      "whenYear": "en lo que va del ejercicio",
+      "storeCredit": "El ISR estimado resta {{amount}} de devoluciones que se dieron como saldo a favor en lo que va del ejercicio; si tributas por flujo de efectivo, tu contador puede restarlas hasta que tu cliente gaste ese saldo.",
+      "costOfGoods": "El ISR estimado no resta el costo de lo vendido ({{amount}} en lo que va del ejercicio): como persona física deduces tus compras de mercancía e insumos cuando las pagas, así que sólo cuentan las que están pagadas y deducibles en tu Buzón de CFDIs."
     },
     "disclosureTariff": "No incluye IVA, IMSS, ISR de nómina ni impuesto sobre nóminas estatal; esos se calculan aparte.",
     "retencion": {
       "title": "Retención en ventas del periodo",
+      "descriptionSociedad": "Captura el ISR que te retuvieron en este mes (por ejemplo, el de los bancos sobre tus intereses) para acreditarlo, y el IVA retenido si hubo. El ISR de la sociedad suma lo retenido de enero a este mes. Déjalo en cero o vacío si no te retuvieron.",
       "description": "Si tus clientes son personas MORALES, te retuvieron ISR e IVA al pagarte. Captúralo aquí para que tu ISR e IVA a pagar no queden inflados. Déjalo en cero o vacío si no te retuvieron.",
       "isrLabel": "ISR retenido (pesos)",
       "ivaLabel": "IVA retenido (pesos)",
@@ -1608,7 +1684,7 @@
   },
   "appliedDiscounts": {
     "title": "Descuentos",
-    "info": "Los descuentos que se dieron en las ventas del periodo, con su motivo, quién lo aplicó y quién lo aprobó.",
+    "info": "Los descuentos que se dieron en las ventas del periodo, con su motivo, quién lo aplicó y quién lo aprobó. Si una cuenta se separó, su descuento sale en cada cuenta con su parte, y arriba se cuenta una sola vez.",
     "noReason": "Sin motivo",
     "totalAmount": "Total descontado",
     "count": "Descuentos dados",
@@ -1623,7 +1699,7 @@
       "appliedBy": "Lo aplicó",
       "authorizedBy": "Lo aprobó"
     },
-    "pageInfo": "Página {{page}} de {{totalPages}} · {{total}} descuentos",
+    "pageInfo": "Página {{page}} de {{totalPages}} · {{total}} renglones",
     "prev": "Anterior",
     "next": "Siguiente",
     "noMatches": "No hay descuentos con ese motivo en el periodo.",

@@ -263,8 +263,8 @@
     "passes": "Passes (TotalPass · Wellhub)"
   },
   "requiresKycVerification": "Requires KYC verification",
-  "premiumPro": "Included in the Pro Plan",
-  "premiumPremium": "Included in the Premium Plan",
+  "includedInPlan": "Included in the {{plan}} Plan",
+  "notInPlans": "No longer included in any plan",
   "acceptPayment": {
     "title": "Accept payment",
     "chargeCard": "Charge card",
@@ -280,5 +280,17 @@
     "categories": "Categories",
     "messages": "Messages",
     "staffAssignment": "Staff Assignment"
-  }
+  },
+  "inventoryMenu": {
+    "stockOverview": "Stock overview",
+    "history": "History",
+    "suppliers": "Suppliers",
+    "ingredients": "Ingredients",
+    "profitability": "Profitability",
+    "modifiers": "Modifiers",
+    "stockCounts": "Stock counts",
+    "transfers": "Transfers",
+    "pendingRestocks": "Pending restocks"
+  },
+  "searchTrigger": "Search..."
 }

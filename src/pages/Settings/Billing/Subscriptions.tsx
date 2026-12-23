@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePlanOffer, useNombresDelPlan } from '@/hooks/usePlanOffer'
 import type { CotizacionDeTuPlan } from '@/services/features.service'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
+import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -19,6 +19,8 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
 import { usePublicBasicPlan } from '@/hooks/usePublicBasicPlan'
+import { planTierQueryKey, useVenuePlanTier } from '@/hooks/use-tier-feature-access'
+import { Button } from '@/components/ui/button'
 import { getVenuePlan, type CancellationInput, type DowngradePreview } from '@/services/features.service'
 import { hybridBilling, type HybridQuoteBody } from '@/services/hybridBilling.service'
 import { StaffRole } from '@/types'
@@ -32,6 +34,13 @@ import { SuperadminBillingSection } from './components/SuperadminBillingSection'
 import { FeatureGrid } from './plan/FeatureGrid'
 import { PlanRow } from './plan/PlanRow'
 import { SelectionSummary } from './plan/SelectionSummary'
+import { CambioDeLaTarjetaDialog, type CambioDeLaTarjeta } from './plan/CambioDeLaTarjeta'
+import { ComprarPlan, type PlanAComprar } from './plan/ComprarPlan'
+import { PagarAhora, type DeudaDelPlan } from './plan/PagarAhora'
+import { CompraAbiertaDeTuPlan } from './plan/seguimientoDeCompra'
+import { TarjetaDelPlan, TarjetaEnDuda, useTarjetaPendiente, type PlanDeLaTarjeta } from './plan/TarjetaDelPlan'
+import { TuPlanLibre, type AccionDeTuPlan } from './plan/TuPlanLibre'
+import { modoDeTuPlan, type ModoDeTuPlan } from './plan/modoDeTuPlan'
 import { dependencyIssue, serverCode, serverMessage, usePlanOperations } from './plan/usePlanOperations'
 import {
   MAX_OFFERS,
@@ -77,7 +86,7 @@ function aceptacionDelRechazo(value: unknown): Pick<CheckoutVars, 'tier' | 'inte
 export default function Subscriptions() {
   const { t, i18n } = useTranslation('billing')
   const { venueId, venue } = useCurrentVenue()
-  const { can } = useAccess()
+  const { can, isLoading: cargandoPermisos } = useAccess()
   const { staffInfo } = useAuth()
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -85,6 +94,8 @@ export default function Subscriptions() {
   const { formatDate } = useVenueDateTime()
   const canRead = can('billing:subscriptions:read')
   const canManage = can('billing:subscriptions:manage')
+  // hz:a3cf9914:D31 (hz:abdd85a0:D1): el portal de Stripe pone la tarjeta con que se cobra el plan: pide los dos, como su ruta.
+  const canCard = canManage && can('billing:payment-methods:manage')
   const isSuperadmin = staffInfo?.role === StaffRole.SUPERADMIN
 
   const plan = useQuery({ queryKey: ['venuePlan', venueId], queryFn: () => getVenuePlan(venueId), enabled: !!venueId && canRead })
@@ -103,6 +114,46 @@ export default function Subscriptions() {
   })
 
   const oferta = usePlanOffer()
+  // Planes libres D3a: la escalera sólo se lee si el SERVIDOR dice LIBRES (la página de hoy no hace una lectura de más), y también para
+  // SUPERADMIN, demos y white-label (Codex d3 plan r1 #8).
+  const libres = plan.data?.modoDelPlan === 'LIBRES'
+  // Codex d3a r2 #4: la escalera se relee al entrar; la de la caché puede ser de otra versión que los precios.
+  const planTier = useVenuePlanTier(venueId, canRead && libres, { fresca: true })
+  // Codex d3a r1 H1: «Tu plan» (o, con datos de antes, sus precios) no se pudo releer: ni la página ni ninguna compra. r2 H1: tampoco
+  // mientras «Reintentar» vuelve a leer (`falloDeCarga` lo da por bueno al reintentar, y TanStack conserva los datos de antes).
+  const noLeida = (query: { isError: boolean; isPaused: boolean }) => query.isError || query.isPaused
+  const sinLeer = noLeida(plan) ? plan : grid.data !== undefined && noLeida(grid) ? grid : null
+  // Codex d3a r3 #3/#4: lo guardado de antes de entrar no decide nada: «Tu plan», la cuadrícula y la escalera se releen al entrar
+  // (staleTime 0) y se espera lo que llegue DESPUÉS. Si esa lectura falla, `sinLeer` (o, la escalera, el aviso) lo dice.
+  const [montadoEn] = useState(() => Date.now())
+  const deAntes = (query: { dataUpdatedAt: number }) => query.dataUpdatedAt < montadoEn
+  const releyendo = (query: { dataUpdatedAt: number; isFetching: boolean }) => deAntes(query) && query.isFetching
+  const esperando = releyendo(plan) || releyendo(grid) || (libres && releyendo(planTier))
+  // r2 H4: sin leer, no hay modo (los datos de antes no deciden nada).
+  const modo: ModoDeTuPlan | null =
+    plan.data && !sinLeer
+      ? esperando
+        ? 'CARGANDO'
+        : modoDeTuPlan({
+            plan: plan.data,
+            grid: grid.data,
+            // r5 #2 y r6 #1: una escalera cuya última lectura falló o quedó en pausa (sin conexión) tampoco decide: TanStack conserva la
+            // de antes (sale el aviso con «Reintentar»).
+            escalera: deAntes(planTier) || noLeida(planTier) ? undefined : planTier.escalera,
+            planesPublicos: oferta.estado === 'servidor' ? oferta.planes : undefined,
+            cargando: (libres && planTier.isLoading) || oferta.estado === 'cargando',
+            escaleraReleyendo: libres && planTier.isFetching,
+          })
+      : null
+  // Codex d3a r1 H4: una respuesta que llega después de un cambio de modo (o de una lectura fallida) no vuelve a abrir nada. r3 #1: la
+  // generación sube cada vez que se cierran los diálogos, así que tampoco sigue si después vuelve la misma página.
+  const modoRef = useRef(modo)
+  // D3b: una tarjeta que quedó a medias (la página se cerró entre Stripe y el SERVIDOR) se revisa al entrar.
+  const tarjetaPendiente = useTarjetaPendiente(venueId, modo === 'LIBRES' && canManage)
+  modoRef.current = modo
+  const generacion = useRef(0)
+  const foto = () => `${generacion.current}:${modoRef.current}`
+  const cotizadaEn = useRef('')
   const nombreDelPlan = useNombresDelPlan(plan.data?.cotizacion)
   const nombreRef = useRef(nombreDelPlan)
   nombreRef.current = nombreDelPlan
@@ -128,7 +179,20 @@ export default function Subscriptions() {
   // Plan Básico: «Contratar Básico» abre la compra híbrida con el Básico arriba; el botón genérico la abre sin nada.
   const [checkoutSlug, setCheckoutSlug] = useState<string | undefined>(undefined)
   const [error, setError] = useState<{ message: string; issue?: DependencyIssue } | null>(null)
-  const ops = usePlanOperations(venueId, () => setCheckoutOpen(true))
+  // Planes libres D3b: la ventana de dinero abierta desde «Tu plan» (una a la vez).
+  const [comprar, setComprar] = useState<PlanAComprar | null>(null)
+  const [tarjeta, setTarjeta] = useState<PlanDeLaTarjeta | null>(null)
+  const [cambio, setCambio] = useState<CambioDeLaTarjeta | null>(null)
+  const [deuda, setDeuda] = useState<DeudaDelPlan | null>(null)
+  const abrirAccion = (accion: AccionDeTuPlan) => {
+    if (accion.tipo === 'COMPRAR') setComprar(accion.plan)
+    else if (accion.tipo === 'TARJETA') setTarjeta(accion.plan)
+    else if (accion.tipo === 'CAMBIO') setCambio(accion.cambio)
+    else setDeuda(accion.deuda)
+  }
+  const ops = usePlanOperations(venueId, () => {
+    if (modoRef.current === 'CLASICO' && cotizadaEn.current === foto()) setCheckoutOpen(true)
+  })
 
   const selection = {
     origin,
@@ -188,10 +252,7 @@ export default function Subscriptions() {
             stripeSubscriptionId?: string | null
             trialEndsAt?: string | null
             cotizacion?: CotizacionDeTuPlan | null
-          }>([
-            'venuePlan',
-            venueId,
-          ])
+          }>(['venuePlan', venueId])
           // Con una prueba regalada el acceso ya existía: «quedó» exige la suscripción ligada.
           granted = sinCobroHoy ? contratacionLigada(plan) : planDePagoConcedido(plan?.state)
           if (granted) break
@@ -285,6 +346,35 @@ export default function Subscriptions() {
     }
   }, [socket, venueId, queryClient])
 
+  // Planes libres D3a: si el modo cambia con un diálogo abierto, el diálogo se cierra y «Tu plan» se vuelve a leer (r2 H6). Una lectura
+  // fallida (modo `null`) también los cierra (Codex d3a r2 H4); ésa no se relee sola: tiene su «Reintentar».
+  const modoAnterior = useRef<ModoDeTuPlan | null>(null)
+  useEffect(() => {
+    if (modo === 'CARGANDO') return
+    const antes = modoAnterior.current
+    modoAnterior.current = modo
+    if (antes === null || antes === modo) return
+    generacion.current += 1
+    setCancelOpen(false)
+    setReconcile(null)
+    setAssistedTier(null)
+    setCheckoutOpen(false)
+    setCheckoutSlug(undefined)
+    setPicked(null)
+    setMarked([])
+    setPreferList([])
+    setError(null)
+    setComprar(null)
+    setTarjeta(null)
+    setCambio(null)
+    setDeuda(null)
+    if (modo !== null) void queryClient.invalidateQueries({ queryKey: ['venuePlan', venueId] })
+  }, [modo, queryClient, venueId])
+  const reintentarTuPlan = () => {
+    for (const queryKey of [['venuePlan', venueId], ['featureGrid', venueId], planTierQueryKey(venueId), ['plan-offer']])
+      void queryClient.invalidateQueries({ queryKey })
+  }
+
   const reset = () => {
     setPicked(null)
     setMarked([])
@@ -345,7 +435,10 @@ export default function Subscriptions() {
     }
   }
   // onError shows the failure; the promise only tells `review` when the operation settled.
-  const quote = (body: HybridQuoteBody) => ops.hybridQuote.mutateAsync(body, { onSuccess: reset, onError: fail }).catch(() => undefined)
+  const quote = (body: HybridQuoteBody) => {
+    cotizadaEn.current = foto()
+    return ops.hybridQuote.mutateAsync(body, { onSuccess: reset, onError: fail }).catch(() => undefined)
+  }
 
   // Two clicks in the same instant both got here before `busy` re-rendered and disabled the button (D4, 5-nov).
   const reviewing = useRef(false)
@@ -370,14 +463,15 @@ export default function Subscriptions() {
     // B2 (b2-r8 #7): la compra que se aceptó al convertir la demo, con SU plan y SU periodicidad.
     if (op.kind === 'TERMINAR_ACEPTACION') return checkout({ tier: op.tier, interval: op.interval, acceptanceId: op.acceptanceId })
     // B2 (§17): la tarjeta de la prueba se pone en el portal de Stripe. Si no abre, el mensaje del SERVIDOR y no se navega.
-    if (op.kind === 'PORTAL_TARJETA') return ops.cardPortal.mutateAsync().catch(value => void fail(value))
+    if (op.kind === 'PORTAL_TARJETA') return canCard ? ops.cardPortal.mutateAsync().catch(value => void fail(value)) : undefined
     if (op.kind === 'PRUEBA_CON_TARJETA') return
     if (op.kind === 'FEATURES') return quote({ lines: op.lines, replaceSubscriptionIds: [], dropFeatureCodes: [] })
     if (op.kind === 'HYBRID_REPLACE')
       return quote({ lines: op.lines, replaceSubscriptionIds: op.replaceSubscriptionIds, dropFeatureCodes: op.dropFeatureCodes })
     if (op.kind === 'HYBRID_DROP') {
+      const antes = foto()
       const preview = await ops.preview.mutateAsync().catch(value => void fail(value))
-      if (!preview) return
+      if (!preview || foto() !== antes) return
       if (preview.required) return setReconcile({ preview, purpose: 'HYBRID', op })
       return quote({ lines: op.lines, replaceSubscriptionIds: op.replaceSubscriptionIds, dropFeatureCodes: op.dropFeatureCodes })
     }
@@ -409,10 +503,12 @@ export default function Subscriptions() {
           },
         )
         .catch(() => undefined)
+    const antes = foto()
     const preview = await ops.preview
       .mutateAsync()
       .catch(value => void toast({ title: serverMessage(value, t('plan.downgrade.errorToast')), variant: 'destructive' }))
-    if (!preview) return
+    // El modo cambió (o se cerró el diálogo por una lectura fallida) mientras llegaba: esa baja ya no se manda.
+    if (!preview || foto() !== antes) return
     if (preview.required) {
       setCancelOpen(false)
       return setReconcile({ preview, purpose: 'CANCEL', input })
@@ -461,10 +557,15 @@ export default function Subscriptions() {
 
   const tierName = origin.tier ? nombreDelPlan(origin.tier) : ''
   const until = origin.currentPeriodEnd ? formatDate(origin.currentPeriodEnd) : null
+  const suspendido = origin.kind === 'CLASSIC' && plan.data?.state === 'suspended'
+  const debe = suspendido || (origin.kind === 'CLASSIC' && plan.data?.state === 'past_due')
+  const fin = plan.data?.gracePeriodEndsAt
+  const graciaHasta = !suspendido && fin && new Date(fin) > new Date() ? formatDate(fin) : null
   // Every write in flight blocks every write control: quote and downgrade carry no idempotency key.
   const busy = Object.values(ops).some(op => op.isPending)
 
-  if (plan.isLoading || grid.isLoading)
+  // Sin permisos todavía, la consulta del plan está apagada y no «carga»: se pintaba «Gratis» a quien paga (hz:8c238e5b:D2).
+  if (cargandoPermisos || plan.isLoading || grid.isLoading || modo === 'CARGANDO')
     return (
       <div className="p-8">
         <p>{t('loading')}</p>
@@ -474,17 +575,56 @@ export default function Subscriptions() {
   return (
     <>
       <div className="space-y-6 p-4 pb-28 sm:p-8 sm:pb-28 xl:pb-8" data-tour="plan-page">
-        {plan.data === undefined && falloDeCarga(plan) ? (
+        {sinLeer ? (
           <div
             role="alert"
             className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
           >
             <p>{t('plan.page.planError')}</p>
-            <BotonReintentar query={plan} />
+            {/* r2 H1: el aviso se queda mientras reintenta; su botón, ocupado. */}
+            <fieldset disabled={sinLeer.isFetching} aria-busy={sinLeer.isFetching}>
+              <BotonReintentar query={sinLeer} />
+            </fieldset>
           </div>
+        ) : modo === 'SIN_DATOS' ? (
+          // Sin todas sus piezas, ningún botón de compra, ni el de hoy (r1 #6): un plan a medias podría comprar lo que no se vende.
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+            data-tour="tu-plan-sin-datos"
+          >
+            <p>{t('tuPlan.sinDatos')}</p>
+            <Button variant="outline" size="sm" onClick={reintentarTuPlan} data-tour="tu-plan-reintentar">
+              {t('tuPlan.reintentar')}
+            </Button>
+          </div>
+        ) : modo === 'LIBRES' && plan.data && grid.data && planTier.escalera && oferta.estado === 'servidor' && oferta.planes ? (
+          <>
+            {canManage && <CompraAbiertaDeTuPlan venueId={venueId} />}
+            {canManage && <TarjetaEnDuda {...tarjetaPendiente} />}
+            <TuPlanLibre
+              plan={plan.data}
+              grid={grid.data}
+              escalera={planTier.escalera}
+              planesPublicos={oferta.planes}
+              nombresDeFunciones={oferta.featureNames}
+              can={can}
+              onAccion={abrirAccion}
+            />
+            <ComprarPlan venueId={venueId} plan={comprar} onClose={() => setComprar(null)} />
+            <TarjetaDelPlan
+              venueId={venueId}
+              plan={tarjeta}
+              onClose={() => {
+                setTarjeta(null)
+                tarjetaPendiente.buscar()
+              }}
+            />
+            <CambioDeLaTarjetaDialog venueId={venueId} cambio={cambio} onClose={() => setCambio(null)} />
+            <PagarAhora venueId={venueId} deuda={deuda} onClose={() => setDeuda(null)} />
+          </>
         ) : (
           <>
-            <AvisoDeCarga query={plan} hayDatos />
             <PlanRow
               origin={origin}
               planState={plan.data}
@@ -498,6 +638,7 @@ export default function Subscriptions() {
               interval={billingInterval}
               onIntervalChange={setBillingInterval}
               canManage={canManage}
+              canCard={canCard}
               busy={busy}
               onCancel={() => setCancelOpen(true)}
               onReactivate={() => ops.reactivate.mutate()}
@@ -525,7 +666,8 @@ export default function Subscriptions() {
                   onToggle={toggle}
                   onPickTier={pick}
                   // Nothing in the selection changes while a write is in flight (D6, 5-nov).
-                  canManage={canManage && !grandfathered && !busy}
+                  // Suspendido: primero se paga; elegir otro plan aquí dejaba la selección sin manera de deshacerla (PlanRow la apaga).
+                  canManage={canManage && !grandfathered && !busy && !suspendido}
                   target={target}
                   preferList={preferList}
                 />
@@ -546,6 +688,7 @@ export default function Subscriptions() {
                 interval={billingInterval}
                 seatRule={seatRule}
                 canManage={canManage}
+                canCard={canCard}
                 busy={busy}
                 error={error?.message ?? null}
                 dependency={error?.issue ? dependencyFix(error.issue, selection) : null}
@@ -559,46 +702,52 @@ export default function Subscriptions() {
             </div>
           </>
         )}
-        <HybridBillingPanel
-          key={venueId}
-          venueId={venueId}
-          checkoutOpen={checkoutOpen}
-          onCheckoutOpenChange={open => {
-            setCheckoutOpen(open)
-            if (!open) setCheckoutSlug(undefined)
-          }}
-          initialSlug={checkoutSlug}
-          canRead={canRead}
-          canManage={canManage}
-          timezone={venue?.timezone ?? 'America/Mexico_City'}
-        />
+        {/* Codex d3a r1 H1: sólo con el modo decidido y «Tu plan» leído; cargando o con error, ninguna compra. */}
+        {!sinLeer && (modo === 'CLASICO' || modo === 'LIBRES') && (
+          <HybridBillingPanel
+            key={venueId}
+            venueId={venueId}
+            checkoutOpen={checkoutOpen}
+            onCheckoutOpenChange={open => {
+              setCheckoutOpen(open)
+              if (!open) setCheckoutSlug(undefined)
+            }}
+            initialSlug={checkoutSlug}
+            canRead={canRead}
+            canManage={canManage}
+            timezone={venue?.timezone ?? 'America/Mexico_City'}
+            // Con planes libres el plan se elige en «Tu plan»: aquí sólo las funciones sueltas.
+            soloFunciones={modo === 'LIBRES'}
+          />
+        )}
         {isSuperadmin && <SuperadminBillingSection venueId={venueId} venueName={venue?.name} planState={plan.data} />}
       </div>
 
-      <PlanUpgradeDialog tier={assistedTier} title={t('plan.selection.assisted')} onClose={() => setAssistedTier(null)} />
+      {/* r2 H4: con «Tu plan» sin leer, ningún diálogo de la página clásica (el efecto de arriba además los cierra). */}
+      <PlanUpgradeDialog tier={sinLeer ? null : assistedTier} title={t('plan.selection.assisted')} onClose={() => setAssistedTier(null)} />
       <CancelPlanDialog
-        open={cancelOpen}
+        open={cancelOpen && !sinLeer}
         onOpenChange={setCancelOpen}
         target={{
           kind: 'PLAN',
           tierName,
-          until,
+          until: debe ? graciaHasta : until,
+          owes: debe,
           classic: origin.kind === 'CLASSIC',
           retentionOfferEligible: plan.data?.retentionOfferEligible ?? false,
-          pauseOfferEligible: plan.data?.pauseOfferEligible ?? false,
         }}
         seatNotice={seatRule}
         pending={ops.preview.isPending || ops.downgrade.isPending || ops.cancelContract.isPending}
         onConfirm={input => void confirmCancel(input)}
-        onAcceptOffer={offer => ops.offer.mutate(offer, { onSuccess: () => setCancelOpen(false) })}
+        onAcceptOffer={() => ops.offer.mutate(undefined, { onSuccess: () => setCancelOpen(false) })}
         offerPending={ops.offer.isPending}
       />
-      {reconcile && (
+      {reconcile && !sinLeer && (
         <DowngradeReconcileDialog
           open
           onClose={() => setReconcile(null)}
           preview={reconcile.preview}
-          currentPeriodEnd={reconcile.purpose === 'CANCEL' ? origin.currentPeriodEnd : null}
+          currentPeriodEnd={reconcile.purpose === 'CANCEL' && !debe ? origin.currentPeriodEnd : null}
           onConfirm={confirmKeep}
           pending={ops.downgrade.isPending || ops.hybridQuote.isPending}
           confirmLabel={reconcile.purpose === 'HYBRID' ? t('plan.downgrade.payCta') : undefined}

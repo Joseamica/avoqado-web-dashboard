@@ -29,7 +29,7 @@ async function setup(page: Page, opts: { activationCode?: string; pendingDevice?
     })
   })
   const venue = createMockVenue({ id: VENUE_ID, name: 'Testarudo Cafe', slug: VENUE_SLUG })
-  venue.permissions = [...venue.permissions, 'tpv:command']
+  venue.permissions = [...venue.permissions, 'tpv:command', 'tpv:command:restart', 'tpv:command:maintenance', 'tpv:command:lock']
   await setupApiMocks(page, { userRole: StaffRole.SUPERADMIN, venues: [venue] })
 
   const calls: Call[] = []

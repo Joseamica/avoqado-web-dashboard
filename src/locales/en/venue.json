@@ -144,6 +144,10 @@
       "resubmitButton": "Resubmit Documents"
     },
     "readOnly": "Read-only mode: you don't have permissions to edit venue information.",
+    "onlyDataEditable": "You can change the name and the address. Business type, location role, sales and time zone are changed by the owner or an admin.",
+    "needDataPermission": "To change the name and the address you need the “Edit location details” permission. It is given in Settings › Roles and permissions.",
+    "emailOnlyAdmins": "The email is changed by the owner or an admin: plan notices are sent there.",
+    "needDataPermissionContact": "To change the phone, website, logo, cover and colors you need the “Edit location details” permission. It is given in Settings › Roles and permissions.",
     "notFound": "Venue not found",
     "notFoundDesc": "The venue you are looking for does not exist or you don't have access to it.",
     "noLogo": "No logo uploaded",
@@ -173,13 +177,13 @@
     },
     "descriptions": {
       "operationalRole": "Identifies a store, distribution center, or hybrid operation without changing its fiscal business type.",
-      "salesEnabled": "Allows orders and charges to be created at this venue.",
-      "cedisSalesDisabled": "A distribution-only venue cannot record sales; the backend also blocks older clients."
+      "salesEnabled": "Allows orders and charges to be created at this venue. It can only be turned off at a venue that has never sold.",
+      "cedisSalesDisabled": "A warehouse does not sell: you count inventory, record waste and receive goods. Registers and terminals cannot take payments here either.",
+      "currencyFixed": "The currency is set when the venue is created."
     },
     "cashReconciliation": {
       "title": "Cash reconciliation at shift close",
       "description": "Asks staff to count physical cash before closing and compares it with the expected drawer.",
-      "proBadge": "PRO",
       "switchLabel": "Enable cash reconciliation",
       "enabledTitle": "Cash reconciliation enabled",
       "disabledTitle": "Cash reconciliation disabled",
@@ -229,6 +233,20 @@
       "errorTitle": "The change was not saved",
       "permissionError": "You do not have permission to change this setting.",
       "saveError": "An error occurred while saving the setting."
+    },
+    "corteQueCuadra": {
+      "title": "Cash report that matches the bank",
+      "description": "The cash report comes in three parts: Cash, what Avoqado deposits to you (terminals and online, before fees) and other payment types, each with its name (card recorded by hand, Uber Eats…). A card recorded by hand is no longer added to the terminal's. Shown on updated Android and Windows registers; a signed report always prints as it was signed.",
+      "switchLabel": "Enable the cash report that matches the bank",
+      "enabledTitle": "Matching cash report enabled",
+      "disabledTitle": "Matching cash report disabled",
+      "saved": "The setting was saved successfully.",
+      "readOnly": "You need permission to update venue settings.",
+      "errorTitle": "The change was not saved",
+      "permissionError": "You do not have permission to change this setting.",
+      "saveError": "An error occurred while saving the setting.",
+      "unconfirmedTitle": "We couldn't confirm the change",
+      "unconfirmedDescription": "The connection was lost. Once it's back, reload the page and check the switch."
     },
     "discountReasons": {
       "title": "Require a reason for discounts",
@@ -591,7 +609,37 @@
         "errorDesc": "Failed to update POS integration"
       }
     },
+    "actions": {
+      "saveUrl": "Save this link",
+      "saveLogo": "Save logo",
+      "saveHero": "Save cover photo",
+      "saving": "Saving…"
+    },
+    "helpers": {
+      "heroPending": "This is how it will look. It isn't saved yet."
+    },
+    "removeLogo": {
+      "title": "Delete the logo?",
+      "desc": "Your venue's logo will be removed. To put it back you'll have to upload it again.",
+      "confirm": "Delete logo"
+    },
+    "removeHero": {
+      "title": "Delete the cover photo?",
+      "desc": "Your venue's cover photo will be removed. To put it back you'll have to upload it again.",
+      "confirm": "Delete cover photo"
+    },
+    "errors": {
+      "heroUrlInvalid": "Must be a valid link (https://…)"
+    },
     "toast": {
+      "logoSavedTitle": "Logo saved",
+      "logoSavedDesc": "Your venue's logo is saved.",
+      "heroSavedTitle": "Cover photo saved",
+      "heroSavedDesc": "Your venue's cover photo is saved.",
+      "heroRemovedTitle": "Cover photo removed",
+      "heroRemovedDesc": "Your venue's cover photo was removed.",
+      "imageSaveErrorTitle": "Couldn't save the image",
+      "imageSaveErrorDesc": "Check how it looks and try again.",
       "updateSuccess": "Venue updated successfully",
       "updateSuccessDesc": "The venue information has been saved",
       "updateError": "Update failed",
@@ -602,6 +650,10 @@
       "deleteError": "Delete failed",
       "deleteErrorTitle": "Delete failed",
       "deleteErrorDesc": "Failed to delete venue. Please try again.",
+      "suspendSuccess": "Venue suspended",
+      "suspendSuccessDesc": "The venue has been suspended.",
+      "suspendError": "Failed to suspend venue",
+      "suspendErrorTitle": "Suspension failed",
       "logoUploadedTitle": "Logo uploaded",
       "logoUploadedDesc": "The logo has been uploaded successfully",
       "logoRemovedTitle": "Logo removed",
@@ -615,10 +667,74 @@
       "title": "Delete Venue",
       "description": "Are you sure you want to delete {{venueName}}? This action cannot be undone. Type 'delete {{venueName}}' to confirm."
     },
+    "suspendDialog": {
+      "title": "Suspend Venue",
+      "description": "Are you sure you want to suspend {{venueName}}? Staff won't be able to sign in and no payments will be processed until you reactivate the venue.",
+      "reasonPlaceholder": "Reason for suspension (at least 10 characters)",
+      "reasonLabel": "Suspension reason",
+      "charsNeeded_one": "{{count}} more character required",
+      "charsNeeded_other": "{{count}} more characters required"
+    },
+      "validation": {
+        "nameMin": "The name must be at least 3 characters.",
+        "address": "Address is required.",
+        "city": "City is required.",
+        "state": "State is required.",
+        "country": "Country is required.",
+        "zipCode": "ZIP code is required.",
+        "checkRequired": "Check the required fields before saving.",
+        "saveFailed": "Could not save"
+      },
+      "basicInfoSubtitle": "General information about your venue",
+      "operations": {
+        "title": "Operations settings",
+        "saved": "Your settings were saved.",
+        "saveError": "Could not save your settings",
+        "shiftsTitle": "Shift system",
+        "shiftsDescription": "Enables cash control and shifts for your staff.",
+        "shiftsEnabled": "Shift system turned on",
+        "shiftsDisabled": "Shift system turned off",
+        "autoClockOutTitle": "Automatic clock-out",
+        "autoClockOutDescription": "Closes shifts automatically in case someone forgets.",
+        "fixedTimeTitle": "Close at a set time",
+        "fixedTimeDescription": "Closes every open shift at a specific time.",
+        "closingTime": "Closing time:",
+        "autoClockOutEnabled": "Automatic clock-out turned on",
+        "autoClockOutDisabled": "Automatic clock-out turned off",
+        "autoClockOutEnabledDesc": "Shifts will close automatically at {{time}}.",
+        "autoClockOutDisabledDesc": "Closing at a set time has been turned off.",
+        "maxDurationTitle": "Maximum shift length",
+        "maxDurationDescription": "Closes shifts that run longer than a number of hours.",
+        "maxHours": "Maximum hours:",
+        "hours": "hours",
+        "maxDurationEnabled": "Maximum length turned on",
+        "maxDurationDisabled": "Maximum length turned off",
+        "maxDurationEnabledDesc": "Shifts will close automatically after {{hours}} hours.",
+        "maxDurationDisabledDesc": "The shift length limit has been turned off.",
+        "tableOwnershipTitle": "Table ownership",
+        "tableOwnershipDescription": "Only the server who opened a table can change it and charge it; everyone else sees it as read-only. Managers keep full access. Applies to Restaurant mode on the POS.",
+        "tableOwnershipEnabled": "Table ownership turned on",
+        "tableOwnershipDisabled": "Table ownership turned off",
+        "tableOwnershipEnabledDesc": "Each server can only change and charge the tables they opened; everyone else sees them as read-only.",
+        "tableOwnershipDisabledDesc": "Any staff member can change any table again."
+      },
+      "activeShift": {
+        "title": "Open shift",
+        "description": "You can't turn off the shift system while a shift is open.",
+        "current": "Current shift:",
+        "unknown": "Unknown",
+        "closeFirst": "Close the shift from the Shifts screen first.",
+        "goToShifts": "Go to Shifts"
+      },
     "dangerZone": {
       "title": "Danger Zone",
       "description": "Actions in this section are irreversible. Proceed with caution.",
-      "deleteButton": "Delete Venue"
+      "deleteButton": "Delete Venue",
+      "deleteDescription": "This will permanently delete this venue and all its data.",
+      "delete": "Delete",
+      "suspendButton": "Suspend Venue",
+      "suspendDescription": "Suspend temporarily. Staff won't be able to sign in and no payments will be processed.",
+      "suspend": "Suspend"
     },
     "addDialog": {
       "upload": {
@@ -708,5 +824,28 @@
     "disabledHint": "Off: assignments are ignored and everyone is judged by their fixed schedule. Requires attendance to be on.",
     "toastEnabled": "Rotating shifts enabled",
     "toastDisabled": "Rotating shifts disabled"
+  },
+  "suspendedPlan": {
+    "active": "Your plan is paid until {{date}} and won't renew while the venue is suspended. If it's reactivated before that date, nothing changes. If it's reactivated later, you'll have to subscribe again and could lose a promotional price.",
+    "trial": "Your trial ends on {{date}}. If the venue is still suspended by then, you won't be charged and the plan will end.",
+    "canceling": "Your plan was already canceled and ends on {{date}}. There won't be more charges.",
+    "generic": "While the venue is suspended, whatever you have contracted with Avoqado won't renew. You keep what you already paid for. If it's reactivated after that has expired, you'll have to subscribe again and could lose a promotional price. A payment that was already pending may still be collected."
+  },
+  "venueSuspended": {
+    "title": "Venue suspended",
+    "adminTitle": "Venue suspended by the administrator",
+    "closedTitle": "Venue closed",
+    "description": "This venue has been temporarily suspended.",
+    "adminDescription": "This venue has been suspended by the platform administrator.",
+    "closedDescription": "This venue has been permanently closed.",
+    "reason": "Reason:",
+    "contactSupport": "Contact support",
+    "reactivate": "Reactivate venue",
+    "reactivating": "Reactivating...",
+    "reactivateErrorTitle": "The venue couldn't be reactivated",
+    "reactivateError": "Check your connection and try again.",
+    "selectOther": "Select another venue",
+    "helpText": "Need help? Contact us on WhatsApp or by email.",
+    "logout": "Sign out"
   }
 }

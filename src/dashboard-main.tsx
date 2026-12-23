@@ -1,5 +1,5 @@
 // src/main.tsx
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
@@ -10,12 +10,18 @@ import './index.css'
 import './theme.css'
 import { capturarBoletoDeAlta } from './lib/boleto-de-alta-capture'
 import { captureDemoTourParams } from './lib/demo-tour-capture'
+import { capturarLigaDelPlan } from './lib/ligaDelPlan'
 import { reloadForChunkError } from './lib/lazyWithRetry'
 import { initPostHog } from './lib/posthog'
+import { crearQueryClient } from './lib/queryClient'
 
 // Avoqado Tour handoff (?demoTour=...): stash + strip BEFORE the router mounts —
 // the auth/venue redirects would drop the query string before any hook sees it.
 captureDemoTourParams()
+
+// Planes libres D2: la liga de un plan oculto (/setup?plan=… o /signup?plan=…), ANTES del router: sin sesión, `/setup` manda a
+// `/login?returnTo=…` y la cuenta nueva vuelve por una URL limpia.
+capturarLigaDelPlan()
 
 // Boleto del alta con código (/auth/entrar#boleto=...): guardarlo y borrarlo de la URL ANTES de PostHog,
 // que captura la URL. Es una credencial de un solo uso.
@@ -30,9 +36,7 @@ window.addEventListener('vite:preloadError', () => {
   reloadForChunkError()
 })
 
-// Las consultas pesadas configuran staleTime/retry/focus localmente. Mantener
-// estos defaults evita cambiar de golpe la frescura del resto del dashboard.
-const queryClient = new QueryClient()
+const queryClient = crearQueryClient()
 const showLoaderPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('loaderPreview') === '1'
 
 const rootElement = document.getElementById('root')

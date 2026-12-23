@@ -41,7 +41,8 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
   const reopenMutation = useReopenPeriod()
 
   const [period, setPeriod] = useState(() => currentMonthInTz(venueTimezone))
-  const [reason, setReason] = useState('')
+  // Cada mes y cada acción (cerrar o reabrir) tiene su motivo: no pasa de uno a otro ni se pierde al cambiar.
+  const [motivos, setMotivos] = useState<Record<string, string>>({})
 
   const closedSet = useMemo(() => new Set((locksQuery.data?.locks ?? []).filter(l => l.status === 'CLOSED').map(l => l.period)), [locksQuery.data])
   const closedList = useMemo(
@@ -52,11 +53,14 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
     [locksQuery.data],
   )
   const isClosed = closedSet.has(period)
+  const de = `${isClosed ? 'reabrir' : 'cerrar'} ${period}`
+  const reason = motivos[de] ?? ''
   const pending = closeMutation.isPending || reopenMutation.isPending
 
   const onConfirm = () => {
     const mut = isClosed ? reopenMutation : closeMutation
-    mut.mutate({ period, reason: reason.trim() || undefined }, { onSettled: () => setReason('') })
+    // Sólo al quedar guardado: si falla, el motivo sigue escrito para reintentar.
+    mut.mutate({ period, reason: reason.trim() || undefined }, { onSuccess: () => setMotivos(m => ({ ...m, [de]: '' })) })
   }
 
   return (
@@ -98,7 +102,7 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
                 </AlertDialogHeader>
                 <div className="space-y-1">
                   <label className="text-xs text-muted-foreground">{t('periodLock.reasonLabel')}</label>
-                  <Input value={reason} onChange={e => setReason(e.target.value)} placeholder={t('periodLock.reasonPh')} className="h-10" maxLength={500} />
+                  <Input value={reason} onChange={e => setMotivos(m => ({ ...m, [de]: e.target.value }))} placeholder={t('periodLock.reasonPh')} className="h-10" maxLength={500} />
                 </div>
                 <AlertDialogFooter>
                   <AlertDialogCancel>{t('periodLock.cancel')}</AlertDialogCancel>

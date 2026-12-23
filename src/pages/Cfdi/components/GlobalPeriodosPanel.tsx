@@ -32,6 +32,7 @@ import { GlobalComplementariaDialog } from './GlobalComplementariaDialog'
 import { GlobalExcluidasDialog } from './GlobalExcluidasDialog'
 import { GlobalOtrasPeriodicidades } from './GlobalOtrasPeriodicidades'
 import { botonDeComplementaria, rangoFiscal, useAvisoDeLaGlobal } from './facturaGlobalUi'
+import { useVenueDateTime } from '@/utils/datetime'
 
 const ETIQUETA: Record<EstadoDelPeriodo, string> = {
   TIMBRADA: 'stamped',
@@ -52,6 +53,7 @@ type Excluidas = { principalId?: string; desde?: string }
 
 export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'csdStatus'> }) {
   const { t, i18n } = useTranslation('cfdi')
+  const { venueTimezone } = useVenueDateTime()
   const { avisarResultado, avisarError } = useAvisoDeLaGlobal()
   const csdActivo = emisor.csdStatus === 'ACTIVE'
   // M5 (ronda 1): con el CSD inactivo no se puede emitir nada; la nota de la tarjeta ya lo explica, así que ni se pide la consulta.
@@ -65,7 +67,7 @@ export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'c
   const [excluidas, setExcluidas] = useState<Excluidas | null>(null)
 
   // I3 (ronda 1): el periodo en la zona en la que el servidor lo corta (CDMX), nunca en la del negocio.
-  const rango = (p: PeriodoDeLaGlobal) => rangoFiscal(p.desde, p.hasta, i18n.language)
+  const rango = (p: PeriodoDeLaGlobal) => rangoFiscal(p.desde, p.hasta, i18n.language, venueTimezone)
 
   const emitir = ({ periodo, tarde }: { periodo: PeriodoDeLaGlobal; tarde: boolean }) => {
     setEmitiendo(periodo.desde)

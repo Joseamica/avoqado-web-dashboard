@@ -136,7 +136,7 @@ export default function InventorySummary() {
       const waste = readWasteSummary(response.data)
       const unrecorded = waste ? Number(waste.unrecorded) : 0
       toast({
-        title: 'Stock actualizado correctamente',
+        title: tInventory('stockOverview.toast.updated'),
         ...(waste && unrecorded > 0
           ? { description: tInventory('waste.unrecordedShort', { quantity: formatWasteQuantity(waste.unrecorded, getIntlLocale(i18n.language)) }) }
           : {}),
@@ -147,24 +147,24 @@ export default function InventorySummary() {
       else invalidateStockOverviewQueries(queryClient, venueId!, target)
     },
     onError: () => {
-      toast({ title: 'Error al actualizar stock', description: 'Inténtalo de nuevo', variant: 'destructive' })
+      toast({ title: tInventory('stockOverview.toast.updateFailed'), description: tInventory('stockOverview.toast.tryAgain'), variant: 'destructive' })
     },
   })
   // `mutate` es estable; el objeto de useMutation es nuevo en cada render y, en las dependencias de las columnas, remontaría las celdas.
   const { mutate: ajustarExistencias } = adjustStockMutation
 
   // Stock filter options
-  const stockFilterOptions = useMemo(() => [{ value: 'low_stock', label: '⚠️ Stock Bajo' }], [])
+  const stockFilterOptions = useMemo(() => [{ value: 'low_stock', label: tInventory('stockOverview.filters.lowStockOption') }], [tInventory])
 
   // Disponible (available quantity) filter options
   const disponibleFilterOptions = useMemo(
     () => [
-      { value: 'sin_stock', label: 'Sin stock (0)' },
+      { value: 'sin_stock', label: tInventory('stockOverview.filters.outOfStock') },
       { value: '1_10', label: '1 - 10' },
       { value: '11_50', label: '11 - 50' },
       { value: '50_plus', label: '50+' },
     ],
-    [],
+    [tInventory],
   )
 
   // Helper for filter display label
@@ -173,7 +173,7 @@ export default function InventorySummary() {
     if (selectedValues.length === 1) {
       return options.find(o => o.value === selectedValues[0])?.label
     }
-    return `${selectedValues.length} seleccionados`
+    return tInventory('stockOverview.filters.selected', { count: selectedValues.length })
   }
 
   // Helper for price filter display label
@@ -307,13 +307,13 @@ export default function InventorySummary() {
     () => [
       {
         accessorKey: 'name',
-        header: 'Artículo',
+        header: tInventory('stockOverview.columns.item'),
         cell: ({ row }) => {
           const item = row.original
           const isLowStock = estaBaja(item)
           const avisoBajo = isLowStock && (
             <span className="text-xs text-amber-600 flex items-center font-semibold">
-              <AlertTriangle className="w-3 h-3 mr-1" /> Stock Bajo
+              <AlertTriangle className="w-3 h-3 mr-1" /> {tInventory('stockOverview.lowStock')}
             </span>
           )
 
@@ -331,7 +331,7 @@ export default function InventorySummary() {
                       : 'border-emerald-300 text-emerald-700 dark:border-emerald-700 dark:text-emerald-300'
                   }`}
                 >
-                  {item.kind === 'ingredient' ? 'Ingrediente' : 'Producto'}
+                  {item.kind === 'ingredient' ? tInventory('stockOverview.kinds.ingredient') : tInventory('stockOverview.kinds.product')}
                 </Badge>
               </div>
               {avisoBajo}
@@ -347,7 +347,7 @@ export default function InventorySummary() {
       },
       {
         id: 'disponible',
-        header: 'Disponible',
+        header: tInventory('stockOverview.columns.available'),
         cell: ({ row }) => {
           const item = row.original
           const isLowStock = estaBaja(item)
@@ -362,7 +362,7 @@ export default function InventorySummary() {
       },
       {
         id: 'minimo',
-        header: 'Mínimo',
+        header: tInventory('stockOverview.columns.minimum'),
         cell: ({ row }) => {
           const min = row.original.minStock
           return min != null ? min : '-'
@@ -375,11 +375,11 @@ export default function InventorySummary() {
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="border-b border-dotted border-muted-foreground/50">Confirmado</span>
+                  <span className="border-b border-dotted border-muted-foreground/50">{tInventory('stockOverview.columns.confirmed')}</span>
                 </TooltipTrigger>
                 <TooltipContent>
                   <p className="max-w-xs">
-                    Cantidad confirmada en órdenes de compra en tránsito. Solo aplica a ingredientes — los productos terminados no se compran directamente.
+                    {tInventory('stockOverview.columns.confirmedHint')}
                   </p>
                 </TooltipContent>
               </Tooltip>
@@ -394,7 +394,7 @@ export default function InventorySummary() {
       },
       {
         id: 'existencias',
-        header: 'Existencias físicas',
+        header: tInventory('stockOverview.columns.physicalStock'),
         cell: ({ row }) => {
           const item = row.original
 
@@ -446,7 +446,7 @@ export default function InventorySummary() {
       },
       {
         id: 'price',
-        header: () => <span className="block text-right">Precio</span>,
+        header: () => <span className="block text-right">{tInventory('stockOverview.columns.price')}</span>,
         cell: ({ row }) => {
           const price = row.original.price
           return (
@@ -463,7 +463,7 @@ export default function InventorySummary() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="h-8 w-8 p-0">
-                <span className="sr-only">Abrir menú</span>
+                <span className="sr-only">{tInventory('stockOverview.menu.open')}</span>
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -471,14 +471,14 @@ export default function InventorySummary() {
               <DropdownMenuItem disabled>
                 <Star className="mr-2 h-4 w-4 text-blue-500" />
                 <div className="flex flex-col">
-                  <span>Crear orden de compra</span>
-                  <span className="text-xs text-muted-foreground">(Próximamente)</span>
+                  <span>{tInventory('stockOverview.menu.createPurchaseOrder')}</span>
+                  <span className="text-xs text-muted-foreground">{tInventory('stockOverview.menu.soon')}</span>
                 </div>
               </DropdownMenuItem>
               <DropdownMenuItem disabled>
                 <div className="flex flex-col">
-                  <span>Editar aviso de existencias bajas</span>
-                  <span className="text-xs text-muted-foreground">(Próximamente)</span>
+                  <span>{tInventory('stockOverview.menu.editLowStockAlert')}</span>
+                  <span className="text-xs text-muted-foreground">{tInventory('stockOverview.menu.soon')}</span>
                 </div>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -487,7 +487,7 @@ export default function InventorySummary() {
         size: 50,
       },
     ],
-    [ajustarExistencias, getShortLabel],
+    [ajustarExistencias, getShortLabel, tInventory],
   )
 
   // Column definitions for recipe items
@@ -495,7 +495,7 @@ export default function InventorySummary() {
     () => [
       {
         accessorKey: 'name',
-        header: 'Artículo',
+        header: tInventory('stockOverview.columns.product'),
         cell: ({ row }) => {
           const item = row.original
           const stock = Number(item.availableQuantity || 0)
@@ -507,7 +507,7 @@ export default function InventorySummary() {
               <span className="font-medium">{item.name}</span>
               {isLowStock && (
                 <span className="text-xs text-amber-600 flex items-center font-semibold mt-1">
-                  <AlertTriangle className="w-3 h-3 mr-1" /> Stock Bajo
+                  <AlertTriangle className="w-3 h-3 mr-1" /> {tInventory('stockOverview.lowStock')}
                 </span>
               )}
             </div>
@@ -527,10 +527,10 @@ export default function InventorySummary() {
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="border-b border-dotted border-muted-foreground/50">Disponible (Teórico)</span>
+                  <span className="border-b border-dotted border-muted-foreground/50">{tInventory('stockOverview.columns.theoretical')}</span>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p className="max-w-xs">Calculado automáticamente basado en el ingrediente con menor inventario disponible.</p>
+                  <p className="max-w-xs">{tInventory('stockOverview.columns.theoreticalHint')}</p>
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
@@ -543,11 +543,11 @@ export default function InventorySummary() {
       },
       {
         accessorKey: 'price',
-        header: () => <span className="block text-right">Precio</span>,
+        header: () => <span className="block text-right">{tInventory('stockOverview.columns.price')}</span>,
         cell: ({ row }) => <span className="block text-right">${Number(row.original.price).toFixed(2)}</span>,
       },
     ],
-    [],
+    [tInventory],
   )
 
   const resetFilters = () => {
@@ -568,7 +568,7 @@ export default function InventorySummary() {
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Buscar por nombre o SKU..."
+                placeholder={tInventory('stockOverview.search.placeholder')}
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
                 onKeyDown={e => {
@@ -608,7 +608,7 @@ export default function InventorySummary() {
             onClick={() => setIsSearchOpen(true)}
           >
             <Search className="h-3.5 w-3.5" />
-            {searchTerm && <span className="sr-only">Búsqueda activa</span>}
+            {searchTerm && <span className="sr-only">{tInventory('stockOverview.search.active')}</span>}
           </Button>
         )}
         {searchTerm && !isSearchOpen && <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary" />}
@@ -616,38 +616,38 @@ export default function InventorySummary() {
 
       <FilterPillBar onReset={resetFilters}>
         <FilterPill
-          label="Estado"
+          label={tInventory('stockOverview.filters.status')}
           activeValue={getFilterDisplayLabel(stockFilter, stockFilterOptions)}
           isActive={stockFilter.length > 0}
           onClear={() => setStockFilter([])}
         >
           <CheckboxFilterContent
-            title="Filtrar por: estado de stock"
+            title={tInventory('stockOverview.filters.statusTitle')}
             options={stockFilterOptions}
             selectedValues={stockFilter}
             onApply={setStockFilter}
           />
         </FilterPill>
         <FilterPill
-          label="Disponible"
+          label={tInventory('stockOverview.filters.available')}
           activeValue={getFilterDisplayLabel(disponibleFilter, disponibleFilterOptions)}
           isActive={disponibleFilter.length > 0}
           onClear={() => setDisponibleFilter([])}
         >
           <CheckboxFilterContent
-            title="Filtrar por: cantidad disponible"
+            title={tInventory('stockOverview.filters.availableTitle')}
             options={disponibleFilterOptions}
             selectedValues={disponibleFilter}
             onApply={setDisponibleFilter}
           />
         </FilterPill>
         <FilterPill
-          label="Precio"
+          label={tInventory('stockOverview.filters.price')}
           activeValue={getPriceFilterLabel(priceFilter)}
           isActive={!!priceFilter}
           onClear={() => setPriceFilter(null)}
         >
-          <AmountFilterContent title="Filtrar por: precio" currentFilter={priceFilter} onApply={setPriceFilter} currency="$" />
+          <AmountFilterContent title={tInventory('stockOverview.filters.priceTitle')} currentFilter={priceFilter} onApply={setPriceFilter} currency="$" />
         </FilterPill>
       </FilterPillBar>
     </>
@@ -719,9 +719,9 @@ export default function InventorySummary() {
     <Tabs value={activeTab} onValueChange={setActiveTab}>
       <div className="px-4 sm:px-6">
         {/* Title + Actions */}
-        <div className="flex items-start justify-between gap-4 pt-6 pb-5">
-          <h1 className="text-2xl font-bold text-foreground">Resumen de Existencias</h1>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap xl:flex-nowrap items-start justify-between gap-4 pt-6 pb-5">
+          <h1 className="text-2xl font-bold text-foreground">{tInventory('stockOverview.title')}</h1>
+          <div className="flex flex-wrap items-center gap-2 xl:shrink-0">
             <Button variant="outline" size="sm" onClick={startWelcomeTour} className="gap-1.5">
               <HelpCircle className="h-4 w-4" />
               <span className="hidden sm:inline">
@@ -735,7 +735,7 @@ export default function InventorySummary() {
               </span>
             </Button>
             <Button size="sm" onClick={() => setLabelModalOpen(true)} className="gap-1.5">
-              <Printer className="h-4 w-4" /> Imprimir etiquetas
+              <Printer className="h-4 w-4" /> {tInventory('stockOverview.printLabels')}
             </Button>
           </div>
         </div>
@@ -751,7 +751,7 @@ export default function InventorySummary() {
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              Artículos e Ingredientes
+              {tInventory('stockOverview.tabs.physical')}
               {!physicalLoadFailed && <span className="ml-1.5 text-xs opacity-60">{filteredPhysicalRows.length}</span>}
               {activeTab === 'physical' && (
                 <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full" />
@@ -765,7 +765,7 @@ export default function InventorySummary() {
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              Basados en Receta
+              {tInventory('stockOverview.tabs.recipes')}
               {!recipesLoadFailed && <span className="ml-1.5 text-xs opacity-60">{filteredRecipeItems.length}</span>}
               {activeTab === 'recipes' && (
                 <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full" />
@@ -981,34 +981,34 @@ function StockEditPopover({
       >
         <div className="space-y-4">
           <div className="space-y-2" data-tour="stock-edit-action">
-            <Label>Acción de existencias</Label>
+            <Label>{t('stockOverview.adjust.action')}</Label>
             <Select value={action} onValueChange={(v: any) => setAction(v)}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="RECEIVE">Existencias recibidas</SelectItem>
-                <SelectItem value="COUNT">Recuento de inventario</SelectItem>
-                <SelectItem value="DAMAGE">Daño</SelectItem>
-                <SelectItem value="THEFT">Robo</SelectItem>
-                <SelectItem value="LOSS">Pérdida</SelectItem>
-                <SelectItem value="RETURN">Devolución de existencias</SelectItem>
+                <SelectItem value="RECEIVE">{t('stockOverview.adjust.receive')}</SelectItem>
+                <SelectItem value="COUNT">{t('stockOverview.adjust.count')}</SelectItem>
+                <SelectItem value="DAMAGE">{t('stockOverview.adjust.damage')}</SelectItem>
+                <SelectItem value="THEFT">{t('stockOverview.adjust.theft')}</SelectItem>
+                <SelectItem value="LOSS">{t('stockOverview.adjust.loss')}</SelectItem>
+                <SelectItem value="RETURN">{t('stockOverview.adjust.return')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">Existencias disponibles</span>
+            <span className="text-muted-foreground">{t('stockOverview.adjust.onHand')}</span>
             <span className="font-medium">{currentStock}</span>
           </div>
 
           <div className="space-y-2" data-tour="stock-edit-quantity">
             <Label>
               {action === 'COUNT'
-                ? 'Nuevo total'
+                ? t('stockOverview.adjust.newTotal')
                 : ['RECEIVE', 'RETURN'].includes(action)
-                  ? 'Cantidad a sumar'
-                  : 'Cantidad a restar'}
+                  ? t('stockOverview.adjust.toAdd')
+                  : t('stockOverview.adjust.toSubtract')}
             </Label>
             <Input type="number" className="text-right" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" />
           </div>
@@ -1016,14 +1016,14 @@ function StockEditPopover({
           {/* For COUNT: show Diferencia. For others: show Nuevo total */}
           {action === 'COUNT' ? (
             <div className="flex justify-between text-sm pt-2 border-t">
-              <span className="font-medium">Diferencia</span>
+              <span className="font-medium">{t('stockOverview.adjust.difference')}</span>
               <span className={`font-bold ${numAmount - currentStock >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                 {numAmount - currentStock >= 0 ? '+' : ''}{numAmount - currentStock}
               </span>
             </div>
           ) : (
             <div className="flex justify-between text-sm pt-2 border-t">
-              <span className="font-medium">Nuevo total</span>
+              <span className="font-medium">{t('stockOverview.adjust.newTotal')}</span>
               <span className="font-bold">{newTotal}</span>
             </div>
           )}
@@ -1040,7 +1040,7 @@ function StockEditPopover({
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-2">
                   <Label className="flex items-center gap-1">
-                    Coste unitario <span className="text-destructive">*</span>
+                    {t('stockOverview.adjust.unitCost')} <span className="text-destructive">*</span>
                   </Label>
                   <Input
                     type="number"
@@ -1052,15 +1052,15 @@ function StockEditPopover({
                 </div>
                 <div className="space-y-2">
                   <Label className="flex items-center gap-1">
-                    Proveedor <Star className="h-3 w-3 text-blue-500 fill-blue-500" />
+                    {t('stockOverview.adjust.supplier')} <Star className="h-3 w-3 text-blue-500 fill-blue-500" />
                   </Label>
                   <SearchableSelect
                     options={supplierOptions}
                     value={supplierId}
                     onValueChange={setSupplierId}
-                    placeholder="Seleccionar..."
-                    searchPlaceholder="Buscar proveedor..."
-                    emptyMessage="No hay proveedores"
+                    placeholder={t('stockOverview.adjust.select')}
+                    searchPlaceholder={t('stockOverview.adjust.searchSupplier')}
+                    emptyMessage={t('stockOverview.adjust.noSuppliers')}
                     searchThreshold={3}
                   />
                 </div>
@@ -1069,23 +1069,23 @@ function StockEditPopover({
               {/* Show total cost when unit cost is provided */}
               {parsedUnitCost && numAmount > 0 && (
                 <div className="flex justify-between text-sm pt-2 border-t">
-                  <span className="text-muted-foreground">Coste total</span>
+                  <span className="text-muted-foreground">{t('stockOverview.adjust.totalCost')}</span>
                   <span className="font-medium">${(numAmount * parsedUnitCost).toFixed(2)}</span>
                 </div>
               )}
 
               {!unitCost && (
-                <p className="text-xs text-destructive">El coste unitario es requerido para {action === 'RETURN' ? 'devoluciones' : 'recepciones'}</p>
+                <p className="text-xs text-destructive">{action === 'RETURN' ? t('stockOverview.adjust.costRequiredReturn') : t('stockOverview.adjust.costRequiredReceive')}</p>
               )}
             </>
           )}
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="ghost" size="sm" onClick={() => handleOpenChange(false)}>
-              Cancelar
+              {t('stockOverview.adjust.cancel')}
             </Button>
             <Button data-tour="stock-edit-save" size="sm" onClick={handleSave} disabled={!canSave}>
-              Guardar
+              {t('stockOverview.adjust.save')}
             </Button>
           </div>
         </div>

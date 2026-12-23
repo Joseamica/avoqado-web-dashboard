@@ -17,7 +17,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -41,10 +41,13 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { assignModifierGroupToProduct, createModifierGroup as createModifierGroupService, getProducts } from '@/services/menu.service'
+import { cambiarVinculos, fallaronDe, VinculosAMedias } from '../vinculosDelGrupo'
 
 type CreateModifierGroupWizardProps = {
   onCancel?: () => void
   onSuccess?: () => void
+  /** El grupo se creó pero no se pudo ligar a algún producto: abrir ESE grupo en su editor para terminarlo (hz:5fad4f26:D10). */
+  onAltaAMedias: (groupId: string) => void
 }
 
 // Schema for the form validation with proper constraints
@@ -113,7 +116,7 @@ type FormValues = z.infer<ReturnType<typeof createFormSchema>>
 const TOTAL_STEPS = 5
 type WizardStep = 1 | 2 | 3 | 4 | 5
 
-export function CreateModifierGroupWizard({ onCancel, onSuccess }: CreateModifierGroupWizardProps) {
+export function CreateModifierGroupWizard({ onCancel, onSuccess, onAltaAMedias }: CreateModifierGroupWizardProps) {
   const { t } = useTranslation('menu')
   const { t: tCommon } = useTranslation('common')
   const { venueId, fullBasePath } = useCurrentVenue()
@@ -167,18 +170,32 @@ export function CreateModifierGroupWizard({ onCancel, onSuccess }: CreateModifie
     name: 'newModifiers',
   })
 
+  const enviando = useRef(false)
+
+  // hz:5fad4f26:D10: si un vínculo falla, el grupo ya existe. Codex r2 #4: no se reintenta desde aquí (el reintento ignoraba lo que se
+  // cambiara antes y decía «creado»); se abre el grupo en su editor, que guarda los cambios y los vínculos que falten.
   const createModifierGroupMutation = useMutation({
     mutationFn: async ({ groupData, productIds }: { groupData: Record<string, unknown>; productIds: string[] }) => {
-      const createdGroup = await createModifierGroupService(venueId!, groupData)
+      const grupo = await createModifierGroupService(venueId!, groupData)
+      const modifierGroupId = grupo.id
 
-      if (productIds && productIds.length > 0) {
-        // hz:960ee149:D1: sin `displayOrder`; el índice era la posición del PRODUCTO elegido, no la del grupo dentro del producto.
-        await Promise.all(
-          productIds.map(productId => assignModifierGroupToProduct(venueId!, productId, { modifierGroupId: createdGroup.id })),
+      // hz:960ee149:D1: sin `displayOrder`; el índice era la posición del PRODUCTO elegido, no la del grupo dentro del producto.
+      try {
+        await cambiarVinculos(
+          (productIds ?? []).map(productId => ({
+            productId,
+            correr: () => assignModifierGroupToProduct(venueId!, productId, { modifierGroupId }),
+          })),
         )
+      } catch (e) {
+        if (e instanceof VinculosAMedias) e.groupId = modifierGroupId
+        throw e
       }
 
-      return createdGroup
+      return grupo
+    },
+    onSettled: () => {
+      enviando.current = false
     },
     onSuccess: () => {
       toast({
@@ -199,6 +216,18 @@ export function CreateModifierGroupWizard({ onCancel, onSuccess }: CreateModifie
       }, 100)
     },
     onError: (error: any) => {
+      if (error instanceof VinculosAMedias) {
+        // El grupo ya existe: la lista de grupos lo enseña aunque falten vínculos.
+        queryClient.invalidateQueries({ queryKey: ['modifier-groups', venueId] })
+        queryClient.invalidateQueries({ queryKey: ['products', venueId] })
+        toast({
+          title: t('modifiers.createGroup.toasts.createError'),
+          description: t('modifiers.createGroup.toasts.altaAMedias', { fallaron: fallaronDe(error, allProducts) }),
+          variant: 'destructive',
+        })
+        if (error.groupId) onAltaAMedias(error.groupId)
+        return
+      }
       let errorMessage = t('modifiers.createGroup.toasts.createErrorDesc')
 
       if (error.response?.status === 409) {
@@ -422,7 +451,12 @@ export function CreateModifierGroupWizard({ onCancel, onSuccess }: CreateModifie
   }
 
   const handleCreate = () => {
-    form.handleSubmit(onSubmit)()
+    // Un solo envío a la vez desde el clic (Codex r1 #6 de D10): dos clics seguidos alcanzaban a crear dos grupos.
+    if (enviando.current) return
+    enviando.current = true
+    form.handleSubmit(onSubmit, () => {
+      enviando.current = false
+    })()
   }
 
   if (!canMutate) {

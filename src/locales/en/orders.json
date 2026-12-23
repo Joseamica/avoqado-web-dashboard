@@ -45,6 +45,11 @@
     "completed": "Completed",
     "cancelled": "Cancelled"
   },
+  "filters": {
+    "withVoids": "With voided items",
+    "withVoidsOn": "Yes",
+    "withVoidsUnavailable": "This filter isn't available yet"
+  },
   "summaryCards": {
     "orders": "Orders",
     "total": "Total",
@@ -116,7 +121,8 @@
       "skuLabel": "SKU",
       "noItems": "No items",
       "refunded": "Refunded",
-      "promotionNeedsReview": "This promotion was recorded outside its schedule: the products went in at list price."
+      "promotionNeedsReview": "This promotion was recorded outside its schedule: the products went in at list price.",
+      "removedByApp": "Removed by the app"
     },
     "refund": {
       "full": "Refunded",
@@ -130,7 +136,10 @@
       "discount": "Discount",
       "tax": "Tax",
       "tip": "Tip",
-      "total": "Total"
+      "total": "Total",
+      "serviceCharge": "Service charge",
+      "deliveryFee": "Delivery order charges",
+      "appPromotion": "App promotion"
     },
     "payments": {
       "showMore": "Show more",
@@ -162,7 +171,18 @@
       "refundIssued": "Refund issued: {{amount}}",
       "completed": "Order completed",
       "showDetails": "Show details",
-      "hideDetails": "Hide details"
+      "hideDetails": "Hide details",
+      "actionWithProducts": "{{label}}: {{products}}",
+      "reason": "Reason: {{reason}}",
+      "actions": {
+        "VOID_one": "Item voided",
+        "VOID_other": "Items voided",
+        "COMP": "Comp",
+        "DISCOUNT": "Discount",
+        "SPLIT": "Check split",
+        "MERGE": "Checks merged",
+        "TRANSFER": "Check transferred"
+      }
     },
     "toast": {
       "receiptSent": "Receipt sent",
@@ -313,6 +333,8 @@
       "READY": "Ready",
       "CLOSED": "Closed",
       "COMPLETED": "Completed",
+      "PARTIAL": "Partially paid",
+      "REFUNDED": "Refunded",
       "CANCELED": "Cancelled",
       "CANCELLED": "Cancelled",
       "PRECREATED": "Pre-created",
@@ -321,5 +343,173 @@
       "EARLYACCESS": "Early access",
       "COURTESY": "Courtesy"
     }
+  },
+  "pack": {
+    "badge": "Pack",
+    "actions": {
+      "refund": "Refund pack",
+      "retire": "Remove the pack",
+      "refundMore": "Refund more",
+      "external": "Already refunded elsewhere"
+    },
+    "noPermission": "To refund a pack you need the permission to refund pack purchases",
+    "undelivered": {
+      "title": "Classes not delivered",
+      "body": "This pack is already paid, but something on the order doesn't add up (a discount or money refunded). It is checked again automatically every night. If it will no longer be delivered, use «Refund pack» or «Remove the pack»."
+    },
+    "retiredNoMoney": "Removed",
+    "retired": "Removed · refunded {{refunded}} of {{total}}",
+    "retiredAll": "Removed · refunded {{total}}",
+    "withLast4": "{{label}} ···{{last4}}",
+    "paymentTotal": "payment of {{total}}",
+    "labels": {
+      "cash": "Cash",
+      "card": "Card",
+      "wallet": "Digital wallet",
+      "transfer": "Bank transfer",
+      "crypto": "Crypto",
+      "other": "Other"
+    },
+    "origins": {
+      "terminal": "Terminal",
+      "panel": "Dashboard",
+      "external": "Elsewhere",
+      "pos": "POS",
+      "panelOrPos": "Panel or POS"
+    },
+    "sheet": {
+      "title": "Refund pack · {{name}} · {{total}}",
+      "titleMore": "Refund more · {{name}} · {{total}}",
+      "description": "Choose the payment and the amount to refund.",
+      "used_one": "Used {{used}} of {{total}} class",
+      "used_other": "Used {{used}} of {{total}} classes",
+      "amount": "Amount to refund",
+      "suggested": "suggested: {{amount}} · {{left}} of {{total}} classes unused",
+      "suggestedMore": "suggested: {{amount}}, what's left to refund of the suggestion",
+      "suggestedAmount": "suggested: {{amount}}",
+      "pickDestination": "Choose where it goes back to",
+      "toWhere": {
+        "storeCredit": "to store credit",
+        "cash": "in cash",
+        "transfer": "by bank transfer"
+      },
+      "refundAndRetireTo_one": "Refund {{amount}} {{to}} and remove {{count}} class",
+      "refundAndRetireTo_other": "Refund {{amount}} {{to}} and remove {{count}} classes",
+      "refundAndRetirePackTo": "Refund {{amount}} {{to}} and remove the pack",
+      "refundOnlyTo": "Refund {{amount}} {{to}}",
+      "fromPayment": "From payment",
+      "paymentLeft": "{{label}} · {{left}} left",
+      "paymentLeftWithTip": "{{label}} · {{left}} in sales and {{tip}} in tips left",
+      "to": "Refund to",
+      "capByPayment": "Up to {{max}} can come from this payment. You can refund the rest later with «Refund more» from another payment",
+      "overLine": "This pack only has {{max}} left to refund.",
+      "refundAndRetire_one": "Refund {{amount}} and remove {{count}} class",
+      "refundAndRetire_other": "Refund {{amount}} and remove {{count}} classes",
+      "refundAndRetirePack": "Refund {{amount}} and remove the pack",
+      "refundOnly": "Refund {{amount}}",
+      "refunding": "Refunding…",
+      "terminalCard": "This pack was paid by card: refund it on the terminal with the customer's card, then tap «Remove the pack» on the order",
+      "terminalCardRetired": "This pack was paid by card: refund it on the terminal with the customer's card",
+      "otherTerminalCard": "This card payment was not made on an Avoqado terminal: refund it where it was charged and record it with «Already refunded elsewhere»",
+      "terminalCutoff": "If the terminal no longer allows it (past the cutoff), refund it to store credit, or ask the processor's Support for the refund and record it here",
+      "afterRetire": "After the pack was removed, {{amount}} was refunded on this order: if it was for this pack, don't refund it again",
+      "noPayments": "The payments of this pack have nothing left to refund.",
+      "needsReadPayments": "You need the «View payments and transactions» permission to see this pack's payments.",
+      "needsPermission": "You need the permission to refund cash from the drawer",
+      "success": "The pack was refunded"
+    },
+    "destinos": {
+      "GAVETA": "Cash from the drawer",
+      "EFECTIVO_ESCOGIDO": "Cash",
+      "TRANSFERENCIA": "Bank transfer",
+      "SALDO_A_FAVOR": "Store credit",
+      "MISMO_MEDIO": "Same payment method",
+      "MISMO_MEDIO_CASH": "Cash"
+    },
+    "external": {
+      "title": "Already refunded elsewhere · {{name}}",
+      "description": "Record a refund that was already made outside Avoqado.",
+      "choosePayment": "Which card payment?",
+      "previous": "This payment already has refunds recorded:",
+      "previousHint": "If one was for the pack, don't record it again: remove the pack on its line of the order.",
+      "goToFolio": "Go to the order",
+      "itIsAnother": "It's another one: continue",
+      "receiptNumber": "Refund number",
+      "receiptPlaceholder": "The number on the receipt",
+      "noNumber": "This receipt has no number",
+      "descriptionLabel": "Who made it and when?",
+      "whatWasRefunded": "What was refunded?",
+      "rest": "Everything else",
+      "tip": "Tip",
+      "upTo": "up to {{max}}",
+      "overPayment": "After the packs, only {{max}} of this payment is left for «Everything else».",
+      "overTip": "{{max}} of tip is left.",
+      "review": "Review",
+      "back": "Back",
+      "confirm": "Were {{amount}} already refunded to the card ···{{last4}} outside Avoqado?",
+      "confirmNoLast4": "Were {{amount}} already refunded to the card outside Avoqado?",
+      "confirmButton": "Yes, it was refunded",
+      "saving": "Recording…",
+      "success": "The refund was recorded"
+    },
+    "retire": {
+      "title": "Remove the pack?",
+      "body_one": "{{count}} class of «{{name}}» is removed and no money is refunded",
+      "body_other": "The {{count}} classes of «{{name}}» are removed and no money is refunded",
+      "bodyPack": "The classes of «{{name}}» are removed and no money is refunded",
+      "retiring": "Removing…",
+      "success": "The pack was removed",
+      "alreadyFunded": "This order no longer has a shortfall"
+    },
+    "case": {
+      "title": "Pack without backing · order {{folio}}",
+      "summary": "Pack money went out: the order keeps {{kept}} and the pack still needs {{needs}}",
+      "summaryMany": "Pack money went out: the order keeps {{kept}} and the packs still need {{needs}}",
+      "absorbedLine": "The business absorbed {{amount}}",
+      "evidence": "{{amount}} of the sale, refunded on the terminal",
+      "evidenceExternal": "{{amount}} of the sale, recorded elsewhere",
+      "card": "card ···{{last4}}",
+      "packLeft": "{{name}} · {{left}} of {{total}} left",
+      "absorb": "The business absorbs {{amount}}",
+      "absorbTitle": "Does the business absorb {{amount}}?",
+      "absorbBody_one": "The pack keeps its {{count}} class",
+      "absorbBody_other": "The pack keeps its {{count}} classes",
+      "absorbBodyPack": "The pack keeps its classes",
+      "absorbBodyMany_one": "The packs keep their {{count}} class",
+      "absorbBodyMany_other": "The packs keep their {{count}} classes",
+      "absorbBodyPackMany": "The packs keep their classes",
+      "absorbing": "Saving…",
+      "absorbed": "The business absorbs the shortfall"
+    },
+    "notice": {
+      "text": "{{amount}} was refunded on the terminal in an order with a pack: if it was for the pack, remove it",
+      "goToPack": "Go to the pack",
+      "dismiss": "Got it"
+    },
+    "errors": {
+      "title": "It couldn't be done",
+      "unknown": "We don't know whether it was saved. If you try again in this same window it won't be duplicated; if you close it, check the order before repeating it.",
+      "forbidden": "You don't have permission for this. Ask whoever manages the business.",
+      "generic": "Something went wrong. Try again.",
+      "codes": {
+        "PACK_ALREADY_REFUNDED": "This pack was already refunded.",
+        "PACK_CLASSES_CHANGED": "The customer just used a class: check the amount.",
+        "PACK_RULE_BROKEN": "Money has already left this pack: resolve it in the order's case.",
+        "PACK_CASE_CHANGED": "The shortfall changed: check the numbers.",
+        "PACK_NEW_REFUND": "Another refund was recorded while you were entering this one: check it.",
+        "PACK_EXTERNAL_CARD_ONLY": "«Already refunded elsewhere» is for card payments.",
+        "PACK_CASE_IN_FOLIO": "This case is resolved in the business's order.",
+        "PACK_NOT_PAID": "This pack hasn't been paid yet: if they no longer want it, remove it from the order before charging.",
+        "PACK_NO_TITULAR": "This pack has no customer: add the customer to the order and try again.",
+        "PERMISSION_DENIED": "You don't have permission to do this. Ask whoever manages the business.",
+        "PACK_OVER_LINE": "This pack only has ${{n}} left to refund.",
+        "PACK_OTHER_PACK_SHORT": "This refund would take the money from another pack on this order. You can refund up to ${{n}} now; to refund more, remove the other pack first.",
+        "PACK_EXTERNAL_DUPLICATE": "This refund was already recorded · {{quien}} · {{hora}}",
+        "PACK_PURCHASE_IN_FOLIO": "This purchase was paid in order {{folio}}: refund it with «Refund pack»."
+      }
+    },
+    "updating": "Updating…",
+    "loadFailed": "The pack couldn't be loaded.",
+    "retry": "Retry"
   }
 }

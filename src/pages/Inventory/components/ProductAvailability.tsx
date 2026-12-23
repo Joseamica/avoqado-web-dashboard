@@ -7,7 +7,7 @@ export function ProductAvailability() {
   return (
     <div className="space-y-4">
        <h3 className="text-lg font-medium">Disponibilidad</h3>
-       <p className="text-sm text-muted-foreground mb-4">Controla dónde se puede vender este artículo.</p>
+       <p className="text-sm text-muted-foreground mb-4">Controla dónde se puede vender este producto.</p>
 
        <div className="grid gap-4">
           <div className="flex items-center justify-between border p-3 rounded-lg bg-card">

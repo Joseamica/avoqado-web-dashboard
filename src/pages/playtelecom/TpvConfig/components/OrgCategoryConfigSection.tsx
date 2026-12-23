@@ -8,6 +8,7 @@
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { useState, useMemo, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { GlassCard } from '@/components/ui/glass-card'
 import { Badge } from '@/components/ui/badge'
@@ -37,6 +38,8 @@ import {
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
 import { useToast } from '@/hooks/use-toast'
+import { useAuth } from '@/context/AuthContext'
+import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import {
   getOrgCategories,
   createOrgCategory,
@@ -80,6 +83,11 @@ export default function OrgCategoryConfigSection() {
   const { can } = useAccess()
   const { orgId, isOwner } = useCurrentOrganization()
   const hasPermission = can('inventory:org-manage') || isOwner
+  const { user } = useAuth()
+  const { t } = useTranslation(['playtelecom'])
+  // Las categorías de la org valen para TODAS las tiendas: el servidor sólo deja cambiarlas al dueño de la ORGANIZACIÓN
+  // (hz:f65dda20:D1), así que aquí se pregunta lo mismo que el servidor.
+  const soloLectura = !isOrganizationOwner(user, orgId)
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
@@ -218,6 +226,7 @@ export default function OrgCategoryConfigSection() {
             size="sm"
             className="h-6 px-2 text-[10px] text-primary hover:text-primary/80 hover:bg-primary/10"
             onClick={handleOpenCreate}
+            disabled={soloLectura}
           >
             <Plus className="w-3 h-3 mr-1" />
             Nueva Categoría
@@ -226,6 +235,11 @@ export default function OrgCategoryConfigSection() {
         <p className="text-xs text-muted-foreground mb-3">
           Categorías compartidas en todas las tiendas de la organización. Los venues pueden crear categorías locales con el mismo nombre para sobreescribirlas.
         </p>
+        {soloLectura && (
+          <p className="text-xs text-muted-foreground mb-3 rounded-lg border border-input bg-muted/40 px-3 py-2.5">
+            {t('playtelecom:tpvConfig.orgCategories.soloDuenoOrg')}
+          </p>
+        )}
 
         <AvisoDeCarga query={categoriasQuery} hayDatos={orgCategories !== undefined} />
         {isLoading ? (
@@ -272,7 +286,7 @@ export default function OrgCategoryConfigSection() {
                     </span>
                   )}
                   <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => handleOpenEdit(category)}>
+                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => handleOpenEdit(category)} disabled={soloLectura}>
                       <Pencil className="w-3 h-3" />
                     </Button>
                     <Button
@@ -281,6 +295,7 @@ export default function OrgCategoryConfigSection() {
                       className="h-7 w-7 p-0 text-red-400 hover:text-red-300"
                       data-testid="delete-org-category"
                       onClick={() => handleOpenDelete(category)}
+                      disabled={soloLectura}
                     >
                       <Trash2 className="w-3 h-3" />
                     </Button>

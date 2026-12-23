@@ -2,6 +2,7 @@
 // El calendario entrega la medianoche del NAVEGADOR y el final se reinterpretaba en la zona del negocio: en Madrid,
 // elegir «1–8 oct» para un negocio en México mandaba hasta el 7-oct 23:59 y el 8 se perdía.
 import { afterEach, describe, expect, it } from 'vitest'
+import { DateTime } from 'luxon'
 import { diaAnteriorDelNegocio, diaDelNegocio, instantesDelNegocio, mismoRango } from '../fechasDelSelector'
 
 const MX = 'America/Mexico_City'
@@ -74,5 +75,60 @@ describe.each(['Europe/Madrid', 'America/Los_Angeles', 'America/Mexico_City'])('
       start: '2026-11-01T06:00:00.000Z',
       end: '2026-11-02T05:59:59.999Z',
     })
+  })
+})
+
+// hz:117e7d39:D6 — el día de negocio: con hora h, el día D va de D h:00 a D+1 h:00 − 1 ms en la zona del negocio. Con 0 (la
+// omisión), todo lo de arriba sigue igual.
+describe.each(['Europe/Madrid', 'America/Mexico_City'])('el día de negocio a las 4:00, con la computadora en %s', zonaDelNavegador => {
+  it('el día elegido va de sus 4:00 a las 3:59:59.999 del día siguiente', () => {
+    process.env.TZ = zonaDelNavegador
+    const r = instantesDelNegocio({ from: new Date(2026, 11, 5), to: undefined }, MX, 4)
+    expect(r.from.toISOString()).toBe('2026-12-05T10:00:00.000Z')
+    expect(r.to.toISOString()).toBe('2026-12-06T09:59:59.999Z')
+  })
+
+  it('la 1:30 del 6 es todavía el día 5; las 4:00 ya son el 6; el último instante del 5 pinta el 5', () => {
+    process.env.TZ = zonaDelNavegador
+    const dia = (d: Date) => [d.getMonth() + 1, d.getDate()]
+    expect(dia(diaDelNegocio(new Date('2026-12-06T07:30:00.000Z'), MX, 4))).toEqual([12, 5])
+    expect(dia(diaDelNegocio(new Date('2026-12-06T10:00:00.000Z'), MX, 4))).toEqual([12, 6])
+    expect(dia(diaDelNegocio(new Date('2026-12-06T09:59:59.999Z'), MX, 4))).toEqual([12, 5])
+  })
+
+  it('«vs día anterior» a la 1:30 del 6: el día de negocio 4', () => {
+    process.env.TZ = zonaDelNavegador
+    expect(diaAnteriorDelNegocio(new Date('2026-12-06T07:30:00.000Z'), MX, 4)).toEqual({
+      start: '2026-12-04T10:00:00.000Z',
+      end: '2026-12-05T09:59:59.999Z',
+    })
+  })
+})
+
+// Una hora que no existe se recorre a la siguiente; una que se repite toma la primera. Con las 4:00 no pasa en México, pero se fija.
+describe.each(['America/Tijuana', 'America/Ojinaga', 'America/Ciudad_Juarez'])('los cambios de horario en %s', zona => {
+  const local = (d: Date) => DateTime.fromJSDate(d).setZone(zona)
+  const delDia = (iso: string, hora: number) => {
+    const d = DateTime.fromISO(iso)
+    return instantesDelNegocio({ from: new Date(d.year, d.month - 1, d.day) }, zona, hora)
+  }
+
+  it('con las 4:00, el día que se adelanta y el que se atrasa empiezan y terminan a las 4:00 del reloj', () => {
+    for (const iso of ['2027-03-14', '2026-11-01']) {
+      const r = delDia(iso, 4)
+      expect(local(r.from).toFormat('yyyy-MM-dd HH:mm')).toBe(`${iso} 04:00`)
+      expect(local(r.to).toFormat('HH:mm:ss.SSS')).toBe('03:59:59.999')
+      expect(+r.to + 1).toBe(+delDia(DateTime.fromISO(iso).plus({ days: 1 }).toISODate()!, 4).from)
+    }
+  })
+
+  it('la hora que no existe (las 2:00 del 14-mar-2027) se recorre a las 3:00', () => {
+    expect(local(delDia('2027-03-14', 2).from).toFormat('HH:mm')).toBe('03:00')
+  })
+
+  it('la hora que se repite (la 1:00 del 1-nov-2026) toma la primera', () => {
+    const { from } = delDia('2026-11-01', 1)
+    expect(local(from).hour).toBe(1)
+    expect(local(new Date(+from + 3_600_000)).hour).toBe(1) // una hora después vuelve a ser la 1:00: ésta era la primera
   })
 })

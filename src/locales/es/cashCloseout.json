@@ -1,7 +1,7 @@
 {
   "dialog": {
-    "title": "Corte de Caja",
-    "description": "Registra el cierre de efectivo y el método de depósito",
+    "title": "Entrega de efectivo",
+    "description": "Registra el efectivo acumulado que sale del negocio y a dónde va",
     "expectedAmount": "Monto Esperado",
     "actualAmount": "Monto Contado",
     "actualAmountPlaceholder": "Ingresa el monto que contaste",
@@ -9,45 +9,45 @@
     "variancePositive": "Sobrante",
     "varianceNegative": "Faltante",
     "varianceWarning": "La diferencia es mayor al 5%. Por favor verifica el conteo.",
-    "depositMethod": "Método de Depósito",
+    "depositMethod": "A dónde va",
     "depositMethods": {
       "BANK_DEPOSIT": "Depósito Bancario",
       "SAFE": "Caja de Seguridad",
       "OWNER_WITHDRAWAL": "Retiro del Dueño",
-      "NEXT_SHIFT": "Fondo para Siguiente Turno"
+      "NEXT_SHIFT": "Fondo para la siguiente caja"
     },
     "bankReference": "Referencia Bancaria",
     "bankReferencePlaceholder": "Número de ficha o referencia",
     "notes": "Notas",
     "notesPlaceholder": "Observaciones adicionales...",
-    "submit": "Registrar Corte",
-    "success": "Corte de caja registrado",
-    "successDescription": "El efectivo ha sido cerrado correctamente",
-    "error": "Error al registrar el corte",
+    "submit": "Registrar entrega",
+    "success": "Entrega de efectivo registrada",
+    "successDescription": "Quedó registrada la entrega del efectivo",
+    "error": "No se pudo registrar la entrega",
     "periodInfo": "Periodo desde {{date}}"
   },
   "alert": {
-    "title": "Recordatorio de Corte",
-    "message": "Han pasado {{days}} dias desde el ultimo corte de caja",
-    "action": "Hacer Corte"
+    "title": "Recordatorio de entrega de efectivo",
+    "message": "Han pasado {{days}} días desde la última entrega de efectivo",
+    "action": "Registrar entrega"
   },
   "history": {
-    "title": "Historial de Cortes",
-    "empty": "No hay cortes de caja registrados",
-    "showing": "Mostrando {{count}} de {{total}} cortes",
+    "title": "Historial de entregas",
+    "empty": "No hay entregas de efectivo registradas",
+    "showing": "Mostrando {{count}} de {{total}} entregas",
     "page": "Página {{current}} de {{total}}",
     "columns": {
       "date": "Fecha",
       "expected": "Esperado",
       "actual": "Contado",
       "variance": "Diferencia",
-      "method": "Método",
+      "method": "A dónde fue",
       "closedBy": "Realizado por"
     }
   },
-  "button": "Corte de Caja",
-  "lastCloseout": "Último corte: hace {{days}} días",
-  "lastCloseoutToday": "Último corte: hoy",
-  "noCloseouts": "Sin cortes previos",
+  "button": "Entrega de efectivo",
+  "lastCloseout": "Última entrega: hace {{days}} días",
+  "lastCloseoutToday": "Última entrega: hoy",
+  "noCloseouts": "Sin entregas previas",
   "viewHistory": "Ver Historial"
 }

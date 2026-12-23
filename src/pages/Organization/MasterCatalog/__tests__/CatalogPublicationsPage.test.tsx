@@ -78,9 +78,9 @@ describe('CatalogPublicationsPage', () => {
 
     expect(await screen.findByText('Aún no hay publicaciones.')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('ID del artículo'), { target: { value: 'item-1' } })
+    fireEvent.change(screen.getByLabelText('ID del producto corporativo'), { target: { value: 'item-1' } })
     fireEvent.change(screen.getByLabelText('ID de la sucursal'), { target: { value: 'venue-1' } })
-    fireEvent.change(screen.getByLabelText('ID del producto'), { target: { value: 'product-1' } })
+    fireEvent.change(screen.getByLabelText('ID del producto en la sucursal'), { target: { value: 'product-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Preparar publicación' }))
 
     await screen.findByText('Local')

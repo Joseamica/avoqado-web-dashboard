@@ -51,6 +51,7 @@
       "description": { "label": "Description", "description": "Item details" },
       "type": { "label": "Type", "description": "FOOD, BEVERAGE, etc." },
       "cost": { "label": "Cost", "description": "Item cost" },
+      "brand": { "label": "Brand", "description": "Product brand, e.g. Sabritas (not the supplier). Empty = left unchanged" },
       "tags": { "label": "Tags", "description": "Pipe separated tags (|)" },
       "modifier_groups": { "label": "Modifier Groups", "description": "Modifier groups configuration" },
       "modifiers": { "label": "Modifiers", "description": "Individual modifiers configuration" },

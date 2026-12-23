@@ -12,6 +12,7 @@
  *    exactamente igual, sin campaña.
  */
 
+import { capturarPlazoDeLaLanding } from '@/lib/plazoDeLaLanding'
 import { useEffect, useState } from 'react'
 import { useForm, type SubmitHandler } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
@@ -31,6 +32,7 @@ import { startSessionReplay, stopSessionReplay } from '@/lib/posthog'
 import { LegalConsentCheckbox } from '@/components/legal/LegalConsentCheckbox'
 import { LEGAL_DOCS_VERSION } from '@/config/legal'
 import { captureHybridOffer, readHybridOffer } from '@/lib/hybridIntent'
+import { capturarLigaDelPlan } from '@/lib/ligaDelPlan'
 import { capturarAtribucion, leerAtribucion } from '@/lib/acquisition'
 import { resolveLaunchCampaignCode } from '@/services/launchOffer.service'
 import { GOOGLE_SIGNUP_INTENT_KEY, guardarIntentoDeAltaGoogle } from '@/lib/googleSignupIntent'
@@ -68,6 +70,8 @@ export default function SignupWizard() {
   useEffect(() => {
     capturarAtribucion()
     captureHybridOffer()
+    capturarPlazoDeLaLanding()
+    capturarLigaDelPlan()
   }, [])
 
   // Atribución del anuncio. Todo este bloque es «mejor esfuerzo»: cualquier fallo deja el alta

@@ -21,7 +21,12 @@ export default function CreateModifierGroup() {
         <h1 className="text-xl font-semibold">{t('modifiers.createGroup.title')}</h1>
       </div>
 
-      <CreateModifierGroupWizard onCancel={() => navigate('../')} onSuccess={() => navigate('../')} />
+      <CreateModifierGroupWizard
+        onCancel={() => navigate('../')}
+        onSuccess={() => navigate('../')}
+        // La lista es hermana de esta página dentro de `menumaker` (venueRoutes.tsx): '../' sola caía en el resumen del menú.
+        onAltaAMedias={groupId => navigate('../modifier-groups', { state: { editarGrupo: groupId } })}
+      />
     </div>
   )
 }

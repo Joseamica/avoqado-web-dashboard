@@ -85,6 +85,8 @@ export default function PaymentActivationPage() {
 
   const [direccion, setDireccion] = useState<DireccionCapturada>(VACIA)
   const [errorDireccion, setErrorDireccion] = useState('')
+  // Mientras Google contesta la sugerencia elegida no se corrige ni se guarda: su respuesta lo pisaría.
+  const [buscandoDireccion, setBuscandoDireccion] = useState(false)
   // La dirección guardada se pinta UNA vez, al llegar: si el negocio ya la capturó no la teclea otra vez,
   // y si está escribiendo, un refresco de la consulta no le borra lo que lleva.
   const [precargada, setPrecargada] = useState(false)
@@ -156,7 +158,7 @@ export default function PaymentActivationPage() {
       <Seccion
         titulo={t('paymentActivation.sections.address', { defaultValue: 'Dirección de tu local' })}
         descripcion={t('paymentActivation.sections.addressDesc', {
-          defaultValue: 'La que sale en tus recibos y a donde te mandamos la terminal.',
+          defaultValue: 'La que sale en tus tickets y a donde te mandamos la terminal.',
         })}
         hecho={direccionHecha}
       >
@@ -174,6 +176,7 @@ export default function PaymentActivationPage() {
               setDireccion(previa => ({ ...previa, address: texto }))
               setErrorDireccion('')
             }}
+            onBuscando={setBuscandoDireccion}
             placeholder={t('paymentActivation.addressPlaceholder', { defaultValue: 'Calle, número, colonia' })}
           />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -181,6 +184,7 @@ export default function PaymentActivationPage() {
               aria-label={t('paymentActivation.cityLabel', { defaultValue: 'Ciudad' })}
               placeholder={t('paymentActivation.cityLabel', { defaultValue: 'Ciudad' })}
               value={direccion.city}
+              disabled={buscandoDireccion}
               maxLength={100}
               onChange={e => setDireccion(d => ({ ...d, city: e.target.value }))}
             />
@@ -188,6 +192,7 @@ export default function PaymentActivationPage() {
               aria-label={t('paymentActivation.stateLabel', { defaultValue: 'Estado' })}
               placeholder={t('paymentActivation.stateLabel', { defaultValue: 'Estado' })}
               value={direccion.state}
+              disabled={buscandoDireccion}
               maxLength={100}
               onChange={e => setDireccion(d => ({ ...d, state: e.target.value }))}
             />
@@ -195,6 +200,7 @@ export default function PaymentActivationPage() {
               aria-label={t('paymentActivation.zipLabel', { defaultValue: 'Código postal' })}
               placeholder={t('paymentActivation.zipLabel', { defaultValue: 'Código postal' })}
               value={direccion.zipCode}
+              disabled={buscandoDireccion}
               maxLength={10}
               onChange={e => setDireccion(d => ({ ...d, zipCode: e.target.value }))}
             />
@@ -203,7 +209,7 @@ export default function PaymentActivationPage() {
           <Button
             className="mt-2 self-start rounded-full px-6"
             data-tour="payment-activation-save-address"
-            disabled={guardando}
+            disabled={guardando || buscandoDireccion}
             onClick={() => void guardarDireccion()}
           >
             {guardando

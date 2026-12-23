@@ -66,6 +66,8 @@ export function RecipientSelector({
   // Preview recipients mutation
   const previewMutation = useMutation({
     mutationFn: marketingService.previewRecipients,
+    // Es una lectura que sale sola al abrir: sin internet espera callada, no avisa que «falló un guardado» (hz:f12ba928:D1).
+    networkMode: 'online',
     onSuccess: data => {
       onPreviewUpdate?.({
         total: data.total,

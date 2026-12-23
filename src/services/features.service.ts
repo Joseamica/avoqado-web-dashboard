@@ -258,12 +258,17 @@ export interface PlanState {
   grandfathered: boolean
   /** Where "Tu plan" comes from. Optional: a server that predates it omits it (see originOf). */
   origin?: PlanOrigin
-  /** Whether the retention PAUSE can be applied now (the server runs the same checks as applyRetentionOffer). */
-  pauseOfferEligible?: boolean
   /** Plan Básico: cómo termina la prueba de Pro (`ENDS_FREE` = sin cobrar). `null` fuera de una prueba; un servidor anterior no lo manda. */
   trialModality?: 'RENEWS_AS_PRO' | 'ENDS_FREE' | null
   /** Plan Básico: el contrato del Básico (no terminado). `active` = alguna de sus funciones cubre hoy; `price.gross` con IVA. */
-  basicPlan?: { active: boolean; name: string; price: { base: number; gross: number; currency: 'MXN' } | null } | null
+  basicPlan?: {
+    active: boolean
+    name: string
+    price: { base: number; gross: number; currency: 'MXN' } | null
+    /** Hasta cuándo está pagado, y cuándo termina si ya se canceló. Un servidor anterior no los manda. */
+    currentPeriodEnd?: string | null
+    cancelAt?: string | null
+  } | null
   /**
    * Plan Básico publicado para este negocio: `availableAt` null = se contrata ya (Gratis); con un Pro vivo, el fin de su
    * periodo. `canEndProNow` = Pro mensual en su último periodo con descuento (o sin descuento). `null` = no se ofrece.
@@ -276,6 +281,52 @@ export interface PlanState {
   } | null
   /** Planes editables (B2, Task 7): sólo con una versión del editor. Sin ella, «Tu plan» es el de hoy. */
   cotizacion?: CotizacionDeTuPlan
+  // ── Planes libres (B2-S2 / D3a). Todos opcionales: un SERVIDOR anterior, o con el interruptor apagado, no los manda y «Tu plan» es
+  // el de hoy. Se leen a la defensiva donde se usan (`modoDeTuPlan`, `TuPlanLibre`): un valor que no cuadra no se pinta.
+  /** Qué «Tu plan» se pinta. Sin él (y sin `botones`), la página de hoy. */
+  modoDelPlan?: 'LIBRES' | 'CLASICO' | 'DESCONOCIDO'
+  /** El plan del negocio en la v2 vigente; `null` = ninguno (p. ej. el Básico híbrido con nada cobrando). */
+  planId?: string | null
+  /** Hasta cuándo está cubierto (ISO), con lo que ya pagó o le dieron. */
+  pagadoHasta?: string | null
+  finDeGracia?: string | null
+  /** El día en que pasa a Gratis si nada lo renueva (ISO, toda la cadena de periodos con su gracia); null si algo lo renueva o no aplica. */
+  pasaAGratisEl?: string | null
+  /** La cortesía, prueba, prepago o prórroga que da el acceso de hoy. */
+  planLocal?: { tipo: string; planId: string; planName: string; hasta: string; finDeGracia?: string } | null
+  /** Lo que el SERVIDOR deja hacer en «Tu plan» (ver `plan/botonesDeTuPlan.ts`). */
+  botones?: string[]
+  cobroAlVencer?: {
+    estado: string
+    planName: string
+    intervalo: 'MONTHLY' | 'YEARLY' | null
+    marca: string | null
+    ultimos4: string | null
+    seCobraEl: string | null
+    importeCents: number | null
+    apunteId: string
+    revision: number
+  } | null
+  pagoManual?: { transferenciaDisponible: boolean; intentos: unknown[]; conTarjetaAutomatica: string | null }
+  planDeLaTarjeta?: { planId: string; planName: string } | null
+  pagaDoce?: { via: 'APUNTE' | 'COMPRA' | 'GUARDAR' | 'PAGAR_HOY'; planId: string; planName: string; importeCents: number | null } | null
+  subeA?: { planId: string; planName: string } | null
+  /** Texto del SERVIDOR (ya con las fechas en la zona del negocio): se enseña tal cual. */
+  mensajeDelCobro?: string | null
+  cobroFallido?: { el: string; hasta: string } | null
+  /** La suscripción o el apunte que cobra. `importeCents` en centavos con IVA. */
+  obligacion?: {
+    tipo: 'SUSCRIPCION' | 'APUNTE'
+    id: string
+    revision: number
+    planId: string
+    planName: string
+    intervalo: 'MONTHLY' | 'YEARLY' | null
+    importeCents: number | null
+    estado: 'AL_DIA' | 'COBRANDO' | 'FALLO' | 'REVISAR'
+    seCobraEl: string | null
+    hasta: string | null
+  } | null
 }
 
 /** Get the venue's base-plan state. */
@@ -307,6 +358,14 @@ export interface VenuePlanTierInfo {
   grantedFeatureCodes?: string[]
   /** Plan Básico: el Básico del negocio da acceso hoy (no es un tier). Sólo llega en `true`; un servidor anterior no lo manda. */
   basicPlanActive?: boolean
+  /**
+   * Planes libres, sólo con una v2 vigente (SERVIDOR `vistaDelPlanV2`): el plan del negocio, su nombre, el plan que trae cada función
+   * (`'NONE'` = ninguno) y la escalera de planes. Van juntos: si uno llega mal formado, no llega ninguno.
+   */
+  planId?: string
+  planName?: string
+  planFeaturePlans?: Record<string, string>
+  planLadder?: { id: string; nombre: string; rango: number }[]
 }
 
 /** Get the venue's plan-tier gating signal (readable by every role). */
@@ -325,8 +384,20 @@ const accessInfo = z
     basicPlanActive: z.boolean().optional(),
   })
   .refine(value => value.accessSchemaVersion !== 1 || (value.accessObservedAt !== undefined && value.grantedFeatureCodes !== undefined))
+// Planes libres: los cuatro campos se leen juntos y aparte. Un mapa sin su escalera mentiría el plan; y si fallaran dentro de
+// `accessInfo` tumbarían la lectura entera, que quita a propósito todos los carteles de plan (fail-open del candado).
+const planesLibres = z.object({
+  planId: z.string().min(1),
+  planName: z.string().min(1),
+  planFeaturePlans: z.record(z.string(), z.string().min(1)),
+  planLadder: z.array(z.object({ id: z.string().min(1), nombre: z.string().min(1), rango: z.number().int() })).max(50),
+})
 // Required fields are runtime-validated; this project's non-strict TS mode makes Zod infer optional keys.
-export const parseVenuePlanTierInfo = (value: unknown): VenuePlanTierInfo => accessInfo.parse(value) as VenuePlanTierInfo
+export const parseVenuePlanTierInfo = (value: unknown): VenuePlanTierInfo => {
+  const info = accessInfo.parse(value) as VenuePlanTierInfo
+  const v2 = planesLibres.safeParse(value)
+  return v2.success ? { ...info, ...(v2.data as Required<Pick<VenuePlanTierInfo, keyof z.infer<typeof planesLibres>>>) } : info
+}
 export const getVenuePlanTierInfo = async (venueId: string): Promise<VenuePlanTierInfo> => {
   const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan-tier`)
   return parseVenuePlanTierInfo(response.data.data)
@@ -344,9 +415,9 @@ export const reactivateVenuePlan = async (venueId: string): Promise<PlanState> =
   return response.data.data
 }
 
-/** Apply a retention offer (discount or pause) to prevent cancellation. */
-export const applyRetentionOffer = async (venueId: string, offer: 'discount' | 'pause'): Promise<void> => {
-  await api.post(`/api/v1/dashboard/venues/${venueId}/plan/retention-offer`, { offer })
+/** Apply the retention discount to prevent cancellation. */
+export const applyRetentionOffer = async (venueId: string): Promise<void> => {
+  await api.post(`/api/v1/dashboard/venues/${venueId}/plan/retention-offer`, { offer: 'discount' })
 }
 
 /**
@@ -390,6 +461,47 @@ export interface SeatStatus {
   current: number
   allowed: boolean
   exempt: boolean
+  /**
+   * Quienes el tope apagó y la dueña puede volver a activar (hz:4f44541a:D13). Opcional: un SERVIDOR anterior no lo manda.
+   * `people` trae hasta 20, las apagadas al último primero; `total` es el número real.
+   */
+  suspendedByCap?: {
+    total: number
+    people: SeatCapSuspendedPerson[]
+  }
+  /** Cuándo empezó el SERVIDOR esta lectura: de dos, manda la más nueva (Codex c12). Opcional: un SERVIDOR anterior no la manda. */
+  readAt?: string
+}
+
+export interface SeatCapSuspendedPerson {
+  id: string
+  firstName: string
+  lastName: string
+  role: string
+  since: string | null
+}
+
+/** Por qué alguien de la lista no volvió: no cupo en el plan, tiene un puesto mayor, o ya no estaba apagada. */
+export type SeatCapNotRestoredReason = 'NO_ROOM' | 'OUT_OF_REACH' | 'NOT_SUSPENDED'
+
+/**
+ * «Volver a activarlas»: el SERVIDOR prende sólo a las personas de la lista que caben en el plan y no tienen un puesto mayor
+ * al de quien toca. Devuelve a quiénes prendió y, de las demás, por qué no (lo vio al escribir, con sus candados).
+ */
+export const reactivateSeatCapSuspended = async (
+  venueId: string,
+  staffVenueIds: string[],
+): Promise<{
+  restored: string[]
+  notRestored?: { id: string; reason: SeatCapNotRestoredReason }[]
+  cap: number | null
+  remaining: number
+  /** Cómo quedó el cupo justo después de escribir (parada 4: una sola fuente). Opcional: un SERVIDOR anterior no lo manda. */
+  seatStatus?: SeatStatus
+}> => {
+  // Con tope (Codex c8 #1): un SERVIDOR colgado no deja la ventana «Volviendo a activar…» abierta para siempre.
+  const response = await api.post(`/api/v1/dashboard/venues/${venueId}/team/seat-cap/reactivate`, { staffVenueIds }, { timeout: 30_000 })
+  return response.data.data
 }
 
 /**
@@ -420,13 +532,22 @@ export interface DowngradePreview {
 
 /** Get the venue's seat-cap status (drives the invite paywall). */
 export const getVenueSeatStatus = async (venueId: string): Promise<SeatStatus> => {
-  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/seat-status`)
+  // Con tope: una lectura colgada no se queda como la vigente; al volver a Equipo o a la pestaña se pide otra (Codex c14 #1).
+  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/seat-status`, { timeout: 15_000 })
   return response.data.data
 }
 
-/** Get the Pro→Free downgrade preview (who stays / who gets deactivated). */
-export const getDowngradePreview = async (venueId: string): Promise<DowngradePreview> => {
-  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/downgrade-preview`)
+/**
+ * Who stays / who gets deactivated: going to Gratis, or (planes libres D3b) buying `planId`, with the cap of the publication being quoted.
+ */
+export const getDowngradePreview = async (
+  venueId: string,
+  plan?: { planId: string; intervalo: 'MONTHLY' | 'YEARLY'; liga?: string },
+): Promise<DowngradePreview> => {
+  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/downgrade-preview`, {
+    // Planes libres D2-5: la liga de un plan OCULTO (el SERVIDOR la exige para el tope de ese plan).
+    params: plan ? { planId: plan.planId, intervalo: plan.intervalo, ...(plan.liga ? { liga: plan.liga } : {}) } : {},
+  })
   return response.data.data
 }
 

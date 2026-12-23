@@ -18,6 +18,8 @@ export interface RefundableItem {
   priorRefundedQty?: number
   /** Total amount already refunded for this orderItemId (decimal) */
   priorRefundedAmount?: number
+  /** Renglón de un paquete de clases (hz:433063d4:D18): su dinero sólo sale con «Devolver paquete», nunca por renglones. */
+  creditPackId?: string | null
 }
 
 /**
@@ -81,6 +83,7 @@ export function refundableItemsFromOrder(orderItems: any[], refunds: any[]): Ref
       trackInventory: !!item.product?.trackInventory,
       priorRefundedQty,
       priorRefundedAmount,
+      creditPackId: item.creditPackId ?? null,
     }
   })
 }

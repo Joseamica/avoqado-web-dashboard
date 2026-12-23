@@ -205,6 +205,9 @@
     "requiresOnline": "Esta acción requiere que el terminal esté conectado",
     "offlineQueued": "Terminal offline — se ejecutará al reconectarse",
     "dangerousAction": "Esta es una acción peligrosa que puede afectar las operaciones del terminal",
+    "confirmTitle": "Confirmar comando",
+    "confirmDesc": "¿Seguro que quieres enviar el comando «{{command}}» a la terminal {{terminal}}?",
+    "execute": "Ejecutar",
     "groups": {
       "deviceState": "Estado del Dispositivo",
       "appLifecycle": "Ciclo de Vida de la App",
@@ -366,7 +369,7 @@
     "terminalTypes": {
       "tpvAndroid": "TPV Android",
       "tpvIOS": "TPV iOS",
-      "printerReceipt": "Impresora Recibos",
+      "printerReceipt": "Impresora de tickets",
       "printerKitchen": "Impresora Cocina",
       "kds": "KDS"
     },
@@ -430,7 +433,7 @@
     "activateMaintenance": "Activar Modo Mantenimiento",
     "updateStatus": "Actualizar Estado",
     "systemDetails": "Detalles del Sistema",
-    "venueId": "ID del Venue",
+    "venueId": "ID de la sucursal",
     "created": "Creado",
     "lastUpdate": "Última Actualización",
     "activatedOn": "Activado el",
@@ -456,7 +459,7 @@
       "serialRequired": "El número de serie es obligatorio"
     },
     "errors": {
-      "venueOrTpvUndefined": "El ID del Venue o TPV no está definido",
+      "venueOrTpvUndefined": "El ID de la sucursal o TPV no está definido",
       "updateFailed": "Error al actualizar el terminal",
       "loadError": "Error al cargar el terminal",
       "tpvIdUndefined": "El ID del TPV no está definido",
@@ -491,8 +494,8 @@
     "showTipScreenDesc": "Muestra opciones de propina al cliente antes de procesar el pago",
     "showReviewScreen": "Mostrar pantalla de reseñas",
     "showReviewScreenDesc": "Permite al cliente dejar una reseña después del pago",
-    "showReceiptScreen": "Mostrar opciones de recibo",
-    "showReceiptScreenDesc": "Muestra opciones para enviar o imprimir recibo después del pago",
+    "showReceiptScreen": "Mostrar opciones de ticket",
+    "showReceiptScreenDesc": "Muestra opciones para enviar o imprimir el ticket después del pago",
     "requirePinLogin": "Requerir PIN para login",
     "requirePinLoginDesc": "Requiere que el personal ingrese un PIN para iniciar sesión en el terminal",
     "defaultTipPercentage": "Propina pre-seleccionada",
@@ -549,7 +552,7 @@
     "selectMerchant": "Seleccionar comercio",
     "showMerchantSelection": "Mostrar selección",
     "paymentSection": "Experiencia de Pago",
-    "paymentSectionDesc": "Configura el flujo de cobro y opciones de recibo",
+    "paymentSectionDesc": "Configura el flujo de cobro y opciones de ticket",
     "allowOfflineCardPayment": "Cobrar aunque el servidor no responda",
     "allowOfflineCardPaymentDesc": "Permite cobrar con tarjeta aunque Avoqado no esté disponible. El cobro pasa por el procesador (Blumon) y se registra al volver la conexión. Úsalo solo en terminales con red inestable.",
     "allowOfflineCardPaymentVersionGate": "Requiere TPV v2.5.0 o superior. Esta terminal tiene v{{version}}.",
@@ -579,7 +582,7 @@
     "showCheckout": "Mostrar Cobrar",
     "showCheckoutDesc": "Muestra el botón de Cobrar (Checkout unificado) en la pantalla de inicio",
     "showCryptoOption": "Pago con Crypto",
-    "showCryptoOptionDesc": "Muestra la opción de pago con criptomonedas en la selección de método de pago",
+    "showCryptoOptionDesc": "Muestra la opción de pago con criptomonedas al elegir la forma de pago",
     "experimental": "Experimental",
     "cellularFailoverSection": "Conmutación a Celular",
     "cellularFailoverSectionDesc": "Cambia automáticamente a red celular cuando el Wi-Fi falla (experimental)",
@@ -752,7 +755,7 @@
         "postalCodeRequired": "El código postal es obligatorio",
         "countryRequired": "El país es obligatorio"
       },
-      "venueDataIncomplete": "El perfil de tu establecimiento no tiene información completa de dirección o contacto. Por favor, completa los detalles de envío manualmente."
+      "venueDataIncomplete": "El perfil de tu sucursal no tiene información completa de dirección o contacto. Por favor, completa los detalles de envío manualmente."
     },
     "step3": {
       "title": "Método de Pago",
@@ -795,7 +798,7 @@
       "title": "Revisar y Confirmar",
       "description": "Revisa tu orden antes de realizar el pedido",
       "orderSummary": "Resumen del Pedido",
-      "itemsTitle": "Artículos",
+      "itemsTitle": "Productos",
       "shippingTitle": "Envío",
       "paymentTitle": "Método de pago",
       "terminalSelected": "Terminal",
@@ -852,7 +855,7 @@
     "columns": {
       "orderNumber": "# Pedido",
       "date": "Fecha",
-      "items": "Items",
+      "items": "Productos",
       "total": "Total",
       "method": "Método",
       "status": "Estado"
@@ -888,7 +891,7 @@
     "detail": {
       "title": "Pedido",
       "notFound": "Pedido no encontrado",
-      "items": "Items",
+      "items": "Productos",
       "shipping": "Dirección de envío",
       "assignedTerminals": "Terminales asignados",
       "activationCode": "Código de activación",
@@ -1053,7 +1056,8 @@
       "locked": "Bloqueada: nadie puede usarla hasta que la desbloquees."
     },
     "tabs": {
-      "messages": "Mensajes"
+      "messages": "Mensajes",
+      "security": "Seguridad"
     },
     "sections": {
       "thisDevice": "Este dispositivo",
@@ -1156,6 +1160,18 @@
       "sinElegir": "Sin elegir",
       "noAplica": "No aplica a este tipo de aparato"
     },
+    "caja": {
+      "label": "Caja de este aparato",
+      "principal": "Caja principal",
+      "ninguna": "Ninguna — no pide caja; su efectivo sale aparte, en «Efectivo sin corte»",
+      "ningunaCorto": "Ninguna",
+      "saving": "Guardando…",
+      "applies": "Cambia desde el siguiente cobro (si el aparato está sin internet, al conectarse). Lo que ya cobró se queda en su caja.",
+      "needsUpdate": "Actualiza la app de {{aparato}} para pasarla a {{caja}}",
+      "noPermission": "Necesitas el permiso «Administrar cajas» para cambiarla.",
+      "saveError": "No se pudo cambiar la caja.",
+      "uncertain": "No supimos si se guardó: revisa la caja de este aparato."
+    },
     "setup": {
       "title": "Qué hace este aparato",
       "what": "¿Qué hace?",
@@ -1204,10 +1220,10 @@
       "recommended": "Recomendado"
     },
     "settings": {
-      "inherit": "Usar los ajustes de la organización",
-      "inheritDesc": "Propina, recibo, PIN y pantallas igual que las otras terminales.",
+      "inherit": "Usar los ajustes del negocio",
+      "inheritDesc": "Propina, ticket, PIN y pantallas igual que las otras terminales.",
       "customize": "Personalizar sólo esta terminal",
-      "customizeDesc": "Lo que no cambies sigue a la organización."
+      "customizeDesc": "Lo que no cambies sigue al negocio."
     },
     "submitWithCode": "Crear y generar código",
     "submitActivate": "Crear y activar",
@@ -1262,5 +1278,36 @@
     "menusCargados": "{{cargados}} de {{total}} menús",
     "mostrarMasMenus": "Mostrar más menús",
     "menusDelAparato": "Menús de {{aparato}}: {{menus}}"
+  },
+  "screenLock": {
+    "title": "Bloqueo de pantalla con PIN",
+    "description": "Si nadie toca la pantalla de este aparato, se tapa y pide PIN. Viene apagado.",
+    "comingSoon": "Muy pronto",
+    "minutesLabel": "Se bloquea después de",
+    "minutes_one": "{{count}} minuto",
+    "minutes_other": "{{count}} minutos",
+    "coverage": "Se tapa sólo la pantalla del POS, sea la chica o la grande. La del cliente y el kiosco nunca se tapan.",
+    "activation": "Se activa cuando quien usa el aparato escribe su PIN una vez.",
+    "needsUpdate": "Este aparato necesita actualizar la app para bloquearse.",
+    "readOnly": "Sólo un administrador o propietario puede cambiarlo.",
+    "whoTitle": "Quién lo puede cambiar",
+    "whoBody": "Administradores, propietarios y superadmin. Los demás lo ven sin poder moverlo.",
+    "howTitle": "Cómo se entra",
+    "howBody": "Cada quien con su propio PIN: el sistema reconoce quién es y entra con su nombre y sus permisos. Sin internet, sólo quien tiene la sesión en ese aparato.",
+    "savedOn": "Bloqueo de pantalla prendido",
+    "savedOff": "Bloqueo de pantalla apagado",
+    "savedMinutes": "Se bloquea después de {{minutes}}",
+    "saveError": "No se guardó el bloqueo de pantalla",
+    "forbidden": "Sólo un administrador o propietario puede cambiar el bloqueo de pantalla.",
+    "movedVenue": "Este aparato cambió de sucursal: recarga la página.",
+    "uncertainTitle": "Revisando si se guardó",
+    "uncertain": "No hubo respuesta clara del servidor. Volvemos a leer cómo quedó.",
+    "loadError": "No se pudo cargar el bloqueo de pantalla.",
+    "lastChange": "Último cambio: {{detail}}",
+    "lastChangeSource": {
+      "DASHBOARD": "desde el panel",
+      "POS": "desde el POS",
+      "MCP": "desde el asistente de IA"
+    }
   }
 }

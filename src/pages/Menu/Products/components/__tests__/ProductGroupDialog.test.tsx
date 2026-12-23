@@ -11,18 +11,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const grupos = vi.hoisted(() => ({ getProductGroup: vi.fn(), updateProductGroup: vi.fn(), getArchivedVariants: vi.fn(), listOptionLibrary: vi.fn() }))
 const menu = vi.hoisted(() => ({ updateProduct: vi.fn(), deleteProduct: vi.fn(), getMenuCategories: vi.fn(), getModifierGroups: vi.fn() }))
-const plan = vi.hoisted(() => ({ hasAccess: true }))
+const plan = vi.hoisted(() => ({ hasAccess: true, venueTier: {} as Record<string, unknown> }))
 const avisos = vi.hoisted(() => ({ toast: vi.fn() }))
 const maestro = vi.hoisted(() => ({ atrapa: false }))
 vi.mock('@/services/productGroups.service', () => grupos)
 vi.mock('@/services/menu.service', async o => ({ ...(await o<object>()), ...menu }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useVenueTier: () => plan.venueTier,
   useTierFeatureAccess: () => ({ hasAccess: plan.hasAccess, isResolved: true, requiredTier: 'PRO', isLoading: false }),
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: avisos.toast }) }))
 vi.mock('@/features/master-catalog/use-master-catalog-error', () => ({ useMasterCatalogError: () => () => maestro.atrapa }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k: string, o?: { plan?: string }) => (o?.plan ? `${k}:${o.plan}` : k), i18n: { language: 'es' } }),
+}))
 // Componentes vecinos pesados: se simulan (sus pruebas propias viven en su módulo).
 const iva = vi.hoisted(() => ({ encendido: true as boolean | undefined, bloqueos: undefined as unknown[] | undefined }))
 vi.mock('@/pages/Menu/Products/components/SelectorIva', () => ({
@@ -86,6 +89,7 @@ function pintar(groupId = 'g1', onClose: () => void = () => {}) {
 
 beforeEach(() => {
   plan.hasAccess = true
+  plan.venueTier = {}
   iva.encendido = true
   iva.bloqueos = undefined
   maestro.atrapa = false
@@ -128,8 +132,21 @@ describe('ProductGroupDialog', () => {
     plan.hasAccess = false
     pintar()
     expect(await screen.findByLabelText('padre.nombre')).toBeDisabled()
-    expect(screen.getByText('familia.avisoPlan')).toBeInTheDocument()
+    expect(screen.getByText(/^familia\.avisoPlan:/)).toBeInTheDocument()
     expect(screen.getByLabelText('variantesTabla.precio')).not.toBeDisabled()
+  })
+
+  it('🔴 Codex D1 código r1 #1: con planes libres el aviso nombra el plan que de verdad trae las variantes, o que ya ningún plan las trae', async () => {
+    plan.hasAccess = false
+    const basico = { id: 'BASICO_2', nombre: 'Básico', rango: 1 }
+    const escalera = [{ id: 'FREE', nombre: 'Gratis', rango: 0 }, basico]
+    plan.venueTier = { escalera, planDeLaFuncion: () => basico }
+    const { unmount } = pintar()
+    expect(await screen.findByText('familia.avisoPlan:Básico')).toBeInTheDocument()
+    unmount()
+    plan.venueTier = { escalera, planDeLaFuncion: () => null }
+    pintar()
+    expect(await screen.findByText('familia.avisoPlanFuera')).toBeInTheDocument()
   })
 
   it('una familia archivada se ve en sólo lectura', async () => {

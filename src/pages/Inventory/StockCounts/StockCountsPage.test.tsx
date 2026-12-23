@@ -26,7 +26,7 @@ import type { StockCountRow } from '@/services/stockCount.service'
 const t = (key: string | string[], opts?: Record<string, unknown>) => {
   if (typeof key !== 'string') return String(key)
   const raw = key.split('.').reduce<any>((o, k) => o?.[k], es)
-  if (typeof raw !== 'string') return key
+  if (typeof raw !== 'string') return (opts?.defaultValue as string | undefined) ?? key
   return raw.replace(/\{\{(\w+)\}\}/g, (_, k) => String(opts?.[k] ?? ''))
 }
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t, i18n: { language: 'es' } }) }))

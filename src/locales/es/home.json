@@ -13,9 +13,9 @@
     "last30": "Últimos 30 días",
     "from": "Desde",
     "to": "Hasta",
-    "venue": "Local",
+    "venue": "Sucursal",
     "provider": "Proveedor",
-    "allVenues": "Todos los Locales",
+    "allVenues": "Todas las sucursales",
     "allProviders": "Todos los Proveedores"
   },
   "comparison": {
@@ -25,7 +25,10 @@
     "prev30days": "30 días anteriores",
     "trending": "tendencia",
     "thisMonth": "este mes",
-    "showingTotal": "Mostrando total"
+    "showingTotal": "Mostrando total",
+    "new": "nuevo",
+    "untilSameTime": "{{periodo}}, a la misma hora",
+    "noChange": "Sin cambios"
   },
   "payments": {
     "methods": {
@@ -40,7 +43,7 @@
     "csv": "Exportar como CSV (Excel)",
     "payments": "Pagos",
     "reviews": "Reseñas",
-    "paymentMethods": "Métodos de Pago",
+    "paymentMethods": "Formas de pago",
     "summary": "Resumen"
   },
   "noData": "No hay datos disponibles",
@@ -60,7 +63,7 @@
   },
   "sections": {
     "bestSellers": "Productos mejor vendidos",
-    "paymentMethods": "Métodos de pago",
+    "paymentMethods": "Formas de pago",
     "peakHours": "Horas Pico de Ventas",
     "peakHoursDesc": "Actividad de ventas por hora del día",
     "tipsOverTime": "Propinas a lo largo del tiempo",
@@ -83,23 +86,23 @@
     "hourOfDay": "Hora del día",
     "transactionsSuffix": "transacciones",
     "avg": "promedio",
-    "orders": "órdenes",
+    "orders": "ventas",
     "margin": "margen",
     "sold": "vendidos",
-    "totalOrders": "Órdenes totales",
-    "ordersLabel": "Órdenes",
+    "totalOrders": "Ventas totales",
+    "ordersLabel": "Ventas",
     "rating": "Calificación",
     "reviewCount": "N° Reviews",
     "prepTime": "Tiempo Real",
     "target": "Meta"
   },
   "orderFrequency": {
-    "title": "Frecuencia de Órdenes",
-    "desc": "Número de órdenes por hora"
+    "title": "Frecuencia de ventas",
+    "desc": "Número de ventas por hora"
   },
   "aov": {
     "title": "Ticket Promedio",
-    "desc": "Valor promedio por orden"
+    "desc": "Valor promedio por venta"
   },
   "customerSatisfaction": {
     "title": "Satisfacción del Cliente",
@@ -133,7 +136,7 @@
   },
   "salesHeatmap": {
     "title": "Mapa de Calor",
-    "desc": "Volumen de órdenes por hora y día"
+    "desc": "Volumen de ventas por hora y día"
   },
   "discountAnalysis": {
     "title": "Análisis de Descuentos",
@@ -172,6 +175,8 @@
     "PICKUP": "Recoger"
   },
   "reservationStatus": {
+    "PENDING": "Pendiente",
+    "CHECKED_IN": "Llegó",
     "CONFIRMED": "Confirmada",
     "COMPLETED": "Completada",
     "CANCELLED": "Cancelada",
@@ -182,7 +187,7 @@
     "name": "Nombre",
     "role": "Rol",
     "sales": "Ventas",
-    "orders": "Órdenes",
+    "orders": "N.º de ventas",
     "tips": "Propinas"
   },
   "error": {
@@ -196,8 +201,9 @@
     "avgTipPercentage": "Promedio propinas %",
     "totalTransactions": "Total transacciones",
     "avgTicket": "Ticket promedio",
-    "totalOrders": "Órdenes totales",
-    "avgItemsPerOrder": "Artículos por orden",
+    "totalOrders": "Ventas totales",
+    "totalOrdersEntertainment": "Compras totales",
+    "avgItemsPerOrder": "Productos por venta",
     "avgItemsPerOrderRetail": "Productos por venta",
     "uniqueCustomers": "Clientes únicos",
     "totalDiscounts": "Total descuentos",
@@ -206,15 +212,27 @@
     "splh": "Ventas por hora laboral",
     "totalReservations": "Reservaciones",
     "noShowRate": "No-show %",
-    "cancellationRate": "Cancelación %"
+    "cancellationRate": "Cancelación %",
+    "lecturaCaida": "No pudimos calcular algunas tarjetas: por eso dicen «—».",
+    "comparacionCaida": "No pudimos calcular el periodo anterior de algunas tarjetas: ésas no se comparan.",
+    "sinDato": {
+      "ordenes": "Sin {{ordenes}} en este periodo",
+      "comensales": "Ninguna cuenta trae comensales",
+      "reservas": "Sin reservaciones en este periodo",
+      "cobros": "Sin cobros en este periodo",
+      "cobrosIncompletos": "Faltan cobros por leer"
+    },
+    "sinPermiso": {
+      "reservas": "Necesitas permiso de Reservaciones para ver las reservas"
+    }
   },
   "emptyChart": {
     "weekdaySales": "Aún no hay ventas registradas en este período",
     "categoryMix": "No hay categorías con ventas en este rango",
     "revenue": "No hay ingresos para mostrar tendencia",
-    "aov": "No hay órdenes para calcular ticket promedio",
+    "aov": "No hay ventas para calcular ticket promedio",
     "tips": "No se han registrado propinas en este período",
-    "orderFrequency": "No hay órdenes para mostrar frecuencia",
+    "orderFrequency": "No hay ventas para mostrar frecuencia",
     "reservations": "No hay reservaciones en este período",
     "staffRanking": "No hay actividad de personal en este período"
   },
@@ -263,7 +281,7 @@
           "steps": {
             "overview": {
               "title": "Inventario",
-              "description": "Controla materias primas, recetas, proveedores y órdenes de compra. Mantén el stock al día y conoce tus costos reales por producto."
+              "description": "Controla insumos, recetas, proveedores y órdenes de compra. Mantén el stock al día y conoce tus costos reales por producto."
             }
           }
         },
@@ -271,7 +289,7 @@
           "steps": {
             "overview": {
               "title": "Pagos y pedidos",
-              "description": "Aquí ves cada transacción: pagos, pedidos, ligas de pago y terminal virtual. Filtra por método, mesero o fecha."
+              "description": "Aquí ves cada transacción: pagos, pedidos, ligas de pago y terminal virtual. Filtra por forma de pago, mesero o fecha."
             }
           }
         },
@@ -303,7 +321,7 @@
           "steps": {
             "overview": {
               "title": "Reportes",
-              "description": "Resumen de ventas, ventas por artículo, balance disponible y más. Insights detallados de tu operación día con día."
+              "description": "Resumen de ventas, ventas por producto, balance disponible y más. Insights detallados de tu operación día con día."
             }
           }
         },
@@ -311,7 +329,7 @@
           "steps": {
             "overview": {
               "title": "Configuración",
-              "description": "Ajustes del negocio: datos del local, notificaciones, facturación e integraciones. Aquí termina tu tour — ¡a operar!"
+              "description": "Ajustes del negocio: datos de la sucursal, notificaciones, facturación e integraciones. Aquí termina tu tour — ¡a operar!"
             }
           }
         }
@@ -332,15 +350,15 @@
       "steps": {
         "buyTpv": {
           "title": "Compra tu primer TPV",
-          "description": "Ordena tu primer terminal Avoqado (PAX A910S o NexGo) — pago con tarjeta o SPEI, llega configurado a tu venue."
+          "description": "Ordena tu primer terminal Avoqado (PAX A910S o NexGo) — pago con tarjeta o SPEI, llega configurado a tu sucursal."
         },
         "catalog": {
-          "title": "Crea tu catálogo de artículos",
+          "title": "Crea tu catálogo de productos",
           "description": "Agrega categorías y productos o servicios para empezar a cobrar a tus clientes."
         },
         "inventory": {
           "title": "Configura tu inventario",
-          "description": "Registra materias primas, recetas y stock inicial para llevar control de costos."
+          "description": "Registra insumos, recetas y stock inicial para llevar control de costos."
         },
         "team": {
           "title": "Invita a tu equipo",
@@ -384,19 +402,39 @@
       "noCompare": "Sin datos del periodo anterior para comparar"
     },
     "performance": {
+      "compareUntil": "{{periodo}} · hasta {{hora}}",
       "title": "Rendimiento",
       "netSales": "Ventas netas",
       "noData": "No hay datos disponibles para el período seleccionado",
       "today": "Hoy",
       "ndLabel": "N/D",
       "compareFailed": "No pudimos cargar el periodo de comparación: lo que ves es sólo el periodo actual.",
+      "ventasFailed": "No pudimos calcular las ventas netas y brutas.",
+      "compareVentasFailed": "No pudimos calcular las ventas del periodo anterior: netas, brutas, reembolsos y descuentos no se comparan.",
+      "ventasLoading": "Calculando ventas",
       "details": {
         "grossSales": "Ventas brutas",
         "transactions": "Transacciones",
-        "laborShare": "% de mano de obra de ventas netas",
+        "refunds": "Reembolsos",
         "avgSale": "Venta media",
-        "discounts": "Artículos de cortesía y descuentos",
-        "tips": "Propinas"
+        "discounts": "Productos de cortesía y descuentos",
+        "tips": "Propinas",
+        "salesPerLaborHour": "Ventas por hora laboral"
+      },
+      "porHora": {
+        "cuenta": "{{cobrado}} cobrado ÷ {{tiempo}} · {{ventana}}",
+        "ahora": "ahora",
+        "sinHoras": "Sin horas registradas en el checador",
+        "porRevisar_one": "{{count}} checada por revisar en Asistencia",
+        "porRevisar_other": "{{count}} checadas por revisar en Asistencia",
+        "porRevisar": "{{count}} checadas por revisar en Asistencia",
+        "checadorApagado": "El checador está apagado: actívalo en Asistencia",
+        "sinPermiso": "Necesitas permiso de Asistencia para ver las horas",
+        "noEmpieza": "Este día de negocio empieza a las 4:00 a. m.",
+        "cobrosIncompletos": "Faltan cobros por leer: no se calcula",
+        "noSePudo": "No se pudo leer.",
+        "reintentar": "Reintentar",
+        "demasiadosDias": "Elige 366 días o menos para ver las ventas por hora laboral"
       }
     },
     "datePicker": {
@@ -441,7 +479,7 @@
       "balance": "Saldo",
       "quickActions": "Acciones rápidas",
       "actions": {
-        "addItem": "Añadir artículo",
+        "addItem": "Añadir producto",
         "viewPayments": "Ver pagos",
         "inventory": "Inventario",
         "reports": "Reportes de ventas"
@@ -469,10 +507,10 @@
       "paymentsSub": "8 completados",
       "paymentsSubCount_one": "{{count}} completado",
       "paymentsSubCount_other": "{{count}} completados",
-      "items": "Artículos",
-      "itemsSub": "2 artículos",
-      "itemsSubCount_one": "{{count}} artículo",
-      "itemsSubCount_other": "{{count}} artículos",
+      "items": "Productos",
+      "itemsSub": "2 productos",
+      "itemsSubCount_one": "{{count}} producto",
+      "itemsSubCount_other": "{{count}} productos",
       "devices": "Dispositivos",
       "devicesSub": "2 dispositivos",
       "devicesSubCount_one": "{{count}} dispositivo",
@@ -485,7 +523,7 @@
     "progress": "{{done}} de {{total}} listos",
     "toggle": "Mostrar u ocultar",
     "items": {
-      "profile": "Dirección de tu local",
+      "profile": "Dirección de tu sucursal",
       "documents": "Sube tus documentos",
       "online": "Cobros en línea (opcional)",
       "terminal": "Compra tu terminal (opcional)"
@@ -496,17 +534,17 @@
     "pageSubtitle": "Sólo te pedimos lo que no viene en tus documentos. Tus datos fiscales y bancarios los leemos de lo que subas.",
     "sections": {
       "business": "Tu negocio",
-      "businessDesc": "Tipo de persona y dirección del local.",
+      "businessDesc": "Tipo de persona y dirección de la sucursal.",
       "identity": "Quién es el responsable",
       "identityDesc": "RFC, CURP y domicilio de quien firma.",
       "bank": "Dónde te depositamos",
       "bankDesc": "La CLABE de la cuenta a la que llega tu dinero.",
-      "address": "Dirección de tu local",
-      "addressDesc": "La que sale en tus recibos y a donde te mandamos la terminal."
+      "address": "Dirección de tu sucursal",
+      "addressDesc": "La que sale en tus tickets y a donde te mandamos la terminal."
     },
-    "addressLabel": "Dirección del local",
+    "addressLabel": "Dirección de la sucursal",
     "addressPlaceholder": "Calle, número, colonia",
-    "addressRequired": "Escribe la dirección completa de tu local",
+    "addressRequired": "Escribe la dirección completa de tu sucursal",
     "cityLabel": "Ciudad",
     "stateLabel": "Estado",
     "zipLabel": "Código postal",

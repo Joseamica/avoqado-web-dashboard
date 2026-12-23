@@ -13,6 +13,9 @@ import {
   type AmountFilter,
 } from '@/components/filters'
 import { DateRangePicker } from '@/components/date-range-picker'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
+import { diasEnteros, fechaDelNegocio } from '@/components/fechasDelSelector'
+import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import {
   AlertDialog,
@@ -45,11 +48,11 @@ import { useToast } from '@/hooks/use-toast'
 import { useDebounce } from '@/hooks/useDebounce'
 import { cn } from '@/lib/utils'
 import { commissionService } from '@/services/commission.service'
+import type { PaymentCommission } from '@/types/commission'
 import { PaymentMethod, PaymentRecordType, PaymentStatus, Payment as PaymentType, StaffRole } from '@/types'
 import { apiErrorDescription } from '@/utils/apiError'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
-import { DateTime } from 'luxon'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
 import getIcon from '@/utils/getIcon'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -157,13 +160,10 @@ export default function Payments() {
   const [waiterFilter, setWaiterFilter] = useState<string[]>([])
   // Filtro «Aparato» (terminal o POS; SIN_APARATO = ligas de pago y panel): con él, las tarjetas dicen cuánto cobró ese aparato.
   const [deviceFilter, setDeviceFilter] = useState<string[]>([])
-  // Date range state — defaults to last 365 days.
+  // Date range state — defaults to last 365 days, en días de negocio (hz:117e7d39:D6: de las 4:00 a las 3:59:59.999).
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>(() => {
-    const now = DateTime.now().setZone(venueTimezone)
-    return {
-      from: now.minus({ days: 365 }).startOf('day').toJSDate(),
-      to: now.endOf('day').toJSDate(),
-    }
+    const hoy = fechaDelNegocio(new Date(), venueTimezone, HORA_DE_CORTE)
+    return diasEnteros(hoy.minus({ days: 365 }), hoy, HORA_DE_CORTE)
   })
   const [subtotalFilter, setSubtotalFilter] = useState<AmountFilter | null>(null)
   const [tipFilter, setTipFilter] = useState<AmountFilter | null>(null)
@@ -605,13 +605,13 @@ export default function Payments() {
     gcTime: 30 * 60 * 1000,
   })
 
-  // Create lookup map from paymentId to commission amount
+  // Create lookup map from paymentId to its commission (the sum, when a payment earned several)
   const commissionByPaymentId = useMemo(() => {
-    const map = new Map<string, number>()
+    const map = new Map<string, PaymentCommission>()
     if (commissionsData) {
       for (const [paymentId, commission] of Object.entries(commissionsData)) {
         if (commission?.netCommission) {
-          map.set(paymentId, commission.netCommission)
+          map.set(paymentId, commission)
         }
       }
     }
@@ -849,7 +849,8 @@ export default function Payments() {
         header: t('columns.waiter'),
         cell: ({ getValue, row }) => {
           const waiterName = getValue() as string
-          const commissionAmount = commissionByPaymentId.get(row.original.id) || 0
+          const commission = commissionByPaymentId.get(row.original.id)
+          const commissionAmount = commission?.netCommission || 0
 
           return (
             <div className="flex flex-col items-start">
@@ -857,6 +858,8 @@ export default function Payments() {
               {commissionAmount > 0 && (
                 <Badge
                   variant="soft"
+                  // De quién es: puede ser de otra persona que la de la columna, o de varias.
+                  title={(commission?.breakdown ?? [commission]).map(c => `${c?.staffName} (${c?.configName}): ${Currency(c?.netCommission ?? 0)}`).join(' · ')}
                   className="bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400 border-transparent text-xs px-2 py-0.5 mt-0.5"
                 >
                   {Currency(commissionAmount)}
@@ -1167,7 +1170,7 @@ export default function Payments() {
             title={t('title')}
             className="text-xl font-semibold"
             tooltip={t('info.list', {
-              defaultValue: 'Historial de pagos del venue con filtros, estado y acceso al detalle.',
+              defaultValue: 'Historial de pagos de la sucursal con filtros, estado y acceso al detalle.',
             })}
           />
           <p className="text-sm text-muted-foreground">
@@ -1282,6 +1285,7 @@ export default function Payments() {
                 initialDateTo={dateRange.to}
                 showCompare={false}
                 align="start"
+                horaDeCorte={HORA_DE_CORTE}
                 onUpdate={({ range }) => {
                   setDateRange({
                     from: range.from,
@@ -1289,6 +1293,7 @@ export default function Payments() {
                   })
                 }}
               />
+              <LeyendaDelCorte />
 
               <FilterPillBar onReset={resetFilters} resetLabel={t('filters.reset', { defaultValue: 'Borrar filtros' })}>
                 {/* Merchant Account Filter Pill */}
@@ -1537,6 +1542,7 @@ export default function Payments() {
           footer={
             <InfiniteScrollFooter
               loadedCount={filteredPayments.length}
+              fetchedCount={paymentsLoaded.length}
               totalCount={totalPayments || undefined}
               hasMore={!!hasNextPage}
               isFetching={isFetchingNextPage}
@@ -1746,6 +1752,7 @@ export default function Payments() {
         filenameStem="payments"
         segundoPlano={venueId ? { venueId, kind: 'cobros' } : undefined}
         activeFilterSummary={exportFilterSummary}
+        horaDeCorte={HORA_DE_CORTE}
       />
     </div>
   )

@@ -88,7 +88,7 @@ const OrganizationLayout: React.FC<OrganizationLayoutProps> = ({ catalogOnly = f
             <p>
               {t(
                 'accessDenied.message',
-                'No tienes permisos para ver esta organización. Solo los propietarios (OWNER) pueden acceder a las páginas de organización.',
+                'No tienes permisos para ver este negocio. Solo los propietarios (OWNER) pueden acceder a las páginas de negocio.',
               )}
             </p>
           </CardContent>
@@ -113,7 +113,7 @@ const OrganizationLayout: React.FC<OrganizationLayoutProps> = ({ catalogOnly = f
             <Separator orientation="vertical" className="h-4 mr-2 hidden sm:block" />
 
             {/* Breadcrumb */}
-            <Breadcrumb>
+            <Breadcrumb className="hidden sm:block">
               <BreadcrumbList>
                 <BreadcrumbItem>
                   <BreadcrumbLink as={Link} to={`/organizations/${orgId}`}>

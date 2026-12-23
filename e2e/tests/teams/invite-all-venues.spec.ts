@@ -28,11 +28,18 @@ async function selectRole(page: import('@playwright/test').Page, role: string) {
   await option.click()
 }
 
+// Propietario y «a todos los establecimientos» sólo los da la dueña de la ORGANIZACIÓN (hz:f65dda20:D3): ser OWNER de la tienda no basta.
+const DUENA_DE_LA_ORG = {
+  organizationMemberships: [
+    { organizationId: VENUE_ALPHA.organizationId, organizationName: 'Test Organization', role: 'OWNER', masterCatalogVisible: false },
+  ],
+}
+
 // ─── Tests ──────────────────────────────────────────────────────
 
 test.describe('Invite to All Venues checkbox', () => {
   test('1 — OWNER role with 2+ venues: checkbox visible, NO amber warning', async ({ page }) => {
-    await setupApiMocks(page, { userRole: StaffRole.OWNER })
+    await setupApiMocks(page, { userRole: StaffRole.OWNER, userOverrides: DUENA_DE_LA_ORG })
     await openInviteModal(page)
     await selectRole(page, 'Owner')
 
@@ -41,14 +48,14 @@ test.describe('Invite to All Venues checkbox', () => {
     await expect(checkbox).toBeVisible()
 
     // "Dar acceso a todos los establecimientos" text visible
-    await expect(page.getByText(/dar acceso a todos los establecimientos/i)).toBeVisible()
+    await expect(page.getByText(/dar acceso a todas las sucursales/i)).toBeVisible()
 
     // Amber warning about role downgrade should NOT be visible for OWNER
     await expect(page.getByText(/si la persona ya tiene un rol más alto/i)).not.toBeVisible()
   })
 
   test('2 — ADMIN role with 2+ venues: checkbox visible + amber warning', async ({ page }) => {
-    await setupApiMocks(page, { userRole: StaffRole.OWNER })
+    await setupApiMocks(page, { userRole: StaffRole.OWNER, userOverrides: DUENA_DE_LA_ORG })
     await openInviteModal(page)
     await selectRole(page, 'Admin')
 
@@ -60,7 +67,7 @@ test.describe('Invite to All Venues checkbox', () => {
   })
 
   test('3 — MANAGER role with 2+ venues: checkbox NOT visible (the server only invites to all venues from ADMIN up)', async ({ page }) => {
-    await setupApiMocks(page, { userRole: StaffRole.OWNER })
+    await setupApiMocks(page, { userRole: StaffRole.OWNER, userOverrides: DUENA_DE_LA_ORG })
     await openInviteModal(page)
     await selectRole(page, 'Manager')
 
@@ -69,7 +76,7 @@ test.describe('Invite to All Venues checkbox', () => {
   })
 
   test('4 — WAITER role: checkbox NOT visible', async ({ page }) => {
-    await setupApiMocks(page, { userRole: StaffRole.OWNER })
+    await setupApiMocks(page, { userRole: StaffRole.OWNER, userOverrides: DUENA_DE_LA_ORG })
     await openInviteModal(page)
     await selectRole(page, 'Waiter')
 
@@ -78,7 +85,7 @@ test.describe('Invite to All Venues checkbox', () => {
   })
 
   test('5 — CASHIER role: checkbox NOT visible', async ({ page }) => {
-    await setupApiMocks(page, { userRole: StaffRole.OWNER })
+    await setupApiMocks(page, { userRole: StaffRole.OWNER, userOverrides: DUENA_DE_LA_ORG })
     await openInviteModal(page)
     await selectRole(page, 'Cashier')
 
@@ -87,7 +94,7 @@ test.describe('Invite to All Venues checkbox', () => {
   })
 
   test('6 — KITCHEN / HOST / VIEWER roles: checkbox NOT visible', async ({ page }) => {
-    await setupApiMocks(page, { userRole: StaffRole.OWNER })
+    await setupApiMocks(page, { userRole: StaffRole.OWNER, userOverrides: DUENA_DE_LA_ORG })
     await openInviteModal(page)
 
     for (const role of ['Kitchen', 'Host', 'Viewer']) {
@@ -98,7 +105,7 @@ test.describe('Invite to All Venues checkbox', () => {
   })
 
   test('7 — Switching ADMIN → WAITER → ADMIN resets checkbox to unchecked', async ({ page }) => {
-    await setupApiMocks(page, { userRole: StaffRole.OWNER })
+    await setupApiMocks(page, { userRole: StaffRole.OWNER, userOverrides: DUENA_DE_LA_ORG })
     await openInviteModal(page)
 
     // Select ADMIN → checkbox visible
@@ -121,7 +128,7 @@ test.describe('Invite to All Venues checkbox', () => {
   })
 
   test('8 — Check checkbox + submit: POST body contains inviteToAllVenues: true', async ({ page }) => {
-    await setupApiMocks(page, { userRole: StaffRole.OWNER })
+    await setupApiMocks(page, { userRole: StaffRole.OWNER, userOverrides: DUENA_DE_LA_ORG })
 
     // Intercept the invite POST to capture the request body
     let capturedBody: Record<string, unknown> | null = null
@@ -180,7 +187,7 @@ test.describe('Invite to All Venues checkbox', () => {
   })
 
   test('9 — Only 1 venue in org: checkbox NOT visible even for OWNER', async ({ page }) => {
-    await setupApiMocks(page, { userRole: StaffRole.OWNER, venueCount: 1 })
+    await setupApiMocks(page, { userRole: StaffRole.OWNER, venueCount: 1, userOverrides: DUENA_DE_LA_ORG })
     await page.goto('/venues/venue-gen-0/team')
 
     const inviteBtn = page.locator('#invite-member-button')
@@ -192,5 +199,18 @@ test.describe('Invite to All Venues checkbox', () => {
 
     const checkbox = page.locator('#inviteToAllVenues')
     await expect(checkbox).not.toBeVisible()
+  })
+
+  test('10 — Dueña de una tienda (no de la organización): sin Propietario ni casilla, con el aviso', async ({ page }) => {
+    await setupApiMocks(page, { userRole: StaffRole.OWNER })
+    await openInviteModal(page)
+
+    await page.locator('[role="dialog"]').locator('[role="combobox"]').click()
+    await expect(page.locator('[role="option"]').filter({ hasText: /admin/i }).first()).toBeVisible()
+    await expect(page.locator('[role="option"]').filter({ hasText: /owner|propietario/i })).toHaveCount(0)
+    await page.locator('[role="option"]').filter({ hasText: /admin/i }).first().click()
+
+    await expect(page.locator('#inviteToAllVenues')).not.toBeVisible()
+    await expect(page.getByText(/pídeselo al dueño del negocio|ask the organization owner/i)).toBeVisible()
   })
 })

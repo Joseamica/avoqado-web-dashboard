@@ -80,6 +80,11 @@ export function TerminalManagement() {
   // Borrar de fábrica lo decide el PERMISO del venue (el mismo que exige el servidor), no el nombre del rol.
   const { can } = useAccess()
   const canFactoryReset = can('tpv-factory-reset:execute')
+  // Cada botón pide la misma casilla que su ruta en el SERVIDOR (hz:30cef9bc:D2): la suya, o «Enviar comandos remotos».
+  const canMando = can('tpv:command')
+  const canLock = can('tpv:command:lock')
+  const canMaintenance = can('tpv:command:maintenance')
+  const canRestart = can('tpv:command:restart')
   const venueId = activeVenue?.id
   const queryClient = useQueryClient()
   const { toast } = useToast()
@@ -454,7 +459,7 @@ export function TerminalManagement() {
                 {/* Actions */}
                 <div className="flex items-center gap-1 shrink-0 ml-3">
                   {/* Lock / Unlock */}
-                  {locked ? (
+                  {canLock && (locked ? (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -480,10 +485,10 @@ export function TerminalManagement() {
                       <Lock className="w-3.5 h-3.5 mr-1" />
                       {t('playtelecom:tpvConfig.terminals.lock', { defaultValue: 'Bloquear' })}
                     </Button>
-                  )}
+                  ))}
 
                   {/* Maintenance On / Off */}
-                  {maintenance ? (
+                  {canMaintenance && (maintenance ? (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -509,7 +514,7 @@ export function TerminalManagement() {
                       <Wrench className="w-3.5 h-3.5 mr-1" />
                       {t('playtelecom:tpvConfig.terminals.enterMaintenance', { defaultValue: 'Mantenimiento' })}
                     </Button>
-                  )}
+                  ))}
 
                   {/* More Actions Dropdown */}
                   <DropdownMenu>
@@ -524,20 +529,26 @@ export function TerminalManagement() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => setConfirmAction({ type: 'restart', terminal })}>
-                        <RotateCcw className="w-4 h-4 mr-2" />
-                        {t('playtelecom:tpvConfig.terminals.restart', { defaultValue: 'Reiniciar' })}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => setConfirmAction({ type: 'clear_cache', terminal })}>
-                        <Trash2 className="w-4 h-4 mr-2" />
-                        {t('playtelecom:tpvConfig.terminals.clearCache', { defaultValue: 'Limpiar Cache' })}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={() => setConfirmAction({ type: 'export_logs', terminal })}>
-                        <FileText className="w-4 h-4 mr-2" />
-                        {t('playtelecom:tpvConfig.terminals.exportLogs', { defaultValue: 'Exportar Datos' })}
-                      </DropdownMenuItem>
-                      {canFactoryReset && (
+                      {canRestart && (
+                        <DropdownMenuItem onClick={() => setConfirmAction({ type: 'restart', terminal })}>
+                          <RotateCcw className="w-4 h-4 mr-2" />
+                          {t('playtelecom:tpvConfig.terminals.restart', { defaultValue: 'Reiniciar' })}
+                        </DropdownMenuItem>
+                      )}
+                      {canMando && (
+                        <>
+                          <DropdownMenuItem onClick={() => setConfirmAction({ type: 'clear_cache', terminal })}>
+                            <Trash2 className="w-4 h-4 mr-2" />
+                            {t('playtelecom:tpvConfig.terminals.clearCache', { defaultValue: 'Limpiar Cache' })}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onClick={() => setConfirmAction({ type: 'export_logs', terminal })}>
+                            <FileText className="w-4 h-4 mr-2" />
+                            {t('playtelecom:tpvConfig.terminals.exportLogs', { defaultValue: 'Exportar Datos' })}
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                      {canMando && canFactoryReset && (
                         <>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem

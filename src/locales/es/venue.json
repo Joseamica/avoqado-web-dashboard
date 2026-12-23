@@ -1,25 +1,25 @@
 {
   "venueMgmt": {
-    "title": "Gestión de Establecimientos",
-    "subtitle": "Monitorea y gestiona todos los establecimientos en la plataforma",
+    "title": "Gestión de sucursales",
+    "subtitle": "Monitorea y gestiona todas las sucursales en la plataforma",
     "kycPendingReview": "Revisión KYC Pendiente",
     "stats": {
       "totalRevenue": "Ingresos Totales",
       "commissionPrefix": "Comisión:",
-      "activeVenues": "Establecimientos Activos",
-      "totalVenuesSuffix": "establecimientos totales",
+      "activeVenues": "Sucursales activas",
+      "totalVenuesSuffix": "sucursales totales",
       "pendingApprovals": "Aprobaciones Pendientes",
       "requireAction": "Requieren acción",
-      "avgRevenue": "Ingresos Promedio por Establecimiento",
-      "perActiveVenue": "Por establecimiento activo"
+      "avgRevenue": "Ingresos promedio por sucursal",
+      "perActiveVenue": "Por sucursal activa"
     },
-    "tableTitle": "Todos los Establecimientos",
-    "tableDesc": "Gestiona registros, suscripciones y estado de establecimientos",
-    "searchPlaceholder": "Buscar establecimientos, propietarios u organizaciones...",
+    "tableTitle": "Todas las sucursales",
+    "tableDesc": "Gestiona registros, suscripciones y estado de sucursales",
+    "searchPlaceholder": "Buscar sucursales, propietarios o negocios...",
     "filterByStatus": "Filtrar por estado",
     "allStatuses": "Todos los Estados",
     "columns": {
-      "venue": "Establecimiento",
+      "venue": "Sucursal",
       "status": "Estado",
       "subscriptionPlan": "Plan",
       "monthlyRevenue": "Ingresos Mensuales",
@@ -29,12 +29,12 @@
     },
     "dropdown": {
       "viewDetails": "Ver Detalles",
-      "approve": "Aprobar Establecimiento",
+      "approve": "Aprobar sucursal",
       "manageFeatures": "Gestionar Funcionalidades",
       "viewAnalytics": "Ver Analíticas",
-      "suspend": "Suspender Establecimiento"
+      "suspend": "Suspender sucursal"
     },
-    "loadingVenues": "Cargando establecimientos...",
+    "loadingVenues": "Cargando sucursales...",
     "statuses": {
       "ONBOARDING": "Configurando",
       "TRIAL": "Demo",
@@ -55,38 +55,38 @@
       "ENTERPRISE": "Empresarial"
     },
     "dialogs": {
-      "detailsTitle": "Detalles del Establecimiento",
+      "detailsTitle": "Detalles de la sucursal",
       "detailsDescPrefix": "Información completa sobre",
-      "approveTitle": "Aprobar Establecimiento",
+      "approveTitle": "Aprobar sucursal",
       "approveDescPrefix": "¿Estás seguro de que deseas aprobar",
       "approveReasonLabel": "Motivo (opcional)",
       "approveReasonPlaceholder": "Motivo opcional",
       "cancel": "Cancelar",
-      "approve": "Aprobar Establecimiento",
+      "approve": "Aprobar sucursal",
       "approving": "Aprobando...",
-      "suspendTitle": "Suspender Establecimiento",
+      "suspendTitle": "Suspender sucursal",
       "suspendDescPrefix": "Por favor proporciona un motivo para suspender",
       "suspendReasonLabel": "Motivo",
       "suspendReasonPlaceholder": "Motivo de suspensión",
-      "suspend": "Suspender Establecimiento",
+      "suspend": "Suspender sucursal",
       "suspending": "Suspendiendo..."
     },
     "toasts": {
-      "approveSuccessTitle": "Establecimiento aprobado",
-      "approveFailedTitle": "Error al aprobar establecimiento",
-      "suspendSuccessTitle": "Establecimiento suspendido",
-      "suspendFailedTitle": "Error al suspender establecimiento",
+      "approveSuccessTitle": "Sucursal aprobada",
+      "approveFailedTitle": "Error al aprobar sucursal",
+      "suspendSuccessTitle": "Sucursal suspendida",
+      "suspendFailedTitle": "Error al suspender sucursal",
       "successDescSuffix": "ha sido",
       "approved": "aprobado.",
       "suspended": "suspendido."
     },
     "paymentSetup": {
       "enablePaymentProcessing": "Habilitar Procesamiento de Pagos",
-      "enablePaymentProcessingDesc": "Permitir que este venue procese pagos a través de Avoqado",
+      "enablePaymentProcessingDesc": "Permitir que esta sucursal procese pagos a través de Avoqado",
       "routingDesc": "Configurar enrutamiento automático basado en reglas de negocio (se puede personalizar después)."
     },
     "pricing": {
-      "pricingDesc": "Establecer comisiones por transacción y cargos mensuales para este venue."
+      "pricingDesc": "Establecer comisiones por transacción y cargos mensuales para esta sucursal."
     }
   },
   "detailsView": {
@@ -97,7 +97,7 @@
       "analytics": "Analíticas"
     },
     "venueInfo": {
-      "title": "Información del Establecimiento",
+      "title": "Información de la sucursal",
       "name": "Nombre",
       "slug": "Slug",
       "status": "Estado",
@@ -133,7 +133,7 @@
     }
   },
   "edit": {
-    "title": "Información del local",
+    "title": "Información de la sucursal",
     "cancel": "Cancelar",
     "save": "Guardar",
     "saving": "Guardando...",
@@ -143,14 +143,18 @@
       "reason": "Razón del rechazo:",
       "resubmitButton": "Reenviar Documentos"
     },
-    "readOnly": "Modo solo lectura: no tienes permisos para editar la información del establecimiento.",
-    "notFound": "Establecimiento no encontrado",
-    "notFoundDesc": "El establecimiento que buscas no existe o no tienes acceso a él.",
+    "readOnly": "Modo solo lectura: no tienes permisos para editar la información de la sucursal.",
+    "onlyDataEditable": "Puedes cambiar el nombre y la dirección. El giro, el papel de la sucursal, las ventas y la zona horaria los cambia el dueño o un administrador.",
+    "needDataPermission": "Para cambiar el nombre y la dirección necesitas el permiso «Editar datos de la sucursal». Se da en Configuración › Roles y permisos.",
+    "emailOnlyAdmins": "El correo lo cambia el dueño o un administrador: ahí llegan los avisos del plan.",
+    "needDataPermissionContact": "Para cambiar el teléfono, el sitio web, el logo, la portada y los colores necesitas el permiso «Editar datos de la sucursal». Se da en Configuración › Roles y permisos.",
+    "notFound": "Sucursal no encontrada",
+    "notFoundDesc": "La sucursal que buscas no existe o no tienes acceso a ella.",
     "noLogo": "Sin logotipo",
-    "logoAlt": "Logotipo del establecimiento",
+    "logoAlt": "Logotipo de la sucursal",
     "labels": {
-      "name": "Nombre del Local",
-      "type": "Tipo de Local",
+      "name": "Nombre de la sucursal",
+      "type": "Tipo de sucursal",
       "operationalRole": "Rol operativo",
       "salesEnabled": "Ventas habilitadas",
       "state": "Estado",
@@ -173,19 +177,19 @@
     },
     "descriptions": {
       "operationalRole": "Distingue una tienda, un CEDIS o una operación híbrida sin cambiar el giro fiscal.",
-      "salesEnabled": "Permite crear órdenes y cobros en esta sucursal.",
-      "cedisSalesDisabled": "Un CEDIS puro no puede registrar ventas; el backend también bloquea clientes antiguos."
+      "salesEnabled": "Permite crear órdenes y cobros en esta sucursal. Sólo se puede apagar en una sucursal que todavía no ha vendido.",
+      "cedisSalesDisabled": "En un almacén no se vende: se cuenta inventario, se registra merma y se recibe mercancía. Las cajas y terminales tampoco pueden cobrar aquí.",
+      "currencyFixed": "La moneda se fija al crear la sucursal."
     },
     "cashReconciliation": {
-      "title": "Arqueo de caja al cerrar turno",
+      "title": "Contar efectivo al cerrar caja",
       "description": "Pide contar el efectivo físico antes de cerrar y lo compara contra la caja esperada.",
-      "proBadge": "PRO",
-      "switchLabel": "Activar arqueo de caja",
-      "enabledTitle": "Arqueo de caja activado",
-      "disabledTitle": "Arqueo de caja desactivado",
+      "switchLabel": "Activar conteo de efectivo",
+      "enabledTitle": "Conteo de efectivo activado",
+      "disabledTitle": "Conteo de efectivo desactivado",
       "saved": "La configuración se guardó correctamente.",
       "downgraded": "El plan actual ya no incluye esta función. Está inactiva; puedes apagar el ajuste guardado.",
-      "readOnly": "Necesitas permiso para actualizar la configuración del local.",
+      "readOnly": "Necesitas permiso para actualizar la configuración de la sucursal.",
       "errorTitle": "No se guardó el cambio",
       "permissionError": "No tienes permiso para cambiar esta configuración.",
       "unavailableError": "No pudimos verificar o guardar la configuración. Intenta de nuevo.",
@@ -199,7 +203,7 @@
       "enabledTitle": "Cambios de producto activados",
       "disabledTitle": "Cambios de producto desactivados",
       "saved": "La configuración se guardó correctamente.",
-      "readOnly": "Necesitas permiso para actualizar la configuración del local.",
+      "readOnly": "Necesitas permiso para actualizar la configuración de la sucursal.",
       "errorTitle": "No se guardó el cambio",
       "permissionError": "No tienes permiso para cambiar esta configuración.",
       "saveError": "Ocurrió un error al guardar la configuración."
@@ -213,7 +217,7 @@
       "enabledTitle": "Sólo saldo a favor activado",
       "disabledTitle": "Sólo saldo a favor desactivado",
       "saved": "La configuración se guardó correctamente.",
-      "readOnly": "Necesitas permiso para actualizar la configuración del local.",
+      "readOnly": "Necesitas permiso para actualizar la configuración de la sucursal.",
       "errorTitle": "No se guardó el cambio",
       "permissionError": "No tienes permiso para cambiar esta configuración.",
       "saveError": "Ocurrió un error al guardar la configuración."
@@ -225,10 +229,24 @@
       "enabledTitle": "PIN de gerente activado",
       "disabledTitle": "PIN de gerente desactivado",
       "saved": "La configuración se guardó correctamente.",
-      "readOnly": "Necesitas permiso para actualizar la configuración del local.",
+      "readOnly": "Necesitas permiso para actualizar la configuración de la sucursal.",
       "errorTitle": "No se guardó el cambio",
       "permissionError": "No tienes permiso para cambiar esta configuración.",
       "saveError": "Ocurrió un error al guardar la configuración."
+    },
+    "corteQueCuadra": {
+      "title": "Corte que cuadra con el banco",
+      "description": "El corte de caja sale en tres partes: Efectivo, lo que te deposita Avoqado (terminales y en línea, antes de comisiones) y otras formas de pago, cada una con su nombre (tarjeta registrada a mano, Uber Eats…). Así una tarjeta registrada a mano ya no se suma a la de la terminal. Lo ven las cajas de Android y Windows actualizadas; un corte ya firmado sale siempre como se firmó.",
+      "switchLabel": "Activar el corte que cuadra con el banco",
+      "enabledTitle": "Corte que cuadra activado",
+      "disabledTitle": "Corte que cuadra desactivado",
+      "saved": "La configuración se guardó correctamente.",
+      "readOnly": "Necesitas permiso para actualizar la configuración del local.",
+      "errorTitle": "No se guardó el cambio",
+      "permissionError": "No tienes permiso para cambiar esta configuración.",
+      "saveError": "Ocurrió un error al guardar la configuración.",
+      "unconfirmedTitle": "No pudimos confirmar el cambio",
+      "unconfirmedDescription": "Se perdió la conexión. Cuando vuelva, recarga la página y revisa cómo quedó el interruptor."
     },
     "discountReasons": {
       "title": "Pedir motivo en los descuentos",
@@ -237,7 +255,7 @@
       "enabledTitle": "Ahora se pide motivo en los descuentos",
       "disabledTitle": "Ya no se pide motivo en los descuentos",
       "saved": "La configuración se guardó correctamente.",
-      "readOnly": "Necesitas permiso para actualizar la configuración del local.",
+      "readOnly": "Necesitas permiso para actualizar la configuración de la sucursal.",
       "errorTitle": "No se guardó el cambio",
       "permissionError": "No tienes permiso para cambiar esta configuración.",
       "saveError": "Ocurrió un error al guardar la configuración.",
@@ -262,8 +280,8 @@
       "HYBRID": "Híbrido"
     },
     "placeholders": {
-      "name": "Ingresa el nombre del local",
-      "type": "Selecciona el tipo de local",
+      "name": "Ingresa el nombre de la sucursal",
+      "type": "Selecciona el tipo de sucursal",
       "state": "Ingresa el estado",
       "zipCode": "Ingresa el código postal",
       "address": "Ingresa la dirección",
@@ -331,8 +349,8 @@
       "brandingInfo": "Identidad de Marca"
     },
     "subtitles": {
-      "basicInfo": "Nombre, tipo de negocio y datos generales del local",
-      "contact": "Información de contacto pública, logo y foto de portada del local",
+      "basicInfo": "Nombre, tipo de negocio y datos generales de la sucursal",
+      "contact": "Información de contacto pública, logo y foto de portada de la sucursal",
       "locationInfo": "Dirección física y zona horaria",
       "brandingInfo": "Colores de marca y personalización visual"
     },
@@ -415,9 +433,9 @@
     },
     "documents": {
       "title": "Documentación Fiscal",
-      "subtitle": "Documentos oficiales y fiscales del local",
+      "subtitle": "Documentos oficiales y fiscales de la sucursal",
       "error": "Error",
-      "loadError": "No se pudo cargar la información del local",
+      "loadError": "No se pudo cargar la información de la sucursal",
       "rfc": "RFC",
       "taxDocument": "Constancia de Situación Fiscal",
       "taxDocumentDesc": "Documento oficial del SAT que contiene el RFC (debe ser menor a 3 meses)",
@@ -519,7 +537,7 @@
           "cta": "Solicitar adelanto"
         }
       },
-      "errorLoading": "No se pudo cargar la información del local",
+      "errorLoading": "No se pudo cargar la información de la sucursal",
       "pos": {
         "title": "Integración con POS",
         "description": "Configura la integración con tu sistema punto de venta",
@@ -556,7 +574,7 @@
         "title": "Conecta tu IA a Avoqado",
         "description": "Usa Claude, ChatGPT u otra IA para preguntarle a tu negocio — o pedirle cambios — en lenguaje natural.",
         "badge": "Beta",
-        "intro": "Conecta tu IA favorita a Avoqado y pregúntale «¿cómo van mis ventas?», «¿qué reservas tengo?» o pídele «cancela la de las 8» — en lenguaje natural, solo en tus locales y según tu rol.",
+        "intro": "Conecta tu IA favorita a Avoqado y pregúntale «¿cómo van mis ventas?», «¿qué reservas tengo?» o pídele «cancela la de las 8» — en lenguaje natural, solo en tus sucursales y según tu rol.",
         "tabClaude": "Claude",
         "tabCodex": "Codex",
         "claudeIntro": "Desde la app o web de Claude (plan Pro o superior):",
@@ -577,7 +595,7 @@
         "codexStep2": "Luego inicia sesión (abre el navegador para autorizar):",
         "codexPromptNote": "💬 …o pégale este prompt a Codex y lo hace solo:",
         "codexPrompt": "Agrega el MCP de Avoqado y conéctame: corre «codex mcp add avoqado --url {{url}}» y luego «codex mcp login avoqado».",
-        "note": "Seguro por diseño: solo ves y modificas lo que tu rol permite, dentro de tus locales. Nada cruza a otros negocios.",
+        "note": "Seguro por diseño: solo ves y modificas lo que tu rol permite, dentro de tus sucursales. Nada cruza a otros negocios.",
         "copy": "Copiar",
         "copied": "Copiado"
       },
@@ -591,20 +609,50 @@
         "errorDesc": "No se pudo actualizar la integración con POS"
       }
     },
+    "actions": {
+      "saveUrl": "Guardar esta liga",
+      "saveLogo": "Guardar logo",
+      "saveHero": "Guardar portada",
+      "saving": "Guardando…"
+    },
+    "helpers": {
+      "heroPending": "Así se verá. Todavía no se guarda."
+    },
+    "removeLogo": {
+      "title": "¿Eliminar el logo?",
+      "desc": "Se quitará el logo de tu sucursal. Para volver a ponerlo tendrás que subirlo otra vez.",
+      "confirm": "Eliminar logo"
+    },
+    "removeHero": {
+      "title": "¿Eliminar la portada?",
+      "desc": "Se quitará la portada de tu sucursal. Para volver a ponerla tendrás que subirla otra vez.",
+      "confirm": "Eliminar portada"
+    },
+    "errors": {
+      "heroUrlInvalid": "Debe ser una liga válida (https://…)"
+    },
     "toast": {
-      "updateSuccess": "Local actualizado exitosamente",
-      "updateSuccessDesc": "La información del local ha sido guardada",
+      "logoSavedTitle": "Logo guardado",
+      "logoSavedDesc": "El logo de tu sucursal ya quedó guardado.",
+      "heroSavedTitle": "Portada guardada",
+      "heroSavedDesc": "La portada de tu sucursal ya quedó guardada.",
+      "heroRemovedTitle": "Portada quitada",
+      "heroRemovedDesc": "Se quitó la portada de tu sucursal.",
+      "imageSaveErrorTitle": "No se pudo guardar la imagen",
+      "imageSaveErrorDesc": "Revisa cómo quedó y vuelve a intentarlo.",
+      "updateSuccess": "Sucursal actualizada exitosamente",
+      "updateSuccessDesc": "La información de la sucursal ha sido guardada",
       "updateError": "Error al actualizar",
       "updateErrorTitle": "Error al actualizar",
-      "updateErrorDesc": "No se pudo actualizar la información del local. Intenta nuevamente.",
-      "deleteSuccess": "Local eliminado exitosamente",
-      "deleteSuccessDesc": "El local ha sido eliminado",
+      "updateErrorDesc": "No se pudo actualizar la información de la sucursal. Intenta nuevamente.",
+      "deleteSuccess": "Sucursal eliminada exitosamente",
+      "deleteSuccessDesc": "La sucursal ha sido eliminada",
       "deleteError": "Error al eliminar",
       "deleteErrorTitle": "Error al eliminar",
-      "deleteErrorDesc": "No se pudo eliminar el local. Intenta nuevamente.",
-      "suspendSuccess": "Establecimiento suspendido",
-      "suspendSuccessDesc": "El establecimiento ha sido suspendido correctamente.",
-      "suspendError": "Error al suspender establecimiento",
+      "deleteErrorDesc": "No se pudo eliminar la sucursal. Intenta nuevamente.",
+      "suspendSuccess": "Sucursal suspendida",
+      "suspendSuccessDesc": "La sucursal ha sido suspendida correctamente.",
+      "suspendError": "Error al suspender sucursal",
       "suspendErrorTitle": "Error de suspensión",
       "logoUploadedTitle": "Logo cargado",
       "logoUploadedDesc": "El logo se ha cargado exitosamente",
@@ -616,24 +664,77 @@
       "reload": "Recargar"
     },
     "deleteDialog": {
-      "title": "Eliminar Local",
+      "title": "Eliminar sucursal",
       "description": "¿Estás seguro de que deseas eliminar {{venueName}}? Esta acción no se puede deshacer. Escribe 'delete {{venueName}}' para confirmar."
     },
+      "validation": {
+        "nameMin": "El nombre debe tener al menos 3 caracteres.",
+        "address": "La dirección es requerida.",
+        "city": "La ciudad es requerida.",
+        "state": "El estado es requerido.",
+        "country": "El país es requerido.",
+        "zipCode": "El código postal es requerido.",
+        "checkRequired": "Revisa los campos requeridos antes de guardar.",
+        "saveFailed": "No se pudo guardar"
+      },
+      "basicInfoSubtitle": "Información general sobre tu sucursal",
+      "operations": {
+        "title": "Configuración Operativa",
+        "saved": "La configuración se guardó correctamente.",
+        "saveError": "Error al guardar la configuración",
+        "shiftsTitle": "Caja y cortes",
+        "shiftsDescription": "Habilita abrir y cerrar caja, con su corte de caja.",
+        "shiftsEnabled": "Caja y cortes habilitados",
+        "shiftsDisabled": "Caja y cortes deshabilitados",
+        "autoClockOutTitle": "Salida Automática",
+        "autoClockOutDescription": "Cierra turnos automáticamente para prevenir olvidos.",
+        "fixedTimeTitle": "Cierre por Hora Fija",
+        "fixedTimeDescription": "Cierra todos los turnos abiertos a una hora específica.",
+        "closingTime": "Hora de cierre:",
+        "autoClockOutEnabled": "Salida automática habilitada",
+        "autoClockOutDisabled": "Salida automática deshabilitada",
+        "autoClockOutEnabledDesc": "Los turnos se cerrarán automáticamente a las {{time}}.",
+        "autoClockOutDisabledDesc": "La salida automática por hora fija ha sido deshabilitada.",
+        "maxDurationTitle": "Duración Máxima de Turno",
+        "maxDurationDescription": "Cierra turnos que excedan una cantidad de horas.",
+        "maxHours": "Máximo de horas:",
+        "hours": "horas",
+        "maxDurationEnabled": "Duración máxima habilitada",
+        "maxDurationDisabled": "Duración máxima deshabilitada",
+        "maxDurationEnabledDesc": "Los turnos se cerrarán automáticamente después de {{hours}} horas.",
+        "maxDurationDisabledDesc": "El límite de duración de turno ha sido deshabilitado.",
+        "tableOwnershipTitle": "Propiedad de mesas",
+        "tableOwnershipDescription": "Solo el mesero que abrió una mesa puede modificarla y cobrarla; los demás la ven en solo lectura. Los gerentes conservan acceso total. Aplica al Modo restaurante en el POS.",
+        "tableOwnershipEnabled": "Propiedad de mesas activada",
+        "tableOwnershipDisabled": "Propiedad de mesas desactivada",
+        "tableOwnershipEnabledDesc": "Cada mesero solo podrá modificar y cobrar las mesas que abrió; los demás las verán en solo lectura.",
+        "tableOwnershipDisabledDesc": "Cualquier miembro del personal puede volver a modificar cualquier mesa."
+      },
+      "activeShift": {
+        "title": "Caja abierta",
+        "description": "No puedes desactivar la caja mientras hay una caja abierta.",
+        "current": "Corte actual:",
+        "unknown": "Desconocido",
+        "closeFirst": "Primero cierra la caja desde Cortes de caja.",
+        "goToShifts": "Ir a Cortes de caja"
+      },
     "dangerZone": {
       "title": "Zona de Peligro",
       "description": "Las acciones en esta sección son irreversibles. Procede con precaución.",
-      "deleteButton": "Eliminar Establecimiento",
-      "deleteDescription": "Esta acción eliminará permanentemente este establecimiento y todos sus datos asociados.",
+      "deleteButton": "Eliminar sucursal",
+      "deleteDescription": "Esta acción eliminará permanentemente esta sucursal y todos sus datos asociados.",
       "delete": "Eliminar",
-      "suspendButton": "Suspender Establecimiento",
+      "suspendButton": "Suspender sucursal",
       "suspendDescription": "Suspender temporalmente. El personal no podrá iniciar sesión y no se procesarán pagos.",
       "suspend": "Suspender"
     },
     "suspendDialog": {
-      "title": "Suspender Establecimiento",
-      "description": "¿Estás seguro de suspender {{venueName}}? El personal no podrá iniciar sesión y no se procesarán pagos hasta que reactives el establecimiento.",
+      "title": "Suspender sucursal",
+      "description": "¿Estás seguro de suspender {{venueName}}? El personal no podrá iniciar sesión y no se procesarán pagos hasta que reactives la sucursal.",
       "reasonPlaceholder": "Razón de la suspensión (mínimo 10 caracteres)",
-      "reasonLabel": "Motivo de la suspensión"
+      "reasonLabel": "Motivo de la suspensión",
+      "charsNeeded_one": "{{count}} carácter más requerido",
+      "charsNeeded_other": "{{count}} caracteres más requeridos"
     },
     "addDialog": {
       "upload": {
@@ -668,7 +769,7 @@
       "save": "Guardar",
       "savedTitle": "Redondeo de efectivo guardado",
       "saved": "La configuración se guardó correctamente.",
-      "readOnly": "Necesitas permiso para actualizar la configuración del local.",
+      "readOnly": "Necesitas permiso para actualizar la configuración de la sucursal.",
       "errorTitle": "No se guardó el cambio",
       "permissionError": "No tienes permiso para cambiar esta configuración.",
       "saveError": "Ocurrió un error al guardar la configuración.",
@@ -688,27 +789,35 @@
       }
     }
   },
+  "suspendedPlan": {
+    "active": "Tu plan está pagado hasta el {{date}} y no se renovará mientras la sucursal esté suspendida. Si se reactiva antes de esa fecha, sigue igual. Si se reactiva después, tendrás que contratarlo otra vez y podrías perder un precio de promoción.",
+    "trial": "Tu prueba termina el {{date}}. Si para entonces la sucursal sigue suspendida, no se te cobrará y el plan terminará.",
+    "canceling": "Tu plan ya estaba cancelado y termina el {{date}}. No habrá más cobros.",
+    "generic": "Mientras la sucursal esté suspendida no se renovará lo que tengas contratado con Avoqado. Conservas lo que ya pagaste. Si se reactiva cuando eso ya venció, tendrás que contratarlo otra vez y podrías perder un precio de promoción. Un pago que ya tenías pendiente se puede seguir cobrando."
+  },
   "venueSuspended": {
-    "title": "Establecimiento Suspendido",
-    "adminTitle": "Suspendido por Administrador",
-    "closedTitle": "Establecimiento Cerrado",
-    "description": "Este establecimiento ha sido suspendido temporalmente.",
-    "adminDescription": "Este establecimiento ha sido suspendido por el administrador de la plataforma.",
-    "closedDescription": "Este establecimiento ha sido cerrado permanentemente.",
+    "reactivateErrorTitle": "No se pudo reactivar la sucursal",
+    "reactivateError": "Revisa tu conexión e inténtalo de nuevo.",
+    "title": "Sucursal suspendida",
+    "adminTitle": "Sucursal suspendida por el administrador",
+    "closedTitle": "Sucursal cerrada",
+    "description": "Esta sucursal ha sido suspendida temporalmente.",
+    "adminDescription": "Esta sucursal ha sido suspendida por el administrador de la plataforma.",
+    "closedDescription": "Esta sucursal ha sido cerrada permanentemente.",
     "reason": "Motivo:",
     "contactSupport": "Contactar Soporte",
-    "reactivate": "Reactivar Establecimiento",
+    "reactivate": "Reactivar sucursal",
     "reactivating": "Reactivando...",
-    "selectOther": "Seleccionar otro establecimiento",
+    "selectOther": "Seleccionar otra sucursal",
     "helpText": "¿Necesitas ayuda? Contáctanos a través de WhatsApp o email.",
     "logout": "Cerrar sesión"
   },
   "attendance": {
     "title": "Control de asistencia",
-    "description": "Tu personal marca entrada y salida en la terminal o la app. Aquí revisas sus horas y su puntualidad. No afecta los turnos de caja.",
+    "description": "Tu personal marca entrada y salida en la terminal o la app. Aquí revisas sus horas y su puntualidad. No afecta la caja.",
     "graceTitle": "Tolerancia de retardo",
     "graceDesc": "Minutos de gracia antes de contar un retardo.",
-    "disabledHint": "Apagado: la sección desaparece del menú y la terminal deja de aceptar checadas. Los turnos de caja siguen igual.",
+    "disabledHint": "Apagado: la sección desaparece del menú y la terminal deja de aceptar checadas. La caja sigue igual.",
     "toastEnabled": "Control de asistencia activado",
     "toastDisabled": "Control de asistencia desactivado",
     "toastGraceSaved": "Tolerancia guardada",

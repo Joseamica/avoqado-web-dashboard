@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -16,9 +16,11 @@ import { recipesApi, rawMaterialsApi, type Recipe, type CreateRecipeDto } from '
 import { Loader2, Plus, Trash2, Package, Info, RefreshCw, Pencil, Check, X } from 'lucide-react'
 import { Currency } from '@/utils/currency'
 import { AddIngredientDialog } from './AddIngredientDialog'
+import { recipeCostBreakdown, recipeLineBatchCost } from '../recipeCost'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { costoDelRenglon, enUnidadDelInsumo } from '../recipeUnits'
 
 interface ProductWithRecipe {
   id: string
@@ -100,15 +102,23 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     enabled: !!venueId && open && mode === 'create',
   })
 
-  // Reset form when dialog opens
+  // La receta se vuelve a leer después de guardar, quitar o agregar un ingrediente. Esa relectura no debe pisar lo que
+  // el dueño escribió y aún no guarda (p. ej. «Porciones» de 24 a 12): sólo al abrir se carga todo desde la receta
+  // (hz:ddfcd1d0:D15).
+  const formularioDe = useRef<string | null>(null)
   useEffect(() => {
+    if (!open) formularioDe.current = null
     if (open && mode === 'edit' && recipe) {
-      reset({
-        portionYield: recipe.portionYield,
-        prepTime: recipe.prepTime || undefined,
-        cookTime: recipe.cookTime || undefined,
-        notes: recipe.notes || '',
-      })
+      reset(
+        {
+          portionYield: recipe.portionYield,
+          prepTime: recipe.prepTime || undefined,
+          cookTime: recipe.cookTime || undefined,
+          notes: recipe.notes || '',
+        },
+        { keepDirtyValues: formularioDe.current === recipe.id },
+      )
+      formularioDe.current = recipe.id
     } else if (open && mode === 'create') {
       reset({
         portionYield: 1,
@@ -341,9 +351,15 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
 
   const isLoading = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending
   const ingredients = recipe?.lines || []
-  const totalCost = recipe ? Number(recipe.totalCost) : 0
+  // `recipe.totalCost` ya es el costo de UNA porción (con las porciones guardadas) y se enseña tal cual, el mismo
+  // centavo que en el detalle y la lista. La tanda es esa porción × las porciones guardadas. Sólo si el dueño cambia las porciones
+  // sin guardar, la tanda no cambia y se reparte entre las nuevas.
+  const savedPortionYield = recipe && recipe.portionYield > 0 ? recipe.portionYield : 1
+  const recipeCost = recipe ? recipeCostBreakdown(recipe) : { costPerPortion: 0, batchCost: 0 }
+  const totalCost = recipeCost.batchCost
   const portionYield = watch('portionYield') || 1
-  const costPerServing = totalCost / portionYield
+  const costPerServing = portionYield === savedPortionYield ? recipeCost.costPerPortion : totalCost / portionYield
+  const salePrice = Number(product.price)
 
   return (
     <>
@@ -425,7 +441,10 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground">{t('pricing.fields.foodCostPercentage')}</p>
-                      <p className="text-lg font-bold text-foreground">{((totalCost / Number(product.price)) * 100).toFixed(1)}%</p>
+                      <p className="text-lg font-bold text-foreground">
+                        {/* Sin precio de venta no hay porcentaje («Infinity%»). */}
+                        {Number.isFinite(salePrice) && salePrice > 0 ? `${((costPerServing / salePrice) * 100).toFixed(1)}%` : '—'}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -456,7 +475,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                             const rawMaterial = rawMaterialsData?.find(rm => rm.id === line.rawMaterialId)
                             const ingredientName = rawMaterial?.name || line.rawMaterialId
                             const costPerUnit = rawMaterial ? Number(rawMaterial.costPerUnit) : 0
-                            const lineCost = costPerUnit * Number(line.quantity)
+                            const lineCost = costoDelRenglon(line, rawMaterial)
 
                             return (
                               <div
@@ -532,14 +551,8 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                             // de la receta fuera correcto — el dueno concluia que sus insumos no
                             // cuestan nada. Cuando falta, se calcula igual que en modo `create`,
                             // con datos que ya estan en pantalla.
-                            const servingCost = Number(line.costPerServing)
-                            // misma conversion de unidad que ya usa el renglon al pintarse
-                            const factorUnidad =
-                              line.unit !== line.rawMaterial?.unit && (line.unit === 'KILOGRAM' || line.unit === 'LITER') ? 1000 : 1
-                            const lineCost =
-                              Number.isFinite(servingCost) && servingCost > 0
-                                ? servingCost * portionYield
-                                : Number(line.rawMaterial?.costPerUnit ?? 0) * Number(line.quantity) * factorUnidad
+                            // Lo que cuesta en la tanda, igual que la suma de «Costo Total».
+                            const lineCost = recipeLineBatchCost(line, savedPortionYield) ?? costoDelRenglon(line, line.rawMaterial)
                             const isEditing = editingLineId === line.id
                             return (
                               <div
@@ -615,7 +628,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                       {Number(line.quantity).toFixed(2)} {getShortLabel(line.unit)}
                                       {line.unit !== line.rawMaterial.unit && (
                                         <span className="ml-1 text-muted-foreground/70">
-                                          (= {(Number(line.quantity) * (line.unit === 'KILOGRAM' || line.unit === 'LITER' ? 1000 : 1)).toFixed(2)}{' '}
+                                          (= {enUnidadDelInsumo(Number(line.quantity), line.unit, line.rawMaterial.unit).toFixed(2)}{' '}
                                           {getShortLabel(line.rawMaterial.unit)})
                                         </span>
                                       )}

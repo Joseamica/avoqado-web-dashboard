@@ -149,6 +149,8 @@ export function UsersManagement() {
       queryClient.invalidateQueries({ queryKey: ['stores-analysis', venueId, 'activity'] })
     },
     onError: (error: any) => {
+      // El servidor no lo guardó: la ficha vuelve a lo que de verdad tiene (hz:8da87d85:D1)
+      detailPanelRef.current?.reset()
       const msg = error?.response?.data?.message || t('playtelecom:users.roleUpdateError', { defaultValue: 'Error al actualizar rol' })
       toast({ title: msg, variant: 'destructive' })
     },
@@ -200,9 +202,11 @@ export function UsersManagement() {
       queryClient.invalidateQueries({ queryKey: ['stores-analysis', venueId, 'team'] })
       queryClient.invalidateQueries({ queryKey: ['stores-analysis', venueId, 'activity'] })
     },
-    onError: () => {
+    onError: (error: any) => {
+      detailPanelRef.current?.reset()
       toast({
         title: t('playtelecom:users.venuesUpdateError', { defaultValue: 'Error al actualizar tiendas' }),
+        description: error?.response?.data?.message,
         variant: 'destructive',
       })
     },

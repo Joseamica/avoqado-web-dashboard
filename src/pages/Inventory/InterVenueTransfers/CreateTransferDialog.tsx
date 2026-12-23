@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useFieldArray, useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Plus, Trash2 } from 'lucide-react'
 import { z } from 'zod'
 import { useTranslation } from 'react-i18next'
@@ -18,12 +18,17 @@ import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
+import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { useUnaALaVez } from '@/pages/Organization/CelularesDePromotores/ayudantes'
+import { getRawMaterialPresentations, rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
 import {
   interVenueTransferService,
   type InterVenueTransferDetail,
   type InterVenueTransferMode,
 } from '@/services/interVenueTransfer.service'
+import { getIntlLocale } from '@/utils/i18n-locale'
+
+import { alElegir, cambioLoElegido, EN_LA_UNIDAD, enLaUnidad, paraSurtir, renglonDelAlta } from './presentacionDelTraslado'
 
 const formSchema = z.object({
   mode: z.enum(['PULL', 'PUSH']),
@@ -36,6 +41,11 @@ const formSchema = z.object({
         sourceRawMaterialId: z.string().min(1),
         destinationRawMaterialId: z.string().min(1),
         quantity: z.coerce.number().positive(),
+        /** Vacía = no ha elegido en qué surte; `EN_LA_UNIDAD` = kilos o piezas, a propósito (hz:5e629f81:D4). */
+        presentationName: z.string().optional(),
+        presentationFactor: z.number().optional(),
+        presentationPrice: z.number().nullable().optional(),
+        destinationArea: z.string().trim().max(60).optional(),
         notes: z.string().trim().max(1000).optional(),
       }),
     )
@@ -43,6 +53,17 @@ const formSchema = z.object({
 })
 
 type FormValues = z.infer<typeof formSchema>
+
+const RENGLON_VACIO: FormValues['items'][number] = {
+  sourceRawMaterialId: '',
+  destinationRawMaterialId: '',
+  quantity: 1,
+  presentationName: '',
+  destinationArea: '',
+  notes: '',
+}
+
+const mismoNombre = (a: string, b: string) => a.trim().toLocaleLowerCase('es-MX') === b.trim().toLocaleLowerCase('es-MX')
 
 interface Props {
   open: boolean
@@ -63,7 +84,8 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
-  const { t } = useTranslation('inventory')
+  const { t, i18n } = useTranslation('inventory')
+  const { getShortLabel } = useUnitTranslation()
   const { venue, venueId } = useCurrentVenue()
   const { allVenues } = useAuth()
   const { toast } = useToast()
@@ -76,7 +98,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
       counterpartVenueId: '',
       externalReference: '',
       notes: '',
-      items: [{ sourceRawMaterialId: '', destinationRawMaterialId: '', quantity: 1, notes: '' }],
+      items: [RENGLON_VACIO],
     },
   })
   const { fields, append, remove, replace } = useFieldArray({ control: form.control, name: 'items' })
@@ -108,6 +130,31 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
     enabled: open && !!destinationVenueId,
   })
 
+  // En qué se puede surtir cada insumo elegido: las presentaciones son las de la sucursal de ORIGEN, que sabe cuánto trae su caja.
+  const insumosElegidos = [...new Set(watchedItems.map(item => item.sourceRawMaterialId).filter(Boolean))]
+  const consultasDePresentaciones = useQueries({
+    queries: insumosElegidos.map(id => ({
+      queryKey: ['raw-material-presentations', sourceVenueId, id],
+      queryFn: () => getRawMaterialPresentations(sourceVenueId!, id),
+      enabled: open && !!sourceVenueId,
+    })),
+  })
+  const presentacionesDe = (insumo: string | undefined) => consultasDePresentaciones[insumosElegidos.indexOf(insumo ?? '')]
+
+  const areasQuery = useQuery({
+    queryKey: ['inter-venue-transfers', 'destination-areas', venueId, destinationVenueId],
+    queryFn: () => interVenueTransferService.destinationAreas(venueId!, destinationVenueId!),
+    enabled: open && !!venueId && !!destinationVenueId,
+  })
+  // Un SERVIDOR sin la ruta contesta 400 o 404: tampoco sabría guardar el área, y mientras no contesta no se ofrece. Cualquier otro fallo
+  // sólo quita las sugerencias.
+  const sinArea = [400, 404].includes((areasQuery.error as { response?: { status?: number } } | null)?.response?.status ?? 0)
+
+  const pesos = useMemo(
+    () => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: venue?.currency || 'MXN' }),
+    [i18n.language, venue?.currency],
+  )
+
   useEffect(() => {
     if (!open) return
     form.reset({
@@ -115,7 +162,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
       counterpartVenueId: '',
       externalReference: '',
       notes: '',
-      items: [{ sourceRawMaterialId: '', destinationRawMaterialId: '', quantity: 1, notes: '' }],
+      items: [RENGLON_VACIO],
     })
   }, [form, open])
 
@@ -129,12 +176,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
         destinationVenueId: destinationId,
         externalReference: values.externalReference || undefined,
         notes: values.notes || undefined,
-        items: values.items.map(item => ({
-          sourceRawMaterialId: item.sourceRawMaterialId!,
-          destinationRawMaterialId: item.destinationRawMaterialId!,
-          quantity: item.quantity!,
-          notes: item.notes || undefined,
-        })),
+        items: values.items.map(renglonDelAlta),
       })
     },
     onSuccess: transfer => {
@@ -143,6 +185,10 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
       onCreated(transfer)
     },
     onError: error => {
+      // Cambió cuánto trae la caja mientras se capturaba: se vuelve a leer y el renglón pide elegirla otra vez.
+      if ((error as { response?: { data?: { code?: string } } }).response?.data?.code === 'PRESENTATION_CHANGED') {
+        void queryClient.invalidateQueries({ queryKey: ['raw-material-presentations', sourceVenueId] })
+      }
       toast({
         description: errorMessage(error, t('interVenueTransfers.messages.createError')),
         variant: 'destructive',
@@ -150,6 +196,8 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
     },
   })
 
+  // Dos clics seguidos hacían dos traslados: `disabled` llega un instante tarde (hz:5e629f81:D4, visto en el navegador).
+  const unaALaVez = useUnaALaVez()
   const submit = form.handleSubmit(values => {
     let compatible = true
     values.items.forEach((item, index) => {
@@ -161,8 +209,16 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
         })
         compatible = false
       }
+      // «3» ¿cajas o kilos? Con presentaciones, siempre se elige.
+      const presentaciones = presentacionesDe(item.sourceRawMaterialId)?.data
+      if (!item.presentationName && paraSurtir(presentaciones).length > 0) {
+        form.setError(`items.${index}.presentationName`, { message: t('interVenueTransfers.form.presentationRequired') })
+        compatible = false
+      }
+      // El renglón ya lo está diciendo.
+      if (cambioLoElegido(item, presentaciones)) compatible = false
     })
-    if (compatible) createMutation.mutate(values)
+    if (compatible) void unaALaVez(() => createMutation.mutateAsync(values))
   })
 
   const counterpartLabel = mode === 'PULL' ? t('interVenueTransfers.form.sourceVenue') : t('interVenueTransfers.form.destinationVenue')
@@ -177,7 +233,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
         <Button
           type="submit"
           form="inter-venue-transfer-form"
-          disabled={createMutation.isPending || !venueId}
+          disabled={createMutation.isPending || !venueId || consultasDePresentaciones.some(consulta => consulta.isLoading)}
           className="rounded-full"
           data-tour="inter-venue-transfer-submit"
         >
@@ -203,7 +259,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
                     onValueChange={value => {
                       field.onChange(value)
                       form.setValue('counterpartVenueId', '')
-                      replace([{ sourceRawMaterialId: '', destinationRawMaterialId: '', quantity: 1, notes: '' }])
+                      replace([RENGLON_VACIO])
                     }}
                   >
                     <SelectTrigger><SelectValue /></SelectTrigger>
@@ -225,7 +281,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
                     value={field.value}
                     onValueChange={value => {
                       field.onChange(value)
-                      replace([{ sourceRawMaterialId: '', destinationRawMaterialId: '', quantity: 1, notes: '' }])
+                      replace([RENGLON_VACIO])
                     }}
                   >
                     <SelectTrigger><SelectValue placeholder={t('interVenueTransfers.form.selectVenue')} /></SelectTrigger>
@@ -253,7 +309,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => append({ sourceRawMaterialId: '', destinationRawMaterialId: '', quantity: 1, notes: '' })}
+              onClick={() => append({ ...RENGLON_VACIO, destinationArea: watchedItems[watchedItems.length - 1]?.destinationArea ?? '' })}
               disabled={!counterpartVenueId}
               data-tour="inter-venue-transfer-add-item"
             >
@@ -269,8 +325,15 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
               const destinationOptions = selectedSource
                 ? destinationMaterialsQuery.data?.filter(material => material.unit === selectedSource.unit)
                 : destinationMaterialsQuery.data
+              const consulta = presentacionesDe(watchedItems[index]?.sourceRawMaterialId)
+              const presentaciones = paraSurtir(consulta?.data)
+              const cambio = !!watchedItems[index] && cambioLoElegido(watchedItems[index], consulta?.data)
+              const elegida = cambio ? undefined : presentaciones.find(p => p.name === watchedItems[index]?.presentationName)
+              const unidad = selectedSource ? getShortLabel(selectedSource.unit) : ''
+              const cantidad = Number(watchedItems[index]?.quantity)
+              const errores = form.formState.errors.items?.[index]
               return (
-                <div key={field.id} className="grid gap-4 rounded-xl border border-border p-4 md:grid-cols-[1fr_1fr_9rem_auto]" data-tour={`inter-venue-transfer-item-${index + 1}`}>
+                <div key={field.id} className="grid gap-4 rounded-xl border border-border p-4 md:grid-cols-[1fr_1fr_auto]" data-tour={`inter-venue-transfer-item-${index + 1}`}>
                   <div className="space-y-2">
                     <Label>{t('interVenueTransfers.form.sourceMaterial')}</Label>
                     <Controller
@@ -281,7 +344,13 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
                           value={itemField.value}
                           onValueChange={value => {
                             itemField.onChange(value)
-                            form.setValue(`items.${index}.destinationRawMaterialId`, '')
+                            form.setValue(`items.${index}.presentationName`, '')
+                            // El mismo insumo suele llamarse igual en las dos sucursales: si hay uno solo, se deja puesto.
+                            const origen = sourceMaterialsQuery.data?.find(material => material.id === value)
+                            const iguales = (destinationMaterialsQuery.data ?? []).filter(
+                              material => origen && material.unit === origen.unit && mismoNombre(material.name, origen.name),
+                            )
+                            form.setValue(`items.${index}.destinationRawMaterialId`, iguales.length === 1 ? iguales[0].id : '')
                           }}
                         >
                           <SelectTrigger><SelectValue placeholder={t('interVenueTransfers.form.selectMaterial')} /></SelectTrigger>
@@ -314,31 +383,106 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
                       <p className="text-sm text-destructive">{form.formState.errors.items[index]?.destinationRawMaterialId?.message}</p>
                     )}
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor={`transfer-quantity-${index}`}>{t('interVenueTransfers.form.quantity')}</Label>
-                    <Input
-                      id={`transfer-quantity-${index}`}
-                      type="number"
-                      min="0.001"
-                      step="0.001"
-                      {...form.register(`items.${index}.quantity`)}
-                    />
-                    {selectedSource && <p className="text-xs text-muted-foreground">{selectedSource.unit}</p>}
-                  </div>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="self-end cursor-pointer"
+                    className="cursor-pointer md:mt-5"
                     onClick={() => remove(index)}
                     disabled={fields.length === 1}
                     aria-label={t('interVenueTransfers.form.removeItem')}
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
+                  <div className="grid gap-4 md:col-span-3 md:grid-cols-3">
+                    {consulta && <AvisoDeCarga query={consulta} hayDatos={consulta.data !== undefined} />}
+                    {(presentaciones.length > 0 || cambio) && (
+                      <div className="space-y-2">
+                        <Label>{t('interVenueTransfers.form.presentation')}</Label>
+                        <Controller
+                          control={form.control}
+                          name={`items.${index}.presentationName`}
+                          render={({ field: itemField }) => (
+                            <Select
+                              value={cambio ? '' : itemField.value}
+                              onValueChange={value => {
+                                const vista = alElegir(value, presentaciones)
+                                form.setValue(`items.${index}.presentationFactor`, vista.presentationFactor)
+                                form.setValue(`items.${index}.presentationPrice`, vista.presentationPrice)
+                                itemField.onChange(value)
+                                form.clearErrors(`items.${index}.presentationName`)
+                              }}
+                            >
+                              <SelectTrigger data-tour={`inter-venue-transfer-item-${index + 1}-presentation`}>
+                                <SelectValue placeholder={t('interVenueTransfers.form.selectPresentation')} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {presentaciones.map(p => (
+                                  <SelectItem key={p.name} value={p.name}>
+                                    {p.name} · {Number(p.factorToBase)} {unidad}
+                                  </SelectItem>
+                                ))}
+                                <SelectItem value={EN_LA_UNIDAD}>{t('interVenueTransfers.form.inBaseUnit', { unit: unidad })}</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          )}
+                        />
+                        {errores?.presentationName && <p className="text-sm text-destructive">{errores.presentationName.message}</p>}
+                        {cambio && (
+                          <p role="alert" className="text-sm text-destructive">
+                            {t('interVenueTransfers.form.presentationChanged', { presentation: watchedItems[index]?.presentationName })}
+                          </p>
+                        )}
+                        {elegida && (
+                          <p className="text-xs text-muted-foreground">
+                            {elegida.transferPrice == null
+                              ? t('interVenueTransfers.form.noPrice')
+                              : t('interVenueTransfers.form.pricePer', {
+                                  price: pesos.format(Number(elegida.transferPrice)),
+                                  presentation: elegida.name,
+                                })}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    <div className="space-y-2">
+                      <Label htmlFor={`transfer-quantity-${index}`}>
+                        {t('interVenueTransfers.form.quantity')}
+                        {selectedSource && ` (${elegida?.name ?? unidad})`}
+                      </Label>
+                      <Input
+                        id={`transfer-quantity-${index}`}
+                        type="number"
+                        min="0.001"
+                        step="0.001"
+                        {...form.register(`items.${index}.quantity`)}
+                      />
+                      {elegida && cantidad > 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          = {enLaUnidad(cantidad, Number(elegida.factorToBase))} {unidad}
+                        </p>
+                      )}
+                    </div>
+                    {!sinArea && !areasQuery.isLoading && (
+                      <div className="space-y-2">
+                        <Label htmlFor={`transfer-area-${index}`}>{t('interVenueTransfers.form.area')}</Label>
+                        <Input
+                          id={`transfer-area-${index}`}
+                          list="inter-venue-transfer-areas"
+                          maxLength={60}
+                          placeholder={t('interVenueTransfers.form.areaPlaceholder')}
+                          data-tour={`inter-venue-transfer-item-${index + 1}-area`}
+                          {...form.register(`items.${index}.destinationArea`)}
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
               )
             })}
+            <datalist id="inter-venue-transfer-areas">
+              {(areasQuery.data ?? []).map(area => <option key={area} value={area} />)}
+            </datalist>
           </CardContent>
         </Card>
 

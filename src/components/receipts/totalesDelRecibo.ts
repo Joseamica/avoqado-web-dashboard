@@ -17,7 +17,7 @@ export function totalesDelRecibo(data: {
   // cobrado sin propina, así que no lleva cargo ni IVA aparte.
   const copia = copiaDelRecibo(data)
   if (!copia) return totales
-  const { discount: _sinDescuento, ...resto } = totales
+  const { discount: _sinDescuento, discounts: _sinNombres, deliveryFee: _sinCargosDeApp, ...resto } = totales
   return {
     ...resto,
     subtotal: copia.subtotalCents / 100,

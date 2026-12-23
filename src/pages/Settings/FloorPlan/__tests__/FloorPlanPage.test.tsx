@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import FloorPlanSettings from '../FloorPlanPage'
+import api from '@/api'
 import { getFloorPlan } from '@/services/floorPlan.service'
 import type { FloorPlanDto } from '../model/types'
 
@@ -12,6 +13,7 @@ vi.mock('react-i18next', () => ({
       o?.tables !== undefined ? `${key}:${o.tables}/${o.seats}` : o?.count !== undefined ? `${key}:${o.count}` : key,
   }),
 }))
+vi.mock('@/api', () => ({ default: { get: vi.fn().mockRejectedValue(new Error('sin red')) } }))
 vi.mock('@/services/floorPlan.service', () => ({ getFloorPlan: vi.fn(), publishFloorPlan: vi.fn() }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Testarudo Cafe' } }) }))
 let permisos: string[] = []
@@ -74,6 +76,21 @@ afterEach(() => {
 })
 
 describe('Configuración → Mesas y plano', () => {
+  it('la tarjeta «Colores por tiempo» no desaparece: cargando muestra su estado y, si falla, avisa y reintenta', async () => {
+    get.mockResolvedValue(vacio)
+    const apiGet = vi.mocked(api.get)
+    apiGet.mockReturnValue(new Promise(() => {}))
+    const view = pintar()
+    expect(await screen.findByLabelText('timeColors.loading')).toBeInTheDocument()
+    view.unmount()
+    apiGet.mockRejectedValue(new Error('sin red'))
+    pintar()
+    expect(await screen.findByText('timeColors.loadError')).toBeInTheDocument()
+    apiGet.mockResolvedValue({ data: { data: { enabled: true, orangeMinutes: 45, redMinutes: 90, revision: 0 } } })
+    await userEvent.click(screen.getByRole('button', { name: 'timeColors.retry' }))
+    await waitFor(() => expect(screen.getByTestId('floor-plan-time-colors')).toBeInTheDocument())
+  })
+
   it('mientras carga se ve el esqueleto, no «aún no dibujas tu salón»', () => {
     get.mockReturnValue(new Promise(() => {}))
     pintar()

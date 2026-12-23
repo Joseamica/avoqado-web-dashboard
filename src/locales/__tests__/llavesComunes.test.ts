@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import i18next from 'i18next'
 import { describe, expect, it } from 'vitest'
 
 const SRC = path.resolve(__dirname, '../..')
@@ -43,5 +44,26 @@ describe.each(['es', 'en'])('routeProtection en common.json (%s)', idioma => {
   it('tiene todas las llaves que piden los guardias de ruta', () => {
     expect(deLosGuardias.size).toBeGreaterThan(2)
     expect([...deLosGuardias].filter(llave => typeof llaves[llave] !== 'string')).toEqual([])
+  })
+})
+
+// hz:78a44aa6:D1 y hz:19aedcbb:D1: «Detalles del Nuevo Proveedor» decía «email» y «phone», y unas 30 pantallas más pedían
+// `common:…` que no existía: i18next enseña el nombre de la llave (o el texto de respaldo, en un solo idioma).
+const conPrefijo = new Set<string>()
+for (const archivo of archivos(SRC)) {
+  for (const m of fs.readFileSync(archivo, 'utf8').matchAll(/\bt[A-Za-z]*\(\s*['"`]common:([A-Za-z0-9_.-]+)['"`]/g)) conPrefijo.add(m[1])
+}
+describe.each(['es', 'en'])('llaves common:… que pide el panel (%s)', idioma => {
+  const comun = JSON.parse(fs.readFileSync(path.join(SRC, 'locales', idioma, 'common.json'), 'utf8'))
+  // El buscador de i18next, que entiende igual `error.retry` escrito como una sola llave o anidado.
+  const i18n = i18next.createInstance()
+  const listo = i18n.init({ lng: idioma, resources: { [idioma]: { common: comun } } })
+  const esTexto = (llave: string) => typeof i18n.getResource(idioma, 'common', llave) === 'string'
+
+  it('existen todas', async () => {
+    await listo
+    expect(conPrefijo.size).toBeGreaterThan(20)
+    const faltan = [...conPrefijo].filter(llave => !esTexto(llave) && !(esTexto(`${llave}_one`) && esTexto(`${llave}_other`)))
+    expect(faltan).toEqual([])
   })
 })

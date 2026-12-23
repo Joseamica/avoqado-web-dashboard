@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import SearchBar from '@/components/search-bar'
+import { cn } from '@/lib/utils'
 import {
   ColumnDef,
   flexRender,
@@ -34,6 +35,8 @@ type DataTableProps<TData> = {
    * tabla nueva se olvide. `null` si los datos no vienen de una consulta, o si la pantalla ya resuelve su propio fallo.
    */
   query: EstadoDeCarga | null
+  /** Lo que explicó el SERVIDOR si la consulta dio «sin permiso» (403); sin él, el texto genérico. */
+  motivoDelServidor?: string
   clickableRow?: (row: TData) => { to: string; state?: Record<string, any> }
   onRowClick?: (row: TData) => void
   pagination?: PaginationState
@@ -73,6 +76,8 @@ type DataTableProps<TData> = {
   toolbarRight?: ReactNode
   /** Hide the built-in pagination footer (use when rendering infinite scroll / custom load-more controls below the table) */
   hidePagination?: boolean
+  /** Most rows per page the backend accepts for this list; the selector offers nothing above it. */
+  maxPageSize?: number
   /** Optional content rendered directly below the table (replaces the pagination footer when hidePagination is true) */
   footer?: ReactNode
   /** Optional content rendered as a Chrome-style tab attached to the top-right edge of the table border */
@@ -87,6 +92,7 @@ function DataTable<TData>({
   columns,
   isLoading = false,
   query,
+  motivoDelServidor,
   clickableRow,
   onRowClick,
   pagination,
@@ -109,6 +115,7 @@ function DataTable<TData>({
   toolbarLeft,
   toolbarRight,
   hidePagination = false,
+  maxPageSize,
   footer,
   tableTab,
   tableTabLeft,
@@ -388,21 +395,29 @@ function DataTable<TData>({
           </div>
         </div>
       )}
-      <AvisoDeCarga query={query} hayDatos={yaLeida} />
+      <AvisoDeCarga query={query} hayDatos={yaLeida} motivoDelServidor={motivoDelServidor} />
       {(tableTab || tableTabLeft) && (
-        <div className="flex items-end justify-between gap-2">
-          {tableTabLeft ? (
-            <div className="relative z-10 -mb-px ml-6 flex min-w-0 flex-1 items-center gap-2 rounded-t-xl border border-b-0 border-border bg-background px-2 py-1.5">
-              {tableTabLeft}
-            </div>
-          ) : (
-            <div />
-          )}
-          {tableTab && (
-            <div className="relative z-10 -mb-px mr-6 flex shrink-0 items-center gap-1 rounded-t-xl border border-b-0 border-border bg-background px-2 py-1.5">
-              {tableTab}
-            </div>
-          )}
+        // `@container`: en una caja angosta (celular) los filtros van en su propio recuadro, arriba, y bajan de renglón si no caben.
+        <div className="@container relative z-10">
+          <div className="flex flex-col gap-2 @4xl:flex-row @4xl:items-end @4xl:justify-between">
+            {tableTabLeft ? (
+              <div
+                className={cn(
+                  'relative z-10 flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border bg-background px-2 py-1.5 @4xl:-mb-px @4xl:ml-6 @4xl:flex-1 @4xl:flex-nowrap @4xl:rounded-b-none @4xl:border-b-0',
+                  !tableTab && 'mb-2',
+                )}
+              >
+                {tableTabLeft}
+              </div>
+            ) : (
+              <div className="hidden @4xl:block" />
+            )}
+            {tableTab && (
+              <div className="relative z-10 -mb-px mr-6 flex shrink-0 items-center gap-1 self-end rounded-t-xl border border-b-0 border-border bg-background px-2 py-1.5">
+                {tableTab}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </>
@@ -550,7 +565,7 @@ function DataTable<TData>({
         )}
       </Table>
       {footer}
-      {!hidePagination && <DataTablePagination table={table} ocultarConteo={falloDeCarga(query) && !yaLeida} />}
+      {!hidePagination && <DataTablePagination table={table} ocultarConteo={falloDeCarga(query) && !yaLeida} maxPageSize={maxPageSize} />}
     </>
   )
 }

@@ -101,7 +101,7 @@ Un "listo" que esconde lo que no se corrió es un reporte falso.
 |---|---|
 | Dinero, fechas/timezone, tiers, permisos, stock, pagos/reembolsos, migraciones de datos | **Test primero (TDD)** + suite del módulo. No negociable: esto no se difiere ni con la máquina en llamas. |
 | Cualquier otro código | Que compile / typechee el proyecto tocado. Un cambio que no compila no es un cambio. |
-| Cambio amplio, o antes de commitear/lanzar | Suite completa + build completo. Aquí sí se espera capacidad. |
+| Antes del PR (una sola verificación, desde el 20-dic) | Sólo lo de tu cambio: sus pruebas de vitest + `src/pages/__tests__/`, `npm run typecheck` y eslint de tus archivos (+ `check:permissions` si tocaste permisos y `check:endpoints` si tocaste `src/services/`). La vitest completa, el build y el Playwright los corre el CI del PR, verde en el commit que se une. Receta y excepciones: `AGENTS.md` de la raíz del workspace, «Verificar». |
 | Markdown, docs, comentarios, copy sin lógica | Nada. |
 
 "No era importante" es una conclusión que se justifica en el reporte, no un default. Si dudas, córrelo.
@@ -206,7 +206,7 @@ acotadas. Lee `.claude/rules/bounded-data-and-query-load.md` antes de crear comp
 - Check auth invariants: White-label canonical path stays `/wl/venues/:slug/*` across hooks, router and redirects
 - Check memoization of DataTable props
 - Check timezone handling uses `useVenueDateTime()`, not `new Date().toLocale*()`
-- Verify `npm run build` and `npm run lint` pass
+- Verify the PR's CI («🧪 Test, Lint & Build»: lint, typecheck, vitest, build, Playwright) is green on the exact commit
 - Test with VIEWER, WAITER, MANAGER, OWNER roles
 
 ## 🔴 Cómo hablarle al founder
@@ -214,8 +214,7 @@ acotadas. Lee `.claude/rules/bounded-data-and-query-load.md` antes de crear comp
 Regla completa en `~/.claude/CLAUDE.md` (aplica a todos sus proyectos) y en
 `Avoqado/.claude/rules/como-hablarle-al-founder.md`.
 
-- **Cuando le pidas una opinión o le hagas una pregunta: explícale FÁCIL.** Analogías antes que
-  jerga, y **diagrama** (`mcp__visualize__show_widget`) siempre que sean dos caminos, dos
+- **Cuando le pidas una opinión o le hagas una pregunta: explícale FÁCIL.** El caso real en pasos, sin analogías (quién hace qué, en qué pantalla y qué le sale), y **diagrama** (`mcp__visualize__show_widget`) siempre que sean dos caminos, dos
   mecanismos, un flujo o un antes/después. Una pregunta a la vez, opciones cortas, la consecuencia
   de cada una en una línea.
 - **Las respuestas largas están bien** — le sirve que razones y no adivines.

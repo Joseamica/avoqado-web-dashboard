@@ -283,6 +283,7 @@ export const WLTiendasList = lazyWithRetry(() => import('@/pages/organizations/T
 export const WLManagersDashboard = lazyWithRetry(() => import('@/pages/organizations/ManagersDashboard/ManagersDashboard'))
 export const WLSalesExecutive = lazyWithRetry(() => import('@/pages/organizations/SalesExecutive/SalesExecutive'))
 export const WLSalesDetail = lazyWithRetry(() => import('@/pages/organizations/SalesDetail/SalesDetail'))
+export const WLOrganizationActivityLog = lazyWithRetry(() => import('@/pages/organizations/WLOrganizationActivityLog'))
 export const WLLiveLocation = lazyWithRetry(() => import('@/pages/organizations/LiveLocation/LiveLocation'))
 export const CelularesDePromotores = lazyWithRetry(
   () => import('@/pages/Organization/CelularesDePromotores/CelularesDePromotores'),

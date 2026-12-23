@@ -18,7 +18,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: traducir, i18n: { language: 'es' } }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
-// I3 (ronda 1): el negocio está en Tijuana. Si la pantalla escribiera el periodo con la fecha del NEGOCIO, el día 4 de CDMX saldría «3 oct».
+// I3 (ronda 1) + D11 (hz:117e7d39:D11): el negocio está en Tijuana y, desde D10, el servidor corta sus periodos a medianoche de TIJUANA
+// (07:00Z en octubre). Si la pantalla los escribiera con la hora de CDMX, el día 4 saldría «4 oct – 5 oct».
 vi.mock('@/utils/datetime', async () => {
   const { DateTime } = await import('luxon')
   const enTijuana = (d: string | Date) =>
@@ -26,7 +27,7 @@ vi.mock('@/utils/datetime', async () => {
       .setZone('America/Tijuana')
       .setLocale('es-MX')
       .toLocaleString(DateTime.DATE_MED)
-  return { useVenueDateTime: () => ({ formatDate: enTijuana, formatDateTime: enTijuana }) }
+  return { useVenueDateTime: () => ({ formatDate: enTijuana, formatDateTime: enTijuana, venueTimezone: 'America/Tijuana' }) }
 })
 
 const m = vi.hoisted(() => ({ getGlobalPeriodos: vi.fn(), triggerGlobalCfdi: vi.fn(), toast: vi.fn() }))
@@ -47,7 +48,7 @@ vi.mock('../GlobalExcluidasDialog', () => ({
 import { GlobalPeriodosPanel } from '../GlobalPeriodosPanel'
 
 const g = es.globalInvoice
-const dia = (d: number) => `2026-10-0${d}T06:00:00.000Z`
+const dia = (d: number) => `2026-10-0${d}T07:00:00.000Z` // medianoche de Tijuana en octubre (PDT)
 const periodo = (d: number, over: Partial<PeriodoDeLaGlobal>): PeriodoDeLaGlobal => ({
   desde: dia(d),
   hasta: dia(d + 1),
@@ -182,7 +183,7 @@ describe('GlobalPeriodosPanel', () => {
     expect(screen.getByTestId('excluidas').textContent).toBe(dia(4))
   })
 
-  it('🔴 I3: con el negocio en Tijuana, el periodo que empieza el 4-oct en CDMX se llama «4 oct» en la fila y en la confirmación', async () => {
+  it('🔴 I3 + D11: con el negocio en Tijuana, el periodo que el servidor cortó el 4-oct en Tijuana se llama «4 oct» en la fila y en la confirmación', async () => {
     m.getGlobalPeriodos.mockResolvedValue(respuesta(CUATRO))
     pintar()
     await screen.findByTestId(`periodo-${dia(4)}`)
@@ -230,8 +231,8 @@ describe('GlobalPeriodosPanel', () => {
   const otra = (over: Partial<GlobalDeOtraPeriodicidad>): GlobalDeOtraPeriodicidad => ({
     cfdiId: 'b1',
     periodicidad: 'BIMESTRAL',
-    desde: '2026-03-01T06:00:00.000Z',
-    hasta: '2026-05-01T06:00:00.000Z',
+    desde: '2026-03-01T08:00:00.000Z', // medianoche de Tijuana (PST)
+    hasta: '2026-05-01T07:00:00.000Z', // medianoche de Tijuana (PDT)
     meses: '14',
     anio: 2026,
     estado: 'APARTADA',

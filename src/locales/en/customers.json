@@ -53,10 +53,13 @@
       "title": "Credit Packs",
       "description": "Active purchases and remaining credits per product",
       "emptyState": "This customer has no credit pack purchases",
+      "showingNewest": "Showing the {{shown}} newest of {{total}} purchases. The rest are in Credit Packs › Purchases.",
       "remaining": "{{remaining}} of {{total}}",
       "remainingAdjusted": "{{remaining}} available",
       "expires": "Expires {{date}}",
       "noExpiry": "No expiry",
+      "notStarted_one": "Starts on their first class · {{count}} day",
+      "notStarted_other": "Starts on their first class · {{count}} days",
       "purchasedAt": "Purchased {{date}}",
       "amountPaid": "Paid",
       "status": {
@@ -85,7 +88,8 @@
         "EXPIRE": "Expired",
         "ADJUST": "Adjusted"
       }
-    }
+    },
+    "deleted": "This customer was deleted"
   },
   "form": {
     "createTitle": "New Customer",
@@ -132,9 +136,28 @@
     "consentNoticeFailed": "We couldn't check whether your business has a privacy notice."
   },
   "delete": {
-    "title": "Delete Customer",
+    "title": "Delete customer",
     "description": "Are you sure you want to delete {{name}}? This action cannot be undone.",
-    "confirm": "Delete Customer",
+    "question": "Delete {{name}}? This cannot be undone.",
+    "consequenceList": "They no longer show up in your customer list, search or at the register.",
+    "consequenceContact": "Their phone and email are freed: if they come back, they sign up as a new customer.",
+    "consequenceLoyalty": "They lose {{list}}.",
+    "consequenceHistory": "Their sales and payments stay in your reports.",
+    "losesPoints_one": "{{count}} point",
+    "losesPoints_other": "{{count}} points",
+    "losesStamps_one": "{{count}} stamp",
+    "losesStamps_other": "{{count}} stamps",
+    "losesRewards_one": "{{count}} reward to redeem",
+    "losesRewards_other": "{{count}} rewards to redeem",
+    "understand": "I have read and understand what happens when this customer is deleted.",
+    "checking": "Checking for anything pending…",
+    "previewError": "We couldn't check this customer. Close and try again.",
+    "blockedTitle": "You can't delete {{name}} yet",
+    "blockedIntro": "First resolve this:",
+    "close": "Got it",
+    "confirm": "Delete customer",
+    "deleting": "Deleting…",
+    "error": "Couldn't delete",
     "cancel": "Cancel"
   },
   "stamps": {
@@ -266,7 +289,8 @@
     "assignToGroup": "Assign to Group",
     "removeFromGroup": "Remove from Group",
     "settleBalance": "Settle Balance",
-    "privacyNotice": "Privacy notice"
+    "privacyNotice": "Privacy notice",
+    "import": "Import"
   },
   "settleBalance": {
     "title": "Settle Pending Balance",
@@ -465,5 +489,79 @@
     "notAllowed": "Only a store credit balance's phone can be changed.",
     "error": "Could not change the phone. Try again.",
     "seeCard": "See this balance's card"
+  },
+  "import": {
+    "title": "Import customers",
+    "step1": "1. Download the template",
+    "step1Help": "It has the columns and the list of your packs. One row per pack; someone with two packs takes two rows.",
+    "downloadTemplate": "Download template",
+    "templateFile": "Import customers.xlsx",
+    "step2": "2. Upload your file",
+    "step2Help": "Before saving, we show you what will happen with each row.",
+    "upload": "Upload your file",
+    "chooseFile": "Choose file",
+    "reviewing": "Reviewing…",
+    "noCharge": "Nothing is charged, it does not count as a sale, and they get no email or WhatsApp.",
+    "submit": "Import {{count}}",
+    "resume": "Continue where it stopped",
+    "saving": "Saving… {{done}} of {{total}}",
+    "cut": "The connection dropped. {{done}} of {{total}} done. What is already in will not repeat.",
+    "done_one": "{{count}} imported",
+    "done_other": "{{count}} imported",
+    "changed_one": "{{count}} changed since you reviewed it. Check it again before importing.",
+    "changed_other": "{{count}} changed since you reviewed them. Check them again before importing.",
+    "unusedColumns": "We do not use these columns: {{columns}}",
+    "groups": {
+      "ERROR": "With errors",
+      "POR_REVISAR": "To review",
+      "SIN_PAQUETE": "Without their pack",
+      "LISTA": "Ready",
+      "IMPORTADA": "Imported",
+      "YA_ESTABA": "Already there"
+    },
+    "acceptAll": {
+      "MISMO_NOMBRE": "I checked them: accept all {{count}}",
+      "OTROS_DATOS": "They are the same person: accept all {{count}}",
+      "YA_TIENE_PAQUETE": "Give them another pack: accept all {{count}}",
+      "NOTA": "I read the notes: accept all {{count}}",
+      "SIN_ESTRENAR": "They have not started: accept all {{count}}",
+      "NO_SE_PUEDE_USAR": "Accept all {{count}} with no available classes"
+    },
+    "accept": "Accept {{name}}",
+    "noName": "(no name)",
+    "row": "Row {{row}}",
+    "onlyCustomer": "Customer only, no pack",
+    "left": "{{left}} of {{total}} left",
+    "boughtOn": "bought {{date}}",
+    "expiresOn": "expires {{date}}",
+    "neverExpires": "does not expire",
+    "fromFirstClass": "its days start with the first class",
+    "noPack": {
+      "VENCIDO_NUEVA": "already expired: the customer is added without this pack",
+      "VENCIDO_EXISTE": "already expired: this pack is not added",
+      "SIN_CLASES_NUEVA": "no classes left: the customer is added without this pack",
+      "SIN_CLASES_EXISTE": "no classes left: this pack is not added"
+    },
+    "downloadMissing_one": "Download the missing one",
+    "downloadMissing_other": "Download the {{count}} missing",
+    "missingFile": "Missing customers.xlsx",
+    "notSaved": "Not imported",
+    "finish": "Done",
+    "reviewAgain": "Review again",
+    "otherFile": "Upload another file",
+    "showMore": "Show more ({{count}})",
+    "previewFailed": "We could not review the file. Check your connection and upload it again.",
+    "tooBig": "The file is too large: upload it in two parts.",
+    "downloadFailed": "It could not be downloaded. Try again.",
+    "fileErrors": {
+      "NO_ES_EXCEL": "We could not read that file. Save it as Excel (.xlsx) and upload it again.",
+      "SIN_ENCABEZADOS": "We could not find the Name and Phone columns. Use the template from here without changing the titles.",
+      "VACIO": "The file has no customers. Fill in at least one row.",
+      "DEMASIADAS": "It has more than {{max}} rows: upload it in two parts."
+    },
+    "leaveTitle": "Leave without importing?",
+    "leaveBody": "What was already imported stays. The rest is not saved: when you come back, upload the file again and nothing repeats.",
+    "stay": "Stay here",
+    "leave": "Leave without importing"
   }
 }

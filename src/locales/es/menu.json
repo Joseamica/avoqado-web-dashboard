@@ -383,6 +383,7 @@
       "saving": "Guardando...",
       "loading": "Cargando grupo modificador...",
       "toasts": {
+        "altaAMedias": "El grupo ya se creó, pero no se pudo ligar a: {{fallaron}}. Te lo abrimos para que lo termines.",
         "created": "Grupo modificador creado",
         "createdDesc": "El grupo modificador se ha creado correctamente.",
         "createError": "Error al crear",
@@ -425,7 +426,7 @@
     "inventory": {
       "title": "Seguimiento de Inventario",
       "trackInventory": "Rastrear Inventario",
-      "trackInventoryDesc": "Descontar automáticamente materias primas cuando se use este modificador",
+      "trackInventoryDesc": "Descontar automáticamente insumos cuando se use este modificador",
       "mode": "Modo de Inventario",
       "modeAddition": "Adición (Extra)",
       "modeAdditionDesc": "Agrega ingredientes extra al pedido (ej: \"Extra Tocino\")",
@@ -437,31 +438,37 @@
       "unit": "Unidad",
       "selectUnit": "Seleccionar unidad",
       "linked": {
-        "title": "Este extra es un platillo del menú",
-        "desc": "Al venderse, sus unidades salen en Ventas por artículo como «Dentro de paquete» (no como venta suelta de ese platillo) y, si el platillo lleva inventario, lo descuenta (sus piezas o su receta). Su precio es el del extra.",
-        "pick": "Platillo",
-        "search": "Buscar platillo…",
+        "title": "Este extra es un producto del menú",
+        "desc": "Al venderse, sus unidades salen en Ventas por producto como «Dentro de paquete» (no como venta suelta de ese producto) y, si el producto lleva inventario, lo descuenta (sus piezas o su receta). Su precio es el del extra.",
+        "pick": "Producto",
+        "search": "Buscar producto…",
         "methodQuantity": "Por piezas",
         "methodRecipe": "Por receta",
         "showing": "Mostrando {{shown}} de {{total}}",
         "loadMore": "Cargar más",
-        "empty": "No hay platillos con ese nombre.",
-        "error": "No se pudieron cargar los platillos. Intenta de nuevo.",
+        "empty": "No hay productos con ese nombre.",
+        "error": "No se pudieron cargar los productos. Intenta de nuevo.",
         "retry": "Reintentar",
         "blocked": {
           "NOT_INVENTORIED": "No lleva inventario: actívaselo en su ficha (por piezas o por receta) para poder ligarlo.",
           "SOLD_BY_WEIGHT": "Se vende por kilo: un extra no puede descontarlo.",
-          "DEDUCT_NEEDS_PREMIUM": "Lleva inventario: ligarlo para que lo descuente es del plan Premium. Sin inventario, sólo cuenta en el reporte."
+          "DEDUCT_NEEDS_PREMIUM": "Lleva inventario: ligarlo para que lo descuente es del plan {{plan}}. Sin inventario, sólo cuenta en el reporte.",
+          "DEDUCT_NEEDS_PREMIUM_SIN_PLAN": "Lleva inventario: descontarlo ya no se incluye en ningún plan. Sin inventario, sólo cuenta en el reporte."
         },
-        "remove": "Quitar platillo",
-        "noInventory": "Este platillo no lleva inventario: el extra no descuenta nada y sólo cuenta en Ventas por artículo, columna «Dentro de paquete». Para que lo descuente, actívale el inventario (plan Premium).",
+        "remove": "Quitar producto",
+        "noInventory": "Este producto no lleva inventario: el extra no descuenta nada y sólo cuenta en Ventas por producto, columna «Dentro de paquete». Para que lo descuente, actívale el inventario (plan {{plan}}).",
+        "noInventorySinPlan": "Este producto no lleva inventario: el extra no descuenta nada y sólo cuenta en Ventas por producto, columna «Dentro de paquete». Descontar ya no se incluye en ningún plan.",
         "inactive": "Inactivo",
-        "required": "Elige el platillo o apaga «Este extra es un platillo del menú».",
-        "exclusive": "Un extra descuenta un ingrediente o un platillo, no los dos: al prender uno se apaga el otro.",
+        "required": "Elige el producto o apaga «Este extra es un producto del menú».",
+        "exclusive": "Un extra descuenta un ingrediente o un producto, no los dos: al prender uno se apaga el otro.",
         "countOnly": "Sin inventario: sólo cuenta en el reporte"
       }
     },
     "editor": {
+      "sinMaximo": "Sin máximo",
+      "minMayorQueMax": "El mínimo ({{min}}) no puede ser mayor que el máximo ({{max}}). Baja el mínimo o sube el máximo.",
+      "vinculosAMedias": "Se guardó el grupo, pero estos productos no se pudieron cambiar: {{fallaron}}",
+      "vinculosQuedaron": "Sí quedaron: {{ok}}.",
       "subtitle": "Modificadores del grupo",
       "addModifier": "Agregar modificador",
       "empty": "Este grupo no tiene modificadores todavía. Usa \"Agregar modificador\" para crear el primero.",
@@ -470,8 +477,6 @@
       "deleted": "Modificador desactivado",
       "deletedDesc": "Ya no se ofrecerá al vender. Puedes volver a activarlo desde esta lista.",
       "deleteTitle": "¿Eliminar modificador?",
-      "deleteBlockedByMinimum_one": "Este grupo es obligatorio y pide al menos {{count}} opción activa. Agrega otra o baja el mínimo antes de quitar esta.",
-      "deleteBlockedByMinimum_other": "Este grupo es obligatorio y pide al menos {{count}} opciones activas. Agrega otra o baja el mínimo antes de quitar esta.",
       "deleteDescription": "\"{{name}}\" ya no se ofrecerá al vender. Las ventas y los reportes anteriores no cambian. Puedes volver a activarlo desde esta lista.",
       "groupSection": "Información del grupo"
     },
@@ -541,7 +546,7 @@
       "deactivated": "Producto desactivado",
       "saved": "Los cambios se han guardado correctamente.",
       "statusError": "No se pudo cambiar el estado del producto.",
-      "adjustStockPremiumTitle": "Ajustar existencias es parte del plan Premium",
+      "adjustStockPremiumTitle": "Ajustar existencias es parte del plan {{plan}}",
       "adjustStockPremium": "No se cambió nada: las piezas siguen como estaban.",
       "adjustStockEnDudaTitle": "No supimos si se guardó el ajuste",
       "adjustStockEnDuda": "No supimos si se guardó. Toca Guardar otra vez: no se sumará dos veces. Si cierras la ventana, revisa las existencias antes de volver a ajustar."
@@ -644,6 +649,9 @@
         "costPerUnit": "Costo Por Unidad",
         "costPerUnitPlaceholder": "0.00",
         "costPerUnitHelp": "Cuánto te cuesta cada unidad",
+        "costPerKg": "Costo por kilo",
+        "costPerKgHelp": "Cuánto te cuesta un kilo",
+        "costChanged": "Cambiaste cómo se vende: el costo anterior ya no aplica. Escríbelo de nuevo.",
         "reorderPoint": "Punto de Reorden",
         "reorderPointPlaceholder": "10",
         "reorderPointHelp": "Recibe alertas cuando el stock caiga por debajo de este número",
@@ -683,6 +691,20 @@
       "soldByWeight": "Se vende por peso",
       "soldByWeightDesc": "El precio es por kilogramo; el punto de venta captura el peso con la báscula al cobrar.",
       "pricePerKgHint": "Precio por kilogramo (kg)"
+    },
+    "brand": {
+      "label": "Marca",
+      "help": "Opcional. Por ejemplo Sabritas o Peñafiel (no el proveedor). Sirve para ver cuánto vendes de cada marca en Reportes → Ventas por producto.",
+      "none": "Sin marca",
+      "searchPlaceholder": "Busca una marca o escribe una nueva",
+      "existingHeading": "Marcas de este negocio",
+      "newBrand": "+ Nueva marca «{{name}}»",
+      "products_one": "{{count}} producto",
+      "products_other": "{{count}} productos",
+      "empty": "Escribe el nombre para crear la primera marca.",
+      "loading": "Cargando marcas…",
+      "loadError": "No pudimos cargar las marcas de este negocio. Puedes escribir una: si ya existe, al guardar se usa la que ya tienes.",
+      "tooLong": "La marca no puede tener más de {{max}} caracteres."
     }
   },
   "createMenu": {
@@ -829,7 +851,7 @@
     "printStation": {
       "label": "Imprime en",
       "inheritOption": "Sin estación predeterminada",
-      "help": "Estación donde saldrá la comanda/ticket de los artículos de esta categoría, salvo que un artículo tenga su propia estación. Opcional."
+      "help": "Estación donde saldrá la comanda/ticket de los productos de esta categoría, salvo que un producto tenga su propia estación. Opcional."
     }
   },
   "services": {
@@ -917,7 +939,7 @@
       "deleteMessage": "¿Estás seguro de que quieres eliminar este servicio? Esta acción no se puede deshacer.",
       "deleteConfirm": "Eliminar",
       "duration": "{{minutes}} min",
-      "durationInherited": "Usa la duración predeterminada del local",
+      "durationInherited": "Usa la duración predeterminada de la sucursal",
       "durationInheritedHelp": "Este servicio no tiene duración propia, así que la agenda usa la duración predeterminada configurada en Reservaciones. Si el servicio dura más, se puede agendar a otro cliente encima.",
       "participants": "{{count}} participantes"
     },
@@ -970,8 +992,8 @@
       "description": "Haz clic en este botón para empezar. Se abrirá un asistente que te pedirá qué tipo de producto quieres crear."
     },
     "step2": {
-      "title": "Elige el tipo de artículo",
-      "description": "Para merch (hoodies, gorras, botellas) usa <b>Artículo Regular</b>. Para bebidas preparadas o comida fresca usa <b>Comida y Bebida</b>."
+      "title": "Elige el tipo de producto",
+      "description": "Para merch (hoodies, gorras, botellas) usa <b>Producto regular</b>. Para bebidas preparadas o comida fresca usa <b>Bebidas y alimentos preparados</b>."
     },
     "step3": {
       "title": "Escribe el nombre",
@@ -1139,7 +1161,7 @@
     },
     "confirmar": {
       "titulo": "¿Encender el IVA por producto?",
-      "cuerpo": "Es el primer producto de tu negocio con un IVA distinto de 16 %. Al guardar, Avoqado revisa tu negocio y enciende el IVA por producto. La contabilidad automática de toda tu organización (pólizas y cierres de periodo) queda en pausa y hoy no se puede reanudar desde el dashboard. El precio de tus productos no cambia.",
+      "cuerpo": "Es el primer producto de tu negocio con un IVA distinto de 16 %. Al guardar, Avoqado revisa tu negocio y enciende el IVA por producto. La contabilidad automática de toda tu negocio (pólizas y cierres de periodo) queda en pausa y hoy no se puede reanudar desde el dashboard. El precio de tus productos no cambia.",
       "continuar": "Continuar",
       "cancelar": "Cancelar"
     }

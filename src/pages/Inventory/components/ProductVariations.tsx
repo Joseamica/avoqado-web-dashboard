@@ -169,7 +169,7 @@ export function ProductVariations({ variations, onChange }: ProductVariationsPro
         ))}
         {variations.length === 0 && (
           <div className="p-8 text-center text-muted-foreground text-sm">
-            No hay variantes. Se usará la configuración predeterminada del artículo.
+            No hay variantes. Se usará la configuración predeterminada del producto.
           </div>
         )}
       </div>

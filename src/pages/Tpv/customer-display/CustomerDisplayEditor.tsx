@@ -156,7 +156,13 @@ export function CustomerDisplayEditor({
    */
   const releerLaVista = async () => {
     await queryClient.cancelQueries({ queryKey: claveDeLaVista, exact: true })
-    return queryClient.fetchQuery({ queryKey: claveDeLaVista, queryFn: () => getCustomerDisplay(venueId, terminalId), staleTime: 0 })
+    // Sin red no se espera a que vuelva (hz:f12ba928:D1): falla en el momento y queda «no pudimos confirmar».
+    return queryClient.fetchQuery({
+      queryKey: claveDeLaVista,
+      queryFn: () => getCustomerDisplay(venueId, terminalId),
+      staleTime: 0,
+      networkMode: 'always',
+    })
   }
 
   /**

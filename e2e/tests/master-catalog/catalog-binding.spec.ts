@@ -60,7 +60,7 @@ async function setupOwner(page: Page) {
 }
 
 async function fillTarget(page: Page) {
-  await page.getByLabel('ID del artículo').fill('item-1')
+  await page.getByLabel('ID del producto corporativo').fill('item-1')
   await page.getByLabel('ID de la sucursal').fill('venue-binding')
 }
 

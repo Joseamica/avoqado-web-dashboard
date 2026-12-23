@@ -1,21 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
-import { ArrowUpDown, Banknote, Clock, MoreHorizontal, Pencil, Plus, Search, Shield, Trash2, X } from 'lucide-react'
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
+import { ArrowUpDown, Banknote, Clock, MoreHorizontal, Pencil, Plus, Search, Shield, Trash2, Upload, X } from 'lucide-react'
+import { lazy, Suspense, useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DeleteCustomerDialog } from './components/DeleteCustomerDialog'
 
 import DataTable from '@/components/data-table'
 import { PermissionGate } from '@/components/PermissionGate'
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -49,6 +40,9 @@ import CustomerForm from './components/CustomerForm'
 import { CustomersAwaitingApproval } from './components/CustomersAwaitingApproval'
 import { PrivacyNoticeModal } from './components/PrivacyNoticeModal'
 
+// Trae el lector de Excel (pesado): se baja sólo al abrirla.
+const ImportCustomersDialog = lazy(() => import('./components/ImportCustomersDialog'))
+
 export default function Customers() {
 	const { venueId } = useCurrentVenue()
 	const { toast } = useToast()
@@ -66,6 +60,7 @@ export default function Customers() {
 	const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
 	const [selectedGroupId, setSelectedGroupId] = useState<string>('')
 	const [showCreateDialog, setShowCreateDialog] = useState(false)
+	const [showImport, setShowImport] = useState(false)
 	const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null)
 	const [deletingCustomer, setDeletingCustomer] = useState<Customer | null>(null)
 	const [settlingCustomer, setSettlingCustomer] = useState<Customer | null>(null)
@@ -121,25 +116,6 @@ export default function Customers() {
 				hasPendingBalance: true,
 			}),
 		refetchOnWindowFocus: true,
-	})
-
-	// Delete customer mutation
-	const deleteCustomerMutation = useMutation({
-		mutationFn: (customerId: string) => customerService.deleteCustomer(venueId, customerId),
-		onSuccess: () => {
-			toast({
-				title: t('toasts.deleteSuccess'),
-			})
-			queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
-			setDeletingCustomer(null)
-		},
-		onError: (error: any) => {
-			toast({
-				title: tCommon('error'),
-				description: error.response?.data?.message || t('toasts.error'),
-				variant: 'destructive',
-			})
-		},
 	})
 
 	// Settle balance mutation
@@ -367,7 +343,7 @@ export default function Customers() {
 
 	return (
 		<div className="p-4 bg-background text-foreground">
-			<div className="flex items-center justify-between mb-6">
+			<div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 mb-6">
 				<div>
 					<PageTitleWithInfo
 						title={t('title')}
@@ -379,7 +355,7 @@ export default function Customers() {
 					<p className="text-muted-foreground">{t('subtitle')}</p>
 				</div>
 
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
 					{/* Editor del aviso de privacidad — fase 0 de campañas de correo. Sólo
 					    quien puede editarlo lo ve aquí; el formulario de alta también trae un
 					    enlace, para cuando el checkbox de consentimiento está apagado. */}
@@ -391,6 +367,10 @@ export default function Customers() {
 					</PermissionGate>
 
 					<PermissionGate permission="customers:create">
+						<Button variant="outline" onClick={() => setShowImport(true)} data-tour="customers-import">
+							<Upload className="h-4 w-4 mr-2" />
+							{t('actions.import')}
+						</Button>
 						<Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
 							<DialogTrigger asChild>
 								<Button id="create-customer-button">
@@ -559,28 +539,14 @@ export default function Customers() {
 
 			{/* Delete Customer Alert */}
 			{deletingCustomer && (
-				<AlertDialog open={!!deletingCustomer} onOpenChange={() => setDeletingCustomer(null)}>
-					<AlertDialogContent>
-						<AlertDialogHeader>
-							<AlertDialogTitle>{t('delete.title')}</AlertDialogTitle>
-							<AlertDialogDescription>
-								{t('delete.description', {
-									name: nombreCompleto(deletingCustomer) || deletingCustomer.email || deletingCustomer.phone,
-								})}
-							</AlertDialogDescription>
-						</AlertDialogHeader>
-						<AlertDialogFooter>
-							<AlertDialogCancel>{t('delete.cancel')}</AlertDialogCancel>
-							<AlertDialogAction
-								onClick={() => deleteCustomerMutation.mutate(deletingCustomer.id)}
-								disabled={deleteCustomerMutation.isPending}
-								className="bg-red-600 hover:bg-red-700"
-							>
-								{deleteCustomerMutation.isPending ? tCommon('deleting') : t('delete.confirm')}
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
+				<DeleteCustomerDialog
+					venueId={venueId}
+					customerId={deletingCustomer.id}
+					name={nombreCompleto(deletingCustomer) || deletingCustomer.email || deletingCustomer.phone || ''}
+					open={!!deletingCustomer}
+					onOpenChange={o => !o && setDeletingCustomer(null)}
+					onDeleted={() => setDeletingCustomer(null)}
+				/>
 			)}
 
 			{/* Settle Balance Dialog */}
@@ -657,6 +623,12 @@ export default function Customers() {
 						</div>
 					</DialogContent>
 				</Dialog>
+			)}
+
+			{showImport && (
+				<Suspense fallback={null}>
+					<ImportCustomersDialog venueId={venueId} open onClose={() => setShowImport(false)} />
+				</Suspense>
 			)}
 
 			<PrivacyNoticeModal

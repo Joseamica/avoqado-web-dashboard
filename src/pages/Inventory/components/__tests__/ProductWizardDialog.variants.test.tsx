@@ -61,7 +61,7 @@ vi.mock('@/hooks/use-tier-feature-access', async importOriginal => ({
   useTierFeatureAccess: (code: string) =>
     code === 'PRODUCT_VARIANTS'
       ? { hasAccess: plan.hasAccess, isResolved: plan.isResolved, requiredTier: 'PRO', isLoading: false }
-      : { hasAccess: true, isResolved: true, requiredTier: 'PRO', isLoading: false },
+      : { hasAccess: true, isResolved: true, requiredTier: code === 'INVENTORY_TRACKING' ? 'PREMIUM' : 'PRO', isLoading: false },
 }))
 // Funciones ESTABLES (como el useState real): una nueva en cada pintado redispara la limpieza del asistente sin fin.
 const subida = vi.hoisted(() => ({ imageForCrop: null as string | null, nada: () => undefined }))

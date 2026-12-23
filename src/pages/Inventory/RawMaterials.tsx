@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   Trash2,
   ChefHat,
+  CookingPot,
   DollarSign,
   Clock,
   Info,
@@ -23,6 +24,7 @@ import {
   HelpCircle,
 } from 'lucide-react'
 import { useIngredientCreationTour } from '@/hooks/useIngredientCreationTour'
+import { RegisterProductionDialog } from './components/RegisterProductionDialog'
 import { TourDiscoveryBanner } from '@/components/onboarding/TourDiscoveryBanner'
 import DataTable from '@/components/data-table'
 import { Button } from '@/components/ui/button'
@@ -38,6 +40,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
 import { purchaseOrderService, PurchaseOrderStatus } from '@/services/purchaseOrder.service'
+import { aCentesimas, confirmadoPorInsumo } from './confirmadoPorInsumo'
 import { AddToAIButton } from '@/components/AddToAIButton'
 import { Currency } from '@/utils/currency'
 import { RawMaterialDialog } from './components/RawMaterialDialog'
@@ -82,6 +85,7 @@ export default function RawMaterials() {
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [adjustStockDialogOpen, setAdjustStockDialogOpen] = useState(false)
+  const [productionDialogOpen, setProductionDialogOpen] = useState(false)
   const [wasteLogDialogOpen, setWasteLogDialogOpen] = useState(false)
   const [movementsDialogOpen, setMovementsDialogOpen] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
@@ -149,26 +153,8 @@ export default function RawMaterials() {
         ],
       })
 
-      // Calculate confirmed stock per raw material
-      const confirmedStockMap = new Map<string, number>()
-
       // response.data is the array of PurchaseOrders (not response.data.data)
-      if (response.data) {
-        for (const po of response.data) {
-          for (const item of po.items) {
-            // Esta pantalla es de INSUMOS. Un renglón de mercancía de reventa no
-            // tiene rawMaterialId, y acumularlo metería todos esos renglones bajo la
-            // clave `undefined`, contaminando el "confirmado" que se muestra aquí.
-            if (!item.rawMaterialId) continue
-            const currentConfirmed = confirmedStockMap.get(item.rawMaterialId) || 0
-            // Prisma Decimals are serialized as strings, convert to numbers
-            const pendingQuantity = Number(item.quantityOrdered) - Number(item.quantityReceived)
-            confirmedStockMap.set(item.rawMaterialId, currentConfirmed + pendingQuantity)
-          }
-        }
-      }
-
-      return confirmedStockMap
+      return confirmadoPorInsumo(response.data ?? [])
     },
     enabled: !!venueId,
   })
@@ -217,7 +203,7 @@ export default function RawMaterials() {
     // Confirmed stock range filter
     if (confirmedStockRange && confirmedStockData) {
       materials = materials.filter(m => {
-        const confirmed = confirmedStockData.get(m.id) || 0
+        const confirmed = aCentesimas(confirmedStockData.get(m.id) || 0)
         const min = confirmedStockRange.min ? parseFloat(confirmedStockRange.min) : -Infinity
         const max = confirmedStockRange.max ? parseFloat(confirmedStockRange.max) : Infinity
         return confirmed >= min && confirmed <= max
@@ -686,7 +672,7 @@ export default function RawMaterials() {
           return (
             <div className="flex flex-col items-center">
               <Badge variant="secondary" className="min-w-[60px] justify-center bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
-                {confirmed.toFixed(2)} <span className="hidden xl:inline ml-1">{formatUnitWithQuantity(confirmed, material.unit)}</span>
+                {aCentesimas(confirmed).toFixed(2)} <span className="hidden xl:inline ml-1">{formatUnitWithQuantity(confirmed, material.unit)}</span>
               </Badge>
               {confirmed > 0 && (
                 <span className="text-xs text-muted-foreground mt-0.5 hidden 2xl:inline">{t('rawMaterials.inTransit')}</span>
@@ -930,18 +916,18 @@ export default function RawMaterials() {
 
       {/* Header */}
       <div className="flex flex-col gap-3 mb-3">
-        <div className="flex flex-row items-center justify-between">
+        <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-3">
           <div>
             <PageTitleWithInfo
               title={t('rawMaterials.title')}
               className="text-xl font-semibold"
               tooltip={t('info.rawMaterials', {
-                defaultValue: 'Gestiona materias primas, existencias, costos y alertas de stock bajo.',
+                defaultValue: 'Gestiona insumos, existencias, costos y alertas de stock bajo.',
               })}
             />
             <p className="text-sm text-muted-foreground">{t('rawMaterials.subtitle')}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap xl:flex-nowrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -953,6 +939,14 @@ export default function RawMaterials() {
                 {t('tour.launchButton', { defaultValue: '¿Cómo agregar un ingrediente?' })}
               </span>
             </Button>
+            {/* «Registrar producción» (hz:ddfcd1d0:D4) siempre a la vista de quien puede ajustar: si aún no hay nada «Lo hacemos
+                aquí», el diálogo explica cómo empezar (Codex código r1 #10). */}
+            <PermissionGate permission="inventory:adjust">
+              <Button variant="outline" data-tour="production-register-btn" onClick={() => setProductionDialogOpen(true)}>
+                <CookingPot className="h-4 w-4 mr-2" />
+                {t('rawMaterials.production.open')}
+              </Button>
+            </PermissionGate>
             <PermissionGate permission="inventory:create">
               <Button
                 data-tour="ingredient-add-btn"
@@ -1178,6 +1172,8 @@ export default function RawMaterials() {
       <RawMaterialDialog open={editDialogOpen} onOpenChange={setEditDialogOpen} mode="edit" rawMaterial={selectedMaterial} />
 
       <AdjustStockDialog open={adjustStockDialogOpen} onOpenChange={setAdjustStockDialogOpen} rawMaterial={selectedMaterial} />
+
+      <RegisterProductionDialog open={productionDialogOpen} onOpenChange={setProductionDialogOpen} />
 
       <WasteLogDialog open={wasteLogDialogOpen} onOpenChange={setWasteLogDialogOpen} rawMaterial={selectedMaterial} />
 

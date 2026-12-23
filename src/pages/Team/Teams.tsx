@@ -1,15 +1,23 @@
-import api from '@/api'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { replaceEqualDeep, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Clock, MoreHorizontal, Pencil, UserMinus, UserPlus, Search, X, Lock, Sparkles } from 'lucide-react'
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import DataTable from '@/components/data-table'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { FilterPill, FilterPillBar, CheckboxFilterContent, ColumnCustomizer, AmountFilterContent, type AmountFilter } from '@/components/filters'
+import {
+  FilterPill,
+  FilterPillBar,
+  CheckboxFilterContent,
+  ColumnCustomizer,
+  AmountFilterContent,
+  type AmountFilter,
+} from '@/components/filters'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useWhiteLabelConfig } from '@/hooks/useWhiteLabelConfig'
@@ -24,7 +32,8 @@ import { getVenueSeatStatus } from '@/services/features.service'
 import { TeamMember, StaffRole } from '@/types'
 import { filterSuperadminFromTeam, getRoleBadgeColor, canViewSuperadminInfo } from '@/utils/role-permissions'
 import { Currency } from '@/utils/currency'
-import { canModifyRole, canDeactivateTeamMember } from '@/lib/permissions/roleHierarchy'
+import { consultaDeLaSucursal } from '@/lib/consultaDeLaSucursal'
+import { canModifyRole, canDeactivateTeamMember, puedeTocarAMiembro } from '@/lib/permissions/roleHierarchy'
 import { cn } from '@/lib/utils'
 
 import {
@@ -53,9 +62,9 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 import EditTeamMemberForm from './components/EditTeamMemberForm'
 import InviteTeamMemberDialog from './components/InviteTeamMemberDialog'
+import { SeatCapSuspendedNotice } from './components/SeatCapSuspendedNotice'
 import { PermissionGate } from '@/components/PermissionGate'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
-import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
 
 // Columnas de RH: en marca blanca no se pintan (ni se ofrecen en «Columnas»).
@@ -90,14 +99,17 @@ function TeamsContent() {
 
   // Misma llave que Ajustes → Editar negocio: comparten caché, y el invalidate de
   // AsistenciaSettings refresca las dos pantallas.
-  const { data: venueData } = useQuery({
-    queryKey: ['get-venue-data', venueId],
-    queryFn: async () => (await api.get(`/api/v1/dashboard/venues/${venueId}`)).data,
-    enabled: !!venueId,
-  })
+  const sucursalQuery = useQuery(consultaDeLaSucursal(venueId))
+  // Un «Guardar» de Información Básica que termina después de llegar aquí tira la copia compartida. Ya leída, aquí se queda a la vista, y lo
+  // que no cambió conserva su referencia, como hace TanStack en una relectura normal: si no, los ajustes pisarían lo que se esté
+  // escribiendo en ellos (hz:025bca09:D3, Codex r9 y r10).
+  const ultimaLeida = useRef<{ venueId: string; datos: any } | null>(null)
+  const anterior = ultimaLeida.current?.venueId === venueId ? ultimaLeida.current.datos : undefined
+  const venueData = sucursalQuery.data ? replaceEqualDeep(anterior, sucursalQuery.data) : anterior
+  if (venueData) ultimaLeida.current = { venueId, datos: venueData }
   const { toast } = useToast()
   const { staffInfo } = useAuth()
-  const { can } = useAccess()
+  const { can, role: miRol } = useAccess()
   const queryClient = useQueryClient()
   // Activar, desactivar o dar de baja cambia las personas vigentes por puesto (chips «Coaches · 4»).
   const refrescarConteosDePuesto = useInvalidarConteosDePuesto()
@@ -314,7 +326,13 @@ function TeamsContent() {
   const membersQuery = useQuery({
     queryKey: teamMembersQueryKey,
     queryFn: () =>
-      teamService.getTeamMembers(venueId, pagination.pageIndex + 1, pagination.pageSize, debouncedSearchTerm || undefined, positionId || undefined),
+      teamService.getTeamMembers(
+        venueId,
+        pagination.pageIndex + 1,
+        pagination.pageSize,
+        debouncedSearchTerm || undefined,
+        positionId || undefined,
+      ),
     enabled: !!venueId,
     // Sólo conserva lo anterior si era de ESTA sucursal (defensa extra: el `key` de arriba ya reinicia el componente).
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === venueId ? prev : undefined),
@@ -322,11 +340,7 @@ function TeamsContent() {
     staleTime: 30_000,
     retry: 1,
   })
-  const {
-    data: teamData,
-    isLoading: isLoadingTeam,
-    isPlaceholderData,
-  } = membersQuery
+  const { data: teamData, isLoading: isLoadingTeam, isPlaceholderData } = membersQuery
 
   // Puestos del negocio para los chips (con cuántas personas lo tienen vigente) y el color de cada chip de la tabla.
   const { data: positionsData } = usePositions({ limit: 100 }, !rhApagado)
@@ -401,7 +415,6 @@ function TeamsContent() {
         title: t('toasts.invitationCancelled'),
         description: t('toasts.invitationCancelledDesc'),
       })
-      queryClient.invalidateQueries({ queryKey: ['team-invitations', venueId] })
     },
     onError: (error: any) => {
       toast({
@@ -409,6 +422,16 @@ function TeamsContent() {
         description: error.response?.data?.message || t('toasts.invitationCancelError'),
         variant: 'destructive',
       })
+    },
+    // La invitación ocupaba un lugar del plan: la lista, el cupo y el aviso «Volver a activarlas» se vuelven a leer (Codex c3
+    // #8). También si falla: un «ya se procesó» quiere decir que otra persona la canceló o la aceptó (Codex c15 #1).
+    // Y «Miembros»: si la persona aceptó mientras tanto, el aviso pide revisar ahí (Codex c16 #2).
+    // Sólo se vuelven a pedir: no se corta una lectura en camino (tiraría datos buenos, Codex c18) ni se espera dentro de la
+    // mutación (apagaría «Cancelar» de las demás, Codex c19). Una lista vieja hasta la siguiente lectura se acepta (parada 8).
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['team-invitations', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
     },
   })
 
@@ -459,7 +482,7 @@ function TeamsContent() {
         variant: 'destructive',
       })
     },
-    onSuccess: (result) => {
+    onSuccess: result => {
       const updatedMember = result.data
       queryClient.setQueryData<PaginatedTeamResponse>(teamMembersQueryKey, old => {
         if (!old) return old
@@ -491,14 +514,18 @@ function TeamsContent() {
   // Misma regla que la pantalla de detalle: a un OWNER o SUPERADMIN no se le quita
   // el acceso desde aqui. Sin esta guarda el menu ofrecia una accion que el backend
   // rechaza, y el usuario descubria el limite hasta ver el error.
-  const canDeactivateMember = useCallback((member: TeamMember) => canDeactivateTeamMember(staffInfo?.role, member.role), [staffInfo?.role])
+  const canDeactivateMember = useCallback(
+    (member: TeamMember) => canDeactivateTeamMember(miRol ?? staffInfo?.role, member.effectiveRole ?? member.role),
+    [miRol, staffInfo?.role],
+  )
 
   const canToggleMember = useCallback(
     (member: TeamMember) => {
       if (!staffInfo?.role) return false
       if (!can('teams:update')) return false
-      if (member.role === StaffRole.OWNER) return false
-      return canModifyRole(staffInfo.role, member.role)
+      const rango = member.effectiveRole ?? member.role // la dueña del negocio cuenta como DUEÑO (hz:4f44541a:D3)
+      if (rango === StaffRole.OWNER) return false
+      return canModifyRole(staffInfo.role, rango)
     },
     [can, staffInfo?.role],
   )
@@ -679,14 +706,10 @@ function TeamsContent() {
             <div className="flex items-center gap-3" onClick={e => e.stopPropagation()}>
               <Switch
                 checked={isActive}
-                onCheckedChange={checked =>
-                  toggleMemberStatusMutation.mutate({ memberId: row.original.id, active: checked })
-                }
+                onCheckedChange={checked => toggleMemberStatusMutation.mutate({ memberId: row.original.id, active: checked })}
                 disabled={!canToggle || toggleMemberStatusMutation.isPending}
               />
-              <span className="text-sm text-muted-foreground">
-                {isActive ? t('status.active') : t('status.inactive')}
-              </span>
+              <span className="text-sm text-muted-foreground">{isActive ? t('status.active') : t('status.inactive')}</span>
             </div>
           )
         },
@@ -723,23 +746,28 @@ function TeamsContent() {
       {
         id: 'actions',
         header: tCommon('actions'),
-        cell: ({ row }) => (
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild onClick={e => e.stopPropagation()}>
-              <Button variant="ghost" className="h-8 w-8 p-0">
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" sideOffset={5} className="w-48" onClick={e => e.stopPropagation()}>
-              <PermissionGate permission="teams:update">
-                <DropdownMenuItem onClick={() => setEditingMember(row.original)}>
-                  <Pencil className="h-4 w-4 mr-2" />
-                  {t('actions.edit')}
-                </DropdownMenuItem>
-              </PermissionGate>
-              <DropdownMenuSeparator />
-              <PermissionGate permission="teams:delete">
-                {canDeactivateMember(row.original) && (
+        cell: ({ row }) => {
+          // A alguien de rango mayor no se le ofrece «Editar»: el SERVIDOR lo rechaza (hz:4f44541a:D3). Sin ninguna acción, sin «⋯».
+          const puedeEditar =
+            can('teams:update') && puedeTocarAMiembro(miRol ?? staffInfo?.role, row.original.effectiveRole ?? row.original.role)
+          const puedeDesactivar = can('teams:delete') && canDeactivateMember(row.original)
+          if (!puedeEditar && !puedeDesactivar) return null
+          return (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild onClick={e => e.stopPropagation()}>
+                <Button variant="ghost" className="h-8 w-8 p-0">
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={5} className="w-48" onClick={e => e.stopPropagation()}>
+                {puedeEditar && (
+                  <DropdownMenuItem onClick={() => setEditingMember(row.original)}>
+                    <Pencil className="h-4 w-4 mr-2" />
+                    {t('actions.edit')}
+                  </DropdownMenuItem>
+                )}
+                {puedeEditar && puedeDesactivar && <DropdownMenuSeparator />}
+                {puedeDesactivar && (
                   <DropdownMenuItem
                     onClick={() => setRemovingMember(row.original)}
                     className="text-amber-600 focus:text-amber-700 dark:text-amber-500 dark:focus:text-amber-400"
@@ -748,10 +776,10 @@ function TeamsContent() {
                     {t('actions.deactivate')}
                   </DropdownMenuItem>
                 )}
-              </PermissionGate>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ),
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
+        },
       },
     ],
     [
@@ -767,6 +795,7 @@ function TeamsContent() {
       canToggleMember,
       canDeactivateMember,
       toggleMemberStatusMutation,
+      can,
     ],
   )
 
@@ -872,23 +901,24 @@ function TeamsContent() {
 
   // Column options for the column customizer
   const columnOptions = useMemo(
-    () => [
-      { id: 'firstName', label: t('columns.name'), visible: visibleColumns.includes('firstName') },
-      { id: 'role', label: t('columns.role'), visible: visibleColumns.includes('role') },
-      { id: 'position', label: tRh('people.position'), visible: visibleColumns.includes('position') },
-      { id: 'checks', label: tRh('people.checks'), visible: visibleColumns.includes('checks') },
-      { id: 'relation', label: tRh('people.relation'), visible: visibleColumns.includes('relation') },
-      { id: 'active', label: t('columns.status'), visible: visibleColumns.includes('active') },
-      { id: 'totalSales', label: t('columns.totalSales'), visible: visibleColumns.includes('totalSales') },
-      { id: 'totalTips', label: t('columns.totalTips'), visible: visibleColumns.includes('totalTips') },
-      { id: 'totalOrders', label: t('columns.totalOrders'), visible: visibleColumns.includes('totalOrders') },
-    ].filter(c => !(rhApagado && COLUMNAS_RH.includes(c.id))),
+    () =>
+      [
+        { id: 'firstName', label: t('columns.name'), visible: visibleColumns.includes('firstName') },
+        { id: 'role', label: t('columns.role'), visible: visibleColumns.includes('role') },
+        { id: 'position', label: tRh('people.position'), visible: visibleColumns.includes('position') },
+        { id: 'checks', label: tRh('people.checks'), visible: visibleColumns.includes('checks') },
+        { id: 'relation', label: tRh('people.relation'), visible: visibleColumns.includes('relation') },
+        { id: 'active', label: t('columns.status'), visible: visibleColumns.includes('active') },
+        { id: 'totalSales', label: t('columns.totalSales'), visible: visibleColumns.includes('totalSales') },
+        { id: 'totalTips', label: t('columns.totalTips'), visible: visibleColumns.includes('totalTips') },
+        { id: 'totalOrders', label: t('columns.totalOrders'), visible: visibleColumns.includes('totalOrders') },
+      ].filter(c => !(rhApagado && COLUMNAS_RH.includes(c.id))),
     [t, tRh, visibleColumns, rhApagado],
   )
 
   return (
     <div className={`p-4 bg-background text-foreground`}>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 mb-6">
         <div>
           <PageTitleWithInfo
             title={t('header.title')}
@@ -946,9 +976,7 @@ function TeamsContent() {
             >
               {t('tabs.members')}
               {everyoneCount !== undefined && <span className="ml-1.5 text-xs opacity-60">{everyoneCount}</span>}
-              {activeTeamTab === 'members' && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full" />
-              )}
+              {activeTeamTab === 'members' && <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full" />}
             </button>
             <button
               onClick={() => cambiarTab('invitations')}
@@ -958,9 +986,7 @@ function TeamsContent() {
             >
               {t('tabs.invitations')}
               <span className="ml-1.5 text-xs opacity-60">{invitationsData?.data.length || 0}</span>
-              {activeTeamTab === 'invitations' && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full" />
-              )}
+              {activeTeamTab === 'invitations' && <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full" />}
             </button>
             <button
               onClick={() => cambiarTab('asistencia')}
@@ -969,14 +995,14 @@ function TeamsContent() {
               }`}
             >
               {t('tabs.attendance')}
-              {activeTeamTab === 'asistencia' && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full" />
-              )}
+              {activeTeamTab === 'asistencia' && <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full" />}
             </button>
           </nav>
         </div>
 
         <TabsContent value="members" data-tour="team-members-table" className="space-y-4">
+          {/* Quien el plan Gratis apagó: volver a un plan de pago ya no los prende solos (hz:4f44541a:D13). */}
+          <SeatCapSuspendedNotice venueId={venueId} seatStatus={seatStatus} onUpgrade={goToUpgrade} onRestored={refrescarConteosDePuesto} />
           {/* Chips por puesto: «Todos · N» y uno por puesto con su gente vigente. Sin puestos no hay nada que filtrar. */}
           {hasPositions && (
             <div className="flex flex-wrap gap-2">
@@ -1101,7 +1127,12 @@ function TeamsContent() {
                     isActive={!!salesFilter}
                     onClear={() => setSalesFilter(null)}
                   >
-                    <AmountFilterContent title={t('columns.totalSales')} currentFilter={salesFilter} onApply={setSalesFilter} currency="$" />
+                    <AmountFilterContent
+                      title={t('columns.totalSales')}
+                      currentFilter={salesFilter}
+                      onApply={setSalesFilter}
+                      currency="$"
+                    />
                   </FilterPill>
                   <FilterPill
                     label={getAmountFilterLabel(tipsFilter, t('columns.totalTips'))}
@@ -1125,9 +1156,7 @@ function TeamsContent() {
         </TabsContent>
 
         <TabsContent value="invitations" className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            {t('cards.pendingInvitationsDesc')}
-          </p>
+          <p className="text-sm text-muted-foreground">{t('cards.pendingInvitationsDesc')}</p>
 
           <DataTable
             query={invitationsQuery}
@@ -1146,7 +1175,15 @@ function TeamsContent() {
 
         <TabsContent value="asistencia" className="space-y-4">
           <p className="text-sm text-muted-foreground">{t('cards.attendanceDesc')}</p>
-          <AsistenciaSettings venueId={venueId} settings={venueData?.settings} canEdit={can('venues:update')} />
+          {/* Sin la lectura se veían (y se podían guardar) los valores de fábrica como si fueran los de la sucursal. */}
+          {venueData ? (
+            <AsistenciaSettings venueId={venueId} settings={venueData.settings} canEdit={can('venues:update')} />
+          ) : (
+            <>
+              <AvisoDeCarga query={sucursalQuery} hayDatos={false} deUnRegistro />
+              {sucursalQuery.isFetching && <Skeleton className="h-40 w-full rounded-xl" />}
+            </>
+          )}
         </TabsContent>
       </Tabs>
 
@@ -1217,11 +1254,7 @@ function TeamsContent() {
             <DialogDescription>{t('seatCap.desc')}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button
-              variant="ghost"
-              className="text-muted-foreground cursor-pointer"
-              onClick={() => setShowSeatCapUpsell(false)}
-            >
+            <Button variant="ghost" className="text-muted-foreground cursor-pointer" onClick={() => setShowSeatCapUpsell(false)}>
               {tCommon('cancel')}
             </Button>
             <Button data-tour="team-seatcap-upgrade" onClick={goToUpgrade} className="cursor-pointer">

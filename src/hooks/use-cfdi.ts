@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   hashKey,
   useInfiniteQuery,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -24,6 +25,7 @@ import { apiErrorDescription, textoDelServidor } from '@/utils/apiError'
 import { triggerDownload } from '@/utils/export'
 import { conDudaConocida, olvidarCancelacionEnDuda, recordarCancelacionEnDuda } from '@/pages/Cfdi/cfdiListFilters'
 import { DURACION_AVISO_LARGO_MS } from '@/pages/Cfdi/components/issueCfdiErrors'
+import { subscribeToGuardados } from '@/api'
 import { useCurrentVenue } from './use-current-venue'
 import { useToast } from './use-toast'
 import cfdiService, {
@@ -41,6 +43,8 @@ import cfdiService, {
   type UpsertEmisorRequest,
   type UpsertMerchantConfigRequest,
   type UploadCsdRequest,
+  type ClaveComprobable,
+  type FormaDePagoDeApp,
 } from '@/services/cfdi.service'
 
 export const fiscalConfigQueryKey = (venueId: string | null) => ['fiscal-config', venueId]
@@ -98,6 +102,49 @@ export function useQuienFactura(orderId: string, options: { enabled: boolean }) 
     enabled: !!venueId && !!orderId && options.enabled,
     retry: false,
   })
+}
+
+/** hz:9509ef76:D2: con qué forma sale la factura de lo que cobró una app en esta venta (Facturar y Sustituir). */
+export function useFormaDePagoDeApp(orderId: string | undefined, options: { enabled: boolean }) {
+  const { venueId } = useCurrentVenue()
+  return useQuery({
+    queryKey: ['cfdi-forma-de-pago-app', venueId, orderId],
+    queryFn: () => cfdiService.formaDePagoDeLaVenta(venueId!, orderId!),
+    enabled: !!venueId && !!orderId && options.enabled,
+    retry: false,
+  })
+}
+
+/**
+ * hz:9509ef76:D2: cambiar la forma con el comprobante del cliente. Codex código r3 #1 y #3: el recuadro se pone al día con lo que
+ * CONTESTA el servidor (la guardada, o la de ahora en el 409 «alguien más la cambió»), no con otra consulta que puede fallar o
+ * colgarse; esa consulta se repite después sin esperarla, para que el guardado termine en cuanto el servidor contesta.
+ */
+export function useCambiarFormaDePago(orderId: string | undefined) {
+  const { venueId } = useCurrentVenue()
+  const queryClient = useQueryClient()
+  const queryKey = ['cfdi-forma-de-pago-app', venueId, orderId]
+  const ponerClave = (clave: string) => queryClient.setQueryData<FormaDePagoDeApp | null>(queryKey, old => (old ? { ...old, clave } : old))
+  return useMutation<{ ok: true; clave: ClaveComprobable }, any, { clave: ClaveComprobable; anterior: string; nota: string }>({
+    mutationKey: ['cfdi-cambiar-forma', venueId, orderId],
+    mutationFn: body => cfdiService.cambiarFormaDePago(venueId!, orderId!, body),
+    // Codex código r4 #2: una consulta que salió ANTES de guardar no debe llegar después y regresar el recuadro a la forma vieja.
+    onMutate: () => queryClient.cancelQueries({ queryKey }),
+    onSuccess: res => ponerClave(res.clave),
+    onError: (err: any) => {
+      const actual = err?.response?.data?.actual
+      if (typeof actual === 'string') ponerClave(actual)
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey })
+    },
+  })
+}
+
+/** Codex código r2 #1: ¿se está guardando la forma de ESTA venta? Lo ve también un diálogo cerrado y vuelto a abrir a media petición. */
+export function useGuardandoFormaDePago(orderId: string | undefined) {
+  const { venueId } = useCurrentVenue()
+  return useIsMutating({ mutationKey: ['cfdi-cambiar-forma', venueId, orderId] }) > 0
 }
 
 /** Create or update an emisor. Pass `emisorId` to update, omit to create. */
@@ -189,8 +236,10 @@ export function useUploadCsd() {
 
   return useMutation({
     mutationFn: ({ emisorId, data }: { emisorId: string; data: UploadCsdRequest }) => cfdiService.uploadCsd(venueId!, emisorId, data),
-    onSuccess: () => {
+    onSuccess: (_data, { emisorId }) => {
       queryClient.invalidateQueries({ queryKey: fiscalConfigQueryKey(venueId) })
+      // hz:b0c28cec:D6: Facturapi liga la Carta Manifiesto ya firmada al tener CSD; sin esto seguía «pendiente» hasta recargar.
+      queryClient.invalidateQueries({ queryKey: emisorProviderStatusQueryKey(venueId, emisorId) })
       toast({ title: t('toast.csdUploaded') })
     },
     onError: (err: any) => {
@@ -258,6 +307,43 @@ export function useExtraccionesPendientes(options?: { enabled?: boolean }) {
     enabled: !!venueId && enabled,
     retry: false,
     staleTime: 60 * 1000,
+  })
+}
+
+/**
+ * hz:0f68e878:D1: productos del menú que se facturan con la clave genérica 01010101. Aviso accesorio, como el de arriba: si falla (o el
+ * servidor es anterior) simplemente no aparece. `staleTime: 0`: al volver de poner la clave en Menú › Categorías, la lista lo vuelve a
+ * pedir al montarse y el aviso baja (Codex r4 #3).
+ */
+export function useProductosSinClaveSat(options?: { enabled?: boolean }) {
+  const { venueId } = useCurrentVenue()
+  const enabled = options?.enabled ?? true
+  const queryClient = useQueryClient()
+  // La DUEÑA guarda la clave y regresa con «Guardando...» todavía en pantalla: el conteo de Facturación salía antes que el guardado y
+  // se quedaba con el número de antes (Codex r8 #1, r9 #1). Cuando termina cualquier guardado, el aviso que está en pantalla vuelve a
+  // contar. Sin el aviso montado no hay nada que contar (`gcTime: 0`). Antes se cancela el conteo que siga en camino: sin número todavía,
+  // TanStack lo reusaba al invalidar y su respuesta, de antes del guardado, se quedaba en pantalla (Codex r10 #1).
+  useEffect(
+    () =>
+      subscribeToGuardados(() => {
+        const queryKey = ['cfdis', venueId, 'productos-sin-clave']
+        void queryClient.cancelQueries({ queryKey }).then(() => queryClient.invalidateQueries({ queryKey }))
+      }),
+    [queryClient, venueId],
+  )
+
+  return useQuery({
+    queryKey: ['cfdis', venueId, 'productos-sin-clave'],
+    // La señal deja que TanStack CANCELE la consulta al salir de Facturación: si no, al volver reusaba la que seguía en curso y el
+    // aviso enseñaba el número de antes de guardar la clave (Codex r6 #1).
+    queryFn: ({ signal }) => cfdiService.getProductosSinClaveSat(venueId!, signal),
+    enabled: !!venueId && enabled,
+    retry: false,
+    staleTime: 0,
+    // Al salir de Facturación se olvida el número: al volver no se pinta el de la visita anterior mientras llega el de ahora
+    // (Codex r7 #1). El aviso sólo aparece con el conteo recién pedido.
+    gcTime: 0,
+    refetchOnWindowFocus: false,
   })
 }
 

@@ -22,19 +22,19 @@ export const PRODUCT_TYPES_CANONICAL: ProductType[] = [
   'OTHER',
 ]
 
-/** Los que maneja la pestaña «Servicios» (el alta tampoco los ofrece como artículo). */
+/** Los que maneja la pestaña «Servicios» (el alta tampoco los ofrece como producto). */
 export const SERVICE_PRODUCT_TYPES: ProductType[] = ['APPOINTMENTS_SERVICE', 'CLASS']
 
 /** Lo que la ficha ofrece a cualquier producto: los canónicos sin servicio con cita ni clase. */
 export const PRODUCT_TYPES_EN_LA_FICHA: ProductType[] = PRODUCT_TYPES_CANONICAL.filter(t => !SERVICE_PRODUCT_TYPES.includes(t))
 
 export const PRODUCT_TYPE_LABELS: Record<ProductType, { en: string; es: string }> = {
-  REGULAR: { en: 'Regular Item', es: 'Artículo Regular' },
+  REGULAR: { en: 'Regular Item', es: 'Producto regular' },
   FOOD_AND_BEV: { en: 'Food & Beverage', es: 'Bebidas y alimentos preparados' },
   APPOINTMENTS_SERVICE: { en: 'Appointment/Service', es: 'Servicio con cita' },
   CLASS: { en: 'Class / Workshop', es: 'Clase / Taller' },
   EVENT: { en: 'Event', es: 'Evento' },
-  DIGITAL: { en: 'Digital Good', es: 'Producto Digital' },
+  DIGITAL: { en: 'Digital Good', es: 'Producto digital' },
   DONATION: { en: 'Donation', es: 'Donación' },
   OTHER: { en: 'Other', es: 'Otro' },
 }

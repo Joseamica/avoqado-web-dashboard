@@ -374,7 +374,7 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
           : selectedItems.length === 1
           ? selectedItems[0].product.name
           : selectedItems.length > 1
-            ? title.trim() || `Bundle (${selectedItems.length} artículos)`
+            ? title.trim() || `Bundle (${selectedItems.length} productos)`
             : ''
         : title.trim()
     const effectiveAmount =

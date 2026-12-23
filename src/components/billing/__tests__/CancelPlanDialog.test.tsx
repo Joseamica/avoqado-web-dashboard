@@ -17,7 +17,6 @@ const PLAN: CancelTarget = {
   until: '27 oct 2026',
   classic: true,
   retentionOfferEligible: true,
-  pauseOfferEligible: true,
 }
 const onConfirm = vi.fn()
 const onOpenChange = vi.fn()
@@ -38,6 +37,15 @@ describe('CancelPlanDialog', () => {
     expect(screen.getByText('plan.cancel.reason.title')).toBeInTheDocument()
     expect(screen.getByText('plan.cancel.reason.subtitlePlan|tier=Pro|date=27 oct 2026')).toBeInTheDocument()
     expect(screen.getAllByRole('radio')).toHaveLength(7)
+  })
+
+  // hz:nube0000:nafc2676: «sigue activo hasta el final de tu periodo pagado» era falso para quien debe ese periodo.
+  it.each([
+    ['en su gracia', '8 dic 2026', 'plan.cancel.reason.subtitlePlanOwes|tier=Pro|date=8 dic 2026'],
+    ['ya suspendido', null, 'plan.cancel.reason.subtitlePlanOwesNoDate|tier=Pro'],
+  ])('🔴 debe un cobro, %s: dice que ya no se intenta cobrar, nunca un periodo pagado', (_caso, until, esperado) => {
+    renderDialog({ target: { ...PLAN, until, owes: true, retentionOfferEligible: false } })
+    expect(screen.getByText(esperado)).toBeInTheDocument()
   })
 
   it('can cancel without choosing a reason', async () => {
@@ -79,14 +87,31 @@ describe('CancelPlanDialog', () => {
     expect(onConfirm).not.toHaveBeenCalled()
   })
 
-  it('offers the discount for "too expensive" and the pause for "temporary", classic plans only', async () => {
+  it('offers the discount for "too expensive", classic plans only', async () => {
     renderDialog()
     await pick('tooExpensive')
     await userEvent.click(screen.getByRole('button', { name: 'plan.cancel.offer.acceptCta' }))
-    expect(onAcceptOffer).toHaveBeenCalledWith('discount')
+    expect(onAcceptOffer).toHaveBeenCalledTimes(1)
+  })
+
+  // Founder, 21-dic: «si no pagan el mes no se puede». Pausar regalaba el plan completo; Gratis ya hace de pausa.
+  it.each([
+    ['clásico', PLAN],
+    ['por contrato', { ...PLAN, classic: false }],
+  ])('🔴 «Cierre o pausa temporal» en un plan %s: explica Gratis y no ofrece pausar', async (_caso, target) => {
+    renderDialog({ target: target as CancelTarget })
+    expect(screen.queryByText('plan.cancel.temporaryNote')).toBeNull()
     await pick('temporary')
-    await userEvent.click(screen.getByRole('button', { name: 'plan.cancel.offer.pauseCta' }))
-    expect(onAcceptOffer).toHaveBeenCalledWith('pause')
+    expect(screen.getByText('plan.cancel.temporaryNote')).toBeInTheDocument()
+    expect(document.querySelector('[data-tour="cancel-accept-offer"]')).toBeNull()
+    await pick('tooExpensive')
+    expect(screen.queryByText('plan.cancel.temporaryNote')).toBeNull()
+  })
+
+  it('«Cierre o pausa temporal» al cancelar una función suelta: sin ese texto, no pasa a Gratis', async () => {
+    renderDialog({ target: { kind: 'CONTRACT', name: 'Reservas', until: null } })
+    await pick('temporary')
+    expect(screen.queryByText('plan.cancel.temporaryNote')).toBeNull()
   })
 
   it('no offer when not eligible, nor for a plan by contract', async () => {

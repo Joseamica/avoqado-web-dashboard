@@ -1,4 +1,5 @@
 import api from '@/api'
+import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
 
 /**
  * Upsell "¿Algo más?" — cliente de API.
@@ -214,12 +215,11 @@ export const upsellService = {
 
 	// ==================== DESEMPEÑO ====================
 
+	// hz:117e7d39:D6: con la marca, el periodo (por omisión, los últimos 30 días) va por día de negocio (4:00 a. m.).
 	async getPerformance(venueId: string, from?: string, to?: string): Promise<UpsellPerformance> {
-		const params = new URLSearchParams()
-		if (from) params.append('from', from)
-		if (to) params.append('to', to)
-		const qs = params.toString() ? `?${params.toString()}` : ''
-		const response = await api.get(`${base(venueId)}/upsell-performance${qs}`)
+		const response = await api.get(`${base(venueId)}/upsell-performance`, {
+			params: { ...(from ? { from } : {}), ...(to ? { to } : {}), ...DIA_DE_NEGOCIO },
+		})
 		return response.data.data
 	},
 }

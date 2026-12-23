@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
+import { SuspendedPlanNote } from '@/components/billing/SuspendedPlanNote'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { ToastAction } from '@/components/ui/toast'
@@ -24,9 +25,10 @@ import { useToast } from '@/hooks/use-toast'
 import { useAccess } from '@/hooks/use-access'
 import { isDemoVenueStatus } from '@/types/superadmin'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { detalleNoCargo } from '@/lib/falloDeCarga'
+import { consultaDeLaSucursal, PLAZO_DE_LA_SUCURSAL_MS } from '@/lib/consultaDeLaSucursal'
+import { detalleNoCargo, falloDeCarga } from '@/lib/falloDeCarga'
 import { ArrowLeft, AlertCircle, FileText, Loader2, Clock } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { useForm } from 'react-hook-form'
@@ -44,6 +46,7 @@ import { CashReconciliationSetting } from './components/CashReconciliationSettin
 import { CashRoundingSetting } from './components/CashRoundingSetting'
 import { ExchangesSetting, StoreCreditSetting } from './components/ExchangesSetting'
 import { ManagerPinOverrideSetting } from './components/ManagerPinOverrideSetting'
+import { CorteQueCuadraSetting } from './components/CorteQueCuadraSetting'
 import { DiscountReasonsSetting } from './components/DiscountReasonsSetting'
 
 const LEGACY_BUSINESS_TYPE_MAP: Record<string, BusinessType> = {
@@ -77,41 +80,68 @@ function coerceNullableNumber(value: unknown): number | null | undefined {
   return null
 }
 
-const basicInfoFormSchema = z.object({
-  // Required fields
-  name: z.string().min(3, { message: 'El nombre debe tener al menos 3 caracteres.' }),
-  address: z.string().min(1, { message: 'La dirección es requerida.' }),
-  city: z.string().min(1, { message: 'La ciudad es requerida.' }),
-  state: z.string().min(1, { message: 'El estado es requerido.' }),
-  country: z.string().min(1, { message: 'El país es requerido.' }).default('MX'),
-  zipCode: z.string().min(1, { message: 'El código postal es requerido.' }),
+// hz:a3cf9914:D31 (Codex r3 #4): los datos sólo son obligatorios para quien puede llenarlos. Un ADMIN sin «Editar datos de la sucursal»
+// que cambia la zona horaria no se queda trabado por un código postal vacío en un campo apagado (no se manda: no cambió).
+// Codex r5 #4: dirección, ciudad, estado y código postal son opcionales, como en el alta de la sucursal (onboarding.schema.ts): una
+// sucursal que nació sin ellos se puede renombrar sin inventarlos. Facturación revisa el código postal en su propia lista.
+// Codex r7 #2: el nombre que ya estaba guardado pasa aunque sea corto (el alta acepta dos letras); la regla sólo frena uno nuevo.
+/** hz:a3cf9914:D31: los datos de la sucursal («Editar datos de la sucursal»); lo demás del guardado pide venues:manage. */
+const CAMPOS_DE_DATOS = new Set<string>(['name', 'address', 'city', 'state', 'country', 'zipCode', 'latitude', 'longitude'])
 
-  // Optional fields
-  type: z.preprocess(value => coerceBusinessType(value), z.nativeEnum(BusinessType)).default(BusinessType.RESTAURANT),
-  operationalRole: z.enum(['STORE', 'CEDIS', 'HYBRID']).default('STORE'),
-  salesEnabled: z.boolean().default(true),
-  timezone: z.string().default('America/Mexico_City'),
-  currency: z.string().default('MXN'),
-  latitude: z.preprocess(coerceNullableNumber, z.number().nullable().optional()),
-  longitude: z.preprocess(coerceNullableNumber, z.number().nullable().optional()),
-  enableShifts: z.boolean().default(true).optional(),
-  requireClockInPhoto: z.boolean().default(false).optional(),
-  // Propiedad de mesa (PRO): solo el mesero dueño modifica/cierra sus mesas.
-  enforceTableOwnership: z.boolean().default(false).optional(),
-  // Auto Clock-Out settings
-  autoClockOutEnabled: z.boolean().default(false).optional(),
-  autoClockOutTime: z.string().nullable().optional(),
-  maxShiftDurationEnabled: z.boolean().default(false).optional(),
-  maxShiftDurationHours: z.number().min(1).max(24).default(12).optional(),
-  // Asistencia (fase 2). Independiente de enableShifts: caja y reloj son rieles distintos.
-  attendanceEnabled: z.boolean().default(true).optional(),
-  attendanceGraceMinutes: z.number().min(0).max(120).default(10).optional(),
-  attendanceLateAlertEnabled: z.boolean().default(false).optional(),
-  // Turnos rotativos (fase 1 "como Sesame"). Apagado de fábrica; sólo cuenta si está prendido.
-  rotatingShiftsEnabled: z.boolean().default(false).optional(),
-})
+const basicInfoFormSchema = (t: (key: string) => string, puedeEditarDatos = true, nombreGuardado = '') =>
+  z.object({
+    // Required fields
+    name: puedeEditarDatos
+      ? z.string().refine(v => v.length >= 3 || (nombreGuardado !== '' && v === nombreGuardado), { message: t('edit.validation.nameMin') })
+      : z.string(),
+    address: z.string(),
+    city: z.string(),
+    state: z.string(),
+    country: puedeEditarDatos
+      ? z
+          .string()
+          .min(1, { message: t('edit.validation.country') })
+          .default('MX')
+      : z.string().default('MX'),
+    zipCode: z.string(),
 
-type BasicInfoFormValues = z.infer<typeof basicInfoFormSchema>
+    // Optional fields
+    type: z.preprocess(value => coerceBusinessType(value), z.nativeEnum(BusinessType)).default(BusinessType.RESTAURANT),
+    operationalRole: z.enum(['STORE', 'CEDIS', 'HYBRID']).default('STORE'),
+    salesEnabled: z.boolean().default(true),
+    timezone: z.string().default('America/Mexico_City'),
+    currency: z.string().default('MXN'),
+    latitude: z.preprocess(coerceNullableNumber, z.number().nullable().optional()),
+    longitude: z.preprocess(coerceNullableNumber, z.number().nullable().optional()),
+    enableShifts: z.boolean().default(true).optional(),
+    requireClockInPhoto: z.boolean().default(false).optional(),
+    // Propiedad de mesa (PRO): solo el mesero dueño modifica/cierra sus mesas.
+    enforceTableOwnership: z.boolean().default(false).optional(),
+    // Auto Clock-Out settings
+    autoClockOutEnabled: z.boolean().default(false).optional(),
+    autoClockOutTime: z.string().nullable().optional(),
+    maxShiftDurationEnabled: z.boolean().default(false).optional(),
+    maxShiftDurationHours: z.number().min(1).max(24).default(12).optional(),
+    // Asistencia (fase 2). Independiente de enableShifts: caja y reloj son rieles distintos.
+    attendanceEnabled: z.boolean().default(true).optional(),
+    attendanceGraceMinutes: z.number().min(0).max(120).default(10).optional(),
+    attendanceLateAlertEnabled: z.boolean().default(false).optional(),
+    // Turnos rotativos (fase 1 "como Sesame"). Apagado de fábrica; sólo cuenta si está prendido.
+    rotatingShiftsEnabled: z.boolean().default(false).optional(),
+  })
+
+type BasicInfoFormValues = z.infer<ReturnType<typeof basicInfoFormSchema>>
+
+/** ¿Lo que viajó es lo que el SERVIDOR tiene? Si no viajó nada, no hay qué confirmar. Las coordenadas se leen como texto, con 8 decimales. */
+const quedoGuardado = (enviado: Record<string, unknown>, leida: Record<string, unknown>) => {
+  const campos = Object.entries(enviado)
+  const igual = (valor: unknown, leido: unknown) =>
+    typeof valor === 'number' ? Number(leido).toFixed(8) === valor.toFixed(8) : String(leido ?? '') === String(valor ?? '')
+  return campos.length > 0 && campos.every(([campo, valor]) => igual(valor, leida[campo]))
+}
+
+/** El aviso va arriba y la persona puede estar hasta abajo: sin esto vería los campos apagados sin saber por qué. */
+const ponerALaVista = (aviso: HTMLDivElement | null) => aviso?.scrollIntoView?.({ block: 'center' })
 
 function BasicInfoSkeleton() {
   return (
@@ -136,8 +166,19 @@ function BasicInfoSkeleton() {
 export default function BasicInfo() {
   const { t } = useTranslation(['venue', 'common'])
   const { venueId, venueSlug: _venueSlug, fullBasePath } = useCurrentVenue()
-  const { can } = useAccess()
-  const canEdit = can('venues:update')
+  const { can, role } = useAccess()
+  const canEdit = can('venues:update') // ajustes que guardan en /settings (turnos, mesas, caja…)
+  // hz:a3cf9914:D31 (Codex r6 #2): quien entra sólo con «Editar datos de la sucursal» no lee la configuración (la ficha no la trae):
+  // el bloque de ajustes de operación no se pinta, en vez de enseñarlo apagado con valores que no son los suyos.
+  const veAjustes = canEdit || can('venues:read')
+  // hz:f32fb920:D6: borrar, suspender y los ajustes de la sucursal (giro, papel, ventas, zona horaria) piden venues:manage, como su ruta.
+  const canManage = can('venues:manage')
+  // hz:a3cf9914:D31 (hz:b82ca1b7:D3): los DATOS (nombre y dirección) piden «Editar datos de la sucursal»; el SERVIDOR revisa lo que cambia.
+  const canDatos = can('venues:edit-info')
+  const canSave = canDatos || canManage
+  // «Documentación» (KYC) sigue siendo de ADMIN o DUEÑO, como su ruta: el aviso de rechazo con «Reenviar Documentos» sólo para ellos
+  // (Codex r2 #7: un GERENTE con la casilla lo veía y el botón lo mandaba a «acceso denegado»).
+  const veDocumentacion = role === 'ADMIN' || role === 'OWNER' || role === 'SUPERADMIN'
   const { setActions } = useVenueEditActions()
   const { activeVenue } = useAuth()
 
@@ -159,22 +200,24 @@ export default function BasicInfo() {
   const [showActiveShiftBlockedDialog, setShowActiveShiftBlockedDialog] = useState(false)
   const [activeShiftStaffName, setActiveShiftStaffName] = useState<string | null>(null)
 
-  const venueQuery = useQuery({
-    queryKey: ['get-venue-data', venueId],
-    queryFn: async () => {
-      const response = await api.get(`/api/v1/dashboard/venues/${venueId}`)
-      return response.data
-    },
-    enabled: !!venueId,
-    retry: (failureCount, error: any) => {
-      if (error?.response?.status === 404) return false
-      return failureCount < 2
-    },
-  })
-  const { data: venue, isLoading } = venueQuery
+  const venueQuery = useQuery(consultaDeLaSucursal(venueId))
+  const { data: leida, isLoading } = venueQuery
+  // hz:025bca09:D3: sólo se edita sobre lo que el SERVIDOR contestó DESPUÉS del último «Guardar». Al terminar, `saveVenue` tira la copia que
+  // había (`resetQueries`) y la ficha se queda a la vista, apagada, hasta la lectura nueva; si no llega, el aviso de siempre va arriba con
+  // «Reintentar». Antes seguía sobre la copia vieja: regresar un dato no viajaba y decía «actualizada», y la relectura borraba lo que se iba
+  // escribiendo. Square cierra la ficha al guardar.
+  const aLaVista = useRef(leida)
+  if (leida) aLaVista.current = leida
+  const venue = leida ?? aLaVista.current
+  const claveDeGuardar = ['guardar-sucursal', venueId]
+  const guardandoFicha = useIsMutating({ mutationKey: claveDeGuardar }) > 0 // también si se salió a otra pestaña y se volvió
+  const bloqueada = guardandoFicha || !leida
+  /** Un «Guardar» que no se sabe si quedó: lo contesta la primera lectura que llegue. */
+  const porConfirmar = useRef<((leida: Record<string, unknown>) => void) | null>(null)
+  const [buscandoDireccion, setBuscandoDireccion] = useState(false)
 
   const form = useForm<BasicInfoFormValues>({
-    resolver: zodResolver(basicInfoFormSchema),
+    resolver: zodResolver(basicInfoFormSchema(t, canDatos, venue?.name ?? '')),
     defaultValues: {
       name: '',
       address: '',
@@ -202,88 +245,164 @@ export default function BasicInfo() {
     },
   })
 
+  // hz:80ad6cb1:D1 (Codex r7 #5): una relectura reinicia el formulario sólo si cambió algo DE ÉL. «Corte que cuadra» vive fuera y se
+  // guarda solo: releer la sucursal borraba el nombre o la dirección escritos sin guardar. «Guardar» lo vacía: después de guardar se
+  // reinicia siempre, aunque el SERVIDOR conteste lo mismo que había.
+  const enElFormulario = useRef<string | null>(null)
   useEffect(() => {
-    if (venue) {
-      form.reset({
-        name: venue.name || '',
-        address: venue.address || '',
-        city: venue.city || '',
-        state: venue.state || '',
-        country: venue.country || 'MX',
-        zipCode: venue.zipCode || '',
-        type: coerceBusinessType(venue.type),
-        operationalRole: venue.operationalRole || 'STORE',
-        salesEnabled: venue.salesEnabled ?? true,
-        timezone: venue.timezone || 'America/Mexico_City',
-        currency: venue.currency || 'MXN',
-        latitude: venue.latitude ?? null,
-        longitude: venue.longitude ?? null,
-        enableShifts: venue.settings?.enableShifts ?? true,
-        requireClockInPhoto: venue.settings?.requireClockInPhoto ?? false,
-        enforceTableOwnership: venue.settings?.enforceTableOwnership ?? false,
-        autoClockOutEnabled: venue.settings?.autoClockOutEnabled ?? false,
-        attendanceEnabled: venue.settings?.attendanceEnabled ?? true,
-        attendanceGraceMinutes: venue.settings?.attendanceGraceMinutes ?? 10,
-        attendanceLateAlertEnabled: venue.settings?.attendanceLateAlertEnabled ?? false,
-        rotatingShiftsEnabled: venue.settings?.rotatingShiftsEnabled ?? false,
-        autoClockOutTime: venue.settings?.autoClockOutTime ?? null,
-        maxShiftDurationEnabled: venue.settings?.maxShiftDurationEnabled ?? false,
-        maxShiftDurationHours: venue.settings?.maxShiftDurationHours ?? 12,
-      })
+    if (!leida) return
+    const venue = leida
+    const valores = {
+      name: venue.name || '',
+      address: venue.address || '',
+      city: venue.city || '',
+      state: venue.state || '',
+      country: venue.country || 'MX',
+      zipCode: venue.zipCode || '',
+      type: coerceBusinessType(venue.type),
+      operationalRole: venue.operationalRole || 'STORE',
+      salesEnabled: venue.salesEnabled ?? true,
+      timezone: venue.timezone || 'America/Mexico_City',
+      currency: venue.currency || 'MXN',
+      latitude: venue.latitude ?? null,
+      longitude: venue.longitude ?? null,
+      enableShifts: venue.settings?.enableShifts ?? true,
+      requireClockInPhoto: venue.settings?.requireClockInPhoto ?? false,
+      enforceTableOwnership: venue.settings?.enforceTableOwnership ?? false,
+      autoClockOutEnabled: venue.settings?.autoClockOutEnabled ?? false,
+      attendanceEnabled: venue.settings?.attendanceEnabled ?? true,
+      attendanceGraceMinutes: venue.settings?.attendanceGraceMinutes ?? 10,
+      attendanceLateAlertEnabled: venue.settings?.attendanceLateAlertEnabled ?? false,
+      rotatingShiftsEnabled: venue.settings?.rotatingShiftsEnabled ?? false,
+      autoClockOutTime: venue.settings?.autoClockOutTime ?? null,
+      maxShiftDurationEnabled: venue.settings?.maxShiftDurationEnabled ?? false,
+      maxShiftDurationHours: venue.settings?.maxShiftDurationHours ?? 12,
     }
-  }, [venue, form])
+    const lectura = JSON.stringify(valores)
+    if (lectura !== enElFormulario.current) {
+      enElFormulario.current = lectura
+      form.reset(valores)
+    }
+    const confirmar = porConfirmar.current
+    porConfirmar.current = null
+    confirmar?.(venue)
+  }, [leida, form])
 
+  // hz:f32fb920:D5: el botón «Guardar» se apaga con el estado de la mutación, que llega un render después del toque; dos clics en
+  // el mismo instante mandaban dos PUT iguales. Este candado se cierra en el mismo toque (la validación del formulario es asíncrona).
+  const guardando = useRef(false)
   const saveVenue = useMutation({
+    mutationKey: claveDeGuardar,
+    networkMode: 'always', // sin red falla; no se queda en espera para mandarse al volver
     mutationFn: async (data: BasicInfoFormValues) => {
-      const venueData = {
-        name: data.name,
-        address: data.address,
-        city: data.city,
-        state: data.state,
-        country: data.country,
-        zipCode: data.zipCode,
-        type: data.type,
-        operationalRole: data.operationalRole,
-        salesEnabled: data.operationalRole === 'CEDIS' ? false : data.salesEnabled,
-        timezone: data.timezone,
-        currency: data.currency,
-        latitude: data.latitude,
-        longitude: data.longitude,
+      const papelCambio = data.operationalRole !== (venue?.operationalRole || 'STORE')
+      const ventasCambio = data.salesEnabled !== (venue?.salesEnabled ?? true)
+      // hz:f32fb920:D5: cada dato sólo si ESE cambió respecto de lo que esta pantalla leyó. Una pestaña abierta antes de que otra
+      // guardara no pisa nombre, dirección ni tipo con lo viejo al guardar otra cosa (igual que las ventas y el papel).
+      const guardado = {
+        name: venue?.name || '',
+        address: venue?.address || '',
+        city: venue?.city || '',
+        state: venue?.state || '',
+        country: venue?.country || 'MX',
+        zipCode: venue?.zipCode || '',
+        type: coerceBusinessType(venue?.type),
+        timezone: venue?.timezone || 'America/Mexico_City',
+        currency: venue?.currency || 'MXN',
+        // hz:a3cf9914:D31 (Codex r2 #5): la ficha trae las coordenadas como texto y el formulario las guarda como número; comparadas tal
+        // cual siempre «cambiaban» y una pestaña vieja regresaba las de antes.
+        latitude: coerceNullableNumber(venue?.latitude) ?? null,
+        longitude: coerceNullableNumber(venue?.longitude) ?? null,
+      }
+      const cambiados = Object.fromEntries(
+        (Object.keys(guardado) as (keyof typeof guardado)[]).filter(k => data[k] !== guardado[k]).map(k => [k, data[k]]),
+      )
+      const venueData: Record<string, unknown> = {
+        ...cambiados,
+        // hz:ddfcd1d0:D5 (Codex r11 #2 y r12 #2): cada uno sólo si ESE cambió; si no, una pestaña vieja prendería otra vez unas ventas
+        // que el dueño apagó en otra sesión (también al cambiar sólo el papel).
+        ...(papelCambio ? { operationalRole: data.operationalRole } : {}),
+        ...(ventasCambio ? { salesEnabled: data.operationalRole === 'CEDIS' ? false : data.salesEnabled } : {}),
+      }
+
+      // hz:a3cf9914:D31 (Codex r15 #4): sólo lo que la persona puede editar AHORA. Si le quitaron un permiso con la ficha abierta, lo que
+      // dejó escrito de esa parte no viaja (le daría 403 a todo el guardado, también a lo que sí puede).
+      for (const k of Object.keys(venueData)) {
+        if (CAMPOS_DE_DATOS.has(k) ? !canDatos : !canManage) delete venueData[k]
       }
 
       // Save venue basic info only - enableShifts is handled by separate mutation
-      await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      let seSabe = true
+      try {
+        await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData, { timeout: PLAZO_DE_LA_SUCURSAL_MS })
+      } catch (error: any) {
+        // Un 4xx al primer intento no guardó nada. Lo demás (sin respuesta, 5xx, o un 4xx tras el reintento de `api.ts`) no dice si quedó.
+        if (error?.response?.status < 500 && !error.config?._retry) throw error
+        seSabe = false
+        porConfirmar.current = leida => {
+          if (quedoGuardado(venueData, leida)) return avisarGuardado(venueData)
+          const regresan = camposQueRegresan(error, data)
+          for (const campo of Object.keys(venueData) as (keyof BasicInfoFormValues)[])
+            if (!regresan.includes(campo)) form.setValue(campo, data[campo], { shouldDirty: true })
+          avisarError(error)
+        }
+      }
+      enElFormulario.current = null
+      void queryClient.resetQueries({ queryKey: ['get-venue-data', venueId] })
+      return seSabe ? venueData : null
     },
-    onSuccess: (_, data) => {
-      toast({
-        title: t('edit.toast.updateSuccess'),
-        description: t('edit.toast.updateSuccessDesc'),
-      })
-      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
-      // Casi todas las pantallas arman su rango con la zona al abrirse: si la guardada no es la que usa el panel, hay que
-      // recargar para que todas tomen la nueva (D5). Se ofrece y no se hace sola: una recarga al terminar el guardado
-      // puede caer encima de algo a medio capturar (Codex r1-r5).
-      if (data.timezone === (activeVenue?.timezone || 'America/Mexico_City')) return
-      toast({
-        title: t('edit.toast.timezoneReloadPending'),
-        duration: Infinity, // se queda hasta que la persona recargue o lo cierre: no debe pasar de largo
-        action: (
-          <ToastAction altText={t('edit.toast.reload')} onClick={() => window.location.reload()}>
-            {t('edit.toast.reload')}
-          </ToastAction>
-        ),
-      })
+    onSuccess: guardado => guardado && avisarGuardado(guardado),
+    onSettled: () => {
+      // hz:f32fb920:D5: el candado del doble clic se abre cuando el guardado termina, bien o mal.
+      guardando.current = false
+      // hz:ddfcd1d0:D5 (Codex r7 #6): la lista de sucursales de la organización trae el papel (almacén o tienda) y «Visión Global» lo
+      // usa para no contar el almacén; sin esto se queda con la lista de antes hasta 5 min. También si no se sabe si quedó (D3).
+      queryClient.invalidateQueries({ queryKey: ['organization', 'venues'] })
+      queryClient.invalidateQueries({ queryKey: ['organization', 'stats'] })
     },
-    onError: (error: any) => {
-      const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
-      toast({
-        title: t('edit.toast.updateErrorTitle'),
-        description: errorMessage,
-        variant: 'destructive',
-      })
-      console.error('Error updating venue:', error)
+    onError: (error, data) => {
+      for (const campo of camposQueRegresan(error, data)) form.resetField(campo)
+      avisarError(error)
     },
   })
+  const avisarGuardado = (guardado: Record<string, unknown>) => {
+    toast({
+      title: t('edit.toast.updateSuccess'),
+      description: t('edit.toast.updateSuccessDesc'),
+    })
+    // Casi todas las pantallas arman su rango con la zona al abrirse: si la guardada no es la que usa el panel, hay que
+    // recargar para que todas tomen la nueva (D5). Se ofrece y no se hace sola: una recarga al terminar el guardado
+    // puede caer encima de algo a medio capturar (Codex r1-r5).
+    // hz:a3cf9914:D31 (Codex r16 #3): la zona que se guardó es la que viajó; si no viajó (no la cambió o ya no podía), la que ya estaba.
+    const zonaGuardada = 'timezone' in guardado ? guardado.timezone : venue?.timezone || 'America/Mexico_City'
+    if (zonaGuardada === (activeVenue?.timezone || 'America/Mexico_City')) return
+    toast({
+      title: t('edit.toast.timezoneReloadPending'),
+      duration: Infinity, // se queda hasta que la persona recargue o lo cierre: no debe pasar de largo
+      action: (
+        <ToastAction altText={t('edit.toast.reload')} onClick={() => window.location.reload()}>
+          {t('edit.toast.reload')}
+        </ToastAction>
+      ),
+    })
+  }
+  // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
+  // estrenar); su mensaje dice que escriba a soporte. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS»,
+  // el papel y el tipo que ese paso cambió. Lo demás que eligió la persona (p. ej. «Tipo de local») se queda en pantalla.
+  const camposQueRegresan = (error: any, data: BasicInfoFormValues): (keyof BasicInfoFormValues)[] => {
+    if (error?.response?.data?.code !== 'VENUE_ALREADY_SOLD') return []
+    const pasoACedis = data.operationalRole === 'CEDIS' && (venue?.operationalRole || 'STORE') !== 'CEDIS'
+    return pasoACedis ? ['salesEnabled', 'operationalRole', 'type'] : ['salesEnabled']
+  }
+  const avisarError = (error: any) => {
+    const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
+    toast({
+      title: t('edit.toast.updateErrorTitle'),
+      description: errorMessage,
+      variant: 'destructive',
+    })
+    console.error('Error updating venue:', error)
+  }
 
   // Check for active shift before allowing toggle to disable
   const checkActiveShift = async (): Promise<{ hasActiveShift: boolean; staffName?: string }> => {
@@ -329,8 +448,8 @@ export default function BasicInfo() {
       // Update form state to match saved value
       form.setValue('enableShifts', enableShifts, { shouldDirty: false })
       toast({
-        title: enableShifts ? 'Sistema de turnos habilitado' : 'Sistema de turnos deshabilitado',
-        description: 'La configuración se guardó correctamente.',
+        title: enableShifts ? t('edit.operations.shiftsEnabled') : t('edit.operations.shiftsDisabled'),
+        description: t('edit.operations.saved'),
       })
       queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
@@ -339,7 +458,7 @@ export default function BasicInfo() {
       if (error?.message === 'ACTIVE_SHIFT_BLOCKED') {
         return
       }
-      const errorMessage = error?.response?.data?.message || 'Error al guardar la configuración'
+      const errorMessage = error?.response?.data?.message || t('edit.operations.saveError')
       toast({
         title: 'Error',
         description: errorMessage,
@@ -424,15 +543,15 @@ export default function BasicInfo() {
     onSuccess: enforceTableOwnership => {
       form.setValue('enforceTableOwnership', enforceTableOwnership, { shouldDirty: false })
       toast({
-        title: enforceTableOwnership ? 'Propiedad de mesas activada' : 'Propiedad de mesas desactivada',
+        title: enforceTableOwnership ? t('edit.operations.tableOwnershipEnabled') : t('edit.operations.tableOwnershipDisabled'),
         description: enforceTableOwnership
-          ? 'Cada mesero solo podrá modificar y cobrar las mesas que abrió; los demás las verán en solo lectura.'
-          : 'Cualquier miembro del personal puede volver a modificar cualquier mesa.',
+          ? t('edit.operations.tableOwnershipEnabledDesc')
+          : t('edit.operations.tableOwnershipDisabledDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
     onError: (error: any) => {
-      const errorMessage = error?.response?.data?.message || 'Error al guardar la configuración'
+      const errorMessage = error?.response?.data?.message || t('edit.operations.saveError')
       toast({
         title: 'Error',
         description: errorMessage,
@@ -455,15 +574,15 @@ export default function BasicInfo() {
         form.setValue('autoClockOutTime', data.autoClockOutTime, { shouldDirty: false })
       }
       toast({
-        title: data.autoClockOutEnabled ? 'Salida automática habilitada' : 'Salida automática deshabilitada',
+        title: data.autoClockOutEnabled ? t('edit.operations.autoClockOutEnabled') : t('edit.operations.autoClockOutDisabled'),
         description: data.autoClockOutEnabled
-          ? `Los turnos se cerrarán automáticamente a las ${data.autoClockOutTime || '03:00'}.`
-          : 'La salida automática por hora fija ha sido deshabilitada.',
+          ? t('edit.operations.autoClockOutEnabledDesc', { time: data.autoClockOutTime || '03:00' })
+          : t('edit.operations.autoClockOutDisabledDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
     onError: (error: any) => {
-      const errorMessage = error?.response?.data?.message || 'Error al guardar la configuración'
+      const errorMessage = error?.response?.data?.message || t('edit.operations.saveError')
       toast({
         title: 'Error',
         description: errorMessage,
@@ -486,15 +605,15 @@ export default function BasicInfo() {
         form.setValue('maxShiftDurationHours', data.maxShiftDurationHours, { shouldDirty: false })
       }
       toast({
-        title: data.maxShiftDurationEnabled ? 'Duración máxima habilitada' : 'Duración máxima deshabilitada',
+        title: data.maxShiftDurationEnabled ? t('edit.operations.maxDurationEnabled') : t('edit.operations.maxDurationDisabled'),
         description: data.maxShiftDurationEnabled
-          ? `Los turnos se cerrarán automáticamente después de ${data.maxShiftDurationHours || 12} horas.`
-          : 'El límite de duración de turno ha sido deshabilitado.',
+          ? t('edit.operations.maxDurationEnabledDesc', { hours: data.maxShiftDurationHours || 12 })
+          : t('edit.operations.maxDurationDisabledDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
     onError: (error: any) => {
-      const errorMessage = error?.response?.data?.message || 'Error al guardar la configuración'
+      const errorMessage = error?.response?.data?.message || t('edit.operations.saveError')
       toast({
         title: 'Error',
         description: errorMessage,
@@ -572,25 +691,33 @@ export default function BasicInfo() {
   const saveVenueRef = useRef(saveVenue)
   formRef.current = form
   saveVenueRef.current = saveVenue
+  const tRef = useRef(t)
+  tRef.current = t
+  // Un solo camino de envío para el botón «Guardar» y para Enter dentro del formulario.
+  const enviar = useRef((formValues: BasicInfoFormValues) => {
+    if (guardando.current) return
+    guardando.current = true
+    saveVenueRef.current.mutate(formValues)
+  })
 
   const handleSave = useCallback(() => {
     const onInvalid = (errors: FieldErrors<BasicInfoFormValues>) => {
       const firstFieldError = Object.values(errors)[0]
       const description =
-        typeof firstFieldError?.message === 'string' ? firstFieldError.message : 'Revisa los campos requeridos antes de guardar.'
+        typeof firstFieldError?.message === 'string' ? firstFieldError.message : tRef.current('edit.validation.checkRequired')
       toast({
-        title: 'No se pudo guardar',
+        title: tRef.current('edit.validation.saveFailed'),
         description,
         variant: 'destructive',
       })
     }
-    const onSubmit = (formValues: BasicInfoFormValues) => {
-      saveVenueRef.current.mutate(formValues)
-    }
-    formRef.current.handleSubmit(onSubmit, onInvalid)()
+    formRef.current.handleSubmit(enviar.current, onInvalid)()
   }, [toast])
 
+  // «Cancelar» vuelve a montar el campo de dirección: así suelta la sugerencia que Google todavía no contesta.
+  const [cancelaciones, setCancelaciones] = useState(0)
   const handleCancel = useCallback(() => {
+    setCancelaciones(n => n + 1)
     formRef.current.reset()
   }, [])
 
@@ -598,16 +725,20 @@ export default function BasicInfo() {
     setActions({
       onSave: handleSave,
       onCancel: handleCancel,
-      isDirty: form.formState.isDirty,
-      isLoading: saveVenue.isPending,
-      canEdit: canEdit,
+      isDirty: form.formState.isDirty && !!leida,
+      isLoading: guardandoFicha,
+      // El «Guardar» de arriba manda la sucursal — datos o ajustes, cada uno con su permiso (D31). Mientras Google contesta la sugerencia
+      // elegida espera: guardaría la calle nueva con la ciudad y el CP de antes (hz:25800c00:D1).
+      canEdit: canSave && !buscandoDireccion,
     })
-  }, [form.formState.isDirty, saveVenue.isPending, canEdit, handleSave, handleCancel, setActions])
+  }, [form.formState.isDirty, leida, guardandoFicha, canSave, buscandoDireccion, handleSave, handleCancel, setActions])
+  // La barra de arriba es de todas las pestañas: al salir a media espera se quedaba en «Guardando…» en las que no la usan.
+  useEffect(() => () => setActions({}), [setActions])
 
-  if (isLoading) return <BasicInfoSkeleton />
+  if (isLoading && !venue) return <BasicInfoSkeleton />
 
   // Sólo un 404 dice que no existe. Si la lectura no llegó, el formulario no se ofrece: guardaría sobre datos que no se leyeron.
-  if (detalleNoCargo(venueQuery)) {
+  if (!venue && detalleNoCargo(venueQuery)) {
     return (
       <div className="container mx-auto max-w-3xl pt-6 pb-20 px-4 md:px-6 lg:px-8">
         <AvisoDeCarga query={venueQuery} hayDatos={false} />
@@ -653,7 +784,7 @@ export default function BasicInfo() {
             <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => deleteVenue.mutate()}
-              disabled={!isDeleteConfirmed}
+              disabled={!canManage || !isDeleteConfirmed}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {deleteVenue.isPending ? t('common:deleting') : t('common:delete')}
@@ -669,6 +800,7 @@ export default function BasicInfo() {
             <AlertDialogTitle>{t('edit.suspendDialog.title')}</AlertDialogTitle>
             <AlertDialogDescription>{t('edit.suspendDialog.description', { venueName: venue.name })}</AlertDialogDescription>
           </AlertDialogHeader>
+          {showSuspendDialog && venueId && <SuspendedPlanNote venueId={venueId} />}
           <div className="mt-4">
             <label className="text-sm font-medium text-foreground">{t('edit.suspendDialog.reasonLabel')}</label>
             <Textarea
@@ -679,14 +811,16 @@ export default function BasicInfo() {
               className="mt-2"
             />
             {suspendReason.length > 0 && suspendReason.length < 10 && (
-              <p className="text-xs text-muted-foreground mt-1">{10 - suspendReason.length} caracteres más requeridos</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {t('edit.suspendDialog.charsNeeded', { count: 10 - suspendReason.length })}
+              </p>
             )}
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => suspendVenue.mutate(suspendReason)}
-              disabled={suspendReason.length < 10}
+              disabled={!canManage || suspendReason.length < 10}
               className="bg-amber-600 text-primary-foreground hover:bg-amber-700"
             >
               {suspendVenue.isPending ? t('common:suspending', { defaultValue: 'Suspendiendo...' }) : t('edit.dangerZone.suspend')}
@@ -701,22 +835,22 @@ export default function BasicInfo() {
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <Clock className="h-5 w-5 text-amber-500" />
-              Turno Activo
+              {t('edit.activeShift.title')}
             </AlertDialogTitle>
             <AlertDialogDescription className="space-y-3">
-              <p>No puedes desactivar el sistema de turnos mientras hay un turno abierto.</p>
+              <p>{t('edit.activeShift.description')}</p>
               <p className="text-sm text-muted-foreground">
-                Turno actual: <span className="font-medium">{activeShiftStaffName || 'Desconocido'}</span>
+                {t('edit.activeShift.current')} <span className="font-medium">{activeShiftStaffName || t('edit.activeShift.unknown')}</span>
               </p>
-              <p className="font-medium text-foreground">Primero cierra el turno desde la pantalla de Turnos.</p>
+              <p className="font-medium text-foreground">{t('edit.activeShift.closeFirst')}</p>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setShowActiveShiftBlockedDialog(false)}>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel onClick={() => setShowActiveShiftBlockedDialog(false)}>{t('common:cancel')}</AlertDialogCancel>
             <AlertDialogAction asChild>
               <Link to={`${fullBasePath}/shifts`}>
                 <Clock className="mr-2 h-4 w-4" />
-                Ir a Turnos
+                {t('edit.activeShift.goToShifts')}
               </Link>
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -725,7 +859,7 @@ export default function BasicInfo() {
 
       <div className="container mx-auto pt-6 pb-20 px-4 md:px-6 lg:px-8 grow overflow-auto">
         {/* KYC Rejection Warning - Full width */}
-        {venue.kycStatus === 'REJECTED' && (
+        {venue.kycStatus === 'REJECTED' && veDocumentacion && (
           <Alert variant="destructive" className="mb-6 max-w-3xl mx-auto">
             <AlertCircle className="h-4 w-4" />
             <AlertTitle className="font-semibold">{t('edit.kycRejected.title')}</AlertTitle>
@@ -748,174 +882,269 @@ export default function BasicInfo() {
 
         {/* Centered form container */}
         <div className="max-w-3xl mx-auto">
-          <AvisoDeCarga query={venueQuery} hayDatos deUnRegistro />
+          {!leida && falloDeCarga(venueQuery) ? (
+            <div ref={ponerALaVista}>
+              <AvisoDeCarga query={venueQuery} hayDatos={false} deUnRegistro />
+            </div>
+          ) : (
+            <AvisoDeCarga query={venueQuery} hayDatos deUnRegistro />
+          )}
           <Form {...form}>
-            {!canEdit && (
-              <div className="mb-6 rounded-md border border-border bg-muted/40 text-muted-foreground text-sm px-4 py-3">
-                {t('edit.readOnly')}
+            {(!canSave || !canManage || !canDatos) && (
+              <div
+                className="mb-6 rounded-md border border-border bg-muted/40 text-muted-foreground text-sm px-4 py-3"
+                data-tour="venue-edit-permission-notice"
+              >
+                {!canSave ? t('edit.readOnly') : !canManage ? t('edit.onlyDataEditable') : t('edit.needDataPermission')}
               </div>
             )}
+            {/* `inert`: las listas de Radix se abren aunque su `fieldset` esté apagado. */}
             <form
-              onSubmit={form.handleSubmit(formValues => {
-                saveVenueRef.current.mutate(formValues)
-              })}
+              onSubmit={form.handleSubmit(formValues => enviar.current(formValues))}
               className="space-y-8"
+              aria-busy={bloqueada}
+              {...(bloqueada ? { inert: '' } : {})}
             >
-              <fieldset disabled={!canEdit} className={!canEdit ? 'opacity-80' : undefined}>
+              <fieldset disabled={!canSave || bloqueada} className={!canSave ? 'opacity-80' : undefined}>
                 {/* Section Header */}
                 <div className="space-y-1 mb-6">
                   <h3 className="text-lg font-semibold">{t('edit.sections.basicInfo')}</h3>
-                  <p className="text-sm text-muted-foreground">Información general sobre tu establecimiento</p>
+                  <p className="text-sm text-muted-foreground">{t('edit.basicInfoSubtitle')}</p>
                 </div>
                 <Separator className="mb-6" />
 
                 <div className="space-y-6">
-                  <FormField
-                    control={form.control}
-                    name="name"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('edit.labels.name')}</FormLabel>
-                        <FormControl>
-                          <Input placeholder={t('edit.placeholders.name')} {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="type"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('edit.labels.type')}</FormLabel>
-                        <Select
-                          onValueChange={value => {
-                            form.setValue('type', coerceBusinessType(value), {
-                              shouldDirty: true,
-                              shouldTouch: true,
-                              shouldValidate: true,
-                            })
-                          }}
-                          value={coerceBusinessType(field.value)}
-                          disabled={!canEdit || form.watch('operationalRole') === 'CEDIS'}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder={t('edit.placeholders.type')} />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {Object.values(BusinessType).map(type => (
-                              <SelectItem key={type} value={type}>
-                                {t(`edit.types.${type}`, { defaultValue: type.replace(/_/g, ' ') })}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <div className="grid gap-4 rounded-xl border border-border p-4 md:grid-cols-2" data-tour="venue-operational-settings">
+                  <fieldset disabled={!canDatos} className="min-w-0 space-y-6">
                     <FormField
                       control={form.control}
-                      name="operationalRole"
+                      name="name"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>{t('edit.labels.operationalRole')}</FormLabel>
+                          <FormLabel>{t('edit.labels.name')}</FormLabel>
+                          <FormControl>
+                            <Input placeholder={t('edit.placeholders.name')} {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </fieldset>
+
+                  <fieldset disabled={!canManage} className="min-w-0 space-y-6" data-tour="venue-admin-only-fields">
+                    <FormField
+                      control={form.control}
+                      name="type"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('edit.labels.type')}</FormLabel>
                           <Select
-                            value={field.value}
                             onValueChange={value => {
-                              field.onChange(value)
-                              if (value === 'CEDIS') {
-                                form.setValue('type', BusinessType.OTHER, { shouldDirty: true })
-                                form.setValue('salesEnabled', false, { shouldDirty: true })
-                              }
+                              form.setValue('type', coerceBusinessType(value), {
+                                shouldDirty: true,
+                                shouldTouch: true,
+                                shouldValidate: true,
+                              })
                             }}
+                            value={coerceBusinessType(field.value)}
+                            disabled={!canManage || form.watch('operationalRole') === 'CEDIS'}
                           >
                             <FormControl>
-                              <SelectTrigger data-tour="venue-operational-role">
-                                <SelectValue />
+                              <SelectTrigger>
+                                <SelectValue placeholder={t('edit.placeholders.type')} />
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {(['STORE', 'CEDIS', 'HYBRID'] as const).map(role => (
-                                <SelectItem key={role} value={role}>
-                                  {t(`edit.operationalRoles.${role}`)}
+                              {Object.values(BusinessType).map(type => (
+                                <SelectItem key={type} value={type}>
+                                  {t(`edit.types.${type}`, { defaultValue: type.replace(/_/g, ' ') })}
                                 </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
-                          <FormDescription>{t('edit.descriptions.operationalRole')}</FormDescription>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
+
+                    <div className="grid gap-4 rounded-xl border border-border p-4 md:grid-cols-2" data-tour="venue-operational-settings">
+                      <FormField
+                        control={form.control}
+                        name="operationalRole"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('edit.labels.operationalRole')}</FormLabel>
+                            <Select
+                              value={field.value}
+                              onValueChange={value => {
+                                field.onChange(value)
+                                if (value === 'CEDIS') {
+                                  form.setValue('type', BusinessType.OTHER, { shouldDirty: true })
+                                  form.setValue('salesEnabled', false, { shouldDirty: true })
+                                }
+                              }}
+                            >
+                              <FormControl>
+                                <SelectTrigger data-tour="venue-operational-role">
+                                  <SelectValue />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                {(['STORE', 'CEDIS', 'HYBRID'] as const).map(role => (
+                                  <SelectItem key={role} value={role}>
+                                    {t(`edit.operationalRoles.${role}`)}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormDescription>{t('edit.descriptions.operationalRole')}</FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="salesEnabled"
+                        render={({ field }) => (
+                          <FormItem className="flex items-center justify-between gap-4 rounded-lg bg-muted/40 p-3">
+                            <div className="space-y-1">
+                              <FormLabel>{t('edit.labels.salesEnabled')}</FormLabel>
+                              <FormDescription>
+                                {form.watch('operationalRole') === 'CEDIS'
+                                  ? t('edit.descriptions.cedisSalesDisabled')
+                                  : t('edit.descriptions.salesEnabled')}
+                              </FormDescription>
+                            </div>
+                            <FormControl>
+                              <Switch
+                                checked={form.watch('operationalRole') === 'CEDIS' ? false : field.value}
+                                onCheckedChange={field.onChange}
+                                disabled={!canManage || form.watch('operationalRole') === 'CEDIS'}
+                                className="data-[state=unchecked]:border-border data-[state=unchecked]:bg-muted-foreground/30"
+                                data-tour="venue-sales-enabled"
+                              />
+                            </FormControl>
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  </fieldset>
+
+                  <fieldset disabled={!canDatos} className="min-w-0 space-y-6">
                     <FormField
                       control={form.control}
-                      name="salesEnabled"
+                      name="address"
                       render={({ field }) => (
-                        <FormItem className="flex items-center justify-between gap-4 rounded-lg bg-muted/40 p-3">
-                          <div className="space-y-1">
-                            <FormLabel>{t('edit.labels.salesEnabled')}</FormLabel>
-                            <FormDescription>
-                              {form.watch('operationalRole') === 'CEDIS'
-                                ? t('edit.descriptions.cedisSalesDisabled')
-                                : t('edit.descriptions.salesEnabled')}
-                            </FormDescription>
-                          </div>
+                        <FormItem>
+                          <FormLabel>{t('edit.labels.address')}</FormLabel>
                           <FormControl>
-                            <Switch
-                              checked={form.watch('operationalRole') === 'CEDIS' ? false : field.value}
-                              onCheckedChange={field.onChange}
-                              disabled={!canEdit || form.watch('operationalRole') === 'CEDIS'}
-                              data-tour="venue-sales-enabled"
+                            <AddressAutocomplete
+                              key={cancelaciones}
+                              value={field.value}
+                              // hz:25800c00:D1: lo tecleado sin elegir una sugerencia también es la dirección. La ciudad, el CP y las
+                              // coordenadas se quedan como están, igual que al corregir la ciudad a mano.
+                              onTextChange={field.onChange}
+                              onBuscando={setBuscandoDireccion}
+                              disabled={bloqueada}
+                              onAddressSelect={(place: PlaceDetails) => {
+                                form.setValue('address', place.address, { shouldDirty: true })
+                                form.setValue('city', place.city, { shouldDirty: true })
+                                form.setValue('state', place.state, { shouldDirty: true })
+                                form.setValue('country', place.country, { shouldDirty: true })
+                                form.setValue('zipCode', place.zipCode, { shouldDirty: true })
+                                form.setValue('latitude', place.latitude, { shouldDirty: true })
+                                form.setValue('longitude', place.longitude, { shouldDirty: true })
+                                // hz:a3cf9914:D31 (Codex r1 #3): la zona horaria es de ADMIN o DUEÑO; elegir la dirección no la cambia por ellos.
+                                if (place.timezone && canManage) form.setValue('timezone', place.timezone, { shouldDirty: true })
+                              }}
+                              placeholder={t('edit.placeholders.address')}
                             />
                           </FormControl>
+                          <FormMessage />
                         </FormItem>
                       )}
                     />
-                  </div>
 
-                  <FormField
-                    control={form.control}
-                    name="address"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('edit.labels.address')}</FormLabel>
-                        <FormControl>
-                          <AddressAutocomplete
-                            value={field.value}
-                            onAddressSelect={(place: PlaceDetails) => {
-                              form.setValue('address', place.address, { shouldDirty: true })
-                              form.setValue('city', place.city, { shouldDirty: true })
-                              form.setValue('state', place.state, { shouldDirty: true })
-                              form.setValue('country', place.country, { shouldDirty: true })
-                              form.setValue('zipCode', place.zipCode, { shouldDirty: true })
-                              form.setValue('latitude', place.latitude, { shouldDirty: true })
-                              form.setValue('longitude', place.longitude, { shouldDirty: true })
-                              if (place.timezone) form.setValue('timezone', place.timezone, { shouldDirty: true })
-                            }}
-                            placeholder={t('edit.placeholders.address')}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                    <div className="grid grid-cols-2 gap-4">
+                      <FormField
+                        control={form.control}
+                        name="city"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('edit.labels.city')}</FormLabel>
+                            <FormControl>
+                              <Input placeholder={t('edit.placeholders.city')} {...field} disabled={buscandoDireccion} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
 
-                  <div className="grid grid-cols-2 gap-4">
+                      <FormField
+                        control={form.control}
+                        name="state"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('edit.labels.state')}</FormLabel>
+                            <FormControl>
+                              <Input placeholder={t('edit.placeholders.state')} {...field} disabled={buscandoDireccion} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <FormField
+                        control={form.control}
+                        name="country"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('edit.labels.country')}</FormLabel>
+                            <Select onValueChange={field.onChange} value={field.value || ''} disabled={buscandoDireccion}>
+                              <FormControl>
+                                <SelectTrigger>
+                                  <SelectValue placeholder={t('edit.placeholders.country')} />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                {countries.map((country: any) => (
+                                  <SelectItem key={country.value} value={country.value}>
+                                    {country.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name="zipCode"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('edit.labels.zipCode')}</FormLabel>
+                            <FormControl>
+                              <Input placeholder={t('edit.placeholders.zipCode')} {...field} disabled={buscandoDireccion} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  </fieldset>
+
+                  <fieldset disabled={!canManage} className="min-w-0 space-y-6">
                     <FormField
                       control={form.control}
-                      name="city"
+                      name="timezone"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>{t('edit.labels.city')}</FormLabel>
+                          <FormLabel>{t('edit.labels.timezone', { defaultValue: 'Zona horaria' })}</FormLabel>
                           <FormControl>
-                            <Input placeholder={t('edit.placeholders.city')} {...field} />
+                            <TimezoneCombobox value={field.value} onValueChange={field.onChange} disabled={!canManage || buscandoDireccion} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -924,317 +1153,265 @@ export default function BasicInfo() {
 
                     <FormField
                       control={form.control}
-                      name="state"
+                      name="currency"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>{t('edit.labels.state')}</FormLabel>
-                          <FormControl>
-                            <Input placeholder={t('edit.placeholders.state')} {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <FormField
-                      control={form.control}
-                      name="country"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>{t('edit.labels.country')}</FormLabel>
-                          <Select onValueChange={field.onChange} value={field.value || ''}>
+                          <FormLabel>{t('edit.labels.currency', { defaultValue: 'Moneda' })}</FormLabel>
+                          {/* hz:b82ca1b7:D2: el SERVIDOR nunca guardó la moneda y el panel decía «actualizado». Se fija al crear la
+                            sucursal (como Square: la moneda va con el país de la cuenta; aquí además se cobra sólo en MXN). */}
+                          <Select onValueChange={field.onChange} value={field.value || 'MXN'} disabled>
                             <FormControl>
                               <SelectTrigger>
-                                <SelectValue placeholder={t('edit.placeholders.country')} />
+                                <SelectValue placeholder={t('edit.placeholders.currency', { defaultValue: 'Selecciona una moneda' })} />
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {countries.map((country: any) => (
-                                <SelectItem key={country.value} value={country.value}>
-                                  {country.label}
-                                </SelectItem>
-                              ))}
+                              <SelectItem value="MXN">{t('edit.currencies.mxn')}</SelectItem>
+                              <SelectItem value="USD">{t('edit.currencies.usd')}</SelectItem>
+                              <SelectItem value="EUR">{t('edit.currencies.eur')}</SelectItem>
+                              <SelectItem value="CAD">{t('edit.currencies.cad')}</SelectItem>
                             </SelectContent>
                           </Select>
+                          <FormDescription>{t('edit.descriptions.currencyFixed')}</FormDescription>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
-
-                    <FormField
-                      control={form.control}
-                      name="zipCode"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>{t('edit.labels.zipCode')}</FormLabel>
-                          <FormControl>
-                            <Input placeholder={t('edit.placeholders.zipCode')} {...field} />
-                          </FormControl>
-                          <FormMessage />
+                  </fieldset>
+                </div>
+              </fieldset>
+            </form>
+            {/* hz:f32fb920:D6 (Codex r1 #3): estos ajustes guardan solos en /settings (venues:update) y van FUERA del formulario de la sucursal
+                (venues:manage): un botón o un Enter suyo, como «Agregar» un motivo de descuento, ya no manda también la sucursal. */}
+            {veAjustes && (
+              <fieldset disabled={!canEdit || !leida} className={!canEdit ? 'mt-6 opacity-80' : 'mt-6'} {...(leida ? {} : { inert: '' })}>
+                <div className="pt-4">
+                  <h4 className="text-sm font-medium mb-3">{t('edit.operations.title')}</h4>
+                  <FormField
+                    control={form.control}
+                    name="enableShifts"
+                    render={({ field }) => (
+                      <div className="rounded-xl border border-border/50 bg-card shadow-sm">
+                        {/* Main toggle */}
+                        <FormItem className="flex flex-row items-center justify-between p-4">
+                          <div className="space-y-0.5">
+                            <FormLabel className="text-base cursor-pointer">{t('edit.operations.shiftsTitle')}</FormLabel>
+                            <FormDescription>{t('edit.operations.shiftsDescription')}</FormDescription>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {toggleShifts.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                            <FormControl>
+                              <Switch
+                                checked={field.value}
+                                onCheckedChange={checked => {
+                                  toggleShifts.mutate(checked)
+                                }}
+                                disabled={!canEdit || toggleShifts.isPending}
+                              />
+                            </FormControl>
+                          </div>
                         </FormItem>
-                      )}
-                    />
-                  </div>
 
-                  <FormField
-                    control={form.control}
-                    name="timezone"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('edit.labels.timezone', { defaultValue: 'Zona horaria' })}</FormLabel>
-                        <FormControl>
-                          <TimezoneCombobox value={field.value} onValueChange={field.onChange} disabled={!canEdit} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                        {/* Sub-options — only when shifts enabled */}
+                        {field.value && (
+                          <div className="px-4 pb-4 space-y-4">
+                            {venueId && (
+                              <CashReconciliationSetting
+                                venueId={venueId}
+                                storedSetting={venue.settings?.cashReconciliationEnabled ?? false}
+                              />
+                            )}
 
-                  <FormField
-                    control={form.control}
-                    name="currency"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('edit.labels.currency', { defaultValue: 'Moneda' })}</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value || 'MXN'}>
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder={t('edit.placeholders.currency', { defaultValue: 'Selecciona una moneda' })} />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            <SelectItem value="MXN">{t('edit.currencies.mxn')}</SelectItem>
-                            <SelectItem value="USD">{t('edit.currencies.usd')}</SelectItem>
-                            <SelectItem value="EUR">{t('edit.currencies.eur')}</SelectItem>
-                            <SelectItem value="CAD">{t('edit.currencies.cad')}</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                            {/* «Foto de Entrada» se mudó a Equipo → Asistencia con el resto del checador (15-nov,
+                                    encargo b0c1a1): aquí sólo se veía con los turnos de caja prendidos. */}
 
-                  <div className="pt-4">
-                    <h4 className="text-sm font-medium mb-3">Configuración Operativa</h4>
-                    <FormField
-                      control={form.control}
-                      name="enableShifts"
-                      render={({ field }) => (
-                        <div className="rounded-xl border border-border/50 bg-card shadow-sm">
-                          {/* Main toggle */}
-                          <FormItem className="flex flex-row items-center justify-between p-4">
-                            <div className="space-y-0.5">
-                              <FormLabel className="text-base cursor-pointer">Sistema de Turnos</FormLabel>
-                              <FormDescription>Habilita el control de caja y turnos para el personal.</FormDescription>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              {toggleShifts.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                              <FormControl>
-                                <Switch
-                                  checked={field.value}
-                                  onCheckedChange={checked => {
-                                    toggleShifts.mutate(checked)
-                                  }}
-                                  disabled={!canEdit || toggleShifts.isPending}
-                                />
-                              </FormControl>
-                            </div>
-                          </FormItem>
+                            {/* Auto clock-out section */}
+                            <div className="space-y-3">
+                              <div>
+                                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                  {t('edit.operations.autoClockOutTitle')}
+                                </p>
+                                <p className="text-xs text-muted-foreground">{t('edit.operations.autoClockOutDescription')}</p>
+                              </div>
 
-                          {/* Sub-options — only when shifts enabled */}
-                          {field.value && (
-                            <div className="px-4 pb-4 space-y-4">
-                              {venueId && (
-                                <CashReconciliationSetting
-                                  venueId={venueId}
-                                  storedSetting={venue.settings?.cashReconciliationEnabled ?? false}
-                                />
-                              )}
-
-                              {/* «Foto de Entrada» se mudó a Equipo → Asistencia con el resto del checador (15-nov,
-                                  encargo b0c1a1): aquí sólo se veía con los turnos de caja prendidos. */}
-
-                              {/* Auto clock-out section */}
-                              <div className="space-y-3">
-                                <div>
-                                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Salida Automática</p>
-                                  <p className="text-xs text-muted-foreground">Cierra turnos automáticamente para prevenir olvidos.</p>
-                                </div>
-
-                                {/* Fixed-time auto clock-out */}
-                                <div className="rounded-xl border border-border/50 p-3 space-y-2">
-                                  <div className="flex items-center justify-between">
-                                    <div className="space-y-0.5">
-                                      <p className="text-sm font-medium">Cierre por Hora Fija</p>
-                                      <p className="text-xs text-muted-foreground">
-                                        Cierra todos los turnos abiertos a una hora específica.
-                                      </p>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                      {toggleAutoClockOut.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                                      <Switch
-                                        checked={form.watch('autoClockOutEnabled') ?? false}
-                                        onCheckedChange={checked => {
-                                          const currentTime = form.getValues('autoClockOutTime') || '03:00'
-                                          toggleAutoClockOut.mutate({
-                                            autoClockOutEnabled: checked,
-                                            autoClockOutTime: checked ? currentTime : null,
-                                          })
-                                        }}
-                                        disabled={!canEdit || toggleAutoClockOut.isPending}
-                                      />
-                                    </div>
+                              {/* Fixed-time auto clock-out */}
+                              <div className="rounded-xl border border-border/50 p-3 space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <div className="space-y-0.5">
+                                    <p className="text-sm font-medium">{t('edit.operations.fixedTimeTitle')}</p>
+                                    <p className="text-xs text-muted-foreground">{t('edit.operations.fixedTimeDescription')}</p>
                                   </div>
-                                  {form.watch('autoClockOutEnabled') && (
-                                    <div className="flex items-center gap-2 pt-2 border-t border-border/50">
-                                      <span className="text-sm text-muted-foreground">Hora de cierre:</span>
-                                      <Input
-                                        type="time"
-                                        className="w-32"
-                                        value={form.watch('autoClockOutTime') || '03:00'}
-                                        onChange={e => {
-                                          const newTime = e.target.value
-                                          form.setValue('autoClockOutTime', newTime, { shouldDirty: false })
-                                          toggleAutoClockOut.mutate({
-                                            autoClockOutEnabled: true,
-                                            autoClockOutTime: newTime,
-                                          })
-                                        }}
-                                        disabled={!canEdit || toggleAutoClockOut.isPending}
-                                      />
-                                    </div>
-                                  )}
+                                  <div className="flex items-center gap-2">
+                                    {toggleAutoClockOut.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                                    <Switch
+                                      checked={form.watch('autoClockOutEnabled') ?? false}
+                                      onCheckedChange={checked => {
+                                        const currentTime = form.getValues('autoClockOutTime') || '03:00'
+                                        toggleAutoClockOut.mutate({
+                                          autoClockOutEnabled: checked,
+                                          autoClockOutTime: checked ? currentTime : null,
+                                        })
+                                      }}
+                                      disabled={!canEdit || toggleAutoClockOut.isPending}
+                                    />
+                                  </div>
                                 </div>
+                                {form.watch('autoClockOutEnabled') && (
+                                  <div className="flex items-center gap-2 pt-2 border-t border-border/50">
+                                    <span className="text-sm text-muted-foreground">{t('edit.operations.closingTime')}</span>
+                                    <Input
+                                      type="time"
+                                      className="w-32"
+                                      value={form.watch('autoClockOutTime') || '03:00'}
+                                      onChange={e => {
+                                        const newTime = e.target.value
+                                        form.setValue('autoClockOutTime', newTime, { shouldDirty: false })
+                                        toggleAutoClockOut.mutate({
+                                          autoClockOutEnabled: true,
+                                          autoClockOutTime: newTime,
+                                        })
+                                      }}
+                                      disabled={!canEdit || toggleAutoClockOut.isPending}
+                                    />
+                                  </div>
+                                )}
+                              </div>
 
-                                {/* Max shift duration */}
-                                <div className="rounded-xl border border-border/50 p-3 space-y-2">
-                                  <div className="flex items-center justify-between">
-                                    <div className="space-y-0.5">
-                                      <p className="text-sm font-medium">Duración Máxima de Turno</p>
-                                      <p className="text-xs text-muted-foreground">Cierra turnos que excedan una cantidad de horas.</p>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                      {toggleMaxShiftDuration.isPending && (
-                                        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                                      )}
-                                      <Switch
-                                        checked={form.watch('maxShiftDurationEnabled') ?? false}
-                                        onCheckedChange={checked => {
-                                          const currentHours = form.getValues('maxShiftDurationHours') || 12
+                              {/* Max shift duration */}
+                              <div className="rounded-xl border border-border/50 p-3 space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <div className="space-y-0.5">
+                                    <p className="text-sm font-medium">{t('edit.operations.maxDurationTitle')}</p>
+                                    <p className="text-xs text-muted-foreground">{t('edit.operations.maxDurationDescription')}</p>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    {toggleMaxShiftDuration.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                                    <Switch
+                                      checked={form.watch('maxShiftDurationEnabled') ?? false}
+                                      onCheckedChange={checked => {
+                                        const currentHours = form.getValues('maxShiftDurationHours') || 12
+                                        toggleMaxShiftDuration.mutate({
+                                          maxShiftDurationEnabled: checked,
+                                          maxShiftDurationHours: currentHours,
+                                        })
+                                      }}
+                                      disabled={!canEdit || toggleMaxShiftDuration.isPending}
+                                    />
+                                  </div>
+                                </div>
+                                {form.watch('maxShiftDurationEnabled') && (
+                                  <div className="flex items-center gap-2 pt-2 border-t border-border/50">
+                                    <span className="text-sm text-muted-foreground">{t('edit.operations.maxHours')}</span>
+                                    <Input
+                                      type="number"
+                                      className="w-20"
+                                      min={1}
+                                      max={24}
+                                      value={form.watch('maxShiftDurationHours') || 12}
+                                      onChange={e => {
+                                        const newHours = parseInt(e.target.value, 10)
+                                        if (newHours >= 1 && newHours <= 24) {
+                                          form.setValue('maxShiftDurationHours', newHours, { shouldDirty: false })
                                           toggleMaxShiftDuration.mutate({
-                                            maxShiftDurationEnabled: checked,
-                                            maxShiftDurationHours: currentHours,
+                                            maxShiftDurationEnabled: true,
+                                            maxShiftDurationHours: newHours,
                                           })
-                                        }}
-                                        disabled={!canEdit || toggleMaxShiftDuration.isPending}
-                                      />
-                                    </div>
+                                        }
+                                      }}
+                                      disabled={!canEdit || toggleMaxShiftDuration.isPending}
+                                    />
+                                    <span className="text-sm text-muted-foreground">{t('edit.operations.hours')}</span>
                                   </div>
-                                  {form.watch('maxShiftDurationEnabled') && (
-                                    <div className="flex items-center gap-2 pt-2 border-t border-border/50">
-                                      <span className="text-sm text-muted-foreground">Máximo de horas:</span>
-                                      <Input
-                                        type="number"
-                                        className="w-20"
-                                        min={1}
-                                        max={24}
-                                        value={form.watch('maxShiftDurationHours') || 12}
-                                        onChange={e => {
-                                          const newHours = parseInt(e.target.value, 10)
-                                          if (newHours >= 1 && newHours <= 24) {
-                                            form.setValue('maxShiftDurationHours', newHours, { shouldDirty: false })
-                                            toggleMaxShiftDuration.mutate({
-                                              maxShiftDurationEnabled: true,
-                                              maxShiftDurationHours: newHours,
-                                            })
-                                          }
-                                        }}
-                                        disabled={!canEdit || toggleMaxShiftDuration.isPending}
-                                      />
-                                      <span className="text-sm text-muted-foreground">horas</span>
-                                    </div>
-                                  )}
-                                </div>
+                                )}
                               </div>
                             </div>
-                          )}
-                        </div>
-                      )}
-                    />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  />
 
-                    {/* Los ajustes de ASISTENCIA (checador, tolerancia, aviso de retardo) y de
-                        TURNOS ROTATIVOS se movieron a Equipo → Asistencia: son ajustes de la
-                        gente, no del local. Es donde los pone Square (Staff & Payroll → Team).
-                        Decisión del founder, 28-ago. Ver `pages/Team/AsistenciaSettings.tsx`. */}
+                  {/* Los ajustes de ASISTENCIA (checador, tolerancia, aviso de retardo) y de
+                          TURNOS ROTATIVOS se movieron a Equipo → Asistencia: son ajustes de la
+                          gente, no del local. Es donde los pone Square (Staff & Payroll → Team).
+                          Decisión del founder, 28-ago. Ver `pages/Team/AsistenciaSettings.tsx`. */}
 
-                    {/* Propiedad de mesas (PRO — Modo restaurante iOS/Android) */}
-                    <div className="mt-3 rounded-xl border border-border/50 bg-card shadow-sm">
-                      <div className="flex flex-row items-center justify-between p-4">
-                        <div className="space-y-0.5">
-                          <p className="text-base font-medium">
-                            Propiedad de mesas
-                            <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                              PRO
-                            </span>
-                          </p>
-                          <p className="text-sm text-muted-foreground">
-                            Solo el mesero que abrió una mesa puede modificarla y cobrarla; los demás la ven en solo lectura. Los gerentes
-                            conservan acceso total. Aplica al Modo restaurante en el POS.
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {toggleTableOwnership.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                          <Switch
-                            checked={form.watch('enforceTableOwnership') ?? false}
-                            onCheckedChange={checked => toggleTableOwnership.mutate(checked)}
-                            disabled={!canEdit || toggleTableOwnership.isPending}
-                          />
-                        </div>
+                  {/* Propiedad de mesas (PRO — Modo restaurante iOS/Android) */}
+                  <div className="mt-3 rounded-xl border border-border/50 bg-card shadow-sm">
+                    <div className="flex flex-row items-center justify-between p-4">
+                      <div className="space-y-0.5">
+                        <p className="text-base font-medium">
+                          {t('edit.operations.tableOwnershipTitle')}
+                          <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            PRO
+                          </span>
+                        </p>
+                        <p className="text-sm text-muted-foreground">{t('edit.operations.tableOwnershipDescription')}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {toggleTableOwnership.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                        <Switch
+                          checked={form.watch('enforceTableOwnership') ?? false}
+                          onCheckedChange={checked => toggleTableOwnership.mutate(checked)}
+                          disabled={!canEdit || toggleTableOwnership.isPending}
+                        />
                       </div>
                     </div>
-
-                    {/* PIN de autorización de gerente — fuera del bloque de turnos a propósito:
-                        no depende de que el venue use turnos. Core, sin candado de plan. */}
-                    {venueId && (
-                      <div className="mt-3">
-                        <ManagerPinOverrideSetting venueId={venueId} storedSetting={venue.settings?.managerPinOverrideEnabled ?? false} />
-                      </div>
-                    )}
-                    {/* Redondeo de efectivo (27-nov): core, todos los planes, nace «Apagado»; el POS sólo lo lee. */}
-                    {venueId && (
-                      <div className="mt-3">
-                        <CashRoundingSetting venueId={venueId} storedMode={venue.settings?.cashRoundingMode} />
-                      </div>
-                    )}
-                    {/* Motivo obligatorio en los descuentos (encargo f998c8): misma familia que el PIN (control de descuentos). */}
-                    {venueId && (
-                      <div className="mt-3">
-                        <DiscountReasonsSetting
-                          venueId={venueId}
-                          storedRequired={venue.settings?.discountReasonRequired ?? false}
-                          storedReasons={venue.settings?.discountReasons ?? []}
-                        />
-                      </div>
-                    )}
-                    {venueId && venue.exchangesEnabledEffective !== undefined && (
-                      <div className="mt-3">
-                        <ExchangesSetting venueId={venueId} effective={venue.exchangesEnabledEffective} />
-                      </div>
-                    )}
-                    {venueId && (
-                      <div className="mt-3">
-                        <StoreCreditSetting
-                          venueId={venueId}
-                          storeCreditOnly={venue.storeCreditOnly ?? false}
-                          available={venue.storeCreditAvailable ?? false}
-                        />
-                      </div>
-                    )}
                   </div>
-                </div>
 
+                  {/* PIN de autorización de gerente — fuera del bloque de turnos a propósito:
+                          no depende de que el venue use turnos. Core, sin candado de plan. */}
+                  {venueId && (
+                    <div className="mt-3">
+                      <ManagerPinOverrideSetting venueId={venueId} storedSetting={venue.settings?.managerPinOverrideEnabled ?? false} />
+                    </div>
+                  )}
+                  {/* hz:80ad6cb1:D1 corte que cuadra con el banco: core, todos los planes, nace apagado. */}
+                  {venueId && (
+                    <div className="mt-3">
+                      <CorteQueCuadraSetting
+                        venueId={venueId}
+                        storedSetting={venue.settings?.corteQueCuadraEnabled ?? false}
+                        syncedAt={venueQuery.dataUpdatedAt}
+                      />
+                    </div>
+                  )}
+                  {/* Redondeo de efectivo (27-nov): core, todos los planes, nace «Apagado»; el POS sólo lo lee. */}
+                  {venueId && (
+                    <div className="mt-3">
+                      <CashRoundingSetting venueId={venueId} storedMode={venue.settings?.cashRoundingMode} />
+                    </div>
+                  )}
+                  {/* Motivo obligatorio en los descuentos (encargo f998c8): misma familia que el PIN (control de descuentos). */}
+                  {venueId && (
+                    <div className="mt-3">
+                      <DiscountReasonsSetting
+                        venueId={venueId}
+                        storedRequired={venue.settings?.discountReasonRequired ?? false}
+                        storedReasons={venue.settings?.discountReasons ?? []}
+                      />
+                    </div>
+                  )}
+                  {venueId && venue.exchangesEnabledEffective !== undefined && (
+                    <div className="mt-3">
+                      <ExchangesSetting venueId={venueId} effective={venue.exchangesEnabledEffective} />
+                    </div>
+                  )}
+                  {venueId && (
+                    <div className="mt-3">
+                      <StoreCreditSetting
+                        venueId={venueId}
+                        storeCreditOnly={venue.storeCreditOnly ?? false}
+                        available={venue.storeCreditAvailable ?? false}
+                      />
+                    </div>
+                  )}
+                </div>
+              </fieldset>
+            )}
+            {/* Codex r9 #5: la ficha corta no trae el estado de la sucursal; sin él la zona no sabe qué ofrecer. */}
+            {veAjustes && (
+              <fieldset disabled={!canManage} className={!canManage ? 'opacity-80' : undefined}>
                 {/* Danger Zone Section */}
                 <div className="pt-8 mt-8 border-t">
                   <div className="space-y-4">
@@ -1257,7 +1434,7 @@ export default function BasicInfo() {
                             variant="destructive"
                             size="sm"
                             onClick={() => setShowDeleteDialog(true)}
-                            disabled={!canEdit}
+                            disabled={!canManage}
                           >
                             {t('edit.dangerZone.delete')}
                           </Button>
@@ -1277,7 +1454,7 @@ export default function BasicInfo() {
                             size="sm"
                             className="border-amber-500 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950"
                             onClick={() => setShowSuspendDialog(true)}
-                            disabled={!canEdit}
+                            disabled={!canManage}
                           >
                             {t('edit.dangerZone.suspend')}
                           </Button>
@@ -1287,7 +1464,7 @@ export default function BasicInfo() {
                   </div>
                 </div>
               </fieldset>
-            </form>
+            )}
           </Form>
         </div>
       </div>

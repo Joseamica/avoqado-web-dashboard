@@ -163,7 +163,7 @@ const CASOS: Caso[] = [
     pantalla: () => enRuta('/', '/', <Profitability />),
     lecturas: [[/inventory\/profitability/, { data: [] }]],
     caida: /inventory\/profitability/,
-    cero: /Margen típico/,
+    cero: /profitability\.kpi\.typical/,
   },
   {
     nombre: 'ligas de pago',
@@ -399,6 +399,12 @@ describe('insumos: el stock confirmado', () => {
     await screen.findByText('Harina')
     await screen.findByText('loadFailure.empty')
     expect(screen.queryByText(/^0\.00/)).toBeNull()
+  })
+  it('50 cajas de 22 kg en camino salen como 1100.00, no 50.00 (hz:5e629f81:D3)', async () => {
+    const item = { rawMaterialId: 'rm1', quantityOrdered: '50', quantityReceived: '0', unit: 'KILOGRAM', presentationName: 'Caja', presentationFactor: '22', receiveStatus: 'PENDING', rawMaterial: material }
+    m.lecturas = [lecturas[0], [/inventory\/purchase-orders/, { data: [{ id: 'po1', items: [item] }] }]]
+    pintar(enRuta('/', '/', <RawMaterials />))
+    await screen.findByText(/^1100\.00/)
   })
   it('leído y sin compras en camino: 0.00 de hoy, sin aviso', async () => {
     m.lecturas = lecturas

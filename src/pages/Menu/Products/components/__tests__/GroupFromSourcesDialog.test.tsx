@@ -50,6 +50,11 @@ vi.mock('../GroupExistingDialog', () => ({
 }))
 
 import { GroupFromSourcesDialog } from '../GroupFromSourcesDialog'
+// Planes libres: sin v2 (como hoy); `usePlanQueTrae` pregunta por el plan del negocio, que pide el enrutador.
+vi.mock('@/hooks/use-tier-feature-access', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()),
+  useVenueTier: () => ({}),
+}))
 
 const sugerencia = (key: string, extra: Partial<GroupSuggestion> = {}): GroupSuggestion => ({
   key,
@@ -340,10 +345,10 @@ describe('GroupFromSourcesDialog — Archivo de Shopify', () => {
     const { usuario } = pintar()
     await abrirArchivo(usuario)
     await usuario.upload(campoDeArchivo(), archivoCsv('csv'))
-    expect(await screen.findByText('variants:errors.planRequired')).toBeInTheDocument()
+    expect(await screen.findByText(/^variants:errors\.planRequired:/)).toBeInTheDocument()
     expect(screen.queryByText(/does not have access/)).not.toBeInTheDocument()
     // la clave existe y está en español
-    expect(es.errors.planRequired).toMatch(/Pro y Premium/)
+    expect(es.errors.planRequired).toContain('{{planes}}')
   })
 
   it('un 400 del server (CSV mal formado) muestra su texto en español y deja volver a elegir el mismo archivo', async () => {

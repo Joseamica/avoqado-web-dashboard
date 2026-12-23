@@ -34,6 +34,33 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     expect(llaves(es)).toEqual(llaves(en))
   })
 
+  it('lo que el negocio absorbe de un paquete y el aviso de la terminal se leen en español y en inglés', () => {
+    const [b, e] = [es, en].map(x => (x as unknown as Bitacora).activityLog)
+    expect(b.actions.CREDIT_PACK_SHORTFALL_ABSORBED).toBe('El negocio absorbió el faltante de un paquete')
+    expect(b.actions.CREDIT_PACK_NOTICE_DISMISSED).toBe('Aviso de devolución con paquete, marcado como visto')
+    expect(e.actions.CREDIT_PACK_SHORTFALL_ABSORBED).toEqual(expect.stringMatching(/\S/))
+    // `data: { absorbed, shortfallSeen, absorbedTotal }` (pesos) y `{ orderId, refundPaymentId, amount }`.
+    for (const k of ['absorbed', 'shortfallSeen', 'absorbedTotal', 'refundPaymentId']) {
+      expect(b.detailKeys[k]).toEqual(expect.stringMatching(/\S/))
+      expect(e.detailKeys[k]).toEqual(expect.stringMatching(/\S/))
+    }
+  })
+
+  it('un paquete que vendió una persona y subió con la sesión de otra dice quién lo vendió', () => {
+    // `creditPack.mobile.service.ts` (hz:1f4cd856:D1) guarda `data: { vendio, vendioId, quedoASuNombre }`.
+    for (const b of [es, en]) {
+      const { actions, detailKeys } = (b as unknown as Bitacora).activityLog
+      for (const texto of [
+        actions.CREDIT_PACK_SALE_DELIVERED_BY_OTHER,
+        detailKeys.vendio,
+        detailKeys.vendioId,
+        detailKeys.quedoASuNombre,
+      ]) {
+        expect(texto).toEqual(expect.stringMatching(/\S/))
+      }
+    }
+  })
+
   it('TABLE_OPENED («Mesa abierta») y sus datos se leen en español', () => {
     const b = (es as unknown as Bitacora).activityLog
     expect(b.actions.TABLE_OPENED).toBe('Mesa abierta')
@@ -41,5 +68,43 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     expect(b.detailKeys.orderId).toEqual(expect.stringMatching(/\S/))
     expect(b.detailKeys.covers).toBe('Comensales')
     expect((en as unknown as Bitacora).activityLog.detailKeys.covers).toEqual(expect.stringMatching(/\S/))
+  })
+
+  it('hz:ca1aa9d3:D1: las órdenes a terminales se leen en llano (orden, programado, geovalla)', () => {
+    type ConValores = {
+      activityLog: Bitacora['activityLog'] & { detailValues: Record<string, Record<string, string>>; entities: Record<string, string> }
+    }
+    for (const bundle of [es, en]) {
+      const b = (bundle as unknown as ConValores).activityLog
+      // `COMMAND_SENT` guarda `data: { command }` (y `bulk` en un lote); el alta de una geovalla, `triggerType`.
+      for (const k of ['command', 'bulk', 'radiusMeters', 'triggerType', 'reason', 'name']) expect(b.detailKeys[k]).toEqual(expect.stringMatching(/\S/))
+      // hz:cf054374:D3: cancelar un lote queda sobre la operación; cancelar guarda `reason` y editar/borrar, `name`.
+      for (const e of ['ScheduledCommand', 'GeofenceRule', 'BulkCommandOperation']) expect(b.entities[e]).toEqual(expect.stringMatching(/\S/))
+      for (const c of ['LOCK', 'UNLOCK', 'RESTART', 'FACTORY_RESET']) expect(b.detailValues.command[c]).toEqual(expect.stringMatching(/\S/))
+      // Todos los valores que acepta el SERVIDOR (TpvCommandType y GeofenceTriggerType).
+      for (const c of [
+        'MAINTENANCE_MODE',
+        'EXIT_MAINTENANCE',
+        'REACTIVATE',
+        'REMOTE_ACTIVATE',
+        'SHUTDOWN',
+        'CLEAR_CACHE',
+        'FORCE_UPDATE',
+        'REQUEST_UPDATE',
+        'INSTALL_VERSION',
+        'SYNC_DATA',
+        'EXPORT_LOGS',
+        'UPDATE_CONFIG',
+        'REFRESH_MENU',
+        'UPDATE_MERCHANT',
+        'FETCH_ANGELPAY_MERCHANTS',
+        'SCHEDULE',
+        'GEOFENCE_TRIGGER',
+        'TIME_RULE',
+      ])
+        expect(b.detailValues.command[c]).toEqual(expect.stringMatching(/\S/))
+      for (const t of ['ENTER', 'EXIT', 'DWELL']) expect(b.detailValues.triggerType[t]).toEqual(expect.stringMatching(/\S/))
+    }
+    expect((es as unknown as ConValores).activityLog.detailValues.command.LOCK).toBe('Bloquear')
   })
 })

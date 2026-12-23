@@ -399,7 +399,7 @@ function AvailableBalanceContent() {
           />
           <p className="text-sm text-muted-foreground mt-1">{t('description')}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap lg:flex-nowrap gap-2">
           <Button variant="outline" onClick={() => setShowReportDialog(true)} className="gap-2" data-tour="settlement-report-btn">
             <Download className="h-4 w-4" />
             {t('settlementReport.button')}

@@ -3,18 +3,21 @@ import type { CancellationInput } from '@/services/features.service'
 import { z } from 'zod'
 export type HybridTerms = {
   currency: 'MXN'
-  interval: 'MONTHLY'
+  /** `YEARLY` sólo para un plan por su id (planes libres, A5 del SERVIDOR). */
+  interval: 'MONTHLY' | 'YEARLY'
   price: number
   taxIncluded: true
   promotionCycles: number | null
   renewal: { kind: 'SAME_PRICE' | 'END' } | { kind: 'REPRICE'; price: number }
 }
-export type HybridDefinition = { schemaVersion: 1; terms: HybridTerms } & (
-  | { kind: 'PLAN'; planTier: 'PRO' | 'PREMIUM' }
-  /** `basicPlan`: the Plan Básico marker (the SERVIDOR's `isBasicPlanDefinition`); the Básico is recognised by it, never by slug or name. */
-  | { kind: 'FEATURES'; featureCodes: string[]; basicPlan?: true }
-  | { kind: 'CHOICE_BUNDLE'; choiceCount: number; eligibleFeatureCodes: string[] }
-)
+export type HybridDefinition = { schemaVersion: 1; terms: HybridTerms } &
+  /** Clásico: por su tier. Planes libres: por su id (`planId`), con su tope de `usuarios` (null = sin tope). Uno de los dos. */
+  (
+    | { kind: 'PLAN'; planTier?: 'PRO' | 'PREMIUM'; planId?: string; usuarios?: number | null }
+    /** `basicPlan`: the Plan Básico marker (the SERVIDOR's `isBasicPlanDefinition`); the Básico is recognised by it, never by slug or name. */
+    | { kind: 'FEATURES'; featureCodes: string[]; basicPlan?: true }
+    | { kind: 'CHOICE_BUNDLE'; choiceCount: number; eligibleFeatureCodes: string[] }
+  )
 export type HybridOffer = {
   id: string
   name: string
@@ -30,7 +33,14 @@ export type HybridPage<T> = { items: T[]; total: number; page: number; pageSize:
 export type HybridLineInput = { publicationId: string; selectedFeatureCodes: string[] }
 export type HybridQuote = {
   schemaVersion: 1
-  lines: { publicationId: string; name: string; kind: HybridDefinition['kind']; featureCodes: string[]; terms: HybridTerms }[]
+  lines: {
+    publicationId: string
+    name: string
+    kind: HybridDefinition['kind']
+    planId?: string
+    featureCodes: string[]
+    terms: HybridTerms
+  }[]
   total: string
   credit: string
   dueNow: string
@@ -86,6 +96,12 @@ export type FeatureGridOffer = {
   includedFeatureCodes: string[]
   /** The product's active list price, when it has one (servers since 2026-10). */
   listPrice?: number | null
+  /** Planes libres, sólo en `planesDeLaOferta`: la versión del contrato de este negocio, si es titular del plan y no es la de arriba. */
+  suVersion?: { ofertaNumero: number; publicationId: string; price: number; includedFeatureCodes: string[]; usuarios: number | null }
+  /** Planes libres: el plan ya no se vende y sólo sale porque este negocio es su titular. */
+  fueraDeVenta?: true
+  /** Planes libres, sólo en `planesDeLaOferta`: el tope público de usuarios del plan (`null` = sin tope; los planes por tier no lo traen). */
+  usuarios?: number | null
 }
 export type FeatureGridEntry = {
   id: string
@@ -106,6 +122,10 @@ export type FeatureGrid = {
   plans: { PRO: FeatureGridOffer | null; PREMIUM: FeatureGridOffer | null }
   /** The plans' LIST offers (may equal `plans`). */
   planListOffers?: { PRO: FeatureGridOffer | null; PREMIUM: FeatureGridOffer | null }
+  /** Planes libres (servidor prendido con una v2): la oferta de cada plan por su id; llaves `<id>` (al mes) y `<id>:YEARLY`. */
+  planesDeLaOferta?: Record<string, FeatureGridOffer>
+  /** Planes libres: `false` si alguna versión de este negocio no se pudo leer (sus precios no son de fiar: «Tu plan» no se pinta). */
+  versionesCompletas?: false
   entries: FeatureGridEntry[]
 }
 export type HybridReplacementOptions = {
@@ -134,7 +154,7 @@ const codes = z
 const terms = z
   .object({
     currency: z.literal('MXN'),
-    interval: z.literal('MONTHLY'),
+    interval: z.enum(['MONTHLY', 'YEARLY']),
     price: amount,
     taxIncluded: z.literal(true),
     promotionCycles: z.number().int().min(1).max(24).nullable(),
@@ -145,9 +165,22 @@ const terms = z
     ]),
   })
   .refine(value => value.promotionCycles !== null || value.renewal.kind === 'SAME_PRICE')
+  // Como el SERVIDOR (`hybridOffer.schema.ts`): por año se vende siempre al mismo precio, sin ciclos de promoción (Codex D1 código r1 #6).
+  .refine(value => value.interval !== 'YEARLY' || (value.promotionCycles === null && value.renewal.kind === 'SAME_PRICE'))
 const definition = z
   .discriminatedUnion('kind', [
-    z.object({ schemaVersion: z.literal(1), kind: z.literal('PLAN'), planTier: z.enum(['PRO', 'PREMIUM']), terms }),
+    z.object({
+      schemaVersion: z.literal(1),
+      kind: z.literal('PLAN'),
+      planTier: z.enum(['PRO', 'PREMIUM']).optional(),
+      // Planes libres: el plan por su id, con su tope (como `hybridOffer.schema.ts` del SERVIDOR).
+      planId: z
+        .string()
+        .regex(/^[A-Z][A-Z0-9_]{1,23}$/)
+        .optional(),
+      usuarios: z.number().int().min(1).nullable().optional(),
+      terms,
+    }),
     z.object({
       schemaVersion: z.literal(1),
       kind: z.literal('FEATURES'),
@@ -165,6 +198,10 @@ const definition = z
     }),
   ])
   .refine(value => value.kind !== 'CHOICE_BUNDLE' || value.choiceCount <= value.eligibleFeatureCodes.length)
+  // Un plan se nombra por su tier o por su id, uno de los dos, como el SERVIDOR: con los dos, se leería como el clásico.
+  .refine(value => value.kind !== 'PLAN' || (value.planTier === undefined) !== (value.planId === undefined))
+  // Por año sólo se vende un plan por su id: los paquetes, las elecciones y el plan por su tier se cobran por mes (Codex D1 código r1 #6).
+  .refine(value => value.terms.interval === 'MONTHLY' || (value.kind === 'PLAN' && value.planId !== undefined))
 const hybridOfferSchema = z.object({
   id: z.string().min(1).max(100),
   name: z.string().trim().min(1).max(120),
@@ -202,7 +239,12 @@ const hybridPurchaseSchema = z.object({
   quote: z.object({
     schemaVersion: z.literal(1),
     lines: z
-      .array(z.object({ publicationId: identifier, name: z.string().min(1), kind, featureCodes: codes, terms }))
+      .array(
+        z
+          .object({ publicationId: identifier, name: z.string().min(1), kind, planId: identifier.optional(), featureCodes: codes, terms })
+          // Codex D1 código r2 #5: como el contrato (y `hybridQuote.ts` del SERVIDOR), por año sólo un plan por su id.
+          .refine(line => line.terms.interval === 'MONTHLY' || (line.kind === 'PLAN' && line.planId !== undefined)),
+      )
       .min(1)
       .max(8),
     total: money,
@@ -252,12 +294,25 @@ const gridOffer = z.object({
   promotionCycles: z.number().int().min(1).max(24).nullable(),
   includedFeatureCodes: codes,
   listPrice: amount.nullable().optional(),
+  suVersion: z
+    .object({
+      ofertaNumero: z.number().int().positive(),
+      publicationId: identifier,
+      price: amount,
+      includedFeatureCodes: codes,
+      usuarios: z.number().int().min(1).nullable(),
+    })
+    .optional(),
+  fueraDeVenta: z.literal(true).optional(),
+  usuarios: z.number().int().min(1).nullable().optional(),
 })
 const featureGridSchema = z.object({
   catalogVersion: z.string().min(1),
   purchasesEnabled: z.boolean(),
   plans: z.object({ PRO: gridOffer.nullable(), PREMIUM: gridOffer.nullable() }),
   planListOffers: z.object({ PRO: gridOffer.nullable(), PREMIUM: gridOffer.nullable() }).optional(),
+  planesDeLaOferta: z.record(z.string(), gridOffer).optional(),
+  versionesCompletas: z.literal(false).optional(),
   entries: z
     .array(
       z.object({
@@ -320,9 +375,9 @@ export const hybridBilling = {
       .post<{ data: HybridPurchase }>(`${base(venueId)}/quotes`, body)
       .then(data)
       .then(parseHybridPurchase),
-  current: (venueId: string) =>
+  current: (venueId: string, opts?: { signal?: AbortSignal; deFondo?: boolean }) =>
     api
-      .get<{ data: HybridPurchase | null }>(`${base(venueId)}/purchases/current`)
+      .get<{ data: HybridPurchase | null }>(`${base(venueId)}/purchases/current`, opts)
       .then(data)
       .then(value => (value === null ? null : parseHybridPurchase(value))),
   purchase: (venueId: string, id: string) =>

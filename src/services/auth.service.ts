@@ -88,8 +88,14 @@ export const switchVenue = async (newVenueId: string) => {
 }
 
 // Google OAuth functions
-export const getGoogleAuthUrl = async (): Promise<{ authUrl: string }> => {
-  const response = await api.get('/api/v1/dashboard/auth/google/url')
+/**
+ * `invitationToken`: sólo desde /invite/:token. El SERVIDOR lo ata a ESTE intento de Google (junto a su `state`) y, si la
+ * entrada acepta una invitación, acepta ésa y nunca otra viva del mismo correo (hz:77148fd2:D2).
+ */
+export const getGoogleAuthUrl = async (invitationToken?: string): Promise<{ authUrl: string }> => {
+  const response = invitationToken
+    ? await api.get('/api/v1/dashboard/auth/google/url', { params: { invitationToken } })
+    : await api.get('/api/v1/dashboard/auth/google/url')
   return response.data
 }
 

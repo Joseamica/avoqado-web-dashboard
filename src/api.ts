@@ -7,6 +7,15 @@ let isServerReachable = true
 const listeners: Set<() => void> = new Set()
 
 const notifyListeners = () => listeners.forEach(fn => fn())
+// Guardados que el servidor ya aceptó (cualquier POST/PUT/PATCH/DELETE con respuesta 2xx). Para lo que se calcula de otros datos y
+// tiene que contarse otra vez cuando termina un guardado, venga de donde venga (hz:0f68e878:D1, Codex r8 #1 y r9 #1).
+const alGuardar: Set<() => void> = new Set()
+export const subscribeToGuardados = (listener: () => void) => {
+  alGuardar.add(listener)
+  return () => {
+    alGuardar.delete(listener)
+  }
+}
 
 window.addEventListener('online', () => {
   isOnline = true
@@ -76,6 +85,13 @@ declare module 'axios' {
      * `false` = NO se repite aunque sea PUT/PATCH/DELETE (una escritura que no aguanta repetirse, p. ej. un «alternar»).
      */
     repetible?: boolean
+    /**
+     * D54: `true` = lectura OPCIONAL (un aviso que acompaña a un formulario). Si falla, la pantalla sigue como si no
+     * existiera: un 401 no manda a iniciar sesión (se perdería lo que la persona tiene capturado; su siguiente clic sí la
+     * manda), un corte de red no prende «Servidor no disponible» y la petición no se repite sola. Quien la llama trata el
+     * error como «sin dato».
+     */
+    deFondo?: boolean
   }
 }
 
@@ -145,10 +161,15 @@ api.interceptors.response.use(
       isServerReachable = true
       notifyListeners()
     }
+    if (!['get', 'head', 'options'].includes((response.config?.method ?? 'get').toLowerCase())) alGuardar.forEach(fn => fn())
     return response
   },
   async error => {
     const config = error.config
+
+    // D54: una lectura de fondo que falla no prende «Servidor no disponible», no se repite ni manda a iniciar sesión (ver
+    // `deFondo`). Un rechazo de suplantación sí se avisa: lo dice el servidor y la pantalla tiene que limpiarse (Codex r3 #9).
+    const deFondo = config?.deFondo === true
 
     // Network error = server unreachable (not 4xx/5xx which means server IS reachable)
     const isNetworkError = !error.response && (
@@ -157,7 +178,7 @@ api.interceptors.response.use(
       error.code === 'ECONNREFUSED'
     )
 
-    if (isNetworkError) {
+    if (isNetworkError && !deFondo) {
       // Mark server as unreachable
       if (isServerReachable) {
         isServerReachable = false
@@ -192,7 +213,7 @@ api.interceptors.response.use(
     }
 
     // Handle 401 - redirect to login preserving deep-link context
-    if (status === 401) {
+    if (status === 401 && !deFondo) {
       const loginRedirectUrl = getUnauthorizedLoginRedirectUrl(window.location)
       if (loginRedirectUrl) {
         window.location.href = loginRedirectUrl

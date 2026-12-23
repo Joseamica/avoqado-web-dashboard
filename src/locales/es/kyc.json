@@ -39,7 +39,7 @@
     "title": "Revisión KYC",
     "loading": "Cargando datos KYC...",
     "notFound": "Datos KYC No Encontrados",
-    "backToVenues": "Volver a Locales",
+    "backToVenues": "Volver a sucursales",
     "rejectionReason": "Razón del Rechazo",
     "approveKyc": "Aprobar KYC",
     "rejectKyc": "Rechazar KYC",
@@ -47,7 +47,7 @@
     "rejecting": "Rechazando...",
     "tabs": {
       "documents": "Documentos",
-      "venue": "Info del Local",
+      "venue": "Info de la sucursal",
       "owner": "Info del Propietario",
       "banking": "Info Bancaria"
     },
@@ -62,10 +62,10 @@
       "notApplicable": "No aplica"
     },
     "venue": {
-      "title": "Información del Local",
+      "title": "Información de la sucursal",
       "description": "Detalles del negocio y ubicación",
-      "venueName": "Nombre del Local",
-      "venueSlug": "Slug del Local",
+      "venueName": "Nombre de la sucursal",
+      "venueSlug": "Slug de la sucursal",
       "entityType": "Tipo de Entidad",
       "kycSubmitted": "KYC Enviado",
       "notSubmitted": "No enviado",
@@ -77,7 +77,7 @@
     },
     "owner": {
       "title": "Información del Propietario",
-      "description": "Datos de contacto del propietario del local",
+      "description": "Datos de contacto del propietario de la sucursal",
       "fullName": "Nombre Completo",
       "email": "Correo Electrónico",
       "phone": "Teléfono",

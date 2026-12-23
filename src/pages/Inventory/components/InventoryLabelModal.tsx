@@ -170,7 +170,7 @@ export function InventoryLabelModal({ open, onClose, venueId }: InventoryLabelMo
     setCategorySearch('')
 
     if (newItems.length > 0) {
-      toast({ title: `${newItems.length} artículo(s) agregado(s)` })
+      toast({ title: `${newItems.length} producto(s) agregado(s)` })
     }
   }
 
@@ -196,7 +196,8 @@ export function InventoryLabelModal({ open, onClose, venueId }: InventoryLabelMo
       // `rawMaterial` descartaba en silencio justo la mercancía de tienda, que es
       // la que más necesita etiqueta de precio.
       const rm = poItem.rawMaterial ?? poItem.product
-      if (!rm) continue
+      // Lo que falta se cerró sin que llegara nada (hz:5e629f81:D1): no hay qué etiquetar.
+      if (!rm || !(Number(poItem.quantityOrdered) > 0)) continue
 
       // Try to find a matching product by SKU
       const matchedProduct = rm.sku
@@ -223,11 +224,11 @@ export function InventoryLabelModal({ open, onClose, venueId }: InventoryLabelMo
     setPoSearch('')
 
     if (newItems.length > 0) {
-      toast({ title: `${newItems.length} artículo(s) agregado(s) desde pedido` })
+      toast({ title: `${newItems.length} producto(s) agregado(s) desde pedido` })
     } else {
       toast({
         title: 'No se encontraron productos coincidentes',
-        description: 'Los artículos del pedido no coinciden con productos del menú por SKU',
+        description: 'Los productos del pedido no coinciden con productos del menú por SKU',
         variant: 'destructive',
       })
     }
@@ -235,7 +236,7 @@ export function InventoryLabelModal({ open, onClose, venueId }: InventoryLabelMo
 
   const handleGenerate = async () => {
     if (items.length === 0) {
-      toast({ title: 'Selecciona al menos un artículo', variant: 'destructive' })
+      toast({ title: 'Selecciona al menos un producto', variant: 'destructive' })
       return
     }
 
@@ -380,7 +381,7 @@ export function InventoryLabelModal({ open, onClose, venueId }: InventoryLabelMo
                     ['gtin', 'GTIN'],
                     ['variantName', 'Nombre variante'],
                     ['price', 'Precio'],
-                    ['itemName', 'Nombre artículo'],
+                    ['itemName', 'Nombre producto'],
                     ['unitAbbr', 'Abrev. unidad'],
                   ] as const).map(([key, label]) => (
                     <label key={key} className="flex items-center gap-2 text-sm cursor-pointer">
@@ -398,7 +399,7 @@ export function InventoryLabelModal({ open, onClose, venueId }: InventoryLabelMo
 
           {/* Item Selection */}
           <section className="space-y-4">
-            <h2 className="text-lg font-semibold">Seleccionar artículos</h2>
+            <h2 className="text-lg font-semibold">Seleccionar productos</h2>
 
             <div className="grid grid-cols-2 gap-3">
               <Button
@@ -424,7 +425,7 @@ export function InventoryLabelModal({ open, onClose, venueId }: InventoryLabelMo
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  placeholder="Introduce el SKU, el GTIN o el nombre del artículo"
+                  placeholder="Introduce el SKU, el GTIN o el nombre del producto"
                   value={productSearch}
                   onChange={e => {
                     setProductSearch(e.target.value)
@@ -469,7 +470,7 @@ export function InventoryLabelModal({ open, onClose, venueId }: InventoryLabelMo
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border/40 bg-muted/50">
-                      <th className="px-4 py-2 text-left font-medium">Artículo</th>
+                      <th className="px-4 py-2 text-left font-medium">Producto</th>
                       <th className="px-4 py-2 text-left font-medium w-28">Cant.</th>
                       <th className="px-4 py-2 w-12" />
                     </tr>
@@ -511,7 +512,7 @@ export function InventoryLabelModal({ open, onClose, venueId }: InventoryLabelMo
 
             {items.length === 0 && (
               <div className="text-center py-8 text-muted-foreground text-sm">
-                Agrega artículos usando la búsqueda o seleccionando por categoría
+                Agrega productos usando la búsqueda o seleccionando por categoría
               </div>
             )}
           </section>

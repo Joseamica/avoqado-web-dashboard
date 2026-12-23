@@ -56,12 +56,12 @@ describe('textos de pago por servicio', () => {
       expect(tEs(k), k).not.toMatch(/staffpay:/)
       expect(tEn(k), k).toMatch(/Ask the business owner/)
     }
-    expect(tEs('orgPermission')).toContain('en todas las sedes de la organización')
+    expect(tEs('orgPermission')).toContain('en todas las sedes del negocio')
   })
   // E6a-fix3 C2: el bloqueo de las acciones de organización que piden «Configurar pago al personal» (niveles y asignaciones).
   it('🔴 el bloqueo de configurar en todas las sedes nombra el permiso y a quién pedírselo, sin códigos internos', () => {
     expect(tEs('orgConfigPermission')).toBe(
-      'Para esto necesitas el permiso «Configurar pago al personal» en todas las sedes de la organización. Pídeselo al dueño del negocio.',
+      'Para esto necesitas el permiso «Configurar pago al personal» en todas las sedes del negocio. Pídeselo al dueño del negocio.',
     )
     expect(tEs('orgConfigPermission')).not.toMatch(/staffpay:/)
     expect(tEn('orgConfigPermission')).toMatch(/Ask the business owner/)
@@ -306,10 +306,10 @@ describe('textos de pago por servicio', () => {
         cuando: cuandoSeDescuenta(tEs, alCerrar.seDescuenta, nombre),
       }),
     ).toBe(
-      'Carla QA tiene −$50.00 en devoluciones que se descontarán solas al cerrar el periodo de octubre de 2026. Si este ajuste es por eso, no lo registres.',
+      'Carla QA tiene −$50.00 en reembolsos que se descontarán solos al cerrar el periodo de octubre de 2026. Si este ajuste es por eso, no lo registres.',
     )
     expect(tEs('manualAdjust.pendingMany', { persona: 'Carla QA', monto: '−$80.00' })).toBe(
-      'Carla QA tiene −$80.00 en devoluciones que se descontarán solas. Si este ajuste es por eso, no lo registres:',
+      'Carla QA tiene −$80.00 en reembolsos que se descontarán solos. Si este ajuste es por eso, no lo registres:',
     )
   })
 
@@ -330,9 +330,9 @@ describe('textos de pago por servicio', () => {
     ).toBe('Se congelan 1 clase y 2 propinas de 2 personas en Roma: $600.00.')
     expect(tEs('close.reversals', { count: 1 })).toBe('Incluye 1 comisión anulada que se descuenta.')
     // Resolución 16 (progress.md: «E5b debe decir cobros o devoluciones»), con el verbo que concuerda.
-    expect(tEs('close.commissionsToReview', { count: 1 })).toBe('1 cobro o devolución con comisión por revisar: no entra hasta resolverla.')
+    expect(tEs('close.commissionsToReview', { count: 1 })).toBe('1 cobro o reembolso con comisión por revisar: no entra hasta resolverlo.')
     expect(tEs('close.commissionsToReview', { count: 2 })).toBe(
-      '2 cobros o devoluciones con comisión por revisar: no entran hasta resolverlas.',
+      '2 cobros o reembolsos con comisión por revisar: no entran hasta resolverlos.',
     )
     expect(tEs('close.empty')).toBe('No hay nada que pagar en este periodo: se cierra en $0.')
     // El bloqueo en rojo, según haya otra sede con plan (diseño r4.7), con el verbo que concuerda.
@@ -354,7 +354,7 @@ describe('textos de pago por servicio', () => {
     expect(tEs('close.bySede.entra', { cuenta: '3 clases ($1,500.00)' })).toBe('Entra: 3 clases ($1,500.00).')
     expect(tEn('close.bySede.fuera', { cuenta: '1 commission ($30.00)' })).toBe('Not in this close: 1 commission ($30.00).')
     for (const g of [es.close.bySede, en.close.bySede]) expect(JSON.stringify(g)).not.toMatch(/de este periodo|this period/i)
-    expect(tEs('close.pendingTitle')).toBe('Devoluciones que este cierre no descuenta')
+    expect(tEs('close.pendingTitle')).toBe('Reembolsos que este cierre no descuenta')
     for (const texto of [JSON.stringify(es), JSON.stringify(en)]) expect(texto).not.toMatch(/muy pronto|coming soon/i)
   })
 

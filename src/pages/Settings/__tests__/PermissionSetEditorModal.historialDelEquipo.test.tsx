@@ -1,0 +1,112 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import i18n from '@/i18n'
+import type { PermissionSet } from '@/services/permissionSet.service'
+
+/**
+ * Ajustes → Roles y permisos → conjuntos de permisos: «Ver el historial de ventas de todo el equipo» (`orders:read-all`).
+ * Un conjunto reemplaza al rol y el SERVIDOR conserva ese permiso salvo que se quite A PROPÓSITO (un panel que no lo conoce
+ * lo guardaría sin él). Este panel sí lo conoce, así que al guardar dice si la casilla quedó apagada.
+ */
+const ESPERA = { timeout: 15000 }
+vi.setConfig({ testTimeout: 60000 })
+
+const h = vi.hoisted(() => ({ update: vi.fn() }))
+
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ checkModuleAccess: () => false }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+// hz:1c2e2347:D3: el editor no abre sin el mapa de dependencias del SERVIDOR; aquí uno vacío (estas pruebas no son de dependencias).
+vi.mock('@/services/rolePermission.service', () => ({
+  default: { getRoleHierarchyInfo: async () => ({ success: true, data: { dependenciasDelEditor: {} } }) },
+}))
+vi.mock('@/services/permissionSet.service', () => ({
+  default: { update: (...a: unknown[]) => h.update(...a), create: async () => ({}) },
+}))
+
+import PermissionSetEditorModal from '../components/PermissionSetEditorModal'
+import { sinHistorialDelEquipo } from '@/lib/permissions/comodines'
+
+const conjunto = (permissions: string[]): PermissionSet => ({
+  id: 'ps-1',
+  venueId: 'v-1',
+  name: 'Caja',
+  description: null,
+  permissions,
+  color: null,
+  createdBy: null,
+  createdAt: '2026-11-01T00:00:00.000Z',
+  updatedAt: '2026-11-01T00:00:00.000Z',
+  _count: { staffVenues: 0 },
+})
+
+async function guardar(permissions: string[]) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto(permissions)} venueId="v-1" />
+    </QueryClientProvider>,
+  )
+  await screen.findAllByRole('checkbox', {}, ESPERA)
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+  await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
+  return h.update.mock.calls[0][2] as { permissions: string[]; withoutTeamSalesHistory?: boolean }
+}
+
+beforeAll(async () => {
+  Element.prototype.hasPointerCapture = () => false
+  Element.prototype.releasePointerCapture = () => {}
+  await i18n.changeLanguage('es')
+})
+
+beforeEach(() => {
+  h.update.mockReset()
+  h.update.mockResolvedValue({ success: true, data: conjunto([]) })
+})
+
+describe('Conjuntos de permisos — historial de ventas de todo el equipo', () => {
+  it('🔴 con la casilla apagada, el guardado lo dice (también si sólo se cambió otra cosa): la lista de este panel es la verdad', async () => {
+    const enviado = await guardar(['home:read', 'orders:read'])
+    expect(enviado.permissions).not.toContain('orders:read-all')
+    expect(enviado.withoutTeamSalesHistory).toBe(true)
+  })
+
+  it('con la casilla prendida no lo marca como quitado', async () => {
+    const enviado = await guardar(['home:read', 'orders:read', 'orders:read-all'])
+    expect(enviado.permissions).toContain('orders:read-all')
+    expect(enviado.withoutTeamSalesHistory).toBe(false)
+  })
+
+  it('si lo concede un comodín tampoco lo marca como quitado', async () => {
+    const enviado = await guardar(['home:read', 'orders:*'])
+    expect(enviado.withoutTeamSalesHistory).toBe(false)
+  })
+})
+
+// hz:4f44541a:D3, Codex r4 #1: con la lista que tenía al abrir, el SERVIDOR sabe si quien guarda la tocó; si no, sólo renombra
+// (una pestaña vieja no revive un permiso que el dueño quitó mientras tanto).
+describe('Conjuntos de permisos — pestaña vieja', () => {
+  it('🔴 manda también la lista con la que se abrió el editor', async () => {
+    const enviado = (await guardar(['home:read', 'orders:read'])) as { basePermissions?: string[] }
+    expect(enviado.basePermissions).toEqual(['home:read', 'orders:read'])
+  })
+})
+
+describe('sinHistorialDelEquipo — la marca del guardado', () => {
+  const catalogo = ['home:read', 'products:read', 'orders:read', 'orders:read-all', 'orders:create']
+
+  it('🔴 un conjunto que no abría pedidos: al marcar «Ver pedidos» y dejar apagado el historial, lo dice (Codex conjuntos r2 #1)', () => {
+    expect(sinHistorialDelEquipo(['products:read', 'orders:read'], catalogo)).toBe(true)
+  })
+
+  it('apagada: lo dice', () => {
+    expect(sinHistorialDelEquipo(['orders:read'], catalogo)).toBe(true)
+  })
+
+  it('prendida, con su nombre o por comodín: no lo dice', () => {
+    expect(sinHistorialDelEquipo(['orders:read', 'orders:read-all'], catalogo)).toBe(false)
+    expect(sinHistorialDelEquipo(['orders:*'], catalogo)).toBe(false)
+    expect(sinHistorialDelEquipo(['*:*'], catalogo)).toBe(false)
+  })
+})

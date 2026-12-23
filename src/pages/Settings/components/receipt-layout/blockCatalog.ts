@@ -192,7 +192,7 @@ export const BLOCK_DEFAULTS: Record<string, Record<string, unknown>> = {
   payment: { showChange: true, showCardLastFour: true },
   amountInWords: {},
   areaDelivery: {},
-  qr: { caption: 'Escanea para tu recibo y factura' },
+  qr: { caption: 'Escanea para tu ticket y factura' },
   fiscalNotice: {},
   reference: { showTransactionId: true, showAppVersion: false },
   separator: { style: 'line' },

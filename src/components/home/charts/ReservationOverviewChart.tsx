@@ -17,7 +17,8 @@ const STATUS_COLORS: Record<string, string> = {
 export const ReservationOverviewChart = ({ data }: { data: any }) => {
   const { t } = useTranslation('home')
 
-  const hasData = data && typeof data === 'object' && data.byStatus
+  // Sin reservas (o un servidor viejo que no manda `byStatus`) sale el aviso «sin datos», no un «0» con la gráfica vacía.
+  const hasData = !!data && typeof data === 'object' && !!data.byStatus && Number(data.total) > 0
 
   const chartData = useMemo(() => {
     if (!hasData) return []

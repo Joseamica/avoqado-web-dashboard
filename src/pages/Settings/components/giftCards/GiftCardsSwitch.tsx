@@ -11,11 +11,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { LegalConsentCheckbox } from '@/components/legal/LegalConsentCheckbox'
 import { GIFT_CARDS_FEATURE, useUpdateGiftCardSettings } from '@/hooks/use-gift-cards'
+import { InsigniaDelPlan } from '@/components/billing/InsigniaDelPlan'
 import { planTierQueryKey, useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
 import { avisoDeError } from '@/pages/GiftCards/giftCardText'
@@ -87,9 +87,7 @@ export function GiftCardsSwitch({ venueId, settings, canToggle }: { venueId: str
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium text-foreground">{t('settings.switch.title')}</p>
-              <Badge variant="outline" className="border-primary/30 bg-primary/5 px-2 py-0 text-[10px] text-primary">
-                {t('settings.switch.proBadge')}
-              </Badge>
+              <InsigniaDelPlan code={GIFT_CARDS_FEATURE} className="border-primary/30 bg-primary/5 px-2 py-0 text-[10px] text-primary" />
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {t(prendido ? 'settings.switch.onDescription' : 'settings.switch.offDescription')}

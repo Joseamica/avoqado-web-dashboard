@@ -1,18 +1,18 @@
 {
-  "title": "Pedidos",
+  "title": "Historial de ventas",
   "searchPlaceholder": "Buscar",
-  "cancelBlockedByTerminalCharge": "Hay un cobro en curso en la terminal para este pedido. Espera su resultado o cancélalo desde la terminal antes de cancelar o eliminar el pedido.",
-  "errorPrefix": "Error al cargar pedidos",
+  "cancelBlockedByTerminalCharge": "Hay un cobro en curso en la terminal para esta venta. Espera su resultado o cancélalo desde la terminal antes de cancelar o eliminar la venta.",
+  "errorPrefix": "Error al cargar ventas",
   "summaryUnavailable": "No pudimos cargar los totales. La tabla sigue disponible, pero no mostraremos ceros que puedan ser incorrectos.",
   "counter": "Mostrador",
   "columns": {
     "date": "Fecha",
-    "orderNumber": "Número de pedido",
+    "orderNumber": "Folio",
     "customer": "Cliente",
     "type": "Tipo",
-    "products": "Artículos",
-    "productsCount_one": "{{count}} artículo",
-    "productsCount_other": "{{count}} artículos",
+    "products": "Productos",
+    "productsCount_one": "{{count}} producto",
+    "productsCount_other": "{{count}} productos",
     "table": "Mesa",
     "waiter": "Mesero",
     "status": "Estado",
@@ -20,9 +20,9 @@
     "total": "Total"
   },
   "productsDialog": {
-    "title": "Artículos del pedido {{number}}",
-    "empty": "Sin artículos",
-    "loading": "Cargando artículos…"
+    "title": "Productos de la venta {{number}}",
+    "empty": "Sin productos",
+    "loading": "Cargando productos…"
   },
   "types": {
     "DINE_IN": "Servicio de mesa",
@@ -46,45 +46,50 @@
     "completed": "Completados",
     "cancelled": "Cancelados"
   },
+  "filters": {
+    "withVoids": "Con productos cancelados",
+    "withVoidsOn": "Sí",
+    "withVoidsUnavailable": "Este filtro todavía no está disponible"
+  },
   "summaryCards": {
-    "orders": "Pedidos",
+    "orders": "Ventas",
     "total": "Total",
     "avgTicket": "Ticket Promedio"
   },
   "export": {
-    "title": "Exportar pedidos",
+    "title": "Exportar ventas",
     "button": "Exportar",
     "asCSV": "Exportar como CSV",
     "asExcel": "Exportar como Excel (.xlsx)",
-    "success": "Se exportaron {{count}} pedidos exitosamente",
-    "error": "Error al exportar pedidos",
+    "success": "Se exportaron {{count}} ventas exitosamente",
+    "error": "Error al exportar ventas",
     "noData": "No hay datos para exportar"
   },
   "payLater": {
-    "badge": "Por Cobrar",
-    "button": "Cuentas por Cobrar",
+    "badge": "Por cobrar",
+    "button": "Cuentas por cobrar",
     "banner": {
-      "title": "⚠️ Cuentas por Cobrar Pendientes",
+      "title": "⚠️ Cuentas por cobrar pendientes",
       "viewDetails": "Ver reporte →"
     }
   },
   "editDialog": {
-    "description": "Editar pedido #{{id}}"
+    "description": "Editar venta #{{id}}"
   },
   "drawer": {
-    "title": "Recibo n.° {{number}}",
+    "title": "Ticket n.° {{number}}",
     "actions": {
       "title": "Acciones",
       "print": "Imprimir",
       "more": "Más acciones",
       "close": "Cerrar",
       "viewTransaction": "Ver la información de la transacción",
-      "sendReceipt": "Enviar recibo",
+      "sendReceipt": "Enviar ticket",
       "selectPayment": "Selecciona un pago"
     },
     "sections": {
       "details": "Detalles",
-      "items": "Artículos",
+      "items": "Productos",
       "payments": "Pagos",
       "activity": "Actividad"
     },
@@ -115,29 +120,33 @@
       "perUnit": "c/u",
       "customAmount": "Importe personalizado",
       "skuLabel": "SKU",
-      "noItems": "Sin artículos",
+      "noItems": "Sin productos",
       "refunded": "Reembolsado",
-      "promotionNeedsReview": "Esta promoción se registró fuera de vigencia: los productos entraron a precio de lista."
+      "promotionNeedsReview": "Esta promoción se registró fuera de vigencia: los productos entraron a precio de lista.",
+      "removedByApp": "Retirado por la app"
     },
     "refund": {
       "full": "Reembolsado",
       "partial": "Reembolso parcial: {{amount}}",
       "partialLabel": "Reembolso parcial",
-      "checking": "Revisando la devolución…",
-      "unchecked": "No se pudo revisar en qué quedó la devolución"
+      "checking": "Revisando el reembolso…",
+      "unchecked": "No se pudo revisar en qué quedó el reembolso"
     },
     "totals": {
       "subtotal": "Subtotal",
       "discount": "Descuento",
       "tax": "Impuestos",
       "tip": "Propina",
-      "total": "Total"
+      "total": "Total",
+      "serviceCharge": "Cargo por servicio",
+      "deliveryFee": "Cargos del pedido a domicilio",
+      "appPromotion": "Promoción de la app"
     },
     "payments": {
       "showMore": "Mostrar más",
       "showLess": "Ocultar detalles",
       "refund": "Reembolso",
-      "receipt": "Recibo",
+      "receipt": "Ticket",
       "originalPayment": "Pago original",
       "processedBy": "Procesado por",
       "authorization": "Autorización",
@@ -156,28 +165,39 @@
       "OTHER": "Otro"
     },
     "activity": {
-      "created": "Pedido creado",
-      "itemsAdded_one": "Se ha añadido {{count}} artículo",
-      "itemsAdded_other": "Se han añadido {{count}} artículos",
+      "created": "Venta creada",
+      "itemsAdded_one": "Se ha añadido {{count}} producto",
+      "itemsAdded_other": "Se han añadido {{count}} productos",
       "paymentProcessed": "Pago de {{amount}} con {{method}}",
       "refundIssued": "Reembolso emitido: {{amount}}",
-      "completed": "Pedido completado",
+      "completed": "Venta completada",
       "showDetails": "Mostrar detalles",
-      "hideDetails": "Ocultar detalles"
+      "hideDetails": "Ocultar detalles",
+      "actionWithProducts": "{{label}}: {{products}}",
+      "reason": "Motivo: {{reason}}",
+      "actions": {
+        "VOID_one": "Producto cancelado",
+        "VOID_other": "Productos cancelados",
+        "COMP": "Cortesía",
+        "DISCOUNT": "Descuento",
+        "SPLIT": "Cuenta dividida",
+        "MERGE": "Cuentas juntadas",
+        "TRANSFER": "Cuenta transferida"
+      }
     },
     "toast": {
-      "receiptSent": "Recibo enviado",
-      "receiptError": "No se pudo enviar el recibo"
+      "receiptSent": "Ticket enviado",
+      "receiptError": "No se pudo enviar el ticket"
     }
   },
   "detail": {
-    "title": "Pedido {{number}}",
-    "loading": "Cargando pedido...",
-    "notFound": "Pedido no encontrado",
-    "backToOrders": "Volver a pedidos",
-    "backToList": "Volver a pedidos",
+    "title": "Venta {{number}}",
+    "loading": "Cargando venta...",
+    "notFound": "Venta no encontrada",
+    "backToOrders": "Volver a ventas",
+    "backToList": "Volver a ventas",
     "idLabel": "ID",
-    "deleteWarning": "Esta acción no se puede deshacer. Esto eliminará permanentemente el pedido.",
+    "deleteWarning": "Esta acción no se puede deshacer. Esto eliminará permanentemente la venta.",
     "copiedToClipboard": "{{label}} copiado al portapapeles",
     "breadcrumb": {
       "transactions": "Transacciones"
@@ -186,24 +206,24 @@
     "stats": {
       "subtotal": "Subtotal",
       "tip": "Propina",
-      "items": "Artículos",
+      "items": "Productos",
       "table": "Mesa"
     },
     "timeline": {
       "title": "Actividad reciente",
       "paymentReceived": "Pago recibido",
       "statusUpdated": "Estado actualizado",
-      "orderCreated": "Pedido creado"
+      "orderCreated": "Venta creada"
     },
     "toast": {
-      "updatedTitle": "Pedido actualizado",
-      "updatedDesc": "El pedido ha sido actualizado exitosamente.",
-      "deletedTitle": "Pedido eliminado",
-      "deletedDesc": "El pedido ha sido eliminado exitosamente.",
+      "updatedTitle": "Venta actualizada",
+      "updatedDesc": "La venta ha sido actualizada exitosamente.",
+      "deletedTitle": "Venta eliminada",
+      "deletedDesc": "La venta ha sido eliminada exitosamente.",
       "updateErrorTitle": "Error",
-      "updateErrorDesc": "No se pudo actualizar el pedido",
+      "updateErrorDesc": "No se pudo actualizar la venta",
       "deleteErrorTitle": "Error",
-      "deleteErrorDesc": "No se pudo eliminar el pedido"
+      "deleteErrorDesc": "No se pudo eliminar la venta"
     },
     "totals": {
       "total": "Total"
@@ -211,24 +231,24 @@
     "overview": {
       "subtotal": "Subtotal",
       "tips": "Propinas",
-      "items": "Artículos",
+      "items": "Productos",
       "uniqueProducts": "{{count}} productos únicos",
       "table": "Mesa",
       "noArea": "Sin área",
       "total": "Total"
     },
     "actions": {
-      "title": "Acciones del pedido",
+      "title": "Acciones de la venta",
       "copyId": "Copiar ID",
       "export": "Exportar"
     },
     "sections": {
-      "orderInfo": "Información del pedido",
-      "orderInfoDesc": "Detalles generales del pedido",
-      "items": "Artículos del pedido",
-      "itemsDesc": "Lista de productos en este pedido",
+      "orderInfo": "Información de la venta",
+      "orderInfoDesc": "Detalles generales de la venta",
+      "items": "Productos de la venta",
+      "itemsDesc": "Lista de productos en esta venta",
       "payments": "Pagos",
-      "paymentsDesc": "Historial de pagos de este pedido",
+      "paymentsDesc": "Historial de pagos de esta venta",
       "verification": "Verificación de Venta",
       "verificationDesc": "{{count}} fotos capturadas"
     },
@@ -238,10 +258,10 @@
       "scannedProducts": "Productos escaneados"
     },
     "fields": {
-      "orderId": "ID de pedido",
+      "orderId": "ID de venta",
       "dateTime": "Fecha y Hora",
       "createdAt": "Creado el",
-      "orderNumber": "Número de pedido",
+      "orderNumber": "Folio",
       "customer": "Cliente",
       "customerName": "Nombre del cliente",
       "customerPlaceholder": "Nombre del cliente",
@@ -249,7 +269,7 @@
       "noTable": "Sin mesa",
       "waiter": "Mesero",
       "noWaiter": "Sin mesero",
-      "orderType": "Tipo de pedido",
+      "orderType": "Tipo de venta",
       "noType": "Sin tipo",
       "name": "Nombre",
       "email": "Email",
@@ -259,7 +279,7 @@
       "productNotAvailable": "Producto no disponible",
       "each": "c/u",
       "modifiers": "{{count}} modificadores",
-      "noItems": "No hay artículos en este pedido"
+      "noItems": "No hay productos en esta venta"
     },
     "payments": {
       "base": "Base",
@@ -269,7 +289,7 @@
     },
     "sidebar": {
       "status": "Estado",
-      "statusTitle": "Estado del pedido",
+      "statusTitle": "Estado de la venta",
       "lastUpdate": "Última actualización",
       "notAvailable": "No disponible",
       "financialSummary": "Resumen Financiero",
@@ -280,14 +300,14 @@
       "info": "Información",
       "table": "Mesa",
       "waiter": "Mesero",
-      "items": "Artículos",
+      "items": "Productos",
       "itemsCount": "{{total}} total ({{unique}} únicos)",
       "type": "Tipo",
       "payments": "Pagos"
     },
     "footer": {
       "copyright": "© 2025 Avoqado",
-      "orderId": "ID de pedido: {{id}}",
+      "orderId": "ID de venta: {{id}}",
       "generated": "Generado: {{date}}"
     },
     "financialSummary": {
@@ -302,7 +322,7 @@
         "paymentId": "ID de pago",
         "amount": "Monto",
         "tip": "Propina",
-        "method": "Método"
+        "method": "Forma de pago"
       }
     },
     "statuses": {
@@ -314,6 +334,8 @@
       "READY": "Listo",
       "CLOSED": "Cerrado",
       "COMPLETED": "Completado",
+      "PARTIAL": "Pago parcial",
+      "REFUNDED": "Reembolsado",
       "CANCELED": "Cancelado",
       "CANCELLED": "Cancelado",
       "PRECREATED": "Pre-creado",
@@ -322,5 +344,173 @@
       "EARLYACCESS": "Acceso anticipado",
       "COURTESY": "Cortesía"
     }
+  },
+  "pack": {
+    "badge": "Paquete",
+    "actions": {
+      "refund": "Devolver paquete",
+      "retire": "Retirar el paquete",
+      "refundMore": "Devolver más",
+      "external": "Ya se devolvió por fuera"
+    },
+    "noPermission": "Para devolver un paquete hace falta el permiso de reembolsar compras de paquetes",
+    "undelivered": {
+      "title": "Clases sin entregar",
+      "body": "Este paquete ya se pagó, pero algo del folio no cuadra (un descuento o dinero devuelto). Se vuelve a revisar solo cada noche. Si ya no se va a entregar, usa «Devolver paquete» o «Retirar el paquete»."
+    },
+    "retiredNoMoney": "Retirado",
+    "retired": "Retirado · devuelto {{refunded}} de {{total}}",
+    "retiredAll": "Retirado · devuelto {{total}}",
+    "withLast4": "{{label}} ···{{last4}}",
+    "paymentTotal": "cobro de {{total}}",
+    "labels": {
+      "cash": "Efectivo",
+      "card": "Tarjeta",
+      "wallet": "Cartera digital",
+      "transfer": "Transferencia",
+      "crypto": "Cripto",
+      "other": "Otro"
+    },
+    "origins": {
+      "terminal": "Terminal",
+      "panel": "Panel",
+      "external": "Por fuera",
+      "pos": "POS",
+      "panelOrPos": "Panel o POS"
+    },
+    "sheet": {
+      "title": "Devolver paquete · {{name}} · {{total}}",
+      "titleMore": "Devolver más · {{name}} · {{total}}",
+      "description": "Elige el cobro y el importe que se devuelve.",
+      "used_one": "Ya usó {{used}} de {{total}} clase",
+      "used_other": "Ya usó {{used}} de {{total}} clases",
+      "amount": "Importe a devolver",
+      "suggested": "sugerido: {{amount}} · {{left}} de {{total}} clases sin usar",
+      "suggestedMore": "sugerido: {{amount}}, lo que falta",
+      "suggestedAmount": "sugerido: {{amount}}",
+      "pickDestination": "Elige a dónde se devuelve",
+      "toWhere": {
+        "storeCredit": "a saldo a favor",
+        "cash": "en efectivo",
+        "transfer": "por transferencia"
+      },
+      "refundAndRetireTo_one": "Devolver {{amount}} {{to}} y retirar {{count}} clase",
+      "refundAndRetireTo_other": "Devolver {{amount}} {{to}} y retirar {{count}} clases",
+      "refundAndRetirePackTo": "Devolver {{amount}} {{to}} y retirar el paquete",
+      "refundOnlyTo": "Devolver {{amount}} {{to}}",
+      "fromPayment": "Del cobro",
+      "paymentLeft": "{{label}} · le quedan {{left}}",
+      "paymentLeftWithTip": "{{label}} · le quedan {{left}} de venta y {{tip}} de propina",
+      "to": "Se devuelve a",
+      "capByPayment": "De este cobro salen hasta {{max}}. Lo demás lo puedes devolver después con «Devolver más» desde otro cobro",
+      "overLine": "A este paquete sólo le quedan {{max}} por devolver.",
+      "refundAndRetire_one": "Devolver {{amount}} y retirar {{count}} clase",
+      "refundAndRetire_other": "Devolver {{amount}} y retirar {{count}} clases",
+      "refundAndRetirePack": "Devolver {{amount}} y retirar el paquete",
+      "refundOnly": "Devolver {{amount}}",
+      "refunding": "Devolviendo…",
+      "terminalCard": "Este paquete se pagó con tarjeta: devuélvelo en la terminal con la tarjeta de la clienta y luego toca «Retirar el paquete» en el folio",
+      "terminalCardRetired": "Este paquete se pagó con tarjeta: devuélvelo en la terminal con la tarjeta de la clienta",
+      "otherTerminalCard": "Este cobro con tarjeta no se hizo en una terminal de Avoqado: devuélvelo donde se cobró y regístralo con «Ya se devolvió por fuera»",
+      "terminalCutoff": "Si la terminal ya no lo deja (pasó el corte), devuélvelo a saldo a favor, o pide la devolución a Soporte del procesador y regístrala aquí",
+      "afterRetire": "Después de retirar el paquete se devolvieron {{amount}} de este folio: si eran de este paquete, no los devuelvas otra vez",
+      "noPayments": "A los cobros de este paquete ya no les queda nada por devolver.",
+      "needsReadPayments": "Te falta el permiso «Ver pagos y transacciones» para ver los cobros de este paquete.",
+      "needsPermission": "Te falta el permiso para devolver efectivo de la caja",
+      "success": "Se devolvió el paquete"
+    },
+    "destinos": {
+      "GAVETA": "Efectivo de la caja",
+      "EFECTIVO_ESCOGIDO": "Efectivo",
+      "TRANSFERENCIA": "Transferencia",
+      "SALDO_A_FAVOR": "Saldo a favor",
+      "MISMO_MEDIO": "Por el mismo medio",
+      "MISMO_MEDIO_CASH": "Efectivo"
+    },
+    "external": {
+      "title": "Ya se devolvió por fuera · {{name}}",
+      "description": "Registra una devolución que ya salió por fuera de Avoqado.",
+      "choosePayment": "¿De qué cobro con tarjeta?",
+      "previous": "Este cobro ya tiene devoluciones anotadas:",
+      "previousHint": "Si una era del paquete, no la anotes otra vez: retíralo en su renglón del folio.",
+      "goToFolio": "Ir al folio",
+      "itIsAnother": "Es otra: seguir",
+      "receiptNumber": "Número de la devolución",
+      "receiptPlaceholder": "El folio o número que trae el comprobante",
+      "noNumber": "Este comprobante no trae número",
+      "descriptionLabel": "¿Quién la hizo y cuándo?",
+      "whatWasRefunded": "¿Qué se devolvió?",
+      "rest": "Lo demás",
+      "tip": "Propina",
+      "upTo": "hasta {{max}}",
+      "overPayment": "Con lo de los paquetes, de este cobro sólo quedan {{max}} para «Lo demás».",
+      "overTip": "De la propina quedan {{max}}.",
+      "review": "Revisar",
+      "back": "Atrás",
+      "confirm": "¿Ya se le devolvieron {{amount}} de la tarjeta ···{{last4}} por fuera de Avoqado?",
+      "confirmNoLast4": "¿Ya se le devolvieron {{amount}} de la tarjeta por fuera de Avoqado?",
+      "confirmButton": "Sí, ya se devolvió",
+      "saving": "Registrando…",
+      "success": "Se registró la devolución"
+    },
+    "retire": {
+      "title": "¿Retirar el paquete?",
+      "body_one": "Se retira la {{count}} clase de «{{name}}» y no se devuelve dinero",
+      "body_other": "Se retiran las {{count}} clases de «{{name}}» y no se devuelve dinero",
+      "bodyPack": "Se retiran las clases de «{{name}}» y no se devuelve dinero",
+      "retiring": "Retirando…",
+      "success": "Se retiró el paquete",
+      "alreadyFunded": "Este folio ya no tiene faltante"
+    },
+    "case": {
+      "title": "Paquete sin respaldo · folio {{folio}}",
+      "summary": "Salió dinero del paquete: la cuenta conserva {{kept}} y al paquete le quedan {{needs}}",
+      "summaryMany": "Salió dinero de los paquetes: la cuenta conserva {{kept}} y a los paquetes les quedan {{needs}}",
+      "absorbedLine": "El negocio absorbió {{amount}}",
+      "evidence": "{{amount}} de la venta, devueltos en la terminal",
+      "evidenceExternal": "{{amount}} de la venta, registrados por fuera",
+      "card": "tarjeta ···{{last4}}",
+      "packLeft": "{{name}} · le quedan {{left}} de {{total}}",
+      "absorb": "El negocio absorbe {{amount}}",
+      "absorbTitle": "¿El negocio absorbe {{amount}}?",
+      "absorbBody_one": "El paquete se queda con su {{count}} clase",
+      "absorbBody_other": "El paquete se queda con sus {{count}} clases",
+      "absorbBodyPack": "El paquete se queda con sus clases",
+      "absorbBodyMany_one": "Los paquetes se quedan con su {{count}} clase",
+      "absorbBodyMany_other": "Los paquetes se quedan con sus {{count}} clases",
+      "absorbBodyPackMany": "Los paquetes se quedan con sus clases",
+      "absorbing": "Guardando…",
+      "absorbed": "El negocio absorbe el faltante"
+    },
+    "notice": {
+      "text": "Se devolvieron {{amount}} en la terminal en un folio con paquete: si fue del paquete, retíralo",
+      "goToPack": "Ir al paquete",
+      "dismiss": "Entendido"
+    },
+    "errors": {
+      "title": "No se pudo",
+      "unknown": "No supimos si se guardó. Si lo intentas otra vez en esta misma ventana, no se duplica; si la cierras, revisa el folio antes de repetirlo.",
+      "forbidden": "No tienes permiso para esto. Pídeselo a quien administra el negocio.",
+      "generic": "Algo salió mal. Inténtalo otra vez.",
+      "codes": {
+        "PACK_ALREADY_REFUNDED": "Este paquete ya se devolvió.",
+        "PACK_CLASSES_CHANGED": "La clienta acaba de usar una clase: revisa el importe.",
+        "PACK_RULE_BROKEN": "Ya salió dinero de este paquete: resuélvelo en el caso del folio.",
+        "PACK_CASE_CHANGED": "El faltante cambió: revisa los números.",
+        "PACK_NEW_REFUND": "Mientras capturabas se registró otra devolución: revísala.",
+        "PACK_EXTERNAL_CARD_ONLY": "«Ya se devolvió por fuera» es para cobros con tarjeta.",
+        "PACK_CASE_IN_FOLIO": "Este caso se resuelve en el folio del negocio.",
+        "PACK_NOT_PAID": "Este paquete todavía no se paga: si ya no lo quiere, quítalo del folio antes de cobrar.",
+        "PACK_NO_TITULAR": "Este paquete no tiene clienta: agrega la clienta al folio y vuelve a intentar.",
+        "PERMISSION_DENIED": "No tienes permiso para esto. Pídeselo a quien administra el negocio.",
+        "PACK_OVER_LINE": "A este paquete sólo le quedan ${{n}} por devolver.",
+        "PACK_OTHER_PACK_SHORT": "Esta devolución le quitaría su dinero a otro paquete de este folio. Ahora puedes devolver hasta ${{n}}; para devolver más, retira antes el otro paquete.",
+        "PACK_EXTERNAL_DUPLICATE": "Esta devolución ya se registró · {{quien}} · {{hora}}",
+        "PACK_PURCHASE_IN_FOLIO": "Esta compra se pagó en el folio {{folio}}: devuélvela con «Devolver paquete»."
+      }
+    },
+    "updating": "Actualizando…",
+    "loadFailed": "No se pudo cargar el paquete.",
+    "retry": "Reintentar"
   }
 }

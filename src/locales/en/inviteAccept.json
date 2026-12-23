@@ -9,6 +9,8 @@
   "loading": "Loading invitation...",
   "invalidTitle": "Invalid Invitation",
   "expiredTitle": "Invitation Expired",
+  "loadFailedTitle": "We couldn't open your invitation",
+  "retry": "Try again",
   "expiredDescription": "This invitation expired on {{date}}. Please contact the team administrator for a new invitation.",
   "goToLogin": "Go to Login",
   "labels": {
@@ -53,9 +55,9 @@
   },
   "errors": {
     "invalidToken": "Invalid invitation token",
-    "notFound": "Invitation not found",
-    "alreadyUsed": "This invitation has already been used",
-    "loadError": "Error loading invitation details",
+    "notFound": "This invitation was already used or is no longer available. If you already created your account, log in; otherwise, ask whoever invited you for a new one.",
+    "expired": "This invitation has expired. Ask whoever invited you for a new one.",
+    "loadError": "Check your internet connection and try again.",
     "acceptError": "Error accepting invitation"
   },
   "success": {

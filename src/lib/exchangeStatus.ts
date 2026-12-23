@@ -12,6 +12,7 @@ const reasonKeys: Record<string, string> = {
   LATE_CHARGE_AFTER_RELEASE: 'exchange.reviewReasons.lateChargeAfterRelease',
   ORIGINAL_CHANGED_WHILE_PENDING: 'exchange.reviewReasons.originalChangedWhilePending',
   TERMINAL_REFUND_AFTER_EXCHANGE: 'exchange.reviewReasons.terminalRefundAfterExchange',
+  PACK_MONEY_RESERVED: 'exchange.reviewReasons.packMoneyReserved',
 }
 
 export function exchangeStatusLabel(status: string, t: TFunction<'payment'>): string {

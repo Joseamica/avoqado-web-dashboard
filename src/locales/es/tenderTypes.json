@@ -1,13 +1,13 @@
 {
-  "title": "Tipos de pago",
-  "description": "Activa los tipos de pago que aceptas y ordénalos como quieres que aparezcan al cobrar. Los tipos personalizados (Uber Eats, vales) solo registran la venta — Avoqado no procesa ese dinero.",
-  "newButton": "Nuevo tipo de pago",
-  "empty": "Sin tipos de pago en esta sección.",
+  "title": "Formas de pago",
+  "description": "Activa las formas de pago que aceptas y ordénalas como quieres que aparezcan al cobrar. Las personalizadas (Uber Eats, vales) solo registran la venta — Avoqado no procesa ese dinero.",
+  "newButton": "Nueva forma de pago",
+  "empty": "Sin formas de pago en esta sección.",
   "sections": {
-    "primary": "Tipos de pago principales",
-    "more": "Más tipos de pago",
-    "disabled": "Tipos de pago desactivados",
-    "disabledEmpty": "Ninguno desactivado."
+    "primary": "Formas de pago principales",
+    "more": "Más formas de pago",
+    "disabled": "Formas de pago desactivadas",
+    "disabledEmpty": "Ninguna desactivada."
   },
   "badges": {
     "system": "Sistema",
@@ -24,8 +24,8 @@
     "alwaysOnLabel": "Siempre activo"
   },
   "form": {
-    "createTitle": "Nuevo tipo de pago",
-    "editTitle": "Editar tipo de pago",
+    "createTitle": "Nueva forma de pago",
+    "editTitle": "Editar forma de pago",
     "name": "Nombre",
     "namePlaceholder": "Uber Eats, Vale de despensa…",
     "nameRequired": "El nombre es requerido",
@@ -35,7 +35,7 @@
     "countsAsCash": "Entra al cajón de efectivo",
     "countsAsCashHint": "Actívalo si este pago entra físicamente a la caja (ej. vales). Uber Eats no entra.",
     "captureTip": "Capturar propina",
-    "captureTipHint": "El punto de venta pedirá propina al cobrar con este tipo.",
+    "captureTipHint": "El punto de venta pedirá propina al cobrar con esta forma de pago.",
     "showOnPos": "Mostrar en el punto de venta",
     "showOnPosHint": "Apágalo si solo lo usas para que cuadren los reportes.",
     "commission": "Comisión de la plataforma",
@@ -43,8 +43,11 @@
     "commissionInvalid": "La comisión debe estar entre 0 y 100",
     "sat": "Forma de pago SAT (facturación)",
     "satNone": "No facturable individualmente",
-    "satHint": "Si un cliente pide factura de una venta con este tipo, se usará esta forma de pago. Sin forma configurada, la factura individual queda bloqueada.",
+    "satHint": "Si un cliente pide factura de una venta pagada así, se usará esta forma de pago del SAT. Sin ella, la factura individual queda bloqueada. Para lo que tu cliente paga dentro de Rappi, Uber Eats o DiDi usa «31 — Intermediario de pagos».",
     "satCodes": {
+      "01": "Efectivo",
+      "04": "Tarjeta de crédito",
+      "28": "Tarjeta de débito",
       "05": "Monedero electrónico (vale en tarjeta)",
       "08": "Vales de despensa (papel)",
       "03": "Transferencia electrónica",
@@ -57,15 +60,15 @@
     "cancel": "Cancelar"
   },
   "toast": {
-    "created": "Tipo de pago creado",
-    "updated": "Tipo de pago actualizado",
+    "created": "Forma de pago creada",
+    "updated": "Forma de pago actualizada",
     "error": "No se pudo guardar"
   },
   "commissions": {
     "title": "Lo que te costaron",
-    "subtitle": "Comisión que pagaste por cada tipo de pago en los últimos 30 días.",
-    "empty": "Todavía no has cobrado con ningún tipo de pago propio.",
-    "colType": "Tipo",
+    "subtitle": "Comisión que pagaste por cada forma de pago en los últimos 30 días.",
+    "empty": "Todavía no has cobrado con ninguna forma de pago propia.",
+    "colType": "Forma de pago",
     "colCount": "Cobros",
     "colGross": "Venta",
     "colCommission": "Comisión",

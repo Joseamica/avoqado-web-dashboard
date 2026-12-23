@@ -73,6 +73,8 @@ interface AutofacturaStatus {
   autofacturaUnavailable?: { kind: 'DISABLED' | 'FISCAL_BLOCK' | 'TIMBRE_EN_DUDA' }
   /** C2 · T10 (opcional; sólo viene cuando es verdad): se pidió cancelar la factura y el SAT todavía no lo resuelve. Sigue vigente. */
   cancelacionEnTramite?: boolean
+  /** hz:9509ef76:D2 (opcional; sólo si la cobró una app): con qué forma de pago saldrá la factura. */
+  pagadoEnApp?: { app: string; clave: string }
 }
 
 type ResultState =
@@ -112,6 +114,7 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
   const { t } = useTranslation('cfdi')
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
+  const [abiertoEn, setAbiertoEn] = useState(0)
   const [result, setResult] = useState<ResultState>({ kind: 'idle' })
 
   // ── GET status on load: is this ticket already invoiced? Is self-invoicing
@@ -120,6 +123,8 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
     data: statusData,
     isLoading: isStatusLoading,
     isError: isStatusError,
+    dataUpdatedAt: statusLeidoEn,
+    refetch: refetchStatus,
   } = useQuery({
     queryKey: ['public-cfdi-status', accessKey],
     queryFn: async () => {
@@ -234,6 +239,12 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
     form.reset(EMPTY_AUTOFACTURA_RECEPTOR)
     setResult({ kind: 'idle' })
     setOpen(true)
+    // hz:9509ef76:D2 (Codex código r1 #4): el cliente pudo enseñar su comprobante con la página ya abierta y el dueño cambiar la forma
+    // (31 → 28). Al abrir el formulario se vuelve a preguntar, y el aviso de la forma sale SÓLO con una respuesta posterior a abrirlo
+    // (r3 #2): si esa consulta tarda, falla o espera la red, no hay aviso, nunca uno viejo. La factura sale siempre con la del
+    // servidor, así que «Generar factura» no espera a nadie (r3 #4).
+    setAbiertoEn(Date.now())
+    void refetchStatus()
   }
 
   // While we don't yet know the status, don't flash a CTA.
@@ -418,8 +429,9 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
     )
   }
 
-  // If the status GET itself failed, stay silent rather than block the receipt.
-  if (isStatusError) return null
+  // If the status GET itself failed, stay silent rather than block the receipt. A failed background refresh keeps what was
+  // already shown (hz:9509ef76:D2, Codex código r2 #5): the customer may be halfway through the form.
+  if (isStatusError && !statusData) return null
 
   // ── C2-pulido · G1: la factura de la venta quedó EN DUDA en el PAC (pudo haberla timbrado) → una ESPERA, no el formulario ──
   // Mismo texto que el 409 `TIMBRE_EN_DUDA` del POST. Cuando se confirma timbrada, el GET la enseña para descargar (arriba).
@@ -483,6 +495,22 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
             <DialogTitle>{t('autofactura.dialog.title')}</DialogTitle>
             <DialogDescription>{t('autofactura.dialog.subtitle')}</DialogDescription>
           </DialogHeader>
+
+          {statusData?.pagadoEnApp && (
+            <div className="rounded-2xl border border-input bg-muted/40 p-4 text-sm" data-tour="autofactura-pagado-en-app">
+              {/* Codex código r4 #4: mientras llega la respuesta de después de abrir, el consejo sin la clave (nunca una vieja). */}
+              {statusLeidoEn < abiertoEn
+                ? t('autofactura.pagadoEnApp.consultando', { app: statusData.pagadoEnApp.app })
+                : statusData.pagadoEnApp.clave === '31'
+                  ? t('autofactura.pagadoEnApp.intermediario', { app: statusData.pagadoEnApp.app })
+                  : t('autofactura.pagadoEnApp.tarjeta', {
+                      app: statusData.pagadoEnApp.app,
+                      forma: ['04', '28'].includes(statusData.pagadoEnApp.clave)
+                        ? `${statusData.pagadoEnApp.clave} · ${t(`formaDePagoApp.claves.${statusData.pagadoEnApp.clave}`)}`
+                        : statusData.pagadoEnApp.clave,
+                    })}
+            </div>
+          )}
 
           {result.kind === 'validation' && (
             <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-destructive">

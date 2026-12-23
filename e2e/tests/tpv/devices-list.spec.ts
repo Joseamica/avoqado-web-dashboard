@@ -160,8 +160,8 @@ type ListMode = { kind: 'ok'; total?: number } | { kind: 'error' }
 
 async function setup(page: Page, mode: ListMode = { kind: 'ok' }) {
   const venue = createMockVenue({ id: VENUE_ID, name: 'Testarudo Cafe', slug: VENUE_SLUG })
-  // Un OWNER real tiene `tpv:command` (reiniciar, mantenimiento); el mock base no lo trae.
-  venue.permissions = [...venue.permissions, 'tpv:command']
+  // Un OWNER real tiene `tpv:command` y sus casillas (reiniciar, mantenimiento, bloquear); el mock base no los trae.
+  venue.permissions = [...venue.permissions, 'tpv:command', 'tpv:command:restart', 'tpv:command:maintenance', 'tpv:command:lock']
   // El panel de React Query Devtools (sólo en `npm run dev`) tapa los botones de abajo.
   await page.addInitScript(() => {
     document.addEventListener('DOMContentLoaded', () => {

@@ -11,6 +11,8 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useAccess } from '@/hooks/use-access'
+import { usePestanasDeFacturacion } from './pestanasDeFacturacion'
 import { useToast } from '@/hooks/use-toast'
 import { formatTokenCount } from '@/hooks/use-token-budget'
 import { downloadInvoice, getVenueInvoices, type StripeInvoice } from '@/services/features.service'
@@ -47,6 +49,13 @@ export default function History() {
   // Get venue currency (default to MXN for Mexican venues)
   const venueCurrency = venue?.currency || 'MXN'
   const queryClient = useQueryClient()
+  // hz:11b514ad:D1: «Ver historial» sólo deja VER; «Reintentar pago» cobra la tarjeta y pide «Gestionar suscripciones», como su ruta en el
+  // SERVIDOR. Las compras de tokens se piden por PUESTO, como las da su SERVIDOR (`authorizeRole` ADMIN/OWNER en /tokens/history): un
+  // GERENTE con «Ver historial» no las pide, y el DUEÑO las sigue viendo aunque no tenga la casilla «Ver Tokens IA» (Codex código r1 #1).
+  const { can } = useAccess()
+  const puedeReintentar = can('billing:subscriptions:manage')
+  // Mientras cargan los permisos no se sabe el puesto: la lista espera, para no decir «Aún no hay facturas» y luego sumar tokens (Codex r2 #1).
+  const { esAdmin: veTokens, isLoading: cargandoPermisos } = usePestanasDeFacturacion()
 
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null)
   const [retryingInvoiceId, setRetryingInvoiceId] = useState<string | null>(null)
@@ -73,13 +82,14 @@ export default function History() {
   const tokensQuery = useQuery({
     queryKey: ['tokenHistory', venueId],
     queryFn: () => getTokenHistory({ limit: 100 }),
-    enabled: !!venueId,
+    enabled: !!venueId && veTokens && !cargandoPermisos,
   })
   const { data: tokenHistory, isLoading: loadingTokens } = tokensQuery
 
   const tokenPurchases = useMemo(
-    () => tokenHistory?.purchases?.records || [],
-    [tokenHistory?.purchases?.records]
+    // Lo guardado de antes (otra sesión o el puesto de antes) no se enseña a quien ya no puede ver «Tokens IA».
+    () => (veTokens ? tokenHistory?.purchases?.records || [] : []),
+    [veTokens, tokenHistory?.purchases?.records],
   )
 
   // Combine invoices and token purchases into unified billing items
@@ -252,11 +262,11 @@ export default function History() {
   }
 
   // Check if data is loading
-  const isLoading = loadingInvoices || loadingTokens
+  const isLoading = loadingInvoices || loadingTokens || cargandoPermisos
   // La tabla junta facturas y tokens: si falta uno, la lista está incompleta. Un rol sin permiso de tokens no tiene un fallo: ve lo suyo.
-  const tokensFailed = falloDeCarga(tokensQuery) && !esSinPermiso(tokensQuery.error)
+  const tokensFailed = veTokens && falloDeCarga(tokensQuery) && !esSinPermiso(tokensQuery.error)
   // Primero el fallo que se puede reintentar: un 403 de facturas no puede dejar sin salida a los tokens.
-  const todoLeido = invoicesQuery.data !== undefined && tokensQuery.data !== undefined
+  const todoLeido = !cargandoPermisos && invoicesQuery.data !== undefined && (!veTokens || tokensQuery.data !== undefined)
   const failedQuery = isLoading
     ? null
     : tokensFailed && esSinPermiso(invoicesQuery.error)
@@ -424,27 +434,21 @@ export default function History() {
                         <TableCell>{formatDate(item.date)}</TableCell>
                         <TableCell>
                           <Badge variant="outline" className="gap-1">
-                            {item.type === 'invoice' ? (
-                              <CreditCard className="h-3 w-3" />
-                            ) : (
-                              <Zap className="h-3 w-3 text-yellow-500" />
-                            )}
+                            {item.type === 'invoice' ? <CreditCard className="h-3 w-3" /> : <Zap className="h-3 w-3 text-yellow-500" />}
                             {getConceptTypeLabel(item)}
                           </Badge>
                         </TableCell>
                         <TableCell>{item.concept}</TableCell>
                         <TableCell>{formatCurrency(item.amount, item.currency)}</TableCell>
                         <TableCell>
-                          <Badge variant={getStatusVariant(item)}>
-                            {getStatusLabel(item)}
-                          </Badge>
+                          <Badge variant={getStatusVariant(item)}>{getStatusLabel(item)}</Badge>
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-2">
                             {/* Invoice-specific actions */}
                             {item.type === 'invoice' && item.invoice && (
                               <>
-                                {(item.status === 'open' || item.status === 'uncollectible') && (
+                                {puedeReintentar && (item.status === 'open' || item.status === 'uncollectible') && (
                                   <Button
                                     variant="outline"
                                     size="sm"
@@ -452,16 +456,14 @@ export default function History() {
                                     disabled={retryingInvoiceId === item.invoice!.id}
                                     className="border-orange-600 text-orange-900 dark:text-orange-100 hover:bg-orange-100 dark:hover:bg-orange-900"
                                   >
-                                    {retryingInvoiceId === item.invoice!.id ? t('billingHistory.retrying') : t('billingHistory.retryButton')}
+                                    {retryingInvoiceId === item.invoice!.id
+                                      ? t('billingHistory.retrying')
+                                      : t('billingHistory.retryButton')}
                                   </Button>
                                 )}
                                 {/* Receipt link for paid invoices */}
                                 {item.status === 'paid' && item.invoice.hosted_invoice_url && (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    asChild
-                                  >
+                                  <Button variant="ghost" size="sm" asChild>
                                     <a href={item.invoice.hosted_invoice_url} target="_blank" rel="noopener noreferrer">
                                       <ExternalLink className="h-4 w-4 mr-2" />
                                       {t('billingHistory.viewReceiptButton')}
@@ -475,7 +477,9 @@ export default function History() {
                                   disabled={downloadingInvoiceId === item.invoice!.id}
                                 >
                                   <Download className="h-4 w-4 mr-2" />
-                                  {downloadingInvoiceId === item.invoice!.id ? t('billingHistory.downloading') : t('billingHistory.downloadButton')}
+                                  {downloadingInvoiceId === item.invoice!.id
+                                    ? t('billingHistory.downloading')
+                                    : t('billingHistory.downloadButton')}
                                 </Button>
                               </>
                             )}
@@ -484,11 +488,7 @@ export default function History() {
                               <>
                                 {/* View Receipt - hosted invoice URL */}
                                 {item.tokenPurchase.stripeReceiptUrl && (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    asChild
-                                  >
+                                  <Button variant="ghost" size="sm" asChild>
                                     <a href={item.tokenPurchase.stripeReceiptUrl} target="_blank" rel="noopener noreferrer">
                                       <ExternalLink className="h-4 w-4 mr-2" />
                                       {t('billingHistory.viewReceiptButton')}
@@ -497,11 +497,7 @@ export default function History() {
                                 )}
                                 {/* Download Invoice PDF */}
                                 {item.tokenPurchase.stripeInvoicePdfUrl && (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    asChild
-                                  >
+                                  <Button variant="ghost" size="sm" asChild>
                                     <a href={item.tokenPurchase.stripeInvoicePdfUrl} target="_blank" rel="noopener noreferrer">
                                       <Download className="h-4 w-4 mr-2" />
                                       {t('billingHistory.downloadButton')}

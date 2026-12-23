@@ -16,7 +16,11 @@ vi.mock('react-i18next', () => ({
       o && typeof o === 'object' ? `${k}(${Object.entries(o).filter(([a]) => a !== 'ns').map(([a, b]) => `${a}=${String(b)}`).join(',')})` : k,
   }),
 }))
-vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: h.detallado }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useVenueTier: () => ({}), useTierFeatureAccess: () => ({ hasAccess: h.detallado }) }))
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('@/hooks/use-export-run', () => ({ useExportRun: () => ({ status: undefined }), useExporteVivo: () => null }))
 vi.mock('@/components/export-run-progress', () => ({ ExportRunProgress: () => null }))
@@ -40,12 +44,21 @@ vi.mock('@/api', () => ({
 }))
 // El selector de fechas real abre un calendario: aquí sólo dice qué fechas recibió.
 vi.mock('@/components/date-range-picker', () => ({
-  DateRangePicker: ({ initialDateFrom, initialDateTo }: { initialDateFrom: Date; initialDateTo: Date }) => (
-    <span data-testid="rango">{`${initialDateFrom.toISOString()}→${initialDateTo.toISOString()}`}</span>
-  ),
+  DateRangePicker: ({
+    initialDateFrom,
+    initialDateTo,
+    horaDeCorte,
+  }: {
+    initialDateFrom: Date
+    initialDateTo: Date
+    horaDeCorte?: number
+  }) => <span data-testid="rango" data-hora={horaDeCorte ?? 0}>{`${initialDateFrom.toISOString()}→${initialDateTo.toISOString()}`}</span>,
 }))
 
 import { SalesSummaryExportDialog } from './SalesSummaryExportDialog'
+import { OFERTA_CON_LISTAS as OFERTA_TIPADA, OFERTA_V1_CON_LISTAS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+
+const OFERTA_CON_LISTAS = OFERTA_TIPADA as any
 
 type Props = Parameters<typeof SalesSummaryExportDialog>[0]
 const NOV_1 = { from: new Date('2026-11-01T06:00:00.000Z'), to: new Date('2026-11-08T05:59:59.999Z') }
@@ -83,6 +96,7 @@ beforeEach(() => {
   h.gets = []
   h.pedidos = []
   h.detallado = true
+  ofertaActual.valor = OFERTA_V1_CON_LISTAS
 })
 
 describe('D13.1 · el diálogo de exportar trae lo que ves en la pantalla en CADA apertura', () => {
@@ -216,5 +230,54 @@ describe('Redondeo de efectivo (27-nov)', () => {
     await waitFor(() => expect(h.pedidos).toHaveLength(1))
     expect(h.pedidos[0].tipo).toBe('ventas-detalladas')
     expect(h.pedidos[0].cuerpo.columns).toContain('cashRounding')
+  })
+})
+
+describe('D7 · la insignia del modo detallado nombra el plan que trae la exportación', () => {
+  const nombres = { ...OFERTA_CON_LISTAS.featureNames, TRANSACTION_EXPORT: { es: 'Exportación', en: 'Export', fr: 'Export' } }
+  const insignia = () => screen.getByText('salesSummary.export.mode.detailed').closest('div')!.textContent
+  it('con la v1 dice PREMIUM, como siempre', () => {
+    pintar(base({ open: true }))
+    expect(insignia()).toContain('PLAN.TIERS.PREMIUM.NAME')
+  })
+  it('con el plan renombrado dice su nombre', () => {
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      featureNames: nombres,
+      PRO: { ...OFERTA_CON_LISTAS.PRO, features: [...OFERTA_CON_LISTAS.PRO.features, 'TRANSACTION_EXPORT'] },
+    }
+    pintar(base({ open: true }))
+    expect(insignia()).toContain('PLUS')
+  })
+  it('si ya ningún plan la trae, un candado sin nombre de plan', () => {
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      featureNames: nombres,
+      PREMIUM: { ...OFERTA_CON_LISTAS.PREMIUM, features: OFERTA_CON_LISTAS.PREMIUM.features.filter((c: string) => c !== 'TRANSACTION_EXPORT') },
+    }
+    pintar(base({ open: true }))
+    expect(insignia()).not.toMatch(/PLUS|PREMIUM|PRO/i)
+  })
+})
+
+describe('hz:117e7d39:D6 · el exporte del Resumen con el día de negocio', () => {
+  // El día de negocio del 5-dic: de las 4:00 (10:00Z) a las 3:59:59.999 del 6, en la Ciudad de México.
+  const DIA_5 = { from: new Date('2026-12-05T10:00:00.000Z'), to: new Date('2026-12-06T09:59:59.999Z') }
+
+  it('manda los MISMOS instantes que la pantalla (4:00 → 3:59:59.999) y la marca diaDeNegocio=1', async () => {
+    pintar(base({ open: true, initialDateFrom: DIA_5.from, initialDateTo: DIA_5.to }))
+    exportar()
+    await waitFor(() => expect(h.gets).toHaveLength(1))
+    expect(h.gets[0].params).toMatchObject({
+      startDate: '2026-12-05T10:00:00.000Z',
+      endDate: '2026-12-06T09:59:59.999Z',
+      diaDeNegocio: '1',
+    })
+  })
+
+  it('su selector corta a las 4:00 y la leyenda lo dice', () => {
+    pintar(base({ open: true, initialDateFrom: DIA_5.from, initialDateTo: DIA_5.to }))
+    expect(screen.getByTestId('rango')).toHaveAttribute('data-hora', '4')
+    expect(screen.getByText('dateRange.leyendaDelCorte')).toBeInTheDocument()
   })
 })

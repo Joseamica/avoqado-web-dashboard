@@ -21,6 +21,8 @@ interface VenueTierBadgeProps {
   basic?: boolean
   /** Hide the leading tier icon (e.g. very tight rows). Defaults to showing it. */
   showIcon?: boolean
+  /** Planes libres: el nombre del plan (del negocio, o el que abre una función); gana sobre el del tier, nunca sobre el Básico clásico. */
+  nombre?: string | null
   className?: string
 }
 
@@ -29,28 +31,32 @@ interface VenueTierBadgeProps {
  * Renders nothing until a tier is known. Pair with {@link useVenuePlanTier} to resolve the tier
  * for any venue id.
  */
-export function VenueTierBadge({ tier, basic = false, showIcon = true, className }: VenueTierBadgeProps) {
+export function VenueTierBadge({ tier, basic = false, showIcon = true, nombre, className }: VenueTierBadgeProps) {
   const { t } = useTranslation()
   const oferta = usePlanOffer()
-  if (!tier) return null
+  if (!tier && !nombre) return null
   const isBasic = basic && tier === 'FREE'
 
-  const Icon = getTierDef(tier).icon
+  const Icon = getTierDef(tier ?? 'PRO').icon
 
   return (
     <span
       className={cn(
         'inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none',
-        isBasic ? BASIC_STYLE : TIER_STYLES[tier],
+        isBasic || !tier ? BASIC_STYLE : TIER_STYLES[tier],
         className,
       )}
     >
       {showIcon && <Icon className="size-2.5 shrink-0" />}
       {isBasic
         ? t('venuesSwitcher.tier.basic')
-        : tier !== 'ENTERPRISE' && oferta.estado === 'servidor' && oferta.offerVersion !== null && oferta.offerVersion >= 2
-          ? oferta[tier].displayName
-          : t(`venuesSwitcher.tier.${tier.toLowerCase()}`)}
+        : nombre
+          ? nombre
+          : !tier
+            ? null
+            : tier !== 'ENTERPRISE' && oferta.estado === 'servidor' && oferta.offerVersion !== null && oferta.offerVersion >= 2
+              ? oferta[tier].displayName
+              : t(`venuesSwitcher.tier.${tier.toLowerCase()}`)}
     </span>
   )
 }
@@ -65,6 +71,6 @@ interface VenueTierBadgeByIdProps {
 
 /** Self-fetching {@link VenueTierBadge} for a venue id — resolves the tier via {@link useVenuePlanTier}. */
 export function VenueTierBadgeById({ venueId, enabled = true, showIcon = true, className }: VenueTierBadgeByIdProps) {
-  const { tier, basic } = useVenuePlanTier(venueId, enabled)
-  return <VenueTierBadge tier={tier} basic={basic} showIcon={showIcon} className={className} />
+  const { tier, basic, nombre } = useVenuePlanTier(venueId, enabled)
+  return <VenueTierBadge tier={tier} basic={basic} nombre={nombre} showIcon={showIcon} className={className} />
 }

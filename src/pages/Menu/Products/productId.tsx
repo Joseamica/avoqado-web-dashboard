@@ -33,6 +33,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import api from '@/api'
+import { mensajeDelServidor4xx } from '@/utils/apiError'
 import { ProductWizardDialog } from '@/pages/Inventory/components/ProductWizardDialog'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
 import { cn } from '@/lib/utils'
@@ -56,10 +57,13 @@ import {
 } from '@/pages/Menu/Products/components/SelectorIva'
 import { VariantNotice } from '@/features/product-variants/components/VariantNotice'
 import { sinCamposDelPadre } from '@/features/product-variants/families'
+import { MarcaDelProductoField } from './components/MarcaDelProductoField'
+import { limpiarMarca, marcasKey } from './marcaDelProducto'
 import { codigoDelError } from '@/features/product-variants/errors'
 import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { VenderEnCanales } from '@/pages/Delivery/components/VenderEnCanales'
 import { useVenderEnCanales } from '@/pages/Delivery/components/useVenderEnCanales'
+import { PaquetesQueDejanDeVenderse } from '@/pages/CreditPacks/PaquetesQueDejanDeVenderse'
 
 // Esquema de validación
 // const FormSchema = z.object({
@@ -77,6 +81,7 @@ import { useVenderEnCanales } from '@/pages/Delivery/components/useVenderEnCanal
 
 export default function ProductId() {
   const { t, i18n } = useTranslation('menu')
+  const { t: tCommon } = useTranslation('common')
   const { productId } = useParams()
   const { venue, venueId, venueSlug, fullBasePath } = useCurrentVenue()
   const handleMasterCatalogError = useMasterCatalogError(venue?.organizationId)
@@ -196,7 +201,16 @@ export default function ProductId() {
         inventoryMethod: trackInventory ? inventoryMethod : null,
         // IVA por producto (6b): sólo si el dueño lo cambió (reenviar el mismo IVA no es un cambio)
         ...(iva && iva !== data?.ivaTratamiento ? { ivaTratamiento: iva } : {}),
+        // Marca (hz:5fad4f26:D18): sólo si cambió; quien no usa marcas manda lo mismo que antes. `null` = quitarla.
+        ...(limpiarMarca(formValues.brand) !== (data?.brand ?? null) ? { brand: limpiarMarca(formValues.brand) } : {}),
       }
+
+      // El costo por cantidad viaja si cambió. hz:7dc9092c:D19: al cambiar la forma de venta se pide de nuevo (pieza ↔ kilo), y
+      // hz:fadcb147:D29: entonces viaja SIEMPRE, aunque sea el mismo número (sin él, el SERVIDOR vacía el costo viejo).
+      const costo = Number(formValues.costPerUnit)
+      const cambioLaForma = !!formValues.soldByWeight !== !!data?.soldByWeight
+      if (trackInventory && inventoryMethod === 'QUANTITY' && costo > 0 && (cambioLaForma || costo !== Number(data?.cost)))
+        payload.cost = costo
 
       // Add unit if tracking inventory
       if (trackInventory && formValues.unit) {
@@ -217,6 +231,10 @@ export default function ProductId() {
         description: t('products.detail.toasts.savedDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
+      // hz:3a184f5b:D5: «No se vende» al día. reset descarta también una lectura que arrancó antes de guardar, aunque sea la
+      // primera y todavía no traiga datos (Codex r6 #3, r7 #1, r8 #1).
+      queryClient.resetQueries({ queryKey: ['credit-packs', venueId] })
+      queryClient.invalidateQueries({ queryKey: marcasKey(venueId) }) // una marca nueva sale en el selector de los demás productos
       setIva(undefined)
       setBloqueosIva(undefined)
       queryClient.invalidateQueries({ queryKey: IVA_QUERY_KEY(venueId!) })
@@ -273,6 +291,14 @@ export default function ProductId() {
       })
       navigate(from)
     },
+    // hz:78d02b29:D1: sin esto, un «no se puede borrar» del servidor no se veía (el botón sólo dejaba de girar).
+    onError: (error: unknown) => {
+      toast({
+        title: tCommon('error'),
+        description: mensajeDelServidor4xx(error) ?? t('products.detail.toasts.saveErrorDesc'),
+        variant: 'destructive',
+      })
+    },
   })
 
   // Configuración del formulario
@@ -282,6 +308,7 @@ export default function ProductId() {
       gtin: '',
       name: '',
       description: '',
+      brand: '',
       price: '',
       type: 'REGULAR',
       imageUrl: '',
@@ -406,6 +433,7 @@ export default function ProductId() {
       gtin: data.gtin || '',
       name: data.name || '',
       description: data.description || '',
+      brand: data.brand || '',
       price: (data.price ?? '').toString(),
       type: data.type || 'REGULAR',
       imageUrl: data.imageUrl || '',
@@ -455,10 +483,19 @@ export default function ProductId() {
     }
   }
 
+  // hz:7dc9092c:D19: cada venta guarda el costo del producto por unidad de venta (pieza o kilo). Si cambió la forma de venta, el costo
+  // guardado ya no vale: el interruptor lo vacía y no se guarda hasta escribir el nuevo.
+  const costoPorConfirmar = Number(data?.cost) > 0 && !!form.watch('soldByWeight') !== !!data?.soldByWeight
+
   // Manejador del submit
   // function onSubmit(formValues: z.infer<typeof FormSchema>) {
   function onSubmit(formValues: any) {
     if (!modificadoresListos) return
+    if (costoPorConfirmar && trackInventory && inventoryMethod === 'QUANTITY' && !(Number(formValues.costPerUnit) > 0)) {
+      navigate(`${location.pathname}#inventory`, { replace: true })
+      form.setError('costPerUnit', { type: 'required', message: t('products.detail.inventory.costChanged') })
+      return
+    }
     // `venderEn` no va en el cuerpo del producto (el payload se arma campo por campo): lo lee el onSuccess de este guardado.
     const conCanales = venderEn.cambio ? { ...formValues, venderEn: venderEn.envio() } : formValues
     if (pideAvisoIva) {
@@ -666,6 +703,21 @@ export default function ProductId() {
                         />
                       </FormControl>
                       <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {/* Marca (hz:5fad4f26:D18): datos generales, sólo para reportes. Cada variante lleva la suya. */}
+                <FormField
+                  control={form.control}
+                  name="brand"
+                  render={({ field }) => (
+                    <FormItem>
+                      <MarcaDelProductoField
+                        venueId={venueId}
+                        value={field.value}
+                        onChange={marca => form.setValue('brand', marca ?? '', { shouldDirty: true })}
+                      />
                     </FormItem>
                   )}
                 />
@@ -1020,7 +1072,13 @@ export default function ProductId() {
                         <FormDescription>{t('products.detail.soldByWeightDesc')}</FormDescription>
                       </div>
                       <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={checked => {
+                            field.onChange(checked)
+                            if (Number(data.cost) > 0) form.setValue('costPerUnit', checked === !!data.soldByWeight ? String(data.cost) : '')
+                          }}
+                        />
                       </FormControl>
                     </FormItem>
                   )}
@@ -1055,6 +1113,7 @@ export default function ProductId() {
                       <div className="space-y-0.5">
                         <FormLabel className="text-base">{t('products.detail.allowCreditRedemption')}</FormLabel>
                         <FormDescription>{t('products.detail.allowCreditRedemptionDesc')}</FormDescription>
+                        <PaquetesQueDejanDeVenderse venueId={venueId} productId={productId} acepta={field.value} />
                       </div>
                       <FormControl>
                         <Switch checked={field.value} onCheckedChange={field.onChange} />
@@ -1198,7 +1257,9 @@ export default function ProductId() {
                           name="costPerUnit"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>{t('products.detail.inventory.costPerUnit')}</FormLabel>
+                              <FormLabel>
+                                {t(form.watch('soldByWeight') ? 'products.detail.inventory.costPerKg' : 'products.detail.inventory.costPerUnit')}
+                              </FormLabel>
                               <FormControl>
                                 <Input
                                   type="number"
@@ -1207,7 +1268,9 @@ export default function ProductId() {
                                   {...field}
                                 />
                               </FormControl>
-                              <FormDescription className="text-xs">{t('products.detail.inventory.costPerUnitHelp')}</FormDescription>
+                              <FormDescription className="text-xs">
+                                {t(form.watch('soldByWeight') ? 'products.detail.inventory.costPerKgHelp' : 'products.detail.inventory.costPerUnitHelp')}
+                              </FormDescription>
                               <FormMessage />
                             </FormItem>
                           )}

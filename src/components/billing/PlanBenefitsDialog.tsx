@@ -10,8 +10,8 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { PlanTierDef } from '@/config/plan-catalog'
-import { beneficiosDelPlan, extrasDelPlan } from '@/config/plan-comparison'
-import { useNombreDelPlan } from '@/hooks/usePlanOffer'
+import { beneficiosDelPlan, comparacionConNombres, extrasDelPlan, nombreDeFila } from '@/config/plan-comparison'
+import { listasDelEditor, useNombreDelPlan, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
 
 interface PlanBenefitsDialogProps {
   tier: PlanTierDef
@@ -29,11 +29,13 @@ interface PlanBenefitsDialogProps {
 }
 
 export function PlanBenefitsDialog({ tier, open, onOpenChange, accentClassName, action, tierName: nombreDeLaTarjeta }: PlanBenefitsDialogProps) {
-  const { t } = useTranslation('billing')
+  const { t, i18n } = useTranslation('billing')
   const nombreDeLaOferta = useNombreDelPlan(tier.id)
+  const tierDe = usePlanDeFuncion()
+  const tabla = comparacionConNombres(listasDelEditor(usePlanOffer())?.nombres)
   const tierName = nombreDeLaTarjeta ?? nombreDeLaOferta
   const extras = extrasDelPlan(tier)
-  const categorias = beneficiosDelPlan(tier.id)
+  const categorias = beneficiosDelPlan(tier.id, tierDe, tabla)
 
   const renglon = (key: string, texto: string) => (
     <li key={key} className="flex items-start gap-2 text-sm">
@@ -68,14 +70,10 @@ export function PlanBenefitsDialog({ tier, open, onOpenChange, accentClassName, 
                     {t(`plan.compare.categories.${c.categoria}`)}
                   </h3>
                   <ul className="flex flex-col gap-2">
-                    {c.beneficios.map(({ fila, valor }) =>
-                      renglon(
-                        fila.key,
-                        valor === true
-                          ? t(`plan.compare.rows.${fila.key}`)
-                          : `${t(`plan.compare.rows.${fila.key}`)}: ${t(`plan.compare.values.${valor}`)}`,
-                      ),
-                    )}
+                    {c.beneficios.map(({ fila, valor }) => {
+                      const nombre = nombreDeFila(fila, t, i18n?.resolvedLanguage ?? i18n?.language)
+                      return renglon(fila.key, valor === true ? nombre : `${nombre}: ${t(`plan.compare.values.${valor}`)}`)
+                    })}
                   </ul>
                 </section>
               ))}

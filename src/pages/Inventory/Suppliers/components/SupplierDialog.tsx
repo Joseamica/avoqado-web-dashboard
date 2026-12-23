@@ -39,10 +39,24 @@ export function SupplierDialog({ open, onClose, supplier }: SupplierDialogProps)
     phone: z.string().optional(),
     email: z.string().email(t('validation.emailInvalid')).optional().or(z.literal('')),
     zipCode: z.string().optional(),
+    // Texto, como lo entrega el campo: vacío = sin mínimo. El número se arma al guardar; el propio campo no deja guardar un negativo.
+    minimumOrder: z.string().optional(),
     notes: z.string().optional(),
   })
 
   type FormData = z.infer<typeof schema>
+
+  // La API manda la orden mínima como texto o número; 0 y vacío son «sin mínimo».
+  const minimoGuardado = Number(supplier?.minimumOrder) || 0
+  const valores = (de: Supplier | null): FormData => ({
+    name: de?.name || '',
+    contactName: de?.contactName || '',
+    phone: de?.phone || '',
+    email: de?.email || '',
+    zipCode: de?.zipCode || '',
+    minimumOrder: Number(de?.minimumOrder) ? String(Number(de?.minimumOrder)) : '',
+    notes: de?.notes || '',
+  })
 
   // React Hook Form
   const {
@@ -52,46 +66,14 @@ export function SupplierDialog({ open, onClose, supplier }: SupplierDialogProps)
     formState: { errors },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: supplier
-      ? {
-          name: supplier.name,
-          contactName: supplier.contactName || '',
-          phone: supplier.phone || '',
-          email: supplier.email || '',
-          zipCode: supplier.zipCode || '',
-          notes: supplier.notes || '',
-        }
-      : {
-          name: '',
-          contactName: '',
-          phone: '',
-          email: '',
-          zipCode: '',
-          notes: '',
-        },
+    defaultValues: valores(supplier),
   })
 
   // Reset form when supplier changes or dialog closes
   useEffect(() => {
-    if (open && supplier) {
-      reset({
-        name: supplier.name,
-        contactName: supplier.contactName || '',
-        phone: supplier.phone || '',
-        email: supplier.email || '',
-        zipCode: supplier.zipCode || '',
-        notes: supplier.notes || '',
-      })
-    } else if (!open) {
-      reset({
-        name: '',
-        contactName: '',
-        phone: '',
-        email: '',
-        zipCode: '',
-        notes: '',
-      })
-    }
+    if (open && supplier) reset(valores(supplier))
+    else if (!open) reset(valores(null))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `valores` sólo lee su argumento
   }, [open, supplier, reset])
 
   // Mutation
@@ -117,6 +99,7 @@ export function SupplierDialog({ open, onClose, supplier }: SupplierDialogProps)
   })
 
   const onSubmit = (data: FormData) => {
+    const minimo = Number(data.minimumOrder) || 0
     // Transform form data to DTO, filtering out empty strings
     const dto: CreateSupplierDto = {
       name: data.name,
@@ -125,6 +108,8 @@ export function SupplierDialog({ open, onClose, supplier }: SupplierDialogProps)
       ...(data.email && { email: data.email }),
       ...(data.zipCode && { zipCode: data.zipCode }),
       ...(data.notes && { notes: data.notes }),
+      // Sólo si cambió. Borrarla manda 0: el servidor trata 0 como «sin mínimo» (D46).
+      ...(minimo !== minimoGuardado && { minimumOrder: minimo }),
     }
     mutation.mutate(dto)
   }
@@ -208,6 +193,22 @@ export function SupplierDialog({ open, onClose, supplier }: SupplierDialogProps)
               {...register('zipCode')}
               placeholder={t('fields.zipCodePlaceholder')}
             />
+          </div>
+
+          {/* Orden mínima - OPCIONAL (D46): el reorden y la compra manual la respetan */}
+          <div className="space-y-2">
+            <Label htmlFor="minimumOrder">{t('fields.minimumOrder')}</Label>
+            <Input
+              id="minimumOrder"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              data-tour="supplier-minimum-order"
+              {...register('minimumOrder')}
+              placeholder={t('fields.minimumOrderPlaceholder')}
+            />
+            <p className="text-sm text-muted-foreground">{t('fields.minimumOrderHelp')}</p>
           </div>
 
           <DialogFooter>

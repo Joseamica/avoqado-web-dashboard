@@ -63,7 +63,7 @@ describe('CatalogItemsPage', () => {
   it('renders the tenant page as an accessible paginated table and preserves leading-zero SKU text', () => {
     renderPage()
 
-    expect(screen.getByRole('table')).toHaveAccessibleName('Artículos corporativos')
+    expect(screen.getByRole('table')).toHaveAccessibleName('Productos corporativos')
     expect(screen.getByText('000123')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Jarabe de agave/i })).toHaveAttribute(
       'href',
@@ -74,7 +74,7 @@ describe('CatalogItemsPage', () => {
     expect(mockedItems.mock.results[0]?.value.loadNext).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Página anterior' }))
     expect(mockedItems.mock.results[0]?.value.loadPrevious).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Recargar artículos' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Recargar productos' }))
     expect(mockedItems.mock.results[0]?.value.refresh).toHaveBeenCalledTimes(1)
   })
 
@@ -82,7 +82,7 @@ describe('CatalogItemsPage', () => {
     mockedAccess.mockReturnValue({ canRead: true, canMutateContent: false } as never)
     renderPage()
 
-    expect(screen.queryByRole('link', { name: 'Crear artículo' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Crear producto' })).not.toBeInTheDocument()
     expect(screen.getByRole('table')).toBeInTheDocument()
   })
 })

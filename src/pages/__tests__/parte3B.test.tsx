@@ -506,6 +506,49 @@ describe('Identificar un renglón de factura', () => {
     expect(seVe('invoices.receipt.totalArticles')).toBe(false)
   })
 
+  it('ofrece también las presentaciones sin la marca «de compra», como las que crea el panel (hz:5e629f81:D2)', async () => {
+    const presentacion = (id: string, name: string, isPurchase: boolean) => ({ id, name, factorToBase: '22', isPurchase, isDefaultOut: false })
+    const presentaciones: Ruta = [/presentations/, { data: [presentacion('p1', 'Costal', true), presentacion('p2', 'Caja', false)] }]
+    pintar(editor, { rutas: [...conFila, presentaciones] })
+    fireEvent.click(await screen.findByText(/Harina fina/))
+    expect(await screen.findByRole('option', { name: /Costal = 22/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /Caja = 22/ })).toBeEnabled()
+  })
+
+  it('una presentación que con esta cantidad da más de 3 decimales sale apagada y dice por qué (Codex r2, hz:5e629f81:D2)', async () => {
+    const caja = { id: 'p1', name: 'Caja', factorToBase: '21.904400', isPurchase: false, isDefaultOut: false }
+    pintar(editor, { rutas: [...conFila, [/presentations/, { data: [caja] }]] })
+    fireEvent.click(await screen.findByText(/Harina fina/))
+    const opcion = await screen.findByRole('option', { name: /Caja = 21\.9044/ })
+    expect(opcion).toBeDisabled()
+    expect(opcion).toHaveTextContent('invoices.receipt.tooManyDecimals')
+  })
+
+  it('si ya estaba elegida y dejó de caber, «Confirmar» no la vuelve a guardar (Codex r3, hz:5e629f81:D2)', async () => {
+    const caja = (factorToBase: string) => [/presentations/, { data: [{ id: 'p1', name: 'Caja', factorToBase, isPurchase: true, isDefaultOut: false }] }] as Ruta
+    const linea = { ...LINEA, purchaseUnit: 'KILOGRAM', presentationName: 'Caja', rawMaterial: { id: 'r1', name: 'Harina fina', unit: 'KILOGRAM' } }
+    const yaElegida = <InvoiceLineEditor venueId="v1" invoiceId="f1" line={linea as never} onClose={() => {}} />
+    const confirmar = () => screen.getByRole('button', { name: 'invoices.lines.confirm' })
+    pintar(yaElegida, { rutas: [...conFila, caja('21.904400')] })
+    expect(await screen.findByRole('option', { name: /Caja = 21\.9044/ })).toBeDisabled()
+    expect(confirmar()).toBeDisabled()
+    cleanup()
+    pintar(yaElegida, { rutas: [...conFila, caja('22')] })
+    await screen.findByRole('option', { name: /Caja = 22/ })
+    expect(confirmar()).toBeEnabled()
+  })
+
+  it('si la renombraron, pide elegir otra vez: «Confirmar» apagado hasta escoger (hz:2f62da98:D2)', async () => {
+    const rutas: Ruta[] = [...conFila, [/presentations/, { data: [{ id: 'p1', name: 'Caja grande', factorToBase: '22', isPurchase: true, isDefaultOut: false }] }]]
+    const linea = { ...LINEA, purchaseUnit: 'KILOGRAM', presentationName: 'Caja', rawMaterial: { id: 'r1', name: 'Harina fina', unit: 'KILOGRAM' } }
+    pintar(<InvoiceLineEditor venueId="v1" invoiceId="f1" line={linea as never} onClose={() => {}} />, { rutas })
+    const opcion = await screen.findByRole('option', { name: /Caja grande = 22/ })
+    const confirmar = screen.getByRole('button', { name: 'invoices.lines.confirm' })
+    expect(confirmar).toBeDisabled()
+    fireEvent.change(opcion.closest('select')!, { target: { value: 'presentation:Caja grande' } })
+    expect(confirmar).toBeEnabled()
+  })
+
   it('presentaciones de un insumo: caídas o sin internet avisan y dejan reintentar', async () => {
     red.caida = /presentations/
     pintar(editor, { rutas: conFila })

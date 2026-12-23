@@ -41,17 +41,17 @@
  * no tenerlo. Con la huella de contenido, `--check` sólo se pone rojo cuando los
  * PERMISOS cambiaron de verdad.
  */
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { carpetaDelServidor, permisosDelServidor } from './servidor-hermano.mjs'
 
 const DASHBOARD = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // AVQ_SERVER_DIR permite apuntar a OTRO checkout de avoqado-server (p.ej. un worktree como
 // `.claude/worktrees/campanas-f0-server`, que no vive en la ruta hermana por defecto). Sin la
-// variable, el comportamiento de siempre: el hermano `../avoqado-server`.
-const SERVER = process.env.AVQ_SERVER_DIR ? resolve(process.env.AVQ_SERVER_DIR) : resolve(DASHBOARD, '..', 'avoqado-server')
+// variable, el hermano `../avoqado-server` de la carpeta principal, también desde un worktree.
+const SERVER = carpetaDelServidor()
 const DESTINO = resolve(DASHBOARD, 'src/lib/permissions/generated/permissionCatalog.generated.ts')
 
 /**
@@ -106,7 +106,8 @@ const CURACION = {
   ],
   operations: [
     ['SHIFTS', ['shifts'], 'Shifts'],
-    ['CASH_DRAWER', ['cash-drawer'], 'Cash drawer'],
+    // Varias cajas (hz:de3ca3e4:D1): «Administrar cajas» (crear cajas y elegir la de cada aparato) vive junto al cajón.
+    ['CASH_DRAWER', ['cash-drawer', 'cash-registers'], 'Cash drawer'],
     // Máquina de efectivo (fase 1a): habilitar la PC de la máquina y resolver sus cobros en duda (gerente).
     ['CASH_MACHINE', ['cash-machine'], 'Máquina de efectivo'],
     ['TPV', ['tpv'], 'TPV Management'],
@@ -193,34 +194,9 @@ if (!existsSync(SERVER)) {
   process.exit(2)
 }
 
-// El servidor es la autoridad: se le pregunta a él, no a una copia.
-// 🔴 EL JSON VIAJA DETRÁS DE UNA MARCA, Y NO ES PARANOIA: importar
-// `src/lib/permissions` arrastra el logger de winston (permissions → prismaClient →
-// queryResultGuard → config/logger), que imprime "Logger initialized…" en stdout en
-// cuanto se carga. Ese renglón se pegaba DELANTE del JSON y `JSON.parse` moría con
-// "Unexpected non-whitespace character after JSON at position 4" — el guion de la
-// fecha. Y pre-deploy lo traducía a "los permisos están desincronizados", que es
-// mentira: manda a regenerar lo que no está roto. Leer sólo lo que va DESPUÉS de la
-// marca deja esto inmune a cualquier ruido que otro cambio del servidor meta en esa
-// cadena de imports — que fue exactamente lo que pasó al añadir el guardia de
-// resultados gigantes a prismaClient.
-const MARCA = '__AVQ_JSON__'
-const raw = execFileSync(
-  'npx',
-  [
-    'tsx',
-    '-e',
-    `import { INDIVIDUAL_PERMISSIONS_BY_RESOURCE as C } from './src/lib/permissions'; console.log('${MARCA}' + JSON.stringify(C))`,
-  ],
-  { cwd: SERVER, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
-)
-const marca = raw.lastIndexOf(MARCA)
-if (marca === -1) {
-  console.error('✖ El servidor no imprimió el catálogo de permisos. Esto fue lo que llegó por stdout:')
-  console.error(raw.trim() || '(nada)')
-  process.exit(2)
-}
-const porRecurso = JSON.parse(raw.slice(marca + MARCA.length).split('\n')[0].trim())
+// El servidor es la autoridad: se lee su `src/lib/permissions.ts`, no una copia
+// (cómo, sin sus librerías: scripts/servidor-hermano.mjs).
+const { INDIVIDUAL_PERMISSIONS_BY_RESOURCE: porRecurso } = await permisosDelServidor(SERVER)
 
 // ── Validación: nada se cae por una rendija ────────────────────────────────
 const recursosServidor = Object.keys(porRecurso).filter(r => !RECURSOS_EXCLUIDOS.has(r))

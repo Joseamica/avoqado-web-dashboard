@@ -21,6 +21,7 @@ const avisos = vi.hoisted(() => ({ toast: vi.fn() }))
 vi.mock('@/services/productGroups.service', () => grupos)
 vi.mock('@/services/menu.service', async o => ({ ...(await o<object>()), ...menu }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useVenueTier: () => ({}),
   useTierFeatureAccess: () => ({ hasAccess: acceso.hasAccess, isResolved: true, requiredTier: 'PRO', isLoading: false }),
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => !acceso.sin.has(p) }) }))

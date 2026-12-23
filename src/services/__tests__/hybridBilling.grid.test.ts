@@ -57,6 +57,55 @@ describe('feature grid and hybrid writes', () => {
     expect(parseFeatureGrid(grid)).toEqual(grid)
   })
 
+  it('planes libres: conserva la oferta de cada plan por su id, con la versión de la titular y si ya no se vende', () => {
+    const plan = {
+      ...offer,
+      kind: 'PLAN',
+      planTier: null,
+      name: 'Básico',
+      price: 578.84,
+      renewalPrice: null,
+      includedFeatureCodes: ['CFDI'],
+    }
+    const conPlanes = {
+      ...grid,
+      planesDeLaOferta: {
+        BASICO_2: plan,
+        'PRO:YEARLY': {
+          ...plan,
+          name: 'Pro',
+          price: 11588.4,
+          suVersion: { ofertaNumero: 2, publicationId: 'pub_v2', price: 9990, includedFeatureCodes: ['CFDI'], usuarios: null },
+          fueraDeVenta: true,
+        },
+      },
+    }
+    expect(parseFeatureGrid(conPlanes)).toEqual(conPlanes)
+    // Sin planes nuevos (interruptor apagado o la v1), la cuadrícula se lee igual que hoy, sin la llave.
+    expect(parseFeatureGrid(grid)).not.toHaveProperty('planesDeLaOferta')
+  })
+
+  it('planes libres D3a: conserva versionesCompletas: false y el tope público de usuarios de cada plan', () => {
+    const plan = {
+      ...offer,
+      kind: 'PLAN',
+      planTier: null,
+      name: 'Básico',
+      price: 578.84,
+      renewalPrice: null,
+      includedFeatureCodes: ['CFDI'],
+    }
+    const incompleta = {
+      ...grid,
+      versionesCompletas: false,
+      planesDeLaOferta: { BASICO: { ...plan, usuarios: 3 }, PRO: { ...plan, usuarios: null } },
+    }
+    expect(parseFeatureGrid(incompleta)).toEqual(incompleta)
+    // Un servidor anterior no lo manda: la lectura no lo inventa.
+    expect(parseFeatureGrid(grid)).not.toHaveProperty('versionesCompletas')
+    expect(() => parseFeatureGrid({ ...incompleta, versionesCompletas: true })).toThrow()
+  })
+
   it('rejects a grid this client does not understand', () => {
     expect(() => parseFeatureGrid({ ...grid, entries: [{ ...grid.entries[0], category: 'magic' }] })).toThrow()
   })
@@ -71,10 +120,14 @@ describe('feature grid and hybrid writes', () => {
 
   it('a contract cancellation carries the reason next to the observed revision', async () => {
     await hybridBilling.cancelContract('venue', 'hc_1', 3, { reason: 'TEMPORARY', comment: 'Cerramos agosto' })
-    expect(api.post).toHaveBeenCalledWith('/api/v1/dashboard/venues/venue/hybrid-billing/contracts/hc_1/cancel', {
-      expectedRevision: 3,
-      reason: 'TEMPORARY',
-      comment: 'Cerramos agosto',
-    }, { repetible: true }) // D6: el servidor devuelve la cancelación existente sin otro efecto
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/v1/dashboard/venues/venue/hybrid-billing/contracts/hc_1/cancel',
+      {
+        expectedRevision: 3,
+        reason: 'TEMPORARY',
+        comment: 'Cerramos agosto',
+      },
+      { repetible: true },
+    ) // D6: el servidor devuelve la cancelación existente sin otro efecto
   })
 })

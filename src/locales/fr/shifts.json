@@ -169,8 +169,7 @@
   },
   "notifications": {
     "shiftOpened": "Shift Ouvert",
-    "shiftClosed": "Shift Ferme",
-    "shiftClosedDescription": "Ventes totales: {{totalSales}}"
+    "shiftClosed": "Shift Ferme"
   },
   "drawer": {
     "title": "Caisse physique",

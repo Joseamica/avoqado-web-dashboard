@@ -6,6 +6,7 @@ import { FeatureGate } from '../FeatureGate'
 import {
   OFERTA_V2_CON_CENTAVOS,
   OFERTA_CARGANDO,
+  OFERTA_CON_LISTAS,
   OFERTA_SIN_DATO,
   OFERTA_V1,
   OFERTA_V2_PLUS,
@@ -561,6 +562,149 @@ describe('FeatureGate', () => {
       renderGate()
       expect(screen.queryByText(/featureGate\.bodyNotOnSale/)).not.toBeInTheDocument()
       expect(screen.getByText('featureGate.askOwner')).toBeInTheDocument()
+    })
+  })
+
+  describe('con las listas de funciones del servidor', () => {
+    const gate = (feature: string) =>
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <FeatureGate feature={feature}>
+            <div>secret content</div>
+          </FeatureGate>
+        </QueryClientProvider>,
+      )
+
+    it('Promociones, quitada de Pro, pide Premium', () => {
+      ofertaActual.valor = OFERTA_CON_LISTAS
+      mockUseQuery.mockReturnValue({ data: makePlanState('PRO'), isLoading: false })
+      gate('PROMOTIONS')
+      expect(screen.getByText('featureGate.upgrade:Premium')).toBeInTheDocument()
+    })
+
+    it('Reservas, ya en Gratis, se abre sin plan', () => {
+      ofertaActual.valor = OFERTA_CON_LISTAS
+      mockUseQuery.mockReturnValue({ data: makePlanState('GRATIS'), isLoading: false })
+      gate('RESERVATIONS')
+      expect(screen.queryByText(/featureGate\./)).not.toBeInTheDocument()
+    })
+
+    it('una función que ya no trae ningún plan dice «ya no se incluye en los planes: escríbenos», nunca «Mejora a Pro»', () => {
+      ofertaActual.valor = OFERTA_CON_LISTAS
+      mockUseQuery.mockReturnValue({ data: makePlanState('PREMIUM'), isLoading: false })
+      gate('VARIABLE_WEIGHT_BARCODE')
+      expect(screen.getByText('featureGate.notInPlans')).toBeInTheDocument()
+      expect(screen.queryByText(/featureGate\.upgrade/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/featureGate\.planPrice/)).not.toBeInTheDocument()
+    })
+
+    it('si el plan que la abre es Gratis y aun así no hay acceso, no ofrece «Mejora a Gratis»: escríbenos', () => {
+      ofertaActual.valor = OFERTA_CON_LISTAS
+      // v1: el acceso es la foto exacta del SERVIDOR; RESERVATIONS todavía no viene en ella.
+      mockUseQuery.mockReturnValue({
+        data: makePlanState('GRATIS', { accessSchemaVersion: 1, grantedFeatureCodes: [] } as never),
+        isLoading: false,
+      })
+      gate('RESERVATIONS')
+      expect(screen.queryByText(/featureGate\.upgrade/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/featureGate\.planPrice/)).not.toBeInTheDocument()
+      expect(screen.getByText('featureGate.bodyNotOnSale:Gratis')).toBeInTheDocument()
+    })
+
+    it('sin listas, la misma función decide como hoy (Pro por default)', () => {
+      ofertaActual.valor = OFERTA_V1
+      mockUseQuery.mockReturnValue({ data: makePlanState('GRATIS'), isLoading: false })
+      gate('VARIABLE_WEIGHT_BARCODE')
+      expect(screen.getByText('featureGate.upgrade:Pro')).toBeInTheDocument()
+    })
+  })
+
+  // Planes libres (B2-D1): /plan-tier dice qué plan trae la función (Básico); su nombre y su precio salen de `oferta.planes`.
+  describe('planes libres', () => {
+    const escalera = [
+      { id: 'FREE', nombre: 'Gratis', rango: 0 },
+      { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
+    ]
+    const conPlanNuevo = (planFeaturePlans: Record<string, string>) =>
+      mockUseQuery.mockReturnValue({
+        data: {
+          ...makePlanState('GRATIS'),
+          grantedFeatureCodes: [],
+          planId: 'FREE',
+          planName: 'Gratis',
+          planLadder: escalera,
+          planFeaturePlans,
+        },
+        isLoading: false,
+      })
+    const basico = {
+      id: 'BASICO_2',
+      displayName: 'Básico',
+      rango: 1,
+      features: ['CFDI'],
+      usuarios: 3,
+      monthly: { netCents: 49950, grossCents: 57942 },
+      annual: { netCents: 499000, grossCents: 578840 },
+      requiresCard: true,
+      trialDays: null,
+    }
+    const gratis = {
+      ...basico,
+      id: 'FREE',
+      displayName: 'Gratis',
+      rango: 0,
+      features: [],
+      monthly: null,
+      annual: null,
+      requiresCard: false,
+    }
+
+    it('el cartel nombra Básico con su precio de la oferta pública', () => {
+      conPlanNuevo({ CFDI: 'BASICO_2' })
+      ofertaActual.valor = { ...OFERTA_V2_PLUS, planes: [gratis, basico] } as never
+      renderGate()
+      expect(screen.getByText('featureGate.tierTag:Básico')).toBeInTheDocument()
+      expect(screen.getByText(/^featureGate\.planPrice:Básico:\$499\.5/)).toBeInTheDocument()
+      expect(screen.getByText('featureGate.upgrade:Básico')).toBeInTheDocument()
+    })
+
+    it('🔴 Codex D1 código r1 #3: renombrado en la oferta y /plan-tier todavía viejo: nombre y precio de la MISMA lista', () => {
+      conPlanNuevo({ CFDI: 'BASICO_2' })
+      ofertaActual.valor = { ...OFERTA_V2_PLUS, planes: [gratis, { ...basico, displayName: 'Esencial' }] } as never
+      renderGate()
+      expect(screen.getByText(/^featureGate\.planPrice:Esencial:\$499\.5/)).toBeInTheDocument()
+      expect(screen.getByText('featureGate.upgrade:Esencial')).toBeInTheDocument()
+      expect(screen.queryByText(/Básico/)).not.toBeInTheDocument()
+    })
+
+    it('con una lista válida que ya no lo trae (oculto o retirado): fuera de venta, sin precio ni botón', () => {
+      conPlanNuevo({ CFDI: 'BASICO_2' })
+      ofertaActual.valor = { ...OFERTA_V2_PLUS, planes: [gratis] } as never
+      renderGate()
+      expect(screen.getByText('featureGate.includedIn:Básico')).toBeInTheDocument()
+      expect(screen.queryByText(/planPrice/)).not.toBeInTheDocument()
+      expect(screen.queryByText('featureGate.upgrade:Básico')).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['cargando', OFERTA_CARGANDO],
+      ['sin dato', OFERTA_SIN_DATO],
+      ['sin la lista (SERVIDOR anterior)', OFERTA_V2_PLUS],
+    ])('con la oferta %s: el nombre sí, pero ni precio ni «fuera de venta»', (_n, oferta) => {
+      conPlanNuevo({ CFDI: 'BASICO_2' })
+      ofertaActual.valor = oferta
+      renderGate()
+      expect(screen.getByText('featureGate.tierTag:Básico')).toBeInTheDocument()
+      expect(screen.queryByText(/planPrice/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/includedIn/)).not.toBeInTheDocument()
+    })
+
+    it("'NONE': ningún plan la trae, aunque el catálogo de hoy diga Premium", () => {
+      conPlanNuevo({ CFDI: 'NONE' })
+      renderGate()
+      expect(screen.getByText('secret content')).toBeInTheDocument()
+      expect(screen.queryByText(/featureGate\.upgrade/)).not.toBeInTheDocument()
+      expect(screen.getByText('featureGate.notInPlans')).toBeInTheDocument()
     })
   })
 })

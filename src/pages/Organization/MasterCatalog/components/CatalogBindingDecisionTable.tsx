@@ -9,7 +9,7 @@ export default function CatalogBindingDecisionTable({ lines }: { lines: CatalogB
     <Table aria-label={t('masterCatalog.bindings.tableLabel', { defaultValue: 'Propuestas de asignación' })}>
       <TableHeader>
         <TableRow>
-          <TableHead>{t('masterCatalog.columns.item', { defaultValue: 'Artículo' })}</TableHead>
+          <TableHead>{t('masterCatalog.columns.item', { defaultValue: 'Producto' })}</TableHead>
           <TableHead>{t('masterCatalog.columns.venue', { defaultValue: 'Sucursal' })}</TableHead>
           <TableHead>{t('masterCatalog.preview.proposed', { defaultValue: 'Propuesta' })}</TableHead>
           <TableHead>{t('masterCatalog.columns.status', { defaultValue: 'Estado' })}</TableHead>

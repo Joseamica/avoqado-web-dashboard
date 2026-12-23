@@ -47,6 +47,7 @@
     }
   },
   "invite": {
+    "soloDuenoDeLaOrg": "To invite another Owner or give access to every location, ask the organization owner.",
     "invitationSent": "Invitation sent",
     "invitationSentDesc": "An invitation was sent to {{email}}. The invitation expires in 7 days.",
     "emailLabel": "Guest email",
@@ -134,6 +135,31 @@
     "title": "You've reached your Free plan limit",
     "desc": "The Free plan allows 2 users. Upgrade to Pro to add unlimited users.",
     "cta": "Upgrade to Pro"
+  },
+  "suspendedByCap": {
+    "title_one": "{{count}} person is turned off by your plan's limit",
+    "title_other": "{{count}} people are turned off by your plan's limit",
+    "desc": "They were turned off by your plan's user limit. They weren't deleted: they keep their history.",
+    "more": "and {{count}} more",
+    "full": "Your plan is full. To turn them back on, upgrade your plan.",
+    "fullAskOwner": "Your plan is full. To turn them back on, ask whoever manages the plan to upgrade it.",
+    "resultBack_one": "{{names}} is back.",
+    "resultBack_other": "{{count}} are back: {{names}}.",
+    "resultNone": "Nobody came back.",
+    "resultNoRoom_one": "{{names}} didn't come back: no room left in your plan.",
+    "resultNoRoom_other": "{{names}} didn't come back: no room left in your plan.",
+    "working": "Turning them back on…",
+    "resultOutOfReach_one": "{{names}} didn't come back: they have a higher role than yours. Ask whoever runs the business.",
+    "resultOutOfReach_other": "{{names}} didn't come back: they have a higher role than yours. Ask whoever runs the business.",
+    "resultNotSuspended_one": "{{names}} was no longer on this list: already back, or someone else changed it in the meantime.",
+    "resultNotSuspended_other": "{{names}} were no longer on this list: already back, or someone else changed it in the meantime.",
+    "dismiss": "Got it",
+    "cta": "Turn them back on",
+    "upgradeCta": "Upgrade your plan",
+    "doneToast_one": "{{count}} person is back",
+    "doneToast_other": "{{count}} people are back",
+    "errorToast": "Could not turn them back on. Please try again.",
+    "unknownToast": "We couldn't confirm whether they came back. Check the list again in a moment."
   },
   "tabs": {
     "members": "Members",
@@ -238,7 +264,17 @@
     },
     "labels": {
       "pin": "Access PIN",
-      "pinNotAssigned": "No PIN assigned in this venue"
+      "pinNotAssigned": "No PIN assigned in this venue",
+      "huella": "Fingerprint",
+      "huellaRegistrada": "Registered on {{fecha}} by {{quien}}. Works on every activated register of the location.",
+      "huellaRegistradaSinNombre": "Registered on {{fecha}}. Works on every activated register of the location.",
+      "huellaQuitar": "Remove",
+      "huellaQuitarConfirmar": "Remove {{nombre}}'s fingerprint? On every register they will have to sign in with their PIN until it is registered again.",
+      "huellaQuitando": "Removing…",
+      "huellaQuitada": "Fingerprint removed",
+      "huellaCambio": "The fingerprint had already changed. Check the profile.",
+      "huellaErrorTitle": "Could not remove the fingerprint",
+      "huellaErrorDesc": "Try again in a moment."
     },
     "errors": {
       "memberNotFoundTitle": "Member not found",

@@ -24,15 +24,18 @@ export interface Step2Data {
 interface Step2ShippingInfoProps {
   form: UseFormReturn<Step2Data>
   wasPreFilled?: boolean
+  /** Google todavía no contesta la dirección elegida: no se puede seguir (ver `onBuscando`). */
+  onBuscandoDireccion: (buscando: boolean) => void
 }
 
-export function Step2ShippingInfo({ form, wasPreFilled }: Step2ShippingInfoProps) {
+export function Step2ShippingInfo({ form, wasPreFilled, onBuscandoDireccion }: Step2ShippingInfoProps) {
   const { t } = useTranslation('tpv')
 
   // Manual mode: escape hatch when Google Maps fails (expired key, network
   // issue, address not in DB). User clicks "Llenar a mano" and we swap the
   // autocomplete for a plain Input + reveal editable city/state/zip/country.
   const [manualMode, setManualMode] = useState(false)
+  const [buscando, setBuscando] = useState(false)
 
   // Watch parsed address components so we can show a confirmation chip
   // under the autocomplete once the user picks a result from Google Maps.
@@ -156,11 +159,18 @@ export function Step2ShippingInfo({ form, wasPreFilled }: Step2ShippingInfoProps
                     <AddressAutocomplete
                       value={field.value}
                       onAddressSelect={(place: PlaceDetails) => {
-                        form.setValue('address', place.address, { shouldValidate: true })
-                        form.setValue('city', place.city)
-                        form.setValue('state', place.state)
-                        form.setValue('postalCode', place.zipCode)
-                        form.setValue('country', place.country || 'MX')
+                        // `shouldDirty` en todos: elegir una sugerencia cuenta como escribir, aunque sólo traiga el CP que faltaba.
+                        form.setValue('address', place.address, { shouldValidate: true, shouldDirty: true })
+                        form.setValue('city', place.city, { shouldDirty: true })
+                        form.setValue('state', place.state, { shouldDirty: true })
+                        form.setValue('postalCode', place.zipCode, { shouldDirty: true })
+                        form.setValue('country', place.country || 'MX', { shouldDirty: true })
+                      }}
+                      // hz:25800c00:D2: sin esto, lo agregado a mano («, local 3») se veía en pantalla y no iba en el pedido.
+                      onTextChange={field.onChange}
+                      onBuscando={buscando => {
+                        setBuscando(buscando)
+                        onBuscandoDireccion(buscando)
                       }}
                       placeholder={t('purchaseWizard.step2.addressPlaceholder')}
                     />
@@ -212,7 +222,8 @@ export function Step2ShippingInfo({ form, wasPreFilled }: Step2ShippingInfoProps
               When hidden, these fields still live in form state but no UI is
               rendered (most users finish the flow via Maps autocomplete). */}
           {showManualFields && (
-            <>
+            // Mientras Google contesta no se corrigen: su respuesta los llena.
+            <fieldset disabled={buscando} className="min-w-0 space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <FormField
                   control={form.control}
@@ -273,7 +284,7 @@ export function Step2ShippingInfo({ form, wasPreFilled }: Step2ShippingInfoProps
                   )}
                 />
               </div>
-            </>
+            </fieldset>
           )}
         </CardContent>
       </Card>

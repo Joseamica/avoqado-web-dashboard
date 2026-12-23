@@ -1,6 +1,7 @@
 import api from '@/api'
 import type { AxiosRequestConfig } from 'axios'
 import type { WasteReasonCode, WasteSummary } from '@/lib/inventoryWaste'
+import type { IvaCompra } from '@/pages/Inventory/PurchaseOrders/impuestoDeLaOrden'
 
 // ===========================================
 // RAW MATERIALS API
@@ -24,6 +25,12 @@ export interface RawMaterial {
   perishable: boolean
   shelfLifeDays?: number // Used to calculate batch expiration dates
   notifyOnLowStock: boolean
+  /** «Lo hacemos aquí» (hz:ddfcd1d0:D4): se repone con «Registrar producción»; puede ir a $0. Un SERVIDOR viejo no lo manda. */
+  producedInHouse?: boolean
+  /** D8 (hz:b269897f:D8): IVA con que la orden de compra estima este insumo. Un SERVIDOR viejo no lo manda: se lee como 16 %. */
+  ivaCompra?: IvaCompra
+  /** «Ubicación en almacén» (hz:5e629f81:D4). Un SERVIDOR viejo no la manda. */
+  storageLocation?: string | null
   active: boolean
   lastCountAt?: string
   lastRestockAt?: string
@@ -50,6 +57,10 @@ export interface CreateRawMaterialDto {
   perishable: boolean
   shelfLifeDays?: number // Required if perishable=true
   notifyOnLowStock?: boolean
+  producedInHouse?: boolean
+  /** Sin él, el SERVIDOR guarda 16 %. */
+  ivaCompra?: IvaCompra
+  storageLocation?: string | null
 }
 
 export interface UpdateRawMaterialDto {
@@ -68,6 +79,12 @@ export interface UpdateRawMaterialDto {
   shelfLifeDays?: number
   active?: boolean
   notifyOnLowStock?: boolean
+  /** Sólo si se tocó la casilla (Codex r4 #10): una ficha vieja no regresa lo que otro cambió. */
+  producedInHouse?: boolean
+  /** Sólo si se tocó (otro dueño pudo cambiarlo con la ficha abierta). Nunca null ni vacío: el SERVIDOR contesta 400. */
+  ivaCompra?: IvaCompra
+  /** Sólo si se tocó: vacía la quita. */
+  storageLocation?: string | null
 }
 
 export interface AdjustStockDto {
@@ -118,6 +135,112 @@ export const rawMaterialsApi = {
 }
 
 // ===========================================
+// PRODUCCIÓN (hz:ddfcd1d0:D4): entrada de los insumos «Lo hacemos aquí»
+// ===========================================
+
+export interface UltimaProduccion {
+  runId: string
+  quantity: string | null
+  createdAt: string
+  createdByName: string | null
+  undoneAt: string | null
+}
+
+export interface InsumoDeProduccion {
+  id: string
+  name: string
+  /** Distingue dos insumos con el mismo nombre (Codex código r1 #9). Opcional: un SERVIDOR anterior no lo manda. */
+  sku?: string
+  unit: string
+  /** Decimal en texto; puede ser negativo (ventas por receta sin piezas registradas). */
+  currentStock: string
+  /** La última producción de este insumo (dirección A, 7-dic): se enseña junto al campo y se manda al registrar. */
+  lastProduction: UltimaProduccion | null
+}
+
+export interface PaginaDeInsumosDeProduccion {
+  items: InsumoDeProduccion[]
+  total: number
+  hasMore: boolean
+  nextOffset: number | null
+}
+
+export interface RegistroDeProduccion {
+  idempotencyKey: string
+  items: { rawMaterialId: string; quantity: number; lastSeenProductionRunId: string | null }[]
+}
+
+export interface ResultadoDeProduccion {
+  runId: string
+  replayed: boolean
+  items: { rawMaterialId: string; quantity: string; newStock: string }[]
+  /** Sólo en una repetición: si alguien ya la deshizo (Codex r5 #3). */
+  undoneAt?: string | null
+  undoneByName?: string | null
+}
+
+/** Lo que el 409 `PRODUCTION_NEWER_EXISTS` dice de cada insumo: las producciones que esta pantalla no había visto. */
+export interface ProduccionNoVista {
+  rawMaterialId: string
+  name: string
+  unit: string
+  lastProductionRunId: string
+  unseen: { runId: string; quantity: string | null; createdAt: string; createdByName: string | null; undoneAt: string | null }[]
+  moreUnseen: boolean
+}
+
+export interface CorridaDeProduccion {
+  runId: string
+  createdAt: string
+  createdByName: string | null
+  undoneAt: string | null
+  undoneByName: string | null
+  items: { rawMaterialId: string; name: string; unit: string; quantity: string }[]
+}
+
+export interface PaginaDeCorridas {
+  items: CorridaDeProduccion[]
+  total: number
+  hasMore: boolean
+  nextOffset: number | null
+}
+
+/** Con tope: sin respuesta en 30 s el panel dice «no sabemos si se registró» y el mismo toque reenvía la misma clave. */
+const TIEMPO_LIMITE_DE_PRODUCCION_MS = 30_000
+
+/** `alreadyExpired`: lo de esa tanda que ya había caducado; salió del inventario antes y no se vuelve a quitar. */
+export interface ResultadoDeDeshacer {
+  runId: string
+  alreadyUndone: boolean
+  undoneAt: string
+  items: Array<{ rawMaterialId: string; name: string; unit: string; quantity: string; newStock?: string; alreadyExpired?: string }>
+}
+
+export const productionApi = {
+  listRawMaterials: (venueId: string, params: { search?: string; offset?: number; limit?: number }) =>
+    api.get<{ success: boolean; data: PaginaDeInsumosDeProduccion }>(
+      `/api/v1/dashboard/venues/${venueId}/inventory/production/raw-materials`,
+      { params },
+    ),
+
+  register: (venueId: string, body: RegistroDeProduccion) =>
+    api.post<{ success: boolean; data: ResultadoDeProduccion }>(`/api/v1/dashboard/venues/${venueId}/inventory/production`, body, {
+      timeout: TIEMPO_LIMITE_DE_PRODUCCION_MS,
+    }),
+
+  listRuns: (venueId: string, params: { offset?: number; limit?: number }) =>
+    api.get<{ success: boolean; data: PaginaDeCorridas }>(`/api/v1/dashboard/venues/${venueId}/inventory/production/runs`, { params }),
+
+  undo: (venueId: string, runId: string) =>
+    api.post<{ success: boolean; data: ResultadoDeDeshacer }>(
+      `/api/v1/dashboard/venues/${venueId}/inventory/production/${runId}/undo`,
+      undefined,
+      // Repetible: una producción deshecha no se deshace otra vez (el SERVIDOR contesta `alreadyUndone`).
+      { timeout: TIEMPO_LIMITE_DE_PRODUCCION_MS, repetible: true },
+    ),
+}
+
+// ===========================================
 // RECIPES API
 // ===========================================
 
@@ -125,6 +248,7 @@ export interface Recipe {
   id: string
   productId: string
   portionYield: number
+  /** Costo de UNA porción: el SERVIDOR ya lo dividió entre `portionYield`. La tanda completa: `recipeCostBreakdown()`. */
   totalCost: number
   prepTime?: number
   cookTime?: number
@@ -987,6 +1111,19 @@ export interface AutoReorderPreviewItem {
   suggestedQuantity: number
   estimatedCost: number | null
   supplier: string | null
+  /** D46: el pedido a su proveedor queda bajo el «pedido mínimo» de ese proveedor (pesos, con IVA): el reorden no lo prepara. */
+  belowSupplierMinimum?: { supplier: string; minimumOrder: number; orderTotal: number; missing: number } | null
+  /** Por qué la corrida no lo pediría; null = sí se pide. Un SERVIDOR anterior no lo manda. */
+  skippedReason?:
+    | 'NO_SUPPLIER'
+    | 'NO_QUANTITY'
+    | 'UNUSABLE_PRICE'
+    | 'OPEN_ORDER'
+    | 'REJECTED_ORDER'
+    | 'LOW_URGENCY'
+    | 'BELOW_MINIMUM'
+    | 'DAILY_CAP'
+    | null
 }
 
 export interface AutoReorderSettingsResponse {
@@ -1001,13 +1138,27 @@ export async function getAutoReorderSettings(venueId: string): Promise<AutoReord
   return data
 }
 
-export async function updateAutoReorderSettings(venueId: string, config: AutoReorderConfig): Promise<{ config: AutoReorderConfig }> {
-  const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder`, config)
+export async function updateAutoReorderSettings(
+  venueId: string,
+  config: Partial<AutoReorderConfig>,
+): Promise<{ config: AutoReorderConfig }> {
+  if (!navigator.onLine) throw new Error('Offline')
+  const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder`, config, {
+    repetible: false,
+    signal: AbortSignal.timeout(20_000),
+  })
   return data
 }
 
-export async function runAutoReorderNow(venueId: string): Promise<{ result: { ordersCreated: number; emailsSent: number } }> {
-  const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder/run-now`, {})
+export async function runAutoReorderNow(
+  venueId: string,
+): Promise<{ result: { ordersCreated: number; emailsSent: number; skippedBajoElMinimo?: number; skippedCap?: number } }> {
+  if (!navigator.onLine) throw new Error('Offline')
+  const { data } = await api.post(
+    `/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder/run-now`,
+    {},
+    { repetible: false, signal: AbortSignal.timeout(20_000) },
+  )
   return data
 }
 
@@ -1027,6 +1178,10 @@ export interface RawMaterialPresentation {
   venueId: string
   name: string
   factorToBase: string | number
+  /** «Empaque vacío»: lo que pesa el empaque solo, en la unidad base. Sólo insumos por peso (CEDIS, hz:8c61d087:D1). */
+  tareWeight?: string | number | null
+  /** «Precio de surtido» por cada una, en pesos con IVA: sale en la remisión, no toca el costo. Un SERVIDOR viejo no lo manda. */
+  transferPrice?: string | number | null
   isPurchase: boolean
   isDefaultOut: boolean
 }
@@ -1034,13 +1189,21 @@ export interface RawMaterialPresentation {
 export interface RawMaterialPresentationInput {
   name: string
   factorToBase: number
+  /** `null` lo quita; sin el campo, el SERVIDOR conserva el guardado. */
+  tareWeight?: number | null
+  /** Igual que el empaque vacío: `null` lo quita; sin el campo se conserva. */
+  transferPrice?: number | null
   isPurchase?: boolean
   isDefaultOut?: boolean
 }
 
+/** Sin plazo, una respuesta que nunca llega dejaba la ficha apagada para siempre. */
+const PLAZO_DE_LAS_PRESENTACIONES = { timeout: 15_000 }
+
 export async function getRawMaterialPresentations(venueId: string, rawMaterialId: string): Promise<RawMaterialPresentation[]> {
   const response = await api.get<{ success: boolean; data: RawMaterialPresentation[] }>(
     `/api/v1/dashboard/venues/${venueId}/inventory/raw-materials/${rawMaterialId}/presentations`,
+    PLAZO_DE_LAS_PRESENTACIONES,
   )
   return response.data.data
 }
@@ -1050,10 +1213,13 @@ export async function setRawMaterialPresentations(
   venueId: string,
   rawMaterialId: string,
   presentations: RawMaterialPresentationInput[],
+  /** Las que se tenían a la vista: si ya cambiaron, el SERVIDOR contesta 409 `PRESENTATIONS_CHANGED` y no guarda nada. */
+  expectedPresentations?: Required<RawMaterialPresentationInput>[],
 ): Promise<RawMaterialPresentation[]> {
   const response = await api.put<{ success: boolean; data: RawMaterialPresentation[] }>(
     `/api/v1/dashboard/venues/${venueId}/inventory/raw-materials/${rawMaterialId}/presentations`,
-    { presentations },
+    { presentations, expectedPresentations },
+    PLAZO_DE_LAS_PRESENTACIONES,
   )
   return response.data.data
 }

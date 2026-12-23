@@ -71,7 +71,7 @@ describe('CatalogBindingsPage', () => {
     } as never)
     renderPage()
 
-    fireEvent.change(screen.getByLabelText('ID del artículo'), { target: { value: 'item-1' } })
+    fireEvent.change(screen.getByLabelText('ID del producto corporativo'), { target: { value: 'item-1' } })
     fireEvent.change(screen.getByLabelText('ID de la sucursal'), { target: { value: 'venue-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Preparar asignaciones' }))
 
@@ -105,7 +105,7 @@ describe('CatalogBindingsPage', () => {
     vi.mocked(catalogApi.confirmCatalogBindings).mockResolvedValue({ bindingBatchId: 'binding-ready', state: 'APPLIED', lines: [] })
     renderPage()
 
-    fireEvent.change(screen.getByLabelText('ID del artículo'), { target: { value: 'item-1' } })
+    fireEvent.change(screen.getByLabelText('ID del producto corporativo'), { target: { value: 'item-1' } })
     fireEvent.change(screen.getByLabelText('ID de la sucursal'), { target: { value: 'venue-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Preparar asignaciones' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Confirmar asignaciones' }))

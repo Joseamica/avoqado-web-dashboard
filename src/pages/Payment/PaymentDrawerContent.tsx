@@ -31,10 +31,12 @@ import { AddCustomerSheet, Customer, CustomerFormSheet } from './CustomerSheets'
 import { IssueRefundSheet } from './IssueRefundSheet'
 import { RefundCreditNotePanel } from './RefundCreditNotePanel'
 import { refundableItemsFromOrder } from './refundAmount'
+import { useEstadoDelPaquete } from '@/pages/Order/paqueteDelFolio'
 import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
+import { totalesDelPedido } from '@/lib/pedidoDeApp'
 
 interface PaymentDrawerContentProps {
   paymentId: string
@@ -115,7 +117,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
 
   const linkCustomerMutation = useMutation({
     mutationFn: async (customerId: string | null) => {
-      if (!orderIdForCustomer) throw new Error('Este pago no está asociado a una orden')
+      if (!orderIdForCustomer) throw new Error('Este pago no está asociado a una venta')
       const res = await api.put(`/api/v1/dashboard/venues/${venueId}/orders/${orderIdForCustomer}`, { customerId })
       return res.data
     },
@@ -142,7 +144,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     },
     onSuccess: () => {
       toast({
-        title: t('detail.toast.receiptSentTitle', { defaultValue: 'Recibo enviado' }),
+        title: t('detail.toast.receiptSentTitle', { defaultValue: 'Ticket enviado' }),
         description: t('detail.toast.receiptSentDesc', { email, defaultValue: `Enviado a ${email}` }),
       })
       setEmail('')
@@ -150,11 +152,32 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     },
     onError: () => {
       toast({
-        title: t('detail.toast.receiptErrorTitle', { defaultValue: 'No se pudo enviar el recibo' }),
+        title: t('detail.toast.receiptErrorTitle', { defaultValue: 'No se pudo enviar el ticket' }),
         variant: 'destructive',
       })
     },
   })
+
+  // hz:433063d4:D18: en una venta con paquete, «por importe» topa en lo que se puede devolver sin «Devolver paquete» (lo dice el folio).
+  // Sin renglón de paquete la ruta no se pregunta (orden vacía = apagado).
+  const hayPaquete = (payment?.order?.items ?? []).some((i: any) => i.creditPackId)
+  const folioQuery = useEstadoDelPaquete(venueId, hayPaquete ? (payment?.order?.id ?? '') : '')
+  const folioDelPaquete = folioQuery.data
+  // Mientras el tope del paquete se lee (o si no se pudo), «por importe» no enseña un máximo que no es.
+  // Una relectura (tras un aviso) también cuenta como «leyendo», y si falla, «fallo»: nunca el tope viejo. Un 403 (sin orders:read) es «no hay
+  // tope conocido»: el máximo de siempre (el servidor lo guarda), sin error.
+  const folioSinPermiso = (folioQuery.error as { response?: { status?: number } } | null)?.response?.status === 403
+  // El máximo se arma con el folio Y con los saldos del pago y de sus reembolsos: los tres cuentan (sólo en una venta con paquete).
+  const lecturas = [paymentQuery, refundsQuery, ...(folioSinPermiso ? [] : [folioQuery])]
+  const topeSinLeer: 'cargando' | 'fallo' | undefined = !hayPaquete
+    ? undefined
+    : lecturas.some(q => q.isFetching)
+      ? 'cargando'
+      : lecturas.some(q => q.isError)
+        ? 'fallo'
+        : folioSinPermiso || folioDelPaquete
+          ? undefined
+          : 'cargando'
 
   if (!payment && !isLoading && falloDeCarga(paymentQuery)) {
     return (
@@ -282,7 +305,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           <PopoverTrigger asChild>
             <Button variant="secondary" className="rounded-full px-6 flex-1 h-10 gap-2">
               <Send className="h-4 w-4" />
-              {t('detail.actions.sendReceipt', { defaultValue: 'Enviar recibo' })}
+              {t('detail.actions.sendReceipt', { defaultValue: 'Enviar ticket' })}
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-80" align="start">
@@ -333,9 +356,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
               {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
             </DropdownMenuItem>
             {linkedCustomer ? (
-              <DropdownMenuItem
-                onClick={() => abrirFichaDelCliente(linkedCustomer)}
-              >
+              <DropdownMenuItem onClick={() => abrirFichaDelCliente(linkedCustomer)}>
                 {t('detail.actions.editCustomer', { defaultValue: 'Editar cliente' })}
               </DropdownMenuItem>
             ) : (
@@ -344,7 +365,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   if (!canAttachCustomer) {
                     toast({
                       title: t('customer.noOrder', {
-                        defaultValue: 'Este pago no tiene orden asociada — no se puede agregar cliente',
+                        defaultValue: 'Este pago no tiene venta asociada — no se puede agregar cliente',
                       }),
                     })
                     return
@@ -402,7 +423,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
               label={t('detail.fields.merchantAccount', { defaultValue: 'Cuenta comercial' })}
               value={merchantAccountBank ? `${merchantAccountLabel} · ${merchantAccountBank}` : merchantAccountLabel}
             />
-            <InfoLine label={t('detail.fields.method', { defaultValue: 'Método de pago' })} value={methodDisplay} />
+            <InfoLine label={t('detail.fields.method', { defaultValue: 'Forma de pago' })} value={methodDisplay} />
             <InfoLine label={t('detail.fields.device', { defaultValue: 'Dispositivo' })} value={deviceName} />
             <InfoLine label={t('detail.fields.orderSource', { defaultValue: 'Fuente del pedido' })} value={sourceLabel} />
             <InfoLine label={t('detail.fields.attributedTo', { defaultValue: 'Venta atribuida a' })} value={staffName} />
@@ -483,10 +504,26 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           const grossSubtotal = Number(payment.order?.subtotal) || amount
           const orderDiscount = Number(payment.order?.discountAmount) || 0
           const showDiscountRow = orderDiscount > 0
-          const isFullyComped = showDiscountRow && Number(payment.order?.total ?? 0) === 0
-          const discountLabel = isFullyComped
-            ? t('detail.courtesy', { defaultValue: 'Cortesía' })
-            : t('detail.discount', { defaultValue: 'Descuento' })
+          // hz:fe3173c2:D2: los cargos de un pedido de app (bolsa, envío propio) y su promoción, como en el detalle de la venta.
+          const isAppOrder = payment.order ? totalesDelPedido(payment.order).isAppOrder : false
+          // Los cargos que cobró la app EN ESTE cobro son los que guardó al llegar el pedido (`deliveryFeeAmount`), el mismo dato que el
+          // recibo; nunca los de la orden de hoy, que un ajuste o un retiro posteriores cambian (Codex r1 #2, r2 #1, r3 #1). Sólo si con
+          // ellos los renglones suman ESTE cobro, sin retiros y nunca en una devolución; si no, como antes.
+          const cargosDelCobro = Number(payment.order?.deliveryFeeAmount ?? 0)
+          const deliveryFee =
+            isAppOrder &&
+            payment.type !== 'REFUND' &&
+            !(payment.order?.items ?? []).some((i: { removedAt?: string | null }) => i.removedAt) &&
+            cargosDelCobro > 0 &&
+            Math.abs(grossSubtotal - orderDiscount + cargosDelCobro + tip - total) < 0.005
+              ? cargosDelCobro
+              : 0
+          const isFullyComped = !isAppOrder && showDiscountRow && Number(payment.order?.total ?? 0) === 0
+          const discountLabel = isAppOrder
+            ? t('detail.appPromotion')
+            : isFullyComped
+              ? t('detail.courtesy', { defaultValue: 'Cortesía' })
+              : t('detail.discount', { defaultValue: 'Descuento' })
           return (
             <div className="rounded-xl border border-border/60 bg-card p-6 space-y-3 text-sm">
               <div className="flex items-center justify-between text-muted-foreground">
@@ -501,6 +538,12 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                 >
                   <span>{discountLabel}</span>
                   <span>−{Currency(orderDiscount)}</span>
+                </div>
+              )}
+              {deliveryFee > 0 && (
+                <div className="flex items-center justify-between text-muted-foreground">
+                  <span>{t('detail.deliveryFee')}</span>
+                  <span>{Currency(deliveryFee)}</span>
                 </div>
               )}
               <div className="flex items-center justify-between text-muted-foreground">
@@ -530,7 +573,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   rel="noopener noreferrer"
                   className="inline-block underline underline-offset-2 text-sm text-foreground hover:text-primary pt-2"
                 >
-                  {t('detail.receiptNumber', { defaultValue: 'Recibo n.º' })} {receiptLabel}
+                  {t('detail.receiptNumber', { defaultValue: 'Ticket n.º' })} {receiptLabel}
                 </a>
               )}
             </div>
@@ -550,10 +593,9 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         venueId={venueId}
         open={addCustomerOpen}
         onOpenChange={setAddCustomerOpen}
-        onConfirm={async selected => {
-          await linkCustomerMutation.mutateAsync(selected.id)
-          setAddCustomerOpen(false)
-        }}
+        saving={linkCustomerMutation.isPending}
+        // Si falla, `onError` de la mutación ya da el aviso y la hoja se queda abierta.
+        onConfirm={selected => linkCustomerMutation.mutate(selected.id, { onSuccess: () => setAddCustomerOpen(false) })}
         onCreateNew={() => {
           setAddCustomerOpen(false)
           setCustomerFormInitial(null)
@@ -575,7 +617,17 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         open={refundOpen}
         onOpenChange={setRefundOpen}
         onRefunded={() => setRefundOpen(false)}
-        orderHref={orderIdForCustomer ? `${fullBasePath}/orders/${orderIdForCustomer}` : undefined}
+        // La liga lleva a una venta: sin orders:read no se ofrece (los textos se quedan).
+        orderHref={orderIdForCustomer && can('orders:read') ? `${fullBasePath}/orders/${orderIdForCustomer}` : undefined}
+        topeSinPaquete={
+          !folioSinPermiso && folioDelPaquete?.topeSinPaqueteCents != null ? folioDelPaquete.topeSinPaqueteCents / 100 : undefined
+        }
+        orderId={orderIdForCustomer}
+        topeSinLeer={topeSinLeer}
+        onReintentarTope={() => {
+          // Se vuelve a leer lo que falló.
+          for (const q of lecturas) if (q.isError) void q.refetch()
+        }}
       />
 
       {/* Customer create/edit form */}

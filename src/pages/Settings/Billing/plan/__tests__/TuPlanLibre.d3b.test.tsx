@@ -1,0 +1,153 @@
+// Planes libres D3b (T6): cada botón de dinero de «Tu plan» pide la ventana correcta con lo que mandó el SERVIDOR (B2-S2): el plan de
+// la tarjeta, la obligación y su revisión, el apunte, la vía de «Paga 12 meses». Sin el dato que necesita, el botón no se pinta.
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { describe, expect, it, vi } from 'vitest'
+import type { PlanState } from '@/services/features.service'
+import { TuPlanLibre } from '../TuPlanLibre'
+
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
+vi.mock('react-i18next', async () => {
+  const { default: es } = await import('@/locales/es/billing.json')
+  const lookup = (key: string) => key.split('.').reduce((node: any, part) => node?.[part], es)
+  return {
+    useTranslation: () => ({
+      i18n: { language: 'es' },
+      t: (key: string, params: Record<string, unknown> = {}) =>
+        String(lookup(key) ?? params.defaultValue ?? key).replace(/\{\{(\w+)\}\}/g, (_, name) => String(params[name])),
+    }),
+  }
+})
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }))
+
+const OB = {
+  tipo: 'APUNTE' as const,
+  id: 'ap1',
+  revision: 7,
+  planId: 'BASICO_2',
+  planName: 'Básico',
+  intervalo: 'MONTHLY' as const,
+  importeCents: 57884,
+  estado: 'AL_DIA' as const,
+  seCobraEl: '2027-01-15T06:00:00.000Z',
+  hasta: '2027-01-15T06:00:00.000Z',
+}
+const COBRO = {
+  estado: 'PENDIENTE',
+  planName: 'Básico',
+  intervalo: 'MONTHLY',
+  marca: 'visa',
+  ultimos4: '4242',
+  seCobraEl: '2027-01-15T06:00:00.000Z',
+  importeCents: 57884,
+  apunteId: 'ap1',
+  revision: 7,
+}
+const base = (over: Partial<PlanState>): PlanState =>
+  ({
+    state: 'active',
+    planTier: 'BASICO_2',
+    planId: 'BASICO_2',
+    planName: 'Básico',
+    modoDelPlan: 'LIBRES',
+    obligacion: OB,
+    cobroAlVencer: COBRO,
+    planDeLaTarjeta: { planId: 'BASICO_2', planName: 'Básico' },
+    pagaDoce: null,
+    subeA: null,
+    ...over,
+  }) as unknown as PlanState
+
+function pinta(plan: PlanState, can = () => true) {
+  const onAccion = vi.fn()
+  render(
+    <MemoryRouter>
+      <TuPlanLibre
+        plan={plan}
+        grid={{ entries: [], planesDeLaOferta: {} } as never}
+        escalera={[
+          { id: 'FREE', nombre: 'Inicial', rango: 0 },
+          { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
+        ]}
+        planesPublicos={[]}
+        can={can}
+        onAccion={onAccion}
+      />
+    </MemoryRouter>,
+  )
+  return onAccion
+}
+
+describe('TuPlanLibre · botones de D3b', () => {
+  it('«Cambiar tarjeta» y «Quitar tarjeta» llevan el plan de la tarjeta, la obligación y su revisión', async () => {
+    const onAccion = pinta(base({ botones: ['CAMBIAR_TARJETA', 'QUITAR_TARJETA'] }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar tarjeta' }))
+    expect(onAccion).toHaveBeenLastCalledWith({ tipo: 'TARJETA', plan: { planId: 'BASICO_2', planName: 'Básico', intervalo: 'MONTHLY' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar tarjeta' }))
+    expect(onAccion).toHaveBeenLastCalledWith({
+      tipo: 'CAMBIO',
+      cambio: {
+        tipo: 'QUITAR',
+        obligacionId: 'ap1',
+        revision: 7,
+        planName: 'Básico',
+        ultimos4: '4242',
+        seCobraEl: '2027-01-15T06:00:00.000Z',
+        enLaGracia: false,
+        gratis: 'Inicial',
+      },
+    })
+  })
+
+  it('«Paga 12 meses» va por su vía: APUNTE con el apunte, COMPRA y PAGAR_HOY compran el anual, GUARDAR guarda la tarjeta anual', async () => {
+    const apunte = pinta(
+      base({ botones: ['PAGA_12_MESES'], pagaDoce: { via: 'APUNTE', planId: 'BASICO_2', planName: 'Básico', importeCents: 578840 } }),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Paga 12 meses' }))
+    expect(apunte).toHaveBeenLastCalledWith({
+      tipo: 'CAMBIO',
+      cambio: { tipo: 'ANUAL', apunteId: 'ap1', revision: 7, planName: 'Básico', importeCents: 578840, desde: '2027-01-15T06:00:00.000Z' },
+    })
+    for (const [via, tipo] of [
+      ['COMPRA', 'COMPRAR'],
+      ['PAGAR_HOY', 'COMPRAR'],
+      ['GUARDAR', 'TARJETA'],
+    ] as const) {
+      document.body.innerHTML = ''
+      const onAccion = pinta(
+        base({ botones: ['PAGA_12_MESES'], pagaDoce: { via, planId: 'BASICO_2', planName: 'Básico', importeCents: null } }),
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Paga 12 meses' }))
+      expect(onAccion).toHaveBeenLastCalledWith({ tipo, plan: { planId: 'BASICO_2', planName: 'Básico', intervalo: 'YEARLY' } })
+    }
+  })
+
+  it('«Pagar ahora» lleva lo que se debe; en la gracia, quitar dice que ya no se intenta', async () => {
+    const onAccion = pinta(base({ botones: ['PAGAR_AHORA', 'QUITAR_TARJETA'], obligacion: { ...OB, estado: 'FALLO' } }))
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
+    expect(onAccion).toHaveBeenLastCalledWith({ tipo: 'PAGAR_AHORA', deuda: { planName: 'Básico' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar tarjeta' }))
+    expect(onAccion.mock.lastCall?.[0].cambio.enLaGracia).toBe(true)
+  })
+
+  it('sin el dato que necesita no se pinta: «Quitar» sin obligación, «Paga 12 meses» APUNTE sin importe', () => {
+    pinta(
+      base({
+        botones: ['QUITAR_TARJETA', 'PAGA_12_MESES'],
+        obligacion: null,
+        pagaDoce: { via: 'APUNTE', planId: 'BASICO_2', planName: 'Básico', importeCents: null },
+      }),
+    )
+    expect(screen.queryByRole('button', { name: 'Quitar tarjeta' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Paga 12 meses' })).toBeNull()
+  })
+
+  it('sin permiso para gestionar suscripciones, ningún botón de dinero', () => {
+    pinta(base({ botones: ['PAGAR_AHORA', 'QUITAR_TARJETA', 'CAMBIAR_TARJETA'] }), () => false)
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+})

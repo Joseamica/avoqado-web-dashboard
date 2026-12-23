@@ -110,6 +110,8 @@ function DuplicateVenueForm({
   const [addressText, setAddressText] = useState('')
   const [place, setPlace] = useState<PlaceDetails | null>(null)
   const [supervisorStaffId, setSupervisorStaffId] = useState('')
+  // Mientras Google contesta la sugerencia elegida, la tienda saldría con la dirección de antes.
+  const [buscandoDireccion, setBuscandoDireccion] = useState(false)
 
   const template = options.templates.find(v => v.id === templateVenueId)
   const trimmedName = name.trim()
@@ -139,7 +141,7 @@ function DuplicateVenueForm({
       set(value)
     }
 
-  const canSubmit = !!template && trimmedName.length >= 3 && !clash.choca && placeComplete && !!supervisorStaffId && !mutation.isPending
+  const canSubmit = !!template && trimmedName.length >= 3 && !clash.choca && placeComplete && !!supervisorStaffId && !buscandoDireccion && !mutation.isPending
 
   // Dos clics en el mismo instante salen antes de que React pinte el botón apagado (full-testing 4-nov): un seguro propio.
   const enviando = useRef(false)
@@ -235,6 +237,7 @@ function DuplicateVenueForm({
               setAddressText(texto)
               setPlace(null)
             })}
+            onBuscando={setBuscandoDireccion}
           />
           {place && placeComplete && (
             <p className="text-xs text-muted-foreground">{[place.city, place.state, place.zipCode].join(', ')}</p>
@@ -309,6 +312,7 @@ export function DuplicatedVenueNotice({
         <CheckCircle2 className="h-4 w-4 text-primary" />
         {t('venues.duplicate.success', { name: venue.name })}
       </p>
+      {!!venue.seatCapSuspended && <p className="mt-2 text-foreground">{t('venues.duplicate.seatCap', { count: venue.seatCapSuspended })}</p>}
       <p className="mt-2 text-muted-foreground">{t('venues.duplicate.supervisorPin')}</p>
       <p className="mt-2 text-muted-foreground">{t('venues.duplicate.pendingTitle')}</p>
       <ul className="mt-1 space-y-1">

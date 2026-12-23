@@ -9,14 +9,17 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAccess } from '@/hooks/use-access'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { useNombreDelPlan } from '@/hooks/usePlanOffer'
 import { cn } from '@/lib/utils'
 import { TerminalAreaTicketEditor } from '@/pages/Settings/components/areaTickets/TerminalAreaTicketEditor'
 import { getAreaTicketOverview } from '@/services/areaTickets.service'
 import { esDisenoDeFabrica, superficieDeLaPantalla } from '../customer-display/model'
 import { useCustomerDisplay, usePasosDelCobro } from '../customer-display/queries'
 import { papelCorto, papelDelAparato, type AreaDeLaFicha } from '../papelDelAparato'
+import { CajaDeEsteAparato } from './CajaDeEsteAparato'
 import { DeviceMenusEditor } from './DeviceMenusEditor'
 import type { SeccionDeLaFicha } from './useIrALaSeccion'
+import type { CajaDeLaFicha } from '@/services/tpv.service'
 
 export interface DeviceMenusDeLaFicha {
   menus: Array<{ id: string; name: string }>
@@ -35,6 +38,10 @@ export interface FichaDelBloque {
   fulfillmentArea?: AreaDeLaFicha | null
   areaTicketsEnabled?: boolean
   deviceMenus?: DeviceMenusDeLaFicha
+  /** Varias cajas (hz:de3ca3e4:D1): la caja de la ficha. Sin `caja` = SERVIDOR sin varias cajas (no se pinta el renglón). */
+  cashRegisterId?: string | null
+  sinCaja?: boolean
+  caja?: CajaDeLaFicha
 }
 
 const PASOS = [
@@ -77,6 +84,7 @@ export function DeviceSetupBlock({
         <dl className="divide-y divide-border">
           <RenglonDelPapel venueId={venueId} tpv={tpv} fullBasePath={fullBasePath} />
           {tpv.deviceMenus && <RenglonDelMenu tpv={tpv} deviceMenus={tpv.deviceMenus} fullBasePath={fullBasePath} />}
+          <CajaDeEsteAparato key={tpv.id} venueId={venueId} tpv={tpv} />
           {superficie !== 'ninguna' && <RenglonDelCobro tpv={tpv} noCobra={papel?.noCobra ?? false} onGoTo={onGoTo} />}
           {superficie === 'diseno' && can('customer-display:read') && <RenglonDeLaPantalla venueId={venueId} tpv={tpv} onGoTo={onGoTo} />}
         </dl>
@@ -211,7 +219,11 @@ function RenglonDelMenu({
   const [editando, setEditando] = useState(false)
   // 🔴 Hasta que el plan se resuelve, el acceso es provisional (fail-open): sin botón, ni para el teclado (Codex r2 #2).
   const puedeCambiar = can('tpv:update') && plan.isResolved && plan.hasAccess
-  const tier = plan.requiredTier.charAt(0) + plan.requiredTier.slice(1).toLowerCase()
+  // `null` = ya ningún plan trae el menú del aparato y 'FREE' = no hay a qué mejorar: sin invitación a un plan.
+  // Planes libres: el plan que lo abre (Básico, por ejemplo) manda sobre el tier.
+  const conInvitacion = plan.requiredPlan ? plan.requiredPlan.id !== 'FREE' : plan.requiredTier !== null && plan.requiredTier !== 'FREE'
+  const nombreDelTier = useNombreDelPlan(plan.requiredTier ?? 'PRO')
+  const tier = plan.requiredPlan?.nombre ?? nombreDelTier
 
   return (
     <Renglon
@@ -220,7 +232,7 @@ function RenglonDelMenu({
       action={
         puedeCambiar ? (
           <BotonCambiar onClick={() => setEditando(true)} tour="device-setup-menu-change" />
-        ) : plan.isResolved && !plan.hasAccess ? (
+        ) : plan.isResolved && !plan.hasAccess && conInvitacion ? (
           <Link to={`${fullBasePath}/devices?tab=menus`} className="text-xs font-medium text-foreground underline underline-offset-4">
             {t('device.setup.menuPlanInvite', { tier })}
           </Link>

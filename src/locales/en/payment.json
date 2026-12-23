@@ -45,7 +45,7 @@
       "card": "Card on terminal",
       "bankTransfer": "Bank transfer",
       "giftCard": "Store credit",
-      "tender": "Original payment method",
+      "tender": "Business payment type",
       "storeCredit": "Store credit"
     },
     "reasons": {
@@ -57,7 +57,8 @@
       "chargeAmountMismatch": "The terminal charged a different amount",
       "lateChargeAfterRelease": "The charge arrived after cancelling the exchange",
       "terminalRefundAfterExchange": "The terminal refunded to the card what this exchange already used",
-      "originalChangedWhilePending": "The original sale changed while collecting payment"
+      "originalChangedWhilePending": "The original sale changed while collecting payment",
+      "packMoneyReserved": "The order's pack no longer holds its money: check it on the order"
     },
     "staff": "Performed by: {{name}}",
     "expectedCharge": "Expected amount: {{amount}}",
@@ -259,7 +260,8 @@
       "DEBIT_CARD": "Debit card",
       "DIGITAL_WALLET": "Digital wallet",
       "BANK_TRANSFER": "Bank transfer",
-      "CRYPTOCURRENCY": "Cryptocurrency"
+      "CRYPTOCURRENCY": "Cryptocurrency",
+      "OTHER": "Other method"
     },
     "labels": {
       "receipt": "Receipt",
@@ -275,6 +277,7 @@
       "note": "Note: {{note}}",
       "weight": "Weight: {{weight}} kg",
       "unitPrice": "{{count}}× {{price}}",
+      "extraIncluded": "+{{price}} included",
       "noItems": "No individual items recorded",
       "orderTotal": "Order total",
       "subtotal": "Subtotal",
@@ -289,7 +292,8 @@
       "paidInCash": "Paid in cash",
       "totalRefunded": "Total Refunded",
       "shareThisReceipt": "Share this receipt",
-      "cashRounding": "Rounding"
+      "cashRounding": "Rounding",
+      "deliveryFee": "Delivery order fees"
     },
     "actions": {
       "copied": "Copied!",
@@ -638,7 +642,9 @@
       "source": "Source"
     },
     "cashRounding": "Cash rounding",
-    "cashReceived": "Cash"
+    "cashReceived": "Cash",
+    "deliveryFee": "Delivery order fees",
+    "appPromotion": "App promotion"
   },
   "paymentProviders": {
     "title": "Payment Providers",
@@ -796,7 +802,13 @@
     "errorUnknownTitle": "Refund not confirmed",
     "errors": {
       "unknown": "We don't know if the refund went through. Trying again in this same window won't duplicate it. If you close it, check this payment's refunds before making another one.",
-      "forbidden": "You don't have permission to issue refunds. Ask whoever manages the business."
+      "forbidden": "You don't have permission to issue refunds. Ask whoever manages the business.",
+      "packMoneyReserved": "The pack is refunded on the order, with «Refund pack»."
+    },
+    "packCap": {
+      "loading": "Reading how much can be refunded without touching the pack…",
+      "failed": "Couldn't read how much can be refunded without touching the pack.",
+      "retry": "Retry"
     },
     "reasons": {
       "RETURNED_GOODS": "Returned goods",
@@ -822,7 +834,7 @@
     },
     "items": {
       "heading": "Select the items to refund",
-      "note": "The item amount includes taxes and discounts, if any. The employee's commission from the original sale won't change.",
+      "note": "The item amount includes taxes and discounts, if any. If the sale earned the employee a commission, the refunded part is deducted from it.",
       "column": {
         "item": "Items",
         "amount": "Amount"
@@ -835,7 +847,9 @@
       "tipUntouched": "Server's tip untouched",
       "includeTip": "Include tip in the refund",
       "includeTipOn": "The payment's tip is refunded too.",
-      "includeTipOff": "Only the items are refunded; the server's tip stays untouched."
+      "includeTipOff": "Only the items are refunded; the server's tip stays untouched.",
+      "packNote": "The pack is refunded on the order, with «Refund pack»",
+      "packNoteLink": "Go to the order"
     },
     "amount": {
       "heading": "Select the amount to refund",
@@ -847,6 +861,7 @@
       "selectReason": "Select a reason",
       "includeTip": "Include tip in the refund",
       "includeTipOn": "The refund is split proportionally between the sale and the original payment's tip.",
+      "includeTipPack": "Up to {{amount}} comes from the sale; the rest comes from the tip.",
       "includeTipOff": "Only the product is refunded; the server's tip stays untouched.",
       "exceeds": "The amount exceeds the maximum refundable"
     },
@@ -855,6 +870,10 @@
     "alreadyIssued": "This window already issued a refund with different details (the one we couldn't confirm did go through). Check this payment's refunds; if you need another one, close and reopen this window."
   },
   "customer": {
+    "form": {
+      "createdNotLinked": "The customer is already saved. We still need to confirm it was linked to this payment.",
+      "linkToPayment": "Link to payment"
+    },
     "unlinkBlocked": {
       "paid": "This sale is already paid: its customer stays and can’t be removed.",
       "cancelled": "This sale is cancelled: its customer can no longer be changed.",

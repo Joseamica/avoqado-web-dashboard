@@ -4,7 +4,8 @@ export type CreditTransactionType = 'PURCHASE' | 'REDEEM' | 'EXPIRE' | 'REFUND' 
 export interface CreditPackItem {
 	id: string
 	productId: string
-	product: { id: string; name: string; type: string; price: number; imageUrl?: string; duration?: number }
+	/** hz:3a184f5b:D5: `allowCreditRedemption`, `deletedAt` y `active` llegan en la lista del panel (no en otras respuestas). */
+	product: { id: string; name: string; type: string; price: number; imageUrl?: string; duration?: number; allowCreditRedemption?: boolean; deletedAt?: string | null; active?: boolean }
 	/** Un renglón Ilimitado trae 99,999 por dentro: nunca se enseña (D679). */
 	quantity: number
 	unlimited?: boolean
@@ -20,7 +21,9 @@ export interface CreditPack {
 	description?: string
 	price: number
 	currency: string
-	validityDays?: number
+	validityDays?: number | null
+	/** hz:79185340:D6: los días corren desde la primera clase reservada, no desde la compra. Ausente (SERVIDOR viejo) = apagado. */
+	validityStartsOnFirstClass?: boolean
 	maxPerCustomer?: number
 	active: boolean
 	displayOrder: number
@@ -30,6 +33,8 @@ export interface CreditPack {
 	/** Etiqueta destacada que sale arriba del paquete en la página de reservas. */
 	badgeText?: string | null
 	badgeIcon?: CreditPackBadgeIcon | null
+	/** hz:3a184f5b:D5: clases que hoy impiden venderlo (inactivas, borradas o sin «Acepta paquetes»). Vacío o ausente = se vende. */
+	clasesSinPaquetes?: string[]
 	createdAt: string
 	updatedAt: string
 }
@@ -42,13 +47,28 @@ export interface CreditPackPurchase {
 	creditPackId: string
 	creditPack: { name: string }
 	purchasedAt: string
-	expiresAt?: string
+	expiresAt?: string | null
+	/** hz:79185340:D6: días de vigencia que corren desde la primera clase. `null` o ausente = compra normal; con número y `expiresAt`
+	 * vacío, todavía no se estrena (no hay primera clase). */
+	daysFromFirstClass?: number | null
 	status: CreditPurchaseStatus
+	/** hz:c222f6db:D4: el estado que se ENSEÑA. Una compra vencida sigue `ACTIVE` en `status` (cambiarle el vencimiento la revive) y aquí dice
+	 * `EXPIRED`. Los botones se deciden con `status`. Un SERVIDOR anterior no lo manda. */
+	displayStatus?: CreditPurchaseStatus
 	amountPaid: number
 	itemBalances: CreditItemBalance[]
 	/** Sólo en compras con un Ilimitado (D679): faltas contadas por reserva; no castigan. */
 	faltas?: { noLlego: number; cancelTarde: number }
+	/** Sólo si la compra se pagó en el folio de la tienda (hz:433063d4:D18). */
+	origen?: { folio: string; orderId: string }
+	/** hz:c222f6db:D1: la trajeron de otro sistema (Excel); aquí no se cobró. */
+	importada?: boolean
+	/** Sólo si se devolvió desde el folio: lo devuelto de verdad (todas las devoluciones del renglón), en centavos. */
+	/** `devueltoCents` falta si quien lo ve no puede ver pagos. */
+	devolucion?: { estado: 'DEVUELTO'; origen?: 'PUERTA' | 'RETIRAR' | 'POR_FUERA'; devueltoCents?: number; quien: string; at: string; clasesRetiradas: number }
 	createdAt: string
+	/** La versión que se vio: «Cambiar vencimiento» la manda para no pisar un cambio de otra persona. */
+	updatedAt?: string
 }
 
 export interface CreditItemBalance {
@@ -82,6 +102,8 @@ export interface CreateCreditPackRequest {
 	price: number
 	currency?: string
 	validityDays?: number
+	/** Sólo se manda prendido: apagado no se manda (hz:79185340:D6). */
+	validityStartsOnFirstClass?: boolean
 	maxPerCustomer?: number
 	displayOrder?: number
 	badgeText?: string | null
@@ -91,23 +113,34 @@ export interface CreateCreditPackRequest {
 	items: { productId: string; quantity?: number; unlimited: boolean }[]
 }
 
-export type UpdateCreditPackRequest = Partial<CreateCreditPackRequest> & { active?: boolean }
+export type UpdateCreditPackRequest = Omit<Partial<CreateCreditPackRequest>, 'maxPerCustomer' | 'validityDays'> & {
+	active?: boolean
+	/** `null` quita los días de validez; con ellos se apaga «desde la primera clase» (hz:79185340:D6). Al crear no se manda. */
+	validityDays?: number | null
+	/** `null` quita el máximo por cliente (hz:bfb358f8:D1); al crear no se manda. */
+	maxPerCustomer?: number | null
+}
 
 export interface PurchaseQueryParams {
 	customerId?: string
-	status?: CreditPurchaseStatus
+	status?: CreditPurchaseStatus[]
+	/** Nombre, correo o teléfono de la clienta. */
+	search?: string
 	page?: number
 	limit?: number
 }
 
 export interface TransactionQueryParams {
 	customerId?: string
-	type?: CreditTransactionType
+	type?: CreditTransactionType[]
+	/** Nombre, correo o teléfono de la clienta. */
+	search?: string
 	page?: number
 	limit?: number
 }
 
 export interface PaginatedResponse<T> {
 	data: T[]
-	meta: { page: number; limit: number; total: number; totalPages: number }
+	/** `searchCapped`: la búsqueda encontró a más clientes que el tope; sólo viene lo de los más nuevos. */
+	meta: { page: number; limit: number; total: number; totalPages: number; searchCapped?: boolean }
 }

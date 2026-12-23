@@ -10,7 +10,7 @@ const Pagination = ({ className, ...props }: React.ComponentProps<"nav">) => {
   return (
     <nav
       role="navigation"
-      aria-label={t('common:pagination')}
+      aria-label={t('common:pagination_label')}
       className={cn("mx-auto flex w-full justify-center", className)}
       {...props}
     />

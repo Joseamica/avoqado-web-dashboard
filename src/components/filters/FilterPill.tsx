@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
@@ -146,19 +147,20 @@ interface FilterPopoverFooterProps {
 export function FilterPopoverFooter({
   onApply,
   onClear,
-  applyLabel = 'Aplicar',
-  clearLabel = 'Limpiar',
+  applyLabel,
+  clearLabel,
   showClear = true,
 }: FilterPopoverFooterProps) {
+  const { t } = useTranslation('common')
   return (
     <div className="flex items-center gap-2 border-t p-3">
       {showClear && onClear && (
         <Button variant="ghost" size="sm" onClick={onClear} className="flex-1">
-          {clearLabel}
+          {clearLabel ?? t('clear', { defaultValue: 'Limpiar' })}
         </Button>
       )}
       <Button size="sm" onClick={onApply} className="flex-1">
-        {applyLabel}
+        {applyLabel ?? t('apply', { defaultValue: 'Aplicar' })}
       </Button>
     </div>
   )

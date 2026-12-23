@@ -9,7 +9,7 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { TpvCommandType } from '@/types/tpv-commands'
@@ -44,10 +44,6 @@ vi.mock('@/context/SocketContext', () => ({
 
 vi.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toast: () => undefined }),
-}))
-
-vi.mock('@/components/PermissionGate', () => ({
-  PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
 
 vi.mock('react-i18next', () => ({
@@ -110,9 +106,72 @@ describe('RemoteCommandPanel · borrar de fábrica sólo con `tpv-factory-reset:
   })
 
   it('REGRESIÓN: los demás comandos no dependen de ese permiso', () => {
+    permisos.add('tpv:command:restart')
     renderPanel()
 
     expect(screen.getByText('commands.types.RESTART')).toBeInTheDocument()
     expect(screen.getByText('commands.types.SYNC_DATA')).toBeInTheDocument()
+  })
+})
+
+/**
+ * Cada botón pide la misma casilla que su ruta en el SERVIDOR (hz:30cef9bc:D2): si el dueño le quita «Bloquear» o «Reiniciar»
+ * a un puesto, el botón ya no sale (antes salía y el servidor dejaba pasar el comando igual).
+ */
+describe('RemoteCommandPanel · cada botón pide su casilla', () => {
+  const todos = [
+    TpvCommandType.RESTART,
+    TpvCommandType.SYNC_DATA,
+    TpvCommandType.LOCK,
+    TpvCommandType.UNLOCK,
+    TpvCommandType.MAINTENANCE_MODE,
+    TpvCommandType.EXIT_MAINTENANCE,
+  ]
+
+  beforeEach(() => {
+    permisos = new Set(['tpv:command'])
+  })
+
+  it('🔴 sin «Reiniciar», «Bloquear» ni «Modo Mantenimiento» sólo quedan los comandos sin casilla', () => {
+    renderPanel({ supportedRemoteCommands: todos })
+
+    expect(screen.queryByText('commands.types.RESTART')).not.toBeInTheDocument()
+    expect(screen.queryByText('actions.unlocked')).not.toBeInTheDocument()
+    expect(screen.queryByText('actions.maintenance')).not.toBeInTheDocument()
+    expect(screen.getByText('commands.types.SYNC_DATA')).toBeInTheDocument()
+  })
+
+  it('con cada casilla aparece su botón', () => {
+    permisos = new Set(['tpv:command', 'tpv:command:restart', 'tpv:command:lock', 'tpv:command:maintenance'])
+    renderPanel({ supportedRemoteCommands: todos })
+
+    expect(screen.getByText('commands.types.RESTART')).toBeInTheDocument()
+    expect(screen.getByText('actions.unlocked')).toBeInTheDocument()
+    expect(screen.getByText('actions.maintenance')).toBeInTheDocument()
+  })
+
+  it('🔴 la casilla basta sola, como en el SERVIDOR: sin «Enviar comandos remotos» sale sólo lo que tiene casilla', () => {
+    permisos = new Set(['tpv:command:lock'])
+    renderPanel({ supportedRemoteCommands: todos })
+
+    expect(screen.getByText('actions.unlocked')).toBeInTheDocument()
+    expect(screen.queryByText('commands.types.SYNC_DATA')).not.toBeInTheDocument()
+    expect(screen.queryByText('commands.types.RESTART')).not.toBeInTheDocument()
+  })
+
+  it('🔴 sin ninguna casilla de comandos, el panel no se ve', () => {
+    permisos = new Set(['tpv:read', 'tpv-factory-reset:execute'])
+    renderPanel({ supportedRemoteCommands: todos })
+
+    expect(screen.queryByText('commands.remoteCommands')).not.toBeInTheDocument()
+  })
+
+  it('🔴 una casilla no prende las otras', () => {
+    permisos = new Set(['tpv:command', 'tpv:command:lock'])
+    renderPanel({ supportedRemoteCommands: todos })
+
+    expect(screen.getByText('actions.unlocked')).toBeInTheDocument()
+    expect(screen.queryByText('commands.types.RESTART')).not.toBeInTheDocument()
+    expect(screen.queryByText('actions.maintenance')).not.toBeInTheDocument()
   })
 })

@@ -2,6 +2,7 @@
 
 import api from '@/api'
 import Papa from 'papaparse'
+import { quitarEscapeCsv, textoSeguroCsv } from '@/utils/textoSeguroCsv'
 
 export interface BasicCSVRow {
   name: string
@@ -14,6 +15,8 @@ export interface BasicCSVRow {
 
 export interface AdvancedCSVRow extends BasicCSVRow {
   cost?: string
+  /** Marca del producto (hz:5fad4f26:D18): «Marca» en la plantilla, «Vendor» en Shopify. */
+  brand?: string
   tags?: string
   allergens?: string
   track_inventory?: string
@@ -44,6 +47,8 @@ export interface ParsedProduct {
   price: number
   cost?: number
   description?: string
+  /** Marca (hz:5fad4f26:D18). Sin valor = la marca del producto no se toca. */
+  brand?: string
   type: 'FOOD' | 'BEVERAGE' | 'ALCOHOL' | 'RETAIL' | 'SERVICE'
   tags?: string[]
   allergens?: string[]
@@ -199,6 +204,7 @@ export const SYSTEM_FIELDS = [
   { key: 'description', label: 'Description', required: false, description: 'Item details' },
   { key: 'type', label: 'Type', required: false, description: 'FOOD, BEVERAGE, etc.' },
   { key: 'cost', label: 'Cost', required: false, description: 'Item cost' },
+  { key: 'brand', label: 'Brand', required: false, description: 'Product brand, e.g. Sabritas (not the supplier)' },
   { key: 'tags', label: 'Tags', required: false, description: 'Pipe separated tags' },
   { key: 'modifier_groups', label: 'Modifier Groups', required: false, description: 'Complex modifier string' },
   { key: 'modifiers', label: 'Modifiers', required: false, description: 'Complex modifiers string' },
@@ -214,6 +220,8 @@ export const SYSTEM_FIELDS = [
 /** Los encabezados de familia de la plantilla en español, de Shopify («Option1 Name») y de Square («Option Name 1»). */
 const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = {
   family: ['familia'],
+  // La «Marca» de la plantilla en español y el «Vendor» de Shopify (ahí es la marca, no el proveedor).
+  brand: ['marca', 'vendor'],
   ...Object.fromEntries(
     [1, 2, 3].flatMap(n => [
       [`option${n}Name`, [`opcion ${n}`, `option${n} name`, `option name ${n}`]],
@@ -221,6 +229,8 @@ const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = 
     ]),
   ),
 }
+/** Campos que sólo se adivinan por nombre exacto, nunca por parecido. */
+const SOLO_NOMBRE_EXACTO = new Set<string>(['brand'])
 const normal = (s: string) =>
   s
     .normalize('NFD')
@@ -241,14 +251,20 @@ export function adivinarMapeo(headers: string[]): Record<string, string> {
     usadas.add(h)
   }
   for (const f of SYSTEM_FIELDS) {
+    // Por PRIORIDAD de nombre (clave, etiqueta, alias en su orden), no por el orden de las columnas: con «Vendor» antes que «Brand»,
+    // gana «Brand» y «Vendor» queda de respaldo (Codex D18 #7).
     const nombres = [f.key, f.label, ...(ALIAS[f.key] ?? [])].map(normal)
-    tomar(
-      f.key,
-      headers.find(h => !usadas.has(h) && nombres.includes(normal(h))),
-    )
+    for (const nombre of nombres) {
+      const h = headers.find(h => !usadas.has(h) && normal(h) === nombre)
+      if (h) {
+        tomar(f.key, h)
+        break
+      }
+    }
   }
   for (const f of SYSTEM_FIELDS)
-    if (!mapeo[f.key])
+    // La marca sólo por nombre exacto: un encabezado parecido («brand_notes») se elige a mano (Codex D18 #7).
+    if (!mapeo[f.key] && !SOLO_NOMBRE_EXACTO.has(f.key))
       tomar(
         f.key,
         headers.find(h => !usadas.has(h) && h.toLowerCase().includes(f.key.toLowerCase())),
@@ -420,6 +436,10 @@ export function transformCSVData(data: AdvancedCSVRow[], isAdvanced: boolean): P
 
     const family = familiaDe(row)
     if (family) product.family = family
+    // Marca (hz:5fad4f26:D18): sólo si la celda trae algo; vacía = la marca del producto no se toca.
+    // Un archivo exportado por nosotros protege con apóstrofo la marca que parece fórmula («'=X»): al volver a importarlo, se quita.
+    const brand = row.brand === undefined ? undefined : quitarEscapeCsv(row.brand.replace(/\s+/g, ' ').trim())
+    if (brand) product.brand = brand
 
     // Add advanced fields if present
     if (isAdvanced) {
@@ -513,6 +533,8 @@ export async function exportCurrentMenu(
       })
     })
   } else {
+    // Marca (hz:5fad4f26:D18): la columna va AL FINAL y sólo si algún producto tiene marca; sin marcas el archivo es el de siempre.
+    const conMarca = products.some(p => typeof p.brand === 'string' && p.brand.trim() !== '')
     // Advanced template header
     rows.push([
       'name',
@@ -530,6 +552,7 @@ export async function exportCurrentMenu(
       'min_stock',
       'modifier_groups',
       'modifiers',
+      ...(conMarca ? ['brand'] : []),
     ])
 
     // Add products with full details
@@ -582,6 +605,8 @@ export async function exportCurrentMenu(
           product.inventory?.minimumStock?.toString() || '',
           modifierGroupsStr,
           modifiersStr,
+          // Texto que escribió alguien: si parece fórmula, con apóstrofo delante (Codex D18 #8). Re-importar lo quita.
+          ...(conMarca ? [textoSeguroCsv(product.brand || '')] : []),
         ])
       })
     })

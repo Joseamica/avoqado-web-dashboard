@@ -11,13 +11,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   permisos: [] as string[],
-  plan: { hasAccess: true, isResolved: true, requiredTier: 'PRO', isLoading: false },
+  plan: { hasAccess: true, isResolved: true, requiredTier: 'PRO' as string | null, isLoading: false } as {
+    hasAccess: boolean
+    isResolved: boolean
+    requiredTier: string | null
+    isLoading: boolean
+    requiredPlan?: { id: string; nombre: string; rango: number } | null
+  },
   overview: vi.fn(),
   pasos: { data: undefined as Record<string, boolean> | undefined, isLoading: false, isError: false },
   pantalla: { data: undefined as { design: unknown } | undefined, isLoading: false, isError: false },
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => h.permisos.includes(p) }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => h.plan }))
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
 vi.mock('@/services/areaTickets.service', () => ({ getAreaTicketOverview: h.overview }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o ? `${k}(${Object.values(o).join(',')})` : k) }),
@@ -27,6 +37,16 @@ vi.mock('@/pages/Settings/components/areaTickets/TerminalAreaTicketEditor', () =
     <div data-testid="editor-de-vales" data-terminal={p.terminal.id} data-bascula={String(p.showScale)} />
   ),
 }))
+// La caja guarda estado propio: este doble lo congela al montarse, así se ve si cambiar de aparato lo vuelve a montar (M2).
+vi.mock('../components/CajaDeEsteAparato', async () => {
+  const { useState } = await import('react')
+  return {
+    CajaDeEsteAparato: (p: { tpv: { id: string } }) => {
+      const [montadoCon] = useState(p.tpv.id)
+      return <div data-testid="caja-del-aparato" data-montado-con={montadoCon} />
+    },
+  }
+})
 vi.mock('../components/DeviceMenusEditor', () => ({ DeviceMenusEditor: () => <div data-testid="editor-de-menus" /> }))
 vi.mock('../customer-display/queries', () => ({
   usePasosDelCobro: () => h.pasos,
@@ -121,6 +141,21 @@ describe('DeviceSetupBlock (casos migrados del Paso 1)', () => {
   })
 })
 
+describe('DeviceSetupBlock (varias cajas)', () => {
+  it('M2: otra ficha (otro aparato) vuelve a montar la caja, sin heredar lo que guardó la anterior', () => {
+    const { rerender } = pintar(pc())
+    expect(screen.getByTestId('caja-del-aparato')).toHaveAttribute('data-montado-con', 't1')
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <DeviceSetupBlock venueId="v1" tpv={pc({ id: 't2' })} fullBasePath={BASE} onGoTo={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByTestId('caja-del-aparato')).toHaveAttribute('data-montado-con', 't2')
+  })
+})
+
 describe('DeviceSetupBlock (Paso 2: cambiar en sitio)', () => {
   it('Cambiar del papel abre el editor encima y no navega', async () => {
     h.overview.mockResolvedValue({ terminals: [{ id: 't1', name: 'Caja 1' }], areas: [], scaleProfiles: [], effective: { scales: true } })
@@ -163,13 +198,40 @@ describe('DeviceSetupBlock (Paso 2: cambiar en sitio)', () => {
     expect(await screen.findByTestId('editor-de-menus')).toBeInTheDocument()
   })
 
+  it('si el menú del aparato bajó a Gratis (y la foto del acceso aún no lo trae), no invita a «el plan Gratis»', () => {
+    h.plan = { hasAccess: false, isResolved: true, requiredTier: 'FREE', isLoading: false }
+    pintar(pc({ areaTicketsEnabled: false, deviceMenus: { menus: [], needsAppUpdate: false } }))
+    expect(within(renglon('device-setup-menu')).queryByRole('link')).toBeNull()
+  })
+
+  it('si el menú del aparato ya no lo trae ningún plan, no hay invitación a un plan que no lo trae', () => {
+    h.plan = { hasAccess: false, isResolved: true, requiredTier: null, isLoading: false }
+    pintar(pc({ areaTicketsEnabled: false, deviceMenus: { menus: [], needsAppUpdate: false } }))
+    const menu = renglon('device-setup-menu')
+    expect(within(menu).getByText('device.role.allMenus')).toBeInTheDocument()
+    expect(within(menu).queryByRole('link')).toBeNull()
+  })
+
+  it('planes libres: la invitación nombra el plan que abre el menú del aparato (Básico), no el tier', () => {
+    h.plan = {
+      hasAccess: false,
+      isResolved: true,
+      requiredTier: 'PRO',
+      isLoading: false,
+      requiredPlan: { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
+    }
+    pintar(pc({ areaTicketsEnabled: false, deviceMenus: { menus: [], needsAppUpdate: false } }))
+    const menu = renglon('device-setup-menu')
+    expect(within(menu).getByRole('link', { name: 'device.setup.menuPlanInvite(Básico)' })).toBeInTheDocument()
+  })
+
   it('sin Pro el menú dice Todos los menús y no hay botón Cambiar ni con teclado', async () => {
     h.plan = { hasAccess: false, isResolved: true, requiredTier: 'PRO', isLoading: false }
     pintar(pc({ areaTicketsEnabled: false, deviceMenus: { menus: [], needsAppUpdate: false } }))
     const menu = renglon('device-setup-menu')
     expect(within(menu).getByText('device.role.allMenus')).toBeInTheDocument()
     expect(within(menu).queryByRole('button')).toBeNull()
-    expect(within(menu).getByRole('link', { name: 'device.setup.menuPlanInvite(Pro)' })).toHaveAttribute('href', `${BASE}/devices?tab=menus`)
+    expect(within(menu).getByRole('link', { name: 'device.setup.menuPlanInvite(plan.tiers.pro.name)' })).toHaveAttribute('href', `${BASE}/devices?tab=menus`)
     // Con el teclado, lo único enfocable del renglón es la invitación de plan.
     const user = userEvent.setup()
     for (let i = 0; i < 10; i++) {

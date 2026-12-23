@@ -16,7 +16,7 @@ interface StatusFilterTabsProps {
 export function StatusFilterTabs({ tabs, activeTab, onTabChange, className }: StatusFilterTabsProps) {
   return (
     <div className={cn('border-b border-border', className)}>
-      <nav className="flex items-center gap-6">
+      <nav className="flex items-center gap-6 overflow-x-auto [scrollbar-width:none]">
         {tabs.map((tab) => (
           <button
             key={tab.value}

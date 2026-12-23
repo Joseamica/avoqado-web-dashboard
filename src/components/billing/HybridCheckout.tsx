@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { salesWhatsAppLink } from '@/config/plan-catalog'
+import { esDePlan } from './esDePlan'
 import { FeatureCatalogBrowser } from './FeatureCatalogBrowser'
 import { HybridCartBar } from './HybridCartBar'
 import {
@@ -33,14 +35,16 @@ export function HybridTermsSummary({ terms, showRenewal = true }: { terms: Hybri
   const price = (value: number) => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(value)
   return (
     <div className="space-y-1">
-      <p className="font-semibold tabular-nums">{t('hybrid.monthly', { price: price(terms.price) })}</p>
+      <p className="font-semibold tabular-nums">
+        {t(terms.interval === 'YEARLY' ? 'hybrid.yearly' : 'hybrid.monthly', { price: price(terms.price) })}
+      </p>
       {showRenewal && (
         <p className="text-sm text-muted-foreground">
           {terms.renewal.kind === 'REPRICE'
             ? t('hybrid.reprice', { count: terms.promotionCycles, price: price(terms.renewal.price) })
             : terms.renewal.kind === 'END'
               ? t('hybrid.end', { count: terms.promotionCycles })
-              : t('hybrid.same')}
+              : t(terms.interval === 'YEARLY' ? 'hybrid.sameYearly' : 'hybrid.same')}
         </p>
       )}
     </div>
@@ -48,7 +52,7 @@ export function HybridTermsSummary({ terms, showRenewal = true }: { terms: Hybri
 }
 const finished = (status: string) => ['COMPLETED', 'CANCELLED', 'EXPIRED'].includes(status)
 const onlineSnapshot = () => getConnectionStatus().isOnline
-const safePaymentUrl = (value?: string | null) => {
+export const safePaymentUrl = (value?: string | null) => {
   try {
     const url = new URL(value ?? '')
     return url.protocol === 'https:' && ['invoice.stripe.com', 'pay.stripe.com'].includes(url.hostname) ? url.href : null
@@ -61,13 +65,22 @@ const safePaymentUrl = (value?: string | null) => {
 export function HybridCheckout({
   venueId,
   onCompleted,
+  onClose,
   initialSlug,
   timezone = 'America/Mexico_City',
+  sinPlanes = false,
 }: {
   venueId: string
   onCompleted?: (purchaseId: string) => void | Promise<void>
+  /** Quien lo abre en una ventana pasa cómo cerrarla: con la lista vacía, el aviso trae su salida a los planes. */
+  onClose?: () => void
   initialSlug?: string
   timezone?: string
+  /**
+   * Planes libres D3a: el plan se elige en «Tu plan». Una oferta de plan se ve con su aviso y su botón apagado (la lista no se filtra:
+   * su total sigue siendo el del SERVIDOR), y una selección guardada vuelve sin el plan. Sin él, la compra de hoy.
+   */
+  sinPlanes?: boolean
 }) {
   const { t, i18n } = useTranslation('billing')
   const client = useQueryClient()
@@ -123,12 +136,13 @@ export function HybridCheckout({
   useEffect(() => {
     // Only the FRESH read restores the cart: an old cached success would put back an offer that is no longer for sale.
     if (!restored && restore.data && restore.isSuccess && restore.isFetchedAfterMount) {
-      setCart(restore.data)
-      setReplace(draft?.replace ?? [])
-      setDrop(draft?.drop ?? [])
+      // Codex d3a r1 H2: sin planes, la selección guardada vuelve sin el plan (ni el Básico) y sin reemplazar ninguna suscripción.
+      setCart(sinPlanes ? restore.data.filter(row => !esDePlan(row.offer)) : restore.data)
+      setReplace(sinPlanes ? [] : (draft?.replace ?? []))
+      setDrop(sinPlanes ? [] : (draft?.drop ?? []))
       setRestored(true)
     }
-  }, [restore.data, restore.isSuccess, restore.isFetchedAfterMount, restored, draft])
+  }, [restore.data, restore.isSuccess, restore.isFetchedAfterMount, restored, draft, sinPlanes])
   useEffect(() => {
     if (!restored || purchase) return
     try {
@@ -233,6 +247,7 @@ export function HybridCheckout({
     row.offer.definition.kind === 'CHOICE_BUNDLE' ? row.codes : row.offer.includedFeatureCodes
   // The server refuses to charge a feature twice; say it on the card, before «Revisar cotización».
   const conflict = (offer: HybridOffer) => {
+    if (sinPlanes && esDePlan(offer)) return t('hybrid.planEnTuPlan')
     if (offer.definition.kind === 'CHOICE_BUNDLE' || cart.some(row => row.offer.id === offer.id)) return null
     const clash = cart.find(row => rowCodes(row).some(code => offer.includedFeatureCodes.includes(code)))
     if (clash) return t('hybrid.inCart', { offer: clash.offer.name })
@@ -326,6 +341,14 @@ export function HybridCheckout({
   // reload, when only the purchase says it (PAID / DELIVERING): «activando», never «Cancelar este intento».
   const paid = payment?.status === 'ACTIVATION_PENDING' || purchase?.status === 'PAID' || purchase?.status === 'DELIVERING'
   const reviewExpired = purchase && new Date(purchase.quoteExpiresAt).getTime() <= now
+  // Codex d3a r1 H3: una cotización sin aceptar que trae un plan (o reemplaza una suscripción, o cobra la tarjeta guardada del Básico o
+  // del apunte) no se paga aquí. Una compra ya aceptada sí se retoma: su pago ya empezó.
+  const cotizacionDePlan =
+    sinPlanes &&
+    purchase?.status === 'QUOTED' &&
+    (purchase.quote.replaces.length > 0 ||
+      !!purchase.quote.paymentMethodId ||
+      purchase.quote.lines.some(line => line.kind === 'PLAN' || !!line.planId))
   return (
     <section className="mx-auto max-w-5xl space-y-6 pb-6" data-tour="hybrid-checkout">
       {!restored &&
@@ -454,7 +477,14 @@ export function HybridCheckout({
                   ] as const
                 ).map(([label, key]) => (
                   <div key={key} className={`flex justify-between gap-4 ${key === 'dueNow' ? 'text-xl font-semibold' : 'text-sm'}`}>
-                    <dt>{t(`hybrid.${label}`)}</dt>
+                    {/* Planes libres: una cotización sólo de planes por año dice «precio anual inicial» (Codex D1 plan r1 #3). */}
+                    <dt>
+                      {t(
+                        label === 'total' && purchase.quote.lines.every(l => l.terms.interval === 'YEARLY')
+                          ? 'hybrid.totalYearly'
+                          : `hybrid.${label}`,
+                      )}
+                    </dt>
                     <dd className="tabular-nums">{money(purchase.quote[key])}</dd>
                   </div>
                 ))}
@@ -473,20 +503,39 @@ export function HybridCheckout({
                 </p>
               )}
               {reviewExpired && <p role="alert">{t('hybrid.expired')}</p>}
-              <label className="flex cursor-pointer gap-3">
-                <input
-                  type="checkbox"
-                  checked={consent}
-                  disabled={busy}
-                  onChange={event => setConsent(event.target.checked)}
-                  data-tour="hybrid-consent"
-                />
-                {t('hybrid.consent')}
-              </label>
+              {cotizacionDePlan ? (
+                <p role="note" className="text-sm" data-tour="hybrid-quote-plan">
+                  {t('hybrid.planHablar')}
+                </p>
+              ) : (
+                <label className="flex cursor-pointer gap-3">
+                  <input
+                    type="checkbox"
+                    checked={consent}
+                    disabled={busy}
+                    onChange={event => setConsent(event.target.checked)}
+                    data-tour="hybrid-consent"
+                  />
+                  {t('hybrid.consent')}
+                </label>
+              )}
               <div className="flex flex-wrap gap-3">
-                <Button disabled={busy || !consent || !!reviewExpired || !!recoveryError} onClick={accept} data-tour="hybrid-accept">
-                  {t(purchase.quote.paymentMethodId ? 'hybrid.acceptAndCharge' : 'hybrid.accept')}
-                </Button>
+                {cotizacionDePlan ? (
+                  <Button asChild>
+                    <a
+                      href={salesWhatsAppLink(t('hybrid.planHablarMensaje'))}
+                      target="_blank"
+                      rel="noreferrer"
+                      data-tour="hybrid-quote-plan-hablar"
+                    >
+                      {t('tuPlan.hablar')}
+                    </a>
+                  </Button>
+                ) : (
+                  <Button disabled={busy || !consent || !!reviewExpired || !!recoveryError} onClick={accept} data-tour="hybrid-accept">
+                    {t(purchase.quote.paymentMethodId ? 'hybrid.acceptAndCharge' : 'hybrid.accept')}
+                  </Button>
+                )}
                 <Button variant="outline" disabled={busy} onClick={clear}>
                   {t('hybrid.back')}
                 </Button>
@@ -528,7 +577,16 @@ export function HybridCheckout({
               {/* La pausa ya la dice el aviso de sin conexión de arriba. */}
               {offers.isError && <AvisoDeCarga query={offers} hayDatos />}
               <p className="text-sm text-muted-foreground">{t('hybrid.offersCount', { count: offers.data.total })}</p>
-              {!visible.length && <p>{t('hybrid.empty')}</p>}
+              {!visible.length && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p>{t('hybrid.empty')}</p>
+                  {onClose && (
+                    <Button variant="outline" onClick={onClose}>
+                      {t('hybrid.backToPlans')}
+                    </Button>
+                  )}
+                </div>
+              )}
               <div className="grid gap-4 md:grid-cols-2">
                 {visible.map(offer => {
                   const selected = cart.some(row => row.offer.id === offer.id)
@@ -596,7 +654,8 @@ export function HybridCheckout({
               </Button>
             </div>
           )}
-          {!!replacements.data?.total && (
+          {/* Codex d3a r1 H2: sin planes no se reemplaza nada: la respuesta no distingue la suscripción del plan. */}
+          {!sinPlanes && !!replacements.data?.total && (
             <details className="rounded-xl border border-input p-4">
               <summary className="cursor-pointer font-medium">{t('hybrid.replacements')}</summary>
               <p className="my-3 text-sm text-muted-foreground">{t('hybrid.replaceHint')}</p>

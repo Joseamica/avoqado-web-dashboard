@@ -992,16 +992,15 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     await waitFor(() => expect(getToPay.mock.calls.length).toBeGreaterThan(1))
   })
 
-  it('«Mi equipo» con el endpoint fallando: no se ve esqueleto ni error de folios', async () => {
+  it('«Mi equipo» con el endpoint fallando: sin esqueleto, pero SÍ el error con «Reintentar» (pueden esperar guardados «al llegar»)', async () => {
     getSettings.mockResolvedValue({ requiresAcceptance: true })
     getToPay.mockRejectedValue(http(403, {}))
     renderTab()
     await screen.findByTestId('online-inbox')
-    await new Promise(r => setTimeout(r, 1500))
-    expect(screen.queryByTestId('folio-error')).toBeNull()
+    expect(await screen.findByTestId('folio-error', undefined, { timeout: 4000 })).toBeInTheDocument()
     expect(screen.queryByTestId('folio-loading')).toBeNull()
-    expect(screen.queryByText('folio.loadFailed')).toBeNull()
-  })
+    expect(screen.getByText('folio.retry')).toBeInTheDocument()
+  }, 10_000)
 
   it('lo traído con «Cargar más» que cambió: ORDER_STATE_CHANGED lo quita y no repite el aviso', async () => {
     const mk = (i: number) =>
@@ -1258,7 +1257,7 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       getSettings.mockResolvedValue({ requiresAcceptance: false })
-      getToPay.mockResolvedValue(toPayRes([], [], { showTile: true }))
+      getToPay.mockResolvedValue(toPayRes([], [], { showTile: true, requiresAcceptance: false }))
       renderTab()
       await screen.findByTestId('online-inbox')
       await act(async () => void (await vi.advanceTimersByTimeAsync(11_000)))
@@ -1400,7 +1399,7 @@ describe('R93 · hallazgos de /full-testingv2 WEB', () => {
     const pending = folio()
     getToPay
       .mockResolvedValueOnce(toPayRes([pending]))
-      .mockResolvedValueOnce(toPayRes([], [], { showTile: true }))
+      .mockResolvedValueOnce(toPayRes([], [], { showTile: true, requiresAcceptance: false }))
       .mockResolvedValue(toPayRes([pending]))
     cancelOrder.mockResolvedValue({ status: 'CANCELLED_BY_STAFF' })
     renderTab()

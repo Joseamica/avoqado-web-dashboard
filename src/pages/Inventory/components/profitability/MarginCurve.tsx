@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useMemo, useState } from 'react'
 import type { DerivedRow, ProfitabilityStatus } from '../../types/profitability'
 import { STATUS_THRESHOLDS } from '../../types/profitability'
@@ -12,30 +13,28 @@ interface Props {
 
 // Hex format so we can append alpha (`${color}cc`) directly in CSS.
 const ZONE_COLOR: Record<Exclude<ProfitabilityStatus, 'UNDEFINED'>, string> = {
-  POOR: '#f43f5e',         // rose-500
-  ACCEPTABLE: '#f59e0b',   // amber-500
-  HEALTHY: '#14b8a6',      // teal-500
-  EXCELLENT: '#10b981',    // emerald-500
+  POOR: '#f43f5e', // rose-500
+  ACCEPTABLE: '#f59e0b', // amber-500
+  HEALTHY: '#14b8a6', // teal-500
+  EXCELLENT: '#10b981', // emerald-500
 }
 
-const ZONE_BAND: Array<{ status: Exclude<ProfitabilityStatus, 'UNDEFINED'>; from: number; to: number; label: string }> = [
-  { status: 'POOR', from: 0, to: STATUS_THRESHOLDS.ACCEPTABLE, label: 'Pobre' },
-  { status: 'ACCEPTABLE', from: STATUS_THRESHOLDS.ACCEPTABLE, to: STATUS_THRESHOLDS.HEALTHY, label: 'Aceptable' },
-  { status: 'HEALTHY', from: STATUS_THRESHOLDS.HEALTHY, to: STATUS_THRESHOLDS.EXCELLENT, label: 'Saludable' },
-  { status: 'EXCELLENT', from: STATUS_THRESHOLDS.EXCELLENT, to: 1, label: 'Excelente' },
+const ZONE_BAND: Array<{ status: Exclude<ProfitabilityStatus, 'UNDEFINED'>; from: number; to: number }> = [
+  { status: 'POOR', from: 0, to: STATUS_THRESHOLDS.ACCEPTABLE },
+  { status: 'ACCEPTABLE', from: STATUS_THRESHOLDS.ACCEPTABLE, to: STATUS_THRESHOLDS.HEALTHY },
+  { status: 'HEALTHY', from: STATUS_THRESHOLDS.HEALTHY, to: STATUS_THRESHOLDS.EXCELLENT },
+  { status: 'EXCELLENT', from: STATUS_THRESHOLDS.EXCELLENT, to: 1 },
 ]
 
 const HEIGHT = 88
 
 export function MarginCurve({ rows, activeStatus = null, onZoneClick }: Props) {
+  const { t } = useTranslation('inventory')
   const [hover, setHover] = useState<{ row: DerivedRow; x: number } | null>(null)
 
   // Only rows with a real margin go on the curve — UNDEFINED rows have no x-axis position.
   const sorted = useMemo(
-    () =>
-      rows
-        .filter((r): r is DerivedRow & { marginPct: number } => r.marginPct !== null)
-        .sort((a, b) => a.marginPct - b.marginPct),
+    () => rows.filter((r): r is DerivedRow & { marginPct: number } => r.marginPct !== null).sort((a, b) => a.marginPct - b.marginPct),
     [rows],
   )
   const median = useMemo(() => {
@@ -66,9 +65,9 @@ export function MarginCurve({ rows, activeStatus = null, onZoneClick }: Props) {
 
       <header className="relative flex items-end justify-between mb-4">
         <div>
-          <h3 className="text-sm font-medium tracking-tight">Curva de margen del catálogo</h3>
+          <h3 className="text-sm font-medium tracking-tight">{t('profitability.curve.title')}</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Cada barra es un producto · {sorted.length} en total · mediana {(median * 100).toFixed(1)}%
+            {t('profitability.curve.summary', { total: sorted.length, median: (median * 100).toFixed(1) })}
           </p>
         </div>
         <div className="flex items-center gap-3 text-[10px] uppercase tracking-widest text-muted-foreground">
@@ -82,7 +81,7 @@ export function MarginCurve({ rows, activeStatus = null, onZoneClick }: Props) {
               )}
             >
               <span className="inline-block h-1.5 w-3 rounded-sm" style={{ background: ZONE_COLOR[z.status] }} />
-              {z.label}
+              {t(`profitability.status.${z.status}`)}
             </button>
           ))}
         </div>
@@ -103,18 +102,14 @@ export function MarginCurve({ rows, activeStatus = null, onZoneClick }: Props) {
               width: `${(z.to - z.from) * 100}%`,
               background: `linear-gradient(to top, ${ZONE_COLOR[z.status]}1f, ${ZONE_COLOR[z.status]}08)`,
             }}
-            aria-label={`Filtrar ${z.label}`}
+            aria-label={t('profitability.curve.filter', { status: t(`profitability.status.${z.status}`) })}
           />
         ))}
 
         {/* Median marker */}
-        <div
-          aria-hidden
-          className="absolute inset-y-0 border-l border-dashed border-foreground/30"
-          style={{ left: `${median * 100}%` }}
-        >
+        <div aria-hidden className="absolute inset-y-0 border-l border-dashed border-foreground/30" style={{ left: `${median * 100}%` }}>
           <span className="absolute -top-3 -translate-x-1/2 text-[10px] tabular-nums text-foreground/70 bg-card px-1 rounded">
-            mediana
+            {t('profitability.curve.median')}
           </span>
         </div>
 
@@ -143,38 +138,40 @@ export function MarginCurve({ rows, activeStatus = null, onZoneClick }: Props) {
               }}
               onMouseEnter={() => setHover({ row, x })}
               onMouseLeave={() => setHover(null)}
-              aria-label={`${row.name} · margen ${(row.marginPct * 100).toFixed(1)}%`}
+              aria-label={`${row.name} · ${t('profitability.curve.margin')} ${(row.marginPct * 100).toFixed(1)}%`}
             />
           )
         })}
 
         {/* Hover tooltip — anchored to the closest edge to avoid clipping at extremes */}
-        {hover && (() => {
-          const anchorLeft = hover.x < 15
-          const anchorRight = hover.x > 85
-          // Default center; clamp at edges so tooltip never extends past card
-          const transformX = anchorLeft ? 'translateX(0)' : anchorRight ? 'translateX(-100%)' : 'translateX(-50%)'
-          return (
-            <div
-              className="absolute -top-1 z-20 -translate-y-full pointer-events-none"
-              style={{ left: `${hover.x}%`, transform: `${transformX} translateY(-100%)` }}
-            >
-              <div className="rounded-md border border-border/80 bg-popover px-2.5 py-1.5 shadow-md text-[11px] whitespace-nowrap">
-                <div className="font-medium">{hover.row.name}</div>
-                <div className="text-muted-foreground tabular-nums">
-                  margen {((hover.row.marginPct ?? 0) * 100).toFixed(1)}% · ${(hover.row.marginAmount ?? 0).toFixed(2)}
+        {hover &&
+          (() => {
+            const anchorLeft = hover.x < 15
+            const anchorRight = hover.x > 85
+            // Default center; clamp at edges so tooltip never extends past card
+            const transformX = anchorLeft ? 'translateX(0)' : anchorRight ? 'translateX(-100%)' : 'translateX(-50%)'
+            return (
+              <div
+                className="absolute -top-1 z-20 -translate-y-full pointer-events-none"
+                style={{ left: `${hover.x}%`, transform: `${transformX} translateY(-100%)` }}
+              >
+                <div className="rounded-md border border-border/80 bg-popover px-2.5 py-1.5 shadow-md text-[11px] whitespace-nowrap">
+                  <div className="font-medium">{hover.row.name}</div>
+                  <div className="text-muted-foreground tabular-nums">
+                    {t('profitability.curve.margin')} {((hover.row.marginPct ?? 0) * 100).toFixed(1)}% · $
+                    {(hover.row.marginAmount ?? 0).toFixed(2)}
+                  </div>
                 </div>
               </div>
-            </div>
-          )
-        })()}
+            )
+          })()}
       </div>
 
       {/* Axis ticks */}
       <div className="relative mt-2 h-4 text-[10px] tabular-nums text-muted-foreground">
-        {[0, 0.25, 0.5, 0.75, 1].map(t => (
-          <span key={t} className="absolute -translate-x-1/2" style={{ left: `${t * 100}%` }}>
-            {Math.round(t * 100)}%
+        {[0, 0.25, 0.5, 0.75, 1].map(tick => (
+          <span key={tick} className="absolute -translate-x-1/2" style={{ left: `${tick * 100}%` }}>
+            {Math.round(tick * 100)}%
           </span>
         ))}
       </div>

@@ -14,6 +14,8 @@ import type { RouteObject } from 'react-router-dom'
 import { KYCSetupRequired } from '@/pages/KYCSetupRequired'
 
 import { AdminAccessLevel, AdminProtectedRoute } from './AdminProtectedRoute'
+import { PrimeraPestanaDeFacturacion } from '@/pages/Settings/Billing/pestanasDeFacturacion'
+import { EsteLocalProtectedRoute } from './EsteLocalProtectedRoute'
 import { KYCProtectedRoute } from './KYCProtectedRoute'
 import { PermissionProtectedRoute } from './PermissionProtectedRoute'
 import { NotWhiteLabelRoute } from './NotWhiteLabelRoute'
@@ -485,6 +487,7 @@ export function createVenueRoutes(): RouteObject[] {
       element: <PermissionProtectedRoute permission="accounting:read" />,
       children: [{ index: true, element: <AccountsPayable /> }],
     },
+    // LEGACY (founder, 2-dic-2026): «Gráficas (Home)» ya no tiene entrada en el menú; la ruta se conserva.
     {
       path: 'reports/home-charts',
       children: [{ index: true, element: <HomeDashboardCharts /> }],
@@ -833,7 +836,8 @@ export function createVenueRoutes(): RouteObject[] {
         // Este local — venue information (ex /edit, minus integrations)
         {
           path: 'local',
-          element: <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />,
+          // hz:a3cf9914:D31: ADMIN o DUEÑO, o quien tiene «Editar datos de la sucursal» (también un GERENTE).
+          element: <EsteLocalProtectedRoute />,
           children: [
             {
               element: <VenueEditLayout />,
@@ -841,12 +845,18 @@ export function createVenueRoutes(): RouteObject[] {
                 { index: true, element: <Navigate to="basic-info" replace /> },
                 { path: 'basic-info', element: <BasicInfo /> },
                 { path: 'contact-images', element: <ContactImages /> },
-                { path: 'documents', element: <VenueDocuments /> },
+                // Documentación (KYC): sigue siendo de ADMIN o DUEÑO aunque «Este local» ya lo abra un GERENTE con la casilla (D31).
+                {
+                  path: 'documents',
+                  element: <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />,
+                  children: [{ index: true, element: <VenueDocuments /> }],
+                },
                 // El aviso de privacidad del negocio (uno solo: lo usan Clientes, campañas y Pedidos en línea). Mismo permiso con
                 // el que se edita en Clientes.
                 {
                   path: 'privacy',
-                  element: <PermissionProtectedRoute permission="marketing:manage" />,
+                  // hz:a3cf9914:D31 (Codex r19 #4): la página lee el aviso con marketing:read y lo edita con marketing:manage.
+                  element: <PermissionProtectedRoute permissions={['marketing:read', 'marketing:manage']} requireAll />,
                   children: [{ index: true, element: <VenuePrivacyNotice /> }],
                 },
                 // Datos fiscales del venue como receptor de las facturas de Avoqado — más
@@ -898,33 +908,35 @@ export function createVenueRoutes(): RouteObject[] {
 
         // Este local — billing (URL unchanged: settings/billing/*) — inner block moved VERBATIM from the old settings/billing route
         {
+          // hz:11b514ad:D1 (founder, 21-dic): por PERMISO, sin piso de ADMIN (un GERENTE con «Ver…» la abre en sólo lectura);
+          // «Tokens IA» conserva el piso porque su SERVIDOR pide el puesto. Ver pestanasDeFacturacion.tsx.
           path: 'billing',
-          element: <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />,
+          element: <PermissionProtectedRoute permission="billing:read" />,
           children: [
             {
-              element: <PermissionProtectedRoute permission="billing:read" />,
+              element: <BillingLayout />,
               children: [
+                { index: true, element: <PrimeraPestanaDeFacturacion /> },
                 {
-                  element: <BillingLayout />,
+                  path: 'subscriptions',
+                  element: <PermissionProtectedRoute permission="billing:subscriptions:read" />,
+                  children: [{ index: true, element: <BillingSubscriptions /> }],
+                },
+                {
+                  path: 'history',
+                  element: <PermissionProtectedRoute permission="billing:history:read" />,
+                  children: [{ index: true, element: <BillingHistory /> }],
+                },
+                {
+                  path: 'payment-methods',
+                  element: <PermissionProtectedRoute permission="billing:payment-methods:read" />,
+                  children: [{ index: true, element: <BillingPaymentMethods /> }],
+                },
+                {
+                  path: 'tokens',
+                  element: <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />,
                   children: [
-                    { index: true, element: <Navigate to="subscriptions" replace /> },
                     {
-                      path: 'subscriptions',
-                      element: <PermissionProtectedRoute permission="billing:subscriptions:read" />,
-                      children: [{ index: true, element: <BillingSubscriptions /> }],
-                    },
-                    {
-                      path: 'history',
-                      element: <PermissionProtectedRoute permission="billing:history:read" />,
-                      children: [{ index: true, element: <BillingHistory /> }],
-                    },
-                    {
-                      path: 'payment-methods',
-                      element: <PermissionProtectedRoute permission="billing:payment-methods:read" />,
-                      children: [{ index: true, element: <BillingPaymentMethods /> }],
-                    },
-                    {
-                      path: 'tokens',
                       element: <PermissionProtectedRoute permission="billing:tokens:read" />,
                       children: [{ index: true, element: <BillingTokens /> }],
                     },

@@ -43,8 +43,11 @@
     "commissionInvalid": "Commission must be between 0 and 100",
     "sat": "SAT payment form (invoicing)",
     "satNone": "Not individually invoiceable",
-    "satHint": "If a customer requests an invoice for a sale with this type, this SAT form will be used. Without one, individual invoicing is blocked.",
+    "satHint": "If a customer requests an invoice for a sale with this type, this SAT form will be used. Without one, individual invoicing is blocked. For what your customer pays inside Rappi, Uber Eats or DiDi, use “31 — Payment intermediary”.",
     "satCodes": {
+      "01": "Cash",
+      "04": "Credit card",
+      "28": "Debit card",
       "05": "Electronic wallet (voucher card)",
       "08": "Paper meal vouchers",
       "03": "Electronic transfer",

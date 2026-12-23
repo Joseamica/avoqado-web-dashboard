@@ -12,11 +12,12 @@ import { useQuery } from '@tanstack/react-query'
 import { ColumnDef, PaginationState } from '@tanstack/react-table'
 import { useDebounce } from '@/hooks/useDebounce'
 import { format } from 'date-fns'
-import { es } from 'date-fns/locale'
-import { ArrowDown, ArrowUp, Search, X, Info, HelpCircle, Download } from 'lucide-react'
+import { enUS, es } from 'date-fns/locale'
+import { ArrowDown, ArrowUp, Minus, Search, X, Info, HelpCircle, Download } from 'lucide-react'
 import { useHistoryReviewTour } from '@/hooks/useHistoryReviewTour'
 import { TourDiscoveryBanner } from '@/components/onboarding/TourDiscoveryBanner'
 import { useEffect, useMemo, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { FilterPill } from '@/components/filters/FilterPill'
 import { CheckboxFilterContent } from '@/components/filters/CheckboxFilterContent'
@@ -27,105 +28,16 @@ import { isFolioWaste, wasteCostDisplay, wasteUnrecordedOf } from './historyWast
 import { wasteReasonLabelKey } from '@/lib/inventoryWaste'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
 import { filtrosQueNoLleganAlArchivo, rangoInicialDelExporte } from './historyExport'
+import { translateReason } from './movementReason'
 
-/**
- * Translate common inventory adjustment reasons from English to Spanish
- * Handles both seed data and user-generated reasons
- */
-function translateReason(reason: string | null | undefined, quantity?: number): string {
-  if (!reason) return ''
+/** Valor del filtro para un movimiento sin proveedor: no cambia con el idioma. */
+const NO_SUPPLIER = '__none__'
 
-  // Collapse sale reasons into a short, localized label.
-  if (/^sold\s+\d+x\s+/i.test(reason)) {
-    if (quantity === 1) return 'vendido'
-    if (typeof quantity === 'number') return 'vendidos'
-    return 'vendido'
-  }
-
-  // Common translations mapping (short, concise labels)
-  const translations: Record<string, string> = {
-    // Seed data / Initial stock
-    'Stock inicial - Seed data': 'stock inicial',
-    'Stock inicial - Demo venue': 'stock inicial',
-    'Stock inicial': 'stock inicial',
-    'Initial stock': 'stock inicial',
-    'initial stock': 'stock inicial',
-
-    // User-generated reasons (common patterns)
-    'Stock Received': 'recibido',
-    'Damaged Goods': 'dañado',
-    'Lost Inventory': 'pérdida',
-    'Theft / Stolen': 'robo',
-    'Manual adjustment from Inventory Summary': 'ajuste manual',
-    'Physical Count': 'reconteo',
-    adjustment: 'ajuste',
-    ADJUSTMENT: 'ajuste',
-    Adjustment: 'ajuste',
-
-    // Movement types
-    PURCHASE: 'recibido',
-    RECEIVED: 'recibido',
-    COUNT: 'reconteo',
-    LOSS: 'pérdida',
-    USAGE: 'uso',
-    SALE: 'venta',
-    RETURN: 'devolución',
-    TRANSFER: 'transferencia',
-    TRANSFER_IN: 'transferencia',
-    TRANSFER_OUT: 'transferencia',
-    WASTE: 'merma',
-    SPOILAGE: 'desperdicio',
-
-    // Other common reasons
-    'Customer Return': 'devolución',
-    'Supplier Return': 'devolución',
-    'Returned to supplier': 'devolución',
-    'Return to supplier': 'devolución',
-    theft: 'robo',
-    spoilage: 'desperdicio',
-    expired: 'expirado',
-    damaged: 'dañado',
-    lost: 'perdido',
-    returned: 'devolución',
-  }
-
-  // Check for exact match first (case-sensitive for proper nouns)
-  if (translations[reason]) {
-    return translations[reason]
-  }
-
-  // Check for case-insensitive match
-  const lowerReason = reason.toLowerCase()
-  const matchedKey = Object.keys(translations).find(key => key.toLowerCase() === lowerReason)
-  if (matchedKey) {
-    return translations[matchedKey]
-  }
-
-  // Return original if no translation found
-  return reason
-}
-
-const movementTypeLabel = (type: string) => {
-  const map: Record<string, string> = {
-    PURCHASE: 'Recibido',
-    RECEIVED: 'Recibido',
-    COUNT: 'Reconteo',
-    LOSS: 'Pérdida',
-    USAGE: 'Uso',
-    ADJUSTMENT: 'Ajuste',
-    RETURN: 'Devolución',
-    SALE: 'Venta',
-    TRANSFER: 'Transferencia',
-    TRANSFER_IN: 'Transferencia',
-    TRANSFER_OUT: 'Transferencia',
-    WASTE: 'Merma',
-    SPOILAGE: 'Desperdicio',
-  }
-  return map[type] || type
-}
+const movementTypeLabel = (t: TFunction, type: string): string => t(`history.types.${type}`, { defaultValue: type })
 
 export default function InventoryHistory() {
-  const { t } = useTranslation('inventory')
+  const { t, i18n } = useTranslation('inventory')
+  const dateLocale = i18n.language.startsWith('es') ? es : enUS
   const { venueId, venue } = useCurrentVenue()
   const { formatUnitWithQuantity: _formatUnitWithQuantity } = useUnitTranslation()
   const { start: startHistoryTour } = useHistoryReviewTour()
@@ -195,9 +107,9 @@ export default function InventoryHistory() {
     const uniqueTypes = [...new Set(movements.map((m: GlobalInventoryMovement) => m.type))]
     return uniqueTypes.map(type => ({
       value: type as string,
-      label: movementTypeLabel(type as string),
+      label: movementTypeLabel(t, type as string),
     }))
-  }, [movements])
+  }, [movements, t])
 
   const skuOptions = useMemo(() => {
     const uniqueSkus = [...new Set(movements.map((m: any) => m.sku).filter(Boolean))]
@@ -208,12 +120,12 @@ export default function InventoryHistory() {
   }, [movements])
 
   const providerOptions = useMemo(() => {
-    const uniqueProviders = [...new Set(movements.map((m: any) => m.supplierName || 'Sin proveedor').filter(Boolean))]
+    const uniqueProviders = [...new Set(movements.map((m: any) => m.supplierName || NO_SUPPLIER))]
     return uniqueProviders.map(provider => ({
       value: provider as string,
-      label: provider as string,
+      label: provider === NO_SUPPLIER ? t('history.noSupplier') : (provider as string),
     }))
-  }, [movements])
+  }, [movements, t])
 
   // Apply filters to data
   const filteredData = useMemo(() => {
@@ -285,13 +197,13 @@ export default function InventoryHistory() {
 
       // Provider filter
       if (providerFilter.length > 0) {
-        const supplier = movement.supplierName || 'Sin proveedor'
+        const supplier = movement.supplierName || NO_SUPPLIER
         if (!providerFilter.includes(supplier)) {
           return false
         }
       }
 
-      // Filtro «Coste total»: compras/recepciones/conteos como siempre. Una MERMA con folio compara la
+      // Filtro «Costo total»: compras/recepciones/conteos como siempre. Una MERMA con folio compara la
       // magnitud de su costo real (del lote); sin costo conocido no entra: no se le inventa uno.
       if (totalCostFilter) {
         let totalCost: number
@@ -370,7 +282,7 @@ export default function InventoryHistory() {
       const option = options.find(o => o.value === values[0])
       return option?.label || values[0]
     }
-    return `${values.length} seleccionados`
+    return t('history.selected', { count: values.length })
   }
 
   // Helper functions for filter labels
@@ -395,22 +307,16 @@ export default function InventoryHistory() {
     if (!filter) return null
     switch (filter.operator) {
       case 'last': {
-        const unitLabels: Record<string, string> = {
-          hours: 'horas',
-          days: 'días',
-          weeks: 'semanas',
-          months: 'meses',
-        }
-        return `Últimos ${filter.value} ${unitLabels[filter.unit || 'days']}`
+        return t('history.dateFilter.last', { value: filter.value, unit: t(`history.dateFilter.units.${filter.unit || 'days'}`) })
       }
       case 'before':
-        return `Antes de ${filter.value}`
+        return t('history.dateFilter.before', { value: filter.value })
       case 'after':
-        return `Después de ${filter.value}`
+        return t('history.dateFilter.after', { value: filter.value })
       case 'between':
         return `${filter.value} - ${filter.value2}`
       case 'on':
-        return `En ${filter.value}`
+        return t('history.dateFilter.on', { value: filter.value })
       default:
         return null
     }
@@ -431,7 +337,7 @@ export default function InventoryHistory() {
         header: t('history.name', { defaultValue: 'Nombre' }),
         cell: ({ row }) => (
           <div>
-            <p className="font-medium text-foreground">{row.original.itemName || 'Sin nombre'}</p>
+            <p className="font-medium text-foreground">{row.original.itemName || t('history.noName')}</p>
           </div>
         ),
       },
@@ -450,7 +356,7 @@ export default function InventoryHistory() {
       {
         id: 'totalCost',
         accessorKey: 'totalCost',
-        header: t('history.totalCost', { defaultValue: 'Coste total' }),
+        header: t('history.totalCost', { defaultValue: 'Costo total' }),
         cell: ({ row }) => {
           const movement = row.original as any
           // Merma con folio: costo real del lote o «Sin valorar» (nunca el costo actual inventado).
@@ -529,16 +435,22 @@ export default function InventoryHistory() {
             reasonLabel = t(wasteLabelKey).toLowerCase()
           } else if (!reasonLabel) {
             // Only apply generic labels if no specific reason was provided
-            reasonLabel = movementTypeLabel(type).toLowerCase()
+            reasonLabel = movementTypeLabel(t, type).toLowerCase()
           } else {
-            // Translate the reason to Spanish
-            reasonLabel = translateReason(reasonLabel, qty)
+            reasonLabel = translateReason(t, reasonLabel, qty)
           }
           const unrecorded = wasteUnrecordedOf(row.original)
 
           return (
             <div className="flex items-center gap-2">
-              {isPositive ? <ArrowUp className="h-4 w-4 text-foreground" /> : <ArrowDown className="h-4 w-4 text-foreground" />}
+              {/* Un renglón que no movió el disponible (p. ej. piezas que regresan a un lote retenido) no sube ni baja. */}
+              {qty === 0 ? (
+                <Minus className="h-4 w-4 text-muted-foreground" />
+              ) : isPositive ? (
+                <ArrowUp className="h-4 w-4 text-foreground" />
+              ) : (
+                <ArrowDown className="h-4 w-4 text-foreground" />
+              )}
               <span className="text-muted-foreground">
                 {qty} {reasonLabel}
               </span>
@@ -560,7 +472,7 @@ export default function InventoryHistory() {
       { id: 'name', label: t('history.name', { defaultValue: 'Nombre' }), visible: visibleColumns.includes('name') },
       { id: 'sku', label: t('history.sku', { defaultValue: 'SKU' }), visible: visibleColumns.includes('sku') },
       { id: 'provider', label: t('history.provider', { defaultValue: 'Proveedor' }), visible: visibleColumns.includes('provider') },
-      { id: 'totalCost', label: t('history.totalCost', { defaultValue: 'Coste total' }), visible: visibleColumns.includes('totalCost') },
+      { id: 'totalCost', label: t('history.totalCost', { defaultValue: 'Costo total' }), visible: visibleColumns.includes('totalCost') },
       { id: 'adjustment', label: t('history.adjustment', { defaultValue: 'Ajuste' }), visible: visibleColumns.includes('adjustment') },
     ],
     [t, visibleColumns],
@@ -579,8 +491,8 @@ export default function InventoryHistory() {
       { id: 'unit', label: t('history.export.columns.unit', { defaultValue: 'Unidad' }) },
       { id: 'previousStock', label: t('history.export.columns.previousStock', { defaultValue: 'Existencia anterior' }) },
       { id: 'newStock', label: t('history.export.columns.newStock', { defaultValue: 'Existencia nueva' }) },
-      { id: 'cost', label: t('history.export.columns.unitCost', { defaultValue: 'Coste unitario' }) },
-      { id: 'totalCost', label: t('history.totalCost', { defaultValue: 'Coste total' }) },
+      { id: 'cost', label: t('history.export.columns.unitCost', { defaultValue: 'Costo unitario' }) },
+      { id: 'totalCost', label: t('history.totalCost', { defaultValue: 'Costo total' }) },
       { id: 'supplierName', label: t('history.provider', { defaultValue: 'Proveedor' }) },
       { id: 'reason', label: t('history.export.columns.reason', { defaultValue: 'Motivo' }) },
       { id: 'reference', label: t('history.export.columns.reference', { defaultValue: 'Referencia' }) },
@@ -624,7 +536,7 @@ export default function InventoryHistory() {
       resumen.push({ label: t('history.export.filters.search', { defaultValue: 'Búsqueda' }), value: debouncedSearch })
     }
     if (serverTypeFilter) {
-      resumen.push({ label: t('history.type', { defaultValue: 'Tipo' }), value: movementTypeLabel(serverTypeFilter) })
+      resumen.push({ label: t('history.type', { defaultValue: 'Tipo' }), value: movementTypeLabel(t, serverTypeFilter) })
     }
     const fuera = filtrosQueNoLleganAlArchivo({
       sku: skuFilter,
@@ -636,7 +548,7 @@ export default function InventoryHistory() {
       const nombres: Record<(typeof fuera)[number], string> = {
         sku: t('history.sku', { defaultValue: 'SKU' }),
         provider: t('history.provider', { defaultValue: 'Proveedor' }),
-        totalCost: t('history.totalCost', { defaultValue: 'Coste total' }),
+        totalCost: t('history.totalCost', { defaultValue: 'Costo total' }),
         type: t('history.export.filters.severalTypes', { defaultValue: 'Varios tipos' }),
       }
       resumen.push({
@@ -694,7 +606,7 @@ export default function InventoryHistory() {
                 <div className="relative">
                   <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
-                    placeholder="Filtrar por artículo, SKU o GTIN"
+                    placeholder={t('history.searchPlaceholder')}
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
                     onKeyDown={e => {
@@ -765,7 +677,7 @@ export default function InventoryHistory() {
               selectedValues={skuFilter}
               onApply={setSkuFilter}
               searchable
-              searchPlaceholder="Buscar SKU..."
+              searchPlaceholder={t('history.skuSearchPlaceholder')}
             />
           </FilterPill>
 
@@ -787,7 +699,7 @@ export default function InventoryHistory() {
 
           {/* 4. Total Cost (Column 5) */}
           <FilterPill
-            label={t('history.totalCost', { defaultValue: 'Coste total' })}
+            label={t('history.totalCost', { defaultValue: 'Costo total' })}
             activeValue={getAmountFilterLabel(totalCostFilter)}
             isActive={totalCostFilter !== null}
             onClear={() => setTotalCostFilter(null)}
@@ -866,7 +778,9 @@ export default function InventoryHistory() {
         <DialogContent className="sm:max-w-[480px]">
           <DialogHeader>
             <DialogTitle className="text-center text-lg font-semibold">
-              {selectedMovement ? `Información de ${movementTypeLabel(selectedMovement.type).toLowerCase()}` : 'Detalles'}
+              {selectedMovement
+                ? t('history.detail.title', { type: movementTypeLabel(t, selectedMovement.type).toLowerCase() })
+                : t('history.detail.fallbackTitle')}
             </DialogTitle>
           </DialogHeader>
 
@@ -876,17 +790,17 @@ export default function InventoryHistory() {
               <div className="space-y-4">
                 {/* Fecha */}
                 <div className="flex justify-between">
-                  <span className="text-sm font-medium text-muted-foreground">Fecha</span>
+                  <span className="text-sm font-medium text-muted-foreground">{t('history.date')}</span>
                   <span className="text-sm text-foreground">
-                    {format(new Date(selectedMovement.createdAt), "EEEE d 'de' MMMM 'de' yyyy, HH:mm", { locale: es })}
+                    {format(new Date(selectedMovement.createdAt), 'PPPP, HH:mm', { locale: dateLocale })}
                   </span>
                 </div>
 
                 {/* Nombre */}
                 <div className="flex justify-between">
-                  <span className="text-sm font-medium text-muted-foreground">Nombre</span>
+                  <span className="text-sm font-medium text-muted-foreground">{t('history.name')}</span>
                   <span className="text-sm text-foreground">
-                    {selectedMovement.itemName || 'Sin nombre'}
+                    {selectedMovement.itemName || t('history.noName')}
                   </span>
                 </div>
 
@@ -900,7 +814,7 @@ export default function InventoryHistory() {
 
                 {/* Punto de venta */}
                 <div className="flex justify-between">
-                  <span className="text-sm font-medium text-muted-foreground">Punto de venta</span>
+                  <span className="text-sm font-medium text-muted-foreground">{t('history.detail.pointOfSale')}</span>
                   <span className="text-sm text-foreground">
                     {venue?.name || '-'}
                   </span>
@@ -908,29 +822,33 @@ export default function InventoryHistory() {
 
                 {/* Ajuste */}
                 <div className="flex justify-between">
-                  <span className="text-sm font-medium text-muted-foreground">Ajuste</span>
+                  <span className="text-sm font-medium text-muted-foreground">{t('history.adjustment')}</span>
                   <span className="text-sm text-foreground">
                     {(() => {
                       const qty = Math.abs(selectedMovement.previousStock - selectedMovement.newStock)
                       const isPositive = selectedMovement.newStock > selectedMovement.previousStock ||
                         selectedMovement.type === 'PURCHASE'
                       const reasonLabel = selectedMovement.reason
-                        ? translateReason(selectedMovement.reason, qty)
-                        : movementTypeLabel(selectedMovement.type).toLowerCase()
+                        ? translateReason(t, selectedMovement.reason, qty)
+                        : movementTypeLabel(t, selectedMovement.type).toLowerCase()
+
+                      // Un renglón que no movió el disponible (p. ej. piezas que regresan a un lote retenido) no es «más» ni «menos».
+                      if (qty === 0) return t('history.detail.unchanged', { label: reasonLabel, value: selectedMovement.previousStock })
 
                       // Format like Square: "10 recontado (menos que 42)"
-                      const direction = isPositive ? 'más que' : 'menos que'
-                      const previousValue = isPositive ? selectedMovement.previousStock : selectedMovement.previousStock
-
-                      return `${qty} ${reasonLabel} (${direction} ${previousValue})`
+                      return t(isPositive ? 'history.detail.moreThan' : 'history.detail.lessThan', {
+                        quantity: qty,
+                        label: reasonLabel,
+                        value: selectedMovement.previousStock,
+                      })
                     })()}
                   </span>
                 </div>
 
-                {/* Coste total - Only for PURCHASE/RECEIVED/COUNT */}
+                {/* Costo total - Only for PURCHASE/RECEIVED/COUNT */}
                 {['PURCHASE', 'RECEIVED', 'COUNT'].includes(selectedMovement.type.toUpperCase()) && (
                   <div className="flex justify-between">
-                    <span className="text-sm font-medium text-muted-foreground">Coste total</span>
+                    <span className="text-sm font-medium text-muted-foreground">{t('history.totalCost')}</span>
                     <span className="text-sm text-foreground">
                       {(() => {
                         const movement = selectedMovement as any
@@ -959,7 +877,7 @@ export default function InventoryHistory() {
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-sm font-medium text-muted-foreground">{t('history.totalCost', { defaultValue: 'Coste total' })}</span>
+                      <span className="text-sm font-medium text-muted-foreground">{t('history.totalCost', { defaultValue: 'Costo total' })}</span>
                       <span className="text-sm text-foreground">
                         {(() => {
                           const cost = wasteCostDisplay(selectedMovement)
@@ -980,7 +898,7 @@ export default function InventoryHistory() {
                 {/* Proveedor - if available */}
                 {(selectedMovement as any).supplierName && (
                   <div className="flex justify-between">
-                    <span className="text-sm font-medium text-muted-foreground">Proveedor</span>
+                    <span className="text-sm font-medium text-muted-foreground">{t('history.provider')}</span>
                     <span className="text-sm text-foreground">
                       {(selectedMovement as any).supplierName}
                     </span>
@@ -993,7 +911,7 @@ export default function InventoryHistory() {
                 <Alert className="bg-muted/50 border-muted">
                   <Info className="h-4 w-4" />
                   <AlertDescription className="text-sm">
-                    Los recuentos de existencias solo se pueden modificar si hay ajustes que aumenten el inventario. Esta acción disminuye el inventario.
+                    {t('history.detail.countNotice')}
                   </AlertDescription>
                 </Alert>
               )}
@@ -1004,7 +922,7 @@ export default function InventoryHistory() {
                   onClick={() => setDetailDialogOpen(false)}
                   className="px-6"
                 >
-                  Listo
+                  {t('history.detail.done')}
                 </Button>
               </div>
             </div>

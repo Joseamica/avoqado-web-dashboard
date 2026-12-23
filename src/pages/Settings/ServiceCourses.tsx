@@ -10,11 +10,12 @@ import { useCurrentOrganization } from '@/hooks/use-current-organization'
 import { useToast } from '@/hooks/use-toast'
 import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { FeatureGate } from '@/components/billing/FeatureGate'
+import { InsigniaDelPlan } from '@/components/billing/InsigniaDelPlan'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -263,6 +264,10 @@ export function ServiceCoursesContent({
   const { t } = useTranslation('serviceCourses')
   const client = useQueryClient()
   const { toast } = useToast()
+  // Codex D1 código r2 #1: el plan que trae los tiempos (Mesas), no «Pro» escrito a mano. r3 #3: la pantalla de la organización no es
+  // de la sucursal abierta: la oferta pública.
+  const deLaOrganizacion = scope.kind === 'organization'
+  const tiemposEn = usePlanQueTrae({ deOtraSucursal: deLaOrganizacion })('TABLE_SERVICE')
   const [editing, setEditing] = useState(false)
   const [restoring, setRestoring] = useState(false)
   const query = useQuery({ queryKey: serviceCourseKey(scope), queryFn: () => getServiceCourses(scope), staleTime: 60_000, retry: false })
@@ -297,7 +302,7 @@ export function ServiceCoursesContent({
           <h1 className="text-2xl font-semibold tracking-tight">{t('title')}</h1>
           <p className="mt-2 text-sm text-muted-foreground">{t(scope.kind === 'venue' ? 'venueBody' : 'orgBody')}</p>
         </div>
-        <Badge variant="outline">Pro</Badge>
+        <InsigniaDelPlan code="TABLE_SERVICE" deOtraSucursal={deLaOrganizacion} />
       </div>
       {returnHref && (
         <Button variant="ghost" asChild>
@@ -356,13 +361,13 @@ export function ServiceCoursesContent({
           </section>
           {!data.enabled &&
             (scope.kind === 'venue' ? (
-              <FeatureGate feature="TABLE_SERVICE" requiredTier="PRO">
+              <FeatureGate feature="TABLE_SERVICE">
                 <CourseList courses={data.courses} />
               </FeatureGate>
             ) : (
               <Alert>
                 <Clock className="h-4 w-4" />
-                <AlertDescription>{t('orgProBody')}</AlertDescription>
+                <AlertDescription>{tiemposEn ? t('orgProBody', { plan: tiemposEn.plan }) : t('orgProBodyFuera')}</AlertDescription>
               </Alert>
             ))}
           {(data.enabled || scope.kind === 'organization') && <CourseList courses={data.courses} />}

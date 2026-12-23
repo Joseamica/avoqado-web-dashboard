@@ -15,7 +15,15 @@ const h = vi.hoisted(() => ({
   settlement: [] as unknown[],
   /** Lo que pidió la pantalla en cada lectura (fechas, filtro). */
   pedidos: [] as Array<Record<string, unknown>>,
+  /** Quién puede abrir Pedidos (`orders:read`), a donde llevan las «Cancelaciones». */
+  puedeVerPedidos: true,
+  /** Con qué se montó el renglón «Cancelaciones» (null = no se montó). */
+  cancelaciones: null as Record<string, unknown> | null,
+  /** La hora del corte que recibió el selector de fechas (hz:117e7d39:D6). */
+  horaDelSelector: undefined as number | undefined,
 }))
+// Planes libres (Codex D1 código r1 #1 y r2 #1): el texto nombra el plan que trae la función; aquí, el de hoy.
+vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => ({ plan: 'Pro', planes: 'Pro y Premium' }) }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     // «llave(a=1,b=2)»: se lee qué llave se usó y con qué valores.
@@ -25,6 +33,14 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x' }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => p === 'orders:read' && h.puedeVerPedidos }) }))
+// El renglón tiene su propia prueba: aquí sólo se mira DÓNDE y CON QUÉ se monta.
+vi.mock('./components/CancelacionesDelPeriodo', () => ({
+  CancelacionesDelPeriodo: (props: Record<string, unknown>) => {
+    h.cancelaciones = props
+    return <div data-testid="cancelaciones" />
+  },
+}))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: h.timezone } }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
   useTierFeatureAccess: () => ({ hasAccess: h.access, isLoading: false, isResolved: true }),
@@ -56,7 +72,12 @@ vi.mock('@/components/settlement/SettlementWeekStrip', () => ({ SettlementWeekSt
 vi.mock('@/components/billing/FeatureGate', () => ({
   FeatureGate: ({ children }: { children: ReactNode }) => <div data-testid="feature-gate">{children}</div>,
 }))
-vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => null }))
+vi.mock('@/components/date-range-picker', () => ({
+  DateRangePicker: ({ horaDeCorte }: { horaDeCorte?: number }) => {
+    h.horaDelSelector = horaDeCorte
+    return null
+  },
+}))
 // El menú de Radix necesita eventos de puntero que jsdom no da: aquí cada opción es un botón a la vista.
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -134,6 +155,8 @@ beforeEach(() => {
   h.merchants = []
   h.response = respuesta()
   h.pedidos = []
+  h.puedeVerPedidos = true
+  h.cancelaciones = null
   h.timezone = 'America/Mexico_City'
   h.settlement = []
 })
@@ -773,17 +796,22 @@ describe('SalesSummary · carril F, pantalla (hz:fefa11b6:D7, D14, D15, D16)', (
     expect(JSON.parse(guardados[guardados.length - 1]?.[1] as string).selectedMetrics).toEqual(['grossSales', 'netSales'])
   })
 
-  it('🔴 D15.1 · plan Gratis: pasada la medianoche del negocio, «Hoy» pide el día nuevo sin recargar', async () => {
+  it('🔴 D15.1 · plan Gratis: pasado el corte del día de negocio (4:00), «Hoy» pide el día nuevo sin recargar', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       vi.setSystemTime(new Date('2026-11-23T05:59:00.000Z')) // 23:59 del 22-nov en la Ciudad de México
       h.access = false
       pintar()
       await tarjetaDelTotal()
-      expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-22T06:00:00.000Z')
-      vi.setSystemTime(new Date('2026-11-23T06:01:00.000Z')) // 00:01 del 23-nov
+      // hz:117e7d39:D6: el día de negocio del 22 va de las 4:00 (10:00Z) a las 3:59:59.999 del 23.
+      expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-22T10:00:00.000Z')
+      vi.setSystemTime(new Date('2026-11-23T06:01:00.000Z')) // 00:01 del 23-nov: todavía corre el día de negocio del 22
       fireEvent.focus(window)
-      await waitFor(() => expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-23T06:00:00.000Z'))
+      await new Promise(r => setTimeout(r, 50))
+      expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-22T10:00:00.000Z')
+      vi.setSystemTime(new Date('2026-11-23T10:01:00.000Z')) // 4:01 del 23-nov
+      fireEvent.focus(window)
+      await waitFor(() => expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-23T10:00:00.000Z'))
     } finally {
       vi.useRealTimers()
     }
@@ -797,7 +825,7 @@ describe('SalesSummary · carril F, pantalla (hz:fefa11b6:D7, D14, D15, D16)', (
       h.timezone = 'GMT-6'
       pintar()
       await tarjetaDelTotal()
-      expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-23T06:00:00.000Z')
+      expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-23T10:00:00.000Z') // el día de negocio del 23 (4:00)
     } finally {
       vi.useRealTimers()
     }
@@ -1051,8 +1079,9 @@ describe('SalesSummary · comparar con otro periodo (carril F2, hz:fefa11b6:D7)'
     vi.setSystemTime(new Date('2026-11-23T20:00:00.000Z'))
   })
   afterEach(() => vi.useRealTimers())
-  const SEMANA = { startDate: '2026-11-16T06:00:00.000Z', endDate: '2026-11-23T05:59:59.999Z' }
-  const ANTERIOR = { startDate: '2026-11-09T06:00:00.000Z', endDate: '2026-11-16T05:59:59.999Z' }
+  // hz:117e7d39:D6: con la marca, el SERVIDOR contesta días de negocio (de las 4:00 = 10:00Z a las 3:59:59.999 del día siguiente).
+  const SEMANA = { startDate: '2026-11-16T10:00:00.000Z', endDate: '2026-11-23T09:59:59.999Z' }
+  const ANTERIOR = { startDate: '2026-11-09T10:00:00.000Z', endDate: '2026-11-16T09:59:59.999Z' }
   const conComparacion = (comparison: Record<string, unknown>, summary: Partial<SalesSummaryResponse['summary']> = {}) => (f: Record<string, unknown>) =>
     respuesta({
       summary: { ...CON_TARJETAS, ...summary },
@@ -1167,8 +1196,8 @@ describe('SalesSummary · comparar con otro periodo (carril F2, hz:fefa11b6:D7)'
     h.response = conComparacion(
       ok({}, {}, {
         untilSameTime: true,
-        baseRange: { startDate: '2026-11-23T06:00:00.000Z', endDate: '2026-11-23T20:00:00.000Z' },
-        dateRange: { startDate: '2026-11-22T06:00:00.000Z', endDate: '2026-11-22T20:00:00.000Z' },
+        baseRange: { startDate: '2026-11-23T10:00:00.000Z', endDate: '2026-11-23T20:00:00.000Z' },
+        dateRange: { startDate: '2026-11-22T10:00:00.000Z', endDate: '2026-11-22T20:00:00.000Z' },
       }),
     )
     pintar()
@@ -1223,5 +1252,122 @@ describe('SalesSummary · redondeo de efectivo (27-nov)', () => {
     pintar()
     await screen.findByText('salesSummary.rows.netSales')
     expect(screen.queryByText('salesSummary.rows.cashRounding')).not.toBeInTheDocument()
+  })
+})
+
+describe('SalesSummary · renglón «Cancelaciones» (hz:e9a77248:A)', () => {
+  /** Sin tarjetas de regalo, paquetes, depósitos, redondeo ni cuentas abiertas: nada «aparte». */
+  const SIN_APARTE = { ...SUMMARY, giftCardLoads: 0, giftCardLoadsCount: 0, paidWithGiftCardBalance: 0 }
+  const abrirPanelDeControles = async () => {
+    await tarjetaDelTotal()
+    fireEvent.click(screen.getByRole('button', { name: /salesSummary\.controls\.metrics\.label/ }))
+    return screen.findByRole('dialog')
+  }
+
+  it('sale en «Aparte» aunque no haya otro renglón aparte, con el rango EFECTIVO que se le pidió al SERVIDOR', async () => {
+    h.response = respuesta({ summary: SIN_APARTE })
+    pintar()
+    const renglon = await screen.findByTestId('cancelaciones')
+    // Ningún otro renglón aparte, pero el título «Aparte» sí: el renglón de Cancelaciones va debajo de él.
+    expect(screen.queryByText('salesSummary.rows.deferredSales')).not.toBeInTheDocument()
+    expect(antes(screen.getByText('salesSummary.apart'), renglon)).toBe(true)
+    const pedido = h.pedidos[h.pedidos.length - 1]
+    expect(h.cancelaciones).toEqual({ venueId: 'v1', fullBasePath: '/venues/x', startDate: pedido.startDate, endDate: pedido.endDate })
+    expect(antes(screen.getByText('salesSummary.rows.netProfit'), renglon)).toBe(true)
+  })
+
+  it('con otros renglones aparte, va después de ellos y debajo del mismo título', async () => {
+    pintar()
+    const renglon = await screen.findByTestId('cancelaciones')
+    expect(antes(screen.getByText('salesSummary.rows.giftCardLoads'), renglon)).toBe(true)
+    expect(screen.getAllByText('salesSummary.apart')).toHaveLength(1)
+  })
+
+  it('plan Gratis: lleva el rango de hoy que de verdad se pidió, no el guardado', async () => {
+    h.access = false
+    pintar()
+    await screen.findByTestId('cancelaciones')
+    const pedido = h.pedidos[h.pedidos.length - 1]
+    expect(h.cancelaciones).toMatchObject({ startDate: pedido.startDate, endDate: pedido.endDate })
+  })
+
+  it('en la vista de movimientos (`filtered: true`) no sale, ni deja un «Aparte» vacío', async () => {
+    h.response = respuesta({ summary: SIN_APARTE, filtered: true })
+    pintar()
+    await screen.findByText('salesSummary.rows.totalCollected')
+    expect(screen.queryByTestId('cancelaciones')).not.toBeInTheDocument()
+    expect(screen.queryByText('salesSummary.apart')).not.toBeInTheDocument()
+    expect(h.cancelaciones).toBeNull()
+  })
+
+  it('sin `orders:read` no sale (no hay a dónde llevar), ni deja un «Aparte» vacío', async () => {
+    h.puedeVerPedidos = false
+    h.response = respuesta({ summary: SIN_APARTE })
+    pintar()
+    await screen.findByText('salesSummary.rows.totalCollected')
+    expect(screen.queryByTestId('cancelaciones')).not.toBeInTheDocument()
+    expect(screen.queryByText('salesSummary.apart')).not.toBeInTheDocument()
+  })
+
+  it('con un filtro de método aplicado desde el panel, deja de salir', async () => {
+    h.response = respuesta({ summary: SIN_APARTE })
+    pintar()
+    await screen.findByTestId('cancelaciones')
+    fireEvent.click(screen.getByRole('button', { name: /salesSummary\.controls\.filterBy\.label/ }))
+    const panel = await screen.findByRole('dialog')
+    const filtrarPor = within(panel).getByText('salesSummary.controls.filterBy.longDescription').closest('.absolute') as HTMLElement
+    fireEvent.click(within(filtrarPor).getByText('salesSummary.controls.filterBy.paymentMethod.options.cash'))
+    fireEvent.click(within(filtrarPor).getByRole('button', { name: 'salesSummary.controls.apply', hidden: true }))
+    await waitFor(() => expect(h.pedidos[h.pedidos.length - 1]?.paymentMethod).toBe('CASH'))
+    await waitFor(() => expect(screen.queryByTestId('cancelaciones')).not.toBeInTheDocument())
+  })
+
+  it('con un comercio elegido, aunque el SERVIDOR no marque `filtered`, deja de salir', async () => {
+    h.merchants = [{ id: 'm1', displayName: 'Comercio Uno', provider: { name: 'Blumon' } }]
+    h.response = respuesta({ summary: SIN_APARTE })
+    pintar()
+    await screen.findByTestId('cancelaciones')
+    const panel = await abrirPanelDeControles()
+    const comercio = panel.querySelector('[data-panel="merchant"]') as HTMLElement
+    fireEvent.click(within(comercio).getByText('Comercio Uno'))
+    fireEvent.click(within(comercio).getByRole('button', { name: 'salesSummary.controls.apply', hidden: true }))
+    await waitFor(() => expect(h.pedidos[h.pedidos.length - 1]).toMatchObject({ merchantAccountId: 'm1' }))
+    await waitFor(() => expect(screen.queryByTestId('cancelaciones')).not.toBeInTheDocument())
+  })
+})
+
+describe('Resumen de ventas · día de negocio (hz:117e7d39:D6)', () => {
+  const ALA_1_30 = new Date('2026-12-06T07:30:00.000Z') // 1:30 del 6-dic en la Ciudad de México
+
+  it('Pro: «Últimos 7 días» son 7 días de negocio, de las 4:00 a las 3:59:59.999 (a la 1:30 el último es el 5)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(ALA_1_30)
+      pintar()
+      await tarjetaDelTotal()
+      expect(h.pedidos[0]).toMatchObject({ startDate: '2026-11-29T10:00:00.000Z', endDate: '2026-12-06T09:59:59.999Z' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('Gratis: «Hoy» a la 1:30 es el día de negocio del 5 (5-dic 4:00 → 6-dic 3:59:59.999)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(ALA_1_30)
+      h.access = false
+      pintar()
+      await tarjetaDelTotal()
+      expect(h.pedidos[0]).toMatchObject({ startDate: '2026-12-05T10:00:00.000Z', endDate: '2026-12-06T09:59:59.999Z' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('el selector corta a las 4:00 y la leyenda lo dice junto a él', async () => {
+    pintar()
+    await tarjetaDelTotal()
+    expect(h.horaDelSelector).toBe(4)
+    expect(screen.getByText('dateRange.leyendaDelCorte')).toBeInTheDocument()
   })
 })

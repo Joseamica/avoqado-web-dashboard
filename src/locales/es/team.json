@@ -6,7 +6,7 @@
     "noChangesDesc": "No se detectaron cambios para guardar.",
     "cannotChangeOwnerRole": "No puedes cambiar el rol de un Propietario.",
     "cannotChangeSuperadminRole": "No puedes cambiar el rol de un Super Administrador.",
-    "cannotDeactivateOwner": "No puedes desactivar al propietario del venue.",
+    "cannotDeactivateOwner": "No puedes desactivar al propietario de la sucursal.",
     "memberStatus": "Estado del miembro",
     "memberActive": "El miembro puede acceder al sistema",
     "memberInactive": "El miembro no puede acceder al sistema",
@@ -21,7 +21,7 @@
     "newRole": "Nuevo Rol",
     "roles": {
       "admin": "Administrador",
-      "adminDesc": "Acceso completo a configuración del venue y gestión de equipo",
+      "adminDesc": "Acceso completo a configuración de la sucursal y gestión de equipo",
       "manager": "Gerente",
       "managerDesc": "Gestionar personal, turnos y análisis básicos",
       "waiter": "Mesero",
@@ -47,6 +47,7 @@
     }
   },
   "invite": {
+    "soloDuenoDeLaOrg": "Para invitar a otro Propietario o dar acceso a todas las sucursales, pídeselo al dueño del negocio.",
     "invitationSent": "Invitación enviada",
     "invitationSentDesc": "Se envió una invitación a {{email}}. La invitación expira en 7 días.",
     "emailLabel": "Correo del invitado",
@@ -127,13 +128,38 @@
     "inviteButton": "Agregar al equipo",
     "inviteDialog": {
       "title": "Invitar Nuevo Miembro",
-      "desc": "Envía una invitación a un nuevo miembro para unirse a tu venue"
+      "desc": "Envía una invitación a un nuevo miembro para unirse a tu sucursal"
     }
   },
   "seatCap": {
     "title": "Llegaste al límite de tu plan Gratis",
     "desc": "El plan Gratis permite 2 usuarios. Mejora a Pro para agregar usuarios ilimitados.",
     "cta": "Mejora a Pro"
+  },
+  "suspendedByCap": {
+    "title_one": "{{count}} persona está apagada por el límite de tu plan",
+    "title_other": "{{count}} personas están apagadas por el límite de tu plan",
+    "desc": "Se apagaron por el límite de usuarios de tu plan. No se borraron: conservan su historial.",
+    "more": "y {{count}} más",
+    "full": "Tu plan ya está lleno. Para volver a activarlas, mejora tu plan.",
+    "fullAskOwner": "Tu plan ya está lleno. Para volver a activarlas, pídele a quien administra el plan que lo mejore.",
+    "resultBack_one": "Volvió {{names}}.",
+    "resultBack_other": "Volvieron {{count}}: {{names}}.",
+    "resultNone": "No volvió nadie.",
+    "resultNoRoom_one": "{{names}} no volvió: ya no cabe en tu plan.",
+    "resultNoRoom_other": "{{names}} no volvieron: ya no caben en tu plan.",
+    "working": "Volviendo a activar…",
+    "resultOutOfReach_one": "{{names}} no volvió: tiene un puesto mayor al tuyo. Pídeselo a quien administra el negocio.",
+    "resultOutOfReach_other": "{{names}} no volvieron: tienen un puesto mayor al tuyo. Pídeselo a quien administra el negocio.",
+    "resultNotSuspended_one": "{{names}} ya no estaba en esta lista: ya había vuelto, o alguien más lo cambió mientras tanto.",
+    "resultNotSuspended_other": "{{names}} ya no estaban en esta lista: ya había vuelto, o alguien más lo cambió mientras tanto.",
+    "dismiss": "Entendido",
+    "cta": "Volver a activarlas",
+    "upgradeCta": "Mejora tu plan",
+    "doneToast_one": "Volvió {{count}} persona",
+    "doneToast_other": "Volvieron {{count}} personas",
+    "errorToast": "No se pudieron volver a activar. Intenta de nuevo.",
+    "unknownToast": "No supimos si volvieron. Revisa la lista en un momento."
   },
   "tabs": {
     "members": "Miembros",
@@ -190,9 +216,9 @@
     "hardDeleteConfirm": "Eliminar Permanentemente",
     "hardDeleting": "Eliminando...",
     "removeImpactTitle": "Antes de continuar",
-    "removeImpactItems": "Trae {{count}} artículos de inventario serializado en custodia.",
+    "removeImpactItems": "Trae {{count}} productos de inventario serializado en custodia.",
     "removeImpactVerifications": "Tiene {{count}} ventas pendientes de verificar.",
-    "removeImpactConsequence": "Al darla de baja, esos artículos quedarán a su nombre. Tendrás que reasignarlos a otra persona."
+    "removeImpactConsequence": "Al darla de baja, esos productos quedarán a su nombre. Tendrás que reasignarlos a otra persona."
   },
   "toasts": {
     "memberActivatedTitle": "Miembro activado",
@@ -229,16 +255,26 @@
       "totalTips": "Propinas Totales",
       "avgPerOrder": "Promedio por Orden",
       "activeDays": "Días Activos",
-      "venue": "Establecimiento"
+      "venue": "Sucursal"
     },
     "organization": {
-      "title": "Información de la Organización",
-      "organization": "Organización",
-      "establishment": "Establecimiento"
+      "title": "Información del negocio",
+      "organization": "Negocio",
+      "establishment": "Sucursal"
     },
     "labels": {
       "pin": "PIN de Acceso",
-      "pinNotAssigned": "Sin PIN asignado en este venue"
+      "pinNotAssigned": "Sin PIN asignado en esta sucursal",
+      "huella": "Huella",
+      "huellaRegistrada": "Registrada el {{fecha}} por {{quien}}. Sirve en todas las cajas activadas de la sucursal.",
+      "huellaRegistradaSinNombre": "Registrada el {{fecha}}. Sirve en todas las cajas activadas de la sucursal.",
+      "huellaQuitar": "Quitar",
+      "huellaQuitarConfirmar": "¿Quitar la huella de {{nombre}}? En todas las cajas tendrá que entrar con su PIN hasta que se la vuelvan a registrar.",
+      "huellaQuitando": "Quitando…",
+      "huellaQuitada": "Huella quitada",
+      "huellaCambio": "La huella ya había cambiado. Revisa la ficha.",
+      "huellaErrorTitle": "No se pudo quitar la huella",
+      "huellaErrorDesc": "Vuelve a intentarlo en un momento."
     },
     "errors": {
       "memberNotFoundTitle": "Miembro no encontrado",

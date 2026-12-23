@@ -45,6 +45,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useVenueTier: () => ({}),
   useTierFeatureAccess: () => ({ hasAccess: true, isResolved: true, isLoading: false, requiredTier: 'PRO' }),
 }))
 vi.mock('@/hooks/use-print-stations', () => ({ usePrintStations: () => ({ data: [], isLoading: false }) }))

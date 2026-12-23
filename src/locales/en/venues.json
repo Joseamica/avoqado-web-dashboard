@@ -56,6 +56,7 @@
       "logo": "Logo",
       "address": "Address",
       "addressPlaceholder": "Search for an address...",
+      "addressLookupFailed": "We couldn't look up that address. Type it in and check the city and postal code.",
       "addressNoResults": "No addresses found",
       "addressLoading": "Searching..."
     },

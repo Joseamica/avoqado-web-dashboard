@@ -15,6 +15,11 @@ export interface OrderFilters {
    * servidor anterior lo ignora y las ventas llegan sin esos campos.
    */
   conFactura?: boolean
+  /**
+   * «Con productos anulados» (hz:e9a77248:A, 2-dic-2026): sólo cuentas con al menos un producto anulado; incluye las abiertas y
+   * deja fuera canceladas y borradas. Un SERVIDOR anterior lo ignora: por eso el resumen contesta `withVoids: true` cuando sí lo aplicó.
+   */
+  withVoids?: boolean
 }
 
 export const getOrders = async (venueId: string, pagination: { pageIndex: number; pageSize: number }, filters?: OrderFilters) => {
@@ -31,6 +36,7 @@ export const getOrders = async (venueId: string, pagination: { pageIndex: number
       ...(filters?.startDate && { startDate: filters.startDate }),
       ...(filters?.endDate && { endDate: filters.endDate }),
       ...(filters?.conFactura && { conFactura: '1' }),
+      ...(filters?.withVoids && { withVoids: '1' }),
     },
   })
   return response.data
@@ -80,6 +86,7 @@ function orderListFilterParams(filters?: OrderFilters): Record<string, string> {
     ...(filters?.search && { search: filters.search }),
     ...(filters?.startDate && { startDate: filters.startDate }),
     ...(filters?.endDate && { endDate: filters.endDate }),
+    ...(filters?.withVoids && { withVoids: '1' }),
   }
 }
 

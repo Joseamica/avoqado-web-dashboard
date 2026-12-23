@@ -18,7 +18,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 // ==========================================================================
@@ -48,9 +48,11 @@ interface AddCustomerSheetProps {
   onOpenChange: (open: boolean) => void
   onConfirm: (customer: Customer) => void
   onCreateNew: () => void
+  /** Se está asociando: el botón no se vuelve a tocar. */
+  saving?: boolean
 }
 
-export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCreateNew }: AddCustomerSheetProps) {
+export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCreateNew, saving }: AddCustomerSheetProps) {
   const { t } = useTranslation('payment')
   const { t: tCommon } = useTranslation('common')
   const [search, setSearch] = useState('')
@@ -134,20 +136,19 @@ export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCre
         </div>
 
         {/* Footer */}
-        <div className="flex items-center gap-3 px-6 py-4 border-t border-border/60">
+        <div className="flex flex-wrap items-center gap-3 px-6 py-4 border-t border-border/60">
           <Button variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
             {tCommon('cancel', { defaultValue: 'Cancelar' })}
           </Button>
           <Button variant="secondary" className="rounded-full" onClick={onCreateNew}>
             {t('customer.add.createNew', { defaultValue: 'Crear nuevo cliente' })}
           </Button>
-          <div className="flex-1" />
           <Button
-            className="rounded-full px-6 bg-foreground text-background hover:bg-foreground/90"
-            disabled={!selected}
+            className="ml-auto rounded-full px-6 bg-foreground text-background hover:bg-foreground/90"
+            disabled={!selected || saving}
             onClick={() => selected && onConfirm(selected)}
           >
-            {t('customer.add.confirm', { defaultValue: 'Añadir cliente' })}
+            {saving ? tCommon('saving', { defaultValue: 'Guardando...' }) : t('customer.add.confirm', { defaultValue: 'Añadir cliente' })}
           </Button>
         </div>
       </DialogContent>
@@ -164,7 +165,8 @@ interface CustomerFormSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   customer?: Customer | null // null/undefined = create mode
-  onSaved: (customer: Customer) => void
+  /** Si devuelve una promesa, se espera: en el alta, es asociarlo a la venta. Si falla, quien llama ya dio el aviso. */
+  onSaved: (customer: Customer) => void | Promise<void>
   onRemoveFromTransaction?: () => void // only shown in edit mode
   /** D34: por qué no se puede quitar el cliente de la venta; va en lugar del botón (sólo en modo edición). */
   removeFromTransactionBlockedReason?: string | null
@@ -189,23 +191,37 @@ export function CustomerFormSheet({
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
+  // Alta en dos pasos (crear y asociar): el cliente que ya quedó creado cuando falló el segundo. El reintento sólo lo asocia, y sus
+  // datos ya no se editan aquí: la cajera puede crear clientes pero no cambiarlos (`customers:update`).
+  const [creado, setCreado] = useState<Customer | null>(null)
+  // Cada apertura o cierre es otra vuelta: un alta que termina tarde (la cajera ya canceló) no se asocia ni se le pega a la hoja siguiente.
+  const vuelta = useRef(0)
 
   useEffect(() => {
+    vuelta.current += 1
+    setCreado(null)
     if (open) {
       setFirstName(customer?.firstName ?? '')
       setLastName(customer?.lastName ?? '')
       setEmail(customer?.email ?? '')
       setPhone(customer?.phone ?? '')
     }
+    // Salir del pago (Atrás del navegador) también termina la vuelta.
+    return () => {
+      vuelta.current += 1
+    }
   }, [open, customer])
 
   const saveMutation = useMutation({
-    mutationFn: async (): Promise<Customer> => {
-      const payload: Record<string, unknown> = {}
-      if (firstName.trim()) payload.firstName = firstName.trim()
-      if (lastName.trim()) payload.lastName = lastName.trim()
-      if (email.trim()) payload.email = email.trim()
-      if (phone.trim()) payload.phone = phone.trim()
+    // Alta o edición viaja con el envío: al llegar la respuesta, la hoja abierta ya puede ser otra.
+    mutationFn: async (_envio: { vuelta: number; editando: boolean }): Promise<Customer> => {
+      if (creado) return creado
+      // Un dato vaciado se manda vacío para que el SERVIDOR diga por qué no se puede (omitirlo daba «Cliente actualizado» sin
+      // cambiar nada). Lo que el cliente nunca tuvo no se manda: el SERVIDOR rechaza un nombre vacío.
+      const payload: Record<string, string> = {}
+      for (const [campo, escrito] of Object.entries({ firstName, lastName, email, phone })) {
+        if (escrito.trim() || customer?.[campo as keyof Customer]) payload[campo] = escrito.trim()
+      }
 
       // Server responses are { message, customer } — unwrap to the Customer.
       if (isEdit && customer) {
@@ -215,14 +231,22 @@ export function CustomerFormSheet({
       const res = await api.post(`/api/v1/dashboard/venues/${venueId}/customers`, payload)
       return (res.data?.customer ?? res.data) as Customer
     },
-    onSuccess: saved => {
+    // `isPending` dura hasta que `onSaved` termina: mientras se asocia, otro toque no da de alta otra ficha.
+    onSuccess: async (saved, { vuelta: suVuelta, editando }) => {
       queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
+      if (editando || suVuelta === vuelta.current) {
+        if (!editando) setCreado(saved)
+        try {
+          await onSaved(saved)
+        } catch {
+          return
+        }
+      }
       toast({
-        title: isEdit
+        title: editando
           ? t('customer.form.updated', { defaultValue: 'Cliente actualizado' })
           : t('customer.form.created', { defaultValue: 'Cliente creado' }),
       })
-      onSaved(saved)
     },
     onError: (err: any) => {
       toast({
@@ -251,7 +275,7 @@ export function CustomerFormSheet({
         </div>
 
         {/* Form */}
-        <div className="px-6 py-6 space-y-4 max-h-[60vh] overflow-y-auto">
+        <fieldset disabled={!!creado || saveMutation.isPending} className="min-w-0 px-6 py-6 space-y-4 max-h-[60vh] overflow-y-auto">
           <div className="grid grid-cols-2 gap-4">
             <Field
               label={t('customer.form.firstName', { defaultValue: 'Nombre' })}
@@ -275,10 +299,15 @@ export function CustomerFormSheet({
             placeholder="+52 55 1234 5678"
             hint={t('customer.form.phoneHint', { defaultValue: 'Incluye código de país (10 a 15 dígitos)' })}
           />
-        </div>
+          {creado && !saveMutation.isPending && (
+            <p role="status" className="text-sm text-foreground">
+              {t('customer.form.createdNotLinked')}
+            </p>
+          )}
+        </fieldset>
 
         {/* Footer */}
-        <div className="flex items-center gap-3 px-6 py-4 border-t border-border/60">
+        <div className="flex flex-wrap items-center gap-3 px-6 py-4 border-t border-border/60">
           <Button variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
             {tCommon('cancel', { defaultValue: 'Cancelar' })}
           </Button>
@@ -290,15 +319,16 @@ export function CustomerFormSheet({
           {isEdit && !onRemoveFromTransaction && removeFromTransactionBlockedReason && (
             <p className="text-xs text-muted-foreground max-w-xs">{removeFromTransactionBlockedReason}</p>
           )}
-          <div className="flex-1" />
           <Button
-            className="rounded-full px-6 bg-foreground text-background hover:bg-foreground/90"
+            className="ml-auto rounded-full px-6 bg-foreground text-background hover:bg-foreground/90"
             disabled={!canSave || saveMutation.isPending}
-            onClick={() => saveMutation.mutate()}
+            onClick={() => saveMutation.mutate({ vuelta: vuelta.current, editando: isEdit })}
           >
             {saveMutation.isPending
               ? tCommon('saving', { defaultValue: 'Guardando...' })
-              : tCommon('save', { defaultValue: 'Guardar' })}
+              : creado
+                ? t('customer.form.linkToPayment')
+                : tCommon('save', { defaultValue: 'Guardar' })}
           </Button>
         </div>
       </DialogContent>

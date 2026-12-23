@@ -1,8 +1,9 @@
+import type { LayoutConfig } from '@/pages/Menu/Services/ClassLayoutEditor'
 // Reservation Types
 
 export type ReservationStatus = 'PENDING' | 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW'
 export type ReservationChannel = 'DASHBOARD' | 'WEB' | 'PHONE' | 'WHATSAPP' | 'APP' | 'WALK_IN' | 'THIRD_PARTY'
-export type DepositStatus = 'PENDING' | 'PAID' | 'REFUNDED'
+export type DepositStatus = 'PENDING' | 'CARD_HOLD' | 'PAID' | 'REFUNDED' | 'FORFEITED' | 'EXPIRED' | 'DISPUTED'
 export type WaitlistStatus = 'WAITING' | 'NOTIFIED' | 'PROMOTED' | 'CANCELLED' | 'EXPIRED'
 
 export interface Reservation {
@@ -38,7 +39,11 @@ export interface Reservation {
     id: string
     name: string
     price: number | null
+    /** Mapa de lugares de la clase (Ajustes del servicio); `null` = sin mapa. Opcional: un server viejo no lo manda. */
+    layoutConfig?: LayoutConfig | null
   } | null
+  /** Lugares apartados (ids del mapa). Opcional: un server viejo no lo manda. */
+  spotIds?: string[]
   /** Ordered list of product ids for multi-service appointments (Square
    *  pattern): lead service in `productId`, full list here. */
   productIds?: string[]
@@ -80,6 +85,9 @@ export interface Reservation {
   } | null
   depositAmount: number | null
   depositStatus: DepositStatus | null
+  /** hz:ea4f509b:D2: la devolución del depósito al cancelar. Opcionales: un server previo no los manda. */
+  refundStatus?: 'PENDING' | 'SUCCEEDED' | 'FAILED' | null
+  refundFailedReason?: string | null
   confirmedAt: string | null
   checkedInAt: string | null
   completedAt: string | null
@@ -96,6 +104,8 @@ export interface Reservation {
   checkedInBy?: { id: string; firstName: string; lastName: string } | null
   /** D4: la corrección «Sí llegó» de esta reserva (una sola por reserva). `null`/ausente = nunca se corrigió (o server anterior). */
   noShowCorrection?: NoShowCorrectionSummary | null
+  /** hz:ea4f509b:D2: si se cambió a otra clase, esta quedó cancelada y apunta a la nueva. Ausente = server anterior. */
+  changedToReservationId?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -145,6 +155,8 @@ export interface UndoNoShowResult {
   reservation: Reservation
   plan: UndoNoShowPlan
   correction: { id: string; pending: string[]; resolvedAt: string | null }
+  /** Lugares que tenía y ya ocupa otra reserva: no se le regresan (hz:ea4f509b:D2). */
+  lugaresQuitados?: string[]
 }
 
 export interface WaitlistEntry {

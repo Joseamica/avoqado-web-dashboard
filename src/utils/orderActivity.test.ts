@@ -110,6 +110,64 @@ describe('buildOrderActivity', () => {
     expect((actionEvents[0] as any).actionType).toBe('COMP')
   })
 
+  // hz:e9a77248:D2 — el dueño no veía QUÉ se anuló ni cuánto: sólo «VOID: motivo».
+  it('lleva los productos de una anulación (metadata del SERVIDOR) y no su monto', () => {
+    const [ev] = buildOrderActivity(
+      baseOrder({
+        actions: [
+          {
+            id: 'a2',
+            actionType: 'VOID',
+            reason: 'El cliente cambió de opinión',
+            performedBy: { firstName: 'Ana', lastName: 'Ruiz' },
+            metadata: { voidAmount: 90, itemCount: 2, itemNames: ['Tacos al pastor', '', 'Agua de horchata'] },
+            createdAt: '2026-04-17T11:15:00.000Z',
+          } as any,
+        ],
+      } as any),
+    ).filter(e => e.type === 'action') as any[]
+    expect(ev.productNames).toEqual(['Tacos al pastor', 'Agua de horchata'])
+    expect(ev.amount).toBeNull()
+    expect(ev.reason).toBe('El cliente cambió de opinión')
+    expect(ev.staffName).toBe('Ana Ruiz')
+  })
+
+  it('cortesía con su producto y lo regalado; descuento sin el motivo en inglés por defecto; sin metadata no inventa', () => {
+    const acciones = buildOrderActivity(
+      baseOrder({
+        actions: [
+          { id: 'c', actionType: 'COMP', reason: 'Cumpleaños', metadata: { productName: 'Pastel', lineSubtotalGivenAway: '75.5' }, createdAt: '2026-04-17T11:16:00.000Z' },
+          { id: 'c2', actionType: 'COMP', reason: 'Error', metadata: { compAmount: 40, itemCount: 1 }, createdAt: '2026-04-17T11:17:00.000Z' },
+          { id: 'd', actionType: 'DISCOUNT', reason: 'Discount applied', metadata: { discountAmount: 20 }, createdAt: '2026-04-17T11:18:00.000Z' },
+          { id: 'v', actionType: 'VOID', reason: 'Viejo', metadata: null, createdAt: '2026-04-17T11:19:00.000Z' },
+        ] as any,
+      } as any),
+    ).filter(e => e.type === 'action') as any[]
+    expect(acciones.map(a => [a.productNames, a.amount, a.reason])).toEqual([
+      [['Pastel'], null, 'Cumpleaños'],
+      [[], null, 'Error'],
+      [[], 20, null],
+      [[], null, 'Viejo'],
+    ])
+  })
+
+  // Codex r1 #2: «Discount applied» escrito por una persona en una cortesía se respeta. Codex r2 #2: la cortesía de Mesas (sólo
+  // itemIds) no adivina nombres desde la cuenta de hoy.
+  it('cortesía de Mesas: sin nombres adivinados y el motivo escrito se conserva', () => {
+    const [ev] = buildOrderActivity(
+      baseOrder({
+        items: [
+          { id: 'i1', productName: 'Café', quantity: 1, createdAt: '2026-04-17T11:00:00.000Z' },
+          { id: 'i2', productName: 'Pan', quantity: 1, createdAt: '2026-04-17T11:00:00.000Z' },
+        ],
+        actions: [
+          { id: 'c3', actionType: 'COMP', reason: 'Discount applied', metadata: { itemIds: ['i2'], compAmount: 30 }, createdAt: '2026-04-17T11:20:00.000Z' },
+        ],
+      } as any),
+    ).filter(e => e.type === 'action') as any[]
+    expect([ev.productNames, ev.amount, ev.reason]).toEqual([[], null, 'Discount applied'])
+  })
+
   it('emits "completed" event when order.completedAt is set', () => {
     const events = buildOrderActivity(baseOrder({ completedAt: '2026-04-17T12:00:00.000Z' } as any))
     expect(events.some(e => e.type === 'completed')).toBe(true)

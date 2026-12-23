@@ -15,6 +15,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { SetupWizardLayout } from '@/components/layouts/SetupWizardLayout'
 import { Icons } from '@/components/icons'
 import { setupService } from '@/services/setup.service'
+import { leerLigaDelPlan } from '@/lib/ligaDelPlan'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/hooks/use-toast'
 import type { SetupData } from './types'
@@ -128,9 +129,10 @@ export default function SetupWizard() {
 
   // Fetch onboarding progress using org ID from AuthContext (avoids extra auth endpoint)
   const { data: progressData, isLoading } = useQuery({
-    queryKey: ['onboarding-progress', orgId],
+    // Planes libres D2: la liga va en la llave (Codex D2 plan r1 #7) y la reclama esta alta (r2 #5).
+    queryKey: ['onboarding-progress', orgId, orgId ? leerLigaDelPlan(orgId) : null],
     queryFn: async () => {
-      const response = await setupService.getProgress(orgId!)
+      const response = await setupService.getProgress(orgId!, leerLigaDelPlan(orgId))
       return response.data
     },
     enabled: !!orgId,

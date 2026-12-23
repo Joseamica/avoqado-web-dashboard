@@ -339,7 +339,7 @@ export function useDemoTour() {
                   defaultValue: '"Sesión de fotos" — creada y cobrada 1 vez. Cada liga muestra sus pagos, estado y total cobrado.',
                 })
               : t('demoTour.linkFallback.description', {
-                  defaultValue: 'Crea ligas de monto fijo, abierto o por artículo y compártelas por WhatsApp, QR o link directo.',
+                  defaultValue: 'Crea ligas de monto fijo, abierto o por producto y compártelas por WhatsApp, QR o link directo.',
                 }),
             side: 'top',
             align: 'start',

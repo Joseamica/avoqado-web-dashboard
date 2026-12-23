@@ -1,3 +1,4 @@
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 import api from '@/api'
 import { RoleConfig, RoleConfigInput, RoleConfigResponse } from '@/types'
 
@@ -15,8 +16,8 @@ export const roleConfigService = {
    *
    * @permission role-config:read (MANAGER+)
    */
-  async getRoleConfigs(venueId: string): Promise<RoleConfigResponse> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/role-config`)
+  async getRoleConfigs(venueId: string, config?: ConfigDeLectura): Promise<RoleConfigResponse> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/role-config`, config)
     return response.data
   },
 
@@ -26,13 +27,9 @@ export const roleConfigService = {
    *
    * @permission role-config:update (ADMIN+)
    */
-  async updateRoleConfigs(
-    venueId: string,
-    configs: RoleConfigInput[]
-  ): Promise<RoleConfigResponse> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/role-config`, {
-      configs,
-    })
+  async updateRoleConfigs(venueId: string, configs: RoleConfigInput[]): Promise<RoleConfigResponse> {
+    // Con tiempo límite: el editor de puestos espera esta respuesta con «Guardando…» (Codex r10 #5).
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/role-config`, { configs }, { timeout: 30_000, repetible: false })
     return response.data
   },
 
@@ -52,12 +49,8 @@ export const roleConfigService = {
  * Helper function to get a role's display name from configs.
  * Falls back to default if no custom config exists.
  */
-export function getRoleDisplayNameFromConfig(
-  role: string,
-  configs: RoleConfig[],
-  defaultNames: Record<string, string>
-): string {
-  const config = configs.find((c) => c.role === role)
+export function getRoleDisplayNameFromConfig(role: string, configs: RoleConfig[], defaultNames: Record<string, string>): string {
+  const config = configs.find(c => c.role === role)
   return config?.displayName || defaultNames[role] || role
 }
 
@@ -65,11 +58,8 @@ export function getRoleDisplayNameFromConfig(
  * Helper function to get a role's color from configs.
  * Returns null if no custom color is set.
  */
-export function getRoleColorFromConfig(
-  role: string,
-  configs: RoleConfig[]
-): string | null {
-  const config = configs.find((c) => c.role === role)
+export function getRoleColorFromConfig(role: string, configs: RoleConfig[]): string | null {
+  const config = configs.find(c => c.role === role)
   return config?.color || null
 }
 
@@ -77,11 +67,8 @@ export function getRoleColorFromConfig(
  * Helper function to check if a role is active (visible) in configs.
  * Defaults to true if no config exists.
  */
-export function isRoleActiveInConfig(
-  role: string,
-  configs: RoleConfig[]
-): boolean {
-  const config = configs.find((c) => c.role === role)
+export function isRoleActiveInConfig(role: string, configs: RoleConfig[]): boolean {
+  const config = configs.find(c => c.role === role)
   return config?.isActive ?? true
 }
 

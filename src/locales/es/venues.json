@@ -56,6 +56,7 @@
       "logo": "Logo",
       "address": "Dirección",
       "addressPlaceholder": "Busca una dirección...",
+      "addressLookupFailed": "No pudimos traer esa dirección. Escríbela a mano y revisa la ciudad y el código postal.",
       "addressNoResults": "No se encontraron direcciones",
       "addressLoading": "Buscando..."
     },
@@ -72,7 +73,7 @@
     }
   },
   "edit": {
-    "readOnly": "Modo solo lectura: no tienes permisos para editar la información del establecimiento.",
+    "readOnly": "Modo solo lectura: no tienes permisos para editar la información de la sucursal.",
     "logoAlt": "Logo",
     "netProfit": "Beneficio Neto",
     "margin": "margen",
@@ -103,8 +104,8 @@
       "posType": "Sistema POS"
     },
     "placeholders": {
-      "name": "Nombre del establecimiento",
-      "type": "Selecciona un tipo de establecimiento",
+      "name": "Nombre de la sucursal",
+      "type": "Selecciona un tipo de sucursal",
       "address": "Dirección completa",
       "city": "Ciudad",
       "state": "Estado",
@@ -185,36 +186,36 @@
       "logoRemovedDesc": "El logo se ha eliminado correctamente.",
       "logoErrorTitle": "Error con el logo",
       "logoErrorDesc": "No se pudo procesar la imagen del logo.",
-      "updateSuccess": "Establecimiento actualizado",
-      "updateSuccessDesc": "El establecimiento se ha actualizado correctamente.",
-      "updateError": "Error al actualizar establecimiento",
+      "updateSuccess": "Sucursal actualizada",
+      "updateSuccessDesc": "La sucursal se ha actualizado correctamente.",
+      "updateError": "Error al actualizar sucursal",
       "updateErrorTitle": "Error de actualización",
-      "deleteSuccess": "Establecimiento eliminado",
-      "deleteSuccessDesc": "El establecimiento se ha eliminado correctamente.",
-      "deleteError": "Error al eliminar establecimiento",
+      "deleteSuccess": "Sucursal eliminada",
+      "deleteSuccessDesc": "La sucursal se ha eliminado correctamente.",
+      "deleteError": "Error al eliminar sucursal",
       "deleteErrorTitle": "Error de eliminación",
-      "suspendSuccess": "Establecimiento suspendido",
-      "suspendSuccessDesc": "El establecimiento ha sido suspendido correctamente.",
-      "suspendError": "Error al suspender establecimiento",
+      "suspendSuccess": "Sucursal suspendida",
+      "suspendSuccessDesc": "La sucursal ha sido suspendida correctamente.",
+      "suspendError": "Error al suspender sucursal",
       "suspendErrorTitle": "Error de suspensión"
     },
     "dangerZone": {
       "title": "Zona de Peligro",
       "description": "Las acciones en esta sección son irreversibles. Procede con precaución.",
-      "deleteButton": "Eliminar Establecimiento",
-      "deleteDescription": "Esta acción eliminará permanentemente este establecimiento y todos sus datos asociados.",
+      "deleteButton": "Eliminar sucursal",
+      "deleteDescription": "Esta acción eliminará permanentemente esta sucursal y todos sus datos asociados.",
       "delete": "Eliminar",
-      "suspendButton": "Suspender Establecimiento",
+      "suspendButton": "Suspender sucursal",
       "suspendDescription": "Suspender temporalmente. El personal no podrá iniciar sesión y no se procesarán pagos.",
       "suspend": "Suspender"
     },
     "deleteDialog": {
-      "title": "Eliminar Establecimiento",
+      "title": "Eliminar sucursal",
       "description": "¿Estás seguro de que deseas eliminar {{venueName}}? Escribe \"delete {{venueName}}\" para confirmar. Esta acción no se puede deshacer."
     },
     "suspendDialog": {
-      "title": "Suspender Establecimiento",
-      "description": "¿Estás seguro de suspender {{venueName}}? El personal no podrá iniciar sesión y no se procesarán pagos hasta que reactives el establecimiento.",
+      "title": "Suspender sucursal",
+      "description": "¿Estás seguro de suspender {{venueName}}? El personal no podrá iniciar sesión y no se procesarán pagos hasta que reactives la sucursal.",
       "reasonPlaceholder": "Razón de la suspensión (mínimo 10 caracteres)",
       "reasonLabel": "Motivo de la suspensión"
     },
@@ -224,22 +225,22 @@
       "reason": "Motivo del Rechazo:",
       "resubmitButton": "Reenviar Documentos"
     },
-    "notFound": "Establecimiento no encontrado",
-    "notFoundDesc": "El establecimiento que buscas no existe o ha sido eliminado.",
+    "notFound": "Sucursal no encontrada",
+    "notFoundDesc": "La sucursal que buscas no existe o ha sido eliminada.",
     "noLogo": "Sin logo"
   },
   "venueSuspended": {
-    "title": "Establecimiento Suspendido",
-    "adminTitle": "Suspendido por Administrador",
-    "closedTitle": "Establecimiento Cerrado",
-    "description": "Este establecimiento ha sido suspendido temporalmente.",
-    "adminDescription": "Este establecimiento ha sido suspendido por el administrador de la plataforma.",
-    "closedDescription": "Este establecimiento ha sido cerrado permanentemente.",
+    "title": "Sucursal suspendida",
+    "adminTitle": "Sucursal suspendida por el administrador",
+    "closedTitle": "Sucursal cerrada",
+    "description": "Esta sucursal ha sido suspendida temporalmente.",
+    "adminDescription": "Esta sucursal ha sido suspendida por el administrador de la plataforma.",
+    "closedDescription": "Esta sucursal ha sido cerrada permanentemente.",
     "reason": "Motivo:",
     "contactSupport": "Contactar Soporte",
-    "reactivate": "Reactivar Establecimiento",
+    "reactivate": "Reactivar sucursal",
     "reactivating": "Reactivando...",
-    "selectOther": "Seleccionar otro establecimiento",
+    "selectOther": "Seleccionar otra sucursal",
     "helpText": "¿Necesitas ayuda? Contáctanos a través de WhatsApp o email."
   }
 }

@@ -21,6 +21,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { SetupWizardLayout } from '@/components/layouts/SetupWizardLayout'
 import { Icons } from '@/components/icons'
 import { setupService } from '@/services/setup.service'
+import { leerLigaDelPlan } from '@/lib/ligaDelPlan'
 import { useToast } from '@/hooks/use-toast'
 import { track } from '@/lib/posthog'
 import { LEGAL_DOCS_VERSION } from '@/config/legal'
@@ -85,9 +86,10 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
     isLoading,
     refetch,
   } = useQuery({
-    queryKey: ['onboarding-progress', organizationId],
+    // Planes libres D2: la liga va en la llave (Codex D2 plan r1 #7) y la reclama esta alta (r2 #5).
+    queryKey: ['onboarding-progress', organizationId, organizationId ? leerLigaDelPlan(organizationId) : null],
     queryFn: async () => {
-      const response = await setupService.getProgress(organizationId)
+      const response = await setupService.getProgress(organizationId, leerLigaDelPlan(organizationId))
       return response.data
     },
     enabled: !!organizationId,
@@ -296,11 +298,17 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
             onPruebaTerminada={setPruebaTerminada}
             onFinish={() => void terminar()}
             // Devuelve la PROMESA: «Volver a comprobar» se queda apagado hasta que el progreso llega (Codex R12).
-            onRefreshProgress={async () => {
-              await refetch()
+            // Por defecto, una lectura NUEVA: se llama después de escribir (la prueba, el cobro), y una que salió antes no decide (Codex
+            // D2 código r8 #2). Sólo el sondeo del recuadro de la compra (`esperarLaQueVa`) se espera a la que va en camino: cancelarla
+            // cada 5 s dejaba sin llegar una respuesta lenta (Codex D2 código r5 #3, r7 #3).
+            onRefreshProgress={async opciones => {
+              await refetch({ cancelRefetch: !opciones?.esperarLaQueVa })
             }}
             activacionEnCurso={estadoDelCobro === 'IN_PROGRESS' && !altaTerminada}
             onFreePlan={plan => guardarYAvanzar(() => setupService.saveStep(organizationId, BACKEND_STEP_BY_ID.offer, { plan }), 'done')}
+            // Planes libres D2: lo que dice el SERVIDOR (el interruptor y la compra del alta, Codex D2 plan r1 #6 y r2 #1).
+            planesLibresListos={progress?.planesLibresListos === true}
+            compraDelAlta={(progress?.compraDelAlta as { id: string; status: string } | undefined) ?? null}
           />
         )}
 
@@ -317,6 +325,11 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
             tarjetaQueCobrara={modalidadDirecta?.tarjeta ? modalidadDirecta.tarjeta.valor : planActivation?.tarjetaQueCobrara}
             noHabraCobro={modalidadDirecta?.noHabraCobro ?? planActivation?.noHabraCobro ?? undefined}
             planName={nombreDelPlan(modalidadDirecta?.tier ?? planGuardado?.tier)}
+            // Planes libres D2 (r2 #2): la prueba local que concedió el SERVIDOR, también tras recargar.
+            pruebaLocal={
+              (progress?.pruebaLocal as { planName: string; endsAt: string; cobraEl?: string | null; conTarjeta?: boolean } | undefined) ??
+              null
+            }
             pruebaTerminada={
               pruebaTerminada ??
               (planGuardado?.pruebaSinTarjetaTerminada === true

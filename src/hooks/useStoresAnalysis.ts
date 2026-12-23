@@ -511,6 +511,16 @@ export function useOrgTpvStats(options?: { enabled?: boolean; venueId?: string |
 // =============================================================================
 
 /**
+ * El SERVIDOR sólo arma los mapas (ventas y asistencia) de hasta 90 días y contesta 400 si se pasa.
+ * Misma cuenta que su guardia, para no pedir un mapa que de seguro va a rechazar.
+ */
+export const MAX_DIAS_DEL_MAPA = 90
+export function rangoPasaDelMaximoDelMapa(startDate: string, endDate: string): boolean {
+  const dias = Math.ceil((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86_400_000)
+  return dias > MAX_DIAS_DEL_MAPA
+}
+
+/**
  * Query hook for attendance heatmap (staff × day matrix)
  */
 export function useStoresAttendanceHeatmap(options: { startDate: string; endDate: string; filterVenueId?: string; enabled?: boolean }) {
@@ -524,7 +534,12 @@ export function useStoresAttendanceHeatmap(options: { startDate: string; endDate
         endDate: options.endDate,
         filterVenueId: options.filterVenueId,
       }),
-    enabled: !!venueId && !!options.startDate && !!options.endDate && options.enabled !== false,
+    enabled:
+      !!venueId &&
+      !!options.startDate &&
+      !!options.endDate &&
+      !rangoPasaDelMaximoDelMapa(options.startDate, options.endDate) &&
+      options.enabled !== false,
     staleTime: 300000, // 5 min — no need for real-time refresh
   })
 }
@@ -543,7 +558,12 @@ export function useStoresSalesHeatmap(options: { startDate: string; endDate: str
         endDate: options.endDate,
         filterVenueId: options.filterVenueId,
       }),
-    enabled: !!venueId && !!options.startDate && !!options.endDate && options.enabled !== false,
+    enabled:
+      !!venueId &&
+      !!options.startDate &&
+      !!options.endDate &&
+      !rangoPasaDelMaximoDelMapa(options.startDate, options.endDate) &&
+      options.enabled !== false,
     staleTime: 300000,
   })
 }

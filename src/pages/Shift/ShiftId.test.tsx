@@ -1,24 +1,48 @@
 // Full-testing v2 · FAIL #2 (R3): un turno de sólo tarjetas de regalo tiene 0 órdenes de venta. El API ya decía
 // `stats.totalOrders: 0`, pero el respaldo `stats.totalOrders || orders.length` lo tomaba como «no vino» y pintaba «1 Órdenes».
 // 0 es un número válido: sólo se cae a la lista cuando el server no lo manda.
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
-const m = vi.hoisted(() => ({ turno: {} as Record<string, unknown>, dialogo: null as null | Record<string, unknown> }))
+const m = vi.hoisted(() => ({
+  turno: {} as Record<string, unknown>,
+  dialogo: null as null | Record<string, unknown>,
+  avisos: [] as Array<Record<string, unknown>>,
+  socket: {} as Record<string, (e: Record<string, unknown>) => void>,
+  permisos: [] as string[],
+  niega: false,
+  /** La lectura del turno se queda en camino (red lenta): nunca contesta. */
+  enCamino: false,
+  lecturas: 0,
+}))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }),
 }))
-vi.mock('@/api', () => ({ default: { get: () => Promise.resolve({ data: m.turno }) } }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => false }) }))
+vi.mock('@/api', () => ({
+  default: {
+    get: () => {
+      m.lecturas++
+      if (m.enCamino) return new Promise(() => {})
+      return m.niega
+        ? Promise.reject(Object.assign(new Error('Forbidden'), { response: { status: 403 } }))
+        : Promise.resolve({ data: m.turno })
+    },
+  },
+}))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => m.permisos.includes(p) }) }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { timezone: 'America/Mexico_City' } }),
 }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (p: Record<string, unknown>) => m.avisos.push(p) }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => ({ setCustomSegment: () => {}, clearCustomSegment: () => {} }) }))
-vi.mock('@/hooks/use-shift-socket-events', () => ({ useShiftSocketEvents: () => {} }))
+vi.mock('@/hooks/use-shift-socket-events', () => ({
+  useShiftSocketEvents: (_v: string, cb: Record<string, (e: Record<string, unknown>) => void>) => {
+    m.socket = cb
+  },
+}))
 vi.mock('@/hooks/use-payment-socket-events', () => ({ usePaymentSocketEvents: () => {} }))
 vi.mock('./components/CashReconciliationSummary', () => ({
   CashReconciliationSummary: (p: { onCorrect?: () => void }) => <button data-testid="abrir-corregir" onClick={p.onCorrect} />,
@@ -122,5 +146,56 @@ describe('ShiftId · «Corregir conteo»', () => {
     pintar()
     fireEvent.click(await screen.findByTestId('abrir-corregir'))
     expect(m.dialogo).toMatchObject({ countedCash: 20000, cashDifference: 18000, expectedAmount: 2000, correctionCount: 4 })
+  })
+})
+
+// hz:6ce9b604:D1: el aviso de cierre no trae importes (llega a todos los conectados); el panel dice sólo quién cerró, y
+// sólo si el SERVIDOR le entrega el turno al recargarlo (él revisa «Ver turnos»): el permiso guardado en el panel no decide.
+describe('ShiftId · aviso en vivo de turno cerrado', () => {
+  const abierto = {
+    id: 's1',
+    turnId: 7,
+    status: 'OPEN',
+    startTime: '2026-12-02T14:00:00.000Z',
+    totalSales: 0,
+    totalTips: 0,
+    orders: [],
+    payments: [],
+  }
+  const cierre = { shiftId: 's1', staffName: 'Cajera Uno', status: 'CLOSED' }
+
+  async function abrirDetalle(permisos: string[]) {
+    m.turno = abierto
+    m.avisos = []
+    m.niega = false
+    m.enCamino = false
+    m.permisos = permisos
+    pintar()
+    await screen.findByText('detail.stats.orders')
+  }
+
+  it('🔴 «Turno cerrado» con el nombre AL INSTANTE, sin esperar al turno, y nunca una cifra (ni la que mande un SERVIDOR anterior)', async () => {
+    await abrirDetalle([]) // el permiso guardado en el panel (aquí, aún sin cargar) no decide
+    const antes = m.lecturas
+    m.enCamino = true // red lenta: la recarga del turno no contesta
+    m.socket.onShiftClosed({ ...cierre, totalSales: 4800 })
+    expect(m.avisos).toEqual([{ title: 'notifications.shiftClosed', description: 'Cajera Uno' }])
+    await waitFor(() => expect(m.lecturas).toBeGreaterThan(antes)) // y el turno se vuelve a pedir, aparte
+  })
+
+  it('el SERVIDOR ya no entrega el turno (le quitaron «Ver turnos» con la pantalla abierta): el recuadro sigue sin cifras', async () => {
+    await abrirDetalle(['shifts:read'])
+    m.niega = true
+    m.socket.onShiftClosed({ ...cierre, totalSales: 4800 })
+    // Límite aceptado (opción A): sale el nombre hasta que cambie de pantalla o recargue. Lo que NUNCA sale es una cifra.
+    expect(m.avisos).toEqual([{ title: 'notifications.shiftClosed', description: 'Cajera Uno' }])
+  })
+
+  it('el cierre de OTRO turno no pinta nada en este detalle ni vuelve a pedirlo', async () => {
+    await abrirDetalle(['shifts:read'])
+    const antes = m.lecturas
+    m.socket.onShiftClosed({ ...cierre, shiftId: 'otro' })
+    await waitFor(() => expect(m.avisos).toEqual([]))
+    expect(m.lecturas).toBe(antes)
   })
 })

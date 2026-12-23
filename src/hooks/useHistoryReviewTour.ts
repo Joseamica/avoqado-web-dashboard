@@ -59,7 +59,7 @@ export function useHistoryReviewTour() {
             }),
             description: t('tourHistory.step1.description', {
               defaultValue:
-                'Cada fila es un movimiento. Las columnas más importantes:<br/><br/>• <b>Fecha</b> · cuándo ocurrió<br/>• <b>Nombre</b> · qué artículo o ingrediente<br/>• <b>Proveedor</b> · si hubo uno involucrado<br/>• <b>Coste total</b> · impacto económico del movimiento<br/>• <b>Ajuste</b> · cuántas unidades se sumaron o restaron<br/><br/>Haz clic en cualquier fila para ver el detalle completo.',
+                'Cada fila es un movimiento. Las columnas más importantes:<br/><br/>• <b>Fecha</b> · cuándo ocurrió<br/>• <b>Nombre</b> · qué producto o insumo<br/>• <b>Proveedor</b> · si hubo uno involucrado<br/>• <b>Costo total</b> · impacto económico del movimiento<br/>• <b>Ajuste</b> · cuántas unidades se sumaron o restaron<br/><br/>Haz clic en cualquier fila para ver el detalle completo.',
             }),
             side: 'top',
             align: 'start',
@@ -75,7 +75,7 @@ export function useHistoryReviewTour() {
             }),
             description: t('tourHistory.step2.description', {
               defaultValue:
-                'Cuando algo no cuadra, filtra para encontrarlo:<br/><br/>• <b>Fecha</b> · "¿Qué pasó el martes pasado?"<br/>• <b>SKU</b> · "¿Qué le pasó a este producto?"<br/>• <b>Proveedor</b> · "¿Qué entró de Lácteos del Valle?"<br/>• <b>Coste total</b> · movimientos grandes<br/>• <b>Tipo</b> · filtra por clase de movimiento',
+                'Cuando algo no cuadra, filtra para encontrarlo:<br/><br/>• <b>Fecha</b> · "¿Qué pasó el martes pasado?"<br/>• <b>SKU</b> · "¿Qué le pasó a este producto?"<br/>• <b>Proveedor</b> · "¿Qué entró de Lácteos del Valle?"<br/>• <b>Costo total</b> · movimientos grandes<br/>• <b>Tipo</b> · filtra por clase de movimiento',
             }),
             side: 'bottom',
             align: 'start',

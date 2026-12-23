@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Skeleton } from '@/components/ui/skeleton'
 import { VenueTierBadge } from '@/components/venue-tier-badge'
-import { mensajeDeVariantes } from '@/features/product-variants/errors'
+import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
 import { useProductGroup } from '@/features/product-variants/hooks'
 import { useAccess } from '@/hooks/use-access'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
@@ -16,6 +16,7 @@ import { ConfirmarDescartar } from './GroupExistingDialog'
 import { GroupGrowSection, GroupOptionValues } from './GroupGrowSection'
 import { GroupParentForm } from './GroupParentForm'
 import { GroupVariantsTable } from './GroupVariantsTable'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 
 interface Props {
   open: boolean
@@ -36,8 +37,11 @@ const textoSinConfirmar = (objetivo: EventTarget | null) =>
 /** Editar un producto con variantes («Playera básica»): los datos compartidos del padre y, abajo, cada variante. */
 export function ProductGroupDialog({ open, onClose, venueId, groupId }: Props) {
   const { t } = useTranslation('variants')
+  const mensaje = useMensajeDeVariantes()
   const q = useProductGroup(venueId, open ? groupId : null)
   const acceso = useTierFeatureAccess('PRODUCT_VARIANTS')
+  // Codex D1 código r1 #1: el plan que de verdad trae la función (con planes libres, p. ej. Básico), nunca «Pro» escrito a mano.
+  const variantesEn = usePlanQueTrae()('PRODUCT_VARIANTS')
   const { can } = useAccess()
   const familia = q.data
   const archivada = !!familia?.archived
@@ -45,7 +49,7 @@ export function ProductGroupDialog({ open, onClose, venueId, groupId }: Props) {
   const puedeEditarPadre = conPlan && can('menu:update') && !archivada
   const puedeEditarVariantes = can('menu:update') && !archivada
   const noExiste = (q.error as { response?: { status?: number } } | null)?.response?.status === 404
-  const textoDelError = noExiste ? t('familia.noExiste') : mensajeDeVariantes(q.error, t)
+  const textoDelError = noExiste ? t('familia.noExiste') : mensaje(q.error)
 
   // QA: cerrar con algo sin guardar (padre, tabla o «Agregar variantes») lo perdía sin aviso. Cada sección avisa si tiene algo; se lee
   // al cerrar (un ref: avisar no vuelve a pintar el diálogo). Igual que «Agrupar productos»: Esc no cierra y la X pregunta.
@@ -111,13 +115,19 @@ export function ProductGroupDialog({ open, onClose, venueId, groupId }: Props) {
         ) : familia ? (
           <>
             <AvisoDeCarga query={q} hayDatos />
-{/* Codex C1: si falla una recarga (p. ej. tras guardar otra sección) los editores siguen montados con lo tecleado. */}
+            {/* Codex C1: si falla una recarga (p. ej. tras guardar otra sección) los editores siguen montados con lo tecleado. */}
             {q.isError && (
               <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-input bg-card p-4 text-sm">
                 <p className="flex-1">
                   {t('familia.errorAlReleer')} <span className="text-destructive">{textoDelError}</span>
                 </p>
-                <Button variant="outline" size="sm" disabled={q.isFetching} onClick={() => void q.refetch()} data-tour="product-group-refetch">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={q.isFetching}
+                  onClick={() => void q.refetch()}
+                  data-tour="product-group-refetch"
+                >
                   {t('familia.reintentar')}
                 </Button>
               </div>
@@ -125,8 +135,8 @@ export function ProductGroupDialog({ open, onClose, venueId, groupId }: Props) {
             {archivada && <p className="rounded-xl border border-input bg-muted p-4 text-sm">{t('familia.archivada')}</p>}
             {!archivada && !conPlan && (
               <p className="flex items-center gap-2 rounded-xl border border-input bg-muted p-4 text-sm">
-                <VenueTierBadge tier="PRO" />
-                <span>{t('familia.avisoPlan')}</span>
+                <VenueTierBadge tier={acceso.requiredTier} nombre={acceso.requiredPlan?.nombre} />
+                <span>{variantesEn ? t('familia.avisoPlan', { plan: variantesEn.plan }) : t('familia.avisoPlanFuera')}</span>
               </p>
             )}
             {/* key: cambiar de familia con el diálogo abierto empieza de cero (nunca lleva lo tecleado de una familia a otra). */}

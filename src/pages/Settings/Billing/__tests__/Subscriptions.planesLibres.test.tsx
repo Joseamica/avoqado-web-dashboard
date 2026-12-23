@@ -1,0 +1,990 @@
+// Planes libres D3a: «Tu plan» que se ve, sin mover dinero (plan B2-B4, «D3a»; Codex d3 plan r1 #6–#10, r2 H5–H7, r3 H5 y H7).
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import Subscriptions from '../Subscriptions'
+import { downgradeVenueToFree, getDowngradePreview, getVenuePlan, getVenuePlanTierInfo } from '@/services/features.service'
+import { hybridBilling } from '@/services/hybridBilling.service'
+import { OFERTA_V1, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+import type { OfertaDePlanes } from '@/hooks/usePlanOffer'
+
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
+const access = { manage: true, role: 'OWNER' }
+vi.mock('react-i18next', async () => {
+  const { default: es } = await import('@/locales/es/billing.json')
+  const lookup = (key: string) => key.split('.').reduce((node: any, part) => node?.[part], es)
+  return {
+    useTranslation: () => ({
+      i18n: { language: 'es' },
+      t: (key: string, params: Record<string, unknown> = {}) => {
+        const plural = params.count != null ? lookup(`${key}_${params.count === 1 ? 'one' : 'other'}`) : undefined
+        const value = plural ?? lookup(key) ?? params.defaultValue ?? key
+        return String(value).replace(/\{\{(\w+)\}\}/g, (_, name) => String(params[name]))
+      },
+    }),
+  }
+})
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ staffInfo: { role: access.role } }) }))
+vi.mock('@/context/SocketContext', () => ({ useSocket: () => ({ socket: null }) }))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueId: 'venue', venue: { timezone: 'America/Mexico_City', name: 'Un negocio' } }),
+}))
+vi.mock('@/hooks/use-access', () => ({
+  useAccess: () => ({
+    role: access.role,
+    can: (permission: string) => (permission === 'billing:subscriptions:manage' ? access.manage : true),
+  }),
+}))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }))
+vi.mock('@/lib/hybridIntent', () => ({
+  saveHybridAttempt: vi.fn(),
+  readHybridAttempt: () => null,
+  readTarjetaPendiente: () => null,
+  clearTarjetaPendiente: vi.fn(),
+  readPagoAhora: () => null,
+}))
+vi.mock('@/services/features.service', () => ({
+  getVenuePlan: vi.fn(),
+  getVenuePlanTierInfo: vi.fn(),
+  createPlanCheckoutSession: vi.fn(),
+  downgradeVenueToFree: vi.fn(),
+  getDowngradePreview: vi.fn(),
+  reactivateVenuePlan: vi.fn(),
+  getBillingPortalUrl: vi.fn(),
+  applyRetentionOffer: vi.fn(),
+}))
+vi.mock('@/services/hybridBilling.service', () => ({
+  hybridBilling: { featureGrid: vi.fn(), replacements: vi.fn(), quote: vi.fn(), cancelContract: vi.fn() },
+}))
+vi.mock('@/components/billing/HybridBillingPanel', () => ({
+  HybridBillingPanel: ({ soloFunciones, checkoutOpen }: { soloFunciones?: boolean; checkoutOpen?: boolean }) => (
+    <>
+      <p>{soloFunciones ? 'panel de funciones sueltas' : 'panel de compras de hoy'}</p>
+      {checkoutOpen && <p>compra abierta</p>}
+    </>
+  ),
+}))
+vi.mock('../components/SuperadminBillingSection', () => ({ SuperadminBillingSection: () => null }))
+vi.mock('@/components/AddPaymentMethodDialog', () => ({ AddPaymentMethodDialog: () => null }))
+vi.mock('@/api', () => ({ default: { post: vi.fn(), get: vi.fn() } }))
+vi.mock('@/components/billing/PlanUpgradeDialog', () => ({ PlanUpgradeDialog: () => null }))
+
+const NO_ORIGIN = {
+  kind: 'NONE',
+  tier: null,
+  price: null,
+  interval: null,
+  currentPeriodEnd: null,
+  cancelAt: null,
+  contractId: null,
+  contractRevision: null,
+  subscriptionId: null,
+  paymentIssue: null,
+}
+const plan = (origin: object, extra: object = {}) => ({
+  hasPlan: false,
+  state: 'none',
+  planTier: null,
+  planName: null,
+  interval: null,
+  price: null,
+  trialEndsAt: null,
+  currentPeriodEnd: null,
+  cancelAtPeriodEnd: false,
+  suspendedAt: null,
+  gracePeriodEndsAt: null,
+  paymentMethod: null,
+  stripeSubscriptionId: null,
+  retentionOfferEligible: false,
+  grandfathered: false,
+  origin: { ...NO_ORIGIN, ...origin },
+  ...extra,
+})
+const planDeLaOferta = (name: string, price: number, codes: string[], extra: object = {}) => ({
+  publicationId: `pub_${name}`,
+  campaignId: `camp_${name}`,
+  name,
+  kind: 'PLAN',
+  planTier: null,
+  price,
+  renewal: 'SAME_PRICE',
+  renewalPrice: null,
+  promotionCycles: null,
+  includedFeatureCodes: codes,
+  ...extra,
+})
+const entry = (code: string, nombre: string) => ({
+  id: code,
+  featureCode: code,
+  names: { es: nombre, en: code, fr: code },
+  description: '',
+  category: 'sell',
+  minimumTier: 'PRO',
+  offering: 'CONFIGURABLE',
+  access: { source: 'NONE', contractId: null, paidThrough: null, cancelAt: null },
+  offer: null,
+})
+const ESCALERA = [
+  { id: 'gratis', nombre: 'Gratis', rango: 0 },
+  { id: 'basico', nombre: 'Básico', rango: 1 },
+  { id: 'viejo', nombre: 'Clásico 2025', rango: 2 },
+  { id: 'pro', nombre: 'Pro', rango: 3 },
+]
+const GRID_LIBRES = {
+  catalogVersion: 'v',
+  purchasesEnabled: true,
+  plans: { PRO: null, PREMIUM: null },
+  entries: [entry('RESERVATIONS', 'Reservas'), entry('LOYALTY_PROGRAM', 'Lealtad'), entry('CFDI', 'Facturación')],
+  planesDeLaOferta: {
+    basico: planDeLaOferta('Básico', 599, ['RESERVATIONS', 'CFDI'], {
+      usuarios: 5,
+      suVersion: { ofertaNumero: 2, publicationId: 'pub_b2', price: 499, includedFeatureCodes: ['LOYALTY_PROGRAM', 'CFDI'], usuarios: 3 },
+    }),
+    'basico:YEARLY': planDeLaOferta('Básico', 5990, ['RESERVATIONS', 'CFDI'], { usuarios: 5 }),
+    viejo: planDeLaOferta('Clásico 2025', 899, ['CFDI'], { usuarios: null, fueraDeVenta: true }),
+    pro: planDeLaOferta('Pro', 999, ['RESERVATIONS', 'LOYALTY_PROGRAM', 'CFDI'], { usuarios: null }),
+  },
+}
+const OFERTA_LIBRES = {
+  ...OFERTA_V2_PLUS,
+  planes: [
+    {
+      id: 'gratis',
+      displayName: 'Gratis',
+      rango: 0,
+      features: ['RESERVATIONS'],
+      usuarios: 2,
+      monthly: null,
+      annual: null,
+      requiresCard: false,
+      trialDays: null,
+    },
+  ],
+  featureNames: { RESERVATIONS: { es: 'Reservas' } },
+} as OfertaDePlanes
+const LIBRES = {
+  modoDelPlan: 'LIBRES',
+  botones: ['YA_TE_PAGUE', 'HABLAR'],
+  planId: 'basico',
+  planName: 'Básico',
+  pagadoHasta: '2027-01-05T00:00:00.000Z',
+  planLocal: { tipo: 'PRUEBA', planId: 'basico', planName: 'Básico', hasta: '2027-01-05T00:00:00.000Z' },
+  obligacion: {
+    tipo: 'APUNTE',
+    id: 'ap_1',
+    revision: 1,
+    planId: 'pro',
+    planName: 'Pro',
+    intervalo: 'MONTHLY',
+    importeCents: 115884,
+    estado: 'AL_DIA',
+    seCobraEl: '2027-01-05T00:00:00.000Z',
+    hasta: '2027-02-05T00:00:00.000Z',
+  },
+  mensajeDelCobro: 'Tu tarjeta ••4242 se cobrará al terminar tu plan, el 5 ene 2027',
+  cobroFallido: null,
+}
+
+const CLASSIC_PRO = {
+  kind: 'CLASSIC',
+  tier: 'PRO',
+  price: { base: 999, gross: 1158.84, currency: 'MXN' },
+  interval: 'month',
+  currentPeriodEnd: '2026-10-27T00:00:00.000Z',
+  subscriptionId: 'sub_classic',
+}
+const PREVIEW = {
+  required: true,
+  cap: 2,
+  currentActive: 3,
+  keepMax: 2,
+  staff: [
+    { staffVenueId: 'sv-owner', staffId: 's1', name: 'Olivia', email: 'o@x.com', role: 'OWNER', isOwner: true, lastActiveAt: null },
+    { staffVenueId: 'sv-ana', staffId: 's2', name: 'Ana', email: 'a@x.com', role: 'MANAGER', isOwner: false, lastActiveAt: null },
+    { staffVenueId: 'sv-beto', staffId: 's3', name: 'Beto', email: 'b@x.com', role: 'WAITER', isOwner: false, lastActiveAt: null },
+  ],
+}
+
+let client: QueryClient
+const renderPage = (antes?: (client: QueryClient) => void) => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } })
+  antes?.(client)
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <Subscriptions />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+const columna = (id: string) => document.getElementById(`tu-plan-${id}`) as HTMLElement
+const aviso = 'No pudimos cargar tus planes.'
+
+beforeEach(() => {
+  ofertaActual.valor = OFERTA_LIBRES
+  access.manage = true
+  access.role = 'OWNER'
+  vi.mocked(getVenuePlan)
+    .mockReset()
+    .mockResolvedValue(plan({}, LIBRES) as never)
+  vi.mocked(getVenuePlanTierInfo)
+    .mockReset()
+    .mockResolvedValue({ tier: 'FREE', exempt: false, planLadder: ESCALERA } as never)
+  vi.mocked(hybridBilling.featureGrid)
+    .mockReset()
+    .mockResolvedValue(GRID_LIBRES as never)
+  vi.mocked(hybridBilling.replacements).mockResolvedValue({ standaloneFeatureCodes: [], items: [] } as never)
+  vi.mocked(getDowngradePreview).mockReset()
+  vi.mocked(downgradeVenueToFree).mockReset()
+  vi.mocked(hybridBilling.quote).mockReset()
+})
+
+describe('«Tu plan» con planes libres (LIBRES)', () => {
+  it('encabezado: el plan por su nombre, su acceso de hoy y su suscripción en dos renglones, y el mensaje del cobro tal cual', async () => {
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Tu plan: Básico' })).toBeInTheDocument()
+    expect(screen.getByText('Tu acceso actual: Básico de prueba hasta el 2027-01-05')).toBeInTheDocument()
+    expect(screen.getByText(/^Tu suscripción: Pro, se cobra el 2027-01-05 · \$1,158\.84$/)).toBeInTheDocument()
+    expect(screen.getByText(LIBRES.mensajeDelCobro)).toBeInTheDocument()
+    // Ni la fila clásica ni la compra de plan del panel.
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(screen.getByText('panel de funciones sueltas')).toBeInTheDocument()
+  })
+
+  it('la tabla: columnas en el orden de la escalera; Gratis de la oferta pública con sus funciones y su tope', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    const titulos = within(document.querySelector('[data-tour="tu-plan-tabla"]') as HTMLElement)
+      .getAllByRole('heading', { level: 3 })
+      .map(h => h.textContent)
+    expect(titulos).toEqual(['Gratis', 'Básico', 'Clásico 2025', 'Pro'])
+    const gratis = columna('gratis')
+    expect(within(gratis).getByText('Sin costo')).toBeInTheDocument()
+    expect(within(gratis).getByText('2 usuarios')).toBeInTheDocument()
+    expect(within(gratis).getByText('Reservas')).toBeInTheDocument()
+    // Gratis no es una compra, y con la renovación vigente no anuncia ninguna bajada (Codex d3a r1 H6).
+    expect(within(gratis).queryByText(/Pasas a Gratis/)).toBeNull()
+    expect(within(gratis).queryByRole('button')).toBeNull()
+    expect(within(gratis).queryByRole('link')).toBeNull()
+  })
+
+  it('su versión distinta: dos renglones con otro tope y otras funciones, y las que cambian marcadas; el actual dice «Tu plan»', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    const basico = columna('basico')
+    expect(within(basico).getByText('Tu plan')).toBeInTheDocument()
+    const suya = within(basico).getByTestId('tu-plan-version-suya')
+    const hoy = within(basico).getByTestId('tu-plan-version-hoy')
+    expect(within(suya).getByText(/^Tu versión: \$499\.00\/mes/)).toHaveTextContent('3 usuarios')
+    expect(within(hoy).getByText(/^Hoy: \$599\.00\/mes/)).toHaveTextContent('5 usuarios')
+    expect(within(within(suya).getByText('Lealtad').closest('li') as HTMLElement).getByText('cambia')).toBeInTheDocument()
+    expect(within(within(hoy).getByText('Reservas').closest('li') as HTMLElement).getByText('cambia')).toBeInTheDocument()
+    expect(within(within(hoy).getByText('Facturación').closest('li') as HTMLElement).queryByText('cambia')).toBeNull()
+  })
+
+  it('el precio de lista se anuncia «+ IVA», como la fila de hoy; una oferta sin lista, con IVA incluido', async () => {
+    const conLista = {
+      ...GRID_LIBRES,
+      planesDeLaOferta: { ...GRID_LIBRES.planesDeLaOferta, pro: { ...GRID_LIBRES.planesDeLaOferta.pro, listPrice: 999 } },
+    }
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue(conLista as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(within(columna('pro')).getByText('$861.21/mes · Usuarios sin tope · + IVA')).toBeInTheDocument()
+    expect(within(columna('basico')).getByText(/^Hoy: \$599\.00\/mes · 5 usuarios · IVA incluido$/)).toBeInTheDocument()
+  })
+
+  it('al año: los precios de la llave :YEARLY, y «No disponible por ahora» si el plan no la trae', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    await userEvent.click(screen.getByRole('button', { name: 'Anual' }))
+    expect(within(columna('basico')).getByText(/\$5,990\.00\/año/)).toBeInTheDocument()
+    expect(within(columna('pro')).getByText('No disponible por ahora')).toBeInTheDocument()
+  })
+
+  it('fuera de venta: «Ya no se vende»; si es el suyo, también «Se renueva igual»; nunca «Elegir»', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...LIBRES, planId: 'viejo', planName: 'Clásico 2025' }) as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Clásico 2025' })
+    const viejo = columna('viejo')
+    expect(within(viejo).getByText('Ya no se vende')).toBeInTheDocument()
+    expect(within(viejo).getByText('Se renueva igual')).toBeInTheDocument()
+    expect(within(viejo).queryByText('Elegir')).toBeNull()
+  })
+
+  it('«Elegir» lleva a HABLAR cuando el SERVIDOR no ofrece la compra; con la compra ofrecida, abre la compra de ESE plan (D3b)', async () => {
+    const vista = renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    const elegir = within(columna('pro')).getByRole('link', { name: 'Elegir' })
+    expect(elegir).toHaveAttribute('href', expect.stringContaining('https://wa.me/'))
+    vista.unmount()
+
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...LIBRES, botones: ['PAGAR_CON_TARJETA', 'HABLAR'] }) as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    // Desde Gratis no hay plan que pagar arriba: «Elige tu plan» lleva a la tabla.
+    expect(screen.getByRole('link', { name: 'Elige tu plan' })).toHaveAttribute('href', '#tu-plan-tabla')
+    await userEvent.click(within(columna('pro')).getByRole('button', { name: 'Elegir' }))
+    await waitFor(() => expect(getDowngradePreview).toHaveBeenCalledWith('venue', { planId: 'pro', intervalo: 'MONTHLY' }))
+  })
+
+  it('el Básico híbrido de hoy (planName null, planId null): el nombre del Básico, nunca vacío; ninguna columna dice «Tu plan»', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan(
+        {},
+        {
+          ...LIBRES,
+          planId: null,
+          planName: null,
+          planLocal: null,
+          obligacion: null,
+          mensajeDelCobro: null,
+          basicPlan: { active: true, name: 'Plan Básico', price: null },
+        },
+      ) as never,
+    )
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Tu plan: Plan Básico' })).toBeInTheDocument()
+    expect(within(document.querySelector('[data-tour="tu-plan-tabla"]') as HTMLElement).queryByText('Tu plan')).toBeNull()
+  })
+
+  // Codex d3a r4 #4: como la página de hoy (PlanRow), un Básico híbrido que no da acceso no se presenta como su plan.
+  it('el Básico híbrido de antes SIN acceso (renovación fallida): no dice «Tu plan: Plan Básico» y avisa que no da acceso hoy', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan(
+        {},
+        {
+          ...LIBRES,
+          planId: null,
+          planName: null,
+          planLocal: null,
+          obligacion: null,
+          mensajeDelCobro: null,
+          basicPlan: { active: false, name: 'Plan Básico', price: null },
+        },
+      ) as never,
+    )
+    renderPage()
+    expect(await screen.findByText('Tu Plan Básico no da acceso hoy: revisa tus contrataciones más abajo.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Tu plan: Plan Básico' })).toBeNull()
+  })
+
+  // Codex d3a r5 #1: tras una prueba de Pro, el SERVIDOR conserva el nombre de ese Pro en `planName`; con el Básico híbrido de antes
+  // (`planId: null`) manda el Básico, o Gratis si ya no da acceso.
+  it.each([
+    ['activo', true, 'Tu plan: Plan Básico'],
+    ['sin acceso', false, 'Tu plan: Gratis'],
+  ])('el Básico híbrido de antes %s después de una prueba de Pro: nunca «Tu plan: Plan Avoqado Pro»', async (_, active, titulo) => {
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan(
+        {},
+        {
+          ...LIBRES,
+          planId: null,
+          planName: 'Plan Avoqado Pro',
+          planLocal: null,
+          obligacion: null,
+          mensajeDelCobro: null,
+          basicPlan: { active, name: 'Plan Básico', price: null },
+        },
+      ) as never,
+    )
+    renderPage()
+    expect(await screen.findByRole('heading', { name: titulo })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Tu plan: Plan Avoqado Pro' })).toBeNull()
+    // Codex d3a r6 #2: sin acceso está en Gratis, y la columna de Gratis lo dice; con el Básico activo, ninguna columna.
+    expect(!!within(columna('gratis')).queryByText('Tu plan')).toBe(!active)
+  })
+
+  it('SUPERADMIN también ve la escalera (y la tabla)', async () => {
+    access.role = 'SUPERADMIN'
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Tu plan: Básico' })).toBeInTheDocument()
+    expect(columna('pro')).not.toBeNull()
+    expect(getVenuePlanTierInfo).toHaveBeenCalledWith('venue')
+  })
+
+  it('un botón sin su permiso no se pinta: «Sube a…» pide gestionar suscripciones; HABLAR no llama a ninguna ruta', async () => {
+    const conSube = { ...LIBRES, botones: ['HABLAR', 'SUBE_A'], subeA: { planId: 'pro', planName: 'Pro' } }
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, conSube) as never)
+    const vista = renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(screen.getByRole('button', { name: 'Sube a Pro' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Habla con nosotros' })).toBeInTheDocument()
+    vista.unmount()
+
+    access.manage = false
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(screen.queryByRole('button', { name: /Sube a/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Elegir' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Habla con nosotros' })).toBeInTheDocument()
+  })
+})
+
+describe('«Tu plan» sin todas sus piezas: el aviso y ningún botón de compra', () => {
+  const sinCompras = () => {
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(screen.queryByText('panel de funciones sueltas')).toBeNull()
+    expect(screen.queryByText('panel de compras de hoy')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Elegir' })).toBeNull()
+  }
+
+  it('DESCONOCIDO ⇒ «No pudimos cargar tus planes. Reintentar», y Reintentar vuelve a leer', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { modoDelPlan: 'DESCONOCIDO' }) as never)
+    renderPage()
+    expect(await screen.findByText(aviso)).toBeInTheDocument()
+    sinCompras()
+    const lecturas = vi.mocked(getVenuePlan).mock.calls.length
+    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(vi.mocked(getVenuePlan).mock.calls.length).toBeGreaterThan(lecturas))
+  })
+
+  it('versionesCompletas: false ⇒ el aviso', async () => {
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue({ ...GRID_LIBRES, versionesCompletas: false } as never)
+    renderPage()
+    expect(await screen.findByText(aviso)).toBeInTheDocument()
+    sinCompras()
+  })
+
+  it('sin la escalera ⇒ el aviso', async () => {
+    vi.mocked(getVenuePlanTierInfo).mockResolvedValue({ tier: 'FREE', exempt: false } as never)
+    renderPage()
+    expect(await screen.findByText(aviso)).toBeInTheDocument()
+    sinCompras()
+  })
+
+  it('sin la oferta pública (Gratis) ⇒ el aviso', async () => {
+    ofertaActual.valor = OFERTA_V2_PLUS
+    renderPage()
+    expect(await screen.findByText(aviso)).toBeInTheDocument()
+    sinCompras()
+  })
+})
+
+describe('la página de hoy no cambia', () => {
+  it('CLASICO ⇒ la fila clásica y el panel de hoy, sin leer la escalera', async () => {
+    ofertaActual.valor = OFERTA_V1
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { modoDelPlan: 'CLASICO' }) as never)
+    renderPage()
+    expect(await screen.findByRole('radio', { name: /Gratis/ })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByText('panel de compras de hoy')).toBeInTheDocument()
+    expect(screen.queryByText(aviso)).toBeNull()
+    expect(getVenuePlanTierInfo).not.toHaveBeenCalled()
+  })
+
+  it('un SERVIDOR sin modoDelPlan ni botones (el de hoy) ⇒ la página de hoy', async () => {
+    ofertaActual.valor = OFERTA_V1
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}) as never)
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue({ ...GRID_LIBRES, planesDeLaOferta: undefined } as never)
+    renderPage()
+    expect(await screen.findByRole('radio', { name: /Gratis/ })).toBeInTheDocument()
+    expect(screen.getByText('panel de compras de hoy')).toBeInTheDocument()
+    expect(getVenuePlanTierInfo).not.toHaveBeenCalled()
+  })
+
+  it('al cambiar de modo con un diálogo abierto, el diálogo se cierra y se relee «Tu plan»', async () => {
+    ofertaActual.valor = OFERTA_V1
+    vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO, { modoDelPlan: 'CLASICO' }) as never)
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar plan' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+
+    vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO, { modoDelPlan: 'DESCONOCIDO' }) as never)
+    const lecturas = vi.mocked(getVenuePlan).mock.calls.length
+    await client.invalidateQueries({ queryKey: ['venuePlan', 'venue'] })
+    expect(await screen.findByText(aviso)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // Una lectura por la invalidación y otra por el cambio de modo.
+    await waitFor(() => expect(vi.mocked(getVenuePlan).mock.calls.length).toBeGreaterThanOrEqual(lecturas + 2))
+  })
+})
+
+describe('Codex d3a r1: lo que no se ve ni se compra con planes libres', () => {
+  const sinPanel = () => {
+    expect(screen.queryByText('panel de funciones sueltas')).toBeNull()
+    expect(screen.queryByText('panel de compras de hoy')).toBeNull()
+  }
+  const errorDelPlan = 'No pudimos cargar tu plan. No cambió nada; intenta de nuevo en un momento.'
+
+  it('H1: si «Tu plan» no se pudo leer, ningún panel de compra', async () => {
+    vi.mocked(getVenuePlan).mockRejectedValue(new Error('network'))
+    renderPage()
+    expect(await screen.findByText(errorDelPlan)).toBeInTheDocument()
+    sinPanel()
+  })
+
+  it('H1: una relectura fallida de «Tu plan» no deja los precios de antes ni el panel', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    vi.mocked(getVenuePlan).mockRejectedValue(new Error('network'))
+    await act(() => client.refetchQueries({ queryKey: ['venuePlan', 'venue'] }))
+    expect(await screen.findByText(errorDelPlan)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Tu plan: Básico' })).toBeNull()
+    expect(document.querySelector('[data-tour="tu-plan-tabla"]')).toBeNull()
+    sinPanel()
+  })
+
+  it('H1: una relectura fallida de los precios tampoco los deja a la vista', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    vi.mocked(hybridBilling.featureGrid).mockRejectedValue(new Error('network'))
+    await act(() => client.refetchQueries({ queryKey: ['featureGrid', 'venue'] }))
+    expect(await screen.findByText(errorDelPlan)).toBeInTheDocument()
+    expect(document.querySelector('[data-tour="tu-plan-tabla"]')).toBeNull()
+    sinPanel()
+  })
+
+  it('H1: la página clásica tampoco se queda con lo de antes', async () => {
+    ofertaActual.valor = OFERTA_V1
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { modoDelPlan: 'CLASICO' }) as never)
+    renderPage()
+    await screen.findByRole('radio', { name: /Gratis/ })
+    vi.mocked(getVenuePlan).mockRejectedValue(new Error('network'))
+    await act(() => client.refetchQueries({ queryKey: ['venuePlan', 'venue'] }))
+    expect(await screen.findByText(errorDelPlan)).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).toBeNull()
+    sinPanel()
+  })
+
+  it.each([
+    ['«Elige quién se queda»', true],
+    ['la baja sin elegir', false],
+  ])('H4: la vista previa clásica que llega ya en LIBRES no abre %s', async (_, required) => {
+    ofertaActual.valor = OFERTA_V1
+    vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO, { modoDelPlan: 'CLASICO' }) as never)
+    let answer: (value: unknown) => void = () => undefined
+    vi.mocked(getDowngradePreview).mockReturnValue(new Promise(resolve => void (answer = resolve)) as never)
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar plan' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByText('Es muy caro'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sí, cancelar mi plan' }))
+    await waitFor(() => expect(getDowngradePreview).toHaveBeenCalled())
+
+    ofertaActual.valor = OFERTA_LIBRES
+    vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO, LIBRES) as never)
+    await act(() => client.invalidateQueries({ queryKey: ['venuePlan', 'venue'] }))
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    await act(async () => answer({ ...PREVIEW, required }))
+    expect(screen.queryByRole('heading', { name: 'Elige quién se queda' })).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(downgradeVenueToFree).not.toHaveBeenCalled()
+  })
+
+  it('H4: la cotización clásica que llega ya en LIBRES no abre la compra', async () => {
+    ofertaActual.valor = OFERTA_V1
+    const CFDI = {
+      ...entry('CFDI', 'Facturación'),
+      offer: {
+        publicationId: 'pub_CFDI',
+        campaignId: 'camp_CFDI',
+        name: 'Facturación',
+        kind: 'FEATURES',
+        planTier: null,
+        price: 249,
+        renewal: 'SAME_PRICE',
+        renewalPrice: null,
+        promotionCycles: null,
+        includedFeatureCodes: ['CFDI'],
+      },
+    }
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue({ ...GRID_LIBRES, entries: [CFDI] } as never)
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { modoDelPlan: 'CLASICO' }) as never)
+    let answer: (value: unknown) => void = () => undefined
+    vi.mocked(hybridBilling.quote).mockReturnValue(new Promise(resolve => void (answer = resolve)) as never)
+    renderPage()
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Marcar/ }))
+    await userEvent.click(document.querySelector('[data-tour="plan-review"]') as HTMLButtonElement)
+    await waitFor(() => expect(hybridBilling.quote).toHaveBeenCalled())
+
+    ofertaActual.valor = OFERTA_LIBRES
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, LIBRES) as never)
+    await act(() => client.invalidateQueries({ queryKey: ['venuePlan', 'venue'] }))
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    await act(async () => answer({ id: 'quote_1' }))
+    expect(screen.getByText('panel de funciones sueltas')).toBeInTheDocument()
+    expect(screen.queryByText('compra abierta')).toBeNull()
+  })
+
+  // Codex d3a r3 #2: el día en que pasa a Gratis lo dice el SERVIDOR (`pasaAGratisEl`, toda la cadena de periodos con su gracia).
+  it('H6 (r3): sin renovación, Gratis dice el día que manda el SERVIDOR', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan({}, { ...LIBRES, obligacion: null, mensajeDelCobro: null, pasaAGratisEl: '2027-01-17T06:00:00.000Z' }) as never,
+    )
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(within(columna('gratis')).getByText('Pasas a Gratis el 2027-01-17 si no lo renuevas')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['null', null],
+    ['sin el campo (un SERVIDOR de antes)', undefined],
+  ])('H6 (r3): pasaAGratisEl %s ⇒ Gratis no anuncia ninguna bajada', async (_, pasaAGratisEl) => {
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...LIBRES, obligacion: null, mensajeDelCobro: null, pasaAGratisEl }) as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(within(columna('gratis')).queryByText(/Pasas a Gratis/)).toBeNull()
+  })
+
+  it('H6 (r3): el Básico híbrido de antes (planId null) también ve el día que manda el SERVIDOR', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan(
+        {},
+        {
+          ...LIBRES,
+          planId: null,
+          planName: null,
+          planLocal: null,
+          obligacion: null,
+          mensajeDelCobro: null,
+          basicPlan: { active: true, name: 'Plan Básico', price: null },
+          pasaAGratisEl: '2027-01-17T06:00:00.000Z',
+        },
+      ) as never,
+    )
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Plan Básico' })
+    expect(within(columna('gratis')).getByText('Pasas a Gratis el 2027-01-17 si no lo renuevas')).toBeInTheDocument()
+  })
+
+  it('H6 (r3): cortesía hasta el 14 y prepago desde el 16: dice el fin del prepago que manda el SERVIDOR, no el fin de la gracia', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan(
+        {},
+        {
+          ...LIBRES,
+          planLocal: { tipo: 'CORTESIA', planId: 'basico', planName: 'Básico', hasta: '2027-01-14T06:00:00.000Z' },
+          pagadoHasta: '2027-01-14T06:00:00.000Z',
+          finDeGracia: '2027-01-17T06:00:00.000Z',
+          obligacion: null,
+          mensajeDelCobro: null,
+          pasaAGratisEl: '2027-02-19T06:00:00.000Z',
+        },
+      ) as never,
+    )
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    const gratis = columna('gratis')
+    expect(within(gratis).getByText('Pasas a Gratis el 2027-02-19 si no lo renuevas')).toBeInTheDocument()
+    expect(within(gratis).queryByText(/2027-01-17/)).toBeNull()
+  })
+
+  it('H7: «Tu versión» igual a la de hoy es un solo renglón', async () => {
+    const basico = GRID_LIBRES.planesDeLaOferta.basico
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue({
+      ...GRID_LIBRES,
+      planesDeLaOferta: {
+        ...GRID_LIBRES.planesDeLaOferta,
+        // El SERVIDOR también manda `suVersion` cuando es la misma publicación que se vende hoy.
+        basico: {
+          ...basico,
+          suVersion: {
+            ofertaNumero: 3,
+            publicationId: basico.publicationId,
+            price: 599,
+            includedFeatureCodes: ['RESERVATIONS', 'CFDI'],
+            usuarios: 5,
+          },
+        },
+      },
+    } as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    const columnaBasico = columna('basico')
+    expect(within(columnaBasico).getByTestId('tu-plan-version')).toHaveTextContent('$599.00/mes')
+    expect(within(columnaBasico).queryByTestId('tu-plan-version-suya')).toBeNull()
+    expect(within(columnaBasico).queryByTestId('tu-plan-version-hoy')).toBeNull()
+  })
+
+  it('H7: el suyo que ya no se vende no se presenta como «Hoy»', async () => {
+    const viejo = GRID_LIBRES.planesDeLaOferta.viejo
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue({
+      ...GRID_LIBRES,
+      planesDeLaOferta: {
+        ...GRID_LIBRES.planesDeLaOferta,
+        // El SERVIDOR arma la oferta de un plan retirado con la versión de su titular: la misma publicación.
+        viejo: {
+          ...viejo,
+          suVersion: { ofertaNumero: 1, publicationId: viejo.publicationId, price: 899, includedFeatureCodes: ['CFDI'], usuarios: null },
+        },
+      },
+    } as never)
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...LIBRES, planId: 'viejo', planName: 'Clásico 2025' }) as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Clásico 2025' })
+    const columnaViejo = columna('viejo')
+    expect(within(columnaViejo).queryByText(/^Hoy:/)).toBeNull()
+    expect(within(columnaViejo).getByTestId('tu-plan-version')).toBeInTheDocument()
+    expect(within(columnaViejo).getByText('Ya no se vende')).toBeInTheDocument()
+  })
+
+  it('H8: una cortesía encima de la suscripción clásica: la suscripción que cobra se ve, y Gratis no anuncia una bajada', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan(CLASSIC_PRO, {
+        ...LIBRES,
+        state: 'active',
+        botones: ['HABLAR'],
+        planLocal: { tipo: 'CORTESIA', planId: 'basico', planName: 'Básico', hasta: '2027-01-05T00:00:00.000Z' },
+        obligacion: null,
+        mensajeDelCobro: null,
+      }) as never,
+    )
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(screen.getByText(/^Tu suscripción: .+, se cobra el 2026-10-27$/)).toBeInTheDocument()
+    expect(within(columna('gratis')).queryByText(/Pasas a Gratis/)).toBeNull()
+  })
+})
+
+describe('Codex d3a r2: «Tu plan» sin datos viejos', () => {
+  const errorDelPlan = 'No pudimos cargar tu plan. No cambió nada; intenta de nuevo en un momento.'
+  const sinCompras = () => {
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(screen.queryByText('panel de funciones sueltas')).toBeNull()
+    expect(screen.queryByText('panel de compras de hoy')).toBeNull()
+  }
+
+  it('H1: mientras «Reintentar» vuelve a leer, el aviso se queda, su botón está ocupado y no vuelve la página clásica', async () => {
+    ofertaActual.valor = OFERTA_V1
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { modoDelPlan: 'CLASICO' }) as never)
+    renderPage()
+    await screen.findByRole('radio', { name: /Gratis/ })
+    vi.mocked(getVenuePlan).mockRejectedValue(new Error('network'))
+    await act(() => client.refetchQueries({ queryKey: ['venuePlan', 'venue'] }))
+    expect(await screen.findByText(errorDelPlan)).toBeInTheDocument()
+
+    vi.mocked(getVenuePlan).mockReturnValue(new Promise(() => undefined) as never)
+    await userEvent.click(within(screen.getByRole('alert')).getByRole('button'))
+    await waitFor(() => expect(vi.mocked(getVenuePlan).mock.calls.length).toBeGreaterThanOrEqual(3))
+    expect(screen.getByText(errorDelPlan)).toBeInTheDocument()
+    sinCompras()
+    expect(within(screen.getByRole('alert')).getByRole('button')).toBeDisabled()
+  })
+
+  it.each([
+    ['«Elige quién se queda»', true],
+    ['la baja sin elegir', false],
+  ])(
+    'H4: si «Tu plan» no se puede leer con «Cancelar plan» abierto, se cierra y la vista previa que llega después no abre %s',
+    async (_, required) => {
+      ofertaActual.valor = OFERTA_V1
+      vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO, { modoDelPlan: 'CLASICO' }) as never)
+      let answer: (value: unknown) => void = () => undefined
+      vi.mocked(getDowngradePreview).mockReturnValue(new Promise(resolve => void (answer = resolve)) as never)
+      renderPage()
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancelar plan' }))
+      const dialog = await screen.findByRole('dialog')
+      await userEvent.click(within(dialog).getByText('Es muy caro'))
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Sí, cancelar mi plan' }))
+      await waitFor(() => expect(getDowngradePreview).toHaveBeenCalled())
+
+      vi.mocked(getVenuePlan).mockRejectedValue(new Error('network'))
+      await act(() => client.refetchQueries({ queryKey: ['venuePlan', 'venue'] }))
+      expect(await screen.findByText(errorDelPlan)).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+      await act(async () => answer({ ...PREVIEW, required }))
+      expect(screen.queryByRole('heading', { name: 'Elige quién se queda' })).toBeNull()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(downgradeVenueToFree).not.toHaveBeenCalled()
+    },
+  )
+
+  it('#4: la escalera guardada se vuelve a leer al entrar; mientras no cuadra con los precios, ni la tabla con la mezcla', async () => {
+    let responder: (value: unknown) => void = () => undefined
+    vi.mocked(getVenuePlanTierInfo).mockReturnValue(new Promise(resolve => void (responder = resolve)) as never)
+    renderPage(c =>
+      // La escalera de hace un rato, todavía «fresca» en la caché, sin el Pro que ya traen los precios.
+      guardadoAntes(c, ['venueFeatures', 'venue', 'planTier'], {
+        tier: 'FREE',
+        exempt: false,
+        planLadder: ESCALERA.filter(p => p.id !== 'pro'),
+      }),
+    )
+    await waitFor(() => expect(getVenuePlanTierInfo).toHaveBeenCalled())
+    expect(document.querySelector('[data-tour="tu-plan-tabla"]')).toBeNull()
+    sinCompras()
+
+    await act(async () => responder({ tier: 'FREE', exempt: false, planLadder: ESCALERA }))
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(columna('pro')).not.toBeNull()
+  })
+})
+
+// Codex d3a r5 #2: ya en la página, la escalera se relee (al volver a la pestaña) y falla: TanStack conserva la de antes y su nombre
+// viejo se mezclaría con el «Tu plan» nuevo. Sale el aviso con «Reintentar», sin compras, como dice la promesa.
+describe('Codex d3a r5: una escalera que no se pudo releer no decide', () => {
+  it('la escalera releída falla ya en la página: «No pudimos cargar tus planes» y ningún botón de compra', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(columna('pro')).not.toBeNull()
+    vi.mocked(getVenuePlanTierInfo).mockRejectedValue(new Error('red'))
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['venueFeatures', 'venue', 'planTier'] })
+    })
+    expect(await screen.findByText(aviso)).toBeInTheDocument()
+    expect(document.querySelector('[data-tour="tu-plan-tabla"]')).toBeNull()
+    expect(screen.queryByRole('radio')).toBeNull()
+  })
+
+  // Codex d3a r6 #1: sin conexión TanStack no marca error: deja la lectura en pausa con la escalera de antes.
+  it('la escalera releída se queda en pausa sin conexión: tampoco decide', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    onlineManager.setOnline(false)
+    try {
+      await act(async () => {
+        void client.refetchQueries({ queryKey: ['venueFeatures', 'venue', 'planTier'] })
+      })
+      expect(await screen.findByText(aviso)).toBeInTheDocument()
+      expect(document.querySelector('[data-tour="tu-plan-tabla"]')).toBeNull()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+})
+
+/** Lo que quedó en la caché de una visita de hace un minuto (antes de entrar a la página). */
+function guardadoAntes(c: QueryClient, queryKey: unknown[], data: unknown) {
+  c.setQueryDefaults(queryKey, { gcTime: 60_000 })
+  c.setQueryData(queryKey, data, { updatedAt: Date.now() - 60_000 })
+}
+
+describe('Codex d3a r3: «Tu plan» con lo que llegó al entrar, y una baja descartada no regresa', () => {
+  const errorDelPlan = 'No pudimos cargar tu plan. No cambió nada; intenta de nuevo en un momento.'
+  const sinCompras = () => {
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cancelar plan' })).toBeNull()
+    expect(screen.queryByText('panel de funciones sueltas')).toBeNull()
+    expect(screen.queryByText('panel de compras de hoy')).toBeNull()
+  }
+
+  it('#4: con «Tu plan» de antes (CLASICO) en la caché y el SERVIDOR ya en LIBRES, mientras relee no hay compras clásicas', async () => {
+    let responder: (value: unknown) => void = () => undefined
+    vi.mocked(getVenuePlan).mockReturnValue(new Promise(resolve => void (responder = resolve)) as never)
+    renderPage(c => {
+      guardadoAntes(c, ['venuePlan', 'venue'], plan(CLASSIC_PRO, { modoDelPlan: 'CLASICO' }))
+      guardadoAntes(c, ['featureGrid', 'venue'], GRID_LIBRES)
+    })
+    await waitFor(() => expect(getVenuePlan).toHaveBeenCalled())
+    sinCompras()
+
+    await act(async () => responder(plan({}, LIBRES)))
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(screen.queryByRole('radio')).toBeNull()
+  })
+
+  it('#3: escalera nueva con un plan recién publicado y los precios de antes en la caché: espera los precios nuevos', async () => {
+    const NUEVO = { id: 'nuevo', nombre: 'Nuevo', rango: 4 }
+    vi.mocked(getVenuePlanTierInfo).mockResolvedValue({ tier: 'FREE', exempt: false, planLadder: [...ESCALERA, NUEVO] } as never)
+    let responder: (value: unknown) => void = () => undefined
+    vi.mocked(hybridBilling.featureGrid).mockReturnValue(new Promise(resolve => void (responder = resolve)) as never)
+    renderPage(c => guardadoAntes(c, ['featureGrid', 'venue'], GRID_LIBRES))
+    // La escalera nueva ya llegó; los precios nuevos todavía no.
+    await waitFor(() => expect(client.getQueryState(['venueFeatures', 'venue', 'planTier'])?.status).toBe('success'))
+    expect(screen.queryByText('No disponible por ahora')).toBeNull()
+    expect(document.querySelector('[data-tour="tu-plan-tabla"]')).toBeNull()
+    sinCompras()
+
+    await act(async () =>
+      responder({
+        ...GRID_LIBRES,
+        planesDeLaOferta: { ...GRID_LIBRES.planesDeLaOferta, nuevo: planDeLaOferta('Nuevo', 1299, ['CFDI'], { usuarios: null }) },
+      }),
+    )
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(within(columna('nuevo')).getByTestId('tu-plan-version')).toHaveTextContent('$1,299.00/mes')
+    expect(screen.queryByText('No disponible por ahora')).toBeNull()
+  })
+
+  it('una visita normal con todo en la caché: relee las tres y enseña la página como hoy', async () => {
+    renderPage(c => {
+      guardadoAntes(c, ['venuePlan', 'venue'], plan({}, LIBRES))
+      guardadoAntes(c, ['featureGrid', 'venue'], GRID_LIBRES)
+      guardadoAntes(c, ['venueFeatures', 'venue', 'planTier'], { tier: 'FREE', exempt: false, planLadder: ESCALERA })
+    })
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(getVenuePlan).toHaveBeenCalled()
+    expect(hybridBilling.featureGrid).toHaveBeenCalled()
+    expect(getVenuePlanTierInfo).toHaveBeenCalled()
+    expect(screen.getByText('panel de funciones sueltas')).toBeInTheDocument()
+    expect(document.querySelector('[data-tour="tu-plan-tabla"]')).not.toBeNull()
+  })
+
+  it.each([
+    ['«Elige quién se queda»', true],
+    ['la baja sin elegir', false],
+  ])(
+    'H4 (r3): la baja que una lectura fallida cerró no sigue tras «Reintentar», aunque vuelva la misma página (%s)',
+    async (_, required) => {
+      ofertaActual.valor = OFERTA_V1
+      vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO, { modoDelPlan: 'CLASICO' }) as never)
+      let answer: (value: unknown) => void = () => undefined
+      vi.mocked(getDowngradePreview).mockReturnValue(new Promise(resolve => void (answer = resolve)) as never)
+      renderPage()
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancelar plan' }))
+      const dialog = await screen.findByRole('dialog')
+      await userEvent.click(within(dialog).getByText('Es muy caro'))
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Sí, cancelar mi plan' }))
+      await waitFor(() => expect(getDowngradePreview).toHaveBeenCalled())
+
+      vi.mocked(getVenuePlan).mockRejectedValue(new Error('network'))
+      await act(() => client.refetchQueries({ queryKey: ['venuePlan', 'venue'] }))
+      expect(await screen.findByText(errorDelPlan)).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+      vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO, { modoDelPlan: 'CLASICO' }) as never)
+      await userEvent.click(within(screen.getByRole('alert')).getByRole('button'))
+      await screen.findByRole('button', { name: 'Cancelar plan' })
+
+      await act(async () => answer({ ...PREVIEW, required }))
+      expect(screen.queryByRole('heading', { name: 'Elige quién se queda' })).toBeNull()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(downgradeVenueToFree).not.toHaveBeenCalled()
+    },
+  )
+
+  it('H4 (r3): la cotización que empezó antes de una lectura fallida no abre la compra tras «Reintentar»', async () => {
+    ofertaActual.valor = OFERTA_V1
+    const CFDI = {
+      ...entry('CFDI', 'Facturación'),
+      offer: {
+        publicationId: 'pub_CFDI',
+        campaignId: 'camp_CFDI',
+        name: 'Facturación',
+        kind: 'FEATURES',
+        planTier: null,
+        price: 249,
+        renewal: 'SAME_PRICE',
+        renewalPrice: null,
+        promotionCycles: null,
+        includedFeatureCodes: ['CFDI'],
+      },
+    }
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue({ ...GRID_LIBRES, entries: [CFDI] } as never)
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { modoDelPlan: 'CLASICO' }) as never)
+    let answer: (value: unknown) => void = () => undefined
+    vi.mocked(hybridBilling.quote).mockReturnValue(new Promise(resolve => void (answer = resolve)) as never)
+    renderPage()
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Marcar/ }))
+    await userEvent.click(document.querySelector('[data-tour="plan-review"]') as HTMLButtonElement)
+    await waitFor(() => expect(hybridBilling.quote).toHaveBeenCalled())
+
+    vi.mocked(getVenuePlan).mockRejectedValue(new Error('network'))
+    await act(() => client.refetchQueries({ queryKey: ['venuePlan', 'venue'] }))
+    expect(await screen.findByText(errorDelPlan)).toBeInTheDocument()
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { modoDelPlan: 'CLASICO' }) as never)
+    await userEvent.click(within(screen.getByRole('alert')).getByRole('button'))
+    await screen.findByText('panel de compras de hoy')
+
+    await act(async () => answer({ id: 'quote_1' }))
+    expect(screen.queryByText('compra abierta')).toBeNull()
+  })
+})

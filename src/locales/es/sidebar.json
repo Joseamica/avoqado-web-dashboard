@@ -45,7 +45,7 @@
   "salesMenu": {
     "exchanges": "Cambios",
     "title": "Ventas",
-    "orders": "Pedidos",
+    "orders": "Historial de ventas",
     "transactions": "Transacciones",
     "paymentLinks": "Ligas de Pago",
     "virtualTerminal": "Terminal Virtual",
@@ -77,7 +77,7 @@
   },
   "features": "Funciones",
   "modules": "Módulos",
-  "organizations": "Organizaciones",
+  "organizations": "Negocios",
   "system": "Estado del sistema",
   "webhooks": "Webhooks",
   "contabilidadMenu": {
@@ -111,16 +111,16 @@
   },
   "reportsMenu": {
     "title": "Reportes",
-    "payLaterAging": "Cuentas por Cobrar",
+    "payLaterAging": "Cuentas por cobrar",
     "accounting": "Contabilidad",
     "salesSummary": "Resumen de Ventas",
-    "salesByItem": "Ventas por Artículo",
+    "salesByItem": "Ventas por producto",
     "salesByCategory": "Ventas por Categoría",
-    "paymentMethods": "Métodos de Pago",
+    "paymentMethods": "Formas de pago",
     "refunds": "Reembolsos",
     "promotions": "Promociones",
     "taxes": "Impuestos",
-    "voids": "Anulaciones",
+    "voids": "Productos cancelados",
     "modifiers": "Modificadores",
     "appliedDiscounts": "Descuentos"
   },
@@ -156,13 +156,13 @@
     "overview": "Resumen",
     "inventory": "Inventario",
     "payments": "Pagos",
-    "orders": "Pedidos",
-    "shifts": "Turnos de caja",
+    "orders": "Historial de ventas",
+    "shifts": "Cortes de caja",
     "cashMachineDoubts": "Cobros de la máquina en duda",
     "tpv": "Dispositivos",
     "reviews": "Reseñas",
     "settings": "Configuración",
-    "editvenue": "Editar Local",
+    "editvenue": "Editar sucursal",
     "integrations": "Integraciones",
     "passes": "Pases",
     "shopify": "Shopify",
@@ -229,9 +229,9 @@
     "customerGroups": "Grupos de clientes",
     "bundles": "Combos y paquetes",
     "reportSalesSummary": "Resumen de ventas",
-    "reportSalesByItem": "Ventas por artículo",
+    "reportSalesByItem": "Ventas por producto",
     "reportSalesByCategory": "Ventas por categoría",
-    "reportPaymentMethods": "Métodos de pago",
+    "reportPaymentMethods": "Formas de pago",
     "reportRefunds": "Reembolsos",
     "reportHomeCharts": "Gráficas",
     "reportPayLaterAging": "Cuentas por cobrar",
@@ -261,8 +261,8 @@
     "passes": "Pases (TotalPass · Wellhub)"
   },
   "requiresKycVerification": "Requiere verificación KYC",
-  "premiumPro": "Incluido en el Plan Pro",
-  "premiumPremium": "Incluido en el Plan Premium",
+  "includedInPlan": "Incluido en el Plan {{plan}}",
+  "notInPlans": "Ya no se incluye en los planes",
   "acceptPayment": {
     "title": "Aceptar pago",
     "chargeCard": "Cargo a tarjeta",
@@ -272,11 +272,23 @@
     "title": "Bitácora"
   },
   "organizationMenu": {
-    "title": "Organización",
+    "title": "Negocio",
     "config": "Configuración TPV",
     "goals": "Metas Organizacionales",
     "categories": "Categorías",
     "messages": "Mensajes",
     "staffAssignment": "Asignación de Personal"
-  }
+  },
+  "inventoryMenu": {
+    "stockOverview": "Resumen de existencias",
+    "history": "Historial",
+    "suppliers": "Proveedores",
+    "ingredients": "Ingredientes",
+    "profitability": "Rentabilidad",
+    "modifiers": "Modificadores",
+    "stockCounts": "Conteos de inventario",
+    "transfers": "Transferencias",
+    "pendingRestocks": "Reabastecimientos pendientes"
+  },
+  "searchTrigger": "Buscar..."
 }

@@ -25,21 +25,21 @@
         "otherPlaceholder": "Cuéntanos más (opcional)",
         "keepCta": "Me quedo con mi plan",
         "subtitlePlan": "Tu respuesta llega al equipo de Avoqado. Tu plan {{tier}} sigue activo hasta el {{date}}; después pasas a Gratis.",
+        "subtitlePlanOwes": "Tu respuesta llega al equipo de Avoqado. Ya no intentaremos cobrar lo pendiente. Conservas {{tier}} hasta el {{date}}; después pasas a Gratis.",
+        "subtitlePlanOwesNoDate": "Tu respuesta llega al equipo de Avoqado. Ya no intentaremos cobrar lo pendiente de {{tier}} y te quedas en Gratis.",
         "subtitlePlanNoDate": "Tu respuesta llega al equipo de Avoqado. Tu plan {{tier}} sigue activo hasta el final de tu periodo pagado; después pasas a Gratis.",
         "subtitleContract": "Tu respuesta llega al equipo de Avoqado. {{name}} deja de renovarse el {{date}}.",
         "subtitleContractNoDate": "Tu respuesta llega al equipo de Avoqado. {{name}} deja de renovarse al final de su periodo pagado.",
         "confirmContractCta": "Sí, cancelar la renovación",
         "keepContractCta": "Conservar la renovación"
       },
+      "temporaryNote": "No necesitas pausarlo: en Gratis no se borra nada y puedes seguir cobrando. Cuando regreses, aquí mismo puedes volver a un plan de pago.",
       "offer": {
         "discountBody": "Quédate y te damos 30% de descuento por 3 meses.",
         "acceptCta": "Aceptar y quedarme",
         "applying": "Aplicando...",
-        "pauseCta": "Pausar mi plan 2 meses",
         "discountSuccess": "¡Listo! 30% off aplicado.",
-        "pauseSuccess": "¡Listo! Tu plan está en pausa.",
-        "error": "No se pudo aplicar la oferta. Intenta de nuevo.",
-        "pauseBody": "Pausamos tu cobro 2 meses y conservas tus datos y tu configuración."
+        "error": "No se pudo aplicar la oferta. Intenta de nuevo."
       },
       "confirm": {
         "cancelCta": "Sí, cancelar mi plan",
@@ -51,20 +51,21 @@
     "downgrade": {
       "title": "Elige quién se queda",
       "explainTitle": "El plan Gratis permite {{cap}} usuarios",
-      "explainBody": "El plan Gratis permite {{cap}} usuarios y tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu periodo pagado (no se borran — se reactivan si vuelves a Pro).",
+      "explainBody": "El plan Gratis permite {{cap}} usuarios y tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: si vuelves a un plan de pago, las activas de nuevo en Equipo con un toque).",
       "counter": "{{selected}}/{{keepMax}} seleccionados",
       "scheduledOn": "Tu plan baja a Gratis el {{date}}",
       "rosterLabel": "Tu equipo",
       "youOwner": "Tú / Dueño",
-      "reassurance": "Los usuarios que no elijas no se borran: quedan desactivados y se reactivan automáticamente si vuelves a Pro.",
+      "reassurance": "Los usuarios que no elijas no se borran: quedan desactivados. Si vuelves a un plan de pago, los activas de nuevo en Equipo con «Volver a activarlas».",
       "confirmCta": "Confirmar y cambiar a Gratis",
       "confirming": "Guardando...",
       "successToast": "Tu plan bajará a Gratis al terminar el periodo. Los usuarios elegidos se mantienen.",
+      "owesToast": "Listo. Ya no intentaremos cobrar lo pendiente.",
       "scheduledToast": "Tu plan bajará a Gratis al terminar el periodo pagado.",
       "errorToast": "No se pudo cambiar el plan. Intenta de nuevo.",
       "skipCta": "Omitir",
       "payCta": "Continuar al pago",
-      "explainBodyNow": "El plan Gratis permite {{cap}} usuarios y tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran — se reactivan si vuelves a un plan de pago)."
+      "explainBodyNow": "El plan Gratis permite {{cap}} usuarios y tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: si vuelves a un plan de pago, las activas de nuevo en Equipo con un toque)."
     },
     "currentBadge": "Tu plan actual",
     "billing": {
@@ -154,7 +155,7 @@
       "proReports": "Reportes, histórico y bitácora",
       "proCustomers": "Clientes que regresan: lealtad, referidos, promociones y correo",
       "proSellMore": "Vende más: reservas, pedidos en línea y «¿algo más?»",
-      "proCashBank": "Caja y banco en orden: arqueo, conciliación y saldo",
+      "proCashBank": "Caja y banco en orden: conteo de efectivo, conciliación y saldo",
       "proTablesSeats": "Servicio de mesas y usuarios ilimitados",
       "premiumInventory": "Inventario FIFO, recetas, costeo y reorden automático",
       "premiumTeam": "Tu equipo: comisiones y checador de asistencia",
@@ -205,7 +206,7 @@
         "scale": "Báscula conectada",
         "dailyReports": "Reportes del día",
         "reportsHistory": "Reportes e histórico completo",
-        "cashCount": "Arqueo de caja por turno",
+        "cashCount": "Conteo de efectivo en cada corte",
         "bankReconciliation": "Conciliación bancaria",
         "balance": "Saldo disponible",
         "exportTransactions": "Exportar transacciones",
@@ -221,7 +222,8 @@
       },
       "values": {
         "upTo2": "Hasta 2",
-        "unlimited": "Ilimitados"
+        "unlimited": "Ilimitados",
+        "upToN": "Hasta {{count}}"
       },
       "allPlansInclude": "Todos los planes incluyen: {{list}}.",
       "plusFree": "Todo lo de {{plan}}, más:",
@@ -319,6 +321,7 @@
       "amountUnavailable": "No pudimos calcular cuánto se cobrará al terminar tu prueba. Intenta en unos minutos.",
       "trialWithCard": "Tu prueba termina el {{date}}; ese día se cobrarán {{price}} en tu tarjeta ••••{{last4}}. Puedes cambiarla o cancelar.",
       "portalNote": "Pondrás tu tarjeta en la página segura de Stripe y volverás aquí.",
+      "cardPermission": "Para poner o cambiar la tarjeta del plan necesitas los permisos «Gestionar Suscripciones» y «Gestionar Métodos de Pago». Pídeselos al dueño o a tu administrador.",
       "addCard": "Poner mi tarjeta",
       "cardAdded": "Listo: al terminar tu prueba se cobrarán {{price}} en tu tarjeta ••••{{last4}}.",
       "trialEnded": "Tu prueba terminó; revisa tu plan aquí.",
@@ -357,9 +360,10 @@
   },
   "featureGate": {
     "tierTag": "Incluido en {{tier}}",
-    "body": "Esta función es parte del plan {{tier}}. Mejora para empezar a usarla en tu local.",
-    "bodyNotOnSale": "Esta función es parte del plan {{tier}}. Escríbenos para activarla en tu local.",
+    "body": "Esta función es parte del plan {{tier}}. Mejora para empezar a usarla en tu sucursal.",
+    "bodyNotOnSale": "Esta función es parte del plan {{tier}}. Escríbenos para activarla en tu sucursal.",
     "upgrade": "Mejora a {{tier}}",
+    "notInPlans": "Esta función ya no se incluye en los planes: escríbenos",
     "seeAll": "Ver todos los planes",
     "includedIn": "Incluida en {{tier}}",
     "planPrice": "El plan {{tier}} cuesta {{price}}/mes + IVA",
@@ -523,6 +527,12 @@
     "noPaymentMethods": "No hay métodos de pago guardados",
     "addFirst": "Agrega tu primer método de pago para habilitar suscripciones",
     "addButton": "Agregar Método de Pago",
+    "needManage": "Para agregar o cambiar tarjetas, pide a tu administrador el permiso «Gestionar Métodos de Pago».",
+    "deleteDialog": {
+      "title": "¿Eliminar esta tarjeta?",
+      "description": "La tarjeta se quitará de los métodos de pago guardados. No se puede deshacer: para volver a usarla tendrás que agregarla otra vez.",
+      "confirm": "Eliminar tarjeta"
+    },
     "removeButton": "Eliminar",
     "setDefaultButton": "Establecer como Predeterminado",
     "defaultBadge": "Predeterminado",
@@ -570,7 +580,7 @@
       "setDefaultError": "Error al actualizar método de pago predeterminado"
     },
     "errors": {
-      "noVenue": "No hay venue seleccionado",
+      "noVenue": "No hay sucursal seleccionada",
       "incompleteCard": "Por favor completa la información de la tarjeta",
       "confirmFailed": "Error al confirmar método de pago",
       "setupFailed": "Error al configurar método de pago",
@@ -689,21 +699,21 @@
       "fullyActive": "Completamente activa",
       "noAccess": "Sin acceso (cobro pendiente o prueba vencida)"
     },
-    "disclaimer": "Los cambios aquí solo afectan este venue. Para gestión de funciones a nivel plataforma, usa el dashboard de Superadmin.",
+    "disclaimer": "Los cambios aquí solo afectan esta sucursal. Para gestión de funciones a nivel plataforma, usa el dashboard de Superadmin.",
     "grantTrial": {
       "title": "Otorgar Prueba Gratuita",
       "description": "Otorga un período de prueba gratuito para una función a {{venue}}. Esto omite los requisitos de pago normales.",
       "selectFeature": "Seleccionar Función",
       "selectPlaceholder": "Elige una función...",
       "duration": "Duración de Prueba (días)",
-      "preview": "✨ {{feature}} estará activa por {{days}} días gratis. Después de la prueba, el venue deberá suscribirse para continuar.",
+      "preview": "✨ {{feature}} estará activa por {{days}} días gratis. Después de la prueba, la sucursal deberá suscribirse para continuar.",
       "confirm": "Otorgar Prueba",
-      "noPaymentMethod": "Este venue no tiene método de pago configurado",
-      "noPaymentMethodDesc": "El trial de Stripe requiere un método de pago. El venue debe agregar uno primero, o puedes activar la función gratis (indefinidamente) en su lugar.",
+      "noPaymentMethod": "Esta sucursal no tiene método de pago configurado",
+      "noPaymentMethodDesc": "El trial de Stripe requiere un método de pago. La sucursal debe agregar uno primero, o puedes activar la función gratis (indefinidamente) en su lugar.",
       "noPaymentMethodInfo": "Prueba solo DB (sin Stripe)",
-      "noPaymentMethodInfoDesc": "Como este venue no tiene método de pago, la prueba será solo en base de datos y expirará automáticamente después del período de prueba. El venue deberá agregar un método de pago y suscribirse para continuar después de la prueba.",
+      "noPaymentMethodInfoDesc": "Como esta sucursal no tiene método de pago, la prueba será solo en base de datos y expirará automáticamente después del período de prueba. La sucursal deberá agregar un método de pago y suscribirse para continuar después de la prueba.",
       "dbOnlyTrialInfo": "Prueba solo DB (sin Stripe)",
-      "dbOnlyTrialInfoDesc": "Esta prueba se gestiona directamente en la base de datos y expirará automáticamente después del período de prueba. Cuando termine, el venue deberá suscribirse a través de Stripe para continuar.",
+      "dbOnlyTrialInfoDesc": "Esta prueba se gestiona directamente en la base de datos y expirará automáticamente después del período de prueba. Cuando termine, la sucursal deberá suscribirse a través de Stripe para continuar.",
       "enableFreeInstead": "Activar Gratis"
     },
     "enableFeature": {
@@ -711,24 +721,24 @@
       "description": "Activa una función para {{venue}} sin requerir pago. Usa esto para acuerdos especiales o pruebas.",
       "selectFeature": "Seleccionar Función",
       "selectPlaceholder": "Elige una función a activar...",
-      "warning": "Esto activará la función indefinidamente sin crear una suscripción. El venue no será cobrado.",
+      "warning": "Esto activará la función indefinidamente sin crear una suscripción. La sucursal no será cobrada.",
       "confirm": "Activar Función"
     },
     "disableFeature": {
       "title": "Desactivar Función",
       "description": "¿Estás seguro de que quieres desactivar {{feature}} para {{venue}}? Esta acción revocará el acceso a esta función inmediatamente.",
-      "warning": "Esta acción no se puede deshacer. El venue perderá acceso inmediatamente.",
+      "warning": "Esta acción no se puede deshacer. La sucursal perderá acceso inmediatamente.",
       "confirm": "Desactivar Función"
     },
     "noFeaturesAvailable": "No hay funciones disponibles para agregar",
     "loadingFeatures": "Cargando funciones...",
-    "allFeaturesActive": "Todas las funciones ya están activas para este venue",
+    "allFeaturesActive": "Todas las funciones ya están activas para esta sucursal",
     "toast": {
       "enableSuccess": "Función activada",
-      "enableSuccessDesc": "La función ha sido activada para este venue",
+      "enableSuccessDesc": "La función ha sido activada para esta sucursal",
       "enableError": "Error al activar función",
       "disableSuccess": "Función desactivada",
-      "disableSuccessDesc": "La función ha sido desactivada para este venue",
+      "disableSuccessDesc": "La función ha sido desactivada para esta sucursal",
       "disableError": "Error al desactivar función",
       "trialGranted": "Prueba otorgada",
       "trialGrantedDesc": "Prueba de {{days}} días ha sido otorgada",
@@ -750,6 +760,7 @@
     "assisted": "Con asesoría de Avoqado",
     "base": "Incluida en la base gratis",
     "fromTier": "Desde el plan {{tier}}",
+    "notInPlans": "Ya no se incluye en los planes",
     "empty": "No encontramos funciones con estos filtros.",
     "pagination": "Páginas del catálogo",
     "previous": "Anterior",
@@ -766,6 +777,7 @@
     "open": "Ver ofertas y funciones",
     "search": "Buscar una oferta",
     "empty": "No hay ofertas publicadas disponibles. Puedes seguir con los planes habituales.",
+    "backToPlans": "Volver a los planes",
     "unavailable": "Esta campaña terminó o no está disponible. Conservamos tu selección para que puedas revisarla.",
     "error": "No pudimos completar la solicitud. Revisa tu conexión y retoma el mismo intento.",
     "select": "Agregar oferta",
@@ -778,9 +790,11 @@
     "offerChoices": "Elige de esta oferta",
     "cannotComplete": "Ya tienes algunas de estas funciones, así que esta oferta no se puede completar. Funciones nuevas disponibles: {{available}} de {{count}} necesarias.",
     "monthly": "{{price}} al mes · IVA incluido",
+    "yearly": "{{price}} al año · IVA incluido",
     "reprice": "Durante {{count}} meses; después {{price}} al mes, IVA incluido.",
     "end": "Termina después de {{count}} meses. No se renueva.",
     "same": "Se renueva cada mes al mismo precio hasta que canceles.",
+    "sameYearly": "Se renueva cada año al mismo precio hasta que canceles.",
     "review": "Revisar cotización",
     "cart": "Tu selección",
     "fromLink": "La oferta de tu enlace",
@@ -795,6 +809,7 @@
     "drop": "Dejar esta función al reemplazar",
     "quoteTitle": "Confirma lo que vas a contratar",
     "total": "Precio mensual inicial",
+    "totalYearly": "Precio anual inicial",
     "credit": "Crédito por cobertura pagada sin usar",
     "balance": "Saldo anterior (negativo = a favor)",
     "due": "Total a pagar hoy",
@@ -853,7 +868,7 @@
       "AUTO_REORDER": "Reorden automático",
       "SERIALIZED_INVENTORY": "Inventario por número de serie",
       "SCALE_INTEGRATION": "Báscula conectada",
-      "CASH_RECONCILIATION": "Arqueo de caja por turno",
+      "CASH_RECONCILIATION": "Conteo de efectivo en cada corte",
       "BANK_RECONCILIATION": "Conciliación bancaria",
       "AVAILABLE_BALANCE": "Saldo disponible",
       "BANKING_HUB": "Centro bancario",
@@ -877,6 +892,139 @@
     "draftSaveFailed": "No pudimos guardar tu selección en este navegador. Mantén esta página abierta para conservarla.",
     "managePlan": "Gestiona la renovación de tu plan en Tus compras.",
     "fundingIssue": "Una devolución o disputa afectó el pago de esta compra. Estamos revisando su acceso. Las funciones pagadas por otras compras se conservan.",
-    "cancelWithFundingIssue": "La renovación terminará el {{date}}. Cancelarla no resuelve la revisión del pago de {{name}}."
+    "cancelWithFundingIssue": "La renovación terminará el {{date}}. Cancelarla no resuelve la revisión del pago de {{name}}.",
+    "planEnTuPlan": "Los planes se eligen en «Tu plan», arriba.",
+    "planHablar": "Para cambiar de plan, habla con nosotros.",
+    "planHablarMensaje": "Hola, quiero cambiar mi plan de Avoqado."
+  },
+  "tuPlan": {
+    "titulo": "Tu plan: {{plan}}",
+    "acceso": {
+      "CORTESIA": "Tu acceso actual: {{plan}} de cortesía hasta el {{date}}",
+      "PRUEBA": "Tu acceso actual: {{plan}} de prueba hasta el {{date}}",
+      "PREPAGO": "Tu acceso actual: {{plan}}, pagado hasta el {{date}}",
+      "PRORROGA": "Tu acceso actual: {{plan}}, con prórroga hasta el {{date}}",
+      "otro": "Tu acceso actual: {{plan}} hasta el {{date}}"
+    },
+    "suscripcion": {
+      "conImporte": "Tu suscripción: {{plan}}, se cobra el {{date}} · {{amount}}",
+      "conFecha": "Tu suscripción: {{plan}}, se cobra el {{date}}",
+      "sola": "Tu suscripción: {{plan}}"
+    },
+    "cobroFallido": "No pudimos cobrar tu tarjeta el {{el}}. Tienes hasta el {{hasta}}",
+    "subeA": "Te conviene {{plan}}: míralo en la tabla",
+    "subeASinNombre": "Mira los planes en la tabla",
+    "hablar": "Habla con nosotros",
+    "hablarMensaje": "Hola, tengo una pregunta sobre mi plan {{plan}} de Avoqado.",
+    "elegirMensaje": "Hola, quiero cambiarme al plan {{plan}} de Avoqado.",
+    "sinDatos": "No pudimos cargar tus planes.",
+    "reintentar": "Reintentar",
+    "tabla": {
+      "titulo": "Planes",
+      "tuPlan": "Tu plan",
+      "sinCosto": "Sin costo",
+      "usuarios_one": "{{count}} usuario",
+      "usuarios_other": "{{count}} usuarios",
+      "sinTope": "Usuarios sin tope",
+      "tuVersion": "Tu versión: {{precio}}",
+      "hoy": "Hoy: {{precio}}",
+      "cambia": "cambia",
+      "yaNoSeVende": "Ya no se vende",
+      "seRenuevaIgual": "Se renueva igual",
+      "elegir": "Elegir",
+      "pasarAGratis": "Pasas a {{plan}} el {{date}} si no lo renuevas"
+    },
+    "d3b": {
+      "cargando": "Cargando…",
+      "cerrar": "Cerrar",
+      "cadaMes": "cada mes",
+      "cadaAnio": "cada año",
+      "errorGeneral": "No pudimos completar la operación. Vuelve a intentarlo.",
+      "sinAlmacenamiento": "Tu navegador no nos dejó guardar el pago en curso. Libera espacio o usa otro navegador y vuelve a intentarlo.",
+      "tarjeta": {
+        "titulo": "Tarjeta para tu plan",
+        "seCobra": "Se cobrará {{amount}} el {{date}} por {{plan}} {{cada}}.",
+        "seCobraSinFecha": "Se cobrará {{amount}} por {{plan}} {{cada}}.",
+        "guardar": "Guardar tarjeta",
+        "guardando": "Guardando…",
+        "lista": "Tu tarjeta quedó guardada",
+        "stripeNoCarga": "No pudimos cargar el formulario de la tarjeta. Revisa tu conexión y vuelve a intentarlo.",
+        "enDuda": "No supimos si tu tarjeta quedó guardada. Toca «Volver a revisar»; si tampoco responde, lo revisamos solos cuando vuelvas a entrar.",
+        "revisar": "Volver a revisar",
+        "sinRevisar": "No pudimos revisar si tu tarjeta quedó guardada."
+      },
+      "listo": "Listo",
+      "cancelar": "Cancelar",
+      "quitar": {
+        "titulo": "Quitar la tarjeta",
+        "tituloCon": "Quitar la tarjeta ••{{ultimos4}}",
+        "conFecha": "Ya no se cobrará {{plan}} el {{date}}. Sigues con {{plan}} hasta ese día.",
+        "sinFecha": "Ya no se cobrará {{plan}} automáticamente. Sigues con {{plan}} hasta que termine.",
+        "enLaGracia": "Ya no volveremos a intentar el cobro de {{plan}}. Si no lo pagas de otra forma, pasas a {{gratis}}.",
+        "confirmar": "Quitar tarjeta"
+      },
+      "anual": {
+        "titulo": "Pagar 12 meses",
+        "conFecha": "Se cobrarán {{amount}} cada año desde el {{date}} por {{plan}}, con tu tarjeta guardada.",
+        "sinFecha": "Se cobrarán {{amount}} cada año por {{plan}}, con tu tarjeta guardada.",
+        "confirmar": "Cambiar a 12 meses"
+      },
+      "compra": {
+        "titulo": "Cambiar a {{plan}}",
+        "tituloAlta": "Contratar {{plan}}",
+        "seguir": "Seguir",
+        "dejarTitulo": "Algunas de tus funciones no vienen en {{plan}}",
+        "dejaras": "Dejarás: {{lista}}",
+        "dejarExplica": "Si sigues, dejarás de tenerlas al cambiar de plan.",
+        "hoySeCobra": "Hoy se cobra {{amount}}",
+        "credito": "Ya se descuentan {{amount}} de lo que no usaste.",
+        "conTarjeta": "Se cobra a tu tarjeta ••{{last4}}.",
+        "sinTarjeta": "Al pagar te llevamos a la página segura de Stripe.",
+        "pagar": "Pagar {{amount}}",
+        "confirmar": "Confirmar cambio",
+        "cambioElPrecio": "El precio cambió mientras lo revisabas. Revisa el nuevo importe y vuelve a confirmar.",
+        "listo": "Listo: ya tienes {{plan}}.",
+        "activando": "Pagado: estamos activando tu plan…",
+        "faltaPagar": "Falta pagar en la página de Stripe.",
+        "abrirPago": "Abrir la página de pago",
+        "seActualiza": "Cuando pagues, esta pantalla se actualiza sola.",
+        "registrada": "Tu compra quedó registrada; la ves en «Tus compras».",
+        "sinCobro": "Esta compra se canceló o venció sin cobrarse. Puedes empezar otra.",
+        "altaSinTerminar": "Tu pago quedó, pero no pudimos terminar tu registro. Vuelve a intentarlo."
+      },
+      "pagarAhora": {
+        "titulo": "Pagar ahora",
+        "sinImporte": "Pagarás lo que quedó pendiente de {{plan}}. Stripe te enseña el importe exacto antes de pagar.",
+        "factura": "Tu factura está lista en la página segura de Stripe.",
+        "confirmar": "Pagar ahora",
+        "facturaNota": "Cuando la pagues, cierra esta ventana: «Tu plan» se vuelve a leer."
+      },
+      "botones": {
+        "PAGAR_CON_TARJETA": "Pagar con tarjeta",
+        "PAGAR_AHORA": "Pagar ahora",
+        "GUARDAR_TARJETA": "Guardar tarjeta",
+        "CAMBIAR_TARJETA": "Cambiar tarjeta",
+        "QUITAR_TARJETA": "Quitar tarjeta",
+        "PAGA_12_MESES": "Paga 12 meses",
+        "ELIGE": "Elige tu plan",
+        "SUBE_A": "Sube a {{plan}}"
+      },
+      "enCurso": {
+        "titulo": "Ya tienes una compra esperando el pago",
+        "texto": "{{lista}}: la empezaste y falta pagarla. Retómala para pagarla, o cancélala para comprar {{plan}}.",
+        "retomar": "Retomar el pago",
+        "cancelar": "Cancelarla"
+      },
+      "abierta": {
+        "espera": "Tienes una compra de {{lista}} esperando el pago.",
+        "activando": "Tu compra de {{lista}} ya se pagó; se está activando."
+      },
+      "quien": {
+        "titulo": "El plan {{plan}} permite {{cap}} usuarios",
+        "alComprar": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).",
+        "alQuitarConFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el {{date}} (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).",
+        "alQuitarSinFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios)."
+      }
+    }
   }
 }

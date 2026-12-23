@@ -15,6 +15,7 @@ const estables = vi.hoisted(() => ({
       typeof o === 'object' ? [k, ...Object.entries(o).flatMap(([c, v]) => (c === 'defaultValue' ? [] : [String(v)]))].join(':') : k,
     i18n: { language: 'es' },
   },
+  acceso: { can: () => true },
 }))
 const paquetes = vi.hoisted(() => ({
   getPurchases: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => estables.i18n }))
 vi.mock('@/services/creditPack.service', () => ({ default: paquetes }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => estables.acceso }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => `F(${d})` }) }))
 
@@ -145,6 +147,24 @@ describe('Compras con un Ilimitado (N16, N17)', () => {
     expect(within(dialogo).getByText('refund.description:Ilimitado mensual:Ana López:$2,500.00')).toBeInTheDocument()
     expect(paquetes.refundPurchase).not.toHaveBeenCalled()
   })
+})
+
+// Tras guardar, el aviso de abajo aparece y a los 5 s se va: cada vez repinta la página. Quien corrige varias compras seguidas ya tiene
+// abierto el menú de la siguiente (medido en el navegador: se cerraba 6 de 6 veces).
+it('hz:c222f6db:D2: el menú ⋯ abierto no se cierra cuando la página se repinta', async () => {
+  const user = userEvent.setup()
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const pantalla = () => (
+    <QueryClientProvider client={qc}>
+      <CreditPackPurchasesTab />
+    </QueryClientProvider>
+  )
+  const { rerender } = render(pantalla())
+  const fila = (await screen.findByText('Ana López')).closest('tr')!
+  await user.click(within(fila).getAllByRole('button').pop()!)
+  const opcion = await screen.findByRole('menuitem', { name: 'actions.changeExpiration' })
+  rerender(pantalla())
+  expect(opcion).toBeInTheDocument()
 })
 
 describe('Movimientos de un Ilimitado (N19)', () => {

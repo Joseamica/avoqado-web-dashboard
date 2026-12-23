@@ -74,6 +74,36 @@ export interface CustomerOrder {
 
 // Loyalty Types
 
+/** Un producto o una categoría elegidos en el programa de sellos, con su nombre. */
+export interface FichaDelPrograma {
+	id: string
+	name: string
+	archived: boolean
+}
+
+/** Una caja (POS de ANDROID, WINDOWS o iOS) que todavía no aplica las reglas nuevas de la tarjeta de sellos. */
+export interface CajaQueNoAplica {
+	name: string
+	/** POS_ANDROID · POS_DESKTOP (WINDOWS) · POS_IOS */
+	platform: string
+	appVersion: string | null
+}
+
+/** Una parte del premio combo, como se GUARDA: un producto o «1 de una categoría». */
+export type ParteDeConfig = { tipo: 'PRODUCTO'; productId: string } | { tipo: 'CATEGORIA'; categoryId: string }
+
+/**
+ * Una parte del combo como la LEE el panel: lo que se guardó más su ficha (el SERVIDOR manda `name` y `archived` en cada parte).
+ */
+export interface ParteDelPremio {
+	tipo: 'PRODUCTO' | 'CATEGORIA'
+	productId?: string
+	categoryId?: string
+	/** Nombre de la parte; un producto o categoría que ya no existe llega como `Ya no existe` con `archived: true`. */
+	name?: string
+	archived?: boolean
+}
+
 export interface LoyaltyConfig {
 	id: string
 	venueId: string
@@ -98,8 +128,32 @@ export interface LoyaltyConfig {
 	/** Pesos o porcentaje según el tipo. Null cuando el premio es un producto. */
 	stampRewardValue: number | null
 	stampRewardProductId: string | null
+	/** Tarjeta de sellos, fase 1: el premio puede ser «1 de una categoría» en lugar de un producto; nunca los dos. */
+	stampRewardCategoryId?: string | null
 	/** Lo que el cliente lee en su tarjeta. */
 	stampRewardLabel: string
+	/** Qué da sello: productos, servicios o clases. Las dos listas vacías = toda venta con cliente suma. Opcional: un servidor anterior no las manda. */
+	stampEarnProductIds?: string[]
+	stampEarnCategoryIds?: string[]
+	/** Foto interna que arma el servidor con los productos de esas categorías. El panel ni la muestra ni la manda. */
+	stampEarnCategoryProductIds?: string[]
+	/**
+	 * Los nombres de lo elegido, en la MISMA respuesta (campos opcionales: un servidor anterior no los manda). Un id que ya no existe
+	 * llega como `{ id, name: 'Ya no existe', archived: true }`; uno borrado trae su nombre y `archived: true`.
+	 */
+	stampEarnProducts?: FichaDelPrograma[]
+	stampEarnCategories?: FichaDelPrograma[]
+	stampRewardProduct?: FichaDelPrograma | null
+	stampRewardCategory?: FichaDelPrograma | null
+	/** Premio combo (2 a 5 partes). `null`/ausente = el premio de una parte de siempre (o un SERVIDOR anterior). */
+	stampRewardParts?: ParteDelPremio[] | null
+	/**
+	 * D1b: las cajas del negocio que todavía NO aplican «qué da sello» ni el premio de un producto o una categoría (regalan lo más caro).
+	 * `[]` = todas al día; `null` = el SERVIDOR no lo pudo leer; ausente = un SERVIDOR anterior.
+	 */
+	stampRulesOutdatedDevices?: CajaQueNoAplica[] | null
+	/** Fase 3: el negocio tiene algún paquete de créditos activo (su llegada con paquete puede sumar sello). Ausente = un SERVIDOR anterior: se lee como false. */
+	sellsCreditPacks?: boolean
 
 	createdAt: string
 	updatedAt: string
@@ -299,7 +353,13 @@ export interface UpdateLoyaltyConfigRequest {
 	stampRewardType?: 'FREE_PRODUCT' | 'FIXED_AMOUNT' | 'PERCENTAGE'
 	stampRewardValue?: number | null
 	stampRewardProductId?: string | null
+	stampRewardCategoryId?: string | null
+	/** Premio combo: con él, producto y categoría van en null. `null` = sin combo. */
+	stampRewardParts?: ParteDeConfig[] | null
 	stampRewardLabel?: string
+	// Qué da sello (máximo 200 de cada una). Vacío = todas las compras con cliente.
+	stampEarnProductIds?: string[]
+	stampEarnCategoryIds?: string[]
 }
 
 // ── Promociones de lealtad («sello doble», «puntos dobles») ────────────────

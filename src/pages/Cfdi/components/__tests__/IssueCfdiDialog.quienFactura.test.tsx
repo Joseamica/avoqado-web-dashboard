@@ -69,6 +69,22 @@ describe('IssueCfdiDialog · quién factura (D11)', () => {
     expect(screen.queryByRole('link')).toBeNull()
   })
 
+  // hz:e1c9f36f:D4 (Codex r1 #7): el aviso decía «Elígela en Configuración › Formas de pago» también al gerente, que sólo puede verlas.
+  it('🔴 falta la forma del SAT: quien la puede cambiar tiene el atajo a Formas de pago; el gerente, «pídeselo al dueño»', async () => {
+    svc.quienFactura.mockResolvedValue({ listo: false, motivo: 'FORMA_DE_PAGO_SIN_SAT', error: 'SIN FORMA' })
+    permisos.actuales = new Set(['cfdi:issue', 'cfdi:configure', 'tender-types:read'])
+    const gerente = renderDialog()
+    expect(await screen.findByText(es.issueDialog.notReady.askOwner)).toBeInTheDocument()
+    expect(screen.queryByRole('link')).toBeNull()
+    gerente.unmount()
+    permisos.actuales = new Set(['cfdi:issue', 'tender-types:manage'])
+    renderDialog()
+    expect(await screen.findByRole('link', { name: es.issueDialog.notReady.goToTenderTypes })).toHaveAttribute(
+      'href',
+      '/venues/demo/settings/tender-types',
+    )
+  })
+
   it('un motivo que no se arregla en Configuración ⇒ sin atajo', async () => {
     svc.quienFactura.mockResolvedValue({ listo: false, motivo: 'VARIOS_RFC', error: 'VARIOS' })
     renderDialog()

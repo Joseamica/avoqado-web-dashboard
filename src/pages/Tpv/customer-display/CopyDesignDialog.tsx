@@ -33,6 +33,7 @@ import { revisarDestinos, type DestinoReleido, type RevisionDeLaCopia } from './
 import { claseDeConflicto, conflictoDelOrigen, destinosEnConflicto, mensajeDelServidor, resultadoIncierto } from './errores'
 import { filasDeDestino, MAX_DESTINOS, notasDeDestino } from './model'
 import { clavesDeLaPantalla, useCopyTargets } from './queries'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 
 interface DestinoElegido {
   terminalId: string
@@ -73,7 +74,17 @@ export interface CopyDesignDialogProps {
  * «elige sólo uno». El botón de Radix (rol, teclado, `aria-checked`) queda invisible y el cuadro es un `<span>` de adentro,
  * como las muestras de color del editor.
  */
-function Casilla({ marcada, deshabilitada, nombre, onCambio }: { marcada: boolean; deshabilitada: boolean; nombre: string; onCambio: (v: boolean) => void }) {
+function Casilla({
+  marcada,
+  deshabilitada,
+  nombre,
+  onCambio,
+}: {
+  marcada: boolean
+  deshabilitada: boolean
+  nombre: string
+  onCambio: (v: boolean) => void
+}) {
   return (
     <CheckboxPrimitive.Root
       checked={marcada}
@@ -117,6 +128,8 @@ async function enTandas<T, R>(items: T[], leer: (item: T) => Promise<R>): Promis
  */
 export function CopyDesignDialog({ onClose, venueId, source, tokenVigente, entitlements }: CopyDesignDialogProps) {
   const { t, i18n } = useTranslation('customerDisplay')
+  // Codex D1 código r1 #1: el plan que de verdad trae la función (con planes libres, p. ej. Básico), nunca «Pro» escrito a mano.
+  const promosEn = usePlanQueTrae()('CUSTOMER_DISPLAY_PROMOS')
   const { toast } = useToast()
   const queryClient = useQueryClient()
   // 🔴 Codex #8: la foto se congela AL MONTAR. Si el llamador pasara la foto viva, se compararía consigo misma y se
@@ -151,7 +164,13 @@ export function CopyDesignDialog({ onClose, venueId, source, tokenVigente, entit
   const releerDestino = async (terminalId: string): Promise<CustomerDisplayView> => {
     const clave = clavesDeLaPantalla.vista(venueId, terminalId)
     await queryClient.cancelQueries({ queryKey: clave, exact: true })
-    return queryClient.fetchQuery({ queryKey: clave, queryFn: () => getCustomerDisplay(venueId, terminalId), staleTime: 0 })
+    // Sin red no se espera a que vuelva (hz:f12ba928:D1): falla en el momento y ese aparato sale como «no se pudo revisar».
+    return queryClient.fetchQuery({
+      queryKey: clave,
+      queryFn: () => getCustomerDisplay(venueId, terminalId),
+      staleTime: 0,
+      networkMode: 'always',
+    })
   }
 
   /**
@@ -199,7 +218,12 @@ export function CopyDesignDialog({ onClose, venueId, source, tokenVigente, entit
       const algunaSinApp = destinosElegidos.some(d => d.sinApp && r.copied.includes(d.terminalId))
       toast({
         title: t(algunaSinApp ? 'copy.doneNeedsApp' : 'copy.done', { names: nombres(copiados) }),
-        description: r.promosOmitted && teniaPromos ? t('copy.promosOmitted') : undefined,
+        description:
+          r.promosOmitted && teniaPromos
+            ? promosEn
+              ? t('copy.promosOmitted', { plan: promosEn.plan })
+              : t('copy.promosOmittedFuera')
+            : undefined,
       })
       setConfirmando(false)
       onClose()
@@ -269,7 +293,11 @@ export function CopyDesignDialog({ onClose, venueId, source, tokenVigente, entit
         <div className="mx-auto max-w-2xl space-y-4 p-4 md:p-6">
           <section className="space-y-2 rounded-2xl border border-border/50 bg-card p-6" data-tour="customer-display-copy-intro">
             <p className="text-sm">{t('copy.intro', { name: origen.name })}</p>
-            {!entitlements.slides && <p className="text-xs text-muted-foreground">{t('copy.noProNote')}</p>}
+            {!entitlements.slides && (
+              <p className="text-xs text-muted-foreground">
+                {promosEn ? t('copy.noProNote', { plan: promosEn.plan }) : t('copy.noProNoteFuera')}
+              </p>
+            )}
           </section>
 
           {(aviso || origenCambiado) && (
@@ -315,7 +343,9 @@ export function CopyDesignDialog({ onClose, venueId, source, tokenVigente, entit
                 {revisado && revisado.sinElDiseno.length > 0 && (
                   <p>{t('copy.uncertainNotApplied', { name: origen.name, names: nombres(revisado.sinElDiseno) })}</p>
                 )}
-                {revisado && revisado.sinRevisar.length > 0 && <p>{t('copy.uncertainUnchecked', { names: nombres(revisado.sinRevisar) })}</p>}
+                {revisado && revisado.sinRevisar.length > 0 && (
+                  <p>{t('copy.uncertainUnchecked', { names: nombres(revisado.sinRevisar) })}</p>
+                )}
               </AlertDescription>
             </Alert>
           )}
@@ -371,7 +401,11 @@ export function CopyDesignDialog({ onClose, venueId, source, tokenVigente, entit
                         />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium">{f.name}</span>
-                          <span className="block text-xs text-muted-foreground">{notasDeDestino(f).map(n => t(`copy.${n}`)).join(' · ')}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {notasDeDestino(f)
+                              .map(n => t(`copy.${n}`))
+                              .join(' · ')}
+                          </span>
                         </span>
                       </label>
                     </li>

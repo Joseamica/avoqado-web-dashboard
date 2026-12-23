@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Flame, ChevronRight } from 'lucide-react'
 import type { DerivedRow } from '../../types/profitability'
 
@@ -7,11 +8,15 @@ interface Props {
 }
 
 export function CostChangeAlertBanner({ rows, onJump }: Props) {
+  const { t } = useTranslation('inventory')
   const drift = rows.filter(r => r.costDrift)
   if (drift.length === 0) return null
 
-  const preview = drift.slice(0, 3).map(r => r.name).join(' · ')
-  const more = drift.length > 3 ? ` · +${drift.length - 3} más` : ''
+  const preview = drift
+    .slice(0, 3)
+    .map(r => r.name)
+    .join(' · ')
+  const more = drift.length > 3 ? ` · ${t('profitability.more', { count: drift.length - 3 })}` : ''
 
   return (
     <button
@@ -26,7 +31,7 @@ export function CostChangeAlertBanner({ rows, onJump }: Props) {
           </div>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-amber-900 dark:text-amber-300">
-              {drift.length} {drift.length === 1 ? 'producto' : 'productos'}: el costo subió y no ajustaste el precio
+              {t('profitability.drift.title', { count: drift.length })}
             </p>
             <p className="text-xs text-amber-800/80 dark:text-amber-400/80 truncate mt-0.5">
               {preview}

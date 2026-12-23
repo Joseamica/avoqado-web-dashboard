@@ -198,10 +198,10 @@ afterEach(() => {
   onlineManager.setOnline(true)
 })
 
-describe('Artículo del catálogo maestro', () => {
+describe('Producto del catálogo maestro', () => {
   const ARTICULO = /\/items\/i1/
   const REFERENCIAS = /\/catalogs\//
-  const ERROR = 'No se pudo cargar el artículo o sus catálogos de referencia.'
+  const ERROR = 'No se pudo cargar el producto o sus catálogos de referencia.'
   const rutas: Ruta[] = [
     [REFERENCIAS, { success: true, data: { items: [], nextCursor: null } }],
     [
@@ -257,7 +257,7 @@ describe('Artículo del catálogo maestro', () => {
     expect(seVe(ERROR)).toBe(false)
   })
 
-  it('leído, cae la recarga: el artículo sigue, con aviso', async () => {
+  it('leído, cae la recarga: el producto sigue, con aviso', async () => {
     pintar(<CatalogItemPage />, { rutas, params })
     await screen.findByText('Café en grano')
     await recargaCaida(ARTICULO)
@@ -597,13 +597,13 @@ describe('Editar disponibilidad', () => {
 
 describe('Benchmark de mercado', () => {
   const BENCHMARK = /market-benchmark/
-  const ERROR = 'No se pudo generar el benchmark'
+  const ERROR = 'profitability.edit.benchmarkFailed'
   const row = { productId: 'p1', name: 'Latte', category: null, type: 'RECIPE', price: 50, cost: 10, marginPct: 0.8, marginAmount: 40, costPct: 0.2, status: 'EXCELLENT', costDrift: false } as unknown as DerivedRow
   const abrir = () => {
     pintar(<QuickPriceEditDialog open onOpenChange={() => {}} row={row} />, {
       rutas: [[BENCHMARK, { data: { confidence: 'high', medianEstimate: 55, rangeLow: 50, rangeHigh: 60, comparablesFound: 7, cached: false, comparableVenues: [], rationale: '' } }]],
     })
-    fireEvent.click(screen.getByRole('button', { name: /Ver benchmark de mercado/ }))
+    fireEvent.click(screen.getByRole('button', { name: /profitability\.edit\.seeBenchmark/ }))
   }
 
   it('sin internet: avisa con reintento, no un recuadro en blanco', async () => {
@@ -619,7 +619,7 @@ describe('Benchmark de mercado', () => {
     const boton = await reintentar()
     red.caida = null
     fireEvent.click(boton)
-    await waitFor(() => expect(seVe('7 lugares cercanos')).toBe(true))
+    await waitFor(() => expect(seVe('profitability.edit.nearby')).toBe(true))
     expect(seVe(ERROR)).toBe(false)
   })
 
@@ -627,7 +627,7 @@ describe('Benchmark de mercado', () => {
     red.caida = BENCHMARK
     abrir()
     await reintentoColgado(BENCHMARK, await reintentar())
-    expect(seVe('Analizando lugares cercanos')).toBe(true)
+    expect(seVe('profitability.edit.analyzing')).toBe(true)
     expect(seVe(ERROR)).toBe(false)
   })
 })
@@ -969,7 +969,7 @@ describe('Lo que encontró el robot en navegador real', () => {
     red.colgada = /profitab|margin/
     pintar(<Profitability />)
     await unaVueltaAlLazo()
-    expect(seVe('0 de 0')).toBe(false)
+    expect(seVe('profitability.shown')).toBe(false)
   })
 
   it('Reporte de ventas: sin leer el pie no dice «Mostrando 0 de 0»', async () => {

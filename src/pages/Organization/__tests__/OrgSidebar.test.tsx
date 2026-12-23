@@ -128,6 +128,7 @@ describe('OrgSidebar', () => {
       basePath: `/organizations/${ORG_ID}`,
       venues: [],
     venuesQuery: { data: [], isError: false, isFetching: false, isPaused: false, error: null, refetch: () => undefined },
+      statsQuery: { data: undefined, isLoading: false, isError: false, isFetching: false, isPaused: false, error: null, refetch: () => undefined },
       hasSerializedInventory: false,
       isLoading: false,
       isOwner: true,
@@ -158,7 +159,7 @@ describe('OrgSidebar', () => {
     renderSidebar()
 
     // Section label should be present
-    expect(screen.getByText('Configuración Org.')).toBeInTheDocument()
+    expect(screen.getByText('Configuración del negocio')).toBeInTheDocument()
 
     // Core WL items should be present (staff-assignment was removed in the sidebar refactor 61576cac)
     expect(screen.getByText('Configuración TPV')).toBeInTheDocument()
@@ -193,7 +194,7 @@ describe('OrgSidebar', () => {
     renderSidebar()
 
     // Section label should NOT be present
-    expect(screen.queryByText('Configuración Org.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Configuración del negocio')).not.toBeInTheDocument()
 
     // WL-specific items should NOT be present
     expect(screen.queryByText('Configuración TPV')).not.toBeInTheDocument()
@@ -219,6 +220,7 @@ describe('OrgSidebar', () => {
       basePath: `/organizations/${ORG_ID}`,
       venues: [],
       venuesQuery: { data: [], isError: false, isFetching: false, isPaused: false, error: null, refetch: () => undefined },
+      statsQuery: { data: undefined, isLoading: false, isError: false, isFetching: false, isPaused: false, error: null, refetch: () => undefined },
       hasSerializedInventory: true,
       isLoading: false,
       isOwner: true,

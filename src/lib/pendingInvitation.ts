@@ -21,6 +21,17 @@ export function stashInviteToken(token: string): void {
   }
 }
 
+/**
+ * Every Google sign-in starts here (AuthContext). With the token of the invitation she opened, park it (only to land
+ * back on /invite/:token); without one, clear any token left by an abandoned attempt so a normal sign-in never lands on
+ * an old invitation (hz:77148fd2:D2, Codex r1). Which invitation gets ACCEPTED is decided by the server, which binds the
+ * token to the Google attempt itself.
+ */
+export function prepareInviteTokenForGoogle(invitationToken?: string): void {
+  if (invitationToken) stashInviteToken(invitationToken)
+  else clearInviteToken()
+}
+
 /** Read and consume the parked token. Consuming is deliberate — it must not survive one round trip. */
 export function consumeInviteToken(): string | null {
   try {

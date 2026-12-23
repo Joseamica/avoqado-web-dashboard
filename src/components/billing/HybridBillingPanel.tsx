@@ -1,10 +1,11 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { CancelPlanDialog } from './CancelPlanDialog'
+import { esDePlan } from './esDePlan'
 import { FeatureCatalogBrowser } from './FeatureCatalogBrowser'
 import { HybridTermsSummary } from './HybridCheckout'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -19,6 +20,7 @@ export function HybridBillingPanel({
   checkoutOpen,
   onCheckoutOpenChange,
   initialSlug,
+  soloFunciones = false,
 }: {
   venueId: string
   canRead: boolean
@@ -28,6 +30,11 @@ export function HybridBillingPanel({
   onCheckoutOpenChange?: (open: boolean) => void
   /** La oferta que la compra pone primero al abrirse (p. ej. el Plan Básico desde «Tu plan»). */
   initialSlug?: string
+  /**
+   * Planes libres D3a: el plan se elige y se deja en «Tu plan». Aquí no se compra un plan ni se cancela su contrato; las funciones
+   * sueltas siguen igual. Sin él, el panel de hoy.
+   */
+  soloFunciones?: boolean
 }) {
   const { t, i18n } = useTranslation('billing')
   const client = useQueryClient()
@@ -38,6 +45,10 @@ export function HybridBillingPanel({
   const [editing, setEditing] = useState<HybridContract | null>(null)
   const [codes, setCodes] = useState<string[]>([])
   const [cancelling, setCancelling] = useState<HybridContract | null>(null)
+  // Codex d3a r1 H4: al pasar a planes libres se cierra la cancelación que estaba abierta, como los diálogos de «Tu plan».
+  useEffect(() => {
+    if (soloFunciones) setCancelling(null)
+  }, [soloFunciones])
   const [error, setError] = useState<string | null>(null)
   const contracts = useQuery({
     queryKey: ['hybrid-contracts', venueId, page],
@@ -153,14 +164,17 @@ export function HybridBillingPanel({
                           {t('hybrid.changeSelection')}
                         </Button>
                       )}
-                      <Button
-                        variant="outline"
-                        disabled={!canManage || update.isPending}
-                        onClick={() => setCancelling(contract)}
-                        data-tour="billing-hybrid-cancel"
-                      >
-                        {t('hybrid.cancelContract')}
-                      </Button>
+                      {/* Codex d3a r1 H5: el Básico híbrido de antes también es el plan, aunque se guarde como funciones. */}
+                      {!(soloFunciones && esDePlan(contract)) && (
+                        <Button
+                          variant="outline"
+                          disabled={!canManage || update.isPending}
+                          onClick={() => setCancelling(contract)}
+                          data-tour="billing-hybrid-cancel"
+                        >
+                          {t('hybrid.cancelContract')}
+                        </Button>
+                      )}
                     </div>
                   )}
                 </article>
@@ -192,6 +206,7 @@ export function HybridBillingPanel({
               venueId={venueId}
               timezone={timezone}
               initialSlug={initialSlug}
+              sinPlanes={soloFunciones}
               onCompleted={async () => {
                 await invalidate()
                 setOpen(false)

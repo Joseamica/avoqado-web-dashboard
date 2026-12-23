@@ -9,6 +9,39 @@
   "sheet_title_default": "Panel",
   "dialog_title_default": "Diálogo",
   "edit": "Editar",
+  "email": "Correo electrónico",
+  "phone": "Teléfono",
+  "characters": "caracteres",
+  "confirming": "Confirmando...",
+  "error.unexpected": "Ocurrió un error inesperado",
+  "error.loadingFailed": "Error al cargar datos",
+  "breadcrumb": "Ruta de navegación",
+  "command_menu": "Menú de comandos",
+  "pagination_label": "Paginación",
+  "go_to_previous_page": "Ir a la página anterior",
+  "go_to_next_page": "Ir a la página siguiente",
+  "more_pages": "Más páginas",
+  "notFound": "No se encontró",
+  "advancedOptions": "Opciones avanzadas",
+  "selected": "seleccionados",
+  "assignedStore": "Asignada",
+  "searchActive": "(búsqueda activa)",
+  "clearFilters": "Borrar filtros",
+  "columns": "Columnas",
+  "editColumns": "Editar columnas",
+  "areYouSure": "¿Estás seguro?",
+  "information": "Información",
+  "suspending": "Suspendiendo...",
+  "inactive": "Inactivo",
+  "viewAll": "Ver todas",
+  "realtime": "Tiempo real",
+  "reset": "Restablecer",
+  "saveChanges": "Guardar cambios",
+  "deselectAll": "Deseleccionar todo",
+  "feature_not_available": "Función no disponible",
+  "feature_not_available_desc": "Esta función no está activa en tu sucursal. Pide a soporte que la active.",
+  "access_denied": "Acceso denegado",
+  "insufficient_role": "Tu puesto no tiene acceso a esta sección.",
   "save": "Guardar",
   "saving": "Guardando...",
   "confirmAndSave": "Confirmar y guardar",
@@ -19,11 +52,11 @@
   "errorOops": "¡Ups!",
   "errorUnexpected": "Algo inesperado sucedió. Por favor intenta de nuevo más tarde.",
   "module_not_available": "Módulo no disponible",
-  "module_not_available_desc": "Este módulo no está habilitado para tu local. Por favor contacta a soporte para activarlo.",
+  "module_not_available_desc": "Este módulo no está habilitado para tu sucursal. Por favor contacta a soporte para activarlo.",
   "back_to_home": "Volver al inicio",
   "featureTeaser": {
     "headline": "{{feature}} — Plan Pro",
-    "body": "Esta función es parte del Plan Pro. Actívala para empezar a usarla en tu local.",
+    "body": "Esta función es parte del Plan Pro. Actívala para empezar a usarla en tu sucursal.",
     "cta": "Contrata el Plan Pro"
   },
   "error.notFound.title": "Página no encontrada",
@@ -96,7 +129,29 @@
     "label": "Filtros",
     "min": "Mínimo",
     "max": "Máximo",
-    "clearAll": "Limpiar filtros"
+    "clearAll": "Limpiar filtros",
+    "selectAll": "Seleccionar todos",
+    "selectVisible": "Seleccionar visibles",
+    "noResults": "Sin resultados",
+    "columns": "Columnas",
+    "editColumns": "Editar columnas",
+    "showAll": "Mostrar todas",
+    "more": "Más filtros",
+    "back": "Volver",
+    "greaterThan": "es mayor que",
+    "lessThan": "es menor que",
+    "equalTo": "es igual a",
+    "between": "está entre",
+    "and": "y",
+    "inTheLast": "está en los últimos",
+    "before": "es antes de",
+    "after": "es después de",
+    "on": "es en",
+    "hours": "horas",
+    "days": "días",
+    "weeks": "semanas",
+    "months": "meses",
+    "timezone": "Zona horaria"
   },
   "descending": "Descendente",
   "ascending": "Ascendente",
@@ -128,6 +183,7 @@
     "selectNone": "Ninguna",
     "required": "Obligatoria",
     "estimated": "≈ {{count}} resultados se incluirán en este archivo",
+    "waitingConfirmation": "Confirmando los filtros…",
     "sections": {
       "dateRange": "Rango de fechas",
       "dateRangeHint": "Define el periodo que quieres exportar",
@@ -220,7 +276,8 @@
     "lastMonth": "Mes pasado",
     "thisYear": "Este año",
     "lastYear": "Año pasado",
-    "allTime": "Todo el tiempo"
+    "allTime": "Todo el tiempo",
+    "leyendaDelCorte": "Días de 4:00 a. m. a 4:00 a. m. del día siguiente"
   },
   "trialBanner": {
     "urgentTitle": "⚠️ ¡Solo queda {{days}} día en tu periodo de prueba!",
@@ -229,6 +286,7 @@
     "normalTitle": "✨ Tienes {{days}} días restantes en tu periodo de prueba",
     "description": "¿Te gusta {{feature}}? Agrega un método de pago para seguir usándolo después de que termine tu prueba.",
     "manageButton": "Gestionar Facturación",
+    "needCardPermission": "Para poner o cambiar la tarjeta del plan necesitas los permisos «Gestionar Suscripciones» y «Gestionar Métodos de Pago». Pídeselos al dueño o a tu administrador.",
     "redirecting": "Redirigiendo...",
     "dismissButton": "Descartar"
   },
@@ -274,7 +332,7 @@
     "adminSuspended": "Suspendido por Admin",
     "closed": "Cerrado",
     "otherVenues": "Otras sucursales",
-    "organizationCatalogs": "Catálogos de la organización",
+    "organizationCatalogs": "Catálogos del negocio",
     "masterCatalog": "Catálogo maestro",
     "searchPlaceholder": "Buscar sucursales...",
     "noResults": "No se encontraron sucursales.",
@@ -486,7 +544,7 @@
         "modifierGroupRequired": "Selecciona al menos un grupo de modificadores."
       },
       "submitMessage": "Crear producto {{name}}",
-      "noCategories": "No hay categorías activas disponibles en este venue.",
+      "noCategories": "No hay categorías activas disponibles en esta sucursal.",
       "createdTitle": "Producto creado"
     }
   },
@@ -535,8 +593,8 @@
     "pm": "PM"
   },
   "conversionWizard": {
-    "title": "Convertir a Establecimiento Real",
-    "subtitle": "Completa los siguientes pasos para activar tu establecimiento y comenzar a aceptar pagos reales.",
+    "title": "Convertir a sucursal real",
+    "subtitle": "Completa los siguientes pasos para activar tu sucursal y comenzar a aceptar pagos reales.",
     "step": "Paso",
     "of": "de",
     "back": "Atrás",
@@ -596,7 +654,7 @@
     },
     "success": {
       "title": "¡Conversión Exitosa!",
-      "description": "Tu establecimiento ha sido convertido. Tus documentos están siendo revisados."
+      "description": "Tu sucursal ha sido convertida. Tus documentos están siendo revisados."
     },
     "shared": {
       "selectFile": "Seleccionar archivo",
@@ -686,5 +744,12 @@
     "logout": "Cerrar sesión",
     "noPermissionSection": "No tienes permiso para acceder a esta sección.",
     "insufficientPermissions": "No tienes permiso para entrar a esta página. Si crees que es un error, pídeselo a tu administrador."
+  },
+  "numberInput": {
+    "commaNotTyped": "La coma no se escribió. Para decimales usa punto (1.5); los miles van sin coma (1500)."
+  },
+  "onboardingSaveFailed": {
+    "title": "No se pudo guardar",
+    "description": "Inténtalo otra vez en un momento."
   }
 }

@@ -17,7 +17,8 @@ const equipo = {
       email: 'ana@example.com',
       createdAt: '2026-01-01',
       accountActive: true,
-      venues: [{ staffVenueId: 'sv-s1', id: 'v1', venueName: 'Sucursal Centro', role: 'WAITER', active: true, pin: '4821' }],
+      // El SERVIDOR ya no manda el número en la lista (hz:4f44541a:D2): sólo «••••».
+      venues: [{ staffVenueId: 'sv-s1', id: 'v1', venueName: 'Sucursal Centro', role: 'WAITER', active: true, pin: '••••' }],
     },
   ],
 }
@@ -42,6 +43,7 @@ vi.mock('@/services/organizationConfig.service', () => ({
   syncOrgTeamMemberVenues: vi.fn(),
   updateOrgTeamMemberEmployeeCode: vi.fn(),
   updateOrgTeamMemberPin: (...a: unknown[]) => m.guardarPin(...a),
+  revealOrgTeamMemberPin: vi.fn(),
   updateOrgTeamMemberRole: vi.fn(),
   updateOrgTeamMemberStatus: vi.fn(),
 }))
@@ -60,7 +62,7 @@ async function abrirFicha() {
     </QueryClientProvider>,
   )
   await userEvent.click(await screen.findByText('Ana López'))
-  const pin = (await screen.findByPlaceholderText(/Ingresa PIN/)) as HTMLInputElement
+  const pin = (await screen.findByLabelText('Nuevo PIN')) as HTMLInputElement
   await userEvent.clear(pin)
   return pin
 }

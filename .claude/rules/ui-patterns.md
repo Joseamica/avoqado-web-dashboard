@@ -1,7 +1,7 @@
 ---
 paths:
-  - "src/pages/**/*.tsx"
-  - "src/components/**/*.tsx"
+  - "**/src/pages/**/*.tsx"
+  - "**/src/components/**/*.tsx"
 ---
 
 # UI Patterns (MANDATORY)

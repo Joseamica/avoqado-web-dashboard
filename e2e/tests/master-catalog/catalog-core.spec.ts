@@ -78,9 +78,9 @@ test.describe('Master catalog items', () => {
     await setupCatalog(page, StaffRole.OWNER)
     await page.goto(`/organizations/${ORG_ID}/master-catalog/items`)
 
-    await expect(page.getByRole('heading', { name: 'Artículos corporativos' })).toBeVisible()
-    await expect(page.getByRole('table', { name: 'Artículos corporativos' })).toContainText('000123')
-    await expect(page.getByRole('link', { name: 'Crear artículo' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Productos corporativos' })).toBeVisible()
+    await expect(page.getByRole('table', { name: 'Productos corporativos' })).toContainText('000123')
+    await expect(page.getByRole('link', { name: 'Crear producto' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Importar' })).toHaveAttribute('href', `/organizations/${ORG_ID}/master-catalog/imports`)
   })
 
@@ -88,7 +88,7 @@ test.describe('Master catalog items', () => {
     await setupCatalog(page, StaffRole.VIEWER)
     await page.goto(`/organizations/${ORG_ID}/master-catalog/items`)
 
-    await expect(page.getByRole('table', { name: 'Artículos corporativos' })).toContainText('Jarabe de agave')
-    await expect(page.getByRole('link', { name: 'Crear artículo' })).toHaveCount(0)
+    await expect(page.getByRole('table', { name: 'Productos corporativos' })).toContainText('Jarabe de agave')
+    await expect(page.getByRole('link', { name: 'Crear producto' })).toHaveCount(0)
   })
 })

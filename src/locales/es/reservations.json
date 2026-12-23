@@ -57,7 +57,11 @@
   "depositStatus": {
     "PENDING": "Pendiente",
     "PAID": "Pagado",
-    "REFUNDED": "Reembolsado"
+    "REFUNDED": "Reembolsado",
+    "CARD_HOLD": "Tarjeta apartada",
+    "FORFEITED": "Retenido",
+    "EXPIRED": "Vencido",
+    "DISPUTED": "En disputa"
   },
   "stats": {
     "todayCount": "Hoy",
@@ -124,7 +128,7 @@
       "emailInvalid": "Ingresa un email válido"
     },
     "sections": {
-      "service": "Servicios y artículos",
+      "service": "Servicios y productos",
       "dateTime": "Fecha y hora",
       "guest": "Información del Cliente",
       "assignment": "Asignación",
@@ -167,7 +171,32 @@
       "title": "Depósito",
       "amount": "Monto",
       "status": "Estado",
-      "waiting": "Esperando pago"
+      "waiting": "Esperando pago",
+      "refund": "Reembolso",
+      "refundInProgress": "En proceso: se termina sola",
+      "refundFailed": "No se pudo reembolsar"
+    },
+    "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.",
+    "changeClass": {
+      "title": "Cambiar a otra clase",
+      "confirm": "Cambiar de clase",
+      "pickClass": "Elige la clase",
+      "current": "Ahora está en la clase del {{when}}",
+      "coach": "con {{name}}",
+      "spotsLeft_one": "{{count}} lugar libre",
+      "spotsLeft_other": "{{count}} lugares libres",
+      "full": "Sin cupo",
+      "empty": "No hay otras clases de {{product}} en los próximos 30 días. Créalas en el horario de clases.",
+      "loadError": "No se pudieron cargar las clases.",
+      "retry": "Reintentar",
+      "saving": "Guardando…",
+      "pickSpots_one": "Elige {{count}} lugar",
+      "pickSpots_other": "Elige {{count}} lugares",
+      "spotsHint": "Los lugares en gris ya están ocupados.",
+      "noNotice": "Se cancela la reserva de ahora y se crea la nueva, sin multa: sus clases del paquete y su depósito pasan a la nueva. Si ya está confirmada, a la clienta le llega por WhatsApp y correo el aviso del cambio, con su código y su liga nuevos.",
+      "success": "Listo: la reserva quedó en la nueva clase",
+      "changedBanner": "Esta reserva se cambió a otra clase.",
+      "changedOpen": "Ver la reserva nueva"
     },
     "reschedule": {
       "title": "Reagendar Reservación",
@@ -190,11 +219,13 @@
       "description": "¿Estás seguro de que deseas cancelar esta reservación?",
       "reasonLabel": "Razón de cancelación",
       "reasonPlaceholder": "Ingresa la razón (opcional)",
-      "confirm": "Confirmar Cancelación"
+      "confirm": "Confirmar Cancelación",
+      "cancelling": "Cancelando…"
     },
     "noShow": {
       "title": "Marcar como No Show",
-      "description": "¿Confirmas que el cliente no se presentó?"
+      "description": "¿Confirmas que el cliente no se presentó?",
+      "marking": "Marcando…"
     },
     "sections": {
       "guestInfo": "Información del Cliente",
@@ -289,13 +320,23 @@
     "cancelSuccess": "Clase cancelada",
     "cancelSession": "Cancelar clase",
     "cancelConfirmTitle": "¿Cancelar esta clase?",
-    "cancelConfirmWithAttendees": "Hay {{count}} asistente(s) registrado(s). Se les notificará de la cancelación.",
+    "cancelConfirmRule": "Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Check-in» y «No Show» se quedan como están: esta cancelación no les devuelve su clase.",
     "cancelConfirmEmpty": "Esta acción no se puede deshacer.",
     "confirmCancel": "Sí, cancelar",
+    "cancelling": "Cancelando…",
+    "cancelUnknownOutcome": "No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.",
+    "loadError": "No pudimos cargar la clase.",
     "statusCancelled": "Cancelada",
     "statusCompleted": "Completada",
     "attendees": "Asistentes",
     "attendeeRemoved": "Asistente eliminado",
+    "removeAttendee": "Quitar de la clase",
+    "removeConfirmTitle": "¿Quitar a {{name}} de la clase?",
+    "removeConfirmDescription": "Se cancela su reservación y no se puede deshacer. Le avisamos por correo y WhatsApp, según los datos que tengamos.",
+    "removeConfirmDescriptionPass": "Se cancela su reservación y no se puede deshacer. Reservó con un pase: no le mandamos aviso.",
+    "removeConfirm": "Sí, quitar",
+    "removing": "Quitando…",
+    "removeUnknownOutcome": "No supimos si se quitó. Revisa la lista antes de repetirlo.",
     "passes": "Pases: {{taken}} de {{cap}}",
     "editDescription": "Fecha, horario, cupo, instructor, notas y asistentes de esta clase.",
     "sessionPassCap": {
@@ -305,7 +346,8 @@
       "invalid": "Escribe un número entero de 0 a 500, o déjalo vacío.",
       "readOnly": "Para cambiarlo, pídele a un administrador del negocio.",
       "planUnresolved": "No pudimos comprobar tu plan. Recarga la página para cambiarlo.",
-      "planRequired": "Cambiarlo es parte del plan Pro (Pases).",
+      "planRequired": "Cambiarlo es parte del plan {{plan}} (Pases).",
+      "planRequiredFuera": "Cambiarlo ya no se incluye en los planes (Pases): escríbenos.",
       "unsaved": "Sin guardar",
       "save": "Guardar lugares",
       "saved": "Lugares para pases guardados"
@@ -455,17 +497,18 @@
       }
     },
     "brandIdentity": {
+      "needPermission": "Para guardar la marca necesitas el permiso «Editar datos de la sucursal». Pídeselo al dueño o a un administrador.",
       "business": "Negocio",
       "moreActions": "Más acciones",
       "editIdentity": "Editar identidad de marca",
       "step1Title": "Aplica el diseño de tu marca",
       "step1Heading": "Añade el logotipo, la portada y el color de tu marca",
-      "step1Description": "El logotipo y el color principal de tu negocio aparecerán en tu página pública de reservas, en los recibos y en cualquier otro espacio en el que tus clientes interactúen con tu marca.",
+      "step1Description": "El logotipo y el color principal de tu negocio aparecerán en tu página pública de reservas, en los tickets y en cualquier otro espacio en el que tus clientes interactúen con tu marca.",
       "step2Title": "Vista previa y ajustes",
       "logoFull": "Logotipo completo",
       "logoFullHelper": "Una versión ancha del logotipo. Aparece en la barra de arriba de tu página de reservas, en lugar del nombre.",
       "logoSmall": "Logotipo pequeño",
-      "logoSmallHelper": "Una versión cuadrada en miniatura. Se usa en recibos, avatares y la cabecera del widget.",
+      "logoSmallHelper": "Una versión cuadrada en miniatura. Se usa en tickets, avatares y la cabecera del widget.",
       "color": "Color",
       "colorHelper": "Un color principal para botones, badges y enlaces.",
       "heroPhoto": "Foto de portada",
@@ -792,6 +835,7 @@
     "confirmSuccess": "Reservación confirmada",
     "checkInSuccess": "Check-in realizado",
     "completeSuccess": "Reservación completada",
+    "alreadyChanged": "La reserva ya está en «{{status}}». Te la enseñamos actualizada.",
     "noShowSuccess": "Marcada como No Show",
     "rescheduleSuccess": "Reservación reagendada",
     "rescheduleTimeDoesNotExist": "Esa hora no existe por el cambio de horario; elige otra",
@@ -820,6 +864,8 @@
     "confirm": "Sí, llegó",
     "success": "Llegada corregida",
     "alreadyUndone": "Ya estaba corregida",
+    "spotsTaken_one": "Su lugar ya lo tenía otra persona: quedó sin lugar asignado.",
+    "spotsTaken_other": "{{count}} de sus lugares ya los tenía otra persona: quedó sin esos lugares.",
     "passTitle": "Se corrige desde la app del pase",
     "passBooking": "Esta reserva vino de un pase (TotalPass/Wellhub); corrígela desde su app",
     "notApplicable": "Ya se corrigió o ya no está como “No Show”",
@@ -922,7 +968,8 @@
       "table": "Mesa",
       "staff": "Atendido por",
       "specialRequests": "Solicitudes Especiales",
-      "backToBooking": "Hacer Nueva Reservación"
+      "backToBooking": "Hacer Nueva Reservación",
+      "checkAgain": "Revisar otra vez"
     },
     "cancellationPolicy": {
       "title": "Política de Cancelación",

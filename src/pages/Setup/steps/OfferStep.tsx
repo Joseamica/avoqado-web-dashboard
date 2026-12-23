@@ -25,6 +25,7 @@
  *  - el Básico no se ofrece (§11.2).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { loadStripe } from '@stripe/stripe-js'
 import { Elements } from '@stripe/react-stripe-js'
@@ -44,6 +45,8 @@ import { focoPerdido } from '../offer/focoPerdido'
 import { formatMXN } from '../offer/formatMXN'
 import { textoDeRechazo } from '../offer/mensajeDeRechazo'
 import { expectedStandardFirstChargeCents, opcionDelAlta } from '../offer/standardQuote'
+import { useToast } from '@/hooks/use-toast'
+import { leerPlazoDeLaLanding } from '@/lib/plazoDeLaLanding'
 import { marcaLegible } from '../offer/marcaLegible'
 import { textoDePrecio } from '../offer/textoDePrecio'
 import { BACKEND_STEP_BY_ID } from '../stepRegistry'
@@ -63,6 +66,12 @@ import { usePublicBasicPlan } from '@/hooks/usePublicBasicPlan'
 import { readHybridOffer } from '@/lib/hybridIntent'
 import { fmtPesos } from '@/utils/pesos'
 import { TarjetasDePlanes, type JuegoDeBeneficios } from './planes/TarjetasDePlanes'
+import { EmpezarPruebaLocal } from './planes/EmpezarPruebaLocal'
+import { planesDelAlta, type PlanNuevo } from './planes/planesDelAlta'
+import { usePlanOffer } from '@/hooks/usePlanOffer'
+import { leerLigaDelPlan } from '@/lib/ligaDelPlan'
+import { ComprarPlan, type PlanAComprar } from '@/pages/Settings/Billing/plan/ComprarPlan'
+import { CompraAbiertaDeTuPlan } from '@/pages/Settings/Billing/plan/seguimientoDeCompra'
 import { VentanaDePago } from './planes/VentanaDePago'
 import type { SetupData } from '../types'
 import type { BusinessCategory } from '@/types'
@@ -85,10 +94,24 @@ type TraductorDeSubtitulo = (clave: string, opciones?: Record<string, unknown>) 
  * El subtítulo del paso de planes con la versión del editor (A22): sólo cuentan los planes a la venta. Si todos dan los mismos
  * días y piden lo mismo, una sola frase; si todos cobran hoy, «Pagas hoy y entras»; si no, una línea por plan.
  */
-function subtituloDeLaVersion(oferta: NonNullable<PlanQuote['oferta']>, t: TraductorDeSubtitulo): string {
-  const aLaVenta = (['PRO', 'PREMIUM'] as const).map(tier => oferta.planes[tier]).filter((p): p is NonNullable<typeof p> => !!p && p.onSale)
+function subtituloDeLaVersion(
+  oferta: NonNullable<PlanQuote['oferta']>,
+  t: TraductorDeSubtitulo,
+  nuevos: PlanNuevo[] = [],
+  orden: string[] = [],
+): string {
+  type Visible = { id: string; displayName: string; trialDays: number; requiresCard: boolean }
+  // Planes libres D2 (Codex D2 plan r1 #11): los planes nuevos del alta cuentan igual que Pro y Premium, en el orden de las tarjetas.
+  const lugar = (id: string) => (orden.includes(id) ? orden.indexOf(id) : orden.length)
+  const aLaVenta: Visible[] = [
+    ...(['PRO', 'PREMIUM'] as const).flatMap(tier => {
+      const p = oferta.planes[tier]
+      return p?.onSale ? [{ ...p, id: tier }] : []
+    }),
+    ...nuevos.map(n => ({ id: n.id, displayName: n.displayName, trialDays: n.trialDays ?? 0, requiresCard: n.requiresCard })),
+  ].sort((a, b) => lugar(a.id) - lugar(b.id))
   if (aLaVenta.length === 0) return ''
-  const detalle = (p: (typeof aLaVenta)[number], conPlan: boolean) => {
+  const detalle = (p: Visible, conPlan: boolean) => {
     const clave = p.trialDays <= 0 ? 'PayToday' : p.requiresCard ? 'Trial' : 'TrialNoCard'
     return t(conPlan ? `plans.subtitlePlan${clave}` : `plans.subtitle${clave}`, { plan: p.displayName, count: p.trialDays })
   }
@@ -97,6 +120,9 @@ function subtituloDeLaVersion(oferta: NonNullable<PlanQuote['oferta']>, t: Tradu
   if (iguales) return detalle(primero, false)
   return aLaVenta.map(p => detalle(p, true)).join(' · ')
 }
+
+/** Planes libres D2: las funciones destacadas de un plan nuevo según el giro (`destacadasPorGiro` de la oferta pública). */
+const GIRO_DESTACADO: Partial<Record<BusinessCategory, string>> = { FOOD_SERVICE: 'restaurants', RETAIL: 'retail', SERVICES: 'services' }
 
 const BENEFICIOS_POR_CATEGORIA: Partial<Record<BusinessCategory, JuegoDeBeneficios>> = {
   FOOD_SERVICE: 'restaurante',
@@ -123,8 +149,11 @@ export interface OfferStepProps {
   onActivated: (result: ActivatePlanResult, plan: NonNullable<SetupData['plan']>) => void
   /** «Entrar a Avoqado» cuando ya había plan activo: termina el alta sin cobrar de nuevo. */
   onFinish: () => void
-  /** Vuelve a pedir el progreso (la oferta pudo agotarse o cambiar mientras se capturaba). */
-  onRefreshProgress: () => void | Promise<void>
+  /**
+   * Vuelve a pedir el progreso (la oferta pudo agotarse o cambiar mientras se capturaba). Lectura nueva, salvo `esperarLaQueVa`: un
+   * sondeo que no escribió nada se espera a la lectura que ya va en camino.
+   */
+  onRefreshProgress: (opciones?: { esperarLaQueVa?: boolean }) => void | Promise<void>
   /**
    * Cierra el paso con un plan que NO se cobra aquí: la compra híbrida («Ver ofertas y funciones»), cuyos
    * contratos dan el acceso. Gratis ya no se ofrece en el alta.
@@ -140,6 +169,10 @@ export interface OfferStepProps {
    * avisa ANTES de pedir el progreso, para que el cierre del asistente diga lo mismo.
    */
   onPruebaTerminada?: (mensaje: string) => void
+  /** Planes libres D2: el interruptor del SERVIDOR (`progress.planesLibresListos`); apagado, el alta de hoy (Codex D2 plan r1 #6). */
+  planesLibresListos?: boolean
+  /** Planes libres D2 (r2 #1): la compra del alta que dice el SERVIDOR; pagada en otro aparato, el alta se cierra al volver. */
+  compraDelAlta?: { id: string; status: string } | null
 }
 
 type Desenlace =
@@ -197,16 +230,84 @@ export function OfferStep({
   onFreePlan,
   activacionEnCurso = false,
   onPruebaTerminada,
+  planesLibresListos = false,
+  compraDelAlta = null,
 }: OfferStepProps) {
   const { t, i18n } = useTranslation('setup')
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
   const idioma = i18n?.language?.startsWith('en') ? 'en' : 'es'
 
   const oferta = isOfferAvailable(launchOffer) ? launchOffer : null
   const noDisponible = launchOffer && !launchOffer.available ? launchOffer : null
   // Planes editables (B2): la versión del editor que publica el SERVIDOR. Sin ella, el alta de hoy.
   const ofertaDelAlta = planQuote?.oferta ?? null
-  // A22: con una versión del editor, el subtítulo dice las pruebas de ESA versión; sin ella, el texto de hoy.
-  const subtituloDePlanes = ofertaDelAlta ? subtituloDeLaVersion(ofertaDelAlta, t) : t('plans.subtitle')
+
+  // Planes libres D2-3: los planes nuevos de la v2 que cobra, con la liga de quien llegó por una (la reclama esta alta).
+  const liga = leerLigaDelPlan(organizationId)
+  const conPlanesLibres = !!ofertaDelAlta && planesLibresListos
+  const ofertaGlobal = usePlanOffer({ enabled: conPlanesLibres })
+  const ofertaConLiga = usePlanOffer({ liga, enabled: conPlanesLibres && !!liga })
+  const alta = planesDelAlta({
+    global: ofertaGlobal,
+    conLiga: liga ? ofertaConLiga : null,
+    versionQueCobra: ofertaDelAlta?.versionNumber ?? null,
+    liga,
+    listos: planesLibresListos,
+  })
+  const servidorGlobal = ofertaGlobal.estado === 'servidor' ? ofertaGlobal : null
+  const categoria = data?.businessType ? deriveBusinessCategory(data.businessType) : null
+  const destacadas = (categoria && servidorGlobal?.destacadasPorGiro?.[GIRO_DESTACADO[categoria] ?? '']) || []
+  const [pruebaElegida, setPruebaElegida] = useState<PlanNuevo | null>(null)
+  const [compraElegida, setCompraElegida] = useState<PlanAComprar | null>(null)
+  // Codex D2 código r1 #5: la liga se fija al ELEGIR el plan; una lectura que falla después no se la quita a la ventana abierta.
+  const [ligaDeLaEleccion, setLigaDeLaEleccion] = useState<string | undefined>(undefined)
+
+  // r1 #7 / r2 #4: el progreso y una oferta de versiones distintas → se releen las tres una vez; si sigue, «Reintentar».
+  const [releyendo, setReleyendo] = useState(false)
+  const [desfaseSinArreglo, setDesfaseSinArreglo] = useState(false)
+  const relecturasPorDesfase = useRef(0)
+  const releerTodo = useCallback(async () => {
+    setReleyendo(true)
+    try {
+      await Promise.all([onRefreshProgress(), queryClient.invalidateQueries({ queryKey: ['plan-offer'] })])
+    } finally {
+      setReleyendo(false)
+    }
+  }, [onRefreshProgress, queryClient])
+  useEffect(() => {
+    if (!alta.desfase) {
+      relecturasPorDesfase.current = 0
+      setDesfaseSinArreglo(false)
+      return
+    }
+    if (releyendo) return
+    if (relecturasPorDesfase.current >= 1) {
+      setDesfaseSinArreglo(true)
+      return
+    }
+    relecturasPorDesfase.current += 1
+    void releerTodo()
+  }, [alta.desfase, releyendo, releerTodo])
+
+  // r2 #1: la compra del alta ya pagada (en otro aparato, o se cerró la pestaña) cierra el alta al volver, UNA vez.
+  const compraCerrada = useRef<string | null>(null)
+  useEffect(() => {
+    if (compraDelAlta?.status !== 'COMPLETED' || !onFreePlan || compraCerrada.current === compraDelAlta.id) return
+    compraCerrada.current = compraDelAlta.id
+    void Promise.resolve(onFreePlan({ tier: 'FREE', hybridPurchaseId: compraDelAlta.id, acceptedAt: new Date().toISOString() })).then(
+      ok => {
+        if (ok === false) compraCerrada.current = null
+      },
+    )
+  }, [compraDelAlta?.id, compraDelAlta?.status, onFreePlan])
+  const compraAbierta = !!compraDelAlta && compraDelAlta.status !== 'COMPLETED'
+  // Codex D2 código r1 #6: con la v2 leída, «Comparar» enseña SUS columnas; sin planes de pago, o sin poder leerlos, no se ofrece.
+  // r2 #5: mientras carga tampoco (la ventana abierta se cierra en vez de volver a las columnas de antes).
+  const hayQueComparar = !alta.desfase && !alta.sinLectura && !alta.cargando && (!alta.activa || alta.comparar.length > 0)
+
+  // A22: con una versión del editor, el subtítulo dice las pruebas de ESA versión (y de los planes nuevos); sin ella, el texto de hoy.
+  const subtituloDePlanes = ofertaDelAlta ? subtituloDeLaVersion(ofertaDelAlta, t, alta.nuevos, alta.orden) : t('plans.subtitle')
 
   // «Ignorar la oferta»: lo pone la caída tras un 409 (`caerAEstandar`). Las tarjetas pasan a la prueba
   // de 30 días y el precio normal hay que volver a tocarlo.
@@ -284,8 +385,26 @@ export function OfferStep({
   const mostrarOferta = !!oferta && !verEstandar
   // La ventana abierta es la de la campaña (cuerpo LAUNCH), no la de un plan de la lista.
   const ventanaDeOferta = !!planElegido && !esBasico && mostrarOferta && planElegido === oferta!.planTier
+  // 🔴 El plazo con el que nace la prueba SIN tarjeta («Anual» de entrada, founder 10-dic). Con tarjeta, campaña o Básico este alta
+  // cobra por mes. `plazoDe` es el único que lo decide: la tarjeta, la ventana y el cuerpo que se manda salen de aquí.
+  const [plazo, setPlazo] = useState<'monthly' | 'annual'>(() => leerPlazoDeLaLanding())
+  // Como la página de precios: el año se ofrece sólo si cuesta menos que doce meses.
+  const admiteAnual = (tier: PlanDePago) => {
+    const anual = opcionDelAlta(planQuote, tier, 'annual')
+    const mensual = opcionDelAlta(planQuote, tier, 'monthly')
+    return (
+      !mostrarOferta &&
+      ofertaDelAlta?.planes[tier]?.requiresCard === false &&
+      !!anual &&
+      !!mensual &&
+      anual.precioCents < mensual.precioCents * 12
+    )
+  }
+  const plazoDe = (tier: PlanDePago) => (admiteAnual(tier) ? plazo : 'monthly')
+  const hayPlazo = (['PRO', 'PREMIUM'] as const).some(admiteAnual)
   // Planes editables: la opción cotizada (y firmada) de la ventana abierta. Sin versión del editor, `null`.
-  const opcionElegida = planElegido && ofertaDelAlta && !ventanaDeOferta ? opcionDelAlta(planQuote, planElegido, 'monthly') : null
+  const opcionElegida =
+    planElegido && ofertaDelAlta && !ventanaDeOferta ? opcionDelAlta(planQuote, planElegido, plazoDe(planElegido)) : null
   const planCotizado = planElegido && ofertaDelAlta ? ofertaDelAlta.planes[planElegido] : null
   // La prueba SIN tarjeta: su ventana no monta el formulario de Stripe ni pide un SetupIntent.
   const ventanaSinTarjeta = !!opcionElegida && planCotizado?.requiresCard === false
@@ -296,7 +415,7 @@ export function OfferStep({
     (mostrarOferta && tier === oferta!.planTier) ||
     (ofertaDelAlta.planes[tier]?.requiresCard === true && !!opcionDelAlta(planQuote, tier, 'monthly'))
   /** «¿No tienes tarjeta? Escríbenos» sólo si algún plan a la venta la pide (hz:83dff21c:D1). Sin versión del editor, siempre. */
-  const algunPlanPideTarjeta = (['PRO', 'PREMIUM'] as const).some(ventanaPideTarjeta)
+  const algunPlanPideTarjeta = (['PRO', 'PREMIUM'] as const).some(ventanaPideTarjeta) || alta.nuevos.some(n => n.requiresCard)
   // 🔴 b2-r1 #4: con una versión del editor el SetupIntent se pide la PRIMERA vez que se abre una ventana que pide tarjeta (y
   // después se reusa, como hoy), nunca al montar: elegir un plan sin tarjeta no le pide nada a Stripe. Sin versión, al montar.
   const [tarjetaPedida, setTarjetaPedida] = useState(false)
@@ -431,6 +550,18 @@ export function OfferStep({
         reintentos.current = 0
         setDesenlace({ tipo: 'nada' })
 
+        // 🔴 El SERVIDOR puede recuperar el plan de un intento anterior que se quedó sin respuesta (recarga, otra pestaña), con
+        // OTRO plan o plazo que el que esta pantalla acaba de mandar: se dice cuál quedó y se guarda ése, no el pedido (founder,
+        // 10-dic: «A», avisar en vez de rechazar en el SERVIDOR).
+        const tierReal = result.tier === 'PRO' || result.tier === 'PREMIUM' ? result.tier : plan.tier
+        const intervalReal = result.interval ?? plan.interval
+        if (tierReal !== plan.tier || intervalReal !== plan.interval) {
+          const nombreReal =
+            (tierReal !== 'FREE' && ofertaDelAlta?.planes[tierReal]?.displayName) || NOMBRE_DEL_PLAN[tierReal as PlanDePago]
+          toast({ title: t(intervalReal === 'annual' ? 'plans.recoveredAnnual' : 'plans.recoveredMonthly', { plan: nombreReal }) })
+          plan = { ...plan, tier: tierReal, interval: intervalReal }
+        }
+
         // Respaldo del paso 10 — SOLO aquí, con el cobro ya confirmado.
         try {
           await setupService.saveStep(organizationId, BACKEND_STEP_BY_ID.offer, { plan })
@@ -515,10 +646,16 @@ export function OfferStep({
         }
 
         if (code === 'PLAN_ALREADY_ACTIVATED') {
-          const mensaje = t('offer.alreadyActivated', {
-            defaultValue: 'Ya tienes el plan {{tier}} activo en este negocio.',
-            tier: String((details as { currentTier?: string } | undefined)?.currentTier ?? ''),
-          })
+          // El plan y el plazo que de verdad quedaron (el SERVIDOR los manda), con el nombre que ve la persona.
+          const { currentTier, currentInterval } = (details ?? {}) as { currentTier?: string; currentInterval?: string }
+          const nombre =
+            currentTier === 'PRO' || currentTier === 'PREMIUM'
+              ? (ofertaDelAlta?.planes[currentTier]?.displayName ?? NOMBRE_DEL_PLAN[currentTier])
+              : String(currentTier ?? '')
+          const mensaje =
+            currentInterval === 'annual' || currentInterval === 'monthly'
+              ? t(currentInterval === 'annual' ? 'offer.alreadyActivatedAnnual' : 'offer.alreadyActivatedMonthly', { tier: nombre })
+              : t('offer.alreadyActivated', { defaultValue: 'Ya tienes el plan {{tier}} activo en este negocio.', tier: nombre })
           setDesenlace({ tipo: 'ya-activo', mensaje })
           return { ok: false, mensaje }
         }
@@ -597,7 +734,7 @@ export function OfferStep({
         return { ok: false, mensaje }
       }
     },
-    [caerAEstandar, marcarCobroEnCurso, onActivated, onRefreshProgress, organizationId, t, terminarPorPrueba],
+    [caerAEstandar, marcarCobroEnCurso, ofertaDelAlta, onActivated, onRefreshProgress, organizationId, t, terminarPorPrueba, toast],
   )
 
   const pagarLaOferta = useCallback(
@@ -706,9 +843,9 @@ export function OfferStep({
    * nada de la tarjeta que enseñó la ventana: esa sólo informa.
    */
   const empezarSinTarjeta = useCallback(
-    async (tier: PlanDePago) => {
+    async (tier: PlanDePago, interval: 'monthly' | 'annual') => {
       if (cobroEnCursoRef.current) return
-      const opcion = opcionDelAlta(planQuote, tier, 'monthly')
+      const opcion = opcionDelAlta(planQuote, tier, interval)
       if (!opcion) {
         setDesenlace({
           tipo: 'rechazo',
@@ -718,14 +855,14 @@ export function OfferStep({
       }
       const cuerpo: ActivatePlanSinTarjetaBody = {
         tier,
-        interval: 'monthly',
+        interval,
         payNow: false,
         offer: { kind: 'STANDARD_SIN_TARJETA', expectedFirstChargeCents: 0, quoteToken: opcion.quoteToken },
         language: idioma,
       }
       const plan: NonNullable<SetupData['plan']> = {
         tier,
-        interval: 'monthly',
+        interval,
         payNow: false,
         sinTarjeta: true,
         acceptedAt: new Date().toISOString(),
@@ -984,6 +1121,8 @@ export function OfferStep({
     const finTexto = fin && !Number.isNaN(fin.getTime()) ? formatearFecha(fin) : ''
     if (!planCotizado.requiresCard) {
       const tarjeta = lecturaDeTarjeta.estado === 'lista' ? lecturaDeTarjeta.tarjeta : undefined
+      // Anual: antes de aceptar se dice el monto y que es un año completo.
+      const anual = !!planElegido && plazoDe(planElegido) === 'annual'
       return {
         titulo: t('plans.noCardTitle', { plan: nombre }),
         subtitulo: t('plans.noCardSubtitle', { count: planCotizado.trialDays }),
@@ -991,14 +1130,14 @@ export function OfferStep({
         primerCobro: undefined,
         // §18: se avisa ANTES de confirmar qué tarjeta se cobraría; sin saberlo (cargando o fallida), no se dice nada.
         legal: tarjeta
-          ? t('plans.noCardWithCardLegal', {
+          ? t(anual ? 'plans.noCardWithCardLegalAnnual' : 'plans.noCardWithCardLegal', {
               fecha: finTexto,
               monto: precio,
               brand: marcaLegible(tarjeta.brand) ?? '',
               last4: tarjeta.last4 ?? '',
             }).replace(/\s{2,}/g, ' ')
           : tarjeta === null
-            ? t('plans.noCardLegal', { fecha: finTexto, plan: nombre })
+            ? t(anual ? 'plans.noCardLegalAnnual' : 'plans.noCardLegal', { fecha: finTexto, plan: nombre, monto: precio })
             : '',
         boton: t('plans.startNoCard', { count: planCotizado.trialDays }),
       }
@@ -1109,25 +1248,81 @@ export function OfferStep({
         )}
         {!planElegido && avisoPendiente}
 
-        <TarjetasDePlanes
-          oferta={mostrarOferta ? oferta : null}
-          planQuote={planQuote}
-          bloqueado={pagoEnVuelo}
-          onElegir={tier => elegir(tier)}
-          planBasico={planBasico}
-          basicoRecomendado={basicoRecomendado}
-          onElegirBasico={() => elegir('PRO', true)}
-          beneficios={beneficiosDelGiro(data?.businessType)}
-        />
+        {alta.ligaMuerta && (
+          <div className="flex items-start gap-2 rounded-xl border border-input p-4 text-sm" data-testid="liga-muerta">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="flex-1">{t('plans.ligaMuerta')}</span>
+          </div>
+        )}
+        {compraAbierta && venueId && (
+          <CompraAbiertaDeTuPlan
+            venueId={venueId}
+            alTerminar={() => void onRefreshProgress({ esperarLaQueVa: true })}
+            compraDelAlta={compraDelAlta?.id}
+          />
+        )}
+
+        {(alta.desfase && desfaseSinArreglo) || alta.sinLectura ? (
+          // r1 #7 (desfase que no se arregló) y Codex D2 código r1 #5 (la oferta no se pudo leer): lo dice, con «Reintentar».
+          <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-input p-4 text-sm">
+            <span>{t('plans.plansLoadError')}</span>
+            <Button
+              variant="outline"
+              className="gap-2 rounded-full"
+              disabled={releyendo}
+              onClick={() => {
+                // El toque ES la relectura: si al volver sigue el desfase, vuelve «Reintentar» sin otra lectura sola.
+                relecturasPorDesfase.current = 1
+                setDesfaseSinArreglo(false)
+                void releerTodo()
+              }}
+              data-tour="setup-plans-retry"
+            >
+              <RotateCw className="h-4 w-4" aria-hidden="true" />
+              {t('plan.retry', { defaultValue: 'Reintentar' })}
+            </Button>
+          </div>
+        ) : alta.desfase || alta.cargando ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('plans.loadingPlans')}
+          </p>
+        ) : (
+          <TarjetasDePlanes
+            oferta={mostrarOferta ? oferta : null}
+            planQuote={planQuote}
+            bloqueado={pagoEnVuelo}
+            onElegir={tier => elegir(tier)}
+            plazo={hayPlazo ? plazo : 'monthly'}
+            onPlazo={hayPlazo ? setPlazo : undefined}
+            planBasico={planBasico}
+            basicoRecomendado={basicoRecomendado}
+            onElegirBasico={() => elegir('PRO', true)}
+            beneficios={beneficiosDelGiro(data?.businessType)}
+            planesNuevos={alta.nuevos}
+            orden={alta.orden}
+            deLaLiga={alta.deLaLiga}
+            onElegirNuevo={plan => {
+              setAviso(null)
+              setLigaDeLaEleccion(plan.id === alta.deLaLiga && liga ? liga : undefined)
+              if (plan.camino === 'PRUEBA_LOCAL') setPruebaElegida(plan)
+              else if (venueId) setCompraElegida({ planId: plan.id, planName: plan.displayName, intervalo: 'MONTHLY' })
+              else setAviso(t('offer.noQuote', { defaultValue: 'No pudimos cargar los precios. Recarga la página e intenta de nuevo.' }))
+            }}
+            nombresDeFunciones={servidorGlobal?.featureNames}
+            destacadas={destacadas}
+          />
+        )}
 
         <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm">
-          <button
-            type="button"
-            className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
-            onClick={() => setComparando(true)}
-          >
-            {t('plans.compare')}
-          </button>
+          {hayQueComparar && (
+            <button
+              type="button"
+              className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
+              onClick={() => setComparando(true)}
+            >
+              {t('plans.compare')}
+            </button>
+          )}
           {algunPlanPideTarjeta && (
             <button
               type="button"
@@ -1147,13 +1342,44 @@ export function OfferStep({
         </div>
       </div>
 
-      <Dialog open={comparando} onOpenChange={setComparando}>
+      <Dialog open={comparando && hayQueComparar} onOpenChange={setComparando}>
         <DialogContent className="max-h-[90dvh] max-w-4xl overflow-y-auto">
           <DialogTitle>{t('plans.compareTitle')}</DialogTitle>
           <DialogDescription className="sr-only">{t('plans.compare')}</DialogDescription>
-          <PlanComparison ocultarGratis siempreAbierta />
+          {hayQueComparar && <PlanComparison ocultarGratis siempreAbierta planes={alta.activa ? alta.comparar : undefined} />}
         </DialogContent>
       </Dialog>
+
+      <EmpezarPruebaLocal
+        organizationId={organizationId}
+        plan={pruebaElegida}
+        ligaToken={pruebaElegida ? ligaDeLaEleccion : undefined}
+        focoDeRespaldo={tituloRef}
+        onCerrar={() => setPruebaElegida(null)}
+        // El SERVIDOR ya terminó el alta: el progreso trae `completedAt` y el asistente pasa a «Todo listo».
+        onEmpezada={onRefreshProgress}
+        onOfertaCambio={mensaje => {
+          setPruebaElegida(null)
+          setAviso(mensaje)
+          void releerTodo()
+        }}
+        onAltaCambio={onRefreshProgress}
+      />
+      {venueId && (
+        <ComprarPlan
+          venueId={venueId}
+          plan={compraElegida}
+          ligaToken={compraElegida ? ligaDeLaEleccion : undefined}
+          // Al cerrar se releen el progreso y las ofertas: un plan que cambió en medio ya no se ofrece (Codex D2 plan r1 #9).
+          onClose={() => {
+            setCompraElegida(null)
+            void releerTodo()
+          }}
+          onPagada={purchaseId =>
+            Promise.resolve(onFreePlan?.({ tier: 'FREE', hybridPurchaseId: purchaseId, acceptedAt: new Date().toISOString() }))
+          }
+        />
+      )}
 
       <VentanaDePago
         abierta={!!planElegido}
@@ -1231,7 +1457,7 @@ export function OfferStep({
               disabled={pagoBloqueado || lecturaDeTarjeta.estado !== 'lista'}
               aria-busy={cobroEnCurso}
               onClick={() => {
-                if (lecturaDeTarjeta.estado === 'lista' && planElegido) void empezarSinTarjeta(planElegido)
+                if (lecturaDeTarjeta.estado === 'lista' && planElegido) void empezarSinTarjeta(planElegido, plazoDe(planElegido))
               }}
               className="h-12 rounded-full text-base transition-transform duration-150 ease-out active:scale-[0.98]"
             >

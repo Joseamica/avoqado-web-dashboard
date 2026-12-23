@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { limpiarOpciones, validarOpciones } from '@/features/product-variants/combinations'
 import { OptionValuesInput } from '@/features/product-variants/components/OptionValuesInput'
-import { mensajeDeVariantes } from '@/features/product-variants/errors'
+import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
 import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { useToast } from '@/hooks/use-toast'
 import { createLibraryOption, deleteLibraryOption, updateLibraryOption } from '@/services/productGroups.service'
@@ -40,6 +40,7 @@ interface Props {
  */
 export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: Props) {
   const { t } = useTranslation('variants')
+  const mensaje = useMensajeDeVariantes()
   const { toast } = useToast()
   const invalidar = useInvalidarCatalogo()
   const [name, setName] = useState(option?.name ?? '')
@@ -63,7 +64,7 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
       toast({ title: t('biblioteca.guardada') })
       onClose()
     },
-    onError: err => toast({ variant: 'destructive', title: t('biblioteca.errorGuardar'), description: mensajeDeVariantes(err, t) }),
+    onError: err => toast({ variant: 'destructive', title: t('biblioteca.errorGuardar'), description: mensaje(err) }),
     onSettled: () => invalidar(venueId),
   })
 
@@ -73,7 +74,7 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
       toast({ title: t('biblioteca.borrada') })
       onClose()
     },
-    onError: err => toast({ variant: 'destructive', title: t('biblioteca.errorBorrar'), description: mensajeDeVariantes(err, t) }),
+    onError: err => toast({ variant: 'destructive', title: t('biblioteca.errorBorrar'), description: mensaje(err) }),
     onSettled: () => invalidar(venueId),
   })
 

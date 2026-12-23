@@ -487,6 +487,10 @@ export interface OrderItem {
   orderPromotionId?: string | null
   /** Descuento de la línea, en pesos. En una línea de combo es su parte del regalo. */
   discountAmount?: number
+  /** Renglón de un paquete de clases vendido en la tienda (`productId` null); su dinero sólo sale con «Devolver paquete». */
+  creditPackId?: string | null
+  /** La app de reparto lo retiró de un pedido ya pagado: ya no cuenta en el subtotal ni en el total de la orden. */
+  removedAt?: string | null
 }
 
 /**
@@ -666,6 +670,8 @@ export interface VenueSettings {
   exchangesEnabled?: boolean | null
   /** PIN de autorización de gerente. Core (sin candado de plan), nace OFF; el POS sólo lo lee. */
   managerPinOverrideEnabled?: boolean
+  /** hz:80ad6cb1:D1 corte de caja en tres partes. Core, nace OFF; el POS sólo lee el corte que le manda el servidor. */
+  corteQueCuadraEnabled?: boolean
   /** Motivo obligatorio en los descuentos del POS (encargo f998c8). Core, nace OFF; no se prende con la lista vacía. */
   discountReasonRequired?: boolean
   /** La lista de motivos del negocio (≤ 30, ≤ 60 letras). */
@@ -895,6 +901,8 @@ export interface Product {
   gtin?: string | null
   name: string
   description: string | null
+  /** Marca (hz:5fad4f26:D18), sólo para reportes. `null` o sin valor = sin marca. */
+  brand?: string | null
 
   // Category
   categoryId: string
@@ -1151,6 +1159,10 @@ export interface Order {
   facturada?: boolean
   /** La cancelación de su factura está pedida: sólo el servidor (preguntándole al PAC) sabe si ya se puede volver a facturar. */
   facturaEnCancelacion?: boolean
+  /** Cargos del comercio de un pedido de app (bolsa, envío propio), en pesos; la factura los timbra aparte. Llega como texto. */
+  deliveryFeeAmount?: number | string
+  /** Cargo por servicio de la cuenta, en pesos; suma al total. */
+  serviceChargeAmount?: number | string
 }
 
 // Junction table for many-to-many Order <-> Customer relationship
@@ -1962,6 +1974,8 @@ export interface TeamMember {
   permissionSetName: string | null
   /** Puestos vigentes (RH 1a). Opcional: servidores anteriores a RH no lo mandan. */
   currentAssignments?: Asignacion[]
+  /** El rango con que cuenta: OWNER si es la dueña de la organización aunque su puesto aquí sea menor (hz:4f44541a:D3). Opcional. */
+  effectiveRole?: StaffRole
 }
 
 export interface TeamMemberDetails extends TeamMember {

@@ -49,7 +49,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
 const toastMock = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }))
 const plan = vi.hoisted(() => ({ hasAccess: false, isResolved: true }))
-vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => plan }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useVenueTier: () => ({}), useTierFeatureAccess: () => plan }))
 vi.mock('@/firebase', () => ({ storage: {} }))
 vi.mock('@/utils/cropImage', () => ({ getCroppedImg: async () => 'blob:foto-A' }))
 vi.mock('firebase/storage', () => ({

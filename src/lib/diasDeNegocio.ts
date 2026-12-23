@@ -1,0 +1,39 @@
+import { Duration } from 'luxon'
+import { fechaDelNegocio } from '@/components/fechasDelSelector'
+import { moverDelPeriodo, type DateRange } from '@/utils/dashboard-comparison'
+
+/** La hora en que empieza el día de negocio, la misma del corte de la caja y del SERVIDOR (`BUSINESS_DAY_START_HOUR`). */
+export const HORA_DE_CORTE = 4
+
+/**
+ * hz:117e7d39:D6 — la marca de versión: con ella el SERVIDOR interpreta y agrupa por día de negocio; sin ella, como siempre (así un
+ * panel viejo no se mueve). La mandan sólo las peticiones de las pantallas de la fase 1, junto a sus demás parámetros.
+ */
+export const DIA_DE_NEGOCIO = { diaDeNegocio: '1' } as const
+
+/**
+ * «Ventas por hora laboral» (hz:117e7d39:D5): los días de negocio (4:00 a. m. a 4:00 a. m.) del periodo elegido en el Inicio y de su
+ * comparación, en la zona del negocio. Cada extremo es SU día de negocio (hz:117e7d39:D6, Codex plan r2 #1): el Inicio ya elige días
+ * de negocio, así que a la 1:30 «Hoy» (5-dic 4:00 → 6-dic 3:59:59.999) es el 5 en las dos puntas, sin mirar el reloj.
+ *
+ * `mover`: cuánto se movió la comparación (ISO 8601: «P1D», «P1M», «P1Y»…), con la MISMA regla que las demás filas del Inicio
+ * (`moverDelPeriodo`; Codex panel r1 #1). Con él el SERVIDOR corta las dos lecturas a la misma hora con un solo reloj (r2 #2).
+ *
+ * `hora`: la del hook (`conDiaDeNegocio` ? `HORA_DE_CORTE` : 0), la misma con que el Inicio armó sus rangos: sin el día de negocio, un
+ * «Hoy» de calendario del 6 pide el 6, no el 5 (T8 Minor 3).
+ */
+export function diasDeNegocio(
+  actual: DateRange,
+  anterior: DateRange,
+  zona: string,
+  hora = HORA_DE_CORTE,
+): { desde: string; hasta: string; anteriorDesde: string; anteriorHasta: string; mover: string } {
+  const fecha = (d: Date) => fechaDelNegocio(d, zona, hora).toISODate()!
+  return {
+    desde: fecha(actual.from),
+    hasta: fecha(actual.to),
+    anteriorDesde: fecha(anterior.from),
+    anteriorHasta: fecha(anterior.to),
+    mover: Duration.fromObject(moverDelPeriodo(actual, anterior, zona)).toISO()!,
+  }
+}

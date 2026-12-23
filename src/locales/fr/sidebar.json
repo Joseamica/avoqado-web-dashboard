@@ -207,6 +207,7 @@
   "requiresKycVerification": "Vérification KYC requise",
   "premiumPro": "Inclus dans le forfait Pro",
   "premiumPremium": "Inclus dans le forfait Premium",
+  "notInPlans": "N’est plus inclus dans les forfaits",
   "acceptPayment": {
     "title": "Accepter un paiement",
     "chargeCard": "Débiter la carte",

@@ -7,7 +7,7 @@
 
 import React, { useMemo } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Building2, Store, Users, BarChart3, ChevronsUpDown, ChevronRight, Receipt, MapPin, Clock, Smartphone } from 'lucide-react'
+import { LayoutDashboard, Building2, Store, Users, BarChart3, ChevronsUpDown, ChevronRight, Receipt, MapPin, Clock, Smartphone, ScrollText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
 import { useAuth } from '@/context/AuthContext'
@@ -42,7 +42,7 @@ type WLOrgSidebarProps = React.ComponentProps<typeof Sidebar>
 const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
   const { t } = useTranslation(['organization', 'common'])
   const navigate = useNavigate()
-  const { organization, basePath, venues, hasSerializedInventory } = useCurrentOrganization()
+  const { organization, basePath, venues, venuesQuery, hasSerializedInventory } = useCurrentOrganization()
   const { user } = useAuth()
   const { isMobile } = useSidebar()
 
@@ -99,6 +99,12 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
                 },
               ]
             : []),
+          // hz:0b19f986:D8: la bitácora de la organización (quién cambió qué), igual que en la vista clásica.
+          {
+            name: t('organization:sidebar.activityLog'),
+            href: `${basePath}/activity-log`,
+            icon: ScrollText,
+          },
         ],
       },
       {
@@ -142,10 +148,12 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
                   </div>
                   <div className="grid flex-1 text-sm leading-tight text-left">
                     <span className="font-semibold truncate">
-                      {organization?.name || t('organization:myOrganization', { defaultValue: 'Mi Organización' })}
+                      {organization?.name || t('organization:myOrganization', { defaultValue: 'Mi negocio' })}
                     </span>
                     <span className="text-xs truncate text-muted-foreground">
-                      {venues.length} {t('organization:venues', { defaultValue: 'tiendas' })}
+                      {/* hz:0b19f986:D9: `organization:venues` es un objeto (pintaba el error de i18next); texto con plural. */}
+                      {/* Sin la lista leída no se sabe cuántas hay: nada, no «0 sucursales» (hz:0fa69c17:D9). */}
+                      {venuesQuery.data !== undefined ? t('organization:venuesCount', { count: venues.length }) : '\u00a0'}
                     </span>
                   </div>
                   <ChevronsUpDown className="ml-auto" />
@@ -163,7 +171,7 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
                     <Building2 className="size-4 text-primary-foreground" />
                   </div>
                   <span className="flex-1 font-medium">
-                    {organization?.name || t('organization:myOrganization', { defaultValue: 'Mi Organización' })}
+                    {organization?.name || t('organization:myOrganization', { defaultValue: 'Mi negocio' })}
                   </span>
                   <span className="text-xs text-muted-foreground">{t('common:venuesSwitcher.current', { defaultValue: 'Actual' })}</span>
                 </DropdownMenuItem>

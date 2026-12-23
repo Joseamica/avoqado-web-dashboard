@@ -6,10 +6,14 @@
  * Arnés de `Products.filasPorId.test.tsx`; `t` estable; vitest con mockReset.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OFERTA_CON_LISTAS as OFERTA_CON_LISTAS_TIPADA, OFERTA_V1_CON_LISTAS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+
+// La fixture se tipa como la unión de la oferta; aquí se lee como la versión del servidor (con sus planes).
+const OFERTA_CON_LISTAS = OFERTA_CON_LISTAS_TIPADA as any
 
 const menu = vi.hoisted(() => ({ getProducts: vi.fn(), updateProduct: vi.fn(), deleteProduct: vi.fn() }))
 const estables = vi.hoisted(() => {
@@ -51,6 +55,11 @@ vi.mock('@/pages/Inventory/components/ProductWizardDialog', () => ({ ProductWiza
 vi.mock('../components/ProductGroupDialog', () => ({ ProductGroupDialog: () => null }))
 vi.mock('../components/SuggestionsBanner', () => ({ SuggestionsBanner: () => null }))
 vi.mock('react-i18next', () => ({ useTranslation: () => estables.i18n }))
+// La oferta de planes la manda el SERVIDOR: aquí se simula, con la v1 por default.
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
 const ajustar = vi.hoisted(() => ({ adjustStock: vi.fn() }))
 vi.mock('@/services/inventory.service', async importOriginal => ({
   ...(await importOriginal<object>()),
@@ -96,7 +105,12 @@ async function abrirAjusteDe(nombre: string) {
 
 const rechazo = (status: number, data: object) => Object.assign(new Error('rechazo'), { response: { status, data } })
 
+afterEach(() => {
+  ofertaActual.valor = OFERTA_V1_CON_LISTAS
+})
+
 beforeEach(() => {
+  ofertaActual.valor = OFERTA_V1_CON_LISTAS
   olvidarPendientes()
   acceso.negados.clear()
   ajustar.adjustStock.mockResolvedValue({ data: { message: 'ok' } })
@@ -121,11 +135,38 @@ describe('Products — «Ajustar existencias» sin Premium (na1d52b5)', { timeou
     await waitFor(() => expect(avisos.toast).toHaveBeenCalled())
     expect(avisos.toast).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        title: 'products.toasts.adjustStockPremiumTitle',
+        title: 'products.toasts.adjustStockPremiumTitle:plan.tiers.premium.name', // la v1: «Premium», como hoy
         description: 'products.toasts.adjustStockPremium',
         variant: 'destructive',
       }),
     )
+  })
+
+  it('D7 · el aviso dice el plan que da el inventario en la versión vigente (renombrado) y, si ya ningún plan lo da, no recomienda uno', async () => {
+    const rechazoDePlan = rechazo(403, { error: 'x', featureCode: 'INVENTORY_TRACKING', subscriptionRequired: true })
+    ajustar.adjustStock.mockRejectedValue(rechazoDePlan)
+    const nombres = { ...OFERTA_CON_LISTAS.featureNames, INVENTORY_TRACKING: { es: 'Inventario', en: 'Inventory', fr: 'Inventory' } }
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      featureNames: nombres,
+      PRO: { ...OFERTA_CON_LISTAS.PRO, features: [...OFERTA_CON_LISTAS.PRO.features, 'INVENTORY_TRACKING'] },
+    } as never
+    let dialogo = await abrirAjusteDe('Libreta')
+    dialogo.onConfirm(5, 'RECOUNT')
+    await waitFor(() => expect(avisos.toast).toHaveBeenCalled())
+    expect(avisos.toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'products.toasts.adjustStockPremiumTitle:Plus' }))
+    cleanup()
+    avisos.toast.mockReset()
+    ajuste.props = []
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      featureNames: nombres,
+      PREMIUM: { ...OFERTA_CON_LISTAS.PREMIUM, features: OFERTA_CON_LISTAS.PREMIUM.features.filter(c => c !== 'INVENTORY_TRACKING') },
+    } as never
+    dialogo = await abrirAjusteDe('Libreta')
+    dialogo.onConfirm(5, 'RECOUNT')
+    await waitFor(() => expect(avisos.toast).toHaveBeenCalled())
+    expect(avisos.toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'billing:featureGate.notInPlans' }))
   })
 
   it('prueba vencida o suscripción suspendida: se muestra el motivo del SERVIDOR (cómo recuperarlo), no «es Premium» (Codex r9 #5)', async () => {

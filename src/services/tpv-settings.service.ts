@@ -56,6 +56,10 @@ export interface TpvSettings {
   // null = inherit venue setting (default). true = always track on this terminal.
   // false = never track on this terminal, even if the venue has it on.
   trackPromoterLocationOverride?: boolean | null
+  // Bloqueo de pantalla con PIN del POS de ANDROID y de WINDOWS (hz:5e806e4b). Sólo OWNER/ADMIN/SUPERADMIN los cambian.
+  // Sin default a propósito: un SERVIDOR que todavía no los manda deja `undefined` y la pestaña no ofrece cambiarlos.
+  screenLockEnabled?: boolean
+  screenLockMinutes?: number // 1, 2, 5 o 10
 }
 
 /** Cellular failover mode literal used in forms + selects */

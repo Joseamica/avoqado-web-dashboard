@@ -32,8 +32,8 @@ interface DeviceRowMenuProps {
  * no refrescaba, REINICIABA la terminal a un clic. Como en Square, lo que cambia el aparato
  * vive en un menú y reiniciar pide confirmación (la confirmación la pinta la página).
  *
- * Cada opción respeta los mismos permisos y capacidades que antes (`tpv:update`,
- * `tpv:command`, `tpv:delete` + lo que el aparato dice soportar).
+ * Cada opción pide su permiso (`tpv:update`, la casilla de su comando —`tpv:command:restart`,
+ * `tpv:command:maintenance`—, `tpv:delete`) + lo que el aparato dice soportar.
  */
 export function DeviceRowMenu({ device, detailTo, detailState, onActivate, onRestart, onCommand, onDelete, onRename }: DeviceRowMenuProps) {
   const { t } = useTranslation('tpv')
@@ -45,10 +45,11 @@ export function DeviceRowMenu({ device, detailTo, detailState, onActivate, onRes
   const inMaintenance = device.status === 'MAINTENANCE'
 
   const canActivate = policy.activationPending && can('tpv:update')
-  const canCommand = can('tpv:command')
-  const canRestart = canCommand && canSendCommand(device.capabilities, TpvCommandType.RESTART)
-  const canEnterMaintenance = canCommand && !inMaintenance && canSendCommand(device.capabilities, TpvCommandType.MAINTENANCE_MODE)
-  const canExitMaintenance = canCommand && inMaintenance && canSendCommand(device.capabilities, TpvCommandType.EXIT_MAINTENANCE)
+  // Cada acción pide sólo su casilla, igual que su ruta en el SERVIDOR (hz:30cef9bc:D2).
+  const canRestart = can('tpv:command:restart') && canSendCommand(device.capabilities, TpvCommandType.RESTART)
+  const canMaintenance = can('tpv:command:maintenance')
+  const canEnterMaintenance = canMaintenance && !inMaintenance && canSendCommand(device.capabilities, TpvCommandType.MAINTENANCE_MODE)
+  const canExitMaintenance = canMaintenance && inMaintenance && canSendCommand(device.capabilities, TpvCommandType.EXIT_MAINTENANCE)
   const canRename = can('tpv:update')
   const canDelete = policy.activationPending && can('tpv:delete')
   const hasDeviceActions = canActivate || canRestart || canEnterMaintenance || canExitMaintenance

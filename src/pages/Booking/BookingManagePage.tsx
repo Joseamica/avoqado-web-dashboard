@@ -30,10 +30,16 @@ export default function BookingManagePage() {
 
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
+  // hz:ea4f509b:D2 (Codex r6 #1): el folio que tenía la pantalla AL ABRIR el cuadro. Si la página se relee con el cuadro abierto (RECEPCIÓN
+  // la cambió de clase), se sigue mandando el que la clienta vio y el SERVIDOR contesta «Tu reserva cambió» en vez de cancelar la nueva.
+  const [folioAlAbrir, setFolioAlAbrir] = useState<string>()
+  // El aviso «Tu reserva cambió…» del SERVIDOR, para la pantalla que no pudo releer (Codex r6 #4).
+  const [cambio, setCambio] = useState<string | null>(null)
+  const clave = ['public-reservation', venueSlug, cancelSecret]
 
   // Fetch reservation
   const reservationQuery = useQuery({
-    queryKey: ['public-reservation', venueSlug, cancelSecret],
+    queryKey: clave,
     queryFn: () => publicBookingService.getReservation(venueSlug!, cancelSecret!),
     enabled: !!venueSlug && !!cancelSecret,
     retry: false,
@@ -49,15 +55,23 @@ export default function BookingManagePage() {
 
   // Cancel mutation
   const cancelMutation = useMutation({
-    mutationFn: () => publicBookingService.cancelReservation(venueSlug!, cancelSecret!, cancelReason || undefined),
+    mutationFn: () => publicBookingService.cancelReservation(venueSlug!, cancelSecret!, cancelReason || undefined, folioAlAbrir),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['public-reservation', venueSlug, cancelSecret] })
+      queryClient.invalidateQueries({ queryKey: clave })
       setShowCancelDialog(false)
+      setCambio(null)
       toast({ title: t('toasts.cancelSuccess') })
     },
     onError: (error: any) => {
       const message = error.response?.data?.message || t('publicBooking.errors.generic')
       toast({ title: message, variant: 'destructive' })
+      // La reserva cambió mientras estaba abierta: se cierra el cuadro y se relee la vigente (el aviso trae el texto del servidor). Se
+      // olvida la de antes: si releer falla, la pantalla dice que cambió en vez de enseñarla con su botón de cancelar (Codex r6 #4).
+      if (error.response?.data?.code === 'RESERVATION_CHANGED') {
+        setShowCancelDialog(false)
+        setCambio(message)
+        queryClient.resetQueries({ queryKey: clave })
+      }
     },
   })
 
@@ -79,8 +93,19 @@ export default function BookingManagePage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background px-4">
         <div className="max-w-sm space-y-4 text-center">
-          <h1 className="text-2xl font-bold">{t('publicBooking.errors.reservationNotFound')}</h1>
-          <p className="text-muted-foreground">{t('publicBooking.errors.reservationNotFoundDescription')}</p>
+          {cambio ? (
+            <>
+              <p className="font-medium">{cambio}</p>
+              <Button className="w-full" onClick={() => reservationQuery.refetch()}>
+                {t('publicBooking.manage.checkAgain')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold">{t('publicBooking.errors.reservationNotFound')}</h1>
+              <p className="text-muted-foreground">{t('publicBooking.errors.reservationNotFoundDescription')}</p>
+            </>
+          )}
           <Button variant="outline" onClick={() => navigate(`/book/${venueSlug}`)}>
             <ArrowLeft className="mr-2 h-4 w-4" />
             {t('publicBooking.manage.backToBooking')}
@@ -199,9 +224,7 @@ export default function BookingManagePage() {
           {reservation.table && (
             <div className="flex items-center gap-3">
               <MapPin className="h-5 w-5 text-muted-foreground" />
-              <p>
-                {tableName(t, reservation.table.number)}
-              </p>
+              <p>{tableName(t, reservation.table.number)}</p>
             </div>
           )}
 
@@ -238,7 +261,14 @@ export default function BookingManagePage() {
         {/* Actions */}
         <div className="mt-6 space-y-3">
           {!isCancelled && reservation.status !== 'COMPLETED' && reservation.status !== 'NO_SHOW' && (
-            <Button variant="destructive" className="h-11 w-full" onClick={() => setShowCancelDialog(true)}>
+            <Button
+              variant="destructive"
+              className="h-11 w-full"
+              onClick={() => {
+                setFolioAlAbrir(reservation.confirmationCode)
+                setShowCancelDialog(true)
+              }}
+            >
               {t('publicBooking.manage.cancelButton')}
             </Button>
           )}

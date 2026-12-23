@@ -112,3 +112,136 @@ it('uses the exact v1 snapshot without expanding its commercial tier into other 
   expect(renderHook(() => useTierFeatureAccess('INVENTORY_TRACKING')).result.current.hasAccess).toBe(false)
   expect(renderHook(() => useTierFeatureAccess('CFDI')).result.current.hasAccess).toBe(true)
 })
+
+describe('con las listas de funciones del servidor (planes editables, fase 2)', () => {
+  const lista = (codes: string[]) => ({ displayName: 'x', onSale: true, requiresCard: false, trialDays: 0, features: codes, monthly: { netCents: 1, grossCents: 1 }, annual: { netCents: 1, grossCents: 1 } })
+  const ofertaConReservasEn = (free: string[]) => ({
+    offerVersion: 4,
+    FREE: { displayName: 'Gratis', features: free },
+    PRO: lista([...free, 'PROMOTIONS', 'RESERVATIONS']),
+    PREMIUM: lista([...free, 'PROMOTIONS', 'RESERVATIONS', 'CFDI']),
+    featureNames: { RESERVATIONS: { es: 'Reservas' }, PROMOTIONS: { es: 'Promociones' }, CFDI: { es: 'CFDI' }, VARIABLE_WEIGHT_BARCODE: { es: 'Peso' } },
+  })
+  const consultas = (planOffer: unknown) =>
+    mockUseQuery.mockImplementation((options: { queryKey: string[] }) => {
+      if (options.queryKey[0] === 'plan-offer') return { data: planOffer, isPending: false, isError: false }
+      if (options.queryKey[2] === 'planTier') return { data: { tier: 'FREE', exempt: false, grantedFeatureCodes: [] }, isLoading: false, isSuccess: true }
+      return { data: undefined, isLoading: false, isSuccess: false }
+    })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockUseAccess.mockReturnValue({ canFeature: vi.fn(() => false), role: 'OWNER', isWhiteLabelEnabled: false })
+    mockUseCurrentVenue.mockReturnValue({ venueId: 'venue-1', venue: { id: 'venue-1', status: 'ACTIVE' } })
+  })
+
+  it('🔴 con Reservas abierta, sin recargar: al publicar RESERVATIONS en Gratis el candado se abre en la siguiente lectura (≤5 min)', () => {
+    consultas(ofertaConReservasEn([]))
+    const { result, rerender } = renderHook(() => useTierFeatureAccess('RESERVATIONS'))
+    expect(result.current.hasAccess).toBe(false)
+    expect(result.current.requiredTier).toBe('PRO')
+    // Las dos lecturas que deciden el candado se refrescan solas cada 5 min con la pestaña visible, y al volver a ella.
+    for (const key of [['plan-offer'], planTierQueryKey('venue-1')]) {
+      const opts = mockUseQuery.mock.calls.map(c => c[0] as any).find(o => JSON.stringify(o.queryKey) === JSON.stringify(key))
+      expect(opts.refetchInterval).toBeLessThanOrEqual(5 * 60_000)
+      expect(opts.refetchIntervalInBackground).toBe(false)
+      expect(opts.refetchOnWindowFocus).toBe(true)
+    }
+    consultas(ofertaConReservasEn(['RESERVATIONS']))
+    rerender()
+    expect(result.current.hasAccess).toBe(true)
+    expect(result.current.requiredTier).toBe('FREE')
+  })
+
+  it('🔴 producción (accessSchemaVersion 1): la 2.ª lectura de /plan-tier trae RESERVATIONS concedida y el candado se abre sin recargar', () => {
+    let concedidas: string[] = []
+    mockUseQuery.mockImplementation((options: { queryKey: string[] }) =>
+      options.queryKey[0] === 'plan-offer'
+        ? { data: ofertaConReservasEn([]), isPending: false, isError: false }
+        : { data: { tier: 'FREE', exempt: false, accessSchemaVersion: 1, grantedFeatureCodes: concedidas }, isLoading: false, isSuccess: true },
+    )
+    const { result, rerender } = renderHook(() => useTierFeatureAccess('RESERVATIONS'))
+    expect(result.current.hasAccess).toBe(false)
+    concedidas = ['RESERVATIONS']
+    rerender()
+    expect(result.current.hasAccess).toBe(true)
+  })
+
+  it('una función que ya no trae ningún plan: requiredTier null y sin acceso aunque el negocio sea Premium', () => {
+    mockUseQuery.mockImplementation((options: { queryKey: string[] }) =>
+      options.queryKey[0] === 'plan-offer'
+        ? { data: ofertaConReservasEn([]), isPending: false, isError: false }
+        : { data: { tier: 'PREMIUM', exempt: false, grantedFeatureCodes: [] }, isLoading: false, isSuccess: true },
+    )
+    const { result } = renderHook(() => useTierFeatureAccess('VARIABLE_WEIGHT_BARCODE'))
+    expect(result.current.requiredTier).toBeNull()
+    expect(result.current.hasAccess).toBe(false)
+  })
+
+  it('…pero si la compró suelta, la concesión gana', () => {
+    mockUseQuery.mockImplementation((options: { queryKey: string[] }) =>
+      options.queryKey[0] === 'plan-offer'
+        ? { data: ofertaConReservasEn([]), isPending: false, isError: false }
+        : { data: { tier: 'FREE', exempt: false, grantedFeatureCodes: ['VARIABLE_WEIGHT_BARCODE'] }, isLoading: false, isSuccess: true },
+    )
+    expect(renderHook(() => useTierFeatureAccess('VARIABLE_WEIGHT_BARCODE')).result.current.hasAccess).toBe(true)
+  })
+})
+
+// Planes libres (B2-D1): con una v2 vigente, /plan-tier dice qué plan trae cada función y su escalera; el cartel nombra ESE plan.
+describe('planes libres: el plan que abre la función', () => {
+  const escalera = [
+    { id: 'FREE', nombre: 'Gratis', rango: 0 },
+    { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
+    { id: 'PRO', nombre: 'Pro', rango: 2 },
+  ]
+  const conPlanTier = (planTier: Record<string, unknown>) =>
+    mockUseQuery.mockImplementation((options: { queryKey: string[] }) =>
+      options.queryKey[2] === 'planTier'
+        ? { data: planTier, isLoading: false, isSuccess: true }
+        : { data: undefined, isLoading: false, isSuccess: false, isPending: false, isError: false },
+    )
+  const v2 = { planId: 'FREE', planName: 'Gratis', planLadder: escalera }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockUseAccess.mockReturnValue({ canFeature: vi.fn(() => false), role: 'OWNER', isWhiteLabelEnabled: false })
+    mockUseCurrentVenue.mockReturnValue({ venueId: 'venue-1', venue: { id: 'venue-1', status: 'ACTIVE' } })
+  })
+
+  it('un negocio Gratis: el plan que abre Inventario es Básico, y el acceso lo sigue decidiendo el SERVIDOR', () => {
+    conPlanTier({
+      tier: 'FREE',
+      exempt: false,
+      accessSchemaVersion: 1,
+      grantedFeatureCodes: ['CFDI'],
+      ...v2,
+      planFeaturePlans: { INVENTORY_TRACKING: 'BASICO_2', CFDI: 'PRO' },
+    })
+    const inventario = renderHook(() => useTierFeatureAccess('INVENTORY_TRACKING')).result.current
+    expect(inventario.requiredPlan).toEqual({ id: 'BASICO_2', nombre: 'Básico', rango: 1 })
+    expect(inventario.hasAccess).toBe(false)
+    // Concedida por el SERVIDOR: abierta aunque el mapa diga Pro.
+    expect(renderHook(() => useTierFeatureAccess('CFDI')).result.current.hasAccess).toBe(true)
+  })
+
+  it("'NONE': ningún plan la trae → requiredPlan null y requiredTier null (aunque un plan viejo la tenga)", () => {
+    conPlanTier({ tier: 'FREE', exempt: false, grantedFeatureCodes: [], ...v2, planFeaturePlans: { INVENTORY_TRACKING: 'NONE' } })
+    const r = renderHook(() => useTierFeatureAccess('INVENTORY_TRACKING')).result.current
+    expect(r.requiredPlan).toBeNull()
+    expect(r.requiredTier).toBeNull()
+  })
+
+  it('regresión: sin campos v2, requiredPlan undefined y requiredTier el de hoy', () => {
+    conPlanTier({ tier: 'FREE', exempt: false, grantedFeatureCodes: [] })
+    const r = renderHook(() => useTierFeatureAccess('CASH_RECONCILIATION')).result.current
+    expect(r.requiredPlan).toBeUndefined()
+    expect(r.requiredTier).toBe('PRO')
+  })
+
+  it('un código que el mapa no trae, o un plan fuera de la escalera → undefined (se decide como hoy)', () => {
+    conPlanTier({ tier: 'FREE', exempt: false, grantedFeatureCodes: [], ...v2, planFeaturePlans: { CFDI: 'PLUS_9' } })
+    expect(renderHook(() => useTierFeatureAccess('CASH_RECONCILIATION')).result.current.requiredPlan).toBeUndefined()
+    expect(renderHook(() => useTierFeatureAccess('CFDI')).result.current.requiredPlan).toBeUndefined()
+  })
+})

@@ -21,6 +21,8 @@ import {
 import { CopyDesignDialog, type CopyDesignDialogProps } from '../CopyDesignDialog'
 import { DISENO_DE_FABRICA } from '../model'
 
+// Planes libres (Codex D1 código r1 #1): el texto nombra el plan que trae la función; aquí, el de hoy.
+vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => ({ plan: 'Pro', planes: 'Pro y Premium' }) }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o ? `${k} ${JSON.stringify(o)}` : k), i18n: { language: 'es' } }),
 }))
@@ -404,6 +406,25 @@ describe('CopyDesignDialog', () => {
     )
   })
 
+  // hz:f12ba928:D1 (Codex r1 #3)
+  it('🔴 la red se cae al copiar y sigue caída: no se queda en «Revisando…», dice cuáles no se pudieron revisar', async () => {
+    servidorConMemoria()
+    vi.mocked(copyCustomerDisplay).mockImplementation(async () => {
+      onlineManager.setOnline(false)
+      throw new Error('Network Error')
+    })
+    vi.mocked(getCustomerDisplay).mockRejectedValue(new Error('Network Error'))
+    try {
+      const user = userEvent.setup()
+      pintar()
+      await elegirBarraYCaja2(user)
+      await confirmar(user, 2)
+      expect(await screen.findByText(/copy\.uncertainUnchecked/)).toBeInTheDocument()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
   it('🔴 409 del REINTENTO automático (la 1ª copia pudo aplicarse): es incierto, no «alguien más cambió»; se reconcilia y se ve lo aplicado', async () => {
     const server = servidorConMemoria()
     vi.mocked(copyCustomerDisplay).mockImplementation(async (_v, _origen, destinos) => {
@@ -678,7 +699,7 @@ describe('CopyDesignDialog', () => {
     vi.mocked(listCustomerDisplayDevices).mockResolvedValue({ total: 1, nextCursor: null, devices: [fila('caja-1')] })
     pintar()
     expect(await screen.findByText('copy.empty')).toBeInTheDocument()
-    expect(screen.getByText('copy.noProNote')).toBeInTheDocument()
+    expect(screen.getByText('copy.noProNote {"plan":"Pro"}')).toBeInTheDocument()
   })
 
   it('si la lista falla, se dice y se puede reintentar (no se ve como «vacía»)', async () => {
@@ -686,7 +707,7 @@ describe('CopyDesignDialog', () => {
     pintar({ slides: true, promotionCards: true })
     expect(await screen.findByText('copy.loadError', {}, { timeout: 4000 })).toBeInTheDocument()
     expect(screen.queryByText('copy.empty')).not.toBeInTheDocument()
-    expect(screen.queryByText('copy.noProNote')).not.toBeInTheDocument()
+    expect(screen.queryByText('copy.noProNote {"plan":"Pro"}')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'copy.retry' })).toBeInTheDocument()
   })
 })

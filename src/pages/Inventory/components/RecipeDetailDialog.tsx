@@ -26,6 +26,7 @@ import { useNavigate } from 'react-router-dom'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { Currency } from '@/utils/currency'
+import { recipeCostBreakdown } from '../recipeCost'
 
 interface RecipeDetailDialogProps {
   open: boolean
@@ -110,9 +111,9 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
   const recipe = product.recipe
   const hasRecipe = !!recipe && recipe.lines.length > 0
 
-  const totalCost = recipe?.totalCost ?? 0
   const portionYield = recipe?.portionYield ?? 1
-  const costPerPortion = totalCost / Math.max(1, portionYield)
+  // `recipe.totalCost` ya es el costo de UNA porción; «Costo total» es la tanda completa.
+  const { costPerPortion, batchCost: totalCost } = recipe ? recipeCostBreakdown(recipe) : { costPerPortion: 0, batchCost: 0 }
   const margin = product.price > 0 ? ((product.price - costPerPortion) / product.price) * 100 : 0
   const totalTime = (recipe?.prepTime ?? 0) + (recipe?.cookTime ?? 0)
   // Hide the "Tipo" column entirely when no line uses it — avoids a strip of dashes.
@@ -560,7 +561,8 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
                             Total
                           </td>
                           <td className="px-3 pt-3 pb-1 text-right tabular-nums text-base font-semibold border-t border-border/40">
-                            {Currency(totalCost)}
+                            {/* La columna es «Costo / porción»: su total es lo que cuesta una porción. */}
+                            {Currency(costPerPortion)}
                           </td>
                           {showTypeColumn && <td className="border-t border-border/40" />}
                         </tr>

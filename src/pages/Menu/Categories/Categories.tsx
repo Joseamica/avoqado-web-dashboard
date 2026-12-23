@@ -102,6 +102,12 @@ export default function Categories() {
       if (context?.previousCategories) {
         queryClient.setQueryData(['categories', venueId], context.previousCategories)
       }
+      // El interruptor regresa solo: sin decirlo, parece que no hizo nada (hz:f12ba928:D1).
+      toast({
+        title: t('categoryDetail.toasts.statusError'),
+        description: t('categoryDetail.toasts.statusErrorDesc'),
+        variant: 'destructive',
+      })
     },
     onSuccess: data => {
       toast({

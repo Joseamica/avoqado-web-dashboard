@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { VenueTierBadgeById } from '@/components/venue-tier-badge'
+import { VenueTierBadge, VenueTierBadgeById } from '@/components/venue-tier-badge'
 import { getVenuePlanTierInfo, parseVenuePlanTierInfo } from '@/services/features.service'
 
 vi.mock('react-i18next', async () => {
@@ -49,5 +49,52 @@ describe('chip del negocio con el Plan Básico', () => {
   it('el lector conserva `basicPlanActive` (zod quitaría la llave si no la conoce)', () => {
     expect(parseVenuePlanTierInfo({ ...FREE, basicPlanActive: true }).basicPlanActive).toBe(true)
     expect(parseVenuePlanTierInfo({ ...FREE }).basicPlanActive).toBeUndefined()
+  })
+})
+
+// Planes libres (B2-D1): con una v2, /plan-tier trae el nombre del plan del negocio y la etiqueta lo dice.
+describe('etiqueta con planes libres', () => {
+  it('el chip dice el plan del negocio por su nombre («Básico» de los planes libres)', async () => {
+    vi.mocked(getVenuePlanTierInfo).mockResolvedValue({
+      ...FREE,
+      planId: 'BASICO_2',
+      planName: 'Básico',
+      planFeaturePlans: {},
+      planLadder: [],
+    })
+    renderBadge()
+    expect(await screen.findByText('Básico')).toBeInTheDocument()
+  })
+
+  it('🔴 quien ya paga el Básico clásico sigue viendo «Básico» aunque la v2 lo nombre «Gratis» (Codex D1 plan r1 #6)', async () => {
+    vi.mocked(getVenuePlanTierInfo).mockResolvedValue({
+      ...FREE,
+      basicPlanActive: true,
+      planId: 'FREE',
+      planName: 'Gratis',
+      planFeaturePlans: {},
+      planLadder: [],
+    })
+    renderBadge()
+    expect(await screen.findByText('Básico')).toBeInTheDocument()
+    expect(screen.queryByText('Gratis')).not.toBeInTheDocument()
+  })
+
+  it('el plan que abre una función, aunque no sea un tier de hoy: se ve con su nombre', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <VenueTierBadge tier={null} nombre="Básico" />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText('Básico')).toBeInTheDocument()
+  })
+
+  it('regresión: sin tier ni nombre, nada', () => {
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <VenueTierBadge tier={null} />
+      </QueryClientProvider>,
+    )
+    expect(container).toBeEmptyDOMElement()
   })
 })

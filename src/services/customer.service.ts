@@ -37,6 +37,18 @@ export interface CustomerGroupQueryParams {
 }
 
 // Customer Service
+export interface FrenoDeEliminacion {
+	tipo: 'SALDO' | 'PAQUETE' | 'CUENTA' | 'RESERVA' | 'LISTA_DE_ESPERA'
+	texto: string
+	monto?: number
+}
+export interface RevisionDeEliminacion {
+	puntos: number
+	sellos: number
+	premios: number
+	frenos: FrenoDeEliminacion[]
+}
+
 export const customerService = {
 	// ==================== CUSTOMERS ====================
 
@@ -89,6 +101,12 @@ export const customerService = {
 	// Delete customer
 	async deleteCustomer(venueId: string, customerId: string): Promise<void> {
 		await api.delete(`/api/v1/dashboard/venues/${venueId}/customers/${customerId}`)
+	},
+
+	// Lo que pierde y lo que frena «Eliminar cliente» (hz:575c6f3a:D1)
+	async getDeletionPreview(venueId: string, customerId: string): Promise<RevisionDeEliminacion> {
+		const response = await api.get(`/api/v1/dashboard/venues/${venueId}/customers/${customerId}/deletion-preview`)
+		return response.data
 	},
 
 	// Settle customer pending balance (mark pay-later orders as paid)

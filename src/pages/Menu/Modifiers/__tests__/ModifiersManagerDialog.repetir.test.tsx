@@ -46,6 +46,11 @@ vi.mock('@/components/ui/full-screen-modal', async () => {
 })
 
 import { ModifiersManagerDialog } from '../components/ModifiersManagerDialog'
+// Planes libres: sin v2 (como hoy); `usePlanQueTrae` pregunta por el plan del negocio, que pide el enrutador.
+vi.mock('@/hooks/use-tier-feature-access', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()),
+  useVenueTier: () => ({}),
+}))
 
 const flautas = (extra: Record<string, unknown> = {}) => ({
   id: 'group-1',
@@ -78,17 +83,20 @@ describe('ModifiersManagerDialog — repetir la misma opción', () => {
     server.modifierUpdates.length = 0
   })
 
-  it('prenderlo y guardar manda allowRepeat: true junto con el máximo', async () => {
+  // hz:5fad4f26:D10: «Guardar» manda sólo lo que se editó (el máximo y «varias» ya los tiene el grupo).
+  it('prenderlo y guardar manda allowRepeat: true, sin reenviar el máximo', async () => {
     server.group = flautas()
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByText('Se puede repetir la misma opción')).toBeInTheDocument())
-    const sw = screen.getAllByRole('switch').find(el => el.closest('[data-tour="modifier-group-allow-repeat"]'))!
-    expect(sw).not.toBeDisabled()
+    // El texto sale antes de que el formulario cargue el grupo (máximo 3): hasta entonces el interruptor está apagado.
+    // Se espera a que se prenda; mirarlo una sola vez fallaba a veces en el CI (D18, 2-dic).
+    const interruptor = () => screen.getAllByRole('switch').find(el => el.closest('[data-tour="modifier-group-allow-repeat"]'))!
+    await waitFor(() => expect(interruptor()).not.toBeDisabled())
+    const sw = interruptor()
     await user.click(sw)
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(server.groupUpdates).toHaveLength(1))
-    expect(server.groupUpdates[0][2]).toMatchObject({ allowRepeat: true, maxSelections: 3, allowMultiple: true })
+    expect(server.groupUpdates[0][2]).toEqual({ allowRepeat: true })
   })
 
   it('con máximo 1 el interruptor está apagado y explica qué hacer', async () => {

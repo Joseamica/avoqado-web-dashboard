@@ -14,6 +14,7 @@
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { carpetaDelServidor } from './servidor-hermano.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -21,7 +22,8 @@ const __dirname = path.dirname(__filename)
 const VERBOSE = process.argv.includes('--verbose')
 
 const FRONTEND_SERVICES_DIR = path.resolve(__dirname, '../src/services')
-const BACKEND_DIR = path.resolve(__dirname, '../../avoqado-server/src')
+// AVQ_SERVER_DIR o el hermano de la carpeta principal, también desde un worktree.
+const BACKEND_DIR = path.join(carpetaDelServidor(), 'src')
 const BACKEND_ROUTES_DIR = path.join(BACKEND_DIR, 'routes')
 const BACKEND_APP_FILE = path.join(BACKEND_DIR, 'app.ts')
 
@@ -82,9 +84,12 @@ function extractFrontendEndpoints() {
       }
 
       // Match api.get(...), api.post(...), etc.
+      // También `return api` + `.get<…>(…)` en la línea siguiente (hz:5dce81cd:D1, Codex r2)
+      const previa = i > 0 ? lines[i - 1].trim() : ''
       const regex = /api\.(get|post|put|patch|delete)\s*[<(]/gi
+      const encadenada = /api$/i.test(previa) ? /^\s*\.(get|post|put|patch|delete)\s*[<(]/gi : null
       let match
-      while ((match = regex.exec(line)) !== null) {
+      while ((match = regex.exec(line) || (encadenada && encadenada.exec(line))) !== null) {
         const method = match[1].toUpperCase()
         // Extract the URL from the rest of the line (and possibly next lines)
         const urlPath = extractUrl(lines, i, match.index + match[0].length)
@@ -107,12 +112,21 @@ function extractFrontendEndpoints() {
 function extractUrl(lines, lineIndex, startCol) {
   // Gather enough text from current + next lines
   let text = lines[lineIndex].slice(startCol)
-  for (let j = 1; j <= 3 && lineIndex + j < lines.length; j++) {
+  for (let j = 1; j <= 8 && lineIndex + j < lines.length; j++) {
     text += ' ' + lines[lineIndex + j]
   }
+  // `.get<{ … }>(url)`: la URL va después del tipo, que puede ocupar varias líneas
+  if (lines[lineIndex][startCol - 1] === '<') {
+    const cierre = text.indexOf('>(')
+    if (cierre !== -1) text = text.slice(cierre + 2)
+  }
+  // La URL es el primer argumento: si no empieza con comillas es una variable (límite: no se revisa)
+  // y no se busca más adelante, donde las comillas ya son de otra llamada.
+  text = text.trimStart()
+  if (!/^[`'"]/.test(text)) return null
 
   // Try backtick template literal — handle nested backticks by counting depth
-  const btStart = text.indexOf('`')
+  const btStart = text[0] === '`' ? 0 : -1
   if (btStart !== -1) {
     let depth = 0
     let end = -1
@@ -133,13 +147,9 @@ function extractUrl(lines, lineIndex, startCol) {
   }
 
   // Try single or double quoted string
-  const sqMatch = text.match(/'([^']+)'/)
-  if (sqMatch) return cleanUrl(sqMatch[1])
-
-  const dqMatch = text.match(/"([^"]+)"/)
-  if (dqMatch) return cleanUrl(dqMatch[1])
-
-  return null
+  // Comillas simples o dobles: las del primer argumento, cerradas con las mismas
+  const fin = text.indexOf(text[0], 1)
+  return text[0] !== '`' && fin > 1 ? cleanUrl(text.slice(1, fin)) : null
 }
 
 function cleanUrl(url) {
@@ -243,20 +253,25 @@ function extractBackendRoutes() {
   return routes
 }
 
-function processRouteFile(filePath, prefix, routes, depth) {
+// `objeto`: el router que se montó. Un archivo puede exportar otro además del default
+// (`export const customerDisplayDevicesRoutes = Router()`); con un import con nombre sólo cuentan los suyos.
+function processRouteFile(filePath, prefix, routes, depth, objeto = 'router|app') {
   if (depth > 5 || !fs.existsSync(filePath)) return
 
   const content = fs.readFileSync(filePath, 'utf-8')
   const dir = path.dirname(filePath)
   const relativePath = path.relative(BACKEND_DIR, filePath)
 
-  // Build import map: varName → resolved file path
-  const importMap = buildImportMap(content, dir)
-
   // Strip comments but preserve line structure (replace with spaces to keep offsets)
-  const stripped = content
-    .replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')) // block comments → spaces
-    .replace(/\/\/.*$/gm, m => ' '.repeat(m.length)) // line comments → spaces
+  // Un solo paso que salta las cadenas: «// …: /venues/:venueSlug/ordering/*» abría un comentario
+  // de bloque falso que se comía las rutas de reservas públicas hasta el siguiente «*/».
+  const stripped = content.replace(
+    /('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+    (m, cadena) => (cadena ? m : m.replace(/[^\n]/g, ' ')),
+  )
+
+  // Build import map: varName → resolved file path (sin los imports comentados)
+  const importMap = buildImportMap(stripped, dir)
 
   function lineAt(offset) {
     let line = 1
@@ -268,7 +283,7 @@ function processRouteFile(filePath, prefix, routes, depth) {
 
   // Match router.use('/path', ..., handler) — mount sub-routers
   // Use paren-depth tracking to handle nested function calls like cors(), express.json({...})
-  const useStartRegex = /(?:router|app)\.use\s*\(\s*['"`]([^'"`]+)['"`]/g
+  const useStartRegex = new RegExp(`\\b(?:${objeto})\\.use\\s*\\(\\s*['"\`]([^'"\`]+)['"\`]`, 'g')
   let useMatch
   while ((useMatch = useStartRegex.exec(stripped)) !== null) {
     const mountPath = useMatch[1]
@@ -290,13 +305,23 @@ function processRouteFile(filePath, prefix, routes, depth) {
     if (identifiers) {
       const handlerName = identifiers[identifiers.length - 1]
       if (importMap[handlerName]) {
-        processRouteFile(importMap[handlerName], fullPrefix, routes, depth + 1)
+        processRouteFile(importMap[handlerName].file, fullPrefix, routes, depth + 1, importMap[handlerName].objeto)
       }
     }
   }
 
+  // router.use(subRouter) o router.use(mw, subRouter) sin ruta: el sub-router (el último) trae sus rutas completas
+  const useSinRuta = new RegExp(`\\b(?:${objeto})\\.use\\s*\\(\\s*([a-zA-Z_][\\w\\s,]*?)\\s*\\)`, 'g')
+  let sinRuta
+  while ((sinRuta = useSinRuta.exec(stripped)) !== null) {
+    const args = sinRuta[1].split(',').map(a => a.trim())
+    if (/^[A-Z_]+$/.test(args[0])) continue // `app.use(API_PREFIX, router)`: la ruta va en una constante; index.ts ya lo cubre
+    const imp = importMap[args.pop()]
+    if (imp) processRouteFile(imp.file, prefix, routes, depth + 1, imp.objeto)
+  }
+
   // Match router.get/post/put/patch/delete('path', ...) — including multiline
-  const routeRegex = /(?:router|app)\.(get|post|put|patch|delete)\s*\(\s*['"`]([^'"`]+)['"`]/g
+  const routeRegex = new RegExp(`\\b(?:${objeto})\\.(get|post|put|patch|delete)\\s*\\(\\s*['"\`]([^'"\`]+)['"\`]`, 'g')
   let routeMatch
   while ((routeMatch = routeRegex.exec(stripped)) !== null) {
     const method = routeMatch[1].toUpperCase()
@@ -334,13 +359,17 @@ function extractRoutesFromFile(filePath, prefix, routes) {
 
 function buildImportMap(content, dir) {
   const map = {}
-  const importRegex = /import\s+(\w+)\s+from\s+['"`](\.[^'"`]+)['"`]/g
+  // `import a from './x'`, `import a, { b } from './x'` e `import { b as c } from './x'`
+  const importRegex = /import\s+(\w+)?\s*,?\s*(?:\{([^}]*)\})?\s*from\s+['"`](\.[^'"`]+)['"`]/g
   let match
   while ((match = importRegex.exec(content)) !== null) {
-    const varName = match[1]
-    const importPath = match[2]
-    const resolved = resolveImport(dir, importPath)
-    if (resolved) map[varName] = resolved
+    const resolved = resolveImport(dir, match[3])
+    if (!resolved) continue
+    if (match[1]) map[match[1]] = { file: resolved, objeto: 'router|app' }
+    for (const n of (match[2] || '').split(',')) {
+      const [exportado, local = exportado] = n.trim().split(/\s+as\s+/)
+      if (exportado) map[local] = { file: resolved, objeto: exportado }
+    }
   }
   return map
 }
@@ -350,7 +379,7 @@ function resolveImport(dir, importPath) {
   // Try exact, .ts, /index.ts
   const candidates = [base, base + '.ts', path.join(base, 'index.ts')]
   for (const c of candidates) {
-    if (fs.existsSync(c)) return c
+    if (fs.existsSync(c) && fs.statSync(c).isFile()) return c
   }
   return null
 }
@@ -362,6 +391,32 @@ function resolveImport(dir, importPath) {
 function normalizeForComparison(pathStr) {
   // Replace all :paramName with :_ for comparison
   return pathStr.replace(/:[^/]+/g, ':_')
+}
+
+// Tramos que el panel arma con una variable que NO es un id (`${ruta}`): sus valores posibles, para
+// revisar cada uno. Formato: 'METHOD /ruta/del/panel/:variable' → [valores]. Si la variable cambia de
+// valores, actualízalos aquí: un valor que el servidor no tiene sale como mismatch.
+const SEGMENTOS_DINAMICOS = new Map([
+  ['POST /api/v1/dashboard/venues/:venueId/inventory/purchase-orders/:poId/:ruta', ['receive-delivery', 'receive-weighed-delivery']],
+])
+
+// Como Express: `:metricType` del servidor casa con «indicadores» del panel (un parámetro del panel
+// sólo casa con otro parámetro).
+function casaConParametro(method, ruta, backendRoutes) {
+  const a = ruta.split('/')
+  return backendRoutes.some(r => {
+    if (r.method !== method) return false
+    const b = r.path.split('/')
+    // Sólo un parámetro entero (`:metricType`, `:id?`) es comodín; `:revision.png` exige su sufijo.
+    return a.length === b.length && a.every((t, i) => t === b[i] || (/^:\w+\??$/.test(b[i]) && (t.startsWith(':') || !t.includes(':'))))
+  })
+}
+
+function casaDinamico(e, backendRoutes) {
+  const valores = SEGMENTOS_DINAMICOS.get(e.method + ' ' + e.path)
+  if (!valores) return false
+  const variable = e.path.split('/').pop()
+  return valores.every(v => casaConParametro(e.method, e.path.slice(0, -variable.length) + v, backendRoutes))
 }
 
 function compareEndpoints(frontendEndpoints, backendRoutes) {
@@ -396,7 +451,7 @@ function compareEndpoints(frontendEndpoints, backendRoutes) {
 
   for (const e of frontendEndpoints) {
     const key = e.method + ' ' + normalizeForComparison(e.path)
-    if (backendSet.has(key)) {
+    if (backendSet.has(key) || casaConParametro(e.method, e.path, backendRoutes) || casaDinamico(e, backendRoutes)) {
       matched.push(e)
     } else if (pendingKeys.has(key)) {
       pending.push({ ...e, pendingReason: pendingKeys.get(key) })
@@ -688,9 +743,10 @@ function main() {
   const backendRoutes = extractBackendRoutes()
 
   if (backendRoutes === null) {
-    console.log('\x1b[33m  Warning: Backend directory not found at', BACKEND_ROUTES_DIR, '\x1b[0m')
-    console.log('  Skipping endpoint verification (backend not available).\n')
-    process.exit(0)
+    // Antes salía 0: un verde que no revisó nada (hz:5dce81cd:D1).
+    console.log('\x1b[31m  ✖ No encuentro las rutas del servidor en', BACKEND_ROUTES_DIR, '\x1b[0m')
+    console.log('  Apunta AVQ_SERVER_DIR a un checkout de avoqado-server.\n')
+    process.exit(1)
   }
 
   console.log(`  Frontend: ${frontendEndpoints.length} endpoints (${serviceFiles.length} service files)`)

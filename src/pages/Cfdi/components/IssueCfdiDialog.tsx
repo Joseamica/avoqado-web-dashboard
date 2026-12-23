@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useTranslation } from 'react-i18next'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -18,6 +19,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { EMPTY_RECEPTOR, receptorSchema, type ReceptorFormValues } from './receptor-catalog'
 import { ReceptorFields } from './receptor-fields'
 import { avisoDeErrorAlFacturar, DURACION_AVISO_LARGO_MS } from './issueCfdiErrors'
+import { FormaDePagoDeApp } from './FormaDePagoDeApp'
 
 /** Lo que se le manda a «Facturar»: la venta y el receptor tal como se capturó en ese intento. */
 interface IntentoDeFacturar {
@@ -31,7 +33,18 @@ function mismoIntento(a: IntentoDeFacturar, b: IntentoDeFacturar): boolean {
 }
 
 /** D11: los motivos (del servidor) que el dueño arregla en Facturación › Configuración; los demás no tienen a dónde ir. */
-const SE_ARREGLA_EN_CONFIGURACION = new Set(['COMERCIO_SIN_CONFIGURAR', 'FACTURACION_APAGADA', 'SIN_COMERCIO_ENCENDIDO', 'SIN_EMISOR'])
+const EN_FACTURACION = { permiso: 'cfdi:configure', ruta: 'cfdi/configuracion', boton: 'issueDialog.notReady.goToSettings' }
+const DONDE_SE_ARREGLA = new Map([
+  ['COMERCIO_SIN_CONFIGURAR', EN_FACTURACION],
+  ['FACTURACION_APAGADA', EN_FACTURACION],
+  ['SIN_COMERCIO_ENCENDIDO', EN_FACTURACION],
+  ['SIN_EMISOR', EN_FACTURACION],
+  // hz:e1c9f36f:D4: el gerente puede facturar y ver las formas de pago, pero cambiarlas es del dueño o un administrador.
+  [
+    'FORMA_DE_PAGO_SIN_SAT',
+    { permiso: 'tender-types:manage', ruta: 'settings/tender-types', boton: 'issueDialog.notReady.goToTenderTypes' },
+  ],
+])
 
 interface IssueCfdiDialogProps {
   open: boolean
@@ -57,6 +70,8 @@ interface IssueCfdiDialogProps {
  */
 export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: IssueCfdiDialogProps) {
   const { t, i18n } = useTranslation('cfdi')
+  // El plan que trae la facturación en la versión vigente (null = ya ningún plan).
+  const planDeFacturacion = usePlanQueTrae()('CFDI')
   const { toast } = useToast()
   const { can } = useAccess()
   const { formatDate } = useVenueDateTime()
@@ -71,6 +86,7 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
   // Codex r1 #4 y r3 #2: un «no» viejo no manda ni si la última pregunta falló ni mientras llega la nueva (TanStack conserva el dato anterior).
   const respuesta = quienFactura.isFetching || quienFactura.isError ? undefined : quienFactura.data
   const noSePuede = respuesta?.listo === false ? respuesta : null
+  const arreglo = noSePuede && DONDE_SE_ARREGLA.get(noSePuede.motivo)
   /** Validation reasons from a 422 — rendered inline, modal stays open. */
   const [reasons, setReasons] = useState<string[]>([])
   /**
@@ -84,6 +100,8 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
   const [confirmError, setConfirmError] = useState<string | null>(null)
   /** Ya quedó confirmado pero NO se facturó sola (el receptor se editó): aviso persistente de que falta «Emitir». */
   const [confirmadoSinEmitir, setConfirmadoSinEmitir] = useState(false)
+  /** hz:9509ef76:D2 (Codex código r1 #1): el cambio de forma de pago está abierto o guardándose: emitir ahora saldría con la de antes. */
+  const [formaOcupada, setFormaOcupada] = useState(false)
   // La misma regla que el servidor: confirmar exige `cfdi:configure` (de fábrica OWNER y ADMIN).
   const canConfirmPriceContract = can('cfdi:configure')
   /**
@@ -203,7 +221,7 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
 
         // 403 — feature not active or merchant not enabled (upsell).
         if (status === 403) {
-          toast({ title: t('issueDialog.errors.forbidden'), description: data.error || '', variant: 'destructive' })
+          toast({ title: planDeFacturacion ? t('issueDialog.errors.forbidden', { plan: planDeFacturacion.plan }) : t('issueDialog.errors.forbiddenSinPlan'), description: data.error || '', variant: 'destructive' })
           return
         }
 
@@ -223,10 +241,13 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
     })
   }
 
-  const onSubmit = (values: ReceptorFormValues) => facturar(intentoDesde(values))
+  const onSubmit = (values: ReceptorFormValues) => {
+    if (formaOcupada) return
+    facturar(intentoDesde(values))
+  }
 
   const confirmPriceContract = () => {
-    if (!priceContract) return
+    if (!priceContract || formaOcupada) return
     const sesion = sesionRef.current
     const pendiente = intentoRef.current
     setConfirmError(null)
@@ -291,7 +312,7 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
       actions={
         <Button
           onClick={form.handleSubmit(onSubmit)}
-          disabled={issueMutation.isPending || confirmMutation.isPending || !!noSePuede}
+          disabled={issueMutation.isPending || confirmMutation.isPending || !!noSePuede || formaOcupada}
           data-tour="cfdi-issue-submit"
         >
           {issueMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -367,7 +388,7 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
                   <Button
                     type="button"
                     onClick={confirmPriceContract}
-                    disabled={confirmMutation.isPending}
+                    disabled={confirmMutation.isPending || formaOcupada}
                     data-tour="cfdi-price-contract-confirm-yes"
                   >
                     {confirmMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -399,21 +420,30 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
               {t('issueDialog.notReady.title')}
             </div>
             <p className="text-sm text-muted-foreground">{noSePuede.error}</p>
-            {SE_ARREGLA_EN_CONFIGURACION.has(noSePuede.motivo) &&
-              (can('cfdi:configure') ? (
+            {arreglo &&
+              (can(arreglo.permiso) ? (
                 <Button asChild variant="outline" size="sm">
-                  <Link to={`${fullBasePath}/cfdi/configuracion`}>{t('issueDialog.notReady.goToSettings')}</Link>
+                  <Link to={`${fullBasePath}/${arreglo.ruta}`}>{t(arreglo.boton)}</Link>
                 </Button>
               ) : (
                 <p className="text-sm text-muted-foreground">{t('issueDialog.notReady.askOwner')}</p>
               ))}
           </section>
         ) : (
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-              <ReceptorFields form={form} />
-            </form>
-          </Form>
+          <>
+            {/* hz:9509ef76:D2: si la cobró Rappi, Uber Eats o DiDi Food, con qué forma sale y «Cambiar» con el comprobante del cliente. */}
+            <FormaDePagoDeApp
+              orderId={orderId}
+              open={open}
+              bloqueado={issueMutation.isPending || confirmMutation.isPending}
+              onOcupado={setFormaOcupada}
+            />
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                <ReceptorFields form={form} />
+              </form>
+            </Form>
+          </>
         )}
       </div>
     </FullScreenModal>

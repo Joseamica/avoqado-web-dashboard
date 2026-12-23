@@ -45,6 +45,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useToast } from '@/hooks/use-toast'
 import { PermissionGate } from '@/components/PermissionGate'
+import { PERMISOS_DEL_PANEL_DE_COMANDOS } from './permisosDelPanelDeComandos'
 import { useAccess } from '@/hooks/use-access'
 import { sendTpvCommand } from '@/services/tpv.service'
 import { terminalAPI, AppUpdate } from '@/services/superadmin-terminals.service'
@@ -341,26 +342,27 @@ function RemoteCommandPanelContent({
     },
   })
 
+  // Cada botón pide la misma casilla que su ruta en el SERVIDOR (hz:30cef9bc:D2): los que no tienen casilla propia,
+  // «Enviar comandos remotos»; Reiniciar, Bloquear y Mantenimiento, sólo la suya.
+  const canMando = can('tpv:command')
+  const sinCasilla = (comandos: TpvCommandType[]) => (canMando ? comandos : [])
+
   // Command groups for organized display (excluding toggle commands)
   const commandGroups: CommandGroup[] = [
     {
       title: t('commands.groups.appLifecycle'),
       description: t('commands.groups.appLifecycleDesc'),
       commands: [
-        TpvCommandType.RESTART,
-        TpvCommandType.CLEAR_CACHE,
-        TpvCommandType.FORCE_UPDATE,
-        TpvCommandType.REQUEST_UPDATE,
+        ...(can('tpv:command:restart') ? [TpvCommandType.RESTART] : []),
+        ...sinCasilla([TpvCommandType.CLEAR_CACHE, TpvCommandType.FORCE_UPDATE, TpvCommandType.REQUEST_UPDATE]),
       ].filter(command => supportedCommandSet.has(command)),
     },
     {
       title: t('commands.groups.dataManagement'),
       description: t('commands.groups.dataManagementDesc'),
       commands: [
-        TpvCommandType.SYNC_DATA,
-        TpvCommandType.REFRESH_MENU,
-        TpvCommandType.EXPORT_LOGS,
-        ...(can('tpv-factory-reset:execute') ? [TpvCommandType.FACTORY_RESET] : []),
+        ...sinCasilla([TpvCommandType.SYNC_DATA, TpvCommandType.REFRESH_MENU, TpvCommandType.EXPORT_LOGS]),
+        ...(can('tpv-factory-reset:execute') ? sinCasilla([TpvCommandType.FACTORY_RESET]) : []),
       ].filter(command => supportedCommandSet.has(command)),
     },
   ]
@@ -659,8 +661,8 @@ function RemoteCommandPanelContent({
 
   const lockTransition = isLocked ? TpvCommandType.UNLOCK : TpvCommandType.LOCK
   const maintenanceTransition = isInMaintenance ? TpvCommandType.EXIT_MAINTENANCE : TpvCommandType.MAINTENANCE_MODE
-  const showLockToggle = supportedCommandSet.has(lockTransition)
-  const showMaintenanceToggle = supportedCommandSet.has(maintenanceTransition)
+  const showLockToggle = can('tpv:command:lock') && supportedCommandSet.has(lockTransition)
+  const showMaintenanceToggle = can('tpv:command:maintenance') && supportedCommandSet.has(maintenanceTransition)
   const showRemoteActivate =
     isSuperadmin && activationPending && supportedCommandSet.has(TpvCommandType.REMOTE_ACTIVATE)
   const showInstallVersion = isSuperadmin && supportedCommandSet.has(TpvCommandType.INSTALL_VERSION)
@@ -669,7 +671,7 @@ function RemoteCommandPanelContent({
   if (supportedCommandSet.size === 0) return null
 
   return (
-    <PermissionGate permission="tpv:command">
+    <PermissionGate permissions={PERMISOS_DEL_PANEL_DE_COMANDOS}>
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">

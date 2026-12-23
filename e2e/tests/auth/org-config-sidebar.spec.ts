@@ -1,7 +1,7 @@
 /**
  * E2E tests for Organization Config Sidebar visibility.
  *
- * Verifies that the "Configuración Org." sidebar section only
+ * Verifies that the "Configuración del negocio" sidebar section only
  * appears for organizations with the WHITE_LABEL_DASHBOARD module enabled.
  */
 
@@ -189,7 +189,7 @@ test.describe('Org Config Sidebar', () => {
     await page.waitForSelector('[data-sidebar]', { state: 'visible', timeout: 15_000 })
 
     // The org config section label should be visible
-    await expect(page.getByText('Configuración Org.')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('Configuración del negocio')).toBeVisible({ timeout: 10_000 })
 
     // All 4 org config items should appear
     await expect(page.getByText('Configuración TPV')).toBeVisible()
@@ -210,7 +210,7 @@ test.describe('Org Config Sidebar', () => {
     await page.waitForTimeout(3_000)
 
     // Org config section should NOT appear
-    await expect(page.getByText('Configuración Org.')).not.toBeVisible()
+    await expect(page.getByText('Configuración del negocio')).not.toBeVisible()
   })
 
   test('3 — Clicking "Metas" navigates to org-goals route', async ({ page }) => {
@@ -219,7 +219,7 @@ test.describe('Org Config Sidebar', () => {
     await page.goto(`/organizations/${TEST_ORG_ID}`)
 
     // Wait for org config section to appear
-    await expect(page.getByText('Configuración Org.')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('Configuración del negocio')).toBeVisible({ timeout: 15_000 })
 
     // Close React Query devtools if open (it overlays the page and blocks interactions)
     await page.evaluate(() => {

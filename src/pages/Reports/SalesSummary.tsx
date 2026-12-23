@@ -12,6 +12,8 @@ import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
+import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -19,10 +21,12 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useAccess } from '@/hooks/use-access'
 import { Currency } from '@/utils/currency'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { getLast7Days, getToday, zonaValida } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { planTierQueryKey, useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AntesDelPeriodo, CambioDelPeriodo } from './components/CambioDelPeriodo'
@@ -67,6 +71,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { PeriodBreakdownTable } from './components/PeriodBreakdownTable'
 import { SalesByChannelSection } from './components/SalesByChannelSection'
+import { CancelacionesDelPeriodo } from './components/CancelacionesDelPeriodo'
 import { StatementSection } from './statement/StatementSection'
 import { SettlementWeekStrip } from '@/components/settlement/SettlementWeekStrip'
 import { FeatureGate } from '@/components/billing/FeatureGate'
@@ -98,10 +103,10 @@ const CONTROL_OPTION_KEYS = {
 const AVAILABLE_METRICS = [
   // Sales breakdown
   { key: 'grossSales' },      // Ventas brutas - includes modifiers
-  { key: 'items' },          // Artículos - pure item sales before tax/discounts
+  { key: 'items' },          // Productos - pure item sales before tax/discounts
   { key: 'serviceCosts' },   // Costes del servicio - tips integrated, surcharges
   // Deductions
-  { key: 'discounts' },      // Descuentos y artículos gratuitos
+  { key: 'discounts' },      // Descuentos y productos gratuitos
   { key: 'refunds' },        // Devoluciones
   // Calculated totals
   { key: 'netSales' },        // Ventas netas
@@ -820,6 +825,7 @@ const SalesSummarySkeleton = () => (
 export default function SalesSummary() {
   const { t, i18n } = useTranslation('reports')
   const { venueId, fullBasePath } = useCurrentVenue()
+  const { can } = useAccess()
   const { activeVenue } = useAuth()
   // Una zona guardada como «GMT-6» (altas viejas) no es IANA: Luxon da una fecha inválida y la pantalla tronaba. La misma salida
   // que el SERVIDOR (`zonaDelCalculo`): la Ciudad de México.
@@ -830,14 +836,17 @@ export default function SalesSummary() {
   // sales-summary API is NOT feature-gated server-side (only `reports:read`), so a
   // Free venue's request still returns data — this is a pure FRONTEND gate.
   const { hasAccess } = useTierFeatureAccess('ADVANCED_REPORTS')
+  // Codex D1 código r2 #1: el plan que trae los reportes completos, no «Pro» escrito a mano; `null` = ya ningún plan los trae.
+  const reportesEn = usePlanQueTrae()('ADVANCED_REPORTS')
 
   // «Hoy» sigue al reloj del negocio (D15.1): el plan Gratis con el panel abierto al pasar la medianoche seguía pidiendo el día
   // anterior y el SERVIDOR lo rechazaba («El histórico requiere Pro») hasta recargar. Se revisa cada minuto y al volver a la pestaña.
-  const [todayRange, setTodayRange] = useState(() => getToday(venueTimezone))
+  // hz:117e7d39:D6: «Hoy» es el día de negocio (4:00 a. m. a 4:00 a. m.): a la 1:30 todavía es el de ayer.
+  const [todayRange, setTodayRange] = useState(() => getToday(venueTimezone, HORA_DE_CORTE))
   useEffect(() => {
     const revisar = () =>
       setTodayRange(prev => {
-        const hoy = getToday(venueTimezone)
+        const hoy = getToday(venueTimezone, HORA_DE_CORTE)
         return hoy.from.getTime() === prev.from.getTime() && hoy.to.getTime() === prev.to.getTime() ? prev : hoy
       })
     revisar()
@@ -853,7 +862,7 @@ export default function SalesSummary() {
 
   // Date range state - Pro defaults to last 7 days; Free is locked to today.
   const defaultDateRange = useMemo(
-    () => (hasAccess ? getLast7Days(venueTimezone) : todayRange),
+    () => (hasAccess ? getLast7Days(venueTimezone, HORA_DE_CORTE) : todayRange),
     [hasAccess, venueTimezone, todayRange],
   )
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({
@@ -1170,9 +1179,16 @@ export default function SalesSummary() {
   const conHoras =
     !!comparado?.baseRange &&
     !!comparado.dateRange &&
-    !(sonDiasCompletos(comparado.baseRange, venueTimezone) && sonDiasCompletos(comparado.dateRange, venueTimezone))
-  const ventanaActual = comparado?.baseRange ? ventanaDelPeriodo(comparado.baseRange, venueTimezone, conHoras, i18n.language) : ''
-  const ventanaComparada = comparado?.dateRange ? ventanaDelPeriodo(comparado.dateRange, venueTimezone, conHoras, i18n.language) : ''
+    !(
+      sonDiasCompletos(comparado.baseRange, venueTimezone, HORA_DE_CORTE) &&
+      sonDiasCompletos(comparado.dateRange, venueTimezone, HORA_DE_CORTE)
+    )
+  const ventanaActual = comparado?.baseRange
+    ? ventanaDelPeriodo(comparado.baseRange, venueTimezone, conHoras, i18n.language, undefined, HORA_DE_CORTE)
+    : ''
+  const ventanaComparada = comparado?.dateRange
+    ? ventanaDelPeriodo(comparado.dateRange, venueTimezone, conHoras, i18n.language, undefined, HORA_DE_CORTE)
+    : ''
   /** Lo del otro periodo para un renglón del Resumen. `mostrar` es cómo pinta el renglón su cifra (p. ej. lo que resta, en negativo). */
   const antesDe = (campo: keyof SalesSummaryMetrics, sentido: Sentido, mostrar: (n: number) => number = n => n) =>
     comparado?.summary ? (
@@ -1965,6 +1981,7 @@ export default function SalesSummary() {
               align="start"
               locale={i18n.language}
               showCompare={false}
+              horaDeCorte={HORA_DE_CORTE}
             />
             {/* Carril F2: «Comparar con», como la píldora del Inicio. */}
             <DropdownMenu modal={false}>
@@ -1991,6 +2008,7 @@ export default function SalesSummary() {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
+            <LeyendaDelCorte />
           </div>
           {/* Lo que impide comparar lo dice el SERVIDOR; un SERVIDOR viejo que no sabe comparar no manda nada. */}
           {comparacionPedida && apiResponse && !comparado && (
@@ -2024,14 +2042,18 @@ export default function SalesSummary() {
             <Lock className="h-3.5 w-3.5 text-muted-foreground" />
             <span className="text-muted-foreground">{t('salesSummary.compare.label')}</span>
           </Button>
+          <LeyendaDelCorte />
           <span className="text-xs text-muted-foreground">
-            {t('salesSummary.basic.historyLocked')}{' '}
+            {reportesEn ? t('salesSummary.basic.historyLocked', { plan: reportesEn.plan }) : t('salesSummary.basic.historyLockedFuera')}
+            {reportesEn && ' '}
+            {reportesEn && (
             <Link
               to={`${fullBasePath}/settings/billing/subscriptions`}
               className="font-medium text-foreground underline underline-offset-2 hover:text-foreground/80"
             >
               {t('salesSummary.basic.historyCta')}
             </Link>
+            )}
           </span>
         </div>
       )}
@@ -2125,6 +2147,9 @@ export default function SalesSummary() {
   // Redondeo de efectivo (27-nov): lo que entró de más o de menos a la caja al redondear el efectivo. Sólo si hubo.
   const hayRedondeo = sinMedioCentavo(data.summary.cashRounding) !== 0 || enComparado('cashRounding')
   const hayAparte = mostrarSinCobrar || hayRenglonDeCargas || hayPaquetes || hayDepositos || hayRedondeo
+  // «Cancelaciones» (hz:e9a77248:A): cuentas, no cobros. Como las demás métricas de cuenta, no está en la vista de movimientos (con un
+  // método o un comercio elegidos); y sólo para quien puede abrir Pedidos, a donde lleva. Sale aunque no haya otro renglón aparte.
+  const mostrarCancelaciones = !sinMetricasDeOrden && !apiFilters.merchantAccountId && can('orders:read')
   /** Las partes de «Ventas brutas»: bajo su renglón (sangría 1) o solas si «Ventas brutas» no está elegida (sangría 0). */
   const renglonesDeVentasBrutas = (indent: 0 | 1) => (
     <>
@@ -2523,7 +2548,7 @@ export default function SalesSummary() {
               )}
 
               {/* Aparte: lo que NO entra en la cuenta de arriba. */}
-              {hayAparte && (
+              {(hayAparte || mostrarCancelaciones) && (
                 <>
                   <div className="h-px bg-border/50 mx-4 mt-3" />
                   <p className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">{t('salesSummary.apart')}</p>
@@ -2614,6 +2639,17 @@ export default function SalesSummary() {
                   />
                 )}
 
+              {/* Cuentas canceladas y con productos anulados: informativo, no es venta. Lleva el rango EFECTIVO de arriba (el del plan Gratis
+                  es hoy), el mismo que se le pidió al SERVIDOR. */}
+              {mostrarCancelaciones && (
+                <CancelacionesDelPeriodo
+                  venueId={venueId}
+                  fullBasePath={fullBasePath}
+                  startDate={apiFilters.startDate}
+                  endDate={apiFilters.endDate}
+                />
+              )}
+
               {/* Order-level metrics (gross sales, taxes, discounts…) are hidden
                   under a payment filter — they can't be attributed per method. */}
               {sinMetricasDeOrden && (
@@ -2638,6 +2674,7 @@ export default function SalesSummary() {
           selectedMetrics={selectedMetrics}
           reportType={effectiveReportType}
           venueTimezone={venueTimezone}
+          horaDeCorte={HORA_DE_CORTE}
         />
       )}
 
@@ -2810,7 +2847,9 @@ export default function SalesSummary() {
       {!hasAccess && (
         <div className="space-y-3" data-testid="sales-summary-upsell">
           <div className="rounded-2xl border border-input bg-card p-6 space-y-4">
-            <h3 className="text-lg font-semibold">{t('salesSummary.basic.upsell.title')}</h3>
+            <h3 className="text-lg font-semibold">
+              {reportesEn ? t('salesSummary.basic.upsell.title', { plan: reportesEn.plan }) : t('salesSummary.basic.upsell.titleFuera')}
+            </h3>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li>• {t('salesSummary.basic.upsell.history')}</li>
               <li>• {t('salesSummary.basic.upsell.periods')}</li>

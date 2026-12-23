@@ -82,7 +82,7 @@ export default function CatalogBindingsPage() {
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {t('masterCatalog.bindings.description', {
-            defaultValue: 'Relaciona cada artículo corporativo con un producto local existente o prepara su creación.',
+            defaultValue: 'Relaciona cada producto corporativo con un producto local existente o prepara su creación.',
           })}
         </p>
       </header>
@@ -96,7 +96,7 @@ export default function CatalogBindingsPage() {
           </CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="binding-item">{t('masterCatalog.bindings.itemId', { defaultValue: 'ID del artículo' })}</Label>
+              <Label htmlFor="binding-item">{t('masterCatalog.bindings.itemId', { defaultValue: 'ID del producto corporativo' })}</Label>
               <Input id="binding-item" value={catalogItemId} onChange={event => setCatalogItemId(event.target.value)} />
             </div>
             <div className="space-y-2">

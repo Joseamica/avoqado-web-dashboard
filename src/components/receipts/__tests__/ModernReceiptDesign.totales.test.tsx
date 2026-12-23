@@ -93,6 +93,42 @@ describe('ModernReceiptDesign · totales', () => {
     ).toBe(true)
   })
 
+  it('🔴 hz:fe3173c2:D2: pedido de Uber $194 + $5 de bolsa: «Cargos del pedido a domicilio» entre el Subtotal y el Total', () => {
+    render(
+      <ModernReceiptDesign
+        receipt={recibo(
+          { amount: 199, tipAmount: 0 },
+          { kind: 'COBRO', desglosado: true, subtotal: 194, deliveryFee: 5, serviceCharge: 0, addedTax: 0, tip: 0, total: 199 },
+        )}
+        showActions={false}
+      />,
+    )
+    const cargos = screen.getByText('receipt.labels.deliveryFee')
+    expect(cargos.nextElementSibling?.textContent).toBe('$5.00')
+    expect(enOrden(screen.getByText('receipt.labels.subtotal'), cargos)).toBe(true)
+  })
+
+  it('hz:a029cb6b:D28: cada descuento sale con su nombre en vez de «Descuento»', () => {
+    const discounts = [
+      { name: 'Buen Fin', amount: 4 },
+      { name: 'Premio: Bebida + Flan', amount: 6 },
+    ]
+    render(
+      <ModernReceiptDesign
+        receipt={recibo(
+          { amount: 90, tipAmount: 0 },
+          { kind: 'COBRO', desglosado: true, subtotal: 100, discount: 10, discounts, serviceCharge: 0, addedTax: 0, tip: 0, total: 90 },
+        )}
+        showActions={false}
+      />,
+    )
+    expect(screen.getByText('Buen Fin')).toBeInTheDocument()
+    expect(screen.getByText('-$4.00')).toBeInTheDocument()
+    expect(screen.getByText('Premio: Bebida + Flan')).toBeInTheDocument()
+    expect(screen.getByText('-$6.00')).toBeInTheDocument()
+    expect(screen.queryByText('receipt.labels.discount')).not.toBeInTheDocument()
+  })
+
   it('🔴 un recibo viejo (sin totales congelados) de un cobro PARCIAL: $50 de subtotal y de total, nunca los $100 de la orden', () => {
     render(<ModernReceiptDesign receipt={recibo({ amount: 50, tipAmount: 0 })} showActions={false} />)
     expect(screen.getAllByText('$50.00').length).toBeGreaterThanOrEqual(2)

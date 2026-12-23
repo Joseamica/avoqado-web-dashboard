@@ -133,11 +133,11 @@ export function usePurchaseOrderTour() {
           element: '[data-tour="po-wizard-items"]',
           popover: {
             title: t('tourPurchaseOrder.step3.title', {
-              defaultValue: 'Agrega los artículos',
+              defaultValue: 'Agrega los productos e insumos',
             }),
             description: t('tourPurchaseOrder.step3.description', {
               defaultValue:
-                'Cada renglón es un <b>ingrediente</b> (raw material) que le estás pidiendo al proveedor. Debe existir previamente en tu catálogo de Ingredientes — si no, créalo primero.<br/><br/>Pon la <b>cantidad</b> y el <b>precio unitario</b>. El subtotal se calcula solo.',
+                'Cada renglón es un <b>insumo</b> o un <b>producto de reventa</b> que le estás pidiendo al proveedor. Debe existir antes en tu catálogo; si no, créalo primero.<br/><br/>Pon la <b>cantidad</b> y el <b>precio unitario</b>. El subtotal se calcula solo.',
             }),
             side: 'top',
             align: 'start',
@@ -149,11 +149,11 @@ export function usePurchaseOrderTour() {
           element: '[data-tour="po-wizard-add-item"]',
           popover: {
             title: t('tourPurchaseOrder.step4.title', {
-              defaultValue: 'Botón "Agregar artículo"',
+              defaultValue: 'Botón "Agregar producto o insumo"',
             }),
             description: t('tourPurchaseOrder.step4.description', {
               defaultValue:
-                'Si necesitas varios ingredientes en la misma orden, úsalo tantas veces como haga falta. Es normal tener 5-15 renglones en una orden semanal.',
+                'Si necesitas varios productos o insumos en la misma orden, úsalo tantas veces como haga falta. Es normal tener 5-15 renglones en una orden semanal.',
             }),
             side: 'left',
             align: 'start',
@@ -169,7 +169,7 @@ export function usePurchaseOrderTour() {
             }),
             description: t('tourPurchaseOrder.step5.description', {
               defaultValue:
-                'El <b>IVA</b> es opcional — activa <i>"Añadir impuesto"</i> si tu proveedor te lo factura. Puede ser porcentual (16%) o fijo. El <b>total</b> es lo que realmente vas a pagar.',
+                'El IVA sale de cada renglón (16 %, Tasa 0 % o Exento) y es estimado: el real es el de la factura del proveedor. El total es lo que vas a pagar.',
             }),
             side: 'top',
             align: 'end',

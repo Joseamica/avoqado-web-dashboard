@@ -188,30 +188,30 @@ describe('OrderCard · D661: un pedido marcado no ofrece «Listo» ni «Entregad
   const cerradoEn = '2026-11-10T18:10:02.000Z'
   const cerrado = { status: 'COMPLETED', refundRequestedAt: pedidoEn, refundedAt: cerradoEn } as const
   it.each([
-    ['en camino', { status: 'READY', refundRequestedAt: pedidoEn, refund: { status: 'PENDING', medio: 'TARJETA' } }, 'Devolviendo…'],
-    ['hecha a su tarjeta', { ...cerrado, refund: { status: 'DONE', medio: 'TARJETA' } }, 'Devuelto'],
-    ['hecha como saldo a favor', { ...cerrado, refund: { status: 'DONE', medio: 'SALDO' } }, 'Devuelto'],
+    ['en camino', { status: 'READY', refundRequestedAt: pedidoEn, refund: { status: 'PENDING', medio: 'TARJETA' } }, 'Reembolsando…'],
+    ['hecha a su tarjeta', { ...cerrado, refund: { status: 'DONE', medio: 'TARJETA' } }, 'Reembolsado'],
+    ['hecha como saldo a favor', { ...cerrado, refund: { status: 'DONE', medio: 'SALDO' } }, 'Reembolsado'],
     [
       'regresada por el banco (el pedido sigue cerrado)',
       { ...cerrado, refund: { status: 'REVERSED', medio: 'TARJETA' } },
-      'El banco regresó la devolución: se le debe a la clienta',
+      'El banco regresó el reembolso: se le debe a la clienta',
     ],
-    ['pagada en efectivo tras la reversa', { ...cerrado, refund: { status: 'DONE', medio: 'EFECTIVO' } }, 'Devuelto en efectivo'],
+    ['pagada en efectivo tras la reversa', { ...cerrado, refund: { status: 'DONE', medio: 'EFECTIVO' } }, 'Reembolsado en efectivo'],
     [
       'pagada por transferencia tras la reversa',
       { ...cerrado, refund: { status: 'DONE', medio: 'TRANSFERENCIA' } },
-      'Devuelto por transferencia',
+      'Reembolsado por transferencia',
     ],
   ] as const)('«Nadie», devolución %s: la marca dice cómo está el dinero', (_n, estado, texto) => {
     card(pagadoEnLinea(estado))
     expect(screen.getByText(texto)).toBeInTheDocument()
-    // Una sola marca: la de la fecha (`refundedAt` ⇒ «Devuelto») no se cuela.
+    // Una sola marca: la de la fecha (`refundedAt` ⇒ «Reembolsado») no se cuela.
     const marcas = [
-      'Devolviendo…',
-      'Devuelto',
-      'Devuelto en efectivo',
-      'Devuelto por transferencia',
-      'El banco regresó la devolución: se le debe a la clienta',
+      'Reembolsando…',
+      'Reembolsado',
+      'Reembolsado en efectivo',
+      'Reembolsado por transferencia',
+      'El banco regresó el reembolso: se le debe a la clienta',
     ]
     for (const otra of marcas) if (otra !== texto) expect(screen.queryByText(otra)).toBeNull()
   })

@@ -3,6 +3,7 @@ import {
   GOOGLE_SIGNUP_INTENT_KEY,
   GOOGLE_SIGNUP_INTENT_TTL_MS,
   guardarIntentoDeAltaGoogle,
+  rutaDeRegresoDeGoogle,
   tomarIntentoDeAltaGoogle,
 } from '../googleSignupIntent'
 
@@ -81,5 +82,48 @@ describe('intento de alta con Google', () => {
     })
     expect(() => guardarIntentoDeAltaGoogle({ legalVersion: 'v1' })).not.toThrow()
     expect(tomarIntentoDeAltaGoogle()).toBeNull()
+  })
+})
+
+// hz:e67a0fbc:D2: la pantalla a la que iba la persona antes de «Continuar con Google». Antes sólo valía la orden de compra.
+describe('rutaDeRegresoDeGoogle', () => {
+  it.each([
+    '/venues/tienda-qa/settings/billing/subscriptions',
+    '/wl/venues/tienda-qa/reservations/settings?x=1#citas',
+    '/venues/tienda-qa/inventory/purchase-orders/c123456789012345678901234',
+    '/invite/tok-a',
+    '/support/whatsapp',
+    '/organizations/org-1/settings',
+  ])('acepta una ruta del propio panel: %s', ruta => {
+    expect(rutaDeRegresoDeGoogle(ruta)).toBe(ruta)
+  })
+
+  it.each([
+    null,
+    '',
+    'venues/sin-diagonal',
+    'https://otra-pagina.com/venues/x',
+    '//otra-pagina.com',
+    '/\\otra-pagina.com',
+    '/\totra-pagina.com',
+    '/\n/otra-pagina.com',
+    '/login?returnTo=%2Fvenues%2Fx',
+    '/login',
+    '/signup',
+    '/auth/google/callback?code=x',
+    '/LOGIN',
+    '/./login',
+    '/venues/../auth/google/callback?code=x',
+    '/%6Cogin',
+    '/%2e/signup',
+    '/%E0%A4%A',
+    '/venues//../login',
+    '/venues/x//y',
+    '/venues/./x',
+    '/venues/%2e%2e/login',
+    '/go/login',
+    '/' + 'a'.repeat(2048),
+  ])('rechaza lo que no es una pantalla del panel o vuelve a la entrada: %s', ruta => {
+    expect(rutaDeRegresoDeGoogle(ruta)).toBeNull()
   })
 })

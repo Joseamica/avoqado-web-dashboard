@@ -17,6 +17,8 @@ import type { DependencyIssue } from './planActions'
 
 type ServerFailure = { response?: { status?: number; data?: { message?: string; code?: string; details?: unknown } } }
 export const serverCode = (value: unknown) => (value as ServerFailure)?.response?.data?.code
+/** Un 409: algo cambió mientras la dueña veía la pantalla; «Tu plan» se vuelve a leer (promesa de D3b). */
+export const esConflicto = (value: unknown) => (value as { response?: { status?: number } })?.response?.status === 409
 /** The first issue of a HYBRID_DEPENDENCY_TERM refusal (spec §4.2 rule 4): the unit that brings the dependency. */
 export const dependencyIssue = (value: unknown): DependencyIssue | undefined => {
   const details = (value as ServerFailure)?.response?.data?.details
@@ -34,7 +36,8 @@ export const serverMessage = (value: unknown, fallback: string) => {
   return response?.data?.message ?? fallback
 }
 
-const REFRESH = [
+/** Lo que se vuelve a leer tras escribir en el plan (también D3b, «Tu plan» que cobra). */
+export const REFRESH = [
   'venuePlan',
   'featureGrid',
   'venueFeatures',
@@ -99,9 +102,11 @@ export function usePlanOperations(venueId: string, openCheckout: () => void) {
   const preview = useMutation({ mutationFn: () => getDowngradePreview(venueId) })
   const downgrade = useMutation({
     mutationFn: ({ keep, input }: { keep: string[]; input: CancellationInput }) => downgradeVenueToFree(venueId, keep, input),
-    onSuccess: async () => {
+    onSuccess: async state => {
       await refresh()
-      toast({ title: t('plan.downgrade.scheduledToast') })
+      // Debiendo no hay periodo pagado que terminar: lo que cambia es que Stripe deja de intentar el cobro.
+      const debe = state?.state === 'past_due' || state?.state === 'suspended'
+      toast({ title: t(debe ? 'plan.downgrade.owesToast' : 'plan.downgrade.scheduledToast') })
     },
     onError: failToast('plan.downgrade.errorToast'),
   })
@@ -148,10 +153,10 @@ export function usePlanOperations(venueId: string, openCheckout: () => void) {
     },
   })
   const offer = useMutation({
-    mutationFn: (kind: 'discount' | 'pause') => applyRetentionOffer(venueId, kind),
-    onSuccess: async (_, kind) => {
+    mutationFn: () => applyRetentionOffer(venueId),
+    onSuccess: async () => {
       await refresh()
-      toast({ title: t(kind === 'pause' ? 'plan.cancel.offer.pauseSuccess' : 'plan.cancel.offer.discountSuccess') })
+      toast({ title: t('plan.cancel.offer.discountSuccess') })
     },
     onError: failToast('plan.cancel.offer.error'),
   })

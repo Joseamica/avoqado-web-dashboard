@@ -10,14 +10,7 @@ import type { BusinessCategory } from '@/types'
 
 // What data modules the backend can provide for a given venue
 export type DataModule =
-  | 'payments'
-  | 'reviews'
-  | 'tips'
-  | 'orders'
-  | 'staff_performance'
-  | 'table_performance'
-  | 'kitchen_performance'
-  | 'reservations'
+  'payments' | 'reviews' | 'tips' | 'orders' | 'staff_performance' | 'table_performance' | 'kitchen_performance' | 'reservations'
 // Future: | 'inventory' | 'appointments' | 'rooms' | 'memberships'
 
 // KPI metric definition
@@ -34,6 +27,13 @@ export interface MetricDefinition {
   // Maps to existing computed values in useDashboardData return object
   valueKey: string // e.g., 'totalAmount', 'fiveStarReviews'
   changeKey: string // e.g., 'amountChangePercentage'
+  /**
+   * Su número llega en su propia petición, no en `basic-metrics` (tablero hz:117e7d39:D1): mientras carga, la tarjeta espera;
+   * si falla, dice «—». `indicadores` = órdenes, comensales y reservas; `ventas` = el desglose del Resumen de ventas.
+   */
+  fuente?: 'indicadores' | 'ventas'
+  /** Lo que dice debajo de «—» cuando el periodo de verdad no tiene ese dato (p. ej. nadie checó). */
+  sinDatoKey?: string
 }
 
 // Chart/metric-panel definition

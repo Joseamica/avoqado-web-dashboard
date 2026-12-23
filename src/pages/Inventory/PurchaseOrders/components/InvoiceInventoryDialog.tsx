@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
@@ -32,6 +32,7 @@ export function InvoiceInventoryDialog({
     retry: false,
     refetchOnWindowFocus: false,
   })
+  const enVuelo = useRef(false) // doble clic: `isPending` llega un render tarde, esto es síncrono
   const confirmation = useMutation({
     mutationFn: () =>
       purchaseOrderInvoiceService.confirmInventory(venueId, invoice.id, review.data!.confirmationToken, review.data!.includeIepsInCost),
@@ -51,6 +52,9 @@ export function InvoiceInventoryDialog({
       }
       toast({ title: t(result.status === 'PENDING_APPROVAL' ? 'invoices.receipt.prepared' : 'invoices.receipt.received') })
       onClose()
+    },
+    onSettled: () => {
+      enVuelo.current = false
     },
     onError: (error: any) => {
       toast({
@@ -76,7 +80,11 @@ export function InvoiceInventoryDialog({
         <Button
           data-tour="invoice-receipt-confirm"
           disabled={!data || review.isFetching || confirmation.isPending || fallo}
-          onClick={() => confirmation.mutate()}
+          onClick={() => {
+            if (enVuelo.current) return
+            enVuelo.current = true
+            confirmation.mutate()
+          }}
         >
           {confirmation.isPending
             ? t('common:saving')

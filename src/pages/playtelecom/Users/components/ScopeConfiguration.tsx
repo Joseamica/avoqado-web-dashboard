@@ -202,7 +202,7 @@ export const ScopeConfiguration: React.FC<ScopeConfigurationProps> = ({
                     </div>
                     {isSelected && (
                       <Badge variant="outline" className="bg-primary/10 text-primary text-xs">
-                        {t('common:selected', { defaultValue: 'Asignada' })}
+                        {t('common:assignedStore')}
                       </Badge>
                     )}
                   </div>

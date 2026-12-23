@@ -3,11 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (k: string, o?: { defaultValue?: string }) => o?.defaultValue ?? k }),
+  useTranslation: () => ({
+    t: (k: string, o?: { defaultValue?: string; list?: string }) => (o?.defaultValue ?? k).replace('{{list}}', o?.list ?? '{{list}}'),
+  }),
 }))
 
 import { PlanComparison } from '../PlanComparison'
-import { OFERTA_V1, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+import { OFERTA_CON_LISTAS, OFERTA_V1, OFERTA_V1_CON_LISTAS, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
 
 vi.mock('@/hooks/usePlanOffer', async () => {
   const f = await import('@/hooks/__tests__/planOfferFixtures')
@@ -17,6 +19,36 @@ vi.mock('@/hooks/usePlanOffer', async () => {
 describe('PlanComparison', () => {
   afterEach(() => {
     ofertaActual.valor = OFERTA_V1
+  })
+
+  it('con las listas del servidor: Reservas marcada en Gratis y una fila «Vales por área» generada, marcada en Gratis', async () => {
+    ofertaActual.valor = OFERTA_CON_LISTAS
+    render(<PlanComparison />)
+    await userEvent.setup().click(screen.getByRole('button', { name: /Ver todo lo que incluye/i }))
+    // Reservas y Vales por área ya están en los tres planes: van en la línea de «Todos los planes incluyen».
+    expect(screen.getByText(/Todos los planes incluyen/).textContent).toMatch(/Vales por área/)
+    expect(screen.getByText(/Todos los planes incluyen/).textContent).toMatch(/plan\.compare\.rows\.reservations/)
+    expect(screen.getByTestId('compare-promotions-PRO').querySelector('[aria-label="No incluido"]')).not.toBeNull()
+  })
+
+  it('si Gratis no la trae, la fila generada sale en la tabla con su nombre y sus palomitas', async () => {
+    const o = OFERTA_CON_LISTAS as Extract<typeof OFERTA_CON_LISTAS, { estado: 'servidor' }>
+    ofertaActual.valor = { ...o, FREE: { ...o.FREE, features: o.FREE.features!.filter(c => c !== 'AREA_TICKETS') } }
+    render(<PlanComparison />)
+    await userEvent.setup().click(screen.getByRole('button', { name: /Ver todo lo que incluye/i }))
+    expect(screen.getByRole('rowheader', { name: 'Vales por área' })).toBeInTheDocument()
+    expect(screen.getByTestId('compare-AREA_TICKETS-FREE').querySelector('[aria-label="No incluido"]')).not.toBeNull()
+    expect(screen.getByTestId('compare-AREA_TICKETS-PRO').querySelector('[aria-label="Incluido"]')).not.toBeNull()
+  })
+
+  it('🔴 con la v1 de producción (ya con listas) la tabla es idéntica a hoy: sin filas generadas', async () => {
+    const { container, unmount } = render(<PlanComparison defaultOpen />)
+    const hoy = container.innerHTML
+    unmount()
+    ofertaActual.valor = OFERTA_V1_CON_LISTAS
+    const otra = render(<PlanComparison defaultOpen />)
+    expect(otra.container.innerHTML.replace(/:r\w+:/g, '')).toBe(hoy.replace(/:r\w+:/g, ''))
+    expect(screen.queryByRole('rowheader', { name: 'Vales por área' })).toBeNull()
   })
 
   it('arranca cerrada: la elección de plan sigue simple', () => {
@@ -107,5 +139,45 @@ describe('PlanComparison', () => {
     render(<PlanComparison />)
     await userEvent.setup().click(screen.getByRole('button', { name: /Ver todo lo que incluye/i }))
     expect(screen.getByRole('columnheader', { name: /Plus/ })).toBeInTheDocument()
+  })
+
+  describe('planes libres D2-6: con los planes del alta, una columna por plan', () => {
+    const planes = [
+      { id: 'BASICO_2', nombre: 'Básico', features: ['RESERVATIONS'], usuarios: 3 },
+      { id: 'PRO', nombre: 'Pro', features: ['RESERVATIONS', 'PROMOTIONS'], usuarios: null },
+      { id: 'PREMIUM', nombre: 'Premium', features: ['RESERVATIONS', 'PROMOTIONS', 'CFDI'], usuarios: null },
+    ]
+
+    it('las columnas son esos planes, en ese orden, y cada palomita sale de SUS funciones', () => {
+      render(<PlanComparison planes={planes} siempreAbierta />)
+      expect(screen.getAllByRole('columnheader').map(c => c.textContent)).toEqual(['', 'Básico', 'Pro', 'Premium'])
+      expect(screen.getByTestId('compare-promotions-BASICO_2').querySelector('[aria-label="No incluido"]')).not.toBeNull()
+      expect(screen.getByTestId('compare-promotions-PRO').querySelector('[aria-label="Incluido"]')).not.toBeNull()
+      // Reservas la traen los tres: va en «Todos los planes incluyen», no en la tabla.
+      expect(screen.getByText(/Todos los planes incluyen/).textContent).toMatch(/plan\.compare\.rows\.reservations/)
+      expect(screen.queryByTestId('compare-reservations-PRO')).toBeNull()
+    })
+
+    it('los usuarios dicen el tope de cada plan', () => {
+      render(<PlanComparison planes={planes} siempreAbierta />)
+      expect(screen.getByTestId('compare-seats-BASICO_2').textContent).toBe('plan.compare.values.upToN')
+      expect(screen.getByTestId('compare-seats-PRO').textContent).toBe('plan.compare.values.unlimited')
+    })
+
+    it('🔴 Codex D2 plan r2 #7: más de 6 planes → una columna por cada uno (el SERVIDOR vende hasta 20)', () => {
+      const ocho = Array.from({ length: 8 }, (_, i) => ({
+        id: `P${i}`,
+        nombre: `Plan ${i}`,
+        features: i % 2 ? ['PROMOTIONS'] : [],
+        usuarios: i,
+      }))
+      render(<PlanComparison planes={ocho} siempreAbierta />)
+      expect(screen.getAllByRole('columnheader').map(c => c.textContent)).toEqual(['', ...ocho.map(p => p.nombre)])
+    })
+
+    it('🔴 r2 #7: una lista vacía no vuelve a Gratis/Pro/Premium: no hay tabla', () => {
+      render(<PlanComparison planes={[]} siempreAbierta />)
+      expect(screen.queryByRole('table')).toBeNull()
+    })
   })
 })

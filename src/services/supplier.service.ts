@@ -58,6 +58,10 @@ export interface SupplierPricingDto {
   bulkDiscount?: number
   effectiveFrom: string
   effectiveTo?: string
+  /** D3: el SERVIDOR sólo la crea si el proveedor no tiene ya tarifa para ese insumo. */
+  onlyIfMissing?: boolean
+  /** D2 (hz:b3f543f2:D2): cambia el precio de un proveedor ya ligado, sólo si su tarifa vigente sigue siendo ésta (si no, 409). */
+  replacesPricingId?: string | null
 }
 
 export interface SupplierPerformance {
@@ -94,8 +98,8 @@ export const supplierService = {
   /**
    * Create a new supplier
    */
-  createSupplier: async (venueId: string, dto: CreateSupplierDto) => {
-    const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/suppliers`, dto)
+  createSupplier: async (venueId: string, dto: CreateSupplierDto, signal?: AbortSignal) => {
+    const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/suppliers`, dto, signal && { signal, repetible: false })
     return data
   },
 

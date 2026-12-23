@@ -9,6 +9,8 @@
   "loading": "Cargando invitación...",
   "invalidTitle": "Invitación Inválida",
   "expiredTitle": "Invitación Expirada",
+  "loadFailedTitle": "No pudimos abrir tu invitación",
+  "retry": "Reintentar",
   "expiredDescription": "Esta invitación expiró el {{date}}. Por favor contacta al administrador del equipo para una nueva invitación.",
   "goToLogin": "Ir al Inicio de Sesión",
   "labels": {
@@ -53,9 +55,9 @@
   },
   "errors": {
     "invalidToken": "Token de invitación inválido",
-    "notFound": "Invitación no encontrada",
-    "alreadyUsed": "Esta invitación ya ha sido utilizada",
-    "loadError": "Error al cargar los detalles de la invitación",
+    "notFound": "Esta invitación ya se usó o ya no está disponible. Si ya creaste tu cuenta, inicia sesión; si no, pide una nueva a quien te invitó.",
+    "expired": "Esta invitación ya venció. Pide una nueva a quien te invitó.",
+    "loadError": "Revisa tu conexión a internet e intenta de nuevo.",
     "acceptError": "Error al aceptar la invitación"
   },
   "success": {
@@ -83,16 +85,16 @@
     "accepting": "Aceptando invitación...",
     "note": "Esto agregará el equipo a tu cuenta existente",
     "successTitle": "Invitacion aceptada",
-    "successDescription": "Invitacion aceptada. Redirigiendo al nuevo local..."
+    "successDescription": "Invitacion aceptada. Redirigiendo a la nueva sucursal..."
   },
   "existsInDifferentOrg": {
     "title": "Cuenta ya registrada",
-    "description": "Este email ya está registrado en otra organización. Por favor, contacta a soporte si necesitas acceso a múltiples organizaciones."
+    "description": "Este email ya está registrado en otro negocio. Por favor, contacta a soporte si necesitas acceso a múltiples negocios."
   },
   "existingAccount": {
     "title": "¡Ya tienes cuenta!",
-    "description": "Ya tienes una cuenta en esta organización. Inicia sesión para aceptar la invitación y unirte al nuevo venue.",
-    "verifyDescription": "Ingresa tu contraseña para verificar tu identidad y unirte al nuevo venue.",
+    "description": "Ya tienes una cuenta en este negocio. Inicia sesión para aceptar la invitación y unirte a la nueva sucursal.",
+    "verifyDescription": "Ingresa tu contraseña para verificar tu identidad y unirte a la nueva sucursal.",
     "acceptButton": "Verificar y aceptar invitación",
     "loginMessage": "Inicia sesión para aceptar la invitación",
     "loginButton": "Iniciar sesión y aceptar"

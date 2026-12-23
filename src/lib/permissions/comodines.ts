@@ -37,3 +37,15 @@ export function concedidosPorComodin(lista: readonly string[], catalogo: readonl
   }
   return m
 }
+
+/**
+ * «Ver el historial de ventas de todo el equipo» (`orders:read-all`) en un conjunto de permisos: la marca
+ * `withoutTeamSalesHistory` del guardado. Dice «este panel conoce el permiso y la casilla quedó APAGADA».
+ *
+ * El SERVIDOR conserva ese permiso en un conjunto cuando quien guarda no dice nada (un conjunto reemplaza al rol, y un panel que
+ * no conoce el permiso lo guardaría sin él). Este panel sí lo conoce, así que su lista es la verdad: si la casilla quedó
+ * apagada (ni con su nombre ni por un comodín), lo dice siempre, al crear y al editar.
+ */
+export function sinHistorialDelEquipo(alGuardar: readonly string[], catalogo: readonly string[]): boolean {
+  return !alGuardar.includes('orders:read-all') && !concedidosPorComodin(alGuardar, catalogo).has('orders:read-all')
+}

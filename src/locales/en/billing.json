@@ -25,21 +25,21 @@
         "otherPlaceholder": "Tell us more (optional)",
         "keepCta": "I'll keep my plan",
         "subtitlePlan": "Your answer reaches the Avoqado team. Your {{tier}} plan stays active until {{date}}; then you move to Free.",
+        "subtitlePlanOwes": "Your answer reaches the Avoqado team. We won't try to charge the outstanding invoice again. You keep {{tier}} until {{date}}; then you move to Free.",
+        "subtitlePlanOwesNoDate": "Your answer reaches the Avoqado team. We won't try to charge the outstanding {{tier}} invoice again, and you stay on Free.",
         "subtitlePlanNoDate": "Your answer reaches the Avoqado team. Your {{tier}} plan stays active until the end of your paid period; then you move to Free.",
         "subtitleContract": "Your answer reaches the Avoqado team. {{name}} stops renewing on {{date}}.",
         "subtitleContractNoDate": "Your answer reaches the Avoqado team. {{name}} stops renewing at the end of its paid period.",
         "confirmContractCta": "Yes, cancel the renewal",
         "keepContractCta": "Keep the renewal"
       },
+      "temporaryNote": "No need to pause it: on Free nothing is deleted and you can keep taking payments. When you're back, you can return to a paid plan right here.",
       "offer": {
         "discountBody": "Stay and get 30% off for 3 months.",
         "acceptCta": "Accept and stay",
         "applying": "Applying...",
-        "pauseCta": "Pause my plan for 2 months",
         "discountSuccess": "Done! 30% off applied.",
-        "pauseSuccess": "Done! Your plan is paused.",
-        "error": "Could not apply the offer. Please try again.",
-        "pauseBody": "We pause your billing for 2 months and you keep your data and settings."
+        "error": "Could not apply the offer. Please try again."
       },
       "confirm": {
         "cancelCta": "Yes, cancel my plan",
@@ -51,20 +51,21 @@
     "downgrade": {
       "title": "Choose who stays",
       "explainTitle": "The Free plan allows {{cap}} users",
-      "explainBody": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated when your paid period ends (they aren't deleted — they reactivate if you return to Pro).",
+      "explainBody": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated when your plan ends (they aren't deleted: if you return to a paid plan, you turn them back on in Team with one tap).",
       "counter": "{{selected}}/{{keepMax}} selected",
       "scheduledOn": "Your plan switches to Free on {{date}}",
       "rosterLabel": "Your team",
       "youOwner": "You / Owner",
-      "reassurance": "Users you don't pick aren't deleted: they're deactivated and reactivate automatically if you return to Pro.",
+      "reassurance": "Users you don't pick aren't deleted: they're deactivated. If you return to a paid plan, you turn them back on in Team with «Turn them back on».",
       "confirmCta": "Confirm and switch to Free",
       "confirming": "Saving...",
       "successToast": "Your plan will switch to Free at the end of the period. The users you chose stay.",
+      "owesToast": "Done. We won't try to charge the outstanding invoice again.",
       "scheduledToast": "Your plan will switch to Free at the end of the paid period.",
       "errorToast": "Could not switch your plan. Please try again.",
       "skipCta": "Skip",
       "payCta": "Continue to payment",
-      "explainBodyNow": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated as soon as the payment is confirmed (they aren't deleted — they reactivate if you return to a paid plan)."
+      "explainBodyNow": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated as soon as the payment is confirmed (they aren't deleted: if you return to a paid plan, you turn them back on in Team with one tap)."
     },
     "currentBadge": "Your current plan",
     "billing": {
@@ -221,7 +222,8 @@
       },
       "values": {
         "upTo2": "Up to 2",
-        "unlimited": "Unlimited"
+        "unlimited": "Unlimited",
+        "upToN": "Up to {{count}}"
       },
       "allPlansInclude": "Every plan includes: {{list}}.",
       "plusFree": "Everything in {{plan}}, plus:",
@@ -319,6 +321,7 @@
       "amountUnavailable": "We couldn't work out what will be charged when your trial ends. Try again in a few minutes.",
       "trialWithCard": "Your trial ends on {{date}}; {{price}} will be charged to your card ••••{{last4}} that day. You can change it or cancel.",
       "portalNote": "You'll add your card on Stripe's secure page and come back here.",
+      "cardPermission": "To add or change the plan card you need the “Manage Subscriptions” and “Manage Payment Methods” permissions. Ask the owner or your administrator.",
       "addCard": "Add my card",
       "cardAdded": "Done: when your trial ends, {{price}} will be charged to your card ••••{{last4}}.",
       "trialEnded": "Your trial ended; check your plan here.",
@@ -360,6 +363,7 @@
     "body": "This feature is part of the {{tier}} plan. Upgrade to start using it.",
     "bodyNotOnSale": "This feature is part of the {{tier}} plan. Write to us to turn it on.",
     "upgrade": "Upgrade to {{tier}}",
+    "notInPlans": "This feature is no longer included in any plan: write to us",
     "seeAll": "See all plans",
     "includedIn": "Included in {{tier}}",
     "planPrice": "The {{tier}} plan is {{price}}/mo + VAT",
@@ -523,6 +527,12 @@
     "noPaymentMethods": "No payment methods saved",
     "addFirst": "Add your first payment method to enable subscriptions",
     "addButton": "Add Payment Method",
+    "needManage": "To add or change cards, ask your administrator for the “Manage Payment Methods” permission.",
+    "deleteDialog": {
+      "title": "Remove this card?",
+      "description": "The card will be removed from your saved payment methods. This can't be undone: to use it again you'll have to add it again.",
+      "confirm": "Remove card"
+    },
     "removeButton": "Remove",
     "setDefaultButton": "Set as Default",
     "defaultBadge": "Default",
@@ -750,6 +760,7 @@
     "assisted": "With assistance from Avoqado",
     "base": "Included in the free base",
     "fromTier": "From the {{tier}} plan",
+    "notInPlans": "No longer included in the plans",
     "empty": "No features match these filters.",
     "pagination": "Catalog pages",
     "previous": "Previous",
@@ -766,6 +777,7 @@
     "open": "Explore offers and features",
     "search": "Search offers",
     "empty": "No published offers are available. You can continue with the standard plans.",
+    "backToPlans": "Back to plans",
     "unavailable": "This campaign has ended or is unavailable. Your selection remains available to review.",
     "error": "We could not complete the request. Check your connection and resume the same attempt.",
     "select": "Add offer",
@@ -778,9 +790,11 @@
     "offerChoices": "Choose from this offer",
     "cannotComplete": "You already have some of these features, so this offer can't be completed. New features left to choose: {{available}} of {{count}} needed.",
     "monthly": "{{price}} per month · tax included",
+    "yearly": "{{price}} per year · tax included",
     "reprice": "For {{count}} months; then {{price}} per month, tax included.",
     "end": "Ends after {{count}} months. Does not renew.",
     "same": "Renews monthly at the same price until you cancel.",
+    "sameYearly": "Renews yearly at the same price until you cancel.",
     "review": "Review quote",
     "cart": "Your selection",
     "fromLink": "From your link",
@@ -795,6 +809,7 @@
     "drop": "Give up this feature on replacement",
     "quoteTitle": "Confirm your purchase",
     "total": "Initial monthly price",
+    "totalYearly": "Initial yearly price",
     "credit": "Credit for unused paid coverage",
     "balance": "Previous balance (negative = credit)",
     "due": "Total due today",
@@ -877,6 +892,139 @@
     "draftSaveFailed": "We could not save your selection in this browser. Keep this page open to preserve it.",
     "managePlan": "Manage your plan renewal in Your purchases.",
     "fundingIssue": "A refund or dispute affected this purchase’s funding. We are reviewing its access. Features funded by other purchases remain available.",
-    "cancelWithFundingIssue": "Renewal will stop on {{date}}. Cancelling does not resolve the funding review for {{name}}."
+    "cancelWithFundingIssue": "Renewal will stop on {{date}}. Cancelling does not resolve the funding review for {{name}}.",
+    "planEnTuPlan": "Plans are chosen in «Your plan», above.",
+    "planHablar": "To change your plan, talk to us.",
+    "planHablarMensaje": "Hi, I want to change my Avoqado plan."
+  },
+  "tuPlan": {
+    "titulo": "Your plan: {{plan}}",
+    "acceso": {
+      "CORTESIA": "Your current access: {{plan}}, complimentary until {{date}}",
+      "PRUEBA": "Your current access: {{plan}} trial until {{date}}",
+      "PREPAGO": "Your current access: {{plan}}, paid until {{date}}",
+      "PRORROGA": "Your current access: {{plan}}, extended until {{date}}",
+      "otro": "Your current access: {{plan}} until {{date}}"
+    },
+    "suscripcion": {
+      "conImporte": "Your subscription: {{plan}}, charged on {{date}} · {{amount}}",
+      "conFecha": "Your subscription: {{plan}}, charged on {{date}}",
+      "sola": "Your subscription: {{plan}}"
+    },
+    "cobroFallido": "We couldn't charge your card on {{el}}. You have until {{hasta}}",
+    "subeA": "{{plan}} suits you better: see it in the table",
+    "subeASinNombre": "See the plans in the table",
+    "hablar": "Talk to us",
+    "hablarMensaje": "Hi, I have a question about my Avoqado {{plan}} plan.",
+    "elegirMensaje": "Hi, I want to switch to the Avoqado {{plan}} plan.",
+    "sinDatos": "We couldn't load your plans.",
+    "reintentar": "Retry",
+    "tabla": {
+      "titulo": "Plans",
+      "tuPlan": "Your plan",
+      "sinCosto": "No cost",
+      "usuarios_one": "{{count}} user",
+      "usuarios_other": "{{count}} users",
+      "sinTope": "Unlimited users",
+      "tuVersion": "Your version: {{precio}}",
+      "hoy": "Today: {{precio}}",
+      "cambia": "changes",
+      "yaNoSeVende": "No longer sold",
+      "seRenuevaIgual": "Renews the same",
+      "elegir": "Choose",
+      "pasarAGratis": "You move to {{plan}} on {{date}} unless you renew"
+    },
+    "d3b": {
+      "cargando": "Loading…",
+      "cerrar": "Close",
+      "cadaMes": "every month",
+      "cadaAnio": "every year",
+      "errorGeneral": "We couldn't complete the operation. Please try again.",
+      "sinAlmacenamiento": "Your browser didn't let us save the payment in progress. Free up space or use another browser and try again.",
+      "tarjeta": {
+        "titulo": "Card for your plan",
+        "seCobra": "{{amount}} will be charged on {{date}} for {{plan}} {{cada}}.",
+        "seCobraSinFecha": "{{amount}} will be charged for {{plan}} {{cada}}.",
+        "guardar": "Save card",
+        "guardando": "Saving…",
+        "lista": "Your card was saved",
+        "stripeNoCarga": "We couldn't load the card form. Check your connection and try again.",
+        "enDuda": "We couldn't confirm whether your card was saved. Tap «Check again»; if it still doesn't answer, we'll check on our own next time you come in.",
+        "revisar": "Check again",
+        "sinRevisar": "We couldn't check whether your card was saved."
+      },
+      "listo": "Done",
+      "cancelar": "Cancel",
+      "quitar": {
+        "titulo": "Remove the card",
+        "tituloCon": "Remove the card ••{{ultimos4}}",
+        "conFecha": "{{plan}} will no longer be charged on {{date}}. You keep {{plan}} until that day.",
+        "sinFecha": "{{plan}} will no longer be charged automatically. You keep {{plan}} until it ends.",
+        "enLaGracia": "We won't try to charge {{plan}} again. If you don't pay another way, you move to {{gratis}}.",
+        "confirmar": "Remove card"
+      },
+      "anual": {
+        "titulo": "Pay 12 months",
+        "conFecha": "{{amount}} will be charged every year from {{date}} for {{plan}}, with your saved card.",
+        "sinFecha": "{{amount}} will be charged every year for {{plan}}, with your saved card.",
+        "confirmar": "Switch to 12 months"
+      },
+      "compra": {
+        "titulo": "Switch to {{plan}}",
+        "tituloAlta": "Subscribe to {{plan}}",
+        "seguir": "Continue",
+        "dejarTitulo": "Some of your features aren't included in {{plan}}",
+        "dejaras": "You'll lose: {{lista}}",
+        "dejarExplica": "If you continue, you'll stop having them when you switch plans.",
+        "hoySeCobra": "Charged today: {{amount}}",
+        "credito": "{{amount}} of unused time is already discounted.",
+        "conTarjeta": "Charged to your card ••{{last4}}.",
+        "sinTarjeta": "To pay, we'll take you to Stripe's secure page.",
+        "pagar": "Pay {{amount}}",
+        "confirmar": "Confirm change",
+        "cambioElPrecio": "The price changed while you were reviewing it. Check the new amount and confirm again.",
+        "listo": "Done: you now have {{plan}}.",
+        "activando": "Paid: we're activating your plan…",
+        "faltaPagar": "Payment is still pending on Stripe's page.",
+        "abrirPago": "Open the payment page",
+        "seActualiza": "Once you pay, this screen updates on its own.",
+        "registrada": "Your purchase was recorded; you'll find it in «Your purchases».",
+        "sinCobro": "This purchase was canceled or expired without being charged. You can start another one.",
+        "altaSinTerminar": "Your payment went through, but we couldn't finish your sign-up. Please try again."
+      },
+      "pagarAhora": {
+        "titulo": "Pay now",
+        "sinImporte": "You'll pay what's pending for {{plan}}. Stripe shows you the exact amount before you pay.",
+        "factura": "Your invoice is ready on Stripe's secure page.",
+        "confirmar": "Pay now",
+        "facturaNota": "Once you've paid it, close this window: «Your plan» reloads."
+      },
+      "botones": {
+        "PAGAR_CON_TARJETA": "Pay by card",
+        "PAGAR_AHORA": "Pay now",
+        "GUARDAR_TARJETA": "Save card",
+        "CAMBIAR_TARJETA": "Change card",
+        "QUITAR_TARJETA": "Remove card",
+        "PAGA_12_MESES": "Pay 12 months",
+        "ELIGE": "Choose your plan",
+        "SUBE_A": "Upgrade to {{plan}}"
+      },
+      "enCurso": {
+        "titulo": "You already have a purchase waiting for payment",
+        "texto": "{{lista}}: you started it and it still needs payment. Resume it to pay, or cancel it to buy {{plan}}.",
+        "retomar": "Resume payment",
+        "cancelar": "Cancel it"
+      },
+      "abierta": {
+        "espera": "You have a {{lista}} purchase waiting for payment.",
+        "activando": "Your {{lista}} purchase is paid; it's being activated."
+      },
+      "quien": {
+        "titulo": "The {{plan}} plan allows {{cap}} users",
+        "alComprar": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated as soon as the payment is confirmed (they're not deleted: reactivate them in Team if you move to a plan with more users).",
+        "alQuitarConFecha": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated when your plan ends, on {{date}} (they're not deleted: reactivate them in Team if you move to a plan with more users).",
+        "alQuitarSinFecha": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated when your plan ends (they're not deleted: reactivate them in Team if you move to a plan with more users)."
+      }
+    }
   }
 }

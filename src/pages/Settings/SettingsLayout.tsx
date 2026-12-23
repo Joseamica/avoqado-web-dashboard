@@ -28,6 +28,7 @@ import { useVenueTier } from '@/hooks/use-tier-feature-access'
 import { useWhiteLabelConfig } from '@/hooks/useWhiteLabelConfig'
 import { cn } from '@/lib/utils'
 import { verTarjetasEnAjustes } from '@/pages/GiftCards/vista'
+import { usePestanasDeFacturacion } from '@/pages/Settings/Billing/pestanasDeFacturacion'
 
 interface HubItem {
   to: string
@@ -65,6 +66,7 @@ export default function SettingsLayout() {
   const { isWhiteLabelEnabled: menuEnMarcaBlanca } = useWhiteLabelConfig()
 
   const isAdmin = ADMIN_ROLES.includes(role ?? '')
+  const { pestanas: pestanasDeFacturacion } = usePestanasDeFacturacion()
   const showVenueGroup = !isWhiteLabelEnabled || canFeature('AVOQADO_SETTINGS')
 
   const accountItems: HubItem[] = [
@@ -76,14 +78,18 @@ export default function SettingsLayout() {
 
   const venueItems: HubItem[] = showVenueGroup
     ? [
+        // hz:a3cf9914:D31: «Este local» también para quien tiene «Editar datos de la sucursal» (la ruta pide lo mismo).
+        ...(isAdmin || can('venues:edit-info')
+          ? [{ to: 'local', label: t('hub.items.venueInfo'), icon: Store, dataTour: 'settings-nav-venue-info' }]
+          : []),
         ...(isAdmin
           ? [
-              { to: 'local', label: t('hub.items.venueInfo'), icon: Store, dataTour: 'settings-nav-venue-info' },
               { to: 'integrations', label: t('hub.items.integrations'), icon: Link2, dataTour: 'settings-nav-integrations' },
               { to: 'role-permissions', label: t('hub.items.roles'), icon: Shield, dataTour: 'settings-nav-roles' },
             ]
           : []),
-        ...(isAdmin && can('billing:read')
+        // hz:11b514ad:D1: por permiso, como su ruta (también un GERENTE con «Ver suscripciones», «Ver historial» o «Ver métodos de pago»).
+        ...(can('billing:read') && pestanasDeFacturacion.length > 0
           ? [{ to: 'billing', label: t('hub.items.billing'), icon: CreditCard, dataTour: 'settings-nav-billing' }]
           : []),
         ...(can('activity:read')

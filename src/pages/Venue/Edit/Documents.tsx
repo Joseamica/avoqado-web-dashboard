@@ -435,7 +435,7 @@ export default function VenueDocuments() {
       <div>
         <h2 className="text-2xl font-bold text-foreground">{t('edit.documents.title', { defaultValue: 'Documentación Fiscal' })}</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          {t('edit.documents.subtitle', { defaultValue: 'Documentos oficiales y fiscales del local' })}
+          {t('edit.documents.subtitle', { defaultValue: 'Documentos oficiales y fiscales de la sucursal' })}
         </p>
       </div>
 
@@ -498,7 +498,7 @@ export default function VenueDocuments() {
             </div>
             <CardDescription className="text-xs text-muted-foreground">
               {t('edit.documents.superadmin.description', {
-                defaultValue: 'Revisa la documentación y aprueba o rechaza el KYC de este venue.',
+                defaultValue: 'Revisa la documentación y aprueba o rechaza el KYC de esta sucursal.',
               })}
             </CardDescription>
           </CardHeader>
@@ -728,7 +728,7 @@ export default function VenueDocuments() {
             </DialogTitle>
             <DialogDescription>
               {t('edit.documents.superadmin.approveDialogDesc', {
-                defaultValue: '¿Estás seguro de que deseas aprobar la documentación KYC de este venue? El venue podrá comenzar a procesar pagos reales.',
+                defaultValue: '¿Estás seguro de que deseas aprobar la documentación KYC de esta sucursal? La sucursal podrá comenzar a procesar pagos reales.',
               })}
             </DialogDescription>
           </DialogHeader>

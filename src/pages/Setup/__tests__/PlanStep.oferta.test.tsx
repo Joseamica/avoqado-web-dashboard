@@ -51,7 +51,7 @@ vi.mock('@/hooks/usePlanOffer', async () => {
 })
 
 import { PlanStep } from '../steps/PlanStep'
-import { OFERTA_CARGANDO, OFERTA_SIN_DATO, OFERTA_V1, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+import { OFERTA_CARGANDO, OFERTA_CON_LISTAS, OFERTA_SIN_DATO, OFERTA_V1, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
 import type { OfertaDelAlta, OpcionCotizada, PlanCotizado, PlanQuote } from '../launchOffer.types'
 
 const opcion = (precioCents: number, netCents: number): OpcionCotizada => ({
@@ -225,5 +225,31 @@ describe('PlanStep sin versión: lo de hoy', () => {
     await alPago()
     expect(screen.getByText('$799 al mes')).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/3 meses|\$599/)
+  })
+
+  describe('D7 · no mezcla la versión de la cotización con las listas de otra', () => {
+    const viñetasDelResumen = async (quote: PlanQuote) => {
+      const { container, unmount } = pintar(quote, 'PREMIUM')
+      await alPago()
+      const texto = Array.from(container.querySelectorAll('ul li')).map(li => li.textContent).join('|')
+      unmount()
+      return texto
+    }
+    const quoteV = (versionNumber: number): PlanQuote => ({ ...QUOTE_V2, oferta: { ...OFERTA, versionNumber } })
+
+    it('si la vigente (v4) ya no es la versión de la cotización (v2), las viñetas son las de siempre, no las listas de la vigente', async () => {
+      ofertaActual.valor = OFERTA_V1
+      const deSiempre = await viñetasDelResumen(quoteV(2))
+      expect(deSiempre).not.toBe('')
+      ofertaActual.valor = OFERTA_CON_LISTAS
+      expect(await viñetasDelResumen(quoteV(2))).toBe(deSiempre)
+    })
+
+    it('si la vigente es la MISMA versión de la cotización, sí usa sus listas (control)', async () => {
+      ofertaActual.valor = OFERTA_V1
+      const deSiempre = await viñetasDelResumen(quoteV(4))
+      ofertaActual.valor = OFERTA_CON_LISTAS
+      expect(await viñetasDelResumen(quoteV(4))).not.toBe(deSiempre)
+    })
   })
 })

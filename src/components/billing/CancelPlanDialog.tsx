@@ -26,7 +26,16 @@ export const CANCEL_REASONS = [
 ] as const satisfies ReadonlyArray<readonly [string, CancellationReason]>
 
 export type CancelTarget =
-  | { kind: 'PLAN'; tierName: string; until: string | null; classic: boolean; retentionOfferEligible: boolean; pauseOfferEligible: boolean }
+  | {
+      kind: 'PLAN'
+      tierName: string
+      /** Hasta cuándo conserva el plan. Debiendo, el fin de su gracia; `null` si ya está suspendido. */
+      until: string | null
+      classic: boolean
+      retentionOfferEligible: boolean
+      /** Tiene un cobro sin pagar: su periodo no está pagado y Stripe deja de intentarlo. */
+      owes?: boolean
+    }
   | { kind: 'CONTRACT'; name: string; until: string | null }
 
 export interface CancelPlanDialogProps {
@@ -39,8 +48,8 @@ export interface CancelPlanDialogProps {
   pending?: boolean
   error?: string | null
   onConfirm: (input: CancellationInput) => void
-  /** Classic plans only: stay with a discount or a pause instead. */
-  onAcceptOffer?: (offer: 'discount' | 'pause') => void
+  /** Classic plans only: stay with a discount instead. */
+  onAcceptOffer?: () => void
   offerPending?: boolean
 }
 
@@ -71,20 +80,15 @@ export function CancelPlanDialog({
   const isPlan = target.kind === 'PLAN'
   const subtitle =
     target.kind === 'PLAN'
-      ? target.until
-        ? t('plan.cancel.reason.subtitlePlan', { tier: target.tierName, date: target.until })
-        : t('plan.cancel.reason.subtitlePlanNoDate', { tier: target.tierName })
+      ? t(`plan.cancel.reason.${target.owes ? 'subtitlePlanOwes' : 'subtitlePlan'}${target.until ? '' : 'NoDate'}`, {
+          tier: target.tierName,
+          ...(target.until ? { date: target.until } : {}),
+        })
       : target.until
         ? t('plan.cancel.reason.subtitleContract', { name: target.name, date: target.until })
         : t('plan.cancel.reason.subtitleContractNoDate', { name: target.name })
-  const offer =
-    target.kind === 'PLAN' && target.classic && onAcceptOffer
-      ? reason === 'TOO_EXPENSIVE' && target.retentionOfferEligible
-        ? 'discount'
-        : reason === 'TEMPORARY' && target.pauseOfferEligible
-          ? 'pause'
-          : null
-      : null
+  const offersDiscount =
+    target.kind === 'PLAN' && target.classic && !!onAcceptOffer && reason === 'TOO_EXPENSIVE' && target.retentionOfferEligible
   const confirm = () => {
     const trimmed = comment.trim().slice(0, COMMENT_MAX)
     onConfirm({ ...(reason ? { reason } : {}), ...(trimmed ? { comment: trimmed } : {}) })
@@ -113,13 +117,17 @@ export function CancelPlanDialog({
             </Label>
           ))}
         </RadioGroup>
-        {offer && (
+        {/* Sin oferta de pausar: «si no pagan el mes no se puede» usar el plan (founder, 21-dic: precedentes.md, «Pausar el plan»). */}
+        {isPlan && reason === 'TEMPORARY' && (
+          <p className="rounded-lg border border-input bg-muted/40 p-3 text-sm" data-tour="cancel-temporary-note">
+            {t('plan.cancel.temporaryNote')}
+          </p>
+        )}
+        {offersDiscount && (
           <div className="space-y-2 rounded-lg border border-input bg-muted/40 p-3 text-sm" data-tour="cancel-offer">
-            <p>{t(offer === 'discount' ? 'plan.cancel.offer.discountBody' : 'plan.cancel.offer.pauseBody')}</p>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => onAcceptOffer!(offer)} data-tour="cancel-accept-offer">
-              {offerPending
-                ? t('plan.cancel.offer.applying')
-                : t(offer === 'discount' ? 'plan.cancel.offer.acceptCta' : 'plan.cancel.offer.pauseCta')}
+            <p>{t('plan.cancel.offer.discountBody')}</p>
+            <Button size="sm" variant="outline" disabled={busy} onClick={onAcceptOffer} data-tour="cancel-accept-offer">
+              {t(offerPending ? 'plan.cancel.offer.applying' : 'plan.cancel.offer.acceptCta')}
             </Button>
           </div>
         )}

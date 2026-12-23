@@ -5,8 +5,10 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { VenueTierBadge } from '@/components/venue-tier-badge'
+import { usePlanQueAbre } from '@/hooks/usePlanOffer'
 import { cn } from '@/lib/utils'
 import { contarCaracteres, limitarTexto, MAX_TEXTO, MUESTRAS_DE_COLOR, PALETA_DE_LA_TABLET, type BorradorDelEditor } from './model'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 
 function Seccion({
   icono,
@@ -183,6 +185,10 @@ export function TextFields({
  */
 export function PromosTeaser({ incluidas }: { incluidas: boolean }) {
   const { t } = useTranslation(['customerDisplay', 'common'])
+  // El plan en que vendrán, de las listas del SERVIDOR (sin ellas, el de hoy). El tier sólo pone el color de la insignia; el nombre es el
+  // del plan que de verdad las trae (con planes libres, p. ej. Básico: Codex D1 código r1 #1).
+  const plan = usePlanQueAbre()('CUSTOMER_DISPLAY_PROMOS')
+  const promosEn = usePlanQueTrae()('CUSTOMER_DISPLAY_PROMOS')
   return (
     <Seccion
       icono={<Lock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
@@ -190,7 +196,8 @@ export function PromosTeaser({ incluidas }: { incluidas: boolean }) {
       tour="customer-display-editor-promos"
       extra={
         <>
-          <VenueTierBadge tier="PRO" />
+          {/* Codex D1 código r2 #2: si ya ningún plan las trae, sin insignia (decía «PRO» junto a «no se incluyen en ningún plan»). */}
+          <VenueTierBadge tier={promosEn ? plan : null} nombre={promosEn?.plan} />
           <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
             {t('common:comingSoon')}
           </Badge>
@@ -204,7 +211,13 @@ export function PromosTeaser({ incluidas }: { incluidas: boolean }) {
             <div key={i} className="aspect-[16/10] rounded-md border border-dashed border-input bg-card opacity-60" />
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">{t(incluidas ? 'editor.promosIncluded' : 'editor.promosPro')}</p>
+        <p className="text-xs text-muted-foreground">
+          {incluidas
+            ? t('editor.promosIncluded')
+            : promosEn === null
+              ? t('editor.promosNoPlan')
+              : t('editor.promosPro', { plan: promosEn.plan })}
+        </p>
       </div>
     </Seccion>
   )

@@ -28,6 +28,8 @@ export interface PlanRowProps {
   interval: 'monthly' | 'annual'
   onIntervalChange: (interval: 'monthly' | 'annual') => void
   canManage: boolean
+  /** «Gestionar Suscripciones» y «Gestionar Métodos de Pago»: lo que pide el portal de Stripe (hz:a3cf9914:D31). */
+  canCard: boolean
   busy: boolean
   onCancel: () => void
   onReactivate: () => void
@@ -131,7 +133,7 @@ export function PlanRow(props: PlanRowProps) {
                 role="radio"
                 aria-checked={isSelected}
                 // A purchase on its way keeps the plan it was reviewed with (D6, 5-nov).
-                disabled={grandfathered || !canManage || busy}
+                disabled={grandfathered || !canManage || busy || suspended}
                 onClick={() => props.onSelect(tier)}
                 data-tour={`plan-option-${tier.toLowerCase()}`}
                 className={cn(
@@ -253,7 +255,9 @@ export function PlanRow(props: PlanRowProps) {
               )}
             </>
           )}
+          {/* Debiendo no hay «Reanudar»: lo que regresa el plan es pagar. Cancelar sí: Stripe deja de intentar el cobro. */}
           {origin.kind === 'CLASSIC' &&
+            !((suspended || pagoPendiente) && origin.cancelAt) &&
             (origin.cancelAt ? (
               <Button size="sm" disabled={!canManage || busy} onClick={props.onReactivate} data-tour="plan-reactivate">
                 {basic?.kind === 'TRIAL_ENDS_FREE' ? t('plan.basic.stayPro', { pro }) : t('plan.row.resume')}
@@ -267,7 +271,7 @@ export function PlanRow(props: PlanRowProps) {
             <Button
               size="sm"
               variant="outline"
-              disabled={!canManage || busy}
+              disabled={!canManage || !props.canCard || busy}
               onClick={props.onUpdatePayment}
               data-tour="plan-update-payment"
             >
@@ -280,6 +284,12 @@ export function PlanRow(props: PlanRowProps) {
             </Button>
           )}
         </div>
+      )}
+      {/* hz:a3cf9914:D31: apagado se explica, con las dos casillas que pide (Codex r5 #5: también si faltan las dos). */}
+      {origin.kind === 'CLASSIC' && !props.canCard && (
+        <p className="text-xs text-muted-foreground" data-tour="plan-card-permission">
+          {t('plan.selection.cardPermission')}
+        </p>
       )}
 
       {basic && basic.kind !== 'TRIAL_ENDS_FREE' && !grandfathered && (

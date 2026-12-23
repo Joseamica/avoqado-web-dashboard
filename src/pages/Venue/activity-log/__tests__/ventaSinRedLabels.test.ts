@@ -41,7 +41,7 @@ describe('bitácora: ventas sin internet y funciones prendidas por admin', () =>
     expect(b.actions.VENTA_SIN_RED_RECHAZADA).toBe('Venta sin internet no registrada')
     expect(b.actions.VENTA_SIN_RED_REINTENTANDO).toBe('Venta sin internet que aún no sube')
     expect(b.actions.VENTA_SIN_RED_PRECIO_CAMBIADO).toBe('Venta sin internet que no cuadra con lo cobrado')
-    expect(b.actions.VENTA_SIN_RED_TURNO_CERRADO).toBe('Venta sin internet de un turno ya cerrado')
+    expect(b.actions.VENTA_SIN_RED_TURNO_CERRADO).toBe('Venta sin internet de una caja ya cerrada')
     expect(b.entities.VentaSinRed).toBe('Venta sin internet')
     expect(b.detailKeys.montoCents).toBe('Monto cobrado (MXN)')
     expect(b.detailKeys.featureCode).toBe('Función')

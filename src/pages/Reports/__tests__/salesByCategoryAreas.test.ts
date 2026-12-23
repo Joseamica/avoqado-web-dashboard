@@ -142,6 +142,21 @@ describe('sin ninguna área: todo como siempre', () => {
     expect(csv).not.toContain('Ajuste por redondeo')
   })
 
+  it('🔴 un negocio CON áreas que en el periodo sólo vendió categorías sin área usa los centavos de la pantalla (auditoría r5)', () => {
+    // El SERVIDOR manda `reportArea: null` (el negocio tiene áreas) y su Total exacto: 100 g a $19.95/kg + $10.50 = 12.495.
+    // La pantalla enseña $12.50; antes el CSV decía 12.49 (toFixed) y sus renglones sumaban 12.50.
+    const porPeso = [
+      cat('BIZCOCHERO', 1.995, { reportArea: null, itemsSold: 1, unitsSold: 1 }),
+      cat('BEBIDAS', 10.5, { reportArea: null, itemsSold: 1, unitsSold: 1 }),
+    ]
+    const totales = { ...totalesDe(porPeso), grossSales: 12.495 }
+    const lineas = csvDeVentasPorCategoria(porPeso, totales, POR_VENTAS, ENCABEZADOS).split('\n')
+
+    expect(lineas.slice(1, 3).map(l => l.split(',')[3])).toEqual(['"10.50"', '"2.00"'])
+    expect(lineas[3].split(',')[3]).toBe('"12.50"')
+    expect(lineas[0]).not.toContain('Área')
+  })
+
   it('el CSV no trae la columna «Área» ni subtotales', () => {
     const csv = csvDeVentasPorCategoria(SIN_AREAS, totalesDe(SIN_AREAS), POR_VENTAS, ENCABEZADOS)
     expect(csv).not.toContain('Área')
@@ -253,6 +268,20 @@ describe('con áreas', () => {
     it('si los renglones ya suman el total no hay ajuste', () => {
       expect(ajusteDeRedondeo(CON_AREAS, totalesDe(CON_AREAS))).toBeNull()
       expect(ajusteDeRedondeo([], totalesDe([]))).toBeNull()
+    })
+
+    it('100 g a $10.05/kg más $63.05 de «Otro importe»: con el Total exacto del SERVIDOR (64.055) no hay ajuste (auditoría r4)', () => {
+      const renglones = [
+        cat('Sin categorizar', 1.005, { reportArea: 'Panadería', itemsSold: 1, unitsSold: 1 }),
+        cat('Ventas sin categoría', 63.05, { reportArea: null, itemsSold: 1, unitsSold: 1 }),
+      ]
+      // $1.01 + $63.05 = $64.06, que es como se ve 64.055.
+      expect(ajusteDeRedondeo(renglones, { ...totalesDe(renglones), grossSales: 64.055 })).toBeNull()
+      // Por qué el SERVIDOR ya no suma en flotante: 1.005 + 63.05 da 64.05499999999999, que se ve $64.05 y pedía un ajuste de −$0.01.
+      expect(ajusteDeRedondeo(renglones, { ...totalesDe(renglones), grossSales: 1.005 + 63.05 })).toEqual({
+        grossSales: -0.01,
+        discounts: 0,
+      })
     })
 
     it('el CSV lleva el renglón del ajuste antes del total, y lo que se ve suma el total', () => {

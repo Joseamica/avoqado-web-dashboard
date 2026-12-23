@@ -385,6 +385,7 @@
       "saving": "Saving...",
       "loading": "Loading modifier group...",
       "toasts": {
+        "altaAMedias": "The group was created, but it could not be linked to: {{fallaron}}. We opened it so you can finish it.",
         "created": "Modifier group created",
         "createdDesc": "The modifier group has been created successfully.",
         "createError": "Error creating",
@@ -462,10 +463,12 @@
         "blocked": {
           "NOT_INVENTORIED": "It doesn't track inventory: turn it on in its page (by pieces or by recipe) to link it.",
           "SOLD_BY_WEIGHT": "It's sold by weight: an extra can't take it down.",
-          "DEDUCT_NEEDS_PREMIUM": "It tracks inventory: linking it so the extra deducts it is part of the Premium plan. Without inventory, it only counts in the report."
+          "DEDUCT_NEEDS_PREMIUM": "It tracks inventory: linking it so the extra deducts it is part of the {{plan}} plan. Without inventory, it only counts in the report.",
+          "DEDUCT_NEEDS_PREMIUM_SIN_PLAN": "It tracks inventory: deducting it is no longer included in any plan. Without inventory, it only counts in the report."
         },
         "remove": "Remove menu item",
-        "noInventory": "This item doesn't track inventory: the extra deducts nothing and only counts in Sales by Item, “Inside packages” column. To deduct it, turn on its inventory (Premium plan).",
+        "noInventory": "This item doesn't track inventory: the extra deducts nothing and only counts in Sales by Item, “Inside packages” column. To deduct it, turn on its inventory ({{plan}} plan).",
+        "noInventorySinPlan": "This item doesn't track inventory: the extra deducts nothing and only counts in Sales by Item, “Inside packages” column. Deducting is no longer included in any plan.",
         "inactive": "Inactive",
         "required": "Pick the menu item or turn off “This extra is a menu item”.",
         "exclusive": "An extra takes down an ingredient or a menu item, not both: turning one on turns the other off.",
@@ -473,6 +476,10 @@
       }
     },
     "editor": {
+      "sinMaximo": "No maximum",
+      "minMayorQueMax": "The minimum ({{min}}) can't be greater than the maximum ({{max}}). Lower the minimum or raise the maximum.",
+      "vinculosAMedias": "The group was saved, but these products couldn't be changed: {{fallaron}}",
+      "vinculosQuedaron": "These were saved: {{ok}}.",
       "subtitle": "Modifiers in this group",
       "addModifier": "Add modifier",
       "empty": "This group has no modifiers yet. Use \"Add modifier\" to create the first one.",
@@ -481,8 +488,6 @@
       "deleted": "Modifier deactivated",
       "deletedDesc": "It will no longer be offered at checkout. You can reactivate it from this list.",
       "deleteTitle": "Delete modifier?",
-      "deleteBlockedByMinimum_one": "This group is required and needs at least {{count}} active option. Add another or lower the minimum before removing this one.",
-      "deleteBlockedByMinimum_other": "This group is required and needs at least {{count}} active options. Add another or lower the minimum before removing this one.",
       "deleteDescription": "\"{{name}}\" will no longer be offered at checkout. Past sales and reports stay the same. You can reactivate it from this list.",
       "groupSection": "Group information"
     },
@@ -546,7 +551,7 @@
       "deactivated": "Product deactivated",
       "saved": "Changes have been saved successfully.",
       "statusError": "Couldn't update the product status.",
-      "adjustStockPremiumTitle": "Adjusting stock is part of the Premium plan",
+      "adjustStockPremiumTitle": "Adjusting stock is part of the {{plan}} plan",
       "adjustStockPremium": "Nothing changed: the stock stays as it was.",
       "adjustStockEnDudaTitle": "We couldn't confirm the adjustment was saved",
       "adjustStockEnDuda": "We couldn't confirm it was saved. Tap Save again: it won't be added twice. If you close the window, check the stock before adjusting again."
@@ -649,6 +654,9 @@
         "costPerUnit": "Cost Per Unit",
         "costPerUnitPlaceholder": "0.00",
         "costPerUnitHelp": "How much each unit costs you",
+        "costPerKg": "Cost per kilogram",
+        "costPerKgHelp": "How much one kilogram costs you",
+        "costChanged": "You changed how it is sold: the previous cost no longer applies. Enter it again.",
         "reorderPoint": "Reorder Point",
         "reorderPointPlaceholder": "10",
         "reorderPointHelp": "Get alerts when stock falls below this number",
@@ -688,6 +696,20 @@
       "soldByWeight": "Sold by weight",
       "soldByWeightDesc": "Price is per kilogram; the POS captures the weight from the scale at checkout.",
       "pricePerKgHint": "Price per kilogram (kg)"
+    },
+    "brand": {
+      "label": "Brand",
+      "help": "Optional. For example Sabritas or Peñafiel (not the supplier). Lets you see how much you sell of each brand in Reports → Sales by item.",
+      "none": "No brand",
+      "searchPlaceholder": "Search a brand or type a new one",
+      "existingHeading": "Brands in this business",
+      "newBrand": "+ New brand “{{name}}”",
+      "products_one": "{{count}} product",
+      "products_other": "{{count}} products",
+      "empty": "Type a name to create the first brand.",
+      "loading": "Loading brands…",
+      "loadError": "We couldn't load this business's brands. You can type one: if it already exists, the existing one is used when saving.",
+      "tooLong": "The brand can't be longer than {{max}} characters."
     }
   },
   "createMenu": {

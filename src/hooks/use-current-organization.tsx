@@ -19,6 +19,8 @@ interface UseCurrentOrganizationReturn {
   venues: OrganizationVenue[]
   /** `venues` cae a [] si esta lectura falló: una lista vacía no dice si la organización no tiene tiendas. */
   venuesQuery: EstadoDeCarga & { data: unknown }
+  /** Las cifras de la organización tal como llegaron: sin `data` no hay número que enseñar (`organization` puede traer ceros de relleno). */
+  statsQuery: EstadoDeCarga & { data: OrganizationStats | undefined; isLoading: boolean }
   /**
    * True when at least one venue in the org has the SERIALIZED_INVENTORY
    * module enabled. Used as a visibility gate for PlayTelecom-specific UI
@@ -124,17 +126,14 @@ export const useCurrentOrganization = (options: { includeVenues?: boolean; fetch
   const shouldFetch = isAuthenticated && canFetchOrgData && (!!orgId || !!orgSlugFromUrl)
 
   // Fetch organization stats
-  const {
-    data: organization,
-    isLoading: isLoadingOrg,
-    error: orgError,
-  } = useQuery({
+  const statsQuery = useQuery({
     queryKey: ['organization', 'stats', orgId || orgSlugFromUrl],
     queryFn: () => getOrganizationStats(orgId!),
     enabled: shouldFetch && !!orgId && options.fetchStats !== false,
     staleTime: 5 * 60 * 1000, // 5 minutes
     retry: 1,
   })
+  const { data: organization, isLoading: isLoadingOrg, error: orgError } = statsQuery
 
   // Fetch organization venues (for venue selector)
   const venuesQuery = useQuery({
@@ -183,6 +182,7 @@ export const useCurrentOrganization = (options: { includeVenues?: boolean; fetch
     basePath,
     venues: venues || [],
     venuesQuery,
+    statsQuery,
     hasSerializedInventory,
     isLoading: shouldFetch && (isLoadingOrg || isLoadingVenues),
     isOwner,

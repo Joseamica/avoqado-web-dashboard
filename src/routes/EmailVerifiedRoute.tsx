@@ -24,7 +24,8 @@ export const EmailVerifiedRoute = () => {
 
   // If not authenticated, redirect to login with returnTo to preserve the route
   if (!isAuthenticated || !user) {
-    const returnTo = encodeURIComponent(location.pathname + location.search)
+    // Con el `#`, como ProtectedRoute: el asistente elige su paso por `#step-N` (hz:e67a0fbc:D2, Codex r2 #2).
+    const returnTo = encodeURIComponent(location.pathname + location.search + location.hash)
     return <Navigate to={`/login?returnTo=${returnTo}`} replace />
   }
 

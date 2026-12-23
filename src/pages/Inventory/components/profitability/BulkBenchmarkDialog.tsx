@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,9 @@ interface Props {
 // Approximate token cost per benchmark — calibrated from the prompt size
 const ESTIMATED_TOKENS_PER_PRODUCT = 1500
 
+// «Aplicar todos» no mueve un precio más que esto: la sugerencia es una estimación, y un cambio grande se revisa uno por uno
+const MAX_CHANGE_APPLY_ALL = 0.3
+
 function isResult(r: BulkBenchmarkResponse['results'][number]): r is MarketBenchmarkResult {
   return 'medianEstimate' in r
 }
@@ -49,7 +52,7 @@ function CheckMark({ checked }: { checked: boolean }) {
 
 export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
   const { venueId, venue, fullBasePath } = useCurrentVenue()
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation('inventory')
   const { toast } = useToast()
   const queryClient = useQueryClient()
 
@@ -93,15 +96,15 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
       queryClient.invalidateQueries({ queryKey: tokenBudgetQueryKey })
       setAddTokensOpen(false)
       toast({
-        title: 'Tokens agregados',
-        description: `Se compraron ${formatTokenCount(tokenAmount)} tokens. Ya puedes continuar con tu análisis.`,
+        title: t('pricing.bulkApply.tokensAdded'),
+        description: t('pricing.bulkApply.tokensAddedDescription', { tokens: formatTokenCount(tokenAmount) }),
       })
     },
     onError: (err: any) => {
       toast({
         variant: 'destructive',
-        title: 'Error al comprar tokens',
-        description: motivoDelError(err, 'Intenta de nuevo.'),
+        title: t('pricing.bulkApply.tokensError'),
+        description: motivoDelError(err, t('pricing.bulkApply.tryAgain')),
       })
     },
   })
@@ -135,19 +138,22 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
     onSuccess: data => {
       setResponse(data)
       if (data.warning) {
-        toast({ title: 'Análisis completo con advertencia', description: data.warning })
+        toast({ title: t('pricing.bulkApply.analysisWarning'), description: data.warning })
       } else {
         toast({
-          title: `Análisis completo`,
-          description: `${data.productsProcessed} productos analizados${data.productsFailed > 0 ? `, ${data.productsFailed} fallaron` : ''}.`,
+          title: t('pricing.bulkApply.analysisDone'),
+          description:
+            t('pricing.bulkApply.productsAnalyzed', { count: data.productsProcessed }) +
+            (data.productsFailed > 0 ? `, ${t('pricing.bulkApply.productsFailed', { count: data.productsFailed })}` : '') +
+            '.',
         })
       }
     },
     onError: (error: any) => {
       toast({
         variant: 'destructive',
-        title: 'No se pudo completar el análisis',
-        description: error?.response?.data?.message || error?.message || 'Error desconocido',
+        title: t('pricing.bulkApply.analysisError'),
+        description: error?.response?.data?.message || error?.message || t('pricing.bulkApply.unknownError'),
       })
     },
   })
@@ -205,12 +211,19 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
     } catch (err: any) {
       toast({
         variant: 'destructive',
-        title: 'No se pudo aplicar el precio',
-        description: err?.response?.data?.message || err?.message || 'Error desconocido',
+        title: t('pricing.bulkApply.applyError'),
+        description: err?.response?.data?.message || err?.message || t('pricing.bulkApply.unknownError'),
       })
     } finally {
       setApplyingId(null)
     }
+  }
+
+  /** Entra a «Aplicar todos»: hay mediana, la confianza no es baja y no mueve el precio de más. */
+  const fitsApplyAll = (r: MarketBenchmarkResult) => {
+    const price = rows.find(row => row.productId === r.productId)?.price ?? 0
+    if (r.medianEstimate === null || r.confidence === 'low' || price <= 0) return false
+    return Math.abs(r.medianEstimate / price - 1) <= MAX_CHANGE_APPLY_ALL + 1e-9 // 30 % justo entra
   }
 
   // ── Apply all eligible suggestions in batch ──────────────────────
@@ -219,7 +232,7 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
       if (!venueId || !response) throw new Error('venueId or response missing')
       const eligibleApplies = response.results
         .filter(isResult)
-        .filter(r => r.medianEstimate !== null && r.confidence !== 'low' && !appliedIds.has(r.productId))
+        .filter(r => fitsApplyAll(r) && !appliedIds.has(r.productId))
 
       const applied: string[] = []
       const failed: string[] = []
@@ -240,44 +253,50 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
         applied.forEach(id => next.add(id))
         return next
       })
+      // Sin respuesta no se sabe si alguno quedó guardado: el aviso dice «sin confirmar», no «sin actualizar».
+      // Los que fallaron no entran a `appliedIds`: «Aplicar todos» reintenta sólo ésos.
+      if (failed.length > 0) {
+        toast({
+          variant: 'destructive',
+          title:
+            applied.length === 0
+              ? t('pricing.bulkApply.noneApplied')
+              : t('pricing.bulkApply.someApplied', { applied: applied.length, total: applied.length + failed.length }),
+          description: t('pricing.bulkApply.pending', { count: failed.length }),
+        })
+        return
+      }
       toast({
-        title: `${applied.length} precios actualizados`,
-        description:
-          failed.length > 0
-            ? `${failed.length} fallaron y deberás aplicarlos manualmente.`
-            : 'Catálogo sincronizado con el benchmark.',
+        title: t('pricing.bulkApply.allApplied', { count: applied.length }),
+        description: t('pricing.bulkApply.allAppliedDescription'),
       })
     },
     onError: (err: any) => {
       toast({
         variant: 'destructive',
-        title: 'Error en la actualización masiva',
-        description: err?.message || 'Error desconocido',
+        title: t('pricing.bulkApply.bulkError'),
+        description: err?.message || t('pricing.bulkApply.unknownError'),
       })
     },
   })
 
   // Refresh the underlying Rentabilidad query when the dialog closes
-  // (only if at least one apply happened during this session)
   const handleClose = () => {
-    if (appliedIds.size > 0) {
-      queryClient.invalidateQueries({ queryKey: ['inventory-profitability', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['products', venueId] })
-    }
+    // Siempre: un precio «sin confirmar» pudo quedar guardado.
+    queryClient.invalidateQueries({ queryKey: ['inventory-profitability', venueId] })
+    queryClient.invalidateQueries({ queryKey: ['products', venueId] })
     reset()
   }
 
   // ── Render results state ─────────────────────────────────────────
   if (response) {
     const results = response.results
-    // Apply-all eligibility: has median + non-low confidence + not yet applied
     const applyableAll = results
       .filter(isResult)
-      .filter(r => r.medianEstimate !== null && r.confidence !== 'low' && !appliedIds.has(r.productId))
+      .filter(r => fitsApplyAll(r) && !appliedIds.has(r.productId))
     const applyAllCount = applyableAll.length
-    const totalAppliable = results
-      .filter(isResult)
-      .filter(r => r.medianEstimate !== null && r.confidence !== 'low').length
+    const totalAppliable = results.filter(isResult).filter(fitsApplyAll).length
+    const hayMedianas = results.some(r => isResult(r) && r.medianEstimate !== null)
 
     return (
       <Dialog open={open} onOpenChange={applyAllMutation.isPending || applyingId ? undefined : handleClose}>
@@ -285,16 +304,17 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
           <DialogHeader className="p-6 pb-3 border-b border-border/40 flex-none">
             <DialogTitle className="text-lg tracking-tight flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-violet-600 dark:text-violet-400" />
-              Resultados del benchmark
+              {t('pricing.bulkApply.resultsTitle')}
             </DialogTitle>
             <DialogDescription>
-              {response.productsProcessed} analizados · {response.productsFailed} con error · tokens restantes:{' '}
+              {t('pricing.bulkApply.analyzed', { count: response.productsProcessed })} · {t('pricing.bulkApply.withErrors', { count: response.productsFailed })} ·{' '}
+              {t('pricing.bulkApply.tokensLeft')}:{' '}
               <span className="font-semibold tabular-nums">{response.tokensAvailableAfter.toLocaleString()}</span>
               {appliedIds.size > 0 && (
                 <>
                   {' · '}
                   <span className="text-emerald-700 dark:text-emerald-400 font-medium">
-                    {appliedIds.size} aplicado{appliedIds.size === 1 ? '' : 's'}
+                    {t('pricing.bulkApply.appliedCount', { count: appliedIds.size })}
                   </span>
                 </>
               )}
@@ -343,7 +363,7 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
                   <div className="text-right flex-none">
                     {r.medianEstimate !== null ? (
                       <>
-                        <div className="text-xs text-muted-foreground">mediana</div>
+                        <div className="text-xs text-muted-foreground">{t('pricing.bulkApply.median')}</div>
                         <div className="font-semibold tabular-nums">{currency(r.medianEstimate)}</div>
                         {diffPct !== null && (
                           <div
@@ -357,12 +377,12 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
                             )}
                           >
                             {diffPct > 0 ? '+' : ''}
-                            {diffPct.toFixed(0)}% vs tu precio
+                            {diffPct.toFixed(0)}% {t('pricing.bulkApply.vsYourPrice')}
                           </div>
                         )}
                       </>
                     ) : (
-                      <span className="text-xs text-muted-foreground italic">sin comparables</span>
+                      <span className="text-xs text-muted-foreground italic">{t('pricing.bulkApply.noComparables')}</span>
                     )}
                   </div>
                   {canApply && (
@@ -370,16 +390,16 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
                       size="sm"
                       variant={r.confidence === 'low' ? 'ghost' : 'outline'}
                       onClick={() => applyOne(r.productId, r.medianEstimate!)}
-                      disabled={isApplying || applyAllMutation.isPending}
+                      disabled={!!applyingId || applyAllMutation.isPending}
                       className="h-8 gap-1 text-xs flex-none"
                     >
                       {isApplying ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
-                      Aplicar
+                      {t('pricing.bulkApply.apply')}
                     </Button>
                   )}
                   {isApplied && (
                     <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium flex-none">
-                      Aplicado
+                      {t('pricing.bulkApply.applied')}
                     </span>
                   )}
                 </div>
@@ -387,17 +407,15 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
             })}
           </div>
 
-          <DialogFooter className="p-4 border-t border-border/40 flex-none bg-card flex-row justify-between sm:justify-between gap-2">
+          <DialogFooter className="p-4 border-t border-border/40 flex-none bg-card flex-col sm:flex-row sm:justify-between gap-2">
             <div className="text-xs text-muted-foreground flex-1">
-              {totalAppliable > 0 && (
-                <>
-                  Solo se aplican sugerencias con confianza media o alta ({totalAppliable} disponibles).
-                </>
+              {hayMedianas && (
+                <>{t('pricing.bulkApply.onlyConfident', { count: totalAppliable })}</>
               )}
             </div>
-            <div className="flex gap-2 flex-none">
+            <div className="flex justify-end gap-2 flex-none">
               <Button variant="outline" onClick={handleClose} disabled={applyAllMutation.isPending || !!applyingId}>
-                Cerrar
+                {t('pricing.bulkApply.close')}
               </Button>
               {applyAllCount > 0 && (
                 <Button
@@ -410,7 +428,7 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
                   ) : (
                     <Check className="h-4 w-4" />
                   )}
-                  Aplicar todos ({applyAllCount})
+                  {t('pricing.bulkApply.applyAll')} ({applyAllCount})
                 </Button>
               )}
             </div>
@@ -427,10 +445,10 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
         <DialogHeader className="p-6 pb-3 border-b border-border/40 flex-none">
           <DialogTitle className="text-lg tracking-tight flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-violet-600 dark:text-violet-400" />
-            Benchmark masivo con IA
+            {t('pricing.bulkApply.title')}
           </DialogTitle>
           <DialogDescription>
-            Analiza varios productos contra restaurantes cercanos. Consume tokens del mismo budget del asistente.
+            {t('pricing.bulkApply.subtitle')}
           </DialogDescription>
         </DialogHeader>
 
@@ -450,10 +468,10 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
               <CheckMark checked={allSelected} />
               <div className="text-left">
                 <div className="text-sm font-medium">
-                  {allSelected ? 'Deseleccionar todos' : `Seleccionar todos (${eligibleRows.length})`}
+                  {allSelected ? t('pricing.bulkApply.deselectAll') : `${t('pricing.bulkApply.selectAll')} (${eligibleRows.length})`}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  Solo productos con costo definido entran al análisis.
+                  {t('pricing.bulkApply.onlyWithCost')}
                 </div>
               </div>
             </div>
@@ -484,7 +502,7 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium truncate">{row.name}</div>
-                      <div className="text-xs text-muted-foreground truncate">{row.category ?? 'Sin categoría'}</div>
+                      <div className="text-xs text-muted-foreground truncate">{row.category ?? t('pricing.bulkApply.noCategory')}</div>
                     </div>
                     <div className="text-right flex-none">
                       <div className="text-xs tabular-nums">{currency(row.price)}</div>
@@ -497,7 +515,7 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
 
           {eligibleRows.length === 0 && (
             <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-              No hay productos con costo definido para analizar.
+              {t('pricing.bulkApply.empty')}
             </div>
           )}
         </div>
@@ -508,7 +526,7 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
             <div className="flex items-center gap-2">
               <Coins className="h-3.5 w-3.5 text-muted-foreground" />
               <span className="text-muted-foreground">
-                Costo estimado: ~
+                {t('pricing.bulkApply.estimatedCost')}: ~
                 <span className="font-semibold tabular-nums text-foreground">
                   {estimatedTokens.toLocaleString()} tokens
                 </span>
@@ -517,14 +535,14 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
             <span className="text-muted-foreground">
               {tokenBudget && (
                 <>
-                  Disponible:{' '}
+                  {t('pricing.bulkApply.available')}:{' '}
                   <span className="font-semibold tabular-nums text-foreground">
                     {formatTokenCount(tokenStatus.available)}
                   </span>{' '}
                   ·{' '}
                 </>
               )}
-              {selected.size} seleccionados
+              {t('pricing.bulkApply.selected', { count: selected.size })}
             </span>
           </div>
 
@@ -533,7 +551,7 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
             <div className="flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/30 p-2.5 text-xs">
               <AlertCircle className="h-3.5 w-3.5 mt-0.5 text-amber-700 dark:text-amber-400 flex-none" />
               <span className="text-amber-800 dark:text-amber-300">
-                Este análisis consumirá más del 50% de tus tokens disponibles. Considera comprar más si planeas seguir usando el asistente este mes.
+                {t('pricing.bulkApply.halfBudget')}
               </span>
             </div>
           )}
@@ -543,16 +561,20 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
               <AlertCircle className="h-4 w-4 mt-0.5 text-rose-700 dark:text-rose-400 flex-none" />
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-rose-800 dark:text-rose-300">
-                  Te faltan ~{formatTokenCount(tokenStatus.deficit)} tokens
+                  {t('pricing.bulkApply.missingTokens', { tokens: formatTokenCount(tokenStatus.deficit) })}
                 </div>
                 {tokenStatus.autoRecharge ? (
                   <div className="text-rose-700/90 dark:text-rose-400/90 mt-0.5">
-                    Tu <strong>auto-recharge</strong> se disparará automáticamente (compra ~$
-                    {tokenStatus.autoRechargeAmountUSD.toFixed(2)} USD) cuando se acabe tu balance.
+                    <Trans
+                      t={t}
+                      i18nKey="pricing.bulkApply.autoRecharge"
+                      values={{ amount: tokenStatus.autoRechargeAmountUSD.toFixed(2) }}
+                      components={{ strong: <strong /> }}
+                    />
                   </div>
                 ) : (
                   <div className="text-rose-700/90 dark:text-rose-400/90 mt-0.5">
-                    Si continúas, entrarás en overage (sin cobro automático hoy). Compra tokens antes para evitarlo.
+                    {t('pricing.bulkApply.overage')}
                   </div>
                 )}
               </div>
@@ -566,13 +588,13 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
                     className="h-8 gap-1 text-xs border-rose-300 dark:border-rose-800 hover:bg-rose-100/50 dark:hover:bg-rose-950/40"
                   >
                     <Zap className="h-3 w-3" />
-                    Comprar
+                    {t('pricing.bulkApply.buy')}
                   </Button>
                 ) : (
                   <Button asChild size="sm" variant="outline" className="h-8 gap-1 text-xs">
                     <Link to={`${fullBasePath}/settings/billing/tokens`} target="_blank">
                       <CreditCard className="h-3 w-3" />
-                      Agregar pago
+                      {t('pricing.bulkApply.addPayment')}
                     </Link>
                   </Button>
                 )}
@@ -582,13 +604,13 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
 
           {selected.size > 50 && (
             <div className="text-xs text-rose-600 dark:text-rose-400 px-1">
-              Máximo 50 productos por análisis. Selecciona menos.
+              {t('pricing.bulkApply.max')}
             </div>
           )}
 
           <DialogFooter className="gap-2 sm:gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
-              Cancelar
+              {t('pricing.bulkApply.cancel')}
             </Button>
             <Button
               onClick={() => mutation.mutate()}
@@ -599,8 +621,10 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
               {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
               <Sparkles className="h-4 w-4" />
               {tokenStatus.level === 'exceed' && !tokenStatus.autoRecharge
-                ? 'Continuar de todos modos'
-                : `Analizar ${selected.size > 0 ? `${selected.size} ` : ''}productos`}
+                ? t('pricing.bulkApply.continueAnyway')
+                : selected.size > 0
+                  ? t('pricing.bulkApply.analyzeCount', { count: selected.size })
+                  : t('pricing.bulkApply.analyze')}
             </Button>
           </DialogFooter>
         </div>

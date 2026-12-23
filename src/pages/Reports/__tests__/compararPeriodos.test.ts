@@ -56,3 +56,23 @@ describe('ventanaDelPeriodo', () => {
     expect(ventanaDelPeriodo({ startDate: iso('2026-11-23T00:00'), endDate: iso('2026-11-23T14:00') }, MX, true, 'es', HOY)).not.toContain('UTC')
   })
 })
+
+describe('hz:117e7d39:D6 · con el día de negocio (4:00 a. m.)', () => {
+  // El día de negocio del 5-dic: 5-dic 4:00 → 6-dic 3:59:59.999 en la Ciudad de México.
+  const dia5 = { startDate: iso('2026-12-05T04:00'), endDate: iso('2026-12-06T03:59:59.999') }
+  const HOY_DIC = new Date('2026-12-06T07:30:00.000Z')
+
+  it('🔴 de 4:00 a 3:59:59.999 son días completos y se dicen con la fecha de su día de negocio: «sáb 5 dic», no «5 – 6 dic»', () => {
+    expect(sonDiasCompletos(dia5, MX, 4)).toBe(true)
+    expect(ventanaDelPeriodo(dia5, MX, false, 'es', HOY_DIC, 4)).toBe('sáb 5 dic')
+    const semana = { startDate: iso('2026-11-30T04:00'), endDate: iso('2026-12-07T03:59:59.999') }
+    expect(ventanaDelPeriodo(semana, MX, false, 'es', HOY_DIC, 4)).toBe('lun 30 nov – dom 6 dic')
+  })
+
+  it('con 4:00, la medianoche ya no es un día completo; a la mitad sigue diciendo la hora real del reloj', () => {
+    expect(sonDiasCompletos({ startDate: iso('2026-12-05T00:00'), endDate: iso('2026-12-05T23:59:59.999') }, MX, 4)).toBe(false)
+    const aLaMitad = { startDate: iso('2026-12-05T04:00'), endDate: iso('2026-12-06T01:30') }
+    expect(sonDiasCompletos(aLaMitad, MX, 4)).toBe(false)
+    expect(ventanaDelPeriodo(aLaMitad, MX, true, 'es', HOY_DIC, 4)).toMatch(/^sáb 5 dic, 0?4:00.* – dom 6 dic, 0?1:30/)
+  })
+})

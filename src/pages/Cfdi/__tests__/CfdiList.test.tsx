@@ -27,6 +27,10 @@ const m = vi.hoisted(() => ({
   consultar: vi.fn(),
   consultando: false,
   extracciones: undefined as { total: number; enProceso: number } | undefined,
+  sinClave: {
+    data: { total: 0, enSuFicha: { total: 0, productos: [] }, categorias: [], sugerencia: null } as unknown,
+    isError: false,
+  },
   conFacturacion: true,
   ultimosFiltros: {} as Record<string, unknown>,
   // Por default, sin leer todavía: lo que no prueba «qué falta para facturar» llega al buscador.
@@ -48,6 +52,8 @@ vi.mock('@/hooks/use-cfdi', () => ({
   useDownloadCfdiFile: () => ({ mutate: () => {} }),
   // C3 (ola final, I-1): el aviso de ventas sacadas de la global sin factura del cliente.
   useExtraccionesPendientes: () => ({ data: m.extracciones }),
+  // hz:0f68e878:D1 (cambia A PROPÓSITO): la lista también pide los productos que se facturan con la clave genérica. Aquí, ninguno.
+  useProductosSinClaveSat: () => m.sinClave,
   // C2 · T10 ronda 1 (I-1): «Consultar estado» tiene su propia mutación (`soloConsultar`): nunca la de cancelar.
   useCancelCfdi: () => ({ mutate: vi.fn(), isPending: false }),
   useConsultarCancelacion: () => ({ mutate: m.consultar, isPending: m.consultando }),
@@ -532,6 +538,36 @@ describe('CfdiList · aviso de ventas sacadas de la global sin factura del clien
     const aviso = screen.getByTestId('aviso-extracciones-pendientes')
     expect(aviso).toHaveTextContent('2 ventas se sacaron de tu factura global')
     expect(aviso).toHaveTextContent('Además, 3 se están procesando.')
+  })
+})
+
+describe('CfdiList · aviso de productos con la clave genérica del SAT (hz:0f68e878:D1)', () => {
+  const VACIO = { total: 0, enSuFicha: { total: 0, productos: [] }, categorias: [], sugerencia: null }
+  const TRES = { ...VACIO, total: 3, categorias: [{ id: 'cc1', nombre: 'Café', productos: 3 }] }
+  beforeEach(() => {
+    m.filas = []
+    m.extracciones = undefined
+  })
+  afterEach(() => {
+    m.sinClave = { data: VACIO, isError: false }
+  })
+  const pinta = () =>
+    render(
+      <MemoryRouter>
+        <CfdiList />
+      </MemoryRouter>,
+    )
+
+  it('con productos que salen con 01010101, Facturación lo dice', () => {
+    m.sinClave = { data: TRES, isError: false }
+    pinta()
+    expect(screen.getByTestId('aviso-productos-sin-clave')).toHaveTextContent('3 productos de tu menú salen con la clave genérica')
+  })
+
+  it('🔴 si al volver la consulta falla, no se queda el número viejo en pantalla (Codex r5 #3)', () => {
+    m.sinClave = { data: TRES, isError: true }
+    pinta()
+    expect(screen.queryByTestId('aviso-productos-sin-clave')).not.toBeInTheDocument()
   })
 })
 

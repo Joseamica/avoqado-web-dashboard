@@ -21,6 +21,7 @@ import {
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDebounce } from '@/hooks/useDebounce'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { FilterPill, CheckboxFilterContent, ColumnCustomizer } from '@/components/filters'
 import { useVenueDateTime } from '@/utils/datetime'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -82,7 +83,7 @@ import { filasConFamilias, rangoDePrecio, type FilaProducto } from '@/pages/Menu
 import { esAgrupable, sugerirDesdeNombres, type EstadoAgrupar } from '@/features/product-variants/groupExisting'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useAccess } from '@/hooks/use-access'
-import { textoDelServidor } from '@/utils/apiError'
+import { mensajeDelServidor4xx, textoDelServidor } from '@/utils/apiError'
 import { quedoEnDuda, useEnvioUnico } from '@/pages/Commissions/envioUnico'
 
 // 🔴 `flexRender` pinta cada `cell` como componente: si `columns` cambia, React remonta TODAS las celdas y el foco del teclado cae al
@@ -189,6 +190,8 @@ export default function Products() {
 
   // Variantes: la familia abierta en ProductGroupDialog (`?familia=<groupId>` la abre al cargar) y las desplegadas en la lista.
   const { t: tV } = useTranslation('variants')
+  // El plan que trae el inventario, de la versión vigente (null = ya ningún plan), para el aviso de «Ajustar existencias».
+  const planQueTrae = usePlanQueTrae()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [familiaAbierta, setFamiliaAbierta] = useState<string | null>(() => searchParams.get('familia') || null)
@@ -257,7 +260,7 @@ export default function Products() {
         />
       ),
       actions: (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm" className="gap-1.5">
@@ -629,11 +632,12 @@ export default function Products() {
         description: t('products.detail.toasts.deletedDesc'),
       })
     },
-    onError: () => {
+    onError: (error: unknown) => {
       setDeleteDialogOpen(false)
       toast({
         title: tCommon('error'),
-        description: t('products.detail.toasts.saveErrorDesc'),
+        // hz:78d02b29:D1: un 4xx explica qué falta (p. ej. la orden de compra abierta que lo trae).
+        description: mensajeDelServidor4xx(error) ?? t('products.detail.toasts.saveErrorDesc'),
         variant: 'destructive',
       })
     },
@@ -698,8 +702,9 @@ export default function Products() {
         error.response?.status === 403 &&
         error.response?.data?.featureCode === 'INVENTORY_TRACKING' &&
         error.response?.data?.subscriptionRequired === true
+      const planDelInventario = planQueTrae('INVENTORY_TRACKING')
       toast({
-        title: rechazoDePlan ? t('products.toasts.adjustStockPremiumTitle') : tCommon('error'),
+        title: rechazoDePlan ? (planDelInventario ? t('products.toasts.adjustStockPremiumTitle', { plan: planDelInventario.plan }) : t('billing:featureGate.notInPlans')) : tCommon('error'),
         description: rechazoDePlan ? t('products.toasts.adjustStockPremium') : error.response?.data?.message || 'Failed to adjust stock',
         variant: 'destructive',
       })

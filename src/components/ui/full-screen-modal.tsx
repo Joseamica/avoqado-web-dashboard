@@ -37,6 +37,8 @@ interface FullScreenModalProps {
   onEscapeKeyDown?: (event: KeyboardEvent) => void
   /** `data-testid` del botón de cerrar (para pruebas: «Cerrar» por nombre choca con el de un aviso abierto). */
   closeButtonTestId?: string
+  /** Apaga la X mientras algo no debe interrumpirse (p. ej. «Guardando…»); Escape lo decide `onClose`. */
+  closeDisabled?: boolean
   /**
    * Clases del bloque del título. En un celular el título ya va en el flujo y se recorta solo; desde `sm` va centrado encima del header,
    * y ahí un título largo con muchas acciones puede encimarse: pasa un ancho máximo y `*:truncate`.
@@ -56,6 +58,7 @@ export function FullScreenModal({
   onCloseAutoFocus,
   onEscapeKeyDown,
   closeButtonTestId,
+  closeDisabled,
   titleClassName,
 }: FullScreenModalProps) {
   const { t } = useTranslation()
@@ -89,6 +92,7 @@ export function FullScreenModal({
                 className="h-12 w-12 shrink-0 rounded-full"
                 data-tour="bundle-editor-close"
                 data-testid={closeButtonTestId}
+                disabled={closeDisabled}
               >
                 <X className="h-6 w-6" />
                 <span className="sr-only">{t('common:close')}</span>

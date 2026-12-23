@@ -10,13 +10,17 @@
  * Access: OWNER+ only (guarded by OwnerProtectedRoute in router)
  */
 
-import { useState, useMemo, useCallback, useEffect } from 'react'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { type ColumnDef } from '@tanstack/react-table'
 import { getOrganizationTeam, type OrganizationTeamMember } from '@/services/organization.service'
-import { updateOrgTeamMemberEmployeeCode } from '@/services/organizationConfig.service'
+import {
+  getOrgTeamMemberActivity,
+  resetOrgTeamMemberPassword,
+  updateOrgTeamMemberEmployeeCode,
+} from '@/services/organizationConfig.service'
 import { getTeam, adminResetPassword, getStaffActivityLog, type TeamMember as StoresTeamMember } from '@/services/storesAnalysis.service'
 import { teamService } from '@/services/team.service'
 import { Input } from '@/components/ui/input'
@@ -29,6 +33,17 @@ import DataTable from '@/components/data-table'
 import { FilterPill, FilterPillBar, CheckboxFilterContent } from '@/components/filters'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import InviteTeamMemberDialog from '@/pages/Team/components/InviteTeamMemberDialog'
 import { AuditLogTerminal, type AuditLogEntry } from '@/pages/playtelecom/Users/components/AuditLogTerminal'
@@ -40,8 +55,9 @@ import { getRoleBadgeColor } from '@/utils/role-permissions'
 import { useToast } from '@/hooks/use-toast'
 import { StaffRole } from '@/types'
 import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
+import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { cn, includesNormalized } from '@/lib/utils'
-import { correoParaMostrar } from '@/utils/correoDeRelleno'
+import { correoParaMostrar, esCorreoDeRelleno } from '@/utils/correoDeRelleno'
 
 /** Max venue badges visible in the table before showing "+N" */
 const MAX_VISIBLE_VENUES = 2
@@ -83,13 +99,17 @@ interface TeamRow {
 const OrganizationTeam: React.FC = () => {
   const { t } = useTranslation(['organization', 'common', 'team'])
   const { orgId } = useParams<{ orgId: string }>()
-  const { allVenues, activeVenue, staffInfo } = useAuth()
+  const { allVenues, activeVenue, staffInfo, user } = useAuth()
   const { formatDate } = useVenueDateTime()
   const { getDisplayName } = useRoleConfig()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   // Surface the org-specific employee code field only on white-label orgs.
   const isWhiteLabelOrg = useIsOrgWhiteLabel(orgId)
+  // De dónde salen el enlace de contraseña y la actividad de la ficha (hz:720bed89:D1). Las rutas de la organización sirven sin
+  // white-label pero son del dueño de la organización (o soporte); un dueño de una sola sucursal conserva las de white-label si
+  // su organización lo tiene. Sin ninguna, no se ofrece el botón ni se pinta una actividad vacía (antes: 403 y «sin actividad»).
+  const fuenteDeLaFicha: 'org' | 'wl' | null = isOrganizationOwner(user, orgId) ? 'org' : isWhiteLabelOrg ? 'wl' : null
 
   // Context venue for venue-scoped API calls — MUST belong to the organization
   // in the URL, otherwise invitations end up assigned to another org (production
@@ -131,19 +151,27 @@ const OrganizationTeam: React.FC = () => {
   })
   const { data: orgTeam, isLoading } = listQuery
 
-  // Richer team data with staffVenueId for mutations
+  // Respaldo para un SERVIDOR que todavía no manda staffVenueId/active en el equipo de la org. Sólo en white-label: sin el
+  // módulo esta ruta contesta 403 (hz:279511ec:D1).
   const { data: storesTeamData } = useQuery({
     queryKey: ['stores-analysis', contextVenueId, 'team'],
     queryFn: () => getTeam(contextVenueId!),
-    enabled: !!contextVenueId,
+    enabled: !!contextVenueId && isWhiteLabelOrg,
   })
   const storesTeam = storesTeamData?.team
 
   // Activity log for selected member
-  const { data: rawActivityLog = [] } = useQuery({
-    queryKey: ['stores-analysis', contextVenueId, 'activity', selectedMemberId],
-    queryFn: () => getStaffActivityLog(contextVenueId!, selectedMemberId!),
-    enabled: !!contextVenueId && !!selectedMemberId,
+  const {
+    data: rawActivityLog = [],
+    isError: actividadFallo,
+    isPending: actividadCargando,
+  } = useQuery({
+    queryKey: ['team-member-activity', fuenteDeLaFicha, fuenteDeLaFicha === 'org' ? orgId : contextVenueId, selectedMemberId],
+    queryFn: () =>
+      fuenteDeLaFicha === 'org'
+        ? getOrgTeamMemberActivity(orgId!, selectedMemberId!)
+        : getStaffActivityLog(contextVenueId!, selectedMemberId!),
+    enabled: !!selectedMemberId && (fuenteDeLaFicha === 'org' ? !!orgId : fuenteDeLaFicha === 'wl' && !!contextVenueId),
   })
 
   // ---------- Mutations ----------
@@ -155,7 +183,7 @@ const OrganizationTeam: React.FC = () => {
       toast({ title: t('organization:team.roleUpdated', { defaultValue: 'Rol actualizado' }) })
       queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
       queryClient.invalidateQueries({ queryKey: ['stores-analysis', contextVenueId, 'team'] })
-      queryClient.invalidateQueries({ queryKey: ['stores-analysis', contextVenueId, 'activity'] })
+      queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
     },
     onError: (error: any) => {
       toast({
@@ -174,6 +202,7 @@ const OrganizationTeam: React.FC = () => {
           ? t('organization:team.userActivated', { defaultValue: 'Usuario activado' })
           : t('organization:team.userDeactivated', { defaultValue: 'Usuario desactivado' }),
       })
+      queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
       queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
       queryClient.invalidateQueries({ queryKey: ['stores-analysis', contextVenueId, 'team'] })
     },
@@ -186,13 +215,16 @@ const OrganizationTeam: React.FC = () => {
   })
 
   const resetPasswordMutation = useMutation({
-    mutationFn: (userId: string) => adminResetPassword(contextVenueId!, userId),
+    mutationFn: (userId: string) =>
+      fuenteDeLaFicha === 'org' ? resetOrgTeamMemberPassword(orgId!, userId) : adminResetPassword(contextVenueId!, userId),
     // Decisión B (24-sep): ya no hay contraseña temporal; al empleado le llega un enlace a SU correo.
     onSuccess: data => {
       toast({
         title: t('organization:team.resetLinkSent', { defaultValue: 'Enlace enviado' }),
         description: data.message,
       })
+      // El SERVIDOR anota el envío: la actividad abierta se vuelve a pedir (Codex D1 r1 #4).
+      queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
     },
     onError: (error: any) => {
       toast({
@@ -209,6 +241,7 @@ const OrganizationTeam: React.FC = () => {
     onSuccess: () => {
       toast({ title: t('organization:team.employeeCodeUpdated', { defaultValue: 'ID actualizado' }) })
       queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
+      queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
     },
     onError: (error: any) => {
       toast({
@@ -271,7 +304,8 @@ const OrganizationTeam: React.FC = () => {
 
   const selectedMemberName = selectedOrgMember ? `${selectedOrgMember.firstName} ${selectedOrgMember.lastName}`.trim() : ''
 
-  // Merge venue data: org data (venueName, venueSlug, role) + stores data (staffVenueId, active)
+  // La asignación (staffVenueId) y si está activa vienen del equipo de la org; el reporte de white-label sólo es respaldo
+  // para un SERVIDOR anterior (hz:279511ec:D1).
   const selectedMemberVenues = useMemo(() => {
     if (!selectedOrgMember) return []
     return selectedOrgMember.venues.map(orgVenue => {
@@ -279,15 +313,21 @@ const OrganizationTeam: React.FC = () => {
       return {
         venueId: orgVenue.venueId,
         venueName: orgVenue.venueName,
-        role: storesVenue?.role || orgVenue.role,
-        active: storesVenue?.active ?? true,
-        staffVenueId: storesVenue?.staffVenueId || null,
+        role: orgVenue.role,
+        active: orgVenue.active ?? storesVenue?.active ?? true,
+        staffVenueId: orgVenue.staffVenueId ?? storesVenue?.staffVenueId ?? null,
+        puedeCambiarPuesto: orgVenue.puedeCambiarPuesto,
+        puedeDesactivar: orgVenue.puedeDesactivar,
+        puedeActivar: orgVenue.puedeActivar,
+        puestosAsignables: orgVenue.puestosAsignables,
       }
     })
   }, [selectedOrgMember, selectedStoresMember])
 
   // ---------- Role Hierarchy ----------
 
+  // Los botones de puesto y estado los dice el SERVIDOR por sucursal, con las reglas del guardado (hz:720bed89:D4). Si no los
+  // manda (SERVIDOR anterior), la regla de siempre: el puesto de quien mira en la sucursal activa.
   const currentUserRole = staffInfo?.role as StaffRole | undefined
 
   const assignableRoles = useMemo(() => {
@@ -362,12 +402,33 @@ const OrganizationTeam: React.FC = () => {
     [updateRoleMutation],
   )
 
-  const handleStatusToggle = useCallback(
-    (venueId: string, staffVenueId: string | null, currentActive: boolean) => {
-      if (!staffVenueId) return
-      updateStatusMutation.mutate({ venueId, staffVenueId, active: !currentActive })
+  // Doble clic en «Desactivar»/«Activar» de una sucursal (hz:4f44541a:D10, mismo defecto que D8 en «Usuarios»): `isPending` llega en
+  // el siguiente tick y salían dos PATCH; y si el primero ya había vuelto, el mismo botón decía «Activar» y el segundo clic volvía a
+  // prender a la persona. «Desactivar» pide confirmación (un doble clic sólo abre la ventana) y el candado frena el clic del mismo
+  // instante. Tras guardar bien se queda medio segundo: la respuesta puede llegar entre los dos clics del doble clic.
+  const [confirmarDesactivar, setConfirmarDesactivar] = useState<{ venueId: string; staffVenueId: string; venueName: string } | null>(null)
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
+  const cambioBienEn = useRef(0)
+  const cambiarEstado = useCallback(
+    (venueId: string, staffVenueId: string, active: boolean) => {
+      // El aviso del error ya lo da onError; se atrapa fuera del candado para que, si falla, se abra al momento.
+      void conCandado(() =>
+        updateStatusMutation.mutateAsync({ venueId, staffVenueId, active }).then(() => {
+          cambioBienEn.current = Date.now()
+          setConfirmarDesactivar(null)
+        }),
+      ).catch(() => undefined)
     },
-    [updateStatusMutation],
+    [updateStatusMutation, conCandado],
+  )
+  const handleStatusToggle = useCallback(
+    (venueId: string, staffVenueId: string | null, currentActive: boolean, venueName: string) => {
+      if (!staffVenueId) return
+      if (Date.now() - cambioBienEn.current < RATO_DEL_DOBLE_CLIC_MS) return // el segundo clic de un doble clic
+      if (currentActive) setConfirmarDesactivar({ venueId, staffVenueId, venueName })
+      else cambiarEstado(venueId, staffVenueId, true)
+    },
+    [cambiarEstado],
   )
 
   const handleResetPassword = useCallback(() => {
@@ -512,7 +573,9 @@ const OrganizationTeam: React.FC = () => {
               defaultValue: 'Gestiona miembros y roles a nivel organizacion.',
             })}
           />
-          {orgTeam !== undefined && <p className="text-muted-foreground mt-1">{t('organization:team.subtitle', { count: orgTeam.length })}</p>}
+          {orgTeam !== undefined && (
+            <p className="text-muted-foreground mt-1">{t('organization:team.subtitle', { count: orgTeam.length })}</p>
+          )}
         </div>
 
         {/* Invite button — header right */}
@@ -645,18 +708,22 @@ const OrganizationTeam: React.FC = () => {
               </div>
 
               {/* Quick Actions */}
-              <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-border/50">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleResetPassword}
-                  disabled={resetPasswordMutation.isPending}
-                  className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
-                >
-                  <KeyRound className="w-3 h-3 mr-1" />
-                  {t('organization:team.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
-                </Button>
-              </div>
+              {/* Sin correo (entra sólo con PIN) o sin ninguna sucursal activa, el SERVIDOR no manda el enlace: no se ofrece
+                  (Codex D1 r1 #1 y r2 #1). */}
+              {fuenteDeLaFicha && !esCorreoDeRelleno(selectedOrgMember.email) && selectedMemberVenues.some(v => v.active) && (
+                <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-border/50">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResetPassword}
+                    disabled={resetPasswordMutation.isPending}
+                    className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
+                  >
+                    <KeyRound className="w-3 h-3 mr-1" />
+                    {t('organization:team.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
+                  </Button>
+                </div>
+              )}
             </GlassCard>
 
             {/* Employee Code (white-label only — used by orgs like PlayTelecom
@@ -716,7 +783,19 @@ const OrganizationTeam: React.FC = () => {
 
               <GlassCard className="p-0 overflow-hidden divide-y divide-border/50">
                 {selectedMemberVenues.map(venue => {
-                  const editable = canEditMember(venue.role)
+                  // Sólo si llegan los cuatro campos; con uno suelto, la regla de siempre (Codex d4-r1 #5).
+                  const delServidor =
+                    venue.puedeCambiarPuesto !== undefined &&
+                    venue.puedeDesactivar !== undefined &&
+                    venue.puedeActivar !== undefined &&
+                    Array.isArray(venue.puestosAsignables)
+                  const puedePuesto = !!venue.staffVenueId && (delServidor ? !!venue.puedeCambiarPuesto : canEditMember(venue.role))
+                  const puedeEstado =
+                    !!venue.staffVenueId &&
+                    (delServidor ? !!(venue.active ? venue.puedeDesactivar : venue.puedeActivar) : canEditMember(venue.role))
+                  const puestos = delServidor ? (venue.puestosAsignables ?? []) : assignableRoles
+                  // El aviso «No puedes modificar» sólo cuando es por permisos (no cuando falta la asignación).
+                  const sinPermiso = delServidor ? !puedePuesto && !puedeEstado : !canEditMember(venue.role)
                   return (
                     <div key={venue.venueId} className="flex items-center justify-between gap-3 px-4 py-3">
                       {/* Venue name + status dot */}
@@ -727,7 +806,7 @@ const OrganizationTeam: React.FC = () => {
 
                       {/* Role + status actions */}
                       <div className="flex items-center gap-2 shrink-0">
-                        {editable && venue.staffVenueId ? (
+                        {puedePuesto ? (
                           <Select
                             value={venue.role}
                             onValueChange={newRole => handleRoleChange(venue.venueId, venue.staffVenueId, newRole)}
@@ -737,7 +816,7 @@ const OrganizationTeam: React.FC = () => {
                               <SelectValue>{getDisplayName(venue.role)}</SelectValue>
                             </SelectTrigger>
                             <SelectContent>
-                              {assignableRoles.map(r => (
+                              {puestos.map(r => (
                                 <SelectItem key={r} value={r}>
                                   {getDisplayName(r)}
                                 </SelectItem>
@@ -755,11 +834,11 @@ const OrganizationTeam: React.FC = () => {
                           </span>
                         )}
 
-                        {editable && venue.staffVenueId && (
+                        {puedeEstado && (
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleStatusToggle(venue.venueId, venue.staffVenueId, venue.active)}
+                            onClick={() => handleStatusToggle(venue.venueId, venue.staffVenueId, venue.active, venue.venueName)}
                             disabled={isMutating}
                             className={cn(
                               'h-7 text-xs cursor-pointer',
@@ -782,7 +861,7 @@ const OrganizationTeam: React.FC = () => {
                           </Button>
                         )}
 
-                        {!editable && (
+                        {sinPermiso && (
                           <TooltipProvider delayDuration={200}>
                             <Tooltip>
                               <TooltipTrigger asChild>
@@ -806,10 +885,55 @@ const OrganizationTeam: React.FC = () => {
             </div>
 
             {/* Activity Log */}
-            <AuditLogTerminal entries={auditLogEntries} maxHeight={240} />
+            {fuenteDeLaFicha &&
+              (actividadFallo ? (
+                <p className="text-sm text-muted-foreground">
+                  {t('organization:team.activityLoadError', { defaultValue: 'No se pudo cargar la actividad de esta persona.' })}
+                </p>
+              ) : (
+                <AuditLogTerminal entries={auditLogEntries} isLoading={actividadCargando} maxHeight={240} />
+              ))}
           </div>
         )}
       </FullScreenModal>
+
+      {/* Confirmación de «Desactivar» (hz:4f44541a:D10): queda abierta, con el botón apagado, hasta que el servidor contesta. */}
+      {/* Mientras guarda no se cancela: cerrarla no detiene la baja y la dueña creería haberla cancelado. */}
+      <AlertDialog
+        open={!!confirmarDesactivar}
+        onOpenChange={abierta => !updateStatusMutation.isPending && !abierta && setConfirmarDesactivar(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('team:dialogs.removeTitle', { defaultValue: '¿Desactivar miembro del equipo?' })}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('organization:team.deactivateVenueDesc', {
+                name: selectedMemberName,
+                venue: confirmarDesactivar?.venueName ?? '',
+                defaultValue:
+                  '¿Desactivar a {{name}} en «{{venue}}»? Perderá acceso a esa sucursal; su historial de ventas, propinas y comisiones se conserva.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={updateStatusMutation.isPending}>
+              {t('team:dialogs.removeCancel', { defaultValue: 'Cancelar' })}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={e => {
+                e.preventDefault() // se cierra cuando el servidor contesta bien, no al tocar
+                if (confirmarDesactivar) cambiarEstado(confirmarDesactivar.venueId, confirmarDesactivar.staffVenueId, false)
+              }}
+              disabled={updateStatusMutation.isPending}
+              className="bg-amber-600 hover:bg-amber-700"
+            >
+              {updateStatusMutation.isPending
+                ? t('team:dialogs.deactivating', { defaultValue: 'Desactivando...' })
+                : t('team:dialogs.deactivateConfirm', { defaultValue: 'Desactivar' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Invite Modal */}
       {contextVenueId && (

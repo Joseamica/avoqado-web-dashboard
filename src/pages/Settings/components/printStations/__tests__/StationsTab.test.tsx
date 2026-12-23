@@ -18,6 +18,8 @@ const h = vi.hoisted(() => ({
   configShouldError: false,
 }))
 
+// Planes libres (Codex D1 código r1 #1): el texto nombra el plan que trae la función; aquí, el de hoy.
+vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => ({ plan: 'Pro', planes: 'Pro y Premium' }) }))
 vi.mock('@/services/printStations.service', async importOriginal => ({
   ...(await importOriginal<typeof import('@/services/printStations.service')>()),
   getPrintStationsConfig: () => (h.configShouldError ? Promise.reject(new Error('network')) : Promise.resolve(h.config)),

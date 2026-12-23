@@ -133,7 +133,7 @@ export default function TransferDetailPage() {
                 </div>
                 <div>
                   <div className="text-xs uppercase tracking-wide text-muted-foreground">
-                    Artículos
+                    Productos
                   </div>
                   <div className="mt-1 text-lg font-semibold">{transfer.items.length}</div>
                 </div>
@@ -157,7 +157,7 @@ export default function TransferDetailPage() {
           <Card>
             <CardContent className="pt-6 space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold">Artículos transferidos</h2>
+                <h2 className="text-lg font-semibold">Productos transferidos</h2>
                 <div className="relative w-full max-w-xs">
                   <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
@@ -189,7 +189,7 @@ export default function TransferDetailPage() {
                     {filteredItems.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={2} className="h-24 text-center text-muted-foreground">
-                          {search ? 'No hay coincidencias.' : 'No hay artículos en esta transferencia.'}
+                          {search ? 'No hay coincidencias.' : 'No hay productos en esta transferencia.'}
                         </TableCell>
                       </TableRow>
                     ) : (

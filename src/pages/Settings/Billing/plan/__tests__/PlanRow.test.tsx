@@ -35,6 +35,7 @@ const props = (over: Partial<PlanRowProps> = {}): PlanRowProps => ({
   interval: 'monthly',
   onIntervalChange: vi.fn(),
   canManage: true,
+  canCard: true,
   busy: false,
   onCancel: vi.fn(),
   onReactivate: vi.fn(),
@@ -117,6 +118,35 @@ describe('PlanRow', () => {
   it('suspended access is said apart from the contracted plan', () => {
     render(<PlanRow {...props({ origin: CLASSIC, planState: { state: 'suspended' } as never, current: 'PRO', selected: 'PRO' })} />)
     expect(screen.getByRole('alert')).toHaveTextContent('plan.row.paymentPending')
+  })
+
+  // hz:nube0000:nafc2676: con la deuda, «Reanudar» decía «Tu plan fue reactivado» sin haber pagado.
+  it.each(['suspended', 'past_due'])('🔴 debe (%s) y ya canceló: ni «Reanudar» ni «Cancelar plan»; pagar, sí', state => {
+    render(
+      <PlanRow
+        {...props({
+          origin: { ...CLASSIC, cancelAt: CLASSIC.currentPeriodEnd },
+          planState: { state } as never,
+          current: 'PRO',
+          selected: 'PRO',
+        })}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'currentPlan.actions.updatePayment' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'currentPlan.actions.cancel' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'plan.row.resume' })).toBeNull()
+  })
+
+  it('🔴 suspendido: puede pagar o cancelar, pero no elegir otro plan', () => {
+    render(
+      <PlanRow
+        {...props({ origin: CLASSIC, planState: { state: 'suspended' } as never, current: 'PRO', selected: 'PRO' })}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'currentPlan.actions.updatePayment' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'currentPlan.actions.cancel' })).toBeEnabled()
+    // Elegir otro plan era una compra con la deuda encima.
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toBeDisabled()
   })
 
   // D4 + D6 (5-nov-2026): `past_due` CONSERVA el acceso (el servidor lo concede durante la gracia y hasta el 4.º intento).

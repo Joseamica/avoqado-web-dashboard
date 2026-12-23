@@ -38,14 +38,14 @@
     "settlement": {
       "even": "Sin diferencia",
       "collect": "Cobro de la diferencia",
-      "payout": "Devolución de la diferencia"
+      "payout": "Reembolso de la diferencia"
     },
     "methods": {
       "cash": "Efectivo",
       "card": "Tarjeta en terminal",
       "bankTransfer": "Transferencia",
       "giftCard": "Saldo a favor",
-      "tender": "Forma de pago original",
+      "tender": "Forma de pago del negocio",
       "storeCredit": "Saldo a favor"
     },
     "reasons": {
@@ -57,7 +57,8 @@
       "chargeAmountMismatch": "La terminal cobró otro importe",
       "lateChargeAfterRelease": "El cobro llegó después de cancelar el cambio",
       "terminalRefundAfterExchange": "La terminal devolvió a la tarjeta lo que ya respaldaba este cambio",
-      "originalChangedWhilePending": "La venta original cambió mientras se cobraba"
+      "originalChangedWhilePending": "La venta original cambió mientras se cobraba",
+      "packMoneyReserved": "El paquete del folio no conserva su dinero: revísalo en el folio"
     },
     "staff": "Lo hizo: {{name}}",
     "expectedCharge": "Importe esperado: {{amount}}",
@@ -89,11 +90,11 @@
     },
     "yourPayment": {
       "title": "¡Este es TU cobro de {{amount}}! 🎉",
-      "description": "Llegó al instante desde la terminal hasta tu dashboard — con propina, método de pago y quién cobró."
+      "description": "Llegó al instante desde la terminal hasta tu dashboard — con propina, forma de pago y quién cobró."
     },
     "feedFallback": {
       "title": "Aquí caen tus cobros, al instante",
-      "description": "Cada venta de la terminal aparece aquí al momento — con propina, método de pago y quién cobró. Los cobros que ves son datos de ejemplo de este negocio demo."
+      "description": "Cada venta de la terminal aparece aquí al momento — con propina, forma de pago y quién cobró. Los cobros que ves son datos de ejemplo de este negocio demo."
     },
     "reservations": {
       "title": "📅 Reservaciones",
@@ -128,11 +129,11 @@
     },
     "linkFallback": {
       "title": "Tus ligas de pago viven aquí",
-      "description": "Crea ligas de monto fijo, abierto o por artículo y compártelas por WhatsApp, QR o link directo."
+      "description": "Crea ligas de monto fijo, abierto o por producto y compártelas por WhatsApp, QR o link directo."
     },
     "linkPayment": {
       "title": "Y aquí está el pago de tu liga 💸",
-      "description": "El cobro de {{amount}} llegó a Transacciones como cualquier venta — con método de pago y canal web."
+      "description": "El cobro de {{amount}} llegó a Transacciones como cualquier venta — con forma de pago y canal web."
     },
     "ligaComplete": {
       "title": "Cobra a distancia, sin terminal",
@@ -163,8 +164,8 @@
     "searchPlaceholder": "Buscar...",
     "merchantAccount": "Cuenta Comercial",
     "allMerchantAccounts": "Todas las Cuentas",
-    "method": "Método de Pago",
-    "allMethods": "Todos los Métodos",
+    "method": "Forma de pago",
+    "allMethods": "Todas las formas de pago",
     "source": "Origen",
     "allSources": "Todos los Orígenes",
     "waiter": "Mesero",
@@ -182,7 +183,7 @@
     "notAvailable": "N/D",
     "tip": "Propina",
     "source": "Origen",
-    "method": "Método",
+    "method": "Forma de pago",
     "status": "Estado",
     "subtotal": "Subtotal",
     "profit": "Ganancia Avoqado",
@@ -209,7 +210,7 @@
     "credit_card": "Tarjeta de crédito",
     "creditCard": "Tarjeta de Crédito",
     "debitCard": "Tarjeta de Débito",
-    "digitalWallet": "Monedero Digital",
+    "digitalWallet": "Cartera digital",
     "bankTransfer": "Transferencia Bancaria",
     "cryptocurrency": "Criptomoneda",
     "other": "Otro",
@@ -246,7 +247,7 @@
     "UNKNOWN": "Desconocido"
   },
   "receipt": {
-    "loading": "Cargando tu recibo digital...",
+    "loading": "Cargando tu ticket digital...",
     "statuses": {
       "VIEWED": "Visto",
       "SENT": "Enviado",
@@ -257,26 +258,28 @@
       "CASH": "Efectivo",
       "CREDIT_CARD": "Tarjeta de crédito",
       "DEBIT_CARD": "Tarjeta de débito",
-      "DIGITAL_WALLET": "Billetera digital",
+      "DIGITAL_WALLET": "Cartera digital",
       "BANK_TRANSFER": "Transferencia bancaria",
-      "CRYPTOCURRENCY": "Criptomoneda"
+      "CRYPTOCURRENCY": "Criptomoneda",
+      "OTHER": "Otro método"
     },
     "labels": {
-      "receipt": "Recibo",
-      "order": "Orden",
+      "receipt": "Ticket",
+      "order": "Folio",
       "date": "Fecha",
       "time": "Hora",
-      "servedBy": "Atendido por",
+      "servedBy": "Atendió",
       "customer": "Cliente",
-      "itemsTitle": "Productos ordenados",
+      "itemsTitle": "Productos",
       "quantity": "Cantidad: {{count}}",
       "weightPrice": "{{weight}} kg × {{price}}/kg",
       "courtesy": "Cortesía",
       "note": "Nota: {{note}}",
       "weight": "Peso: {{weight}} kg",
       "unitPrice": "{{count}}× {{price}}",
+      "extraIncluded": "+{{price}} incluido",
       "noItems": "No se registraron productos individuales",
-      "orderTotal": "Total de la orden",
+      "orderTotal": "Total de la venta",
       "subtotal": "Subtotal",
       "taxes": "Impuestos",
       "addedTax": "IVA agregado",
@@ -288,8 +291,9 @@
       "total": "Total",
       "paidInCash": "Pagado en efectivo",
       "totalRefunded": "Total reembolsado",
-      "shareThisReceipt": "Compartir este recibo",
-      "cashRounding": "Redondeo"
+      "shareThisReceipt": "Compartir este ticket",
+      "cashRounding": "Redondeo",
+      "deliveryFee": "Cargos del pedido a domicilio"
     },
     "actions": {
       "copied": "¡Copiado!",
@@ -301,10 +305,10 @@
     "footer": {
       "thanks": "¡Gracias por tu preferencia!",
       "seeYou": "Esperamos verte pronto en {{venue}}",
-      "generatedBy": "Recibo digital generado por Avoqado",
+      "generatedBy": "Ticket digital generado por Avoqado",
       "sentTo": "Enviado a: {{email}}",
-      "refundProcessed": "Reembolso Procesado",
-      "refundMessage": "Tu reembolso ha sido procesado exitosamente. El monto será acreditado a tu método de pago original."
+      "refundProcessed": "Reembolso procesado",
+      "refundMessage": "Tu reembolso quedó procesado."
     },
     "paymentStatus": {
       "COMPLETED": "Pago completado",
@@ -313,14 +317,14 @@
     },
     "errors": {
       "invalidResponse": "Formato de respuesta inválido del servidor",
-      "notImplemented": "La visualización de recibos en el panel aún no está implementada",
-      "invalidIdentifier": "Identificador de recibo inválido",
-      "load": "Error al cargar el recibo"
+      "notImplemented": "La vista del ticket en el panel aún no está lista",
+      "invalidIdentifier": "El enlace del ticket no es válido",
+      "load": "No se pudo cargar el ticket"
     },
     "toasts": {
       "linkCopied": {
         "title": "¡Enlace copiado!",
-        "desc": "El enlace del recibo se ha copiado al portapapeles"
+        "desc": "Se copió el enlace del ticket"
       },
       "copyError": {
         "title": "Error",
@@ -328,16 +332,16 @@
       },
       "shared": {
         "title": "¡Compartido!",
-        "desc": "El recibo ha sido compartido exitosamente"
+        "desc": "Se compartió el ticket"
       }
     },
     "share": {
-      "title": "Recibo de {{venue}}",
-      "text": "Recibo digital de {{venue}}"
+      "title": "Ticket de {{venue}}",
+      "text": "Ticket digital de {{venue}}"
     },
     "printing": {
       "title": "Imprimiendo...",
-      "desc": "Se ha enviado el recibo a la impresora"
+      "desc": "Se mandó el ticket a la impresora"
     },
     "email": {
       "soon": {
@@ -383,8 +387,8 @@
     "deleteWarning": "Esta acción eliminará permanentemente este pago. Esta acción no se puede deshacer.",
     "actions": {
       "title": "Acciones del Pago",
-      "sendReceipt": "Enviar Recibo Digital",
-      "viewReceipt": "Ver Recibo",
+      "sendReceipt": "Enviar ticket digital",
+      "viewReceipt": "Ver ticket",
       "copyId": "Copiar ID",
       "export": "Exportar",
       "paymentIdLabel": "ID de Pago"
@@ -393,7 +397,7 @@
       "base": "Monto Base",
       "tips": "Propinas",
       "total": "Total",
-      "method": "Método",
+      "method": "Forma de pago",
       "waiter": "Mesero",
       "waiterUnknown": "N/A",
       "merchantAccount": "Cuenta Comercial",
@@ -419,12 +423,12 @@
     },
     "timeline": {
       "title": "Actividad Reciente",
-      "receiptViewed": "Recibo visto",
-      "receiptSent": "Recibo enviado",
+      "receiptViewed": "Ticket visto",
+      "receiptSent": "Ticket enviado",
       "paymentProcessed": "Pago procesado",
       "statusUpdated": "Estado actualizado",
-      "orderCreated": "Orden creada",
-      "orderCompleted": "Orden completada",
+      "orderCreated": "Venta creada",
+      "orderCompleted": "Venta completada",
       "reviewReceived": "Reseña recibida",
       "settlementPending": "Liquidación pendiente",
       "settlementEstimated": "estimado"
@@ -437,10 +441,10 @@
       "merchantAccountDesc": "Información de la cuenta comercial",
       "cardDetails": "Detalles del Pago con Tarjeta",
       "cardDetailsDesc": "Información de la tarjeta y procesamiento",
-      "orderItems": "Productos de la Orden",
-      "orderItemsDesc": "Detalle de los productos en esta orden",
-      "venueInfo": "Información del Establecimiento",
-      "venueInfoDesc": "Datos del establecimiento donde se realizó el pago"
+      "orderItems": "Productos de la venta",
+      "orderItemsDesc": "Detalle de los productos en esta venta",
+      "venueInfo": "Información de la sucursal",
+      "venueInfoDesc": "Datos de la sucursal donde se realizó el pago"
     },
     "fields": {
       "dateTime": "Fecha y Hora",
@@ -449,8 +453,8 @@
       "table": "Mesa",
       "noTable": "Sin mesa",
       "referenceNumber": "Número de Referencia",
-      "orderId": "Número de Orden",
-      "shiftId": "ID de Turno",
+      "orderId": "Folio",
+      "shiftId": "ID del corte",
       "entryMode": "Modo de Entrada",
       "merchantName": "Nombre del Comercio",
       "bankName": "Banco",
@@ -461,9 +465,9 @@
       "paymentType": "Tipo de Pago",
       "splitType": "Tipo de División",
       "kitchenStatus": "Estado de Cocina",
-      "orderStatus": "Estado de Orden",
-      "orderCreated": "Orden Creada",
-      "orderCompleted": "Orden Completada",
+      "orderStatus": "Estado de la venta",
+      "orderCreated": "Venta creada",
+      "orderCompleted": "Venta completada",
       "paymentProcessed": "Pago Procesado",
       "card": "Tarjeta",
       "processor": "Procesador"
@@ -555,27 +559,27 @@
       "CANCELLED": "Cancelado"
     },
     "receipts": {
-      "title": "Recibos Digitales",
-      "description": "Historial completo de recibos enviados para esta transacción",
-      "loading": "Cargando recibos...",
-      "noReceipts": "Sin recibos",
-      "noReceiptsDesc": "No hay recibos disponibles para este pago.",
-      "view": "Ver recibo",
+      "title": "Tickets digitales",
+      "description": "Historial completo de tickets enviados para esta transacción",
+      "loading": "Cargando tickets...",
+      "noReceipts": "Sin tickets",
+      "noReceiptsDesc": "No hay tickets disponibles para este pago.",
+      "view": "Ver ticket",
       "openPublic": "Abrir enlace público",
       "copyLink": "Copiar enlace",
-      "none": "No se han enviado recibos digitales para esta transacción.",
+      "none": "No se han enviado tickets digitales para esta transacción.",
       "noRecipient": "Sin destinatario"
     },
     "receiptsDialog": {
-      "title": "Detalles del Recibo",
-      "receiptId": "ID del Recibo",
-      "receiptNumber": "Número de Recibo",
+      "title": "Detalles del ticket",
+      "receiptId": "ID del ticket",
+      "receiptNumber": "Número de ticket",
       "status": "Estado",
       "recipient": "Destinatario",
       "createdDate": "Fecha de Creación",
       "publicLink": "Enlace Público",
-      "receiptLink": "Enlace del recibo",
-      "viewFull": "Ver Recibo Completo"
+      "receiptLink": "Enlace del ticket",
+      "viewFull": "Ver ticket completo"
     },
     "tipsDetail": {
       "description": "Información de propina para esta transacción",
@@ -591,10 +595,10 @@
       "info": "Info",
       "table": "Mesa",
       "waiter": "Mesero",
-      "receipts": "Recibos",
-      "order": "Orden",
+      "receipts": "Tickets",
+      "order": "Folio",
       "processedBy": "Procesado por",
-      "shift": "Turno",
+      "shift": "Corte de caja",
       "noBeneficiary": "Sin beneficiario",
       "editMode": "Modo Edición",
       "covers": "Comensales",
@@ -603,7 +607,7 @@
       "people": "personas"
     },
     "venue": {
-      "name": "Establecimiento",
+      "name": "Sucursal",
       "address": "Dirección",
       "city": "Ciudad",
       "country": "País",
@@ -622,9 +626,9 @@
       "send": "Enviar"
     },
     "toast": {
-      "receiptSentTitle": "Recibo enviado",
-      "receiptSentDesc": "El recibo digital ha sido enviado exitosamente.",
-      "receiptErrorDesc": "Error al enviar el recibo. Por favor intenta de nuevo.",
+      "receiptSentTitle": "Ticket enviado",
+      "receiptSentDesc": "El ticket digital ha sido enviado exitosamente.",
+      "receiptErrorDesc": "Error al enviar el ticket. Por favor intenta de nuevo.",
       "deletedDesc": "El pago ha sido eliminado exitosamente",
       "deleteErrorDesc": "No se pudo eliminar el pago",
       "updatedDesc": "El pago ha sido actualizado exitosamente",
@@ -633,12 +637,14 @@
     "stats": {
       "base": "Base",
       "tip": "Propina",
-      "method": "Método",
+      "method": "Forma de pago",
       "table": "Mesa",
       "source": "Fuente"
     },
     "cashRounding": "Redondeo de efectivo",
-    "cashReceived": "Efectivo"
+    "cashReceived": "Efectivo",
+    "deliveryFee": "Cargos del pedido a domicilio",
+    "appPromotion": "Promoción de la app"
   },
   "paymentProviders": {
     "title": "Proveedores de Pago",
@@ -673,7 +679,7 @@
     "tableDesc": "Credenciales seguras de cuentas de comercio para procesamiento de pagos",
     "searchPlaceholder": "Buscar cuentas...",
     "filterByVenue": "Filtrar por sucursal",
-    "allVenues": "Todas las Sucursales",
+    "allVenues": "Todas las sucursales",
     "columns": {
       "account": "Cuenta",
       "provider": "Proveedor",
@@ -697,7 +703,7 @@
       "perTransaction": "por transacción"
     },
     "cardTypes": {
-      "title": "Desglose de Métodos de Pago",
+      "title": "Desglose por forma de pago",
       "transactions": "transacciones",
       "average": "prom"
     },
@@ -733,7 +739,7 @@
     "processorLegacy": "Sistema Heredado",
     "processorMenta": "Menta",
     "processorClip": "Clip",
-    "venuePricing": "Precios de Sucursal",
+    "venuePricing": "Precios de la sucursal",
     "venuePricingDesc": "Tarifas cobradas a esta sucursal",
     "providerCosts": "Costos de Proveedor",
     "providerCostsDesc": "Costos pagados a proveedores de pago",
@@ -778,7 +784,7 @@
     "amex": "Amex",
     "international": "Internacional",
     "providerCost": "Costo de Proveedor",
-    "venueCharge": "Cargo a Sucursal",
+    "venueCharge": "Cargo a la sucursal",
     "netProfit": "Beneficio Neto",
     "margin": "margen"
   },
@@ -794,7 +800,13 @@
     "error": "No se pudo emitir el reembolso",
     "errors": {
       "unknown": "No supimos si se emitió el reembolso. Si lo intentas otra vez en esta misma ventana, no se duplica. Si la cierras, revisa los reembolsos de este pago antes de hacer otro.",
-      "forbidden": "No tienes permiso para emitir reembolsos. Pídeselo a quien administra el negocio."
+      "forbidden": "No tienes permiso para emitir reembolsos. Pídeselo a quien administra el negocio.",
+      "packMoneyReserved": "Lo del paquete se devuelve en la venta, con «Devolver paquete»."
+    },
+    "packCap": {
+      "loading": "Leyendo cuánto se puede devolver sin tocar el paquete…",
+      "failed": "No se pudo leer cuánto se puede devolver sin tocar el paquete.",
+      "retry": "Reintentar"
     },
     "reasons": {
       "RETURNED_GOODS": "Productos devueltos",
@@ -807,22 +819,22 @@
       "title": "Reabastecer existencias",
       "skip": "Omitir",
       "confirm": "Reabastecer existencias",
-      "heading": "Seleccionar artículos para reabastecer",
-      "note": "Los artículos se reabastecerán en el lugar de compra original: {{venue}}"
+      "heading": "Seleccionar productos para reabastecer",
+      "note": "Los productos se reabastecerán en el lugar de compra original: {{venue}}"
     },
     "title": "Emitir reembolso",
-    "description": "Elige qué devolver y por qué.",
+    "description": "Elige qué reembolsar y por qué.",
     "tabs": {
-      "items": "Reembolsar artículos",
+      "items": "Reembolsar productos",
       "amount": "Reembolsos por importe"
     },
     "processing": "Procesando...",
     "confirm": "Reembolsar",
     "items": {
-      "heading": "Selecciona los artículos a reembolsar",
-      "note": "El importe del artículo incluye impuestos y descuentos, si aplica. La comisión del empleado obtenida de la venta original no será modificada.",
+      "heading": "Selecciona los productos a reembolsar",
+      "note": "El importe del producto incluye impuestos y descuentos, si aplica. Si la venta le dio comisión al empleado, se le descuenta la parte de lo reembolsado.",
       "column": {
-        "item": "Artículos",
+        "item": "Productos",
         "amount": "Importe"
       },
       "customLabel": "Importe personalizado",
@@ -830,10 +842,12 @@
       "each": "c/u",
       "tipUntouched": "Sin tocar la propina del mesero",
       "includeTip": "Incluir propina en el reembolso",
-      "includeTipOn": "Se devuelve también la propina del cobro.",
-      "includeTipOff": "Solo se reembolsan los artículos; la propina del mesero queda intacta.",
+      "includeTipOn": "Se reembolsa también la propina del cobro.",
+      "includeTipOff": "Solo se reembolsan los productos; la propina del mesero queda intacta.",
       "partialRefunded": "{{refunded}} de {{total}} ya se reembolsó",
-      "tipIncluded": "Incluye {{amount}} de propina"
+      "tipIncluded": "Incluye {{amount}} de propina",
+      "packNote": "Lo del paquete se devuelve en la venta, con «Devolver paquete»",
+      "packNoteLink": "Ir a la venta"
     },
     "confirmHeading": "Selecciona el motivo del reembolso",
     "amount": {
@@ -842,10 +856,11 @@
       "reason": "Motivo del reembolso",
       "selectReason": "Selecciona un motivo",
       "heading": "Selecciona el importe a reembolsar",
-      "note1": "Al devolver un importe (en lugar de un artículo específico) puede haber discrepancias en tu inventario y en tus informes de ventas de artículos.",
+      "note1": "Al reembolsar un importe (en lugar de un producto específico) puede haber discrepancias en tu inventario y en tus informes de ventas de productos.",
       "asMax": "como máximo",
       "includeTip": "Incluir propina en el reembolso",
       "includeTipOn": "El reembolso se divide proporcionalmente entre la venta y la propina del pago original.",
+      "includeTipPack": "De la venta salen hasta {{amount}}; lo demás sale de la propina.",
       "includeTipOff": "Solo se reembolsa el producto; la propina del mesero queda intacta.",
       "exceeds": "El importe excede el máximo reembolsable"
     },
@@ -855,6 +870,10 @@
     "alreadyIssued": "Desde esta ventana ya se emitió un reembolso con otros datos (el que no se pudo confirmar sí entró). Revisa los reembolsos de este pago; si necesitas otro, cierra y vuelve a abrir esta ventana."
   },
   "customer": {
+    "form": {
+      "createdNotLinked": "El cliente ya quedó guardado. Falta confirmar que quedó asociado a este pago.",
+      "linkToPayment": "Asociar al pago"
+    },
     "unlinkBlocked": {
       "paid": "Esta venta ya se cobró: su cliente se queda y no se puede quitar.",
       "cancelled": "Esta venta está cancelada: ya no se le cambia el cliente.",

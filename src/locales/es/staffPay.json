@@ -3,7 +3,8 @@
   "subtitle": "Clases, comisiones y propinas de cada persona, en un solo recibo por periodo.",
   "disabled": {
     "title": "Pago al personal no está activo en tu negocio",
-    "description": "Viene incluido en el plan Pro, o se contrata suelto por sucursal. Pídeselo a Avoqado."
+    "description": "Viene incluido en el plan {{plan}}, o se contrata suelto por sucursal. Pídeselo a Avoqado.",
+    "descriptionFuera": "Se contrata suelto por sucursal. Pídeselo a Avoqado."
   },
   "activation": {
     "title": "Activa pago al personal",
@@ -11,7 +12,8 @@
     "noMoney": "Avoqado no mueve dinero: registra lo que tú pagas por fuera.",
     "since": "Desde el {{fecha}} entran las clases y las comisiones de las sedes que marques. Las propinas entran sólo si prendes «Pagar las propinas en el recibo», y desde ese momento. Lo anterior no entra; si debes algo, agrégalo como ajuste.",
     "venues": "Sedes que entran al activar",
-    "venueNoPlan": "Viene en el plan Pro o se contrata suelto por sucursal.",
+    "venueNoPlan": "Viene en el plan {{plan}} o se contrata suelto por sucursal.",
+    "venueNoPlanFuera": "Se contrata suelto por sucursal.",
     "noVenues": "Marca al menos una sede para activar.",
     "venuesError": "No se pudo cargar la lista de sedes.",
     "periodicityFixed": "Ya hay periodos guardados: la frecuencia ya no se puede cambiar.",
@@ -221,7 +223,7 @@
       "DIFERENCIA": "Diferencias",
       "AJUSTE": "Ajustes"
     },
-    "pendingTitle": "Devoluciones que se descontarán solas",
+    "pendingTitle": "Reembolsos que se descontarán solos",
     "pendingHelp": "No están en el total de arriba: cada una se descuenta en el cierre que dice.",
     "pendingLine": "{{monto}} se descontará solo {{cuando}}.",
     "pendingAtClose": "al cerrar el periodo de {{periodo}}",
@@ -407,15 +409,15 @@
     "reversals_other": "Incluye {{count}} comisiones anuladas que se descuentan.",
     "tipsWithoutOwner_one": "{{count}} propina sin persona ({{total}}) no entra al recibo. Asigna en la orden quién atendió y entrará en el siguiente cierre.",
     "tipsWithoutOwner_other": "{{count}} propinas sin persona ({{total}}) no entran al recibo. Asigna en cada orden quién atendió y entrarán en el siguiente cierre.",
-    "commissionsToReview_one": "{{count}} cobro o devolución con comisión por revisar: no entra hasta resolverla.",
-    "commissionsToReview_other": "{{count}} cobros o devoluciones con comisión por revisar: no entran hasta resolverlas.",
+    "commissionsToReview_one": "{{count}} cobro o reembolso con comisión por revisar: no entra hasta resolverlo.",
+    "commissionsToReview_other": "{{count}} cobros o reembolsos con comisión por revisar: no entran hasta resolverlos.",
     "bySede": {
       "title": "Por sede",
       "entra": "Entra: {{cuenta}}.",
       "entraNada": "No entra nada.",
       "fuera": "No entra en este cierre: {{cuenta}}."
     },
-    "pendingTitle": "Devoluciones que este cierre no descuenta",
+    "pendingTitle": "Reembolsos que este cierre no descuenta",
     "deactivateSede": "Desactivar {{sede}}",
     "people_one": "{{count}} persona",
     "people_other": "{{count}} personas",
@@ -495,8 +497,8 @@
     "periodWithDate": "el periodo abierto que incluye el {{fecha}}",
     "amountInvalid": "Escribe un monto mayor a $0 y de hasta $1,000,000.00, con máximo 2 decimales.",
     "outOfRange": "Un ajuste sólo puede ir a un periodo de los últimos 12 meses (desde el {{desde}}).",
-    "pendingOne": "{{persona}} tiene {{monto}} en devoluciones que se descontarán solas {{cuando}}. Si este ajuste es por eso, no lo registres.",
-    "pendingMany": "{{persona}} tiene {{monto}} en devoluciones que se descontarán solas. Si este ajuste es por eso, no lo registres:",
+    "pendingOne": "{{persona}} tiene {{monto}} en reembolsos que se descontarán solos {{cuando}}. Si este ajuste es por eso, no lo registres.",
+    "pendingMany": "{{persona}} tiene {{monto}} en reembolsos que se descontarán solos. Si este ajuste es por eso, no lo registres:",
     "uncertain": "No sabemos si se guardó. Vuelve a intentar: si ya se guardó, no se duplica.",
     "uncertainEdited": "El ajuste anterior ({{monto}} para {{persona}}) pudo haberse guardado. Si lo cambias y ya estaba guardado, no se guarda otro: te diremos cuál quedó.",
     "keyReusedSaved": "El ajuste anterior sí se guardó: {{monto}} para {{persona}} ({{motivo}}), en el periodo del {{start}} al {{end}}. Este cambio no se guardó. Si querías otro ajuste distinto, cierra esta ventana y agrégalo de nuevo.",
@@ -603,9 +605,12 @@
       "sinActivar": "Lo que queda fuera desde el {{desde}}: {{cuenta}}. Actívala para que entre.",
       "antesDe": "Lo que queda fuera, de antes del {{desde}}: {{cuenta}}."
     },
-    "sinPlan": "Pago al personal viene en el plan Pro o se contrata suelto por sucursal.",
-    "sinPlanPrecio": "Pago al personal viene en el plan Pro o se contrata suelto por {{precio}} + IVA al mes en esta sucursal.",
-    "sinPlanPrecioIvaIncluido": "Pago al personal viene en el plan Pro o se contrata suelto por {{precio}} al mes, IVA incluido, en esta sucursal.",
+    "sinPlan": "Pago al personal viene en el plan {{plan}} o se contrata suelto por sucursal.",
+    "sinPlanFuera": "Pago al personal se contrata suelto por sucursal.",
+    "sinPlanPrecio": "Pago al personal viene en el plan {{plan}} o se contrata suelto por {{precio}} + IVA al mes en esta sucursal.",
+    "sinPlanPrecioFuera": "Pago al personal se contrata suelto por {{precio}} + IVA al mes en esta sucursal.",
+    "sinPlanPrecioIvaIncluido": "Pago al personal viene en el plan {{plan}} o se contrata suelto por {{precio}} al mes, IVA incluido, en esta sucursal.",
+    "sinPlanPrecioIvaIncluidoFuera": "Pago al personal se contrata suelto por {{precio}} al mes, IVA incluido, en esta sucursal.",
     "sinPermiso": "Para activar o desactivar una sede necesitas el permiso «Cerrar periodos y registrar pagos» en ella. Pídeselo al dueño del negocio.",
     "cambiaDeSede": "Para activar o desactivar sedes, entra desde una sede donde tengas el permiso «Cerrar periodos y registrar pagos».",
     "sinDiasHoy": "El periodo de hoy ya está cerrado en esta sede: podrás activarla cuando empiece el siguiente.",
@@ -653,8 +658,8 @@
     "ultimoDiaHoy": "Último día: hoy. Podrás volver a activarla desde mañana.",
     "cambiaDeSedeA": "Para activar o desactivar sedes, entra desde una sede donde tengas el permiso «Cerrar periodos y registrar pagos»: {{sedes}}."
   },
-  "orgPermission": "Para esto necesitas el permiso «Cerrar periodos y registrar pagos» en todas las sedes de la organización. Pídeselo al dueño del negocio.",
-  "orgConfigPermission": "Para esto necesitas el permiso «Configurar pago al personal» en todas las sedes de la organización. Pídeselo al dueño del negocio.",
+  "orgPermission": "Para esto necesitas el permiso «Cerrar periodos y registrar pagos» en todas las sedes del negocio. Pídeselo al dueño del negocio.",
+  "orgConfigPermission": "Para esto necesitas el permiso «Configurar pago al personal» en todas las sedes del negocio. Pídeselo al dueño del negocio.",
   "offline": {
     "willSend": "Sin conexión: se enviará cuando vuelva la red. Si cancelas, no se registra.",
     "willSendClose": "Sin conexión: se enviará cuando vuelva la red. Si cierras esta ventana, no se cierra el periodo.",
@@ -668,7 +673,7 @@
     "willSendPeriodicity": "Sin conexión: se enviará cuando vuelva la red. Si cancelas, la frecuencia no cambia.",
     "willCalculate": "Sin conexión: se calculará al volver la red.",
     "willCalculateClose": "Sin conexión: el cierre se calcula cuando vuelva la red.",
-    "willCalculatePending": "Sin conexión: las devoluciones pendientes de esta persona se revisan cuando vuelva la red.",
+    "willCalculatePending": "Sin conexión: los reembolsos pendientes de esta persona se revisan cuando vuelva la red.",
     "cancelSend": "Cancelar envío"
   },
   "arrivals": {

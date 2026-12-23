@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/button'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
+import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { Currency } from '@/utils/currency'
@@ -34,7 +36,7 @@ export default function AppliedDiscounts() {
   const { formatDateTime } = useVenueDateTime()
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
-  const defaultDateRange = useMemo(() => getLast7Days(venueTimezone), [venueTimezone])
+  const defaultDateRange = useMemo(() => getLast7Days(venueTimezone, HORA_DE_CORTE), [venueTimezone])
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({ from: defaultDateRange.from, to: defaultDateRange.to })
   const [reason, setReason] = useState<string | undefined>(undefined)
   const [page, setPage] = useState(1)
@@ -78,12 +80,13 @@ export default function AppliedDiscounts() {
           title={t('appliedDiscounts.title', { defaultValue: 'Descuentos' })}
           className="text-2xl font-bold"
           tooltip={t('appliedDiscounts.info', {
-            defaultValue: 'Los descuentos que se dieron en las ventas del periodo, con su motivo, quién lo aplicó y quién lo aprobó.',
+            defaultValue:
+              'Los descuentos que se dieron en las ventas del periodo, con su motivo, quién lo aplicó y quién lo aprobó. Si una cuenta se separó, su descuento sale en cada cuenta con su parte, y arriba se cuenta una sola vez.',
           })}
         />
       </div>
 
-      <div className="flex items-center">
+      <div className="flex flex-wrap items-center gap-3">
         <DateRangePicker
           initialDateFrom={dateRange.from}
           initialDateTo={dateRange.to}
@@ -91,7 +94,9 @@ export default function AppliedDiscounts() {
           align="start"
           locale={i18n.language}
           showCompare={false}
+          horaDeCorte={HORA_DE_CORTE}
         />
+        <LeyendaDelCorte />
       </div>
 
       <AvisoDeCarga query={query} hayDatos={data !== undefined} />
@@ -210,7 +215,7 @@ export default function AppliedDiscounts() {
           <div className="flex items-center justify-between gap-3 border-t border-border/50 px-4 py-3">
             <p className="text-xs text-muted-foreground">
               {t('appliedDiscounts.pageInfo', {
-                defaultValue: 'Página {{page}} de {{totalPages}} · {{total}} descuentos',
+                defaultValue: 'Página {{page}} de {{totalPages}} · {{total}} renglones',
                 page: data.pagination.page,
                 totalPages: data.pagination.totalPages,
                 total: data.pagination.total,

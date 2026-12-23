@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
-import { ArrowUpDown, MoreHorizontal, Package, Pencil, Plus, Power, Search, X } from 'lucide-react'
+import { AlertTriangle, ArrowUpDown, MoreHorizontal, Package, Pencil, Plus, Power, Search, X } from 'lucide-react'
 import { useState, useCallback, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -42,6 +42,7 @@ import { includesNormalized } from '@/lib/utils'
 import CreditPackFormModal from './CreditPackForm'
 import CreditPackPurchasesTab from './CreditPackPurchases'
 import CreditPackTransactionsTab from './CreditPackTransactions'
+import { soloEnCaja } from './paqueteVendible'
 
 // ─── Hash-based tabs ───────────────────────────────────────
 const VALID_TABS = ['packs', 'purchases', 'transactions'] as const
@@ -127,7 +128,8 @@ export default function CreditPacks() {
     let result = packsData || []
     if (statusFilter.length > 0) {
       result = result.filter(p => {
-        const status = p.active ? 'active' : 'inactive'
+        // hz:3a184f5b:D5 (Codex r7 #2): prendido pero frenado por una clase ya no es «A la venta».
+        const status = !p.active ? 'inactive' : (p.clasesSinPaquetes?.length ?? 0) > 0 ? 'notSold' : 'active'
         return statusFilter.includes(status)
       })
     }
@@ -147,6 +149,7 @@ export default function CreditPacks() {
   const statusOptions = useMemo(
     () => [
       { value: 'active', label: t('status.onSale', { defaultValue: 'A la venta' }) },
+      { value: 'notSold', label: t('notSold.label') },
       { value: 'inactive', label: t('status.offSale', { defaultValue: 'No disponible' }) },
     ],
     [t],
@@ -155,6 +158,7 @@ export default function CreditPacks() {
   const statusLabels = useMemo(
     () => ({
       active: t('status.onSale', { defaultValue: 'A la venta' }),
+      notSold: t('notSold.label'),
       inactive: t('status.offSale', { defaultValue: 'No disponible' }),
     }),
     [t],
@@ -232,7 +236,9 @@ export default function CreditPacks() {
         cell: ({ row }) => (
           <span className="text-sm text-muted-foreground">
             {row.original.validityDays
-              ? t('validity.days', { days: row.original.validityDays })
+              ? row.original.validityStartsOnFirstClass
+                ? t('validity.fromFirstClass', { count: row.original.validityDays })
+                : t('validity.days', { days: row.original.validityDays })
               : t('validity.noExpiry')}
           </span>
         ),
@@ -261,6 +267,30 @@ export default function CreditPacks() {
                   : t('status.toggleOn', { defaultValue: 'Activar venta' })}
               </TooltipContent>
             </Tooltip>
+            {/* hz:3a184f5b:D5: prendido pero el SERVIDOR no lo vende (o sólo en caja). La razón va escrita, no en un cuadro
+                flotante: se lee igual con mouse, táctil o teclado (Codex D5 r6 #4). */}
+            {row.original.active && (row.original.clasesSinPaquetes?.length ?? 0) > 0 && (
+              <div className="mt-1 space-y-0.5">
+                <Badge variant="outline" className="gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
+                  <AlertTriangle className="h-3 w-3" />
+                  {t('notSold.label')}
+                </Badge>
+                <p className="max-w-[220px] text-xs text-muted-foreground">
+                  {t('notSold.detail', { clases: row.original.clasesSinPaquetes!.map(n => `«${n}»`).join(', ') })}
+                </p>
+              </div>
+            )}
+            {row.original.active && !(row.original.clasesSinPaquetes?.length ?? 0) && soloEnCaja(row.original).length > 0 && (
+              <div className="mt-1 space-y-0.5">
+                <Badge variant="outline" className="gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
+                  <AlertTriangle className="h-3 w-3" />
+                  {t('notSold.onlyCounterLabel')}
+                </Badge>
+                <p className="max-w-[220px] text-xs text-muted-foreground">
+                  {t('notSold.onlyCounterDetail', { clases: soloEnCaja(row.original).map(n => `«${n}»`).join(', ') })}
+                </p>
+              </div>
+            )}
           </div>
         ),
       },
@@ -389,7 +419,7 @@ export default function CreditPacks() {
 
             {/* Status filter pill */}
             <FilterPill
-              label={getFilterDisplayLabel(statusFilter, t('list.columns.onSale', { defaultValue: 'A la venta' }), statusLabels)}
+              label={getFilterDisplayLabel(statusFilter, t('list.columns.status'), statusLabels)}
               isActive={statusFilter.length > 0}
               onClear={() => setStatusFilter([])}
             >

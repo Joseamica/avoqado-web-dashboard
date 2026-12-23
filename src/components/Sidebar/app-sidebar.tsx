@@ -391,12 +391,17 @@ export function AppSidebar({
     // INVENTORY_TRACKING, and the inventory page shows the <FeatureGate> paywall.
     const inventorySubItems = [
       {
-        title: 'Resumen de existencias',
+        title: t('sidebar:inventoryMenu.stockOverview'),
         url: 'inventory/stock-overview',
         permission: 'inventory:read',
         keywords: ['stock', 'materia prima', 'almacen'],
       },
-      { title: 'Historial', url: 'inventory/history', permission: 'inventory:read', keywords: ['movimientos', 'registro'] },
+      {
+        title: t('sidebar:inventoryMenu.history'),
+        url: 'inventory/history',
+        permission: 'inventory:read',
+        keywords: ['movimientos', 'registro'],
+      },
       {
         title: t('inventory:wasteReports.navTitle', { defaultValue: 'Mermas' }),
         url: 'inventory/waste',
@@ -404,13 +409,13 @@ export function AppSidebar({
         keywords: ['merma', 'desperdicio', 'perdida', 'caducado', 'robo'],
       },
       {
-        title: 'Pedidos',
+        title: t('sidebar:routes.purchaseOrders', { defaultValue: 'Órdenes de compra' }),
         url: 'inventory/purchase-orders',
         permission: 'inventory:read',
-        keywords: ['ordenes de compra', 'abastecimiento'],
+        keywords: ['pedidos', 'ordenes de compra', 'abastecimiento'],
       },
       {
-        title: 'Proveedores',
+        title: t('sidebar:inventoryMenu.suppliers'),
         url: 'inventory/suppliers',
         permission: 'inventory:read',
         keywords: ['suppliers', 'compras', 'abastecimiento'],
@@ -422,7 +427,7 @@ export function AppSidebar({
         keywords: ['auto reorder', 'reabastecimiento automatico', 'punto de reorden', 'orden automatica'],
       },
       {
-        title: 'Ingredientes',
+        title: t('sidebar:inventoryMenu.ingredients'),
         url: 'inventory/ingredients',
         permission: 'inventory:read',
         keywords: ['materia prima', 'insumos', 'materiales'],
@@ -434,20 +439,20 @@ export function AppSidebar({
         keywords: ['preparaciones', 'formulas', 'costos'],
       },
       {
-        title: 'Rentabilidad',
+        title: t('sidebar:inventoryMenu.profitability'),
         url: 'inventory/profitability',
         permission: 'inventory:read',
         keywords: ['margen', 'precio', 'utilidad', 'rentabilidad', 'pricing', 'policy', 'política'],
       },
-      { title: 'Modificadores', url: 'inventory/modifier-analytics', permission: 'inventory:read' },
+      { title: t('sidebar:inventoryMenu.modifiers'), url: 'inventory/modifier-analytics', permission: 'inventory:read' },
       {
-        title: 'Conteos de inventario',
+        title: t('sidebar:inventoryMenu.stockCounts'),
         url: 'inventory/stock-counts',
         permission: 'inventory:read',
         keywords: ['recuentos', 'conteo fisico', 'auditoria'],
       },
       {
-        title: 'Transferencias',
+        title: t('sidebar:inventoryMenu.transfers'),
         url: 'inventory/transfers',
         permission: 'inventory:read',
         keywords: ['traslados', 'movimientos entre ubicaciones'],
@@ -458,7 +463,7 @@ export function AppSidebar({
         permission: 'inventory-transfers:read',
         keywords: ['cedis', 'traslados', 'transferencias entre sucursales', 'inventario en transito'],
       },
-      { title: 'Reabastecimientos pendientes', url: 'inventory/restocks', permission: 'inventory:read', comingSoon: true },
+      { title: t('sidebar:inventoryMenu.pendingRestocks'), url: 'inventory/restocks', permission: 'inventory:read', comingSoon: true },
     ].filter(item => !item.permission || can(item.permission)) as any[]
 
     // ── Ventas ──
@@ -482,10 +487,10 @@ export function AppSidebar({
         keywords: ['merchant', 'reglas', 'routing', 'cuentas de cobro', 'enrutamiento', 'afiliacion'],
       },
       {
-        title: t('sidebar:salesMenu.orders', { defaultValue: 'Pedidos' }),
+        title: t('sidebar:salesMenu.orders', { defaultValue: 'Historial de ventas' }),
         url: 'orders',
         permission: 'orders:read',
-        keywords: ['ordenes', 'comandas', 'tickets'],
+        keywords: ['pedidos', 'ventas', 'historial', 'ordenes', 'comandas', 'tickets'],
       },
       // Pedidos en línea (PRO): el ítem navega normal; la Bandeja no tiene candado y el <FeatureGate> vive en la página.
       {
@@ -904,7 +909,7 @@ export function AppSidebar({
         keywords: ['balance', 'liquidaciones', 'depositos', 'transferencias'],
       },
       {
-        title: t('sidebar:reportsMenu.payLaterAging', { defaultValue: 'Cuentas por Cobrar' }),
+        title: t('sidebar:reportsMenu.payLaterAging', { defaultValue: 'Cuentas por cobrar' }),
         url: 'reports/pay-later-aging',
         icon: HandCoins,
         permission: 'tpv-reports:pay-later-aging',
@@ -926,13 +931,9 @@ export function AppSidebar({
         gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['reporte de productos', 'items vendidos'],
       },
-      {
-        title: t('sidebar:reportsMenu.homeCharts', { defaultValue: 'Gráficas (Home)' }),
-        url: 'reports/home-charts',
-        icon: TrendingUp,
-        permission: 'reports:read',
-        keywords: ['dashboard', 'graficas', 'home legacy'],
-      },
+      // «Gráficas (Home)» (`reports/home-charts`) es LEGACY (founder, 2-dic-2026) y ya no sale en el menú ni en el
+      // buscador. Su ruta y su página siguen vivas para quien tenga la liga: no se borran, no se arreglan ni se les
+      // hacen proyectos. Las tendencias se ven en el Inicio y en «Resumen de ventas».
       {
         title: t('sidebar:reportsMenu.salesByCategory'),
         url: 'reports/sales-by-category',
@@ -945,7 +946,7 @@ export function AppSidebar({
         url: 'reports/payment-methods',
         icon: CreditCard,
         permission: 'reports:read',
-        keywords: ['metodos de pago', 'efectivo', 'tarjeta', 'propinas', 'comisiones'],
+        keywords: ['formas de pago', 'metodos de pago', 'efectivo', 'tarjeta', 'propinas', 'comisiones'],
       },
       {
         title: t('sidebar:reportsMenu.refunds'),
@@ -1432,7 +1433,7 @@ export function AppSidebar({
           <Search className="h-4 w-4 shrink-0" />
           {!isSidebarCollapsed && (
             <>
-              <span className="flex-1 text-left">Buscar...</span>
+              <span className="flex-1 text-left">{t('sidebar:searchTrigger')}</span>
               <kbd className="pointer-events-none inline-flex h-5 select-none items-center gap-0.5 rounded border border-sidebar-border bg-sidebar px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
                 {isMac ? '⌘' : 'Ctrl+'} K
               </kbd>

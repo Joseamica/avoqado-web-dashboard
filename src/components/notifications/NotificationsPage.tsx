@@ -111,7 +111,7 @@ export function NotificationsPage({ className }: NotificationsPageProps) {
   return (
     <div className={`max-w-4xl mx-auto p-6 ${className}`}>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 mb-6">
         <div>
           <PageTitleWithInfo
             title={
@@ -127,13 +127,13 @@ export function NotificationsPage({ className }: NotificationsPageProps) {
             }
             className="text-2xl font-bold text-foreground flex items-center"
             tooltip={t('info.page', {
-              defaultValue: 'Centro de notificaciones del venue con filtros y acciones rapidas.',
+              defaultValue: 'Centro de notificaciones de la sucursal con filtros y acciones rápidas.',
             })}
           />
           <p className="text-muted-foreground mt-1">{t('subtitle')}</p>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={refreshNotifications} disabled={loading}>
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
             {t('common:refresh')}

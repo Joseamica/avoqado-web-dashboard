@@ -17,6 +17,7 @@ import impersonationService, {
 import type { StaffRole } from '@/types'
 import { useAuth } from '@/context/AuthContext'
 import { accessQueryKey } from '@/hooks/use-access'
+import { salesByCategoryKeys } from '@/services/reports/salesByCategory.service'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { StaffRole as StaffRoleEnum } from '@/types'
 
@@ -146,12 +147,27 @@ export function useImpersonation(): UseImpersonationReturn {
     // after start/stop so we must force a refetch or the stale SUPERADMIN
     // identity keeps showing in the sidebar and header.
     queryClient.invalidateQueries({ queryKey: ['status'] })
+    // Datos que dependen del permiso de quien mira: el costo de «Ventas por categoría» sólo lo ve quien tiene `inventory:read`
+    // (hz:5fad4f26:D19). Se REINICIAN, no se invalidan: invalidar deja ver (y descargar) la respuesta anterior mientras llega la
+    // nueva, y la identidad nueva puede no tener ese permiso (Codex D19 #3). `resetQueries` vacía también el reporte que está
+    // abierto (le avisa a la pantalla, que vuelve a «cargando») y lo vuelve a pedir; `removeQueries` lo dejaba en pantalla.
+    queryClient.resetQueries({ queryKey: salesByCategoryKeys.all })
+    // El cupo de Equipo dice a quiénes volvería a activar QUIEN MIRA, con su puesto (hz:4f44541a:D13, Codex c4 #4): con la
+    // identidad nueva no puede quedar la lista de la anterior.
+    queryClient.resetQueries({ queryKey: ['seatStatus'] })
   }, [queryClient, venueId])
+
+  // El equipo de la org trae qué botones le acepta el guardado a quien mira (hz:720bed89:D4, Codex d4-r1 #2): se reinicia sólo
+  // cuando cambia quien mira (entrar o salir de «Ver como»), no al extender (Codex d4-r2 #2).
+  const reiniciarEquipoDeLaOrg = useCallback(() => {
+    queryClient.resetQueries({ queryKey: ['organization', 'team'] })
+  }, [queryClient])
 
   const startMutation = useMutation({
     mutationFn: (args: StartImpersonationArgs) => impersonationService.start(args),
     onSuccess: () => {
       invalidateAccessAndStatus()
+      reiniciarEquipoDeLaOrg()
     },
   })
 
@@ -166,6 +182,7 @@ export function useImpersonation(): UseImpersonationReturn {
     mutationFn: () => impersonationService.stop(),
     onSuccess: () => {
       invalidateAccessAndStatus()
+      reiniciarEquipoDeLaOrg()
     },
   })
 

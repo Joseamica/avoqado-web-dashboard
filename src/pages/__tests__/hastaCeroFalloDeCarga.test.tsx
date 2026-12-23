@@ -201,6 +201,9 @@ import LiveLocation from '@/pages/organizations/LiveLocation/LiveLocation'
 import SalesDetail from '@/pages/organizations/SalesDetail/SalesDetail'
 import TiendasList from '@/pages/organizations/TiendasList/TiendasList'
 import VisionGlobal from '@/pages/organizations/VisionGlobal/VisionGlobal'
+import WLOrgSidebar from '@/pages/organizations/components/WLOrgSidebar'
+import OrgSidebar from '@/pages/Organization/components/OrgSidebar'
+import { SidebarProvider } from '@/components/ui/sidebar'
 import CommandCenter from '@/pages/playtelecom/CommandCenter/CommandCenter'
 import PlaytelecomManagers from '@/pages/playtelecom/Managers/ManagersDashboard'
 import OrgStockControlPage from '@/pages/playtelecom/Organization/OrgStockControlPage'
@@ -395,7 +398,7 @@ describe('F2 · la primera lectura en camino no afirma nada', () => {
     pintar(<TiendasList />, { params: { orgId: 'o1' } })
     await unaVueltaAlLazo()
     expect(seVe('Total tiendas')).toBe(false)
-    expect(seVe('Ventas hoy')).toBe(false)
+    expect(seVe('Ventas · 30 días')).toBe(false)
     expect(seVe(/\$0/)).toBe(false)
     expect(seVe('No hay tiendas')).toBe(false)
     expect(screen.getByPlaceholderText('Buscar tiendas...')).toBeInTheDocument()
@@ -412,6 +415,40 @@ describe('F2 · la primera lectura en camino no afirma nada', () => {
     red.colgada = /organizations\/o1$|organizations\/o1\/stats/
     pintar(<VisionGlobal />, { params: { orgId: 'o1' }, rutas: [[/organizations\/o1\/venues/, [TIENDA]]] })
     await screen.findByText('Tienda Norte')
+  })
+
+  it('Visión Global: el almacén (CEDIS) no cuenta en «Tiendas Activas» ni sale en el Top 5 (hz:ddfcd1d0:D5)', async () => {
+    const almacen = { ...TIENDA, id: 's2', name: 'Almacén Central', slug: 'almacen', operationalRole: 'CEDIS' }
+    pintar(<VisionGlobal />, { params: { orgId: 'o1' }, rutas: [[/organizations\/o1\/venues/, [TIENDA, almacen]]] })
+    await screen.findByText('Tienda Norte')
+    expect(seVe('1/1')).toBe(true)
+    expect(screen.queryByText('Almacén Central')).toBeNull()
+  })
+
+  it('Visión Global: «Tiendas Activas» no cuenta una sucursal con las ventas apagadas (hz:f32fb920:D8)', async () => {
+    const sinVentas = { ...TIENDA, id: 's3', name: 'Sucursal sin ventas', slug: 'sin-ventas', salesEnabled: false }
+    pintar(<VisionGlobal />, { params: { orgId: 'o1' }, rutas: [[/organizations\/o1\/venues/, [TIENDA, sinVentas]]] })
+    await screen.findByText('Tienda Norte')
+    expect(seVe('1/2')).toBe(true)
+  })
+
+  it('Visión Global: el Top 5 va ordenado por ventas, no por nombre (hz:f32fb920:D8)', async () => {
+    const mas = (id: string, name: string, revenue: number) => ({ ...TIENDA, id, name, slug: id, metrics: { ...TIENDA.metrics, revenue } })
+    pintar(<VisionGlobal />, {
+      params: { orgId: 'o1' },
+      rutas: [[/organizations\/o1\/venues/, [mas('a', 'Aaa', 10), mas('b', 'Bbb', 900), mas('c', 'Ccc', 500)]]],
+    })
+    await screen.findByText('Bbb')
+    const orden = ['Aaa', 'Bbb', 'Ccc'].map(n => [n, document.body.textContent!.indexOf(n)] as const).sort((x, y) => x[1] - y[1]).map(x => x[0])
+    expect(orden).toEqual(['Bbb', 'Ccc', 'Aaa'])
+  })
+
+  it('Visión Global: no enseña avisos ni porcentajes inventados, y el Top 5 dice su periodo (hz:0fa69c17:D7)', async () => {
+    pintar(<VisionGlobal />, { params: { orgId: 'o1' }, rutas: [[/organizations\/o1\/venues/, [TIENDA]]] })
+    await screen.findByText('Tienda Norte')
+    for (const inventado of [/Alertas/, /Zona Norte/, /Polanco/, /inventario crítico/, /12\.5%/, /8\.2%/, /2\.1%/, /tiendas hoy/])
+      expect(document.body.textContent).not.toMatch(inventado)
+    expect(document.body.textContent).toMatch(/Top 5 tiendas · últimos 30 días/)
   })
 
   it('Recetas de un insumo: no dice «no se usa»', async () => {
@@ -477,7 +514,7 @@ describe('F2 · la primera lectura en camino no afirma nada', () => {
 // ─── F3: cargar o reintentar no desmonta los filtros ───
 describe.each([
   ['Métodos de pago', () => <PaymentMethods />, /reports\/sales-summary/],
-  ['Ventas por artículo', () => <SalesByItem />, /reports\/sales-by-item/],
+  ['Ventas por producto', () => <SalesByItem />, /reports\/sales-by-item/],
   ['Ventas por categoría', () => <SalesByCategory />, /reports\/sales-by-item/],
   ['Promociones', () => <PromotionSales />, /reports\/promotions/],
   ['Reembolsos', () => <Refunds />, /reports\/refunds/],
@@ -1711,9 +1748,9 @@ describe('r8 · Biblioteca de opciones', () => {
 describe('r8 · Catálogo maestro', () => {
   const ARTICULOS = /items/
   const ESTADO = () => document.querySelector('#catalog-status')
-  const VACIO = 'No hay artículos con este estado.'
+  const VACIO = 'No hay productos con este estado.'
 
-  it('Artículos en camino: el filtro de estado sigue, sin «no hay artículos»', async () => {
+  it('Productos en camino: el filtro de estado sigue, sin «no hay productos»', async () => {
     red.colgada = ARTICULOS
     pintar(<CatalogItemsPage />, { params: { orgId: 'o1' } })
     await unaVueltaAlLazo()
@@ -1722,22 +1759,22 @@ describe('r8 · Catálogo maestro', () => {
     esperando()
   })
 
-  it('Artículos caídos: aviso con reintento, y el filtro sigue', async () => {
+  it('Productos caídos: aviso con reintento, y el filtro sigue', async () => {
     red.caida = ARTICULOS
     pintar(<CatalogItemsPage />, { params: { orgId: 'o1' } })
-    await screen.findByText('No se pudieron cargar los artículos.')
+    await screen.findByText('No se pudieron cargar los productos.')
     expect(ESTADO()).not.toBeNull()
     expect(await reintentar()).toBeInTheDocument()
   })
 
-  it('Artículos sin internet: no se queda en espera eterna', async () => {
+  it('Productos sin internet: no se queda en espera eterna', async () => {
     onlineManager.setOnline(false)
     pintar(<CatalogItemsPage />, { params: { orgId: 'o1' } })
-    await screen.findByText('No se pudieron cargar los artículos.')
+    await screen.findByText('No se pudieron cargar los productos.')
     expect(ESTADO()).not.toBeNull()
   })
 
-  it('Artículos leídos y vacíos, y cae la recarga: el vacío sigue, con aviso', async () => {
+  it('Productos leídos y vacíos, y cae la recarga: el vacío sigue, con aviso', async () => {
     pintar(<CatalogItemsPage />, { params: { orgId: 'o1' }, rutas: [[ARTICULOS, { success: true, data: { items: [], nextCursor: null } }]] })
     await screen.findByText(VACIO)
     await recargaCaida(ARTICULOS)
@@ -2165,5 +2202,91 @@ describe('r12 · Integraciones: la recarga caída también avisa', () => {
     await sinConsultasEnCamino()
     expect(screen.queryByText(SIN_DATOS)).toBeNull()
     expect(screen.queryByText(CON_DATOS)).toBeNull()
+  })
+})
+
+// ─── Panel de organización: cifras y menú (hz:0fa69c17:D8, D9) ───
+describe('Panel de organización · cifras y menú', () => {
+  const DOS_TIENDAS = [
+    { ...TIENDA, metrics: { revenue: 1234, orderCount: 11, paymentCount: 41, staffCount: 31 } },
+    { ...TIENDA, id: 's2', name: 'Tienda Sur', slug: 'sur', metrics: { revenue: 10, orderCount: 13, paymentCount: 43, staffCount: 33 } },
+  ]
+  // 57 personas: menos que 31 + 33, porque algunas trabajan en las dos tiendas.
+  const RUTAS: Ruta[] = [
+    [/organizations\/o1\/stats/, { id: 'o1', name: 'Org', venueCount: 2, staffCount: 57 }],
+    [/organizations\/o1\/venues/, DOS_TIENDAS],
+  ]
+  const enOrg = (pantalla: ReactElement) => pintar(pantalla, { params: { orgId: 'o1' }, rutas: RUTAS })
+
+  it('Visión Global: «Transacciones» cuenta cobros y «Personal Total» cuenta personas', async () => {
+    enOrg(<VisionGlobal />)
+    await screen.findByText('57')
+    expect(screen.getByText('84')).toBeTruthy()
+    expect(screen.queryByText('64')).toBeNull()
+    expect(document.body.textContent).toMatch(/43\s*trans/)
+    expect(document.body.textContent).not.toMatch(/13\s*trans/)
+  })
+
+  it('Visión Global: si no llega el total de personal no inventa un número, y deja reintentar', async () => {
+    red.caida = /organizations\/o1\/stats/
+    enOrg(<VisionGlobal />)
+    await screen.findByText('Tienda Norte')
+    await screen.findByText('—')
+    expect(screen.queryByText('64')).toBeNull()
+    expect(await reintentar()).toBeTruthy()
+  })
+
+  it('Sucursales: transacciones por tienda son cobros y el total de personal no repite', async () => {
+    enOrg(<TiendasList />)
+    await screen.findByText('57')
+    expect(screen.getByText('43')).toBeTruthy()
+    expect(screen.queryByText('13')).toBeNull()
+    expect(screen.queryByText('64')).toBeNull()
+  })
+
+  it('Sucursales: no llama «hoy» a las ventas de 30 días (hz:0fa69c17:D10)', async () => {
+    enOrg(<TiendasList />)
+    await screen.findByText('Tienda Norte')
+    expect(seVe(/Ventas hoy/)).toBe(false)
+    // La tarjeta de arriba (corta: en teléfono es angosta) y la de cada tienda.
+    expect(screen.getByText('Ventas · 30 días')).toBeTruthy()
+    expect(screen.getAllByText('Ventas · últimos 30 días')).toHaveLength(2)
+  })
+
+  it('Sucursales (vista clásica): el total de personal no repite', async () => {
+    enOrg(<OrganizationVenues />)
+    await screen.findByText('57')
+    expect(screen.queryByText('64')).toBeNull()
+  })
+
+  it.each(['colgada', 'caida'] as const)('Menú: con la lista de sucursales %s no dice «0 sucursales»', async modo => {
+    red[modo] = /organizations\/o1\/venues/
+    enOrg(
+      <SidebarProvider>
+        <WLOrgSidebar />
+      </SidebarProvider>,
+    )
+    await unaVueltaAlLazo()
+    expect(seVe('organization:venuesCount')).toBe(false)
+  })
+
+  it('Menú: con la lista leída sí dice cuántas sucursales hay', async () => {
+    enOrg(
+      <SidebarProvider>
+        <WLOrgSidebar />
+      </SidebarProvider>,
+    )
+    await screen.findByText('organization:venuesCount')
+  })
+
+  it.each(['colgada', 'caida'] as const)('Menú clásico: con las cifras %s no dice «0 sucursales»', async modo => {
+    red[modo] = /organizations\/o1\/stats/
+    enOrg(
+      <SidebarProvider>
+        <OrgSidebar />
+      </SidebarProvider>,
+    )
+    await unaVueltaAlLazo()
+    expect(seVe(/venuesLabel|venuesCount/)).toBe(false)
   })
 })

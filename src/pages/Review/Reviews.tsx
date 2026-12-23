@@ -212,7 +212,7 @@ export default function ReviewSummary() {
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
         <PageTitleWithInfo
           title={t('title')}
           className="text-xl font-bold text-foreground"
@@ -220,7 +220,7 @@ export default function ReviewSummary() {
             defaultValue: 'Monitorea y responde resenas de clientes con filtros por fuente y calificacion.',
           })}
         />
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-3">
           <Button variant="outline" size="sm" onClick={() => setSettingsDialogOpen(true)} className="gap-2">
             <Settings className="h-4 w-4" />
             {t('settings.button')}

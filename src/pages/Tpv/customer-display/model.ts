@@ -225,11 +225,22 @@ function partesDeVersion(nombre: string | null | undefined): number[] | null {
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
 }
 
+/**
+ * ¿La versión `versionName` es anterior a `minimo`? Por partes («2.9.99» < «2.25.0»), no como texto. Sin mínimo (ninguna
+ * versión publicada lo trae) o sin versión legible ⇒ true: no se promete lo que no se puede comprobar.
+ */
+export function versionAnteriorA(versionName: string | null | undefined, minimo: string | null): boolean {
+  const min = partesDeVersion(minimo)
+  const actual = partesDeVersion(versionName)
+  if (!min || !actual) return true
+  for (let i = 0; i < 3; i++) if (actual[i] !== min[i]) return actual[i] < min[i]
+  return false
+}
+
 export function reciboNecesitaActualizar(type: string | null | undefined, versionName: string | null | undefined): boolean {
   if (type !== 'POS_ANDROID' && type !== 'POS_IOS') return false
-  const minimo = partesDeVersion(type === 'POS_ANDROID' ? CHECKOUT_RECEIPT_TOGGLE_MIN_POS_ANDROID : CHECKOUT_RECEIPT_TOGGLE_MIN_POS_IOS)
-  const actual = partesDeVersion(versionName)
-  if (!minimo || !actual) return true
-  for (let i = 0; i < 3; i++) if (actual[i] !== minimo[i]) return actual[i] < minimo[i]
-  return false
+  return versionAnteriorA(
+    versionName,
+    type === 'POS_ANDROID' ? CHECKOUT_RECEIPT_TOGGLE_MIN_POS_ANDROID : CHECKOUT_RECEIPT_TOGGLE_MIN_POS_IOS,
+  )
 }

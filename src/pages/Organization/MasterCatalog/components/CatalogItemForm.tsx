@@ -155,14 +155,14 @@ export default function CatalogItemForm({ references, initialItem, onSubmit, isS
           <FieldError id="catalog-presentationLabel-error" message={fields.presentationLabel?.message} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="catalog-kind">{t('masterCatalog.itemForm.kind', { defaultValue: 'Tipo de artículo' })}</Label>
+          <Label htmlFor="catalog-kind">{t('masterCatalog.itemForm.kind', { defaultValue: 'Clase de producto' })}</Label>
           <select
             id="catalog-kind"
             className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
             {...form.register('kind')}
           >
             <option value="RETAIL_PRODUCT">{t('masterCatalog.itemForm.retail', { defaultValue: 'Producto de reventa' })}</option>
-            <option value="PREPARED_DISH">{t('masterCatalog.itemForm.prepared', { defaultValue: 'Platillo preparado' })}</option>
+            <option value="PREPARED_DISH">{t('masterCatalog.itemForm.prepared', { defaultValue: 'Producto preparado' })}</option>
           </select>
         </div>
       </section>
@@ -271,7 +271,7 @@ export default function CatalogItemForm({ references, initialItem, onSubmit, isS
         <Button type="submit" disabled={isSubmitting} data-tour="master-catalog-item-save">
           {isSubmitting
             ? t('masterCatalog.itemForm.saving', { defaultValue: 'Guardando…' })
-            : t('masterCatalog.itemForm.save', { defaultValue: 'Guardar artículo' })}
+            : t('masterCatalog.itemForm.save', { defaultValue: 'Guardar producto' })}
         </Button>
       )}
     </form>

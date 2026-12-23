@@ -18,6 +18,17 @@
       "aviso_one": "1 venta se sacó de tu factura global pero su factura del cliente no salió. Revísala y vuelve a facturarla.",
       "enProceso": "Además, {{count}} se están procesando.",
       "enProceso_one": "Además, 1 se está procesando."
+    },
+    "productosSinClave": {
+      "aviso": "{{count}} productos de tu menú salen con la clave genérica del SAT «01010101 · No existe en el catálogo» en la factura de un cliente. Si lo que vendes sí está en el catálogo del SAT, ponles su clave. La factura global siempre usa la genérica.",
+      "aviso_one": "1 producto de tu menú sale con la clave genérica del SAT «01010101 · No existe en el catálogo» en la factura de un cliente. Si lo que vendes sí está en el catálogo del SAT, ponle su clave. La factura global siempre usa la genérica.",
+      "categorias": "Con una sola clave en su categoría:",
+      "categoria": "{{nombre}} ({{count}})",
+      "sugerencia": "Para lo que se consume en tu negocio suele usarse {{clave}} «{{descripcion}}». Lo que vendes como mercancía (un vaso, café en grano) lleva su propia clave.",
+      "sinPermiso": "Pídele a quien administra el menú que la ponga.",
+      "enSuFicha": "{{count}} la tienen escrita en su propia ficha y ésa gana a la de la categoría; cámbiala en «Configurar Inventario» › «Datos fiscales (CFDI)» de cada uno o, si es una variante (una talla, un color), con «Abrir» y el nombre de su familia:",
+      "enSuFicha_one": "1 la tiene escrita en su propia ficha y ésa gana a la de la categoría; cámbiala en «Configurar Inventario» › «Datos fiscales (CFDI)» de su ficha o, si es una variante (una talla, un color), con «Abrir» y el nombre de su familia:",
+      "yOtros": "y otros."
     }
   },
   "columns": {
@@ -109,7 +120,7 @@
     "subtitle": "Elige la venta que quieres facturar",
     "search": "Buscar",
     "searchPlaceholder": "Folio, nombre, teléfono o monto",
-    "searchHint": "Las más recientes primero. Busca por folio, por monto, o por el nombre (también completo, como «Ana López») o el teléfono del cliente registrado en la venta. Una venta pagada que sigue abierta se factura desde Pedidos.",
+    "searchHint": "Las más recientes primero. Busca por folio, por monto, o por el nombre (también completo, como «Ana López») o el teléfono del cliente registrado en la venta. Una venta pagada que sigue abierta se factura desde Historial de ventas.",
     "clearSearch": "Borrar búsqueda",
     "loading": "Cargando ventas…",
     "error": "No se pudieron cargar las ventas.",
@@ -168,7 +179,8 @@
       "cancelPending": "La factura anterior todavía no queda cancelada.",
       "saleRefunded": "Esta venta se devolvió completa",
       "saleRefundedDetail": "No hay nada que facturar.",
-      "forbidden": "No puedes facturar desde aquí: o tu usuario no tiene permiso para facturar, o el plan del negocio no incluye facturación (viene en el plan Premium). Pídeselo al dueño del negocio.",
+      "forbidden": "No puedes facturar desde aquí: o tu usuario no tiene permiso para facturar, o el plan del negocio no incluye facturación (viene en el plan {{plan}}). Pídeselo al dueño del negocio.",
+      "forbiddenSinPlan": "No puedes facturar desde aquí: o tu usuario no tiene permiso para facturar, o el negocio no tiene la facturación (ya no se incluye en ningún plan). Pídeselo al dueño del negocio.",
       "notFound": "No se pudo determinar quién factura esta venta.",
       "orderNotFound": "Esta venta no es de este negocio.",
       "generic": "No se pudo emitir la factura."
@@ -203,6 +215,7 @@
     "notReady": {
       "title": "Esta venta todavía no se puede facturar",
       "goToSettings": "Ir a Configuración",
+      "goToTenderTypes": "Ir a Formas de pago",
       "askOwner": "Pídele al dueño del negocio que lo revise."
     }
   },
@@ -231,7 +244,7 @@
       "pacRejected": "El SAT rechazó la factura. Revisa que tus datos fiscales coincidan con tu Constancia de Situación Fiscal.",
       "forbidden": "La facturación no está disponible para esta cuenta.",
       "conflict": "Esta cuenta no se puede facturar en este momento.",
-      "notFound": "Recibo no encontrado.",
+      "notFound": "Ticket no encontrado.",
       "generic": "No se pudo generar la factura. Intenta de nuevo."
     },
     "sentEmail": "Te la enviamos por correo a {{email}}",
@@ -249,9 +262,14 @@
     },
     "stampInDoubt": {
       "title": "Tu factura se está procesando",
-      "subtitle": "Vuelve a abrir este recibo en unos minutos para descargarla."
+      "subtitle": "Vuelve a abrir este ticket en unos minutos para descargarla."
     },
-    "cancelPending": "La cancelación de esta factura está en trámite ante el SAT; mientras tanto sigue vigente."
+    "cancelPending": "La cancelación de esta factura está en trámite ante el SAT; mientras tanto sigue vigente.",
+    "pagadoEnApp": {
+      "intermediario": "Pagaste en {{app}}: tu factura sale con forma de pago 31 «Intermediario de pagos», porque {{app}} no dice si fue con crédito o débito. Si quieres que diga tu tarjeta, antes de facturar pídeselo al negocio enseñándole tu comprobante de {{app}}.",
+      "tarjeta": "Pagaste en {{app}}: tu factura sale con forma de pago {{forma}}.",
+      "consultando": "Pagaste en {{app}}. Si quieres que tu factura diga tu tarjeta de crédito o débito, antes de facturar pídeselo al negocio enseñándole tu comprobante de {{app}}."
+    }
   },
   "config": {
     "title": "Configuración de facturación",
@@ -299,7 +317,7 @@
     "save": "Guardar emisor",
     "cancel": "Cancelar",
     "invoiceCashSales": "Facturar ventas en efectivo",
-    "invoiceCashSalesHint": "Apagado por defecto: las ventas en efectivo no se pueden facturar ni con el QR del recibo ni en la factura global. Actívalo para que sí se puedan facturar. Para que una venta pagada sólo en efectivo, sin pasar por la terminal, entre a la factura global, activa también «Incluir en la factura global las ventas cobradas fuera de la terminal». Consulta con tu contador cómo configurarlo.",
+    "invoiceCashSalesHint": "Apagado por defecto: las ventas en efectivo no se pueden facturar ni con el QR del ticket ni en la factura global. Actívalo para que sí se puedan facturar. Para que una venta pagada sólo en efectivo, sin pasar por la terminal, entre a la factura global, activa también «Incluir en la factura global las ventas cobradas fuera de la terminal». Consulta con tu contador cómo configurarlo.",
     "includeCashInAccounting": "Contar el efectivo en la contabilidad",
     "includeCashInAccountingHint": "Apagado por defecto: las ventas en efectivo no se cuentan en las pólizas ni en los cálculos de IVA e ISR de Avoqado. Tu vista de “¿cuánto gané?” siempre las muestra. Actívalo para contarlas. Consulta con tu contador cómo configurarlo.",
     "isnRate": "Tasa de ISN (%)",
@@ -309,6 +327,10 @@
     "bimestralOnly621": "El SAT sólo permite la periodicidad bimestral al régimen 621 (Incorporación Fiscal).",
     "includeOffTerminalSalesInGlobal": "Incluir en la factura global las ventas cobradas fuera de la terminal (efectivo, transferencia, vales y tipos de pago propios)",
     "includeOffTerminalSalesInGlobalHint": "Apagado por defecto: esas ventas no entran a la factura global. El efectivo además necesita «Facturar ventas en efectivo». Si tu negocio tiene varios RFC no aplica, porque no se sabe a cuál pertenecen.",
+    "autofacturaSinComercio": "Que el cliente se facture solo con el QR del ticket (ventas cobradas sin terminal)",
+    "autofacturaSinComercioHint": "Apagado por defecto. Para negocios que cobran sin terminal: al prenderlo, tu cliente escanea el QR de su ticket y se factura solo. El efectivo además necesita «Facturar ventas en efectivo».",
+    "autofacturaSinComercioConComercios": "Este RFC tiene comercios ligados: la autofactura del ticket se prende en cada comercio, en la sección «Comercios» de esta página.",
+    "autofacturaSinComercioVariosRfc": "Tu negocio tiene varios RFC: las ventas cobradas sin terminal no se pueden facturar con el QR del ticket, porque no se sabe a cuál RFC pertenecen.",
     "saveError": "No se pudo guardar el emisor. Revisa los datos e intenta de nuevo."
   },
   "periodicity": {
@@ -351,7 +373,7 @@
       "button": "Agregar",
       "allConfigured": "Todos los comercios ya están configurados."
     },
-    "globalHelp": "Facturación activa: se pueden emitir facturas de las ventas cobradas por este comercio. Autofactura: tu cliente se factura solo con el QR del recibo. Incluir en global: Avoqado emite la factura global al Público en General por las ventas que nadie facturó, según la periodicidad del emisor; actívalo solo si tu contador NO la emite por su cuenta. En contabilidad: indica si las ventas de este comercio se cuentan en las pólizas y en los cálculos de IVA e ISR de Avoqado; tu vista gerencial siempre las muestra. Consulta con tu contador cómo configurarlo.",
+    "globalHelp": "Facturación activa: se pueden emitir facturas de las ventas cobradas por este comercio. Autofactura: tu cliente se factura solo con el QR del ticket. Incluir en global: Avoqado emite la factura global al Público en General por las ventas que nadie facturó, según la periodicidad del emisor; actívalo solo si tu contador NO la emite por su cuenta. En contabilidad: indica si las ventas de este comercio se cuentan en las pólizas y en los cálculos de IVA e ISR de Avoqado; tu vista gerencial siempre las muestra. Consulta con tu contador cómo configurarlo.",
     "confirmGlobal": {
       "title": "¿Que Avoqado emita tu factura global?",
       "description": "Con esto activado, Avoqado emitirá automáticamente, según la periodicidad del emisor, una factura global al Público en General por las ventas de este comercio que ningún cliente facturó. Si tu contador ya emite esa factura global por su cuenta, NO lo actives: estarías declarando los mismos ingresos dos veces ante el SAT. Actívalo solo si quieres que Avoqado se encargue de la global.",
@@ -563,10 +585,10 @@
     "issued": "Nota de crédito emitida",
     "pdf": "PDF",
     "xml": "XML",
-    "planLocked": "La facturación (CFDI) no está activa en este local, así que no se puede emitir la nota de crédito de esta devolución. Actívala en tu plan o pídeselo al dueño de la cuenta.",
+    "planLocked": "La facturación (CFDI) no está activa en esta sucursal, así que no se puede emitir la nota de crédito de esta devolución. Actívala en tu plan o pídeselo al dueño de la cuenta.",
     "help": "La factura original NO se cancela: se emite un comprobante nuevo relacionado a ella por el importe devuelto.",
     "cta": "Emitir nota de crédito",
-    "noPermission": "No tienes permiso para facturar. Pídeselo a un administrador de este local.",
+    "noPermission": "No tienes permiso para facturar. Pídeselo a un administrador de esta sucursal.",
     "confirm": {
       "title": "¿Emitir la nota de crédito?",
       "body": "Se timbrará ante el SAT una nota de crédito por {{amount}} relacionada a la factura {{folio}}.",
@@ -594,7 +616,7 @@
     "byAmount": {
       "button": "Acreditar por importe",
       "title": "Acreditar lo devuelto por importe",
-      "explain": "Avoqado no puede comprobar cuánto se facturó de cada artículo de esta devolución. Puedes acreditar lo devuelto repartido por tasa en proporción a lo que queda en la factura.",
+      "explain": "Avoqado no puede comprobar cuánto se facturó de cada producto de esta devolución. Puedes acreditar lo devuelto repartido por tasa en proporción a lo que queda en la factura.",
       "confirm": "Confirmar y emitir",
       "total": "Total a acreditar",
       "row": "{{total}} (base {{base}} + IVA {{iva}})",
@@ -602,9 +624,9 @@
       "componente": {
         "BASE": "base",
         "IVA": "IVA",
-        "ARTICULO": "un artículo"
+        "ARTICULO": "un producto"
       },
-      "explainGlobal": "Avoqado no puede comprobar cuánto se facturó de cada artículo de esta devolución. Puedes acreditar lo devuelto repartido por tasa en proporción a lo que queda de este ticket en la factura global.",
+      "explainGlobal": "Avoqado no puede comprobar cuánto se facturó de cada producto de esta devolución. Puedes acreditar lo devuelto repartido por tasa en proporción a lo que queda de este ticket en la factura global.",
       "ambito": {
         "FACTURA": "factura",
         "TICKET": "ticket",
@@ -622,7 +644,7 @@
     "breakdown": "IVA {{tasa}}",
     "roundingBase": "Incluye {{cents}} ¢ de redondeo del SAT en la base.",
     "roundingIva": "Incluye {{cents}} ¢ de redondeo del SAT en el IVA.",
-    "roundingArticle": "Incluye {{cents}} ¢ de redondeo del SAT en un artículo.",
+    "roundingArticle": "Incluye {{cents}} ¢ de redondeo del SAT en un producto.",
     "roundingUpTo": "hasta {{cents}}",
     "roundingDocument": "(de la factura global)",
     "roundingTicket": "(del ticket en la factura global)",
@@ -636,7 +658,7 @@
       "ORIGINAL_EN_SUSTITUCION": "La factura original se está sustituyendo; la nota de crédito se podrá emitir cuando termine.",
       "EXTRAIDA_SIN_FACTURA": "Esta venta se está facturando aparte; emite la nota de crédito cuando su factura esté timbrada.",
       "DESCONTADA_EN_LA_FACTURA": "Esta devolución ya está descontada en la factura de la venta: no lleva nota de crédito.",
-      "ESPERA_NOTA_DE_ARTICULOS": "Primero tiene que salir la nota de la devolución de artículos de esta venta.",
+      "ESPERA_NOTA_DE_ARTICULOS": "Primero tiene que salir la nota de la devolución de productos de esta venta.",
       "NOTA_CANCELADA": "La nota de crédito de esta devolución se canceló, y una devolución sólo admite una nota. Pide a soporte que revise esta venta.",
       "VENTA_DEVUELTA_COMPLETA": "Esta venta se devolvió completa: ya no se factura por separado.",
       "TIP_ONLY": "Esta devolución es sólo de propina, que nunca formó parte de la factura: no lleva nota de crédito.",
@@ -645,16 +667,16 @@
       "ORIGINAL_ENTRADA_INVALIDA": "No pudimos leer cómo se armó la factura original; escríbenos a soporte para revisarla.",
       "ESPERA_XML": "Estamos recuperando el XML de la factura; vuelve a intentarlo en unos minutos.",
       "XML_IRRECUPERABLE": "No se puede recuperar el XML de la factura original, así que la nota de crédito no se emite aquí. Escríbenos a soporte.",
-      "ARTICULO_SIN_EVIDENCIA": "No se puede comprobar cuánto se facturó de un artículo devuelto. Puedes acreditar lo devuelto por importe.",
-      "ARTICULOS_NO_CUADRAN": "Los artículos devueltos no suman lo que se devolvió; revisa la devolución.",
-      "ARTICULO_EXCEDE_LO_FACTURADO": "Lo devuelto de un artículo es más de lo que se facturó de él.",
+      "ARTICULO_SIN_EVIDENCIA": "No se puede comprobar cuánto se facturó de un producto devuelto. Puedes acreditar lo devuelto por importe.",
+      "ARTICULOS_NO_CUADRAN": "Los productos devueltos no suman lo que se devolvió; revisa la devolución.",
+      "ARTICULO_EXCEDE_LO_FACTURADO": "Lo devuelto de un producto es más de lo que se facturó de él.",
       "CENTAVOS_DE_REDONDEO": "La devolución choca con unos centavos de redondeo de la factura; haz esta nota de crédito con tu contador.",
-      "SIN_MONTO_POR_ARTICULO": "Esta factura no registró cuánto se facturó de cada artículo. Puedes acreditar lo devuelto por importe.",
+      "SIN_MONTO_POR_ARTICULO": "Esta factura no registró cuánto se facturó de cada producto. Puedes acreditar lo devuelto por importe.",
       "REPARTO_DE_ENTREGA_INVALIDO": "El reparto por tasa de este ajuste de entregas no se puede leer; escríbenos a soporte.",
       "IMPORTE_DEVUELTO_INVALIDO": "El importe de la devolución no es válido para una nota de crédito.",
       "OCHO_SIN_REGLA": "Esta nota tendría IVA al 8 % fronterizo, que todavía no se acredita aquí; hazla con tu contador.",
       "NO_CUADRA_CON_EL_PAC": "La nota no cuadra al centavo con las reglas del PAC; escríbenos a soporte.",
-      "MODALIDAD_NO_PERMITIDA": "Esta devolución sí tiene el detalle por artículo, así que no se acredita por importe.",
+      "MODALIDAD_NO_PERMITIDA": "Esta devolución sí tiene el detalle por producto, así que no se acredita por importe.",
       "SIN_FORMA_DE_PAGO": "No hay una forma de pago válida para la nota de crédito; hazla con tu contador."
     },
     "waitingXmlStopped": "Todavía no llega el XML de la factura. Vuelve a consultar en unos minutos.",
@@ -723,5 +745,26 @@
     "emailPlaceholder": "cliente@correo.com",
     "submit": "Enviar",
     "cancel": "Cancelar"
+  },
+  "formaDePagoApp": {
+    "title": "Pagado en {{app}}",
+    "current": "La factura sale con:",
+    "explain": "{{app}} no dice si el cliente pagó con crédito o débito. Si te enseña su comprobante, cámbiala.",
+    "change": "Cambiar forma de pago",
+    "askOwner": "Si el cliente pagó con tarjeta, pídele al dueño que la cambie.",
+    "noteLabel": "¿Cómo lo comprobaste?",
+    "notePlaceholder": "Ej.: el cliente me enseñó el recibo de {{app}}, tarjeta de débito",
+    "noteHelp": "Queda en la bitácora. Sólo cambia la factura de esta venta.",
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "saved": "Listo: la factura sale con {{forma}}",
+    "error": "No se pudo cambiar la forma de pago. Intenta de nuevo.",
+    "finishFirst": "Guarda o cancela este cambio para poder emitir la factura.",
+    "saving": "Guardando el cambio de forma de pago…",
+    "claves": {
+      "04": "Tarjeta de crédito",
+      "28": "Tarjeta de débito",
+      "31": "Intermediario de pagos"
+    }
   }
 }

@@ -1,3 +1,4 @@
+import { GOOGLE_RETURN_KEY, rutaDeRegresoDeGoogle } from '@/lib/googleSignupIntent'
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,7 +11,7 @@ import { LoadingScreen } from '@/components/spinner'
 import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { identifyUser, resetUser } from '@/lib/posthog'
-import { resolvePostLoginRedirect } from '@/lib/pendingInvitation'
+import { prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
 import { pageForOtherVenue } from '@/utils/pageForOtherVenue'
 
@@ -40,7 +41,8 @@ interface AuthContextType {
   isLoading: boolean
   login: (data: LoginData) => void
   signup: (data: SignupData) => Promise<void>
-  loginWithGoogle: () => Promise<void>
+  /** `invitationToken`: sólo desde /invite/:token. Cualquier otro inicio con Google borra el que quedara guardado. */
+  loginWithGoogle: (invitationToken?: string) => Promise<void>
   loginWithOneTap: (credential: string) => Promise<void>
   // `allDevices` cierra también las sesiones de los otros aparatos (ver authService.logout)
   logout: (returnTo?: string, options?: { allDevices?: boolean }) => void
@@ -874,6 +876,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const statusRes = await import('@/services/impersonation.service').then(m => m.default.getStatus())
         if (statusRes.isImpersonating) {
           await import('@/services/impersonation.service').then(m => m.default.stop())
+          // Cambió quien mira: el equipo de la org trae sus botones (hz:720bed89:D4, Codex d4-r2 #3).
+          queryClient.resetQueries({ queryKey: ['organization', 'team'] })
         }
       } catch {
         // If /status or /stop fail, continue with the switch — backend will
@@ -951,17 +955,31 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   })
 
   // Google OAuth login
-  const loginWithGoogle = useCallback(async (): Promise<void> => {
+  const loginWithGoogle = useCallback(async (invitationToken?: string): Promise<void> => {
     try {
-      if (new URLSearchParams(location.search).get('returnTo') === '/support/whatsapp') sessionStorage.setItem('avoqado_support_google_intent', '1')
+      // Para volver a /invite al regresar; un login normal borra el de un intento abandonado (hz:77148fd2:D2). Qué
+      // invitación se acepta lo decide el SERVIDOR con la que ató a este intento de Google (abajo), no el navegador.
+      prepareInviteTokenForGoogle(invitationToken)
+      const returnTo = new URLSearchParams(location.search).get('returnTo')
+      // La pantalla a la que iba (una liga de un correo, una pestaña): Google sólo regresa el `code` (hz:e67a0fbc:D2).
+      const regreso = rutaDeRegresoDeGoogle(returnTo)
+      if (regreso) sessionStorage.setItem(GOOGLE_RETURN_KEY, regreso)
+      else sessionStorage.removeItem(GOOGLE_RETURN_KEY)
+      if (returnTo === '/support/whatsapp') sessionStorage.setItem('avoqado_support_google_intent', '1')
       else sessionStorage.removeItem('avoqado_support_google_intent')
       // Get Google auth URL
-      const { authUrl } = await authService.getGoogleAuthUrl()
+      const { authUrl } = await authService.getGoogleAuthUrl(invitationToken)
 
       // Redirect to Google OAuth
       window.location.href = authUrl
     } catch (error: any) {
-      sessionStorage.removeItem('avoqado_support_google_intent')
+      // Con el almacenamiento bloqueado esto también truena: no puede tapar el aviso de abajo (hz:77148fd2:D2, Codex r2 #2).
+      try {
+        sessionStorage.removeItem(GOOGLE_RETURN_KEY)
+        sessionStorage.removeItem('avoqado_support_google_intent')
+      } catch {
+        /* almacenamiento bloqueado */
+      }
       toast({
         title: t('toast.auth_error_title'),
         variant: 'destructive',

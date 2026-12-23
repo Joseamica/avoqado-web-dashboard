@@ -106,7 +106,7 @@ async function openProductTypeSelectorModal(page: Page): Promise<void> {
   await page.getByRole('button', { name: /New product|Nuevo producto/i }).click()
   await page.locator('[role="dialog"]').waitFor({ state: 'visible', timeout: 5_000 })
   await page
-    .getByRole('button', { name: /Regular Item|Artículo Regular/i })
+    .getByRole('button', { name: /Regular Item|Producto regular/i })
     .waitFor({ state: 'visible', timeout: 10_000 })
 }
 
@@ -152,7 +152,7 @@ test.describe('Product Type Selector — CLASS type', () => {
 
     // Regular and Food & Bev should be visible
     await expect(
-      page.getByRole('button', { name: /Regular Item|Artículo Regular/i }),
+      page.getByRole('button', { name: /Regular Item|Producto regular/i }),
     ).toBeVisible()
     await expect(
       page.getByRole('button', { name: /Food & Beverage|Bebidas y alimentos preparados/i }),
@@ -204,7 +204,7 @@ test.describe('Product Type Selector — CLASS type', () => {
     await navigateToProducts(page)
     await openProductTypeSelectorModal(page)
 
-    await selectProductTypeAndOpenWizard(page, /Regular Item|Artículo Regular/i)
+    await selectProductTypeAndOpenWizard(page, /Regular Item|Producto regular/i)
 
     // Inventory section opener switch must be visible for REGULAR type
     await expect(page.locator('[data-tour="product-wizard-add-inventory"]')).toBeVisible({ timeout: 5_000 })

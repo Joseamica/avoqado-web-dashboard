@@ -2,6 +2,7 @@ import { useAuth } from '@/context/AuthContext'
 import { DateTime, IANAZone } from 'luxon'
 import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import { diasEnteros, fechaDelNegocio, finDelDia, inicioDelDia } from '@/components/fechasDelSelector'
 
 /**
  * Centralized timezone utility for Avoqado Dashboard
@@ -224,6 +225,9 @@ export interface DateRange {
   to: Date
 }
 
+// `hora`: la del día de negocio (hz:117e7d39:D6). Con 0, el día del calendario; con 4, a la 1:30 «hoy» todavía es ayer.
+const hoyDelNegocio = (timezone: string, hora: number) => fechaDelNegocio(new Date(), timezone, hora)
+
 /**
  * Get "today" date range in venue timezone
  *
@@ -238,30 +242,17 @@ export interface DateRange {
  * //          Oct 28, 2025 23:59 CST → 04:59 UTC (next day)
  * // NOT Oct 29 in EST!
  */
-export const getToday = (timezone: string = 'America/Mexico_City'): DateRange => {
-  const now = DateTime.now().setZone(timezone)
-  const startOfDay = now.startOf('day')
-  const endOfDay = now.endOf('day')
-
-  return {
-    from: startOfDay.toJSDate(),
-    to: endOfDay.toJSDate(),
-  }
+export const getToday = (timezone: string = 'America/Mexico_City', hora = 0): DateRange => {
+  const hoy = hoyDelNegocio(timezone, hora)
+  return diasEnteros(hoy, hoy, hora)
 }
 
 /**
  * Get "yesterday" date range in venue timezone
  */
-export const getYesterday = (timezone: string = 'America/Mexico_City'): DateRange => {
-  const now = DateTime.now().setZone(timezone)
-  const yesterday = now.minus({ days: 1 })
-  const startOfDay = yesterday.startOf('day')
-  const endOfDay = yesterday.endOf('day')
-
-  return {
-    from: startOfDay.toJSDate(),
-    to: endOfDay.toJSDate(),
-  }
+export const getYesterday = (timezone: string = 'America/Mexico_City', hora = 0): DateRange => {
+  const ayer = hoyDelNegocio(timezone, hora).minus({ days: 1 })
+  return diasEnteros(ayer, ayer, hora)
 }
 
 /**
@@ -275,15 +266,9 @@ export const getYesterday = (timezone: string = 'America/Mexico_City'): DateRang
  * const range = getLast7Days('America/Mexico_City')
  * // Returns: Oct 23, 2025 00:00 CST → Oct 29, 2025 23:59 CST (7 full days)
  */
-export const getLast7Days = (timezone: string = 'America/Mexico_City'): DateRange => {
-  const now = DateTime.now().setZone(timezone)
-  const sevenDaysAgo = now.minus({ days: 6 }).startOf('day') // 6 days ago + today = 7 days total
-  const endOfToday = now.endOf('day')
-
-  return {
-    from: sevenDaysAgo.toJSDate(),
-    to: endOfToday.toJSDate(),
-  }
+export const getLast7Days = (timezone: string = 'America/Mexico_City', hora = 0): DateRange => {
+  const hoy = hoyDelNegocio(timezone, hora)
+  return diasEnteros(hoy.minus({ days: 6 }), hoy, hora) // 6 days ago + today = 7 days total
 }
 
 /**
@@ -292,15 +277,9 @@ export const getLast7Days = (timezone: string = 'America/Mexico_City'): DateRang
  * **CRITICAL:** This returns full days (midnight to 23:59:59), not exact timestamps.
  * This ensures consistent results regardless of when the query runs.
  */
-export const getLast30Days = (timezone: string = 'America/Mexico_City'): DateRange => {
-  const now = DateTime.now().setZone(timezone)
-  const thirtyDaysAgo = now.minus({ days: 29 }).startOf('day') // 29 days ago + today = 30 days total
-  const endOfToday = now.endOf('day')
-
-  return {
-    from: thirtyDaysAgo.toJSDate(),
-    to: endOfToday.toJSDate(),
-  }
+export const getLast30Days = (timezone: string = 'America/Mexico_City', hora = 0): DateRange => {
+  const hoy = hoyDelNegocio(timezone, hora)
+  return diasEnteros(hoy.minus({ days: 29 }), hoy, hora) // 29 days ago + today = 30 days total
 }
 
 /**
@@ -316,15 +295,15 @@ export const getLast30Days = (timezone: string = 'America/Mexico_City'): DateRan
  * const prev = getPreviousPeriod(currentRange)
  * // Returns: Oct 15-22 (7 days before)
  */
-export const getPreviousPeriod = (currentRange: DateRange, timezone?: string): DateRange => {
+export const getPreviousPeriod = (currentRange: DateRange, timezone?: string, hora = 0): DateRange => {
   // Días completos del negocio → el mismo número de días completos justo antes. Restar milisegundos corría la comparación una
   // hora al cruzar un cambio de horario (Tijuana, 1-nov), ahora que el panel recibe la zona real de cada sucursal (D4).
   if (timezone) {
-    const desde = DateTime.fromJSDate(currentRange.from).setZone(timezone)
-    const hasta = DateTime.fromJSDate(currentRange.to).setZone(timezone)
-    if (desde.isValid && +desde === +desde.startOf('day') && +hasta === +hasta.endOf('day')) {
-      const dias = Math.round(hasta.startOf('day').diff(desde, 'days').days) + 1
-      return { from: desde.minus({ days: dias }).toJSDate(), to: desde.minus({ milliseconds: 1 }).toJSDate() }
+    const desde = fechaDelNegocio(currentRange.from, timezone, hora)
+    const hasta = fechaDelNegocio(currentRange.to, timezone, hora)
+    if (+currentRange.from === +inicioDelDia(desde, hora) && +currentRange.to === +finDelDia(hasta, hora)) {
+      const dias = Math.round(hasta.diff(desde, 'days').days) + 1
+      return diasEnteros(desde.minus({ days: dias }), desde.minus({ days: 1 }), hora)
     }
   }
   const duration = currentRange.to.getTime() - currentRange.from.getTime()

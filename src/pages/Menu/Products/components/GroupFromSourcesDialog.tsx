@@ -11,7 +11,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { mensajeDeVariantes } from '@/features/product-variants/errors'
+import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
 import type { EstadoAgrupar } from '@/features/product-variants/groupExisting'
 import { unirPaginas, useGroupSuggestions, useInvalidarCatalogo, useShopifyProposals } from '@/features/product-variants/hooks'
 import { applyShopifyProposalsBatch, previewAllShopifyProposals, shopifyFileProposals } from '@/services/productGroups.service'
@@ -191,6 +191,7 @@ function Tarjeta(p: {
 
 function PanelDeSugerencias(p: { venueId: string; onRevisar: (s: GroupSuggestion) => void }) {
   const { t } = useTranslation('variants')
+  const mensaje = useMensajeDeVariantes()
   const q = useGroupSuggestions(p.venueId, true)
   const { items, total } = unirPaginas(q.data, s => s.key)
 
@@ -205,7 +206,7 @@ function PanelDeSugerencias(p: { venueId: string; onRevisar: (s: GroupSuggestion
     return (
       <div role="alert" className="space-y-2 rounded-xl border border-input bg-card p-4 text-sm">
         <p className="font-medium text-destructive">{t('fuentes.error')}</p>
-        <p className="text-muted-foreground">{mensajeDeVariantes(q.error, t)}</p>
+        <p className="text-muted-foreground">{mensaje(q.error)}</p>
         {reintentarSirve(q.error) && (
           <Button variant="outline" size="sm" onClick={() => void q.refetch()} data-tour="group-sources-retry">
             {t('fuentes.reintentar')}
@@ -269,6 +270,7 @@ function PanelDeArchivo(p: {
   onRevisar: (propuesta: ShopifyFileProposal, avisos: string[]) => void
 }) {
   const { t } = useTranslation('variants')
+  const mensaje = useMensajeDeVariantes()
   const [aviso, setAviso] = useState<'muyGrande' | 'archivoVacio' | 'noLeido' | null>(null)
   const [leyendo, setLeyendo] = useState(false)
   const proponer = useMutation({ mutationFn: (csv: string) => shopifyFileProposals(p.venueId, csv), onSuccess: p.onArchivoNuevo })
@@ -322,7 +324,7 @@ function PanelDeArchivo(p: {
           {/* 413: el cuerpo no cupo en el límite JSON del server; para el dueño es lo mismo que «pasa de 900 KB». */}
           {(proponer.error as { response?: { status?: number } } | null)?.response?.status === 413
             ? t('fuentes.muyGrande')
-            : mensajeDeVariantes(proponer.error, t)}
+            : mensaje(proponer.error)}
         </p>
       )}
       {proponer.data && <Resultado respuesta={proponer.data} agrupadas={p.agrupadas} onRevisar={p.onRevisar} />}
@@ -472,6 +474,7 @@ function Propuesta(p: {
  */
 function PanelDeShopify(p: { venueId: string; activa: boolean; onRevisar: (x: ShopifyProposal) => void }) {
   const { t } = useTranslation('variants')
+  const mensaje = useMensajeDeVariantes()
   const q = useShopifyProposals(p.venueId, p.activa)
   const { items, total } = unirPaginas(q.data, x => x.shopifyProductId)
   const [todas, setTodas] = useState(false)
@@ -492,7 +495,7 @@ function PanelDeShopify(p: { venueId: string; activa: boolean; onRevisar: (x: Sh
     contenido = (
       <div role="alert" className="space-y-2 rounded-xl border border-input bg-card p-4 text-sm">
         <p className="font-medium text-destructive">{t('shopify.error')}</p>
-        <p className="text-muted-foreground">{mensajeDeVariantes(q.error, t)}</p>
+        <p className="text-muted-foreground">{mensaje(q.error)}</p>
         {reintentarSirve(q.error) && (
           <Button variant="outline" size="sm" onClick={() => void q.refetch()} data-tour="group-sources-shopify-retry">
             {t('fuentes.reintentar')}
@@ -594,6 +597,7 @@ type Fase =
  */
 function AgruparTodas(p: { venueId: string; nombres: ReadonlyMap<string, string>; onCerrar: () => void }) {
   const { t } = useTranslation('variants')
+  const mensaje = useMensajeDeVariantes()
   const invalidar = useInvalidarCatalogo()
   const [fase, setFase] = useState<Fase>({ paso: 'revisando', vistas: 0, total: 0 })
   // Los nombres de la lista al abrir: al terminar la lista se relee (sin lo agrupado) y las bloqueadas perderían su nombre.
@@ -680,7 +684,7 @@ function AgruparTodas(p: { venueId: string; nombres: ReadonlyMap<string, string>
       {error ? (
         <div role="alert" className="space-y-2 text-sm">
           <p className="font-medium text-destructive">{t('shopify.todas.error')}</p>
-          <p className="text-muted-foreground">{mensajeDeVariantes(error, t)}</p>
+          <p className="text-muted-foreground">{mensaje(error)}</p>
         </div>
       ) : fase.paso === 'revisando' ? (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">

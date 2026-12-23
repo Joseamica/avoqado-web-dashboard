@@ -21,6 +21,8 @@ import { CustomerDisplayEditor } from '../CustomerDisplayEditor'
 import { medirImagen } from '../medirImagen'
 import { DISENO_DE_FABRICA } from '../model'
 
+// Planes libres (Codex D1 código r1 #1): el texto nombra el plan que trae la función; aquí, el de hoy.
+vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => ({ plan: 'Pro', planes: 'Pro y Premium' }) }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (k: string, o?: Record<string, unknown>) => (o ? `${k} ${JSON.stringify(o)}` : k),

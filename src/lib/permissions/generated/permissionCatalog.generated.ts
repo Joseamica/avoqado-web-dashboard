@@ -21,7 +21,7 @@
  * nadie, ni siquiera armando un rol personalizado. Una copia a mano no se queda
  * desactualizada con ruido, se queda desactualizada en silencio.
  *
- * 78 categorías · 260 permisos · derivado de avoqado-server · huella 075a585c61ebaaa7.
+ * 78 categorías · 262 permisos · derivado de avoqado-server · huella d7644fbda8759f62.
  */
 
 export const PERMISSION_CATEGORIES = {
@@ -99,6 +99,7 @@ export const PERMISSION_CATEGORIES = {
       'payments:routing-manage',
       'payments:resolve-no-instrument',
       'payments:reconcile-uncharged',
+      'payments:pos-section',
       'payment:create-manual',
     ],
   },
@@ -135,7 +136,7 @@ export const PERMISSION_CATEGORIES = {
   },
   CASH_DRAWER: {
     label: 'Cash drawer',
-    permissions: ['cash-drawer:view-expected', 'cash-drawer:pay-out'],
+    permissions: ['cash-drawer:view-expected', 'cash-drawer:pay-out', 'cash-drawer:pos-section', 'cash-registers:manage'],
   },
   CASH_MACHINE: {
     label: 'Máquina de efectivo',
@@ -156,8 +157,6 @@ export const PERMISSION_CATEGORIES = {
       'tpv:command:config',
       'tpv:command:wipe',
       'tpv:command:bulk',
-      'tpv:command:schedule',
-      'tpv:command:geofence',
     ],
   },
   INVENTORY: {
@@ -170,6 +169,7 @@ export const PERMISSION_CATEGORIES = {
       'inventory:adjust',
       'inventory:log-waste',
       'inventory:org-manage',
+      'inventory:pos-section',
     ],
   },
   INVENTORY_TRANSFERS: {
@@ -277,7 +277,7 @@ export const PERMISSION_CATEGORIES = {
   },
   VENUES: {
     label: 'Venue Settings',
-    permissions: ['venues:read', 'venues:update'],
+    permissions: ['venues:read', 'venues:update', 'venues:edit-info'],
   },
   FEATURES: {
     label: 'Feature Flags',
@@ -399,7 +399,7 @@ export const PERMISSION_CATEGORIES = {
   },
   TPV_ORDERS: {
     label: 'TPV Orders (Advanced)',
-    permissions: ['tpv-orders:comp', 'tpv-orders:void', 'tpv-orders:discount'],
+    permissions: ['tpv-orders:void', 'tpv-orders:discount'],
   },
   TPV_PAYMENTS: {
     label: 'TPV Payments (Advanced)',
@@ -522,4 +522,4 @@ export const SUPER_CATEGORY_KEYS = {
 } as const satisfies Record<string, readonly PermissionCategoryKey[]>
 
 /** Huella del catálogo del servidor del que salió este archivo. */
-export const CATALOG_DIGEST = '075a585c61ebaaa7'
+export const CATALOG_DIGEST = 'd7644fbda8759f62'

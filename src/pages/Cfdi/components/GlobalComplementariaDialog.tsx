@@ -17,6 +17,7 @@ import { useEmitGlobalComplementaria, useGlobalComplementariaPreview } from '@/h
 import type { CorregidasPendientes } from '@/services/cfdi.service'
 import { GlobalExcluidasDialog } from './GlobalExcluidasDialog'
 import { avisoDeError, rangoFiscal, textoDelServidor, useAvisoDeLaGlobal, type Traducir } from './facturaGlobalUi'
+import { useVenueDateTime } from '@/utils/datetime'
 
 export interface GlobalComplementariaDialogProps {
   emisorId: string | null
@@ -35,6 +36,7 @@ function cuantasEntrarian(t: Traducir, cp: CorregidasPendientes): string {
 
 export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange }: GlobalComplementariaDialogProps) {
   const { t, i18n } = useTranslation('cfdi')
+  const { venueTimezone } = useVenueDateTime()
   const { avisarResultado } = useAvisoDeLaGlobal()
   const preview = useGlobalComplementariaPreview(emisorId, principalId)
   const emitir = useEmitGlobalComplementaria()
@@ -97,7 +99,7 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
           {vista && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               <dt className="text-muted-foreground">{t('globalInvoice.complementaryDialog.period')}</dt>
-              <dd>{rangoFiscal(vista.periodo.desde, vista.periodo.hasta, i18n.language)}</dd>
+              <dd>{rangoFiscal(vista.periodo.desde, vista.periodo.hasta, i18n.language, venueTimezone)}</dd>
               <dt className="text-muted-foreground">{t('globalInvoice.complementaryDialog.principal')}</dt>
               <dd>{vista.estadoPrincipal === 'TIMBRADA' ? t('globalInvoice.periods.stamped') : t('globalInvoice.periods.cancelled')}</dd>
               <dt className="text-muted-foreground">{t('globalInvoice.complementaryDialog.sales')}</dt>

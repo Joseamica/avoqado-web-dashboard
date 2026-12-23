@@ -44,7 +44,7 @@ export default function Menus() {
           title={t('menus.title')}
           className="text-xl font-semibold"
           tooltip={t('info.menus', {
-            defaultValue: 'Gestiona los menus del venue, horarios y categorias asignadas.',
+            defaultValue: 'Gestiona los menús de la sucursal, horarios y categorías asignadas.',
           })}
         />
       ),

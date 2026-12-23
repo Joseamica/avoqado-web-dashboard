@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '@/api'
-import { cancelVenuePlan, createPlanCheckoutSession, downgradeVenueToFree, getBillingPortalUrl } from '@/services/features.service'
+import {
+  cancelVenuePlan,
+  createPlanCheckoutSession,
+  downgradeVenueToFree,
+  getBillingPortalUrl,
+  getVenueSeatStatus,
+  parseVenuePlanTierInfo,
+} from '@/services/features.service'
 
 vi.mock('@/api', () => ({ default: { post: vi.fn(), get: vi.fn() } }))
 
@@ -49,5 +56,54 @@ describe('el checkout de «Tu plan» y el portal mandan sólo lo que traen', () 
     const regreso = 'https://dashboard.example.com/venues/x/settings/billing/subscriptions?portal=tarjeta'
     await getBillingPortalUrl('v1', { flujo: 'PONER_TARJETA', returnUrl: regreso })
     expect(api.post).toHaveBeenLastCalledWith('/api/v1/dashboard/venues/v1/billing-portal', { returnUrl: regreso, flujo: 'PONER_TARJETA' })
+  })
+})
+
+describe('la lectura del cupo tiene tope (Codex c14 #1)', () => {
+  it('pide el cupo con un tope de 15 s: una lectura colgada no se queda como la vigente', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { data: { allowed: true } } } as never)
+    await getVenueSeatStatus('v1')
+    expect(api.get).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/plan/seat-status', { timeout: 15_000 })
+  })
+})
+
+// Planes libres (B2-D1): con una v2 vigente, /plan-tier agrega el plan del negocio, su nombre, la escalera y el plan de cada función.
+describe('/plan-tier con planes libres', () => {
+  const base = {
+    tier: 'FREE',
+    grandfathered: false,
+    exempt: false,
+    accessSchemaVersion: 1,
+    accessObservedAt: '2026-12-20T10:00:00.000Z',
+    grantedFeatureCodes: ['CFDI'],
+  }
+  const v2 = {
+    planId: 'BASICO_2',
+    planName: 'Básico',
+    planFeaturePlans: { INVENTORY_TRACKING: 'BASICO_2', RESERVATIONS: 'NONE' },
+    planLadder: [
+      { id: 'FREE', nombre: 'Gratis', rango: 0 },
+      { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
+    ],
+  }
+
+  it('conserva los cuatro campos', () => {
+    expect(parseVenuePlanTierInfo({ ...base, ...v2 })).toMatchObject(v2)
+  })
+
+  it('sin ellos, la lectura es la de hoy', () => {
+    const leida = parseVenuePlanTierInfo(base)
+    expect(leida).toMatchObject(base)
+    for (const k of Object.keys(v2)) expect(leida).not.toHaveProperty(k)
+  })
+
+  it.each([
+    ['una escalera con un rango que no es número', { planLadder: [{ id: 'FREE', nombre: 'Gratis', rango: '0' }] }],
+    ['un mapa con un plan que no es texto', { planFeaturePlans: { CFDI: 3 } }],
+    ['un nombre del plan que no es texto', { planName: 7 }],
+  ])('%s: se caen los CUATRO juntos y lo demás se lee igual (nunca truena la lectura)', (_n, malo) => {
+    const leida = parseVenuePlanTierInfo({ ...base, ...v2, ...malo })
+    expect(leida).toMatchObject(base)
+    for (const k of Object.keys(v2)) expect(leida).not.toHaveProperty(k)
   })
 })

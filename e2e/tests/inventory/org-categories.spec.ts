@@ -44,7 +44,21 @@ async function navigateToOrganizacionalTab(page: Page) {
   await page.waitForTimeout(2_000)
 }
 
+// Las categorías de la org sólo las cambia la dueña de la ORGANIZACIÓN (hz:f65dda20:D1): ser OWNER de la tienda no basta.
+const DUENA_DE_LA_ORG = {
+  organizationMemberships: [
+    { organizationId: PLAYTELECOM_VENUE_ALPHA.organizationId, organizationName: 'Test Organization', role: 'OWNER', masterCatalogVisible: false },
+  ],
+}
+
 async function setupOwnerWithInventory(page: Page) {
+  const venues = [PLAYTELECOM_VENUE_ALPHA, PLAYTELECOM_VENUE_BETA]
+  await setupApiMocks(page, { userRole: StaffRole.OWNER, venues, userOverrides: DUENA_DE_LA_ORG })
+  await setupInventoryMocks(page)
+}
+
+/** Dueña de UNA tienda, sin ser dueña de la organización: ve las categorías, no las cambia. */
+async function setupStoreOwnerOnly(page: Page) {
   const venues = [PLAYTELECOM_VENUE_ALPHA, PLAYTELECOM_VENUE_BETA]
   await setupApiMocks(page, { userRole: StaffRole.OWNER, venues })
   await setupInventoryMocks(page)
@@ -207,5 +221,15 @@ test.describe('Org-Level Categories', () => {
 
     // Empty state message
     await expect(page.getByText(/No hay categorías a nivel organización/i)).toBeVisible({ timeout: 10_000 })
+  })
+
+  test('7 — Dueña de una tienda (no de la organización) ve las categorías en sólo lectura, con el aviso', async ({ page }) => {
+    await setupStoreOwnerOnly(page)
+    await navigateToOrganizacionalTab(page)
+
+    await expect(page.getByText('SIM Prepago').first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText(/Sólo el dueño de la organización puede cambiar estas categorías|Only the organization owner can change these categories/i)).toBeVisible()
+    await expect(page.getByRole('button', { name: /Nueva Categoría/i })).toBeDisabled()
+    await expect(page.locator('[data-testid="delete-org-category"]').first()).toBeDisabled()
   })
 })

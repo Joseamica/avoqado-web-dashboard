@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Plus, Trash2 } from 'lucide-react'
 
@@ -8,20 +8,28 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
-import {
-  type RawMaterialPresentationInput,
-  getRawMaterialPresentations,
-  setRawMaterialPresentations,
-} from '@/services/inventory.service'
+import { type RawMaterialPresentationInput, getRawMaterialPresentations, setRawMaterialPresentations } from '@/services/inventory.service'
 import { motivoDelError } from '@/lib/motivoDelError'
+import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
+import { useUnaALaVez } from '@/pages/Organization/CelularesDePromotores/ayudantes'
 
 /** Espejo exacto del regex del backend (`SetRawMaterialPresentationsSchema`). */
 const NAME_PATTERN = /^[\p{L}\p{N} .,'/()-]+$/u
+
+/** Unidades de peso (espejo de `UNIT_METADATA` del SERVIDOR con tipo WEIGHT): sólo ahí aplica el empaque vacío. */
+const UNIDADES_DE_PESO = new Set(['MILLIGRAM', 'GRAM', 'KILOGRAM', 'TON', 'OUNCE', 'POUND'])
 
 interface PresentationRow {
   name: string
   /** Clearable: vacío mientras el usuario escribe (regla de inputs numéricos). */
   factorToBase: number | undefined
+  /** «Empaque vacío» (CEDIS): lo que pesa el empaque solo, en la unidad base. Vacío = sin empaque. */
+  tareWeight: number | undefined
+  /** «Precio de surtido» (hz:5e629f81:D4), en pesos con IVA. Vacío = sin precio. */
+  transferPrice: number | undefined
+  /** Las marcas que se leyeron (hoy sólo las pone el MCP). Se regresan al guardar: el SERVIDOR reemplaza todo y sin ellas las borra. */
+  isPurchase?: boolean
+  isDefaultOut?: boolean
 }
 
 interface Props {
@@ -30,6 +38,8 @@ interface Props {
   /** Unidad base del insumo (KILOGRAM, PIECE…) — todo se contabiliza aquí. */
   baseUnit: string
   canEdit: boolean
+  /** El SERVIDOR ya guarda el precio de surtido. Si todavía no, el campo no sale, para no tirar lo que se escriba. */
+  conPrecio: boolean
 }
 
 /**
@@ -40,47 +50,100 @@ interface Props {
  *
  * Guarda el conjunto COMPLETO (replace-all), igual que el endpoint.
  */
-export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUnit, canEdit }: Props) {
+/** El empaque vacío o el precio guardado (la base los manda como texto decimal), o `undefined` si no tiene. */
+const numeroGuardado = (v: string | number | null | undefined) => (v == null ? undefined : Number(v))
+
+export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUnit, canEdit, conPrecio }: Props) {
   const { t } = useTranslation('inventory')
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const [rows, setRows] = useState<PresentationRow[]>([])
 
+  // Misma regla que «Información Básica» (hz:025bca09:D3): sólo se edita sobre la última lectura terminada. Al terminar «Guardar» se tira la
+  // copia (`resetQueries`) y la ficha queda a la vista, apagada, hasta la nueva; si no llega, «Reintentar». Mientras se edita nadie relee por
+  // fuera, que pisaría lo escrito: si otra persona la cambió, lo dice el SERVIDOR al guardar.
   const savedQuery = useQuery({
     queryKey: ['raw-material-presentations', venueId, rawMaterialId],
     queryFn: () => getRawMaterialPresentations(venueId, rawMaterialId),
     enabled: Boolean(venueId && rawMaterialId),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false, // `api.ts` ya repite una vez si se cae la red; después, «Reintentar»
   })
   const { data: saved, isLoading } = savedQuery
   // Se reemplaza el conjunto COMPLETO: sin leerlo, agregar una borraría las demás.
   const lecturaLista = saved !== undefined
 
   useEffect(() => {
-    if (saved) setRows(saved.map(p => ({ name: p.name, factorToBase: Number(p.factorToBase) })))
+    if (saved)
+      setRows(
+        saved.map(p => ({
+          name: p.name,
+          factorToBase: Number(p.factorToBase),
+          tareWeight: numeroGuardado(p.tareWeight),
+          transferPrice: numeroGuardado(p.transferPrice),
+          isPurchase: p.isPurchase,
+          isDefaultOut: p.isDefaultOut,
+        })),
+      )
   }, [saved])
 
+  const tirarLaCopia = () => void queryClient.resetQueries({ queryKey: ['raw-material-presentations', venueId, rawMaterialId] })
+  const claveDeGuardar = ['guardar-presentaciones', venueId, rawMaterialId]
   const mutation = useMutation({
-    mutationFn: (presentations: RawMaterialPresentationInput[]) => setRawMaterialPresentations(venueId, rawMaterialId, presentations),
+    mutationKey: claveDeGuardar,
+    networkMode: 'always', // sin red falla; no se queda en espera para mandarse al volver
+    mutationFn: (presentations: RawMaterialPresentationInput[]) =>
+      setRawMaterialPresentations(
+        venueId,
+        rawMaterialId,
+        presentations,
+        // Se reemplaza el conjunto COMPLETO: con lo que se leyó, el SERVIDOR sabe si otra persona lo cambió mientras tanto (Codex r3 y r4).
+        conPrecio
+          ? (saved ?? []).map(p => ({
+              name: p.name,
+              factorToBase: Number(p.factorToBase),
+              tareWeight: numeroGuardado(p.tareWeight) ?? null,
+              transferPrice: numeroGuardado(p.transferPrice) ?? null,
+              isPurchase: p.isPurchase,
+              isDefaultOut: p.isDefaultOut,
+            }))
+          : undefined,
+      ),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['raw-material-presentations', venueId, rawMaterialId] })
+      tirarLaCopia()
       toast({ title: t('presentations.saved'), variant: 'default' })
     },
     onError: (error: any) => {
-      toast({
-        title: t('presentations.saveError'),
-        description: motivoDelError(error),
-        variant: 'destructive',
-      })
+      // Alguien más las cambió: se enseñan como quedaron y el aviso pide hacer el cambio otra vez.
+      if (error?.response?.data?.code === 'PRESENTATIONS_CHANGED') tirarLaCopia()
+      toast(
+        sinRespuestaClara(error)
+          ? { description: t('presentations.noResponse'), variant: 'destructive' }
+          : { title: t('presentations.saveError'), description: motivoDelError(error), variant: 'destructive' },
+      )
     },
   })
 
+  const guardando = useIsMutating({ mutationKey: claveDeGuardar }) > 0 // también si se cerró la ficha y se volvió a abrir
+  const leyendo = savedQuery.fetchStatus !== 'idle' // en camino, o en pausa por falta de red
+  const bloqueada = !canEdit || guardando || leyendo || !lecturaLista
+
   const unitLabel = useMemo(() => t(`units.${baseUnit}`, { defaultValue: baseUnit }), [baseUnit, t])
+  const porPeso = UNIDADES_DE_PESO.has(baseUnit)
 
   const isDirty = useMemo(() => {
-    const current = rows.map(r => `${r.name.trim()}:${r.factorToBase ?? ''}`).join('|')
-    const original = (saved ?? []).map(p => `${p.name}:${Number(p.factorToBase)}`).join('|')
+    if (!saved) return false
+    const current = rows.map(r => `${r.name.trim()}:${r.factorToBase ?? ''}:${r.tareWeight ?? ''}:${r.transferPrice ?? ''}`).join('|')
+    const original = saved
+      .map(p => `${p.name}:${Number(p.factorToBase)}:${numeroGuardado(p.tareWeight) ?? ''}:${numeroGuardado(p.transferPrice) ?? ''}`)
+      .join('|')
     return current !== original
   }, [rows, saved])
+  // La pantalla no adivina si un guardado fallido quedó: «Guardar» sigue prendido, aunque se regrese a lo de antes, hasta que el SERVIDOR
+  // lo confirme o conteste que la lista es otra (compara con la que se vio).
+  const sinConfirmar = mutation.isError && (mutation.error as any)?.response?.data?.code !== 'PRESENTATIONS_CHANGED'
+  const hayQueGuardar = isDirty || sinConfirmar
 
   const invalidReason = useMemo(() => {
     const names = new Set<string>()
@@ -95,6 +158,12 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       if (row.factorToBase === undefined || !Number.isFinite(row.factorToBase) || row.factorToBase <= 0) {
         return t('presentations.errorFactor', { name })
       }
+      if (row.tareWeight !== undefined && (!Number.isFinite(row.tareWeight) || row.tareWeight < 0)) {
+        return t('presentations.errorTare', { name })
+      }
+      if (row.transferPrice !== undefined && !(row.transferPrice >= 0 && Number(row.transferPrice.toFixed(2)) === row.transferPrice)) {
+        return t('presentations.errorPrice', { name })
+      }
     }
     return null
   }, [rows, t])
@@ -102,29 +171,51 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
   const updateRow = (index: number, patch: Partial<PresentationRow>) =>
     setRows(prev => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)))
 
+  const unaALaVez = useUnaALaVez()
   const handleSave = () => {
     if (invalidReason || !lecturaLista) return
-    mutation.mutate(rows.map(row => ({ name: row.name.trim(), factorToBase: row.factorToBase as number })))
+    const presentations = rows.map(row => ({
+      name: row.name.trim(),
+      factorToBase: row.factorToBase as number,
+      // Vacío = quitarlo. Un insumo por pieza no lleva empaque vacío.
+      ...(porPeso ? { tareWeight: row.tareWeight ?? null } : {}),
+      ...(conPrecio ? { transferPrice: row.transferPrice ?? null } : {}),
+      isPurchase: row.isPurchase ?? false,
+      isDefaultOut: row.isDefaultOut ?? false,
+    }))
+    void unaALaVez(() => mutation.mutateAsync(presentations))
   }
 
   return (
     <div className="rounded-2xl border border-input bg-card p-6" data-tour="raw-material-presentations">
       <div className="mb-1 flex items-center justify-between gap-4">
         <h3 className="text-base font-semibold">{t('presentations.title')}</h3>
-        {canEdit && lecturaLista && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setRows(prev => [...prev, { name: '', factorToBase: undefined }])}>
+        {canEdit && (lecturaLista || rows.length > 0) && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={bloqueada}
+            onClick={() =>
+              setRows(prev => [...prev, { name: '', factorToBase: undefined, tareWeight: undefined, transferPrice: undefined }])
+            }
+          >
             <Plus className="mr-1 h-4 w-4" />
             {t('presentations.add')}
           </Button>
         )}
       </div>
       <p className="mb-4 text-sm text-muted-foreground">{t('presentations.description', { unit: unitLabel })}</p>
+      {porPeso && <p className="-mt-2 mb-4 text-xs text-muted-foreground">{t('presentations.tareHint')}</p>}
+      {conPrecio && <p className="-mt-2 mb-4 text-xs text-muted-foreground">{t('presentations.priceHint')}</p>}
 
       <AvisoDeCarga query={savedQuery} hayDatos={lecturaLista} />
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">{t('presentations.loading')}</p>
-      ) : !lecturaLista ? null : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('presentations.empty', { unit: unitLabel })}</p>
+      {rows.length === 0 ? (
+        (isLoading || lecturaLista) && (
+          <p className="text-sm text-muted-foreground">
+            {isLoading ? t('presentations.loading') : t('presentations.empty', { unit: unitLabel })}
+          </p>
+        )
       ) : (
         <div className="space-y-3">
           {rows.map((row, index) => (
@@ -135,15 +226,13 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                   value={row.name}
                   onChange={e => updateRow(index, { name: e.target.value })}
                   placeholder={t('presentations.namePlaceholder')}
-                  disabled={!canEdit}
+                  disabled={bloqueada}
                   className="h-11"
                 />
               </div>
               <div className="w-44">
                 {index === 0 && (
-                  <Label className="mb-1 block text-xs text-muted-foreground">
-                    {t('presentations.factorLabel', { unit: unitLabel })}
-                  </Label>
+                  <Label className="mb-1 block text-xs text-muted-foreground">{t('presentations.factorLabel', { unit: unitLabel })}</Label>
                 )}
                 <Input
                   type="number"
@@ -156,16 +245,61 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                     updateRow(index, { factorToBase: raw === '' ? undefined : parseFloat(raw) })
                   }}
                   placeholder="0"
-                  disabled={!canEdit}
+                  disabled={bloqueada}
                   className="h-11"
                 />
               </div>
+              {porPeso && (
+                <div className="w-40">
+                  {index === 0 && (
+                    <Label className="mb-1 block text-xs text-muted-foreground">{t('presentations.tareLabel', { unit: unitLabel })}</Label>
+                  )}
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="any"
+                    value={row.tareWeight ?? ''}
+                    onChange={e => {
+                      const raw = e.target.value
+                      updateRow(index, { tareWeight: raw === '' ? undefined : parseFloat(raw) })
+                    }}
+                    placeholder={t('presentations.tarePlaceholder')}
+                    aria-label={t('presentations.tareLabel', { unit: unitLabel })}
+                    data-tour="raw-material-presentation-tare"
+                    disabled={bloqueada}
+                    className="h-11"
+                  />
+                </div>
+              )}
+              {conPrecio && (
+                <div className="w-36">
+                  {index === 0 && <Label className="mb-1 block text-xs text-muted-foreground">{t('presentations.priceLabel')}</Label>}
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="0.01"
+                    value={row.transferPrice ?? ''}
+                    onChange={e => {
+                      const raw = e.target.value
+                      updateRow(index, { transferPrice: raw === '' ? undefined : parseFloat(raw) })
+                    }}
+                    placeholder={t('presentations.tarePlaceholder')}
+                    aria-label={t('presentations.priceLabel')}
+                    data-tour="raw-material-presentation-price"
+                    disabled={bloqueada}
+                    className="h-11"
+                  />
+                </div>
+              )}
               {canEdit && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
                   className="h-11 w-11 cursor-pointer text-muted-foreground hover:text-destructive"
+                  disabled={bloqueada}
                   onClick={() => setRows(prev => prev.filter((_, i) => i !== index))}
                   aria-label={t('presentations.remove')}
                 >
@@ -177,11 +311,18 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
         </div>
       )}
 
-      {canEdit && lecturaLista && (
+      {canEdit && (lecturaLista || rows.length > 0) && (
         <div className="mt-4 flex items-center justify-between gap-4">
-          <p className="text-xs text-muted-foreground">{invalidReason ?? (isDirty ? t('presentations.unsaved') : '')}</p>
-          <Button type="button" onClick={handleSave} disabled={!isDirty || Boolean(invalidReason) || mutation.isPending}>
-            {mutation.isPending ? t('presentations.saving') : t('presentations.save')}
+          <p className="text-xs text-muted-foreground">
+            {invalidReason ??
+              (sinConfirmar && sinRespuestaClara(mutation.error)
+                ? t('presentations.noResponse')
+                : hayQueGuardar
+                  ? t('presentations.unsaved')
+                  : '')}
+          </p>
+          <Button type="button" onClick={handleSave} disabled={!hayQueGuardar || Boolean(invalidReason) || bloqueada}>
+            {guardando ? t('presentations.saving') : savedQuery.isFetching ? t('presentations.loading') : t('presentations.save')}
           </Button>
         </div>
       )}

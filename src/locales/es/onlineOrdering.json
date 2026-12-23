@@ -166,6 +166,31 @@
         "HOURS_REQUIRED": "Pon tu horario: si los pedidos entran solos, los folios se cancelan al cierre.",
         "PAY_AT_PICKUP_REQUIRED": "Si los pedidos entran solos, se paga en caja, así que «Pagar al recoger» debe quedar prendido."
       }
+    },
+    "alLlegar": {
+      "label": "Recibir pedidos aunque no haya nadie en caja",
+      "help": "La clienta puede pedir con la caja apagada o fuera de horario. Su pedido espera en «Se prepara al llegar», no suena y la cocina no lo recibe hasta que llega y paga en caja. No se cobra nada antes.",
+      "guardadoEnMiEquipo": "\"Recibir pedidos aunque no haya nadie en caja\" sigue guardado como prendido. Sólo aplica con «Nadie».",
+      "blocked": "Ninguna caja puede recibir los pedidos al llegar todavía: actualiza la terminal o el POS y ábrelo con alguien que cobre",
+      "offNow": "Prendido, pero hoy no se ofrece: ninguna caja actualizada se ha abierto en 7 días.",
+      "viejas": {
+        "title": "Estas cajas no verán los pedidos al llegar hasta actualizarse",
+        "help": "Lo visto en los últimos 7 días. Es sólo un aviso: no frena nada.",
+        "hayMas": "Hay más cajas; se muestran 100.",
+        "version": "versión {{version}}"
+      },
+      "app": {
+        "TPV_PAX": "Terminal PAX",
+        "TPV_NEXGO": "Terminal Nexgo",
+        "POS": "POS (tablet o PC)",
+        "DESCONOCIDA": "Caja sin identificar"
+      },
+      "camino": {
+        "AVISO_TPV": "Actualiza la app de la terminal",
+        "TMS": "Se actualiza por su sistema de terminales (TMS): pídeselo a soporte de Avoqado",
+        "ACTUALIZADOR_POS": "Actualiza la app desde la tienda",
+        "ABRIR_APP_NUEVA": "Abre la app actualizada en esa caja"
+      }
     }
   },
   "menu": {
@@ -198,7 +223,7 @@
       "showAll": "Mostrar todo el menú",
       "hideAll": "Quitar todo de línea",
       "showAllConfirm": "Todos los productos quedarán visibles en tu tienda en línea.",
-      "showAllConfirmServices": "Se publicará todo lo que aparece en esta lista. Los paquetes y clases no se venden aquí porque no entregan créditos: revisa la lista y apaga los que estén dados de alta como producto.",
+      "showAllConfirmServices": "Se publicará todo lo que aparece en esta lista. Las clases y los paquetes dados de alta como producto no se venden aquí (los paquetes de clases se venden desde «Paquetes», si tu tienda los ofrece): revisa la lista y apaga los que lo estén.",
       "hideAllConfirm": "Ningún producto se verá en tu tienda en línea. Los pedidos que ya llegaron no cambian.",
       "confirm": "Confirmar",
       "cancel": "Cancelar"
@@ -257,11 +282,11 @@
         "CANCELLED_BY_STAFF": "Cancelado"
       },
       "mark": {
-        "refunded": "Devuelto",
-        "refundedCash": "Devuelto en efectivo",
-        "refundedTransfer": "Devuelto por transferencia",
-        "refunding": "Devolviendo…",
-        "reversed": "El banco regresó la devolución: se le debe a la clienta",
+        "refunded": "Reembolsado",
+        "refundedCash": "Reembolsado en efectivo",
+        "refundedTransfer": "Reembolsado por transferencia",
+        "refunding": "Reembolsando…",
+        "reversed": "El banco regresó el reembolso: se le debe a la clienta",
         "notPickedUp": "No lo recogió"
       }
     },
@@ -311,59 +336,59 @@
     "keepsOpenNadie": "Como los pedidos entran solos, tu tienda sigue abierta mientras una terminal o un POS con «Pedidos por pagar» esté conectado; esta pestaña no la mantiene abierta."
   },
   "cardRefund": {
-    "open": "Devolver a la tarjeta",
-    "title": "Devolver a la tarjeta · pedido #{{number}}",
+    "open": "Reembolsar a la tarjeta",
+    "title": "Reembolsar a la tarjeta · pedido #{{number}}",
     "description": "El dinero regresa a la tarjeta con la que pagó el cliente.",
-    "history": "Devoluciones de este pedido",
-    "empty": "Todavía no hay devoluciones.",
-    "loadFailed": "No se pudieron cargar las devoluciones.",
+    "history": "Reembolsos de este pedido",
+    "empty": "Todavía no hay reembolsos.",
+    "loadFailed": "No se pudieron cargar los reembolsos.",
     "reload": "Volver a cargar",
-    "changed": "Hay una devolución nueva en la lista. Revísala antes de devolver.",
-    "confirmAnother": "Ya hay una devolución de {{amount}} de hace {{minutes}} min. ¿Hacer OTRA devolución de {{amount}}?",
-    "confirmYes": "Sí, otra devolución",
-    "upTo": "Puedes devolver hasta {{amount}}",
-    "amount": "Monto a devolver (MXN)",
+    "changed": "Hay un reembolso nuevo en la lista. Revísalo antes de reembolsar.",
+    "confirmAnother": "Ya hay un reembolso de {{amount}} de hace {{minutes}} min. ¿Hacer OTRO reembolso de {{amount}}?",
+    "confirmYes": "Sí, otro reembolso",
+    "upTo": "Puedes reembolsar hasta {{amount}}",
+    "amount": "Monto a reembolsar (MXN)",
     "amountInvalid": "Escribe un monto mayor a $0 con máximo 2 decimales.",
     "reason": "Motivo",
     "note": "Nota (opcional)",
-    "submit": "Devolver a la tarjeta",
-    "sending": "Devolviendo…",
-    "noResponse": "No hubo respuesta. Vuelve a intentarlo: no se devuelve dos veces.",
-    "notDefinitive": "La respuesta no fue definitiva. Reintenta con lo mismo: no se devuelve dos veces.",
+    "submit": "Reembolsar a la tarjeta",
+    "sending": "Reembolsando…",
+    "noResponse": "No hubo respuesta. Vuelve a intentarlo: no se reembolsa dos veces.",
+    "notDefinitive": "La respuesta no fue definitiva. Reintenta con lo mismo: no se reembolsa dos veces.",
     "firstInFlight": "Este reintento no se aplicó; la primera petición sigue en camino y su respuesta decide.",
     "firstMaybeInFlight": "Este reintento no se aplicó, pero la primera petición quedó sin respuesta y todavía puede aplicarse; hasta saberlo, sólo se reintenta igual.",
-    "lockedTitle": "Mandamos esta devolución y todavía no hay una respuesta definitiva; reintenta con lo mismo.",
-    "lockedHint": "Hasta saber qué pasó con esta devolución, sólo se puede reintentar igual.",
+    "lockedTitle": "Mandamos este reembolso y todavía no hay una respuesta definitiva; reintenta con lo mismo.",
+    "lockedHint": "Hasta saber qué pasó con este reembolso, sólo se puede reintentar igual.",
     "lockedExit_one": "Si no se resuelve, en 1 minuto podrás elegir otra vez.",
     "lockedExit_other": "Si no se resuelve, en {{count}} minutos podrás elegir otra vez.",
     "retry": "Reintentar",
     "close": "Cerrar",
-    "error": "No se pudo hacer la devolución. Vuelve a intentar.",
+    "error": "No se pudo hacer el reembolso. Vuelve a intentar.",
     "outcome": {
-      "done": "Devuelto a la tarjeta",
+      "done": "Reembolsado a la tarjeta",
       "sending": "Enviando a Stripe…",
-      "processing": "Stripe está procesando la devolución",
-      "failed": "El banco no hizo la devolución; no se anotó nada",
-      "reversed": "La devolución falló después: devuélvelo por otro medio",
-      "resolved": "Ya se devolvió por otro medio",
-      "unknown": "La devolución está en proceso; revisa en un momento",
-      "storeCredit": "Devuelto como saldo a favor"
+      "processing": "Stripe está procesando el reembolso",
+      "failed": "El banco no hizo el reembolso; no se anotó nada",
+      "reversed": "El reembolso falló después: reembólsalo por otro medio",
+      "resolved": "Ya se reembolsó por otro medio",
+      "unknown": "El reembolso está en proceso; revisa en un momento",
+      "storeCredit": "Reembolsado como saldo a favor"
     },
     "nadie": {
-      "open": "Devolver",
-      "cancelAndRefund": "Cancelar y devolver",
-      "title": "Devolver el pago · folio {{folio}}",
-      "description": "Se le devuelve todo lo que pagó. Elige a dónde.",
+      "open": "Reembolsar",
+      "cancelAndRefund": "Cancelar y reembolsar",
+      "title": "Reembolsar el pago · folio {{folio}}",
+      "description": "Se le reembolsa todo lo que pagó. Elige a dónde.",
       "kitchen": "Si ya se está preparando, avísale a cocina.",
-      "amount": "Se devuelve completo: {{amount}}",
-      "nothingLeft": "Ya no queda nada por devolver.",
-      "inProcess": "Devolución en proceso",
-      "submit": "Devolver {{amount}}",
-      "submitCard": "Devolver {{amount}} a la tarjeta",
-      "submitStoreCredit": "Devolver {{amount}} como saldo a favor"
+      "amount": "Se reembolsa completo: {{amount}}",
+      "nothingLeft": "Ya no queda nada por reembolsar.",
+      "inProcess": "Reembolso en proceso",
+      "submit": "Reembolsar {{amount}}",
+      "submitCard": "Reembolsar {{amount}} a la tarjeta",
+      "submitStoreCredit": "Reembolsar {{amount}} como saldo a favor"
     },
     "destino": {
-      "title": "¿A dónde se devuelve?",
+      "title": "¿A dónde se reembolsa?",
       "storeCredit": "Saldo a favor en {{negocio}}",
       "card": "A su tarjeta",
       "storeCreditHelp": "Lo usa al pagar en caja en {{negocio}}; nunca se cambia por efectivo.",
@@ -371,7 +396,7 @@
       "thisBusiness": "este negocio"
     },
     "other": {
-      "title": "Devolver por otro medio:",
+      "title": "Reembolsar por otro medio:",
       "cash": "Efectivo de la caja",
       "transfer": "Transferencia",
       "confirmCASH": "Antes de darle el dinero: ¿registras que le devuelves {{amount}} en efectivo de la caja abierta? No se puede deshacer.",
@@ -417,6 +442,26 @@
     "loadMoreFailed": "No pudimos cargar más folios. Vuelve a intentar.",
     "paidAt": "Pagado a las {{time}}",
     "reloadInboxFirst": "Primero recarga la Bandeja",
-    "readyChip": "Listo"
+    "readyChip": "Listo",
+    "packBadge": "Paquete"
+  },
+  "alLlegar": {
+    "title": "Se prepara al llegar",
+    "help": "Pedidos hechos sin caja prendida o fuera de horario. Se cobran y se preparan cuando la clienta llega a la caja; antes no son venta.",
+    "valeHasta": "Vale hasta {{time}}",
+    "vencio": "Venció",
+    "cancelado": "Cancelado",
+    "total": "Total estimado {{total}}",
+    "cancel": "Cancelar",
+    "cancelConfirm": "¿Cancelar el pedido {{folio}}? La clienta verá «Cancelado». No se ha cobrado nada.",
+    "cancelBack": "No",
+    "cancelYes": "Sí, cancelar",
+    "cancelFailed": "No pudimos cancelar el pedido. Vuelve a intentar.",
+    "outcome": {
+      "CANCELADO": "Pedido cancelado",
+      "CANCELADO_POR_CLIENTA": "La clienta ya lo había cancelado",
+      "YA_LLEGO": "Ya llegó: la caja ya lo convirtió en su folio",
+      "VENCIDO": "Ya había vencido"
+    }
   }
 }

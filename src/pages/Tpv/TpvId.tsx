@@ -40,7 +40,13 @@ import { cn } from '@/lib/utils'
 import { TpvSettingsForm } from '@/pages/Settings/components/TpvSettingsForm'
 import { paymentProviderAPI, type MerchantAccount } from '@/services/paymentProvider.service'
 import { terminalAPI, TerminalStatus, type BlockingTerminalPaymentRequest } from '@/services/superadmin-terminals.service'
-import { generateActivationCode, getTpvById, type DisplayModeRequest, type EffectiveDeviceCapabilities } from '@/services/tpv.service'
+import {
+  generateActivationCode,
+  getTpvById,
+  type CajaDeLaFicha,
+  type DisplayModeRequest,
+  type EffectiveDeviceCapabilities,
+} from '@/services/tpv.service'
 import { StaffRole } from '@/types'
 import { type TpvCommandPayload, TpvCommandType } from '@/types/tpv-commands'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -92,6 +98,7 @@ import { CommandHistoryTable } from './components/CommandHistoryTable'
 import { getDisplayModeRefetchInterval } from './components/DisplayModeRequestControl'
 import { MessagesTab } from './components/MessagesTab'
 import { RemoteCommandPanel } from './components/RemoteCommandPanel'
+import { PERMISOS_DEL_PANEL_DE_COMANDOS } from './components/permisosDelPanelDeComandos'
 import { CustomerDisplaySection } from './customer-display/CustomerDisplaySection'
 import { DeviceSetupBlock, type DeviceMenusDeLaFicha } from './components/DeviceSetupBlock'
 import { useIrALaSeccion } from './components/useIrALaSeccion'
@@ -99,6 +106,8 @@ import { papelDelAparato, type AreaDeLaFicha } from './papelDelAparato'
 import { canActivate, canConfigurePayments, canSendCommand, getDeviceActionPolicy } from './deviceCapabilities'
 import { DeviceBatteryCell, DeviceIcon, DeviceIdCell, DeviceStatusPill, DeviceSystemCell } from './components/DeviceListCells'
 import { RenameDeviceDialog } from './components/RenameDeviceDialog'
+import { ScreenLockSection } from './components/ScreenLockSection'
+import { muestraBloqueoDePantalla, type ScreenLockLastChange } from './screenLock'
 import { useDeviceSubtitle } from './components/useDeviceListLabels'
 import {
   cuentasAlQuitar,
@@ -108,6 +117,7 @@ import {
   getDevicePerformance,
   getDeviceRole,
   asignadasQueBloquean,
+  cuentasQueHeredaDelNegocio,
   llaveDeAngelPayEnOtroNegocio,
   looksLikeWindows,
   sePuedeVincular,
@@ -119,7 +129,7 @@ import { isProviderCompatibleWithBrand } from '@/lib/providerDeviceCompatibility
 const WINDOWS_DETAIL_REFETCH_MS = 15_000
 
 // Valid tab values for URL hash
-const VALID_TABS = ['info', 'commands', 'messages', 'settings'] as const
+const VALID_TABS = ['info', 'commands', 'messages', 'settings', 'security'] as const
 type TabValue = (typeof VALID_TABS)[number]
 
 // Type for the form values
@@ -171,6 +181,12 @@ interface TpvData {
   fulfillmentArea?: AreaDeLaFicha | null
   areaTicketsEnabled?: boolean
   deviceMenus?: DeviceMenusDeLaFicha
+  // Varias cajas (hz:de3ca3e4:D1): columnas del aparato tal cual. Un SERVIDOR sin varias cajas no las manda.
+  cashRegisterId?: string | null
+  sinCaja?: boolean
+  caja?: CajaDeLaFicha
+  // Bloqueo de pantalla: el último cambio de la bitácora (hz:5e806e4b). Un SERVIDOR viejo no lo manda.
+  screenLock?: { lastChange: ScreenLockLastChange | null }
   // Sólo el POS de Windows lo manda (hz:a5fa2439:D2); se valida campo por campo en `getDevicePerformance`.
   deviceDiagnostics?: unknown
   systemInfo?: {
@@ -358,6 +374,8 @@ function TpvIdContent() {
 
   const actionPolicy = getDeviceActionPolicy(tpv?.capabilities, tpv?.activatedAt, tpv?.type)
   const papel = tpv ? papelDelAparato(tpv) : null
+  // «Seguridad» (bloqueo de pantalla con PIN): pestaña propia del POS de ANDROID y de WINDOWS, no de iOS ni de la TPV.
+  const showScreenLock = muestraBloqueoDePantalla(tpv?.type)
 
   useEffect(() => {
     if (!tpv) return
@@ -366,10 +384,19 @@ function TpvIdContent() {
       activeTab === 'info' ||
       (activeTab === 'commands' && actionPolicy.showRemoteCommands) ||
       (activeTab === 'messages' && actionPolicy.showTpvMessages) ||
-      (activeTab === 'settings' && actionPolicy.showTpvSettings)
+      (activeTab === 'settings' && actionPolicy.showTpvSettings) ||
+      (activeTab === 'security' && showScreenLock)
 
     if (!activeTabIsSupported) handleTabChange('info')
-  }, [actionPolicy.showRemoteCommands, actionPolicy.showTpvMessages, actionPolicy.showTpvSettings, activeTab, handleTabChange, tpv])
+  }, [
+    actionPolicy.showRemoteCommands,
+    actionPolicy.showTpvMessages,
+    actionPolicy.showTpvSettings,
+    activeTab,
+    handleTabChange,
+    showScreenLock,
+    tpv,
+  ])
 
   // SUPERADMIN: Fetch terminal details with assignedMerchantIds
   const terminalDetailsQuery = useQuery({
@@ -470,6 +497,19 @@ function TpvIdContent() {
   // Get assigned merchant accounts (full objects)
   const assignedMerchantIds = cuentasLeidas ?? []
   const assignedMerchantAccounts = merchantAccounts.filter((m: MerchantAccount) => assignedMerchantIds.includes(m.id))
+  // Las cuentas del negocio de la terminal: sin cuentas propias, cobra con ellas (misma llave que el resto del panel).
+  const terminalVenueId = terminalDetails?.venueId
+  const venuePaymentConfigQuery = useQuery({
+    queryKey: ['venue-payment-config', terminalVenueId],
+    queryFn: () => paymentProviderAPI.getVenuePaymentConfig(terminalVenueId!),
+    enabled: isSuperAdmin && Boolean(terminalVenueId) && canConfigurePayments(tpv?.capabilities),
+  })
+  const configDelNegocio = venuePaymentConfigQuery.data
+  const cuentasHeredadas = cuentasQueHeredaDelNegocio<MerchantAccount>(assignedMerchantIds, [
+    configDelNegocio?.primaryAccount,
+    configDelNegocio?.secondaryAccount,
+    configDelNegocio?.tertiaryAccount,
+  ])
   // Sólo lo que el SERVIDOR aceptaría vincular a ESTA terminal (marca y negocio del usuario de AngelPay).
   const sinAsignar = merchantAccounts.filter((m: MerchantAccount) => !assignedMerchantIds.includes(m.id))
   // El SERVIDOR revisa la lista completa: con una asignada que no pasa, cualquier vínculo nuevo fallaría.
@@ -842,10 +882,10 @@ function TpvIdContent() {
     isSuperAdmin && (actionPolicy.canConfigurePayments || actionPolicy.canDeactivate || actionPolicy.activationPending)
 
   // Lo que el menú «Acciones» ofrece: mismos permisos y capacidades que los botones y switches de antes.
-  const canCommand = can('tpv:command')
-  const menuCanRestart = canCommand && canRestart
-  const menuCanMaintenance = canCommand && canSendCommand(tpv.capabilities, maintenanceTransition)
-  const menuCanLock = canCommand && canSendCommand(tpv.capabilities, lockTransition)
+  // Cada acción pide sólo su casilla, igual que su ruta en el SERVIDOR (hz:30cef9bc:D2).
+  const menuCanRestart = can('tpv:command:restart') && canRestart
+  const menuCanMaintenance = can('tpv:command:maintenance') && canSendCommand(tpv.capabilities, maintenanceTransition)
+  const menuCanLock = can('tpv:command:lock') && canSendCommand(tpv.capabilities, lockTransition)
   const menuCanGenerateCode = canUpdate && actionPolicy.activationPending
   const hasMenuActions = menuCanRestart || menuCanMaintenance || menuCanLock || menuCanGenerateCode || canUpdate
 
@@ -1085,6 +1125,15 @@ function TpvIdContent() {
                     <Settings className="h-4 w-4" />
                     {t('tpvSettings.title')}
                     {activeTab === 'settings' && tabUnderline}
+                  </button>
+                </PermissionGate>
+              )}
+              {showScreenLock && (
+                <PermissionGate permission="tpv-settings:read">
+                  <button onClick={() => handleTabChange('security')} className={tabClass('security')} data-tour="device-tab-security">
+                    <Shield className="h-4 w-4" />
+                    {t('device.tabs.security')}
+                    {activeTab === 'security' && tabUnderline}
                   </button>
                 </PermissionGate>
               )}
@@ -1484,6 +1533,27 @@ function TpvIdContent() {
                                     </div>
                                   ))}
                                 </div>
+                              ) : cuentasHeredadas.length > 0 ? (
+                                <div className="space-y-2">
+                                  <p className="text-xs text-muted-foreground">
+                                    Esta terminal no tiene cuentas propias: cobra con las del negocio. Si le vinculas una, cobrará sólo con ésa.
+                                  </p>
+                                  {cuentasHeredadas.map((account: MerchantAccount) => (
+                                    <div key={account.id} className="flex items-center gap-3 rounded-lg border border-dashed border-border p-3">
+                                      <CreditCard className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                      <div className="min-w-0 flex-1">
+                                        <p className="truncate text-sm font-medium">{account.displayName || account.externalMerchantId}</p>
+                                        <p className="text-xs text-muted-foreground">{account.provider?.name || 'Proveedor desconocido'}</p>
+                                      </div>
+                                      <Badge variant="outline" className="shrink-0 text-xs font-normal text-muted-foreground">
+                                        Del negocio
+                                      </Badge>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : configDelNegocio === undefined ? (
+                                // Sin leer las cuentas del negocio no se afirma «no hay».
+                                <AvisoDeCarga query={venuePaymentConfigQuery} hayDatos={false} />
                               ) : (
                                 <p className="rounded-lg border border-dashed border-border p-3 text-center text-sm text-muted-foreground">
                                   No hay cuentas de comercio asignadas
@@ -1619,7 +1689,7 @@ function TpvIdContent() {
             {actionPolicy.showRemoteCommands && (
               <TabsContent value="commands" className="space-y-6">
                 {actionPolicy.supportedRemoteCommands.length > 0 ? (
-                <PermissionGate permission="tpv:command">
+                <PermissionGate permissions={PERMISOS_DEL_PANEL_DE_COMANDOS}>
                   <RemoteCommandPanel
                     key={`${venueId}:${tpvId}`}
                     terminalId={tpvId!}
@@ -1634,7 +1704,10 @@ function TpvIdContent() {
                     currentVersionCode={tpv?.systemInfo?.versionCode as number | undefined}
                     supportedRemoteCommands={actionPolicy.supportedRemoteCommands}
                   />
-                  <CommandHistoryTable terminalId={tpvId!} venueId={venueId!} />
+                  {/* Su ruta (GET /tpv-commands) pide «Enviar comandos remotos»: con sólo una casilla no se monta (hz:30cef9bc:D2). */}
+                  <PermissionGate permission="tpv:command">
+                    <CommandHistoryTable terminalId={tpvId!} venueId={venueId!} />
+                  </PermissionGate>
                 </PermissionGate>
                 ) : (
                 <Alert>
@@ -1672,6 +1745,15 @@ function TpvIdContent() {
                 </PermissionGate>
               </TabsContent>
             )}
+
+            {/* Security Tab: bloqueo de pantalla con PIN (hz:5e806e4b) */}
+            {showScreenLock && (
+              <TabsContent value="security" className="space-y-6">
+                <PermissionGate permission="tpv-settings:read">
+                  <ScreenLockSection tpvId={tpvId!} device={deviceForCells} lastChange={tpv?.screenLock?.lastChange} />
+                </PermissionGate>
+              </TabsContent>
+            )}
           </Tabs>
 
           {/* Floating restart banner after settings change */}
@@ -1699,7 +1781,7 @@ function TpvIdContent() {
                     >
                       {t('tpvSettings.restartBanner.dismiss')}
                     </Button>
-                    {canRestart && <Button
+                    {menuCanRestart && <Button
                       size="sm"
                       className="bg-amber-600 hover:bg-amber-700 text-primary-foreground"
                       disabled={!terminalOnline || commandMutation.isPending}

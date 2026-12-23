@@ -47,7 +47,8 @@ const MetricCard: React.FC<{
 				</>
 			) : (
 				<>
-					<p className="text-2xl font-bold tracking-tight">{value}</p>
+					{/* En el celular la tarjeta es angosta: con centavos, seis cifras a 24 px se cortaban. */}
+					<p className="text-lg sm:text-2xl font-bold tracking-tight break-words">{value}</p>
 					<p className="text-sm text-muted-foreground">{label}</p>
 				</>
 			)}
@@ -81,8 +82,7 @@ export default function CommissionKPICards({ stats, isLoading, statsCaidas = fal
 		return new Intl.NumberFormat(i18n.language === 'es' ? 'es-MX' : 'en-US', {
 			style: 'currency',
 			currency: 'MXN',
-			minimumFractionDigits: 0,
-			maximumFractionDigits: 0,
+			minimumFractionDigits: 2,
 		}).format(amount)
 	}
 

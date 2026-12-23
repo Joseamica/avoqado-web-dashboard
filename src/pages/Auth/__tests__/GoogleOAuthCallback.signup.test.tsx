@@ -47,6 +47,84 @@ beforeEach(() => {
 })
 
 describe('GoogleOAuthCallback — alta', () => {
+  // hz:77148fd2:D2: qué invitación se acepta lo decide el SERVIDOR con la que ató al intento de Google; la vuelta no manda
+  // ningún código (uno del navegador podría ser de otro intento) y sólo regresa a la invitación.
+  it('🔴 desde una invitación: la vuelta no manda su código y regresa a ella', async () => {
+    datos.set('avoqado_pending_invite_token', 'tok-a')
+    googleOAuthCallback.mockResolvedValue({ isNewUser: false })
+    render(<GoogleOAuthCallback />)
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
+    expect(googleOAuthCallback).toHaveBeenCalledWith('c-1', 's-1', undefined)
+    expect(datos.has('avoqado_pending_invite_token')).toBe(false)
+  })
+
+  it('si la invitación abierta ya no es válida, la borra y no se queda para el siguiente login', async () => {
+    datos.set('avoqado_pending_invite_token', 'tok-a')
+    googleOAuthCallback.mockRejectedValue({ response: { status: 403, data: { code: 'INVITACION_NO_VALIDA', message: 'Esta invitación ya no es válida' } } })
+    render(<GoogleOAuthCallback />)
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login', { replace: true }))
+    expect(datos.has('avoqado_pending_invite_token')).toBe(false)
+  })
+
+  it('returns a manager to the purchase order opened from the email', async () => {
+    const path = '/venues/tienda-qa/inventory/purchase-orders/c123456789012345678901234'
+    datos.set('avoqado_google_purchase_return', path)
+    googleOAuthCallback.mockResolvedValue({ isNewUser: false })
+    render(<GoogleOAuthCallback />)
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(path, { replace: true }))
+    expect(datos.has('avoqado_google_purchase_return')).toBe(false)
+  })
+
+  // hz:e67a0fbc:D2: cualquier liga del panel (el correo de «Tu cobro falló» lleva a Plan y facturación), no sólo la orden de compra.
+  describe('la liga a la que iba antes de «Continuar con Google»', () => {
+    const liga = '/venues/tienda-qa/settings/billing/subscriptions?x=1#planes'
+
+    it('🔴 al volver de Google cae en esa pantalla y la borra', async () => {
+      datos.set('avoqado_google_purchase_return', liga)
+      googleOAuthCallback.mockResolvedValue({ isNewUser: false })
+      render(<GoogleOAuthCallback />)
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith(liga, { replace: true }))
+      expect(datos.has('avoqado_google_purchase_return')).toBe(false)
+    })
+
+    it('si Google falla, regresa a «Iniciar sesión» con la misma liga', async () => {
+      datos.set('avoqado_google_purchase_return', liga)
+      googleOAuthCallback.mockRejectedValue({ response: { status: 500 } })
+      render(<GoogleOAuthCallback />)
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith(`/login?returnTo=${encodeURIComponent(liga)}`, { replace: true }))
+    })
+
+    it('si canceló en Google, también regresa con la liga', async () => {
+      datos.set('avoqado_google_purchase_return', liga)
+      params = new URLSearchParams('error=access_denied')
+      render(<GoogleOAuthCallback />)
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith(`/login?returnTo=${encodeURIComponent(liga)}`, { replace: true }))
+    })
+
+    it('una invitación pendiente gana sobre la liga', async () => {
+      datos.set('avoqado_google_purchase_return', liga)
+      datos.set('avoqado_pending_invite_token', 'tok-a')
+      googleOAuthCallback.mockResolvedValue({ isNewUser: false })
+      render(<GoogleOAuthCallback />)
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
+    })
+
+    it('el alta nueva va al asistente aunque hubiera una liga vieja', async () => {
+      datos.set('avoqado_google_purchase_return', liga)
+      guardarIntentoDeAltaGoogle({ legalVersion: 'v1' })
+      googleOAuthCallback.mockResolvedValue({ isNewUser: true, businessCreated: true })
+      render(<GoogleOAuthCallback />)
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/setup', { replace: true }))
+    })
+
+    it('🔴 una liga guardada a otra página no se sigue: va al inicio', async () => {
+      datos.set('avoqado_google_purchase_return', '//otra-pagina.com/venues/x')
+      googleOAuthCallback.mockResolvedValue({ isNewUser: false })
+      render(<GoogleOAuthCallback />)
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }))
+    })
+  })
+
   it('returns a personal support login to its fixed page without recording a signup', async () => {
     datos.set('avoqado_support_google_intent', '1')
     googleOAuthCallback.mockResolvedValue({ isNewUser: false })

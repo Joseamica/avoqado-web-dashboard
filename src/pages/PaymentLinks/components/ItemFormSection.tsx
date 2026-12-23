@@ -17,6 +17,7 @@ import type { Product, ModifierGroup, Modifier } from '@/types'
 import type { CustomFieldDefinition, TippingConfig } from '@/services/paymentLink.service'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { includesNormalized } from '@/lib/utils'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 
 /** A pre-selected modifier on a bundle line (e.g. "Large size", "Extra cheese").
  *  Mirrors PaymentLinkItemModifier in the backend. Price is denormalised so
@@ -83,6 +84,8 @@ export function ItemFormSection({
 
   // Prendas (familias con talla). Sin Pro la opción se ve con candado y lleva al plan; nunca se esconde.
   const { hasAccess: hasVariants, isResolved } = useTierFeatureAccess('PRODUCT_VARIANTS')
+  // Codex D1 código r1 #1: el plan que de verdad trae la función (con planes libres, p. ej. Básico), nunca «Pro» escrito a mano.
+  const prendasEn = usePlanQueTrae()('PRODUCT_VARIANTS')
   const groupsLocked = !!onGroupChange && isResolved && !hasVariants
   const groupsOffered = !!onGroupChange && !groupsLocked && !groupsNeedStripe
   const { data: groupsPage } = useQuery({
@@ -210,7 +213,7 @@ export function ItemFormSection({
     <div className="space-y-8">
       {/* ── Bundle line items ─────────────────────────── */}
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Artículos</h2>
+        <h2 className="text-lg font-semibold">Productos</h2>
         {selectedGroup ? (
           <div className="space-y-3">
             <div className="flex items-center gap-3 rounded-xl border border-input bg-card p-3">
@@ -396,8 +399,12 @@ export function ItemFormSection({
               >
                 <Lock className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium">{t('itemForm.groupLocked')}</span>
-                  <span className="block text-xs text-muted-foreground">{t('itemForm.groupLockedHint')}</span>
+                  <span className="block text-sm font-medium">
+                    {prendasEn ? t('itemForm.groupLocked', { plan: prendasEn.plan }) : t('itemForm.groupLockedFuera')}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {prendasEn ? t('itemForm.groupLockedHint', { plan: prendasEn.plan }) : t('itemForm.groupLockedHintFuera')}
+                  </span>
                 </span>
               </button>
             )}
