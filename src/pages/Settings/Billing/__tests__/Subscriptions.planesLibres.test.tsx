@@ -3,11 +3,12 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Subscriptions from '../Subscriptions'
 import {
   createPlanCheckoutSession,
   downgradeVenueToFree,
+  getBillingPortalUrl,
   getDowngradePreview,
   getVenuePlan,
   getVenuePlanTierInfo,
@@ -230,12 +231,12 @@ const PREVIEW = {
 }
 
 let client: QueryClient
-const renderPage = (antes?: (client: QueryClient) => void) => {
+const renderPage = (antes?: (client: QueryClient) => void, url = '/') => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } })
   antes?.(client)
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[url]}>
         <Subscriptions />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -261,6 +262,7 @@ beforeEach(() => {
     .mockResolvedValue(GRID_LIBRES as never)
   vi.mocked(hybridBilling.replacements).mockResolvedValue({ standaloneFeatureCodes: [], items: [] } as never)
   vi.mocked(hybridBilling.current).mockReset()
+  vi.mocked(getBillingPortalUrl).mockReset()
   vi.mocked(getDowngradePreview).mockReset()
   vi.mocked(downgradeVenueToFree).mockReset()
   vi.mocked(reactivateVenuePlan).mockReset()
@@ -296,6 +298,32 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     expect(within(gratis).queryByText(/Pasas a Gratis/)).toBeNull()
     expect(within(gratis).queryByRole('button')).toBeNull()
     expect(within(gratis).queryByRole('link')).toBeNull()
+  })
+
+  // Quien entró con la liga de un plan oculto ve cinco: Premium caía a otra fila y su «Elegir» quedaba dos pantallas abajo.
+  it('con cinco planes, los cinco en una fila y con columnas más apretadas; con cuatro, la tabla de siempre', async () => {
+    const tabla = () => columna('pro').parentElement as HTMLElement
+    const { unmount } = renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(tabla().children).toHaveLength(4)
+    expect(tabla().className).toBe('grid gap-4 sm:grid-cols-2 xl:grid-cols-4')
+    expect(columna('pro').className).toBe('flex flex-col gap-3 rounded-2xl border border-input bg-card p-5')
+    // Una función de varios renglones no deja el texto pegado a la orilla del óvalo.
+    expect(within(columna('pro')).getByText('Lealtad').closest('li')).toHaveClass('rounded-2xl')
+    unmount()
+
+    const planLadder = [...ESCALERA, { id: 'premium', nombre: 'Premium', rango: 4 }]
+    vi.mocked(getVenuePlanTierInfo).mockResolvedValue({ tier: 'FREE', exempt: false, planLadder } as never)
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue({
+      ...GRID_LIBRES,
+      planesDeLaOferta: { ...GRID_LIBRES.planesDeLaOferta, premium: planDeLaOferta('Premium', 1999, ['CFDI'], { usuarios: null }) },
+    } as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(tabla().children).toHaveLength(5)
+    expect(tabla()).toHaveClass('xl:grid-cols-5', 'xl:gap-2')
+    expect(tabla()).not.toHaveClass('xl:grid-cols-4')
+    expect(columna('premium')).toHaveClass('xl:p-3')
   })
 
   it('su versión distinta: dos renglones con otro tope y otras funciones, y las que cambian marcadas; el actual dice «Tu plan»', async () => {
@@ -1214,7 +1242,7 @@ describe('Codex d3a r3: «Tu plan» con lo que llegó al entrar, y una baja desc
 
 // Quien ya traía un plan de hoy (clásica, campaña o cortesía) conserva en «Tu plan» su fecha, su aviso y sus botones.
 describe('«Tu plan» de quien trae un plan de hoy', () => {
-  const deHoy = async (origin: object, extra: object = {}) => {
+  const deHoy = async (origin: object, extra: object = {}, url?: string) => {
     vi.mocked(getVenuePlan).mockResolvedValue(
       plan(origin, {
         ...LIBRES,
@@ -1230,7 +1258,7 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
         ...extra,
       }) as never,
     )
-    renderPage()
+    renderPage(undefined, url)
     await screen.findByRole('heading', { name: 'Tu plan: Pro' })
   }
   const boton = (name: string) => screen.queryByRole('button', { name })
@@ -1269,6 +1297,138 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
   it('en prueba con tarjeta: el primer cobro', async () => {
     await deHoy(CLASSIC_PRO, { state: 'trial' })
     expect(screen.getByText('Tu primer cobro será el 2026-10-27.')).toBeInTheDocument()
+  })
+
+  // Aquí no hay «Tu selección» (la de hoy): lo que se cobrará al terminar la prueba y «Poner mi tarjeta» van en este renglón.
+  describe('en prueba, con lo que Stripe dice de su tarjeta', () => {
+    const SITIO = 'https://dashboard.example.com'
+    const PAGINA = '/venues/mi-negocio/settings/billing/subscriptions'
+    const FIN = '2027-01-20T06:00:00.000Z'
+    const assign = vi.fn()
+    const prueba = (estado: 'SIN_TARJETA' | 'CON_TARJETA' | 'TERMINADA', montoAlTerminarCents: number | null = 92684) => ({
+      estado,
+      tier: 'PRO',
+      interval: 'monthly',
+      trialEndsAt: FIN,
+      tarjeta: estado === 'CON_TARJETA' ? { brand: 'visa', last4: '4242' } : null,
+      montoAlTerminarCents,
+    })
+    const sinVenta = (displayName: string) => ({ displayName, vendible: false, monthly: null, annual: null })
+    const enPrueba = (estadoDeLaPrueba?: ReturnType<typeof prueba>, extra: object = {}, url?: string) =>
+      deHoy(
+        { ...CLASSIC_PRO, currentPeriodEnd: FIN, ...(estadoDeLaPrueba?.estado === 'SIN_TARJETA' ? { faltaTarjeta: true } : {}) },
+        {
+          state: 'trial',
+          trialEndsAt: FIN,
+          cotizacion: { versionNumber: 2, planes: { PRO: sinVenta('Pro'), PREMIUM: sinVenta('Premium') }, estadoDeLaPrueba },
+          ...extra,
+        },
+        url,
+      )
+    const renglon = () => document.querySelector('[data-tour="plan-status"]') as HTMLElement
+    const dice = () => renglon().querySelector('p')?.textContent
+    const botones = () =>
+      within(renglon())
+        .getAllByRole('button')
+        .map(b => b.textContent)
+
+    beforeEach(() => {
+      assign.mockReset()
+      vi.stubGlobal('location', { ...window.location, origin: SITIO, pathname: PAGINA, search: '', href: `${SITIO}${PAGINA}`, assign })
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('sin tarjeta: cuánto se cobra y cuándo, qué pasa si no la pone, y «Poner mi tarjeta» en lugar de «Actualizar método de pago»', async () => {
+      await enPrueba(prueba('SIN_TARJETA'))
+      expect(dice()).toBe(
+        'Tu prueba termina el 2027-01-20. Con tu tarjeta, ese día se cobran $926.84 y nada antes. Si no pones tarjeta, ese día pasas a Gratis.',
+      )
+      expect(screen.getByText('Pondrás tu tarjeta en la página segura de Stripe y volverás aquí.')).toBeInTheDocument()
+      expect(botones()).toEqual(['Poner mi tarjeta', 'Cancelar plan'])
+    })
+
+    it.each([
+      [
+        'sin tarjeta y sin el monto (Stripe no contestó)',
+        prueba('SIN_TARJETA', null),
+        {},
+        'Tu prueba termina el 2027-01-20; pon tu tarjeta para seguir con Pro. Si no pones tarjeta, ese día pasas a Gratis.',
+      ],
+      [
+        'con tarjeta',
+        prueba('CON_TARJETA'),
+        {},
+        'Tu prueba termina el 2027-01-20; ese día se cobrarán $926.84 en tu tarjeta ••••4242. Puedes cambiarla o cancelar.',
+      ],
+      [
+        'con tarjeta y sin el monto',
+        prueba('CON_TARJETA', null),
+        {},
+        'Tu prueba termina el 2027-01-20; ese día se cobra tu plan en tu tarjeta ••••4242. Puedes cambiarla o cancelar.',
+      ],
+      ['sin esa lectura, lo de siempre', undefined, {}, 'Tu primer cobro será el 2027-01-20.'],
+      ['terminada, lo de siempre', prueba('TERMINADA', null), {}, undefined],
+      [
+        'suspendida: manda su aviso, que no dice cuánto se cobrará',
+        prueba('SIN_TARJETA'),
+        { state: 'suspended' },
+        'Tu pago está pendiente y el acceso de pago está en pausa. Actualiza tu método de pago para recuperarlo.',
+      ],
+    ])('%s: cancelar y actualizar la tarjeta, sin «Poner mi tarjeta»', async (_, estadoDeLaPrueba, extra, texto) => {
+      await enPrueba(estadoDeLaPrueba, extra)
+      expect(dice()).toBe(texto)
+      expect(botones()).toEqual(['Cancelar plan', 'Actualizar método de pago'])
+      expect(screen.queryByText(/página segura de Stripe/)).toBeNull()
+    })
+
+    it('«Poner mi tarjeta» abre la página de Stripe, que regresa a ésta; mientras abre, apagado', async () => {
+      let abrir: (value: { url: string }) => void = () => undefined
+      vi.mocked(getBillingPortalUrl).mockReturnValue(new Promise(resolve => void (abrir = resolve)) as never)
+      await enPrueba(prueba('SIN_TARJETA'))
+      await userEvent.click(screen.getByRole('button', { name: 'Poner mi tarjeta' }))
+      await waitFor(() => expect(boton('Poner mi tarjeta')).toBeDisabled())
+      await act(async () => abrir({ url: 'https://billing.stripe.example/p/1' }))
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('https://billing.stripe.example/p/1'))
+      expect(getBillingPortalUrl).toHaveBeenCalledTimes(1)
+      expect(getBillingPortalUrl).toHaveBeenCalledWith('venue', { flujo: 'PONER_TARJETA', returnUrl: `${SITIO}${PAGINA}?portal=tarjeta` })
+    })
+
+    const NO_ABRIO = 'No pudimos abrir la página para poner tu tarjeta. Intenta en unos minutos.'
+    it.each([
+      ['el SERVIDOR dice por qué', { response: { status: 503, data: { code: 'PORTAL_NOT_CONFIGURED', message: NO_ABRIO } } }, NO_ABRIO],
+      ['sin red', new Error('Network Error'), 'No pudimos completar la solicitud. Revisa tu conexión y retoma el mismo intento.'],
+    ])('si Stripe no abre, sale el aviso y se queda aquí (%s)', async (_, error, title) => {
+      vi.mocked(getBillingPortalUrl).mockRejectedValue(error)
+      await enPrueba(prueba('SIN_TARJETA'))
+      await userEvent.click(screen.getByRole('button', { name: 'Poner mi tarjeta' }))
+      await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ title, variant: 'destructive' }))
+      expect(assign).not.toHaveBeenCalled()
+      expect(boton('Poner mi tarjeta')).toBeEnabled()
+    })
+
+    it('sin «Gestionar Métodos de Pago»: «Poner mi tarjeta» apagado, con su aviso', async () => {
+      access.cards = false
+      await enPrueba(prueba('SIN_TARJETA'))
+      expect(boton('Poner mi tarjeta')).toBeDisabled()
+      expect(boton('Cancelar plan')).toBeEnabled()
+      expect(screen.getByText(/Para poner o cambiar la tarjeta del plan/)).toBeInTheDocument()
+    })
+
+    it('sin «Gestionar Suscripciones»: «Poner mi tarjeta» también apagado', async () => {
+      access.manage = false
+      await enPrueba(prueba('SIN_TARJETA'))
+      expect(boton('Poner mi tarjeta')).toBeDisabled()
+    })
+
+    it.each([
+      ['con la tarjeta puesta', 'CON_TARJETA', 'Listo: al terminar tu prueba se cobrarán $926.84 en tu tarjeta ••••4242.'],
+      ['sin ponerla', 'SIN_TARJETA', 'Todavía no vemos tu tarjeta. Si la acabas de poner, recarga en unos segundos.'],
+    ] as const)('de regreso de Stripe %s, lo dice', async (_, estado, title) => {
+      await enPrueba(prueba(estado), {}, '/?portal=tarjeta')
+      await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ title }))
+    })
   })
 
   it('cobro fallido: el aviso con su fecha y la tarjeta', async () => {

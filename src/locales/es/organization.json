@@ -1133,6 +1133,10 @@
       "sinRed": "Sin internet",
       "tableId": "Mesa",
       "otrasCuentas": "Otras cuentas de la mesa",
+      "items": "Productos",
+      "items_InventoryProductionRun": "Insumos",
+      "orderNumber": "Folio",
+      "serviceChargeId": "Cargo por servicio",
       "localOrderId": "Folio local de la cuenta",
       "intentId": "Envío del aparato",
       "deviceId": "Aparato",
@@ -2657,7 +2661,38 @@
     },
     "detailValues": {
       "motivo": {
-        "COBRARON_LA_CUENTA_COMPLETA": "Cobraron la cuenta completa sin saber que se había separado"
+        "COBRARON_LA_CUENTA_COMPLETA": "Cobraron la cuenta completa sin saber que se había separado",
+        "OTRO_PLAN": "El periodo que termina es de otro plan",
+        "SUCURSAL_SUSPENDIDA": "La sucursal estaba suspendida",
+        "TARJETA_NO_LIGADA": "La tarjeta ya no está guardada",
+        "COTIZACION": "El plan ya no se ofrece a este negocio",
+        "ERROR_PERSISTENTE": "El cobro falló durante una hora",
+        "CORTE": "El plan terminó sin este cobro",
+        "COMPRA_CANCELADA": "Se canceló la compra",
+        "COMPRA_DEVUELTA": "Se devolvió el pago",
+        "COMPRA_SIN_ENTREGAR": "El pago no llegó a activar el plan",
+        "FUERA_DEL_PLAZO": "Ya había pasado la fecha para cobrar",
+        "IMPORTE_DISTINTO": "El importe cambió",
+        "SIN_COBRAR_EN_SU_VENTANA": "No se pudo cobrar a tiempo",
+        "COBERTURA_ALARGADA": "El plan se extendió",
+        "RECHAZO_DEL_BANCO": "El banco rechazó la tarjeta"
+      },
+      "motivo_VenueFeature": {
+        "GRACIA_VENCIDA": "Se acabaron los días de gracia",
+        "PRIMER_COBRO": "Falló el primer cobro",
+        "CUARTO_INTENTO": "Falló el cuarto intento de cobro"
+      },
+      "motivo_IntentoDePago": {
+        "NUEVO": "Plan nuevo",
+        "RENOVAR": "Renovación",
+        "CAMBIO": "Cambio de plan",
+        "SIN_INSTRUCCION": "Sin plan elegido"
+      },
+      "antes_CobroAlVencer": {
+        "PENDIENTE": "Programado",
+        "COBRANDO": "Cobrándose",
+        "REVISAR": "En revisión",
+        "FALLO": "No se pudo cobrar"
       },
       "intentType": {
         "OPEN_TABLE": "Abrir una mesa",
@@ -2734,7 +2769,22 @@
         "TERTIARY": "Terciaria"
       },
       "reason": {
-        "No reason provided": "Sin razón"
+        "No reason provided": "Sin razón",
+        "TOO_EXPENSIVE": "Es muy caro",
+        "UNUSED": "No lo estoy usando",
+        "MISSING_FEATURES": "Me falta una función",
+        "TOO_COMPLEX": "Es difícil de usar",
+        "SWITCHED_SERVICE": "Me cambio a otra herramienta",
+        "TEMPORARY": "Cierre o pausa temporal"
+      },
+      "reason_VenueFeature": {
+        "OTHER": "Otro"
+      },
+      "reason_HybridContract": {
+        "OTHER": "Otro"
+      },
+      "reason_Venue": {
+        "OTHER": "Otro"
       },
       "command": {
         "LOCK": "Bloquear",
@@ -2815,6 +2865,15 @@
       },
       "unknownStaffId": {
         "system": "Sistema"
+      },
+      "historial": {
+        "RECURRENTE": "Ya había pagado su plan",
+        "TRAS_PRUEBA": "Venía de su prueba gratis",
+        "NUEVO": "Nunca había pagado"
+      },
+      "featureCode": {
+        "PLAN_PRO": "Plan Pro",
+        "PLAN_PREMIUM": "Plan Premium"
       }
     }
   },

@@ -1512,7 +1512,8 @@ code{ font-family:'DM Mono',monospace; font-size:0.9em; color:var(--green-ink); 
     nota.hidden = true
     estado.replaceChildren('Cargando precios…')
     try {
-      const r = await fetch(`${API}/plan-offer`, { cache: 'no-store' })
+      // Con tope: si el SERVIDOR no contesta en 15 s, «Reintentar». Un navegador de antes de 2022 no trae `timeout` y espera sin tope.
+      const r = await fetch(`${API}/plan-offer`, { cache: 'no-store', signal: AbortSignal.timeout?.(15000) })
       if (!r.ok) throw new Error(String(r.status))
       const cuerpo = await r.json()
       if (!cuerpo || cuerpo.success !== true || !valida(cuerpo.data)) throw new Error('oferta dañada')

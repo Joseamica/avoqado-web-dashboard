@@ -324,22 +324,24 @@ export default function LoyaltySettings() {
 
 	if (isLoading) {
 		return (
-			<div className="p-6 space-y-6">
-				<div className="animate-pulse space-y-2">
-					<div className="h-7 bg-muted rounded-lg w-48" />
-					<div className="h-4 bg-muted rounded w-72" />
-				</div>
-				<div className="grid grid-cols-12 gap-4">
-					<div className="col-span-12 lg:col-span-8 space-y-4">
-						<div className="h-52 bg-muted/50 rounded-2xl" />
-						<div className="h-64 bg-muted/50 rounded-2xl" />
+			<FeatureGate feature="LOYALTY_PROGRAM">
+				<div className="p-6 space-y-6">
+					<div className="animate-pulse space-y-2">
+						<div className="h-7 bg-muted rounded-lg w-48" />
+						<div className="h-4 bg-muted rounded w-72" />
 					</div>
-					<div className="col-span-12 lg:col-span-4 space-y-4">
-						<div className="h-72 bg-muted/50 rounded-2xl" />
-						<div className="h-44 bg-muted/50 rounded-2xl" />
+					<div className="grid grid-cols-12 gap-4">
+						<div className="col-span-12 lg:col-span-8 space-y-4">
+							<div className="h-52 bg-muted/50 rounded-2xl" />
+							<div className="h-64 bg-muted/50 rounded-2xl" />
+						</div>
+						<div className="col-span-12 lg:col-span-4 space-y-4">
+							<div className="h-72 bg-muted/50 rounded-2xl" />
+							<div className="h-44 bg-muted/50 rounded-2xl" />
+						</div>
 					</div>
 				</div>
-			</div>
+			</FeatureGate>
 		)
 	}
 

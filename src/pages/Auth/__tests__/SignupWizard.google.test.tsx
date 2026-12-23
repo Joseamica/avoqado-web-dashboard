@@ -50,6 +50,21 @@ function sembrar(offerParam: string | null, utm: Record<string, string> = {}, re
   })
 }
 
+/** `/signup?plan=…` con un navegador que sí guarda: el `localStorage` del setup es un simulacro vacío. */
+function llegarConLiga(liga: string) {
+  const guardado = new Map<string, string>()
+  Object.defineProperty(window, 'localStorage', {
+    value: {
+      getItem: (k: string) => guardado.get(k) ?? null,
+      setItem: (k: string, v: string) => void guardado.set(k, v),
+      removeItem: (k: string) => void guardado.delete(k),
+    },
+    writable: true,
+    configurable: true,
+  })
+  window.history.replaceState(null, '', `/signup?plan=${liga}`)
+}
+
 const botonGoogle = () => screen.getByRole('button', { name: /google/i })
 
 describe('SignupWizard — alta con Google', () => {
@@ -112,6 +127,7 @@ describe('SignupWizard — alta con Google', () => {
     expect(guardado.legalVersion).toBe(LEGAL_DOCS_VERSION)
     expect(guardado).not.toHaveProperty('launchCampaignCode')
     expect(guardado).not.toHaveProperty('referrer')
+    expect(guardado).not.toHaveProperty('ligaDelPlan')
   })
 
   it('si no se pudo ir a Google, el intento no se queda colgado', async () => {
@@ -122,5 +138,15 @@ describe('SignupWizard — alta con Google', () => {
     await user.click(botonGoogle())
     await waitFor(() => expect(loginWithGoogle).toHaveBeenCalled())
     await waitFor(() => expect(datos.has(GOOGLE_SIGNUP_INTENT_KEY)).toBe(false))
+  })
+
+  it('🔴 la liga del anuncio de un plan oculto (`?plan=`) también viaja con el alta de Google', async () => {
+    llegarConLiga('Zx_9-aQ4bT7kLm2NpR5sWd')
+    render(<SignupWizard />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(botonGoogle())
+    await waitFor(() => expect(loginWithGoogle).toHaveBeenCalled())
+    expect(JSON.parse(datos.get(GOOGLE_SIGNUP_INTENT_KEY)!).ligaDelPlan).toBe('Zx_9-aQ4bT7kLm2NpR5sWd')
   })
 })

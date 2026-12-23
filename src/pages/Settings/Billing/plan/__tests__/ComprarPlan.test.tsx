@@ -393,6 +393,16 @@ describe('ComprarPlan (D3b)', () => {
       expect(planesLibres.cotizar).not.toHaveBeenCalled()
     })
 
+    it('si la que espera es de ese mismo plan, cancelarla es para empezar de nuevo, no para «comprar» lo que ya compraba', async () => {
+      vi.mocked(hybridBilling.current).mockResolvedValue({ ...ABIERTA, quote: cotizacion().quote } as never)
+      abrir()
+      expect(
+        await screen.findByText(
+          'Básico: la empezaste y falta pagarla. Retómala para pagarla, o cancélala para empezar de nuevo con Básico.',
+        ),
+      ).toBeInTheDocument()
+    })
+
     it('«Cancelarla» la cancela y entonces cotiza el plan que se eligió', async () => {
       vi.mocked(hybridBilling.current)
         .mockResolvedValueOnce(ABIERTA as never)

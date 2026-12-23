@@ -318,6 +318,7 @@
       "deferredNote": "Tu prueba gratis sigue hasta el {{date}} y ese día se hace el primer cobro. Puedes cancelar antes sin pagar nada.",
       "keepPlan": "Quedarme con {{tier}}",
       "trialCardSummary": "Tu prueba termina el {{date}}. Con tu tarjeta, ese día se cobran {{price}} y nada antes.",
+      "trialNoCardThenFree": "Si no pones tarjeta, ese día pasas a Gratis.",
       "amountUnavailable": "No pudimos calcular cuánto se cobrará al terminar tu prueba. Intenta en unos minutos.",
       "trialWithCard": "Tu prueba termina el {{date}}; ese día se cobrarán {{price}} en tu tarjeta ••••{{last4}}. Puedes cambiarla o cancelar.",
       "portalNote": "Pondrás tu tarjeta en la página segura de Stripe y volverás aquí.",
@@ -892,7 +893,7 @@
     },
     "restoreChanged": "Una oferta de tu selección guardada cambió o ya no está disponible. Reintenta o vuelve a elegir antes de cotizar.",
     "draftSaveFailed": "No pudimos guardar tu selección en este navegador. Mantén esta página abierta para conservarla.",
-    "managePlan": "Gestiona la renovación de tu plan en Tus compras.",
+    "managePlan": "Gestiona la renovación de tu plan en Tus contratos.",
     "fundingIssue": "Una devolución o disputa afectó el pago de esta compra. Estamos revisando su acceso. Las funciones pagadas por otras compras se conservan.",
     "cancelWithFundingIssue": "La renovación terminará el {{date}}. Cancelarla no resuelve la revisión del pago de {{name}}.",
     "planEnTuPlan": "Los planes se eligen en «Tu plan», arriba.",
@@ -994,7 +995,7 @@
         "faltaPagar": "Falta pagar en la página de Stripe.",
         "abrirPago": "Abrir la página de pago",
         "seActualiza": "Cuando pagues, esta pantalla se actualiza sola.",
-        "registrada": "Tu compra quedó registrada; la ves en «Tus compras».",
+        "registrada": "Tu compra quedó registrada; la ves en «Tus contratos».",
         "sinCobro": "Esta compra se canceló o venció. Puedes empezar otra; si ya la habías pagado, escríbenos antes.",
         "altaSinTerminar": "Tu pago quedó, pero no pudimos terminar tu registro. Vuelve a intentarlo."
       },
@@ -1023,7 +1024,7 @@
       },
       "enCurso": {
         "titulo": "Ya tienes una compra esperando el pago",
-        "texto": "{{lista}}: la empezaste y falta pagarla. Retómala para pagarla, o cancélala para comprar {{plan}}.",
+        "texto": "{{lista}}: la empezaste y falta pagarla. Retómala para pagarla, o cancélala para empezar de nuevo con {{plan}}.",
         "retomar": "Retomar el pago",
         "cancelar": "Cancelarla"
       },

@@ -39,4 +39,12 @@ describe('billing translations', () => {
     for (const texto of [explainBody, explainBodyNow, reassurance, alComprar, alQuitarConFecha, alQuitarSinFecha])
       expect(texto).toContain(` ${rh.menu.title} › ${rh.menu.people} `)
   })
+
+  // Mandaban a «Tus compras», que no existe: la sección se llama «Tus contratos».
+  it.each([
+    ['es', es],
+    ['en', en],
+  ])('los textos que mandan a la sección de contratos la llaman por su título (%s)', (_, { hybrid, tuPlan }) => {
+    for (const texto of [hybrid.managePlan, tuPlan.d3b.compra.registrada]) expect(texto).toContain(hybrid.contracts)
+  })
 })

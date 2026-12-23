@@ -15,6 +15,8 @@
  *  - **Caduca** en 30 min: lo que tarda de sobra ir a Google y volver.
  */
 
+import { LIGA } from './ligaDelPlan'
+
 export const GOOGLE_SIGNUP_INTENT_KEY = 'avq_google_signup_v1'
 export const GOOGLE_SIGNUP_INTENT_TTL_MS = 30 * 60 * 1000
 
@@ -22,6 +24,8 @@ export interface GoogleSignupIntent {
   legalVersion: string
   launchCampaignCode?: string
   hybridOfferSlug?: string
+  /** La clave de un plan oculto (`/signup?plan=`), como en `ligaDelPlan.ts`. */
+  ligaDelPlan?: string
   utm?: Record<string, string>
   /** Host del sitio de donde llegó (`avoqado.io`), como en `acquisition.ts`. */
   referrer?: string
@@ -84,6 +88,7 @@ export function tomarIntentoDeAltaGoogle(ahora: number = Date.now()): GoogleSign
       ...(typeof g.hybridOfferSlug === 'string' && /^[a-z0-9][a-z0-9-]{0,99}$/.test(g.hybridOfferSlug)
         ? { hybridOfferSlug: g.hybridOfferSlug }
         : {}),
+      ...(typeof g.ligaDelPlan === 'string' && LIGA.test(g.ligaDelPlan) ? { ligaDelPlan: g.ligaDelPlan } : {}),
       ...(typeof g.launchCampaignCode === 'string' && g.launchCampaignCode ? { launchCampaignCode: g.launchCampaignCode } : {}),
       ...(utm ? { utm } : {}),
       ...(typeof g.referrer === 'string' && /^[a-z0-9.-]{1,100}$/.test(g.referrer) ? { referrer: g.referrer } : {}),

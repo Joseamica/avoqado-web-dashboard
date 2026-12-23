@@ -130,7 +130,7 @@ describe('planesDelAlta (planes libres D2-3)', () => {
     expect(r.orden).toEqual(['BASICO_2', 'PRO', 'DIARIO'])
   })
 
-  it('la liga: el plan que está con ella y no sin ella es «Para ti» (también un Pro oculto)', () => {
+  it('la liga: el plan que está con ella y no sin ella es «Para ti» y va primero (también un Pro oculto); los demás, por rango', () => {
     const OCULTO = plan('OCULTO_3', 2, { displayName: 'Especial' })
     const r = planesDelAlta({
       global: oferta([FREE, BASICO, PRO]),
@@ -141,6 +141,8 @@ describe('planesDelAlta (planes libres D2-3)', () => {
     })
     expect(r.deLaLiga).toBe('OCULTO_3')
     expect(r.nuevos.map(p => p.id)).toEqual(['BASICO_2', 'OCULTO_3'])
+    expect(r.orden).toEqual(['OCULTO_3', 'BASICO_2', 'PRO'])
+    expect(r.comparar.map(c => c.id)).toEqual(r.orden)
     expect(r.ligaMuerta).toBe(false)
 
     const proOculto = planesDelAlta({
@@ -151,7 +153,7 @@ describe('planesDelAlta (planes libres D2-3)', () => {
       listos: true,
     })
     expect(proOculto.deLaLiga).toBe('PRO')
-    expect(proOculto.orden).toEqual(['BASICO_2', 'PRO'])
+    expect(proOculto.orden).toEqual(['PRO', 'BASICO_2'])
   })
 
   it('una liga que ya no agrega nada (rotada o retirada) es «ya no está disponible»; mientras carga, ni aviso ni «Para ti»', () => {
