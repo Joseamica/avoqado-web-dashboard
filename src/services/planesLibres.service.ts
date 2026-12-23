@@ -36,4 +36,6 @@ export const planesLibres = {
   quitarTarjeta: (venueId: string, body: { obligacionId: string; revision: number }) =>
     api.delete(`${base(venueId)}/tarjeta`, { data: body, repetible: false }).then(data<{ mensaje: string; quitada: boolean }>),
   pagarAhora: (venueId: string, clientKey: string) => api.post(`${base(venueId)}/pagar-ahora`, { clientKey }).then(data<PagoAhora>),
+  // D5: alguien quiso usar una función que su plan no trae; con 3 en 30 días el SERVIDOR sugiere «Sube a…». Sólo pide ver la facturación.
+  toqueCerrado: (venueId: string, featureCode: string) => api.post(`${base(venueId)}/toque-cerrado`, { featureCode }, { deFondo: true }),
 }

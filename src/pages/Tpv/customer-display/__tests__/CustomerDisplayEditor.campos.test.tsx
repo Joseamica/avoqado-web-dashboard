@@ -285,16 +285,19 @@ describe('CustomerDisplayEditor — campos y vista previa', () => {
   })
 
   it('D7 · promos en reposo: dice el plan de la versión vigente (renombrado) y, si ya ningún plan las trae, no recomienda uno', async () => {
-    const nombres = { ...OFERTA_CON_LISTAS.featureNames, CUSTOMER_DISPLAY_PROMOS: { es: 'Promos', en: 'Promos', fr: 'Promos' } }
-    ofertaActual.valor = {
-      ...OFERTA_CON_LISTAS,
-      featureNames: nombres,
-      PRO: { ...OFERTA_CON_LISTAS.PRO, features: [...OFERTA_CON_LISTAS.PRO.features, 'CUSTOMER_DISPLAY_PROMOS'] },
-    } as never
+    ofertaActual.valor = OFERTA_CON_LISTAS
     await pintar()
     expect(screen.getByText('editor.promosPro {"plan":"Plus"}')).toBeInTheDocument()
     cleanup()
-    ofertaActual.valor = { ...OFERTA_CON_LISTAS, featureNames: nombres } as never
+    const sinPromos = (plan: { features?: string[] }) => ({
+      ...plan,
+      features: plan.features?.filter(c => c !== 'CUSTOMER_DISPLAY_PROMOS'),
+    })
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      PRO: sinPromos(OFERTA_CON_LISTAS.PRO),
+      PREMIUM: sinPromos(OFERTA_CON_LISTAS.PREMIUM),
+    } as never
     await pintar()
     expect(screen.getByText('editor.promosNoPlan')).toBeInTheDocument()
   })

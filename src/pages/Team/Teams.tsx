@@ -1,6 +1,6 @@
 import { replaceEqualDeep, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
-import { ArrowUpDown, Clock, MoreHorizontal, Pencil, UserMinus, UserPlus, Search, X, Lock, Sparkles } from 'lucide-react'
+import { ArrowUpDown, Clock, Loader2, MoreHorizontal, Pencil, UserMinus, UserPlus, Search, X, Lock, Sparkles } from 'lucide-react'
 import { useState, useCallback, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
@@ -28,7 +28,7 @@ import { useInvalidarConteosDePuesto, usePositions } from '@/hooks/useRh'
 import { useTeamInvitationTour } from '@/hooks/useTeamInvitationTour'
 import { useToast } from '@/hooks/use-toast'
 import teamService, { type Invitation, type PaginatedTeamResponse } from '@/services/team.service'
-import { getVenueSeatStatus } from '@/services/features.service'
+import { getVenueSeatStatus, type SeatStatus } from '@/services/features.service'
 import { TeamMember, StaffRole } from '@/types'
 import { filterSuperadminFromTeam, getRoleBadgeColor, canViewSuperadminInfo } from '@/utils/role-permissions'
 import { Currency } from '@/utils/currency'
@@ -63,6 +63,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import EditTeamMemberForm from './components/EditTeamMemberForm'
 import InviteTeamMemberDialog from './components/InviteTeamMemberDialog'
 import { SeatCapSuspendedNotice } from './components/SeatCapSuspendedNotice'
+import { usePuedeMejorarElPlan } from './usePuedeMejorarElPlan'
 import { PermissionGate } from '@/components/PermissionGate'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
@@ -122,13 +123,46 @@ function TeamsContent() {
   // ─── Free-plan seat cap ────────────────────────────────────────────────────
   // Proactive paywall on "Invitar": Free venues at the 2-seat cap can't add users.
   // `allowed === false` ⇒ blocked. `cap === null` ⇒ unlimited (paid/exempt).
-  const { data: seatStatus } = useQuery({
+  const {
+    data: seatStatus,
+    isFetching: leyendoCupo,
+    refetch: releerCupo,
+  } = useQuery({
     queryKey: ['seatStatus', venueId],
     queryFn: () => getVenueSeatStatus(venueId),
     enabled: !!venueId,
   })
   const seatCapReached = seatStatus?.allowed === false
+  // La copia guardada dice «llena» y la lectura nueva viene en camino (regresa de pagar otro plan): «Invitar» la espera.
+  const confirmandoCupo = seatCapReached && leyendoCupo
   const [showSeatCapUpsell, setShowSeatCapUpsell] = useState(false)
+  // En cuanto hay lugar la ventana se apaga, no sólo se esconde: si el negocio se vuelve a llenar, no sale sola.
+  if (showSeatCapUpsell && !seatCapReached) setShowSeatCapUpsell(false)
+  // El cupo que la abrió, aparte de si está abierta: de él salen sus textos, también mientras se desvanece al cerrarse.
+  const [cupoDelTope, setCupoDelTope] = useState<SeatStatus>()
+  const abrirVentanaDelTope = (cupo?: SeatStatus) => {
+    setCupoDelTope(cupo)
+    setShowSeatCapUpsell(true)
+  }
+
+  // Lo que dice la ventana. Con un plan nuevo (`limite`) se nombra el que tiene: no todo tope es el de Gratis.
+  // Quien no puede mejorar el plan no ve el botón (rebotaría en «Acceso denegado»): se le dice a quién pedírselo (`cta: null`).
+  const puedeMejorar = usePuedeMejorarElPlan()
+  const textosDelTope = () => {
+    const limite = cupoDelTope?.limite
+    if (!limite) {
+      const title = t('seatCap.title')
+      if (!puedeMejorar) return { title, desc: t('seatCap.descAskOwner'), cta: null }
+      return { title, desc: t('seatCap.desc'), cta: t('seatCap.cta') }
+    }
+    const { plan, sube } = limite
+    const datos = { plan, count: cupoDelTope.cap ?? 0, sube: sube?.plan, usuarios: sube?.usuarios }
+    const title = t('seatCap.planTitle', datos)
+    if (!puedeMejorar) return { title, desc: t('seatCap.planDescAskOwner', datos), cta: null }
+    const desc = !sube ? 'seatCap.planDescContact' : sube.usuarios === null ? 'seatCap.planDescUnlimited' : 'seatCap.planDescUsers'
+    return { title, desc: t(desc, datos), cta: sube ? t('seatCap.planCta', datos) : t('seatCap.planCtaView') }
+  }
+  const tope = textosDelTope()
 
   // Navigate to the plan/billing portal to upgrade to Pro.
   const goToUpgrade = useCallback(() => {
@@ -934,9 +968,17 @@ function TeamsContent() {
           <Button
             id="invite-member-button"
             data-tour="team-invite-btn"
-            onClick={() => (seatCapReached ? setShowSeatCapUpsell(true) : setShowInviteDialog(true))}
+            disabled={confirmandoCupo}
+            aria-busy={confirmandoCupo}
+            onClick={() => (seatCapReached ? abrirVentanaDelTope(seatStatus) : setShowInviteDialog(true))}
           >
-            {seatCapReached ? <Lock className="h-4 w-4 mr-2" /> : <UserPlus className="h-4 w-4 mr-2" />}
+            {confirmandoCupo ? (
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            ) : seatCapReached ? (
+              <Lock className="h-4 w-4 mr-2" />
+            ) : (
+              <UserPlus className="h-4 w-4 mr-2" />
+            )}
             {t('header.inviteButton')}
           </Button>
           <InviteTeamMemberDialog
@@ -949,17 +991,16 @@ function TeamsContent() {
               queryClient.invalidateQueries({ queryKey: ['team-invitations', venueId] })
               queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
             }}
-            onSeatCapReached={() => {
-              // Reactive fallback: the backend rejected at the cap (raced past
-              // the proactive gate). Close the form, refresh the gate, upsell.
+            onSeatCapReached={mensaje => {
               setShowInviteDialog(false)
-              queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
-              toast({
-                title: t('seatCap.title'),
-                description: t('seatCap.desc'),
-                variant: 'destructive',
+              // La llena puede ser otra sucursal («Dar acceso a todas las sucursales»): cuál es y con qué plan lo dice el SERVIDOR.
+              toast({ title: tCommon('error'), description: mensaje, variant: 'destructive' })
+              // La ventana habla del plan de ésta: sólo sale si su cupo, vuelto a leer, dice que está llena. Antes se cancela la lectura que
+              // siga en camino: sin datos todavía, `refetch` regresa ésa misma, que pudo salir antes de que alguien ampliara el plan.
+              void queryClient.cancelQueries({ queryKey: ['seatStatus', venueId] })
+              void releerCupo().then(({ isSuccess, data }) => {
+                if (isSuccess && data?.allowed === false) abrirVentanaDelTope(data)
               })
-              setShowSeatCapUpsell(true)
             }}
           />
         </PermissionGate>
@@ -1249,18 +1290,26 @@ function TeamsContent() {
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-amber-400/15 text-amber-400">
                 <Sparkles className="h-5 w-5" />
               </div>
-              <DialogTitle>{t('seatCap.title')}</DialogTitle>
+              <DialogTitle>{tope.title}</DialogTitle>
             </div>
-            <DialogDescription>{t('seatCap.desc')}</DialogDescription>
+            <DialogDescription>{tope.desc}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button variant="ghost" className="text-muted-foreground cursor-pointer" onClick={() => setShowSeatCapUpsell(false)}>
-              {tCommon('cancel')}
-            </Button>
-            <Button data-tour="team-seatcap-upgrade" onClick={goToUpgrade} className="cursor-pointer">
-              <Sparkles className="h-4 w-4 mr-2" />
-              {t('seatCap.cta')}
-            </Button>
+            {tope.cta ? (
+              <>
+                <Button variant="ghost" className="text-muted-foreground cursor-pointer" onClick={() => setShowSeatCapUpsell(false)}>
+                  {tCommon('cancel')}
+                </Button>
+                <Button data-tour="team-seatcap-upgrade" onClick={goToUpgrade} className="cursor-pointer">
+                  <Sparkles className="h-4 w-4 mr-2" />
+                  {tope.cta}
+                </Button>
+              </>
+            ) : (
+              <Button data-tour="team-seatcap-understood" onClick={() => setShowSeatCapUpsell(false)} className="cursor-pointer">
+                {t('suspendedByCap.dismiss')}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

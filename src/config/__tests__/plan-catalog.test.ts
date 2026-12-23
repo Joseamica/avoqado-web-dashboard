@@ -60,6 +60,15 @@ describe('plan-catalog', () => {
     expect(getTierForFeature('KITCHEN_DISPLAY')).toBe('PRO')
   })
 
+  // H5: sin su nombre, «Tus contratos» y «Dejarás: …» enseñan el código (CUSTOMER_DISPLAY_PROMOS).
+  it.each([
+    ['es', billingEs],
+    ['en', billingEn],
+  ])('🔴 toda función de un plan tiene su nombre en %s', (_, textos) => {
+    const nombres: Record<string, string | undefined> = textos.hybrid.featureNames
+    expect(PLAN_TIERS.flatMap(t => t.includes).filter(code => !nombres[code]?.trim())).toEqual([])
+  })
+
   it('Premium is self-serve and priced at $1,699', () => {
     const premium = PLAN_TIERS.find(t => t.id === 'PREMIUM')!
     expect(premium.checkout).toBe('self_serve')
