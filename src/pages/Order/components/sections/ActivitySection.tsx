@@ -7,6 +7,7 @@ import { AlertCircle, CheckCircle2, ChevronDown, CreditCard, FileText, Plus, Rot
 import { DateTime } from 'luxon'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { fechaEnSuIdioma } from '@/utils/i18n-locale'
 
 interface Props {
   order: Order
@@ -25,11 +26,12 @@ const iconFor = (e: ActivityEvent) => {
 }
 
 const Node = ({ event, isLast, venueTimezone }: { event: ActivityEvent; isLast: boolean; venueTimezone: string }) => {
-  const { t } = useTranslation('orders')
+  const { t, i18n } = useTranslation('orders')
   const { t: tPayment } = useTranslation('payment')
   const [open, setOpen] = useState(false)
   const Icon = iconFor(event)
-  const time = DateTime.fromISO(event.timestamp, { zone: 'utc' }).setZone(venueTimezone).toFormat("d LLL, HH:mm", { locale: 'es' })
+  const createdAt = DateTime.fromISO(event.timestamp, { zone: 'utc' }).setZone(venueTimezone)
+  const time = fechaEnSuIdioma(createdAt, i18n?.language, 'd LLL, HH:mm', 'LLL d, HH:mm')
 
   let title = ''
   let subtitle: string | null = null

@@ -27,6 +27,7 @@ import { MoreHorizontal, Send } from 'lucide-react'
 import { DateTime } from 'luxon'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { AddCustomerSheet, Customer, CustomerFormSheet } from './CustomerSheets'
 import { IssueRefundSheet } from './IssueRefundSheet'
 import { RefundCreditNotePanel } from './RefundCreditNotePanel'
@@ -37,6 +38,7 @@ import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { totalesDelPedido } from '@/lib/pedidoDeApp'
+import { fechaEnSuIdioma } from '@/utils/i18n-locale'
 
 interface PaymentDrawerContentProps {
   paymentId: string
@@ -45,7 +47,7 @@ interface PaymentDrawerContentProps {
 }
 
 export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: PaymentDrawerContentProps) {
-  const { t } = useTranslation('payment')
+  const { t, i18n } = useTranslation('payment')
   const { t: tCommon } = useTranslation('common')
   const { toast } = useToast()
   const { venueId, venue, fullBasePath } = useCurrentVenue()
@@ -206,7 +208,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const redondeo = payment.type === 'REFUND' ? 0 : redondeoDe(payment.cashRoundingAmount)
   const methodLabel = formatMethod(payment.method, t, payment.tenderSystemKind)
   const createdAt = DateTime.fromISO(payment.createdAt, { zone: 'utc' }).setZone(venueTimezone)
-  const dateShort = createdAt.toFormat("d 'de' LLL. yyyy HH:mm", { locale: 'es' })
+  const dateShort = fechaEnSuIdioma(createdAt, i18n?.language, "d 'de' LLL. yyyy HH:mm", 'LLL d, yyyy HH:mm')
 
   const orderItems = payment.order?.items ?? []
   // Order-level cortesía detection: TPV applies 100% discount at order level (not per-item),
@@ -399,6 +401,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             venueName={venue?.name ?? '-'}
             sourceLabel={sourceLabel}
             venueTimezone={venueTimezone}
+            lang={i18n?.language}
             t={t}
           />
         ))}
@@ -502,10 +505,13 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
          * net charged amount) so legacy fast-payments still render cleanly. */}
         {(() => {
           const grossSubtotal = Number(payment.order?.subtotal) || amount
-          const orderDiscount = Number(payment.order?.discountAmount) || 0
-          const showDiscountRow = orderDiscount > 0
           // hz:fe3173c2:D2: los cargos de un pedido de app (bolsa, envío propio) y su promoción, como en el detalle de la venta.
           const isAppOrder = payment.order ? totalesDelPedido(payment.order).isAppOrder : false
+          // Una cortesía encima de un descuento en pesos se guarda sin tope (150 − 160 y total 0): como el recibo del SERVIDOR, no
+          // descuenta más que el subtotal. En pedidos de app la promoción sí puede comerse los cargos.
+          const descuentoGuardado = Number(payment.order?.discountAmount) || 0
+          const orderDiscount = isAppOrder ? descuentoGuardado : Math.min(descuentoGuardado, Math.max(0, grossSubtotal))
+          const showDiscountRow = orderDiscount > 0
           // Los cargos que cobró la app EN ESTE cobro son los que guardó al llegar el pedido (`deliveryFeeAmount`), el mismo dato que el
           // recibo; nunca los de la orden de hoy, que un ajuste o un retiro posteriores cambian (Codex r1 #2, r2 #1, r3 #1). Sólo si con
           // ellos los renglones suman ESTE cobro, sin retiros y nunca en una devolución; si no, como antes.
@@ -529,6 +535,26 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           const serviceCharge = conCargo || conIva ? cargoDeLaVenta : 0
           const addedTax = conIva ? ivaDeLaVenta : 0
           const isFullyComped = !isAppOrder && showDiscountRow && Number(payment.order?.total ?? 0) === 0
+          // hz:14c40593:D9: en un cobro en partes o en una devolución, el Subtotal y el Descuento son de la venta ENTERA y no suman ESTE
+          // cobro: se enseña su importe y la liga a la venta, donde está el desglose completo.
+          const soloElImporte =
+            !!payment.order &&
+            (payment.type === 'REFUND' ||
+              // Un centavo no es «parte»: el SERVIDOR da por saldada esa venta.
+              Math.abs(grossSubtotal - orderDiscount + deliveryFee + serviceCharge + addedTax + tip - total) >= 0.015)
+          const totalDeLaVenta = payment.order ? totalesDelPedido(payment.order).total : 0
+          // «Parte de» sólo si de verdad es menos que la venta; si la venta cambió después del cobro, se dice sólo cuánto es.
+          const textoDeLaVenta =
+            soloElImporte && totalDeLaVenta > 0
+              ? t(
+                  payment.type === 'REFUND'
+                    ? 'detail.refundOfSale'
+                    : total < totalDeLaVenta - 0.015
+                      ? 'detail.partOfSale'
+                      : 'detail.theSale',
+                  { total: Currency(totalDeLaVenta) },
+                )
+              : null
           const discountLabel = isAppOrder
             ? t('detail.appPromotion')
             : isFullyComped
@@ -536,37 +562,46 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
               : t('detail.discount', { defaultValue: 'Descuento' })
           return (
             <div className="rounded-xl border border-border/60 bg-card p-6 space-y-3 text-sm">
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span>{t('detail.subtotal', { defaultValue: 'Subtotal' })}</span>
-                <span>{Currency(grossSubtotal)}</span>
-              </div>
-              {showDiscountRow && (
-                <div
-                  className={`flex items-center justify-between ${
-                    isFullyComped ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-muted-foreground'
-                  }`}
-                >
-                  <span>{discountLabel}</span>
-                  <span>−{Currency(orderDiscount)}</span>
-                </div>
-              )}
-              {deliveryFee > 0 && (
+              {soloElImporte ? (
                 <div className="flex items-center justify-between text-muted-foreground">
-                  <span>{t('detail.deliveryFee')}</span>
-                  <span>{Currency(deliveryFee)}</span>
+                  <span>{t(payment.type === 'REFUND' ? 'detail.refundedAmount' : 'detail.thisPaymentAmount')}</span>
+                  <span>{Currency(amount)}</span>
                 </div>
-              )}
-              {serviceCharge > 0 && (
-                <div className="flex items-center justify-between text-muted-foreground">
-                  <span>{t('receipt.labels.serviceCharge')}</span>
-                  <span>{Currency(serviceCharge)}</span>
-                </div>
-              )}
-              {addedTax > 0 && (
-                <div className="flex items-center justify-between text-muted-foreground">
-                  <span>{t('receipt.labels.addedTax')}</span>
-                  <span>{Currency(addedTax)}</span>
-                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between text-muted-foreground">
+                    <span>{t('detail.subtotal', { defaultValue: 'Subtotal' })}</span>
+                    <span>{Currency(grossSubtotal)}</span>
+                  </div>
+                  {showDiscountRow && (
+                    <div
+                      className={`flex items-center justify-between ${
+                        isFullyComped ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-muted-foreground'
+                      }`}
+                    >
+                      <span>{discountLabel}</span>
+                      <span>−{Currency(orderDiscount)}</span>
+                    </div>
+                  )}
+                  {deliveryFee > 0 && (
+                    <div className="flex items-center justify-between text-muted-foreground">
+                      <span>{t('detail.deliveryFee')}</span>
+                      <span>{Currency(deliveryFee)}</span>
+                    </div>
+                  )}
+                  {serviceCharge > 0 && (
+                    <div className="flex items-center justify-between text-muted-foreground">
+                      <span>{t('receipt.labels.serviceCharge')}</span>
+                      <span>{Currency(serviceCharge)}</span>
+                    </div>
+                  )}
+                  {addedTax > 0 && (
+                    <div className="flex items-center justify-between text-muted-foreground">
+                      <span>{t('receipt.labels.addedTax')}</span>
+                      <span>{Currency(addedTax)}</span>
+                    </div>
+                  )}
+                </>
               )}
               <div className="flex items-center justify-between text-muted-foreground">
                 <span>{t('detail.tip', { defaultValue: 'Propina' })}</span>
@@ -576,6 +611,17 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                 <span className="uppercase tracking-wide">{t('detail.total', { defaultValue: 'Total' })}</span>
                 <span>{Currency(total)}</span>
               </div>
+              {textoDeLaVenta &&
+                (orderIdForCustomer && can('orders:read') ? (
+                  <Link
+                    to={`${fullBasePath}/orders/${orderIdForCustomer}`}
+                    className="block underline underline-offset-2 text-foreground hover:text-primary"
+                  >
+                    {textoDeLaVenta}
+                  </Link>
+                ) : (
+                  <p className="text-muted-foreground">{textoDeLaVenta}</p>
+                ))}
               {redondeo !== 0 && (
                 <>
                   <div className="flex items-center justify-between text-muted-foreground">
@@ -715,6 +761,7 @@ function RefundCard({
   venueName,
   sourceLabel,
   venueTimezone,
+  lang,
   t,
 }: {
   /** Id del `Payment` type=REFUND — la nota de crédito se emite contra él. */
@@ -726,10 +773,11 @@ function RefundCard({
   venueName: string
   sourceLabel: string
   venueTimezone: string
+  lang: string | undefined
   t: (key: string, opts?: any) => string
 }) {
   const dt = DateTime.fromISO(createdAt, { zone: 'utc' }).setZone(venueTimezone)
-  const dateShort = dt.toFormat("d 'de' LLL. yyyy HH:mm", { locale: 'es' })
+  const dateShort = fechaEnSuIdioma(dt, lang, "d 'de' LLL. yyyy HH:mm", 'LLL d, yyyy HH:mm')
 
   const reasonLabel = reason
     ? t(`refund.reasons.${reason}`, {

@@ -669,6 +669,11 @@
     "tip": "Tip",
     "total": "Total",
     "receiptNumber": "Receipt no.",
+    "thisPaymentAmount": "This payment",
+    "refundedAmount": "Refunded amount",
+    "partOfSale": "Part of a {{total}} sale",
+    "refundOfSale": "Refund from a {{total}} sale",
+    "theSale": "Sale total: {{total}}",
     "items": {
       "courtesy": "Courtesy",
       "each": "each"
