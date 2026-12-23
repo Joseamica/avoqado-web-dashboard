@@ -261,7 +261,14 @@ export interface PlanState {
   /** Plan Básico: cómo termina la prueba de Pro (`ENDS_FREE` = sin cobrar). `null` fuera de una prueba; un servidor anterior no lo manda. */
   trialModality?: 'RENEWS_AS_PRO' | 'ENDS_FREE' | null
   /** Plan Básico: el contrato del Básico (no terminado). `active` = alguna de sus funciones cubre hoy; `price.gross` con IVA. */
-  basicPlan?: { active: boolean; name: string; price: { base: number; gross: number; currency: 'MXN' } | null } | null
+  basicPlan?: {
+    active: boolean
+    name: string
+    price: { base: number; gross: number; currency: 'MXN' } | null
+    /** Hasta cuándo está pagado, y cuándo termina si ya se canceló. Un servidor anterior no los manda. */
+    currentPeriodEnd?: string | null
+    cancelAt?: string | null
+  } | null
   /**
    * Plan Básico publicado para este negocio: `availableAt` null = se contrata ya (Gratis); con un Pro vivo, el fin de su
    * periodo. `canEndProNow` = Pro mensual en su último periodo con descuento (o sin descuento). `null` = no se ofrece.

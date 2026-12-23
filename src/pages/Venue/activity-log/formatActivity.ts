@@ -6,6 +6,7 @@
  * la lista por días.
  */
 
+import { includesNormalized } from '@/lib/utils'
 import { esCorreoDeRelleno, SIN_CORREO } from '@/utils/correoDeRelleno'
 
 // ── Identificadores ───────────────────────────────────────────────────────────
@@ -238,6 +239,20 @@ export function formatActionFallback(action: string): string {
  */
 export function actionLabel(action: string, t: (key: string, opts?: Record<string, unknown>) => string): string {
   return t(`activityLog.actions.${action}`, { defaultValue: formatActionFallback(action) })
+}
+
+/**
+ * Las acciones de la lista cuyo nombre EN PANTALLA contiene lo tecleado, para mandarlas con la búsqueda: el SERVIDOR sólo conoce las claves
+ * en inglés, y «precio anterior» no encontraba «Precio anterior respetado» (hz:a9657299:D5). Sin acentos ni mayúsculas.
+ */
+export function accionesQueSeLlaman(
+  search: string,
+  actions: string[] | undefined,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string | undefined {
+  const texto = search.trim()
+  if (!texto) return undefined
+  return (actions ?? []).filter(action => includesNormalized(actionLabel(action, t), texto)).join(',') || undefined
 }
 
 // ── Filtro de fecha (pill de Stripe) → rango que entiende el servidor ─────────

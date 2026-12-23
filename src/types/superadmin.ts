@@ -49,6 +49,13 @@ export function isDemoVenueStatus(status: VenueStatus | string | undefined | nul
 }
 
 /**
+ * Suspended or closed: its people can't work there (hz:627e2d60:D8).
+ */
+export function isOutOfServiceVenueStatus(status: VenueStatus | string | undefined | null): boolean {
+  return status === VenueStatus.SUSPENDED || status === VenueStatus.ADMIN_SUSPENDED || status === VenueStatus.CLOSED
+}
+
+/**
  * Check if a venue status indicates it's a trial (onboarding demo)
  */
 export function isTrialVenueStatus(status: VenueStatus | string | undefined | null): boolean {
