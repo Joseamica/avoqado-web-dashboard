@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -104,6 +104,9 @@ const KYCReview: React.FC = () => {
   })
   const { data: kycData, isLoading } = kycQuery
 
+  // Dos toques en el mismo instante mandaban dos aprobaciones, y la segunda pintaba «Error al Aprobar» sobre una que sí quedó.
+  const aprobando = useRef(false)
+
   // Approve mutation
   const approveMutation = useMutation({
     mutationFn: () => superadminAPI.approveKYC(venueId!),
@@ -121,6 +124,9 @@ const KYCReview: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['status'] })
       setIsApproveDialogOpen(false)
       navigate('/superadmin/venues')
+    },
+    onSettled: () => {
+      aprobando.current = false
     },
     onError: (error: any) => {
       toast({
@@ -563,7 +569,11 @@ const KYCReview: React.FC = () => {
               {t('review.approveDialog.cancel')}
             </Button>
             <Button
-              onClick={() => approveMutation.mutate()}
+              onClick={() => {
+                if (aprobando.current) return
+                aprobando.current = true
+                approveMutation.mutate()
+              }}
               disabled={approveMutation.isPending}
               className="bg-green-600 hover:bg-green-700"
             >

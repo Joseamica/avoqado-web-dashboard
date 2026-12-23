@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react'
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
@@ -164,6 +164,9 @@ export default function VenueDocuments() {
     },
   })
 
+  // Dos toques en el mismo instante mandaban dos aprobaciones (como en KYCReview).
+  const aprobando = useRef(false)
+
   // Superadmin: Approve KYC mutation
   const approveKycMutation = useMutation({
     mutationFn: () => superadminAPI.approveKYC(venueId!),
@@ -187,6 +190,9 @@ export default function VenueDocuments() {
         title: t('edit.documents.superadmin.approveError', { defaultValue: 'Error al aprobar' }),
         description: error.response?.data?.message || t('edit.documents.superadmin.approveErrorDesc', { defaultValue: 'No se pudo aprobar el KYC.' }),
       })
+    },
+    onSettled: () => {
+      aprobando.current = false
     },
   })
 
@@ -220,6 +226,8 @@ export default function VenueDocuments() {
 
   // Handle KYC approval
   const handleApproveKyc = useCallback(() => {
+    if (aprobando.current) return
+    aprobando.current = true
     approveKycMutation.mutate()
   }, [approveKycMutation])
 

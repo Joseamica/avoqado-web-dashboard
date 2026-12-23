@@ -1,6 +1,6 @@
 /** hz:446f6f48:D1 — aprobar los documentos de una sucursal suspendida no la reactiva, y la pantalla lo dice antes y después. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
@@ -35,8 +35,13 @@ const abrir = async (status: string) => {
 }
 const confirmar = async () => {
   const botones = await screen.findAllByRole('button', { name: 'Aprobar KYC', hidden: true })
-  fireEvent.click(botones[botones.length - 1])
+  const aprobar = botones[botones.length - 1]
+  act(() => {
+    aprobar.click()
+    aprobar.click() // el doble toque manda una sola aprobación
+  })
   await waitFor(() => expect(m.toast).toHaveBeenCalled())
+  expect(m.approveKYC).toHaveBeenCalledTimes(1)
   return m.toast.mock.calls[0][0].description as string
 }
 
