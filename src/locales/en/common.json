@@ -248,6 +248,7 @@
   "errors": {
     "unauthorized": "Unauthorized",
     "noPermission": "You don't have permission to perform this action",
+    "missingPermission": "You don't have permission to do this. Ask whoever manages the business.",
     "offline": "No Internet Connection",
     "offlineDescription": "Please check your internet connection and try again.",
     "connectionIssue": "Connection Issue",
