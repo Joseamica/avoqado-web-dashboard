@@ -391,7 +391,11 @@
       "viewReceipt": "Ver ticket",
       "copyId": "Copiar ID",
       "export": "Exportar",
-      "paymentIdLabel": "ID de Pago"
+      "paymentIdLabel": "ID de Pago",
+      "issueRefund": "Emitir reembolso",
+      "editCustomer": "Editar cliente",
+      "addCustomer": "Añadir cliente",
+      "attachContract": "Adjuntar un contrato"
     },
     "overview": {
       "base": "Monto Base",
@@ -470,7 +474,16 @@
       "orderCompleted": "Venta completada",
       "paymentProcessed": "Pago Procesado",
       "card": "Tarjeta",
-      "processor": "Procesador"
+      "processor": "Procesador",
+      "email": "Correo electrónico",
+      "chargedAt": "Cobrado en",
+      "merchantAccount": "Cuenta comercial",
+      "method": "Forma de pago",
+      "device": "Dispositivo",
+      "orderSource": "Fuente del pedido",
+      "attributedTo": "Venta atribuida a",
+      "paidBy": "Pagado por",
+      "issuedAt": "Emitido en"
     },
     "entryModes": {
       "contactless": "Sin contacto",
@@ -632,7 +645,8 @@
       "deletedDesc": "El pago ha sido eliminado exitosamente",
       "deleteErrorDesc": "No se pudo eliminar el pago",
       "updatedDesc": "El pago ha sido actualizado exitosamente",
-      "updateErrorDesc": "No se pudo actualizar el pago"
+      "updateErrorDesc": "No se pudo actualizar el pago",
+      "receiptErrorTitle": "No se pudo enviar el ticket"
     },
     "stats": {
       "base": "Base",
@@ -644,7 +658,21 @@
     "cashRounding": "Redondeo de efectivo",
     "cashReceived": "Efectivo",
     "deliveryFee": "Cargos del pedido a domicilio",
-    "appPromotion": "Promoción de la app"
+    "appPromotion": "Promoción de la app",
+    "customAmount": "Importe personalizado",
+    "noStaff": "Empleado sin seguimiento",
+    "noDevice": "Sin dispositivo",
+    "paid": "pagado",
+    "subtotal": "Subtotal",
+    "discount": "Descuento",
+    "courtesy": "Cortesía",
+    "tip": "Propina",
+    "total": "Total",
+    "receiptNumber": "Ticket n.º",
+    "items": {
+      "courtesy": "Cortesía",
+      "each": "c/u"
+    }
   },
   "paymentProviders": {
     "title": "Proveedores de Pago",
@@ -867,7 +895,9 @@
     "confirmTitle": "Reembolso de {{amount}}",
     "goToOrder": "Ver la cuenta",
     "alreadyIssuedTitle": "Ya se había emitido un reembolso",
-    "alreadyIssued": "Desde esta ventana ya se emitió un reembolso con otros datos (el que no se pudo confirmar sí entró). Revisa los reembolsos de este pago; si necesitas otro, cierra y vuelve a abrir esta ventana."
+    "alreadyIssued": "Desde esta ventana ya se emitió un reembolso con otros datos (el que no se pudo confirmar sí entró). Revisa los reembolsos de este pago; si necesitas otro, cierra y vuelve a abrir esta ventana.",
+    "nothingLeft": "Este pago ya fue reembolsado por completo",
+    "refunded": "reembolsado"
   },
   "customer": {
     "form": {
@@ -878,6 +908,8 @@
       "paid": "Esta venta ya se cobró: su cliente se queda y no se puede quitar.",
       "cancelled": "Esta venta está cancelada: ya no se le cambia el cliente.",
       "permission": "Para quitar el cliente de la venta necesitas el permiso de editar órdenes."
-    }
+    },
+    "linkError": "No se pudo asociar al cliente",
+    "noOrder": "Este pago no tiene venta asociada — no se puede agregar cliente"
   }
 }
