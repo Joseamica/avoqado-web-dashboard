@@ -31,8 +31,8 @@ export function HybridBillingPanel({
   /** La oferta que la compra pone primero al abrirse (p. ej. el Plan Básico desde «Tu plan»). */
   initialSlug?: string
   /**
-   * Planes libres D3a: el plan se elige y se deja en «Tu plan». Aquí no se compra un plan ni se cancela su contrato; las funciones
-   * sueltas siguen igual. Sin él, el panel de hoy.
+   * Planes libres D3a: el plan se elige y se deja en «Tu plan», que dice si se renueva. Aquí no se compra un plan, ni se cancela ni se
+   * promete la renovación de su contrato; las funciones sueltas siguen igual. Sin él, el panel de hoy.
    */
   soloFunciones?: boolean
 }) {
@@ -120,7 +120,15 @@ export function HybridBillingPanel({
               {contracts.data.items.map(contract => (
                 <article key={contract.id} className="space-y-3 border-t border-input py-5">
                   <h4 className="font-semibold">{contract.name}</h4>
-                  <HybridTermsSummary terms={contract.definition.terms} showRenewal={!contract.cancelAt && !contract.endedAt} />
+                  {/* Lo que sigue a una promoción (otro precio, o que termina) no lo dice «Tu plan»: ese renglón se queda. */}
+                  <HybridTermsSummary
+                    terms={contract.definition.terms}
+                    showRenewal={
+                      !contract.cancelAt &&
+                      !contract.endedAt &&
+                      !(soloFunciones && esDePlan(contract) && contract.definition.terms.renewal.kind === 'SAME_PRICE')
+                    }
+                  />
                   {contract.paymentIssue && (
                     <p role="alert" className="text-sm text-destructive">
                       {t('hybrid.fundingIssue')}

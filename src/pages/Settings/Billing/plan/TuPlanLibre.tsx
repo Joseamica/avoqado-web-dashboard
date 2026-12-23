@@ -91,7 +91,7 @@ export function TuPlanLibre({
   const cobraEl = ob?.estado === 'AL_DIA' ? fecha(ob.seCobraEl) : null
   // Codex d3a r1 H8: con un plan local (cortesía, prueba) encima de una suscripción clásica o un contrato de antes, el SERVIDOR no manda
   // obligación, pero esa suscripción sigue cobrando por fuera. La clásica se dice aquí con lo que ya trae su origen; el contrato de
-  // antes sale en «Tus compras».
+  // antes sale en «Tus contratos».
   const origen = originOf(plan)
   const porFuera = !!local && (origen.kind === 'CLASSIC' || origen.kind === 'CONTRACT')
   // Quien trae un plan de hoy conserva su fecha, su aviso y sus botones. No: el contrato de un plan nuevo (`planId`), ni una cortesía de
