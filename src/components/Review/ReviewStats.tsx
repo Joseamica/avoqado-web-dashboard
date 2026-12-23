@@ -164,13 +164,13 @@ export function ReviewStats({ reviews }: ReviewStatsProps) {
           <Star className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
-          <div className="flex items-end gap-1 h-10 mt-1">
+          <div className="flex items-end gap-1 h-12 mt-1">
             {[1, 2, 3, 4, 5].map((star) => {
               const count = stats.ratingCounts[star as keyof typeof stats.ratingCounts] || 0
               const percentage = stats.totalReviews > 0 ? (count / stats.totalReviews) * 100 : 0
               return (
-                <div key={star} className="flex-1 flex flex-col items-center gap-1 group relative">
-                  <div className="w-full bg-muted rounded-sm overflow-hidden h-full flex items-end">
+                <div key={star} className="flex-1 h-full flex flex-col items-center gap-1 group relative">
+                  <div className="w-full bg-muted rounded-sm overflow-hidden flex-1 min-h-0 flex items-end">
                     <div 
                       className={`w-full ${star >= 4 ? 'bg-green-500' : star === 3 ? 'bg-yellow-500' : 'bg-red-500'} opacity-80`} 
                       style={{ height: `${percentage}%` }} 
