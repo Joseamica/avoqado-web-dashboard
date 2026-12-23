@@ -105,7 +105,7 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     expect(await screen.findByText('El plan Gratis permite 2 usuarios')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el 2027-01-15 (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).',
+        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el 2027-01-15 (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios).',
       ),
     ).toBeInTheDocument()
   })
@@ -119,7 +119,7 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     expect(await screen.findByText('El plan Gratis permite 2 usuarios')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).',
+        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios).',
       ),
     ).toBeInTheDocument()
   })
@@ -139,7 +139,7 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     abrir({ ...QUITAR, sigueHasta: null })
     expect(
       await screen.findByText(
-        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).',
+        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios).',
       ),
     ).toBeInTheDocument()
   })

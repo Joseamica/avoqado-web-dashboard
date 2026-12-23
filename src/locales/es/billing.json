@@ -51,12 +51,12 @@
     "downgrade": {
       "title": "Elige quién se queda",
       "explainTitle": "El plan Gratis permite {{cap}} usuarios",
-      "explainBody": "El plan Gratis permite {{cap}} usuarios y tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: si vuelves a un plan de pago, las activas de nuevo en Equipo con un toque).",
+      "explainBody": "El plan Gratis permite {{cap}} usuarios y tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: si vuelves a un plan de pago, las activas de nuevo en RH › Personas con un toque).",
       "counter": "{{selected}}/{{keepMax}} seleccionados",
       "scheduledOn": "Tu plan baja a Gratis el {{date}}",
       "rosterLabel": "Tu equipo",
       "youOwner": "Tú / Dueño",
-      "reassurance": "Los usuarios que no elijas no se borran: quedan desactivados. Si vuelves a un plan de pago, los activas de nuevo en Equipo con «Volver a activarlas».",
+      "reassurance": "Los usuarios que no elijas no se borran: quedan desactivados. Si vuelves a un plan de pago, los activas de nuevo en RH › Personas con «Volver a activarlas».",
       "confirmCta": "Confirmar y cambiar a Gratis",
       "confirming": "Guardando...",
       "successToast": "Tu plan bajará a Gratis al terminar el periodo. Los usuarios elegidos se mantienen.",
@@ -65,7 +65,7 @@
       "errorToast": "No se pudo cambiar el plan. Intenta de nuevo.",
       "skipCta": "Omitir",
       "payCta": "Continuar al pago",
-      "explainBodyNow": "El plan Gratis permite {{cap}} usuarios y tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: si vuelves a un plan de pago, las activas de nuevo en Equipo con un toque)."
+      "explainBodyNow": "El plan Gratis permite {{cap}} usuarios y tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: si vuelves a un plan de pago, las activas de nuevo en RH › Personas con un toque)."
     },
     "currentBadge": "Tu plan actual",
     "billing": {
@@ -1030,9 +1030,9 @@
       },
       "quien": {
         "titulo": "El plan {{plan}} permite {{cap}} usuarios",
-        "alComprar": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).",
-        "alQuitarConFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el {{date}} (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).",
-        "alQuitarSinFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios)."
+        "alComprar": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios).",
+        "alQuitarConFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el {{date}} (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios).",
+        "alQuitarSinFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios)."
       }
     }
   }
