@@ -453,12 +453,18 @@ describe('ComprarPlan (D3b)', () => {
     it('el error de «Cancelarla» y el de «Retomar el pago» sí salen ahí, uno a la vez', async () => {
       vi.mocked(hybridBilling.current).mockResolvedValue(ABIERTA as never)
       vi.mocked(hybridBilling.cancel).mockRejectedValue({ message: 'Network Error' })
-      vi.mocked(hybridBilling.resume).mockRejectedValue(conflicto('X', 'Esa compra ya cambió'))
+      let falla: (error: unknown) => void = () => {}
+      vi.mocked(hybridBilling.resume).mockReturnValue(new Promise((_, reject) => (falla = reject)) as never)
       abrir()
       await userEvent.click(await screen.findByRole('button', { name: 'Cancelarla' }))
       expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos completar la operación')
       await userEvent.click(screen.getByRole('button', { name: 'Retomar el pago' }))
-      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Esa compra ya cambió'))
+      // Mientras contesta, el error de lo que se tocó antes ya no está.
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      falla(conflicto('X', 'Esa compra ya cambió'))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Esa compra ya cambió')
+      await userEvent.click(screen.getByRole('button', { name: 'Cancelarla' }))
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('No pudimos completar la operación'))
     })
 
     it('🔴 M2: «Cancelarla» en una que ya se pagó ⇒ al releer ya no está: cotiza y enseña lo que contesta el SERVIDOR', async () => {

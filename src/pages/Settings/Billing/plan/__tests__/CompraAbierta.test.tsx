@@ -204,7 +204,9 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
     vi.mocked(hybridBilling.current)
       .mockResolvedValueOnce(compra('PAYMENT_PENDING') as never)
       .mockResolvedValueOnce(compra('PAID') as never)
-      .mockResolvedValue(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(compra('PAYMENT_PENDING', 'q2', 'Pro') as never)
     pinta()
     await screen.findByText('Tienes una compra de Básico esperando el pago.')
     const espia = vi.spyOn(client, 'invalidateQueries')
@@ -216,6 +218,9 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
     expect(releidas(espia)).toEqual(REFRESH.map(key => `${key}/venue`))
     vuelveALaPestana()
     await waitFor(() => expect(hybridBilling.current).toHaveBeenCalledTimes(4))
+    // Ni cuando después aparece una compra nueva: nada terminó.
+    vuelveALaPestana()
+    await screen.findByText('Tienes una compra de Pro esperando el pago.')
     expect(espia).toHaveBeenCalledTimes(REFRESH.length)
   })
 
