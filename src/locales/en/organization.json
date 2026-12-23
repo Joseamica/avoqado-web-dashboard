@@ -1026,6 +1026,9 @@
       "quedoASuNombre": "Sale kept under their name",
       "vendio": "Sold by, according to the device",
       "vendioId": "Seller ID",
+      "hizo": "Done by",
+      "hizoId": "Id of who did it",
+      "intentType": "Action",
       "previousStatus": "Previous status",
       "newStatus": "New status",
       "replaced": "Replaced a photo",
@@ -1972,6 +1975,7 @@
       "PLATFORM_TAXPROFILE_SAT_REJECTED": "The SAT rejected the tax details",
       "PLATFORM_TAXPROFILE_UPSERTED": "Platform tax profile updated",
       "POS_EXTERNO_RECHAZADO_POR_IVA": "Sale from another POS rejected because of VAT",
+      "POS_SYNC_DELIVERED_BY_OTHER": "Done offline, sent from someone else's session",
       "POS_USER_SWITCHED": "POS user switched",
       "PRICING_POLICY_CREATED": "Pricing policy created",
       "PRICING_POLICY_DELETED": "Pricing policy deleted",
@@ -2516,6 +2520,22 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
+      "intentType": {
+        "OPEN_TABLE": "Open a table",
+        "ADD_ITEMS": "Add items",
+        "PAY_CASH": "Take a cash payment",
+        "APPLY_DISCOUNT": "Apply a discount",
+        "APPLY_SERVICE_CHARGE": "Service charge",
+        "COMP_ORDER": "Comp",
+        "UPDATE_DETAILS": "Change order details",
+        "CANCEL_ORDER": "Cancel the order",
+        "MOVE_ORDER": "Move to another table",
+        "ASSIGN_ORDER": "Change server",
+        "CLEAR_TABLE": "Clear the table",
+        "SPLIT_ORDER": "Split the check",
+        "SPLIT_BY_SEAT": "Split by seat",
+        "MERGE_ORDERS": "Merge checks"
+      },
       "previousStatus": {
         "ACTIVE": "Active",
         "SUSPENDED": "Suspended",
