@@ -234,11 +234,7 @@ export default function CreditPackPurchasesTab() {
   }, [])
 
   // Fechas en la zona del negocio, no la del navegador.
-  const { formatDate: formatoDeFecha, formatTime, venueTimezone } = useVenueDateTime()
-  // Ese formato nace nuevo en cada pintado y con él las columnas: al irse un aviso se cerraba el menú ⋯ que estuviera abierto. Sólo cambia
-  // con la zona y el idioma (la pieza compartida se arregla en hz:c222f6db:D5).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const formatDate = useCallback(formatoDeFecha, [venueTimezone, i18n.language])
+  const { formatDate, formatTime } = useVenueDateTime()
 
   const formatPrice = useCallback(
     (amount: number) => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(amount),

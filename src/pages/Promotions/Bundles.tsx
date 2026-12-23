@@ -36,6 +36,9 @@ const STATUS_BADGE: Record<PromotionStatus, 'default' | 'secondary' | 'outline'>
   ARCHIVED: 'outline',
 }
 
+// Fuera del componente: si naciera en cada pintado, `DataTable` rearmaría la lista y con una búsqueda escrita saltaría a la página 1.
+const buscarPorNombre = (term: string, items: Promotion[]) => items.filter(p => p.name.toLowerCase().includes(term.toLowerCase()))
+
 export default function Bundles() {
   const { t } = useTranslation('promotions')
   const { venueId } = useCurrentVenue()
@@ -283,7 +286,7 @@ export default function Bundles() {
               isLoading={isLoading}
               enableSearch
               searchPlaceholder={t('bundles.list.searchPlaceholder')}
-              onSearch={(term, items) => items.filter(p => p.name.toLowerCase().includes(term.toLowerCase()))}
+              onSearch={buscarPorNombre}
               showColumnCustomizer={false}
             />
           )}
