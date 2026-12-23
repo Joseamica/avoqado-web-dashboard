@@ -138,7 +138,7 @@ describe('menús y productos de la categoría: sólo viajan si el dueño los cam
     expect(cuerpo).not.toHaveProperty('avoqadoProducts')
   })
 
-  it('agregar un producto manda los productos como quedaron, y no los menús', async () => {
+  it('agregar un producto manda sólo ése, y no los menús', async () => {
     const user = userEvent.setup()
     pintar()
 
@@ -148,7 +148,7 @@ describe('menús y productos de la categoría: sólo viajan si el dueño los cam
     fireEvent.click(botonGuardar())
 
     const cuerpo = await enviado()
-    expect(ids(cuerpo.avoqadoProducts)).toEqual(['p-concha', 'p-dona'])
+    expect(ids(cuerpo.avoqadoProducts)).toEqual(['p-dona'])
     expect(cuerpo).not.toHaveProperty('avoqadoMenus')
   })
 

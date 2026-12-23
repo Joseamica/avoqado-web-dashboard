@@ -3,7 +3,7 @@ import AlertDialogWrapper from '@/components/alert-dialog'
 import { LoadingButton } from '@/components/loading-button'
 import { MultiSelectCombobox } from '@/components/multi-select-combobox'
 import { Button } from '@/components/ui/button'
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import TimePicker from '@/components/time-picker'
@@ -26,6 +26,7 @@ import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { textoDelServidor } from '@/utils/apiError'
 import { rechazoAlBorrarCategoria } from './rechazoAlBorrar'
 import { AreaDeReportesField } from './components/AreaDeReportesField'
+import { claveDeNombre } from './areaDeReportes'
 import { salesByCategoryKeys } from '@/services/reports/salesByCategory.service'
 
 /** Los ids de una selección (menús o productos), en orden: con qué se decide si el dueño la cambió. */
@@ -34,6 +35,12 @@ const idsDe = (lista: Array<{ value?: string; id?: string }> | undefined) =>
     .map(x => x.value ?? x.id)
     .sort()
     .join('|')
+
+/**
+ * hz:5fad4f26:D11: los productos que el dueño quita con la ✕ pasan a esta categoría (el SERVIDOR la crea o la reusa; mismo
+ * nombre que `SIN_CATEGORIA` de avoqado-server, sin mayúsculas ni acentos). En su propia ficha la ✕ no aplica.
+ */
+const esSinCategoria = (nombre: string | undefined) => claveDeNombre(nombre ?? '') === 'sin categoria'
 
 // Cada categoría abre su propia ficha desde cero (`key`): al ir de una a otra sin guardar (Atrás, otra ficha) la ruta es la misma y
 // React conservaba el formulario, así que un área, unos menús o unos productos elegidos y sin guardar pasaban a la siguiente
@@ -105,7 +112,13 @@ function FichaDeCategoria() {
     onSuccess: (guardada, enviado) => {
       // Lo que este guardado sí mandó ya es lo que tiene el servidor.
       if ('avoqadoMenus' in enviado) menusGuardados.current = idsDe(enviado.avoqadoMenus)
-      if ('avoqadoProducts' in enviado) productosGuardados.current = idsDe(enviado.avoqadoProducts)
+      // De los productos sólo viajan los agregados y los quitados: el servidor tiene los de antes con ese cambio.
+      if ('avoqadoProducts' in enviado || 'removedProductIds' in enviado) {
+        const ids = new Set((productosGuardados.current ?? '').split('|').filter(Boolean))
+        for (const id of enviado.removedProductIds ?? []) ids.delete(id)
+        for (const p of enviado.avoqadoProducts ?? []) ids.add(p.value)
+        productosGuardados.current = idsDe([...ids].map(value => ({ value })))
+      }
       toast({
         title: t('categoryDetail.toasts.saved'),
         description: t('categories.toasts.saved'),
@@ -260,6 +273,13 @@ function FichaDeCategoria() {
       lista?.map((x: any) => ({ value: x.value || x.id, label: x.label || x.name, disabled: x.disabled || false })) || []
     const menus = elegidos(menusElegidos)
     const productos = elegidos(productosElegidos)
+    // De los productos viajan SÓLO los que el dueño agregó y los que quitó con la ✕ (el servidor los pasa a «Sin categoría»). Los que
+    // quedan no: reenviarlos regresaba a esta categoría lo que otra persona sacó con la ficha abierta desde antes (auditoría r1), y
+    // lo que otra persona agregó mientras tanto no está en ninguna de las dos listas y no se toca.
+    const guardados = (productosGuardados.current ?? '').split('|').filter(Boolean)
+    const quedan = new Set(productos.map(p => p.value))
+    const quitados = guardados.filter(id => !quedan.has(id))
+    const agregados = productos.filter(p => !guardados.includes(p.value))
     // Transform the data to match server expectations
     const transformedData = {
       ...formValues,
@@ -269,7 +289,8 @@ function FichaDeCategoria() {
       // Menús y productos: SÓLO si el dueño los cambió respecto de lo que tiene el servidor. Sin tocarlos no viajan, y el
       // servidor no los toca (guardar el nombre o el área no mueve la categoría de menú ni le regresa productos).
       ...(idsDe(menus) !== menusGuardados.current ? { avoqadoMenus: menus } : {}),
-      ...(idsDe(productos) !== productosGuardados.current ? { avoqadoProducts: productos } : {}),
+      ...(agregados.length > 0 ? { avoqadoProducts: agregados } : {}),
+      ...(quitados.length > 0 ? { removedProductIds: quitados } : {}),
       // Default SAT codes — only sent for CFDI venues.
       ...(hasCfdi
         ? {
@@ -357,6 +378,11 @@ function FichaDeCategoria() {
       </div>
     )
   }
+
+  const sinCategoria = esSinCategoria(data?.name)
+  const enElServidor = new Set((data?.products ?? []).map(p => p.id))
+  // No se quitan aquí: las variantes y, en «Sin categoría», los que ya tiene (no hay a dónde mandarlos; uno recién agregado sí).
+  const noSeQuita = (id: string) => idsDeVariantes.has(id) || (sinCategoria && enElServidor.has(id))
 
   return (
     <div className="p-4">
@@ -532,18 +558,25 @@ function FichaDeCategoria() {
                                 ? `${product.name} (${tv('variante.seCambiaDesde', { familia: product.productGroupName ?? '' })})`
                                 : product.name,
                               value: product.id,
-                              disabled: !!product.productGroupId,
+                              disabled: noSeQuita(product.id),
                             }))}
                             selected={(field.value || []).map((p: any) => ({
                               label: p.label,
                               value: p.value,
-                              disabled: idsDeVariantes.has(p.value),
+                              disabled: noSeQuita(p.value),
                             }))}
                             onChange={value => field.onChange(value)}
                             placeholder={t('forms.labels.selectProducts')}
                             emptyText={t('forms.labels.noMoreProducts')}
                           />
                         </FormControl>
+                        <FormDescription>
+                          {sinCategoria
+                            ? t('categoryDetail.products.cannotRemoveFromUncategorized')
+                            : data.active === false
+                              ? t('categoryDetail.products.removedFromPaused')
+                              : t('categoryDetail.products.removedGoToUncategorized')}
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}

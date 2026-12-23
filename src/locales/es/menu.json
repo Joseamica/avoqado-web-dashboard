@@ -182,6 +182,11 @@
       "availability": "Disponibilidad",
       "assignments": "Asignaciones"
     },
+    "products": {
+      "removedGoToUncategorized": "Los productos que quites pasan a «Sin categoría»: se siguen vendiendo, con la impresora, el horario, la clave SAT y los descuentos de esa categoría.",
+      "removedFromPaused": "Esta categoría está pausada. Los productos que quites pasan a «Sin categoría» y se vuelven a vender en línea y en reparto, si ahí los ofreces. Toman la impresora, el horario, la clave SAT y los descuentos de esa categoría.",
+      "cannotRemoveFromUncategorized": "Aquí no se quitan productos: para sacar uno, agrégalo a otra categoría."
+    },
     "reports": {
       "title": "Reportes",
       "areaLabel": "Área",
