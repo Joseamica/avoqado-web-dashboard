@@ -757,7 +757,6 @@ describe('FeatureGate', () => {
         ['la lista de órdenes de compra', 'Inventory/PurchaseOrders/PurchaseOrdersPage.tsx', 'feature="CFDI"'],
         ['el detalle de una orden de compra', 'Inventory/PurchaseOrders/components/InvoiceSection.tsx', 'feature="CFDI"'],
         ['Google', 'Settings/GoogleIntegration.tsx', 'feature="GOOGLE_REVIEW_REDIRECT"'],
-        ['el formulario de un modificador', 'Menu/Modifiers/LinkedProductField.tsx', 'feature={LINKED_PRODUCT_FEATURE}'],
       ])('🔴 en %s el candado va con `sinToque`', (_pantalla, archivo, funcion) => {
         const codigo = readFileSync(resolve(__dirname, '../../../pages', archivo), 'utf8')
         const candados = [...codigo.matchAll(/<FeatureGate\b[^>]*>/g)].map(([candado]) => candado).filter(c => c.includes(funcion))

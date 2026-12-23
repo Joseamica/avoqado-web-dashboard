@@ -21,7 +21,7 @@ interface FeatureGateProps {
   requiredTier?: TierId
   /**
    * Este candado es un pedazo de una pantalla que se abrió por otra cosa: el cartel sale igual, pero verlo no cuenta como «quiso usarla».
-   * La página o la pestaña que la persona eligió abrir no lo lleva.
+   * No lo lleva la página o la pestaña que la persona eligió abrir, ni el candado que sale al prender algo.
    */
   sinToque?: boolean
   children: React.ReactNode
