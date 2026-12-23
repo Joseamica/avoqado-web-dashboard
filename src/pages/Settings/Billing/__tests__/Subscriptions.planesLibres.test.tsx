@@ -300,6 +300,32 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     expect(within(gratis).queryByRole('link')).toBeNull()
   })
 
+  // Quien entró con la liga de un plan oculto ve cinco: Premium caía a otra fila y su «Elegir» quedaba dos pantallas abajo.
+  it('con cinco planes, los cinco en una fila y con columnas más apretadas; con cuatro, la tabla de siempre', async () => {
+    const tabla = () => columna('pro').parentElement as HTMLElement
+    const { unmount } = renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(tabla().children).toHaveLength(4)
+    expect(tabla().className).toBe('grid gap-4 sm:grid-cols-2 xl:grid-cols-4')
+    expect(columna('pro').className).toBe('flex flex-col gap-3 rounded-2xl border border-input bg-card p-5')
+    // Una función de varios renglones no deja el texto pegado a la orilla del óvalo.
+    expect(within(columna('pro')).getByText('Lealtad').closest('li')).toHaveClass('rounded-2xl')
+    unmount()
+
+    const planLadder = [...ESCALERA, { id: 'premium', nombre: 'Premium', rango: 4 }]
+    vi.mocked(getVenuePlanTierInfo).mockResolvedValue({ tier: 'FREE', exempt: false, planLadder } as never)
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue({
+      ...GRID_LIBRES,
+      planesDeLaOferta: { ...GRID_LIBRES.planesDeLaOferta, premium: planDeLaOferta('Premium', 1999, ['CFDI'], { usuarios: null }) },
+    } as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(tabla().children).toHaveLength(5)
+    expect(tabla()).toHaveClass('xl:grid-cols-5', 'xl:gap-2')
+    expect(tabla()).not.toHaveClass('xl:grid-cols-4')
+    expect(columna('premium')).toHaveClass('xl:p-3')
+  })
+
   it('su versión distinta: dos renglones con otro tope y otras funciones, y las que cambian marcadas; el actual dice «Tu plan»', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
