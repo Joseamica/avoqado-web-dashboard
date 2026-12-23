@@ -180,7 +180,7 @@
     "CONFIRMED": "Confirmada",
     "COMPLETED": "Completada",
     "CANCELLED": "Cancelada",
-    "NO_SHOW": "No Show"
+    "NO_SHOW": "No se presentó"
   },
   "staffRankingCols": {
     "rank": "#",
@@ -211,7 +211,7 @@
     "totalLaborHours": "Horas laborales",
     "splh": "Ventas por hora laboral",
     "totalReservations": "Reservaciones",
-    "noShowRate": "No-show %",
+    "noShowRate": "% que no se presentó",
     "cancellationRate": "Cancelación %",
     "lecturaCaida": "No pudimos calcular algunas tarjetas: por eso dicen «—».",
     "comparacionCaida": "No pudimos calcular el periodo anterior de algunas tarjetas: ésas no se comparan.",
