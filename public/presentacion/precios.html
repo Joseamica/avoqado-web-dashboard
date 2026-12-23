@@ -265,7 +265,7 @@
       const extra = r.best.extras.length ? ` + ${r.best.extras.map(f => f.name).join(', ')}` : ''
       const mas = lista.features.filter(f => f.kind === 'SUELTA' && f.includedIn.includes(r.best.kind) && !r.chosen.includes(f)).length
       consejo.textContent = `💡 Te conviene el plan ${r.best.name}${extra}: ${money.format(sinIva(r.best.totalCents / 100))} + IVA/mes, ahorras ${money.format(sinIva(r.savingsCents / 100))} + IVA al mes` +
-        (mas ? ` y trae ${mas} funciones más.` : '.')
+        (mas ? ` y trae ${mas} ${mas === 1 ? 'función' : 'funciones'} más.` : '.')
       consejo.hidden = false
     }
     $('enviar').disabled = enviando || n === 0

@@ -147,4 +147,11 @@ describe('precios.html: la oferta nueva suma los planes que llegan en `planesLib
     // Sueltas 69,900 + 34,800 = 104,700 · Básico 57,884 + Promociones 34,800 = 92,684 · Pro 92,684: empatan. Ahorro 104,700 − 92,684 = 12,016.
     expect(consejo(d)).toBe('💡 Te conviene el plan Pro: $799.00 + IVA/mes, ahorras $103.59 + IVA al mes y trae 2 funciones más.')
   })
+
+  it('si al plan sólo le queda una función de más, lo dice en singular', async () => {
+    const d = await abrir()
+    palomea(d, 'citas', 'promos', 'mesas')
+    // Sueltas 114,600 · Básico 57,884 + 44,700 = 102,584 · Pro 92,684. Ahorro 21,916; sin IVA, 188.93. De Pro sólo falta Lealtad.
+    expect(consejo(d)).toBe('💡 Te conviene el plan Pro: $799.00 + IVA/mes, ahorras $188.93 + IVA al mes y trae 1 función más.')
+  })
 })
