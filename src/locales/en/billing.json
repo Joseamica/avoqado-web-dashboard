@@ -51,12 +51,12 @@
     "downgrade": {
       "title": "Choose who stays",
       "explainTitle": "The Free plan allows {{cap}} users",
-      "explainBody": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated when your plan ends (they aren't deleted: if you return to a paid plan, you turn them back on in Team with one tap).",
+      "explainBody": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated when your plan ends (they aren't deleted: if you return to a paid plan, you turn them back on in HR › People with one tap).",
       "counter": "{{selected}}/{{keepMax}} selected",
       "scheduledOn": "Your plan switches to Free on {{date}}",
       "rosterLabel": "Your team",
       "youOwner": "You / Owner",
-      "reassurance": "Users you don't pick aren't deleted: they're deactivated. If you return to a paid plan, you turn them back on in Team with «Turn them back on».",
+      "reassurance": "Users you don't pick aren't deleted: they're deactivated. If you return to a paid plan, you turn them back on in HR › People with «Turn them back on».",
       "confirmCta": "Confirm and switch to Free",
       "confirming": "Saving...",
       "successToast": "Your plan will switch to Free at the end of the period. The users you chose stay.",
@@ -65,7 +65,7 @@
       "errorToast": "Could not switch your plan. Please try again.",
       "skipCta": "Skip",
       "payCta": "Continue to payment",
-      "explainBodyNow": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated as soon as the payment is confirmed (they aren't deleted: if you return to a paid plan, you turn them back on in Team with one tap)."
+      "explainBodyNow": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated as soon as the payment is confirmed (they aren't deleted: if you return to a paid plan, you turn them back on in HR › People with one tap)."
     },
     "currentBadge": "Your current plan",
     "billing": {
@@ -886,7 +886,9 @@
       "DEVICE_MENUS": "Menu per device",
       "PRODUCT_VARIANTS": "Product variants",
       "AGGREGATOR_PASSES": "Passes (TotalPass · Wellhub)",
-      "GIFT_CARDS": "Gift cards"
+      "GIFT_CARDS": "Gift cards",
+      "SERVICE_PAY": "Staff pay",
+      "CUSTOMER_DISPLAY_PROMOS": "Customer display promotions"
     },
     "restoreChanged": "An offer in your saved selection changed or is no longer available. Retry or select again before requesting a quote.",
     "draftSaveFailed": "We could not save your selection in this browser. Keep this page open to preserve it.",
@@ -934,6 +936,7 @@
       "yaNoSeVende": "No longer sold",
       "seRenuevaIgual": "Renews the same",
       "elegir": "Choose",
+      "yaLoPagas": "You already pay for this",
       "pasarAGratis": "You move to {{plan}} on {{date}} unless you renew"
     },
     "d3b": {
@@ -960,7 +963,7 @@
       "quitar": {
         "titulo": "Remove the card",
         "tituloCon": "Remove the card ••{{ultimos4}}",
-        "conFecha": "{{plan}} will no longer be charged on {{date}}. You keep {{plan}} until that day.",
+        "conFecha": "{{plan}} will no longer be charged on {{date}}. You keep {{plan}} until then.",
         "sinFecha": "{{plan}} will no longer be charged automatically.",
         "enLaGracia": "We won't try to charge {{plan}} again. If you don't pay another way, you move to {{gratis}}.",
         "confirmar": "Remove card"
@@ -1012,6 +1015,12 @@
         "ELIGE": "Choose your plan",
         "SUBE_A": "Upgrade to {{plan}}"
       },
+      "elegir": {
+        "sinPagar": "First settle the payment that didn't go through: pay it with “{{pagar}}” or, if you don't want to pay it, tap “{{quitar}}”. Then choose {{plan}} right here.",
+        "sinPagarNiQuitar": "First settle the payment that didn't go through: pay it with “{{pagar}}”. Then choose {{plan}} right here.",
+        "cobrando": "We're charging your plan; it can take about an hour. Then you can choose {{plan}} right here.",
+        "delPlanAnterior": "First tap “{{quitar}}”: you still have a scheduled charge from your previous plan. Then you can choose {{plan}} right here."
+      },
       "enCurso": {
         "titulo": "You already have a purchase waiting for payment",
         "texto": "{{lista}}: you started it and it still needs payment. Resume it to pay, or cancel it to buy {{plan}}.",
@@ -1020,13 +1029,14 @@
       },
       "abierta": {
         "espera": "You have a {{lista}} purchase waiting for payment.",
-        "activando": "Your {{lista}} purchase is paid; it's being activated."
+        "activando": "Your {{lista}} purchase is paid; it's being activated.",
+        "revision": "There was a problem with your purchase of {{lista}} and we are reviewing it. Please don't pay again."
       },
       "quien": {
         "titulo": "The {{plan}} plan allows {{cap}} users",
-        "alComprar": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated as soon as the payment is confirmed (they're not deleted: reactivate them in Team if you move to a plan with more users).",
-        "alQuitarConFecha": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated when your plan ends, on {{date}} (they're not deleted: reactivate them in Team if you move to a plan with more users).",
-        "alQuitarSinFecha": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated when your plan ends (they're not deleted: reactivate them in Team if you move to a plan with more users)."
+        "alComprar": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated as soon as the payment is confirmed (they're not deleted: reactivate them in HR › People if you move to a plan with more users).",
+        "alQuitarConFecha": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated when your plan ends, on {{date}} (they're not deleted: reactivate them in HR › People if you move to a plan with more users).",
+        "alQuitarSinFecha": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated when your plan ends (they're not deleted: reactivate them in HR › People if you move to a plan with more users)."
       }
     }
   }

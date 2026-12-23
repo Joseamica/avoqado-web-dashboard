@@ -138,6 +138,74 @@ describe('toDetailRows', () => {
   })
 })
 
+// Planes libres B4 (hz:e5b93316:D6): al abrir un renglón del plan salían fechas en ISO, códigos de funciones y objetos en JSON.
+describe('toDetailRows: fechas, listas y objetos de un nivel', () => {
+  const ID = 'cmhvejgq300ad2gtxbrawgh7w'
+  const OTRO_ID = 'cmtdlxl300aakna2agcago6qk'
+  const HORA = '2027-01-23T08:40:29.000Z'
+  const etiquetas: Record<string, string> = { planId: 'Plan', tope: 'Tope', importeCents: 'Importe (MXN)', terminado: 'Terminado' }
+  const palabras = { yes: 'Sí', no: 'No', empty: '—' }
+  const textos: Record<string, unknown> = {
+    'activityLog.detailValues': { planId: { PRO: 'Pro' } },
+    'billing:hybrid.featureNames': { RESERVATIONS: 'Reservas y citas' },
+  }
+  const valores = (data: Record<string, unknown>, personas?: Record<string, string>) =>
+    toDetailRows(
+      data,
+      k => etiquetas[k] ?? null,
+      w => palabras[w],
+      detailValueWithPeopleOf(
+        k => textos[k],
+        personas,
+        iso => `«${iso}»`,
+      ),
+    ).map(r => r.value)
+
+  it('una fecha con hora sale con el formato del negocio; un día suelto o lo que no es fecha, como viene', () => {
+    expect(valores({ cancelAt: HORA, sinMilisegundos: '2027-01-23T08:40:29Z' })).toEqual([`«${HORA}»`, '«2027-01-23T08:40:29Z»'])
+    const comoViene = ['2026-12-20', '2026-99-99T99:99:99Z', `Desde ${HORA}`]
+    expect(valores({ ...comoViene })).toEqual(comoViene)
+  })
+
+  it('una lista busca el nombre de cada uno; el que no conoce sigue como viene', () => {
+    expect(
+      valores({
+        featureCodes: ['RESERVATIONS', 'ALGO_NUEVO'],
+        featureCode: 'RESERVATIONS',
+        planId: ['PRO'],
+        otra: ['RESERVATIONS'],
+        fechas: [HORA],
+      }),
+    ).toEqual(['Reservas y citas, ALGO_NUEVO', 'Reservas y citas', 'Pro', 'RESERVATIONS', `«${HORA}»`])
+  })
+
+  it('una lista de ids internos sigue diciendo cuántos son, aunque uno sea una persona conocida', () => {
+    expect(valores({ ids: [ID, OTRO_ID] }, { [ID]: 'Gerente Uno' })).toEqual(['2'])
+  })
+
+  it('un objeto de un nivel se lee «Etiqueta: valor · …», con los centavos en pesos', () => {
+    const antes = { planId: 'PRO', importeCents: 99900, hasta: HORA, tope: null, terminado: false, nuevo: 'X', nuevoCents: 500 }
+    expect(valores({ antes })).toEqual([
+      `Plan: Pro · Importe (MXN): 999.00 · hasta: «${HORA}» · Tope: — · Terminado: No · nuevo: X · nuevoCents: 500`,
+    ])
+  })
+
+  it('lo más hondo, lo vacío y un mapa por id se quedan como estaban', () => {
+    expect(valores({ hondo: { a: { b: 1 } }, conLista: { a: [1] }, vacio: {}, porId: { [ID]: 2 } })).toEqual([
+      '{"a":{"b":1}}',
+      '{"a":[1]}',
+      '{}',
+      '1',
+    ])
+  })
+
+  it('dentro de un objeto se sigue tapando lo sensible y el correo de relleno', () => {
+    expect(valores({ antes: { token: 'x', email: 'tpv-un-negocio-1764500000000-ab12cd@internal.avoqado.io' } })).toEqual([
+      'token: ••• redacted · email: Sin correo',
+    ])
+  })
+})
+
 // Permisos 4e-3 (hz:1c2e2347:D7): el dueño tiene que leer quién autorizó con su PIN.
 describe('quién autorizó', () => {
   const GERENTE = 'cmhvejgq300ad2gtxbrawgh7w'

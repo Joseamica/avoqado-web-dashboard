@@ -1,6 +1,6 @@
 // Planes libres D3b (T6): cada botón de dinero de «Tu plan» pide la ventana correcta con lo que mandó el SERVIDOR (B2-S2): el plan de
 // la tarjeta, la obligación y su revisión, el apunte, la vía de «Paga 12 meses». Sin el dato que necesita, el botón no se pinta.
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -24,6 +24,8 @@ vi.mock('react-i18next', async () => {
   }
 })
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }))
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 
 const OB = {
   tipo: 'APUNTE' as const,
@@ -63,7 +65,9 @@ const base = (over: Partial<PlanState>): PlanState =>
     ...over,
   }) as unknown as PlanState
 
-function pinta(plan: PlanState, can: (permiso: string) => boolean = () => true) {
+const PLANES = { PRO: { price: 999, includedFeatureCodes: [] } }
+
+function pinta(plan: PlanState, can: (permiso: string) => boolean = () => true, planesDeLaOferta: Record<string, unknown> = PLANES) {
   const onAccion = vi.fn()
   // La ruta real de la página (venueRoutes: settings/billing/{subscriptions/(index), payment-methods}), para seguir las ligas.
   render(
@@ -76,10 +80,11 @@ function pinta(plan: PlanState, can: (permiso: string) => boolean = () => true) 
               element={
                 <TuPlanLibre
                   plan={plan}
-                  grid={{ entries: [], planesDeLaOferta: {} } as never}
+                  grid={{ entries: [], planesDeLaOferta } as never}
                   escalera={[
                     { id: 'FREE', nombre: 'Inicial', rango: 0 },
                     { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
+                    { id: 'PRO', nombre: 'Pro', rango: 2 },
                   ]}
                   planesPublicos={[]}
                   can={can}
@@ -260,8 +265,88 @@ describe('TuPlanLibre · botones de D3b', () => {
     expect(screen.queryByRole('button', { name: 'Paga 12 meses' })).toBeNull()
   })
 
+  // Su último cobro sigue abierto: el SERVIDOR no le vende otro plan, pero ella lo resuelve sola. Ni WhatsApp ni una compra que chocaría.
+  it.each([
+    [
+      'no pasó',
+      'FALLO',
+      ['PAGAR_AHORA', 'HABLAR', 'QUITAR_TARJETA'],
+      'Primero resuelve el cobro que no pasó: págalo con «Pagar ahora» o, si no quieres pagarlo, toca «Quitar tarjeta». Después eliges Pro aquí mismo.',
+    ],
+    [
+      'no pasó y no puede quitar la tarjeta',
+      'FALLO',
+      ['PAGAR_AHORA', 'HABLAR'],
+      'Primero resuelve el cobro que no pasó: págalo con «Pagar ahora». Después eliges Pro aquí mismo.',
+    ],
+    [
+      'se está cobrando',
+      'COBRANDO',
+      ['HABLAR', 'QUITAR_TARJETA'],
+      'Estamos cobrando tu plan; puede tardar cerca de una hora. Después eliges Pro aquí mismo.',
+    ],
+  ] as const)('su renovación %s: «Elegir» dice qué hacer, sin WhatsApp ni compra', async (_caso, estado, botones, title) => {
+    toast.mockClear()
+    const obligacion = { ...CON_SUSCRIPCION, estado }
+    const onAccion = pinta(base({ botones: [...botones], puedeElegirOtroPlan: false, obligacion }))
+    await userEvent.click(screen.getByRole('button', { name: 'Elegir' }))
+    expect(toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title }))
+    expect(onAccion).not.toHaveBeenCalled()
+  })
+
+  // Su suscripción sigue viva con su último cobro devuelto: hoy no le da ningún plan, y hasta quitarla no se le vende otro.
+  const CON_COBRO_PROGRAMADO = { botones: ['HABLAR', 'QUITAR_TARJETA'], puedeElegirOtroPlan: false, obligacion: CON_SUSCRIPCION }
+
+  it('ya en Gratis con un cobro de su plan anterior: «Elegir» dice que primero lo quite, sin WhatsApp ni compra', async () => {
+    toast.mockClear()
+    const onAccion = pinta(base({ ...CON_COBRO_PROGRAMADO, planId: 'FREE', planTier: 'GRATIS', planName: 'Inicial' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Elegir' }))
+    expect(toast).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        title: 'Primero toca «Quitar tarjeta»: todavía tienes un cobro programado de tu plan anterior. Después eliges Pro aquí mismo.',
+      }),
+    )
+    expect(onAccion).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, Partial<PlanState>]>([
+    ['uno nuevo', {}],
+    ['una cortesía de hoy', { planId: 'PREMIUM', planName: 'Premium', origin: { ...NO_ORIGIN, kind: 'COMP', tier: 'PREMIUM' } }],
+    ['el Básico de antes', { planId: null, basicPlan: { active: true, name: 'Básico' } as PlanState['basicPlan'] }],
+  ])('con un plan en uso (%s) y su tarjeta, «Elegir» sigue por «Hablar»: quitarla no destraba la compra', (_caso, over) => {
+    pinta(base({ ...CON_COBRO_PROGRAMADO, ...over }))
+    expect(screen.getByRole('link', { name: 'Elegir' })).toHaveAttribute('href', expect.stringContaining('wa.me'))
+  })
+
   it('sin permiso para gestionar suscripciones, ningún botón de dinero', () => {
     pinta(base({ botones: ['PAGAR_AHORA', 'QUITAR_TARJETA', 'CAMBIAR_TARJETA'] }), () => false)
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  // R3-2: debajo de una cortesía mayor sigue pagando Básico; el SERVIDOR no se lo vuelve a vender (`PLAN_YA_CONTRATADO`).
+  const BASICO_Y_PRO = Object.fromEntries(
+    ['BASICO_2', 'BASICO_2:YEARLY', 'PRO', 'PRO:YEARLY'].map(id => [id, { price: 499, includedFeatureCodes: [] }]),
+  )
+  const conCortesiaEncima = (obligacion: unknown) =>
+    base({ planId: 'PREMIUM', planName: 'Premium', botones: [], puedeElegirOtroPlan: true, obligacion } as Partial<PlanState>)
+  const columna = (id: string) => within(document.getElementById(`tu-plan-${id}`)!)
+
+  it('en el plan que ya paga dice «Ya lo pagas» en vez de «Elegir», sólo en el intervalo que paga', async () => {
+    pinta(conCortesiaEncima(CON_SUSCRIPCION), () => true, BASICO_Y_PRO)
+    expect(columna('BASICO_2').getByText('Ya lo pagas')).toBeInTheDocument()
+    expect(columna('BASICO_2').queryByRole('button', { name: 'Elegir' })).toBeNull()
+    expect(columna('PRO').getByRole('button', { name: 'Elegir' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Anual' }))
+    expect(columna('BASICO_2').getByRole('button', { name: 'Elegir' })).toBeInTheDocument()
+    expect(columna('BASICO_2').queryByText('Ya lo pagas')).toBeNull()
+  })
+
+  it.each([
+    ['su cobro rechazado', { ...CON_SUSCRIPCION, estado: 'FALLO' }],
+    ['sólo su tarjeta guardada (todavía no paga nada)', OB],
+  ])('con %s, «Elegir» sigue igual', (_caso, obligacion) => {
+    pinta(conCortesiaEncima(obligacion), () => true, BASICO_Y_PRO)
+    expect(columna('BASICO_2').getByRole('button', { name: 'Elegir' })).toBeInTheDocument()
+    expect(screen.queryByText('Ya lo pagas')).toBeNull()
   })
 })
