@@ -198,12 +198,13 @@ describe('planes libres D2: «Elige tu plan» con los planes nuevos', () => {
     expect(onFreePlan).toHaveBeenCalledWith(expect.objectContaining({ tier: 'FREE', hybridPurchaseId: 'compra_9' }))
   })
 
-  it('🔴 la liga sólo viaja con el plan que abrió, que lleva «Para ti»', async () => {
+  it('🔴 la liga sólo viaja con el plan que abrió, que lleva «Para ti» y es la primera tarjeta', async () => {
     const user = userEvent.setup()
     liga.valor = 'liga_123456'
     ofertas.conLiga = ofertaV(2, [BASICO, OCULTO, PRO, PREMIUM])
     pintar()
     expect(within(tarjeta('OCULTO')!).getByText('Para ti')).toBeInTheDocument()
+    expect(document.querySelector('article[data-plan]')).toBe(tarjeta('OCULTO'))
     await user.click(within(tarjeta('OCULTO')!).getByRole('button', { name: 'Elegir Socio' }))
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Empezar mi prueba gratis' }))
     await waitFor(() => expect(startLocalTrial).toHaveBeenCalledTimes(1))
