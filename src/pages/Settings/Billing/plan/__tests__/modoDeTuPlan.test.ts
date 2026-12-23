@@ -139,7 +139,8 @@ describe('botonesDeTuPlan: los diez botones en una sola tabla', () => {
   })
 
   const COBRANDO = { estado: 'COBRANDO' } as PlanState['obligacion']
-  it.each<[string, Parameters<typeof destinoDeElegir>[0], ReturnType<typeof destinoDeElegir>]>([
+  const SOLO_QUITAR = { puedeElegirOtroPlan: false, botones: ['HABLAR', 'QUITAR_TARJETA'] }
+  it.each<[string, Parameters<typeof destinoDeElegir>[0], ReturnType<typeof destinoDeElegir>, boolean?]>([
     ['el SERVIDOR se lo vende', { puedeElegirOtroPlan: true, botones: ['CAMBIAR_TARJETA', 'QUITAR_TARJETA', 'HABLAR'] }, 'COMPRA'],
     ['falló su tarjeta guardada, y se lo vende', { puedeElegirOtroPlan: true, botones: ['PAGAR_AHORA', 'HABLAR'] }, 'COMPRA'],
     ['no pasó su renovación', { puedeElegirOtroPlan: false, botones: ['PAGAR_AHORA', 'HABLAR'] }, 'RESOLVER_COBRO'],
@@ -147,7 +148,11 @@ describe('botonesDeTuPlan: los diez botones en una sola tabla', () => {
     ['con un plan de hoy', { puedeElegirOtroPlan: false, botones: ['HABLAR'] }, 'HABLAR'],
     ['lo que se ofrece arriba no cuenta', { botones: ['PAGAR_CON_TARJETA', 'SUBE_A', 'HABLAR'] }, 'HABLAR'],
     ['sin ninguno', { botones: ['TRANSFERENCIA'] }, null],
-  ])('«Elegir» · %s', (_caso, plan, destino) => {
-    expect(destinoDeElegir(plan)).toBe(destino)
+    // Las dos caras: quitar la tarjeta destraba la compra sólo si ya está en Gratis; con un plan en uso le quitaría su renovación.
+    ['ya en Gratis, le queda un cobro de su plan anterior', SOLO_QUITAR, 'RESOLVER_COBRO', true],
+    ['con un plan en uso y su tarjeta', SOLO_QUITAR, 'HABLAR', false],
+    ['en Gratis sin nada que quitar', { puedeElegirOtroPlan: false, botones: ['HABLAR'] }, 'HABLAR', true],
+  ])('«Elegir» · %s', (_caso, plan, destino, enGratis = false) => {
+    expect(destinoDeElegir(plan, enGratis)).toBe(destino)
   })
 })

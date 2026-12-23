@@ -135,10 +135,18 @@ export function TuPlanLibre({
     boton => boton !== 'CAMBIAR_TARJETA' || !tarjetaEnMetodos || can('billing:payment-methods:manage'),
   )
   const subeA = plan.subeA && texto(plan.subeA.planId) && texto(plan.subeA.planName) ? plan.subeA : null
-  const elegir = destinoDeElegir(plan)
-  // Su último cobro sigue abierto: qué hacer para poder elegir otro plan, con los botones de arriba.
+  const enGratis = escalera.some(p => p.rango <= 0 && p.id === suPlan)
+  const elegir = destinoDeElegir(plan, enGratis)
+  // Su último cobro sigue abierto, o le queda uno de su plan anterior: qué hacer para poder elegir otro, con los botones de arriba.
   const avisarDelCobro = (planName: string) => {
-    const caso = ob?.estado === 'COBRANDO' ? 'cobrando' : botones.includes('QUITAR_TARJETA') ? 'sinPagar' : 'sinPagarNiQuitar'
+    const caso =
+      ob?.estado === 'COBRANDO'
+        ? 'cobrando'
+        : !botones.includes('PAGAR_AHORA')
+          ? 'delPlanAnterior'
+          : botones.includes('QUITAR_TARJETA')
+            ? 'sinPagar'
+            : 'sinPagarNiQuitar'
     const nombres = { pagar: t('tuPlan.d3b.botones.PAGAR_AHORA'), quitar: t('tuPlan.d3b.botones.QUITAR_TARJETA') }
     toast({ title: t(`tuPlan.d3b.elegir.${caso}`, { plan: planName, ...nombres }), duration: 10_000 })
   }

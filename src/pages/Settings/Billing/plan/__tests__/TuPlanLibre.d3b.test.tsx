@@ -277,7 +277,12 @@ describe('TuPlanLibre · botones de D3b', () => {
       ['PAGAR_AHORA', 'HABLAR'],
       'Primero resuelve el cobro que no pasó: págalo con «Pagar ahora». Después eliges Pro aquí mismo.',
     ],
-    ['se está cobrando', 'COBRANDO', ['HABLAR', 'QUITAR_TARJETA'], 'Estamos cobrando tu plan. En unos minutos podrás elegir Pro.'],
+    [
+      'se está cobrando',
+      'COBRANDO',
+      ['HABLAR', 'QUITAR_TARJETA'],
+      'Estamos cobrando tu plan; puede tardar cerca de una hora. Después eliges Pro aquí mismo.',
+    ],
   ] as const)('su renovación %s: «Elegir» dice qué hacer, sin WhatsApp ni compra', async (_caso, estado, botones, title) => {
     toast.mockClear()
     const obligacion = { ...CON_SUSCRIPCION, estado }
@@ -285,6 +290,30 @@ describe('TuPlanLibre · botones de D3b', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Elegir' }))
     expect(toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title }))
     expect(onAccion).not.toHaveBeenCalled()
+  })
+
+  // Su suscripción sigue viva con su último cobro devuelto: hoy no le da ningún plan, y hasta quitarla no se le vende otro.
+  const CON_COBRO_PROGRAMADO = { botones: ['HABLAR', 'QUITAR_TARJETA'], puedeElegirOtroPlan: false, obligacion: CON_SUSCRIPCION }
+
+  it('ya en Gratis con un cobro de su plan anterior: «Elegir» dice que primero lo quite, sin WhatsApp ni compra', async () => {
+    toast.mockClear()
+    const onAccion = pinta(base({ ...CON_COBRO_PROGRAMADO, planId: 'FREE', planTier: 'GRATIS', planName: 'Inicial' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Elegir' }))
+    expect(toast).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        title: 'Primero toca «Quitar tarjeta»: todavía tienes un cobro programado de tu plan anterior. Después eliges Pro aquí mismo.',
+      }),
+    )
+    expect(onAccion).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, Partial<PlanState>]>([
+    ['uno nuevo', {}],
+    ['una cortesía de hoy', { planId: 'PREMIUM', planName: 'Premium', origin: { ...NO_ORIGIN, kind: 'COMP', tier: 'PREMIUM' } }],
+    ['el Básico de antes', { planId: null, basicPlan: { active: true, name: 'Básico' } as PlanState['basicPlan'] }],
+  ])('con un plan en uso (%s) y su tarjeta, «Elegir» sigue por «Hablar»: quitarla no destraba la compra', (_caso, over) => {
+    pinta(base({ ...CON_COBRO_PROGRAMADO, ...over }))
+    expect(screen.getByRole('link', { name: 'Elegir' })).toHaveAttribute('href', expect.stringContaining('wa.me'))
   })
 
   it('sin permiso para gestionar suscripciones, ningún botón de dinero', () => {

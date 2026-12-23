@@ -1017,7 +1017,8 @@
       "elegir": {
         "sinPagar": "Primero resuelve el cobro que no pasó: págalo con «{{pagar}}» o, si no quieres pagarlo, toca «{{quitar}}». Después eliges {{plan}} aquí mismo.",
         "sinPagarNiQuitar": "Primero resuelve el cobro que no pasó: págalo con «{{pagar}}». Después eliges {{plan}} aquí mismo.",
-        "cobrando": "Estamos cobrando tu plan. En unos minutos podrás elegir {{plan}}."
+        "cobrando": "Estamos cobrando tu plan; puede tardar cerca de una hora. Después eliges {{plan}} aquí mismo.",
+        "delPlanAnterior": "Primero toca «{{quitar}}»: todavía tienes un cobro programado de tu plan anterior. Después eliges {{plan}} aquí mismo."
       },
       "enCurso": {
         "titulo": "Ya tienes una compra esperando el pago",
