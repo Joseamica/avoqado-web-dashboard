@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { cargarPagina, espera, visible, type Respuesta } from './presentacionHelper'
 
@@ -29,6 +30,60 @@ const norm = (s: string | null | undefined) => (s || '').replace(/\s+/g, ' ').tr
 const SECCION = '#seccion-26'
 const cargar = (r: Respuesta | ((u: string) => Respuesta)) => cargarPagina('avoqado-plataforma.html', typeof r === 'function' ? r : () => r)
 const tarjeta = (d: Document, p: string) => d.querySelector(`[data-plan-card="${p}"]`)
+
+/** Lo que se lee en la lámina de planes y en su renglón del índice. */
+const seLee = (d: Document) => ({
+  titulo: norm(d.querySelector(SECCION + ' h2.title')!.textContent),
+  indice: norm(d.querySelector('a[href="#seccion-26"]')!.textContent),
+  tarjetas: [...d.querySelectorAll(SECCION + ' .plan')].filter(visible).map(t => norm(t.textContent)),
+  nota: norm(d.querySelector('[data-plan-annual]')!.textContent),
+})
+
+/** Las columnas que salen a ese ancho. Un valor escrito en línea le gana a cualquier regla: por eso el celular salía con cuatro. */
+const columnas = (d: Document, ancho: number) => {
+  const { style } = d.querySelector(SECCION + ' .grid4') as HTMLElement
+  const leer = (archivo: string) => readFileSync(`public/presentacion/${archivo}`, 'utf8')
+  const regla = (css: string) => css.match(/\.grid4[^{}]*\{[^}]*grid-template-columns:\s*([^;]+);/)![1]
+  const chica = [520, 800].find(tope => ancho <= tope)
+  if (style.gridTemplateColumns) return style.gridTemplateColumns
+  if (chica) return regla(leer('presentation-web.css').split(`(max-width: ${chica}px)`)[1])
+  return regla(leer('avoqado-plataforma.html')).replace('var(--niveles,4)', style.getPropertyValue('--niveles'))
+}
+
+// Lo que contesta hoy el SERVIDOR (la versión 2 del editor), con menos funciones.
+const DE_PRO = ['TABLE_SERVICE', 'RESERVATIONS', 'LOYALTY_PROGRAM']
+const DE_PREMIUM = [...DE_PRO, 'CFDI', 'COMMISSIONS']
+const hoy = {
+  offerVersion: 2,
+  FREE: { displayName: 'Gratis', features: [] },
+  PRO: plan('Pro', 79900, 779000, { features: DE_PRO }),
+  PREMIUM: plan('Premium', 126900, 1269000, { features: DE_PREMIUM }),
+  featureNames: {
+    TABLE_SERVICE: { es: 'Servicio de mesas' },
+    RESERVATIONS: { es: 'Reservas y citas' },
+    LOYALTY_PROGRAM: { es: 'Programa de lealtad' },
+    CFDI: { es: 'Facturación CFDI' },
+    COMMISSIONS: { es: 'Comisiones' },
+  },
+}
+
+// La oferta nueva: lo de hoy más la escalera (`planes`) y el aviso de que ya se vende.
+const monto = (netCents?: number) => (netCents ? { netCents, grossCents: bruto(netCents) } : null)
+const nivel = (id: string, displayName: string, usuarios: number | null, features: string[], netM?: number, netA?: number) => ({
+  id,
+  displayName,
+  usuarios,
+  features,
+  monthly: monto(netM),
+  annual: monto(netA),
+  requiresCard: false,
+  trialDays: netM ? 30 : null,
+})
+const GRATIS = nivel('FREE', 'Gratis', 2, [])
+const BASICO = nivel('BASICO_2', 'Básico', 3, ['TABLE_SERVICE', 'RESERVATIONS'], 49900, 499000)
+const PRO = nivel('PRO', 'Pro', null, DE_PRO, 79900, 799000)
+const PREMIUM = nivel('PREMIUM', 'Premium', null, DE_PREMIUM, 126900, 1269000)
+const conPlanes = (planes: unknown) => ({ ...hoy, offerVersion: 3, planes, planesLibresListos: true })
 
 describe('presentación de la plataforma: lee la oferta vigente', () => {
   it('con la v1 el texto sale igual que el escrito de antes', async () => {
@@ -83,7 +138,7 @@ describe('presentación de la plataforma: lee la oferta vigente', () => {
     await espera()
     expect(titulo(a.document)).toBe('Tres niveles, una sola plataforma.')
     expect(indice(a.document)).toBe('Tres niveles, una sola plataforma.')
-    expect((a.document.querySelector(SECCION + ' .grid4') as HTMLElement).style.gridTemplateColumns).toBe('repeat(3, 1fr)')
+    expect(columnas(a.document, 1280)).toBe('repeat(3,1fr)')
     const b = cargar(ok(v1))
     await espera()
     expect(titulo(b.document)).toBe('Cuatro niveles, una sola plataforma.')
@@ -152,9 +207,155 @@ describe('presentación de la plataforma: lee la oferta vigente', () => {
     expect(visible(d.querySelector(SECCION + ' .grid4'))).toBe(false)
   })
 
-  it('ya no quedan montos de planes escritos en el HTML', async () => {
-    const { readFileSync } = await import('node:fs')
+  it('ya no quedan montos de planes escritos en el HTML', () => {
     const html = readFileSync('public/presentacion/avoqado-plataforma.html', 'utf8')
     expect(html).not.toMatch(/\$999\b|\$1,699|\$9,990|\$16,990/)
   })
+})
+
+describe('presentación de la plataforma: con la oferta de hoy', () => {
+  // Escrito con la página de antes de los planes nuevos: con lo que el SERVIDOR contesta hoy no cambia ni una letra.
+  const DE_HOY = {
+    titulo: 'Cuatro niveles, una sola plataforma.',
+    indice: 'Cuatro niveles, una sola plataforma.',
+    tarjetas: [
+      'GratisLo esencial para empezar: POS, cobro y básicos.$0',
+      'ProServicio de mesas, Reservas y citas, Programa de lealtad$799 + IVA/mes',
+      'Más completoPremiumTodo lo de Pro + Facturación CFDI, Comisiones$1,269 + IVA/mes',
+      'ENTERPRISEPaquetes a la medida, SLA y soporte prioritario.Cotización',
+    ],
+    nota: 'Precios + IVA, facturación mensual. Con pago anual: Pro $7,790/año (ahorras $2,085.68 al año, IVA incluido) · Premium $12,690/año (2 meses gratis). Esquema de comisiones para socios disponible aparte.',
+  }
+
+  it('dice lo mismo que antes, texto por texto', async () => {
+    const { document: d } = cargar(ok(hoy))
+    await espera()
+    expect(seLee(d)).toEqual(DE_HOY)
+  })
+
+  // La misma regla que la LANDING: la escalera sólo cuando el SERVIDOR dice que los planes nuevos ya se venden.
+  for (const [nombre, extra] of [
+    ['trae la escalera pero todavía no se vende', { planes: [GRATIS, BASICO, PRO, PREMIUM], planesLibresListos: false }],
+    ['trae la escalera sin decir si se vende', { planes: [GRATIS, BASICO, PRO, PREMIUM] }],
+    ['dice que se vende pero no trae escalera', { planesLibresListos: true }],
+  ] as const) {
+    it(`sigue igual si la oferta ${nombre}`, async () => {
+      const { document: d } = cargar(ok({ ...hoy, ...extra }))
+      await espera()
+      expect(seLee(d)).toEqual(DE_HOY)
+    })
+  }
+
+  it('cuatro columnas en la computadora, dos en la tableta y una en el celular', async () => {
+    const { document: d } = cargar(ok(hoy))
+    await espera()
+    expect([1280, 768, 375].map(ancho => columnas(d, ancho))).toEqual(['repeat(4,1fr)', 'repeat(2, minmax(0, 1fr))', 'minmax(0, 1fr)'])
+  })
+})
+
+describe('presentación de la plataforma: con la escalera de la oferta nueva', () => {
+  const leer = async (planes: unknown[]) => {
+    const { document: d } = cargar(ok(conPlanes(planes)))
+    await espera()
+    return seLee(d)
+  }
+
+  it('una tarjeta por plan en su orden, y el título, el índice y el pago anual los cuentan a todos', async () => {
+    expect(await leer([GRATIS, BASICO, PRO, PREMIUM])).toEqual({
+      titulo: 'Cinco niveles, una sola plataforma.',
+      indice: 'Cinco niveles, una sola plataforma.',
+      tarjetas: [
+        'GratisLo esencial para empezar: POS, cobro y básicos.$0',
+        'BásicoTodo lo de Gratis + Servicio de mesas, Reservas y citas$499 + IVA/mes',
+        'ProTodo lo de Básico + Programa de lealtad$799 + IVA/mes',
+        'Más completoPremiumTodo lo de Pro + Facturación CFDI, Comisiones$1,269 + IVA/mes',
+        'ENTERPRISEPaquetes a la medida, SLA y soporte prioritario.Cotización',
+      ],
+      nota: 'Precios + IVA, facturación mensual. Con pago anual: 2 meses gratis (Básico $4,990/año · Pro $7,990/año · Premium $12,690/año). Esquema de comisiones para socios disponible aparte.',
+    })
+  })
+
+  it('cinco columnas en la computadora; la tableta y el celular siguen con dos y una', async () => {
+    const { document: d } = cargar(ok(conPlanes([GRATIS, BASICO, PRO, PREMIUM])))
+    await espera()
+    expect([1280, 768, 375].map(ancho => columnas(d, ancho))).toEqual(['repeat(5,1fr)', 'repeat(2, minmax(0, 1fr))', 'minmax(0, 1fr)'])
+  })
+
+  it('con seis dice «Seis», con más dice «Varios», y «Más completo» va sólo en el de más arriba', async () => {
+    const grande = nivel('CADENAS', 'Cadenas', null, PREMIUM.features, 199900, 1999000)
+    const mayor = nivel('FRANQUICIAS', 'Franquicias', null, PREMIUM.features, 299900, 2999000)
+    const seis = await leer([GRATIS, BASICO, PRO, PREMIUM, grande])
+    expect([seis.titulo, seis.indice]).toEqual(Array(2).fill('Seis niveles, una sola plataforma.'))
+    expect(seis.tarjetas.filter(t => t.includes('Más completo'))).toEqual(['Más completoCadenasTodo lo de Premium$1,999 + IVA/mes'])
+    const siete = await leer([GRATIS, BASICO, PRO, PREMIUM, grande, mayor])
+    expect([siete.titulo, siete.indice]).toEqual(Array(2).fill('Varios niveles, una sola plataforma.'))
+  })
+
+  // «Todo lo de X» promete: las mismas funciones y no menos usuarios que el plan de abajo (`null` = sin límite).
+  for (const [nombre, planes, texto] of [
+    [
+      'no trae todas las funciones del anterior',
+      [GRATIS, BASICO, { ...PRO, features: ['TABLE_SERVICE', 'LOYALTY_PROGRAM'] }],
+      'Servicio de mesas, Programa de lealtad',
+    ],
+    [
+      'deja menos usuarios que el anterior',
+      [GRATIS, { ...BASICO, usuarios: 5 }, { ...PRO, usuarios: 4 }],
+      'Servicio de mesas, Reservas y citas, Programa de lealtad',
+    ],
+    [
+      'tiene tope y el anterior no',
+      [GRATIS, { ...BASICO, usuarios: null }, { ...PRO, usuarios: 50 }],
+      'Servicio de mesas, Reservas y citas, Programa de lealtad',
+    ],
+  ] as const) {
+    it(`si el plan ${nombre}, dice su lista completa`, async () => {
+      const { tarjetas } = await leer([...planes])
+      expect(tarjetas[2]).toBe(`Más completoPro${texto}$799 + IVA/mes`)
+    })
+  }
+
+  it('si sólo cambian los usuarios, «Todo lo de Básico» va solo, sin un «+» colgando', async () => {
+    const { tarjetas } = await leer([GRATIS, BASICO, { ...PRO, features: BASICO.features }])
+    expect(tarjetas[2]).toBe('Más completoProTodo lo de Básico$799 + IVA/mes')
+  })
+
+  it('una función sin nombre no se escribe, y la tarjeta nunca se queda con el texto fijo de otro plan', async () => {
+    const { tarjetas } = await leer([GRATIS, { ...BASICO, features: ['TABLE_SERVICE', 'SIN_NOMBRE'] }])
+    expect(tarjetas[1]).toBe('Más completoBásicoTodo lo de Gratis + Servicio de mesas$499 + IVA/mes')
+  })
+
+  it('las funciones de Gratis salen en su tarjeta si la oferta le da alguna', async () => {
+    const { tarjetas } = await leer([{ ...GRATIS, features: ['TABLE_SERVICE'] }, BASICO])
+    expect(tarjetas.slice(0, 2)).toEqual([
+      'GratisServicio de mesas$0',
+      'Más completoBásicoTodo lo de Gratis + Reservas y citas$499 + IVA/mes',
+    ])
+  })
+
+  for (const [nombre, planes] of [
+    ['sin Gratis', [BASICO, PRO, PREMIUM]],
+    ['sin ningún plan de pago', [GRATIS]],
+    ['con un id repetido', [GRATIS, BASICO, { ...PRO, id: 'BASICO_2' }]],
+    ['con un nombre vacío', [GRATIS, { ...BASICO, displayName: ' ' }, PRO]],
+    ['con un mensual en cero', [GRATIS, { ...BASICO, monthly: { netCents: 0, grossCents: 0 } }, PRO]],
+    ['con un anual como texto', [GRATIS, BASICO, { ...PRO, annual: { netCents: '799000', grossCents: '926840' } }]],
+    ['con un plan de pago sin precio', [GRATIS, BASICO, { ...PRO, monthly: null, annual: null }]],
+    ['que no es una lista', { FREE: GRATIS }],
+  ] as const) {
+    it(`una escalera dañada (${nombre}) cae en «No pudimos cargar» y «Reintentar» la vuelve a leer`, async () => {
+      let n = 0
+      const { document: d } = cargar(() => ok(conPlanes(n++ === 0 ? planes : [GRATIS, BASICO, PRO, PREMIUM])))
+      await espera()
+      const est = d.querySelector('[data-plan-status]')!
+      expect(visible(est)).toBe(true)
+      expect(norm(est.textContent)).toBe('No pudimos cargar los preciosReintentar')
+      expect(seLee(d).tarjetas).toEqual([])
+      expect(visible(d.querySelector('[data-plan-callout]'))).toBe(false)
+      est.querySelector('button')!.click()
+      await espera()
+      expect(seLee(d).tarjetas).toHaveLength(5)
+      expect(visible(est)).toBe(false)
+    })
+  }
 })

@@ -69,7 +69,11 @@ a{ text-decoration:none; color:inherit; cursor:pointer;}
 .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:26px; }
 .grid3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px; }
 #seccion-26 [hidden]{ display:none !important; }
-.grid4{ display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+.grid4{ display:grid; grid-template-columns:repeat(var(--niveles,4),1fr); gap:16px; }
+/* Cinco planes o más: en una tableta de pie van de tres en tres (cinco quedaban de 120 px y partían el precio) y al imprimir van
+   más juntos, porque la lámina no crece y taparían el título. De 800 px para abajo manda presentation-web.css. */
+@media screen and (min-width:801px) and (max-width:1000px){ .grid4:has(> .plan:nth-child(5)){ grid-template-columns:repeat(3,1fr); } }
+@media print{ .grid4:has(> .plan:nth-child(5)){ gap:10px; } .grid4:has(> .plan:nth-child(5)) .plan{ padding:16px 14px; } .grid4:has(> .plan:nth-child(5)) .pd{ font-size:11.5px; } }
 .row{ display:flex; gap:28px; align-items:stretch;}
 
 /* ---------- cards ---------- */
@@ -1418,17 +1422,52 @@ code{ font-family:'DM Mono',monospace; font-size:0.9em; color:var(--green-ink); 
       card.querySelector('[data-plan-iva]').textContent = editado ? '+ IVA/mes' : '+IVA/mes'
       venta.push({ id, plan, nombre: editado ? plan.displayName : ETIQUETA[id] })
     }
-    // Los niveles que se ven: Gratis y Enterprise siempre, más los de pago a la venta. El título, su liga del índice y las columnas
-    // los cuentan (con los cuatro de hoy queda igual que antes)
+    rematar(venta)
+  }
+
+  // Planes libres: la escalera de la oferta nueva (Gratis primero y de ahí hacia arriba, sin Enterprise). Dañada se rechaza ENTERA.
+  function pintarEscalera({ planes, featureNames }) {
+    const [gratis, ...pagados] = planes
+    const sana = gratis.id === 'FREE' && pagados.length > 0 && new Set(planes.map(p => p.id)).size === planes.length &&
+      planes.every(p => typeof p.displayName === 'string' && p.displayName.trim() && Array.isArray(p.features)) &&
+      pagados.every(p => montos(p.monthly) && montos(p.annual))
+    if (!sana) throw new Error('oferta dañada')
+    const nombres = codigos => codigos.flatMap(c => featureNames?.[c]?.es || []).join(', ')
+    const tarjetas = pagados.map((p, i) => {
+      const anterior = planes[i]
+      // «Todo lo de X» sólo si es cierto: todas sus funciones y no menos usuarios (`null` = sin límite). Es la regla de la LANDING.
+      const todo = anterior.features.every(c => p.features.includes(c)) &&
+        (p.usuarios === null || (anterior.usuarios !== null && p.usuarios >= anterior.usuarios))
+      const suyas = nombres(todo ? p.features.filter(c => !anterior.features.includes(c)) : p.features)
+      // La de Premium es la que trae «Más completo»: sólo para el plan de más arriba.
+      const card = $(`[data-plan-card="${i === pagados.length - 1 ? 'PREMIUM' : 'PRO'}"]`).cloneNode(true)
+      card.hidden = false
+      card.dataset.planCard = p.id
+      card.querySelector('[data-plan-name]').textContent = p.displayName
+      card.querySelector('.pd').textContent = [todo && `Todo lo de ${anterior.displayName}`, suyas].filter(Boolean).join(' + ')
+      card.querySelector('[data-plan-price]').textContent = dinero(p.monthly.netCents)
+      card.querySelector('[data-plan-iva]').textContent = '+ IVA/mes'
+      return card
+    })
+    const libre = $('[data-plan-free]').closest('.plan')
+    libre.querySelector('.pt').textContent = gratis.displayName
+    const deGratis = nombres(gratis.features)
+    if (deGratis) libre.querySelector('.pd').textContent = deGratis
+    rejilla.replaceChildren(libre, ...tarjetas, rejilla.lastElementChild)
+    rematar(pagados.map(plan => ({ plan, nombre: plan.displayName })))
+  }
+
+  // Los niveles que se ven: Gratis y Enterprise siempre, más los de pago a la venta. El título, su liga del índice y las columnas
+  // los cuentan, y la nota de abajo dice el pago anual de cada uno.
+  function rematar(venta) {
     const niveles = 2 + venta.length
-    const palabra = { 2: 'Dos', 3: 'Tres', 4: 'Cuatro' }[niveles]
-    if (palabra) {
-      const titulo = document.querySelector('#seccion-26 h2.title')
-      if (titulo && titulo.firstChild) titulo.firstChild.textContent = `${palabra} niveles, `
-      const liga = document.querySelector('a[href="#seccion-26"]')
-      if (liga) liga.textContent = `${palabra} niveles, una sola plataforma.`
-    }
-    rejilla.style.gridTemplateColumns = `repeat(${niveles}, 1fr)`
+    const palabra = { 2: 'Dos', 3: 'Tres', 4: 'Cuatro', 5: 'Cinco', 6: 'Seis' }[niveles] || 'Varios'
+    const titulo = document.querySelector('#seccion-26 h2.title')
+    if (titulo && titulo.firstChild) titulo.firstChild.textContent = `${palabra} niveles, `
+    const liga = document.querySelector('a[href="#seccion-26"]')
+    if (liga) liga.textContent = `${palabra} niveles, una sola plataforma.`
+    // En una variable y no como estilo en línea: en línea le ganaría a las columnas del celular (presentation-web.css).
+    rejilla.style.setProperty('--niveles', niveles)
     const partes = venta.map(v => ({ ...v, a: anual(v.plan) }))
     const caja = $('[data-plan-annual]')
     caja.replaceChildren('Precios ')
@@ -1477,7 +1516,9 @@ code{ font-family:'DM Mono',monospace; font-size:0.9em; color:var(--green-ink); 
       if (!r.ok) throw new Error(String(r.status))
       const cuerpo = await r.json()
       if (!cuerpo || cuerpo.success !== true || !valida(cuerpo.data)) throw new Error('oferta dañada')
-      pintar(cuerpo.data)
+      // La escalera sólo cuando el SERVIDOR dice que los planes nuevos ya se venden; si no, la lámina de siempre (como la LANDING).
+      if (cuerpo.data.planesLibresListos === true && cuerpo.data.planes) pintarEscalera(cuerpo.data)
+      else pintar(cuerpo.data)
     } catch {
       fallo()
     }
