@@ -21,13 +21,15 @@
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; padding-bottom: 32px; }
   h1 { margin: 0 0 8px; font-size: 32px; font-weight: 400; line-height: 1.2; }
   .sub { margin: 0 0 24px; font-size: 14px; color: var(--muted); }
-  .plans { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 32px; }
-  .card { border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  .plans { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 32px; }
+  .card { flex: 1 1 160px; border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
   .card b { display: block; font-size: 16px; }
   .card .p { font-size: 20px; font-variant-numeric: tabular-nums; }
   .card small { color: var(--muted); font-size: 12px; }
   /* Lo que vende Avoqado: precio + IVA en chico, nunca el total (founder, 5-nov). */
   .iva { color: var(--muted); font-size: max(11px, 0.6em); font-weight: 400; }
+  /* Desde 536 px caben tres planes en la fila, pero no «$1,269.00 + IVA/mes» en un renglón: en todos baja «+ IVA/mes». */
+  @media (min-width: 536px) { .card:nth-last-child(n+3) .iva, .card:nth-last-child(n+3) ~ .card .iva { display: block; } }
   h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
     margin: 28px 0 4px; }
   .row { display: grid; grid-template-columns: 24px 1fr auto; gap: 4px 12px; padding: 12px 0;
@@ -62,7 +64,7 @@
   .msg.err { color: #b00020; }
   footer { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
   .print-only { display: none; }
-  @media (max-width: 420px) { .plans { grid-template-columns: 1fr; } h1 { font-size: 28px; } }
+  @media (max-width: 420px) { .card { flex-basis: 100%; } h1 { font-size: 28px; } }
   @page { margin: 14mm; }
   @media print {
     .bar, .no-print, .row input { display: none !important; }
@@ -190,7 +192,7 @@
 
     const planes = $('planes')
     planes.replaceChildren(
-      ...lista.plans.map(p => {
+      ...porPrecio().map(p => {
         const n = lista.features.filter(f => f.kind === 'SUELTA' && f.includedIn.includes(p.tier)).length
         return el('div', { className: 'card' },
           el('b', { textContent: `Plan ${p.displayName || p.name}` }),
@@ -215,6 +217,9 @@
     total()
   }
 
+  // Los planes de menor a mayor precio, sólo para enseñarlos: `lista.plans` no se reordena porque decide los empates de `cuenta`.
+  const porPrecio = () => [...lista.plans].sort((a, b) => a.price - b.price)
+
   // Con versión del editor (displayName) manda el nombre vigente; sin ella, el rótulo de siempre.
   function nombreDelPlan(tier) {
     const p = lista.plans.find(x => x.tier === tier)
@@ -228,8 +233,10 @@
     const meta = el('div', { className: 'meta' }, el('span', { textContent: f.description }))
     if (f.requirement) meta.append(el('span', { textContent: f.requirement }))
     if (forz) meta.append(el('span', { className: 'need', textContent: `La necesita ${forz.name}` }))
-    if (f.kind === 'SUELTA' && f.includedIn.length)
-      meta.append(el('span', { textContent: `Incluida en ${f.includedIn.map(nombreDelPlan).join(' y ')}` }))
+    if (f.kind === 'SUELTA' && f.includedIn.length) {
+      const planes = porPrecio().filter(p => f.includedIn.includes(p.tier)).map(p => nombreDelPlan(p.tier))
+      meta.append(el('span', { textContent: `Incluida en ${new Intl.ListFormat('es', { type: 'conjunction' }).format(planes)}` }))
+    }
     const precio =
       f.kind === 'SUELTA' ? el('div', { className: 'price' }, money.format(sinIva(f.price)), el('span', { className: 'iva', textContent: ' + IVA' }))
       : el('div', { className: 'price muted', textContent: f.kind === 'INCLUIDO' ? 'Incluido' : 'Se cotiza' })
@@ -267,7 +274,13 @@
   async function cargar() {
     const r = await fetch(`${API}/price-list`, { cache: 'no-store' })
     if (!r.ok) throw new Error(String(r.status))
-    lista = (await r.json()).data
+    const data = (await r.json()).data
+    // Los planes nuevos llegan aparte. Van al final: un empate lo gana SUELTO, luego Pro, Premium y luego ellos, como en el SERVIDOR.
+    for (const p of data.planesLibres || []) {
+      data.plans.push({ tier: p.id, name: p.name, displayName: p.name, price: p.price })
+      for (const f of data.features) if (p.includes.includes(f.id)) f.includedIn.push(p.id)
+    }
+    lista = data
     // Lo palomeado que ya no está a la venta se suelta; lo demás se conserva.
     for (const id of [...elegidos]) if (!lista.features.some(f => f.id === id && f.kind !== 'INCLUIDO')) elegidos.delete(id)
   }
