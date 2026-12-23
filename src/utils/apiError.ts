@@ -2,12 +2,13 @@ import i18n from 'i18next'
 
 /**
  * El 403 de `checkPermission` del SERVIDOR (falta un permiso), dicho en palabras; `undefined` si el rechazo es otro (hz:446f6f48:D6).
- * Llega en inglés («Forbidden», «Permission 'menu:update' required»). Sólo ese middleware manda `required`: «No access to this venue»,
- * los de plan y los de «Ver como» traen su propio motivo y pasan tal cual.
+ * Llega en inglés: «Permission 'menu:update' required», con `required`, o «No access to this venue» si le quitaron la sucursal con el
+ * panel abierto. Los de plan, «Ver como» y el modo demo traen su propio motivo y pasan tal cual.
  */
 function faltaPermiso(err: unknown): string | undefined {
-  const r = (err as { response?: { status?: unknown; data?: { error?: unknown; required?: unknown } } } | null | undefined)?.response
-  if (r?.status !== 403 || r.data?.error !== 'Forbidden' || !r.data.required) return undefined
+  const r = (err as { response?: { status?: unknown; data?: { error?: unknown; message?: unknown; required?: unknown } } } | null | undefined)?.response
+  if (r?.status !== 403 || r.data?.error !== 'Forbidden') return undefined
+  if (!r.data.required && r.data.message !== 'No access to this venue') return undefined
   return i18n.t('common:errors.missingPermission')
 }
 
@@ -35,7 +36,9 @@ export function textoDelServidor(err: unknown): string | undefined {
   if (!data || typeof data !== 'object') return undefined
   const sinPermiso = faltaPermiso(err)
   if (sinPermiso) return sinPermiso
-  for (const v of [data.error, data.message]) if (typeof v === 'string' && v.trim() !== '') return v
+  // «Forbidden» no es un motivo: si el SERVIDOR mandó otro texto, va ése.
+  const textos = data.error === 'Forbidden' ? [data.message, data.error] : [data.error, data.message]
+  for (const v of textos) if (typeof v === 'string' && v.trim() !== '') return v
   return undefined
 }
 

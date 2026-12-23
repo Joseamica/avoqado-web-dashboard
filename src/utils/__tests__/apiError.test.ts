@@ -63,23 +63,23 @@ describe('el 403 de falta de permiso se dice en palabras, y sólo ése', () => {
   it.each([
     { error: 'Forbidden', message: "Permission 'menu:update' required", required: 'menu:update', userRole: 'CASHIER' },
     { error: 'Forbidden', message: 'One of these permissions required: a, b', required: ['a', 'b'], userRole: 'CASHIER' },
+    { error: 'Forbidden', message: 'No access to this venue' }, // le quitaron la sucursal con el panel abierto
   ])('checkPermission: %o', data => {
     for (const leer of [textoDelServidor, apiErrorDescription, mensajeDelServidor4xx]) expect(leer(con403(data))).toBe(SIN_PERMISO)
   })
 
   it.each([
     ['Ver como', { error: 'Forbidden', message: 'Solo un SUPERADMIN puede impersonar.' }],
-    ['otro negocio', { error: 'Forbidden', message: 'No access to this venue' }],
     ['plan', { error: 'Función no incluida en tu plan', message: 'Esta función es del plan Pro.', required: 'PRO' }],
     ['regla del servicio', { message: 'Sólo el dueño de la organización puede…', code: 'ORG_OWNER_REQUIRED' }],
   ])('otro rechazo (%s) conserva su texto', (_, data) => {
     expect(apiErrorDescription(con403(data))).toBe(data.message)
     expect(mensajeDelServidor4xx(con403(data))).toBe(data.message)
-    expect(textoDelServidor(con403(data))).toBe('error' in data ? data.error : data.message)
+    expect(textoDelServidor(con403(data))).toBe('error' in data && data.error !== 'Forbidden' ? data.error : data.message)
   })
 
-  it('el mismo cuerpo con otro status no es falta de permiso', () => {
+  it('el mismo cuerpo con otro status no es falta de permiso: va el texto del servidor', () => {
     const data = { error: 'Forbidden', message: 'x', required: 'menu:update' }
-    expect(textoDelServidor({ response: { status: 400, data } })).toBe('Forbidden')
+    expect(textoDelServidor({ response: { status: 400, data } })).toBe('x')
   })
 })
