@@ -274,6 +274,7 @@ describe('ComprarPlan (D3b)', () => {
   it.each([
     ['la cotización falla', () => vi.mocked(planesLibres.cotizar).mockRejectedValue({ message: 'Network Error' })],
     ['no se pudo leer quién se queda', () => vi.mocked(getDowngradePreview).mockRejectedValue({ message: 'Network Error' })],
+    ['no se pudo leer si hay otra abierta', () => vi.mocked(hybridBilling.current).mockRejectedValue({ message: 'Network Error' })],
   ])('🔴 si %s: el error, sin «Cargando…», y «Cerrar»', async (_caso, falla) => {
     falla()
     const onClose = abrir()
@@ -326,7 +327,7 @@ describe('ComprarPlan (D3b)', () => {
     expect(screen.getByText('Falta pagar en la página de Stripe.')).toBeInTheDocument()
   })
 
-  it.each(EN_REVISION)('🔴 B10: la pagó y no se pudo entregar (%s) ⇒ ya no dice «Falta pagar» ni deja la liga', async lastIssue => {
+  it.each(EN_REVISION)('🔴 B10: la pagó y no se pudo entregar (%s) ⇒ la liga a WhatsApp, no la de pagar', async lastIssue => {
     vi.mocked(planesLibres.aceptar).mockResolvedValue({
       purchaseId: 'compra1',
       status: 'PAYMENT_PENDING',
@@ -340,6 +341,9 @@ describe('ComprarPlan (D3b)', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText('Falta pagar en la página de Stripe.')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Abrir la página de pago' })).not.toBeInTheDocument()
+    const hablar = screen.getByRole('link', { name: 'Habla con nosotros' }).getAttribute('href')!
+    expect(hablar).toContain('https://wa.me/')
+    expect(decodeURIComponent(hablar)).toContain('sobre mi plan Básico de Avoqado')
   })
 
   it('🔴 si el navegador no deja guardar la compra, no se acepta', async () => {
@@ -547,6 +551,9 @@ describe('ComprarPlan (D3b)', () => {
       abrir()
       expect(await screen.findByRole('alert')).toBeInTheDocument()
       expect(planesLibres.cotizar).not.toHaveBeenCalled()
+      // El botón que importa es «Reintentar»: «Cerrar» no compite con él.
+      expect(screen.getByRole('button', { name: 'Cerrar' })).not.toHaveClass('bg-primary')
+      expect(screen.getByRole('button', { name: 'Reintentar' })).toHaveClass('bg-primary')
       await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
       expect(await screen.findByText('Hoy se cobra $578.84')).toBeInTheDocument()
     })

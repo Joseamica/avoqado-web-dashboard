@@ -157,6 +157,28 @@ describe('PagarAhora (D3b)', () => {
     expect(screen.getByRole('button', { name: 'Cerrar' })).not.toHaveClass('bg-primary')
   })
 
+  it('🔴 la pagó y no se pudo entregar: la estamos revisando, y la única liga es la de WhatsApp', async () => {
+    vi.mocked(planesLibres.pagarAhora).mockResolvedValue({ tipo: 'COMPRA', quoteId: 'q1', quoteHash: 'b'.repeat(64) })
+    vi.mocked(planesLibres.aceptar).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue({
+      id: 'q1',
+      status: 'PAYMENT_PENDING',
+      lastIssue: 'HYBRID_DELIVERY_UNVERIFIED',
+    } as never)
+    abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
+    expect(
+      await screen.findByText('Tu compra de Básico tuvo un problema y la estamos revisando. No la pagues otra vez.'),
+    ).toBeInTheDocument()
+    const hablar = screen.getByRole('link').getAttribute('href')!
+    expect(hablar).toContain('https://wa.me/')
+    expect(decodeURIComponent(hablar)).toContain('sobre mi plan Básico de Avoqado')
+  })
+
   it('un 409 vuelve a leer «Tu plan»', async () => {
     const releer = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     vi.mocked(planesLibres.pagarAhora).mockRejectedValue({

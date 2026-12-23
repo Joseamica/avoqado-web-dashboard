@@ -11,7 +11,7 @@ import { LoadingButton } from '@/components/ui/loading-button'
 import { clearPagoAhora, readPagoAhora, saveHybridAttempt, savePagoAhora } from '@/lib/hybridIntent'
 import type { HybridPayment } from '@/services/hybridBilling.service'
 import { planesLibres } from '@/services/planesLibres.service'
-import { EnlaceDePago, useSeguimientoDeCompra, useTextoDelSeguimiento } from './seguimientoDeCompra'
+import { EnlaceDePago, HablarDeLaCompra, useSeguimientoDeCompra, useTextoDelSeguimiento } from './seguimientoDeCompra'
 import { esConflicto, REFRESH, serverCode, serverMessage } from './usePlanOperations'
 
 export type DeudaDelPlan = { planName: string }
@@ -113,6 +113,7 @@ export function PagarAhora({ venueId, deuda, onClose }: { venueId: string; deuda
         </DialogHeader>
         {factura && <EnlaceDePago url={factura} dataTour="tu-plan-pagar-ahora-factura" nota="tuPlan.d3b.pagarAhora.facturaNota" />}
         {pago && seguimiento.urlDePago && <EnlaceDePago url={seguimiento.urlDePago} dataTour="tu-plan-pagar-ahora-abrir-pago" />}
+        {seguimiento.revision && <HablarDeLaCompra lista={deuda.planName} />}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

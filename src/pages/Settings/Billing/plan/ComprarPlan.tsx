@@ -236,8 +236,11 @@ function VentanaDeCompra({
           <p role="alert" className="text-sm text-destructive">
             {serverMessage(actual.error, t('tuPlan.d3b.errorGeneral'))}
           </p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => void actual.refetch()} data-tour="tu-plan-comprar-reintentar">
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={cerrar}>
+              {t('tuPlan.d3b.cerrar')}
+            </Button>
+            <Button onClick={() => void actual.refetch()} data-tour="tu-plan-comprar-reintentar">
               {t('tuPlan.reintentar')}
             </Button>
           </DialogFooter>
@@ -391,6 +394,7 @@ function VentanaDeCompra({
         )}
 
         {pago && seguimiento.urlDePago && <EnlaceDePago url={seguimiento.urlDePago} dataTour="tu-plan-comprar-abrir-pago" />}
+        {seguimiento.revision && <HablarDeLaCompra lista={nombre} />}
 
         {cierreDelAlta === 'fallo' && (
           <p role="alert" className="text-sm text-destructive">
