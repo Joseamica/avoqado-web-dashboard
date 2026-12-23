@@ -532,11 +532,18 @@
     "deleteDialog": {
       "title": "Remove this card?",
       "description": "The card will be removed from your saved payment methods. This can't be undone: to use it again you'll have to add it again.",
-      "confirm": "Remove card"
+      "confirm": "Remove card",
+      "plan": {
+        "withDate": "Your plan is charged to this card. If you remove it, there will be no card to charge on {{date}}.",
+        "withoutDate": "Your plan is charged to this card. If you remove it, there will be no card to charge.",
+        "chooseOther": "Choose another",
+        "confirm": "Remove anyway"
+      }
     },
     "removeButton": "Remove",
     "setDefaultButton": "Set as Default",
     "defaultBadge": "Default",
+    "planBadge": "This card pays for your plan",
     "defaultDescription": "This is your default payment method used for subscriptions",
     "cardBrand": {
       "visa": "Visa",

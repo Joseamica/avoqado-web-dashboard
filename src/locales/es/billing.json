@@ -532,11 +532,18 @@
     "deleteDialog": {
       "title": "¿Eliminar esta tarjeta?",
       "description": "La tarjeta se quitará de los métodos de pago guardados. No se puede deshacer: para volver a usarla tendrás que agregarla otra vez.",
-      "confirm": "Eliminar tarjeta"
+      "confirm": "Eliminar tarjeta",
+      "plan": {
+        "withDate": "Con esta tarjeta se cobra tu plan. Si la eliminas, el {{date}} no habrá con qué cobrarlo.",
+        "withoutDate": "Con esta tarjeta se cobra tu plan. Si la eliminas, no habrá con qué cobrarlo.",
+        "chooseOther": "Elegir otra",
+        "confirm": "Eliminar de todas formas"
+      }
     },
     "removeButton": "Eliminar",
     "setDefaultButton": "Establecer como Predeterminado",
     "defaultBadge": "Predeterminado",
+    "planBadge": "Con ésta se paga tu plan",
     "defaultDescription": "Este es tu método de pago predeterminado utilizado para suscripciones",
     "cardBrand": {
       "visa": "Visa",
