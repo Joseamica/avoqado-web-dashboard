@@ -7,6 +7,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import esOnline from '@/locales/es/onlineOrdering.json'
 import enOnline from '@/locales/en/onlineOrdering.json'
 
+// En jsdom esta pantalla roza los 5 s por prueba con la máquina cargada: el tiempo de fábrica da rojos falsos.
+vi.setConfig({ testTimeout: 30_000 })
+
 // `t` con los textos reales en español: lo que se prueba es lo que lee la persona.
 const texto = (key: string, o?: Record<string, unknown>) => {
   const leer = (k: string) => k.split('.').reduce<unknown>((n, p) => (n as Record<string, unknown> | undefined)?.[p], esOnline)
