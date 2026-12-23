@@ -1,8 +1,8 @@
-import { Info } from 'lucide-react'
 import { useMemo } from 'react'
 import { UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
+import { InfoTip } from '@/components/InfoTip'
 import MultipleSelector, { Option } from '@/components/multi-selector'
 import { ProductMultiSelect } from '@/features/product-variants/components/ProductMultiSelect'
 import type { ProductoConFamilia } from '@/features/product-variants/families'
@@ -13,7 +13,6 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 interface DiscountFormFieldsProps {
   form: UseFormReturn<any>
@@ -597,16 +596,7 @@ export function DiscountFormFields({ form, products, categoryOptions, customerGr
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
                 <Label>{t('discounts.form.fields.isStackable')}</Label>
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger type="button">
-                      <Info className="h-4 w-4 text-muted-foreground" />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>{t('discounts.form.hints.stackable')}</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
+                <InfoTip text={t('discounts.form.hints.stackable')} />
               </div>
             </div>
             <FormField

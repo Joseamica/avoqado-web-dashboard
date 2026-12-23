@@ -29,9 +29,12 @@ export type CambioDeLaTarjeta =
       revision: number
       planName: string
       ultimos4: string | null
-      seCobraEl: string | null
+      /** Hasta cuándo sigue con el plan sin la tarjeta; null = no se sabe y no se promete fecha. */
+      sigueHasta: string | null
       /** FALLO o REVISAR: la renovación no se cobró; quitarla deja de intentarlo. */
       enLaGracia: boolean
+      /** `false` = le queda otro acceso encima: en la gracia no se le dice que pasa a Gratis. */
+      pasaAGratis: boolean
       /** El nombre del plan gratis de la escalera (el founder lo puede renombrar). */
       gratis: string
     }
@@ -116,8 +119,8 @@ export function CambioDeLaTarjetaDialog({
           titulo: t('tuPlan.d3b.quien.titulo', { plan: cambio.gratis, cap: quienSeQueda.data.cap }),
           // Codex d3b r5 #1: en la gracia la fecha del cobro que falló no es cuándo termina (igual que la confirmación de abajo).
           cuerpo:
-            !cambio.enLaGracia && fecha(cambio.seCobraEl)
-              ? t('tuPlan.d3b.quien.alQuitarConFecha', { currentActive: quienSeQueda.data.currentActive, date: fecha(cambio.seCobraEl) })
+            !cambio.enLaGracia && fecha(cambio.sigueHasta)
+              ? t('tuPlan.d3b.quien.alQuitarConFecha', { currentActive: quienSeQueda.data.currentActive, date: fecha(cambio.sigueHasta) })
               : t('tuPlan.d3b.quien.alQuitarSinFecha', { currentActive: quienSeQueda.data.currentActive }),
         }}
         onConfirm={keep => setElegidos({ para: cambio, keep })}
@@ -132,10 +135,10 @@ export function CambioDeLaTarjetaDialog({
       : t('tuPlan.d3b.anual.titulo')
   const descripcion =
     cambio.tipo === 'QUITAR'
-      ? cambio.enLaGracia
+      ? cambio.enLaGracia && cambio.pasaAGratis
         ? t('tuPlan.d3b.quitar.enLaGracia', { plan: cambio.planName, gratis: cambio.gratis })
-        : fecha(cambio.seCobraEl)
-          ? t('tuPlan.d3b.quitar.conFecha', { plan: cambio.planName, date: fecha(cambio.seCobraEl) })
+        : !cambio.enLaGracia && fecha(cambio.sigueHasta)
+          ? t('tuPlan.d3b.quitar.conFecha', { plan: cambio.planName, date: fecha(cambio.sigueHasta) })
           : t('tuPlan.d3b.quitar.sinFecha', { plan: cambio.planName })
       : fecha(cambio.desde)
         ? t('tuPlan.d3b.anual.conFecha', { amount: money(cambio.importeCents), date: fecha(cambio.desde), plan: cambio.planName })

@@ -78,6 +78,8 @@ describe('feature grid and hybrid writes', () => {
           suVersion: { ofertaNumero: 2, publicationId: 'pub_v2', price: 9990, includedFeatureCodes: ['CFDI'], usuarios: null },
           fueraDeVenta: true,
         },
+        // El suyo que sólo se vende con su liga: sin `oculto`, la página diría «Ya no se vende».
+        ESPECIAL: { ...plan, name: 'Especial', fueraDeVenta: true, oculto: true },
       },
     }
     expect(parseFeatureGrid(conPlanes)).toEqual(conPlanes)

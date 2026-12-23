@@ -51,12 +51,12 @@
     "downgrade": {
       "title": "Elige quién se queda",
       "explainTitle": "El plan Gratis permite {{cap}} usuarios",
-      "explainBody": "El plan Gratis permite {{cap}} usuarios y tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: si vuelves a un plan de pago, las activas de nuevo en Equipo con un toque).",
+      "explainBody": "El plan Gratis permite {{cap}} usuarios y tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: si vuelves a un plan de pago, las activas de nuevo en RH › Personas con un toque).",
       "counter": "{{selected}}/{{keepMax}} seleccionados",
       "scheduledOn": "Tu plan baja a Gratis el {{date}}",
       "rosterLabel": "Tu equipo",
       "youOwner": "Tú / Dueño",
-      "reassurance": "Los usuarios que no elijas no se borran: quedan desactivados. Si vuelves a un plan de pago, los activas de nuevo en Equipo con «Volver a activarlas».",
+      "reassurance": "Los usuarios que no elijas no se borran: quedan desactivados. Si vuelves a un plan de pago, los activas de nuevo en RH › Personas con «Volver a activarlas».",
       "confirmCta": "Confirmar y cambiar a Gratis",
       "confirming": "Guardando...",
       "successToast": "Tu plan bajará a Gratis al terminar el periodo. Los usuarios elegidos se mantienen.",
@@ -65,7 +65,7 @@
       "errorToast": "No se pudo cambiar el plan. Intenta de nuevo.",
       "skipCta": "Omitir",
       "payCta": "Continuar al pago",
-      "explainBodyNow": "El plan Gratis permite {{cap}} usuarios y tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: si vuelves a un plan de pago, las activas de nuevo en Equipo con un toque)."
+      "explainBodyNow": "El plan Gratis permite {{cap}} usuarios y tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: si vuelves a un plan de pago, las activas de nuevo en RH › Personas con un toque)."
     },
     "currentBadge": "Tu plan actual",
     "billing": {
@@ -886,7 +886,9 @@
       "DEVICE_MENUS": "Menú de cada aparato",
       "PRODUCT_VARIANTS": "Variantes de producto",
       "AGGREGATOR_PASSES": "Pases (TotalPass · Wellhub)",
-      "GIFT_CARDS": "Tarjetas de regalo"
+      "GIFT_CARDS": "Tarjetas de regalo",
+      "SERVICE_PAY": "Pago al personal",
+      "CUSTOMER_DISPLAY_PROMOS": "Promociones en la pantalla del cliente"
     },
     "restoreChanged": "Una oferta de tu selección guardada cambió o ya no está disponible. Reintenta o vuelve a elegir antes de cotizar.",
     "draftSaveFailed": "No pudimos guardar tu selección en este navegador. Mantén esta página abierta para conservarla.",
@@ -908,6 +910,8 @@
     },
     "suscripcion": {
       "conImporte": "Tu suscripción: {{plan}}, se cobra el {{date}} · {{amount}}",
+      "seRenuevaAlMes": "Tu suscripción: {{plan}}, {{amount}} al mes. Se renueva el {{date}}",
+      "seRenuevaAlAno": "Tu suscripción: {{plan}}, {{amount}} al año. Se renueva el {{date}}",
       "conFecha": "Tu suscripción: {{plan}}, se cobra el {{date}}",
       "sola": "Tu suscripción: {{plan}}"
     },
@@ -932,6 +936,7 @@
       "yaNoSeVende": "Ya no se vende",
       "seRenuevaIgual": "Se renueva igual",
       "elegir": "Elegir",
+      "yaLoPagas": "Ya lo pagas",
       "pasarAGratis": "Pasas a {{plan}} el {{date}} si no lo renuevas"
     },
     "d3b": {
@@ -958,8 +963,8 @@
       "quitar": {
         "titulo": "Quitar la tarjeta",
         "tituloCon": "Quitar la tarjeta ••{{ultimos4}}",
-        "conFecha": "Ya no se cobrará {{plan}} el {{date}}. Sigues con {{plan}} hasta ese día.",
-        "sinFecha": "Ya no se cobrará {{plan}} automáticamente. Sigues con {{plan}} hasta que termine.",
+        "conFecha": "Ya no se cobrará {{plan}} el {{date}}. Sigues con {{plan}} hasta entonces.",
+        "sinFecha": "Ya no se cobrará {{plan}} automáticamente.",
         "enLaGracia": "Ya no volveremos a intentar el cobro de {{plan}}. Si no lo pagas de otra forma, pasas a {{gratis}}.",
         "confirmar": "Quitar tarjeta"
       },
@@ -979,6 +984,7 @@
         "hoySeCobra": "Hoy se cobra {{amount}}",
         "credito": "Ya se descuentan {{amount}} de lo que no usaste.",
         "conTarjeta": "Se cobra a tu tarjeta ••{{last4}}.",
+        "tarjetaDespues": "Tus siguientes cobros van a tu tarjeta ••{{last4}}.",
         "sinTarjeta": "Al pagar te llevamos a la página segura de Stripe.",
         "pagar": "Pagar {{amount}}",
         "confirmar": "Confirmar cambio",
@@ -1009,6 +1015,12 @@
         "ELIGE": "Elige tu plan",
         "SUBE_A": "Sube a {{plan}}"
       },
+      "elegir": {
+        "sinPagar": "Primero resuelve el cobro que no pasó: págalo con «{{pagar}}» o, si no quieres pagarlo, toca «{{quitar}}». Después eliges {{plan}} aquí mismo.",
+        "sinPagarNiQuitar": "Primero resuelve el cobro que no pasó: págalo con «{{pagar}}». Después eliges {{plan}} aquí mismo.",
+        "cobrando": "Estamos cobrando tu plan; puede tardar cerca de una hora. Después eliges {{plan}} aquí mismo.",
+        "delPlanAnterior": "Primero toca «{{quitar}}»: todavía tienes un cobro programado de tu plan anterior. Después eliges {{plan}} aquí mismo."
+      },
       "enCurso": {
         "titulo": "Ya tienes una compra esperando el pago",
         "texto": "{{lista}}: la empezaste y falta pagarla. Retómala para pagarla, o cancélala para comprar {{plan}}.",
@@ -1017,13 +1029,14 @@
       },
       "abierta": {
         "espera": "Tienes una compra de {{lista}} esperando el pago.",
-        "activando": "Tu compra de {{lista}} ya se pagó; se está activando."
+        "activando": "Tu compra de {{lista}} ya se pagó; se está activando.",
+        "revision": "Tu compra de {{lista}} tuvo un problema y la estamos revisando. No la pagues otra vez."
       },
       "quien": {
         "titulo": "El plan {{plan}} permite {{cap}} usuarios",
-        "alComprar": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).",
-        "alQuitarConFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el {{date}} (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).",
-        "alQuitarSinFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios)."
+        "alComprar": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios).",
+        "alQuitarConFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el {{date}} (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios).",
+        "alQuitarSinFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios)."
       }
     }
   }

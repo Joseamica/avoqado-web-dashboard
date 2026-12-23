@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDebounce } from '@/hooks/useDebounce'
 import {
   getOrgActivityLog,
@@ -161,7 +161,7 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
                     <span className="inline-flex items-center gap-1">
                       {t('activityLog.columns.date')}
                       <span className="text-xs font-normal text-muted-foreground">({venueTimezoneShort})</span>
-                      <Tooltip>
+                      <TapTooltip>
                         <TooltipTrigger asChild>
                           <span tabIndex={0} className="cursor-help" aria-label={t('activityLog.timezoneNote', { timezone: venueTimezone, abbr: venueTimezoneShort })}>
                             <Info className="h-3 w-3 text-muted-foreground" aria-hidden />
@@ -170,7 +170,7 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
                         <TooltipContent className="max-w-xs">
                           <p className="text-xs">{t('activityLog.timezoneNote', { timezone: venueTimezone, abbr: venueTimezoneShort })}</p>
                         </TooltipContent>
-                      </Tooltip>
+                      </TapTooltip>
                     </span>
                   </TableHead>
                   <TableHead>{t('activityLog.columns.details')}</TableHead>
@@ -227,7 +227,7 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
 
 function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?: Record<string, string> }) {
   const { t } = useTranslation('organization')
-  const { formatDateTime } = useVenueDateTime()
+  const { formatDateTime, venueTimezone } = useVenueDateTime()
   const [expanded, setExpanded] = useState(false)
   // El mismo tono, icono y texto que la bitácora del negocio (una sola fuente).
   const styles = TONE_STYLES[actionTone(log.action)]
@@ -242,13 +242,16 @@ function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?
         log.data,
         key => {
           const full = `activityLog.detailKeys.${key}`
-          const translated = t(full)
+          // La misma clave quiere decir otra cosa en otra entidad (`tier` de un plan o de un referido): `clave_Entidad`, si existe.
+          const translated = t(full, { context: log.entity })
           return translated === full ? null : translated
         },
         word => t(`activityLog.words.${word}`),
-        detailValueWithPeopleOf(t, personas),
+        detailValueWithPeopleOf(t, personas, formatDateTime),
       ),
-    [log.data, personas, t],
+    // `formatDateTime` nace nuevo en cada pintado (se arregla en hz:c222f6db:D5) y sólo cambia con la zona y el idioma, que `t` ya trae.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [log.data, log.entity, personas, t, venueTimezone],
   )
   const hasDetails = detailRows.length > 0
 
@@ -330,7 +333,7 @@ function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?
               {detailRows.map(row => (
                 <div key={row.key} className="flex gap-2 text-xs">
                   <dt className="flex-shrink-0 font-medium text-muted-foreground">{row.label}</dt>
-                  <dd className="min-w-0 flex-1 break-all text-foreground">{row.value}</dd>
+                  <dd className="min-w-0 flex-1 break-words text-foreground">{row.value}</dd>
                 </div>
               ))}
             </dl>

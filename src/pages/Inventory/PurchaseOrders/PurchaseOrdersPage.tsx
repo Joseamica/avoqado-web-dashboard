@@ -943,7 +943,7 @@ export default function PurchaseOrdersPage() {
         </AlertDialog>
 
         {/* Fase 2 de la factura: las que llegaron SIN orden. */}
-        <FeatureGate feature="CFDI">
+        <FeatureGate feature="CFDI" sinToque>
           <StandaloneInvoicesSection venueId={venue?.id ?? ''} />
         </FeatureGate>
 

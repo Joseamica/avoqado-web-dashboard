@@ -16,7 +16,7 @@
     "pending": "Pendientes",
     "confirmed": "Confirmadas",
     "today": "Hoy",
-    "noShow": "No Show"
+    "noShow": "No se presentó"
   },
   "filters": {
     "dateRange": "Rango de fechas",
@@ -40,10 +40,10 @@
   "status": {
     "PENDING": "Pendiente",
     "CONFIRMED": "Confirmada",
-    "CHECKED_IN": "Check-in",
+    "CHECKED_IN": "Llegó",
     "COMPLETED": "Completada",
     "CANCELLED": "Cancelada",
-    "NO_SHOW": "No Show"
+    "NO_SHOW": "No se presentó"
   },
   "channel": {
     "DASHBOARD": "Dashboard",
@@ -66,15 +66,15 @@
   "stats": {
     "todayCount": "Hoy",
     "pending": "Pendientes",
-    "checkedIn": "En curso",
-    "noShowRate": "Tasa No Show"
+    "checkedIn": "Llegó",
+    "noShowRate": "% que no se presentó"
   },
   "actions": {
     "newReservation": "Nueva Reservación",
     "confirm": "Confirmar",
-    "checkIn": "Check-in",
+    "checkIn": "Marcar llegada",
     "complete": "Completar",
-    "markNoShow": "Marcar No Show",
+    "markNoShow": "No se presentó",
     "cancel": "Cancelar",
     "reschedule": "Reagendar",
     "edit": "Editar",
@@ -224,7 +224,7 @@
       "cancelling": "Cancelando…"
     },
     "noShow": {
-      "title": "Marcar como No Show",
+      "title": "Marcar como «No se presentó»",
       "description": "¿Confirmas que el cliente no se presentó?",
       "marking": "Marcando…"
     },
@@ -321,7 +321,7 @@
     "cancelSuccess": "Clase cancelada",
     "cancelSession": "Cancelar clase",
     "cancelConfirmTitle": "¿Cancelar esta clase?",
-    "cancelConfirmRule": "Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Check-in» y «No Show» se quedan como están: esta cancelación no les devuelve su clase.",
+    "cancelConfirmRule": "Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Llegó» y «No se presentó» se quedan como están: esta cancelación no les devuelve su clase.",
     "cancelConfirmEmpty": "Esta acción no se puede deshacer.",
     "confirmCancel": "Sí, cancelar",
     "cancelling": "Cancelando…",
@@ -607,8 +607,8 @@
       "maxAdvanceDaysHelp": "Qué tan lejos pueden reservar los clientes",
       "minNotice": "Aviso mínimo",
       "minNoticeHelp": "Tiempo mínimo antes de la hora de inicio",
-      "noShowGrace": "Gracia para No Show",
-      "noShowGraceHelp": "Minutos de espera antes de marcar No Show",
+      "noShowGrace": "Gracia para «No se presentó»",
+      "noShowGraceHelp": "Minutos de espera antes de marcar «No se presentó»",
       "capacityMode": "Capacidad para citas",
       "capacityModeHelp": "Elige si la disponibilidad se limita por el ritmo general del negocio o por los horarios del personal elegible. También cambia los horarios que ofrece la reserva manual del panel: con «Personal disponible», ahí sólo salen horarios para servicios de cita.",
       "capacityModes": {
@@ -683,7 +683,7 @@
       },
       "scheduling": {
         "title": "Programación",
-        "description": "Cada cuántos minutos hay un horario, cuánto dura una reservación, cuántas aceptas a la misma hora, qué tan lejos y con cuánto aviso pueden reservar, cuánto esperas antes de marcar No Show y si las reservas se confirman solas. El % de cupo en línea aplica a clases, no a citas: la ayuda (i) de cada ajuste dice a qué aplica."
+        "description": "Cada cuántos minutos hay un horario, cuánto dura una reservación, cuántas aceptas a la misma hora, qué tan lejos y con cuánto aviso pueden reservar, cuánto esperas antes de marcar «No se presentó» y si las reservas se confirman solas. El % de cupo en línea aplica a clases, no a citas: la ayuda (i) de cada ajuste dice a qué aplica."
       },
       "deposits": {
         "title": "Depósitos",
@@ -707,7 +707,7 @@
       },
       "reminders": {
         "title": "Recordatorios",
-        "description": "Envía recordatorios automáticos antes de la reserva (email, SMS o WhatsApp) para reducir no-shows. Elige los canales y cuándo se mandan."
+        "description": "Envía recordatorios automáticos antes de la reserva (email, SMS o WhatsApp) para reducir las faltas. Elige los canales y cuándo se mandan."
       },
       "paymentsClasses": {
         "title": "Cobro de las clases",
@@ -777,7 +777,7 @@
       "minHoursBeforeHelp": "Horas antes del inicio para poder cancelar",
       "forfeitDeposit": "Perder depósito al cancelar",
       "forfeitDepositTooltip": "Cuando un cliente cancela dentro de la ventana mínima, el depósito no se reembolsa.",
-      "noShowFee": "Cargo por No Show",
+      "noShowFee": "Cargo por no presentarse",
       "noShowFeeHelp": "Porcentaje del depósito que se cobra",
       "allowReschedule": "Permitir cambio de horario",
       "allowRescheduleHelp": "El cliente puede mover su reserva a otro horario de la misma clase, dentro de la ventana de cancelación.",
@@ -792,7 +792,7 @@
       "creditFreeRefundHoursHelp": "Cancelar al menos N horas antes del inicio devuelve todos los créditos.",
       "creditLateRefundPercent": "% de reembolso si cancela tarde",
       "creditLateRefundHelp": "Aplica cuando se cancela dentro de la ventana de arriba. 0 = pierde todo, 100 = devuelve todo.",
-      "creditNoShowRefund": "Devolver créditos en no-show",
+      "creditNoShowRefund": "Devolver créditos si no se presentó",
       "creditNoShowRefundHelp": "Si el cliente no se presentó, ¿se devuelve igualmente el crédito? (Default: no)"
     },
     "waitlist": {
@@ -834,10 +834,10 @@
     "updateSuccess": "Reservación actualizada exitosamente",
     "cancelSuccess": "Reservación cancelada",
     "confirmSuccess": "Reservación confirmada",
-    "checkInSuccess": "Check-in realizado",
+    "checkInSuccess": "Llegada registrada",
     "completeSuccess": "Reservación completada",
     "alreadyChanged": "La reserva ya está en «{{status}}». Te la enseñamos actualizada.",
-    "noShowSuccess": "Marcada como No Show",
+    "noShowSuccess": "Marcada como «No se presentó»",
     "rescheduleSuccess": "Reservación reagendada",
     "rescheduleTimeDoesNotExist": "Esa hora no existe por el cambio de horario; elige otra",
     "waitlistAddSuccess": "Agregado a la lista de espera",
@@ -866,7 +866,7 @@
     "button": "Sí llegó",
     "title": "¿{{name}} sí llegó a {{className}} de las {{time}}?",
     "defaultClassName": "su reserva",
-    "intro": "Esto deshace lo que hizo el «No Show»:",
+    "intro": "Esto deshace lo que hizo el «No se presentó»:",
     "rows": {
       "credit": "Clase: se le vuelve a descontar {{count}} clase de su paquete.",
       "credit_other": "Clase: se le vuelven a descontar {{count}} clases de su paquete.",
@@ -886,17 +886,17 @@
     "spotsTaken_other": "{{count}} de sus lugares ya los tenía otra persona: quedó sin esos lugares.",
     "passTitle": "Se corrige desde la app del pase",
     "passBooking": "Esta reserva vino de un pase (TotalPass/Wellhub); corrígela desde su app",
-    "notApplicable": "Ya se corrigió o ya no está como “No Show”",
+    "notApplicable": "Ya se corrigió o ya no está como “No se presentó”",
     "pass": "Pase",
     "kiosk": "el kiosco",
-    "rosterTitle": "No Show",
+    "rosterTitle": "No se presentó",
     "rosterMore": "y {{count}} más",
     "bannerTitle": "Pendiente de esta llegada",
     "resolve": "Marcar resuelto",
     "resolved": "Pendiente resuelto",
     "correctedNote": "Llegó · corregido el {{date}} a las {{time}} por {{actor}}",
     "correctedNoteNoActor": "Llegó · corregido el {{date}} a las {{time}}",
-    "timelineCorrection": "Corrige el «No Show»",
+    "timelineCorrection": "Corrige el «No se presentó»",
     "pending": {
       "CLASS_UNPAID": "Esta clase no estaba pagada: cóbrala en caja",
       "CREDIT_NOT_RECONSUMED": "No había clase que descontar: cóbrala o regálala",

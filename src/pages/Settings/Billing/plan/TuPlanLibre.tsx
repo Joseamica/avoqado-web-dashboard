@@ -1,12 +1,14 @@
 // Planes libres D3a: «Tu plan» que se ve (plan B2-B4, «D3a»; Codex d3 plan r1 #8–#10, r2 H7, r3 H7): el plan por su nombre, su acceso y
 // su suscripción, y la tabla de planes. D3b: los botones de tarjeta y compra avisan `onAccion` y la página abre su ventana. La
 // transferencia llega con D3c.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { salesWhatsAppLink } from '@/config/plan-catalog'
 import type { PlanQueAbreLaFuncion } from '@/hooks/use-tier-feature-access'
+import { useToast } from '@/hooks/use-toast'
 import { useNombresDelPlan } from '@/hooks/usePlanOffer'
 import { esPrecioDeLista, sinIva } from '@/lib/sinIva'
 import { cn } from '@/lib/utils'
@@ -18,6 +20,7 @@ import { getIntlLocale } from '@/utils/i18n-locale'
 import { botonesQueSePintan, destinoDeElegir, type BotonDeTuPlan } from './botonesDeTuPlan'
 import type { CambioDeLaTarjeta } from './CambioDeLaTarjeta'
 import type { PlanAComprar } from './ComprarPlan'
+import { EstadoDelPlanDeHoy, type EstadoDelPlanDeHoyProps } from './EstadoDelPlanDeHoy'
 import type { DeudaDelPlan } from './PagarAhora'
 import { originOf } from './planActions'
 import type { PlanDeLaTarjeta } from './TarjetaDelPlan'
@@ -44,6 +47,7 @@ export function TuPlanLibre({
   nombresDeFunciones,
   can,
   onAccion,
+  ...deHoy
 }: {
   plan: PlanState
   grid: FeatureGrid
@@ -53,9 +57,10 @@ export function TuPlanLibre({
   nombresDeFunciones?: Record<string, { es?: string; en?: string; fr?: string }>
   can: (permiso: string) => boolean
   onAccion: (accion: AccionDeTuPlan) => void
-}) {
+} & Pick<EstadoDelPlanDeHoyProps, 'canCard' | 'busy' | 'onCancel' | 'onReactivate' | 'onUpdatePayment'>) {
   const { t, i18n } = useTranslation('billing')
   const { formatDate } = useVenueDateTime()
+  const { toast } = useToast()
   const nombreDelTier = useNombresDelPlan(plan.cotizacion)
   const [intervalo, setIntervalo] = useState<Intervalo>('MONTHLY')
   const idioma = (['es', 'en', 'fr'] as const).find(code => i18n.language?.startsWith(code)) ?? 'es'
@@ -74,24 +79,35 @@ export function TuPlanLibre({
   const suPlan = texto(plan.planId) ?? (basicoSinAcceso ? (escalera.find(p => p.rango <= 0)?.id ?? null) : null)
 
   const local = plan.planLocal
+  // El fin guardado es el primer instante SIN acceso: se dice el último día con él, el mismo que escribió quien dio la cortesía.
+  const fin = Date.parse(texto(local?.hasta) ?? '')
+  const ultimoDia = Number.isNaN(fin) ? null : fecha(new Date(fin - 1).toISOString())
   const acceso =
-    local && texto(local.planName) && fecha(local.hasta)
-      ? t(`tuPlan.acceso.${TIPOS_DE_ACCESO.includes(local.tipo) ? local.tipo : 'otro'}`, { plan: local.planName, date: fecha(local.hasta) })
+    local && texto(local.planName) && ultimoDia
+      ? t(`tuPlan.acceso.${TIPOS_DE_ACCESO.includes(local.tipo) ? local.tipo : 'otro'}`, { plan: local.planName, date: ultimoDia })
       : null
   const ob = plan.obligacion
-  const cobraEl = fecha(ob?.seCobraEl)
+  // Sólo al día se promete el cobro: cobrando, fallido o en revisión, la fecha y el importe ya no son ciertos.
+  const cobraEl = ob?.estado === 'AL_DIA' ? fecha(ob.seCobraEl) : null
   // Codex d3a r1 H8: con un plan local (cortesía, prueba) encima de una suscripción clásica o un contrato de antes, el SERVIDOR no manda
   // obligación, pero esa suscripción sigue cobrando por fuera. La clásica se dice aquí con lo que ya trae su origen; el contrato de
   // antes sale en «Tus compras».
   const origen = originOf(plan)
   const porFuera = !!local && (origen.kind === 'CLASSIC' || origen.kind === 'CONTRACT')
+  // Quien trae un plan de hoy conserva su fecha, su aviso y sus botones. No: el contrato de un plan nuevo (`planId`), ni una cortesía de
+  // hoy con un acceso nuevo encima (`local`), que nombraría dos planes. Clásica y contrato siguen: cobran.
+  const conElDeHoy = origen.kind !== 'NONE' && !origen.planId && !(origen.kind === 'COMP' && local)
   const clasica = !ob && porFuera && origen.kind === 'CLASSIC' && origen.tier ? origen : null
   const renuevaEl =
     clasica && !clasica.cancelAt && !clasica.faltaTarjeta && plan.state === 'active' ? fecha(clasica.currentPeriodEnd) : null
+  // El importe de una suscripción es su precio, no lo que se cobrará ese día (con saldo a favor o pendiente se cobra otra cosa): se dice
+  // como precio por mes o por año. El de un APUNTE sí es lo que se cobrará.
+  const porPeriodo = ob?.intervalo === 'YEARLY' ? 'seRenuevaAlAno' : ob?.intervalo === 'MONTHLY' ? 'seRenuevaAlMes' : null
+  const conImporte = ob?.tipo !== 'SUSCRIPCION' ? 'conImporte' : porPeriodo
   const suscripcion =
     ob && texto(ob.planName)
-      ? cobraEl && typeof ob.importeCents === 'number'
-        ? t('tuPlan.suscripcion.conImporte', { plan: ob.planName, date: cobraEl, amount: money(ob.importeCents / 100) })
+      ? cobraEl && conImporte && typeof ob.importeCents === 'number'
+        ? t(`tuPlan.suscripcion.${conImporte}`, { plan: ob.planName, date: cobraEl, amount: money(ob.importeCents / 100) })
         : cobraEl
           ? t('tuPlan.suscripcion.conFecha', { plan: ob.planName, date: cobraEl })
           : t('tuPlan.suscripcion.sola', { plan: ob.planName })
@@ -104,16 +120,45 @@ export function TuPlanLibre({
   const pasaAGratisEl = fecha(plan.pasaAGratisEl)
   const fallo = plan.cobroFallido && fecha(plan.cobroFallido.el) && fecha(plan.cobroFallido.hasta) ? plan.cobroFallido : null
   const mensaje = texto(plan.mensajeDelCobro)
+  // Arriba también se dice el día en que pasa a Gratis, si ahí nada dice ya hasta cuándo. Un día que ya pasó no cuenta: en sus 3 días, el
+  // renglón de su prueba sigue diciendo cuándo terminó.
+  const ahora = Date.now()
+  const yaDiceHastaCuando =
+    !!(cobraEl || fallo || mensaje) ||
+    (!!acceso && fin > ahora) ||
+    (conElDeHoy && Date.parse(origen.cancelAt ?? origen.currentPeriodEnd ?? '') > ahora)
 
-  const botones = botonesQueSePintan(plan.botones, can)
+  // Con el plan ya pagado (suscripción), la tarjeta se cambia en «Métodos de pago», con su permiso: la ventana de aquí es sólo para
+  // una tarjeta guardada que todavía no cobra (APUNTE).
+  const tarjetaEnMetodos = ob?.tipo === 'SUSCRIPCION'
+  const botones = botonesQueSePintan(plan.botones, can).filter(
+    boton => boton !== 'CAMBIAR_TARJETA' || !tarjetaEnMetodos || can('billing:payment-methods:manage'),
+  )
   const subeA = plan.subeA && texto(plan.subeA.planId) && texto(plan.subeA.planName) ? plan.subeA : null
-  const elegir = destinoDeElegir(plan.botones)
+  const enGratis = escalera.some(p => p.rango <= 0 && p.id === suPlan)
+  const elegir = destinoDeElegir(plan, enGratis)
+  // Su último cobro sigue abierto, o le queda uno de su plan anterior: qué hacer para poder elegir otro, con los botones de arriba.
+  const avisarDelCobro = (planName: string) => {
+    const caso =
+      ob?.estado === 'COBRANDO'
+        ? 'cobrando'
+        : !botones.includes('PAGAR_AHORA')
+          ? 'delPlanAnterior'
+          : botones.includes('QUITAR_TARJETA')
+            ? 'sinPagar'
+            : 'sinPagarNiQuitar'
+    const nombres = { pagar: t('tuPlan.d3b.botones.PAGAR_AHORA'), quitar: t('tuPlan.d3b.botones.QUITAR_TARJETA') }
+    toast({ title: t(`tuPlan.d3b.elegir.${caso}`, { plan: planName, ...nombres }), duration: 10_000 })
+  }
 
   // D3b: qué pide cada botón, con lo que mandó el SERVIDOR (B2-S2). Sin el dato que necesita, el botón no se pinta.
   const intervaloDe = (value: unknown): Intervalo => (value === 'YEARLY' ? 'YEARLY' : 'MONTHLY')
   const cobro = plan.cobroAlVencer
   const deLaTarjeta = plan.planDeLaTarjeta && texto(plan.planDeLaTarjeta.planId) ? plan.planDeLaTarjeta : null
   const gratisNombre = escalera.find(p => p.rango <= 0)?.nombre ?? nombreDelTier('FREE')
+  // Con otro acceso encima que sigue después de los 3 días del cobro, sin la tarjeta no pasa a Gratis. Que haya `planLocal` no basta: en
+  // esos días también es su propio plan, el que acaba de terminar (con la misma fecha).
+  const quedaOtroAcceso = origen.kind === 'COMP' || Date.parse(local?.finDeGracia ?? '') > Date.parse(ob?.hasta ?? '')
   const accionDe = (boton: BotonDeTuPlan): AccionDeTuPlan | null => {
     switch (boton) {
       case 'PAGAR_CON_TARJETA':
@@ -131,8 +176,9 @@ export function TuPlanLibre({
                 revision: ob.revision,
                 planName: ob.planName,
                 ultimos4: cobro?.ultimos4 ?? null,
-                seCobraEl: ob.seCobraEl ?? null,
+                sigueHasta: ob.sigueHasta ?? null,
                 enLaGracia: ob.estado === 'FALLO' || ob.estado === 'REVISAR',
+                pasaAGratis: !quedaOtroAcceso,
                 gratis: gratisNombre,
               },
             }
@@ -183,8 +229,14 @@ export function TuPlanLibre({
   const usuariosTexto = (usuarios: number | null | undefined) =>
     usuarios === null ? t('tuPlan.tabla.sinTope') : typeof usuarios === 'number' ? t('tuPlan.tabla.usuarios', { count: usuarios }) : null
   // Como la fila de hoy (PlanRow): sólo un precio de lista se anuncia «+ IVA»; lo demás, con IVA incluido.
-  const precioTexto = (precio: number, ivaAparte = false) =>
-    `${money(ivaAparte ? sinIva(precio) : precio)}${t(intervalo === 'YEARLY' ? 'plan.perYear' : 'plan.perMonth')}`
+  const precioTexto = (precio: number, ivaAparte = false, alAnio = intervalo === 'YEARLY') =>
+    `${money(ivaAparte ? sinIva(precio) : precio)}${t(alAnio ? 'plan.perYear' : 'plan.perMonth')}`
+  // Quien trae un plan de hoy ve en su columna lo que de verdad paga, con su periodicidad: su precio puede ser de antes o traer cupón.
+  // Sin cupón, el de su suscripción va «+ IVA», como las demás columnas; su fila de hoy (`planPillPrice`) lo dice con IVA incluido.
+  // El contrato de un plan nuevo lo trae en `suVersion`.
+  const pagaHoy = !origen.planId && origen.tier && origen.price ? (origen.discount?.gross ?? origen.price.gross) : null
+  const pagaHoyMasIva = origen.kind === 'CLASSIC' && !origen.discount
+  const pagaHoyTexto = pagaHoy !== null ? precioTexto(pagaHoy, pagaHoyMasIva, origen.interval === 'year') : null
 
   const ofertas = grid.planesDeLaOferta ?? {}
   const conAnual = escalera.some(p => p.rango > 0 && ofertas[`${p.id}:YEARLY`])
@@ -211,11 +263,13 @@ export function TuPlanLibre({
     usuarios: number | null | undefined,
     codes: string[],
     otras?: string[],
+    boton?: ReactNode,
   ) => (
     <div className="space-y-2" data-testid={testId}>
       <p className="text-sm font-medium">
         {[titulo, usuariosTexto(usuarios), t(ivaAparte ? 'plan.plusIva' : 'plan.ivaIncluded')].filter(Boolean).join(' · ')}
       </p>
+      {boton}
       {funciones(codes, otras)}
     </div>
   )
@@ -227,12 +281,30 @@ export function TuPlanLibre({
         {basicoSinAcceso && <p className="text-sm text-muted-foreground">{t('plan.basic.inactive', { name: basicoSinAcceso })}</p>}
         {acceso && <p className="text-sm">{acceso}</p>}
         {suscripcion && <p className="text-sm">{suscripcion}</p>}
+        {/* Sin acceso por falta de pago y con su plan ya fuera de la venta, la escalera no trae su columna: lo que paga se dice aquí. */}
+        {pagaHoyTexto && origen.tier && !escalera.some(p => p.id === origen.tier) && (
+          <p className="text-sm">
+            {[nombreDelTier(origen.tier), pagaHoyTexto, t(pagaHoyMasIva ? 'plan.plusIva' : 'plan.ivaIncluded')].join(' · ')}
+          </p>
+        )}
+        {conElDeHoy && (
+          <EstadoDelPlanDeHoy
+            {...deHoy}
+            origin={origen}
+            planState={plan}
+            grandfathered={plan.grandfathered ?? false}
+            canManage={can(MANAGE)}
+          />
+        )}
         {fallo ? (
           <p role="alert" className="text-sm text-destructive">
             {mensaje ?? t('tuPlan.cobroFallido', { el: fecha(fallo.el), hasta: fecha(fallo.hasta) })}
           </p>
         ) : (
           mensaje && <p className="text-sm text-muted-foreground">{mensaje}</p>
+        )}
+        {pasaAGratisEl && !yaDiceHastaCuando && (
+          <p className="text-sm">{t('tuPlan.tabla.pasarAGratis', { date: pasaAGratisEl, plan: gratisNombre })}</p>
         )}
         {botones.length > 0 && (
           <div className="flex flex-wrap items-center gap-3 pt-1 text-sm">
@@ -249,6 +321,14 @@ export function TuPlanLibre({
                   >
                     {t('tuPlan.hablar')}
                   </a>
+                )
+              if (boton === 'CAMBIAR_TARJETA' && tarjetaEnMetodos)
+                return (
+                  <Button key={boton} asChild size="sm" variant={i === 0 ? 'default' : 'outline'}>
+                    <Link to="../payment-methods" relative="path" data-tour="tu-plan-cambiar-tarjeta">
+                      {etiquetaDe(boton)}
+                    </Link>
+                  </Button>
                 )
               const accion = accionDe(boton)
               // «Pagar con tarjeta» desde Gratis (sin plan que pagar) o «Sube a…» sin nombre: se elige en la tabla.
@@ -300,6 +380,46 @@ export function TuPlanLibre({
             const oferta = peldano.rango > 0 ? ofertaDe(peldano.id) : undefined
             // Codex d3a r1 H7: «Tu versión» sólo si es otra; la de un plan que ya no se vende es la misma publicación (un renglón).
             const suVersion = oferta?.suVersion && oferta.suVersion.publicationId !== oferta.publicationId ? oferta.suVersion : undefined
+            const loQuePaga = origen.tier === peldano.id ? pagaHoyTexto : null
+            // La tabla nunca ofrece lo que el SERVIDOR no (r3 H7): con la compra ofrecida, «Elegir» la abre (D3b). Va junto al precio: al pie
+            // de la columna quedaba a tres pantallas.
+            const seElige = !!oferta && !oferta.fueraDeVenta && !esSuyo
+            // Lo que ya paga al día (una suscripción, en este intervalo) el SERVIDOR no lo vuelve a vender (`PLAN_YA_CONTRATADO`): pasa
+            // con una cortesía mayor encima. En Gratis con esa suscripción viva (se le devolvió el cobro) no: «Elegir» dice cómo recuperarlo.
+            const yaLoPaga =
+              elegir !== 'RESOLVER_COBRO' &&
+              ob?.tipo === 'SUSCRIPCION' &&
+              ob.estado === 'AL_DIA' &&
+              ob.planId === peldano.id &&
+              ob.intervalo === intervalo
+            const botonElegir =
+              seElige && yaLoPaga ? (
+                <p className="text-sm text-muted-foreground">{t('tuPlan.tabla.yaLoPagas')}</p>
+              ) : seElige && (elegir === 'COMPRA' || elegir === 'RESOLVER_COBRO') && can(MANAGE) ? (
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() =>
+                    elegir === 'COMPRA'
+                      ? onAccion({ tipo: 'COMPRAR', plan: { planId: peldano.id, planName: peldano.nombre, intervalo } })
+                      : avisarDelCobro(peldano.nombre)
+                  }
+                  data-tour="tu-plan-elegir"
+                >
+                  {t('tuPlan.tabla.elegir')}
+                </Button>
+              ) : seElige && elegir === 'HABLAR' ? (
+                <Button asChild variant="outline" className="w-full">
+                  <a
+                    href={salesWhatsAppLink(t('tuPlan.elegirMensaje', { plan: peldano.nombre }))}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-tour="tu-plan-elegir"
+                  >
+                    {t('tuPlan.tabla.elegir')}
+                  </a>
+                </Button>
+              ) : null
             return (
               <article
                 key={peldano.id}
@@ -328,7 +448,11 @@ export function TuPlanLibre({
                     )}
                   </>
                 ) : !oferta ? (
-                  <p className="text-sm text-muted-foreground">{t('plan.notOnSale')}</p>
+                  loQuePaga ? (
+                    renglon('tu-plan-version', loQuePaga, pagaHoyMasIva, undefined, [])
+                  ) : (
+                    <p className="text-sm text-muted-foreground">{t('plan.notOnSale')}</p>
+                  )
                 ) : (
                   <>
                     {suVersion ? (
@@ -340,6 +464,8 @@ export function TuPlanLibre({
                           suVersion.usuarios,
                           suVersion.includedFeatureCodes,
                           oferta.includedFeatureCodes,
+                          // En la suya, no en la de hoy: es la que le cotiza la compra.
+                          botonElegir,
                         )}
                         {renglon(
                           'tu-plan-version-hoy',
@@ -353,41 +479,21 @@ export function TuPlanLibre({
                     ) : (
                       renglon(
                         'tu-plan-version',
-                        precioTexto(oferta.price, esPrecioDeLista(oferta)),
-                        esPrecioDeLista(oferta),
+                        loQuePaga ?? precioTexto(oferta.price, esPrecioDeLista(oferta)),
+                        loQuePaga ? pagaHoyMasIva : esPrecioDeLista(oferta),
                         oferta.usuarios,
                         oferta.includedFeatureCodes,
+                        undefined,
+                        botonElegir,
                       )
                     )}
-                    {oferta.fueraDeVenta && (
+                    {/* Un plan oculto no está retirado: se vende con su liga. */}
+                    {oferta.fueraDeVenta && !oferta.oculto && (
                       <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
                         <span>{t('tuPlan.tabla.yaNoSeVende')}</span>
                         {/* §3.9: el suyo se sigue renovando igual aunque ya no se venda. */}
                         {esSuyo && <span>{t('tuPlan.tabla.seRenuevaIgual')}</span>}
                       </p>
-                    )}
-                    {/* La tabla nunca ofrece lo que el SERVIDOR no (r3 H7): con la compra ofrecida, «Elegir» la abre (D3b). */}
-                    {!esSuyo && !oferta.fueraDeVenta && elegir === 'COMPRA' && can(MANAGE) && (
-                      <Button
-                        variant="outline"
-                        className="mt-auto"
-                        onClick={() => onAccion({ tipo: 'COMPRAR', plan: { planId: peldano.id, planName: peldano.nombre, intervalo } })}
-                        data-tour="tu-plan-elegir"
-                      >
-                        {t('tuPlan.tabla.elegir')}
-                      </Button>
-                    )}
-                    {!esSuyo && !oferta.fueraDeVenta && elegir === 'HABLAR' && (
-                      <Button asChild variant="outline" className="mt-auto">
-                        <a
-                          href={salesWhatsAppLink(t('tuPlan.elegirMensaje', { plan: peldano.nombre }))}
-                          target="_blank"
-                          rel="noreferrer"
-                          data-tour="tu-plan-elegir"
-                        >
-                          {t('tuPlan.tabla.elegir')}
-                        </a>
-                      </Button>
                     )}
                   </>
                 )}
