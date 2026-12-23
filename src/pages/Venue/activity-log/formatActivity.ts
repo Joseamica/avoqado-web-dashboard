@@ -139,16 +139,22 @@ export function toDetailRows(
  */
 export const detailValueKey = (value: string) => value.replace(/[:.]/g, '_')
 
-export function detailValueOf(t: (key: string, opts?: Record<string, unknown>) => unknown): (key: string, value: string) => string | null {
+export function detailValueOf(
+  t: (key: string, opts?: Record<string, unknown>) => unknown,
+  entidad?: string | null,
+): (key: string, value: string) => string | null {
   const mapOf = (path: string) => {
     const raw = t(path, { returnObjects: true })
     return raw && typeof raw === 'object' ? (raw as Record<string, Record<string, unknown> | undefined>) : {}
   }
-  // Las funciones se llaman como en «Tu plan»: el mismo texto, sin copiarlo aquí.
-  const features = mapOf('billing:hybrid.featureNames')
-  const map = { ...mapOf('activityLog.detailValues'), featureCodes: features, featureCode: features }
+  const values = mapOf('activityLog.detailValues')
+  // Las funciones se llaman como en «Tu plan»: el mismo texto, sin copiarlo aquí. Los planes (`PLAN_PRO`) van en `detailValues`.
+  const features = { ...mapOf('billing:hybrid.featureNames'), ...values.featureCode }
+  const map: typeof values = { ...values, featureCodes: features, featureCode: features }
   return (key, value) => {
-    const named = map[key]?.[detailValueKey(value)]
+    const code = detailValueKey(value)
+    // Un valor que sólo se traduce en una entidad (`OTHER` al cancelar el plan) va en `clave_Entidad`, como las etiquetas.
+    const named = map[`${key}_${entidad}`]?.[code] ?? map[key]?.[code]
     return typeof named === 'string' && named !== '' ? named : null
   }
 }
@@ -165,8 +171,9 @@ export function detailValueWithPeopleOf(
   t: (key: string, opts?: Record<string, unknown>) => unknown,
   personas?: Record<string, string>,
   formatDateTime?: (iso: string) => string,
+  entidad?: string | null,
 ): (key: string, value: string) => string | null {
-  const valueOf = detailValueOf(t)
+  const valueOf = detailValueOf(t, entidad)
   return (key, value) => {
     const persona = personas?.[value]
     // `typeof`: un valor como «constructor» encontraría lo heredado del objeto.

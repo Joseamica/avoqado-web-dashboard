@@ -321,7 +321,7 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
           return translated === full ? null : translated
         },
         word => t(`activityLog.words.${word}`),
-        detailValueWithPeopleOf(t, personas, formatDateTime),
+        detailValueWithPeopleOf(t, personas, formatDateTime, log.entity),
       ),
     // `formatDateTime` nace nuevo en cada pintado (se arregla en hz:c222f6db:D5) y sólo cambia con la zona y el idioma, que `t` ya trae.
     // eslint-disable-next-line react-hooks/exhaustive-deps

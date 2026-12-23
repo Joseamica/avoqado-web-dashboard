@@ -2657,7 +2657,21 @@
     },
     "detailValues": {
       "motivo": {
-        "COBRARON_LA_CUENTA_COMPLETA": "The whole order was paid without knowing it had been split"
+        "COBRARON_LA_CUENTA_COMPLETA": "The whole order was paid without knowing it had been split",
+        "OTRO_PLAN": "The period that ends belongs to another plan",
+        "SUCURSAL_SUSPENDIDA": "The venue was suspended",
+        "TARJETA_NO_LIGADA": "The card is no longer saved",
+        "COTIZACION": "The plan is no longer offered to this business",
+        "ERROR_PERSISTENTE": "The charge kept failing for an hour",
+        "CORTE": "The plan ended without this charge",
+        "COMPRA_CANCELADA": "The purchase was cancelled",
+        "COMPRA_DEVUELTA": "The payment was refunded",
+        "COMPRA_SIN_ENTREGAR": "The payment never activated the plan",
+        "FUERA_DEL_PLAZO": "The date to charge it had passed",
+        "IMPORTE_DISTINTO": "The amount changed",
+        "SIN_COBRAR_EN_SU_VENTANA": "It couldn't be charged in time",
+        "COBERTURA_ALARGADA": "The plan was extended",
+        "RECHAZO_DEL_BANCO": "The bank declined the card"
       },
       "intentType": {
         "OPEN_TABLE": "Open a table",
@@ -2734,7 +2748,22 @@
         "TERTIARY": "Tertiary"
       },
       "reason": {
-        "No reason provided": "No reason given"
+        "No reason provided": "No reason given",
+        "TOO_EXPENSIVE": "It's too expensive",
+        "UNUSED": "I'm not using it",
+        "MISSING_FEATURES": "I'm missing a feature",
+        "TOO_COMPLEX": "It's hard to use",
+        "SWITCHED_SERVICE": "I'm switching to another tool",
+        "TEMPORARY": "Temporary closure or pause"
+      },
+      "reason_VenueFeature": {
+        "OTHER": "Other"
+      },
+      "reason_HybridContract": {
+        "OTHER": "Other"
+      },
+      "reason_Venue": {
+        "OTHER": "Other"
       },
       "command": {
         "LOCK": "Lock",
@@ -2815,6 +2844,15 @@
       },
       "unknownStaffId": {
         "system": "System"
+      },
+      "historial": {
+        "RECURRENTE": "Had already paid for the plan",
+        "TRAS_PRUEBA": "Was coming from the free trial",
+        "NUEVO": "Had never paid"
+      },
+      "featureCode": {
+        "PLAN_PRO": "Pro plan",
+        "PLAN_PREMIUM": "Premium plan"
       }
     }
   },

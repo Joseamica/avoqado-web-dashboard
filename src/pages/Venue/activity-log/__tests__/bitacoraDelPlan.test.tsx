@@ -10,6 +10,7 @@ import type { ReactElement } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { CANCEL_REASONS } from '@/components/billing/CancelPlanDialog'
 import billingEn from '@/locales/en/billing.json'
 import en from '@/locales/en/organization.json'
 import billingEs from '@/locales/es/billing.json'
@@ -126,6 +127,10 @@ const VALORES: Record<string, string> = {
   fuente: 'LOCAL HIBRIDO CLASICO NINGUNO',
   via: 'cobro navegador aviso-stripe barrido plan-regalado prueba-local compra-del-alta',
   unknownStaffId: 'system',
+  motivo: `OTRO_PLAN SUCURSAL_SUSPENDIDA TARJETA_NO_LIGADA COTIZACION ERROR_PERSISTENTE CORTE COMPRA_CANCELADA COMPRA_DEVUELTA
+     COMPRA_SIN_ENTREGAR FUERA_DEL_PLAZO IMPORTE_DISTINTO SIN_COBRAR_EN_SU_VENTANA COBERTURA_ALARGADA RECHAZO_DEL_BANCO`,
+  historial: 'RECURRENTE TRAS_PRUEBA NUEVO',
+  featureCode: 'PLAN_PRO PLAN_PREMIUM',
 }
 
 describe('cada acción del plan se lee completa', () => {
@@ -145,6 +150,18 @@ describe('cada acción del plan se lee completa', () => {
     const nombreDe = detailValueOf(i18n.getFixedT(lng, 'organization'))
     expect(Object.entries(VALORES).flatMap(([clave, valores]) => partir(valores).filter(v => !nombreDe(clave, v)))).toEqual([])
   })
+
+  // Las tres entidades en las que el SERVIDOR guarda por qué se canceló el plan.
+  it.each(['es', 'en'].flatMap(lng => ['VenueFeature', 'HybridContract', 'Venue'].map(entidad => [lng, entidad])))(
+    '%s, %s: el motivo de cancelar se lee con las palabras de la ventana de cancelar',
+    (lng, entidad) => {
+      const nombreDe = detailValueOf(i18n.getFixedT(lng, 'organization'), entidad)
+      const ventana = i18n.getFixedT(lng, 'billing')
+      expect(CANCEL_REASONS.map(([, valor]) => nombreDe('reason', valor))).toEqual(
+        CANCEL_REASONS.map(([id]) => ventana(`plan.cancel.reason.options.${id}`)),
+      )
+    },
+  )
 })
 
 const ID = 'cmplandeprueba00000000001'
@@ -249,11 +266,34 @@ const RENGLONES: [accion: string, entidad: string, titulo: string, data: Record<
     ['Cómo terminó: Al comprar su plan en el alta', 'Se completó lo que faltaba: Sí'],
   ],
   ['VENUE_SUSPENDED', 'Venue', 'Sucursal', { unknownStaffId: 'system' }, ['Persona: Sistema']],
+  [
+    'COBRO_AL_VENCER_FALLO',
+    'CobroAlVencer',
+    'Tarjeta del plan',
+    { motivo: 'TARJETA_NO_LIGADA' },
+    ['Motivo: La tarjeta ya no está guardada'],
+  ],
+  [
+    'PLAN_CANCEL_SCHEDULED',
+    'VenueFeature',
+    'Función de la sucursal',
+    { reason: 'TOO_EXPENSIVE', subscriptionId: 'sub_prueba', cancelAtPeriodEnd: true },
+    ['Motivo: Es muy caro', 'Suscripción: sub_prueba', 'Se cancela al terminar el periodo: Sí'],
+  ],
+  ['PLAN_CANCEL_SCHEDULED', 'VenueFeature', 'Función de la sucursal', { reason: 'OTHER' }, ['Motivo: Otro']],
+  [
+    'PLAN_PAYMENT_GRACE_STARTED',
+    'VenueFeature',
+    'Función de la sucursal',
+    { historial: 'RECURRENTE', invoiceId: 'in_prueba', featureCode: 'PLAN_PRO' },
+    ['Historial: Ya había pagado su plan', 'Factura de Stripe: in_prueba', 'Función: Plan Pro'],
+  ],
   // Las mismas claves en otras acciones quieren decir otra cosa: cada una con su nombre, y un valor ajeno sigue como viene.
   ['REFERRAL_TIER_UNLOCKED', 'Customer', 'Cliente', { tier: 'TIER_1' }, ['Nivel: TIER_1']],
   ['SUPPLIER_CREATED', 'Supplier', 'Proveedor', { invoiceId: 'factura-1' }, ['Factura del proveedor: factura-1']],
   ['CASH_MACHINE_PAIRED', 'CashMachineBinding', 'CashMachineBinding', { revocadas: 1 }, ['Enlaces anteriores quitados: 1']],
   ['STAFF_PASSWORD_CHANGED', 'Staff', 'Empleado', { via: 'perfil' }, ['Cómo se hizo: perfil']],
+  ['REFUND_CREATED', 'Payment', 'Pago', { reason: 'OTHER' }, ['Motivo: OTHER']],
 ]
 
 const respuesta = {
