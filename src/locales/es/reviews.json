@@ -10,6 +10,10 @@
   "stars": "estrellas",
   "reviewCount": "{{count}} reseña(s)",
 
+  "info": {
+    "page": "Las reseñas de tus clientes en el período seleccionado, con filtros por texto, calificación y sentimiento."
+  },
+
   "sources": {
     "avoqado": "Avoqado",
     "google": "Google",
@@ -54,6 +58,8 @@
     "rating": {
       "label": "Calificación Mínima",
       "all": "Todas las calificaciones",
+      "exact": "{{rating}} estrellas",
+      "multiSelectHint": "Filtrando por: ",
       "exactly": "Solo {{rating}} estrellas",
       "andUp": "{{rating}}+ estrellas"
     },
@@ -74,7 +80,9 @@
     "averageRating": "Calificación Promedio",
     "responseRate": "Tasa de Respuesta",
     "avgResponseTimeLabel": "Tiempo Promedio de Respuesta",
-    "allTime": "Todo el tiempo",
+    "inPeriod": "En el período seleccionado",
+    "ratingDistribution": "Distribución",
+    "sentimentOverview": "Sentimiento",
     "vsLastWeek": "vs semana pasada",
     "responded": "respondidas",
     "averageTime": "Tiempo promedio de respuesta",
@@ -124,7 +132,7 @@
   },
 
   "emptyState": {
-    "title": "Aún no hay reseñas",
+    "title": "No hay reseñas en este período",
     "description": "Las reseñas de tus clientes aparecerán aquí.",
     "noResults": "No hay reseñas que coincidan con tus filtros",
     "adjustFilters": "Intenta ajustar tus filtros para ver más resultados."

@@ -155,7 +155,7 @@ export function ReviewFilters({ filters, onFiltersChange, totalCount, filteredCo
                     size="sm"
                     onClick={() => handleRatingToggle(star)}
                     className="h-9 p-0 flex items-center justify-center gap-1"
-                    title={t('filters.rating.exact', { rating: star, defaultValue: `${star} estrellas` })}
+                    title={t('filters.rating.exact', { rating: star })}
                   >
                     <span className="font-medium">{star}</span>
                     <Star
@@ -172,9 +172,7 @@ export function ReviewFilters({ filters, onFiltersChange, totalCount, filteredCo
 
             {filters.ratings.length > 0 && (
               <p className="text-xs text-muted-foreground text-center pt-1">
-                {t('filters.rating.multiSelectHint', { defaultValue: 'Filtrando por: ' }) +
-                  filters.ratings.sort((a, b) => b - a).join(', ') +
-                  ' ★'}
+                {t('filters.rating.multiSelectHint') + filters.ratings.sort((a, b) => b - a).join(', ') + ' ★'}
               </p>
             )}
           </div>
