@@ -227,7 +227,7 @@ export default function CouponForm() {
                             <SelectItem key={discount.id} value={discount.id}>
                               <div>
                                 <div>{discount.name}</div>
-                                <div className="text-xs text-muted-foreground">
+                                <div data-select-detail className="text-xs text-muted-foreground">
                                   {discount.type === 'PERCENTAGE' && `${discount.value}%`}
                                   {discount.type === 'FIXED_AMOUNT' && `$${discount.value}`}
                                   {discount.type === 'COMP' && '100%'}

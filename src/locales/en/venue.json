@@ -824,5 +824,28 @@
     "disabledHint": "Off: assignments are ignored and everyone is judged by their fixed schedule. Requires attendance to be on.",
     "toastEnabled": "Rotating shifts enabled",
     "toastDisabled": "Rotating shifts disabled"
+  },
+  "suspendedPlan": {
+    "active": "Your plan is paid until {{date}} and won't renew while the venue is suspended. If it's reactivated before that date, nothing changes. If it's reactivated later, you'll have to subscribe again and could lose a promotional price.",
+    "trial": "Your trial ends on {{date}}. If the venue is still suspended by then, you won't be charged and the plan will end.",
+    "canceling": "Your plan was already canceled and ends on {{date}}. There won't be more charges.",
+    "generic": "While the venue is suspended, whatever you have contracted with Avoqado won't renew. You keep what you already paid for. If it's reactivated after that has expired, you'll have to subscribe again and could lose a promotional price. A payment that was already pending may still be collected."
+  },
+  "venueSuspended": {
+    "title": "Venue suspended",
+    "adminTitle": "Venue suspended by the administrator",
+    "closedTitle": "Venue closed",
+    "description": "This venue has been temporarily suspended.",
+    "adminDescription": "This venue has been suspended by the platform administrator.",
+    "closedDescription": "This venue has been permanently closed.",
+    "reason": "Reason:",
+    "contactSupport": "Contact support",
+    "reactivate": "Reactivate venue",
+    "reactivating": "Reactivating...",
+    "reactivateErrorTitle": "The venue couldn't be reactivated",
+    "reactivateError": "Check your connection and try again.",
+    "selectOther": "Select another venue",
+    "helpText": "Need help? Contact us on WhatsApp or by email.",
+    "logout": "Sign out"
   }
 }

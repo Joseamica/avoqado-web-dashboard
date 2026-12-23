@@ -47,7 +47,6 @@ import { getIntlLocale } from '@/utils/i18n-locale'
 import { useVenueDateTime } from '@/utils/datetime'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
-import { includesNormalized } from '@/lib/utils'
 
 import { CambiarVencimiento } from './CambiarVencimiento'
 import { describeBalance, diasSinEstrenar, faltasText } from './creditBalanceDisplay'
@@ -70,6 +69,8 @@ type Repetido = {
   /** Sus reservas de hoy que ya descontaron. Con `only` no hay nada hecho a mano: lo de arriba es de ellas. */
   reservations?: { count: number; quantity: number; startsAt: string; only: boolean }
 }
+
+const SIN_COMPRAS: CreditPackPurchase[] = []
 
 export default function CreditPackPurchasesTab() {
   const { venueId, fullBasePath } = useCurrentVenue()
@@ -98,13 +99,15 @@ export default function CreditPackPurchasesTab() {
   const [adjustQuantity, setAdjustQuantity] = useState(0)
   const [adjustReason, setAdjustReason] = useState('')
 
+  const busqueda = debouncedSearch.trim()
   const listQuery = useQuery({
-    queryKey: ['credit-pack-purchases', venueId, pagination.pageIndex, pagination.pageSize, statusFilter],
+    queryKey: ['credit-pack-purchases', venueId, pagination.pageIndex, pagination.pageSize, statusFilter, busqueda],
     queryFn: () =>
       creditPackService.getPurchases(venueId, {
         page: pagination.pageIndex + 1,
         limit: pagination.pageSize,
-        status: statusFilter.length === 1 ? (statusFilter[0] as CreditPurchaseStatus) : undefined,
+        ...(statusFilter.length > 0 && { status: statusFilter as CreditPurchaseStatus[] }),
+        ...(busqueda && { search: busqueda }),
       }),
   })
   const { data: purchasesData, isLoading, isFetching } = listQuery
@@ -118,17 +121,11 @@ export default function CreditPackPurchasesTab() {
     setStatusFilter(estados)
     setPagination(p => ({ ...p, pageIndex: 0 }))
   }
-
-  const purchases = useMemo(() => {
-    let result = purchasesData?.data || []
-    if (debouncedSearch) {
-      result = result.filter((p: CreditPackPurchase) => {
-        const name = [p.customer.firstName, p.customer.lastName].filter(Boolean).join(' ')
-        return includesNormalized(name, debouncedSearch) || includesNormalized(p.customer.email ?? '', debouncedSearch) || (p.customer.phone ?? '').includes(debouncedSearch)
-      })
-    }
-    return result
-  }, [purchasesData?.data, debouncedSearch])
+  // hz:c417f868:D1: busca el SERVIDOR, en todas las compras; antes sólo se miraban las de la página abierta.
+  const buscar = (texto: string) => {
+    setSearchTerm(texto)
+    setPagination(p => ({ ...p, pageIndex: 0 }))
+  }
 
   // Mutations
   const refundMutation = useMutation({
@@ -235,11 +232,7 @@ export default function CreditPackPurchasesTab() {
   }, [])
 
   // Fechas en la zona del negocio, no la del navegador.
-  const { formatDate: formatoDeFecha, formatTime, venueTimezone } = useVenueDateTime()
-  // Ese formato nace nuevo en cada pintado y con él las columnas: al irse un aviso se cerraba el menú ⋯ que estuviera abierto. Sólo cambia
-  // con la zona y el idioma (la pieza compartida se arregla en hz:c222f6db:D5).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const formatDate = useCallback(formatoDeFecha, [venueTimezone, i18n.language])
+  const { formatDate, formatTime } = useVenueDateTime()
 
   const formatPrice = useCallback(
     (amount: number) => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(amount),
@@ -474,7 +467,7 @@ export default function CreditPackPurchasesTab() {
                 type="text"
                 placeholder={tCommon('search')}
                 value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
+                onChange={e => buscar(e.target.value)}
                 className="pl-9 pr-8 h-9 w-64 rounded-full"
                 autoFocus
               />
@@ -482,7 +475,7 @@ export default function CreditPackPurchasesTab() {
                 variant="ghost"
                 size="sm"
                 className="absolute right-0 h-9 w-9 p-0 cursor-pointer"
-                onClick={() => { setSearchTerm(''); setIsSearchOpen(false) }}
+                onClick={() => { buscar(''); setIsSearchOpen(false) }}
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -514,7 +507,7 @@ export default function CreditPackPurchasesTab() {
             variant="ghost"
             size="sm"
             className="h-9 text-muted-foreground hover:text-foreground cursor-pointer"
-            onClick={() => { filtrar([]); setSearchTerm(''); setIsSearchOpen(false) }}
+            onClick={() => { filtrar([]); buscar(''); setIsSearchOpen(false) }}
           >
             <X className="h-4 w-4 mr-1" />
             {t('filters.clearAll')}
@@ -522,15 +515,18 @@ export default function CreditPackPurchasesTab() {
         )}
       </div>
 
+      {purchasesData?.meta.searchCapped && <p className="text-sm text-muted-foreground">{t('purchases.searchCapped')}</p>}
+
       <DataTable
         query={listQuery}
-        data={purchases}
+        data={purchasesData?.data ?? SIN_COMPRAS}
         columns={columns}
         isLoading={isLoading}
         pagination={pagination}
         setPagination={setPagination}
         tableId="credit-pack-purchases:list"
         rowCount={purchasesData?.meta?.total || 0}
+        maxPageSize={100}
         showColumnCustomizer={false}
         renderSubComponent={renderSubComponent}
       />

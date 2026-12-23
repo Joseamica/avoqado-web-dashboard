@@ -109,10 +109,16 @@ function FichaDeReserva() {
   // hz:ea4f509b:D2 (dirección del founder, 7-dic): el panel actúa sobre la reserva que enseña. Si ya cambió de clase mientras
   // tanto (otra pestaña, la clienta desde su liga, el MCP), el SERVIDOR contesta 409 RESERVATION_CHANGED sin tocar nada: se avisa
   // con su texto («La reserva cambió: ahora es …»), se vuelve a leer y el panel se va a la reserva vigente.
+  // Lo mismo si otra persona ya la confirmó, completó o canceló: el SERVIDOR dice en qué estado quedó (no es un error de quien toca).
   const alFallar = (error: any) => {
-    toast({ title: tCommon('error'), description: error?.response?.data?.message || t('toasts.error'), variant: 'destructive' })
     const data = error?.response?.data
-    if (data?.code !== 'RESERVATION_CHANGED') return
+    const yaEsta = data?.code === 'RESERVATION_INVALID_TRANSITION' ? data.details?.status : undefined
+    toast(
+      yaEsta
+        ? { title: t('toasts.alreadyChanged', { status: t(`status.${yaEsta}`) }) }
+        : { title: tCommon('error'), description: data?.message || t('toasts.error'), variant: 'destructive' },
+    )
+    if (!yaEsta && data?.code !== 'RESERVATION_CHANGED') return
     setShowCancelDialog(false)
     setShowNoShowDialog(false)
     queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })

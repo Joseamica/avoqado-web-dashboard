@@ -53,6 +53,7 @@
       "title": "Credit Packs",
       "description": "Active purchases and remaining credits per product",
       "emptyState": "This customer has no credit pack purchases",
+      "showingNewest": "Showing the {{shown}} newest of {{total}} purchases. The rest are in Credit Packs › Purchases.",
       "remaining": "{{remaining}} of {{total}}",
       "remainingAdjusted": "{{remaining}} available",
       "expires": "Expires {{date}}",

@@ -10,6 +10,7 @@ import SearchBar from '@/components/search-bar'
 import { cn } from '@/lib/utils'
 import {
   ColumnDef,
+  Row,
   flexRender,
   getCoreRowModel,
   getFilteredRowModel,
@@ -76,12 +77,22 @@ type DataTableProps<TData> = {
   toolbarRight?: ReactNode
   /** Hide the built-in pagination footer (use when rendering infinite scroll / custom load-more controls below the table) */
   hidePagination?: boolean
+  /** Most rows per page the backend accepts for this list; the selector offers nothing above it. */
+  maxPageSize?: number
   /** Optional content rendered directly below the table (replaces the pagination footer when hidePagination is true) */
   footer?: ReactNode
   /** Optional content rendered as a Chrome-style tab attached to the top-right edge of the table border */
   tableTab?: ReactNode
   /** Optional content rendered as a Chrome-style tab attached to the top-LEFT edge of the table border. Expands toward the right tab. */
   tableTabLeft?: ReactNode
+}
+
+/**
+ * Pinta una celda o un encabezado. `flexRender` usa la función de la columna como componente: si la pantalla rearma sus columnas al
+ * repintarse (basta un aviso que se va), React vuelve a montar todas las celdas y se cierra el menú abierto (hz:c222f6db:D5).
+ */
+function Pintar<TContexto extends object>({ que, contexto }: { que: unknown; contexto: TContexto }) {
+  return typeof que === 'function' ? que(contexto) : flexRender(que as ReactNode, contexto)
 }
 
 function DataTable<TData>({
@@ -113,6 +124,7 @@ function DataTable<TData>({
   toolbarLeft,
   toolbarRight,
   hidePagination = false,
+  maxPageSize,
   footer,
   tableTab,
   tableTabLeft,
@@ -213,6 +225,14 @@ function DataTable<TData>({
   useEffect(() => {
     rowIdAt.current = index => (getRowId ? getRowId(filteredData[index], index) : String(index))
   }, [filteredData, getRowId])
+
+  // Con celdas que ya no se vuelven a montar, la llave debe ser el registro y no su lugar: si la lista cambia de orden, un menú abierto
+  // pasaría a otro renglón. Sin `getRowId` se usa el `id` del registro, si todos traen uno distinto.
+  const llavePorId = useMemo(() => {
+    const ids = filteredData.map(fila => (fila as { id?: unknown } | null)?.id)
+    return ids.every(id => typeof id === 'string') && new Set(ids).size === ids.length
+  }, [filteredData])
+  const llaveDe = (row: Row<TData>) => (!getRowId && llavePorId ? (row.original as { id: string }).id : row.id)
 
   // Prepend checkbox column when row selection is enabled
   const allColumns = useMemo<ColumnDef<TData, any>[]>(() => {
@@ -452,7 +472,7 @@ function DataTable<TData>({
                       width: enableColumnResizing ? header.getSize() : undefined,
                     }}
                   >
-                    {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                    {header.isPlaceholder ? null : <Pintar que={header.column.columnDef.header} contexto={header.getContext()} />}
 
                     {/* Column resize handle - visible line at column edge */}
                     {canResize && (
@@ -489,7 +509,7 @@ function DataTable<TData>({
             if (clickableRow && !isSelectionModeActive) {
               const { to, state } = clickableRow(row.original)
               return (
-                <TableBody key={row.id}>
+                <TableBody key={llaveDe(row)}>
                   <ClickableTableRow
                     data-state={row.getIsSelected() && 'selected'}
                     to={to}
@@ -499,13 +519,13 @@ function DataTable<TData>({
                   >
                     {row.getVisibleCells().map(cell => (
                       <TableCell
-                        key={cell.id}
+                        key={cell.column.id}
                         className="px-4 py-3"
                         style={{
                           width: enableColumnResizing ? cell.column.getSize() : undefined,
                         }}
                       >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        <Pintar que={cell.column.columnDef.cell} contexto={cell.getContext()} />
                       </TableCell>
                     ))}
                   </ClickableTableRow>
@@ -514,7 +534,7 @@ function DataTable<TData>({
             }
 
             return (
-              <TableBody key={row.id} className={subContent ? 'group' : undefined}>
+              <TableBody key={llaveDe(row)} className={subContent ? 'group' : undefined}>
                 <TableRow
                   data-state={row.getIsSelected() && 'selected'}
                   className={`bg-background border-border ${row.getIsSelected() ? 'bg-primary/5! dark:bg-primary/10!' : 'data-[state=selected]:bg-background'} ${
@@ -531,13 +551,13 @@ function DataTable<TData>({
                 >
                   {row.getVisibleCells().map(cell => (
                     <TableCell
-                      key={cell.id}
+                      key={cell.column.id}
                       className="px-4 py-3"
                       style={{
                         width: enableColumnResizing ? cell.column.getSize() : undefined,
                       }}
                     >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      <Pintar que={cell.column.columnDef.cell} contexto={cell.getContext()} />
                     </TableCell>
                   ))}
                 </TableRow>
@@ -562,7 +582,7 @@ function DataTable<TData>({
         )}
       </Table>
       {footer}
-      {!hidePagination && <DataTablePagination table={table} ocultarConteo={falloDeCarga(query) && !yaLeida} />}
+      {!hidePagination && <DataTablePagination table={table} ocultarConteo={falloDeCarga(query) && !yaLeida} maxPageSize={maxPageSize} />}
     </>
   )
 }
