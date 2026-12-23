@@ -139,7 +139,12 @@ describe('botonesDeTuPlan: los diez botones en una sola tabla', () => {
   })
 
   const COBRANDO = { estado: 'COBRANDO' } as PlanState['obligacion']
-  const SOLO_QUITAR = { puedeElegirOtroPlan: false, botones: ['HABLAR', 'QUITAR_TARJETA'] }
+  const conCobro = (seCobraEl: string | null) => ({ estado: 'AL_DIA', seCobraEl }) as PlanState['obligacion']
+  const SOLO_QUITAR = {
+    puedeElegirOtroPlan: false,
+    botones: ['HABLAR', 'QUITAR_TARJETA'],
+    obligacion: conCobro('2027-01-15T06:00:00.000Z'),
+  }
   it.each<[string, Parameters<typeof destinoDeElegir>[0], ReturnType<typeof destinoDeElegir>, boolean?]>([
     ['el SERVIDOR se lo vende', { puedeElegirOtroPlan: true, botones: ['CAMBIAR_TARJETA', 'QUITAR_TARJETA', 'HABLAR'] }, 'COMPRA'],
     ['falló su tarjeta guardada, y se lo vende', { puedeElegirOtroPlan: true, botones: ['PAGAR_AHORA', 'HABLAR'] }, 'COMPRA'],
@@ -151,6 +156,8 @@ describe('botonesDeTuPlan: los diez botones en una sola tabla', () => {
     // Las dos caras: quitar la tarjeta destraba la compra sólo si ya está en Gratis; con un plan en uso le quitaría su renovación.
     ['ya en Gratis, le queda un cobro de su plan anterior', SOLO_QUITAR, 'RESOLVER_COBRO', true],
     ['con un plan en uso y su tarjeta', SOLO_QUITAR, 'HABLAR', false],
+    // R3-5: sin fecha no hay un cobro de su plan anterior que quitar (es el que se está entregando, cubierto con su saldo).
+    ['en Gratis, con un cobro sin fecha', { ...SOLO_QUITAR, obligacion: conCobro(null) }, 'HABLAR', true],
     ['en Gratis sin nada que quitar', { puedeElegirOtroPlan: false, botones: ['HABLAR'] }, 'HABLAR', true],
   ])('«Elegir» · %s', (_caso, plan, destino, enGratis = false) => {
     expect(destinoDeElegir(plan, enGratis)).toBe(destino)

@@ -52,7 +52,7 @@ export function botonesQueSePintan(botones: unknown, can: (permiso: string) => b
 /**
  * «Elegir» otro plan de pago: abre la compra sólo si el SERVIDOR se lo vende (`puedeElegirOtroPlan`, la regla de su cotización). Con su
  * último cobro sin pagar o cobrándose no se lo vende, pero lo resuelve ella: «Elegir» le dice cómo. Ya en Gratis (`enGratis`), también si
- * le queda un cobro por quitar de su plan anterior; con un plan en uso no: quitarlo le quitaría su renovación sin destrabar la compra.
+ * le queda un cobro con fecha por quitar de su plan anterior; con un plan en uso no: quitarlo le quitaría su renovación sin destrabar la compra.
  * Lo demás (un plan de hoy) va a `HABLAR`, si el SERVIDOR lo manda. Cambia de plan sola, sin WhatsApp (founder, 4-dic):
  * docs/audit/2026-12-04-planes-libres/promesa.md
  */
@@ -63,6 +63,6 @@ export function destinoDeElegir(
   if (plan.puedeElegirOtroPlan === true) return 'COMPRA'
   const lista = conocidos(plan.botones)
   if (lista.includes('PAGAR_AHORA') || plan.obligacion?.estado === 'COBRANDO') return 'RESOLVER_COBRO'
-  if (enGratis && lista.includes('QUITAR_TARJETA')) return 'RESOLVER_COBRO'
+  if (enGratis && lista.includes('QUITAR_TARJETA') && plan.obligacion?.seCobraEl) return 'RESOLVER_COBRO'
   return lista.includes('HABLAR') ? 'HABLAR' : null
 }
