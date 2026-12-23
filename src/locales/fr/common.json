@@ -491,6 +491,7 @@
   "errors": {
     "unauthorized": "Non autorisé",
     "noPermission": "Vous n'avez pas la permission d'effectuer cette action",
+    "missingPermission": "Vous n'avez pas la permission de faire ceci. Demandez à la personne qui gère l'établissement.",
     "offline": "Pas de connexion",
     "offlineDescription": "Vérifiez votre connexion internet",
     "connectionIssue": "Problème de connexion",
