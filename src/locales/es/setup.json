@@ -512,7 +512,7 @@
     "localTrialStart": "Empezar mi prueba gratis",
     "localTrialError": "No pudimos empezar tu prueba. Vuelve a intentarlo.",
     "localTrialOfferChanged": "Ese plan cambió. Estos son los planes que puedes elegir.",
-    "ligaMuerta": "Este plan ya no está disponible. Estos son los planes que puedes elegir.",
+    "ligaMuerta": "Esta liga ya no abre un plan especial. Estos son los planes que puedes elegir.",
     "loadingPlans": "Cargando planes…",
     "plansLoadError": "No pudimos cargar los planes.",
     "localTrialSubtitle": "{{count}} días gratis, sin tarjeta"

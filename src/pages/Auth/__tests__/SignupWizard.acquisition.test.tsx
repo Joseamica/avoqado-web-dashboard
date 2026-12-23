@@ -52,6 +52,21 @@ function sembrarAtribucion(offerParam: string | null, utm: Record<string, string
   })
 }
 
+/** `/signup?plan=…` con un navegador que sí guarda: el `localStorage` del setup es un simulacro vacío. */
+function llegarConLiga(liga: string) {
+  const guardado = new Map<string, string>()
+  Object.defineProperty(window, 'localStorage', {
+    value: {
+      getItem: (k: string) => guardado.get(k) ?? null,
+      setItem: (k: string, v: string) => void guardado.set(k, v),
+      removeItem: (k: string) => void guardado.delete(k),
+    },
+    writable: true,
+    configurable: true,
+  })
+  window.history.replaceState(null, '', `/signup?plan=${liga}`)
+}
+
 async function llenarYEnviar(marcarCasilla: boolean) {
   const user = userEvent.setup()
   await user.type(screen.getByLabelText(/correo|email/i), 'nuevo@negocio.mx')
@@ -157,5 +172,14 @@ describe('SignupWizard — consentimiento y campaña', () => {
     await waitFor(() => expect(signup).toHaveBeenCalled())
     expect(resolveLaunchCampaignCode).not.toHaveBeenCalled()
     expect(signup.mock.calls[0][0].utm).toBeUndefined()
+    expect(signup.mock.calls[0][0]).not.toHaveProperty('ligaDelPlan')
+  })
+
+  it('🔴 la liga del anuncio de un plan oculto (`?plan=`) viaja con la cuenta, para terminar el alta en otro aparato', async () => {
+    llegarConLiga('Zx_9-aQ4bT7kLm2NpR5sWd')
+    render(<SignupWizard />)
+    await llenarYEnviar(true)
+    await waitFor(() => expect(signup).toHaveBeenCalled())
+    expect(signup.mock.calls[0][0].ligaDelPlan).toBe('Zx_9-aQ4bT7kLm2NpR5sWd')
   })
 })

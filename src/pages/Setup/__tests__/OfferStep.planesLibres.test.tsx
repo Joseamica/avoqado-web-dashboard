@@ -210,11 +210,28 @@ describe('planes libres D2: «Elige tu plan» con los planes nuevos', () => {
     expect(startLocalTrial.mock.calls[0][1]).toMatchObject({ planId: 'OCULTO', ligaToken: 'liga_123456' })
   })
 
+  it.each([
+    ['en otro aparato (nada en el navegador), la guardada con la cuenta', null, 'liga_de_la_cuenta'],
+    ['si este navegador abrió otra después, manda la suya', 'liga_abierta_despues', 'liga_abierta_despues'],
+  ])('🔴 %s', async (_caso, enElNavegador, laQueVale) => {
+    const user = userEvent.setup()
+    liga.valor = enElNavegador
+    ofertas.conLiga = ofertaV(2, [BASICO, OCULTO, PRO, PREMIUM])
+    pintar({ data: { ligaDelPlan: 'liga_de_la_cuenta' } })
+    expect(within(tarjeta('OCULTO')!).getByText('Para ti')).toBeInTheDocument()
+    await user.click(within(tarjeta('OCULTO')!).getByRole('button', { name: 'Elegir Socio' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Empezar mi prueba gratis' }))
+    await waitFor(() => expect(startLocalTrial).toHaveBeenCalledTimes(1))
+    expect(startLocalTrial.mock.calls[0][1]).toMatchObject({ planId: 'OCULTO', ligaToken: laQueVale })
+  })
+
   it('r1 #8: la liga que ya no abre nada lo dice', () => {
     liga.valor = 'liga_muerta_123'
     ofertas.conLiga = ofertaV(2, [BASICO, PRO, PREMIUM])
     pintar()
-    expect(screen.getByTestId('liga-muerta')).toHaveTextContent('Este plan ya no está disponible')
+    expect(screen.getByTestId('liga-muerta')).toHaveTextContent(
+      'Esta liga ya no abre un plan especial. Estos son los planes que puedes elegir.',
+    )
   })
 
   it('🔴 r2 #1: una compra del alta ya pagada (otro aparato) cierra el alta al volver, UNA vez', async () => {

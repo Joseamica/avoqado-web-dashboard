@@ -6,7 +6,7 @@
 const LLAVE = 'avq_liga_del_plan_v1'
 const VIGENCIA_MS = 7 * 86_400_000
 // El SERVIDOR genera `base64url` de 16 bytes (22 caracteres) y acepta hasta 64.
-const LIGA = /^[A-Za-z0-9_-]{1,64}$/
+export const LIGA = /^[A-Za-z0-9_-]{1,64}$/
 const RUTAS = ['/setup', '/signup']
 
 export function capturarLigaDelPlan(url: { pathname: string; search: string } = window.location, ahora = Date.now()) {
@@ -22,14 +22,14 @@ export function capturarLigaDelPlan(url: { pathname: string; search: string } = 
 
 /**
  * Codex D2 plan r2 #5: la reclama la primera alta (`orgId`) que la lee; otra organización en el mismo navegador ya no la ve. Llegar otra vez
- * con `?plan=` guarda una liga nueva, sin dueña.
+ * con `?plan=` guarda una liga nueva, sin dueña. Sin `orgId` (al crear la cuenta) sólo se lee la que nadie ha reclamado, y no la reclama.
  */
 export function leerLigaDelPlan(orgId?: string, ahora = Date.now()): string | null {
   try {
     const v = JSON.parse(localStorage.getItem(LLAVE) ?? 'null')
     const vigente = typeof v?.savedAt === 'number' && v.savedAt <= ahora && ahora - v.savedAt < VIGENCIA_MS
     if (!vigente || typeof v.liga !== 'string' || !LIGA.test(v.liga)) return null
-    if (orgId && typeof v.orgId === 'string' && v.orgId !== orgId) return null
+    if (typeof v.orgId === 'string' && v.orgId !== orgId) return null
     if (orgId && !v.orgId) {
       try {
         localStorage.setItem(LLAVE, JSON.stringify({ ...v, orgId }))

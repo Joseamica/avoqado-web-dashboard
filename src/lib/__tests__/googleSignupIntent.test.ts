@@ -32,6 +32,7 @@ describe('intento de alta con Google', () => {
       {
         legalVersion: 'v1',
         hybridOfferSlug: 'septiembre-flex',
+        ligaDelPlan: 'Zx_9-aQ4bT7kLm2NpR5sWd',
         launchCampaignCode: 'POS22MX',
         utm: { utm_source: 'google' },
         referrer: 'avoqado.io',
@@ -41,6 +42,7 @@ describe('intento de alta con Google', () => {
     expect(tomarIntentoDeAltaGoogle(2000)).toEqual({
       legalVersion: 'v1',
       hybridOfferSlug: 'septiembre-flex',
+      ligaDelPlan: 'Zx_9-aQ4bT7kLm2NpR5sWd',
       launchCampaignCode: 'POS22MX',
       utm: { utm_source: 'google' },
       referrer: 'avoqado.io',
@@ -49,6 +51,11 @@ describe('intento de alta con Google', () => {
 
   it('un referrer alterado (no es un host) no viaja al servidor', () => {
     datos.set(GOOGLE_SIGNUP_INTENT_KEY, JSON.stringify({ legalVersion: 'v1', referrer: 'https://x.com/<script>', savedAt: 1000 }))
+    expect(tomarIntentoDeAltaGoogle(2000)).toEqual({ legalVersion: 'v1' })
+  })
+
+  it.each(['con espacio', 'x'.repeat(65), '', 7, null])('una liga alterada (%j) no viaja, y el alta con Google sigue', ligaDelPlan => {
+    datos.set(GOOGLE_SIGNUP_INTENT_KEY, JSON.stringify({ legalVersion: 'v1', ligaDelPlan, savedAt: 1000 }))
     expect(tomarIntentoDeAltaGoogle(2000)).toEqual({ legalVersion: 'v1' })
   })
 

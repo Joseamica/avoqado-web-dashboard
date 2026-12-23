@@ -32,7 +32,7 @@ import { startSessionReplay, stopSessionReplay } from '@/lib/posthog'
 import { LegalConsentCheckbox } from '@/components/legal/LegalConsentCheckbox'
 import { LEGAL_DOCS_VERSION } from '@/config/legal'
 import { captureHybridOffer, readHybridOffer } from '@/lib/hybridIntent'
-import { capturarLigaDelPlan } from '@/lib/ligaDelPlan'
+import { capturarLigaDelPlan, leerLigaDelPlan } from '@/lib/ligaDelPlan'
 import { capturarAtribucion, leerAtribucion } from '@/lib/acquisition'
 import { resolveLaunchCampaignCode } from '@/services/launchOffer.service'
 import { GOOGLE_SIGNUP_INTENT_KEY, guardarIntentoDeAltaGoogle } from '@/lib/googleSignupIntent'
@@ -89,7 +89,14 @@ export default function SignupWizard() {
     const utm = atribucion && Object.keys(atribucion.utm).length > 0 ? atribucion.utm : undefined
     // De qué sitio llegó (sólo el host): el aviso al equipo distingue la landing de «tecleó el dashboard».
     const referrer = atribucion?.referrer ?? undefined
-    return { launchCampaignCode, utm, referrer, hybridOfferSlug: readHybridOffer() ?? undefined }
+    // La liga de un plan oculto se guarda con la cuenta: quien termina el alta en otro aparato ya no trae este navegador.
+    return {
+      launchCampaignCode,
+      utm,
+      referrer,
+      hybridOfferSlug: readHybridOffer() ?? undefined,
+      ligaDelPlan: leerLigaDelPlan() ?? undefined,
+    }
   }
 
   const pedirConsentimiento = () =>
@@ -107,11 +114,12 @@ export default function SignupWizard() {
     }
     setConsentError('')
     setIsGoogleLoading(true)
-    const { launchCampaignCode, hybridOfferSlug, utm, referrer } = await resolverAtribucion()
+    const { launchCampaignCode, hybridOfferSlug, ligaDelPlan, utm, referrer } = await resolverAtribucion()
     guardarIntentoDeAltaGoogle({
       legalVersion: LEGAL_DOCS_VERSION,
       ...(launchCampaignCode ? { launchCampaignCode } : {}),
       ...(hybridOfferSlug ? { hybridOfferSlug } : {}),
+      ...(ligaDelPlan ? { ligaDelPlan } : {}),
       ...(utm ? { utm } : {}),
       ...(referrer ? { referrer } : {}),
     })
@@ -138,7 +146,7 @@ export default function SignupWizard() {
     }
     setConsentError('')
 
-    const { launchCampaignCode, hybridOfferSlug, utm, referrer } = await resolverAtribucion()
+    const { launchCampaignCode, hybridOfferSlug, ligaDelPlan, utm, referrer } = await resolverAtribucion()
 
     try {
       // V2 signup: only email + password, empty names/org (backend defaults)
@@ -152,6 +160,7 @@ export default function SignupWizard() {
         legalVersion: LEGAL_DOCS_VERSION,
         ...(launchCampaignCode ? { launchCampaignCode } : {}),
         ...(hybridOfferSlug ? { hybridOfferSlug } : {}),
+        ...(ligaDelPlan ? { ligaDelPlan } : {}),
         ...(utm ? { utm } : {}),
         ...(referrer ? { referrer } : {}),
       })

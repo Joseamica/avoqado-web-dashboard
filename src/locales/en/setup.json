@@ -512,7 +512,7 @@
     "localTrialStart": "Start my free trial",
     "localTrialError": "We couldn't start your trial. Please try again.",
     "localTrialOfferChanged": "That plan changed. These are the plans you can choose.",
-    "ligaMuerta": "This plan is no longer available. These are the plans you can choose.",
+    "ligaMuerta": "This link no longer opens a special plan. These are the plans you can choose.",
     "loadingPlans": "Loading plans…",
     "plansLoadError": "We couldn't load the plans.",
     "localTrialSubtitle": "{{count}} days free, no card"
