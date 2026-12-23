@@ -46,6 +46,23 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     }
   })
 
+  it('el dinero que siguió a sus productos y la cuenta que se juntó sola se leen en español y en inglés', () => {
+    // `cuentaUnida.ts` guarda `{ cuentaPedida, paymentId, importe }` (pesos); `mergeOrders`, `{ sourceOrderNumber, deshacerSeparacion, motivo }` (hz:14c40593:D4).
+    for (const b of [es, en]) {
+      const { actions, detailKeys, detailValues } = b.activityLog
+      for (const texto of [
+        actions.COBRO_EN_CUENTA_JUNTADA,
+        detailKeys.cuentaPedida,
+        detailKeys.importe,
+        detailKeys.sourceOrderNumber,
+        detailKeys.deshacerSeparacion,
+        detailValues.motivo.COBRARON_LA_CUENTA_COMPLETA,
+      ]) {
+        expect(texto).toEqual(expect.stringMatching(/\S/))
+      }
+    }
+  })
+
   it('un paquete que vendió una persona y subió con la sesión de otra dice quién lo vendió', () => {
     // `creditPack.mobile.service.ts` (hz:1f4cd856:D1) guarda `data: { vendio, vendioId, quedoASuNombre }`.
     for (const b of [es, en]) {
@@ -93,9 +110,11 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     for (const bundle of [es, en]) {
       const b = (bundle as unknown as ConValores).activityLog
       // `COMMAND_SENT` guarda `data: { command }` (y `bulk` en un lote); el alta de una geovalla, `triggerType`.
-      for (const k of ['command', 'bulk', 'radiusMeters', 'triggerType', 'reason', 'name']) expect(b.detailKeys[k]).toEqual(expect.stringMatching(/\S/))
+      for (const k of ['command', 'bulk', 'radiusMeters', 'triggerType', 'reason', 'name'])
+        expect(b.detailKeys[k]).toEqual(expect.stringMatching(/\S/))
       // hz:cf054374:D3: cancelar un lote queda sobre la operación; cancelar guarda `reason` y editar/borrar, `name`.
-      for (const e of ['ScheduledCommand', 'GeofenceRule', 'BulkCommandOperation']) expect(b.entities[e]).toEqual(expect.stringMatching(/\S/))
+      for (const e of ['ScheduledCommand', 'GeofenceRule', 'BulkCommandOperation'])
+        expect(b.entities[e]).toEqual(expect.stringMatching(/\S/))
       for (const c of ['LOCK', 'UNLOCK', 'RESTART', 'FACTORY_RESET']) expect(b.detailValues.command[c]).toEqual(expect.stringMatching(/\S/))
       // Todos los valores que acepta el SERVIDOR (TpvCommandType y GeofenceTriggerType).
       for (const c of [

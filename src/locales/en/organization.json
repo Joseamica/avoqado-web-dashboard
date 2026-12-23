@@ -1009,6 +1009,10 @@
       "BulkCommandOperation": "Bulk command"
     },
     "detailKeys": {
+      "cuentaPedida": "Order they meant to charge",
+      "importe": "Amount (MXN)",
+      "sourceOrderNumber": "Order merged into this one",
+      "deshacerSeparacion": "Undid a split",
       "code": "Code",
       "product": "Product",
       "fromQuantity": "Pieces before",
@@ -1848,6 +1852,7 @@
       "ONLINE_ORDER_REJECTED": "Online order rejected",
       "ONLINE_ORDER_REJECTED_VIA_MCP": "Online order rejected by the assistant",
       "OPEN_MASTER_CATALOG": "Master catalog opened",
+      "COBRO_EN_CUENTA_JUNTADA": "Payment saved to the order that now holds its items",
       "ORDERS_MERGED": "Orders merged",
       "ORDER_BALANCE_REOPENED_BY_REFUND": "Check owes again after a refund",
       "ORDER_CANCELLED": "Order cancelled",
@@ -2521,6 +2526,9 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
+      "motivo": {
+        "COBRARON_LA_CUENTA_COMPLETA": "The whole order was paid without knowing it had been split"
+      },
       "intentType": {
         "OPEN_TABLE": "Open a table",
         "ADD_ITEMS": "Add items",

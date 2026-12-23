@@ -1009,6 +1009,10 @@
       "BulkCommandOperation": "Orden en lote"
     },
     "detailKeys": {
+      "cuentaPedida": "Cuenta que se quiso cobrar",
+      "importe": "Importe (MXN)",
+      "sourceOrderNumber": "Cuenta que se juntó",
+      "deshacerSeparacion": "Deshizo una separación",
       "code": "Código",
       "product": "Producto",
       "fromQuantity": "Piezas antes",
@@ -1848,6 +1852,7 @@
       "ONLINE_ORDER_REJECTED": "Pedido en línea rechazado",
       "ONLINE_ORDER_REJECTED_VIA_MCP": "Pedido en línea rechazado por el asistente",
       "OPEN_MASTER_CATALOG": "Catálogo maestro abierto",
+      "COBRO_EN_CUENTA_JUNTADA": "Cobro guardado en la cuenta donde quedaron sus productos",
       "ORDERS_MERGED": "Cuentas juntadas",
       "ORDER_BALANCE_REOPENED_BY_REFUND": "La cuenta vuelve a deber por un reembolso",
       "ORDER_CANCELLED": "Orden cancelada",
@@ -2521,6 +2526,9 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geovalla borrada"
     },
     "detailValues": {
+      "motivo": {
+        "COBRARON_LA_CUENTA_COMPLETA": "Cobraron la cuenta completa sin saber que se había separado"
+      },
       "intentType": {
         "OPEN_TABLE": "Abrir una mesa",
         "ADD_ITEMS": "Agregar productos",
