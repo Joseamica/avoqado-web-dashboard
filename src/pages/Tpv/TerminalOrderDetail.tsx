@@ -39,7 +39,7 @@ const PAYMENT_STATUS_LABELS: Record<TerminalOrderPaymentStatus, string> = {
 
 const FULFILLMENT_STATUS_LABELS: Record<TerminalOrderFulfillmentStatus, string> = {
   NEW: 'Nuevo',
-  AWAITING_SERIALS: 'Pendiente de asignar',
+  AWAITING_SERIALS: 'Por preparar',
   SERIALS_ASSIGNED: 'Listo para enviar',
   SHIPPED: 'Enviado',
   DELIVERED: 'Entregado',
@@ -227,8 +227,8 @@ export default function TerminalOrderDetail() {
         </CardContent>
       </Card>
 
-      {/* SPEI bank details + upload */}
-      {order.paymentMethod === 'SPEI' && order.speiRecipient && (
+      {/* SPEI bank details + upload. Ya pagado no: «haz la transferencia» le pediría pagar otra vez mientras espera sus documentos. */}
+      {order.paymentMethod === 'SPEI' && order.speiRecipient && order.paymentStatus !== 'PAID' && order.paymentStatus !== 'REFUNDED' && (
         <SpeiPaymentSection order={order} />
       )}
 

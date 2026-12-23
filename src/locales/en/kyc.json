@@ -28,10 +28,10 @@
       "action": "Start Now"
     },
     "pending": {
-      "message": "Verification in progress - All features will be unlocked once your KYC is approved (usually 1-2 business days)"
+      "message": "We are reviewing your documents. It usually takes 1 to 2 business days."
     },
     "rejected": {
-      "message": "KYC verification rejected - Please review the rejection reason and resubmit your documents",
+      "message": "We need you to correct your documents. Check what is missing and send them again.",
       "action": "Resubmit"
     }
   },

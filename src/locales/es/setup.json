@@ -159,7 +159,7 @@
     "help": {
       "awaitingSpei": "Sube tu comprobante desde TPV → Pedidos cuando estés listo.",
       "speiReceived": "Te notificaremos por correo cuando lo aprobemos.",
-      "paid": "Asignaremos tu terminal en las próximas horas.",
+      "paid": "La enviamos en cuanto aprobemos tus documentos.",
       "shipped": "Te enviamos los detalles de envío al correo.",
       "delivered": "Empieza a cobrar desde TPV → Equipos.",
       "rejected": "Puedes intentar de nuevo o saltar este paso."

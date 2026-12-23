@@ -81,6 +81,14 @@ describe('después de pagar, en el pedido', () => {
     expect(screen.queryByRole('link', { name: 'Activar mis cobros' })).not.toBeInTheDocument()
   })
 
+  it('🔴 pagado por SPEI ya no enseña «haz la transferencia»: pagaría dos veces', async () => {
+    const speiRecipient = { beneficiary: 'Avoqado', bank: 'BBVA', clabe: '012', rfc: 'X', amountCents: 100, concept: 'AVO-1' }
+    estado.pedido = { paymentMethod: 'SPEI', speiRecipient }
+    pintar(<TerminalOrderDetail />)
+    await screen.findByText(/AVO-1/)
+    expect(screen.queryByText('Datos para tu transferencia SPEI')).not.toBeInTheDocument()
+  })
+
   it.each([
     ['documentos aprobados', 'VERIFIED', {}],
     ['todavía sin pagar', 'NOT_SUBMITTED', { paymentStatus: 'AWAITING_PAYMENT', fulfillmentStatus: 'NEW' }],

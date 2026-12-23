@@ -89,7 +89,7 @@ export function PaymentActivationCard() {
         // Ya pagada cuenta como hecha aunque la serie todavía no exista: si no, Inicio le ofrecería comprar otra.
         hecho: (data?.terminalsCount ?? 0) > 0 || !!data?.terminalOrderId,
         // Se compra desde el día 1 y se envía al aprobar los documentos (founder, 23-dic-2026; cambia su D5 del 17-sep).
-        nota: t('paymentActivation.terminalHint', { defaultValue: 'La enviamos en cuanto aprobemos tus documentos.' }),
+        nota: data?.terminalsCount ? undefined : t('paymentActivation.terminalHint', { defaultValue: 'La enviamos en cuanto aprobemos tus documentos.' }),
       },
     ],
     [data, kycEnviado, t],

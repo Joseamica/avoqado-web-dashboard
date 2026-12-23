@@ -882,7 +882,7 @@
     },
     "fulfillmentStatus": {
       "NEW": "Nuevo",
-      "AWAITING_SERIALS": "Asignando serials",
+      "AWAITING_SERIALS": "Por preparar",
       "SERIALS_ASSIGNED": "En preparación",
       "SHIPPED": "Enviado",
       "DELIVERED": "Entregado",
