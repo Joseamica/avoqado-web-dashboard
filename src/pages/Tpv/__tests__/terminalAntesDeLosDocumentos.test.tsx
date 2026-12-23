@@ -102,8 +102,10 @@ describe('antes de pagar', () => {
 })
 
 describe('al confirmar', () => {
+  const cerrar = vi.fn()
   const llegarAConfirmar = async () => {
-    pintar(<TerminalPurchaseWizard open onOpenChange={() => {}} />)
+    cerrar.mockClear()
+    pintar(<TerminalPurchaseWizard open onOpenChange={cerrar} />)
     fireEvent.click((await screen.findAllByRole('button', { name: 'purchaseWizard.step1.catalog.add' }))[0])
     for (const paso of [2, 3, 4]) {
       fireEvent.click(screen.getByRole('button', { name: 'next' }))
@@ -120,6 +122,10 @@ describe('al confirmar', () => {
     fireEvent.click(confirmar)
     await waitFor(() => expect(confirmar).toBeDisabled())
     expect(estado.crear).toHaveBeenCalledTimes(1)
+    // Ni cerrarlo a medio envío: al reabrirlo saldría otro.
+    expect(screen.getByRole('button', { name: 'common:close' })).toBeDisabled()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(cerrar).not.toHaveBeenCalled()
   })
 
   it('con tarjeta sigue apagado mientras abre la página de pago', async () => {
@@ -136,6 +142,7 @@ describe('al confirmar', () => {
     fireEvent.click(confirmar)
     await waitFor(() => expect(estado.crear).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(confirmar).toBeEnabled())
+    expect(screen.getByRole('button', { name: 'common:close' })).toBeEnabled()
     fireEvent.click(confirmar)
     await waitFor(() => expect(estado.crear).toHaveBeenCalledTimes(2))
   })

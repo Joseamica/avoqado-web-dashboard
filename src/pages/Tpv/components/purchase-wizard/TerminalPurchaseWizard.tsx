@@ -301,7 +301,9 @@ export function TerminalPurchaseWizard({
   return (
     <FullScreenModal
       open={open}
-      onClose={() => onOpenChange(false)}
+      // Mientras se manda el pedido no se cierra (ni con Escape): al reabrirlo se olvidaría y saldría otro.
+      onClose={() => !createOrderMutation.isPending && onOpenChange(false)}
+      closeDisabled={createOrderMutation.isPending}
       title={t('purchaseWizard.title')}
       subtitle={t('purchaseWizard.subtitle')}
       contentClassName="bg-muted/30"
