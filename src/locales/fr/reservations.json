@@ -88,6 +88,7 @@
     "confirmSuccess": "Reservation confirmed",
     "checkInSuccess": "Checked in successfully",
     "completeSuccess": "Reservation completed",
+    "alreadyChanged": "Cette réservation est déjà « {{status}} ». Voici la version à jour.",
     "noShowSuccess": "Marked as No Show",
     "rescheduleSuccess": "Reservation rescheduled",
     "error": "An error occurred. Please try again."
