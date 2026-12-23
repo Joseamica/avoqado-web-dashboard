@@ -1835,7 +1835,7 @@
       "ONLINE_ORDER_REFUNDED_TO_STORE_CREDIT": "Reembolsado como saldo a favor",
       "ONLINE_ORDER_REJECTED": "Pedido en línea rechazado",
       "ONLINE_ORDER_REJECTED_VIA_MCP": "Pedido en línea rechazado por el asistente",
-      "ONLINE_ORDER_REOPENED": "Pedido en línea reabierto: ya está pagado y espera su hora",
+      "ONLINE_ORDER_REOPENED": "Pedido en línea reabierto: ya está pagado",
       "OPEN_MASTER_CATALOG": "Catálogo maestro abierto",
       "ORDERS_MERGED": "Cuentas juntadas",
       "ORDER_BALANCE_REOPENED_BY_REFUND": "La cuenta vuelve a deber por un reembolso",

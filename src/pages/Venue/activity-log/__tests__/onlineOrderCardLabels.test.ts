@@ -93,7 +93,7 @@ describe('bitácora: pedido para la salida cerrado por el sistema (hz:a5bfc2b4:D
 describe('bitácora: el pedido para la salida que espera su hora (hz:a5bfc2b4:D1)', () => {
   it('ONLINE_ORDER_REOPENED (se pagó ya cerrado y vuelve a esperar) tiene su texto en español y en inglés', () => {
     const [b, e] = [es, en].map(x => (x as unknown as Bitacora).activityLog.actions)
-    expect(b.ONLINE_ORDER_REOPENED).toBe('Pedido en línea reabierto: ya está pagado y espera su hora')
+    expect(b.ONLINE_ORDER_REOPENED).toBe('Pedido en línea reabierto: ya está pagado')
     expect(e.ONLINE_ORDER_REOPENED).toEqual(expect.stringMatching(/\S/))
     expect(actionTone('ONLINE_ORDER_REOPENED')).toBe('neutral')
   })

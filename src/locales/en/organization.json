@@ -1835,7 +1835,7 @@
       "ONLINE_ORDER_REFUNDED_TO_STORE_CREDIT": "Refunded as store credit",
       "ONLINE_ORDER_REJECTED": "Online order rejected",
       "ONLINE_ORDER_REJECTED_VIA_MCP": "Online order rejected by the assistant",
-      "ONLINE_ORDER_REOPENED": "Online order reopened: it's paid and waiting for its time",
+      "ONLINE_ORDER_REOPENED": "Online order reopened: it's already paid",
       "OPEN_MASTER_CATALOG": "Master catalog opened",
       "ORDERS_MERGED": "Orders merged",
       "ORDER_BALANCE_REOPENED_BY_REFUND": "Check owes again after a refund",
