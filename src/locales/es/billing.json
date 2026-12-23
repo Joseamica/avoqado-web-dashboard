@@ -545,7 +545,7 @@
     },
     "removeButton": "Eliminar",
     "setDefaultButton": "Establecer como Predeterminado",
-    "payPlanButton": "Pagar mi plan con ésta",
+    "payPlanButton": "Usar ésta para mi plan",
     "defaultBadge": "Predeterminado",
     "planBadge": "Con ésta se paga tu plan",
     "defaultDescription": "Este es tu método de pago predeterminado utilizado para suscripciones",

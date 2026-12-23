@@ -545,7 +545,7 @@
     },
     "removeButton": "Remove",
     "setDefaultButton": "Set as Default",
-    "payPlanButton": "Pay my plan with this card",
+    "payPlanButton": "Use this card for my plan",
     "defaultBadge": "Default",
     "planBadge": "This card pays for your plan",
     "defaultDescription": "This is your default payment method used for subscriptions",

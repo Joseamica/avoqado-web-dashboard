@@ -42,7 +42,7 @@ const tarjeta = (id: string, o: object = {}) => ({
 const cobro = (o: object = {}) => ({ fecha: FECHA, siSeElimina: null, seCambiaEnTuPlan: false, ...o })
 const OTRA = { siSeElimina: { brand: 'mastercard', last4: '4444' } }
 const MARCA = 'Con ésta se paga tu plan'
-const PAGAR_CON_ESTA = 'Pagar mi plan con ésta'
+const USAR_ESTA = 'Usar ésta para mi plan'
 const deHoy = es.paymentMethods.deleteDialog
 
 const Donde = () => <output>{useLocation().pathname}</output>
@@ -122,6 +122,17 @@ describe('PaymentMethodsSection · la tarjeta con la que se cobra el plan', () =
     expect(screen.queryByText('ventana-agregar-tarjeta')).toBeNull()
   })
 
+  it('la guardada, si está dos veces: se cobraría con la otra igual, y lo dice', async () => {
+    const igual = { siSeElimina: { brand: 'visa', last4: '4242' }, seCambiaEnTuPlan: true }
+    await pintar(tarjeta('pm1', { cobroDelPlan: cobro(igual) }), tarjeta('pm2', { isDefault: true, cobroDelPlan: null }))
+    expect(screen.queryByRole('button', { name: USAR_ESTA })).toBeNull()
+    const ventana = eliminar()
+    expect(
+      ventana.getByText('Con esta tarjeta se cobra tu plan. Si la eliminas, el 23 ene 2027 se cobrará con tu tarjeta ••••4242.'),
+    ).toBeInTheDocument()
+    expect(ventana.getAllByRole('button').map(b => b.textContent)).toEqual(['common:cancel', deHoy.confirm])
+  })
+
   it('la guardada para cuando termine su prueba no se cambia aquí: el botón la lleva a «Tu plan»', async () => {
     await pintar(tarjeta('pm1', { isDefault: true, cobroDelPlan: cobro({ seCambiaEnTuPlan: true }) }))
     const ventana = eliminar()
@@ -136,17 +147,17 @@ describe('PaymentMethodsSection · la tarjeta con la que se cobra el plan', () =
     expect(red.borrar).not.toHaveBeenCalled()
   })
 
-  it('«Pagar mi plan con ésta» sale sólo en la predeterminada cuando el plan se cobra con otra, y la vuelve la del plan', async () => {
+  it('«Usar ésta para mi plan» sale sólo en la predeterminada cuando el plan se cobra con otra, y la vuelve la del plan', async () => {
     red.predeterminar.mockResolvedValue({})
     await pintar(
       tarjeta('pm1', { cobroDelPlan: cobro(OTRA) }),
       tarjeta('pm2', { isDefault: true, cobroDelPlan: null }),
       tarjeta('pm3', { cobroDelPlan: null }),
     )
-    expect(screen.getAllByRole('button', { name: PAGAR_CON_ESTA })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: USAR_ESTA })).toHaveLength(1)
     // Las otras dos conservan el suyo.
     expect(screen.getAllByRole('button', { name: es.paymentMethods.setDefaultButton })).toHaveLength(2)
-    fireEvent.click(screen.getByRole('button', { name: PAGAR_CON_ESTA }))
+    fireEvent.click(screen.getByRole('button', { name: USAR_ESTA }))
     await waitFor(() =>
       expect(red.predeterminar).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/payment-methods/set-default', { paymentMethodId: 'pm2' }),
     )
@@ -157,9 +168,9 @@ describe('PaymentMethodsSection · la tarjeta con la que se cobra el plan', () =
     ['el plan no se cobra con ninguna', { cobroDelPlan: null }, { cobroDelPlan: null }],
     ['no se pudo saber', {}, {}],
     ['la del plan se cambia en «Tu plan»', { cobroDelPlan: null }, { cobroDelPlan: cobro({ seCambiaEnTuPlan: true }) }],
-  ])('«Pagar mi plan con ésta» no sale si %s', async (_caso, predeterminada, otra) => {
+  ])('«Usar ésta para mi plan» no sale si %s', async (_caso, predeterminada, otra) => {
     await pintar(tarjeta('pm1', { isDefault: true, ...predeterminada }), tarjeta('pm2', otra))
-    expect(screen.queryByRole('button', { name: PAGAR_CON_ESTA })).toBeNull()
+    expect(screen.queryByRole('button', { name: USAR_ESTA })).toBeNull()
   })
 
   it('«Elegir otra» con otra tarjeta: regresa a la lista y no cambia nada', async () => {

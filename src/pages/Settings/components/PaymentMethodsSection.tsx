@@ -164,7 +164,7 @@ export function PaymentMethodsSection({
     return brandMap[brand.toLowerCase()] || brand.charAt(0).toUpperCase() + brand.slice(1)
   }
 
-  // El plan se cobra con una que se puede cambiar aquí: a la predeterminada, si es otra, no le sale «Establecer…», y sí «Pagar mi plan».
+  // El plan se cobra con una que se puede cambiar aquí: a la predeterminada, si es otra, no le sale «Establecer…», y sí «Usar ésta para mi plan».
   const planConOtra = !!paymentMethods?.some(m => m.cobroDelPlan && !m.cobroDelPlan.seCambiaEnTuPlan)
   // Si la elimina no queda con qué cobrar su plan: la ventana ofrece otra salida en lugar de «Cancelar».
   const sinConQueCobrar = !!cobroDelPlan && !cobroDelPlan.siSeElimina
