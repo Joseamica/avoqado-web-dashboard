@@ -52,8 +52,9 @@ export function canAccessOperationalFeatures(venue: SessionVenue | Venue | null)
 /**
  * Alias con el nombre HONESTO de lo que este predicado decide desde §4.4: no gobierna «las
  * funciones operativas» —órdenes, turnos, reportes e inventario ya no dependen de él— sino las
- * superficies donde se MUEVE dinero de un procesador: reglas de cuentas de cobro, saldo
- * disponible y la compra de terminal.
+ * superficies donde se MUEVE dinero de un procesador: reglas de cuentas de cobro y saldo
+ * disponible. La compra de terminal ya no: se paga desde el día 1 y esto sólo decide el aviso
+ * de que se envía al aprobar los documentos (founder, 23-dic-2026).
  *
  * Se conserva el nombre viejo porque lo usan decenas de sitios; lo nuevo que se escriba usa éste.
  */

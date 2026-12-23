@@ -530,7 +530,7 @@
     },
     "review": "Revisar",
     "start": "Empezar",
-    "terminalBlocked": "Disponible cuando envíes tus documentos: una terminal sin cobros activos no puede cobrar.",
+    "terminalHint": "La enviamos en cuanto aprobemos tus documentos.",
     "pageSubtitle": "Sólo te pedimos lo que no viene en tus documentos. Tus datos fiscales y bancarios los leemos de lo que subas.",
     "sections": {
       "business": "Tu negocio",

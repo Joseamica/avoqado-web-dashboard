@@ -1,0 +1,95 @@
+/** La terminal se paga desde el día 1 y se envía al aprobar los documentos: qué ve el dueño antes de pagar y después (hz:7ec64f51:D2). */
+import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const estado = vi.hoisted(() => ({ kycStatus: 'NOT_SUBMITTED', pedido: {} as Record<string, unknown> }))
+
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, canAny: () => true, canAll: () => true }) }))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio', venue: { kycStatus: estado.kycStatus, status: 'ACTIVE' } }),
+}))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: () => '' }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? key)),
+  }),
+}))
+vi.mock('@/services/tpvOrder.service', () => ({
+  tpvOrderService: {
+    getById: async () => ({
+      id: 'o1',
+      orderNumber: 'AVO-1',
+      paymentMethod: 'CARD_STRIPE',
+      paymentStatus: 'PAID',
+      fulfillmentStatus: 'AWAITING_SERIALS',
+      items: [],
+      terminals: [],
+      ...estado.pedido,
+    }),
+  },
+}))
+
+import TerminalOrderDetail from '../TerminalOrderDetail'
+import { TerminalPurchaseWizard } from '../components/purchase-wizard/TerminalPurchaseWizard'
+
+const pintar = (ui: React.ReactNode) =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/orders/o1']}>
+        <Routes>
+          <Route path="/orders/:id" element={ui} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+beforeEach(() => {
+  estado.kycStatus = 'NOT_SUBMITTED'
+  estado.pedido = {}
+})
+
+describe('antes de pagar', () => {
+  const aviso = /La enviamos en cuanto aprobemos tus documentos; si no los aprobamos, te devolvemos todo tu dinero/
+
+  it('sin documentos aprobados el asistente lo dice desde el primer paso', async () => {
+    pintar(<TerminalPurchaseWizard open onOpenChange={() => {}} />)
+    expect(await screen.findByText(aviso)).toBeInTheDocument()
+  })
+
+  it('con documentos aprobados no aparece', async () => {
+    estado.kycStatus = 'VERIFIED'
+    pintar(<TerminalPurchaseWizard open onOpenChange={() => {}} />)
+    await screen.findByText('purchaseWizard.step1.title')
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument()
+  })
+})
+
+describe('después de pagar, en el pedido', () => {
+  it('sin mandar documentos: dice qué falta y lleva a mandarlos', async () => {
+    pintar(<TerminalOrderDetail />)
+    expect(await screen.findByText('Para enviarla faltan tus documentos')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Activar mis cobros' })).toHaveAttribute('href', '/venues/mi-negocio/activar-cobros')
+  })
+
+  it('ya mandados: dice que los revisamos, sin pedirle nada', async () => {
+    estado.kycStatus = 'PENDING_REVIEW'
+    pintar(<TerminalOrderDetail />)
+    expect(await screen.findByText('Estamos revisando tus documentos')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Activar mis cobros' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['documentos aprobados', 'VERIFIED', {}],
+    ['todavía sin pagar', 'NOT_SUBMITTED', { paymentStatus: 'AWAITING_PAYMENT', fulfillmentStatus: 'NEW' }],
+    ['reembolsado', 'REJECTED', { paymentStatus: 'REFUNDED', fulfillmentStatus: 'CANCELLED' }],
+  ])('%s: sin aviso', async (_n, kycStatus, pedido) => {
+    estado.kycStatus = kycStatus
+    estado.pedido = pedido
+    pintar(<TerminalOrderDetail />)
+    await screen.findByText(/AVO-1/)
+    expect(screen.queryByText(/te devolvemos todo tu dinero/)).not.toBeInTheDocument()
+  })
+})

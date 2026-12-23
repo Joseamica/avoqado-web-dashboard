@@ -11,8 +11,7 @@
     "maintenanceMode": "Maintenance",
     "update": "Update",
     "globalConfig": "Config. globale",
-    "customerDisplayInverted": "Inverser les écrans",
-    "buyBlockedByKyc": "Activez vos encaissements pour commander un terminal : sans cela, il ne pourrait pas encaisser par carte."
+    "customerDisplayInverted": "Inverser les écrans"
   },
   "displayMode": {
     "title": "Orientation des écrans",
@@ -501,5 +500,23 @@
   "superadmin": {
     "quickCreate": "Création rapide",
     "quickCreateTooltip": "Créer un terminal directement (Superadmin uniquement)"
+  },
+  "list": {
+    "add": {
+      "buyHintDocuments": "Nous l’expédions dès que vos documents sont approuvés."
+    }
+  },
+  "purchaseWizard": {
+    "shipsAfterDocuments": "Vous pouvez le payer aujourd’hui. Nous l’expédions dès que vos documents sont approuvés ; s’ils ne le sont pas, nous vous remboursons intégralement."
+  },
+  "orders": {
+    "detail": {
+      "documents": {
+        "reviewing": "Nous examinons vos documents",
+        "missing": "Il nous faut vos documents pour l’expédier",
+        "explanation": "Nous expédions votre terminal dès que nous les approuvons. Sinon, nous vous remboursons intégralement.",
+        "cta": "Activer mes encaissements"
+      }
+    }
   }
 }

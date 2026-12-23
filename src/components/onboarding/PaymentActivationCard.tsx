@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronDown, ChevronUp, Lock } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp } from 'lucide-react'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 
@@ -66,30 +66,30 @@ export function PaymentActivationCard() {
         titulo: t('paymentActivation.items.profile', { defaultValue: 'Dirección de tu local' }),
         destino: 'activar-cobros',
         hecho: !!data?.profile?.complete,
-        bloqueado: false,
+        nota: undefined,
       },
       {
         id: 'documents' as ItemId,
         titulo: t('paymentActivation.items.documents', { defaultValue: 'Sube tus documentos' }),
         destino: 'settings/local/documents',
         hecho: kycEnviado,
-        bloqueado: false,
+        nota: undefined,
       },
       {
         id: 'online' as ItemId,
         titulo: t('paymentActivation.items.online', { defaultValue: 'Cobros en línea (opcional)' }),
         destino: 'settings/integrations',
         hecho: !!data?.onlinePaymentsConnected,
-        bloqueado: false,
+        nota: undefined,
       },
       {
         id: 'terminal' as ItemId,
         titulo: t('paymentActivation.items.terminal', { defaultValue: 'Compra tu terminal (opcional)' }),
-        destino: 'devices?action=buy',
-        hecho: (data?.terminalsCount ?? 0) > 0,
-        // 🔴 D5: la compra conserva su candado hasta que el KYC esté enviado. Se muestra
-        // DESHABILITADA con su explicación, nunca se esconde.
-        bloqueado: !kycEnviado,
+        destino: data?.terminalOrderId ? `devices/orders/${data.terminalOrderId}` : data?.terminalsCount ? 'devices' : 'devices?action=buy',
+        // Ya pagada cuenta como hecha aunque la serie todavía no exista: si no, Inicio le ofrecería comprar otra.
+        hecho: (data?.terminalsCount ?? 0) > 0 || !!data?.terminalOrderId,
+        // Se compra desde el día 1 y se envía al aprobar los documentos (founder, 23-dic-2026; cambia su D5 del 17-sep).
+        nota: t('paymentActivation.terminalHint', { defaultValue: 'La enviamos en cuanto aprobemos tus documentos.' }),
       },
     ],
     [data, kycEnviado, t],
@@ -143,27 +143,20 @@ export function PaymentActivationCard() {
           {items.map(item => (
             <li key={item.id} className="flex items-center justify-between gap-4 rounded-xl border border-input p-3">
               <span className={cn('flex items-center gap-2 text-sm', item.hecho && 'text-muted-foreground line-through')}>
-                {item.hecho ? <Check className="h-4 w-4 text-primary" /> : item.bloqueado ? <Lock className="h-4 w-4" /> : null}
+                {item.hecho && <Check className="h-4 w-4 text-primary" />}
                 {item.titulo}
               </span>
               <div className="flex flex-col items-end gap-1">
                 <Button
                   size="sm"
                   variant={item.hecho ? 'ghost' : 'outline'}
-                  disabled={item.bloqueado}
                   onClick={() => navigate(`${fullBasePath}/${item.destino}`)}
                 >
                   {item.hecho
                     ? t('paymentActivation.review', { defaultValue: 'Revisar' })
                     : t('paymentActivation.start', { defaultValue: 'Empezar' })}
                 </Button>
-                {item.bloqueado && (
-                  <span className="max-w-[16rem] text-right text-xs text-muted-foreground">
-                    {t('paymentActivation.terminalBlocked', {
-                      defaultValue: 'Disponible cuando envíes tus documentos: una terminal sin cobros activos no puede cobrar.',
-                    })}
-                  </span>
-                )}
+                {item.nota && <span className="max-w-[16rem] text-right text-xs text-muted-foreground">{item.nota}</span>}
               </div>
             </li>
           ))}

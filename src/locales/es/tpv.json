@@ -19,8 +19,7 @@
     "locked": "Bloqueado",
     "unlocked": "Desbloqueado",
     "globalConfig": "Config. Global",
-    "customerDisplayInverted": "Invertir pantallas",
-    "buyBlockedByKyc": "Activa tus cobros para pedir una terminal: sin eso no podría cobrar con tarjeta."
+    "customerDisplayInverted": "Invertir pantallas"
   },
   "paymentRelease": {
     "title": "Cobro que aparta esta terminal",
@@ -656,6 +655,7 @@
     }
   },
   "purchaseWizard": {
+    "shipsAfterDocuments": "Puedes pagarla hoy. La enviamos en cuanto aprobemos tus documentos; si no los aprobamos, te devolvemos todo tu dinero.",
     "title": "Comprar Terminal",
     "subtitle": "Elige los modelos para tu pedido",
     "step1": {
@@ -889,6 +889,12 @@
       "CANCELLED": "Cancelado"
     },
     "detail": {
+      "documents": {
+        "reviewing": "Estamos revisando tus documentos",
+        "missing": "Para enviarla faltan tus documentos",
+        "explanation": "Enviamos tu terminal en cuanto los aprobemos. Si no los aprobamos, te devolvemos todo tu dinero.",
+        "cta": "Activar mis cobros"
+      },
       "title": "Pedido",
       "notFound": "Pedido no encontrado",
       "items": "Productos",
@@ -1027,6 +1033,7 @@
       "button": "Agregar dispositivo",
       "buy": "Comprar una terminal",
       "buyHint": "PAX A910S, NEXGO N86 o N62, con envío.",
+      "buyHintDocuments": "La enviamos en cuanto aprobemos tus documentos.",
       "app": "Celular, tablet o computadora",
       "appHint": "No se registra: inicia sesión en la app Avoqado y aparece aquí solo."
     },

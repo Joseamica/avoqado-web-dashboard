@@ -38,7 +38,7 @@ const LLAVES_SETUP = [
 const LLAVES_HOME = [
   'paymentActivation.title', 'paymentActivation.subtitle', 'paymentActivation.progress', 'paymentActivation.toggle',
   'paymentActivation.items.profile', 'paymentActivation.items.documents', 'paymentActivation.items.online', 'paymentActivation.items.terminal',
-  'paymentActivation.review', 'paymentActivation.start', 'paymentActivation.terminalBlocked', 'paymentActivation.pageSubtitle',
+  'paymentActivation.review', 'paymentActivation.start', 'paymentActivation.terminalHint', 'paymentActivation.pageSubtitle',
   'paymentActivation.sections.business', 'paymentActivation.sections.businessDesc', 'paymentActivation.sections.identity',
   'paymentActivation.sections.identityDesc', 'paymentActivation.sections.bank', 'paymentActivation.sections.bankDesc',
   'paymentActivation.addressLabel', 'paymentActivation.addressPlaceholder', 'paymentActivation.addressRequired',
@@ -54,7 +54,7 @@ const NAMESPACES: Array<[string, string[], Record<string, unknown>[]]> = [
   ['setup', LLAVES_SETUP, [esSetup, enSetup, frSetup]],
   ['home', LLAVES_HOME, [esHome, enHome, frHome]],
   ['kyc', ['banner.missing.message'], [esKyc, enKyc, frKyc]],
-  ['tpv', ['actions.buyBlockedByKyc'], [esTpv, enTpv, frTpv]],
+  ['tpv', ['list.add.buyHintDocuments', 'purchaseWizard.shipsAfterDocuments', 'orders.detail.documents.missing', 'orders.detail.documents.reviewing', 'orders.detail.documents.explanation', 'orders.detail.documents.cta'], [esTpv, enTpv, frTpv]],
 ]
 
 describe('llaves nuevas en es, en y fr', () => {

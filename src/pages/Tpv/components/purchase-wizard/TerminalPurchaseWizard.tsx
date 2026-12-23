@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
@@ -12,6 +13,7 @@ import { Progress } from '@/components/ui/progress'
 import { CartLine } from '@/config/tpvCatalog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { canMoveMoney } from '@/lib/kyc-utils'
 import { tpvOrderService } from '@/services/tpvOrder.service'
 
 import { Step1Configuration } from './wizard-steps/Step1Configuration'
@@ -330,6 +332,19 @@ export function TerminalPurchaseWizard({
           </div>
           <Progress value={progressPercentage} className="h-2" />
         </div>
+
+        {/* Antes de elegir y antes de pagar: se envía al aprobar los documentos, y si no se aprueban se devuelve todo (hz:7ec64f51:D2).
+            En el alta (`/setup`) todavía no hay sucursal en la URL y sus documentos nunca están aprobados: también se avisa. */}
+        {(currentStep === 1 || currentStep === 4) && !canMoveMoney(venue ?? null) && (
+          <Alert>
+            <AlertDescription>
+              {t('purchaseWizard.shipsAfterDocuments', {
+                defaultValue:
+                  'Puedes pagarla hoy. La enviamos en cuanto aprobemos tus documentos; si no los aprobamos, te devolvemos todo tu dinero.',
+              })}
+            </AlertDescription>
+          </Alert>
+        )}
 
         {/* Step Content */}
         <div>
