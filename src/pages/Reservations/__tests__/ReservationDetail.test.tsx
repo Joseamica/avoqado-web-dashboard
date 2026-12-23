@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createInstance } from 'i18next'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -445,7 +446,11 @@ describe('ReservationDetail — la reserva cambió mientras tanto', () => {
     svc.checkIn.mockRejectedValueOnce({
       response: {
         status: 400,
-        data: { code: 'RESERVATION_INVALID_TRANSITION', message: 'No se puede cambiar de COMPLETED a CHECKED_IN', details: { status: 'COMPLETED' } },
+        data: {
+          code: 'RESERVATION_INVALID_TRANSITION',
+          message: 'No se puede cambiar de COMPLETED a CHECKED_IN',
+          details: { status: 'COMPLETED' },
+        },
       },
     })
     await renderDetail()
@@ -819,6 +824,48 @@ describe('ReservationDetail — «Sí llegó» (deshacer un No Show)', () => {
     expect(await screen.findByText('undoNoShow.passBooking')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'undoNoShow.confirm' })).toBeNull()
     expect(svc.undoNoShow).not.toHaveBeenCalled()
+  })
+
+  // hz:05efe1a4:D3: una reserva sin clase es una cita; con clase, las llaves de siempre (las pruebas de alrededor).
+  it('en una cita, el renglón del paquete y el pendiente usan sus textos de cita', async () => {
+    mockReservation = { ...noShow(), classSessionId: null }
+    svc.previewUndoNoShow.mockResolvedValue({ plan: { ...PLAN_LIMPIO, creditToReconsume: 1, pending: ['CREDIT_NOT_RECONSUMED'] } })
+    await renderDetail()
+    const dialogo = await tocarSiLlego()
+    expect(within(dialogo).getByText('undoNoShow.rows.credit:{"count":1,"context":"cita"}')).toBeInTheDocument()
+
+    const t = createInstance()
+    await t.init({
+      lng: 'es',
+      ns: ['reservations'],
+      defaultNS: 'reservations',
+      resources: { es: { reservations: reservationsEs }, en: { reservations: reservationsEn } },
+    })
+    const textos = (lng: string) => {
+      const f = t.getFixedT(lng)
+      return [
+        f('undoNoShow.rows.credit', { count: 1, context: 'cita' }),
+        f('undoNoShow.rows.credit', { count: 2, context: 'cita' }),
+        f('undoNoShow.rows.creditPack', { count: 2, packName: 'Faciales', context: 'cita' }),
+        f('undoNoShow.pending.CREDIT_NOT_RECONSUMED', { context: 'cita' }),
+        // Lo que no habla de clase no tiene variante: sale el de siempre.
+        f('undoNoShow.pending.FEE_CAPTURED', { context: 'cita' }) === f('undoNoShow.pending.FEE_CAPTURED'),
+      ]
+    }
+    expect(textos('es')).toEqual([
+      'Cita: se le vuelve a descontar 1 crédito de su paquete.',
+      'Cita: se le vuelven a descontar 2 créditos de su paquete.',
+      'Cita: se le vuelven a descontar 2 de “Faciales”.',
+      'No había crédito que descontar: cóbrala o regálala',
+      true,
+    ])
+    expect(textos('en')).toEqual([
+      'Appointment: 1 credit is charged again to their pack.',
+      'Appointment: 2 credits are charged again to their pack.',
+      'Appointment: 2 charged again to “Faciales”.',
+      'There was no credit left to charge: charge it or gift it',
+      true,
+    ])
   })
 
   it('si la vista previa dice que ya no aplica (409 NOT_APPLICABLE: otra persona la corrigió), se avisa y la pantalla se vuelve a leer', async () => {
@@ -1799,7 +1846,9 @@ describe('ReservationDetail — la cuenta de la cita sigue sin cobrar', () => {
     svc.complete.mockImplementation(async () => (mockReservation = { ...createTestReservation('COMPLETED'), unpaidOrder }))
     await renderDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'actions.complete' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'toasts.completeSuccess', description: undefined })))
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'toasts.completeSuccess', description: undefined })),
+    )
     expect(screen.queryByTestId('cuenta-sin-cobrar')).toBeNull()
   })
 

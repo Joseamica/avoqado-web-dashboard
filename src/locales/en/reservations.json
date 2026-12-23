@@ -872,6 +872,10 @@
       "credit_other": "Class: {{count}} classes are charged again to their pack.",
       "creditPack": "Class: {{count}} charged again to “{{packName}}”.",
       "creditPack_other": "Class: {{count}} charged again to “{{packName}}”.",
+      "credit_cita": "Appointment: {{count}} credit is charged again to their pack.",
+      "credit_cita_other": "Appointment: {{count}} credits are charged again to their pack.",
+      "creditPack_cita": "Appointment: {{count}} charged again to “{{packName}}”.",
+      "creditPack_cita_other": "Appointment: {{count}} charged again to “{{packName}}”.",
       "fee": "Fee: the no-show fee is cancelled.",
       "feeAmount": "Fee: the {{amount}} fee is cancelled (it hadn’t been charged).",
       "deposit": "Deposit: it goes back to being part of their visit.",
@@ -900,6 +904,7 @@
     "pending": {
       "CLASS_UNPAID": "This class wasn’t paid: charge it at the register",
       "CREDIT_NOT_RECONSUMED": "There was no class left to charge: charge it or gift it",
+      "CREDIT_NOT_RECONSUMED_cita": "There was no credit left to charge: charge it or gift it",
       "FEE_CAPTURED": "The fee was already charged to the card: refund it from the payment if it applies",
       "KIOSK_TOO_OLD": "Kiosk arrival from more than 3 days ago: check whether they showed up",
       "KIOSK_UNVERIFIED": "The kiosk sent an arrival that couldn’t be verified: check whether they showed up",

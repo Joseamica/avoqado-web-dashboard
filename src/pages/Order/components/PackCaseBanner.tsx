@@ -33,6 +33,7 @@ import {
   trasGuardar,
   useEstadoDelPaquete,
   useFolioAlDia,
+  unidadDe,
 } from '../paqueteDelFolio'
 import { RetirePackDialog } from './PackRefundSheet'
 
@@ -232,6 +233,7 @@ function AbsorberDialog({
   const { llave, estrenar } = useLlaveDeLaVentana(true)
   const conCandado = useCandado()
   const conteos = vivos.map(clasesDelPaquete)
+  const unidad = unidadDe(...vivos)
   const clases = conteos.every(Boolean) ? conteos.reduce((s, c) => s + (c?.restantes ?? 0), 0) : null
 
   const mutation = useMutation({
@@ -269,11 +271,11 @@ function AbsorberDialog({
           <AlertDialogDescription>
             {vivos.length > 1
               ? clases
-                ? t('pack.case.absorbBodyMany', { count: clases })
-                : t('pack.case.absorbBodyPackMany')
+                ? t('pack.case.absorbBodyMany', { count: clases, ...unidad })
+                : t('pack.case.absorbBodyPackMany', unidad)
               : clases
-                ? t('pack.case.absorbBody', { count: clases })
-                : t('pack.case.absorbBodyPack')}
+                ? t('pack.case.absorbBody', { count: clases, ...unidad })
+                : t('pack.case.absorbBodyPack', unidad)}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
