@@ -3,8 +3,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SeatStatus } from '@/services/features.service'
+import { simularAnimacionDeSalida, terminarAnimacion } from '@/test/animacionDeSalida'
 import Teams from '../Teams'
 
 const m = vi.hoisted(() => ({
@@ -50,8 +51,11 @@ vi.mock('../AsistenciaSettings', () => ({ default: () => null }))
 vi.mock('../components/EditTeamMemberForm', () => ({ default: () => null }))
 // El formulario de verdad llama a esto, con el mensaje del 403, cuando el SERVIDOR contesta SEAT_CAP_REACHED.
 vi.mock('../components/InviteTeamMemberDialog', () => ({
-  default: ({ onSeatCapReached }: { onSeatCapReached?: (mensaje: string) => void }) => (
-    <button onClick={() => onSeatCapReached?.(m.mensajeDelServidor)}>rechazo del servidor</button>
+  default: ({ open, onSeatCapReached }: { open: boolean; onSeatCapReached?: (mensaje: string) => void }) => (
+    <>
+      {open && <p>formulario de invitar</p>}
+      <button onClick={() => onSeatCapReached?.(m.mensajeDelServidor)}>rechazo del servidor</button>
+    </>
   ),
 }))
 vi.mock('@/services/team.service', () => ({
@@ -72,9 +76,14 @@ beforeEach(() => {
 })
 
 const lleno = (cupo: Partial<SeatStatus>) => ({ allowed: false, exempt: false, current: cupo.cap, ...cupo })
+const conLugar: SeatStatus = { allowed: true, exempt: false, cap: null, current: 4 }
+const basicoLleno = lleno({ cap: 3, limite: { plan: 'Básico', sube: { plan: 'Pro', usuarios: null } } })
+const plusLleno = lleno({ cap: 25, limite: { plan: 'Plus', sube: null } })
 
-const pintar = () => {
+// `copia`: lo que quedó guardado de la última vez que se vio Equipo. Al volver se pinta eso, con la lectura nueva en camino.
+const pintar = (copia?: Partial<SeatStatus>) => {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (copia) cliente.setQueryData(['seatStatus', 'v1'], copia)
   const arbol = () => (
     <QueryClientProvider client={cliente}>
       <MemoryRouter>
@@ -87,21 +96,30 @@ const pintar = () => {
     m.venueId = venueId
     rerender(arbol())
   }
-  return { irA }
+  return { irA, cliente }
 }
 
+const invitar = () => document.querySelector('[data-tour="team-invite-btn"]') as HTMLElement
+
 // El candado en el botón dice que el cupo ya se leyó.
-const cupoLeido = () => waitFor(() => expect(document.querySelector('[data-tour="team-invite-btn"] .lucide-lock')).not.toBeNull())
+const cupoLeido = () => waitFor(() => expect(invitar().querySelector('.lucide-lock')).not.toBeNull())
 
 const montar = async (cupo: Partial<SeatStatus>) => {
   m.leerCupo.mockResolvedValue(lleno(cupo))
-  pintar()
+  const pintado = pintar()
   await cupoLeido()
+  return pintado
 }
 
 const abrirVentana = () => {
-  fireEvent.click(document.querySelector('[data-tour="team-invite-btn"]') as HTMLElement)
+  fireEvent.click(invitar())
   return within(screen.getByRole('dialog'))
+}
+
+const ventanaDeBasico = async () => {
+  const ventana = within(await screen.findByRole('dialog'))
+  expect(ventana.getByRole('heading', { name: 'Llegaste al límite de tu plan Básico' })).toBeInTheDocument()
+  expect(ventana.getByText('Tu plan Básico permite 3 usuarios. Mejora a Pro para agregar usuarios ilimitados.')).toBeInTheDocument()
 }
 
 // Lo que ya contestó llega a la pantalla.
@@ -210,16 +228,9 @@ describe('Equipo: quien no puede mejorar el plan no ve el botón que la rebotar�
 // El rechazo puede ser de otra sucursal («Dar acceso a todas las sucursales») y la ventana habla del plan de ésta: sólo se abre si su
 // cupo, vuelto a leer, dice que está llena. Sin él, «tu plan Gratis» era inventado (Codex r1 #4 y r2 #4).
 describe('Equipo: el SERVIDOR rechaza a alguien del formulario', () => {
-  const conLugar: SeatStatus = { allowed: true, exempt: false, cap: null, current: 4 }
-  const basicoLleno = lleno({ cap: 3, limite: { plan: 'Básico', sube: { plan: 'Pro', usuarios: null } } })
   const soloElAviso = () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(document.body).not.toHaveTextContent('Gratis')
-  }
-  const ventanaDeBasico = async () => {
-    const ventana = within(await screen.findByRole('dialog'))
-    expect(ventana.getByRole('heading', { name: 'Llegaste al límite de tu plan Básico' })).toBeInTheDocument()
-    expect(ventana.getByText('Tu plan Básico permite 3 usuarios. Mejora a Pro para agregar usuarios ilimitados.')).toBeInTheDocument()
   }
 
   it('la llena es otra sucursal y aquí cabe: sólo el aviso', async () => {
@@ -303,5 +314,113 @@ describe('Equipo: el SERVIDOR rechaza a alguien del formulario', () => {
     await leido(3)
     expect(m.leerCupo.mock.calls).toEqual([['v1'], ['v1'], ['v2']])
     soloElAviso()
+  })
+})
+
+// Tenía Básico lleno, pagó Pro y regresa a Equipo: la copia todavía dice «llena» y la lectura nueva no ha contestado. Decidir con la
+// copia le decía «Llegaste al límite» a quien ya pagó.
+describe('Equipo: regresa con la copia «llena» y la lectura nueva en camino', () => {
+  const regresar = () => {
+    let contestar!: (cupo: Partial<SeatStatus>) => void
+    let fallar!: (error: Error) => void
+    m.leerCupo.mockReturnValue(
+      new Promise((resolve, reject) => {
+        contestar = resolve
+        fallar = reject
+      }),
+    )
+    pintar(basicoLleno)
+    expect(invitar()).toBeDisabled()
+    expect(invitar()).toHaveTextContent('Agregar al equipo')
+    expect(invitar().querySelector('.animate-spin')).not.toBeNull()
+    expect(invitar().querySelector('.lucide-lock')).toBeNull()
+    fireEvent.click(invitar())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    return { contestar, fallar }
+  }
+  const sePrende = async () => {
+    await waitFor(() => expect(invitar()).toBeEnabled())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  }
+
+  it('contesta «Pro, sin límite»: «Invitar» se prende y abre el formulario; nunca dice «Llegaste al límite»', async () => {
+    const { contestar } = regresar()
+    contestar(conLugar)
+    await sePrende()
+    fireEvent.click(invitar())
+    expect(screen.getByText('formulario de invitar')).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent('Llegaste al límite')
+  })
+
+  it('contesta que sigue llena: «Invitar» se prende y abre la ventana, con el plan recién leído', async () => {
+    const { contestar } = regresar()
+    contestar(plusLleno)
+    await sePrende()
+    const ventana = abrirVentana()
+    expect(ventana.getByRole('heading', { name: 'Llegaste al límite de tu plan Plus' })).toBeInTheDocument()
+    expect(ventana.getByText('Tu plan Plus permite 25 usuarios. Escríbenos para agregar más.')).toBeInTheDocument()
+  })
+
+  it('la lectura falla: «Invitar» se prende y la ventana sale con lo último que se supo', async () => {
+    const { fallar } = regresar()
+    fallar(new Error('sin cupo'))
+    await sePrende()
+    abrirVentana()
+    await ventanaDeBasico()
+  })
+})
+
+describe('Equipo: sin una copia que diga «llena», «Invitar» no espera a la lectura', () => {
+  it.each<[string, SeatStatus | undefined]>([
+    ['la primera lectura, sin copia', undefined],
+    ['la copia dice que hay lugar', conLugar],
+  ])('%s: no se apaga y abre el formulario', (_caso, copia) => {
+    m.leerCupo.mockReturnValue(new Promise(() => {}))
+    pintar(copia)
+    expect(invitar()).toBeEnabled()
+    fireEvent.click(invitar())
+    expect(screen.getByText('formulario de invitar')).toBeInTheDocument()
+  })
+})
+
+describe('Equipo: «Llegaste al límite» ya está abierta y llega otro cupo', () => {
+  beforeEach(() => {
+    simularAnimacionDeSalida('dialog')
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const abierta = async () => {
+    const { cliente } = await montar(basicoLleno)
+    abrirVentana()
+    await ventanaDeBasico()
+    const ventana = screen.getByRole('dialog')
+    const llega = async (cupo: Partial<SeatStatus>) => {
+      m.leerCupo.mockResolvedValue(cupo)
+      await act(() => cliente.refetchQueries({ queryKey: ['seatStatus', 'v1'] }))
+      await asentar()
+    }
+    return { ventana, decia: ventana.textContent, llega }
+  }
+
+  it('con lugar: se cierra sin cambiar de texto (nunca «Gratis») y, si se vuelve a llenar, no sale sola', async () => {
+    const { ventana, decia, llega } = await abierta()
+    await llega(conLugar)
+    expect(ventana).toHaveAttribute('data-state', 'closed')
+    expect(ventana.textContent).toBe(decia)
+    terminarAnimacion(ventana)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await llega(basicoLleno)
+    await cupoLeido()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('también lleno, con otro plan: sigue abierta y dice lo que decía al abrirse', async () => {
+    const { ventana, decia, llega } = await abierta()
+    await llega(plusLleno)
+    expect(ventana).toHaveAttribute('data-state', 'open')
+    expect(ventana.textContent).toBe(decia)
   })
 })

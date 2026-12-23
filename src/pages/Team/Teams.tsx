@@ -1,6 +1,6 @@
 import { replaceEqualDeep, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
-import { ArrowUpDown, Clock, MoreHorizontal, Pencil, UserMinus, UserPlus, Search, X, Lock, Sparkles } from 'lucide-react'
+import { ArrowUpDown, Clock, Loader2, MoreHorizontal, Pencil, UserMinus, UserPlus, Search, X, Lock, Sparkles } from 'lucide-react'
 import { useState, useCallback, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
@@ -28,7 +28,7 @@ import { useInvalidarConteosDePuesto, usePositions } from '@/hooks/useRh'
 import { useTeamInvitationTour } from '@/hooks/useTeamInvitationTour'
 import { useToast } from '@/hooks/use-toast'
 import teamService, { type Invitation, type PaginatedTeamResponse } from '@/services/team.service'
-import { getVenueSeatStatus } from '@/services/features.service'
+import { getVenueSeatStatus, type SeatStatus } from '@/services/features.service'
 import { TeamMember, StaffRole } from '@/types'
 import { filterSuperadminFromTeam, getRoleBadgeColor, canViewSuperadminInfo } from '@/utils/role-permissions'
 import { Currency } from '@/utils/currency'
@@ -123,26 +123,40 @@ function TeamsContent() {
   // ─── Free-plan seat cap ────────────────────────────────────────────────────
   // Proactive paywall on "Invitar": Free venues at the 2-seat cap can't add users.
   // `allowed === false` ⇒ blocked. `cap === null` ⇒ unlimited (paid/exempt).
-  const { data: seatStatus, refetch: releerCupo } = useQuery({
+  const {
+    data: seatStatus,
+    isFetching: leyendoCupo,
+    refetch: releerCupo,
+  } = useQuery({
     queryKey: ['seatStatus', venueId],
     queryFn: () => getVenueSeatStatus(venueId),
     enabled: !!venueId,
   })
   const seatCapReached = seatStatus?.allowed === false
+  // La copia guardada dice «llena» y la lectura nueva viene en camino (regresa de pagar otro plan): «Invitar» la espera.
+  const confirmandoCupo = seatCapReached && leyendoCupo
   const [showSeatCapUpsell, setShowSeatCapUpsell] = useState(false)
+  // En cuanto hay lugar la ventana se apaga, no sólo se esconde: si el negocio se vuelve a llenar, no sale sola.
+  if (showSeatCapUpsell && !seatCapReached) setShowSeatCapUpsell(false)
+  // El cupo que la abrió, aparte de si está abierta: de él salen sus textos, también mientras se desvanece al cerrarse.
+  const [cupoDelTope, setCupoDelTope] = useState<SeatStatus>()
+  const abrirVentanaDelTope = (cupo?: SeatStatus) => {
+    setCupoDelTope(cupo)
+    setShowSeatCapUpsell(true)
+  }
 
   // Lo que dice la ventana. Con un plan nuevo (`limite`) se nombra el que tiene: no todo tope es el de Gratis.
   // Quien no puede mejorar el plan no ve el botón (rebotaría en «Acceso denegado»): se le dice a quién pedírselo (`cta: null`).
   const puedeMejorar = usePuedeMejorarElPlan()
   const textosDelTope = () => {
-    const limite = seatStatus?.limite
+    const limite = cupoDelTope?.limite
     if (!limite) {
       const title = t('seatCap.title')
       if (!puedeMejorar) return { title, desc: t('seatCap.descAskOwner'), cta: null }
       return { title, desc: t('seatCap.desc'), cta: t('seatCap.cta') }
     }
     const { plan, sube } = limite
-    const datos = { plan, count: seatStatus.cap ?? 0, sube: sube?.plan, usuarios: sube?.usuarios }
+    const datos = { plan, count: cupoDelTope.cap ?? 0, sube: sube?.plan, usuarios: sube?.usuarios }
     const title = t('seatCap.planTitle', datos)
     if (!puedeMejorar) return { title, desc: t('seatCap.planDescAskOwner', datos), cta: null }
     const desc = !sube ? 'seatCap.planDescContact' : sube.usuarios === null ? 'seatCap.planDescUnlimited' : 'seatCap.planDescUsers'
@@ -954,9 +968,17 @@ function TeamsContent() {
           <Button
             id="invite-member-button"
             data-tour="team-invite-btn"
-            onClick={() => (seatCapReached ? setShowSeatCapUpsell(true) : setShowInviteDialog(true))}
+            disabled={confirmandoCupo}
+            aria-busy={confirmandoCupo}
+            onClick={() => (seatCapReached ? abrirVentanaDelTope(seatStatus) : setShowInviteDialog(true))}
           >
-            {seatCapReached ? <Lock className="h-4 w-4 mr-2" /> : <UserPlus className="h-4 w-4 mr-2" />}
+            {confirmandoCupo ? (
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            ) : seatCapReached ? (
+              <Lock className="h-4 w-4 mr-2" />
+            ) : (
+              <UserPlus className="h-4 w-4 mr-2" />
+            )}
             {t('header.inviteButton')}
           </Button>
           <InviteTeamMemberDialog
@@ -977,7 +999,7 @@ function TeamsContent() {
               // siga en camino: sin datos todavía, `refetch` regresa ésa misma, que pudo salir antes de que alguien ampliara el plan.
               void queryClient.cancelQueries({ queryKey: ['seatStatus', venueId] })
               void releerCupo().then(({ isSuccess, data }) => {
-                if (isSuccess && data?.allowed === false) setShowSeatCapUpsell(true)
+                if (isSuccess && data?.allowed === false) abrirVentanaDelTope(data)
               })
             }}
           />
