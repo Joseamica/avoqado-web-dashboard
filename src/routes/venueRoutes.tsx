@@ -129,6 +129,7 @@ import {
   Refunds,
   PromotionSales,
   AppliedDiscounts,
+  KitchenHistory,
   SalesSummary,
   IncomeStatement,
   BankReconciliation,
@@ -338,6 +339,13 @@ export function createVenueRoutes(): RouteObject[] {
     {
       path: 'reports/discounts',
       children: [{ index: true, element: <AppliedDiscounts /> }],
+    },
+    // Historial de cocina (hz:nube0000:na45839e). El FeatureGate KITCHEN_DISPLAY vive dentro de la página; can('reports:read') ya llega
+    // filtrado por marca blanca desde el SERVIDOR, así que este candado también cubre la entrada por la dirección.
+    {
+      path: 'reports/kitchen-history',
+      element: <PermissionProtectedRoute permission="reports:read" />,
+      children: [{ index: true, element: <KitchenHistory /> }],
     },
     // Bancos — hub de banca en vivo (PRO, teaser visible). Permiso financialConnections:manage;
     // el FeatureGate PRO vive dentro de cada página. Distinto de contabilidad/bancos (conciliación).

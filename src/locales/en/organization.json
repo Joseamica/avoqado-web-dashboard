@@ -1127,6 +1127,7 @@
       "intentId": "Device submission",
       "deviceId": "Device",
       "abiertaSinRedEn": "Opened offline at",
+      "horaDelAparato": "Time on the device (UTC)",
       "visitaNueva": "New visit",
       "cuentasDeOtroMesero": "Another server's checks",
       "cuentaOriginal": "Original check",

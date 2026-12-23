@@ -323,6 +323,7 @@ export const PaymentMethods = lazyWithRetry(() => import('@/pages/Reports/Paymen
 export const Refunds = lazyWithRetry(() => import('@/pages/Reports/Refunds'))
 export const PromotionSales = lazyWithRetry(() => import('@/pages/Reports/PromotionSales'))
 export const AppliedDiscounts = lazyWithRetry(() => import('@/pages/Reports/AppliedDiscounts'))
+export const KitchenHistory = lazyWithRetry(() => import('@/pages/Reports/KitchenHistory'))
 export const HomeDashboardCharts = lazyWithRetry(() => import('@/pages/Reports/HomeDashboardCharts'))
 
 // Demo Pages (temporary)

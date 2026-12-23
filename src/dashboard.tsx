@@ -97,6 +97,7 @@ const routeKeyMap: Record<string, string> = {
   groups: 'sidebar:routes.customerGroups',
   bundles: 'sidebar:routes.bundles',
   'sales-summary': 'sidebar:routes.reportSalesSummary',
+  'kitchen-history': 'sidebar:reportsMenu.kitchenHistory',
   'sales-by-item': 'sidebar:routes.reportSalesByItem',
   'sales-by-category': 'sidebar:routes.reportSalesByCategory',
   'home-charts': 'sidebar:routes.reportHomeCharts',
