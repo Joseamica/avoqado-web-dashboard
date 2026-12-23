@@ -159,7 +159,7 @@ describe('Movimientos', () => {
 describe('Aviso al apagar «Acepta paquetes» en Yin', () => {
   const apagarYin = () => pintar(<PaquetesQueDejanDeVenderse venueId="v1" productId="yin" acepta={false} />)
 
-  it('con otra clase usable: «“8 CLASES” ya no servirá para Yin…»; si era la única, el aviso de hoy', async () => {
+  it('con otra clase usable: «8 CLASES ya no servirá para Yin…»; si era la única, el aviso de hoy', async () => {
     paquetes.getCreditPacks.mockResolvedValue([
       paquete('8 CLASES', [renglon(seis())]),
       paquete('Sólo Yin', [renglon([clase('Yin')])]),
@@ -167,7 +167,7 @@ describe('Aviso al apagar «Acepta paquetes» en Yin', () => {
       paquete('Sin Yin', [renglon([clase('Hatha'), clase('Vinyasa')])]),
     ])
     apagarYin()
-    expect(await screen.findByText('“8 CLASES” ya no servirá para Yin mientras esto siga apagado.')).toBeInTheDocument()
+    expect(await screen.findByText('«8 CLASES» ya no servirá para Yin mientras esto siga apagado.')).toBeInTheDocument()
     expect(
       screen.getByText('Está en 2 paquetes («Sólo Yin», «Las demás tampoco»): no se venden mientras esto siga apagado.'),
     ).toBeInTheDocument()
@@ -181,7 +181,7 @@ describe('Aviso al apagar «Acepta paquetes» en Yin', () => {
       paquete('Dúo', [renglon([clase('Yin'), clase('Hatha', NO_DISPONIBLE)])]),
     ])
     apagarYin()
-    expect(await screen.findByText('“8 CLASES” y “Dúo” ya no servirán para Yin mientras esto siga apagado.')).toBeInTheDocument()
+    expect(await screen.findByText('«8 CLASES» y «Dúo» ya no servirán para Yin mientras esto siga apagado.')).toBeInTheDocument()
     expect(screen.queryByText(/no se vende/)).not.toBeInTheDocument()
   })
 })

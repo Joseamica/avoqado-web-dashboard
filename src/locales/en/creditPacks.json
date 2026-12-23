@@ -189,6 +189,9 @@
     "quedan_zero": "None left.",
     "quedan_one": "{{count}} left.",
     "quedan_other": "{{count}} left.",
+    "quedanDe_zero": "None left of {{producto}}.",
+    "quedanDe_one": "{{count}} of {{producto}} left.",
+    "quedanDe_other": "{{count}} of {{producto}} left.",
     "no": "No, it's already done",
     "siRedimir": "Yes, redeem another",
     "siAjustar": "Yes, make another adjustment"

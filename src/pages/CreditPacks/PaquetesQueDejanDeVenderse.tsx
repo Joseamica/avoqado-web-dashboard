@@ -36,7 +36,7 @@ function Aviso({ venueId, productId }: { venueId: string; productId: string }) {
             paquetes: enLista(
               i18n.language,
               'conjunction',
-              sinElla.map(p => `“${p.nombre}”`),
+              sinElla.map(p => `«${p.nombre}»`),
             ),
             clase: sinElla[0].clase,
           }),

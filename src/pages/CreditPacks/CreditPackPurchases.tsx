@@ -672,7 +672,14 @@ export default function CreditPackPurchasesTab() {
                       hora: formatTime(repetido.reservations.startsAt),
                     }),
                   repetido.otherPack && t('repetido.otroPaquete'),
-                  repetido.remaining !== null && t('repetido.quedan', { count: repetido.remaining }),
+                  // Si arriba se nombró otro, se dice de cuál quedan: «Quedan 3» parecería de aquél.
+                  repetido.remaining !== null &&
+                    (repetido.productName || repetido.reservations?.productName
+                      ? t('repetido.quedanDe', {
+                          count: repetido.remaining,
+                          producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                        })
+                      : t('repetido.quedan', { count: repetido.remaining })),
                 ]
                   .filter(Boolean)
                   .join(' ')}

@@ -371,18 +371,20 @@ it.each([
   ['tres a mano', { earlierQuantity: -2 }, null, `repetido.descontado:Lupita:1:Yoga:H(${A_LAS}) repetido.antesDescontado:2`],
   ['sumó dos veces', { quantity: 2, earlierQuantity: 3 }, null, `repetido.agregado:Lupita:2:Yoga:H(${A_LAS}) repetido.antesAgregado:3`],
   // hz:cf6cbc51:D5: otro de sus paquetes también paga esta clase; se nombra lo que de verdad se movió, no el paquete que se está tocando.
-  ['a mano, de un paquete para varias clases', { productName: 'Hatha o Yoga' }, null, `repetido.descontado:Lupita:1:Hatha o Yoga:H(${A_LAS})`],
+  // Y los que quedan dicen de cuál son: «Quedan 4» parecería de aquél.
+  ['a mano, de un paquete para varias clases', { productName: 'Hatha o Yoga' }, null, `repetido.descontado:Lupita:1:Hatha o Yoga:H(${A_LAS})`, 'repetido.quedanDe:4:Yoga'],
   [
     'sus reservas, de clases distintas',
     { createdByName: null, quantity: -2 },
     { count: 2, quantity: -2, only: true, productName: 'Hatha y Yoga' },
     'repetido.reserva:2:2:Hatha y Yoga:H(CLASE)',
+    'repetido.quedanDe:4:Yoga',
   ],
-])('dice todo lo que ya se le descontó hoy: %s', async (_n, hecho, reservas, texto) => {
+])('dice todo lo que ya se le descontó hoy: %s', async (_n, hecho, reservas, texto, quedan = 'repetido.quedan:4') => {
   const CLASE = '2026-12-22T16:00:00.000Z'
   paquetes.redeemItem.mockRejectedValueOnce(yaHayOtro('t1', { ...hecho, ...(reservas && { reservations: { ...reservas, startsAt: CLASE } }) }))
   await pintar()
   fireEvent.click(await screen.findByRole('button', { name: /actions\.redeem/ }))
   fireEvent.click(within(await ventana()).getByRole('button', { name: 'redeem.confirm' }))
-  expect(await within(await pregunta()).findByText(`${texto.replace('CLASE', CLASE)} repetido.quedan:4`)).toBeInTheDocument()
+  expect(await within(await pregunta()).findByText(`${texto.replace('CLASE', CLASE)} ${quedan}`)).toBeInTheDocument()
 })
