@@ -74,8 +74,8 @@ const enviado = async (n = 1) => {
   return svc.updateMenuCategory.mock.calls[n - 1][2] as Record<string, unknown>
 }
 const ids = (lista: unknown) => (lista as Array<{ value: string }>).map(x => x.value)
-/** La ✕ de un chip: el chip enseña su nombre y, si se puede quitar, el ícono. */
-const chip = (nombre: string) => screen.findByText(nombre, undefined, ESPERA)
+/** El chip completo de un producto: enseña su nombre y, si se puede quitar, la ✕. */
+const chip = async (nombre: string) => (await screen.findByText(nombre, undefined, ESPERA)).closest('div')!
 
 beforeEach(() => {
   svc.updateMenuCategory.mockReset()
@@ -90,7 +90,9 @@ describe('quitar un producto de la categoría', { timeout: 20_000 }, () => {
   it('🔴 la ✕ de la BBQ manda sólo la BBQ como quitada, y no reenvía los que quedan', async () => {
     pintar()
 
-    fireEvent.click(await chip('Hamburguesa BBQ'))
+    const bbq = await chip('Hamburguesa BBQ')
+    expect(bbq.querySelector('svg')).not.toBeNull() // con su ✕
+    fireEvent.click(bbq)
     await waitFor(() => expect(botonGuardar()).toBeEnabled(), ESPERA)
     fireEvent.click(botonGuardar())
 
