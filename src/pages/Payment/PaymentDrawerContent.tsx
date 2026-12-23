@@ -508,9 +508,13 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           // hz:fe3173c2:D2: los cargos de un pedido de app (bolsa, envío propio) y su promoción, como en el detalle de la venta.
           const isAppOrder = payment.order ? totalesDelPedido(payment.order).isAppOrder : false
           // Una cortesía encima de un descuento en pesos se guarda sin tope (150 − 160 y total 0): como el recibo del SERVIDOR, no
-          // descuenta más que el subtotal. En pedidos de app la promoción sí puede comerse los cargos.
+          // descuenta más que el subtotal. No se topa en pedidos de app (la promoción puede comerse los cargos) ni en pagos manuales
+          // (su descuento puede comerse el IVA capturado).
           const descuentoGuardado = Number(payment.order?.discountAmount) || 0
-          const orderDiscount = isAppOrder ? descuentoGuardado : Math.min(descuentoGuardado, Math.max(0, grossSubtotal))
+          const orderDiscount =
+            isAppOrder || payment.order?.source === 'DASHBOARD_MANUAL'
+              ? descuentoGuardado
+              : Math.min(descuentoGuardado, Math.max(0, grossSubtotal))
           const showDiscountRow = orderDiscount > 0
           // Los cargos que cobró la app EN ESTE cobro son los que guardó al llegar el pedido (`deliveryFeeAmount`), el mismo dato que el
           // recibo; nunca los de la orden de hoy, que un ajuste o un retiro posteriores cambian (Codex r1 #2, r2 #1, r3 #1). Sólo si con

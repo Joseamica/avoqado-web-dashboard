@@ -154,6 +154,13 @@ describe('PaymentDrawerContent · cobro en partes y devolución', () => {
     expect(visto).toMatchObject({ subtotal: '$21.35', descuento: '−$2.13', deEsteCobro: null })
   })
 
+  it('un pago manual guarda el descuento contra monto + IVA: no se topa (100 − 110 + 16 = 6)', async () => {
+    const visto = await pintar(
+      pago({ source: 'DASHBOARD_MANUAL', subtotal: '100', discountAmount: '110', taxAmount: '16', total: '6' }, { amount: '6' }),
+    )
+    expect(visto).toMatchObject({ subtotal: '$100.00', descuento: '−$110.00', deEsteCobro: null, total: '$6.00' })
+  })
+
   it('un cobro sin venta ligada queda como antes', async () => {
     const visto = await pintar({ ...pago({}), order: null })
     expect(visto).toMatchObject({ subtotal: '$39.47', deEsteCobro: null, total: '$39.47' })
