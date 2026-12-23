@@ -137,6 +137,7 @@
       "tax": "Tax",
       "tip": "Tip",
       "total": "Total",
+      "serviceCharge": "Service charge",
       "deliveryFee": "Delivery order charges",
       "appPromotion": "App promotion"
     },

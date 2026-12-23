@@ -10,12 +10,14 @@ import { useEffect, useState } from 'react'
 import DashboardCommandPalette from './components/Sidebar/DashboardCommandPalette'
 import type { SidebarMeta } from './components/Sidebar/app-sidebar'
 import { DemoBanner } from './components/DemoBanner'
+import { AvisoDeImpresoraQueNoImprime } from '@/components/AvisoDeImpresoraQueNoImprime'
 import { TrialStatusBanner } from './components/TrialStatusBanner'
 import { PaymentSetupAlert } from './components/PaymentSetupAlert'
 import { VenueSuspendedScreen } from './components/VenueSuspendedScreen'
 import { StaffRole } from './types'
-import { isDemoVenueStatus } from './types/superadmin'
+import { isDemoVenueStatus, isOutOfServiceVenueStatus } from './types/superadmin'
 import { useCurrentVenue } from './hooks/use-current-venue'
+import { useAccess } from './hooks/use-access'
 import { Button } from './components/ui/button'
 import { Shield, ArrowLeft } from 'lucide-react'
 import { NotificationBell } from './components/notifications/NotificationBell'
@@ -38,6 +40,7 @@ import { esIdDeRegistro } from './lib/esIdDeRegistro'
 import { ChatReferencesProvider } from './context/ChatReferencesContext'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import api from './api'
+import { useToast } from './hooks/use-toast'
 import { LoadingScreen } from './components/spinner'
 
 // Segmentos que son sólo carpeta (no hay pantalla en esa ruta): la miga los pinta como texto, sin liga (evita el 404).
@@ -184,11 +187,14 @@ const routeKeyMap: Record<string, string> = {
 
 function DashboardContent() {
   const { t } = useTranslation()
+  const { t: tVenue } = useTranslation('venue')
+  const { toast } = useToast()
   const location = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { user, authorizeVenue, allVenues, activeVenue } = useAuth()
+  const { user, authorizeVenue, allVenues, activeVenue, switchVenue } = useAuth()
   const { venue, venueSlug, fullBasePath, isLoading, hasVenueAccess } = useCurrentVenue()
+  const { access, can } = useAccess()
   const { customSegments } = useBreadcrumb()
 
   // Mount the inventory welcome tour orchestrator here (stable across
@@ -312,6 +318,13 @@ function DashboardContent() {
       queryClient.invalidateQueries({ queryKey: ['status'] })
       window.location.reload()
     },
+    onError: (error: any) => {
+      toast({
+        title: tVenue('venueSuspended.reactivateErrorTitle'),
+        description: error?.response?.data?.message || tVenue('venueSuspended.reactivateError'),
+        variant: 'destructive',
+      })
+    },
   })
 
   // Si está cargando el venue, mostrar estado de carga
@@ -327,17 +340,23 @@ function DashboardContent() {
   const isSuperadmin = user?.role === StaffRole.SUPERADMIN
 
   if (venue && (isVenueSuspended || isVenueAdminSuspended || isVenueClosed) && !isSuperadmin) {
-    const canReactivate = isVenueSuspended && [StaffRole.OWNER, StaffRole.ADMIN].includes(user?.role as StaffRole)
+    // El permiso que pide el SERVIDOR para suspender y reactivar: el dueño de la organización lo tiene aunque aquí su puesto sea otro.
+    // Mientras carga, o si no carga, el puesto en ESTA sucursal (quien es cajera aquí y administradora en otra no la reactiva).
+    const roleHere = user?.venues?.find(v => v.id === venue.id)?.role ?? user?.role
+    const canManage = access ? can('venues:manage') : [StaffRole.OWNER, StaffRole.ADMIN].includes(roleHere as StaffRole)
+    const canReactivate = isVenueSuspended && canManage
+    const otra = user?.venues?.find(v => v.id !== venue.id && !isOutOfServiceVenueStatus(v.status))
 
     return (
       <VenueSuspendedScreen
         status={venue.status as 'SUSPENDED' | 'ADMIN_SUSPENDED' | 'CLOSED'}
         venueName={venue.name}
+        planVenueId={canManage && !isVenueClosed ? venue.id : undefined}
         suspensionReason={venue.suspensionReason}
         canReactivate={canReactivate}
         onReactivate={() => reactivateVenueMutation.mutate()}
         isReactivating={reactivateVenueMutation.isPending}
-        otherVenuesAvailable={(user?.venues?.length || 0) > 1}
+        onSelectOther={otra && (() => void switchVenue(otra.slug).catch(() => {}))}
       />
     )
   }
@@ -503,6 +522,9 @@ function DashboardContent() {
 
         {/* Trial Status Banner - show for non-demo venues with active feature trials */}
         {venue?.status !== 'TRIAL' && venue?.status !== 'LIVE_DEMO' && <TrialStatusBanner />}
+
+        {/* Una impresora de cocina que no imprime se ve desde cualquier página (hz:ffa5d034:D3). */}
+        <AvisoDeImpresoraQueNoImprime />
 
         <div className="flex flex-col flex-1 gap-4 p-4">
           {/* Main Content */}

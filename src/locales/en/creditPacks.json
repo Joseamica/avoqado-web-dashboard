@@ -83,6 +83,7 @@
   "purchases": {
     "title": "Purchases",
     "emptyState": "No purchases found",
+    "searchCapped": "Too many matches: only purchases from the newest customers are shown. Type more of the name, email or phone.",
     "columns": {
       "customer": "Customer",
       "pack": "Pack",
@@ -97,6 +98,7 @@
   "transactions": {
     "title": "Transactions",
     "emptyState": "No transactions found",
+    "searchCapped": "Too many matches: only transactions from the newest customers are shown. Type more of the name, email or phone.",
     "columns": {
       "date": "Date",
       "customer": "Customer",
@@ -115,6 +117,7 @@
     "refundFromOrder": "Refund from the order",
     "redeem": "Redeem",
     "adjust": "Adjust Balance",
+    "changeExpiration": "Change expiration",
     "viewPurchases": "View Purchases",
     "removeItem": "Remove Item"
   },
@@ -136,7 +139,8 @@
     "title": "Redeem Credit",
     "quantityLabel": "Quantity to redeem",
     "confirm": "Redeem",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "enDuda": "We couldn't tell if it went through. Click “Redeem” again: if it was already deducted, it won't be deducted twice."
   },
   "adjust": {
     "title": "Adjust Balance",
@@ -144,7 +148,42 @@
     "reasonLabel": "Adjustment reason",
     "reasonPlaceholder": "Why is the balance being adjusted?",
     "confirm": "Adjust",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "enDuda": "We couldn't tell if it went through. Click “Adjust” again: if it was already applied, it won't be applied twice."
+  },
+  "expiration": {
+    "title": "Change expiration",
+    "dateLabel": "Expires on",
+    "wholeDay": "It can be used through the end of that day.",
+    "outOfRange": "Choose a date from today up to 5 years from now.",
+    "stopsFirstClass": "Once you set a date, it stops counting from the first class.",
+    "reasonLabel": "Reason for the change",
+    "reasonPlaceholder": "E.g. Bought on December 9",
+    "confirm": "Save",
+    "cancel": "Cancel",
+    "success": "The pack now expires on {{date}}",
+    "reservationsAfter_one": "{{count}} booking remains after that date. It was not cancelled.",
+    "reservationsAfter_other": "{{count}} bookings remain after that date. They were not cancelled.",
+    "enDuda": "We couldn't tell if it went through. Click “Save” again: if it was already changed, nothing else happens."
+  },
+  "repetido": {
+    "title": "Is this another one?",
+    "descontado": "{{quien}} already deducted {{cantidad}} of {{producto}} at {{hora}}.",
+    "agregado": "{{quien}} already added {{cantidad}} of {{producto}} at {{hora}}.",
+    "antesDescontado_one": "{{count}} more had already been deducted before that.",
+    "antesDescontado_other": "{{count}} more had already been deducted before that.",
+    "antesAgregado_one": "{{count}} more had already been added before that.",
+    "antesAgregado_other": "{{count}} more had already been added before that.",
+    "reserva_one": "Their {{producto}} booking today at {{hora}} already deducted {{cantidad}}.",
+    "reserva_other": "Their {{count}} {{producto}} bookings today already deducted {{cantidad}}.",
+    "alguien": "Someone",
+    "otroPaquete": "It was from another of their packs.",
+    "quedan_zero": "None left.",
+    "quedan_one": "{{count}} left.",
+    "quedan_other": "{{count}} left.",
+    "no": "No, it's already done",
+    "siRedimir": "Yes, redeem another",
+    "siAjustar": "Yes, make another adjustment"
   },
   "toasts": {
     "createSuccess": "Credit pack created successfully",
@@ -221,7 +260,8 @@
     "returnedNoAmountNoClasses": "Returned by {{who}} on {{date}}",
     "returnedNoWhoNoAmount_one": "Returned on {{date}}, {{count}} class",
     "returnedNoWhoNoAmount_other": "Returned on {{date}}, {{count}} classes",
-    "returnedNoWhoNoAmountNoClasses": "Returned on {{date}}"
+    "returnedNoWhoNoAmountNoClasses": "Returned on {{date}}",
+    "imported": "Brought from another system"
   },
   "notSold": {
     "label": "Not on sale",

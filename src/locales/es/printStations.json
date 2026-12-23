@@ -243,5 +243,20 @@
     "errors": {
       "notReleased": "La pantalla de cocina todavía no está disponible para clientes. Pídele a Avoqado que la active."
     }
+  },
+  "notPrinting": {
+    "title_one": "{{station}} · no imprime desde las {{time}}: falta {{count}} comanda",
+    "title_other": "{{station}} · no imprime desde las {{time}}: faltan {{count}} comandas",
+    "description": "Lo reporta {{device}}. Que alguien revise que la impresora esté prendida y con papel, y que ese aparato esté en la misma red. Este aviso se quita solo cuando salgan.",
+    "staleTitle_one": "Lo último que se supo de {{device}} ({{time}}): a {{station}} le faltaba {{count}} comanda",
+    "staleTitle_other": "Lo último que se supo de {{device}} ({{time}}): a {{station}} le faltaban {{count}} comandas",
+    "staleDescription": "Desde entonces no hay noticias, así que no sabemos si ya salieron. Pregunta en {{station}}.",
+    "unknownDevice": "una tablet",
+    "show": "Ver comandas",
+    "since": "desde las {{time}}",
+    "more_one": "y {{count}} más",
+    "more_other": "y {{count}} más",
+    "dismiss": "Quitar",
+    "goToPrinters": "Ver impresoras"
   }
 }

@@ -36,6 +36,15 @@ export const soloLoQueCambio = <T extends object>(datos: T, abierto: object | un
     : datos
 
 /**
+ * Lo mismo para un descuento, con el tipo y su número SIEMPRE juntos (hz:ca356e9f:D1): si otra persona lo volvió «Cortesía» (guarda
+ * 100) con este formulario abierto, pasar a «Porcentaje» viendo 50 mandaba sólo el tipo y quedaba 100 %.
+ */
+export const descuentoQueCambio = <T extends { type: unknown; value: unknown }>(datos: T, abierto: object | undefined): Partial<T> => {
+  const cambio = soloLoQueCambio(datos, abierto)
+  return 'type' in cambio || 'value' in cambio ? { ...cambio, type: datos.type, value: datos.value } : cambio
+}
+
+/**
  * D37 (21-nov-2026): «Válido desde/hasta» es un DÍA DEL NEGOCIO, en su zona: desde = 00:00 de ese día, hasta = 23:59:59.999. Antes el
  * panel mandaba 'YYYY-MM-DD' y el SERVIDOR lo guardaba a las 00:00 UTC: un cupón «hasta el 1-dic» dejaba de servir el 30-nov a las
  * 6 p. m. en México. Misma regla que `BundleEditor` (paquetes) y `parseCouponDate` del MCP.

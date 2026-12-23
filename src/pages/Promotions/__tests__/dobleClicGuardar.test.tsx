@@ -144,8 +144,7 @@ describe('D38 · un doble clic en guardar manda UNA petición', () => {
 
   it('Crear descuento desde el cupón (ventana): dos clics en «Crear» ⇒ un solo POST', async () => {
     svc.createDiscount.mockImplementation(enVuelo)
-    pintar(<CreateDiscountDialog venueId="v1" onSuccess={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: 'discounts.create.title' }))
+    pintar(<CreateDiscountDialog venueId="v1" open onOpenChange={vi.fn()} onSuccess={vi.fn()} />)
     await dobleClic(await screen.findByRole('button', { name: 'discounts.actions.create' }))
     await unaSolaVez(svc.createDiscount)
   })

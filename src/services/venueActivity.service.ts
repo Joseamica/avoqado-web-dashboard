@@ -19,6 +19,8 @@ export interface VenueActivityLogFilters {
   action?: string
   entity?: string
   search?: string
+  /** Claves separadas por coma: las acciones cuyo nombre en pantalla contiene `search`. */
+  searchActions?: string
   startDate?: string
   endDate?: string
 }
@@ -26,6 +28,8 @@ export interface VenueActivityLogFilters {
 export interface VenueActivityLogResponse {
   logs: VenueActivityLogEntry[]
   pagination: { page: number; pageSize: number; total: number; totalPages: number }
+  /** Id de la membresía → nombre, para leer quién autorizó. Un SERVIDOR viejo no lo manda. */
+  personas?: Record<string, string>
 }
 
 export async function getVenueActivityLog(
@@ -39,6 +43,7 @@ export async function getVenueActivityLog(
   if (filters?.action) params.set('action', filters.action)
   if (filters?.entity) params.set('entity', filters.entity)
   if (filters?.search) params.set('search', filters.search)
+  if (filters?.searchActions) params.set('searchActions', filters.searchActions)
   if (filters?.startDate) params.set('startDate', filters.startDate)
   if (filters?.endDate) params.set('endDate', filters.endDate)
   const response = await api.get(`/api/v1/dashboard/venues/${venueId}/activity-log?${params.toString()}`)

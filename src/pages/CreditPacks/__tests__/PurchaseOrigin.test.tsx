@@ -99,6 +99,16 @@ describe('La compra dice de dónde vino', () => {
     expect(await screen.findByText('Devuelto por Lupita Prueba el el-2026-12-14: $1,000.00, 10 clases')).toBeInTheDocument()
   })
 
+  it('traída de otro sistema (hz:c222f6db:D1): lo dice y no enseña un «$0.00» como si se hubiera cobrado', async () => {
+    paquetes.getPurchases.mockResolvedValue({
+      data: [compra({ amountPaid: 0, importada: true })],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    })
+    pintar('es')
+    expect(await screen.findByText('Traído de otro sistema')).toBeInTheDocument()
+    expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument()
+  })
+
   it('en inglés dice «Returned by … on …: $1,000, 10 classes»', async () => {
     pintar('en')
     expect(await screen.findByText(/^Returned by Lupita Prueba on el-2026-12-14: .*1,000\.00, 10 classes$/)).toBeInTheDocument()
@@ -173,6 +183,7 @@ describe('La compra dice de dónde vino', () => {
   })
 
   it('H6 · una compra que viene de un folio no ofrece «Reembolsar»: ofrece devolver desde la venta, con su liga', async () => {
+    permisos.lista = new Set(['orders:read', 'creditPacks:delete'])
     paquetes.getPurchases.mockResolvedValue({
       data: [
         compra({ id: 'folio', origen: { folio: 'W7K3P', orderId: 'ord0' } }),
@@ -210,7 +221,7 @@ describe('La compra dice de dónde vino', () => {
   })
 
   it('H6 · sin orders:read la compra de folio no lleva liga: el texto va sin ser un enlace', async () => {
-    permisos.lista = new Set()
+    permisos.lista = new Set(['creditPacks:delete'])
     paquetes.getPurchases.mockResolvedValue({
       data: [compra({ id: 'folio', origen: { folio: 'W7K3P', orderId: 'ord0' } })],
       meta: { page: 1, limit: 20, total: 1, totalPages: 1 },

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, RefreshCw } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { ArrowLeft, Plus, RefreshCw } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -18,7 +18,7 @@ import couponService from '@/services/coupon.service'
 import { limiteParaGuardar, soloLoQueCambio, vigenciaDelFormulario, vigenciaParaFormulario } from './paraGuardar'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import discountService from '@/services/discount.service'
-import type { CreateCouponRequest } from '@/types/discount'
+import type { CreateCouponRequest, Discount } from '@/types/discount'
 
 import { CreateDiscountDialog } from './components/CreateDiscountDialog'
 
@@ -59,7 +59,15 @@ export default function CouponForm() {
     enabled: !!venueId,
   })
 
-  const discounts = discountsData?.data || []
+  // La lista trae sólo descuentos activos y tarda en refrescarse: se le agrega el elegido que no trae (el que se acaba de crear
+  // aquí o el del cupón que se edita). Radix avisa un valor vacío, que nadie puede elegir, cuando el elegido no está entre sus
+  // opciones: por eso `onValueChange` lo ignora.
+  const [recienCreado, setRecienCreado] = useState<Discount | null>(null)
+  const [listaAbierta, setListaAbierta] = useState(false)
+  const [creandoDescuento, setCreandoDescuento] = useState(false)
+  const deLaLista = discountsData?.data || []
+  const elegido = recienCreado ?? existingCoupon?.discount
+  const discounts = elegido && !deLaLista.some(d => d.id === elegido.id) ? [elegido, ...deLaLista] : deLaLista
 
   // Form setup
   const form = useForm<CreateCouponRequest & { active: boolean }>({
@@ -197,7 +205,13 @@ export default function CouponForm() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>{t('coupons.form.fields.discount')}</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value} disabled={isEditing}>
+                    <Select
+                      open={listaAbierta}
+                      onOpenChange={setListaAbierta}
+                      onValueChange={id => id && field.onChange(id)}
+                      value={field.value}
+                      disabled={isEditing}
+                    >
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder={t('coupons.form.placeholders.discount')} />
@@ -213,7 +227,7 @@ export default function CouponForm() {
                             <SelectItem key={discount.id} value={discount.id}>
                               <div>
                                 <div>{discount.name}</div>
-                                <div className="text-xs text-muted-foreground">
+                                <div data-select-detail className="text-xs text-muted-foreground">
                                   {discount.type === 'PERCENTAGE' && `${discount.value}%`}
                                   {discount.type === 'FIXED_AMOUNT' && `$${discount.value}`}
                                   {discount.type === 'COMP' && '100%'}
@@ -224,7 +238,18 @@ export default function CouponForm() {
                         )}
                         <SelectSeparator />
                         <div className="p-1">
-                          <CreateDiscountDialog venueId={venueId} onSuccess={id => form.setValue('discountId', id)} />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="w-full justify-start font-normal"
+                            onClick={() => {
+                              setListaAbierta(false)
+                              setCreandoDescuento(true)
+                            }}
+                          >
+                            <Plus className="mr-2 h-4 w-4" />
+                            {t('discounts.create.title')}
+                          </Button>
                         </div>
                       </SelectContent>
                     </Select>
@@ -376,6 +401,16 @@ export default function CouponForm() {
           </Card>
         </form>
       </Form>
+
+      <CreateDiscountDialog
+        venueId={venueId}
+        open={creandoDescuento}
+        onOpenChange={setCreandoDescuento}
+        onSuccess={discount => {
+          setRecienCreado(discount)
+          form.setValue('discountId', discount.id, { shouldValidate: true })
+        }}
+      />
     </div>
   )
 }

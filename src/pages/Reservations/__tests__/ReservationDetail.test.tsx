@@ -441,6 +441,21 @@ describe('ReservationDetail — la reserva cambió mientras tanto', () => {
     expect(svc.cancelReservation).toHaveBeenCalledTimes(1)
   })
 
+  it('ya la completó otra persona: lo dice sin error y vuelve a leer, sin moverse', async () => {
+    svc.checkIn.mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: { code: 'RESERVATION_INVALID_TRANSITION', message: 'No se puede cambiar de COMPLETED a CHECKED_IN', details: { status: 'COMPLETED' } },
+      },
+    })
+    await renderDetail()
+    const leidas = svc.getReservation.mock.calls.length
+    fireEvent.click(screen.getByText('actions.checkIn'))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'toasts.alreadyChanged' }))
+    await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(leidas))
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
   it('otro error (no RESERVATION_CHANGED) sigue como hoy: sólo el aviso, sin moverse', async () => {
     svc.checkIn.mockRejectedValueOnce({ response: { status: 409, data: { code: 'OTRA_COSA', message: 'No se puede' } } })
     await renderDetail()

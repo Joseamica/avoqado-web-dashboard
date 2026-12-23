@@ -80,7 +80,8 @@ export default function AppliedDiscounts() {
           title={t('appliedDiscounts.title', { defaultValue: 'Descuentos' })}
           className="text-2xl font-bold"
           tooltip={t('appliedDiscounts.info', {
-            defaultValue: 'Los descuentos que se dieron en las ventas del periodo, con su motivo, quién lo aplicó y quién lo aprobó.',
+            defaultValue:
+              'Los descuentos que se dieron en las ventas del periodo, con su motivo, quién lo aplicó y quién lo aprobó. Si una cuenta se separó, su descuento sale en cada cuenta con su parte, y arriba se cuenta una sola vez.',
           })}
         />
       </div>
@@ -214,7 +215,7 @@ export default function AppliedDiscounts() {
           <div className="flex items-center justify-between gap-3 border-t border-border/50 px-4 py-3">
             <p className="text-xs text-muted-foreground">
               {t('appliedDiscounts.pageInfo', {
-                defaultValue: 'Página {{page}} de {{totalPages}} · {{total}} descuentos',
+                defaultValue: 'Página {{page}} de {{totalPages}} · {{total}} renglones',
                 page: data.pagination.page,
                 totalPages: data.pagination.totalPages,
                 total: data.pagination.total,

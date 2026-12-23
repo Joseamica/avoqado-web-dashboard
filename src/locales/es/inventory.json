@@ -173,7 +173,9 @@
     },
     "messages": {
       "created": "Ingrediente creada exitosamente",
-      "updated": "Ingrediente actualizada exitosamente",
+      "updated": "Ingrediente actualizado",
+      "stockCostCorrected": "Lo que tienes valía {{before}} y ahora vale {{after}}.",
+      "stockCostKept": "Lo que entró con orden de compra, llegó de otra sucursal o está retenido conserva su precio.",
       "deleted": "Ingrediente eliminada exitosamente",
       "deleteFailed": "Error al eliminar Ingrediente",
       "createFailed": "Error al crear Ingrediente",
@@ -1886,6 +1888,7 @@
       "SPOILAGE": "Desperdicio"
     },
     "reasons": {
+      "costCorrection": "Corrección de costo: lo que había valía {{before}} y ahora vale {{after}}",
       "initialStock": "stock inicial",
       "received": "recibido",
       "damaged": "dañado",
@@ -1945,6 +1948,7 @@
       "title": "Información de {{type}}",
       "fallbackTitle": "Detalles",
       "pointOfSale": "Punto de venta",
+      "valueChange": "Cambio en lo que vale",
       "unchanged": "{{label}} (sigue en {{value}})",
       "moreThan": "{{quantity}} {{label}} (más que {{value}})",
       "lessThan": "{{quantity}} {{label}} (menos que {{value}})",
