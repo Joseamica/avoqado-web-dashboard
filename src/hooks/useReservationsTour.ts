@@ -63,7 +63,7 @@ export function useReservationsTour() {
             title: t('tour.list.title', { defaultValue: 'Reservas del día' }),
             description: t('tour.list.description', {
               defaultValue:
-                'Cada reservación con hora, comensales, mesa asignada y estado. Confírmalas, cámbialas de mesa o márcalas como no-show desde aquí.',
+                'Cada reservación con hora, comensales, mesa asignada y estado. Confírmalas, cámbialas de mesa o márcalas como «No se presentó» desde aquí.',
             }),
             side: 'top',
             align: 'start',

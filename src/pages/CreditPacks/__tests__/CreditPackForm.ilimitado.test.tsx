@@ -35,8 +35,8 @@ import CreditPackFormModal from '../CreditPackForm'
 vi.setConfig({ testTimeout: 30_000 })
 
 const PRODUCTOS = [
-  { id: 'p1', name: 'Lagree', price: 0 },
-  { id: 'p2', name: 'Shake', price: 80 },
+  { id: 'p1', name: 'Lagree', type: 'CLASS', price: 0 },
+  { id: 'p2', name: 'Shake', type: 'FOOD', price: 80 },
 ]
 
 function pintar(packId?: string) {

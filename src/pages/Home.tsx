@@ -36,7 +36,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDashboardData } from '@/hooks/useDashboardData'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useVenueTier } from '@/hooks/use-tier-feature-access'
@@ -553,7 +553,7 @@ export default function Home() {
                   <CardContent className="space-y-2 p-5">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-sm text-muted-foreground">{t('newHome.side.todaySettlement')}</p>
-                      <Tooltip>
+                      <TapTooltip>
                         <TooltipTrigger asChild>
                           <button
                             type="button"
@@ -567,7 +567,7 @@ export default function Home() {
                         <TooltipContent side="top" className="max-w-[260px] text-center">
                           {t('newHome.side.todaySettlementTooltip')}
                         </TooltipContent>
-                      </Tooltip>
+                      </TapTooltip>
                     </div>
                     {/* Toda la tarjeta navega: «Reintentar» sólo reintenta. */}
                     <div onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>

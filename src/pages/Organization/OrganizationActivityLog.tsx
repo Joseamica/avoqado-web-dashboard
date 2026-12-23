@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDebounce } from '@/hooks/useDebounce'
 import {
   getOrgActivityLog,
@@ -161,7 +161,7 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
                     <span className="inline-flex items-center gap-1">
                       {t('activityLog.columns.date')}
                       <span className="text-xs font-normal text-muted-foreground">({venueTimezoneShort})</span>
-                      <Tooltip>
+                      <TapTooltip>
                         <TooltipTrigger asChild>
                           <span tabIndex={0} className="cursor-help" aria-label={t('activityLog.timezoneNote', { timezone: venueTimezone, abbr: venueTimezoneShort })}>
                             <Info className="h-3 w-3 text-muted-foreground" aria-hidden />
@@ -170,7 +170,7 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
                         <TooltipContent className="max-w-xs">
                           <p className="text-xs">{t('activityLog.timezoneNote', { timezone: venueTimezone, abbr: venueTimezoneShort })}</p>
                         </TooltipContent>
-                      </Tooltip>
+                      </TapTooltip>
                     </span>
                   </TableHead>
                   <TableHead>{t('activityLog.columns.details')}</TableHead>

@@ -6,7 +6,7 @@ import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Loader2, ArrowRight, Info, ChefHat, Package, Sparkles, MapPin, AlertCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -332,7 +332,7 @@ export function QuickPriceEditDialog({ open, onOpenChange, row }: Props) {
                   {t('profitability.edit.unitCost')}
                   {isRecipe && (
                     <TooltipProvider>
-                      <Tooltip>
+                      <TapTooltip>
                         <TooltipTrigger asChild>
                           <button className="text-muted-foreground hover:text-foreground" type="button">
                             <Info className="h-3 w-3" />
@@ -341,7 +341,7 @@ export function QuickPriceEditDialog({ open, onOpenChange, row }: Props) {
                         <TooltipContent className="max-w-xs text-xs leading-relaxed">
                           {t('profitability.edit.recipeCostHelp')} <strong>{t('profitability.edit.recipesPath')}</strong>.
                         </TooltipContent>
-                      </Tooltip>
+                      </TapTooltip>
                     </TooltipProvider>
                   )}
                 </Label>

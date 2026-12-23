@@ -36,7 +36,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Switch } from '@/components/ui/switch'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
@@ -392,14 +392,14 @@ export function CreateModifierGroupWizard({ onCancel, onSuccess, onAltaAMedias }
   const isLoading = form.formState.isSubmitting || createModifierGroupMutation.isPending
 
   const InfoTooltip = ({ content }: { content: string }) => (
-    <Tooltip>
+    <TapTooltip>
       <TooltipTrigger asChild>
         <button type="button" aria-label={content} className="text-muted-foreground/70 hover:text-foreground">
           <HelpCircle className="h-4 w-4" />
         </button>
       </TooltipTrigger>
       <TooltipContent className="max-w-xs leading-relaxed">{content}</TooltipContent>
-    </Tooltip>
+    </TapTooltip>
   )
 
   const ExampleCard = ({ title, icon: Icon = Sparkles, children }: { title: string; icon?: LucideIcon; children: ReactNode }) => (

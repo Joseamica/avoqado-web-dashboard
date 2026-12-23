@@ -59,7 +59,11 @@
       "expires": "Expira {{date}}",
       "noExpiry": "Sin expiración",
       "notStarted_one": "Empieza en su primera clase · {{count}} día",
+      "notStarted_cita_one": "Empieza en su primera cita · {{count}} día",
+      "notStarted_mixto_one": "Empieza en su primera clase o cita · {{count}} día",
       "notStarted_other": "Empieza en su primera clase · {{count}} días",
+      "notStarted_cita_other": "Empieza en su primera cita · {{count}} días",
+      "notStarted_mixto_other": "Empieza en su primera clase o cita · {{count}} días",
       "purchasedAt": "Comprado el {{date}}",
       "amountPaid": "Pagado",
       "status": {
@@ -525,7 +529,9 @@
       "YA_TIENE_PAQUETE": "Darles otro paquete: aceptar los {{count}}",
       "NOTA": "Ya leí las notas: aceptar los {{count}}",
       "SIN_ESTRENAR": "No han empezado: aceptar los {{count}}",
-      "NO_SE_PUEDE_USAR": "Aceptar los {{count}} sin clases disponibles"
+      "NO_SE_PUEDE_USAR": "Aceptar los {{count}} sin clases disponibles",
+      "NO_SE_PUEDE_USAR_cita": "Aceptar los {{count}} sin citas disponibles",
+      "NO_SE_PUEDE_USAR_mixto": "Aceptar los {{count}} sin clases ni citas disponibles"
     },
     "accept": "Aceptar a {{name}}",
     "noName": "(sin nombre)",
@@ -536,11 +542,15 @@
     "expiresOn": "vence el {{date}}",
     "neverExpires": "no vence",
     "fromFirstClass": "sus días empiezan con su primera clase",
+    "fromFirstClass_cita": "sus días empiezan con su primera cita",
+    "fromFirstClass_mixto": "sus días empiezan con su primera clase o cita",
     "noPack": {
       "VENCIDO_NUEVA": "ya venció: entra el cliente, sin este paquete",
       "VENCIDO_EXISTE": "ya venció: este paquete no se agrega",
       "SIN_CLASES_NUEVA": "ya no le quedan clases: entra el cliente, sin este paquete",
-      "SIN_CLASES_EXISTE": "ya no le quedan clases: este paquete no se agrega"
+      "SIN_CLASES_NUEVA_creditos": "ya no le quedan créditos: entra el cliente, sin este paquete",
+      "SIN_CLASES_EXISTE": "ya no le quedan clases: este paquete no se agrega",
+      "SIN_CLASES_EXISTE_creditos": "ya no le quedan créditos: este paquete no se agrega"
     },
     "downloadMissing_one": "Descargar el que falta",
     "downloadMissing_other": "Descargar los {{count}} que faltan",

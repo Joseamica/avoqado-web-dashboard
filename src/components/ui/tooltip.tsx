@@ -7,16 +7,43 @@ const TooltipProvider = TooltipPrimitive.Provider
 
 const Tooltip = TooltipPrimitive.Root
 
+const AbrirAlTocar = React.createContext<(() => void) | null>(null)
+
+/**
+ * Tooltip de algo que sólo explica (una «i»): también se abre al tocarlo, porque en tableta y teléfono no hay cursor
+ * (hz:fb02e3e1:D3). No lo uses en un botón que hace algo: cancela su acción por default.
+ */
+const TapTooltip = ({ children }: { children: React.ReactNode }) => {
+  const [open, setOpen] = React.useState(false)
+  const abrir = React.useCallback(() => setOpen(true), [])
+  return (
+    <AbrirAlTocar.Provider value={abrir}>
+      <TooltipPrimitive.Root open={open} onOpenChange={setOpen}>
+        {children}
+      </TooltipPrimitive.Root>
+    </AbrirAlTocar.Provider>
+  )
+}
+
 const TooltipTrigger = React.forwardRef<
   React.ElementRef<typeof TooltipPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Trigger>
->(({ className, ...props }, ref) => (
-  <TooltipPrimitive.Trigger
-    ref={ref}
-    className={cn("cursor-pointer", className)}
-    {...props}
-  />
-))
+>(({ className, onClick, ...props }, ref) => {
+  const abrir = React.useContext(AbrirAlTocar)
+  return (
+    <TooltipPrimitive.Trigger
+      ref={ref}
+      className={cn("cursor-pointer", className)}
+      {...props}
+      onClick={event => {
+        onClick?.(event)
+        if (!abrir) return
+        event.preventDefault() // sin esto, Radix lo cierra al hacer clic
+        abrir()
+      }}
+    />
+  )
+})
 TooltipTrigger.displayName = TooltipPrimitive.Trigger.displayName
 
 const TooltipContent = React.forwardRef<
@@ -37,4 +64,4 @@ const TooltipContent = React.forwardRef<
 ))
 TooltipContent.displayName = TooltipPrimitive.Content.displayName
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }
+export { Tooltip, TapTooltip, TooltipTrigger, TooltipContent, TooltipProvider }

@@ -50,7 +50,9 @@ const compra = (over: Partial<CreditPackPurchase> = {}): CreditPackPurchase => (
   expiresAt: enDias(90),
   status: 'ACTIVE',
   amountPaid: 2500,
-  itemBalances: [],
+  itemBalances: [
+    { id: 'b1', productId: 'p1', product: { id: 'p1', name: 'Yoga', type: 'CLASS' }, originalQuantity: 8, remainingQuantity: 8 },
+  ],
   createdAt: '2026-12-21T18:00:00.000Z',
   updatedAt: VISTA,
   ...over,
@@ -165,6 +167,13 @@ describe('la ventana', () => {
     abrir({ expiresAt: null, daysFromFirstClass: 30 })
     expect(fecha().value).toBe('')
     expect(screen.getByText('expiration.stopsFirstClass')).toBeInTheDocument()
+  })
+
+  it('hz:05efe1a4:D2 · sin estrenar y de citas: habla de la primera cita', () => {
+    const cita = { id: 'p9', name: 'Facial', type: 'APPOINTMENTS_SERVICE' }
+    const saldo = { id: 'b9', productId: 'p9', product: cita, originalQuantity: 8, remainingQuantity: 8 }
+    abrir({ expiresAt: null, daysFromFirstClass: 30, itemBalances: [saldo] })
+    expect(screen.getByText('expiration.stopsFirstClass:cita')).toBeInTheDocument()
   })
 })
 

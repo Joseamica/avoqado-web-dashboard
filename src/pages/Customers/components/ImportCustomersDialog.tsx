@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Loader2, RefreshCw, Upload } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -32,6 +33,7 @@ import {
   type RenglonDelExcel,
   type RenglonRevisado,
 } from '@/services/customerImport.service'
+import { palabrasDelPaquete } from '@/pages/CreditPacks/palabrasDelPaquete'
 import { getIntlLocale } from '@/utils/i18n-locale'
 
 const POR_TANDA = 50
@@ -48,9 +50,11 @@ const porDecidir = (f: Fila) => !f.importada && (f.revisado.estado === 'ERROR' |
 /** Un paquete que no se entrega (venció o sin clases) se ve aparte, aunque la persona sí entre o ya estuviera: nunca pasa por «ya estaba». */
 const grupoDe = (f: Fila): Grupo =>
   f.revisado.sinPaquete && !porDecidir(f) ? 'SIN_PAQUETE' : f.importada ? 'IMPORTADA' : f.revisado.estado
+const palabrasDe = (...renglones: Pick<RenglonRevisado, 'paquete'>[]) =>
+  palabrasDelPaquete(renglones.flatMap(r => r.paquete?.productTypes ?? []))
 /** No es lo mismo que entre la persona sin su paquete a que ya estuviera y no se toque. */
-const textoSinPaquete = (r: Pick<RenglonRevisado, 'sinPaquete' | 'clienta'>) =>
-  `import.noPack.${r.sinPaquete}_${r.clienta === 'EXISTE' ? 'EXISTE' : 'NUEVA'}`
+const textoSinPaquete = (t: TFunction, r: RenglonRevisado) =>
+  t(`import.noPack.${r.sinPaquete}_${r.clienta === 'EXISTE' ? 'EXISTE' : 'NUEVA'}`, palabrasDe(r).unidad)
 const seManda = (f: Fila) => !f.importada && (f.revisado.estado === 'LISTA' || (f.revisado.estado === 'POR_REVISAR' && f.aceptada))
 const falta = (f: Fila) => !f.importada && f.revisado.estado !== 'YA_ESTABA'
 
@@ -90,11 +94,11 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
   const otraVez = useMemo(() => filas.filter(f => falta(f) || (f.revisado.sinPaquete && !f.importada)), [filas])
   /** «Aceptar las 12 con nota»: sólo las que no traen otro aviso, para que nada se acepte sin leerse. */
   const porAviso = useMemo(() => {
-    const n = new Map<AvisoDelRenglon, number>()
+    const n = new Map<AvisoDelRenglon, RenglonRevisado[]>()
     for (const { revisado, aceptada, importada } of filas)
       if (!importada && !aceptada && revisado.estado === 'POR_REVISAR' && revisado.avisos.length === 1)
-        n.set(revisado.avisos[0].codigo, (n.get(revisado.avisos[0].codigo) ?? 0) + 1)
-    return [...n].filter(([, cuantos]) => cuantos > 1)
+        n.set(revisado.avisos[0].codigo, [...(n.get(revisado.avisos[0].codigo) ?? []), revisado])
+    return [...n].filter(([, renglones]) => renglones.length > 1)
   }, [filas])
 
   const irA = (nuevo: Grupo) => {
@@ -235,7 +239,7 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
         faltan.map(({ renglon, revisado }) => ({
           renglon,
           motivo:
-            [revisado.error, revisado.sinPaquete && t(textoSinPaquete(revisado)), ...revisado.avisos.map(a => a.texto)]
+            [revisado.error, revisado.sinPaquete && textoSinPaquete(t, revisado), ...revisado.avisos.map(a => a.texto)]
               .filter(Boolean)
               .join(' · ') || t('import.notSaved'),
         })),
@@ -247,15 +251,20 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
     new Intl.DateTimeFormat(getIntlLocale(i18n.language), { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(
       new Date(llave),
     )
-  const describir = ({ paquete: p, sinPaquete, estado, clienta }: RenglonRevisado) => {
+  const describir = (r: RenglonRevisado) => {
+    const { paquete: p, sinPaquete, estado } = r
     if (!p) return estado === 'LISTA' || estado === 'POR_REVISAR' ? t('import.onlyCustomer') : ''
     const partes = [p.nombre]
     if (!p.ilimitado) partes.push(t('import.left', { left: p.quedan, total: p.de }))
     partes.push(t('import.boughtOn', { date: dia(p.compradoEl) }))
-    if (sinPaquete) partes.push(t(textoSinPaquete({ sinPaquete, clienta })))
+    if (sinPaquete) partes.push(textoSinPaquete(t, r))
     else
       partes.push(
-        p.venceEl ? t('import.expiresOn', { date: dia(p.venceEl) }) : t(p.desdeLaPrimera ? 'import.fromFirstClass' : 'import.neverExpires'),
+        p.venceEl
+          ? t('import.expiresOn', { date: dia(p.venceEl) })
+          : p.desdeLaPrimera
+            ? t('import.fromFirstClass', palabrasDe(r).reserva)
+            : t('import.neverExpires'),
       )
     return partes.join(' · ')
   }
@@ -394,9 +403,9 @@ export default function ImportCustomersDialog({ venueId, open, onClose }: { venu
 
             <div className="flex flex-wrap items-center gap-2">
               {grupo === 'POR_REVISAR' &&
-                porAviso.map(([codigo, cuantos]) => (
+                porAviso.map(([codigo, renglones]) => (
                   <Button key={codigo} size="sm" variant="secondary" disabled={!!ocupado} onClick={() => aceptarTodas(codigo)}>
-                    {t(`import.acceptAll.${codigo}`, { count: cuantos })}
+                    {t(`import.acceptAll.${codigo}`, { count: renglones.length, ...palabrasDe(...renglones).reserva })}
                   </Button>
                 ))}
               {faltan.length > 0 && !guardando && (
