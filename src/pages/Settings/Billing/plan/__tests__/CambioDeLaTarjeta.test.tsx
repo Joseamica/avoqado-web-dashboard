@@ -167,7 +167,7 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     vi.mocked(planesLibres.quitarTarjeta).mockImplementation(() => new Promise(resolve => (soltar = resolve)))
     const onClose = abrir(QUITAR)
     expect(screen.getByText('Quitar la tarjeta ••4242')).toBeInTheDocument()
-    expect(screen.getByText('Ya no se cobrará Básico el 2027-01-15. Sigues con Básico hasta ese día.')).toBeInTheDocument()
+    expect(screen.getByText('Ya no se cobrará Básico el 2027-01-15. Sigues con Básico hasta entonces.')).toBeInTheDocument()
     const boton = screen.getByRole('button', { name: 'Quitar tarjeta' })
     // Hasta saber si hay que elegir quién se queda, no se puede quitar.
     await waitFor(() => expect(boton).toBeEnabled())

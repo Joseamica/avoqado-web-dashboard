@@ -962,7 +962,7 @@
       "quitar": {
         "titulo": "Quitar la tarjeta",
         "tituloCon": "Quitar la tarjeta ••{{ultimos4}}",
-        "conFecha": "Ya no se cobrará {{plan}} el {{date}}. Sigues con {{plan}} hasta ese día.",
+        "conFecha": "Ya no se cobrará {{plan}} el {{date}}. Sigues con {{plan}} hasta entonces.",
         "sinFecha": "Ya no se cobrará {{plan}} automáticamente.",
         "enLaGracia": "Ya no volveremos a intentar el cobro de {{plan}}. Si no lo pagas de otra forma, pasas a {{gratis}}.",
         "confirmar": "Quitar tarjeta"

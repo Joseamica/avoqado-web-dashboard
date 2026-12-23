@@ -962,7 +962,7 @@
       "quitar": {
         "titulo": "Remove the card",
         "tituloCon": "Remove the card ••{{ultimos4}}",
-        "conFecha": "{{plan}} will no longer be charged on {{date}}. You keep {{plan}} until that day.",
+        "conFecha": "{{plan}} will no longer be charged on {{date}}. You keep {{plan}} until then.",
         "sinFecha": "{{plan}} will no longer be charged automatically.",
         "enLaGracia": "We won't try to charge {{plan}} again. If you don't pay another way, you move to {{gratis}}.",
         "confirmar": "Remove card"
