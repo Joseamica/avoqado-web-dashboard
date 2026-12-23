@@ -97,19 +97,25 @@ export function DiscountFormFields({ form, products, categoryOptions, customerGr
                       <SelectItem value="PERCENTAGE">
                         <div>
                           <div>{t('discounts.form.types.PERCENTAGE')}</div>
-                          <div className="text-xs text-muted-foreground">{t('discounts.form.types.PERCENTAGE_DESC')}</div>
+                          <div data-select-detail className="text-xs text-muted-foreground">
+                            {t('discounts.form.types.PERCENTAGE_DESC')}
+                          </div>
                         </div>
                       </SelectItem>
                       <SelectItem value="FIXED_AMOUNT">
                         <div>
                           <div>{t('discounts.form.types.FIXED_AMOUNT')}</div>
-                          <div className="text-xs text-muted-foreground">{t('discounts.form.types.FIXED_AMOUNT_DESC')}</div>
+                          <div data-select-detail className="text-xs text-muted-foreground">
+                            {t('discounts.form.types.FIXED_AMOUNT_DESC')}
+                          </div>
                         </div>
                       </SelectItem>
                       <SelectItem value="COMP">
                         <div>
                           <div>{t('discounts.form.types.COMP')}</div>
-                          <div className="text-xs text-muted-foreground">{t('discounts.form.types.COMP_DESC')}</div>
+                          <div data-select-detail className="text-xs text-muted-foreground">
+                            {t('discounts.form.types.COMP_DESC')}
+                          </div>
                         </div>
                       </SelectItem>
                     </SelectContent>
