@@ -5,7 +5,7 @@ import i18n from 'i18next'
  * Llega en inglés: «Permission 'menu:update' required», con `required`, o «No access to this venue» si le quitaron la sucursal con el
  * panel abierto. Los de plan, «Ver como» y el modo demo traen su propio motivo y pasan tal cual.
  */
-function faltaPermiso(err: unknown): string | undefined {
+export function faltaPermiso(err: unknown): string | undefined {
   const r = (
     err as { response?: { status?: unknown; data?: { error?: unknown; message?: unknown; required?: unknown } } } | null | undefined
   )?.response
