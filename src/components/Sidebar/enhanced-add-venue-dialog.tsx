@@ -752,7 +752,9 @@ export function EnhancedAddVenueDialog({ onClose, navigate }: EnhancedAddVenueDi
                                   <SelectItem key={key} value={key}>
                                     <div>
                                       <div className="font-medium">{tier.name}</div>
-                                      <div className="text-xs text-muted-foreground">{tier.description}</div>
+                                      <div data-select-detail className="text-xs text-muted-foreground">
+                                        {tier.description}
+                                      </div>
                                     </div>
                                   </SelectItem>
                                 ))}
