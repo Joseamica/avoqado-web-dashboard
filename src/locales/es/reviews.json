@@ -56,7 +56,7 @@
       "label": "Fuente de Reseña"
     },
     "rating": {
-      "label": "Calificación Mínima",
+      "label": "Calificación",
       "all": "Todas las calificaciones",
       "exact": "{{rating}} estrellas",
       "multiSelectHint": "Filtrando por: ",

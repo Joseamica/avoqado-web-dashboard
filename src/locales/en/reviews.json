@@ -56,7 +56,7 @@
       "label": "Review Source"
     },
     "rating": {
-      "label": "Minimum Rating",
+      "label": "Rating",
       "all": "All ratings",
       "exact": "{{rating}} stars",
       "multiSelectHint": "Filtering by: ",
