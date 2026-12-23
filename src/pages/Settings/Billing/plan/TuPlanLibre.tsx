@@ -127,6 +127,9 @@ export function TuPlanLibre({
   const cobro = plan.cobroAlVencer
   const deLaTarjeta = plan.planDeLaTarjeta && texto(plan.planDeLaTarjeta.planId) ? plan.planDeLaTarjeta : null
   const gratisNombre = escalera.find(p => p.rango <= 0)?.nombre ?? nombreDelTier('FREE')
+  // Con otro acceso encima que sigue después de los 3 días del cobro, sin la tarjeta no pasa a Gratis. Que haya `planLocal` no basta: en
+  // esos días también es su propio plan, el que acaba de terminar (con la misma fecha).
+  const quedaOtroAcceso = origen.kind === 'COMP' || Date.parse(local?.finDeGracia ?? '') > Date.parse(ob?.hasta ?? '')
   const accionDe = (boton: BotonDeTuPlan): AccionDeTuPlan | null => {
     switch (boton) {
       case 'PAGAR_CON_TARJETA':
@@ -146,6 +149,7 @@ export function TuPlanLibre({
                 ultimos4: cobro?.ultimos4 ?? null,
                 sigueHasta: ob.sigueHasta ?? null,
                 enLaGracia: ob.estado === 'FALLO' || ob.estado === 'REVISAR',
+                pasaAGratis: !quedaOtroAcceso,
                 gratis: gratisNombre,
               },
             }

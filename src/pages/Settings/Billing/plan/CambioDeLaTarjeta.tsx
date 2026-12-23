@@ -33,6 +33,8 @@ export type CambioDeLaTarjeta =
       sigueHasta: string | null
       /** FALLO o REVISAR: la renovación no se cobró; quitarla deja de intentarlo. */
       enLaGracia: boolean
+      /** `false` = le queda otro acceso encima: en la gracia no se le dice que pasa a Gratis. */
+      pasaAGratis: boolean
       /** El nombre del plan gratis de la escalera (el founder lo puede renombrar). */
       gratis: string
     }
@@ -133,9 +135,9 @@ export function CambioDeLaTarjetaDialog({
       : t('tuPlan.d3b.anual.titulo')
   const descripcion =
     cambio.tipo === 'QUITAR'
-      ? cambio.enLaGracia
+      ? cambio.enLaGracia && cambio.pasaAGratis
         ? t('tuPlan.d3b.quitar.enLaGracia', { plan: cambio.planName, gratis: cambio.gratis })
-        : fecha(cambio.sigueHasta)
+        : !cambio.enLaGracia && fecha(cambio.sigueHasta)
           ? t('tuPlan.d3b.quitar.conFecha', { plan: cambio.planName, date: fecha(cambio.sigueHasta) })
           : t('tuPlan.d3b.quitar.sinFecha', { plan: cambio.planName })
       : fecha(cambio.desde)

@@ -55,6 +55,7 @@ const QUITAR: CambioDeLaTarjeta = {
   ultimos4: '4242',
   sigueHasta: '2027-01-15T06:00:00.000Z',
   enLaGracia: false,
+  pasaAGratis: true,
   gratis: 'Gratis',
 }
 const ANUAL: CambioDeLaTarjeta = {
@@ -109,11 +110,15 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     ).toBeInTheDocument()
   })
 
-  it('Codex d3b r5 #1: en la gracia, «quién se queda» no da la fecha del cobro que falló', async () => {
+  it.each([
+    ['', true],
+    [' (con otro acceso encima pregunta lo mismo)', false],
+  ])('Codex d3b r5 #1: en la gracia, «quién se queda» no da la fecha del cobro que falló%s', async (_caso, pasaAGratis) => {
     vi.mocked(getDowngradePreview).mockResolvedValue({ ...LIBRE, required: true, currentActive: 5 } as never)
-    abrir({ ...QUITAR, enLaGracia: true })
+    abrir({ ...QUITAR, enLaGracia: true, pasaAGratis })
+    expect(await screen.findByText('El plan Gratis permite 2 usuarios')).toBeInTheDocument()
     expect(
-      await screen.findByText(
+      screen.getByText(
         'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).',
       ),
     ).toBeInTheDocument()
@@ -180,6 +185,11 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     expect(
       screen.getByText('Ya no volveremos a intentar el cobro de Básico. Si no lo pagas de otra forma, pasas a Inicial.'),
     ).toBeInTheDocument()
+  })
+
+  it('en la gracia, con otro acceso encima, no dice que pasa a Gratis ni da una fecha', () => {
+    abrir({ ...QUITAR, enLaGracia: true, pasaAGratis: false })
+    expect(screen.getByText('Ya no se cobrará Básico automáticamente.')).toBeInTheDocument()
   })
 
   it('«quitada: false» (ya se cobró) se dice y no cierra', async () => {

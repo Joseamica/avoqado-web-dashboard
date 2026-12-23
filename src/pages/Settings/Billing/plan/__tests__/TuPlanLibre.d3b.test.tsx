@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import type { PlanState } from '@/services/features.service'
+import { NO_ORIGIN } from '../planActions'
 import { TuPlanLibre } from '../TuPlanLibre'
 
 vi.mock('@/hooks/usePlanOffer', async () => {
@@ -116,6 +117,7 @@ describe('TuPlanLibre · botones de D3b', () => {
         ultimos4: '4242',
         sigueHasta: null,
         enLaGracia: false,
+        pasaAGratis: true,
         gratis: 'Inicial',
       },
     })
@@ -148,6 +150,38 @@ describe('TuPlanLibre · botones de D3b', () => {
     const onAccion = pinta(base({ botones: ['QUITAR_TARJETA'], obligacion: { ...OB, sigueHasta: '2027-01-10T06:00:00.000Z' } }))
     await userEvent.click(screen.getByRole('button', { name: 'Quitar tarjeta' }))
     expect(onAccion.mock.lastCall?.[0].cambio.sigueHasta).toBe('2027-01-10T06:00:00.000Z')
+  })
+
+  // `planLocal` no siempre es un regalo encima: la prueba con la tarjeta guardada sigue llegando ahí los 3 días después de terminar.
+  const FALLO = { estado: 'FALLO' as const, hasta: '2027-01-18T06:00:00.000Z' }
+  it.each<[string, Partial<PlanState>, boolean]>([
+    ['sin otro acceso', {}, true],
+    [
+      'con la prueba que terminó ese día',
+      {
+        obligacion: { ...OB, ...FALLO },
+        planLocal: { tipo: 'PRUEBA', planId: 'BASICO_2', planName: 'Básico', hasta: OB.seCobraEl, finDeGracia: FALLO.hasta },
+      },
+      true,
+    ],
+    [
+      'con un regalo que sigue después',
+      {
+        planLocal: {
+          tipo: 'CORTESIA',
+          planId: 'PREMIUM',
+          planName: 'Premium',
+          hasta: '2027-02-20T06:00:00.000Z',
+          finDeGracia: '2027-02-23T06:00:00.000Z',
+        },
+      },
+      false,
+    ],
+    ['con una cortesía de hoy', { origin: { ...NO_ORIGIN, kind: 'COMP', tier: 'PREMIUM' } }, false],
+  ])('el cobro falló, %s: «Quitar tarjeta» dice si pasa a Gratis', async (_caso, over, pasaAGratis) => {
+    const onAccion = pinta(base({ botones: ['QUITAR_TARJETA'], obligacion: { ...CON_SUSCRIPCION, ...FALLO }, ...over }))
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar tarjeta' }))
+    expect(onAccion.mock.lastCall?.[0].cambio).toMatchObject({ enLaGracia: true, pasaAGratis, gratis: 'Inicial' })
   })
 
   it.each([
