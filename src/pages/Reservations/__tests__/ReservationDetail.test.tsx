@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -28,7 +28,7 @@ vi.mock('react-i18next', () => ({
         if (typeof p.code === 'string') return `${key}:${p.code}`
         // Los textos de «Sí llegó» llevan variables (nombre, clase, hora, cuántas): se ven en la salida para poder afirmarlas.
         const vars = Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'defaultValue'))
-        if (/^undo(NoShow|CheckIn)/.test(key) && Object.keys(vars).length > 0) return `${key}:${JSON.stringify(vars)}`
+        if (/^(undo(NoShow|CheckIn)|detail\.unpaidOrder)/.test(key) && Object.keys(vars).length > 0) return `${key}:${JSON.stringify(vars)}`
       }
       return key
     },
@@ -1757,5 +1757,63 @@ describe('ReservationDetail — Deshacer llegada', () => {
     expect(Object.keys(reservationsEn.undoCheckIn)).toEqual(Object.keys(reservationsEs.undoCheckIn))
     // El permiso se llama igual que en «Roles y permisos».
     expect(reservationsEs.undoCheckIn.needsPermission).toContain('«Cancelar cuentas sin cobrar»')
+  })
+})
+
+// hz:97e5caff:D1: «Completar» decía «Reservación completada» y nada avisaba que su cuenta seguía sin cobrar.
+describe('ReservationDetail — la cuenta de la cita sigue sin cobrar', () => {
+  const cuenta = { id: 'o-1', orderNumber: 'RES-77', amountDueCents: 20050, isTableOrder: false }
+  const aviso = `detail.unpaidOrder:${JSON.stringify({ amount: Currency(20050, true), folio: 'RES-77' })}`
+  beforeEach(() => {
+    vi.clearAllMocks()
+    access.allowed = ['reservations:read', 'reservations:update', 'orders:read']
+  })
+  afterEach(() => {
+    access.allowed = ['reservations:read', 'reservations:update']
+  })
+
+  it('🔴 al completar lo dice con su folio y lo que falta, y se queda en la ficha con «Ver cuenta»', async () => {
+    mockReservation = { ...createTestReservation('CHECKED_IN'), unpaidOrder: cuenta }
+    svc.complete.mockImplementation(async () => (mockReservation = { ...createTestReservation('COMPLETED'), unpaidOrder: cuenta }))
+    await renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'actions.complete' }))
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'toasts.completeSuccess', description: aviso })),
+    )
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'actions.complete' })).toBeNull())
+    expect(within(screen.getByTestId('cuenta-sin-cobrar')).getByText(aviso)).toBeDefined()
+    expect(screen.getByRole('link', { name: 'undoCheckIn.viewOrder' }).getAttribute('href')).toBe('/venues/test/orders/o-1')
+  })
+
+  it('también antes de completar, para cobrarla a tiempo', async () => {
+    mockReservation = { ...createTestReservation('CHECKED_IN'), unpaidOrder: cuenta }
+    await renderDetail()
+    expect(await screen.findByText(aviso)).toBeDefined()
+  })
+
+  it.each([
+    ['ya no debe nada', null],
+    ['el SERVIDOR es anterior y no lo manda', undefined],
+  ])('no avisa si %s', async (_caso, unpaidOrder) => {
+    mockReservation = { ...createTestReservation('CHECKED_IN'), unpaidOrder }
+    svc.complete.mockImplementation(async () => (mockReservation = { ...createTestReservation('COMPLETED'), unpaidOrder }))
+    await renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'actions.complete' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'toasts.completeSuccess', description: undefined })))
+    expect(screen.queryByTestId('cuenta-sin-cobrar')).toBeNull()
+  })
+
+  it('una reserva que no ha llegado no la enseña, y sin permiso de ver cuentas no hay liga', async () => {
+    mockReservation = { ...createTestReservation('CONFIRMED'), unpaidOrder: cuenta }
+    const { unmount } = await renderDetail()
+    await screen.findAllByText(/RES-TEST01/)
+    expect(screen.queryByTestId('cuenta-sin-cobrar')).toBeNull()
+    unmount()
+
+    access.allowed = ['reservations:read', 'reservations:update']
+    mockReservation = { ...createTestReservation('COMPLETED'), unpaidOrder: cuenta }
+    await renderDetail()
+    expect(await screen.findByText(aviso)).toBeDefined()
+    expect(screen.queryByRole('link', { name: 'undoCheckIn.viewOrder' })).toBeNull()
   })
 })

@@ -161,6 +161,7 @@
     "windowChangedDescription": "We refreshed the service and availability. Select a time again before saving."
   },
   "detail": {
+    "unpaidOrder": "{{amount}} still due on order {{folio}}.",
     "title": "Reservation {{code}}",
     "schedule": "Time",
     "confirmationCode": "Confirmation code",
