@@ -13,6 +13,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { stampCardService } from '@/services/walletCard.service'
 import { Currency } from '@/utils/currency'
 import type { Order } from '@/types'
+import { idDelClienteDeLaVenta } from '../clienteDeLaVenta'
 
 /**
  * Los premios de cartilla que este cliente ya ganó y todavía no cobra.
@@ -35,10 +36,13 @@ export function StampRewardsSection({ order }: Props) {
   const { toast } = useToast()
   const queryClient = useQueryClient()
 
-  const customerId = order.orderCustomers?.find(oc => oc.isPrimary)?.customerId ?? order.orderCustomers?.[0]?.customerId
-  // Una cuenta ya cobrada no se puede modificar: el servidor lo rechaza y la pantalla
+  const customerId = idDelClienteDeLaVenta(order)
+  // Una cuenta ya cobrada o cancelada no se puede modificar: el servidor lo rechaza y la pantalla
   // no debe prometer lo contrario.
-  const cuentaAbierta = order.paymentStatus === 'PENDING'
+  // Un pedido de la tienda en línea, sólo si ya le ligaron a su clienta: con tarjeta su total quedó fijo, y el panel no sabe cómo se paga.
+  const deLaTienda = order.source === 'WEB' && !order.orderCustomers?.some(oc => oc.isPrimary)
+  // `DELETED` lo manda el servidor y el tipo del panel no lo tiene.
+  const cuentaAbierta = order.paymentStatus === 'PENDING' && !['CANCELLED', 'DELETED'].includes(order.status) && !deLaTienda
 
   const estado = useQuery({
     queryKey: ['stamp-card', venueId, customerId],
@@ -56,7 +60,8 @@ export function StampRewardsSection({ order }: Props) {
       // anterior y cobra de más. Se probó tocando el botón, no leyendo el código.
       queryClient.invalidateQueries({ queryKey: ['order', venueId, order.id] })
       queryClient.invalidateQueries({ queryKey: ['stamp-card', venueId, customerId] })
-      queryClient.invalidateQueries({ queryKey: ['orders'] })
+      queryClient.invalidateQueries({ queryKey: ['orders-infinite', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['orders-summary', venueId] })
       toast({
         title: t('card.redeem.done'),
         description: t('card.redeem.applied', { reward: result.rewardLabel, amount: Currency(result.discountAmount) }),
