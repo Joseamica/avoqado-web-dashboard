@@ -243,5 +243,20 @@
     "errors": {
       "notReleased": "The kitchen display is not available to customers yet. Ask Avoqado to turn it on."
     }
+  },
+  "notPrinting": {
+    "title_one": "{{station}} · not printing since {{time}}: {{count}} ticket missing",
+    "title_other": "{{station}} · not printing since {{time}}: {{count}} tickets missing",
+    "description": "Reported by {{device}}. Have someone check that the printer is on and has paper, and that this device is on the same network. This notice goes away once they print.",
+    "staleTitle_one": "Last we heard from {{device}} ({{time}}): {{station}} was missing {{count}} ticket",
+    "staleTitle_other": "Last we heard from {{device}} ({{time}}): {{station}} was missing {{count}} tickets",
+    "staleDescription": "We haven't heard anything since, so we can't tell whether they printed. Check with {{station}}.",
+    "unknownDevice": "a tablet",
+    "show": "See tickets",
+    "since": "since {{time}}",
+    "more_one": "and {{count}} more",
+    "more_other": "and {{count}} more",
+    "dismiss": "Dismiss",
+    "goToPrinters": "See printers"
   }
 }
