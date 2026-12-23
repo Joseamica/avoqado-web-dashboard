@@ -113,6 +113,7 @@ export function createMockVenue(overrides: Partial<MockSessionVenue> = {}): Mock
       // El rol por defecto de este mock es OWNER, y un OWNER real SÍ los tiene
       // (permissions.ts del servidor, StaffRole.OWNER). Sin `manage`, el paywall
       // de FeatureGate pinta «pídeselo al dueño» en vez del botón de contratar.
+      'billing:read',
       'billing:subscriptions:read',
       'billing:subscriptions:manage',
     ],
