@@ -98,7 +98,7 @@ export default function CreditPackPurchasesTab() {
   const [redeemingPurchase, setRedeemingPurchase] = useState<CreditPackPurchase | null>(null)
   const [redeemQuantity, setRedeemQuantity] = useState(1)
   const [adjustingBalance, setAdjustingBalance] = useState<CreditItemBalance | null>(null)
-  const [adjustQuantity, setAdjustQuantity] = useState(0)
+  const [adjustQuantity, setAdjustQuantity] = useState<number | undefined>(undefined)
   const [adjustReason, setAdjustReason] = useState('')
 
   const busqueda = debouncedSearch.trim()
@@ -166,7 +166,7 @@ export default function CreditPackPurchasesTab() {
     setRedeemingBalance(null)
     setAdjustingBalance(null)
     setRedeemQuantity(1)
-    setAdjustQuantity(0)
+    setAdjustQuantity(undefined)
     setAdjustReason('')
     setEnDuda(false)
     setSaldoViejo(false)
@@ -201,7 +201,7 @@ export default function CreditPackPurchasesTab() {
 
   const adjustMutation = useMutation({
     mutationFn: (lastSeenTransactionId: string | null) =>
-      creditPackService.adjustBalance(venueId, adjustingBalance!.id, { quantity: adjustQuantity, reason: adjustReason, lastSeenTransactionId }, llave),
+      creditPackService.adjustBalance(venueId, adjustingBalance!.id, { quantity: adjustQuantity ?? 0, reason: adjustReason, lastSeenTransactionId }, llave),
     ...unSoloMovimiento(t('toasts.adjustSuccess')),
   })
 
@@ -318,7 +318,7 @@ export default function CreditPackPurchasesTab() {
                       {/* Un Ilimitado no tiene saldo que ajustar (el SERVIDOR lo rechaza con CREDIT_UNLIMITED_NO_ADJUST). */}
                       {saldo.kind === 'count' && (
                         <PermissionGate permission="creditPacks:update">
-                          <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => { setAdjustingBalance(balance); setAdjustQuantity(0); setAdjustReason('') }}>
+                          <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => { setAdjustingBalance(balance); setAdjustQuantity(undefined); setAdjustReason('') }}>
                             {t('actions.adjust')}
                           </Button>
                         </PermissionGate>
@@ -619,7 +619,8 @@ export default function CreditPackPurchasesTab() {
             <div className="py-2 space-y-3">
               <div>
                 <Label>{t('adjust.quantityLabel')}</Label>
-                <Input type="number" value={adjustQuantity} onChange={e => setAdjustQuantity(parseInt(e.target.value) || 0)} disabled={enviando || enDuda} className="mt-1" />
+                {/* Vacío y no 0: con el «-» solo el campo vale '', y regresarlo a 0 borraba el signo («-3» acababa sumando 3). */}
+                <Input type="number" value={adjustQuantity ?? ''} onChange={e => setAdjustQuantity(e.target.value === '' ? undefined : parseInt(e.target.value))} disabled={enviando || enDuda} className="mt-1" />
               </div>
               <div>
                 <Label>{t('adjust.reasonLabel')}</Label>
@@ -629,7 +630,7 @@ export default function CreditPackPurchasesTab() {
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={cerrarMovimiento} disabled={enviando}>{t('adjust.cancel')}</Button>
-              <Button onClick={() => enviar(visto)} disabled={enviando || !adjustReason || adjustQuantity === 0}>{enviando ? tCommon('common.saving') : t('adjust.confirm')}</Button>
+              <Button onClick={() => enviar(visto)} disabled={enviando || !adjustReason || !adjustQuantity}>{enviando ? tCommon('common.saving') : t('adjust.confirm')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
