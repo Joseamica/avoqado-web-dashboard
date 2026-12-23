@@ -518,6 +518,16 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             Math.abs(grossSubtotal - orderDiscount + cargosDelCobro + tip - total) < 0.005
               ? cargosDelCobro
               : 0
+          // hz:14c40593:D6: el cargo por servicio y el IVA cobrado aparte, sólo si con ellos los renglones suman ESTE cobro (puede ser una
+          // PARTE de la venta). Con el IVA incluido en el precio ya cuadra sin él y no se pinta. Nunca en pedidos de app ni devoluciones.
+          const cargoDeLaVenta = Number(payment.order?.serviceChargeAmount ?? 0)
+          const ivaDeLaVenta = Number(payment.order?.taxAmount ?? 0)
+          const suma = (extra: number) =>
+            !isAppOrder && payment.type !== 'REFUND' && Math.abs(grossSubtotal - orderDiscount + extra + tip - total) < 0.005
+          const conCargo = suma(cargoDeLaVenta)
+          const conIva = !conCargo && suma(cargoDeLaVenta + ivaDeLaVenta)
+          const serviceCharge = conCargo || conIva ? cargoDeLaVenta : 0
+          const addedTax = conIva ? ivaDeLaVenta : 0
           const isFullyComped = !isAppOrder && showDiscountRow && Number(payment.order?.total ?? 0) === 0
           const discountLabel = isAppOrder
             ? t('detail.appPromotion')
@@ -544,6 +554,18 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                 <div className="flex items-center justify-between text-muted-foreground">
                   <span>{t('detail.deliveryFee')}</span>
                   <span>{Currency(deliveryFee)}</span>
+                </div>
+              )}
+              {serviceCharge > 0 && (
+                <div className="flex items-center justify-between text-muted-foreground">
+                  <span>{t('receipt.labels.serviceCharge')}</span>
+                  <span>{Currency(serviceCharge)}</span>
+                </div>
+              )}
+              {addedTax > 0 && (
+                <div className="flex items-center justify-between text-muted-foreground">
+                  <span>{t('receipt.labels.addedTax')}</span>
+                  <span>{Currency(addedTax)}</span>
                 </div>
               )}
               <div className="flex items-center justify-between text-muted-foreground">

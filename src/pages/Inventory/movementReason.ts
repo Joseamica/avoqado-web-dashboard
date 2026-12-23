@@ -77,6 +77,7 @@ const re = (source: string) => new RegExp(`^${source}$`)
 // Motivos que el SERVIDOR arma con datos en medio: cada grupo es una variable de `history.reasons.<llave>`.
 // El orden importa: la forma larga va antes que la corta.
 const PATTERNS: [string, RegExp][] = [
+  ['costCorrection', re('Corrección de costo: lo que había valía (?<before>\\S+) y ahora vale (?<after>\\S+)')],
   ['refundRestockOf', re('Devolución: (?<product>.+) regresa al inventario')],
   ['refundRestockOf', re('Refund restock for (?<product>.+)')], // renglones viejos, de cuando se escribía en inglés
   ['exchangeRestockOf', re('Cambio de producto: (?<product>.+) regresa al inventario')],
@@ -108,6 +109,10 @@ const PATTERNS: [string, RegExp][] = [
   ['lotReleased', re('Lote liberado de cuarentena: (?<note>.+)')],
   ['shopify', re(`Shopify: ${WORD}`)],
 ]
+
+/** Al cambiar el costo de un ingrediente, lo que hay se corrige con un movimiento de 0 unidades que lleva la diferencia en pesos (hz:bda06625:D1). */
+export const isCostCorrection = (m: { quantity: number; reason?: string | null }): boolean =>
+  Number(m.quantity) === 0 && !!m.reason?.startsWith('Corrección de costo:')
 
 /** El motivo de un movimiento en el idioma del panel. Lo que escribió una persona se muestra tal cual. */
 export function translateReason(t: TFunction, reason: string, quantity: number): string {

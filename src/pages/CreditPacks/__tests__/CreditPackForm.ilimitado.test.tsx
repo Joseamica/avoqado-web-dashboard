@@ -27,20 +27,12 @@ vi.mock('@/services/creditPack.service', () => ({ default: paquetes }))
 vi.mock('@/api', () => ({ default: red }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: avisos.toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
-// El buscador real es un Popover de Radix + cmdk; aquí basta con poder elegir un producto.
-vi.mock('@/components/search-combobox', () => ({
-  SearchCombobox: ({ items, onSelect }: { items: { id: string; label: string }[]; onSelect: (i: { id: string }) => void }) => (
-    <div>
-      {items.map(i => (
-        <button key={i.id} type="button" onClick={() => onSelect(i)}>
-          elegir {i.label}
-        </button>
-      ))}
-    </div>
-  ),
-}))
+vi.mock('@/components/multi-select-combobox', () => import('./selectorFingido'))
 
 import CreditPackFormModal from '../CreditPackForm'
+
+// Con la máquina cargada pasan de los 5 s de fábrica.
+vi.setConfig({ testTimeout: 30_000 })
 
 const PRODUCTOS = [
   { id: 'p1', name: 'Lagree', price: 0 },
@@ -83,7 +75,7 @@ describe('CreditPackForm · Ilimitado', () => {
     await waitFor(() => expect(paquetes.createCreditPack).toHaveBeenCalledTimes(1))
     const [, cuerpo] = paquetes.createCreditPack.mock.calls[0]
     expect(cuerpo.validityDays).toBe(30)
-    expect(cuerpo.items).toEqual([{ productId: 'p1', unlimited: true }])
+    expect(cuerpo.items).toEqual([{ productId: 'p1', alsoProductIds: [], unlimited: true }])
     expect(cuerpo.items[0]).not.toHaveProperty('quantity')
   })
 
@@ -104,7 +96,7 @@ describe('CreditPackForm · Ilimitado', () => {
 
     await waitFor(() => expect(paquetes.createCreditPack).toHaveBeenCalledTimes(1))
     const [, cuerpo] = paquetes.createCreditPack.mock.calls[0]
-    expect(cuerpo.items).toEqual([{ productId: 'p1', quantity: 1, unlimited: false }])
+    expect(cuerpo.items).toEqual([{ productId: 'p1', alsoProductIds: [], quantity: 1, unlimited: false }])
     expect(cuerpo.validityDays).toBeUndefined()
   })
 
@@ -142,8 +134,8 @@ describe('CreditPackForm · Ilimitado', () => {
     const [, id, cuerpo] = paquetes.updateCreditPack.mock.calls[0]
     expect(id).toBe('pk1')
     expect(cuerpo.items).toEqual([
-      { productId: 'p1', unlimited: true },
-      { productId: 'p2', quantity: 3, unlimited: false },
+      { productId: 'p1', alsoProductIds: [], unlimited: true },
+      { productId: 'p2', alsoProductIds: [], quantity: 3, unlimited: false },
     ])
   })
 

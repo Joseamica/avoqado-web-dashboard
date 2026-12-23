@@ -76,6 +76,7 @@ import {
 import { describeOrderMutationError } from './orderMutationError'
 import { conAnuladosAlBorrar, conAnuladosEnLaConsulta, parametrosDePedidos, pedidosDesdeLaDireccion } from './pedidosDesdeLaDireccion'
 import { resumenDeCancelados, resumenDePedidos, type FiltrosDelResumen } from './resumenesDePedidos'
+import { clienteDeLaVenta, nombreDelClienteDeLaVenta } from './clienteDeLaVenta'
 import { cambiosDeLaVenta, fechaParaElCampo, type CambiosDeVenta, type ValoresDeEdicion } from './editarVenta'
 
 // Table interface for dropdowns
@@ -106,14 +107,6 @@ export default function Orders() {
   const isSuperAdmin = user?.role === StaffRole.SUPERADMIN
   const hasChatbot = checkFeatureAccess('CHATBOT')
   const isNonFoodService = category !== 'FOOD_SERVICE'
-
-  const getCustomerDisplayName = (customer?: { firstName?: string | null; lastName?: string | null } | null) => {
-    if (!customer) return ''
-    return [customer.firstName, customer.lastName]
-      .filter(part => typeof part === 'string' && part.trim().length > 0)
-      .join(' ')
-      .trim()
-  }
 
   const getOrderTypeDisplayLabel = (type?: string | null, orderNumber?: string | null) => {
     const normalizedType = (type || '').toUpperCase()
@@ -708,25 +701,22 @@ export default function Orders() {
         },
       },
       {
-        // Cliente (from orderCustomers for pay-later orders)
-        accessorFn: row => {
-          if (row.orderCustomers && row.orderCustomers.length > 0) {
-            const customer = row.orderCustomers[0].customer
-            return getCustomerDisplayName(customer)
-          }
-          return null
-        },
+        // Cliente: la de la lista o la que el POS le puso a la mesa (`clienteDeLaVenta`)
+        accessorFn: row => nombreDelClienteDeLaVenta(row) || null,
         id: 'customerName',
         meta: { label: t('columns.customer', { defaultValue: 'Cliente' }) },
         header: t('columns.customer', { defaultValue: 'Cliente' }),
         cell: ({ row }) => {
-          if (!row.original.orderCustomers || row.original.orderCustomers.length === 0) {
+          const customer = clienteDeLaVenta(row.original)
+          if (!customer) {
             return <span className="text-sm text-muted-foreground">—</span>
           }
 
-          const customer = row.original.orderCustomers[0].customer
-          const customerName = getCustomerDisplayName(customer)
+          const customerName = nombreDelClienteDeLaVenta(row.original) || t('customerWithoutName')
+          // «Por cobrar» sigue siendo sólo de las ventas con lista de clientes, como en el reporte por cobrar del servidor: una mesa
+          // abierta con su clienta puesta en el POS todavía no es una deuda.
           const isPayLater =
+            (row.original.orderCustomers?.length ?? 0) > 0 &&
             (row.original.paymentStatus === 'PENDING' || row.original.paymentStatus === 'PARTIAL') &&
             Number(row.original.remainingBalance ?? 0) > 0
 

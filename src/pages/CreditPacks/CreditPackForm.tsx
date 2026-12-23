@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Flame, Heart, Package, Plus, Sparkles, Star, Tag, Trash2, Trophy, X, type LucideIcon } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useFieldArray, useForm, type ControllerRenderProps } from 'react-hook-form'
+import { Flame, Heart, Package, Plus, Sparkles, Star, Tag, Trash2, Trophy, type LucideIcon } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useFieldArray, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { LoadingButton } from '@/components/loading-button'
+import { MultiSelectCombobox } from '@/components/multi-select-combobox'
 import { Spinner } from '@/components/spinner'
-import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
@@ -18,84 +18,17 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { includesNormalized } from '@/lib/utils'
 import creditPackService from '@/services/creditPack.service'
 import { CREDIT_PACK_BADGE_ICONS, type CreateCreditPackRequest, type CreditPackBadgeIcon } from '@/types/creditPack'
 import api from '@/api'
+import { contenidoDelPaquete, porNombre } from './contenidoDelPaquete'
+import { clasesDelRenglon } from './paqueteVendible'
 
 interface ProductOption {
   id: string
   name: string
   price?: number | string | null
   type?: string
-}
-
-interface ProductPickerProps {
-  products: ProductOption[]
-  field: ControllerRenderProps<FormValues, `items.${number}.productId`>
-  placeholder: string
-  changeLabel: string
-}
-
-/**
- * Searchable product picker for the credit-pack items field array.
- *
- * Two states:
- *  1. Empty (no productId) → SearchCombobox with live filter
- *  2. Selected (productId set) → frozen pill with name + "cambiar" button
- *     that clears the field and re-opens the search.
- *
- * Local `search` state is scoped to this row so adding/removing rows in the
- * field array doesn't leak search terms between rows.
- */
-function ProductPicker({ products, field, placeholder, changeLabel }: ProductPickerProps) {
-  const [search, setSearch] = useState('')
-
-  const selected = useMemo(() => (field.value ? (products.find(p => p.id === field.value) ?? null) : null), [products, field.value])
-
-  const items = useMemo<SearchComboboxItem[]>(() => {
-    return products
-      .filter(p => !search || includesNormalized(p.name ?? '', search))
-      .map(p => ({
-        id: p.id,
-        label: p.name,
-        endLabel: p.price != null && Number(p.price) > 0 ? `$${Number(p.price).toFixed(2)}` : undefined,
-      }))
-  }, [products, search])
-
-  if (selected) {
-    return (
-      <div className="flex items-center gap-2 h-12 px-3 rounded-lg border border-input bg-transparent">
-        <span className="text-sm flex-1 truncate">{selected.name}</span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-7 text-xs text-muted-foreground cursor-pointer"
-          onClick={() => {
-            field.onChange('')
-            setSearch('')
-          }}
-        >
-          <X className="h-3.5 w-3.5 mr-1" />
-          {changeLabel}
-        </Button>
-      </div>
-    )
-  }
-
-  return (
-    <SearchCombobox
-      placeholder={placeholder}
-      items={items}
-      value={search}
-      onChange={setSearch}
-      onSelect={item => {
-        field.onChange(item.id)
-        setSearch('')
-      }}
-    />
-  )
 }
 
 interface CreditPackFormModalProps {
@@ -118,7 +51,10 @@ const BADGE_TEXT_MAX = 40
 const componenteDeIcono = (icono: string | null): LucideIcon | null =>
   icono && Object.prototype.hasOwnProperty.call(BADGE_ICON_COMPONENTS, icono) ? BADGE_ICON_COMPONENTS[icono as CreditPackBadgeIcon] : null
 
-interface FormValues extends Omit<CreateCreditPackRequest, 'price' | 'maxPerCustomer' | 'validityDays' | 'validityStartsOnFirstClass'> {
+interface FormValues extends Omit<
+  CreateCreditPackRequest,
+  'price' | 'maxPerCustomer' | 'validityDays' | 'validityStartsOnFirstClass' | 'items'
+> {
   price: number | undefined
   /** Vacío es `null`, no `undefined`, por lo mismo que `maxPerCustomer` (hz:79185340:D6). */
   validityDays: number | null
@@ -126,22 +62,22 @@ interface FormValues extends Omit<CreateCreditPackRequest, 'price' | 'maxPerCust
   /** Vacío es `null`, no `undefined`: con `undefined` el campo regresa al número de antes (hz:bfb358f8:D1). */
   maxPerCustomer: number | null
   active: boolean
+  /** hz:cf6cbc51:D5: una cantidad para una o varias clases, en el orden en que se eligieron. */
+  items: { productIds: string[]; quantity?: number; unlimited: boolean }[]
 }
 
 /** D679: cada renglón manda `unlimited` (el SERVIDOR distingue así al panel nuevo del editor viejo, W4); un Ilimitado no manda
- * cantidad, la pone el SERVIDOR. */
+ * cantidad, la pone el SERVIDOR. Por lo mismo manda siempre `alsoProductIds`, aunque sea `[]` (hz:cf6cbc51:D5). */
 const renglonesParaGuardar = (items: FormValues['items']) =>
-  items.map(item =>
-    item.unlimited
-      ? { productId: item.productId, unlimited: true }
-      : { productId: item.productId, quantity: item.quantity, unlimited: false },
+  items.map(({ productIds: [productId, ...alsoProductIds], quantity, unlimited }) =>
+    unlimited ? { productId, alsoProductIds, unlimited: true } : { productId, alsoProductIds, quantity, unlimited: false },
   )
 
 // Contador de aperturas de toda la página: una llave nunca se repite, ni al salir de la página y volver.
 let aperturasDelFormulario = 0
 
 export default function CreditPackFormModal({ open, onClose, packId, onSuccess }: CreditPackFormModalProps) {
-  const { t } = useTranslation('creditPacks')
+  const { t, i18n } = useTranslation('creditPacks')
   const { t: tCommon } = useTranslation()
   const { venueId } = useCurrentVenue()
   const { toast } = useToast()
@@ -175,7 +111,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
   const formularioListo = fuenteDelFormulario !== undefined && formularioDe === fuenteDelFormulario
 
   // Fetch venue products for selector
-  const { data: productsData } = useQuery({
+  const productsQuery = useQuery({
     queryKey: ['products', venueId, 'for-credit-packs'],
     queryFn: async () => {
       const res = await api.get(`/api/v1/dashboard/venues/${venueId}/products?pageSize=200`)
@@ -184,7 +120,13 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
     enabled: !!venueId && open,
   })
 
-  const products = productsData || []
+  // hz:cf6cbc51:D5: los productos de la sucursal y las clases que el paquete ya trae, aunque no vengan en esa lista: lo elegido
+  // siempre se ve y se puede quitar.
+  const catalogo = new Map<string, ProductOption>()
+  for (const p of [...(productsQuery.data ?? []), ...(existingPack?.items ?? []).flatMap(clasesDelRenglon)]) {
+    if (!catalogo.has(p.id)) catalogo.set(p.id, p)
+  }
+  const claseDe = (id: string): ProductOption => catalogo.get(id) ?? { id, name: '—' }
 
   const form = useForm<FormValues>({
     defaultValues: {
@@ -196,7 +138,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
       validityStartsOnFirstClass: false,
       maxPerCustomer: null,
       displayOrder: 0,
-      items: [{ productId: '', quantity: 1, unlimited: false }],
+      items: [{ productIds: [], quantity: 1, unlimited: false }],
       badgeText: '',
       badgeIcon: null,
       active: true,
@@ -222,10 +164,18 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
   const sinDiasDeValidez = !(diasDeValidez != null && diasDeValidez > 0)
   // Un renglón que no es clase ni cita (un shake) lo canjea el estudio a mano, y eso también estrena el paquete. Si el producto
   // no está en la lista todavía, no se afirma nada.
-  const hayCreditoQueNoEsClase = (renglones ?? []).some(renglon => {
-    const tipo = (products as ProductOption[]).find(p => p.id === renglon.productId)?.type
-    return tipo !== undefined && tipo !== 'CLASS'
-  })
+  const hayCreditoQueNoEsClase = (renglones ?? []).some(r => r.productIds.some(id => (claseDe(id).type ?? 'CLASS') !== 'CLASS'))
+  // hz:cf6cbc51:D5: lo que recibe la clienta, en una frase. Evita guardar seis renglones de 8 (48) queriendo «8 en total»; con un solo
+  // renglón de una clase no hace falta.
+  const completos = (renglones ?? []).filter(r => r.productIds.length > 0 && (r.unlimited || r.quantity >= 1))
+  const contenido =
+    (completos.length > 1 || completos.some(r => r.productIds.length > 1)) &&
+    contenidoDelPaquete(
+      t,
+      i18n.language,
+      completos.map(r => ({ ...r, nombres: r.productIds.map(id => claseDe(id).name) })),
+    )
+  const total = completos.length > 1 && !completos.some(r => r.unlimited) && completos.reduce((suma, r) => suma + r.quantity, 0)
 
   // Reset form when modal opens/closes or pack changes. Antes de pintar, para no enseñar un cuadro vacío entre la carga y el
   // formulario (hz:bfb358f8:D1).
@@ -234,7 +184,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
     if (existingPack) {
       // Un renglón Ilimitado guarda 99,999 por dentro: el formulario no lo enseña ni lo devuelve (D679).
       const items = existingPack.items.map(item => ({
-        productId: item.productId,
+        productIds: [item.productId, ...(item.alsoProductIds ?? [])],
         quantity: item.unlimited ? undefined : item.quantity,
         unlimited: item.unlimited === true,
       }))
@@ -267,7 +217,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
         validityStartsOnFirstClass: false,
         maxPerCustomer: null,
         displayOrder: 0,
-        items: [{ productId: '', quantity: 1, unlimited: false }],
+        items: [{ productIds: [], quantity: 1, unlimited: false }],
         badgeText: '',
         badgeIcon: null,
         active: true,
@@ -622,7 +572,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
 
               {/* Items Card */}
               <div className="rounded-2xl border border-border/50 bg-card p-6 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
                     <div className="p-2 rounded-xl bg-gradient-to-br from-purple-500/20 to-purple-500/5">
                       <Package className="w-4 h-4 text-purple-600 dark:text-purple-400" />
@@ -633,7 +583,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => append({ productId: '', quantity: 1, unlimited: false })}
+                    onClick={() => append({ productIds: [], quantity: 1, unlimited: false })}
                     className="cursor-pointer"
                   >
                     <Plus className="h-4 w-4 mr-2" />
@@ -641,31 +591,58 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
                   </Button>
                 </div>
 
+                {/* Sin los productos, la lista sólo trae las clases del paquete y parecería completa. Al crear, la lista vacía ya lo dice. */}
+                {isEditing && <AvisoDeCarga query={productsQuery} hayDatos />}
+
                 {fields.map((field, index) => {
                   const ilimitado = renglones?.[index]?.unlimited === true
+                  const cantidad = renglones?.[index]?.quantity
+                  const elegidos = renglones?.[index]?.productIds ?? []
+                  const clases = elegidos.map(claseDe).sort((a, b) => porNombre(a.name, b.name))
+                  const enOtros = new Set((renglones ?? []).flatMap((r, i) => (i === index ? [] : r.productIds)))
+                  const enTotal = clases.every(c => c.type === 'CLASS')
+                    ? t(ilimitado ? 'form.sharedUnlimitedClasses' : 'form.sharedTotalClasses', { total: cantidad, n: clases.length })
+                    : t(ilimitado ? 'form.sharedUnlimited' : 'form.sharedTotal', { total: cantidad, n: clases.length })
                   return (
                     <div key={field.id} className="space-y-2">
                       {/* Grid with explicit column tracks — guarantees product + quantity sit side-by-side regardless of
                           modal width. Un renglón Ilimitado no tiene cantidad. */}
                       <div
-                        className="grid items-end gap-3"
+                        className="grid items-start gap-3"
                         style={{
                           gridTemplateColumns: `1fr ${ilimitado ? '' : '96px'} ${fields.length > 1 ? 'auto' : ''}`.trim(),
                         }}
                       >
                         <FormField
                           control={form.control}
-                          name={`items.${index}.productId`}
+                          name={`items.${index}.productIds`}
                           rules={{ required: { value: true, message: t('form.validation.productRequired') } }}
                           render={({ field: f }) => (
-                            <FormItem className="min-w-0">
-                              <FormLabel>{t('form.fields.product')}</FormLabel>
+                            <FormItem className="min-w-0" data-tour="credit-pack-item-classes">
+                              <FormLabel>{t('form.fields.usableFor')}</FormLabel>
                               <FormControl>
-                                <ProductPicker
-                                  products={products as ProductOption[]}
-                                  field={f}
-                                  placeholder={t('form.fields.product')}
-                                  changeLabel={tCommon('change', { defaultValue: 'Cambiar' })}
+                                <MultiSelectCombobox
+                                  options={[...catalogo.values()].map(p => {
+                                    const enOtro = enOtros.has(p.id) && !elegidos.includes(p.id)
+                                    const precio = Number(p.price) > 0 ? `$${Number(p.price).toFixed(2)}` : undefined
+                                    return {
+                                      value: p.id,
+                                      label: p.name,
+                                      disabled: enOtro,
+                                      description: enOtro ? t('form.inAnotherItem') : precio,
+                                    }
+                                  })}
+                                  selected={clases.map(c => ({ value: c.id, label: c.name }))}
+                                  // Se ven por nombre, pero la primera que se eligió sigue siendo la primera (el `productId` del renglón).
+                                  onChange={opciones => {
+                                    const ids = opciones.map(o => o.value)
+                                    f.onChange([...elegidos.filter(id => ids.includes(id)), ...ids.filter(id => !elegidos.includes(id))])
+                                  }}
+                                  placeholder={t('form.placeholders.usableFor')}
+                                  searchPlaceholder={tCommon('search')}
+                                  emptyText={tCommon(productsQuery.isError ? 'loadFailure.empty' : 'noResults')}
+                                  isLoading={productsQuery.isLoading}
+                                  ariaLabel={[t('form.fields.usableFor'), ...clases.map(c => c.name)].join(', ')}
                                 />
                               </FormControl>
                               <FormMessage />
@@ -708,11 +685,19 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
                         )}
 
                         {fields.length > 1 && (
-                          <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} className="mb-0.5 cursor-pointer">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => remove(index)}
+                            className="mb-0.5 cursor-pointer self-end"
+                          >
                             <Trash2 className="h-4 w-4 text-red-500" />
                           </Button>
                         )}
                       </div>
+
+                      {clases.length > 1 && (ilimitado || cantidad >= 1) && <p className="text-xs text-muted-foreground">{enTotal}</p>}
 
                       <FormField
                         control={form.control}
@@ -737,6 +722,12 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
                     </div>
                   )
                 })}
+
+                {contenido && (
+                  <p className="text-sm font-medium">
+                    {total ? t('form.customerGetsSeveral', { contenido, total }) : t('form.customerGets', { contenido }).replace('….', '…')}
+                  </p>
+                )}
               </div>
             </form>
           </Form>

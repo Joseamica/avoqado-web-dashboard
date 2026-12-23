@@ -1015,6 +1015,10 @@
       "OnboardingProgress": "Business setup"
     },
     "detailKeys": {
+      "cuentaPedida": "Order they meant to charge",
+      "importe": "Amount (MXN)",
+      "sourceOrderNumber": "Order merged into this one",
+      "deshacerSeparacion": "Undid a split",
       "code": "Code",
       "product": "Product",
       "fromQuantity": "Pieces before",
@@ -1032,6 +1036,9 @@
       "quedoASuNombre": "Sale kept under their name",
       "vendio": "Sold by, according to the device",
       "vendioId": "Seller ID",
+      "hizo": "Done by",
+      "hizoId": "Id of who did it",
+      "intentType": "Action",
       "previousStatus": "Previous status",
       "newStatus": "New status",
       "replaced": "Replaced a photo",
@@ -1130,6 +1137,7 @@
       "intentId": "Device submission",
       "deviceId": "Device",
       "abiertaSinRedEn": "Opened offline at",
+      "horaDelAparato": "Time on the device (UTC)",
       "visitaNueva": "New visit",
       "cuentasDeOtroMesero": "Another server's checks",
       "cuentaOriginal": "Original check",
@@ -1972,6 +1980,7 @@
       "ONLINE_ORDER_REJECTED": "Online order rejected",
       "ONLINE_ORDER_REJECTED_VIA_MCP": "Online order rejected by the assistant",
       "OPEN_MASTER_CATALOG": "Master catalog opened",
+      "COBRO_EN_CUENTA_JUNTADA": "Payment saved to the order that now holds its items",
       "ORDERS_MERGED": "Orders merged",
       "ORDER_BALANCE_REOPENED_BY_REFUND": "Check owes again after a refund",
       "ORDER_CANCELLED": "Order cancelled",
@@ -2100,6 +2109,7 @@
       "PLATFORM_TAXPROFILE_SAT_REJECTED": "The SAT rejected the tax details",
       "PLATFORM_TAXPROFILE_UPSERTED": "Platform tax profile updated",
       "POS_EXTERNO_RECHAZADO_POR_IVA": "Sale from another POS rejected because of VAT",
+      "POS_SYNC_DELIVERED_BY_OTHER": "Done offline, sent from someone else's session",
       "POS_USER_SWITCHED": "POS user switched",
       "PRICING_POLICY_CREATED": "Pricing policy created",
       "PRICING_POLICY_DELETED": "Pricing policy deleted",
@@ -2646,15 +2656,42 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
+      "motivo": {
+        "COBRARON_LA_CUENTA_COMPLETA": "The whole order was paid without knowing it had been split"
+      },
+      "intentType": {
+        "OPEN_TABLE": "Open a table",
+        "ADD_ITEMS": "Add items",
+        "PAY_CASH": "Take a cash payment",
+        "APPLY_DISCOUNT": "Apply a discount",
+        "APPLY_SERVICE_CHARGE": "Service charge",
+        "COMP_ORDER": "Comp",
+        "UPDATE_DETAILS": "Change order details",
+        "CANCEL_ORDER": "Cancel the order",
+        "MOVE_ORDER": "Move to another table",
+        "ASSIGN_ORDER": "Change server",
+        "CLEAR_TABLE": "Clear the table",
+        "SPLIT_ORDER": "Split the check",
+        "SPLIT_BY_SEAT": "Split by seat",
+        "MERGE_ORDERS": "Merge checks"
+      },
       "previousStatus": {
         "ACTIVE": "Active",
         "SUSPENDED": "Suspended",
-        "CLOSED": "Closed"
+        "CLOSED": "Closed",
+        "ADMIN_SUSPENDED": "Suspended by Avoqado",
+        "PENDING_ACTIVATION": "Under review",
+        "ONBOARDING": "Being set up",
+        "TRIAL": "Demo"
       },
       "newStatus": {
         "ACTIVE": "Active",
         "SUSPENDED": "Suspended",
-        "CLOSED": "Closed"
+        "CLOSED": "Closed",
+        "ADMIN_SUSPENDED": "Suspended by Avoqado",
+        "PENDING_ACTIVATION": "Under review",
+        "ONBOARDING": "Being set up",
+        "TRIAL": "Demo"
       },
       "camino": {
         "cancelOrder": "Cancel the check on the POS",

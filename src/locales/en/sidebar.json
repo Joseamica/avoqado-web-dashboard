@@ -123,7 +123,8 @@
     "taxes": "Taxes",
     "voids": "Voids",
     "modifiers": "Modifiers",
-    "appliedDiscounts": "Discounts"
+    "appliedDiscounts": "Discounts",
+    "kitchenHistory": "Kitchen history"
   },
   "playtelecom": {
     "title": "PlayTelecom",

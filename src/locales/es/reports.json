@@ -1705,5 +1705,77 @@
     "noMatches": "No hay descuentos con ese motivo en el periodo.",
     "noData": "No se dieron descuentos en el periodo.",
     "reasonsTruncated": "Se muestran los 100 motivos con más monto del periodo. El total de arriba sí incluye todos; acorta el periodo para ver el resto."
+  },
+  "kitchenHistory": {
+    "title": "Historial de cocina",
+    "info": "Cada comanda de tu pantalla de cocina y cuánto tardó. «Entró» es cuando se mandó a la cocina; «Lista», cuando alguien la marcó en la pantalla.",
+    "cards": {
+      "tickets": "Comandas",
+      "inKitchen_one": "{{count}} en cocina",
+      "inKitchen_other": "{{count}} en cocina",
+      "onPaper_one": "{{count}} en papel",
+      "onPaper_other": "{{count}} en papel",
+      "cancelled_one": "{{count}} cancelada",
+      "cancelled_other": "{{count}} canceladas",
+      "typical": "Tiempo típico",
+      "typicalOf_one": "de {{count}} comanda",
+      "typicalOf_other": "de {{count}} comandas",
+      "typicalOfAll_one": "de {{count}} comanda de todas las estaciones",
+      "typicalOfAll_other": "de {{count}} comandas de todas las estaciones",
+      "typicalInfo": "La mitad de las comandas tardó menos y la otra mitad, más. No cuenta las marcadas de golpe ni las que esperaron un tiempo.",
+      "typicalMissing": "Faltan comandas marcadas para calcularlo",
+      "allAtOnce": "Marcadas de golpe",
+      "allAtOnceInfo": "Cinco o más de la misma estación, marcadas casi al mismo tiempo. Su hora no dice cuánto tardó la cocina.",
+      "unmarked": "Sin marcar",
+      "unmarkedInfo": "Ya no son de hoy y no están marcadas como listas en la cocina."
+    },
+    "filters": {
+      "allStations": "Todas las estaciones",
+      "station": "Estación",
+      "search": "Buscar por mesa, nombre o folio"
+    },
+    "columns": {
+      "in": "Entró",
+      "order": "Cuenta",
+      "items": "Productos",
+      "ready": "Lista",
+      "took": "Tardó"
+    },
+    "status": {
+      "unmarked": "Sin marcar",
+      "inKitchen": "En cocina",
+      "onPaper": "En papel",
+      "onPaperInfo": "La pantalla no contestó y la caja la imprimió. Nadie la terminó de marcar, por eso no hay hora.",
+      "cancelled": "Cancelada",
+      "allAtOnce": "De golpe"
+    },
+    "orderedAt": "Se pidió en {{table}}",
+    "noStation": "Sin estación",
+    "detail": {
+      "open": "Ver los productos de {{order}}",
+      "started": "Empezó {{time}}",
+      "cancelled_one": "{{count}} cancelado",
+      "cancelled_other": "{{count}} cancelados",
+      "courses_other": "{{count}} tiempos"
+    },
+    "unknown": "Sin dato",
+    "duration": {
+      "underMinute": "menos de 1 min",
+      "minutes": "{{m}} min",
+      "hours": "{{h}} h {{m}} min"
+    },
+    "empty": {
+      "period": "No entraron comandas a la pantalla de cocina en el periodo.",
+      "rangeTooLong": "Elige un periodo de hasta 3 meses.",
+      "search": "No hay comandas con esa búsqueda en el periodo.",
+      "filtered": "No hay comandas con esos filtros en el periodo.",
+      "noDisplayTitle": "Todavía no usas la pantalla de cocina",
+      "noDisplayText": "La cocina ve las comandas en una tablet y las marca listas. Al usarla, aquí verás a qué hora entró cada una, a qué hora salió y cuánto tardó.",
+      "noDisplayAction": "Ir a Impresoras y estaciones"
+    },
+    "pageInfo_one": "Página {{page}} de {{totalPages}} · {{total}} comanda",
+    "pageInfo_other": "Página {{page}} de {{totalPages}} · {{total}} comandas",
+    "prev": "Anterior",
+    "next": "Siguiente"
   }
 }

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -108,5 +108,41 @@ describe('InventoryHistory — regresos al inventario en inglés', () => {
       expect((await screen.findByText(fila_)).closest('tr')).toHaveTextContent(motivo)
     }
     idioma = es
+  })
+})
+
+describe('InventoryHistory — corrección de costo (hz:bda06625:D1)', () => {
+  const correccion = {
+    ...base,
+    id: 'm9',
+    itemName: 'Harina',
+    type: 'ADJUSTMENT',
+    quantity: 0,
+    previousStock: 10,
+    newStock: 10,
+    reason: 'Corrección de costo: lo que había valía $2,500.00 y ahora vale $25.00',
+    cost: 0, // sin precio por unidad: el SERVIDOR no manda el de hoy
+    totalCost: -2475,
+    staffName: 'Ana Ruiz',
+  } as unknown as GlobalInventoryMovement
+
+  it('el renglón dice la diferencia en pesos y no «0» delante del motivo', async () => {
+    renderPage([correccion])
+    const r = await fila('Harina')
+    expect(r.getByText(/−\$2,475\.00/)).toBeInTheDocument()
+    expect(r.getByText('Corrección de costo: lo que había valía $2,500.00 y ahora vale $25.00')).toBeInTheDocument()
+  })
+
+  it('de $25 a $0 también se ven los pesos (Codex código r1 #5)', async () => {
+    renderPage([{ ...correccion, reason: 'Corrección de costo: lo que había valía $25.00 y ahora vale $0.00', totalCost: -25 }])
+    expect((await fila('Harina')).getByText('−$25.00')).toBeInTheDocument()
+  })
+
+  it('su detalle dice los pesos y quién lo hizo', async () => {
+    renderPage([correccion])
+    fireEvent.click(await screen.findByText('Harina'))
+    const detalle = within(await screen.findByRole('dialog'))
+    expect(detalle.getByText(/−\$2,475\.00/)).toBeInTheDocument()
+    expect(detalle.getByText('Ana Ruiz')).toBeInTheDocument()
   })
 })

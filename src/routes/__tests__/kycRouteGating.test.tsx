@@ -59,6 +59,7 @@ describe('rutas que el KYC ya NO bloquea (operación diaria)', () => {
     'reports/refunds',
     'reports/promotions',
     'reports/discounts',
+    'reports/kitchen-history',
     'reports/pay-later-aging',
     'reports/home-charts',
     'commissions',

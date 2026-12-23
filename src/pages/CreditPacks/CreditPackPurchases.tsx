@@ -62,12 +62,14 @@ type Repetido = {
   quantity: number
   createdAt: string
   createdByName: string | null
+  /** De qué fue, si no es de este paquete: otro de los suyos también paga esa clase (hz:cf6cbc51:D5). En las reservas, igual. */
+  productName?: string
   remaining: number | null
   otherPack: boolean
   /** Hecho a mano antes de lo de arriba. */
   earlierQuantity?: number
   /** Sus reservas de hoy que ya descontaron. Con `only` no hay nada hecho a mano: lo de arriba es de ellas. */
-  reservations?: { count: number; quantity: number; startsAt: string; only: boolean }
+  reservations?: { count: number; quantity: number; startsAt: string; only: boolean; productName?: string }
 }
 
 const SIN_COMPRAS: CreditPackPurchase[] = []
@@ -96,7 +98,7 @@ export default function CreditPackPurchasesTab() {
   const [redeemingPurchase, setRedeemingPurchase] = useState<CreditPackPurchase | null>(null)
   const [redeemQuantity, setRedeemQuantity] = useState(1)
   const [adjustingBalance, setAdjustingBalance] = useState<CreditItemBalance | null>(null)
-  const [adjustQuantity, setAdjustQuantity] = useState(0)
+  const [adjustQuantity, setAdjustQuantity] = useState<number | undefined>(undefined)
   const [adjustReason, setAdjustReason] = useState('')
 
   const busqueda = debouncedSearch.trim()
@@ -164,7 +166,7 @@ export default function CreditPackPurchasesTab() {
     setRedeemingBalance(null)
     setAdjustingBalance(null)
     setRedeemQuantity(1)
-    setAdjustQuantity(0)
+    setAdjustQuantity(undefined)
     setAdjustReason('')
     setEnDuda(false)
     setSaldoViejo(false)
@@ -199,7 +201,7 @@ export default function CreditPackPurchasesTab() {
 
   const adjustMutation = useMutation({
     mutationFn: (lastSeenTransactionId: string | null) =>
-      creditPackService.adjustBalance(venueId, adjustingBalance!.id, { quantity: adjustQuantity, reason: adjustReason, lastSeenTransactionId }, llave),
+      creditPackService.adjustBalance(venueId, adjustingBalance!.id, { quantity: adjustQuantity ?? 0, reason: adjustReason, lastSeenTransactionId }, llave),
     ...unSoloMovimiento(t('toasts.adjustSuccess')),
   })
 
@@ -232,11 +234,7 @@ export default function CreditPackPurchasesTab() {
   }, [])
 
   // Fechas en la zona del negocio, no la del navegador.
-  const { formatDate: formatoDeFecha, formatTime, venueTimezone } = useVenueDateTime()
-  // Ese formato nace nuevo en cada pintado y con él las columnas: al irse un aviso se cerraba el menú ⋯ que estuviera abierto. Sólo cambia
-  // con la zona y el idioma (la pieza compartida se arregla en hz:c222f6db:D5).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const formatDate = useCallback(formatoDeFecha, [venueTimezone, i18n.language])
+  const { formatDate, formatTime } = useVenueDateTime()
 
   const formatPrice = useCallback(
     (amount: number) => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(amount),
@@ -320,7 +318,7 @@ export default function CreditPackPurchasesTab() {
                       {/* Un Ilimitado no tiene saldo que ajustar (el SERVIDOR lo rechaza con CREDIT_UNLIMITED_NO_ADJUST). */}
                       {saldo.kind === 'count' && (
                         <PermissionGate permission="creditPacks:update">
-                          <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => { setAdjustingBalance(balance); setAdjustQuantity(0); setAdjustReason('') }}>
+                          <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => { setAdjustingBalance(balance); setAdjustQuantity(undefined); setAdjustReason('') }}>
                             {t('actions.adjust')}
                           </Button>
                         </PermissionGate>
@@ -621,7 +619,8 @@ export default function CreditPackPurchasesTab() {
             <div className="py-2 space-y-3">
               <div>
                 <Label>{t('adjust.quantityLabel')}</Label>
-                <Input type="number" value={adjustQuantity} onChange={e => setAdjustQuantity(parseInt(e.target.value) || 0)} disabled={enviando || enDuda} className="mt-1" />
+                {/* Vacío y no 0: con el «-» solo el campo vale '', y regresarlo a 0 borraba el signo («-3» acababa sumando 3). */}
+                <Input type="number" value={adjustQuantity ?? ''} onChange={e => setAdjustQuantity(e.target.value === '' ? undefined : parseInt(e.target.value))} disabled={enviando || enDuda} className="mt-1" />
               </div>
               <div>
                 <Label>{t('adjust.reasonLabel')}</Label>
@@ -631,7 +630,7 @@ export default function CreditPackPurchasesTab() {
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={cerrarMovimiento} disabled={enviando}>{t('adjust.cancel')}</Button>
-              <Button onClick={() => enviar(visto)} disabled={enviando || !adjustReason || adjustQuantity === 0}>{enviando ? tCommon('common.saving') : t('adjust.confirm')}</Button>
+              <Button onClick={() => enviar(visto)} disabled={enviando || !adjustReason || !adjustQuantity}>{enviando ? tCommon('common.saving') : t('adjust.confirm')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -655,7 +654,7 @@ export default function CreditPackPurchasesTab() {
                     t(repetido.quantity < 0 ? 'repetido.descontado' : 'repetido.agregado', {
                       quien: repetido.createdByName ?? t('repetido.alguien'),
                       cantidad: Math.abs(repetido.quantity),
-                      producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                      producto: repetido.productName ?? (redeemingBalance ?? adjustingBalance)?.product.name,
                       hora: formatTime(repetido.createdAt),
                     }),
                   !!repetido.earlierQuantity &&
@@ -666,11 +665,18 @@ export default function CreditPackPurchasesTab() {
                     t('repetido.reserva', {
                       count: repetido.reservations.count,
                       cantidad: Math.abs(repetido.reservations.quantity),
-                      producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                      producto: repetido.reservations.productName ?? (redeemingBalance ?? adjustingBalance)?.product.name,
                       hora: formatTime(repetido.reservations.startsAt),
                     }),
                   repetido.otherPack && t('repetido.otroPaquete'),
-                  repetido.remaining !== null && t('repetido.quedan', { count: repetido.remaining }),
+                  // Si arriba se nombró otro, se dice de cuál quedan: «Quedan 3» parecería de aquél.
+                  repetido.remaining !== null &&
+                    (repetido.productName || repetido.reservations?.productName
+                      ? t('repetido.quedanDe', {
+                          count: repetido.remaining,
+                          producto: (redeemingBalance ?? adjustingBalance)?.product.name,
+                        })
+                      : t('repetido.quedan', { count: repetido.remaining })),
                 ]
                   .filter(Boolean)
                   .join(' ')}

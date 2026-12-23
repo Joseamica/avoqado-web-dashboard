@@ -139,7 +139,9 @@ describe('PagarAhora (D3b)', () => {
     vi.mocked(hybridBilling.purchase).mockResolvedValue({ id: 'q1', status: 'EXPIRED' } as never)
     abrir()
     await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
-    expect(await screen.findByText('Esta compra se canceló o venció sin cobrarse. Puedes empezar otra.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Esta compra se canceló o venció. Puedes empezar otra; si ya la habías pagado, escríbenos antes.'),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
