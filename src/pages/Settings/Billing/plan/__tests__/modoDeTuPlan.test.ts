@@ -1,5 +1,6 @@
 // Planes libres D3a: qué «Tu plan» se pinta (r1 #6, r2 H5) y qué botones del SERVIDOR se pintan (r1 #7, r2 H6).
 import { describe, expect, it } from 'vitest'
+import type { PlanState } from '@/services/features.service'
 import type { FeatureGrid } from '@/services/hybridBilling.service'
 import type { PlanPublico } from '@/services/planOffer.service'
 import { modoDeTuPlan } from '../modoDeTuPlan'
@@ -137,10 +138,16 @@ describe('botonesDeTuPlan: los diez botones en una sola tabla', () => {
     expect(botonesQueSePintan(undefined, conPermiso)).toEqual([])
   })
 
-  it('«Elegir» abre la compra sólo si el SERVIDOR la ofrece; si no, lleva a HABLAR', () => {
-    expect(destinoDeElegir(['PAGAR_CON_TARJETA', 'HABLAR'])).toBe('COMPRA')
-    expect(destinoDeElegir(['HABLAR', 'SUBE_A'])).toBe('COMPRA')
-    expect(destinoDeElegir(['TRANSFERENCIA', 'HABLAR'])).toBe('HABLAR')
-    expect(destinoDeElegir(['TRANSFERENCIA'])).toBeNull()
+  const COBRANDO = { estado: 'COBRANDO' } as PlanState['obligacion']
+  it.each<[string, Parameters<typeof destinoDeElegir>[0], ReturnType<typeof destinoDeElegir>]>([
+    ['el SERVIDOR se lo vende', { puedeElegirOtroPlan: true, botones: ['CAMBIAR_TARJETA', 'QUITAR_TARJETA', 'HABLAR'] }, 'COMPRA'],
+    ['falló su tarjeta guardada, y se lo vende', { puedeElegirOtroPlan: true, botones: ['PAGAR_AHORA', 'HABLAR'] }, 'COMPRA'],
+    ['no pasó su renovación', { puedeElegirOtroPlan: false, botones: ['PAGAR_AHORA', 'HABLAR'] }, 'RESOLVER_COBRO'],
+    ['se está cobrando', { puedeElegirOtroPlan: false, botones: ['HABLAR'], obligacion: COBRANDO }, 'RESOLVER_COBRO'],
+    ['con un plan de hoy', { puedeElegirOtroPlan: false, botones: ['HABLAR'] }, 'HABLAR'],
+    ['lo que se ofrece arriba no cuenta', { botones: ['PAGAR_CON_TARJETA', 'SUBE_A', 'HABLAR'] }, 'HABLAR'],
+    ['sin ninguno', { botones: ['TRANSFERENCIA'] }, null],
+  ])('«Elegir» · %s', (_caso, plan, destino) => {
+    expect(destinoDeElegir(plan)).toBe(destino)
   })
 })

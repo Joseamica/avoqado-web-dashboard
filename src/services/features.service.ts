@@ -298,6 +298,8 @@ export interface PlanState {
   planLocal?: { tipo: string; planId: string; planName: string; hasta: string; finDeGracia?: string } | null
   /** Lo que el SERVIDOR deja hacer en «Tu plan» (ver `plan/botonesDeTuPlan.ts`). */
   botones?: string[]
+  /** El SERVIDOR le vende otro plan aquí mismo (la regla de su cotización). Un SERVIDOR anterior no lo manda: «Elegir» no abre la compra. */
+  puedeElegirOtroPlan?: boolean
   cobroAlVencer?: {
     estado: string
     planName: string

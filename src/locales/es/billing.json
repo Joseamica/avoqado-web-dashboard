@@ -1012,6 +1012,11 @@
         "ELIGE": "Elige tu plan",
         "SUBE_A": "Sube a {{plan}}"
       },
+      "elegir": {
+        "sinPagar": "Primero resuelve el cobro que no pasó: págalo con «{{pagar}}» o, si no quieres pagarlo, toca «{{quitar}}». Después eliges {{plan}} aquí mismo.",
+        "sinPagarNiQuitar": "Primero resuelve el cobro que no pasó: págalo con «{{pagar}}». Después eliges {{plan}} aquí mismo.",
+        "cobrando": "Estamos cobrando tu plan de este mes. En unos minutos podrás elegir {{plan}}."
+      },
       "enCurso": {
         "titulo": "Ya tienes una compra esperando el pago",
         "texto": "{{lista}}: la empezaste y falta pagarla. Retómala para pagarla, o cancélala para comprar {{plan}}.",

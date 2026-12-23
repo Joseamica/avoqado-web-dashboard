@@ -339,11 +339,22 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     expect(elegir).toHaveAttribute('href', expect.stringContaining('https://wa.me/'))
     vista.unmount()
 
-    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...LIBRES, botones: ['PAGAR_CON_TARJETA', 'HABLAR'] }) as never)
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan({}, { ...LIBRES, botones: ['PAGAR_CON_TARJETA', 'HABLAR'], puedeElegirOtroPlan: true }) as never,
+    )
     renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
     // Desde Gratis no hay plan que pagar arriba: «Elige tu plan» lleva a la tabla.
     expect(screen.getByRole('link', { name: 'Elige tu plan' })).toHaveAttribute('href', '#tu-plan-tabla')
+    await userEvent.click(within(columna('pro')).getByRole('button', { name: 'Elegir' }))
+    await waitFor(() => expect(getDowngradePreview).toHaveBeenCalledWith('venue', { planId: 'pro', intervalo: 'MONTHLY' }))
+  })
+
+  it('con su tarjeta guardada también: arriba no hay «Pagar con tarjeta» ni «Sube a…», y «Elegir» abre la compra', async () => {
+    const conTarjeta = { ...LIBRES, botones: ['CAMBIAR_TARJETA', 'QUITAR_TARJETA', 'HABLAR'], puedeElegirOtroPlan: true }
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, conTarjeta) as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
     await userEvent.click(within(columna('pro')).getByRole('button', { name: 'Elegir' }))
     await waitFor(() => expect(getDowngradePreview).toHaveBeenCalledWith('venue', { planId: 'pro', intervalo: 'MONTHLY' }))
   })
@@ -1141,10 +1152,10 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
 
   // A una cortesía de hoy el SERVIDOR le ofrece pagar con tarjeta sin decir de qué plan (`planDeLaTarjeta`): se elige en la tabla.
   const CORTESIA = { kind: 'COMP', tier: 'PRO', currentPeriodEnd: '2026-12-31T00:00:00.000Z' }
-  const PARA_PAGAR = ['PAGAR_CON_TARJETA', 'HABLAR']
+  const PARA_PAGAR = { botones: ['PAGAR_CON_TARJETA', 'HABLAR'], puedeElegirOtroPlan: true }
 
   it('cortesía: hasta cuándo, sin cancelar ni tarjeta; para pagar, «Elige tu plan» en la tabla o «Habla con nosotros»', async () => {
-    await deHoy(CORTESIA, { botones: PARA_PAGAR })
+    await deHoy(CORTESIA, PARA_PAGAR)
     expect(screen.getByText('Tu plan Plus es de cortesía hasta el 2026-12-31.')).toBeInTheDocument()
     expect(boton('Cancelar plan')).toBeNull()
     expect(boton('Actualizar método de pago')).toBeNull()
@@ -1301,7 +1312,7 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
     })
 
     it('cortesía de hoy, sin nada que pagar: el precio de la oferta, sin «Elegir» en el suyo', async () => {
-      await deHoy(CORTESIA, { planId: 'PRO', botones: PARA_PAGAR })
+      await deHoy(CORTESIA, { planId: 'PRO', ...PARA_PAGAR })
       expect(precioDe('PRO')).toHaveTextContent('$799.00/mes · Usuarios sin tope · + IVA')
       expect(within(columna('PRO')).queryByText('Elegir')).toBeNull()
       expect(within(columna('PREMIUM')).getByRole('button', { name: 'Elegir' })).toBeEnabled()

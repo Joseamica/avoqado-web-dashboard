@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { salesWhatsAppLink } from '@/config/plan-catalog'
 import type { PlanQueAbreLaFuncion } from '@/hooks/use-tier-feature-access'
+import { useToast } from '@/hooks/use-toast'
 import { useNombresDelPlan } from '@/hooks/usePlanOffer'
 import { esPrecioDeLista, sinIva } from '@/lib/sinIva'
 import { cn } from '@/lib/utils'
@@ -59,6 +60,7 @@ export function TuPlanLibre({
 } & Pick<EstadoDelPlanDeHoyProps, 'canCard' | 'busy' | 'onCancel' | 'onReactivate' | 'onUpdatePayment'>) {
   const { t, i18n } = useTranslation('billing')
   const { formatDate } = useVenueDateTime()
+  const { toast } = useToast()
   const nombreDelTier = useNombresDelPlan(plan.cotizacion)
   const [intervalo, setIntervalo] = useState<Intervalo>('MONTHLY')
   const idioma = (['es', 'en', 'fr'] as const).find(code => i18n.language?.startsWith(code)) ?? 'es'
@@ -123,7 +125,13 @@ export function TuPlanLibre({
     boton => boton !== 'CAMBIAR_TARJETA' || !tarjetaEnMetodos || can('billing:payment-methods:manage'),
   )
   const subeA = plan.subeA && texto(plan.subeA.planId) && texto(plan.subeA.planName) ? plan.subeA : null
-  const elegir = destinoDeElegir(plan.botones)
+  const elegir = destinoDeElegir(plan)
+  // Su último cobro sigue abierto: qué hacer para poder elegir otro plan, con los botones de arriba.
+  const avisarDelCobro = (planName: string) => {
+    const caso = ob?.estado === 'COBRANDO' ? 'cobrando' : botones.includes('QUITAR_TARJETA') ? 'sinPagar' : 'sinPagarNiQuitar'
+    const nombres = { pagar: t('tuPlan.d3b.botones.PAGAR_AHORA'), quitar: t('tuPlan.d3b.botones.QUITAR_TARJETA') }
+    toast({ title: t(`tuPlan.d3b.elegir.${caso}`, { plan: planName, ...nombres }), duration: 10_000 })
+  }
 
   // D3b: qué pide cada botón, con lo que mandó el SERVIDOR (B2-S2). Sin el dato que necesita, el botón no se pinta.
   const intervaloDe = (value: unknown): Intervalo => (value === 'YEARLY' ? 'YEARLY' : 'MONTHLY')
@@ -423,11 +431,15 @@ export function TuPlanLibre({
                       </p>
                     )}
                     {/* La tabla nunca ofrece lo que el SERVIDOR no (r3 H7): con la compra ofrecida, «Elegir» la abre (D3b). */}
-                    {!esSuyo && !oferta.fueraDeVenta && elegir === 'COMPRA' && can(MANAGE) && (
+                    {!esSuyo && !oferta.fueraDeVenta && (elegir === 'COMPRA' || elegir === 'RESOLVER_COBRO') && can(MANAGE) && (
                       <Button
                         variant="outline"
                         className="mt-auto"
-                        onClick={() => onAccion({ tipo: 'COMPRAR', plan: { planId: peldano.id, planName: peldano.nombre, intervalo } })}
+                        onClick={() =>
+                          elegir === 'COMPRA'
+                            ? onAccion({ tipo: 'COMPRAR', plan: { planId: peldano.id, planName: peldano.nombre, intervalo } })
+                            : avisarDelCobro(peldano.nombre)
+                        }
                         data-tour="tu-plan-elegir"
                       >
                         {t('tuPlan.tabla.elegir')}

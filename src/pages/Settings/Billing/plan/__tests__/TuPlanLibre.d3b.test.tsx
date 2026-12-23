@@ -24,6 +24,8 @@ vi.mock('react-i18next', async () => {
   }
 })
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }))
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 
 const OB = {
   tipo: 'APUNTE' as const,
@@ -76,10 +78,11 @@ function pinta(plan: PlanState, can: (permiso: string) => boolean = () => true) 
               element={
                 <TuPlanLibre
                   plan={plan}
-                  grid={{ entries: [], planesDeLaOferta: {} } as never}
+                  grid={{ entries: [], planesDeLaOferta: { PRO: { price: 999, includedFeatureCodes: [] } } } as never}
                   escalera={[
                     { id: 'FREE', nombre: 'Inicial', rango: 0 },
                     { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
+                    { id: 'PRO', nombre: 'Pro', rango: 2 },
                   ]}
                   planesPublicos={[]}
                   can={can}
@@ -258,6 +261,35 @@ describe('TuPlanLibre · botones de D3b', () => {
     )
     expect(screen.queryByRole('button', { name: 'Quitar tarjeta' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Paga 12 meses' })).toBeNull()
+  })
+
+  // Su último cobro sigue abierto: el SERVIDOR no le vende otro plan, pero ella lo resuelve sola. Ni WhatsApp ni una compra que chocaría.
+  it.each([
+    [
+      'no pasó',
+      'FALLO',
+      ['PAGAR_AHORA', 'HABLAR', 'QUITAR_TARJETA'],
+      'Primero resuelve el cobro que no pasó: págalo con «Pagar ahora» o, si no quieres pagarlo, toca «Quitar tarjeta». Después eliges Pro aquí mismo.',
+    ],
+    [
+      'no pasó y no puede quitar la tarjeta',
+      'FALLO',
+      ['PAGAR_AHORA', 'HABLAR'],
+      'Primero resuelve el cobro que no pasó: págalo con «Pagar ahora». Después eliges Pro aquí mismo.',
+    ],
+    [
+      'se está cobrando',
+      'COBRANDO',
+      ['HABLAR', 'QUITAR_TARJETA'],
+      'Estamos cobrando tu plan de este mes. En unos minutos podrás elegir Pro.',
+    ],
+  ] as const)('su renovación %s: «Elegir» dice qué hacer, sin WhatsApp ni compra', async (_caso, estado, botones, title) => {
+    toast.mockClear()
+    const obligacion = { ...CON_SUSCRIPCION, estado }
+    const onAccion = pinta(base({ botones: [...botones], puedeElegirOtroPlan: false, obligacion }))
+    await userEvent.click(screen.getByRole('button', { name: 'Elegir' }))
+    expect(toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title }))
+    expect(onAccion).not.toHaveBeenCalled()
   })
 
   it('sin permiso para gestionar suscripciones, ningún botón de dinero', () => {
