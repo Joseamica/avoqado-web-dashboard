@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import common from '@/locales/es/common.json'
 import creditPacks from '@/locales/es/creditPacks.json'
+import creditPacksEn from '@/locales/en/creditPacks.json'
 
 const paquetes = vi.hoisted(() => ({ getCreditPacks: vi.fn(), getTransactions: vi.fn() }))
 
@@ -33,7 +34,7 @@ const i18n = i18next.createInstance()
 i18n.use(initReactI18next).init({
   lng: 'es',
   defaultNS: 'common',
-  resources: { es: { common, creditPacks } },
+  resources: { es: { common, creditPacks }, en: { creditPacks: creditPacksEn } },
   interpolation: { escapeValue: false },
 })
 
@@ -184,4 +185,12 @@ describe('Aviso al apagar «Acepta paquetes» en Yin', () => {
     expect(await screen.findByText('«8 CLASES» y «Dúo» ya no servirán para Yin mientras esto siga apagado.')).toBeInTheDocument()
     expect(screen.queryByText(/no se vende/)).not.toBeInTheDocument()
   })
+})
+
+it.each([
+  ['es', 'Ya no queda ninguno de Yin.', 'Queda 1 de Yin.', 'Quedan 4 de Yin.'],
+  ['en', 'No Yin credits left.', '1 Yin credit left.', '4 Yin credits left.'],
+])('«¿Es otro?», en %s: con 0, 1 y 4 dice de cuál quedan', async (lng, ...textos) => {
+  const t = i18n.getFixedT(lng, 'creditPacks')
+  expect([0, 1, 4].map(count => t('repetido.quedanDe', { count, producto: 'Yin' }))).toEqual(textos)
 })
