@@ -342,6 +342,21 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     expect(within(viejo).queryByText('Elegir')).toBeNull()
   })
 
+  it('🔴 H6: el suyo, oculto (entró con su liga): no dice «Ya no se vende» ni «Se renueva igual»; tampoco «Elegir»', async () => {
+    const { viejo, ...otros } = GRID_LIBRES.planesDeLaOferta
+    vi.mocked(hybridBilling.featureGrid).mockResolvedValue({
+      ...GRID_LIBRES,
+      planesDeLaOferta: { ...otros, viejo: { ...viejo, oculto: true } },
+    } as never)
+    vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...LIBRES, planId: 'viejo', planName: 'Clásico 2025' }) as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Clásico 2025' })
+    expect(within(columna('viejo')).getByText('$899.00/mes · Usuarios sin tope · IVA incluido')).toBeInTheDocument()
+    expect(screen.queryByText('Ya no se vende')).toBeNull()
+    expect(screen.queryByText('Se renueva igual')).toBeNull()
+    expect(within(columna('viejo')).queryByText('Elegir')).toBeNull()
+  })
+
   it('«Elegir» lleva a HABLAR cuando el SERVIDOR no ofrece la compra; con la compra ofrecida, abre la compra de ESE plan (D3b)', async () => {
     const vista = renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
@@ -367,6 +382,43 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
     await userEvent.click(within(columna('pro')).getByRole('button', { name: 'Elegir' }))
     await waitFor(() => expect(getDowngradePreview).toHaveBeenCalledWith('venue', { planId: 'pro', intervalo: 'MONTHLY' }))
+  })
+
+  describe('H13: «Elegir» va junto al precio, antes de la lista de funciones', () => {
+    const DESDE_GRATIS = { ...LIBRES, planId: 'gratis', planName: 'Gratis', planLocal: null, obligacion: null, mensajeDelCobro: null }
+    const abre = async (extra: object) => {
+      vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...DESDE_GRATIS, ...extra }) as never)
+      renderPage()
+      await screen.findByRole('heading', { name: /^Tu plan: / })
+    }
+    const vaDespues = (antes: Element, despues: Element) =>
+      expect(antes.compareDocumentPosition(despues) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    it.each([
+      ['abre la compra', { puedeElegirOtroPlan: true }],
+      ['dice cómo resolver su cobro', { puedeElegirOtroPlan: false, botones: ['PAGAR_AHORA', 'HABLAR'] }],
+      ['abre WhatsApp', { puedeElegirOtroPlan: false, botones: ['HABLAR'] }],
+    ])('🔴 %s: en cada columna que se puede elegir, después del precio y antes de la primera función', async (_, extra) => {
+      await abre(extra)
+      for (const [id, precio] of [
+        ['basico', /\$499\.00\/mes/],
+        ['pro', /\$999\.00\/mes/],
+      ] as const) {
+        const [elegir, ...otros] = columna(id).querySelectorAll('[data-tour="tu-plan-elegir"]')
+        expect(elegir).toHaveTextContent('Elegir')
+        expect(otros).toHaveLength(0)
+        vaDespues(within(columna(id)).getByText(precio), elegir)
+        vaDespues(elegir, columna(id).querySelector('li') as Element)
+      }
+      // Uno que ya no se vende sale con su precio (tuvo ese plan), pero no se elige.
+      expect(within(columna('viejo')).queryByText('Elegir')).toBeNull()
+    })
+
+    it('🔴 con su versión y la de hoy, va en la suya: es la que le cotiza la compra', async () => {
+      await abre({ puedeElegirOtroPlan: true })
+      expect(within(within(columna('basico')).getByTestId('tu-plan-version-suya')).getByRole('button', { name: 'Elegir' })).toBeEnabled()
+      expect(within(within(columna('basico')).getByTestId('tu-plan-version-hoy')).queryByText('Elegir')).toBeNull()
+    })
   })
 
   it('el Básico híbrido de hoy (planName null, planId null): el nombre del Básico, nunca vacío; ninguna columna dice «Tu plan»', async () => {
@@ -792,6 +844,59 @@ describe('Codex d3a r1: lo que no se ve ni se compra con planes libres', () => {
     const gratis = columna('gratis')
     expect(within(gratis).getByText('Pasas a Gratis el 2027-02-19 si no lo renuevas')).toBeInTheDocument()
     expect(within(gratis).queryByText(/2027-01-17/)).toBeNull()
+  })
+
+  describe('H8: arriba, hasta cuándo tiene su plan', () => {
+    // Con el reloj de verdad: una fecha fija de la prueba dejaría de ser «vigente» al pasar ese día.
+    const dentroDe = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString()
+    const encabezado = () => within(document.querySelector('[data-tour="tu-plan-encabezado"]') as HTMLElement)
+    const PASA_EL = dentroDe(3)
+    const AVISO = `Pasas a Gratis el ${PASA_EL.slice(0, 10)} si no lo renuevas`
+    const SIN_COBRO = { ...LIBRES, planLocal: null, obligacion: null, mensajeDelCobro: null, pasaAGratisEl: PASA_EL }
+    const abre = async (extra: object = {}, origin: object = {}) => {
+      vi.mocked(getVenuePlan).mockResolvedValue(plan(origin, { ...SIN_COBRO, ...extra }) as never)
+      renderPage()
+      await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    }
+
+    it('🔴 en sus 3 días, ya sin tarjeta: lo dice arriba, no sólo en la columna de Gratis', async () => {
+      await abre()
+      expect(encabezado().getByText(AVISO)).toBeInTheDocument()
+      expect(within(columna('gratis')).getByText(AVISO)).toBeInTheDocument()
+    })
+
+    it('🔴 en los 3 días de después de una prueba: el renglón de la prueba (un día que ya pasó) y, debajo, hasta cuándo', async () => {
+      const terminoEl = dentroDe(-0.5)
+      await abre({ planLocal: { ...LIBRES.planLocal, hasta: terminoEl } })
+      const prueba = encabezado().getByText(/^Tu acceso actual: Básico de prueba hasta el /)
+      expect(prueba.compareDocumentPosition(encabezado().getByText(AVISO)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it.each([
+      ['su acceso, hasta su último día', { planLocal: { ...LIBRES.planLocal, hasta: dentroDe(0.01) } }, {}],
+      ['el mensaje del cobro', { mensajeDelCobro: 'Pagado hasta el 5 ene 2027 · sin cobro automático.' }, {}],
+      ['su suscripción', { obligacion: LIBRES.obligacion }, {}],
+      ['el cobro que no pasó', { cobroFallido: { el: dentroDe(-1), hasta: dentroDe(2) } }, {}],
+      ['un contrato de hoy que ya no se renueva', {}, { kind: 'CONTRACT', tier: 'PRO', contractId: 'hc_1', cancelAt: dentroDe(1) }],
+      [
+        'la suscripción de hoy que sigue cobrando',
+        { planLocal: { ...LIBRES.planLocal, hasta: dentroDe(-0.5) } },
+        { ...CLASSIC_PRO, currentPeriodEnd: dentroDe(10) },
+      ],
+    ])('si arriba ya lo dice %s, no se repite', async (_, extra, origin) => {
+      await abre(extra, origin)
+      expect(encabezado().queryByText(/Pasas a Gratis/)).toBeNull()
+    })
+
+    it('el contrato de hoy cuya fecha ya pasó no cuenta: se dice hasta cuándo', async () => {
+      await abre({}, { kind: 'CONTRACT', tier: 'PRO', contractId: 'hc_1', cancelAt: dentroDe(-1) })
+      expect(encabezado().getByText(AVISO)).toBeInTheDocument()
+    })
+
+    it('sin el día del SERVIDOR no se inventa', async () => {
+      await abre({ pasaAGratisEl: null })
+      expect(screen.queryByText(/Pasas a Gratis/)).toBeNull()
+    })
   })
 
   it('H7: «Tu versión» igual a la de hoy es un solo renglón', async () => {
