@@ -706,6 +706,21 @@ describe('planes libres D2-3: los planes nuevos en el alta', () => {
     expect(within(tarjeta('PRO')).getByText('Para ti')).toBeInTheDocument()
   })
 
+  it('el plan de la liga es la primera tarjeta también en celular con campaña, y sin planes nuevos', () => {
+    celular.valor = true
+    const conCampana = pinta({
+      oferta: ofertaDe('PRO'),
+      planesNuevos: [basico],
+      orden: ['BASICO_2', 'PRO', 'PREMIUM'],
+      deLaLiga: 'BASICO_2',
+      onElegirNuevo: vi.fn(),
+    })
+    expect(orden()).toEqual(['BASICO_2', 'PRO', 'PREMIUM'])
+    conCampana.unmount()
+    pinta({ deLaLiga: 'PREMIUM' })
+    expect(orden()).toEqual(['PREMIUM', 'PRO', 'ENTERPRISE'])
+  })
+
   it('con un cobro en vuelo, también los planes nuevos quedan apagados', () => {
     pinta({ planesNuevos: [basico], orden: ['BASICO_2', 'PRO'], bloqueado: true, onElegirNuevo: vi.fn() })
     expect(

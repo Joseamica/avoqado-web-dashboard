@@ -8,6 +8,7 @@ import type { FeatureGridEntry, FeatureGridOffer } from '@/services/hybridBillin
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { sinIva } from '@/lib/sinIva'
 import { useVenueDateTime } from '@/utils/datetime'
+import { describirPrueba } from './describirPrueba'
 import type { DependencyFix, PlanOperation, SelectionSummaryModel } from './planActions'
 import type { CotizacionDeTuPlan } from '@/services/features.service'
 import { usePlanOffer, useNombresDelPlan } from '@/hooks/usePlanOffer'
@@ -121,21 +122,12 @@ export function SelectionSummary({
   )
   const primerCobro = model.firstChargeAt ? formatDate(model.firstChargeAt) : null
   // B2: la prueba de la versión del editor y la compra aceptada en la demo dicen su propio texto, con el monto de Stripe (centavos).
-  const centavos = (cents: number) => money(cents / 100)
+  const formato = { t, formatDate, money }
   const textoDeLaPrueba =
     op.kind === 'PORTAL_TARJETA'
-      ? op.montoAlTerminarCents == null
-        ? t('plan.selection.amountUnavailable')
-        : t('plan.selection.trialCardSummary', { date: formatDate(op.trialEndsAt), price: centavos(op.montoAlTerminarCents) })
+      ? (describirPrueba({ ...op, estado: 'SIN_TARJETA', tarjeta: null }, formato) ?? t('plan.selection.amountUnavailable'))
       : op.kind === 'PRUEBA_CON_TARJETA'
-        ? op.montoAlTerminarCents == null
-          ? // Sin el monto de Stripe, la tarjeta sin la frase del monto (revisión #3): nunca un monto inventado.
-            t('plan.selection.trialWithCardNoAmount', { date: formatDate(op.trialEndsAt), last4: op.tarjeta.last4 ?? '' })
-          : t('plan.selection.trialWithCard', {
-              date: formatDate(op.trialEndsAt),
-              price: centavos(op.montoAlTerminarCents),
-              last4: op.tarjeta.last4 ?? '',
-            })
+        ? describirPrueba({ ...op, estado: 'CON_TARJETA' }, formato)
         : op.kind === 'TERMINAR_ACEPTACION'
           ? t('plan.selection.finishAcceptance', { tier: tierName(op.tier) })
           : null

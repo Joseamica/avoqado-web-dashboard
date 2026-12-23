@@ -914,6 +914,23 @@ describe('«Tu plan» con la versión del editor (B2, Task 12)', () => {
     ).toBeInTheDocument()
   })
 
+  it.each([
+    ['sin tarjeta', 'SIN_TARJETA', esBilling.plan.row.trialNoCard.replace('{{tier}}', 'Pro')],
+    ['con tarjeta', 'CON_TARJETA', esBilling.plan.row.firstChargeOn],
+  ] as const)('la fila de hoy no cambia (%s): «Poner mi tarjeta» sólo sale en «Tu selección»', async (_, estado, texto) => {
+    const origin = estado === 'SIN_TARJETA' ? { ...PRUEBA_PRO, faltaTarjeta: true } : PRUEBA_PRO
+    vi.mocked(getVenuePlan).mockResolvedValue(enPrueba(prueba(estado), { origin }) as never)
+    renderPage()
+    await screen.findByRole('button', { name: 'Cancelar plan' })
+    const fila = document.querySelector('[data-tour="plan-status"]') as HTMLElement
+    expect(within(fila).getByText(texto.replace('{{date}}', '2026-12-10'))).toBeInTheDocument()
+    expect(
+      within(fila)
+        .getAllByRole('button')
+        .map(b => b.textContent),
+    ).toEqual(['Cancelar plan', 'Actualizar método de pago'])
+  })
+
   it('🔴 sin «Gestionar Métodos de Pago», «Poner mi tarjeta» sale apagado con el aviso y no abre el portal', async () => {
     access.card = false
     vi.mocked(getVenuePlan).mockResolvedValue(enPrueba(prueba('SIN_TARJETA'), { origin: { ...PRUEBA_PRO, faltaTarjeta: true } }) as never)

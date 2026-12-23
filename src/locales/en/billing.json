@@ -318,6 +318,7 @@
       "deferredNote": "Your free trial continues until {{date}}, and the first charge happens that day. You can cancel before then and pay nothing.",
       "keepPlan": "Keep {{tier}}",
       "trialCardSummary": "Your trial ends on {{date}}. With your card, {{price}} is charged that day and nothing before.",
+      "trialNoCardThenFree": "If you don't add a card, you move to Free that day.",
       "amountUnavailable": "We couldn't work out what will be charged when your trial ends. Try again in a few minutes.",
       "trialWithCard": "Your trial ends on {{date}}; {{price}} will be charged to your card ••••{{last4}} that day. You can change it or cancel.",
       "portalNote": "You'll add your card on Stripe's secure page and come back here.",
@@ -892,7 +893,7 @@
     },
     "restoreChanged": "An offer in your saved selection changed or is no longer available. Retry or select again before requesting a quote.",
     "draftSaveFailed": "We could not save your selection in this browser. Keep this page open to preserve it.",
-    "managePlan": "Manage your plan renewal in Your purchases.",
+    "managePlan": "Manage your plan renewal in Your contracts.",
     "fundingIssue": "A refund or dispute affected this purchase’s funding. We are reviewing its access. Features funded by other purchases remain available.",
     "cancelWithFundingIssue": "Renewal will stop on {{date}}. Cancelling does not resolve the funding review for {{name}}.",
     "planEnTuPlan": "Plans are chosen in «Your plan», above.",
@@ -994,7 +995,7 @@
         "faltaPagar": "Payment is still pending on Stripe's page.",
         "abrirPago": "Open the payment page",
         "seActualiza": "Once you pay, this screen updates on its own.",
-        "registrada": "Your purchase was recorded; you'll find it in «Your purchases».",
+        "registrada": "Your purchase was recorded; you'll find it in «Your contracts».",
         "sinCobro": "This purchase was canceled or expired. You can start another one; if you had already paid for it, contact us first.",
         "altaSinTerminar": "Your payment went through, but we couldn't finish your sign-up. Please try again."
       },
@@ -1023,7 +1024,7 @@
       },
       "enCurso": {
         "titulo": "You already have a purchase waiting for payment",
-        "texto": "{{lista}}: you started it and it still needs payment. Resume it to pay, or cancel it to buy {{plan}}.",
+        "texto": "{{lista}}: you started it and it still needs payment. Resume it to pay, or cancel it to start over with {{plan}}.",
         "retomar": "Resume payment",
         "cancelar": "Cancel it"
       },

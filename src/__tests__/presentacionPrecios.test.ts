@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cargarPagina, espera } from './presentacionHelper'
 
 const feature = {
@@ -166,5 +166,32 @@ describe('precios.html: la oferta nueva suma los planes que llegan en `planesLib
     await espera()
     expect(textos(d, '#planes .card')).toEqual([])
     expect(d.body.textContent).toContain('No pudimos cargar')
+  })
+})
+
+describe('precios.html: si el SERVIDOR nunca contesta', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('a los 15 s deja de decir «Cargando precios…» y ofrece «Reintentar», que los vuelve a leer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let n = 0
+    const { document: d } = cargarPagina('precios.html', () => (n++ === 0 ? 'colgada' : { status: 200, body: lista(v1) }))
+    const estado = d.getElementById('estado')!
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(estado.textContent).toBe('Cargando precios…')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(estado.textContent).toBe('No pudimos cargar los precios. Revisa tu conexión y vuelve a intentar.Reintentar')
+    estado.querySelector('button')!.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(estado.hidden).toBe(true)
+    expect(textos(d, '#planes .card')).toHaveLength(2)
+  })
+
+  it('en un navegador de antes de 2022, que no sabe poner ese tope, enseña los precios igual', async () => {
+    const { document: d } = cargarPagina('precios.html', () => ({ status: 200, body: lista(v1) }), '', true)
+    await espera()
+    expect(textos(d, '#planes .card')).toHaveLength(2)
   })
 })

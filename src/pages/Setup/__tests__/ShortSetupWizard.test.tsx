@@ -58,11 +58,13 @@ vi.mock('../steps/OfferStep', () => ({
   OfferStep: ({
     activacionEnCurso,
     onRefreshProgress,
+    data,
   }: {
     activacionEnCurso?: boolean
     onRefreshProgress?: (opciones?: { esperarLaQueVa?: boolean }) => void | Promise<void>
+    data?: { ligaDelPlan?: string }
   }) => (
-    <div data-testid="pantalla-oferta" data-activacion-en-curso={String(!!activacionEnCurso)}>
+    <div data-testid="pantalla-oferta" data-activacion-en-curso={String(!!activacionEnCurso)} data-liga={data?.ligaDelPlan}>
       <button type="button" onClick={() => (refrescoDevuelto.valor = onRefreshProgress?.())}>
         simular-volver-a-comprobar
       </button>
@@ -158,6 +160,16 @@ describe('ShortSetupWizard — dónde reanuda', () => {
     pintar()
     await screen.findByTestId('pantalla-oferta')
     expect(getProgress).toHaveBeenCalledWith('org_1', 'tok_abc')
+  })
+
+  it('🔴 en otro aparato, la liga que se guardó con la cuenta (`v2SetupData.hybrid`) llega a «Elige tu plan»', async () => {
+    getProgress.mockResolvedValue(
+      progresoDe({
+        v2SetupData: { step2: { businessName: 'Café' }, step3: { businessType: 'CAFE' }, hybrid: { ligaDelPlan: 'liga_de_la_cuenta' } },
+      }),
+    )
+    pintar()
+    expect(await screen.findByTestId('pantalla-oferta')).toHaveAttribute('data-liga', 'liga_de_la_cuenta')
   })
 
   it('antes del paso de planes la columna es angosta', async () => {

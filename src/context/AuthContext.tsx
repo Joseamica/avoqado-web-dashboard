@@ -29,6 +29,7 @@ type SignupData = {
   legalVersion?: string
   launchCampaignCode?: string
   hybridOfferSlug?: string
+  ligaDelPlan?: string
   utm?: Record<string, string>
   /** Host del sitio de donde llegó (`avoqado.io`). */
   referrer?: string
