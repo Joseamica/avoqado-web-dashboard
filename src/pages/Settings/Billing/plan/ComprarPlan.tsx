@@ -277,7 +277,7 @@ function VentanaDeCompra({
               {serverMessage(errorDeLaAbierta, t('tuPlan.d3b.errorGeneral'))}
             </p>
           )}
-          <DialogFooter>
+          <DialogFooter className="gap-2 sm:gap-0">
             <LoadingButton
               variant="outline"
               isLoading={cancelarAbierta.isPending}

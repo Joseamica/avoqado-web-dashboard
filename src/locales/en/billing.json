@@ -1017,7 +1017,7 @@
       "elegir": {
         "sinPagar": "First settle the payment that didn't go through: pay it with “{{pagar}}” or, if you don't want to pay it, tap “{{quitar}}”. Then choose {{plan}} right here.",
         "sinPagarNiQuitar": "First settle the payment that didn't go through: pay it with “{{pagar}}”. Then choose {{plan}} right here.",
-        "cobrando": "We're charging this month's plan. You can choose {{plan}} in a few minutes."
+        "cobrando": "We're charging your plan. You can choose {{plan}} in a few minutes."
       },
       "enCurso": {
         "titulo": "You already have a purchase waiting for payment",

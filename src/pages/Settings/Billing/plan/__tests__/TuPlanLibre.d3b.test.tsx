@@ -277,12 +277,7 @@ describe('TuPlanLibre · botones de D3b', () => {
       ['PAGAR_AHORA', 'HABLAR'],
       'Primero resuelve el cobro que no pasó: págalo con «Pagar ahora». Después eliges Pro aquí mismo.',
     ],
-    [
-      'se está cobrando',
-      'COBRANDO',
-      ['HABLAR', 'QUITAR_TARJETA'],
-      'Estamos cobrando tu plan de este mes. En unos minutos podrás elegir Pro.',
-    ],
+    ['se está cobrando', 'COBRANDO', ['HABLAR', 'QUITAR_TARJETA'], 'Estamos cobrando tu plan. En unos minutos podrás elegir Pro.'],
   ] as const)('su renovación %s: «Elegir» dice qué hacer, sin WhatsApp ni compra', async (_caso, estado, botones, title) => {
     toast.mockClear()
     const obligacion = { ...CON_SUSCRIPCION, estado }

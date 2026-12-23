@@ -15,9 +15,12 @@ const SIN_COBRO = ['CANCELLED', 'EXPIRED']
 const PAGADA = ['PAID', 'DELIVERING']
 /** Ya se cobró y se está activando: no se retoma ni se cancela (el SERVIDOR lo rechazaría). */
 export const esPagada = (status: string) => PAGADA.includes(status) || status === 'ACTIVATION_PENDING'
-/** Ya la pagó y no se pudo entregar: Avoqado la revisa. Los demás motivos son tropiezos pasajeros de una compra todavía por pagar. */
-export const enRevision = (compra: Pick<HybridPurchase, 'lastIssue'>) =>
-  compra.lastIssue === 'HYBRID_DELIVERY_UNVERIFIED' || compra.lastIssue === 'HYBRID_PAYMENT_REVERSED'
+const EN_REVISION = ['HYBRID_DELIVERY_UNVERIFIED', 'HYBRID_PAYMENT_REVERSED', 'HYBRID_TRANSFER_REVERSED']
+/**
+ * Ya la pagó, y no se pudo entregar o ese pago (o el saldo a favor que usó) se devolvió o está en disputa: Avoqado la revisa. Los demás
+ * motivos son tropiezos pasajeros de una compra todavía por pagar.
+ */
+export const enRevision = (compra: Pick<HybridPurchase, 'lastIssue'>) => EN_REVISION.includes(compra.lastIssue ?? '')
 /** Lo que ya no espera nada de la dueña: una cotización suelta o una compra terminada. */
 export const NO_ABIERTA = ['QUOTED', ...TERMINADA]
 

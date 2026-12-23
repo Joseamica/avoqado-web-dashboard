@@ -251,7 +251,7 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
   })
 
   // B10: el SERVIDOR deja la compra como estaba y su motivo en `lastIssue`; decía «esperando el pago» con «Retomar el pago».
-  const EN_REVISION = ['HYBRID_DELIVERY_UNVERIFIED', 'HYBRID_PAYMENT_REVERSED']
+  const EN_REVISION = ['HYBRID_DELIVERY_UNVERIFIED', 'HYBRID_PAYMENT_REVERSED', 'HYBRID_TRANSFER_REVERSED']
   const LA_REVISAMOS = 'Tu compra de Básico tuvo un problema y la estamos revisando. No la pagues otra vez.'
   it.each(EN_REVISION)(
     '🔴 B10: una pagada que no se pudo entregar (%s) ⇒ la revisamos, con WhatsApp y sin «Retomar el pago»',

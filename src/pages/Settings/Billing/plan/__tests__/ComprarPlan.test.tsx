@@ -52,7 +52,7 @@ vi.mock('@/components/billing/DowngradeReconcileDialog', () => ({
 const PLAN = { planId: 'BASICO_2', planName: 'Básico', intervalo: 'MONTHLY' as const }
 const LIBRE = { required: false, cap: 3, currentActive: 2, keepMax: 3, staff: [] }
 const conflicto = (code: string, message: string) => ({ response: { status: 409, data: { code, message } } })
-const EN_REVISION = ['HYBRID_DELIVERY_UNVERIFIED', 'HYBRID_PAYMENT_REVERSED']
+const EN_REVISION = ['HYBRID_DELIVERY_UNVERIFIED', 'HYBRID_PAYMENT_REVERSED', 'HYBRID_TRANSFER_REVERSED']
 const cotizacion = (over: Partial<{ id: string; dueNow: string; credit: string; dropped: string[] }> = {}) => ({
   id: over.id ?? 'compra1',
   status: 'QUOTED',
