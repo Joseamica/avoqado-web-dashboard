@@ -391,7 +391,11 @@
       "viewReceipt": "View Receipt",
       "copyId": "Copy ID",
       "export": "Export",
-      "paymentIdLabel": "Payment ID"
+      "paymentIdLabel": "Payment ID",
+      "issueRefund": "Issue refund",
+      "editCustomer": "Edit customer",
+      "addCustomer": "Add customer",
+      "attachContract": "Attach a contract"
     },
     "overview": {
       "base": "Base Amount",
@@ -470,7 +474,16 @@
       "orderCompleted": "Order Completed",
       "paymentProcessed": "Payment Processed",
       "card": "Card",
-      "processor": "Processor"
+      "processor": "Processor",
+      "email": "Email",
+      "chargedAt": "Charged at",
+      "merchantAccount": "Merchant account",
+      "method": "Payment method",
+      "device": "Device",
+      "orderSource": "Order source",
+      "attributedTo": "Sale credited to",
+      "paidBy": "Paid by",
+      "issuedAt": "Issued at"
     },
     "entryModes": {
       "contactless": "Contactless",
@@ -632,7 +645,8 @@
       "deletedDesc": "The payment has been successfully deleted",
       "deleteErrorDesc": "Could not delete the payment",
       "updatedDesc": "The payment has been successfully updated",
-      "updateErrorDesc": "Could not update the payment"
+      "updateErrorDesc": "Could not update the payment",
+      "receiptErrorTitle": "Couldn't send the receipt"
     },
     "stats": {
       "base": "Base",
@@ -644,7 +658,21 @@
     "cashRounding": "Cash rounding",
     "cashReceived": "Cash",
     "deliveryFee": "Delivery order fees",
-    "appPromotion": "App promotion"
+    "appPromotion": "App promotion",
+    "customAmount": "Custom amount",
+    "noStaff": "Untracked employee",
+    "noDevice": "No device",
+    "paid": "paid",
+    "subtotal": "Subtotal",
+    "discount": "Discount",
+    "courtesy": "Courtesy",
+    "tip": "Tip",
+    "total": "Total",
+    "receiptNumber": "Receipt no.",
+    "items": {
+      "courtesy": "Courtesy",
+      "each": "each"
+    }
   },
   "paymentProviders": {
     "title": "Payment Providers",
@@ -867,7 +895,9 @@
     },
     "goToOrder": "Open the order",
     "alreadyIssuedTitle": "A refund was already issued",
-    "alreadyIssued": "This window already issued a refund with different details (the one we couldn't confirm did go through). Check this payment's refunds; if you need another one, close and reopen this window."
+    "alreadyIssued": "This window already issued a refund with different details (the one we couldn't confirm did go through). Check this payment's refunds; if you need another one, close and reopen this window.",
+    "nothingLeft": "This payment has already been fully refunded",
+    "refunded": "refunded"
   },
   "customer": {
     "form": {
@@ -878,6 +908,8 @@
       "paid": "This sale is already paid: its customer stays and can’t be removed.",
       "cancelled": "This sale is cancelled: its customer can no longer be changed.",
       "permission": "You need the edit orders permission to remove the customer from the sale."
-    }
+    },
+    "linkError": "Couldn't link the customer",
+    "noOrder": "This payment has no linked sale — a customer can't be added"
   }
 }
