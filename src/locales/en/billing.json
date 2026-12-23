@@ -886,7 +886,9 @@
       "DEVICE_MENUS": "Menu per device",
       "PRODUCT_VARIANTS": "Product variants",
       "AGGREGATOR_PASSES": "Passes (TotalPass · Wellhub)",
-      "GIFT_CARDS": "Gift cards"
+      "GIFT_CARDS": "Gift cards",
+      "SERVICE_PAY": "Staff pay",
+      "CUSTOMER_DISPLAY_PROMOS": "Customer display promotions"
     },
     "restoreChanged": "An offer in your saved selection changed or is no longer available. Retry or select again before requesting a quote.",
     "draftSaveFailed": "We could not save your selection in this browser. Keep this page open to preserve it.",
