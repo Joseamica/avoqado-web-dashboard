@@ -419,7 +419,7 @@
     "sections": {
       "toPay": "To pay",
       "toDeliver": "To hand over",
-      "salenSolos": "Sent to prep automatically"
+      "salenSolos": "Goes to prep automatically"
     },
     "expiresIn": "Expires in {{minutes}} min",
     "expiresAt": "Expires at {{time}}",

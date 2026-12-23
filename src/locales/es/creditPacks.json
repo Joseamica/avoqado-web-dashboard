@@ -83,6 +83,7 @@
   "purchases": {
     "title": "Compras",
     "emptyState": "No se encontraron compras",
+    "searchCapped": "Hay demasiadas coincidencias: sólo se muestran compras de los clientes más nuevos. Escribe más del nombre, correo o teléfono.",
     "columns": {
       "customer": "Cliente",
       "pack": "Paquete",
@@ -97,6 +98,7 @@
   "transactions": {
     "title": "Transacciones",
     "emptyState": "No se encontraron transacciones",
+    "searchCapped": "Hay demasiadas coincidencias: sólo se muestran transacciones de los clientes más nuevos. Escribe más del nombre, correo o teléfono.",
     "columns": {
       "date": "Fecha",
       "customer": "Cliente",
@@ -115,6 +117,7 @@
     "refundFromOrder": "Devolver desde la venta",
     "redeem": "Redimir",
     "adjust": "Ajustar Balance",
+    "changeExpiration": "Cambiar vencimiento",
     "viewPurchases": "Ver Compras",
     "removeItem": "Eliminar producto"
   },
@@ -136,7 +139,8 @@
     "title": "Redimir Crédito",
     "quantityLabel": "Cantidad a redimir",
     "confirm": "Redimir",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "enDuda": "No supimos si quedó. Toca «Redimir» otra vez: si ya se descontó, no se descuenta otra vez."
   },
   "adjust": {
     "title": "Ajustar Balance",
@@ -144,7 +148,42 @@
     "reasonLabel": "Razón del ajuste",
     "reasonPlaceholder": "¿Por qué se ajusta el balance?",
     "confirm": "Ajustar",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "enDuda": "No supimos si quedó. Toca «Ajustar» otra vez: si ya se aplicó, no se aplica otra vez."
+  },
+  "expiration": {
+    "title": "Cambiar vencimiento",
+    "dateLabel": "Vence el",
+    "wholeDay": "Sirve todo ese día.",
+    "outOfRange": "Elige una fecha de hoy a 5 años.",
+    "stopsFirstClass": "Con una fecha puesta, deja de contar desde la primera clase.",
+    "reasonLabel": "Razón del cambio",
+    "reasonPlaceholder": "Ej. Lo compró el 9 de diciembre",
+    "confirm": "Guardar",
+    "cancel": "Cancelar",
+    "success": "El paquete ahora vence el {{date}}",
+    "reservationsAfter_one": "Queda {{count}} reserva después de esa fecha. No se canceló.",
+    "reservationsAfter_other": "Quedan {{count}} reservas después de esa fecha. No se cancelaron.",
+    "enDuda": "No supimos si quedó. Toca «Guardar» otra vez: si ya se cambió, no pasa nada."
+  },
+  "repetido": {
+    "title": "¿Es otro?",
+    "descontado": "{{quien}} ya descontó {{cantidad}} de {{producto}} a las {{hora}}",
+    "agregado": "{{quien}} ya agregó {{cantidad}} de {{producto}} a las {{hora}}",
+    "antesDescontado_one": "Antes ya se había descontado {{count}} más.",
+    "antesDescontado_other": "Antes ya se habían descontado {{count}} más.",
+    "antesAgregado_one": "Antes ya se había agregado {{count}} más.",
+    "antesAgregado_other": "Antes ya se habían agregado {{count}} más.",
+    "reserva_one": "Su reserva de {{producto}} de hoy a las {{hora}} ya descontó {{cantidad}}.",
+    "reserva_other": "Sus {{count}} reservas de {{producto}} de hoy ya descontaron {{cantidad}}.",
+    "alguien": "Alguien",
+    "otroPaquete": "Fue en otro de sus paquetes.",
+    "quedan_zero": "Ya no queda ninguno.",
+    "quedan_one": "Queda {{count}}.",
+    "quedan_other": "Quedan {{count}}.",
+    "no": "No, ya quedó",
+    "siRedimir": "Sí, redimir otro",
+    "siAjustar": "Sí, hacer otro ajuste"
   },
   "toasts": {
     "createSuccess": "Paquete de créditos creado exitosamente",
@@ -221,7 +260,8 @@
     "returnedNoAmountNoClasses": "Devuelto por {{who}} el {{date}}",
     "returnedNoWhoNoAmount_one": "Devuelto el {{date}}: {{count}} clase",
     "returnedNoWhoNoAmount_other": "Devuelto el {{date}}: {{count}} clases",
-    "returnedNoWhoNoAmountNoClasses": "Devuelto el {{date}}"
+    "returnedNoWhoNoAmountNoClasses": "Devuelto el {{date}}",
+    "imported": "Traído de otro sistema"
   },
   "notSold": {
     "label": "No se vende",

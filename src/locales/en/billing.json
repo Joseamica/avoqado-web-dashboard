@@ -33,15 +33,13 @@
         "confirmContractCta": "Yes, cancel the renewal",
         "keepContractCta": "Keep the renewal"
       },
+      "temporaryNote": "No need to pause it: on Free nothing is deleted and you can keep taking payments. When you're back, you can return to a paid plan right here.",
       "offer": {
         "discountBody": "Stay and get 30% off for 3 months.",
         "acceptCta": "Accept and stay",
         "applying": "Applying...",
-        "pauseCta": "Pause my plan for 2 months",
         "discountSuccess": "Done! 30% off applied.",
-        "pauseSuccess": "Done! Your plan is paused.",
-        "error": "Could not apply the offer. Please try again.",
-        "pauseBody": "We pause your billing for 2 months and you keep your data and settings."
+        "error": "Could not apply the offer. Please try again."
       },
       "confirm": {
         "cancelCta": "Yes, cancel my plan",

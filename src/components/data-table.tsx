@@ -76,6 +76,8 @@ type DataTableProps<TData> = {
   toolbarRight?: ReactNode
   /** Hide the built-in pagination footer (use when rendering infinite scroll / custom load-more controls below the table) */
   hidePagination?: boolean
+  /** Most rows per page the backend accepts for this list; the selector offers nothing above it. */
+  maxPageSize?: number
   /** Optional content rendered directly below the table (replaces the pagination footer when hidePagination is true) */
   footer?: ReactNode
   /** Optional content rendered as a Chrome-style tab attached to the top-right edge of the table border */
@@ -113,6 +115,7 @@ function DataTable<TData>({
   toolbarLeft,
   toolbarRight,
   hidePagination = false,
+  maxPageSize,
   footer,
   tableTab,
   tableTabLeft,
@@ -562,7 +565,7 @@ function DataTable<TData>({
         )}
       </Table>
       {footer}
-      {!hidePagination && <DataTablePagination table={table} ocultarConteo={falloDeCarga(query) && !yaLeida} />}
+      {!hidePagination && <DataTablePagination table={table} ocultarConteo={falloDeCarga(query) && !yaLeida} maxPageSize={maxPageSize} />}
     </>
   )
 }

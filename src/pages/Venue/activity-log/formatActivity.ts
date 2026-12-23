@@ -6,6 +6,7 @@
  * la lista por días.
  */
 
+import { includesNormalized } from '@/lib/utils'
 import { esCorreoDeRelleno, SIN_CORREO } from '@/utils/correoDeRelleno'
 
 // ── Identificadores ───────────────────────────────────────────────────────────
@@ -39,8 +40,9 @@ export function formatEntityId(entityId: string | null | undefined): FormattedEn
 
 // ── Redacción (defensa en profundidad) ────────────────────────────────────────
 
+// Permisos 4e-3 (hz:1c2e2347:D7): `auth(?!or)` deja leer `authorizedBy…`; `authorization` sigue tapando el código del banco.
 const SENSITIVE_KEY_RE =
-  /pass(word)?|secret|token|api[-_]?key|authorization|auth|cvv|clabe|\bpan\b|card[-_]?number|account[-_]?number|private[-_]?key/i
+  /pass(word)?|secret|token|api[-_]?key|authorization|auth(?!or)|cvv|clabe|\bpan\b|card[-_]?number|account[-_]?number|private[-_]?key/i
 
 export const REDACTED = '••• redacted'
 
@@ -142,6 +144,22 @@ export function detailValueOf(t: (key: string, opts?: Record<string, unknown>) =
   }
 }
 
+/**
+ * `detailValueOf` + quién es cada id: el SERVIDOR manda `personas` (id de la membresía → nombre) y decide qué llaves
+ * llevan nombre. Con un SERVIDOR viejo no llega y el detalle sale como viene.
+ */
+export function detailValueWithPeopleOf(
+  t: (key: string, opts?: Record<string, unknown>) => unknown,
+  personas?: Record<string, string>,
+): (key: string, value: string) => string | null {
+  const valueOf = detailValueOf(t)
+  return (key, value) => {
+    const persona = personas?.[value]
+    // `typeof`: un valor como «constructor» encontraría lo heredado del objeto.
+    return typeof persona === 'string' && persona ? persona : valueOf(key, value)
+  }
+}
+
 // ── Agrupación por día ────────────────────────────────────────────────────────
 
 export interface DayGroup<T> {
@@ -221,6 +239,20 @@ export function formatActionFallback(action: string): string {
  */
 export function actionLabel(action: string, t: (key: string, opts?: Record<string, unknown>) => string): string {
   return t(`activityLog.actions.${action}`, { defaultValue: formatActionFallback(action) })
+}
+
+/**
+ * Las acciones de la lista cuyo nombre EN PANTALLA contiene lo tecleado, para mandarlas con la búsqueda: el SERVIDOR sólo conoce las claves
+ * en inglés, y «precio anterior» no encontraba «Precio anterior respetado» (hz:a9657299:D5). Sin acentos ni mayúsculas.
+ */
+export function accionesQueSeLlaman(
+  search: string,
+  actions: string[] | undefined,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string | undefined {
+  const texto = search.trim()
+  if (!texto) return undefined
+  return (actions ?? []).filter(action => includesNormalized(actionLabel(action, t), texto)).join(',') || undefined
 }
 
 // ── Filtro de fecha (pill de Stripe) → rango que entiende el servidor ─────────

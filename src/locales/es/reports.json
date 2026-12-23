@@ -1684,7 +1684,7 @@
   },
   "appliedDiscounts": {
     "title": "Descuentos",
-    "info": "Los descuentos que se dieron en las ventas del periodo, con su motivo, quién lo aplicó y quién lo aprobó.",
+    "info": "Los descuentos que se dieron en las ventas del periodo, con su motivo, quién lo aplicó y quién lo aprobó. Si una cuenta se separó, su descuento sale en cada cuenta con su parte, y arriba se cuenta una sola vez.",
     "noReason": "Sin motivo",
     "totalAmount": "Total descontado",
     "count": "Descuentos dados",
@@ -1699,7 +1699,7 @@
       "appliedBy": "Lo aplicó",
       "authorizedBy": "Lo aprobó"
     },
-    "pageInfo": "Página {{page}} de {{totalPages}} · {{total}} descuentos",
+    "pageInfo": "Página {{page}} de {{totalPages}} · {{total}} renglones",
     "prev": "Anterior",
     "next": "Siguiente",
     "noMatches": "No hay descuentos con ese motivo en el periodo.",

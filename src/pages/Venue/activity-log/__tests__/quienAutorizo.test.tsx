@@ -1,0 +1,84 @@
+/**
+ * Permisos 4e-3 (hz:1c2e2347:D7): al abrir el renglón, las dos bitácoras dicen quién autorizó con su PIN.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import es from '@/locales/es/organization.json'
+
+const GERENTE = 'cmhvejgq300ad2gtxbrawgh7w'
+const fila = {
+  id: 'log-1',
+  action: 'PERMISSION_OVERRIDE_USED',
+  entity: null,
+  entityId: null,
+  data: { authorizedByStaffVenueId: GERENTE, autorizadoPor: GERENTE },
+  ipAddress: null,
+  createdAt: '2026-12-21T18:00:00.000Z',
+  staff: null,
+  venueName: 'Sucursal de prueba',
+}
+const respuesta = {
+  logs: [fila],
+  pagination: { page: 1, pageSize: 25, total: 1, totalPages: 1 },
+  personas: { [GERENTE]: 'Gerente Uno' },
+}
+
+vi.mock('@/services/venueActivity.service', () => ({ getVenueActivityLog: vi.fn(), getVenueActivityLogActions: vi.fn() }))
+vi.mock('@/services/organizationDashboard.service', () => ({ getOrgActivityLog: vi.fn(), getOrgActivityLogActions: vi.fn() }))
+vi.mock('@/services/organization.service', () => ({ getOrganizationVenues: vi.fn() }))
+vi.mock('@/services/team.service', () => ({ teamService: { getTeamMembers: vi.fn() } }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactElement }) => children }))
+vi.mock('react-router-dom', () => ({ useParams: () => ({ orgId: 'org-1' }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: 'America/Mexico_City' } }) }))
+
+// `t` REAL contra el español: una llave que faltara saldría cruda y se notaría.
+function traducir(llave: string, opts?: Record<string, unknown>): any {
+  const valor = llave.split('.').reduce<any>((o, k) => (o == null ? o : o[k]), es as any)
+  if (opts?.returnObjects) return valor
+  if (typeof valor !== 'string') return (opts?.defaultValue as string) ?? llave
+  return valor.replace(/\{\{(\w+)\}\}/g, (_m, v) => String(opts?.[v] ?? `{{${v}}}`))
+}
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: traducir, i18n: { language: 'es' } }) }))
+
+import OrganizationActivityLog from '@/pages/Organization/OrganizationActivityLog'
+import VenueActivityLog from '@/pages/Venue/VenueActivityLog'
+import { getOrganizationVenues } from '@/services/organization.service'
+import { getOrgActivityLog, getOrgActivityLogActions } from '@/services/organizationDashboard.service'
+import { teamService } from '@/services/team.service'
+import { getVenueActivityLog, getVenueActivityLogActions } from '@/services/venueActivity.service'
+
+function pintar(pantalla: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(<QueryClientProvider client={client}>{pantalla}</QueryClientProvider>)
+}
+
+const renglon = (etiqueta: string) => screen.getByText(etiqueta).parentElement!.textContent
+
+describe('las bitácoras dicen quién autorizó', () => {
+  beforeEach(() => {
+    vi.mocked(getVenueActivityLog).mockResolvedValue(respuesta as any)
+    vi.mocked(getVenueActivityLogActions).mockResolvedValue([])
+    vi.mocked(teamService.getTeamMembers).mockResolvedValue({ data: [] } as any)
+    vi.mocked(getOrgActivityLog).mockResolvedValue(respuesta as any)
+    vi.mocked(getOrgActivityLogActions).mockResolvedValue([])
+    vi.mocked(getOrganizationVenues).mockResolvedValue([])
+  })
+
+  it('sucursal: al abrir el renglón sale «Autorizó» con el nombre', async () => {
+    pintar(<VenueActivityLog />)
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(es.activityLog.actions.PERMISSION_OVERRIDE_USED) }))
+    expect(renglon('Autorizó')).toBe('AutorizóGerente Uno')
+    expect(renglon('PIN de')).toBe('PIN deGerente Uno')
+  })
+
+  it('organización: al abrir el renglón sale «Autorizó» con el nombre', async () => {
+    pintar(<OrganizationActivityLog />)
+    fireEvent.click(await screen.findByRole('button', { name: es.activityLog.showDetails }))
+    expect(renglon('Autorizó')).toBe('AutorizóGerente Uno')
+    expect(renglon('PIN de')).toBe('PIN deGerente Uno')
+  })
+})

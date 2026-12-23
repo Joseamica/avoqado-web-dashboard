@@ -129,14 +129,12 @@
         "confirmContractCta": "Oui, résilier le renouvellement",
         "keepContractCta": "Garder le renouvellement"
       },
+      "temporaryNote": "Inutile de le mettre en pause : avec le forfait Gratuit, rien n'est supprimé et vous pouvez continuer à encaisser. À votre retour, vous pourrez reprendre un forfait payant ici même.",
       "offer": {
         "discountBody": "Restez et profitez de 30 % de réduction pendant 3 mois.",
-        "pauseBody": "Nous suspendons votre facturation pendant 2 mois et vous conservez vos données et vos réglages.",
         "acceptCta": "Accepter et rester",
         "applying": "Application…",
-        "pauseCta": "Mettre mon forfait en pause 2 mois",
         "discountSuccess": "C'est fait ! 30 % de réduction appliqués.",
-        "pauseSuccess": "C'est fait ! Votre forfait est en pause.",
         "error": "Impossible d'appliquer l'offre. Réessayez."
       },
       "confirm": {

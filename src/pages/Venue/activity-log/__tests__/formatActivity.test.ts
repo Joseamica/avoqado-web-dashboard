@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  accionesQueSeLlaman,
   actionTone,
   dateFilterToRange,
+  detailValueOf,
+  detailValueWithPeopleOf,
   formatActionFallback,
   formatDetailValue,
   formatEntityId,
@@ -132,6 +135,98 @@ describe('toDetailRows', () => {
   it('devuelve vacío cuando no hay datos', () => {
     expect(toDetailRows(null, labelOf, () => '—')).toEqual([])
     expect(toDetailRows({}, labelOf, () => '—')).toEqual([])
+  })
+})
+
+// Permisos 4e-3 (hz:1c2e2347:D7): el dueño tiene que leer quién autorizó con su PIN.
+describe('quién autorizó', () => {
+  const GERENTE = 'cmhvejgq300ad2gtxbrawgh7w'
+  const personas = { [GERENTE]: 'Gerente Uno' }
+  const t = (key: string) => key
+  const filas = (data: unknown, con?: Record<string, string>) =>
+    Object.fromEntries(
+      toDetailRows(data, () => null, () => '—', detailValueWithPeopleOf(t, con)).map(r => [r.key, r.value]),
+    )
+
+  it('un gerente que autorizó se lee con su nombre', () => {
+    const data = { autorizadoPor: GERENTE, authorizedByStaffVenueId: GERENTE, overrideAuthorizedBy: GERENTE, authorizedByName: 'Gerente Uno' }
+    expect(filas(data, personas)).toEqual({
+      autorizadoPor: 'Gerente Uno',
+      authorizedByStaffVenueId: 'Gerente Uno',
+      overrideAuthorizedBy: 'Gerente Uno',
+      authorizedByName: 'Gerente Uno',
+    })
+  })
+
+  it('un PIN que no alcanzó dice de quién era', () => {
+    const data = { authorizedByStaffVenueId: GERENTE, authorizerRole: 'WAITER', requesterRole: 'CASHIER' }
+    expect(filas(data, personas)).toEqual({ authorizedByStaffVenueId: 'Gerente Uno', authorizerRole: 'WAITER', requesterRole: 'CASHIER' })
+  })
+
+  it('sin personas (SERVIDOR viejo) el detalle sale como viene', () => {
+    expect(filas({ autorizadoPor: GERENTE, otro: 'constructor' })).toEqual({ autorizadoPor: GERENTE, otro: 'constructor' })
+    expect(filas({ otro: 'constructor' }, personas)).toEqual({ otro: 'constructor' })
+  })
+
+  it('los nombres no quitan los de `detailValues`', () => {
+    const tConValores = () => ({ camino: { cancelOrder: 'Cancelar la cuenta' } })
+    expect(detailValueWithPeopleOf(tConValores, personas)('camino', 'cancelOrder')).toBe('Cancelar la cuenta')
+    expect(detailValueOf(tConValores)('camino', 'cancelOrder')).toBe('Cancelar la cuenta')
+  })
+
+  it('los datos sensibles se siguen tapando', () => {
+    const data = {
+      authorization: 'x',
+      authorizationCode: 'x',
+      authorizationNumber: 'x',
+      auth: 'x',
+      authToken: 'x',
+      oauthCode: 'x',
+      password: 'x',
+    }
+    expect(Object.values(filas(data, { x: 'Gerente Uno' }))).toEqual(Array(7).fill('••• redacted'))
+  })
+
+  it.each([
+    ['es', 'Autorizó', 'PIN de', 'Rol de quien puso el PIN', 'Rol de quien lo pidió', 'Lo puso', 'Persona', 'Lo capturó', 'Lo entregó'],
+    ['en', 'Authorized by', 'PIN of', 'Role of the PIN owner', 'Role of the requester', 'Applied by', 'Person', 'Captured by', 'Fulfilled by'],
+    ['fr', 'Autorisé par', 'Code PIN de', 'Rôle du titulaire du PIN', 'Rôle du demandeur', 'Appliqué par', 'Personne', 'Saisi par', 'Remis par'],
+  ])('%s: cada campo de quién autorizó tiene su etiqueta', async (idioma, autorizo, pinDe, rolPin, rolPide, loPuso, persona, capturo, entrego) => {
+    const { detailKeys } = (await import(`../../../../locales/${idioma}/organization.json`)).default.activityLog
+    expect(detailKeys).toMatchObject({
+      autorizadoPor: autorizo,
+      aprobadoPor: autorizo,
+      overrideAuthorizedBy: autorizo,
+      authorizedByName: autorizo,
+      autorizoStaffVenueId: autorizo,
+      managerStaffVenueId: autorizo,
+      authorizedByStaffVenueId: pinDe,
+      autorizadoPorStaffVenueId: pinDe,
+      authorizerRole: rolPin,
+      requesterRole: rolPide,
+      aplicadoPor: loPuso,
+      staffVenueId: persona,
+      capturedByStaffVenueId: capturo,
+      fulfilledByStaffVenueId: entrego,
+    })
+  })
+  it.each([
+    ['es', 'Tarjetas de regalo', 'Clave de la operación', 'Lo pidió', 'La clienta', 'El personal'],
+    ['en', 'Gift cards', 'Operation key', 'Requested by', 'The customer', 'The staff'],
+    ['fr', 'Cartes-cadeaux', 'Clé de l\'opération', 'Demandé par'],
+  ])('%s: los datos de tarjetas de regalo se leen', async (idioma, tarjetas, clave, pidio, clienta, personal) => {
+    const { activityLog } = (await import(`../../../../locales/${idioma}/organization.json`)).default
+    expect(activityLog.detailKeys).toMatchObject({
+      giftCardIds: tarjetas,
+      sobres: tarjetas,
+      operationKey: clave,
+      idempotencyKey: clave,
+      por: pidio,
+    })
+    // El francés no tiene `detailValues`: sus valores caen al inglés.
+    if (idioma === 'fr') return
+    const valueOf = detailValueOf(() => activityLog.detailValues)
+    expect([valueOf('por', 'CLIENTA'), valueOf('por', 'STAFF')]).toEqual([clienta, personal])
   })
 })
 
@@ -271,5 +366,25 @@ describe('catálogo i18n: dinero sin turno está registrado en los 3 idiomas', (
 
   it('la acción histórica PAYMENT_PENDING_POST_CLOSE_RECONCILIATION sigue legible por fallback', () => {
     expect(formatActionFallback('PAYMENT_PENDING_POST_CLOSE_RECONCILIATION')).toBe('Payment pending post close reconciliation')
+  })
+})
+
+describe('accionesQueSeLlaman (hz:a9657299:D5)', () => {
+  const nombres: Record<string, string> = {
+    'activityLog.actions.ORDER_PREVIOUS_PRICE_HONORED': 'Precio anterior respetado',
+    'activityLog.actions.SHIFT_CLOSED': 'Caja cerrada automáticamente',
+  }
+  const t = (key: string, opts?: Record<string, unknown>) => nombres[key] ?? String(opts?.defaultValue)
+  const acciones = ['ORDER_PREVIOUS_PRICE_HONORED', 'SHIFT_CLOSED', 'ALGO_NUEVO_DE_PRECIO']
+
+  it('encuentra por el nombre que se ve, sin acentos ni mayúsculas, también el de respaldo', () => {
+    expect(accionesQueSeLlaman('  PRECIO ', acciones, t)).toBe('ORDER_PREVIOUS_PRICE_HONORED,ALGO_NUEVO_DE_PRECIO')
+    expect(accionesQueSeLlaman('automaticamente', acciones, t)).toBe('SHIFT_CLOSED')
+  })
+
+  it('sin coincidencias, sin texto o con la lista sin cargar no manda nada', () => {
+    expect(accionesQueSeLlaman('zzz', acciones, t)).toBeUndefined()
+    expect(accionesQueSeLlaman('  ', acciones, t)).toBeUndefined()
+    expect(accionesQueSeLlaman('precio', undefined, t)).toBeUndefined()
   })
 })

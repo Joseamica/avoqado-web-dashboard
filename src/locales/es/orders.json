@@ -138,6 +138,7 @@
       "tax": "Impuestos",
       "tip": "Propina",
       "total": "Total",
+      "serviceCharge": "Cargo por servicio",
       "deliveryFee": "Cargos del pedido a domicilio",
       "appPromotion": "Promoción de la app"
     },

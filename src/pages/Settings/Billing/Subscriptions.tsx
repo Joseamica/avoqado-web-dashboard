@@ -735,12 +735,11 @@ export default function Subscriptions() {
           owes: debe,
           classic: origin.kind === 'CLASSIC',
           retentionOfferEligible: plan.data?.retentionOfferEligible ?? false,
-          pauseOfferEligible: plan.data?.pauseOfferEligible ?? false,
         }}
         seatNotice={seatRule}
         pending={ops.preview.isPending || ops.downgrade.isPending || ops.cancelContract.isPending}
         onConfirm={input => void confirmCancel(input)}
-        onAcceptOffer={offer => ops.offer.mutate(offer, { onSuccess: () => setCancelOpen(false) })}
+        onAcceptOffer={() => ops.offer.mutate(undefined, { onSuccess: () => setCancelOpen(false) })}
         offerPending={ops.offer.isPending}
       />
       {reconcile && !sinLeer && (

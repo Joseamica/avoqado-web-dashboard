@@ -59,3 +59,15 @@ describe('Formulario viejo de descuento con familias', () => {
     expect(screen.getByText('Agua')).toBeInTheDocument()
   })
 })
+
+it('tocar el ícono (i) de «Acumulable» no envía el formulario que lo envuelve', () => {
+  const enviar = vi.fn(e => e.preventDefault())
+  render(
+    <form onSubmit={enviar}>
+      <Arnes />
+    </form>,
+  )
+  const etiqueta = screen.getByText('discounts.form.fields.isStackable')
+  fireEvent.click(etiqueta.parentElement!.querySelector('button')!)
+  expect(enviar).toHaveBeenCalledTimes(0)
+})

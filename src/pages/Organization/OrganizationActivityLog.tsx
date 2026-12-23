@@ -22,7 +22,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { iconFor, TONE_STYLES } from '@/pages/Venue/activity-log/actionDisplay'
-import { actionLabel, actionTone, formatEntityId, toDetailRows, detailValueOf } from '@/pages/Venue/activity-log/formatActivity'
+import { accionesQueSeLlaman, actionLabel, actionTone, formatEntityId, toDetailRows, detailValueWithPeopleOf } from '@/pages/Venue/activity-log/formatActivity'
 
 // ── Component ──
 
@@ -45,6 +45,12 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
 
   const debouncedSearch = useDebounce(searchTerm, 300)
 
+  const { data: availableActions } = useQuery<string[]>({
+    queryKey: ['org-activity-log-actions', orgId],
+    queryFn: () => getOrgActivityLogActions(orgId!),
+    enabled: !!orgId,
+  })
+
   // Build filters
   const filters: OrgActivityLogFilters = useMemo(
     () => ({
@@ -52,9 +58,9 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
       pageSize,
       ...(venueFilter !== 'all' && { venueId: venueFilter }),
       ...(actionFilter !== 'all' && { action: actionFilter }),
-      ...(debouncedSearch && { search: debouncedSearch }),
+      ...(debouncedSearch && { search: debouncedSearch, searchActions: accionesQueSeLlaman(debouncedSearch, availableActions, t) }),
     }),
-    [page, pageSize, venueFilter, actionFilter, debouncedSearch],
+    [page, pageSize, venueFilter, actionFilter, debouncedSearch, availableActions, t],
   )
 
   // Data fetching
@@ -68,12 +74,6 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
   const { data: venues } = useQuery({
     queryKey: ['organization', 'venues', orgId],
     queryFn: () => getOrganizationVenues(orgId!),
-    enabled: !!orgId,
-  })
-
-  const { data: availableActions } = useQuery<string[]>({
-    queryKey: ['org-activity-log-actions', orgId],
-    queryFn: () => getOrgActivityLogActions(orgId!),
     enabled: !!orgId,
   })
 
@@ -178,7 +178,7 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
               </TableHeader>
               <TableBody>
                 {logs.map(log => (
-                  <ActivityLogRow key={log.id} log={log} />
+                  <ActivityLogRow key={log.id} log={log} personas={data?.personas} />
                 ))}
               </TableBody>
             </Table>
@@ -225,7 +225,7 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
 
 // ── Row Component ──
 
-function ActivityLogRow({ log }: { log: OrgActivityLogEntry }) {
+function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?: Record<string, string> }) {
   const { t } = useTranslation('organization')
   const { formatDateTime } = useVenueDateTime()
   const [expanded, setExpanded] = useState(false)
@@ -246,9 +246,9 @@ function ActivityLogRow({ log }: { log: OrgActivityLogEntry }) {
           return translated === full ? null : translated
         },
         word => t(`activityLog.words.${word}`),
-        detailValueOf(t),
+        detailValueWithPeopleOf(t, personas),
       ),
-    [log.data, t],
+    [log.data, personas, t],
   )
   const hasDetails = detailRows.length > 0
 

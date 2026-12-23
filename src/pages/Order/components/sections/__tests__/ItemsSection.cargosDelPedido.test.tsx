@@ -46,3 +46,31 @@ describe('ItemsSection · cargos de un pedido a domicilio', () => {
     expect(screen.getByText('drawer.totals.discount')).toBeInTheDocument()
   })
 })
+
+/** hz:a5bfc2b4:D2 · Una venta de mesa con cargo por servicio: sin su renglón, subtotal y descuento no llegan al total. */
+describe('ItemsSection · cargo por servicio', () => {
+  const venta = (over: Record<string, unknown>) =>
+    orden({ source: 'TPV', subtotal: 200, discountAmount: '20', serviceChargeAmount: '18', total: 198, ...over })
+  const renglon = (etiqueta: string) => screen.getByText(etiqueta).parentElement?.textContent
+
+  it('enseña el renglón entre el descuento y el impuesto, y los números suman al total', () => {
+    const { container } = render(<ItemsSection order={venta({ taxAmount: '16', total: 214 })} />)
+    expect(renglon('drawer.totals.serviceCharge')).toBe('drawer.totals.serviceCharge$18.00')
+    // 200 − 20 + 18 + 16 = 214
+    expect(container.textContent).toContain(
+      'drawer.totals.subtotal$200.00drawer.totals.discount-$20.00drawer.totals.serviceCharge$18.00drawer.totals.tax$16.00drawer.totals.total$214.00',
+    )
+  })
+
+  it.each([undefined, null, '0'])('sin cargo por servicio (%s) no sale el renglón', serviceChargeAmount => {
+    render(<ItemsSection order={venta({ serviceChargeAmount, total: 180 })} />)
+    expect(screen.queryByText('drawer.totals.serviceCharge')).not.toBeInTheDocument()
+  })
+
+  // En un pedido de app lo que hay encima de la comida ya sale en «Cargos del pedido a domicilio» (`totalesDelPedido`).
+  it('en un pedido de app no se cuenta dos veces', () => {
+    render(<ItemsSection order={venta({ source: 'UBER_EATS' })} />)
+    expect(renglon('drawer.totals.deliveryFee')).toBe('drawer.totals.deliveryFee$18.00')
+    expect(screen.queryByText('drawer.totals.serviceCharge')).not.toBeInTheDocument()
+  })
+})
