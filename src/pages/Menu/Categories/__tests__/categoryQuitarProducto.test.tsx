@@ -69,9 +69,9 @@ function pintar() {
 
 const ESPERA = { timeout: 5000 }
 const botonGuardar = () => screen.getByRole('button', { name: 'categoryDetail.buttons.save' })
-const enviado = async () => {
-  await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(1), ESPERA)
-  return svc.updateMenuCategory.mock.calls[0][2] as Record<string, unknown>
+const enviado = async (n = 1) => {
+  await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(n), ESPERA)
+  return svc.updateMenuCategory.mock.calls[n - 1][2] as Record<string, unknown>
 }
 const ids = (lista: unknown) => (lista as Array<{ value: string }>).map(x => x.value)
 /** La ✕ de un chip: el chip enseña su nombre y, si se puede quitar, el ícono. */
@@ -87,7 +87,7 @@ beforeEach(() => {
 })
 
 describe('quitar un producto de la categoría', { timeout: 20_000 }, () => {
-  it('🔴 la ✕ de la BBQ manda la lista de quitados (sólo la BBQ) y los que quedan', async () => {
+  it('🔴 la ✕ de la BBQ manda sólo la BBQ como quitada, y no reenvía los que quedan', async () => {
     pintar()
 
     fireEvent.click(await chip('Hamburguesa BBQ'))
@@ -96,7 +96,28 @@ describe('quitar un producto de la categoría', { timeout: 20_000 }, () => {
 
     const cuerpo = await enviado()
     expect(cuerpo.removedProductIds).toEqual(['p-bbq'])
-    expect(ids(cuerpo.avoqadoProducts)).toEqual(['p-clasica'])
+    // Con dos fichas abiertas, la clásica pudo salir por la otra: reenviarla la regresaba sin aviso (auditoría r1).
+    expect(cuerpo).not.toHaveProperty('avoqadoProducts')
+  })
+
+  it('🔴 el siguiente guardado no repite lo que ya se quitó ni lo que ya se agregó', async () => {
+    const user = userEvent.setup()
+    pintar()
+    fireEvent.click(await chip('Hamburguesa BBQ'))
+    await user.click((await chip('Hamburguesa clásica')).closest('button')!)
+    await user.click(await screen.findByRole('option', { name: 'Papas' }, ESPERA))
+    await user.keyboard('{Escape}')
+    svc.getMenuCategory.mockReturnValue(new Promise(() => undefined)) // la ficha todavía no se vuelve a leer
+    fireEvent.click(botonGuardar())
+    expect(await enviado()).toMatchObject({ removedProductIds: ['p-bbq'], avoqadoProducts: [{ value: 'p-papas' }] })
+
+    fireEvent.click(await chip('Hamburguesa clásica'))
+    await waitFor(() => expect(botonGuardar()).toBeEnabled(), ESPERA)
+    fireEvent.click(botonGuardar())
+
+    const segundo = await enviado(2)
+    expect(segundo.removedProductIds).toEqual(['p-clasica'])
+    expect(segundo).not.toHaveProperty('avoqadoProducts')
   })
 
   it('🔴 debajo del campo dice que los que quites pasan a «Sin categoría»', async () => {
@@ -129,7 +150,7 @@ describe('quitar un producto de la categoría', { timeout: 20_000 }, () => {
     fireEvent.click(botonGuardar())
 
     const cuerpo = await enviado()
-    expect(ids(cuerpo.avoqadoProducts)).toEqual(['p-bbq', 'p-clasica', 'p-papas'])
+    expect(ids(cuerpo.avoqadoProducts)).toEqual(['p-papas']) // sólo el que se agregó
     expect(cuerpo).not.toHaveProperty('removedProductIds')
   })
 
@@ -145,5 +166,23 @@ describe('quitar un producto de la categoría', { timeout: 20_000 }, () => {
     fireEvent.click(bbq)
     expect(screen.getByText('Hamburguesa BBQ')).toBeInTheDocument() // sigue ahí
     expect(botonGuardar()).toBeDisabled() // no cambió nada
+  })
+
+  it('🔴 en esa ficha tampoco se quita desde la lista; uno que no está sí se puede agregar', async () => {
+    svc.getMenuCategory.mockResolvedValue(categoria({ name: 'Sin categoría' }))
+    const user = userEvent.setup()
+    pintar()
+
+    await user.click((await chip('Hamburguesa BBQ')).closest('button')!)
+    expect(await screen.findByRole('option', { name: 'Hamburguesa BBQ' }, ESPERA)).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('option', { name: 'Papas' })).toHaveAttribute('aria-disabled', 'false')
+  })
+
+  it('🔴 «Sin categoria», sin acento, es la misma: su ✕ también está apagada', async () => {
+    svc.getMenuCategory.mockResolvedValue(categoria({ name: 'SIN CATEGORIA' }))
+    pintar()
+
+    expect((await chip('Hamburguesa BBQ')).querySelector('svg')).toBeNull()
+    expect(screen.getByText('categoryDetail.products.cannotRemoveFromUncategorized')).toBeInTheDocument()
   })
 })
