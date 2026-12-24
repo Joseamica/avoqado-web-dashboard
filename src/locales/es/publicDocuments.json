@@ -69,5 +69,61 @@
   "platformSummary": "Conoce Avoqado",
   "platformPresentation": "Presentación de Avoqado",
   "terminalPrinterAlt": "Terminal Avoqado con impresora",
-  "terminalCompactAlt": "Terminal Avoqado compacta"
+  "terminalCompactAlt": "Terminal Avoqado compacta",
+  "negocio": {
+    "titulo": "Sube tus documentos",
+    "tituloRechazado": "Hay algo que cambiar en tus documentos",
+    "intro": "Los necesitamos para que puedas cobrar con tarjeta. Una foto clara o un PDF, de hasta 10 MB cada uno. Se guardan solos: puedes cerrar y seguir después con el botón de tu correo.",
+    "abriendo": "Abriendo tus documentos…",
+    "errorAlAbrir": "No pudimos abrir tus documentos",
+    "sinClaveTitulo": "Abre esta página desde tu correo",
+    "sinClave": "Vuelve al correo que te mandamos y toca su botón. También puedes subir tus documentos desde tu panel.",
+    "vencidaTitulo": "Esta liga ya venció",
+    "vencida": "Las ligas de los correos sirven 30 días. Lo que ya subiste sigue guardado; termina desde tu panel.",
+    "noDisponibleTitulo": "Esta liga ya no está disponible",
+    "noDisponible": "Entra a tu panel para ver tus documentos.",
+    "irAlPanel": "Entrar a mi panel",
+    "recibidos": "El equipo de Avoqado va a revisar los documentos de {{negocio}}. Te avisamos por correo en cuanto estén.",
+    "aprobadosTitulo": "Tus documentos están aprobados",
+    "aprobados": "No falta nada de {{negocio}}.",
+    "sinConexion": "Sin conexión. Lo que ya dice «Guardado» está a salvo; conéctate para seguir subiendo.",
+    "cuantos": "{{listos}} de {{total}} documentos listos",
+    "guardado": "Guardado",
+    "falta": "Falta",
+    "cambiar": "Hay que cambiarlo",
+    "opcional": "Opcional",
+    "elegirArchivo": "Tomar foto o elegir archivo",
+    "cambiarArchivo": "Cambiar archivo",
+    "errorAlSubir": "No se confirmó la carga. Revisa tu conexión y reintenta.",
+    "enviar": "Enviar a Revisión",
+    "enviando": "Enviando…",
+    "errorAlEnviar": "No se confirmó el envío. Vuelve a tocar «Enviar a Revisión»; tus documentos siguen guardados.",
+    "alEnviar": "Usamos tus documentos sólo para activar tus cobros con el procesador de pagos.",
+    "documentos": {
+      "ineUrl": {
+        "nombre": "Identificación oficial",
+        "ayuda": "Tu INE por los dos lados, en un solo archivo, o la hoja de datos de tu pasaporte."
+      },
+      "rfcDocumentUrl": {
+        "nombre": "Constancia de Situación Fiscal",
+        "ayuda": "Descárgala en el portal del SAT. Debe tener menos de 3 meses."
+      },
+      "comprobanteDomicilioUrl": {
+        "nombre": "Comprobante de domicilio",
+        "ayuda": "Tu recibo de luz, agua o teléfono."
+      },
+      "caratulaBancariaUrl": {
+        "nombre": "Carátula del banco",
+        "ayuda": "La primera hoja de tu estado de cuenta, donde se ven tu nombre y tu CLABE."
+      },
+      "actaDocumentUrl": {
+        "nombre": "Acta constitutiva",
+        "ayuda": "Sólo si tu negocio es una empresa (S.A., S. de R.L. o S.A.S.)."
+      },
+      "poderLegalUrl": {
+        "nombre": "Poder del representante legal",
+        "ayuda": "Sólo si tu negocio es una empresa."
+      }
+    }
+  }
 }

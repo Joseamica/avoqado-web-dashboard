@@ -75,6 +75,18 @@ export function createUploadId(): string {
   return `c${Date.now().toString(36).padStart(8, '0')}${(counter++ % 1679616).toString(36).padStart(4, '0')}${fingerprint}${randomBlock()}${randomBlock()}`
 }
 
+/** XHR omits credentials cross-origin and reports bytes without HTTP/2 request streams. */
+function conAvance(onProgress: (percent: number) => void) {
+  const crossOrigin = new URL(client.defaults.baseURL!, window.location.href).origin !== window.location.origin
+  // shortcut: same-origin uploads show indeterminate progress to keep session cookies omitted.
+  if (!crossOrigin) return { adapter: 'fetch' as const }
+  return {
+    adapter: 'xhr' as const,
+    onUploadProgress: (event: { loaded: number; total?: number }) =>
+      onProgress(event.total ? Math.round((event.loaded * 100) / event.total) : 0),
+  }
+}
+
 export const publicDocuments = {
   async get(id: string, token: string): Promise<DocumentRequest> {
     return (await client.get<DocumentRequest>(base(id), auth(token))).data
@@ -90,13 +102,9 @@ export const publicDocuments = {
     const body = new FormData()
     body.append('file', file)
     body.append('uploadId', uploadId)
-    const crossOrigin = new URL(client.defaults.baseURL!, window.location.href).origin !== window.location.origin
     const response = await client.post<{ document: DocumentFile }>(`${base(id)}/documents/${encodeURIComponent(key)}`, body, {
       ...auth(token),
-      // XHR omits credentials cross-origin and reports bytes without HTTP/2 request streams.
-      adapter: crossOrigin ? 'xhr' : 'fetch',
-      // shortcut: same-origin uploads show indeterminate progress to keep session cookies omitted.
-      onUploadProgress: crossOrigin ? event => onProgress(event.total ? Math.round((event.loaded * 100) / event.total) : 0) : undefined,
+      ...conAvance(onProgress),
     })
     return response.data.document
   },
@@ -108,5 +116,36 @@ export const publicDocuments = {
   },
   async submit(id: string, token: string, contact: DocumentContact): Promise<{ id: string; status: 'SUBMITTED' }> {
     return (await client.post<{ id: string; status: 'SUBMITTED' }>(`${base(id)}/submit`, contact, auth(token))).data
+  },
+}
+
+/** La liga privada de los correos (hz:7ec64f51:D4): los documentos del propio negocio. */
+export interface DocumentoDelNegocio {
+  key: string
+  estado: 'FALTA' | 'GUARDADO' | 'CAMBIAR'
+  opcional: boolean
+  editable: boolean
+}
+export interface DocumentosDelNegocio {
+  negocio: string
+  estado: 'ABIERTO' | 'RECHAZADO' | 'ENVIADO' | 'APROBADO'
+  motivo?: string | null
+  documentos: DocumentoDelNegocio[]
+  puedeEnviar: boolean
+  maxBytes: number
+}
+const delNegocio = (liga: string) => `${base('negocio')}/${encodeURIComponent(liga)}`
+
+export const documentosDelNegocio = {
+  async ver(liga: string, token: string): Promise<DocumentosDelNegocio> {
+    return (await client.get<DocumentosDelNegocio>(delNegocio(liga), auth(token))).data
+  },
+  async subir(liga: string, token: string, key: string, file: File, onProgress: (percent: number) => void): Promise<void> {
+    const body = new FormData()
+    body.append('file', file)
+    await client.post(`${delNegocio(liga)}/documents/${key}`, body, { ...auth(token), ...conAvance(onProgress), timeout: 120_000 })
+  },
+  async enviar(liga: string, token: string): Promise<void> {
+    await client.post(`${delNegocio(liga)}/submit`, undefined, auth(token))
   },
 }
