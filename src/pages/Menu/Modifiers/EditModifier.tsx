@@ -20,8 +20,10 @@ import { Currency } from '@/utils/currency'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Search, Package, X } from 'lucide-react'
 import { ModifierInventoryMode, Unit, type Modifier, type ModifierLinkedProduct } from '@/types'
+import { convertirUnidad } from '@/pages/Inventory/recipeUnits'
 import { normalizeModifierSku } from './modifierSku'
 import { LinkedProductField } from './LinkedProductField'
+import { unidadesDelExtra } from './unidadesDelExtra'
 import { MaxVecesField } from './MaxVecesField'
 
 // Define form values type
@@ -86,7 +88,7 @@ export default function EditModifier({
   const { t: tInventory } = useTranslation('inventory')
   const { toast } = useToast()
   const queryClient = useQueryClient()
-  const { formatUnit } = useUnitTranslation()
+  const { formatUnit, getFullName } = useUnitTranslation()
 
   // State for raw material selection
   const [searchTerm, setSearchTerm] = useState('')
@@ -207,7 +209,8 @@ export default function EditModifier({
       if (formValues.trackInventory && formValues.rawMaterialId) {
         payload.rawMaterialId = formValues.rawMaterialId
         payload.quantityPerUnit = formValues.quantityPerUnit
-        payload.unit = formValues.unit
+        // El SERVIDOR sólo acepta las de `Unit`. Si la del ingrediente es otra (pieza, metro…), `null` = en la del ingrediente.
+        payload.unit = formValues.unit === selectedRawMaterial?.unit && !(formValues.unit in Unit) ? null : formValues.unit
         payload.inventoryMode = formValues.inventoryMode
       } else {
         // Clear inventory fields if tracking is disabled
@@ -619,20 +622,28 @@ export default function EditModifier({
                         render={({ field }) => (
                           <FormItem>
                             <FormLabel>{t('modifiers.inventory.unit', 'Unit')}</FormLabel>
-                            <Select onValueChange={field.onChange} value={field.value || undefined}>
+                            <Select onValueChange={field.onChange} value={field.value || selectedRawMaterial.unit}>
                               <FormControl>
                                 <SelectTrigger>
                                   <SelectValue placeholder={t('modifiers.inventory.selectUnit', 'Select unit')} />
                                 </SelectTrigger>
                               </FormControl>
                               <SelectContent>
-                                {Object.values(Unit).map(unit => (
+                                {unidadesDelExtra(selectedRawMaterial.unit, field.value).map(unit => (
                                   <SelectItem key={unit} value={unit}>
-                                    {formatUnit(unit)}
+                                    {getFullName(unit)}
                                   </SelectItem>
                                 ))}
                               </SelectContent>
                             </Select>
+                            {field.value && convertirUnidad(1, field.value, selectedRawMaterial.unit) === null && (
+                              <FormDescription className="text-xs text-destructive">
+                                {t('modifiers.inventory.unitMismatch', {
+                                  unit: getFullName(field.value).toLowerCase(),
+                                  ingredientUnit: getFullName(selectedRawMaterial.unit).toLowerCase(),
+                                })}
+                              </FormDescription>
+                            )}
                             <FormMessage />
                           </FormItem>
                         )}

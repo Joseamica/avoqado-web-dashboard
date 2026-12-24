@@ -435,9 +435,10 @@
       "modeSubstitutionDesc": "Reemplaza un ingrediente de la receta (ej: \"Leche de Almendra\" en vez de leche regular)",
       "rawMaterial": "Ingrediente",
       "quantityPerUnit": "Cantidad por modificador",
-      "quantityPerUnitDesc": "Cuánta Ingrediente se usa por cada modificador",
+      "quantityPerUnitDesc": "Cuánto ingrediente se usa por cada modificador",
       "unit": "Unidad",
       "selectUnit": "Seleccionar unidad",
+      "unitMismatch": "La unidad de este extra ({{unit}}) no se convierte a la del ingrediente ({{ingredientUnit}}): al venderlo no baja del inventario. Elige otra unidad.",
       "linked": {
         "title": "Este extra es un producto del menú",
         "desc": "Al venderse, sus unidades salen en Ventas por producto como «Dentro de paquete» (no como venta suelta de ese producto) y, si el producto lleva inventario, lo descuenta (sus piezas o su receta). Su precio es el del extra.",
