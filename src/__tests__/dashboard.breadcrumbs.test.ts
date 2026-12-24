@@ -107,6 +107,13 @@ describe('miga de pan · traduccion de las rutas', () => {
       expect(JSON.parse(leer(`src/locales/${idioma}/tpv.json`).replace(/^\uFEFF/, '')).tabs.orders).toBe(nombre)
   })
 
+  it('🔴 la sección del menú se llama como en el menú lateral: una estética veía «Creador de Menú» (hz:76b83345:D5)', () => {
+    expect(leer('src/components/Sidebar/app-sidebar.tsx')).toMatch(/title: term\('menu'\),\s+url: '#menu'/)
+    expect(leer('src/dashboard.tsx')).toMatch(/if \(lowerSegment === 'menumaker'\) return term\('menu'\)/)
+    // El título de la pestaña (Combos, Servicios, Opciones, Paquetes) usa el texto fijo: igual que en inglés, sin la palabra de un restaurante.
+    expect(JSON.parse(leer('src/locales/es/sidebar.json').replace(/^\uFEFF/, '')).routes.menumaker).toBe('Productos')
+  })
+
   it('no hay rutas nuevas sin traducir', () => {
     const mapeados = segmentosMapeados()
     const nuevos = [...segmentosDeRutas()].filter(s => !mapeados.has(s) && !DEUDA_CONOCIDA.has(s)).sort()
