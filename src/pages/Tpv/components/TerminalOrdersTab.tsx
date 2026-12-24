@@ -46,7 +46,7 @@ const PAYMENT_STATUS_LABELS: Record<TerminalOrderPaymentStatus, string> = {
   PROOF_UPLOADED: 'Comprobante subido',
   PAID: 'Pagado',
   REJECTED: 'Rechazado',
-  EXPIRED: 'Expirado',
+  EXPIRED: 'Vencido',
   REFUNDED: 'Reembolsado',
 }
 

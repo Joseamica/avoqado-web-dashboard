@@ -98,6 +98,9 @@ export interface TerminalOrder {
     rfc: string
     bank: string
   } | null
+  /** La paquetería y la guía, desde que se marca enviado. */
+  carrier?: string | null
+  trackingNumber?: string | null
   /** El negocio todavía no puede cobrar con tarjeta: la terminal se envía al aprobar sus documentos. Ausente con un SERVIDOR anterior. */
   waitsForDocuments?: boolean
   createdAt: string

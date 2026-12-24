@@ -33,7 +33,7 @@
     "percentInvalid": "Enter a whole percentage between 1 and 100, without decimals.",
     "amountInvalid": "Enter an amount between $0.01 and $99,999.99, with up to two decimals.",
     "taxHint": "Tax is already included.",
-    "invoiceHint": "For now, a check with a service charge can't be invoiced in Avoqado.",
+    "invoiceHint": "On the invoice it shows as its own line, with 16% VAT included.",
     "auto": "Add automatically",
     "autoHint": "Added to the table based on its party size. Applies to checks opened from now on.",
     "covers": "From how many guests",

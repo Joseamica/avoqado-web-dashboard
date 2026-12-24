@@ -278,6 +278,7 @@
       "weight": "Peso: {{weight}} kg",
       "unitPrice": "{{count}}× {{price}}",
       "extraIncluded": "+{{price}} incluido",
+      "installments": "{{meses}} meses sin intereses",
       "noItems": "No se registraron productos individuales",
       "orderTotal": "Total de la venta",
       "subtotal": "Subtotal",
@@ -879,6 +880,8 @@
       "includeTipOff": "Solo se reembolsan los productos; la propina del mesero queda intacta.",
       "partialRefunded": "{{refunded}} de {{total}} ya se reembolsó",
       "tipIncluded": "Incluye {{amount}} de propina",
+      "serviceChargeIncluded": "Incluye {{amount}} de servicio",
+      "exceeds": "Lo elegido suma {{selected}} y de la venta de este cobro quedan {{remaining}} por devolver. Quita productos o usa «Reembolsos por importe».",
       "packNote": "Lo del paquete se devuelve en la venta, con «Devolver paquete»",
       "packNoteLink": "Ir a la venta"
     },

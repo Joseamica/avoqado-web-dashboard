@@ -277,15 +277,24 @@ export default function EditModifier({
 
   const handleSelectRawMaterial = (material: RawMaterial) => {
     setSelectedRawMaterial(material)
-    form.setValue('rawMaterialId', material.id)
-    form.setValue('unit', material.unit)
+    form.setValue('rawMaterialId', material.id, { shouldDirty: true })
+    form.setValue('unit', material.unit, { shouldDirty: true })
+    form.clearErrors(['rawMaterialId', 'quantityPerUnit'])
   }
 
+  // hz:e8c8a280:D6: la cantidad era la del ingrediente que se quita: 30 gramos de queso no son 30 litros de leche.
   const handleClearRawMaterial = () => {
     setSelectedRawMaterial(null)
-    form.setValue('rawMaterialId', null)
-    form.setValue('unit', null)
+    form.setValue('rawMaterialId', null, { shouldDirty: true })
+    form.setValue('quantityPerUnit', null, { shouldDirty: true })
+    form.setValue('unit', null, { shouldDirty: true })
   }
+
+  // Ligado sin cantidad nunca descuenta: se pide. Uno viejo que ya estaba así no frena un cambio de precio (como en la tablet).
+  const validarCantidad = (cantidad: number | null) =>
+    Number(cantidad) > 0 ||
+    (!initialValues.quantityPerUnit && selectedRawMaterial?.id === initialValues.rawMaterialId) ||
+    t('modifiers.inventory.quantityRequired', { name: selectedRawMaterial?.name })
 
   const receivedUnitCost = selectedRawMaterial?.costPerUnit
   const parsedUnitCost =
@@ -506,88 +515,96 @@ export default function EditModifier({
                   />
 
                   {/* Raw Material Selection */}
-                  <div className="space-y-2">
-                    <FormLabel>{t('modifiers.inventory.rawMaterial', 'Raw Material')} *</FormLabel>
+                  <FormField
+                    control={form.control}
+                    name="rawMaterialId"
+                    rules={{ validate: id => Boolean(id) || t('modifiers.inventory.rawMaterialRequired') }}
+                    render={() => (
+                      <FormItem>
+                        <FormLabel>{t('modifiers.inventory.rawMaterial', 'Raw Material')} *</FormLabel>
 
-                    {/* Selected Raw Material Display */}
-                    {selectedRawMaterial ? (
-                      <div className="p-3 rounded-lg border border-border bg-primary/5">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <p className="text-sm font-medium text-foreground">{selectedRawMaterial.name}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {tInventory('rawMaterials.fields.currentStock')}: {Number(selectedRawMaterial.currentStock).toFixed(2)}{' '}
-                              {formatUnit(selectedRawMaterial.unit)}
-                              {displayedUnitCost !== null && (
-                                <>
-                                  {' '}
-                                  · {Currency(displayedUnitCost)} / {formatUnit(selectedRawMaterial.unit)}
-                                </>
-                              )}
-                            </p>
+                        {/* Selected Raw Material Display */}
+                        {selectedRawMaterial ? (
+                          <div className="p-3 rounded-lg border border-border bg-primary/5">
+                            <div className="flex items-center justify-between">
+                              <div>
+                                <p className="text-sm font-medium text-foreground">{selectedRawMaterial.name}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {tInventory('rawMaterials.fields.currentStock')}: {Number(selectedRawMaterial.currentStock).toFixed(2)}{' '}
+                                  {formatUnit(selectedRawMaterial.unit)}
+                                  {displayedUnitCost !== null && (
+                                    <>
+                                      {' '}
+                                      · {Currency(displayedUnitCost)} / {formatUnit(selectedRawMaterial.unit)}
+                                    </>
+                                  )}
+                                </p>
+                              </div>
+                              <Button type="button" variant="ghost" size="sm" onClick={handleClearRawMaterial}>
+                                <X className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </div>
-                          <Button type="button" variant="ghost" size="sm" onClick={handleClearRawMaterial}>
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        {/* Search Input */}
-                        <div className="relative">
-                          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input
-                            placeholder={tInventory('rawMaterials.filters.search')}
-                            value={searchTerm}
-                            onChange={e => setSearchTerm(e.target.value)}
-                            className="pl-10"
-                          />
-                          {searchTerm !== debouncedSearchTerm && (
-                            <Loader2 className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
-                          )}
-                        </div>
+                        ) : (
+                          <>
+                            {/* Search Input */}
+                            <div className="relative">
+                              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                              <Input
+                                placeholder={tInventory('rawMaterials.filters.search')}
+                                value={searchTerm}
+                                onChange={e => setSearchTerm(e.target.value)}
+                                className="pl-10"
+                              />
+                              {searchTerm !== debouncedSearchTerm && (
+                                <Loader2 className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+                              )}
+                            </div>
 
-                        {/* Raw Materials List */}
-                        <ScrollArea className="h-[200px] rounded-lg border border-border">
-                          {materialsLoading ? (
-                            <div className="flex items-center justify-center py-8">
-                              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                            </div>
-                          ) : rawMaterials && rawMaterials.length > 0 ? (
-                            <div className="p-2 space-y-1">
-                              {rawMaterials.map(material => (
-                                <button
-                                  key={material.id}
-                                  type="button"
-                                  onClick={() => handleSelectRawMaterial(material)}
-                                  className="w-full p-3 rounded-lg border border-transparent hover:border-border hover:bg-accent/50 transition-colors text-left"
-                                >
-                                  <div className="flex items-center justify-between">
-                                    <div>
-                                      <p className="text-sm font-medium text-foreground">{material.name}</p>
-                                      <p className="text-xs text-muted-foreground">
-                                        {material.sku} · {formatUnit(material.unit)}
-                                      </p>
-                                    </div>
-                                    <div className="text-right">
-                                      <p className="text-sm font-medium text-foreground">{Currency(Number(material.costPerUnit))}</p>
-                                      <p className="text-xs text-muted-foreground">
-                                        {Number(material.currentStock).toFixed(2)} {formatUnit(material.unit)}
-                                      </p>
-                                    </div>
-                                  </div>
-                                </button>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-center py-8">
-                              <p className="text-sm text-muted-foreground">{tInventory('common.noData')}</p>
-                            </div>
-                          )}
-                        </ScrollArea>
-                      </>
+                            {/* Raw Materials List */}
+                            <ScrollArea className="h-[200px] rounded-lg border border-border">
+                              {materialsLoading ? (
+                                <div className="flex items-center justify-center py-8">
+                                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                                </div>
+                              ) : rawMaterials && rawMaterials.length > 0 ? (
+                                <div className="p-2 space-y-1">
+                                  {rawMaterials.map(material => (
+                                    <button
+                                      key={material.id}
+                                      type="button"
+                                      onClick={() => handleSelectRawMaterial(material)}
+                                      className="w-full p-3 rounded-lg border border-transparent hover:border-border hover:bg-accent/50 transition-colors text-left"
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <div>
+                                          <p className="text-sm font-medium text-foreground">{material.name}</p>
+                                          <p className="text-xs text-muted-foreground">
+                                            {material.sku} · {formatUnit(material.unit)}
+                                          </p>
+                                        </div>
+                                        <div className="text-right">
+                                          <p className="text-sm font-medium text-foreground">{Currency(Number(material.costPerUnit))}</p>
+                                          <p className="text-xs text-muted-foreground">
+                                            {Number(material.currentStock).toFixed(2)} {formatUnit(material.unit)}
+                                          </p>
+                                        </div>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="flex items-center justify-center py-8">
+                                  <p className="text-sm text-muted-foreground">{tInventory('common.noData')}</p>
+                                </div>
+                              )}
+                            </ScrollArea>
+                          </>
+                        )}
+                        <FormMessage />
+                      </FormItem>
                     )}
-                  </div>
+                  />
 
                   {/* Quantity and Unit - Only show when raw material is selected */}
                   {selectedRawMaterial && (
@@ -595,6 +612,7 @@ export default function EditModifier({
                       <FormField
                         control={form.control}
                         name="quantityPerUnit"
+                        rules={{ validate: validarCantidad }}
                         render={({ field }) => (
                           <FormItem>
                             <FormLabel>{t('modifiers.inventory.quantityPerUnit', 'Quantity per modifier')}</FormLabel>

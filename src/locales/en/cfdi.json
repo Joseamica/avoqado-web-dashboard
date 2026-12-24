@@ -447,7 +447,7 @@
         "CONTRATO_DESCONOCIDO": "VAT-included not confirmed",
         "IVA_APARTE_MIXTA": "VAT charged separately",
         "OCHO_SIN_REGLA": "products at 8 %",
-        "CARGO_POR_SERVICIO": "service charge",
+        "CARGO_POR_SERVICIO": "service charge that can't be invoiced",
         "SIN_IMPORTE": "no amount",
         "NO_CUADRA": "does not match what was charged",
         "CORREGIDA_DESPUES": "fixed after stamping",

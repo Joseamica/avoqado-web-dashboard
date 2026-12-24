@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import TerminalOrderDetail from '../TerminalOrderDetail'
 
-const acceso = vi.hoisted(() => ({ permisos: [] as string[] }))
+const acceso = vi.hoisted(() => ({ permisos: [] as string[], pedido: {} as Record<string, unknown> }))
 
 vi.mock('@/hooks/use-access', () => ({
   useAccess: () => ({
@@ -36,6 +36,7 @@ vi.mock('@/services/tpvOrder.service', () => ({
       speiRecipient: { beneficiary: 'Avoqado', bank: 'BBVA', clabe: '012', amountCents: 100, concept: 'TO-1' },
       items: [],
       terminals: [],
+      ...acceso.pedido,
     }),
     uploadProof: vi.fn(),
   },
@@ -57,6 +58,7 @@ function pintar() {
 describe('comprobante SPEI del pedido de terminal', () => {
   beforeEach(() => {
     acceso.permisos = []
+    acceso.pedido = {}
   })
 
   it('sin tpv:create no muestra la zona de subida y sí el aviso', async () => {
@@ -70,5 +72,66 @@ describe('comprobante SPEI del pedido de terminal', () => {
     pintar()
     expect(await screen.findByText('Arrastra el comprobante aquí')).toBeTruthy()
     expect(screen.queryByText(/lo sube quien puede comprar terminales/i)).toBeNull()
+  })
+})
+
+// hz:7ec64f51:D8 — la guía se ve en el pedido aunque el correo no haya salido.
+describe('guía del envío', () => {
+  beforeEach(() => {
+    acceso.permisos = []
+  })
+
+  it('enviado: enseña la paquetería y el número de guía', async () => {
+    acceso.pedido = { paymentStatus: 'PAID', fulfillmentStatus: 'SHIPPED', carrier: 'DHL', trackingNumber: 'GUIA-77' }
+    pintar()
+    expect(await screen.findByText('GUIA-77')).toBeTruthy()
+    expect(screen.getByText('Número de guía')).toBeTruthy()
+    expect(screen.getByText('DHL')).toBeTruthy()
+  })
+
+  it('sin enviar (o con un SERVIDOR anterior): no enseña una guía vacía', async () => {
+    acceso.pedido = { paymentStatus: 'PAID', fulfillmentStatus: 'SERIALS_ASSIGNED' }
+    pintar()
+    await screen.findByText(/TO-1/)
+    expect(screen.queryByText('Número de guía')).toBeNull()
+  })
+})
+
+// hz:7ec64f51:D9 — a quien ya transfirió no se le invita a transferir otra vez.
+describe('ya transfirió y no debe pagar dos veces', () => {
+  beforeEach(() => {
+    acceso.permisos = ['tpv:create']
+  })
+
+  it('esperando comprobante: los datos del banco siguen a la vista', async () => {
+    acceso.pedido = {}
+    pintar()
+    expect((await screen.findByText('CLABE')).closest('details')).toBeNull()
+  })
+
+  it('rechazado: dice que no vuelva a pagar, deja subir otro y pliega los datos del banco', async () => {
+    acceso.pedido = { paymentStatus: 'REJECTED', speiRejectionReason: 'No se lee la fecha.' }
+    pintar()
+    expect(await screen.findByText('Si ya transferiste el total, no vuelvas a pagar: sólo sube otro comprobante.')).toBeTruthy()
+    expect(screen.getByText('No se lee la fecha.')).toBeTruthy()
+    expect(screen.getByText('Arrastra el comprobante aquí')).toBeTruthy()
+    const plegado = screen.getByText('Ver datos para transferir').closest('details')
+    expect(plegado?.open).toBe(false)
+    expect(screen.getByText('CLABE').closest('details')).toBe(plegado)
+  })
+
+  it('vencido por SPEI: manda con el equipo, sin datos del banco ni zona de subida', async () => {
+    acceso.pedido = { paymentStatus: 'EXPIRED' }
+    pintar()
+    expect(await screen.findByText('Si ya transferiste, no vuelvas a pagar: escríbenos a hola@avoqado.io con tu comprobante y el número de este pedido.')).toBeTruthy()
+    expect(screen.queryByText('CLABE')).toBeNull()
+    expect(screen.queryByText('Arrastra el comprobante aquí')).toBeNull()
+  })
+
+  it('vencido con tarjeta: no habla de transferencias', async () => {
+    acceso.pedido = { paymentStatus: 'EXPIRED', paymentMethod: 'CARD_STRIPE', speiRecipient: null }
+    pintar()
+    await screen.findByText(/TO-1/)
+    expect(screen.queryByText(/Si ya transferiste/)).toBeNull()
   })
 })

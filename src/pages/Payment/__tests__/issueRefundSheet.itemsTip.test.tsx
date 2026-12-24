@@ -280,3 +280,47 @@ describe('IssueRefundSheet: lo que se devuelve por producto es lo COBRADO (charg
     expect(next()).toBeDisabled()
   })
 })
+
+// hz:28d26371:D3: una cuenta de $1,000 con servicio de 10 %. Como en Square, el importe del producto ya trae su parte; aquí además se dice.
+describe('IssueRefundSheet: la parte del servicio regresa con el producto', () => {
+  const conServicio = {
+    orderItems: [
+      { id: 'a', productId: 'pa', productName: 'Arrachera', quantity: 1, unitPrice: 300, total: 300, chargedTotal: 330, chargedServiceCharge: 30 },
+      { id: 'b', productId: 'pb', productName: 'Agua', quantity: 1, unitPrice: 20, total: 20, chargedTotal: 20 },
+    ],
+    maxRefundable: 1100,
+    remainingSaleAmount: 1100,
+    remainingTipAmount: 0,
+  }
+
+  it('el renglón enseña $330.00 y abajo cuánto es de servicio; el que no pagó servicio no dice nada', async () => {
+    const user = userEvent.setup()
+    mount(conServicio)
+    expect(screen.getByText('$330.00')).toBeInTheDocument()
+    expect(screen.getAllByText(/de servicio/)).toHaveLength(1)
+    expect(screen.getByText('Incluye $30.00 de servicio')).toBeInTheDocument()
+    await user.click(screen.getByText('Arrachera'))
+    await user.click(next())
+    expect(screen.getByText('Reembolso de $330.00')).toBeInTheDocument()
+  })
+
+  it('lo elegido no cabe en este cobro: el botón se apaga y dice cuánto queda; al caber, el aviso se va', async () => {
+    const user = userEvent.setup()
+    mount({ ...conServicio, maxRefundable: 340, remainingSaleAmount: 340 })
+    const aviso = 'Lo elegido suma $350.00 y de la venta de este cobro quedan $340.00 por devolver. Quita productos o usa «Reembolsos por importe».'
+    expect(screen.queryByRole('status')).toBeNull()
+    await user.click(screen.getByText('Arrachera'))
+    await user.click(screen.getByText('Agua'))
+    expect(screen.getByRole('status')).toHaveTextContent(aviso)
+    expect(next()).toBeDisabled()
+    await user.click(screen.getByText('Agua'))
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(next()).toBeEnabled()
+  })
+
+  it('ya devuelto: enseña lo que regresó, sin explicar nada más', () => {
+    mount({ ...conServicio, orderItems: [{ ...conServicio.orderItems[0], priorRefundedQty: 1, priorRefundedAmount: 330 }, conServicio.orderItems[1]] })
+    expect(screen.getByText('$330.00')).toBeInTheDocument()
+    expect(screen.queryByText(/de servicio/)).toBeNull()
+  })
+})

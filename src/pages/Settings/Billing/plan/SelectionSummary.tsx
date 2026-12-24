@@ -22,6 +22,8 @@ export interface SelectionSummaryProps {
   /** «Gestionar Suscripciones» y «Gestionar Métodos de Pago»: lo que pide el portal de «Poner mi tarjeta» (hz:a3cf9914:D31). */
   canCard: boolean
   busy: boolean
+  /** «Poner mi tarjeta» está pidiendo la página de Stripe: el botón lo dice, no sólo se apaga. */
+  abriendoTarjeta?: boolean
   error: string | null
   onReview: () => void
   onPickTier: (tier: 'PRO' | 'PREMIUM') => void
@@ -63,6 +65,7 @@ export function SelectionSummary({
   canManage,
   canCard,
   busy,
+  abriendoTarjeta,
   error,
   onReview,
   onPickTier,
@@ -108,7 +111,10 @@ export function SelectionSummary({
   const disabled = !canManage || sinPermisoDeTarjeta || busy || model.tooMany || IDLE.includes(op.kind)
   const title = model.target !== model.current ? t('plan.selection.titleChange') : t('plan.selection.title')
   // D3 full-testing WARN 4: quedarse con el plan de una prueba regalada no es «Revisar y pagar» (hoy no paga nada).
-  const cta = op.kind === 'CLASSIC_CHECKOUT' && op.firstChargeAt ? t('plan.selection.keepPlan', { tier: tierName(op.tier) }) : t(ctaKey(op))
+  const cta =
+    op.kind === 'CLASSIC_CHECKOUT' && op.firstChargeAt
+      ? t('plan.selection.keepPlan', { tier: tierName(op.tier) })
+      : t(abriendoTarjeta ? 'plan.selection.addCardOpening' : ctaKey(op))
   // On a paid plan the lines are only the functions being added: the figure is what's added, not the whole bill.
   // La compra clásica cobra el plan entero (también «quedarse» con el de una prueba regalada), al mes o al año.
   const totalLabel = t(
