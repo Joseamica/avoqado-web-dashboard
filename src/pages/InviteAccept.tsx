@@ -21,7 +21,7 @@ import { contrasenaNuevaZod, CONTRASENA_MIN } from '@/lib/contrasenaNueva'
 import { EmailMismatchWarning } from './Auth/components/EmailMismatchWarning'
 import { DirectAcceptInvitation } from './Auth/components/DirectAcceptInvitation'
 import api from '@/api'
-import { authService } from '@/services/auth.service'
+import { authService, type AuthStatusResponse } from '@/services/auth.service'
 import { descartarIntentoDeAltaGoogle } from '@/lib/googleSignupIntent'
 import { PIN_DE_8_MOTIVO, motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
 
@@ -104,6 +104,15 @@ export default function InviteAccept() {
       queryFn: authService.getAuthStatus,
       staleTime: 0,
     })
+  }
+
+  // «/» abre la última sucursal usada o la de mayor puesto: con un alta propia a medias ganaba la vacía, no la que invitó
+  // (hz:99e19f75:D5). La organización viene en la respuesta de aceptar; el nombre solo no basta, las dos pueden llamarse igual.
+  const irALaSucursalQueInvito = (organizationId?: string | null) => {
+    const venues = queryClient.getQueryData<AuthStatusResponse>(['status'])?.user?.venues
+    const venue = venues?.find(v => v.organizationId === organizationId && v.name === invitationDetails?.venueName)
+    if (venue) localStorage.setItem('avoqado_current_venue_slug', venue.slug)
+    setTimeout(() => navigate('/', { replace: true }), 1000)
   }
 
   const pinRequired = invitationDetails?.requirePin === true
@@ -229,15 +238,15 @@ export default function InviteAccept() {
   // Accept invitation mutation
   const acceptInvitationMutation = useMutation({
     mutationFn: async (data: AcceptInvitationFormData) => {
-      await api.post(`/api/v1/invitations/${token}/accept`, {
+      const response = await api.post(`/api/v1/invitations/${token}/accept`, {
         firstName: data.firstName,
         lastName: data.lastName,
         password: data.password,
         pin: data.pin || null,
       })
-      return data
+      return response.data
     },
-    onSuccess: async formData => {
+    onSuccess: async (accepted, formData) => {
       // Set flag to prevent showing DirectAcceptInvitation during auto-login
       setIsProcessingAutoLogin(true)
 
@@ -270,10 +279,7 @@ export default function InviteAccept() {
           description: t('success.description'),
         })
 
-        // Redirect to home (AuthContext will handle proper routing)
-        setTimeout(() => {
-          navigate('/', { replace: true })
-        }, 1000)
+        irALaSucursalQueInvito(accepted?.user?.organizationId)
       } catch (loginError) {
         console.error('Auto-login failed:', loginError)
         // Fallback: redirect to login page
@@ -374,7 +380,7 @@ export default function InviteAccept() {
       // Logged-in user with no password (Google / PIN-only account): the invitation just gets
       // linked to the existing account. `pin` travels only when the inviter demanded one — the
       // backend rejects the accept outright if a requirePin invitation arrives without it.
-      await api.post(`/api/v1/invitations/${token}/accept`, pin ? { pin } : {})
+      const response = await api.post(`/api/v1/invitations/${token}/accept`, pin ? { pin } : {})
 
       // Note: No localStorage cleanup needed - we use URL-based state now (Stripe/GitHub pattern)
 
@@ -386,10 +392,7 @@ export default function InviteAccept() {
       // Refresh auth status to get updated venue/role info
       await queryClient.refetchQueries({ queryKey: ['status'] })
 
-      // Redirect to home (will go to the new venue)
-      setTimeout(() => {
-        navigate('/', { replace: true })
-      }, 1000)
+      irALaSucursalQueInvito(response.data?.user?.organizationId)
     } catch (error: any) {
       toast({
         title: t('common:error'),
@@ -549,7 +552,7 @@ export default function InviteAccept() {
       <ExistingUserPasswordVerification
         invitationDetails={invitationDetails}
         token={token!}
-        onSuccess={async password => {
+        onSuccess={async (password, organizationId) => {
           setIsProcessingAutoLogin(true)
 
           let freshStatus = await fetchFreshAuthStatus()
@@ -574,9 +577,7 @@ export default function InviteAccept() {
             title: t('success.title'),
             description: t('success.description'),
           })
-          setTimeout(() => {
-            navigate('/', { replace: true })
-          }, 1000)
+          irALaSucursalQueInvito(organizationId)
         }}
         t={t}
       />
@@ -800,7 +801,7 @@ const RequirementItem = ({ met, text }: RequirementItemProps) => {
 interface ExistingUserPasswordVerificationProps {
   invitationDetails: InvitationDetails
   token: string
-  onSuccess: (password: string) => Promise<void>
+  onSuccess: (password: string, organizationId?: string | null) => Promise<void>
   t: any
 }
 
@@ -833,11 +834,11 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
     setIsSubmitting(true)
 
     try {
-      await api.post(`/api/v1/invitations/${token}/accept`, {
+      const response = await api.post(`/api/v1/invitations/${token}/accept`, {
         password,
         pin: pin || null,
       })
-      await onSuccess(password)
+      await onSuccess(password, response.data?.user?.organizationId)
     } catch (err: any) {
       const status = err.response?.status
       const errorMessage = err.response?.data?.message || err.response?.data?.error || 'Error al aceptar la invitación'

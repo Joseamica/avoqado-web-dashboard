@@ -306,6 +306,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     if (isStatusLoading || !isAuthenticated || !user) return
     if (location.pathname === '/support/whatsapp' || (location.pathname === '/auth/google/callback' && sessionStorage.getItem('avoqado_support_google_intent') === '1')) return
+    // La invitación decide sola qué enseña con cada sesión: nadie sale de ella al alta, a /venues/new ni a su panel (hz:99e19f75:D5).
+    if (location.pathname.startsWith('/invite/')) return
 
     const userVenues = user.venues || []
     const isSuperAdmin = user.role === 'SUPERADMIN'
