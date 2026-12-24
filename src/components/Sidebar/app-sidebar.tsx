@@ -973,6 +973,15 @@ export function AppSidebar({
         keywords: ['cocina', 'comandas', 'kds', 'tiempos', 'cuánto tarda la cocina', 'pantalla de cocina'],
       },
       {
+        title: t('sidebar:reportsMenu.classAttendance'),
+        url: 'reports/class-attendance',
+        icon: CalendarDays,
+        permission: 'reports:read',
+        premiumLocked: !hasFeatureAccess('RESERVATIONS'),
+        gatedFeature: 'RESERVATIONS',
+        keywords: ['asistencia', 'clases', 'alumnas', 'alumnos', 'inscritos', 'llegaron', 'no se presentó', 'faltas', 'instructor'],
+      },
+      {
         title: t('sidebar:reportsMenu.promotions'),
         url: 'reports/promotions',
         icon: Tags,

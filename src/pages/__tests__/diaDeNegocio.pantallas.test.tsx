@@ -131,6 +131,7 @@ import AppliedDiscounts from '@/pages/Reports/AppliedDiscounts'
 import BankAndCash from '@/pages/Reports/BankAndCash'
 import BusinessSummary from '@/pages/Reports/BusinessSummary'
 import IncomeStatement from '@/pages/Reports/IncomeStatement'
+import ClassAttendance from '@/pages/Reports/ClassAttendance'
 import KitchenHistory from '@/pages/Reports/KitchenHistory'
 import PaymentMethods from '@/pages/Reports/PaymentMethods'
 import PromotionSales from '@/pages/Reports/PromotionSales'
@@ -265,6 +266,15 @@ const FASE_1: Caso[] = [
     nombre: 'Historial de cocina',
     pantalla: () => <KitchenHistory />,
     ruta: /reports\/venues\/v1\/kitchen-history/,
+    desde: 'from',
+    hasta: 'to',
+    marca: true,
+    selector: true,
+  },
+  {
+    nombre: 'Asistencia a clases',
+    pantalla: () => <ClassAttendance />,
+    ruta: /reports\/venues\/v1\/class-attendance/,
     desde: 'from',
     hasta: 'to',
     marca: true,

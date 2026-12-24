@@ -94,7 +94,6 @@ const MIN_NOTICE_OPTIONS: NumberOption[] = [
 ]
 
 const NO_SHOW_GRACE_OPTIONS: NumberOption[] = [
-  { value: 0, label: 'Sin gracia' },
   { value: 5, label: '5 minutos' },
   { value: 10, label: '10 minutos' },
   { value: 15, label: '15 minutos' },
@@ -472,6 +471,12 @@ function OnlineChargeStatus({ canChargeOnline, fullBasePath }: { canChargeOnline
 const nullableNumber = (validator: z.ZodNumber) =>
   z.preprocess(v => (v === '' || v === null || v === undefined ? null : Number(v)), validator.nullable())
 
+/**
+ * «Opcional (el cliente elige)» se quitó (hz:0adff0ce:D2): la página de reservas nunca dejó elegir y el SERVIDOR lo cobra igual que
+ * «Pagar en el local». Quien lo tenga guardado ve eso, que es lo que pasa.
+ */
+const cobroPorAdelantado = (guardado: 'required' | 'at_venue' | 'optional') => (guardado === 'optional' ? 'at_venue' : guardado)
+
 const settingsSchema = z.object({
   // Scheduling
   slotIntervalMin: z.coerce.number().min(5).max(120),
@@ -491,8 +496,8 @@ const settingsSchema = z.object({
   depositPercentage: nullableNumber(z.number().min(0).max(100)),
   depositPartySizeGte: nullableNumber(z.number().min(1)),
   // Payments — type-aware upfront defaults (separate per type)
-  appointmentUpfrontDefault: z.enum(['required', 'at_venue', 'optional']),
-  classUpfrontDefault: z.enum(['required', 'at_venue', 'optional']),
+  appointmentUpfrontDefault: z.enum(['required', 'at_venue']),
+  classUpfrontDefault: z.enum(['required', 'at_venue']),
   // Public booking
   publicBookingEnabled: z.boolean(),
   showStaffPicker: z.boolean(),
@@ -674,8 +679,8 @@ export default function ReservationSettings() {
         depositFixedAmount: settings.deposits.fixedAmount,
         depositPercentage: settings.deposits.percentageOfTotal,
         depositPartySizeGte: settings.deposits.requiredForPartySizeGte,
-        appointmentUpfrontDefault: settings.payments?.appointmentUpfrontDefault ?? 'at_venue',
-        classUpfrontDefault: settings.payments?.classUpfrontDefault ?? 'required',
+        appointmentUpfrontDefault: cobroPorAdelantado(settings.payments?.appointmentUpfrontDefault ?? 'at_venue'),
+        classUpfrontDefault: cobroPorAdelantado(settings.payments?.classUpfrontDefault ?? 'required'),
         publicBookingEnabled: settings.publicBooking.enabled,
         showStaffPicker: staffAwareSettings.showStaffPicker,
         requirePhone: settings.publicBooking.requirePhone,
@@ -732,7 +737,6 @@ export default function ReservationSettings() {
           fixedAmount: data.depositFixedAmount,
           percentageOfTotal: data.depositPercentage,
           requiredForPartySizeGte: data.depositPartySizeGte,
-          paymentWindowHrs: null,
         },
         payments: {
           appointmentUpfrontDefault: data.appointmentUpfrontDefault,
@@ -1035,7 +1039,7 @@ export default function ReservationSettings() {
                     error={errorFor('noShowGraceMin')}
                   >
                     <SelectField
-                      options={NO_SHOW_GRACE_OPTIONS}
+                      options={[{ value: 0, label: t('settings.scheduling.noShowGraceOff') }, ...NO_SHOW_GRACE_OPTIONS]}
                       value={encodeValue(formValues.noShowGraceMin)}
                       onChange={raw => setNumber('noShowGraceMin', raw)}
                       ariaLabel={t('settings.scheduling.noShowGrace')}
@@ -1465,9 +1469,6 @@ export default function ReservationSettings() {
                           {t('settings.payments.options.required')}
                         </SelectItem>
                         <SelectItem value="at_venue">{t('settings.payments.options.at_venue')}</SelectItem>
-                        <SelectItem value="optional" disabled={!canChargeOnline}>
-                          {t('settings.payments.options.optional')}
-                        </SelectItem>
                       </SelectContent>
                     </Select>
                   </SettingRow>
@@ -1574,9 +1575,6 @@ export default function ReservationSettings() {
                           {t('settings.payments.options.required')}
                         </SelectItem>
                         <SelectItem value="at_venue">{t('settings.payments.options.at_venue')}</SelectItem>
-                        <SelectItem value="optional" disabled={!canChargeOnline}>
-                          {t('settings.payments.options.optional')}
-                        </SelectItem>
                       </SelectContent>
                     </Select>
                   </SettingRow>

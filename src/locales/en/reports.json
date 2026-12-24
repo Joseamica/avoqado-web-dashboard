@@ -1777,5 +1777,51 @@
     "pageInfo_other": "Page {{page}} of {{totalPages}} · {{total}} tickets",
     "prev": "Previous",
     "next": "Next"
+  },
+  "classAttendance": {
+    "title": "Class attendance",
+    "info": "Every class that already started, with how many people were enrolled and how many arrived. Cancelled bookings are not counted. A group booking counts in full once its arrival is marked.",
+    "cards": {
+      "classes": "Classes",
+      "cancelled_one": "{{count}} cancelled, not counted",
+      "cancelled_other": "{{count}} cancelled, not counted",
+      "ofCapacity": "{{pct}}% of capacity ({{total}})",
+      "ofEnrolled": "{{pct}}% of enrolled",
+      "noShowAuto": "{{n}} automatic",
+      "noShowAutoInfo": "Nobody marked their arrival, so the system set “No-show” after the grace period. If they did attend, fix it in their booking with “They showed up” (TotalPass or Wellhub bookings can’t be fixed there).",
+      "unmarkedInfo": "The class already started and nobody marked whether they arrived. We don't know if they attended."
+    },
+    "columns": {
+      "when": "Date and time",
+      "class": "Class",
+      "instructor": "Instructor",
+      "status": "Status",
+      "capacity": "Capacity",
+      "enrolled": "Enrolled",
+      "arrived": "Arrived",
+      "noShow": "No-shows",
+      "noShowAuto": "Of those, automatic",
+      "unmarked": "Unmarked"
+    },
+    "filters": {
+      "class": "All classes",
+      "instructor": "All instructors"
+    },
+    "cancelled": "Cancelled",
+    "noInstructor": "No instructor",
+    "export": "Export to Excel",
+    "exportFailed": "Could not export. Try again.",
+    "fileName": "class-attendance",
+    "empty": {
+      "period": "There were no classes in this period.",
+      "filtered": "No classes match those filters in this period.",
+      "rangeTooLong": "Choose a period of up to one year.",
+      "noClassesTitle": "You haven't taught any classes yet",
+      "noClassesText": "Once you schedule classes in Reservations, you'll see here how many people enrolled and how many arrived to each one."
+    },
+    "pageInfo_one": "Page {{page}} of {{totalPages}} · {{total}} class",
+    "pageInfo_other": "Page {{page}} of {{totalPages}} · {{total}} classes",
+    "prev": "Previous",
+    "next": "Next"
   }
 }

@@ -85,7 +85,7 @@ export default function Services() {
         <PageTitleWithInfo
           title={t('services.title')}
           className="text-xl font-semibold"
-          tooltip={t('services.emptyState')}
+          tooltip={t('services.info')}
         />
       ),
       actions: (
@@ -331,7 +331,7 @@ export default function Services() {
             <ArrowUpDown className="w-4 h-4 ml-2" />
           </div>
         ),
-        cell: ({ cell }) => <span>{Currency(cell.getValue() as number)}</span>,
+        cell: ({ cell }) => <span>{Number(cell.getValue()) === 0 ? t('services.free') : Currency(cell.getValue() as number)}</span>,
       },
       {
         id: 'details',

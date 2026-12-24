@@ -44,6 +44,10 @@ const h = vi.hoisted(() => ({
 
 const auth = { staffInfo: { role: 'OWNER' }, checkFeatureAccess: () => true, checkModuleAccess: () => true }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
+// El plan se prueba en RolePermissions.casillasDelPlan: aquí no abre nada y manda `checkFeatureAccess`.
+vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useVenueTier: () => ({ hasFeatureAccess: () => false, isLoading: false, isResolved: true }),
+}))
 vi.mock('@/hooks/use-role-config', () => ({
   useRoleConfig: () => h.roleConfig,
   roleConfigQueryKey: (v: string | null) => ['role-config', v],

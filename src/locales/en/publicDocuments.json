@@ -69,5 +69,66 @@
   "platformSummary": "Meet Avoqado",
   "platformPresentation": "Avoqado presentation",
   "terminalPrinterAlt": "Avoqado terminal with printer",
-  "terminalCompactAlt": "Compact Avoqado terminal"
+  "terminalCompactAlt": "Compact Avoqado terminal",
+  "negocio": {
+    "titulo": "Upload your documents",
+    "tituloRechazado": "Something needs to change in your documents",
+    "intro": "We need them so you can take card payments. A clear photo or a PDF, up to 10 MB each. They save on their own: you can close this page and continue later from the button in your email.",
+    "abriendo": "Opening your documents…",
+    "errorAlAbrir": "We couldn't open your documents",
+    "sinClaveTitulo": "Open this page from your email",
+    "sinClave": "Go back to the email we sent you and tap its button. You can also upload your documents from your dashboard.",
+    "vencidaTitulo": "This link has expired",
+    "vencida": "Email links work for 30 days. What you already uploaded is still saved; finish from your dashboard.",
+    "noDisponibleTitulo": "This link is no longer available",
+    "noDisponible": "Sign in to your dashboard to see your documents.",
+    "irAlPanel": "Go to my dashboard",
+    "recibidos": "The Avoqado team will review the documents for {{negocio}}. We'll email you as soon as they're ready.",
+    "aprobadosTitulo": "Your documents are approved",
+    "aprobados": "We reviewed them and they are fine. If we asked you for anything else for {{negocio}}, upload it from your dashboard.",
+    "sinConexion": "You're offline. Anything marked “Saved” is safe; reconnect to keep uploading.",
+    "cuantos": "{{listos}} of {{total}} documents ready",
+    "cambiaAlMenosUno": "Replace at least one document to send them again",
+    "guardado": "Saved",
+    "falta": "Missing",
+    "cambiar": "Needs replacing",
+    "opcional": "Optional",
+    "elegirArchivo": "Take a photo or choose a file",
+    "cambiarArchivo": "Replace file",
+    "errorAlSubir": "The upload wasn't confirmed. Check your connection and retry.",
+    "enviar": "Submit for Review",
+    "enviando": "Submitting…",
+    "errorAlEnviar": "The submission wasn't confirmed. Tap “Submit for Review” again; your documents are still saved.",
+    "alEnviar": "We use your documents only to activate your payments with the payment processor.",
+    "cambiarReemplaza": "Replaces the one you already saved",
+    "noGuardado": "The last file you chose was not saved: the documents had already been sent. If it matters, write to hola@avoqado.io.",
+    "faltaDireccion": "Only your location’s address is missing. It appears on the receipts you give your customers.",
+    "ponerDireccion": "Add the address",
+    "documentos": {
+      "ineUrl": {
+        "nombre": "Official ID",
+        "ayuda": "Both sides of your INE in a single file, or your passport's data page."
+      },
+      "rfcDocumentUrl": {
+        "nombre": "Tax status certificate (Constancia de Situación Fiscal)",
+        "ayuda": "Download it from the SAT website. It must be less than 3 months old."
+      },
+      "comprobanteDomicilioUrl": {
+        "nombre": "Proof of address",
+        "ayuda": "Your electricity, water or phone bill."
+      },
+      "caratulaBancariaUrl": {
+        "nombre": "Bank statement cover",
+        "ayuda": "The first page of your statement, showing your name and CLABE."
+      },
+      "actaDocumentUrl": {
+        "nombre": "Articles of incorporation",
+        "ayuda": "Only if your business is a company (S.A., S. de R.L. or S.A.S.)."
+      },
+      "poderLegalUrl": {
+        "nombre": "Legal representative's power of attorney",
+        "ayuda": "Only if your business is a company."
+      }
+    }
+  }
 }
