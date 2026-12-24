@@ -70,7 +70,7 @@ const createSchema = z
     customerId: z.string().optional(),
     guestName: z.string().optional(),
     guestPhone: z.string().optional(),
-    guestEmail: z.string().email().optional().or(z.literal('')),
+    guestEmail: z.string().optional(),
     // Assignment
     assignedStaffId: z.string().optional(),
     // Additional
@@ -84,6 +84,11 @@ const createSchema = z
     },
     { message: 'El nombre del invitado es requerido', path: ['guestName'] },
   )
+  // Sólo el del invitado nuevo: con un cliente de la lista ese campo no se ve ni se manda (hz:0adff0ce:D7).
+  .refine(data => data.guestMode !== 'new' || !data.guestEmail || z.string().email().safeParse(data.guestEmail).success, {
+    message: 'El correo del invitado no es válido',
+    path: ['guestEmail'],
+  })
 
 type CreateFormData = z.infer<typeof createSchema>
 const SIN_PRODUCTOS: Awaited<ReturnType<typeof getProducts>> = []
@@ -824,6 +829,7 @@ export function CreateReservationForm({
               </>
             )}
           </div>
+          {errors.partySize && <p className="-mt-2 text-xs text-destructive">{t('form.validation.partySizeMin')}</p>}
 
           {faltaServicio && !watchProductId && modoSabido && <p className="text-xs text-muted-foreground">{t('form.pickServiceFirst')}</p>}
 
@@ -1003,6 +1009,7 @@ export function CreateReservationForm({
                       {...register('guestEmail')}
                       placeholder={t('form.placeholders.guestEmail', { defaultValue: 'correo@ejemplo.com' })}
                     />
+                    {errors.guestEmail && <p className="text-xs text-destructive">{t('form.validation.emailInvalid')}</p>}
                   </div>
 
                   {/* Special requests */}
