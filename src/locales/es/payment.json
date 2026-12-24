@@ -823,6 +823,7 @@
     "margin": "margen"
   },
   "manualPayment": {
+    "staffOptional": "{{staff}} (opcional)",
     "errorUnknownTitle": "Pago sin confirmar",
     "errorUnknown": "No supimos si se registró el pago. Si lo intentas otra vez en esta misma ventana, no se duplica. Si la cierras, revisa los pagos antes de registrar otro.",
     "alreadyRecordedTitle": "Ya se había registrado un pago",
@@ -874,10 +875,10 @@
       "customLabel": "Importe personalizado",
       "alreadyRefunded": "Reembolsado",
       "each": "c/u",
-      "tipUntouched": "Sin tocar la propina del mesero",
+      "tipUntouched": "Sin tocar la propina",
       "includeTip": "Incluir propina en el reembolso",
       "includeTipOn": "Se reembolsa también la propina del cobro.",
-      "includeTipOff": "Solo se reembolsan los productos; la propina del mesero queda intacta.",
+      "includeTipOff": "Solo se reembolsan los productos; la propina queda intacta.",
       "partialRefunded": "{{refunded}} de {{total}} ya se reembolsó",
       "tipIncluded": "Incluye {{amount}} de propina",
       "serviceChargeIncluded": "Incluye {{amount}} de servicio",
@@ -897,7 +898,7 @@
       "includeTip": "Incluir propina en el reembolso",
       "includeTipOn": "El reembolso se divide proporcionalmente entre la venta y la propina del pago original.",
       "includeTipPack": "De la venta salen hasta {{amount}}; lo demás sale de la propina.",
-      "includeTipOff": "Solo se reembolsa el producto; la propina del mesero queda intacta.",
+      "includeTipOff": "Solo se reembolsa el producto; la propina queda intacta.",
       "exceeds": "El importe excede el máximo reembolsable"
     },
     "confirmTitle": "Reembolso de {{amount}}",

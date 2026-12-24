@@ -11,12 +11,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const create = vi.hoisted(() => vi.fn())
 const toast = vi.hoisted(() => vi.fn())
+const getWaiters = vi.hoisted(() => vi.fn())
 vi.mock('@/services/manualPayment.service', () => ({
   manualPaymentService: {
     create,
     getExternalSources: vi.fn().mockResolvedValue([]),
-    getWaiters: vi.fn().mockResolvedValue([]),
+    getWaiters,
   },
+}))
+// Un salón: la etiqueta y el puesto salen con la palabra del giro (hz:a71fa74a:D15)
+vi.mock('@/hooks/use-terminology', () => ({ useTerminology: () => ({ term: () => 'Especialista' }) }))
+vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: () => 'Estilista' }) }))
+// Las pruebas no montan i18n: `t` devuelve el texto por omisión, ya con sus palabras puestas.
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (llave: string, o?: Record<string, string>) => (o?.defaultValue ?? llave).replace(/\{\{(\w+)\}\}/g, (_, n: string) => o?.[n] ?? ''),
+  }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('../ExternalSourceCombobox', () => ({
@@ -146,4 +156,12 @@ describe('ManualPaymentDialog — una ventana = un folio y el aviso honesto (D1,
 
     expect(create).toHaveBeenCalledTimes(1)
   })
+})
+
+it('el pago manual usa la palabra del giro y el nombre del puesto, no «Mesero» ni «WAITER»', async () => {
+  getWaiters.mockResolvedValue([{ id: 's1', firstName: 'Ana', lastName: 'Ruiz', email: '', role: 'WAITER' }])
+  montar()
+  expect(screen.getByText('Especialista (opcional)')).toBeInTheDocument()
+  // Radix copia las opciones de la lista a un <select> escondido del formulario: ahí se leen sin abrirla.
+  await waitFor(() => expect(Array.from(document.querySelectorAll('option'), o => o.textContent)).toContain('Ana Ruiz · Estilista'))
 })
