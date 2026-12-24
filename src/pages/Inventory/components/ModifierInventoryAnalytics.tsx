@@ -217,7 +217,7 @@ export function ModifierInventoryAnalytics() {
                         {item.groupName}
                         {item.inventoryMode && (
                           <Badge variant="outline" className="ml-2 text-xs">
-                            {item.inventoryMode === 'ADDITION' ? t('modifiers.inventory.modeAddition', 'Addition') : t('modifiers.inventory.modeSubstitution', 'Substitution')}
+                            {item.inventoryMode === 'ADDITION' ? t('wizard.preview.modifierInventory.addition') : t('wizard.preview.modifierInventory.substitution')}
                           </Badge>
                         )}
                       </p>

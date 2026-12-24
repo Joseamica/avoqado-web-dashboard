@@ -82,6 +82,10 @@
   "dark": "Oscuro",
   "toggle_theme": "Cambiar tema",
   "refresh": "Actualizar",
+  "attention": "Atención",
+  "last7Days": "Últimos 7 días",
+  "last30Days": "Últimos 30 días",
+  "last90Days": "Últimos 90 días",
   "settings": "Configuración",
   "pagination": {
     "selectedRows": "{{selected}} de {{total}} fila(s) seleccionada(s).",
