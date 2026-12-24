@@ -1,7 +1,7 @@
 /**
  * Crear cita con la red lenta (hz:0ce0cab8:D9 y D11). La pantalla y TanStack son de verdad; sólo se finge la red (`@/api`) y
  * quién mira.
- * - D9: al tocar una hora se vuelve a pedir la disponibilidad con esa mesa; mientras llega, la hora y la mesa se quedan.
+ * - D9: tocar una hora no vuelve a preguntar por los horarios; la hora y la mesa se quedan, y la mesa que se ve es la que se guarda.
  * - D11: dos toques en «Guardar» son una reserva, y el reintento tras perder la respuesta lleva la misma llave.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -132,38 +132,68 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('Crear cita: la hora elegida con la red lenta (D9)', () => {
-  /** La disponibilidad de la mesa elegida se queda esperando hasta que la prueba la suelta. */
-  const conMesaLenta = () => {
-    let soltar!: (v: unknown) => void
-    const pendiente = new Promise(r => (soltar = r))
-    red.disponibilidad = url => (/tableId=m1/.test(url) ? pendiente : Promise.resolve({ slots: [lasDiez, lasOnce] }))
-    return soltar
+  const personas = (n: string) => fireEvent.change(screen.getByRole('spinbutton'), { target: { value: n } })
+  const guardada = async () => {
+    fireEvent.click(guardar())
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    return red.envios[0].cuerpo
   }
 
-  it('mientras llega la respuesta, la hora, la mesa y los horarios siguen ahí', async () => {
-    const soltar = conMesaLenta()
+  it('tocar una hora no vuelve a preguntar: la hora, la mesa y los horarios siguen ahí', async () => {
+    const preguntas: string[] = []
+    red.disponibilidad = async url => (preguntas.push(url), { slots: [lasDiez, lasOnce] })
     pintar()
-    fireEvent.click(await laHora('10:00'))
+    const diez = await laHora('10:00')
     await unRato()
+    const antes = preguntas.length
+    fireEvent.click(diez)
+    await unRato()
+    expect(preguntas).toHaveLength(antes)
     expect(screen.getByRole('button', { name: '10:00' }).className).toContain('bg-primary')
     expect(screen.getByRole('button', { name: '11:00' })).toBeTruthy()
-    soltar({ slots: [lasDiez] })
-    await unRato()
-    fireEvent.click(guardar())
-    await waitFor(() => expect(red.envios).toHaveLength(1))
-    expect(red.envios[0].cuerpo.tableId).toBe('m1')
+    expect((await guardada()).tableId).toBe('m1')
   })
 
-  it('si la respuesta dice que esa hora ya se ocupó, sí se quita', async () => {
-    const soltar = conMesaLenta()
+  it('si con más personas esa hora ya no está, se quita con su mesa', async () => {
+    red.disponibilidad = async url => ({ slots: /partySize=3/.test(url) ? [lasOnce] : [lasDiez, lasOnce] })
     pintar()
     fireEvent.click(await laHora('10:00'))
-    await unRato()
-    soltar({ slots: [lasOnce] })
+    personas('3')
+    await laHora('11:00')
     await waitFor(() => expect(screen.queryByRole('button', { name: '10:00' })).toBeNull())
-    fireEvent.click(guardar())
-    await waitFor(() => expect(red.envios).toHaveLength(1))
-    expect(red.envios[0].cuerpo.tableId).toBeUndefined()
+    expect((await guardada()).tableId).toBeUndefined()
+  })
+
+  it('si ahora son más de las que caben, pone una mesa donde sí caben', async () => {
+    const grande = { id: 'm9', number: '9', capacity: 8 }
+    red.disponibilidad = async url => ({
+      slots: /partySize=6/.test(url) ? [{ ...lasDiez, availableTables: [grande] }] : [lasDiez, lasOnce],
+    })
+    pintar()
+    fireEvent.click(await laHora('10:00'))
+    personas('6')
+    await waitFor(() => expect(screen.queryByRole('button', { name: '11:00' })).toBeNull())
+    await laHora('10:00')
+    expect((await guardada()).tableId).toBe('m9')
+  })
+
+  it('y si guarda antes de que llegue la respuesta, no manda la mesa donde no caben', async () => {
+    red.disponibilidad = url => (/partySize=6/.test(url) ? new Promise(() => {}) : Promise.resolve({ slots: [lasDiez, lasOnce] }))
+    pintar()
+    fireEvent.click(await laHora('10:00'))
+    personas('6')
+    await unRato()
+    expect((await guardada()).tableId).toBeUndefined()
+  })
+
+  it('al cambiar de hora conserva la mesa elegida a mano si sigue libre', async () => {
+    const mesa2 = { id: 'm2', number: '2', capacity: 4 }
+    const con = (slot: typeof lasDiez, mesas: (typeof mesa1)[]) => ({ ...slot, availableTables: mesas })
+    red.disponibilidad = async () => ({ slots: [con(lasDiez, [mesa2]), con(lasOnce, [mesa1, mesa2])] })
+    pintar()
+    fireEvent.click(await laHora('10:00'))
+    fireEvent.click(screen.getByRole('button', { name: '11:00' }))
+    expect((await guardada()).tableId).toBe('m2')
   })
 
   it('al cambiar cuántas personas son, no enseña los horarios de antes', async () => {

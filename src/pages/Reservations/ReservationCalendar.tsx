@@ -45,7 +45,7 @@ import classSessionService, { type ClassSession } from '@/services/classSession.
 import googleCalendarService, { type ExternalBusyBlock } from '@/services/googleCalendar.service'
 import type { Reservation, ReservationSettings, ReservationStatus, RescheduleNotificationChannel } from '@/types/reservation'
 
-import { BotonGuardarReserva, CreateReservationForm } from './CreateReservation'
+import { BotonGuardarReserva, CreateReservationForm, useGuardandoReserva } from './CreateReservation'
 import { useMesaDelGiro } from './mesa-del-giro'
 import { avisoPorOmision, CANALES_DE_AVISO } from './reagendar'
 import { CreateClassSessionDialog } from './components/CreateClassSessionDialog'
@@ -300,6 +300,7 @@ export default function ReservationCalendar() {
   }, [gridClickMenu.open])
 
   const createFormSubmitRef = useMemo<MutableRefObject<(() => void) | null>>(() => ({ current: null }), [])
+  const guardandoCita = useGuardandoReserva()
 
   // Calculate date range based on view
   const { dateFrom, dateTo, displayDays } = useMemo(() => {
@@ -1612,7 +1613,8 @@ export default function ReservationCalendar() {
         {/* Click-to-create reservation modal */}
         <FullScreenModal
           open={createModal.open}
-          onClose={closeCreateModal}
+          onClose={() => !guardandoCita && closeCreateModal()}
+          closeDisabled={guardandoCita}
           title={t('form.createTitle')}
           actions={<BotonGuardarReserva submitRef={createFormSubmitRef} />}
         >

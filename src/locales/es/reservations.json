@@ -693,7 +693,7 @@
       },
       "deposits": {
         "title": "Depósitos",
-        "description": "Decide si pides depósito al reservar y cómo: retención de tarjeta, monto fijo, porcentaje del total, o solo para grupos grandes. Aplica a ambos tipos."
+        "description": "Decide si pides depósito al reservar y cómo: monto fijo, porcentaje del total, o solo para grupos grandes. Aplica a ambos tipos."
       },
       "publicBooking": {
         "title": "Reservaciones Online",
@@ -744,7 +744,7 @@
     "deposits": {
       "enabled": "Requerir depósito",
       "mode": "Modo de depósito",
-      "modeTooltip": "Define si pides depósito al reservar y de qué tipo: sin depósito, retención de tarjeta, depósito parcial o prepago total.",
+      "modeTooltip": "Define si pides depósito al reservar y de qué tipo: sin depósito, depósito parcial o prepago total. La retención de tarjeta llega pronto.",
       "modes": {
         "none": "Sin depósito",
         "card_hold": "Retención de tarjeta (próximamente)",

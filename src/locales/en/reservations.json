@@ -693,7 +693,7 @@
       },
       "deposits": {
         "title": "Deposits",
-        "description": "Decide if you require a deposit at booking and how: card hold, fixed amount, percentage of total, or only for large parties. Applies to both types."
+        "description": "Decide if you require a deposit at booking and how: fixed amount, percentage of total, or only for large parties. Applies to both types."
       },
       "publicBooking": {
         "title": "Online Booking",
@@ -744,7 +744,7 @@
     "deposits": {
       "enabled": "Require deposit",
       "mode": "Deposit mode",
-      "modeTooltip": "Defines whether to require a deposit at booking and what type: none, card hold, partial deposit or full prepayment.",
+      "modeTooltip": "Defines whether to require a deposit at booking and what type: none, partial deposit or full prepayment. Card hold is coming soon.",
       "modes": {
         "none": "No deposit",
         "card_hold": "Card hold (coming soon)",

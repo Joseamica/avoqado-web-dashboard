@@ -91,11 +91,16 @@ type CreateFormData = z.infer<typeof createSchema>
 const FECHA_INVALIDA = 'Invalid reservation datetime'
 const guardadoDeReserva = (venueId: string | null | undefined) => ['crear-reserva', venueId]
 
+/** ¿Se está mandando una cita? Mientras tanto no se cierra la ventana: con otra llave, el reintento crearía otra. */
+export const useGuardandoReserva = () => {
+  const { venueId } = useCurrentVenue()
+  return useIsMutating({ mutationKey: guardadoDeReserva(venueId) }) > 0
+}
+
 /** hz:0ce0cab8:D11: el «Guardar» de crear cita (página, lista y calendario): apagado y con «Guardando…» mientras se manda. */
 export function BotonGuardarReserva({ submitRef }: { submitRef: MutableRefObject<(() => void) | null> }) {
   const { t } = useTranslation('reservations')
-  const { venueId } = useCurrentVenue()
-  const guardando = useIsMutating({ mutationKey: guardadoDeReserva(venueId) }) > 0
+  const guardando = useGuardandoReserva()
   return (
     <Button onClick={() => submitRef.current?.()} disabled={guardando} data-testid="guardar-reserva">
       {guardando ? t('actions.saving') : t('actions.save')}
@@ -315,7 +320,6 @@ export function CreateReservationForm({
       watchPartySize,
       watchDuration,
       watchProductId,
-      watchTableId,
       watchAssignedStaffId,
       staffAware,
     ],
@@ -326,25 +330,26 @@ export function CreateReservationForm({
         duration: watchDuration || undefined,
         productId: watchProductId || undefined,
         productIds: staffAware && isAppointmentProduct && watchProductId ? [watchProductId] : undefined,
-        tableId: watchTableId || undefined,
+        // Sin la mesa elegida: cada horario ya trae las suyas, y preguntar otra vez borraba la hora recién tocada (hz:0ce0cab8:D9).
         staffId: watchAssignedStaffId || undefined,
         includeFull: staffAware && isAppointmentProduct ? true : undefined,
         windowSemantics: staffAware && isAppointmentProduct ? 'base' : undefined,
       }),
     enabled: !!watchDate,
-    // Elegir una hora pone mesa y vuelve a preguntar: mientras llega, los horarios se quedan. Si cambió otra cosa (fecha, personas,
-    // servicio…) son otros horarios y no se enseñan los viejos.
-    placeholderData: (anterior, consulta) => {
-      const antes = consulta?.queryKey
-      const ahora = [venueId, watchDate, watchPartySize, watchDuration, watchProductId]
-      return antes && ahora.every((valor, i) => valor === antes[i + 1]) && antes[8] === staffAware ? anterior : undefined
-    },
   })
 
   const availableSlots = useMemo(() => availabilityData?.slots ?? [], [availabilityData?.slots])
 
   // When a slot is selected, update start/end time and available tables
   const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null)
+  // La mesa que se ve es la que se guarda: sólo una de la hora elegida y donde caben las personas.
+  const mesasDeLaHora = (selectedSlot?.availableTables ?? []).filter(table => table.capacity >= Number(watchPartySize || 1))
+  const mesaElegida = mesasDeLaHora.some(table => table.id === watchTableId) ? watchTableId : ''
+  /** Pone la hora y conserva la mesa si sigue libre; si no, la primera de esa hora. */
+  const ponerHorario = (slot: AvailableSlot | null) => {
+    setSelectedSlot(slot)
+    if (!slot?.availableTables.some(table => table.id === watchTableId)) setValue('tableId', slot?.availableTables[0]?.id ?? '')
+  }
   const requiresProductStaffMapping = staffAware && isAppointmentProduct
 
   const staffSelectionOptions = useMemo(() => {
@@ -371,23 +376,26 @@ export function CreateReservationForm({
   useEffect(() => {
     // Sin respuesta todavía no se sabe si la hora sigue libre: no se borra lo que la persona eligió (hz:0ce0cab8:D9).
     if (!selectedSlot || !availabilityData) return
-    const slotStillAvailable = availableSlots.some(slot => slot.startsAt === selectedSlot.startsAt && slot.endsAt === selectedSlot.endsAt)
-    if (!slotStillAvailable) {
+    const elMismo = availableSlots.find(slot => slot.startsAt === selectedSlot.startsAt && slot.endsAt === selectedSlot.endsAt)
+    if (elMismo) {
+      // Con otras personas o profesionista, esa hora trae otras mesas.
+      if (elMismo !== selectedSlot) setSelectedSlot(elMismo)
+      if (watchTableId && !elMismo.availableTables.some(table => table.id === watchTableId)) {
+        setValue('tableId', elMismo.availableTables[0]?.id ?? '')
+      }
+    } else {
       setSelectedSlot(null)
       setValue('tableId', '')
       setValue('assignedStaffId', '')
     }
-  }, [availabilityData, availableSlots, selectedSlot, setValue])
+  }, [availabilityData, availableSlots, selectedSlot, watchTableId, setValue])
 
   const handleSlotSelect = (slot: AvailableSlot) => {
-    setSelectedSlot(slot)
+    ponerHorario(slot)
     const start = DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone)
     const end = DateTime.fromISO(slot.endsAt, { zone: 'utc' }).setZone(venueTimezone)
     setValue('startTime', `${String(start.hour).padStart(2, '0')}:${String(start.minute).padStart(2, '0')}`)
     setValue('endTime', `${String(end.hour).padStart(2, '0')}:${String(end.minute).padStart(2, '0')}`)
-    if (slot.availableTables.length > 0) {
-      setValue('tableId', slot.availableTables[0].id)
-    }
   }
 
   // Create mutation
@@ -519,7 +527,7 @@ export function CreateReservationForm({
       })
       return
     }
-    guardar({ data })
+    guardar({ data: { ...data, tableId: mesaElegida } })
   })
   if (submitRef) {
     submitRef.current = onSubmit
@@ -689,10 +697,7 @@ export function CreateReservationForm({
                   const slotTime = `${String(start.hour).padStart(2, '0')}:${String(start.minute).padStart(2, '0')}`
                   return slotTime === time
                 })
-                setSelectedSlot(matchingSlot || null)
-                if (matchingSlot?.availableTables?.length) {
-                  setValue('tableId', matchingSlot.availableTables[0].id)
-                }
+                ponerHorario(matchingSlot || null)
               }}
               error={!!errors.startTime}
             />
@@ -794,12 +799,12 @@ export function CreateReservationForm({
         {/* Assignment — Mesa (sólo si el negocio tiene; el horario elegido ya trae una puesta y se guarda) + Personal.
             Una debajo de otra: lado a lado, «Sin mesa» no dejaba leer el nombre. */}
         <div className="grid gap-3">
-          {selectedSlot && selectedSlot.availableTables.length > 0 && (
+          {mesasDeLaHora.length > 0 && (
             <div className="space-y-1.5">
               <Label className="text-xs text-muted-foreground">{mesa.palabra}</Label>
               <TablePicker
-                tables={selectedSlot.availableTables}
-                value={watch('tableId') || ''}
+                tables={mesasDeLaHora}
+                value={mesaElegida}
                 onChange={v => setValue('tableId', v)}
                 placeholder={t('form.selectTable', { table: mesa.palabra.toLowerCase() })}
                 noneLabel={t('noTable', { table: mesa.palabra.toLowerCase() })}
@@ -820,7 +825,8 @@ export function CreateReservationForm({
               staff={staffSelectionOptions}
               value={watch('assignedStaffId') || ''}
               onChange={v => {
-                clearAppointmentWindow()
+                // La hora elegida se queda si esa persona está libre; si no se sabe, se elige otra vez con sus horarios.
+                if (v && !selectedSlot?.availableStaff.some(staff => staff.id === v)) clearAppointmentWindow()
                 setValue('assignedStaffId', v)
               }}
               placeholder={t('form.selectStaff', { defaultValue: 'Buscar personal…' })}
