@@ -85,7 +85,7 @@ describe('Configuración de Reservaciones en pestañas (D680)', () => {
         requiredForPartySizeGte: 4,
         paymentWindowHrs: null,
       },
-      payments: { appointmentUpfrontDefault: 'optional', classUpfrontDefault: 'required' },
+      payments: { appointmentUpfrontDefault: 'at_venue', classUpfrontDefault: 'required' },
       publicBooking: {
         enabled: true,
         requirePhone: false,
@@ -229,6 +229,19 @@ describe('Configuración de Reservaciones en pestañas (D680)', () => {
       )
     }
     expect(within(panel('citas')).getByText('settings.onlineCharge.missingUpfront')).toBeVisible()
+  })
+
+  // hz:0adff0ce:D2: «Opcional (el cliente elige)» nunca dejó elegir; se cobraba igual que «Pagar en el local».
+  it('el cobro por adelantado ofrece sólo lo que hace, y un «Opcional» guardado se ve como «Pagar en el local»', async () => {
+    renderSettings([`${SETTINGS_PATH}#citas`]) // guardado: citas 'optional'
+    await screen.findByText('settings.title')
+
+    expect(select('settings.payments.appointmentUpfrontDefault')).toHaveValue('at_venue')
+    expect(within(tab(/settings\.tabs\.appointments/)).queryByRole('img', { name: 'settings.tabs.unsaved' })).toBeNull()
+    for (const label of ['settings.payments.appointmentUpfrontDefault', 'settings.payments.classUpfrontDefault']) {
+      const lista = screen.getByRole<HTMLSelectElement>('combobox', { name: label, hidden: true })
+      expect([...lista.options].map(o => o.value).filter(Boolean)).toEqual(['required', 'at_venue'])
+    }
   })
 
   it('la pestaña con cambios sin guardar lleva su punto', async () => {
