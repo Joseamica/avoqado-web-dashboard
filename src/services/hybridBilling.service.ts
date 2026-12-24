@@ -87,7 +87,11 @@ export type HybridContract = {
    */
   unpaidRenewal?: UnpaidRenewal | null
 }
-export type UnpaidRenewal = { cancelsWith: { id: string; name: string }[] }
+export type UnpaidRenewal = {
+  cancelsWith: { id: string; name: string }[]
+  /** hz:126035cb:D20: hasta cuándo la conserva aunque no se haya cobrado (3 días). Sin él, ya está apagada. */
+  accessUntil?: string | null
+}
 export type FeatureAccessSource = 'GRANDFATHERED' | 'FREE' | 'PLAN' | 'CONTRACT' | 'STANDALONE' | 'NONE'
 export type FeatureGridOffer = {
   publicationId: string
@@ -288,7 +292,10 @@ const hybridContractSchema = z
     pendingEffectiveAt: z.string().datetime().nullable(),
     revision: z.number().int().positive(),
     unpaidRenewal: z
-      .object({ cancelsWith: z.array(z.object({ id: identifier, name: z.string().min(1) })).max(8) })
+      .object({
+        cancelsWith: z.array(z.object({ id: identifier, name: z.string().min(1) })).max(8),
+        accessUntil: z.string().datetime().nullable().optional(),
+      })
       .nullable()
       .optional()
       .default(null),

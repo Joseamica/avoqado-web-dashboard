@@ -11,7 +11,7 @@ import { HybridTermsSummary } from './HybridCheckout'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { hybridBilling, type HybridContract } from '@/services/hybridBilling.service'
-import type { CancellationInput } from '@/services/features.service'
+import { getVenueInvoices, type CancellationInput } from '@/services/features.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 const Checkout = lazy(() => import('./HybridCheckout').then(module => ({ default: module.HybridCheckout })))
 export function HybridBillingPanel({
@@ -63,6 +63,20 @@ export function HybridBillingPanel({
     staleTime: 30000,
     retry: false,
   })
+  // hz:126035cb:D20: la página de Stripe de ESA factura. Sin permiso para ver las facturas, o si no se leen, no hay liga: la tarjeta
+  // de abajo sigue diciendo hasta cuándo la conserva.
+  const facturas = useQuery({
+    queryKey: ['venueInvoices', venueId],
+    queryFn: () => getVenueInvoices(venueId),
+    enabled: canRead && canManage && !!contracts.data?.items.some(c => c.unpaidRenewal && sePuedeCancelar(c)),
+    staleTime: 30000,
+    retry: false,
+  })
+  const dondeSePaga = (c: HybridContract) =>
+    canManage && c.unpaidRenewal && sePuedeCancelar(c)
+      ? facturas.data?.find(f => f.status === 'open' && f.parent?.subscription_details?.metadata?.hybridPurchaseId === c.purchaseId)
+          ?.hosted_invoice_url
+      : null
   const elegido = contracts.data?.items.find(c => c.id === cancellingId)
   const cancelling = elegido && sePuedeCancelar(elegido) ? elegido : null
   // Se perdió la respuesta pero sí quedó: su tarjeta ya dice cómo terminó, y el aviso de falla mentiría.
@@ -74,9 +88,16 @@ export function HybridBillingPanel({
   }, [yaQuedo])
   const invalidate = async () => {
     await Promise.all(
-      ['hybrid-contracts', 'venuePlan', 'venueFeatures', 'seatStatus', 'user-access', 'featureGrid', 'hybrid-replacements'].map(key =>
-        client.invalidateQueries({ queryKey: [key, venueId] }),
-      ),
+      [
+        'hybrid-contracts',
+        'venueInvoices',
+        'venuePlan',
+        'venueFeatures',
+        'seatStatus',
+        'user-access',
+        'featureGrid',
+        'hybrid-replacements',
+      ].map(key => client.invalidateQueries({ queryKey: [key, venueId] })),
     )
   }
   const update = useMutation({
@@ -193,7 +214,11 @@ export function HybridBillingPanel({
                       : contract.cancelAt
                         ? t('hybrid.cancelled', { date: date(contract.cancelAt) })
                         : contract.unpaidRenewal && contract.paidThrough
-                          ? t('hybrid.unpaidRenewal', { date: date(contract.paidThrough) })
+                          ? `${t('hybrid.unpaidRenewal', { date: date(contract.paidThrough) })} ${
+                              contract.unpaidRenewal.accessUntil
+                                ? t('hybrid.unpaidRenewalKept', { date: date(contract.unpaidRenewal.accessUntil) })
+                                : t('hybrid.unpaidRenewalOff')
+                            }`
                           : contract.paidThrough
                             ? t('hybrid.ends', { date: date(contract.paidThrough) })
                             : t('hybrid.pending')}
@@ -213,6 +238,13 @@ export function HybridBillingPanel({
                   )}
                   {sePuedeCancelar(contract) && (
                     <div className="flex flex-wrap gap-3">
+                      {dondeSePaga(contract) && (
+                        <Button asChild data-tour="billing-hybrid-pay">
+                          <a href={dondeSePaga(contract)!} target="_blank" rel="noopener noreferrer">
+                            {t('hybrid.payRenewal')}
+                          </a>
+                        </Button>
+                      )}
                       {contract.kind === 'CHOICE_BUNDLE' && (
                         <Button
                           variant="outline"

@@ -104,6 +104,8 @@ describe('hz:126035cb:D19: la renovación sin cobrar', () => {
   it('se lee con quiénes se cancela; un SERVIDOR anterior no la manda', () => {
     const cancelsWith = [{ id: 'hc_2', name: 'Lealtad' }]
     expect(parseHybridContract({ ...deHoy, unpaidRenewal: { cancelsWith } }).unpaidRenewal).toEqual({ cancelsWith })
+    const kept = { cancelsWith, accessUntil: '2026-12-27T18:00:00.000Z' }
+    expect(parseHybridContract({ ...deHoy, unpaidRenewal: kept }).unpaidRenewal).toEqual(kept)
     expect(parseHybridContract({ ...deHoy, unpaidRenewal: null }).unpaidRenewal).toBeNull()
     expect(parseHybridContract(deHoy).unpaidRenewal).toBeNull()
   })

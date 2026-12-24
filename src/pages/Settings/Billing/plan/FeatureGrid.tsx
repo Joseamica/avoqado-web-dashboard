@@ -90,7 +90,8 @@ export function FeatureGrid({
       return {
         text: cancelAt
           ? t('plan.grid.ownedEnds', { date: formatDate(cancelAt) })
-          : paidThrough
+          : // Con la fecha pasada no se sabe si se cobró: lo dice «Tus contratos».
+            paidThrough && Date.parse(paidThrough) > Date.now()
             ? t('plan.grid.ownedUntil', { date: formatDate(paidThrough) })
             : t('plan.grid.owned'),
         owned: true,

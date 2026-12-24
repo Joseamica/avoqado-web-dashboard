@@ -67,6 +67,8 @@ export interface StripeInvoice {
   description: string | null
   invoice_pdf: string
   hosted_invoice_url: string | null
+  /** La foto de su suscripción: `hybridPurchaseId` dice de qué compra es. */
+  parent?: { subscription_details?: { metadata?: Record<string, string> | null } | null } | null
 }
 
 /**

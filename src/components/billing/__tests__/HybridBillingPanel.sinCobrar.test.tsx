@@ -1,4 +1,4 @@
-/** hz:126035cb:D19: cancelar en «Tus contratos» una función cuya renovación no se cobró. Con los textos reales. */
+/** hz:126035cb:D19 y D20: «Tus contratos» con una función cuya renovación no se cobró: cancelarla, conservarla 3 días y pagarla. Textos reales. */
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -7,6 +7,8 @@ import { HybridBillingPanel } from '../HybridBillingPanel'
 import { hybridBilling } from '@/services/hybridBilling.service'
 
 const toast = vi.hoisted(() => vi.fn())
+const facturas = vi.hoisted(() => vi.fn())
+vi.mock('@/services/features.service', () => ({ getVenueInvoices: facturas }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/services/hybridBilling.service', () => ({ hybridBilling: { contracts: vi.fn(), cancelContract: vi.fn(), selection: vi.fn() } }))
 vi.mock('../HybridCheckout', async () => ({ ...(await vi.importActual('../HybridCheckout')), HybridCheckout: () => <p>Checkout</p> }))
@@ -57,14 +59,20 @@ const confirma = (dialogo: HTMLElement) => userEvent.click(within(dialogo).getBy
 
 beforeEach(() => {
   toast.mockReset()
+  facturas.mockReset().mockResolvedValue([])
   vi.mocked(hybridBilling.cancelContract).mockReset()
   vi.mocked(hybridBilling.contracts).mockReset().mockResolvedValue(lista(COMISIONES))
 })
 
 describe('«Tus contratos» con una renovación sin cobrar', () => {
-  it('la tarjeta dice que no vemos el pago, y ya no «Acceso pagado hasta…»', async () => {
+  it.each([
+    ['2026-12-27T18:00:00.000Z', 'La conservas hasta el 27 dic 2026.'],
+    [null, 'Mientras tanto, está apagada.'],
+    [undefined, 'Mientras tanto, está apagada.'],
+  ])('la tarjeta dice que no vemos el pago y si la conserva (%s), y ya no «Acceso pagado hasta…»', async (accessUntil, cola) => {
+    vi.mocked(hybridBilling.contracts).mockResolvedValue(lista({ ...COMISIONES, unpaidRenewal: { cancelsWith: [], accessUntil } }))
     pinta()
-    expect(await screen.findByText('Todavía no vemos el pago de la renovación del 24 dic 2026.')).toBeInTheDocument()
+    expect(await screen.findByText(`Todavía no vemos el pago de la renovación del 24 dic 2026. ${cola}`)).toBeInTheDocument()
     expect(screen.queryByText(/Acceso pagado hasta/)).not.toBeInTheDocument()
   })
 
@@ -182,5 +190,56 @@ describe('«Tus contratos» con una renovación sin cobrar', () => {
     )
     pinta({ soloFunciones: true })
     expect(await screen.findByRole('button', { name: 'Cancelar renovación' })).toBeEnabled()
+  })
+})
+
+describe('«Pagar»: la página de Stripe de ESA factura', () => {
+  const factura = (
+    hybridPurchaseId: string,
+    status: string,
+    hosted_invoice_url: string | null = `https://stripe.test/${hybridPurchaseId}-${status}`,
+  ) => ({
+    status,
+    hosted_invoice_url,
+    parent: { subscription_details: { metadata: { hybridPurchaseId } } },
+  })
+  const liga = () => screen.findByRole('link', { name: 'Pagar' })
+
+  it('abre en otra pestaña la abierta de su compra, nunca la de otra', async () => {
+    facturas.mockResolvedValue([
+      factura('otra', 'open'),
+      { status: 'open', hosted_invoice_url: 'https://stripe.test/plan' },
+      factura('p', 'paid'),
+      factura('p', 'open'),
+    ])
+    pinta()
+    expect(await liga()).toHaveAttribute('href', 'https://stripe.test/p-open')
+    expect(await liga()).toHaveAttribute('target', '_blank')
+    expect(facturas).toHaveBeenCalledWith('v')
+  })
+
+  it.each([
+    ['no hay factura abierta suya', {}, {}, [factura('p', 'paid'), factura('otra', 'open')]],
+    ['la suya no trae página', {}, {}, [factura('p', 'open', null)]],
+    ['ya terminó', { endedAt: VENCIO }, {}, [factura('p', 'open')]],
+    ['ya la canceló', { cancelAt: VENCIO }, {}, [factura('p', 'open')]],
+    ['está al corriente', { unpaidRenewal: null }, {}, [factura('p', 'open')]],
+    ['no administra el plan', {}, { canManage: false }, [factura('p', 'open')]],
+  ])('sin liga si %s', async (_, extra, props, items) => {
+    facturas.mockResolvedValue(items)
+    vi.mocked(hybridBilling.contracts).mockResolvedValue(lista({ ...COMISIONES, ...extra }))
+    pinta(props)
+    await screen.findByRole('heading', { name: 'Comisiones' })
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.queryByRole('link', { name: 'Pagar' })).not.toBeInTheDocument()
+  })
+
+  it('si no puede leer las facturas, la tarjeta sigue igual, sin la liga', async () => {
+    facturas.mockRejectedValue({ response: { status: 403 } })
+    pinta()
+    expect(await screen.findByRole('button', { name: 'Cancelar renovación' })).toBeEnabled()
+    await waitFor(() => expect(facturas).toHaveBeenCalled())
+    expect(screen.queryByRole('link', { name: 'Pagar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
