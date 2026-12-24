@@ -252,12 +252,14 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
   })
 
   // Handle form submission
-  function onSubmit(values: FormValues) {
+  async function onSubmit(values: FormValues) {
     if (values.linkedEnabled && !values.linkedProduct) {
       setShowLinkedRequired(true)
       return
     }
-    createModifierMutation.mutate(values)
+    // Se espera la respuesta para que `isSubmitting` apague el botón hasta entonces: con internet lento, otro toque creaba otro
+    // extra igual (hz:1d0a395d:D1). El error ya lo avisa `onError`.
+    await createModifierMutation.mutateAsync(values).catch(() => {})
   }
 
   const handleSelectRawMaterial = (material: RawMaterial) => {
