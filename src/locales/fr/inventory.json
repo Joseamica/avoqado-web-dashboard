@@ -109,7 +109,11 @@
         "SPOILAGE": "Détérioration",
         "TRANSFER": "Transfert",
         "RETURN": "Retour",
-        "COUNT": "Comptage"
+        "COUNT": "Comptage",
+        "SALE": "Vente",
+        "LOSS": "Perte",
+        "TRANSFER_IN": "Transfert",
+        "TRANSFER_OUT": "Transfert"
       }
     },
     "costCalculator": {

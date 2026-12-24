@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '@/api'
 import '@/i18n'
+import en from '@/locales/en/inventory.json'
+import es from '@/locales/es/inventory.json'
 import { InventoryMovementsDialog } from '../InventoryMovementsDialog'
 
 vi.mock('@/api', () => ({ default: { get: vi.fn() } }))
@@ -34,5 +36,24 @@ describe('Movimientos de un producto (hz:a71fa74a:D5)', () => {
     abre()
     expect(await screen.findByText(/2 × Cerveza Corona/)).toBeInTheDocument()
     expect(screen.queryByText(/Sold 2x/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/movements\.types/)).not.toBeInTheDocument()
+  })
+
+  // Los tipos que guarda el servidor (MovementType y RawMaterialMovementType): sin su texto, la etiqueta enseña la llave.
+  it.each([
+    'PURCHASE',
+    'SALE',
+    'USAGE',
+    'ADJUSTMENT',
+    'SPOILAGE',
+    'LOSS',
+    'TRANSFER',
+    'TRANSFER_IN',
+    'TRANSFER_OUT',
+    'COUNT',
+    'RETURN',
+  ] as const)('el tipo %s tiene su texto', tipo => {
+    expect(es.rawMaterials.movements.types[tipo]).toBeTruthy()
+    expect(en.rawMaterials.movements.types[tipo]).toBeTruthy()
   })
 })

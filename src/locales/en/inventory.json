@@ -168,7 +168,10 @@
         "LOSS": "Waste",
         "TRANSFER": "Transfer",
         "RETURN": "Return",
-        "COUNT": "Stock Count"
+        "COUNT": "Stock Count",
+        "SALE": "Sale",
+        "TRANSFER_IN": "Transfer",
+        "TRANSFER_OUT": "Transfer"
       }
     },
     "messages": {
