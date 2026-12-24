@@ -618,7 +618,10 @@ describe('InboxTab · pagados con la caja apagada (hz:be9ff982:D1)', () => {
     describe('desde «Por entregar»', () => {
       const porEntregar = (over: Record<string, unknown> = {}) => pagado({ arrivedAt: '2026-12-23T18:30:00.000Z', ...over })
       const abrirFolio = async () => {
-        await userEvent.click(boton(await screen.findByTestId('folio-p1'), 'Cancelar y reembolsar')!)
+        const tarjeta = await screen.findByTestId('folio-p1')
+        // hz:24d26862:D4: al llegar los folios la lista se mueve, y sus botones no contestan un clic en medio segundo.
+        await act(async () => void (await new Promise(r => setTimeout(r, 510))))
+        await userEvent.click(boton(tarjeta, 'Cancelar y reembolsar')!)
         await screen.findByRole('dialog')
         await llenar(TAMBIEN_SE_CIERRA)
       }

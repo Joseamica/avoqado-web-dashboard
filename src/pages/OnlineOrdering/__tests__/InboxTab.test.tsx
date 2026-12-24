@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
@@ -178,6 +178,8 @@ const deferred = <T,>() => {
 
 // `mutate()` llama al servicio ya dentro de una microtarea y avisa `isPending` en otra: se deja pasar un turno completo.
 const settleMutations = () => act(async () => void (await new Promise(r => setTimeout(r, 20))))
+// hz:24d26862:D4: recién movida la lista, los botones de un pedido no contestan un clic (`useSinClicRepetido`).
+const pasaMedioSegundo = () => act(async () => void (await new Promise(r => setTimeout(r, 510))))
 
 describe('InboxTab', () => {
   beforeEach(() => {
@@ -415,7 +417,9 @@ describe('InboxTab', () => {
     await settleMutations()
     expect(markReady).toHaveBeenCalledTimes(1)
     await act(async () => ready.resolve({ status: 'READY' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'inbox.actions.delivered' }))
+    const entregado = await screen.findByRole('button', { name: 'inbox.actions.delivered' })
+    await pasaMedioSegundo()
+    await userEvent.click(entregado)
     expect(markDelivered).toHaveBeenCalledTimes(1)
   })
 
@@ -997,6 +1001,7 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'folio.loadMore' }))
     expect(getToPay).toHaveBeenCalledWith('venue-1', { section: 'toDeliver', cursor: 'CUR1' })
     const card = await screen.findByTestId('folio-d100')
+    await pasaMedioSegundo()
     await userEvent.click(within(card).getByRole('button', { name: 'inbox.actions.delivered' }))
     await waitFor(() => expect(markDelivered).toHaveBeenCalledTimes(1))
     expect(markDelivered).toHaveBeenCalledWith('venue-1', 'd100')
@@ -1062,6 +1067,7 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     renderTab()
     await userEvent.click(await screen.findByRole('button', { name: 'folio.loadMore' }))
     const card = await screen.findByTestId('folio-d1')
+    await pasaMedioSegundo()
     await userEvent.click(within(card).getByRole('button', { name: 'inbox.actions.ready' }))
     await waitFor(() => expect(screen.queryByTestId('folio-d1')).toBeNull())
     expect(toast).toHaveBeenCalledTimes(1)
@@ -1110,6 +1116,7 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     renderTab()
     await userEvent.click(await screen.findByRole('button', { name: 'folio.loadMore' }))
     await screen.findByTestId('folio-d1')
+    await pasaMedioSegundo()
     await userEvent.click(within(screen.getByTestId('folio-d0')).getByRole('button', { name: 'inbox.actions.ready' }))
     await waitFor(() => expect(getToPay.mock.calls.filter(c => c[1]?.cursor === 'C').length).toBe(2))
     expect(screen.getByTestId('folio-d1')).toBeInTheDocument()
@@ -1127,6 +1134,7 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     renderTab()
     await userEvent.click(await screen.findByRole('button', { name: 'folio.loadMore' }))
     await screen.findByTestId('folio-d1')
+    await pasaMedioSegundo()
     await userEvent.click(within(screen.getByTestId('folio-d0')).getByRole('button', { name: 'inbox.actions.ready' }))
     await waitFor(() => expect(screen.queryByTestId('folio-d1')).toBeNull())
     expect(await screen.findByTestId('folio-d2')).toBeInTheDocument()
@@ -1150,6 +1158,7 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'inbox.sections.loadMore' })[0])
     expect(getInbox).toHaveBeenCalledWith('venue-1', { tray: false, status: 'active', cursor: 'AC1' })
     const card = await screen.findByTestId('order-r100')
+    await pasaMedioSegundo()
     await userEvent.click(within(card).getByRole('button', { name: 'inbox.actions.delivered' }))
     await waitFor(() => expect(markDelivered).toHaveBeenCalledWith('venue-1', 'r100'))
   })
@@ -1197,9 +1206,11 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     renderTab()
     await userEvent.click(await screen.findByRole('button', { name: 'folio.loadMore' }))
     await screen.findByTestId('folio-d1')
+    await pasaMedioSegundo()
     await userEvent.click(within(screen.getByTestId('folio-d0')).getByRole('button', { name: 'inbox.actions.ready' }))
     await waitFor(() => expect(cursorCalls).toBe(2))
     // Otro sondeo con la relectura en vuelo: no se lanza otra (sigue en 2 llamadas).
+    await pasaMedioSegundo()
     await userEvent.click(within(screen.getByTestId('folio-d5')).getByRole('button', { name: 'inbox.actions.ready' }))
     await settleMutations()
     expect(cursorCalls).toBe(2)
@@ -1225,6 +1236,7 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     renderTab()
     await userEvent.click(await screen.findByRole('button', { name: 'folio.loadMore' }))
     await screen.findByTestId('folio-d1')
+    await pasaMedioSegundo()
     await userEvent.click(within(screen.getByTestId('folio-d0')).getByRole('button', { name: 'inbox.actions.ready' }))
     await waitFor(() => expect(screen.queryByTestId('folio-d1')).toBeNull())
     expect(screen.getByRole('heading', { name: /folio\.sections\.toDeliver/ })).toHaveTextContent('(1)')
@@ -1653,4 +1665,205 @@ describe('D661 · tarjeta en «Nadie»: «Devolviendo…», «Devuelto», «No l
       expect(screen.getByTestId('folio-f1')).toBeInTheDocument()
     },
   )
+})
+
+/** Medido en el navegador: dos clics en el mismo punto (150 a 600 ms) marcaban también el pedido que subía a ese lugar, de otra clienta. */
+describe('hz:24d26862:D4 · repetir el clic no marca otro pedido', () => {
+  // El reloj de la espera, a mano: nada depende de lo que tarde la máquina que corre la prueba.
+  let ahora = 0
+  let pedidos: ReturnType<typeof order>[] = []
+  let folios: ReturnType<typeof folio>[] = []
+  const pasa = (id: string, a: string) => {
+    pedidos = pedidos.map(o => (o.orderId === id ? { ...o, status: a } : o))
+    folios = folios.map(o => (o.orderId === id ? { ...o, status: a } : o)).filter(o => o.status !== 'COMPLETED')
+  }
+  beforeEach(() => {
+    for (const f of [getInbox, getToPay, getSettings, acceptOrder, markReady, markDelivered, toast, unlock, mockStatus]) f.mockReset()
+    ahora = 10_000
+    pedidos = []
+    folios = []
+    vi.spyOn(performance, 'now').mockImplementation(() => ahora)
+    mockStatus.mockReturnValue(status())
+    unlock.mockResolvedValue(true)
+    getSettings.mockResolvedValue({ requiresAcceptance: false })
+    getInbox.mockImplementation(async () => inbox(pedidos))
+    getToPay.mockImplementation(async () => toPayRes([], folios))
+    markReady.mockImplementation(async (_: string, id: string) => pasa(id, 'READY'))
+    markDelivered.mockImplementation(async (_: string, id: string) => pasa(id, 'COMPLETED'))
+  })
+  afterEach(() => vi.mocked(performance.now).mockRestore())
+
+  const LISTO = 'inbox.actions.ready'
+  const ENTREGADO = 'inbox.actions.delivered'
+  const boton = (id: string, name: string) => within(screen.getByTestId(id)).getByRole('button', { name })
+  /** Un clic del mouse o del dedo (`detail` 1); el del teclado llega con 0. Deja salir la petición, si la hubo. */
+  const clic = async (b: HTMLElement) => {
+    fireEvent.click(b, { detail: 1 })
+    await settleMutations()
+  }
+  const servido = (id: string, name: string) => waitFor(() => expect(boton(id, name)).toBeEnabled())
+  const cobrado = { paymentStatus: 'PAID', remaining: 0 }
+
+  it.each([
+    ['En preparación', 'ACCEPTED', LISTO, 'order', markReady],
+    ['Listos', 'READY', ENTREGADO, 'order', markDelivered],
+    ['Por entregar', 'READY', ENTREGADO, 'folio', markDelivered],
+  ] as const)('«%s»: la ráfaga marca sólo el primero; a propósito, medio segundo después, marca el segundo', async (...caso) => {
+    const [, estado, accion, tarjeta, marcar] = caso
+    const dos = ['a', 'b'].map(id => (tarjeta === 'folio' ? folio : order)({ orderId: id, orderNumber: id, status: estado, ...cobrado }))
+    if (tarjeta === 'folio') folios = dos
+    else pedidos = dos
+    renderTab()
+    await screen.findByTestId(`${tarjeta}-b`)
+
+    await clic(boton(`${tarjeta}-a`, accion))
+    await waitFor(() => expect(marcar).toHaveBeenCalledWith('venue-1', 'a'))
+    await servido(`${tarjeta}-b`, accion)
+    // Cada clic ignorado reinicia la cuenta: 499 ms tras el cambio y 499 ms tras el clic anterior.
+    for (let i = 0; i < 3; i++) {
+      ahora += 499
+      await clic(boton(`${tarjeta}-b`, accion))
+      expect(marcar).toHaveBeenCalledTimes(1)
+    }
+    expect(boton(`${tarjeta}-b`, accion)).toBeEnabled()
+
+    ahora += 500
+    await clic(boton(`${tarjeta}-b`, accion))
+    expect(marcar).toHaveBeenCalledTimes(2)
+    expect(marcar).toHaveBeenLastCalledWith('venue-1', 'b')
+  })
+
+  it('«Por entregar»: dos clics en «Listo» no dejan ese folio «Entregado»', async () => {
+    folios = [folio({ status: 'ACCEPTED', ...cobrado })]
+    renderTab()
+    await screen.findByTestId('folio-f1')
+    await clic(boton('folio-f1', LISTO))
+    await waitFor(() => expect(within(screen.getByTestId('folio-f1')).queryByRole('button', { name: LISTO })).toBeNull())
+    await servido('folio-f1', ENTREGADO)
+    ahora += 499
+    await clic(boton('folio-f1', ENTREGADO))
+    expect(markReady).toHaveBeenCalledTimes(1)
+    expect(markDelivered).not.toHaveBeenCalled()
+  })
+
+  it('un folio que sale de «Por entregar» mueve a los de abajo: el segundo clic tampoco cae en «En preparación»', async () => {
+    folios = [folio({ status: 'READY', ...cobrado })]
+    pedidos = [order({ status: 'ACCEPTED' })]
+    renderTab()
+    await screen.findByTestId('order-o1')
+    await screen.findByTestId('folio-f1')
+    await clic(boton('folio-f1', ENTREGADO))
+    await waitFor(() => expect(screen.queryByTestId('folio-f1')).toBeNull())
+    await servido('order-o1', LISTO)
+    ahora += 499
+    await clic(boton('order-o1', LISTO))
+    expect(markDelivered).toHaveBeenCalledTimes(1)
+    expect(markReady).not.toHaveBeenCalled()
+  })
+
+  it('respuesta lenta: el medio segundo corre desde que el botón se prende, no desde que la tarjeta subió', async () => {
+    pedidos = ['a', 'b'].map(id => order({ orderId: id, status: 'ACCEPTED' }))
+    folios = [folio({ status: 'READY', ...cobrado })] // con folios, cada acción relee las dos listas
+    renderTab()
+    await screen.findByTestId('order-b')
+    await screen.findByTestId('folio-f1')
+    const lenta = deferred<unknown>()
+    getToPay.mockReturnValueOnce(lenta.promise)
+    await clic(boton('order-a', LISTO))
+    await waitFor(() => expect(boton('order-a', ENTREGADO)).toBeInTheDocument())
+    expect(boton('order-b', LISTO)).toBeDisabled()
+    ahora += 2_000
+    await act(async () => lenta.resolve(toPayRes([], folios)))
+    await servido('order-b', LISTO)
+    ahora += 499
+    await clic(boton('order-b', LISTO))
+    expect(markReady).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['otro pedido quedó en su lugar', { orderId: 'c' }, LISTO, markReady],
+    ['ese pedido ya está «Listo»', { orderId: 'a', status: 'READY' }, ENTREGADO, markDelivered],
+  ] as const)('la lista cambió desde otro aparato justo antes del clic: %s', async (_caso, luego, accion, marcar) => {
+    pedidos = [order({ orderId: 'a', status: 'ACCEPTED', ...cobrado })]
+    renderTab()
+    await screen.findByTestId('order-a')
+    pedidos = [order({ status: 'ACCEPTED', ...cobrado, ...luego })]
+    act(() => handlers.order_updated({ orderId: 'a', onlineStatus: 'READY' }))
+    await waitFor(() => expect(boton(`order-${luego.orderId}`, accion)).toBeEnabled())
+    ahora += 499
+    await clic(boton(`order-${luego.orderId}`, accion))
+    expect(marcar).not.toHaveBeenCalled()
+  })
+
+  it('era el único y entró otro en su lugar: el segundo clic tampoco lo marca', async () => {
+    pedidos = [order({ orderId: 'a', status: 'READY', ...cobrado })]
+    markDelivered.mockImplementation(async () => void (pedidos = []))
+    renderTab()
+    await screen.findByTestId('order-a')
+    await clic(boton('order-a', ENTREGADO))
+    await waitFor(() => expect(screen.queryByTestId('order-a')).toBeNull())
+    ahora += 600 // con la lista vacía ya pasó de sobra
+    pedidos = [order({ orderId: 'b', status: 'READY', ...cobrado })]
+    act(() => handlers.order_updated({ orderId: 'b', onlineStatus: 'READY' }))
+    await screen.findByTestId('order-b')
+    ahora += 499
+    await clic(boton('order-b', ENTREGADO))
+    expect(markDelivered).toHaveBeenCalledTimes(1)
+  })
+
+  it('una tarjeta de «Se prepara al llegar» que sale también mueve a los de abajo', async () => {
+    pedidos = [order({ status: 'ACCEPTED' })]
+    const guardado = { guardadoId: 'g1', folio: 'W5', total: 90, valeHasta: '2026-10-18T03:00:00.000Z', lines: [] }
+    getToPay.mockImplementationOnce(async () => toPayRes([], [], { alLlegar: [guardado], counts: { toPay: 0, toDeliver: 0, alLlegar: 1 } }))
+    renderTab()
+    await screen.findByTestId('order-o1')
+    await screen.findByTestId('al-llegar-g1')
+    ahora += 500
+    act(() => handlers.order_updated({ orderId: 'x', onlineStatus: 'ACCEPTED' })) // llegó: lo dice la siguiente lectura
+    await waitFor(() => expect(screen.queryByTestId('al-llegar-g1')).toBeNull())
+    ahora += 499
+    await clic(boton('order-o1', LISTO))
+    expect(markReady).not.toHaveBeenCalled()
+  })
+
+  it('Enter en el botón cuenta aunque la lista acabe de cambiar', async () => {
+    pedidos = ['a', 'b'].map(id => order({ orderId: id, status: 'ACCEPTED' }))
+    renderTab()
+    await screen.findByTestId('order-b')
+    await clic(boton('order-a', LISTO))
+    await servido('order-b', LISTO)
+    boton('order-b', LISTO).focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(markReady).toHaveBeenLastCalledWith('venue-1', 'b'))
+    expect(markReady).toHaveBeenCalledTimes(2)
+  })
+
+  it('recién cambiada la lista, el sonido y «Cargar más» contestan', async () => {
+    pedidos = ['a', 'b'].map(id => order({ orderId: id, status: 'ACCEPTED' }))
+    getInbox.mockImplementation(async () => inbox(pedidos, { nextCursor: 'C' }))
+    renderTab()
+    await screen.findByTestId('order-b')
+    await clic(boton('order-a', LISTO))
+    await servido('order-b', LISTO)
+    const sonido = screen.getByRole('switch', { name: 'inbox.sound.toggle' })
+    const antes = sonido.getAttribute('aria-checked')
+    await clic(sonido)
+    expect(sonido.getAttribute('aria-checked')).not.toBe(antes)
+    await clic(screen.getAllByRole('button', { name: 'inbox.sections.loadMore' })[0])
+    expect(getInbox).toHaveBeenCalledWith('venue-1', { tray: false, status: 'active', cursor: 'C' })
+  })
+
+  it('con la ventana de «Aceptar» abierta, un cambio en la lista no se traga su clic', async () => {
+    pedidos = [order(), order({ orderId: 'a', status: 'ACCEPTED' })]
+    acceptOrder.mockResolvedValue({ status: 'ACCEPTED' })
+    renderTab()
+    await screen.findByTestId('order-o1')
+    await clic(boton('order-o1', 'inbox.actions.accept'))
+    const quince = await screen.findByRole('button', { name: 'inbox.accept.minutes|15' })
+    pasa('a', 'READY') // en otro aparato
+    act(() => handlers.order_updated({ orderId: 'a', onlineStatus: 'READY' }))
+    await waitFor(() => expect(within(screen.getByTestId('order-a')).queryByText(LISTO)).toBeNull())
+    await clic(quince)
+    expect(acceptOrder).toHaveBeenCalledTimes(1)
+  })
 })

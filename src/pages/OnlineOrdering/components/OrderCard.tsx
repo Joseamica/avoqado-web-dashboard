@@ -118,7 +118,11 @@ export function OrderCard({ order, skewMs, canAnswer, canCancel, busy, acceptLoc
   const mark = marcaDelPedido(order)
 
   return (
-    <div data-testid={`order-${order.orderId}`} className="space-y-3 rounded-xl border border-input bg-card p-4">
+    <div
+      data-testid={`order-${order.orderId}`}
+      data-pedido={order.orderId}
+      className="space-y-3 rounded-xl border border-input bg-card p-4"
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">

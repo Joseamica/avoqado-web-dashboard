@@ -40,6 +40,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 import { useExtraPages } from '../hooks/useExtraPages'
 import { useOnlineOrdersInbox } from '../hooks/useOnlineOrdersInbox'
+import { useSinClicRepetido } from '../hooks/useSinClicRepetido'
 import { actionOutcome } from '../lib/actionOutcome'
 import { createChime, type Chime } from '../lib/chime'
 import { accionesEnEspera, marcaDelPedido } from '../lib/marcaDelPedido'
@@ -105,6 +106,7 @@ export function InboxTab() {
   const { hasPlan, canAnswer, canCancel, canPause, canRefund, keepsStoreOpen } = useOnlineOrderingStatus()
   const { data, isError, error, dataUpdatedAt, refetch: refetchInbox } = useOnlineOrdersInbox(venueId, { trayActive: () => keepsStoreOpen })
 
+  const sinClicRepetido = useSinClicRepetido()
   const [dialog, setDialog] = useState<DialogState>(null)
   // 409 CONFIRMING: «Aceptar» de ese pedido queda apagado hasta que una lectura EXITOSA posterior (dataUpdatedAt > la hora del
   // 409) lo traiga sin `cardStatus: 'CONFIRMING'`. Una relectura fallida no mueve `dataUpdatedAt`: sigue apagado.
@@ -409,7 +411,7 @@ export function InboxTab() {
   if (!data) {
     // Misma forma que el return de abajo (3 huecos: encabezado · folios · resto) para que FolioSections no se desmonte al llegar la Bandeja.
     return (
-      <div className="space-y-4">
+      <div className="space-y-4" {...sinClicRepetido}>
         <>
           {isError ? (
             <Alert variant="destructive">
@@ -464,7 +466,7 @@ export function InboxTab() {
   const sinLlegada = Math.max(0, (data.counts.sinLlegada ?? 0) - yaEntregados)
 
   return (
-    <div className="space-y-4" data-testid="online-inbox">
+    <div className="space-y-4" data-testid="online-inbox" {...sinClicRepetido}>
       <>
         <div className="space-y-3 rounded-xl border border-input p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

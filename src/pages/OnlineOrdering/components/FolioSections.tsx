@@ -277,7 +277,11 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
   const dia = order.esDeSalida ? diaSiNoEsHoy(cuando, nowServer) : null
 
   return (
-    <div data-testid={`folio-${order.orderId}`} className="space-y-3 rounded-xl border border-input bg-card p-4">
+    <div
+      data-testid={`folio-${order.orderId}`}
+      data-pedido={order.orderId}
+      className="space-y-3 rounded-xl border border-input bg-card p-4"
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="break-all text-2xl font-bold tracking-[0.25em]">{order.orderNumber}</p>
