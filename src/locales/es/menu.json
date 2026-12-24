@@ -861,7 +861,7 @@
   "services": {
     "title": "Servicios",
     "new": "Crear servicio",
-    "emptyState": "Aún no tienes servicios. Crea tu primer servicio para empezar.",
+    "info": "Tus clases y servicios con cita: precio, duración o lugares, y si están disponibles.",
     "columns": {
       "photo": "Foto",
       "name": "Nombre",

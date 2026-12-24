@@ -85,7 +85,7 @@ export default function Services() {
         <PageTitleWithInfo
           title={t('services.title')}
           className="text-xl font-semibold"
-          tooltip={t('services.emptyState')}
+          tooltip={t('services.info')}
         />
       ),
       actions: (
