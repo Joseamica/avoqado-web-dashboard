@@ -248,7 +248,7 @@ describe('ModifiersManagerDialog — el SKU del extra, de la lista al formulario
       durationMin: 5,
       rawMaterialId: 'rm-1',
       rawMaterial: { id: 'rm-1', name: 'Ingrediente extra', unit: 'UNIT', currentStock: 100 },
-      quantityPerUnit: 0.25,
+      quantityPerUnit: '0.25', // Decimal: el SERVIDOR lo manda como texto y sólo lo recibe como número (hz:00e03653:D15)
       unit: 'UNIT',
       inventoryMode: 'ADDITION',
     }

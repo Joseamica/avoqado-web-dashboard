@@ -91,7 +91,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
             active: subView.modifier.active ?? true,
             rawMaterialId: subView.modifier.rawMaterialId ?? null,
             rawMaterial: subView.modifier.rawMaterial ?? null,
-            quantityPerUnit: subView.modifier.quantityPerUnit ?? null,
+            quantityPerUnit: Number(subView.modifier.quantityPerUnit) || null,
             unit: (subView.modifier.unit as string | null) ?? null,
             inventoryMode: subView.modifier.inventoryMode ?? null,
             linkedProductId: subView.modifier.linkedProductId ?? null,
