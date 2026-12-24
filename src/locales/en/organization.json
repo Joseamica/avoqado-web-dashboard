@@ -1039,6 +1039,7 @@
       "GiftCardSettings": "Gift card settings",
       "PrivacyNoticeVersion": "Privacy notice",
       "ReceiptLayout": "Receipt design",
+      "AggregatorVisit": "Pass visit",
       "AggregatorCapacityRule": "Pass spots",
       "VenueIvaPorProducto": "VAT by product"
     },
@@ -1051,6 +1052,13 @@
       "leftPublished": "Classes still published there",
       "futureBookings": "Upcoming bookings",
       "teardown": "Notice to the pass app when disconnecting",
+      "late_AggregatorBooking": "Late cancellation",
+      "late_Reservation": "Late cancellation",
+      "maxSpots": "Pass spots",
+      "weekday_AggregatorCapacityRule": "Day of the week (0 = Sunday)",
+      "startMinute_AggregatorCapacityRule": "Time (minutes after midnight)",
+      "scope_AggregatorCapacityRule": "Applies to",
+      "classSessionId_AggregatorCapacityRule": "Class",
       "linked_AggregatorConnection": "Linked classes",
       "removed_AggregatorConnection": "Unlinked classes",
       "envio": "Shipping status at the time",
@@ -3162,6 +3170,29 @@
         "DAMAGED_SIM": "Damaged SIM",
         "STAFF_TERMINATED": "The person no longer works here",
         "TASTE": "Didn’t like it"
+      },
+      "reason_AggregatorBooking": {
+        "CLASS_FULL": "The class is full",
+        "CLASS_CANCELLED": "The class is cancelled",
+        "NOT_ELIGIBLE": "The pass does not cover this class",
+        "ALREADY_IN_CLASS": "The person was already in the class",
+        "OTHER": "Other"
+      },
+      "reason_AggregatorConnection": {
+        "disconnect": "When disconnecting the pass app"
+      },
+      "teardown": {
+        "OK": "Received",
+        "NO_KEY": "Not sent: no key was saved",
+        "UNAUTHORIZED": "Rejected: the key no longer works",
+        "NO_PLACE_ID": "Not sent: the location is missing",
+        "NETWORK": "Not delivered: the connection failed",
+        "TIMEOUT": "No reply in time",
+        "EXCEPTION": "Could not be sent"
+      },
+      "scope_AggregatorCapacityRule": {
+        "DEFAULT": "All classes",
+        "WEEKLY": "One day of the week"
       },
       "reason_VenueFeature": {
         "OTHER": "Other"

@@ -1039,6 +1039,7 @@
       "GiftCardSettings": "Ajustes de tarjetas de regalo",
       "PrivacyNoticeVersion": "Aviso de privacidad",
       "ReceiptLayout": "Diseño del ticket",
+      "AggregatorVisit": "Visita de pase",
       "AggregatorCapacityRule": "Lugares para pases",
       "VenueIvaPorProducto": "IVA por producto"
     },
@@ -1051,6 +1052,13 @@
       "leftPublished": "Clases que quedaron publicadas allá",
       "futureBookings": "Reservas próximas",
       "teardown": "Aviso a la app de pases al desconectar",
+      "late_AggregatorBooking": "Cancelada tarde",
+      "late_Reservation": "Cancelada tarde",
+      "maxSpots": "Lugares para pases",
+      "weekday_AggregatorCapacityRule": "Día de la semana (0 = domingo)",
+      "startMinute_AggregatorCapacityRule": "Hora (minutos desde la medianoche)",
+      "scope_AggregatorCapacityRule": "Se aplica a",
+      "classSessionId_AggregatorCapacityRule": "Clase",
       "linked_AggregatorConnection": "Clases ligadas",
       "removed_AggregatorConnection": "Clases desligadas",
       "envio": "Cómo iba el envío",
@@ -3162,6 +3170,29 @@
         "DAMAGED_SIM": "SIM dañada",
         "STAFF_TERMINATED": "La persona ya no trabaja aquí",
         "TASTE": "No le gustó"
+      },
+      "reason_AggregatorBooking": {
+        "CLASS_FULL": "La clase está llena",
+        "CLASS_CANCELLED": "La clase está cancelada",
+        "NOT_ELIGIBLE": "El pase no aplica para esta clase",
+        "ALREADY_IN_CLASS": "La persona ya estaba en la clase",
+        "OTHER": "Otro"
+      },
+      "reason_AggregatorConnection": {
+        "disconnect": "Al desconectar la app de pases"
+      },
+      "teardown": {
+        "OK": "Recibido",
+        "NO_KEY": "No se mandó: no había llave guardada",
+        "UNAUTHORIZED": "No lo aceptó: la llave ya no sirve",
+        "NO_PLACE_ID": "No se mandó: falta la sucursal",
+        "NETWORK": "No llegó: falló la conexión",
+        "TIMEOUT": "No contestó a tiempo",
+        "EXCEPTION": "No se pudo mandar"
+      },
+      "scope_AggregatorCapacityRule": {
+        "DEFAULT": "Todas las clases",
+        "WEEKLY": "Un día de la semana"
       },
       "reason_VenueFeature": {
         "OTHER": "Otro"
