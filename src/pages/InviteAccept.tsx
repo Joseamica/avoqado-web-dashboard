@@ -764,7 +764,10 @@ export default function InviteAccept() {
             </p>
             <p className="mt-2">
               {t('haveAccount')}{' '}
-              <button onClick={() => navigate('/login')} className="text-blue-600 hover:text-blue-800 underline">
+              <button
+                onClick={() => navigate(`/login?returnTo=${encodeURIComponent(`/invite/${token}`)}`)}
+                className="text-blue-600 hover:text-blue-800 underline"
+              >
                 {t('loginHere')}
               </button>
             </p>

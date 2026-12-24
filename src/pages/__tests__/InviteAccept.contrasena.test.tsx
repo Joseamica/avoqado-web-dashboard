@@ -243,3 +243,11 @@ describe('Ya aceptó con su contraseña, pero no se pudo abrir la sesión', () =
     await caeEn('/login')
   })
 })
+
+describe('Las otras salidas de la invitación', () => {
+  it('🔴 «Inicia sesión aquí» lleva a la entrada con el regreso a esta invitación', async () => {
+    abrir({ invitacion: { userAlreadyHasPassword: false } })
+    await userEvent.click(await screen.findByRole('button', { name: 'loginHere' }))
+    await caeEn(`/login?returnTo=${encodeURIComponent(LIGA)}`)
+  })
+})
