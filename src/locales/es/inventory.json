@@ -8,6 +8,7 @@
   },
   "title": "Gestión de Inventario",
   "subtitle": "Administra insumos, recetas y niveles de stock",
+  "cancel": "Cancelar",
   "save": "Guardar",
   "badge": {
     "status": {
@@ -65,6 +66,7 @@
     "add": "Agregar Ingrediente",
     "edit": "Editar Ingrediente",
     "delete": "Eliminar Ingrediente",
+    "deleteConfirm": "¿Eliminar «{{name}}»?",
     "activate": "Activar",
     "deactivate": "Desactivar",
     "adjustStock": "Ajustar Stock",
