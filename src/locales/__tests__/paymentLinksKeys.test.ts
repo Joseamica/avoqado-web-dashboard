@@ -14,11 +14,9 @@ const llaves = Object.values(pantallas)
   .flatMap(codigo => [...codigo.matchAll(/\bt\(\s*'([\w.]+)'(?!\s*,\s*\{\s*defaultValue|\s*,\s*\{\s*ns:)/g)].map(m => m[1]))
 
 const existe = (textos: object, llave: string) => {
-  const padre = llave
-    .split('.')
-    .slice(0, -1)
-    .reduce<any>((nodo, parte) => nodo?.[parte], textos)
-  const hoja = llave.split('.').at(-1)!
+  const partes = llave.split('.')
+  const hoja = partes.pop()
+  const padre = partes.reduce<any>((nodo, parte) => nodo?.[parte], textos)
   return typeof (padre?.[hoja] ?? padre?.[`${hoja}_other`]) === 'string'
 }
 
