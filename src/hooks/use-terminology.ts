@@ -69,12 +69,15 @@ export function useTerminology() {
     if (!configs || configs.length === 0) return sectorTerms
 
     const merged = { ...sectorTerms }
+    // El SERVIDOR manda SIEMPRE un nombre por puesto: si el negocio no lo cambió, es el de su giro, en español. Ése no es un nombre
+    // propio; tomarlo como tal ponía «Mesero» en vez de «Waiter» en un panel en inglés.
+    const deFabrica = getSectorTerms(category, 'es')
 
     // Apply VenueRoleConfig overrides for role-based terms
     for (const config of configs) {
       const roleStr = typeof config.role === 'string' ? config.role : String(config.role)
       const termKey = ROLE_TO_TERM_KEY[roleStr]
-      if (termKey && config.displayName) {
+      if (termKey && config.displayName && config.displayName.toLowerCase() !== deFabrica[termKey].toLowerCase()) {
         merged[termKey] = config.displayName
         // For plurals, if the config has a custom name, use it as-is
         // (VenueRoleConfig doesn't store plurals, so we keep the singular override)
@@ -86,7 +89,7 @@ export function useTerminology() {
     }
 
     return merged
-  }, [sectorTerms, configs])
+  }, [sectorTerms, configs, category])
 
   // Helper function to look up a term
   const term = useMemo(() => {
