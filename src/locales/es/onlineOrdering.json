@@ -34,6 +34,8 @@
       "pausedMissed": "Se pausó sola: 2 pedidos seguidos no se aceptaron. Toca «Reanudar» para volver a recibir pedidos.",
       "pausedBusy": "Pausada: muchos pedidos por aceptar",
       "OFFLINE": "Sin aparato conectado: deja la Bandeja abierta y visible en una computadora o tableta para recibir pedidos",
+      "sinCaja": "Sin caja conectada: la tienda sigue recibiendo pedidos y se preparan cuando el cliente llega.",
+      "sinCajaConTarjeta": "Sin caja conectada: la tienda sigue recibiendo pedidos y se preparan cuando el cliente llega. Si paga con tarjeta, se le cobra al pedir.",
       "DISABLED": "Apagada"
     },
     "requirements": {
@@ -152,6 +154,7 @@
       "payNoOne": "Si los pedidos entran solos, siempre se puede pagar en caja.",
       "cardNoOneLabel": "Pagar en línea",
       "cardNoOne": "La clienta paga con tarjeta al pedir: su dinero se aparta y se cobra cuando una caja abre su pedido. Si nadie lo abre en 10 minutos, se libera y no se le cobra.",
+      "cardNoOneAlLlegar": "La clienta paga con tarjeta al pedir. Si hay una caja atendiendo, su dinero se aparta y se cobra cuando la caja abre su pedido; si nadie lo abre en 10 minutos, se libera y no se le cobra. Si no hay nadie en caja, se le cobra al pedir.",
       "cardNoOneOffered": "Ahora tus clientes ven «Pagar ahora».",
       "cardNoOneNotOffered": "Ahora no se ofrece: ninguna caja está avisando los pedidos pagados en línea. Vuelve sola en cuanto una caja actualizada (terminal o POS) esté abierta en la lista de pedidos.",
       "cardNoOneLastAlert": "Una caja avisó por última vez: {{when}}.",
@@ -176,7 +179,8 @@
     "alLlegar": {
       "label": "Recibir pedidos aunque no haya nadie en caja",
       "help": "La clienta puede pedir con la caja apagada o fuera de horario. Su pedido espera en «Se prepara al llegar», no suena y la cocina no lo recibe hasta que llega y paga en caja. No se cobra nada antes.",
-      "guardadoEnMiEquipo": "\"Recibir pedidos aunque no haya nadie en caja\" sigue guardado como prendido. Sólo aplica con «Nadie».",
+      "helpConTarjeta": "La clienta puede pedir con la caja apagada o fuera de horario. Su pedido espera en la caja, en «Se prepara al llegar»; si ya lo pagó, en la Bandeja de este panel lo ves en «Pagados en espera». No suena y la cocina no lo recibe hasta que llega. Si paga con tarjeta, se le cobra al pedir; si no, paga en caja al llegar.",
+      "guardadoEnMiEquipo": "\"Recibir pedidos aunque no haya nadie en caja\" sigue guardado como prendido. Sólo aplica con «{{opcion}}».",
       "blocked": "Ninguna caja puede recibir los pedidos al llegar todavía: actualiza la terminal o el POS y ábrelo con alguien que cobre",
       "offNow": "Prendido, pero hoy no se ofrece: ninguna caja actualizada se ha abierto en 7 días.",
       "viejas": {
@@ -196,6 +200,30 @@
         "TMS": "Se actualiza por su sistema de terminales (TMS): pídeselo a soporte de Avoqado",
         "ACTUALIZADOR_POS": "Actualiza la app desde la tienda",
         "ABRIR_APP_NUEVA": "Abre la app actualizada en esa caja"
+      }
+    },
+    "cardAlLlegar": {
+      "label": "Cobrar con tarjeta aunque no haya nadie en caja",
+      "help": "A la clienta se le cobra al pedir, aunque la caja esté apagada. Su pedido se prepara cuando llega y en la caja tocan «Ya llegó». Si no llega, te queda pendiente para reembolsarle o marcar que ya se entregó. Los reembolsos no regresan la comisión del cobro.",
+      "falta": {
+        "NADIE": "Falta poner la tienda en «No, entran solos».",
+        "AL_LLEGAR": "Falta prender «Recibir pedidos aunque no haya nadie en caja».",
+        "TARJETA_NADIE": "Falta prender «Pagar en línea».",
+        "CAJA": "Falta una caja que pueda recibir pedidos pagados: actualiza la terminal o el POS y ábrelo una vez con alguien que pueda cobrar."
+      },
+      "sinOfrecer": "Se queda prendida, pero así no se ofrece.",
+      "ahora": {
+        "offered": "Ahora tus clientes pueden pagar con tarjeta aunque no haya nadie en caja.",
+        "DISABLED": "Ahora no se ofrece: la tienda está apagada.",
+        "PAUSED": "Ahora no se ofrece: la tienda está en pausa.",
+        "CON_CAJA": "Ahora hay una caja atendiendo: tus clientes usan «Pagar en línea» como siempre. Ésta se ofrece cuando no haya nadie.",
+        "STRIPE": "Ahora no se ofrece: falta una cuenta de Stripe que pueda cobrar.",
+        "other": "Ahora no se ofrece. Revisa que la tienda tenga horario para hoy o mañana y que el negocio tenga teléfono."
+      },
+      "confirm": {
+        "title": "¿Cobrar con tarjeta aunque no haya nadie en caja?",
+        "yes": "Sí, cobrar al pedir",
+        "back": "Volver"
       }
     }
   },
@@ -242,6 +270,7 @@
     "viewOnly": "Puedes ver los pedidos, pero tu cuenta no mantiene abierta la tienda.",
     "status": {
       "noPlan": "Sin plan: no llegan pedidos nuevos",
+      "offline": "Sin aparato conectado",
       "offlineNobody": "Nadie con permiso de contestar tiene la Bandeja abierta",
       "offlineNadie": "Sin aparato conectado: la tienda recibe pedidos mientras una terminal o un POS con «Pedidos por pagar» esté conectado y con la caja abierta"
     },
@@ -293,7 +322,10 @@
         "refundedTransfer": "Reembolsado por transferencia",
         "refunding": "Reembolsando…",
         "reversed": "El banco regresó el reembolso: se le debe a la clienta",
-        "notPickedUp": "No lo recogió"
+        "notPickedUp": "No lo recogió",
+        "arrivedNotDelivered": "Llegó · nadie marcó Entregado",
+        "awaitingArrival": "Pagado · se prepara al llegar",
+        "noArrival": "Pagado · sin llegada registrada"
       }
     },
     "actions": {
@@ -327,6 +359,24 @@
       "confirm": "Sí, cancelar",
       "back": "Volver"
     },
+    "enEspera": {
+      "title": "Pagados en espera",
+      "help": "Ya pagaron con tarjeta. Se preparan cuando la clienta llega y en la caja tocan «Ya llegó».",
+      "validUntil": "Vale hasta {{when}}",
+      "expiredOn": "Venció {{when}}",
+      "delivered": "Ya se entregó",
+      "delivering": "Marcando como entregado…",
+      "notice_one": "{{count}} pedido pagado venció sin llegada registrada. Revísalo en «Pagados en espera»: si la clienta sí se lo llevó, márcalo como entregado; si no, reembólsalo.",
+      "notice_other": "{{count}} pedidos pagados vencieron sin llegada registrada. Revísalos en «Pagados en espera»: si la clienta sí se lo llevó, márcalo como entregado; si no, reembólsalo.",
+      "noticeSinPermiso_one": "{{count}} pedido pagado venció sin llegada registrada. Revísalo en «Pagados en espera»: si la clienta sí se lo llevó, márcalo como entregado. Si no lo recogió, pídele a quien pueda reembolsar que lo haga.",
+      "noticeSinPermiso_other": "{{count}} pedidos pagados vencieron sin llegada registrada. Revísalos en «Pagados en espera»: si la clienta sí se lo llevó, márcalo como entregado. Si no lo recogió, pídele a quien pueda reembolsar que lo haga.",
+      "confirm": {
+        "title": "¿La clienta sí se llevó su pedido?",
+        "description": "Se descuenta del inventario. No se manda a cocina ni se mueve dinero.",
+        "yes": "Sí, ya se entregó",
+        "back": "Volver"
+      }
+    },
     "outcome": {
       "gone": "Ese pedido ya no está disponible",
       "hasPayments": "Este pedido ya tiene un cobro; cancélalo desde el POS.",
@@ -347,9 +397,17 @@
     "description": "El dinero regresa a la tarjeta con la que pagó el cliente.",
     "history": "Reembolsos de este pedido",
     "empty": "Todavía no hay reembolsos.",
+    "loading": "Cargando los reembolsos de este pedido…",
     "loadFailed": "No se pudieron cargar los reembolsos.",
     "reload": "Volver a cargar",
     "changed": "Hay un reembolso nuevo en la lista. Revísalo antes de reembolsar.",
+    "efectoChanged": "El pedido cambió desde que abriste esta ventana. Revísalo y elige otra vez.",
+    "efecto": {
+      "EN_ESPERA": "No se va a preparar: el pedido se cierra como reembolsado.",
+      "SIN_LLEGADA": "No se va a preparar: el pedido se cierra como reembolsado.",
+      "POR_ENTREGAR": "El pedido también se cierra como reembolsado.",
+      "ENTREGADO": "Sólo se reembolsa el dinero: el pedido se queda como está."
+    },
     "confirmAnother": "Ya hay un reembolso de {{amount}} de hace {{minutes}} min. ¿Hacer OTRO reembolso de {{amount}}?",
     "confirmYes": "Sí, otro reembolso",
     "upTo": "Puedes reembolsar hasta {{amount}}",
@@ -382,6 +440,7 @@
     },
     "nadie": {
       "open": "Reembolsar",
+      "ver": "Ver reembolso",
       "cancelAndRefund": "Cancelar y reembolsar",
       "title": "Reembolsar el pago · folio {{folio}}",
       "description": "Se le reembolsa todo lo que pagó. Elige a dónde.",

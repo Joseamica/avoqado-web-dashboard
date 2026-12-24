@@ -135,6 +135,7 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, nowServer, canCa
             <div
               key={g.guardadoId}
               data-testid={`al-llegar-${g.guardadoId}`}
+              data-pedido={g.guardadoId}
               className={`space-y-2 rounded-xl border border-input bg-card p-4 ${closed ? 'opacity-60' : ''}`}
             >
               <div className="flex items-start justify-between gap-3">

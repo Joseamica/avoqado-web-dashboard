@@ -10,6 +10,16 @@ import { z } from 'zod'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { PermissionGate } from '@/components/PermissionGate'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -34,6 +44,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { defaultWeek, overnightNotes, validateWeek } from '../lib/hours'
 import { laMasNueva, releerSinReusar, useRelecturaDeLaTienda } from '../hooks/useRelecturaDeLaTienda'
 import { pauseLabel } from '../lib/pauseLabel'
+import { textoSinCaja } from '../lib/sinCaja'
 import { CajasViejasAviso } from './CajasViejasAviso'
 import { PauseControl } from './PauseControl'
 import { StorefrontShareCard } from './StorefrontShareCard'
@@ -54,6 +65,7 @@ const schema = z.object({
   requiresAcceptance: z.boolean(),
   cardOnlineNadie: z.boolean(),
   prepareOnArrival: z.boolean(),
+  cardAlLlegar: z.boolean(),
   manualPause: z.boolean(),
   minOrderAmount: z
     .number({ invalid_type_error: 'range' })
@@ -78,6 +90,7 @@ const toForm = (s: OnlineOrderingSettings): FormValues => ({
   requiresAcceptance: s.requiresAcceptance !== false, // sin el campo (servidor viejo) = «Mi equipo»
   cardOnlineNadie: s.cardOnlineNadie === true, // D661: apagado de fábrica; sin el campo (servidor viejo), apagado
   prepareOnArrival: s.prepareOnArrival === true, // sin el campo (servidor viejo), apagado y sin interruptor
+  cardAlLlegar: s.cardAlLlegar === true, // hz:be9ff982:D1: igual
   manualPause: s.manualPause,
   minOrderAmount: s.minOrderAmount,
   defaultPrepMinutes: s.defaultPrepMinutes,
@@ -250,6 +263,9 @@ export function SettingsTab() {
   const [cardAlertMissing, setCardAlertMissing] = useState(false)
   // 409 NO_AL_LLEGAR_DEVICE al prender «Recibir pedidos aunque no haya nadie en caja»; el texto va junto a su interruptor.
   const [alLlegarMissing, setAlLlegarMissing] = useState(false)
+  // hz:be9ff982:D1 · 409 CARD_AL_LLEGAR_REQUIRES al prender la tarjeta sin nadie en caja: el mensaje del SERVIDOR, junto a su interruptor.
+  const [cardAlLlegarError, setCardAlLlegarError] = useState<string | null>(null)
+  const [confirmarCardAlLlegar, setConfirmarCardAlLlegar] = useState(false)
   // Ruling 92: un guardado sin respuesta cierta, hasta saber en qué quedó: lo mandado, cuándo salió y hasta cuándo pudo seguir en camino.
   const [sinConfirmar, setSinConfirmar] = useState<{
     patch: Partial<FormValues>
@@ -379,6 +395,9 @@ export function SettingsTab() {
   const noOne = watch('requiresAcceptance') === false
   const cardNadieOn = !!watch('cardOnlineNadie')
   const alLlegarOn = !!watch('prepareOnArrival')
+  const cardAlLlegarOn = !!watch('cardAlLlegar')
+  // Lo que dijo el SERVIDOR deja de valer en cuanto se mueve una de las condiciones.
+  useEffect(() => setCardAlLlegarError(null), [noOne, alLlegarOn, cardNadieOn])
   const alLlegarBloqueado = settings?.alLlegarBloqueo === 'NO_AL_LLEGAR_DEVICE'
   // Con este aviso a la vista no se repite el de «Bebidas por salida». (El de «bloqueado» sale con el interruptor apagado: ahí no hay campo.)
   const alLlegarSinOfrecer = alLlegarBloqueado && alLlegarOn && !!settings?.prepareOnArrival
@@ -456,6 +475,7 @@ export function SettingsTab() {
       setSaveError(null)
       setCardAlertMissing(false)
       setAlLlegarMissing(false)
+      setCardAlLlegarError(null)
       toast({ title: t('settings.saved') })
     },
     onError: async (error: unknown, patch, enviado) => {
@@ -492,6 +512,12 @@ export function SettingsTab() {
       if (data?.code === 'NO_AL_LLEGAR_DEVICE') {
         setValue('prepareOnArrival', false)
         setAlLlegarMissing(true)
+        setSaveError(null)
+        return
+      }
+      if (data?.code === 'CARD_AL_LLEGAR_REQUIRES') {
+        setValue('cardAlLlegar', false)
+        setCardAlLlegarError(serverMessage(error, t('settings.saveFailed')))
         setSaveError(null)
         return
       }
@@ -549,6 +575,7 @@ export function SettingsTab() {
       tocados.current.forEach((valor, k) => setValue(k, valor as never, { shouldDirty: true }))
       setServerMissing([])
       setCardAlertMissing(false)
+      setCardAlLlegarError(null)
       toast({ title: t('settings.saved') })
     } else if (vistaDesde.current >= sinConfirmar.hasta) {
       setSinConfirmar(null)
@@ -618,6 +645,33 @@ export function SettingsTab() {
   // D661: apagada, cerrada o en pausa, nadie puede pedir: eso se dice antes que lo de la caja (Ruling 47). OFFLINE (sin aparato que
   // cobre folios) no entra: ahí la razón ES la caja, y «vuelve sola en cuanto una caja… esté abierta» es verdad.
   const storeStops = store?.status === 'DISABLED' || store?.status === 'CLOSED' || store?.status === 'PAUSED'
+  // hz:be9ff982:D1 · Lo primero que falta para la tarjeta sin nadie en caja, en el mismo orden del SERVIDOR y con lo que se ve en el
+  // formulario (el guardado manda todo junto). Prendida, apagar una de las otras no la apaga: sólo deja de ofrecerse.
+  const cardLlegada = foto.cardLlegada ?? settings.cardLlegada
+  const faltaCardAlLlegar = !noOne
+    ? 'NADIE'
+    : !alLlegarOn
+      ? 'AL_LLEGAR'
+      : !cardNadieOn
+        ? 'TARJETA_NADIE'
+        : !cardLlegada?.cajaCapaz
+          ? 'CAJA'
+          : null
+  /** Prendida y sin que falte nada: sólo así se cobra al pedir, y sólo así lo dicen las ayudas de las otras casillas. */
+  const cobraAlPedir = cardAlLlegarOn && !faltaCardAlLlegar
+  /** «Ahora» sólo se dice de lo GUARDADO: con algo que falta recién prendido y sin guardar, todavía no hay nada que decir. */
+  const cardAlLlegarGuardada =
+    settings.cardAlLlegar && settings.requiresAcceptance === false && settings.prepareOnArrival && settings.cardOnlineNadie
+  /** Prendida, guardada y sin que falte nada: ¿se ofrece AHORA? Lo dice el SERVIDOR (`offeredNow`); el porqué, sólo si se sabe. */
+  const cardAlLlegarAhora = cardLlegada?.offeredNow
+    ? 'offered'
+    : store?.status === 'DISABLED' || store?.status === 'PAUSED'
+      ? store.status
+      : store?.status === 'OPEN' && cardNadie?.offeredNow
+        ? 'CON_CAJA'
+        : !cardAvailable
+          ? 'STRIPE'
+          : 'other'
   /** Ruling 65: debajo de un campo que otra persona cambió mientras se editaba aquí. */
   const avisoOtraPersona = (k: keyof FormValues) =>
     otraPersona.has(k) && (
@@ -635,11 +689,14 @@ export function SettingsTab() {
         ? t('settings.read.refreshing')
         : t('settings.read.seen', { time: vistoA })
       : null
+  /** «Pagar en línea» dice si se ofrece AHORA, salvo que paguen con tarjeta por la casilla (ninguna caja avisa): ahí diría que no pueden. */
+  const cardNadieAhora =
+    settings.cardNadie?.enabled && (!!lecturaTexto || !cardLlegada?.offeredNow || (store?.status === 'OPEN' && cardNadie?.offeredNow))
   const pause = pauseLabel(store, formatTime)
   const statusText = pause
     ? t(pause.key, pause.params)
     : store?.status
-      ? t(`settings.status.${store.status}`, { defaultValue: store.status })
+      ? t((store.status === 'OFFLINE' && textoSinCaja(foto)) || `settings.status.${store.status}`, { defaultValue: store.status })
       : '—'
 
   return (
@@ -920,7 +977,7 @@ export function SettingsTab() {
                 {!cardAvailable
                   ? t(merchantStatus === 'NOT_CHARGEABLE' ? 'settings.card.notChargeable' : 'settings.card.notConnected')
                   : noOne
-                    ? t('settings.confirm.cardNoOne')
+                    ? t(cobraAlPedir ? 'settings.confirm.cardNoOneAlLlegar' : 'settings.confirm.cardNoOne')
                     : cardOn
                       ? t('settings.card.ready')
                       : t('settings.card.off')}{' '}
@@ -935,7 +992,7 @@ export function SettingsTab() {
               {/* D661 · apagado se ve y se explica: prendida (y guardada así en «Nadie»), ¿la tienda la ofrece AHORA? Lo dice el SERVIDOR
                   con la misma regla de la tienda, y «Pagar ahora» sólo con la tienda abierta. Es un estado, nunca un error. Sin el bloque
                   (servidor viejo) no se dice nada. */}
-              {noOne && cardAvailable && cardNadieOn && settings.requiresAcceptance === false && settings.cardNadie?.enabled && (
+              {noOne && cardAvailable && cardNadieOn && settings.requiresAcceptance === false && cardNadieAhora && (
                 <div role="status" className="space-y-0.5 text-xs">
                   {lecturaTexto ? (
                     // Ruling 63: sin una lectura buena reciente no se dice «ahora».
@@ -990,7 +1047,9 @@ export function SettingsTab() {
                   )}
                 />
               </div>
-              <p className="text-xs text-muted-foreground">{t('settings.alLlegar.help')}</p>
+              <p className="text-xs text-muted-foreground">
+                {t(cobraAlPedir ? 'settings.alLlegar.helpConTarjeta' : 'settings.alLlegar.help')}
+              </p>
               {alLlegarSinOfrecer && (
                 <p role="status" className="text-xs font-medium">
                   {t('settings.alLlegar.offNow')}
@@ -1004,9 +1063,71 @@ export function SettingsTab() {
               {avisoOtraPersona('prepareOnArrival')}
             </div>
           )}
+          {/* hz:be9ff982:D1 · «Cobrar con tarjeta aunque no haya nadie en caja»: se ve siempre que el SERVIDOR la conozca, también bloqueada,
+              con lo que falta. Prenderla pide confirmar (mueve dinero); apagarla siempre se puede. */}
+          {settings.cardLlegada && (
+            <div className="space-y-1.5 rounded-lg border border-input p-3" data-testid="card-al-llegar">
+              <Controller
+                control={control}
+                name="cardAlLlegar"
+                render={({ field }) => (
+                  <>
+                    <div className="flex items-center justify-between gap-4">
+                      <Label htmlFor="oo-card-al-llegar">{t('settings.cardAlLlegar.label')}</Label>
+                      <Switch
+                        id="oo-card-al-llegar"
+                        data-tour="online-ordering-card-al-llegar"
+                        aria-label={t('settings.cardAlLlegar.label')}
+                        checked={!!field.value}
+                        disabled={!field.value && !!faltaCardAlLlegar}
+                        onCheckedChange={on => {
+                          setCardAlLlegarError(null)
+                          if (on) setConfirmarCardAlLlegar(true)
+                          else field.onChange(false)
+                        }}
+                      />
+                    </div>
+                    <AlertDialog open={confirmarCardAlLlegar} onOpenChange={setConfirmarCardAlLlegar}>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>{t('settings.cardAlLlegar.confirm.title')}</AlertDialogTitle>
+                          <AlertDialogDescription>{t('settings.cardAlLlegar.help')}</AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>{t('settings.cardAlLlegar.confirm.back')}</AlertDialogCancel>
+                          <AlertDialogAction data-tour="online-ordering-card-al-llegar-confirm" onClick={() => field.onChange(true)}>
+                            {t('settings.cardAlLlegar.confirm.yes')}
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </>
+                )}
+              />
+              <p className="text-xs text-muted-foreground">{t('settings.cardAlLlegar.help')}</p>
+              {cardAlLlegarError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {cardAlLlegarError}
+                </p>
+              ) : faltaCardAlLlegar ? (
+                <p role="status" className="text-xs font-medium">
+                  {cardAlLlegarOn && settings.cardAlLlegar && `${t('settings.cardAlLlegar.sinOfrecer')} `}
+                  {t(`settings.cardAlLlegar.falta.${faltaCardAlLlegar}`)}
+                </p>
+              ) : (
+                cardAlLlegarOn &&
+                cardAlLlegarGuardada && (
+                  <p role="status" className="text-xs font-medium">
+                    {lecturaTexto ?? t(`settings.cardAlLlegar.ahora.${cardAlLlegarAhora}`)}
+                  </p>
+                )
+              )}
+              {avisoOtraPersona('cardAlLlegar')}
+            </div>
+          )}
           {!noOne && settings.prepareOnArrival === true && (
             <div className="space-y-1 text-xs text-muted-foreground">
-              <p>{t('settings.alLlegar.guardadoEnMiEquipo')}</p>
+              <p>{t('settings.alLlegar.guardadoEnMiEquipo', { opcion: t('settings.confirm.noOne.label') })}</p>
               {alLlegarBloqueado && <p>{t('settings.alLlegar.blocked')}</p>}
             </div>
           )}

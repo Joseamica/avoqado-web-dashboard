@@ -4,12 +4,16 @@
  * por `cardRefundStatus`, el botón sólo con permiso y cobro con tarjeta, y «Devolver por otro medio» sólo con REVERSED sin resolver.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string, o?: Record<string, unknown>) => (o ? `${key}|${Object.values(o).join(',')}` : key) }),
+  useTranslation: () => ({
+    // `defaultValue` no se pinta: es lo que i18next usa sólo si falta la llave.
+    t: (key: string, { defaultValue: _, ...o }: Record<string, unknown> = {}) =>
+      Object.keys(o).length ? `${key}|${Object.values(o).join(',')}` : key,
+  }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'venue-1', fullBasePath: '/venues/t', venue: { name: 'Taquería' } }),
@@ -29,7 +33,11 @@ vi.mock('@/services/onlineOrdering.service', async importOriginal => {
   return {
     ...actual,
     getOnlineOrder: (...a: unknown[]) => getOnlineOrder(...a),
-    listCardRefunds: (...a: unknown[]) => listCardRefunds(...a),
+    // hz:be9ff982:D1: la lectura trae la lista y el `efecto`; una prueba que sólo dice la lista es un SERVIDOR que no lo manda.
+    listCardRefunds: async (...a: unknown[]) => {
+      const r = await listCardRefunds(...a)
+      return Array.isArray(r) ? { refunds: r } : r
+    },
     createCardRefund: (...a: unknown[]) => createCardRefund(...a),
     resolveCardRefund: (...a: unknown[]) => resolveCardRefund(...a),
   }
@@ -119,6 +127,15 @@ const monto = () => screen.getByLabelText('cardRefund.amount') as HTMLInputEleme
 const escribirMonto = (v: string) => fireEvent.change(monto(), { target: { value: v } })
 const motivo = (r = 'OTHER') => userEvent.click(screen.getByRole('button', { name: `refund.reasons.${r}` }))
 const devolver = () => userEvent.click(screen.getByRole('button', { name: 'cardRefund.submit' }))
+/** Nada que elegir ni que mandar: ni monto, ni destinos, ni motivos, ni nota, ni el botón (y ningún «$0.00»). */
+const sinFormulario = () => {
+  const hoja = screen.getByRole('dialog')
+  const deElegir = /^(refund\.reasons|cardRefund\.(destino|submit|sending|nadie\.submit))/
+  expect(within(hoja).queryAllByRole('button', { name: deElegir })).toEqual([])
+  expect(within(hoja).queryByLabelText('cardRefund.amount')).toBeNull()
+  expect(within(hoja).queryByLabelText('cardRefund.note')).toBeNull()
+  expect(hoja).not.toHaveTextContent('$0.00')
+}
 
 describe('Devolver a la tarjeta', () => {
   beforeEach(() => {
@@ -488,39 +505,49 @@ describe('Devolver a la tarjeta', () => {
     expect(p2[2].expectedLatestRefundId).toBe('r1')
   })
 
-  it('🔴 sin leer la lista no se manda: «Devolver» apagado y dice por qué', async () => {
+  it('🔴 sin leer la lista no se manda: dice por qué y no hay formulario', async () => {
     listCardRefunds.mockRejectedValue(networkError())
     await abrir()
-    await motivo()
     expect(await screen.findByText('cardRefund.loadFailed')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'cardRefund.submit' })).toBeDisabled()
+    expect(screen.queryByText('cardRefund.loading')).toBeNull() // falló: no está cargando
+    sinFormulario()
     listCardRefunds.mockResolvedValue([])
     await userEvent.click(screen.getByRole('button', { name: 'cardRefund.reload' }))
     await waitFor(() => expect(screen.queryByText('cardRefund.loadFailed')).toBeNull())
-    await motivo() // lo llenado sin ver la lista no cuenta: se limpió
+    await motivo()
     await waitFor(() => expect(screen.getByRole('button', { name: 'cardRefund.submit' })).toBeEnabled())
   })
 
-  it('🔴 lo llenado antes de ver la lista no cuenta: al llegar la lectura se limpia, y hay que decidir ya con ella a la vista', async () => {
+  // hz:be9ff982:D1 (recorrido en navegador): con la red lenta decía «Reembolsar $0.00», dejaba elegir y al llegar la lectura lo borraba.
+  it.each([
+    ['«Mi equipo»', {}, 'cardRefund.open'],
+    ['«Nadie»', { requiresAcceptance: false }, 'cardRefund.nadie.open'],
+  ])('🔴 %s: mientras no llega la primera lectura dice que carga; se elige ya con la lista a la vista', async (_n, over, boton) => {
+    expect(esOnline.cardRefund.loading).toBe('Cargando los reembolsos de este pedido…')
+    expect(enOnline.cardRefund.loading).toBe("Loading this order's refunds…")
     let llega: (v: unknown) => void = () => {}
     listCardRefunds.mockImplementation(() => new Promise(r => (llega = r)))
-    wrap(<CardRefundButton venueId="venue-1" order={order()} />)
-    await userEvent.click(screen.getByRole('button', { name: 'cardRefund.open' }))
-    await screen.findByRole('dialog')
-    escribirMonto('50')
-    await motivo()
-    fireEvent.change(screen.getByLabelText('cardRefund.note'), { target: { value: 'hola' } })
-    expect(screen.getByRole('button', { name: 'cardRefund.submit' })).toBeDisabled()
-    llega([refund({ id: 'r-otra', amount: '50.00', createdAt: new Date(Date.now() - 11 * 60_000).toISOString() })])
-    expect(await screen.findByTestId('card-refund-r-otra')).toBeInTheDocument()
-    await waitFor(() => expect((screen.getByLabelText('cardRefund.note') as HTMLTextAreaElement).value).toBe(''))
-    expect(Number(monto().value)).toBe(150)
-    expect(screen.getByRole('button', { name: 'cardRefund.submit' })).toBeDisabled() // falta el motivo
+    wrap(<CardRefundButton venueId="venue-1" order={order(over)} />)
+    await userEvent.click(screen.getByRole('button', { name: boton }))
+    expect(await screen.findByText('cardRefund.loading')).toBeInTheDocument()
+    sinFormulario()
+    await act(async () => llega([]))
+    expect(await screen.findByRole('button', { name: 'refund.reasons.OTHER' })).toBeEnabled()
+    expect(screen.queryByText('cardRefund.loading')).toBeNull()
+  })
+
+  // hz:be9ff982:D1 (recorrido en navegador): con «Ya no queda nada por reembolsar» seguían los destinos y los motivos.
+  it('«Mi equipo» sin nada por reembolsar: sólo el historial y lo que pasó', async () => {
+    listCardRefunds.mockResolvedValue([refund({ id: 'r1', amount: '150.00' }), refund({ id: 'r2', amount: '50.00' })])
+    await abrir()
+    expect(screen.getByTestId('card-refund-r2')).toBeInTheDocument()
+    expect(await screen.findByText('cardRefund.nadie.nothingLeft')).toBeInTheDocument()
+    sinFormulario()
   })
 
   it('🔴 con una lista vieja en caché tampoco se manda: hasta que la lectura de esta apertura termine', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 }, mutations: { retry: false } } })
-    qc.setQueryData(['online-ordering', 'venue-1', 'order', 'o1', 'card-refunds'], [refund({ id: 'vieja', amount: '10.00' })])
+    qc.setQueryData(['online-ordering', 'venue-1', 'order', 'o1', 'card-refunds'], { refunds: [refund({ id: 'vieja', amount: '10.00' })] })
     listCardRefunds.mockRejectedValue(networkError())
     render(
       <QueryClientProvider client={qc}>
@@ -529,9 +556,9 @@ describe('Devolver a la tarjeta', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: 'cardRefund.open' }))
     await waitFor(() => expect(listCardRefunds).toHaveBeenCalled())
-    await motivo()
     expect(await screen.findByText('cardRefund.loadFailed')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'cardRefund.submit' })).toBeDisabled()
+    expect(screen.getByTestId('card-refund-vieja')).toBeInTheDocument() // lo leído sigue a la vista; con él no se decide
+    sinFormulario()
   })
 
   it('🔴 respuesta perdida, cerrar y reabrir: el formulario nace vacío y lo nuevo que vio viaja con otra llave', async () => {
@@ -862,6 +889,25 @@ describe('Devolver a la tarjeta', () => {
       expect(screen.getByRole('button', { name: 'cardRefund.open' })).toBeInTheDocument()
     })
 
+    // hz:be9ff982:D1 (recorrido en navegador): ya reembolsado completo seguía diciendo «Reembolsar».
+    it.each([
+      ['reembolsado', { refundedAt: '2026-11-03T10:00:05.000Z' }, 'cardRefund.nadie.ver'],
+      ['pagado en efectivo tras la reversa', { refund: { status: 'DONE', medio: 'EFECTIVO' } }, 'cardRefund.nadie.ver'],
+      ['pagado por transferencia', { refund: { status: 'DONE', medio: 'TRANSFERENCIA' } }, 'cardRefund.nadie.ver'],
+      // El banco lo regresó: todavía hay que pagarlo por otro medio, desde esta ventana.
+      [
+        'regresado por el banco',
+        { refundedAt: '2026-11-03T10:00:05.000Z', refund: { status: 'REVERSED', medio: 'TARJETA' } },
+        'cardRefund.nadie.open',
+      ],
+      ['en camino', { refundRequestedAt: '2026-11-03T10:00:05.000Z' }, 'cardRefund.nadie.open'],
+    ])('el botón de uno %s', (_n, over, nombre) => {
+      expect(esOnline.cardRefund.nadie.ver).toBe('Ver reembolso')
+      expect(enOnline.cardRefund.nadie.ver).toBe('View refund')
+      wrap(<CardRefundButton venueId="venue-1" order={nadieOrder({ status: 'COMPLETED', ...over })} />)
+      expect(screen.getByRole('button', { name: nombre })).toBeInTheDocument()
+    })
+
     it('elige «Saldo a favor en <negocio>» o «A su tarjeta»; con tarjeta, aviso de la comisión de Stripe', async () => {
       expect(esOnline.cardRefund.destino.storeCredit).toBe('Saldo a favor en {{negocio}}')
       expect(esOnline.cardRefund.destino.card).toBe('A su tarjeta')
@@ -1106,7 +1152,9 @@ describe('Devolver a la tarjeta', () => {
       await waitFor(() => expect(createCardRefund).toHaveBeenCalledTimes(1))
       await act(async () => cortar(networkError()))
       // La relectura no trae nada nuevo (la primera petición pudo no haber creado su fila todavía): sigue fija.
-      expect(await screen.findByRole('button', { name: 'cardRefund.retry' })).toBeInTheDocument()
+      const pie = (await screen.findByRole('button', { name: 'cardRefund.retry' })).parentElement
+      // hz:be9ff982:D1: en una pantalla baja la hoja se recorre y «Reintentar» quedaba cortado: el pie se queda pegado abajo.
+      expect(pie).toHaveClass('sticky')
       await waitFor(() => expect(listCardRefunds.mock.calls.length).toBeGreaterThanOrEqual(2))
       expect(screen.getByText('cardRefund.lockedHint')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'cardRefund.close' })).toBeEnabled()
@@ -1138,6 +1186,13 @@ describe('Devolver a la tarjeta', () => {
       expect(screen.getByRole('button', { name: 'cardRefund.retry' })).toBeInTheDocument()
       expect(destino('saldo')).toBeDisabled()
       expect(destino('tarjeta')).toHaveAttribute('aria-pressed', 'true')
+      // Ni siquiera espera la lectura: con la red caída, «Reintentar» lo mismo es justo lo que se necesita.
+      cleanup()
+      listCardRefunds.mockRejectedValue(networkError())
+      wrap(<CardRefundButton venueId="venue-1" order={nadieOrder()} />)
+      await userEvent.click(screen.getByRole('button', { name: 'cardRefund.nadie.cancelAndRefund' }))
+      expect(await screen.findByText('cardRefund.loadFailed')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'cardRefund.retry' })).toBeEnabled()
     })
 
     // ── Ruling 61 enmendado (ronda 3): la duda se anota ANTES de mandar; sólo una respuesta definitiva la suelta ──
@@ -1414,8 +1469,8 @@ describe('Devolver a la tarjeta', () => {
       for (const otro of ['cardRefund.nadie.inProcess', 'inbox.card.mark.reversed', 'cardRefund.nadie.nothingLeft']) {
         if (otro !== texto) expect(screen.queryByText(otro)).toBeNull()
       }
-      // W7 (full-testing 21-nov): sin nada por devolver no queda un «Devolver $0.00» apagado.
-      expect(screen.queryByRole('button', { name: /^cardRefund\.nadie\.submit/ })).toBeNull()
+      // W7 (full-testing 21-nov): sin nada por devolver no queda un «Devolver $0.00» apagado; ni destinos, motivos o nota.
+      sinFormulario()
     })
 
     it('en la lista, una devolución a saldo a favor dice eso; con todo devuelto, ya no queda nada por devolver', async () => {
@@ -1427,11 +1482,260 @@ describe('Devolver a la tarjeta', () => {
         refundRequestedAt: '2026-11-02T18:00:00.000Z',
         refundedAt: '2026-11-02T18:00:00.000Z',
       })
-      await abrir(devuelto, 'cardRefund.nadie.open')
+      await abrir(devuelto, 'cardRefund.nadie.ver')
       expect(within(await screen.findByTestId('card-refund-r1')).getByText('cardRefund.outcome.storeCredit')).toBeInTheDocument()
       expect(screen.getByText('cardRefund.nadie.nothingLeft')).toBeInTheDocument()
       // W7 (full-testing 21-nov): ya no se enseña un «Devolver $0.00» apagado (antes esta prueba lo fijaba).
-      expect(screen.queryByRole('button', { name: /^cardRefund\.nadie\.submit/ })).toBeNull()
+      sinFormulario()
+    })
+
+    // ── hz:be9ff982:D1 · «Reembolsar» manda lo que vio el dueño ──
+    describe('el efecto que se vio', () => {
+      const leer = (efecto?: string, refunds: unknown[] = []) => listCardRefunds.mockResolvedValue({ refunds, efecto })
+      const enEspera = (over: Record<string, unknown> = {}) =>
+        nadieOrder({ pickupDeadlineAt: '2026-11-03T03:00:00.000Z', noArrivalAt: null, ...over })
+      const llenar = async () => {
+        await userEvent.click(destino('tarjeta'))
+        await motivo('CANCELLED_ORDER')
+      }
+      const cambio = (efecto: string) =>
+        http(409, {
+          message: 'El pedido cambió desde que lo revisaste.',
+          code: 'REFUND_EFFECT_CHANGED',
+          details: { efecto, cierraComoDevuelto: efecto !== 'ENTREGADO' },
+        })
+      /** Los efectos que viajaron, en orden, y sus llaves. */
+      const mandados = () => createCardRefund.mock.calls.map(c => [c[2].efecto, c[3]])
+
+      it('el que espera su llegada dice «Reembolsar» (no hay nada en marcha que cancelar)', () => {
+        const { unmount } = wrap(<CardRefundButton venueId="venue-1" order={enEspera()} />)
+        expect(screen.getByRole('button', { name: 'cardRefund.nadie.open' })).toBeInTheDocument()
+        unmount()
+        wrap(<CardRefundButton venueId="venue-1" order={enEspera({ noArrivalAt: '2026-11-03T03:01:00.000Z' })} />)
+        expect(screen.getByRole('button', { name: 'cardRefund.nadie.open' })).toBeInTheDocument()
+      })
+
+      it.each([
+        ['EN_ESPERA', false],
+        ['SIN_LLEGADA', false],
+        ['POR_ENTREGAR', true],
+        ['ENTREGADO', false],
+      ])('%s: la hoja dice qué le pasa al pedido (avisar a cocina: %s) y lo manda', async (efecto, cocina) => {
+        leer(efecto)
+        createCardRefund.mockResolvedValue(recorded)
+        await abrirNadie()
+        expect(screen.getByText(`cardRefund.efecto.${efecto}`)).toBeInTheDocument()
+        expect(!!screen.queryByText('cardRefund.nadie.kitchen')).toBe(cocina)
+        await llenar()
+        await userEvent.click(devolverTodo())
+        await waitFor(() => expect(createCardRefund).toHaveBeenCalledTimes(1))
+        expect(createCardRefund.mock.calls[0][2]).toMatchObject({ efecto, destino: 'CARD', amount: '250.00' })
+      })
+
+      it('los textos: qué se cierra y qué no', () => {
+        const e = esOnline.cardRefund.efecto
+        expect(e.EN_ESPERA).toBe('No se va a preparar: el pedido se cierra como reembolsado.')
+        expect(e.SIN_LLEGADA).toBe(e.EN_ESPERA)
+        expect(e.POR_ENTREGAR).toBe('El pedido también se cierra como reembolsado.')
+        expect(e.ENTREGADO).toBe('Sólo se reembolsa el dinero: el pedido se queda como está.')
+      })
+
+      it('sin `efecto` (servidor viejo o «Mi equipo») la hoja y lo que manda quedan como hoy', async () => {
+        createCardRefund.mockResolvedValue(recorded)
+        await abrirNadie()
+        expect(screen.queryByText(/^cardRefund\.efecto/)).toBeNull()
+        expect(screen.getByText('cardRefund.nadie.kitchen')).toBeInTheDocument()
+        await llenar()
+        await userEvent.click(devolverTodo())
+        await waitFor(() => expect(createCardRefund).toHaveBeenCalledTimes(1))
+        expect(createCardRefund.mock.calls[0][2]).toEqual({
+          amount: '250.00',
+          reason: 'CANCELLED_ORDER',
+          destino: 'CARD',
+          expectedLatestRefundId: null,
+        })
+      })
+
+      it('🔴 409 REFUND_EFFECT_CHANGED: enseña el texto del servidor, relee, NO reenvía; confirmar otra vez es otra llave y otro efecto', async () => {
+        leer('EN_ESPERA')
+        createCardRefund.mockRejectedValueOnce(cambio('POR_ENTREGAR'))
+        createCardRefund.mockResolvedValue(recorded)
+        await abrirNadie()
+        await llenar()
+        leer('POR_ENTREGAR')
+        await userEvent.click(devolverTodo())
+        expect(await screen.findByText('El pedido cambió desde que lo revisaste.')).toBeInTheDocument()
+        expect(await screen.findByText('cardRefund.efecto.POR_ENTREGAR')).toBeInTheDocument()
+        expect(screen.queryByText('cardRefund.efecto.EN_ESPERA')).toBeNull()
+        // Hay que decidir otra vez: nada quedó elegido y nada salió solo.
+        expect(destino('tarjeta')).toHaveAttribute('aria-pressed', 'false')
+        expect(devolverTodo()).toBeDisabled()
+        await act(() => new Promise(r => setTimeout(r, 50)))
+        expect(createCardRefund).toHaveBeenCalledTimes(1)
+        await llenar()
+        await userEvent.click(devolverTodo())
+        await waitFor(() => expect(createCardRefund).toHaveBeenCalledTimes(2))
+        const [uno, dos] = mandados()
+        expect([uno[0], dos[0]]).toEqual(['EN_ESPERA', 'POR_ENTREGAR'])
+        expect(dos[1]).not.toBe(uno[1])
+        await waitFor(() => expect(screen.queryByText('El pedido cambió desde que lo revisaste.')).toBeNull())
+      })
+
+      it('🔴 400 REFUND_EFFECT_REQUIRED: enseña el texto, relee y pide confirmar otra vez, ya con el efecto', async () => {
+        createCardRefund.mockRejectedValueOnce(
+          http(400, { message: 'Actualiza la página para devolver este pedido', code: 'REFUND_EFFECT_REQUIRED' }),
+        )
+        createCardRefund.mockResolvedValue(recorded)
+        await abrirNadie()
+        await llenar()
+        leer('SIN_LLEGADA')
+        await userEvent.click(devolverTodo())
+        expect(await screen.findByText('Actualiza la página para devolver este pedido')).toBeInTheDocument()
+        expect(await screen.findByText('cardRefund.efecto.SIN_LLEGADA')).toBeInTheDocument()
+        expect(devolverTodo()).toBeDisabled()
+        expect(createCardRefund).toHaveBeenCalledTimes(1)
+        await llenar()
+        await userEvent.click(devolverTodo())
+        await waitFor(() => expect(mandados().map(m => m[0])).toEqual([undefined, 'SIN_LLEGADA']))
+      })
+
+      it('🔴 si el efecto cambia con la hoja abierta, lo elegido se limpia y se avisa: no se manda lo que nadie vio', async () => {
+        leer('EN_ESPERA')
+        createCardRefund.mockResolvedValue(recorded)
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+        render(
+          <QueryClientProvider client={qc}>
+            <CardRefundButton venueId="venue-1" order={enEspera()} />
+          </QueryClientProvider>,
+        )
+        await userEvent.click(screen.getByRole('button', { name: 'cardRefund.nadie.open' }))
+        await listaLeida()
+        await llenar()
+        expect(devolverTodo()).toBeEnabled()
+        leer('POR_ENTREGAR')
+        await act(async () => void (await qc.invalidateQueries()))
+        expect(await screen.findByText('cardRefund.efectoChanged')).toBeInTheDocument()
+        expect(screen.getByText('cardRefund.efecto.POR_ENTREGAR')).toBeInTheDocument()
+        expect(devolverTodo()).toBeDisabled()
+        expect(createCardRefund).not.toHaveBeenCalled()
+      })
+
+      it('🔴 sin respuesta: «Reintentar» lleva la MISMA llave y el MISMO efecto, aunque la relectura ya diga otro', async () => {
+        leer('EN_ESPERA')
+        createCardRefund.mockRejectedValueOnce(networkError())
+        createCardRefund.mockResolvedValue(recorded)
+        await abrirNadie()
+        await llenar()
+        leer('POR_ENTREGAR')
+        await userEvent.click(devolverTodo())
+        const reintentar = await screen.findByRole('button', { name: 'cardRefund.retry' })
+        await waitFor(() => expect(listCardRefunds.mock.calls.length).toBeGreaterThan(1))
+        await act(() => new Promise(r => setTimeout(r, 20)))
+        // Mientras no se sepa qué pasó, la hoja enseña lo que se mandó y no pide decidir otra cosa.
+        expect(screen.getByText('cardRefund.efecto.EN_ESPERA')).toBeInTheDocument()
+        expect(screen.queryByText('cardRefund.efectoChanged')).toBeNull()
+        await userEvent.click(reintentar)
+        await waitFor(() => expect(createCardRefund).toHaveBeenCalledTimes(2))
+        const [uno, dos] = mandados()
+        expect(dos).toEqual(uno)
+        expect(uno[0]).toBe('EN_ESPERA')
+      })
+
+      it('ya reembolsado completo no se dice qué le pasa al pedido ni que «cambió»: el SERVIDOR contesta ENTREGADO a todo pedido cerrado', async () => {
+        const hecho = refund({ amount: '250.00' })
+        leer('EN_ESPERA')
+        createCardRefund.mockImplementation(async () => {
+          leer('EN_ESPERA', [hecho]) // primero la lista trae el reembolso y el pedido todavía no se cierra…
+          return recorded
+        })
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+        render(
+          <QueryClientProvider client={qc}>
+            <CardRefundButton venueId="venue-1" order={enEspera()} />
+          </QueryClientProvider>,
+        )
+        await userEvent.click(screen.getByRole('button', { name: 'cardRefund.nadie.open' }))
+        await listaLeida()
+        await llenar()
+        await userEvent.click(devolverTodo())
+        expect(await screen.findByText('cardRefund.nadie.nothingLeft')).toBeInTheDocument()
+        await waitFor(() => expect(screen.queryByText(/^cardRefund\.efecto/)).toBeNull())
+        leer('ENTREGADO', [hecho]) // …y en la siguiente ya está cerrado
+        await act(async () => void (await qc.invalidateQueries()))
+        await act(() => new Promise(r => setTimeout(r, 20)))
+        expect(screen.getByText('cardRefund.nadie.nothingLeft')).toBeInTheDocument()
+        expect(screen.queryByText(/^cardRefund\.efecto/)).toBeNull()
+      })
+
+      it.each([
+        ['llega', () => ({ refunds: [refund({ amount: '250.00' })], efecto: 'ENTREGADO' })],
+        ['falla', () => Promise.reject(http(500, {}))],
+      ])(
+        '🔴 N2 · recién reembolsado no dice «Todavía no hay reembolsos» con la lista de antes · la relectura %s',
+        async (caso, relectura) => {
+          leer('EN_ESPERA')
+          let termina!: () => void
+          createCardRefund.mockImplementation(async () => {
+            listCardRefunds.mockImplementation(async () => {
+              await new Promise<void>(r => (termina = r))
+              return relectura()
+            })
+            return recorded
+          })
+          await abrirNadie()
+          expect(screen.getByText('cardRefund.empty')).toBeInTheDocument() // recién leída y sin ninguno: sí se dice
+          await llenar()
+          await userEvent.click(devolverTodo())
+          expect(await screen.findByText('cardRefund.loading')).toBeInTheDocument()
+          expect(screen.queryByText('cardRefund.empty')).toBeNull()
+          await act(async () => termina())
+          if (caso === 'falla') expect(await screen.findByText('cardRefund.loadFailed')).toBeInTheDocument()
+          else expect(await screen.findByTestId('card-refund-r1')).toBeInTheDocument()
+          expect(screen.queryByText('cardRefund.empty')).toBeNull()
+          expect(document.querySelector('[role="dialog"] .animate-pulse')).toBeNull() // ya no está «cargando»
+        },
+      )
+
+      it('en el detalle de la venta (sin la fecha límite) no se manda avisar a cocina mientras no se sepa el efecto', async () => {
+        getOnlineOrder.mockResolvedValue(nadieOrder({ status: 'ACCEPTED' }))
+        let leida!: (v: unknown) => void
+        listCardRefunds.mockReturnValue(new Promise(r => (leida = r)))
+        wrap(<OrderCardRefund venueId="venue-1" orderId="o1" source="WEB" />)
+        await userEvent.click(await screen.findByRole('button', { name: 'cardRefund.nadie.cancelAndRefund' }))
+        await screen.findByRole('dialog')
+        expect(screen.queryByText('cardRefund.nadie.kitchen')).toBeNull()
+        await act(async () => leida({ refunds: [], efecto: 'EN_ESPERA' }))
+        expect(await screen.findByText('cardRefund.efecto.EN_ESPERA')).toBeInTheDocument()
+        expect(screen.queryByText('cardRefund.nadie.kitchen')).toBeNull()
+        // Tampoco mientras se relee después de un rechazo: el pedido sigue siendo de los que esperan.
+        await llenar()
+        listCardRefunds.mockReturnValue(new Promise(() => {}))
+        createCardRefund.mockRejectedValueOnce(cambio('SIN_LLEGADA'))
+        await userEvent.click(devolverTodo())
+        expect(await screen.findByText('El pedido cambió desde que lo revisaste.')).toBeInTheDocument()
+        expect(screen.queryByText('cardRefund.nadie.kitchen')).toBeNull()
+        // Y mientras se relee no se elige: al llegar la lectura se borraría.
+        expect(screen.getByText('cardRefund.loading')).toBeInTheDocument()
+        sinFormulario()
+      })
+
+      it('🔴 con la hoja ya cerrada, el cambio se dice en un aviso (que sepa que no se reembolsó)', async () => {
+        leer('EN_ESPERA')
+        let rechazar!: (e: unknown) => void
+        createCardRefund.mockReturnValue(new Promise((_r, x) => (rechazar = x)))
+        await abrirNadie()
+        await llenar()
+        await userEvent.click(devolverTodo())
+        await userEvent.keyboard('{Escape}')
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+        await act(async () => rechazar(cambio('SIN_LLEGADA')))
+        await waitFor(() =>
+          expect(toast).toHaveBeenCalledWith(
+            expect.objectContaining({ title: 'El pedido cambió desde que lo revisaste.', variant: 'destructive' }),
+          ),
+        )
+        expect(createCardRefund).toHaveBeenCalledTimes(1)
+      })
     })
   })
 })

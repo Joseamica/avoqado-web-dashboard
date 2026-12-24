@@ -127,7 +127,10 @@ describe('SettingsTab · Recibir pedidos aunque no haya nadie en caja', () => {
     renderTab()
     await cargado()
     sinInterruptor()
-    expect(screen.getByText('settings.alLlegar.guardadoEnMiEquipo')).toBeInTheDocument()
+    // La opción se nombra como se ve en pantalla («No, entran solos»), tomada de su misma llave.
+    expect(screen.getByText('settings.alLlegar.guardadoEnMiEquipo|settings.confirm.noOne.label')).toBeInTheDocument()
+    expect(esOnline.settings.alLlegar.guardadoEnMiEquipo).toContain('«{{opcion}}»')
+    expect(enOnline.settings.alLlegar.guardadoEnMiEquipo).toContain('«{{opcion}}»')
     expect(screen.getByText('settings.alLlegar.blocked')).toBeInTheDocument()
   })
 
@@ -136,7 +139,7 @@ describe('SettingsTab · Recibir pedidos aunque no haya nadie en caja', () => {
     renderTab()
     await cargado()
     sinInterruptor()
-    expect(screen.queryByText('settings.alLlegar.guardadoEnMiEquipo')).toBeNull()
+    expect(screen.queryByText(/guardadoEnMiEquipo/)).toBeNull()
   })
 
   it('(a2) de «Mi equipo» con sólo tarjeta a «Nadie»: el interruptor se puede prender', async () => {

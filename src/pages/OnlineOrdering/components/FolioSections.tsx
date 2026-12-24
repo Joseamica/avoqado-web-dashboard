@@ -22,7 +22,7 @@ import { Beneficios, ConCuenta, MarcaDelPedido } from './OrderCard'
 
 /** Un folio tocado se oculta SÓLO mientras siga en la sección y con el estado que tenía al tocarlo; cuando el servidor lo mueve o lo cambia, se suelta. */
 export type FolioHide = { section: 'toPay' | 'toDeliver'; status: string; remainingCents: number }
-export type FolioAction = 'ready' | 'delivered' | 'cancelFolio'
+export type FolioAction = 'ready' | 'delivered' | 'cancelFolio' | 'reembolso'
 type Section = 'toPay' | 'toDeliver'
 
 /**
@@ -277,7 +277,11 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
   const dia = order.esDeSalida ? diaSiNoEsHoy(cuando, nowServer) : null
 
   return (
-    <div data-testid={`folio-${order.orderId}`} className="space-y-3 rounded-xl border border-input bg-card p-4">
+    <div
+      data-testid={`folio-${order.orderId}`}
+      data-pedido={order.orderId}
+      className="space-y-3 rounded-xl border border-input bg-card p-4"
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="break-all text-2xl font-bold tracking-[0.25em]">{order.orderNumber}</p>
@@ -368,7 +372,9 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
         </div>
       )}
       {/* D661: un pedido pagado con tarjeta en línea se «cancela y devuelve» aquí (el botón sólo sale con la tarjeta cobrada). */}
-      {section === 'toDeliver' && !espera && canRefund && <CardRefundButton venueId={venueId} order={order} />}
+      {section === 'toDeliver' && !espera && canRefund && (
+        <CardRefundButton venueId={venueId} order={order} onOpen={() => onAct('reembolso')} />
+      )}
     </div>
   )
 }
