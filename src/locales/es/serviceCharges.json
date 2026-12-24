@@ -47,6 +47,7 @@
     "created": "Cobro por servicio creado",
     "updated": "Cobro por servicio actualizado",
     "error": "No se guardó el cambio",
-    "unconfirmed": "No pudimos confirmar si se guardó. Revisa la lista antes de intentarlo otra vez."
+    "unconfirmed": "No pudimos confirmar si se guardó",
+    "unconfirmedHint": "Revisa la lista antes de intentarlo otra vez."
   }
 }

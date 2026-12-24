@@ -113,7 +113,7 @@ describe('Ajustes › Cobros por servicio', () => {
     svc.updateServiceCharge.mockRejectedValueOnce(new Error('Network Error'))
     await pintar()
     fireEvent.click(screen.getByRole('switch', { name: /^list.toggle/ }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'toast.unconfirmed' })))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'toast.unconfirmed', description: 'toast.unconfirmedHint' })))
     expect(svc.updateServiceCharge).toHaveBeenCalledWith('v1', 'c1', { active: false, expectedUpdatedAt: descorche.updatedAt })
   })
 

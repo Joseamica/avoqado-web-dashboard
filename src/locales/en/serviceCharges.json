@@ -47,6 +47,7 @@
     "created": "Service charge created",
     "updated": "Service charge updated",
     "error": "The change wasn't saved",
-    "unconfirmed": "We couldn't confirm whether it was saved. Check the list before trying again."
+    "unconfirmed": "We couldn't confirm whether it was saved",
+    "unconfirmedHint": "Check the list before trying again."
   }
 }

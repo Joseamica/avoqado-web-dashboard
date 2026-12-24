@@ -73,7 +73,12 @@ export default function ServiceCharges() {
     },
     onError: (e: unknown) => {
       const data = (e as { response?: { data?: { message?: string; code?: string } } })?.response?.data
-      toast({ variant: 'destructive', title: t('toast.error'), description: data?.message ?? t('toast.unconfirmed') })
+      // Sin respuesta del servidor pudo guardarse: el título no dice que no.
+      toast({
+        variant: 'destructive',
+        title: t(data?.message ? 'toast.error' : 'toast.unconfirmed'),
+        description: data?.message ?? t('toast.unconfirmedHint'),
+      })
       // Alguien más lo cambió: lo escrito parte de datos viejos. Se cierra y la lista recargada enseña cómo quedó.
       if (data?.code === 'SERVICE_CHARGE_CHANGED') setAbierto(false)
     },
