@@ -123,6 +123,18 @@ describe('«Tus contratos» con una renovación sin cobrar', () => {
     )
   })
 
+  it('con un ajuste puesto por Avoqado, la ventana dice que nos escriba, en su idioma y no con el texto del SERVIDOR', async () => {
+    vi.mocked(hybridBilling.cancelContract).mockRejectedValueOnce({
+      response: { status: 409, data: { code: 'HYBRID_CUSTOM_SUBSCRIPTION', message: 'del servidor' } },
+    })
+    pinta()
+    const dialogo = await abre()
+    await confirma(dialogo)
+    expect((await within(dialogo).findByRole('alert')).textContent).toBe(
+      'Tu suscripción tiene un ajuste especial. Escríbenos y la cancelamos contigo.',
+    )
+  })
+
   it('doble toque: una sola petición', async () => {
     vi.mocked(hybridBilling.cancelContract).mockReturnValue(new Promise(() => {}) as any)
     pinta()

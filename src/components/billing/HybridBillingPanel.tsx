@@ -111,9 +111,11 @@ export function HybridBillingPanel({
       await invalidate()
     },
     onError: (value: unknown) => {
+      const falla = (value as { response?: { data?: { message?: string; code?: string } } })?.response?.data
       setError(
-        (value as { response?: { data?: { message?: string } } })?.response?.data?.message ??
-          t(cancellingId ? 'hybrid.cancelUnknown' : 'hybrid.error'),
+        falla?.code === 'HYBRID_CUSTOM_SUBSCRIPTION'
+          ? t('hybrid.customSubscription')
+          : (falla?.message ?? t(cancellingId ? 'hybrid.cancelUnknown' : 'hybrid.error')),
       )
       // Pudo quedar aunque se perdiera la respuesta: se relee sin hacerla esperar.
       void invalidate()

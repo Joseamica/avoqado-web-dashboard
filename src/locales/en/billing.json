@@ -877,6 +877,7 @@
     "unpaidCancelled": "Done. We canceled {{names}} and won't try to charge it again.",
     "unpaidWasPaid": "The bank did charge the renewal: you keep {{names}} until {{date}} and there will be no more charges.",
     "cancelUnknown": "We couldn't confirm the cancellation. Check your connection: this page will show how it ended.",
+    "customSubscription": "Your subscription has a special adjustment. Contact us and we'll cancel it with you.",
     "cancelled": "Renewal cancelled · ends {{date}}",
     "ended": "Contract ended",
     "permission": "Ask your administrator for permission to manage subscriptions.",

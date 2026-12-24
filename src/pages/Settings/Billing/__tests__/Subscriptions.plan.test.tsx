@@ -639,6 +639,22 @@ describe('each choice opens its operation (spec §4.1)', () => {
     })
   })
 
+  it('con un ajuste puesto por Avoqado, «Tu plan» también dice que nos escriba', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(sinCobrar([]))
+    vi.mocked(hybridBilling.cancelContract).mockRejectedValue({
+      response: { status: 409, data: { code: 'HYBRID_CUSTOM_SUBSCRIPTION', message: 'del servidor' } },
+    })
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar renovación' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Sí, cancelar mi plan' }))
+    await waitFor(() =>
+      expect(toastSpy).toHaveBeenCalledWith({
+        title: 'Tu suscripción tiene un ajuste especial. Escríbenos y la cancelamos contigo.',
+        variant: 'destructive',
+      }),
+    )
+  })
+
   it('adding functions on Gratis quotes one line per function, with the Pro comparison', async () => {
     renderPage()
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Marcar Programa de lealtad' }))
