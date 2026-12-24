@@ -10,6 +10,7 @@ import { rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { Loader2, TrendingUp, TrendingDown, Package } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { translateReason } from '../movementReason'
 
 interface StockMovementsDialogProps {
   open: boolean
@@ -31,7 +32,6 @@ interface Movement {
 
 export function StockMovementsDialog({ open, onOpenChange, rawMaterial }: StockMovementsDialogProps) {
   const { t, i18n } = useTranslation('inventory')
-  const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
   const { formatUnitWithQuantity } = useUnitTranslation()
   const localeCode = getIntlLocale(i18n.language)
@@ -91,7 +91,7 @@ export function StockMovementsDialog({ open, onOpenChange, rawMaterial }: StockM
         ) : movements === undefined && falloDeCarga(movementsQuery) ? null : !movements || movements.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <Package className="h-12 w-12 text-muted-foreground mb-4" />
-            <p className="text-sm text-muted-foreground">{tCommon('noData')}</p>
+            <p className="text-sm text-muted-foreground">{t('rawMaterials.movements.noRecentMovements')}</p>
           </div>
         ) : (
           <ScrollArea className="h-[500px] pr-4">
@@ -133,7 +133,7 @@ export function StockMovementsDialog({ open, onOpenChange, rawMaterial }: StockM
                             {timeStr} · {dateStr}
                           </p>
                         </div>
-                        <div className="text-right">
+                        <div className="text-right whitespace-nowrap">
                           <p
                             className={`text-lg font-bold ${
                               quantity > 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
@@ -159,13 +159,15 @@ export function StockMovementsDialog({ open, onOpenChange, rawMaterial }: StockM
                           {movement.reason && (
                             <div className="flex gap-2">
                               <span className="text-xs text-muted-foreground">{t('rawMaterials.movements.reason')}:</span>
-                              <span className="text-xs text-foreground">{movement.reason}</span>
+                              <span className="text-xs text-foreground [overflow-wrap:anywhere]">
+                                {translateReason(t, movement.reason, movement.quantity, true)}
+                              </span>
                             </div>
                           )}
                           {movement.reference && (
                             <div className="flex gap-2">
                               <span className="text-xs text-muted-foreground">{t('rawMaterials.movements.reference')}:</span>
-                              <span className="text-xs text-foreground font-mono">{movement.reference}</span>
+                              <span className="text-xs text-foreground font-mono [overflow-wrap:anywhere]">{movement.reference}</span>
                             </div>
                           )}
                         </div>

@@ -114,10 +114,14 @@ const PATTERNS: [string, RegExp][] = [
 export const isCostCorrection = (m: { quantity: number; reason?: string | null }): boolean =>
   Number(m.quantity) === 0 && !!m.reason?.startsWith('Corrección de costo:')
 
-/** El motivo de un movimiento en el idioma del panel. Lo que escribió una persona se muestra tal cual. */
-export function translateReason(t: TFunction, reason: string, quantity: number): string {
-  // Las ventas llegan como «Sold 2x …»: se resumen en una palabra.
-  if (/^sold\s+\d+x\s+/i.test(reason)) return t('history.reasons.sold', { count: quantity })
+/**
+ * El motivo de un movimiento en el idioma del panel. Lo que escribió una persona se muestra tal cual.
+ * `conProducto`: la venta dice de qué fue («Venta: 4 × Tacos al Pastor»), para los movimientos de UN ingrediente.
+ */
+export function translateReason(t: TFunction, reason: string, quantity: number, conProducto = false): string {
+  // Las ventas llegan como «Sold 2x …» (0.5x si se vende por peso): en el historial se resumen en una palabra.
+  const venta = reason.match(/^sold\s+(?<qty>\d+(?:\.\d+)?)x\s+(?<product>.+)/i)?.groups
+  if (venta) return conProducto ? t('history.reasons.soldOf', venta) : t('history.reasons.sold', { count: quantity })
   const lower = reason.toLowerCase()
   const key = REASON_KEYS[reason] ?? Object.entries(REASON_KEYS).find(([text]) => text.toLowerCase() === lower)?.[1]
   if (key) return t(`history.reasons.${key}`)

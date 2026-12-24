@@ -250,7 +250,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     ? `${payment.processedBy.firstName ?? ''} ${payment.processedBy.lastName ?? ''}`.trim()
     : t('detail.noStaff', { defaultValue: 'Empleado sin seguimiento' })
 
-  const deviceName = payment.tpv?.name ?? t('detail.noDevice', { defaultValue: 'Sin dispositivo' })
+  const deviceName = payment.device?.name ?? t('detail.noDevice', { defaultValue: 'Sin dispositivo' })
   const sourceLabel = t(`sources.${payment.source}`, { defaultValue: payment.source ?? '-' })
   const primaryReceipt = receipts[0]
   const receiptLabel = primaryReceipt?.accessKey?.slice(-4)

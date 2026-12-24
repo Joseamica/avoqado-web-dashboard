@@ -4,6 +4,8 @@
  * fr queda excluido a propósito: el francés dejó de soportarse (founder, 2026-09-28).
  * Que a fr le falten llaves no es un defecto — no se agregan ni se borran llaves de fr.
  */
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import es from '@/locales/es/billing.json'
 import en from '@/locales/en/billing.json'
@@ -46,5 +48,16 @@ describe('billing translations', () => {
     ['en', en],
   ])('los textos que mandan a la sección de contratos la llaman por su título (%s)', (_, { hybrid, tuPlan }) => {
     for (const texto of [hybrid.managePlan, tuPlan.d3b.compra.registrada]) expect(texto).toContain(hybrid.contracts)
+  })
+
+  // Al borrar una tarjeta, el botón enseñaba «paymentMethods.removing»: la pantalla pedía una llave que no existía (hz:b3728f6e:D2).
+  it.each([
+    ['es', es],
+    ['en', en],
+  ])('«Métodos de pago» tiene todos los textos que pide su pantalla (%s)', (_, billing) => {
+    const pantalla = fs.readFileSync(path.resolve(__dirname, '../../pages/Settings/components/PaymentMethodsSection.tsx'), 'utf8')
+    const pedidas = [...pantalla.matchAll(/\bt\(\s*'(paymentMethods\.[A-Za-z.]+)'/g)].map(m => m[1])
+    expect(pedidas.length).toBeGreaterThan(0)
+    expect(pedidas.filter(llave => typeof at(billing, llave) !== 'string')).toEqual([])
   })
 })

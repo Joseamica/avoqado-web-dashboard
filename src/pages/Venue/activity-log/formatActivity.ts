@@ -68,7 +68,8 @@ const sinRelleno = (_k: string, v: unknown) => (typeof v === 'string' && esCorre
 
 export function formatDetailValue(value: unknown, word: WordFn): string {
   if (value === null || value === undefined || value === '') return word('empty')
-  if (typeof value === 'boolean') return value ? word('yes') : word('no')
+  // El cierre de caja sin internet guarda `isOfflineReplay: 'true'`, como texto.
+  if (typeof value === 'boolean' || value === 'true' || value === 'false') return String(value) === 'true' ? word('yes') : word('no')
   if (Array.isArray(value)) {
     if (value.length === 0) return word('empty')
     // hz:nube0000:na9a2722: una lista de ids internos (`orderDiscountIds`) no le dice nada a una persona; cuántos son, sí.
@@ -111,19 +112,37 @@ export function toDetailRows(
   if (!data || typeof data !== 'object' || Array.isArray(data)) return []
   const safe = redactSensitive(data) as Record<string, unknown>
   const named = (key: string, value: unknown) => (typeof value === 'string' && value !== '' ? (valueOf?.(key, value) ?? value) : value)
+  const esDato = (v: unknown) => v === null || typeof v !== 'object'
+  const esObjeto = (v: unknown, cabe: (x: unknown) => boolean) =>
+    !!v &&
+    typeof v === 'object' &&
+    !Array.isArray(v) &&
+    Object.keys(v).length > 0 &&
+    Object.entries(v).every(([k, x]) => !isOpaqueId(k) && cabe(x))
+  const esPlano = (v: unknown): v is Record<string, unknown> => esObjeto(v, esDato)
+  const esRenglon = (v: unknown): v is object => esObjeto(v, x => esDato(x) || esPlano(x))
+  const plano = (v: Record<string, unknown>) =>
+    Object.entries(v)
+      .map(([k, x]) => `${labelOf(k) ?? k}: ${textOf(k, x)}`)
+      .join(' · ')
+  // Un renglón de una lista (`ingredients`, `comandas`, `items` de cocina). Su id interno no le dice nada a una persona y no se pinta.
+  const renglon = (v: object) =>
+    Object.entries(v)
+      .filter(([k, x]) => !isOpaqueIdString(named(k, x)))
+      .map(([k, x]) => (esPlano(x) ? `${labelOf(k) ?? k} (${plano(x)})` : `${labelOf(k) ?? k}: ${textOf(k, x)}`))
+      .join(' · ')
   const textOf = (key: string, value: unknown): string => {
     // `…Cents` llega en centavos (convención del servidor). Con etiqueta, ésta
     // dice «(MXN)» y el valor va en pesos; sin etiqueta se queda crudo, porque
     // el nombre del campo que se ve sigue diciendo «Cents».
     if (/Cents$/.test(key) && typeof value === 'number' && labelOf(key)) return (value / 100).toFixed(2)
+    if (Array.isArray(value) && value.length > 0 && value.every(esRenglon)) {
+      return value.map(renglon).filter(Boolean).join('; ') || String(value.length)
+    }
     // Una lista de ids internos sigue diciendo cuántos son: con uno conocido, los demás saldrían crudos.
     if (Array.isArray(value)) return formatDetailValue(value.every(isOpaqueIdString) ? value : value.map(v => named(key, v)), word)
-    if (value && typeof value === 'object') {
-      const fields = Object.entries(value)
-      // Un solo nivel (`antes`, `despues`) se lee igual que el resto del detalle; lo más hondo y los mapas por id, como están.
-      if (fields.length > 0 && fields.every(([k, v]) => !isOpaqueId(k) && (v === null || typeof v !== 'object')))
-        return fields.map(([k, v]) => `${labelOf(k) ?? k}: ${textOf(k, v)}`).join(' · ')
-    }
+    // Un solo nivel (`antes`, `despues`) se lee igual que el resto del detalle; lo más hondo y los mapas por id, como están.
+    if (esPlano(value)) return plano(value)
     return formatDetailValue(named(key, value), word)
   }
   // Sin traducción se muestra el nombre crudo del campo, nunca la clave i18n
@@ -139,23 +158,53 @@ export function toDetailRows(
  */
 export const detailValueKey = (value: string) => value.replace(/[:.]/g, '_')
 
+/**
+ * Valores que ya tienen nombre en otra pantalla: se leen de ahí, con las mismas palabras y sin copiarlos en `detailValues`
+ * (hz:bbceb700:D11). Va por campo o por `campo_Entidad`, `*` es el valor, y lo de `detailValues` manda.
+ */
+const EN_OTRA_PANTALLA: Record<string, string> = {
+  unit: 'inventory:units.*',
+  oldUnit: 'inventory:units.*',
+  newUnit: 'inventory:units.*',
+  reasonCode: 'inventory:waste.reasons.*.label',
+  originalMethod: 'payment:receipt.methods.*',
+  refundMethod: 'payment:receipt.methods.*',
+  method_Order: 'payment:receipt.methods.*',
+  method_Payment: 'payment:receipt.methods.*',
+  reason_Payment: 'payment:refund.reasons.*',
+  method_Reservation: 'reservations:detail.checkInMethod.*',
+  status_Reservation: 'reservations:status.*',
+  status_TerminalPaymentRequest: 'tpv:paymentRelease.status.*',
+  previousStatus_TerminalPaymentRequest: 'tpv:paymentRelease.status.*',
+  priorStatus: 'tpv:paymentRelease.status.*',
+  role: 'organization:terminals.staffAccess.roles.*',
+  userRole: 'organization:terminals.staffAccess.roles.*',
+  authorizerRole: 'organization:terminals.staffAccess.roles.*',
+  requesterRole: 'organization:terminals.staffAccess.roles.*',
+  // Las funciones se llaman como en «Tu plan». Los planes (`PLAN_PRO`) van en `detailValues`.
+  featureCode: 'billing:hybrid.featureNames.*',
+}
+
+/**
+ * Se pide sólo el texto que toca. Pedir la lista entera (`returnObjects`) la traducía completa en cada renglón: con ~370 valores,
+ * una página tardaba 104 ms; así, 7 (medido).
+ */
 export function detailValueOf(
   t: (key: string, opts?: Record<string, unknown>) => unknown,
   entidad?: string | null,
 ): (key: string, value: string) => string | null {
-  const mapOf = (path: string) => {
-    const raw = t(path, { returnObjects: true })
-    return raw && typeof raw === 'object' ? (raw as Record<string, Record<string, unknown> | undefined>) : {}
+  const textoDe = (ruta: string) => {
+    const texto = t(ruta, { defaultValue: '' })
+    return typeof texto === 'string' && texto !== '' && texto !== ruta ? texto : null
   }
-  const values = mapOf('activityLog.detailValues')
-  // Las funciones se llaman como en «Tu plan»: el mismo texto, sin copiarlo aquí. Los planes (`PLAN_PRO`) van en `detailValues`.
-  const features = { ...mapOf('billing:hybrid.featureNames'), ...values.featureCode }
-  const map: typeof values = { ...values, featureCodes: features, featureCode: features }
   return (key, value) => {
     const code = detailValueKey(value)
+    const nombreEn = (campo: string) =>
+      textoDe(`activityLog.detailValues.${campo}.${code}`) ??
+      (Object.prototype.hasOwnProperty.call(EN_OTRA_PANTALLA, campo) ? textoDe(EN_OTRA_PANTALLA[campo].replace('*', () => code)) : null)
+    const campo = key === 'featureCodes' ? 'featureCode' : key
     // Un valor que sólo se traduce en una entidad (`OTHER` al cancelar el plan) va en `clave_Entidad`, como las etiquetas.
-    const named = map[`${key}_${entidad}`]?.[code] ?? map[key]?.[code]
-    return typeof named === 'string' && named !== '' ? named : null
+    return nombreEn(`${campo}_${entidad}`) ?? nombreEn(campo)
   }
 }
 

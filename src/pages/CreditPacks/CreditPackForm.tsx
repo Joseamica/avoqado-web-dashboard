@@ -262,6 +262,8 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
         const tocoDestacado = JSON.stringify([texto, icono]) !== destacadoCargado.current
         return creditPackService.updateCreditPack(venueId, packId!, {
           ...cleaned,
+          // Vacía se borra (hz:e8c8a280:D1).
+          description: cleaned.description ?? null,
           // Vacíos quitan los días y el máximo: `undefined` no viaja en el PATCH y el SERVIDOR conservaba el de antes (hz:79185340:D6).
           validityDays: dias,
           validityStartsOnFirstClass: desdeLaPrimeraClase,

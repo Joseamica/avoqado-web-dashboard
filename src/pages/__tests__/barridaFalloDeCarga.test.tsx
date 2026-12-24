@@ -421,15 +421,15 @@ const casos: Caso[] = [
     nombre: 'Movimientos del producto',
     pantalla: () => <InventoryMovementsDialog open onOpenChange={nada} product={PRODUCTO as never} />,
     caida: /inventory\/products\/p1\/movements/,
-    rutas: [[/inventory\/products\/p1\/movements/, []]],
-    miente: ['noData'],
+    rutas: [[/inventory\/products\/p1\/movements/, { data: [] }]],
+    miente: ['rawMaterials.movements.noRecentMovements'],
   },
   {
     nombre: 'Movimientos del insumo',
     pantalla: () => <StockMovementsDialog open onOpenChange={nada} rawMaterial={MATERIAL as never} />,
     caida: /raw-materials\/m1\/movements/,
     rutas: [[/raw-materials\/m1\/movements/, { data: [] }]],
-    miente: ['noData'],
+    miente: ['rawMaterials.movements.noRecentMovements'],
   },
   {
     nombre: 'Detalle del insumo: recetas',

@@ -62,6 +62,11 @@ const schema = z.object({
     .refine(v => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'decimals')
     .optional(),
   defaultPrepMinutes: z.number(),
+  // hz:a5bfc2b4:D1: entero de 1 a 100. `undefined` = el servidor no lo conoce; vacío = `null` (error, nunca un valor a escondidas).
+  bebidasPorSalida: z.custom<number | null | undefined>(
+    v => v === undefined || (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 100),
+    'range',
+  ),
   hours: z.custom<OperatingHours | null>(),
 })
 type FormValues = z.infer<typeof schema>
@@ -76,6 +81,7 @@ const toForm = (s: OnlineOrderingSettings): FormValues => ({
   manualPause: s.manualPause,
   minOrderAmount: s.minOrderAmount,
   defaultPrepMinutes: s.defaultPrepMinutes,
+  bebidasPorSalida: s.bebidasPorSalida, // sin el campo (servidor viejo), no hay campo ni se manda
   hours: s.hours,
 })
 
@@ -342,7 +348,14 @@ export function SettingsTab() {
   const formValues = useMemo(() => (saved && preselectNoOne ? { ...saved, requiresAcceptance: false } : saved), [saved, preselectNoOne])
   // Ruling 65 + D662 v5: una lectura nueva (cada 30 s en «Nadie», al volver a la pestaña, o la del estado con una versión de los ajustes
   // más nueva) pone lo que cambió otra persona, pero no pisa los campos que se están editando aquí (`keepDirtyValues`).
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), values: formValues, resetOptions: { keepDirtyValues: true } })
+  // «Bebidas por salida» sólo se valida (y se manda) mientras se ve: un valor malo de un campo escondido no frena otro guardado.
+  const bebidasVisible = useRef(false)
+  const form = useForm<FormValues>({
+    resolver: (values, context, options) =>
+      zodResolver(schema)(bebidasVisible.current ? values : { ...values, bebidasPorSalida: undefined }, context, options),
+    values: formValues,
+    resetOptions: { keepDirtyValues: true },
+  })
   const { control, watch, setValue, getValues, resetField, handleSubmit, reset, formState } = form
   // Codex p2v5-r3 #3: el horario no tiene un input propio (se cambia con `setValue`) y React Hook Form ignora `resetField` en un campo sin
   // registrar: su marca de editado se quedaba pegada y un guardado posterior de otra persona no le llegaba («Guardar» lo revertía).
@@ -367,6 +380,8 @@ export function SettingsTab() {
   const cardNadieOn = !!watch('cardOnlineNadie')
   const alLlegarOn = !!watch('prepareOnArrival')
   const alLlegarBloqueado = settings?.alLlegarBloqueo === 'NO_AL_LLEGAR_DEVICE'
+  // Con este aviso a la vista no se repite el de «Bebidas por salida». (El de «bloqueado» sale con el interruptor apagado: ahí no hay campo.)
+  const alLlegarSinOfrecer = alLlegarBloqueado && alLlegarOn && !!settings?.prepareOnArrival
   const merchantStatus = settings?.card?.merchantStatus ?? 'NOT_CONNECTED'
   // Sólo con un Stripe que cobra se puede usar el switch; sin él va apagado y en gris (founder, 3-nov).
   const cardAvailable = merchantStatus === 'READY'
@@ -374,12 +389,14 @@ export function SettingsTab() {
   const hasPayment = noOne || payAtPickup || (cardOn && merchantStatus === 'READY')
 
   const watched = watch()
-  const hasChanges = !!saved && Object.keys(buildPatch(watched, saved)).length > 0
+  // Sólo con «Nadie» (el servidor ofrece pedidos para la salida sólo cuando nadie confirma), el interruptor prendido y un negocio con
+  // clases (sin `hayClases`, servidor anterior, se muestra).
+  bebidasVisible.current = noOne && alLlegarOn && typeof settings?.bebidasPorSalida === 'number' && settings.salidas?.hayClases !== false
+  const hasChanges =
+    !!saved && Object.keys(buildPatch(bebidasVisible.current ? watched : { ...watched, bebidasPorSalida: undefined }, saved)).length > 0
   // Ruling 65: los campos que se editan aquí (distintos de lo guardado) y que otra persona cambió en el SERVIDOR desde la lectura sobre
   // la que se empezó a editar (`base`). Al guardar se queda lo de aquí; se avisa debajo de cada uno antes.
-  const editados = saved
-    ? (Object.keys(formState.dirtyFields) as (keyof FormValues)[]).filter(k => !mismoValor(watched[k], saved[k]))
-    : []
+  const editados = saved ? (Object.keys(formState.dirtyFields) as (keyof FormValues)[]).filter(k => !mismoValor(watched[k], saved[k])) : []
   const [base, setBase] = useState(saved)
   if (saved !== base && editados.length === 0) setBase(saved)
   const otraPersona = new Set(base && saved ? editados.filter(k => !mismoValor(saved[k], base[k])) : [])
@@ -518,9 +535,7 @@ export function SettingsTab() {
   useEffect(() => {
     if (!sinConfirmar || !settings || vistaDesde.current < sinConfirmar.salio) return
     const ahora = toForm(settings)
-    const trae = (Object.keys(sinConfirmar.patch) as (keyof FormValues)[]).every(
-      k => mismoValor(ahora[k], sinConfirmar.patch[k]),
-    )
+    const trae = (Object.keys(sinConfirmar.patch) as (keyof FormValues)[]).every(k => mismoValor(ahora[k], sinConfirmar.patch[k]))
     if (trae) {
       setSinConfirmar(null)
       // Ruling 97: sin `reset` de todo el formulario (borraría lo que se editó mientras se esperaba). Lo demás ya lo puso la lectura
@@ -976,7 +991,7 @@ export function SettingsTab() {
                 />
               </div>
               <p className="text-xs text-muted-foreground">{t('settings.alLlegar.help')}</p>
-              {alLlegarBloqueado && alLlegarOn && settings.prepareOnArrival && (
+              {alLlegarSinOfrecer && (
                 <p role="status" className="text-xs font-medium">
                   {t('settings.alLlegar.offNow')}
                 </p>
@@ -1049,6 +1064,45 @@ export function SettingsTab() {
               />
               {avisoOtraPersona('defaultPrepMinutes')}
             </div>
+            {bebidasVisible.current && (
+              <div className="space-y-1.5">
+                <Label htmlFor="oo-bebidas">{t('settings.bebidasPorSalida.label')}</Label>
+                <Controller
+                  control={control}
+                  name="bebidasPorSalida"
+                  render={({ field }) => (
+                    <Input
+                      ref={field.ref}
+                      // hz:a5bfc2b4:D1: «Guardar» con error enfoca el campo; el margen lo deja abajo de la barra pegada (286 px a 320 de ancho).
+                      className="scroll-mt-80"
+                      id="oo-bebidas"
+                      type="number"
+                      inputMode="numeric"
+                      step="1"
+                      aria-invalid={!!formState.errors.bebidasPorSalida}
+                      aria-describedby={formState.errors.bebidasPorSalida ? 'oo-bebidas-error' : 'oo-bebidas-help'}
+                      value={field.value ?? ''}
+                      onChange={e => field.onChange(e.target.value === '' ? null : parseFloat(e.target.value))}
+                    />
+                  )}
+                />
+                {formState.errors.bebidasPorSalida ? (
+                  <p id="oo-bebidas-error" role="alert" className="text-xs text-destructive">
+                    {t('settings.bebidasPorSalida.error')}
+                  </p>
+                ) : (
+                  <p id="oo-bebidas-help" className="text-xs text-muted-foreground">
+                    {t('settings.bebidasPorSalida.help')}
+                  </p>
+                )}
+                {settings.salidas?.cajaCapaz === false && !alLlegarSinOfrecer && (
+                  <p role="status" className="text-xs font-medium">
+                    {t('settings.bebidasPorSalida.cajaSinActualizar')}
+                  </p>
+                )}
+                {avisoOtraPersona('bebidasPorSalida')}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-between gap-4 rounded-lg border border-input p-3">

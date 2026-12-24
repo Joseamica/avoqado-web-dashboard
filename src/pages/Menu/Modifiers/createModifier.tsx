@@ -24,6 +24,7 @@ import { Loader2, Search, Package, X } from 'lucide-react'
 import { ModifierInventoryMode, Unit, type ModifierLinkedProduct } from '@/types'
 import { normalizeModifierSku } from './modifierSku'
 import { LinkedProductField } from './LinkedProductField'
+import { unidadesDelExtra } from './unidadesDelExtra'
 import { MaxVecesField } from './MaxVecesField'
 
 // Schema for the form validation
@@ -87,7 +88,7 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
   const { t: tInventory } = useTranslation('inventory')
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const { formatUnit } = useUnitTranslation()
+  const { formatUnit, getFullName } = useUnitTranslation()
 
   // State for raw material selection
   const [searchTerm, setSearchTerm] = useState('')
@@ -187,7 +188,8 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
       if (formValues.trackInventory && formValues.rawMaterialId) {
         payload.rawMaterialId = formValues.rawMaterialId
         payload.quantityPerUnit = formValues.quantityPerUnit
-        payload.unit = formValues.unit
+        // El SERVIDOR sólo acepta las de `Unit`. Si la del ingrediente es otra (pieza, metro…), `null` = en la del ingrediente.
+        payload.unit = formValues.unit === selectedRawMaterial?.unit && !(formValues.unit in Unit) ? null : formValues.unit
         payload.inventoryMode = formValues.inventoryMode
       }
 
@@ -592,9 +594,9 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                                 </SelectTrigger>
                               </FormControl>
                               <SelectContent>
-                                {Object.values(Unit).map(unit => (
+                                {unidadesDelExtra(selectedRawMaterial.unit).map(unit => (
                                   <SelectItem key={unit} value={unit}>
-                                    {formatUnit(unit)}
+                                    {getFullName(unit)}
                                   </SelectItem>
                                 ))}
                               </SelectContent>

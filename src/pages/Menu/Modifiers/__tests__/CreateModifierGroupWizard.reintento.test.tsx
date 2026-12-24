@@ -82,7 +82,7 @@ describe('CreateModifierGroupWizard — un vínculo que falla', () => {
     const user = userEvent.setup()
     renderWizard()
 
-    await user.type(screen.getByPlaceholderText('Ej: Tipo de pan, Ingredientes extra...'), 'Salsas')
+    await user.type(screen.getByPlaceholderText('Ej: Tamaño, Extras...'), 'Salsas')
     await user.click(screen.getByRole('button', { name: /Siguiente/ }))
     await user.click(await screen.findByRole('button', { name: /Siguiente/ }))
     await user.type(await screen.findByPlaceholderText('Nombre del modificador'), 'Verde')

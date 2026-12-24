@@ -6,7 +6,6 @@ import { ArrowLeft, Loader2, Plus, User, X } from 'lucide-react'
 import { DateTime } from 'luxon'
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { tableName } from '@/lib/tableName'
 import { useNavigate } from 'react-router-dom'
 
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -52,7 +51,8 @@ import {
   isStaffAwareSettings,
   type StaffSelectionOption,
 } from './create-reservation-staff'
-import { VENUE_TYPES_WITH_TABLES, suggestedPartySize } from './party-size'
+import { useMesaDelGiro } from './mesa-del-giro'
+import { suggestedPartySize } from './party-size'
 
 const createSchema = z
   .object({
@@ -121,7 +121,7 @@ export function CreateReservationForm({
   const [showServiceForm, setShowServiceForm] = useState(false)
   const [newServiceType, setNewServiceType] = useState<ServiceProductType | null>(null)
   const [pendingOverCapacity, setPendingOverCapacity] = useState<CreateFormData | null>(null)
-  const showTables = venue?.type ? VENUE_TYPES_WITH_TABLES.has(venue.type) : false
+  const mesa = useMesaDelGiro()
   const partySizeEdited = useRef(false)
 
   const {
@@ -745,22 +745,21 @@ export function CreateReservationForm({
           )}
         </div>
 
-        {/* Assignment — Mesa (solo para venues con mesas) + Personal */}
-        <div
-          className={`grid gap-3 ${showTables && selectedSlot && selectedSlot.availableTables.length > 0 ? 'grid-cols-2' : 'grid-cols-1'}`}
-        >
-          {showTables && selectedSlot && selectedSlot.availableTables.length > 0 && (
+        {/* Assignment — Mesa (sólo si el negocio tiene; el horario elegido ya trae una puesta y se guarda) + Personal.
+            Una debajo de otra: lado a lado, «Sin mesa» no dejaba leer el nombre. */}
+        <div className="grid gap-3">
+          {selectedSlot && selectedSlot.availableTables.length > 0 && (
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">{t('form.fields.table', { defaultValue: 'Mesa' })}</Label>
+              <Label className="text-xs text-muted-foreground">{mesa.palabra}</Label>
               <TablePicker
                 tables={selectedSlot.availableTables}
                 value={watch('tableId') || ''}
                 onChange={v => setValue('tableId', v)}
-                placeholder={t('form.selectTable', { defaultValue: 'Seleccionar mesa' })}
-                noneLabel={t('noTable', { defaultValue: 'Sin mesa' })}
+                placeholder={t('form.selectTable', { table: mesa.palabra.toLowerCase() })}
+                noneLabel={t('noTable', { table: mesa.palabra.toLowerCase() })}
                 formatLabel={table =>
                   t('form.tableCapacity', {
-                    name: tableName(t, table.number),
+                    name: mesa.nombre(table.number),
                     capacity: table.capacity,
                     defaultValue: `{{name}} ({{capacity}} personas)`,
                   }) as string

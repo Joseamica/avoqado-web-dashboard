@@ -16,6 +16,7 @@ const TARJETAS = [
 vi.mock('@/api', () => ({ default: { get: async () => ({ data: { data: TARJETAS } }), put: vi.fn(), delete: vi.fn() } }))
 const acceso = { role: 'ADMIN' as string | null }
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: mockCan, role: acceso.role }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => d }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/components/AddPaymentMethodDialog', () => ({
   AddPaymentMethodDialog: ({ open }: { open: boolean }) => (open ? <div>ventana-agregar-tarjeta</div> : null),
