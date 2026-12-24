@@ -17,6 +17,8 @@ import api from '@/api'
 
 const avisos = vi.hoisted(() => [] as { title?: string; description?: string }[])
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: object) => void avisos.push(a) }) }))
+const reconectar = vi.hoisted(() => vi.fn())
+vi.mock('@/context/SocketContext', () => ({ useSocket: () => ({ reconectar }) }))
 vi.mock('@/api', () => ({ __esModule: true, default: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('react-i18next', () => {
   const t = (key: string) => key
@@ -83,6 +85,7 @@ function abrir(
     seCorta,
     laQueInvita = LA_QUE_INVITA,
     google = {},
+    cambioFalla = false,
   }: {
     sesion?: Usuario
     cuenta?: Usuario
@@ -90,6 +93,7 @@ function abrir(
     seCorta?: 'aceptar' | 'y-la-sesion'
     laQueInvita?: { role?: string }
     google?: { rechazo?: string; entra?: Usuario; respuesta?: object }
+    cambioFalla?: boolean
   },
 ) {
   let actual = sesion ?? null
@@ -126,6 +130,7 @@ function abrir(
       return { data: { message: 'ok', user: { id: 's-1', organizationId: LA_QUE_INVITA.organizationId }, tokens: {} } }
     }
     if (url.endsWith('/auth/login')) actual = cuenta ?? null
+    if (url.endsWith('/auth/switch-venue') && cambioFalla) throw new Error('Network Error')
     if (url.includes('/auth/google/')) {
       if (google.rechazo) throw { response: { status: 403, data: { code: google.rechazo, message: 'motivo del servidor' } } }
       actual = google.entra ?? actual
@@ -328,6 +333,26 @@ describe('Invitación abierta por otras personas con sesión', () => {
     abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false } })
     await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/la-que-invita/home')
+  })
+
+  // hz:99e19f75:D15. Aceptar no toca la sesión: seguía siendo la del otro negocio y «Menú» o la ficha daban 404 hasta volver a entrar.
+  // La conexión en vivo tampoco se enteraba: se reabre DESPUÉS del cambio, con las cookies nuevas.
+  it('🔴 la sesión se cambia a la sucursal que invitó antes de entrar', async () => {
+    abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false } })
+    await userEvent.click(await botonDeAceptar())
+    await waitFor(() => expect(reconectar).toHaveBeenCalledOnce())
+    const cambio = mockedApi.post.mock.calls.findIndex(([url]) => url === '/api/v1/dashboard/auth/switch-venue')
+    // Con tope: si nunca contesta, no se queda en «Aceptando…».
+    expect(mockedApi.post.mock.calls[cambio].slice(1)).toEqual([{ venueId: LA_QUE_INVITA.id }, { timeout: 20_000 }])
+    expect(mockedApi.post.mock.invocationCallOrder[cambio]).toBeLessThan(reconectar.mock.invocationCallOrder[0])
+    await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('si ese cambio falla, entra igual: la invitación ya quedó aceptada', async () => {
+    abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false }, cambioFalla: true })
+    await userEvent.click(await botonDeAceptar())
+    await caeEn('/venues/la-que-invita/home')
+    expect(reconectar).not.toHaveBeenCalled()
   })
 })
 

@@ -31,7 +31,8 @@
     "RETAIL_SALE": "Venta",
     "FAST": "Venta sin productos",
     "DELIVERY": "Entrega a Domicilio",
-    "PICKUP": "Recoger"
+    "PICKUP": "Recoger",
+    "MANUAL_ENTRY": "Registro directo"
   },
   "statuses": {
     "PENDING": "Pendiente",

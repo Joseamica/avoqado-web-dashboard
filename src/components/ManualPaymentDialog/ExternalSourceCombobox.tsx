@@ -1,5 +1,6 @@
 import { Check, ChevronsUpDown, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -23,6 +24,7 @@ export function ExternalSourceCombobox({
   suggestions: string[]
   isLoading?: boolean
 }) {
+  const { t } = useTranslation('payment')
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
 
@@ -47,17 +49,17 @@ export function ExternalSourceCombobox({
           aria-expanded={open}
           className={cn('w-full justify-between font-normal', !value && 'text-muted-foreground')}
         >
-          {value || 'Selecciona o escribe proveedor (BUQ, Clip...)'}
+          {value || t('manualPayment.providerPlaceholder', { defaultValue: 'Selecciona o escribe proveedor (BUQ, Clip...)' })}
           <ChevronsUpDown className="h-4 w-4 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
         <Command shouldFilter>
-          <CommandInput placeholder="Buscar o escribir nuevo..." value={search} onValueChange={setSearch} />
+          <CommandInput placeholder={t('manualPayment.providerSearch', { defaultValue: 'Buscar o escribir nuevo...' })} value={search} onValueChange={setSearch} />
           <CommandList>
-            <CommandEmpty>{isLoading ? 'Cargando...' : 'Sin resultados previos. Escribe uno nuevo abajo.'}</CommandEmpty>
+            <CommandEmpty>{isLoading ? t('manualPayment.loading', { defaultValue: 'Cargando...' }) : t('manualPayment.providerEmpty', { defaultValue: 'Sin resultados previos. Escribe uno nuevo abajo.' })}</CommandEmpty>
             {suggestions.length > 0 && (
-              <CommandGroup heading="Ya usados en este venue">
+              <CommandGroup heading={t('manualPayment.providerUsed', { defaultValue: 'Ya usados en esta sucursal' })}>
                 {suggestions.map(s => (
                   <CommandItem key={s} value={s} onSelect={() => pick(s)}>
                     <Check className={cn('mr-2 h-4 w-4', value === s ? 'opacity-100' : 'opacity-0')} />
@@ -67,10 +69,10 @@ export function ExternalSourceCombobox({
               </CommandGroup>
             )}
             {canAddNew && (
-              <CommandGroup heading="Nuevo">
+              <CommandGroup heading={t('manualPayment.providerNew', { defaultValue: 'Nuevo' })}>
                 <CommandItem value={search} onSelect={() => pick(search.trim())}>
                   <Plus className="mr-2 h-4 w-4" />
-                  Agregar "{search.trim()}"
+                  {t('manualPayment.providerAdd', { name: search.trim(), defaultValue: 'Agregar "{{name}}"', interpolation: { escapeValue: false } })}
                 </CommandItem>
               </CommandGroup>
             )}

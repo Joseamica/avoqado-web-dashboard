@@ -11,6 +11,7 @@ import type {
   CardRefundReason,
   CardRefundResolveMethod,
   CardRefundResult,
+  EfectoDeDevolucion,
   Inbox,
   GuardadoCancelOutcome,
   InboxOrder,
@@ -69,12 +70,23 @@ export const setMenuAvailability = async (
   body: { availableOnline: boolean; productIds?: string[]; categoryIds?: string[]; allProducts?: boolean },
 ): Promise<{ updated: number }> => (await api.put(`${base(venueId)}/menu/availability`, body)).data.data
 
-/** `tray:true` = la bandeja en primer plano: la cabecera le dice al servidor que mantenga abierta la tienda. */
-export const getInbox = async (venueId: string, opts: { tray: boolean; status?: 'all' | 'active'; cursor?: string }): Promise<Inbox> => {
+/**
+ * `tray:true` = la bandeja en primer plano: la cabecera le dice al servidor que mantenga abierta la tienda. `cursorEnEspera` pide la
+ * siguiente página de `pagadosEnEspera` (hz:be9ff982:D1), que tiene su propio cursor.
+ */
+export const getInbox = async (
+  venueId: string,
+  opts: { tray: boolean; status?: 'all' | 'active'; cursor?: string; cursorEnEspera?: string },
+): Promise<Inbox> => {
   const enviadoEn = Date.now()
   const data: Inbox = (
     await api.get(`${base(venueId)}/orders`, {
-      params: { status: opts.status ?? 'all', pausaSola: '1', ...(opts.cursor ? { cursor: opts.cursor } : {}) },
+      params: {
+        status: opts.status ?? 'all',
+        pausaSola: '1',
+        ...(opts.cursor ? { cursor: opts.cursor } : {}),
+        ...(opts.cursorEnEspera ? { cursorEnEspera: opts.cursorEnEspera } : {}),
+      },
       ...(opts.tray ? { headers: { 'x-online-orders-tray': '1' } } : {}),
     })
   ).data.data
@@ -103,6 +115,8 @@ export const rejectOrder = (venueId: string, orderId: string, reason: RejectReas
   act(venueId, orderId, 'reject', note ? { reason, note } : { reason })
 export const markReady = (venueId: string, orderId: string) => act(venueId, orderId, 'ready')
 export const markDelivered = (venueId: string, orderId: string) => act(venueId, orderId, 'delivered')
+/** hz:be9ff982:D1 · «Ya se entregó» de un pagado que venció sin llegada registrada: descuenta inventario, sin cocina ni dinero. */
+export const markDeliveredWithoutArrival = (venueId: string, orderId: string) => act(venueId, orderId, 'entregado-sin-llegada')
 export const cancelOrder = (venueId: string, orderId: string) => act(venueId, orderId, 'cancel')
 
 export const pauseOrdering = async (
@@ -123,19 +137,33 @@ export const getOnlineOrder = async (venueId: string, orderId: string): Promise<
   }
 }
 
-export const listCardRefunds = async (venueId: string, orderId: string): Promise<CardRefund[]> =>
-  (await api.get(`${base(venueId)}/orders/${orderId}/card-refunds`)).data.data
+/** hz:be9ff982:D1 · `efecto` va junto a `data`: qué le pasa al pedido si se reembolsa ahora. No viene en «Mi equipo» ni en un servidor viejo. */
+export const listCardRefunds = async (
+  venueId: string,
+  orderId: string,
+): Promise<{ refunds: CardRefund[]; efecto?: EfectoDeDevolucion }> => {
+  const { data, efecto } = (await api.get(`${base(venueId)}/orders/${orderId}/card-refunds`)).data
+  return { refunds: data, efecto }
+}
 
 /**
  * 🔴 `amount` en PESOS como texto («120.50»), nunca centavos. La llave y `expectedLatestRefundId` (la última devolución que vio el
  * operador, `null` si ninguna) son los del intento: los MISMOS en sus reintentos. D661: `destino` sólo en un pedido de «Nadie»
  * (sin él, el servidor devuelve a la tarjeta, como siempre). Ruling 61: sin el reenvío automático de `api.ts` (sólo esta petición):
- * una respuesta perdida queda en duda y la hoja sólo deja «Reintentar» lo mismo.
+ * una respuesta perdida queda en duda y la hoja sólo deja «Reintentar» lo mismo. hz:be9ff982:D1: `efecto`, el que el operador vio al
+ * confirmar (siempre que la lectura lo trajo).
  */
 export const createCardRefund = async (
   venueId: string,
   orderId: string,
-  body: { amount: string; reason: CardRefundReason; note?: string; expectedLatestRefundId: string | null; destino?: CardRefundDestino },
+  body: {
+    amount: string
+    reason: CardRefundReason
+    note?: string
+    expectedLatestRefundId: string | null
+    destino?: CardRefundDestino
+    efecto?: EfectoDeDevolucion
+  },
   idempotencyKey: string,
 ): Promise<CardRefundResult> =>
   (

@@ -137,3 +137,54 @@ describe('InviteAccept — no se pudo leer la invitación', () => {
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
   })
 })
+
+// hz:99e19f75:D15: quien entra con su contraseña ahora cae aquí; sin salida, no podía volver a lo suyo.
+describe('InviteAccept — «Ahora no»', () => {
+  const abrir = (isAuthenticated: boolean, userAlreadyHasPassword: boolean) => {
+    vi.mocked(useAuth).mockReturnValue({
+      isAuthenticated,
+      user: isAuthenticated ? { email: 'ana@ejemplo.com' } : null,
+      loginWithGoogle: vi.fn(),
+    } as any)
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        id: 'inv-1',
+        email: 'ana@ejemplo.com',
+        role: 'WAITER',
+        roleDisplayName: 'Mesero',
+        organizationName: 'Un negocio',
+        venueName: 'Sucursal',
+        inviterName: 'Dueña',
+        expiresAt: '2999-01-01T00:00:00.000Z',
+        status: 'PENDING',
+        userAlreadyHasPassword,
+      },
+    })
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/invite/tok-123']}>
+          <Routes>
+            <Route path="/invite/:token" element={<InviteAccept />} />
+            <Route path="/" element={<div>INICIO</div>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+  }
+
+  it.each([
+    ['con contraseña', true],
+    ['cuenta sin contraseña (Google)', false],
+  ])('con la sesión abierta, %s: «Ahora no» la regresa al inicio sin aceptar nada', async (_caso, conContrasena) => {
+    abrir(true, conContrasena)
+    fireEvent.click(await screen.findByRole('button', { name: 'Ahora no' }))
+    expect(await screen.findByText('INICIO')).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('sin sesión no sale: no hay inicio al que volver', async () => {
+    abrir(false, true)
+    await screen.findByRole('button', { name: /Verificar y aceptar/ })
+    expect(screen.queryByRole('button', { name: 'Ahora no' })).not.toBeInTheDocument()
+  })
+})

@@ -19,6 +19,7 @@ import {
   rejectOrder,
   markReady,
   markDelivered,
+  markDeliveredWithoutArrival,
   cancelOrder,
   pauseOrdering,
   serverMessage,
@@ -73,6 +74,14 @@ describe('onlineOrdering.service', () => {
     expect(cfg.headers).toBeUndefined()
   })
 
+  it('hz:be9ff982:D1 · getInbox: la siguiente página de los pagados en espera va con su propio cursor, sin latido', async () => {
+    get.mockResolvedValue({ data: { data: { orders: [] } } })
+    await getInbox('v1', { tray: false, cursorEnEspera: '2026-12-24T01:00:00.000Z_oo9' })
+    expect(get).toHaveBeenLastCalledWith(`${base}/orders`, {
+      params: { status: 'all', pausaSola: '1', cursorEnEspera: '2026-12-24T01:00:00.000Z_oo9' },
+    })
+  })
+
   it('getToPay: pide siempre los que esperan su hora (`salidas=1`), también al «Cargar más»', async () => {
     // hz:a5bfc2b4:D1: en la URL, como `pausaSola` (el CORS no deja pasar una cabecera nueva). Un servidor viejo lo ignora.
     get.mockResolvedValue({ data: { data: { toDeliver: [] } } })
@@ -92,6 +101,8 @@ describe('onlineOrdering.service', () => {
     expect(post).toHaveBeenLastCalledWith(`${base}/orders/o1/ready`, {})
     await markDelivered('v1', 'o1')
     expect(post).toHaveBeenLastCalledWith(`${base}/orders/o1/delivered`, {})
+    await markDeliveredWithoutArrival('v1', 'o1')
+    expect(post).toHaveBeenLastCalledWith(`${base}/orders/o1/entregado-sin-llegada`, {})
     await cancelOrder('v1', 'o1')
     expect(post).toHaveBeenLastCalledWith(`${base}/orders/o1/cancel`, {})
   })
@@ -103,10 +114,13 @@ describe('onlineOrdering.service', () => {
   })
 
   // ── Fase 2: devolver a la tarjeta (contrato del servidor: monto en PESOS como texto, llave en el encabezado) ──
-  it('listCardRefunds: GET …/orders/:orderId/card-refunds', async () => {
+  it('listCardRefunds: GET …/orders/:orderId/card-refunds, con el `efecto` que va junto a `data` (hz:be9ff982:D1)', async () => {
     get.mockResolvedValue({ data: { data: [{ id: 'r1', amount: '120.50' }] } })
-    expect(await listCardRefunds('v1', 'o1')).toEqual([{ id: 'r1', amount: '120.50' }])
+    // Un servidor viejo (o «Mi equipo») no manda `efecto`.
+    expect(await listCardRefunds('v1', 'o1')).toEqual({ refunds: [{ id: 'r1', amount: '120.50' }], efecto: undefined })
     expect(get).toHaveBeenLastCalledWith(`${base}/orders/o1/card-refunds`)
+    get.mockResolvedValue({ data: { data: [], efecto: 'SIN_LLEGADA' } })
+    expect(await listCardRefunds('v1', 'o1')).toEqual({ refunds: [], efecto: 'SIN_LLEGADA' })
   })
 
   it('createCardRefund: POST …/card-refund con Idempotency-Key y el monto en pesos como texto', async () => {

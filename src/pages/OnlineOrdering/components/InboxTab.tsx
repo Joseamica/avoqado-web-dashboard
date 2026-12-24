@@ -29,6 +29,7 @@ import {
   getSettings,
   getToPay,
   markDelivered,
+  markDeliveredWithoutArrival,
   markReady,
   onlineOrderingKeys,
   rejectOrder,
@@ -39,13 +40,16 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 import { useExtraPages } from '../hooks/useExtraPages'
 import { useOnlineOrdersInbox } from '../hooks/useOnlineOrdersInbox'
+import { useSinClicRepetido } from '../hooks/useSinClicRepetido'
 import { actionOutcome } from '../lib/actionOutcome'
 import { createChime, type Chime } from '../lib/chime'
+import { accionesEnEspera, marcaDelPedido } from '../lib/marcaDelPedido'
 import { pauseLabel } from '../lib/pauseLabel'
+import { textoSinCaja } from '../lib/sinCaja'
 import { spaceFolio } from '../lib/spaceFolio'
 import { invalidateToPay } from '../lib/toPayLive'
 import { AcceptDialog } from './AcceptDialog'
-import { CardRefundButton } from './CardRefundSheet'
+import { CardRefundButton, CardRefundSheet } from './CardRefundSheet'
 import { FolioSections, type FolioAction, type FolioHide } from './FolioSections'
 import { OrderCard, type OrderAction } from './OrderCard'
 import { PauseControl } from './PauseControl'
@@ -78,8 +82,16 @@ const SECTIONS: Array<{ key: keyof Inbox['counts']; match: (s: OnlineOrderStatus
   { key: 'done', match: s => s !== 'PENDING_ACCEPTANCE' && s !== 'ACCEPTED' && s !== 'READY' },
 ]
 
-type DialogState = { kind: 'accept' | 'reject' | 'cancel' | 'cancelFolio'; order: InboxOrder } | null
-type Act = { target: OnlineOrderStatus; run: () => Promise<unknown>; orderId?: string; okTitle?: string; hide?: FolioHide }
+type DialogState = { kind: 'accept' | 'reject' | 'cancel' | 'cancelFolio' | 'sinLlegada' | 'reembolso'; order: InboxOrder } | null
+type Act = {
+  target: OnlineOrderStatus
+  run: () => Promise<unknown>
+  orderId?: string
+  okTitle?: string
+  hide?: FolioHide
+  /** hz:be9ff982:D1 · «Ya se entregó» de un pagado en espera: un rechazo se dice con el texto del SERVIDOR, tal cual. */
+  sinLlegada?: true
+}
 
 /**
  * Bandeja de pedidos en línea. 🔴 No depende del plan (R14): los pedidos que ya llegaron se ven, se contestan y se pausan.
@@ -94,6 +106,7 @@ export function InboxTab() {
   const { hasPlan, canAnswer, canCancel, canPause, canRefund, keepsStoreOpen } = useOnlineOrderingStatus()
   const { data, isError, error, dataUpdatedAt, refetch: refetchInbox } = useOnlineOrdersInbox(venueId, { trayActive: () => keepsStoreOpen })
 
+  const sinClicRepetido = useSinClicRepetido()
   const [dialog, setDialog] = useState<DialogState>(null)
   // 409 CONFIRMING: «Aceptar» de ese pedido queda apagado hasta que una lectura EXITOSA posterior (dataUpdatedAt > la hora del
   // 409) lo traiga sin `cardStatus: 'CONFIRMING'`. Una relectura fallida no mueve `dataUpdatedAt`: sigue apagado.
@@ -103,6 +116,8 @@ export function InboxTab() {
   const [deliverIds, setDeliverIds] = useState<ReadonlySet<string>>(new Set())
   const reportDeliverIds = useCallback((ids: string[]) => setDeliverIds(new Set(ids)), [])
   const [touched, setTouched] = useState<ReadonlyMap<string, FolioHide>>(new Map())
+  // hz:be9ff982:D1: pagados en espera ya entregados: salen de su sección sin esperar a la relectura (que puede fallar o traerlos todavía).
+  const [entregados, setEntregados] = useState<ReadonlySet<string>>(new Set())
   const [soundOn, setSoundOn] = useState(readSoundPref)
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const pending = data?.counts.pending ?? 0
@@ -113,6 +128,18 @@ export function InboxTab() {
     dataUpdatedAt,
     async cursor => {
       const page = await getInbox(venueId, { tray: false, status: 'active', cursor })
+      return { items: page.orders, next: page.nextCursor }
+    },
+    onMoreError,
+    o => o.orderId,
+  )
+
+  const esperaMore = useExtraPages(
+    data?.pagadosEnEspera?.nextCursor ?? null,
+    dataUpdatedAt,
+    async cursorEnEspera => {
+      const { pagadosEnEspera: page } = await getInbox(venueId, { tray: false, cursorEnEspera })
+      if (!page) throw new Error('pagadosEnEspera') // esa lectura falló sola en el SERVIDOR: no es «no hay más»
       return { items: page.orders, next: page.nextCursor }
     },
     onMoreError,
@@ -142,6 +169,7 @@ export function InboxTab() {
     },
     onSuccess: (_res, a: Act) => {
       if (a.orderId && a.hide) setTouched(s => new Map(s).set(a.orderId!, a.hide!))
+      if (a.orderId && a.sinLlegada) setEntregados(s => new Set(s).add(a.orderId!))
       if (a.okTitle) toast({ title: a.okTitle })
       return refresh()
     },
@@ -149,7 +177,12 @@ export function InboxTab() {
     onError: (err: unknown, a: Act) => {
       const outcome = actionOutcome(err, a.target)
       if (a.orderId && a.hide && (outcome === 'success' || outcome === 'gone')) setTouched(s => new Map(s).set(a.orderId!, a.hide!))
+      if (a.orderId && a.sinLlegada && outcome === 'success') setEntregados(s => new Set(s).add(a.orderId!))
       if (outcome === 'success') return refresh()
+      if (a.sinLlegada && outcome !== 'network') {
+        toast({ title: serverMessage(err, t('inbox.outcome.error')), variant: 'destructive' })
+        return refresh()
+      }
       if (outcome === 'confirming' && a.orderId) setConfirmingSince(m => ({ ...m, [a.orderId!]: Date.now() }))
       const title =
         outcome === 'gone'
@@ -170,12 +203,14 @@ export function InboxTab() {
     },
   })
 
-  const run = (target: OnlineOrderStatus, fn: () => Promise<unknown>, orderId?: string, okTitle?: string, hide?: FolioHide) => {
+  const mandar = (a: Act) => {
     if (inFlight.current) return
     inFlight.current = true
     setDialog(null)
-    action.mutate({ target, run: fn, orderId, okTitle, hide })
+    action.mutate(a)
   }
+  const run = (target: OnlineOrderStatus, fn: () => Promise<unknown>, orderId?: string, okTitle?: string, hide?: FolioHide) =>
+    mandar({ target, run: fn, orderId, okTitle, hide })
 
   const onAction = (order: InboxOrder, a: OrderAction) => {
     if (a === 'ready') return run('READY', () => markReady(venueId, order.orderId))
@@ -192,15 +227,15 @@ export function InboxTab() {
     const c = latest(o)
     return { section, status: c.status, remainingCents: Math.round(c.remaining * 100) }
   }
+  const entregadoA = (order: InboxOrder) =>
+    order.customerName
+      ? t('folio.delivered', { folio: spaceFolio(order.orderNumber), name: order.customerName })
+      : t('folio.deliveredNoName', { folio: spaceFolio(order.orderNumber) })
   const onFolioAct = (order: FolioOrder, a: FolioAction) => {
     if (a === 'ready') return run('READY', () => markReady(venueId, order.orderId), order.orderId, undefined, hideOf(order, 'toDeliver'))
-    if (a === 'delivered') {
-      const okTitle = order.customerName
-        ? t('folio.delivered', { folio: spaceFolio(order.orderNumber), name: order.customerName })
-        : t('folio.deliveredNoName', { folio: spaceFolio(order.orderNumber) })
-      return run('COMPLETED', () => markDelivered(venueId, order.orderId), order.orderId, okTitle, hideOf(order, 'toDeliver'))
-    }
-    setDialog({ kind: 'cancelFolio', order })
+    if (a === 'delivered')
+      return run('COMPLETED', () => markDelivered(venueId, order.orderId), order.orderId, entregadoA(order), hideOf(order, 'toDeliver'))
+    setDialog({ kind: a, order })
   }
 
   const unlockSound = async () => {
@@ -224,20 +259,36 @@ export function InboxTab() {
     enabled: false,
     select: d => d.requiresAcceptance === false,
   }).data
-  const settingsNadie = useQuery({
+  const ajustes = useQuery({
     queryKey: onlineOrderingKeys.settings(venueId),
     queryFn: () => getSettings(venueId),
     enabled: !!venueId,
     retry: false,
-    select: st => st.requiresAcceptance === false,
   }).data
-  const nadieMode = toPayNadie ?? settingsNadie === true
+  const nadieMode = toPayNadie ?? ajustes?.requiresAcceptance === false
   const CLOSED: ReadonlySet<string> = new Set(['COMPLETED', 'REJECTED', 'EXPIRED', 'CANCELLED_BY_CUSTOMER', 'CANCELLED_BY_STAFF'])
   const nadieIds = [...(data?.orders ?? []), ...activeMore.items]
     .filter(o => o.requiresAcceptance === false && !CLOSED.has(o.status))
     .map(o => o.orderId)
+  // hz:be9ff982:D1: la hoja de reembolso no vive en el renglón (puede salir o cambiar de marca con ella abierta): aquí se sabe cómo va él.
+  // «Por entregar» tiene su propia consulta: de ahí se sabe si sigue (`deliverIds`).
+  const renglon =
+    dialog?.kind === 'reembolso'
+      ? [...(data?.pagadosEnEspera?.orders ?? []), ...esperaMore.items, ...(data?.orders ?? []), ...activeMore.items].find(
+          o => o.orderId === dialog.order.orderId,
+        )
+      : undefined
   const dialogs = (
     <>
+      {dialog?.kind === 'reembolso' && (
+        <CardRefundSheet
+          key={dialog.order.orderId}
+          venueId={venueId}
+          order={renglon ?? dialog.order}
+          enLaBandeja={`${renglon ? marcaDelPedido(renglon) : 'fuera'} ${deliverIds.has(dialog.order.orderId)}`}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'accept' && (
         <AcceptDialog
           order={dialog.order}
@@ -277,6 +328,40 @@ export function InboxTab() {
                 }
               >
                 {t('folio.cancelDialog.confirm')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+      {dialog?.kind === 'sinLlegada' && (
+        <AlertDialog open onOpenChange={open => !open && setDialog(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('inbox.enEspera.confirm.title')}</AlertDialogTitle>
+              <AlertDialogDescription>
+                <span className="block font-medium">
+                  {[t('inbox.card.folio', { folio: spaceFolio(dialog.order.orderNumber) }), dialog.order.customerName]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+                {t('inbox.enEspera.confirm.description')}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t('inbox.enEspera.confirm.back')}</AlertDialogCancel>
+              <AlertDialogAction
+                data-tour="online-inbox-sin-llegada-confirmar"
+                onClick={() =>
+                  mandar({
+                    target: 'COMPLETED',
+                    run: () => markDeliveredWithoutArrival(venueId, dialog.order.orderId),
+                    orderId: dialog.order.orderId,
+                    okTitle: entregadoA(dialog.order),
+                    sinLlegada: true,
+                  })
+                }
+              >
+                {t('inbox.enEspera.confirm.yes')}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -326,7 +411,7 @@ export function InboxTab() {
   if (!data) {
     // Misma forma que el return de abajo (3 huecos: encabezado · folios · resto) para que FolioSections no se desmonte al llegar la Bandeja.
     return (
-      <div className="space-y-4">
+      <div className="space-y-4" {...sinClicRepetido}>
         <>
           {isError ? (
             <Alert variant="destructive">
@@ -353,22 +438,35 @@ export function InboxTab() {
 
   const store = data.store
   const pause = pauseLabel(store, formatTime)
+  // hz:be9ff982:D1: sin caja conectada, ¿recibe de todos modos? `undefined` = falta leer los ajustes: no se afirma ni que sí ni que no.
+  const sinCaja = store?.status !== 'OFFLINE' || toPayNadie === false ? null : ajustes && textoSinCaja(ajustes)
   // Sin plan no llegan pedidos nuevos (el comensal recibe PLAN_REQUIRED) y quien no puede mantener abierta la tienda no
   // debe leer «deja la Bandeja abierta»: el texto no promete lo que no es cierto.
   const statusText = !hasPlan
     ? t('inbox.status.noPlan')
     : pause
       ? t(pause.key, pause.params)
-      : store?.status === 'OFFLINE' && nadieMode
-        ? t('inbox.status.offlineNadie')
-        : store?.status === 'OFFLINE' && !keepsStoreOpen
-          ? t('inbox.status.offlineNobody')
-          : t(`settings.status.${store?.status}`, { defaultValue: store?.status })
+      : sinCaja !== null
+        ? t(sinCaja ?? 'inbox.status.offline')
+        : store?.status === 'OFFLINE' && nadieMode
+          ? t('inbox.status.offlineNadie')
+          : store?.status === 'OFFLINE' && !keepsStoreOpen
+            ? t('inbox.status.offlineNobody')
+            : t(`settings.status.${store?.status}`, { defaultValue: store?.status })
   const soundSupported = chime().state() !== 'unsupported'
   const skewMs = Date.parse(data.serverTime) - dataUpdatedAt
 
+  // hz:be9ff982:D1: pagados con tarjeta que esperan su llegada. Sin el campo (servidor viejo) o sin ninguno, no se pinta nada.
+  const primeros = data.pagadosEnEspera?.orders ?? []
+  const vistos = new Set(primeros.map(o => o.orderId))
+  const enEsperaLeidos = [...primeros, ...esperaMore.items.filter(o => !vistos.has(o.orderId))]
+  const enEspera = enEsperaLeidos.filter(o => !entregados.has(o.orderId))
+  const yaEntregados = enEsperaLeidos.length - enEspera.length // siguen contados en una lectura de antes de entregarlos
+  const totalEnEspera = Math.max(0, (data.pagadosEnEspera?.total ?? 0) - yaEntregados)
+  const sinLlegada = Math.max(0, (data.counts.sinLlegada ?? 0) - yaEntregados)
+
   return (
-    <div className="space-y-4" data-testid="online-inbox">
+    <div className="space-y-4" data-testid="online-inbox" {...sinClicRepetido}>
       <>
         <div className="space-y-3 rounded-xl border border-input p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -380,9 +478,12 @@ export function InboxTab() {
             )}
             <PauseControl venueId={venueId} store={store} canPause={canPause} />
           </div>
-          <p className="text-sm text-muted-foreground">
-            {nadieMode ? t('inbox.keepsOpenNadie') : keepsStoreOpen ? t('inbox.keepsOpen') : t('inbox.viewOnly')}
-          </p>
+          {/* Si recibe sin caja, o falta leerlo, «sigue abierta mientras una terminal esté conectada» no sería cierto. */}
+          {sinCaja === null && (
+            <p className="text-sm text-muted-foreground">
+              {nadieMode ? t('inbox.keepsOpenNadie') : keepsStoreOpen ? t('inbox.keepsOpen') : t('inbox.viewOnly')}
+            </p>
+          )}
           {soundSupported ? (
             <div className="flex items-center gap-2">
               <Switch id="online-inbox-sound" checked={soundOn} onCheckedChange={toggleSound} data-tour="online-inbox-sound" />
@@ -393,6 +494,13 @@ export function InboxTab() {
           )}
         </div>
 
+        {sinLlegada > 0 && (
+          <Alert role="status" data-testid="aviso-sin-llegada">
+            <AlertDescription>
+              {t(canRefund ? 'inbox.enEspera.notice' : 'inbox.enEspera.noticeSinPermiso', { count: sinLlegada })}
+            </AlertDescription>
+          </Alert>
+        )}
         {isError && (
           <Alert>
             <WifiOff className="h-4 w-4" />
@@ -411,6 +519,62 @@ export function InboxTab() {
       </>
       {folioSections}
       <>
+        {totalEnEspera > 0 && (
+          <section className="space-y-2" data-testid="pagados-en-espera" data-tour="online-inbox-pagados-en-espera">
+            <h2 className="text-base font-semibold">
+              {t('inbox.enEspera.title')} <span className="text-muted-foreground">({totalEnEspera})</span>
+            </h2>
+            <p className="text-xs text-muted-foreground">{t('inbox.enEspera.help')}</p>
+            {enEspera.length < totalEnEspera && (
+              <p className="text-xs text-muted-foreground">
+                {t('inbox.sections.showing', { shown: enEspera.length, total: totalEnEspera })}
+              </p>
+            )}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {enEspera.map(order => {
+                const puede = accionesEnEspera(order)
+                const enCamino = action.isPending && !!action.variables?.sinLlegada && action.variables.orderId === order.orderId
+                return (
+                  <OrderCard
+                    key={order.orderId}
+                    order={order}
+                    skewMs={skewMs}
+                    canAnswer={canAnswer}
+                    canCancel={canCancel}
+                    busy={action.isPending}
+                    onAction={a => onAction(order, a)}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      {puede.entregar && canAnswer && (
+                        <Button
+                          size="sm"
+                          disabled={action.isPending}
+                          onClick={() => setDialog({ kind: 'sinLlegada', order })}
+                          data-tour="online-inbox-sin-llegada-entregado"
+                        >
+                          {t(enCamino ? 'inbox.enEspera.delivering' : 'inbox.enEspera.delivered')}
+                        </Button>
+                      )}
+                      {puede.reembolsar && canRefund && (
+                        <CardRefundButton
+                          venueId={venueId}
+                          order={order}
+                          disabled={action.isPending}
+                          onOpen={() => setDialog({ kind: 'reembolso', order })}
+                        />
+                      )}
+                    </div>
+                  </OrderCard>
+                )
+              })}
+            </div>
+            {esperaMore.next && (
+              <Button variant="outline" className="w-full" disabled={esperaMore.loading} onClick={() => void esperaMore.loadMore()}>
+                {t('inbox.sections.loadMore')}
+              </Button>
+            )}
+          </section>
+        )}
         {SECTIONS.map(section => {
           // Los folios de «Nadie» ya están en «Por entregar»: no se repiten en «En preparación».
           const seen = new Set(data.orders.map(o => o.orderId))
@@ -447,7 +611,9 @@ export function InboxTab() {
                       acceptLocked={order.orderId in confirmingSince && dataUpdatedAt <= confirmingSince[order.orderId]}
                       onAction={a => onAction(order, a)}
                     >
-                      {canRefund && <CardRefundButton venueId={venueId} order={order} />}
+                      {canRefund && (
+                        <CardRefundButton venueId={venueId} order={order} onOpen={() => setDialog({ kind: 'reembolso', order })} />
+                      )}
                     </OrderCard>
                   ))}
                 </div>

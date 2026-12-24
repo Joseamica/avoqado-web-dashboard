@@ -40,6 +40,7 @@ vi.mock('@/services/onlineOrdering.service', async importOriginal => ({
 import type { FolioOrder, GuardadoParaCaja, ToPayResponse } from '@/types/onlineOrdering'
 import { AlLlegarSection } from '../components/AlLlegarSection'
 import { FolioSections } from '../components/FolioSections'
+import { OrderCard } from '../components/OrderCard'
 import { SettingsTab } from '../components/SettingsTab'
 
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -279,6 +280,16 @@ describe('Bandeja · un pedido de salida de otro día dice el día', () => {
     ['por entregar sin hora de pago, de ayer y de salida', 'toDeliver', { remaining: 0, esDeSalida: true }, 'Pidió el 21 dic, 8:15 p.m.'],
   ] as const)('%s', async (_, section, over, linea) => {
     expect(await vista(section, over)).toHaveTextContent(`${linea} · 1 producto`)
+  })
+
+  // hz:be9ff982:D1: la tarjeta de «Pagados en espera» y «Últimas 24 horas», contra la hora del SERVIDOR y en la zona del negocio.
+  it.each([
+    ['de ayer en el negocio, aunque en UTC sea hoy', '2026-12-21T11:15:00.000Z', '21 dic, 8:15 p.m.'],
+    ['de hoy en el negocio', '2026-12-21T15:05:00.000Z', '12:05 a.m.'],
+  ])('la tarjeta de un pedido %s', (_, createdAt, texto) => {
+    const skewMs = Date.parse(SERVER) - Date.now()
+    render(<OrderCard order={folio({ createdAt })} skewMs={skewMs} canAnswer canCancel busy={false} onAction={vi.fn()} />)
+    expect(screen.getByText(texto)).toBeInTheDocument()
   })
 
   it('«Vence a las…»/«Vence en…» no cambia: un pedido normal lo sigue diciendo', async () => {

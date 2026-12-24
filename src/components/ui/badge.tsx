@@ -9,7 +9,7 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-primary text-primary-foreground shadow-sm hover:bg-primary/80',
+        default: 'border-transparent bg-primary text-primary-foreground shadow-sm', // sin hover: tapaba el color propio de quien la usa (hz:2d212ea6:D2)
         secondary: 'border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80',
         destructive: 'border-transparent bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/80',
         outline: 'bg-transparent text-muted-foreground border-border hover:bg-muted/40',

@@ -303,12 +303,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return 'home'
   }, [])
 
+  /** La entrada con contraseña encontró una invitación pendiente y ya navega hacia ella. */
+  const vaASuInvitacion = useRef(false)
+
   // Efecto para sincronizar el venue activo y manejar redirecciones
   useEffect(() => {
     if (isStatusLoading || !isAuthenticated || !user) return
     if (location.pathname === '/support/whatsapp' || (location.pathname === '/auth/google/callback' && sessionStorage.getItem('avoqado_support_google_intent') === '1')) return
     // La invitación decide sola qué enseña con cada sesión: nadie sale de ella al alta, a /venues/new ni a su panel (hz:99e19f75:D5).
-    if (location.pathname.startsWith('/invite/')) return
+    if (location.pathname.startsWith('/invite/')) {
+      vaASuInvitacion.current = false
+      return
+    }
+    // La entrada ya la mandó a su invitación; mientras esa pantalla se descarga, la ruta sigue siendo /login.
+    if (vaASuInvitacion.current && location.pathname === '/login') return
 
     const userVenues = user.venues || []
     const isSuperAdmin = user.role === 'SUPERADMIN'
@@ -486,17 +494,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       // Enterprise pattern: Handle users with no active venues but pending invitations
       // Instead of blocking login, we allow them to login and redirect to accept the invitation
-      if (data?.pendingInvitations && data.pendingInvitations.length > 0) {
+      // Si venía de una invitación que abrió (returnTo), gana ésa: abajo se respeta, igual que con Google.
+      const abrioOtra = new URLSearchParams(location.search).get('returnTo')?.startsWith('/invite/')
+      if (data?.pendingInvitations && data.pendingInvitations.length > 0 && !abrioOtra) {
         console.log('[AUTH] 🎫 User has pending invitations, redirecting to accept first one')
         const firstInvitation = data.pendingInvitations[0]
+        vaASuInvitacion.current = true
 
         // Show informative toast about the invitation
         toast({
-          title: t('toast.pending_invitation_title', { defaultValue: 'Tienes una invitación pendiente' }),
-          description: t('toast.pending_invitation_desc', {
-            defaultValue: `Te han invitado a unirte a ${firstInvitation.organizationName}`,
-            org: firstInvitation.organizationName,
-          }),
+          title: t('toast.pending_invitation_title'),
+          description: t('toast.pending_invitation_desc', { org: firstInvitation.organizationName }),
         })
 
         // Ensure auth state is synchronized before opening invitation flow
@@ -960,6 +968,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       // Redirect to Google OAuth
       window.location.href = authUrl
+
+      // Termina sólo si la persona vuelve con «Atrás» y el navegador restaura la página como la dejó (bfcache): mientras sale,
+      // el botón de quien llama sigue apagado, y al volver se prende. No borra lo guardado: con «Adelante» aún puede terminar
+      // en Google (hz:99e19f75:D19).
+      await new Promise<void>(volvio => {
+        const alMostrar = (e: PageTransitionEvent) => {
+          if (!e.persisted) return
+          window.removeEventListener('pageshow', alMostrar)
+          volvio()
+        }
+        window.addEventListener('pageshow', alMostrar)
+      })
     } catch (error: any) {
       // Con el almacenamiento bloqueado esto también truena: no puede tapar el aviso de abajo (hz:77148fd2:D2, Codex r2 #2).
       try {

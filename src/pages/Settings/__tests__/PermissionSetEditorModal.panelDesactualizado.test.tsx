@@ -14,7 +14,7 @@ const ESPERA = { timeout: 15000 }
 vi.setConfig({ testTimeout: 60000 })
 const PANEL = 'Hay una versión nueva del panel: recarga la página del navegador para guardar los permisos.'
 
-const h = vi.hoisted(() => ({ update: vi.fn(), toast: vi.fn(), recargarPanel: vi.fn() }))
+const h = vi.hoisted(() => ({ update: vi.fn(), create: vi.fn(), toast: vi.fn(), recargarPanel: vi.fn() }))
 
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ checkModuleAccess: () => false }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
@@ -23,7 +23,7 @@ vi.mock('@/services/rolePermission.service', () => ({
   default: { getRoleHierarchyInfo: async () => ({ success: true, data: { dependenciasDelEditor: {} } }) },
 }))
 vi.mock('@/services/permissionSet.service', () => ({
-  default: { update: (...a: unknown[]) => h.update(...a), create: async () => ({}) },
+  default: { update: (...a: unknown[]) => h.update(...a), create: (...a: unknown[]) => h.create(...a) },
 }))
 vi.mock('@/lib/permissions/editorDePermisos', async importOriginal => ({
   ...(await importOriginal<object>()),
@@ -65,6 +65,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   h.update.mockReset()
+  h.create.mockReset()
   h.toast.mockReset()
   h.recargarPanel.mockReset()
 })
@@ -100,10 +101,55 @@ describe('conjunto guardado desde un panel viejo', () => {
     expect(screen.queryByRole('button', { name: 'Recargar' })).not.toBeInTheDocument()
   })
 
+  describe('🔴 hz:76b83345:D1: quien guarda no puede otorgar una casilla: el aviso dice cuál', () => {
+    const TECHO = 'No puedes otorgar permisos que tu rol no tiene: Cerrar periodos y registrar pagos, Ver tokens de IA'
+    const message = 'No puedes otorgar permisos que tu rol no tiene: staffpay:close, billing:tokens:read'
+    const rechazo = { response: { status: 403, data: { message, code: 'TECHO_DE_PERMISOS' } } }
+
+    it('al editar', async () => {
+      h.update.mockRejectedValue(rechazo)
+      await guardar()
+      await waitFor(
+        () =>
+          expect(h.toast).toHaveBeenCalledWith({
+            title: 'Error al actualizar el conjunto de permisos',
+            description: TECHO,
+            variant: 'destructive',
+          }),
+        ESPERA,
+      )
+    })
+
+    it('al crear', async () => {
+      h.create.mockRejectedValue(rechazo)
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+      render(
+        <QueryClientProvider client={qc}>
+          <PermissionSetEditorModal open onClose={() => {}} permissionSet={null} venueId="v-1" />
+        </QueryClientProvider>,
+      )
+      await userEvent.type(await screen.findByPlaceholderText('Ej: Líder de Barra', {}, ESPERA), 'Barra')
+      await userEvent.click(screen.getByRole('button', { name: /^Estándar/ }))
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+      await waitFor(
+        () =>
+          expect(h.toast).toHaveBeenCalledWith({
+            title: 'Error al crear el conjunto de permisos',
+            description: TECHO,
+            variant: 'destructive',
+          }),
+        ESPERA,
+      )
+    })
+  })
+
   it('otro error sigue con su aviso de siempre y sin «Recargar»', async () => {
     h.update.mockRejectedValue({ response: { status: 500, data: { message: 'falló' } } })
     await guardar()
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })), ESPERA)
+    await waitFor(
+      () => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive', description: undefined })),
+      ESPERA,
+    )
     expect(screen.queryByRole('button', { name: 'Recargar' })).not.toBeInTheDocument()
   })
 })

@@ -11,6 +11,7 @@
   "expiredTitle": "Invitación Expirada",
   "loadFailedTitle": "No pudimos abrir tu invitación",
   "retry": "Reintentar",
+  "notNow": "Ahora no",
   "expiredDescription": "Esta invitación expiró el {{date}}. Por favor contacta al administrador del equipo para una nueva invitación.",
   "goToLogin": "Ir al Inicio de Sesión",
   "labels": {

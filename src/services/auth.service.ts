@@ -82,8 +82,8 @@ export const getAuthStatus = async (): Promise<AuthStatusResponse> => {
   return response.data
 }
 
-export const switchVenue = async (newVenueId: string) => {
-  const response = await api.post('/api/v1/dashboard/auth/switch-venue', { venueId: newVenueId })
+export const switchVenue = async (newVenueId: string, opciones?: { timeout: number }) => {
+  const response = await api.post('/api/v1/dashboard/auth/switch-venue', { venueId: newVenueId }, opciones)
   return response.data
 }
 

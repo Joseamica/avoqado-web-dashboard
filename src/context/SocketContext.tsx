@@ -7,6 +7,8 @@ interface SocketContextType {
   isConnected: boolean
   joinVenueRoom: (venueId: string) => void
   leaveVenueRoom: (venueId: string) => void
+  /** Abre otra conexión con las cookies de ahora: el SERVIDOR identifica cada una una sola vez, al abrirse (hz:99e19f75:D15). */
+  reconectar: () => void
 }
 
 // Recuperación tras una desconexión hecha por el servidor (ver SocketProvider).
@@ -19,6 +21,7 @@ const SocketContext = createContext<SocketContextType>({
   isConnected: false,
   joinVenueRoom: () => {},
   leaveVenueRoom: () => {},
+  reconectar: () => {},
 })
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -171,6 +174,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
         isConnected,
         joinVenueRoom,
         leaveVenueRoom,
+        reconectar: () => setGeneracion(g => g + 1),
       }}
     >
       {children}

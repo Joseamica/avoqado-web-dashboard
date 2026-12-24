@@ -13,7 +13,7 @@ import enOnline from '@/locales/en/onlineOrdering.json'
 import esOnline from '@/locales/es/onlineOrdering.json'
 import type { FolioOrder, InboxOrder } from '@/types/onlineOrdering'
 
-vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: (d: string) => `T(${d})` }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: (d: string) => `T(${d})`, formatDateISO: () => 'hoy' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 const getSettings = vi.fn()
 const getToPay = vi.fn()

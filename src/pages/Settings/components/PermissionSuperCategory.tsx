@@ -120,34 +120,34 @@ function PermissionCategoryGroup({
     return permisosQueCoinciden(categoryKey, searchTerm, t)
   }, [category.permissions, categoryKey, searchTerm, t])
 
-  // Check selection state for this category
+  // Con una búsqueda, el botón cuenta y cambia sólo lo que se ve: antes prendía también lo escondido (hz:99e19f75:D17).
   const { allSelected, noneSelected } = useMemo(() => {
-    const selected = category.permissions.filter(p => selectedPermissions.has(p))
+    const selected = filteredPermissions.filter(p => selectedPermissions.has(p))
     return {
-      allSelected: selected.length === category.permissions.length,
+      allSelected: selected.length === filteredPermissions.length,
       noneSelected: selected.length === 0,
     }
-  }, [category.permissions, selectedPermissions])
+  }, [filteredPermissions, selectedPermissions])
 
   const dep = useDependenciasDelEditor()
   // En el editor de PUESTOS (con dependencias a la vista) «a medias» el botón APAGA, como Square: nunca completa la categoría
   // de un golpe y concede dinero sin que se vea. El de conjuntos (`aMediasCompleta`) completa, como antes.
   const apagaAlTocar = dep && !dep.aMediasCompleta ? !noneSelected : allSelected
 
-  // Toggle all permissions in this category
+  // Toggle all visible permissions in this category
   const toggleAll = () => {
     if (disabled) return
 
     // Editor de roles con dependencias a la vista (hz:e255fb63:D3): lo que arrastra, primero se pregunta.
     if (dep) {
-      const candidatos = category.permissions.filter(p =>
+      const candidatos = filteredPermissions.filter(p =>
         apagaAlTocar ? selectedPermissions.has(p) && !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) : !selectedPermissions.has(p),
       )
       dep.pedir(`movil:${categoryKey}`, candidatos, !apagaAlTocar)
       return
     }
 
-    category.permissions.forEach(permission => {
+    filteredPermissions.forEach(permission => {
       // Skip critical permissions when deselecting
       if (!apagaAlTocar) {
         // Selecting all
