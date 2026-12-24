@@ -5,7 +5,7 @@ import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { productInventoryApi, type InventoryMovement } from '@/services/inventory.service'
+import { productInventoryApi } from '@/services/inventory.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { Loader2, TrendingUp, TrendingDown, Package } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -32,7 +32,7 @@ export function InventoryMovementsDialog({ open, onOpenChange, product }: Invent
     queryFn: async () => {
       if (!product) return []
       const response = await productInventoryApi.getMovements(venueId, product.id)
-      return response.data as InventoryMovement[]
+      return response.data.data // la lista viene dentro de `data`: con el sobre entero la pantalla se caía
     },
     enabled: !!venueId && !!product && open,
   })

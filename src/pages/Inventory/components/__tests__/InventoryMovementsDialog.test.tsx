@@ -1,0 +1,38 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import api from '@/api'
+import '@/i18n'
+import { InventoryMovementsDialog } from '../InventoryMovementsDialog'
+
+vi.mock('@/api', () => ({ default: { get: vi.fn() } }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+
+const VENTA = {
+  id: 'm1',
+  type: 'SALE',
+  quantity: -2,
+  previousStock: 10,
+  newStock: 8,
+  reason: 'Sold 2x Cerveza Corona',
+  createdAt: '2026-12-24T00:36:15.322Z',
+}
+const PRODUCTO = { id: 'p1', name: 'Cerveza Corona', sku: 'BEB-3', unit: 'UNIT', inventory: { currentStock: 8 } }
+
+const abre = () =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <InventoryMovementsDialog open onOpenChange={() => {}} product={PRODUCTO as never} />
+    </QueryClientProvider>,
+  )
+
+describe('Movimientos de un producto (hz:a71fa74a:D5)', () => {
+  beforeEach(() => vi.mocked(api.get).mockReset())
+
+  it('lee la lista del sobre que manda el servidor y dice de qué venta fue', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { message: 'Inventory movements for product p1', data: [VENTA] } })
+    abre()
+    expect(await screen.findByText(/2 × Cerveza Corona/)).toBeInTheDocument()
+    expect(screen.queryByText(/Sold 2x/)).not.toBeInTheDocument()
+  })
+})
