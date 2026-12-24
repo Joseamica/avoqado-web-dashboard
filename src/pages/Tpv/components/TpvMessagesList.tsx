@@ -67,7 +67,7 @@ const TYPE_CONFIG = {
     badgeBg: 'bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-400',
   },
   ACTION: {
-    label: 'Accion',
+    label: 'Acción',
     icon: MousePointerClick,
     borderColor: 'border-l-emerald-500',
     bgColor: 'bg-emerald-500/10',
@@ -271,7 +271,7 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
               color="text-blue-600 dark:text-blue-400"
             />
             <SummaryCard
-              label="Tasa de confirmacion"
+              label="Tasa de confirmación"
               value={`${summaryStats.confirmRate}%`}
               icon={CheckCircle2}
               color="text-emerald-600 dark:text-emerald-400"
@@ -308,7 +308,7 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
               options={[
                 { value: 'ANNOUNCEMENT', label: 'Anuncio' },
                 { value: 'SURVEY', label: 'Encuesta' },
-                { value: 'ACTION', label: 'Accion' },
+                { value: 'ACTION', label: 'Acción' },
               ]}
               selectedValues={typeFilter}
               onApply={handleTypeFilter}
@@ -357,7 +357,7 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
               </div>
               <p className="text-sm font-medium">No hay mensajes</p>
               <p className="text-xs text-muted-foreground mt-1 max-w-[280px]">
-                Envia anuncios, encuestas o acciones a tus terminales con el boton "Nuevo mensaje"
+                Envía anuncios, encuestas o acciones a tus terminales con el botón "Nuevo mensaje"
               </p>
             </CardContent>
           </Card>
@@ -411,7 +411,7 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
                         {/* Meta row + delivery progress */}
                         <div className="flex items-center gap-3 mt-2.5">
                           <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                            <span>{DateTime.fromISO(message.createdAt).toRelative()}</span>
+                            <span>{DateTime.fromISO(message.createdAt).toRelative({ locale: 'es' })}</span>
                             <span className="hidden sm:inline">
                               {message.createdByName}
                             </span>
@@ -542,9 +542,9 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
                                   </Badge>
                                   <span className="text-[11px] text-muted-foreground min-w-[60px] text-right">
                                     {delivery.acknowledgedAt
-                                      ? DateTime.fromISO(delivery.acknowledgedAt).toRelative()
+                                      ? DateTime.fromISO(delivery.acknowledgedAt).toRelative({ locale: 'es' })
                                       : delivery.deliveredAt
-                                        ? DateTime.fromISO(delivery.deliveredAt).toRelative()
+                                        ? DateTime.fromISO(delivery.deliveredAt).toRelative({ locale: 'es' })
                                         : '-'}
                                   </span>
                                 </div>
@@ -579,11 +579,11 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
                         </span>
                         {message.expiresAt && (
                           <span>
-                            Expira: {DateTime.fromISO(message.expiresAt).toRelative()}
+                            Expira: {DateTime.fromISO(message.expiresAt).toRelative({ locale: 'es' })}
                           </span>
                         )}
                         <span>
-                          Confirmacion: {message.requiresAck ? 'Requerida' : 'Opcional'}
+                          Confirmación: {message.requiresAck ? 'Requerida' : 'Opcional'}
                         </span>
                         {message.targetType === 'SPECIFIC_TERMINALS' && (
                           <span>Destino: {message.targetTerminalIds.length} terminales</span>
