@@ -2132,7 +2132,7 @@
       "COBRO_AL_VENCER_REVISAR": "Plan charge under review: the amount changed",
       "COBRO_AL_VENCER_FALLO": "Could not charge the plan to the saved card",
       "COBRO_AL_VENCER_PENDIENTE": "Plan charge postponed: the plan was extended",
-      "COBRO_AL_VENCER_REEMPLAZADO": "Pending plan charge dropped: there is another plan",
+      "COBRO_AL_VENCER_REEMPLAZADO": "Pending plan charge dropped: there was another purchase",
       "HYBRID_PURCHASE_CANCELLED": "Purchase cancelled",
       "HYBRID_PURCHASE_EXPIRED": "Feature purchase expired",
       "HYBRID_RENEWAL_CANCELLED": "Renewal cancelled",

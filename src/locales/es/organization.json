@@ -2132,7 +2132,7 @@
       "COBRO_AL_VENCER_REVISAR": "Cobro del plan en revisión: cambió el importe",
       "COBRO_AL_VENCER_FALLO": "No se pudo cobrar el plan a la tarjeta guardada",
       "COBRO_AL_VENCER_PENDIENTE": "Cobro del plan pospuesto: el plan se extendió",
-      "COBRO_AL_VENCER_REEMPLAZADO": "Cobro pendiente del plan retirado: hay otro plan",
+      "COBRO_AL_VENCER_REEMPLAZADO": "Cobro pendiente del plan retirado: hubo otra compra",
       "HYBRID_PURCHASE_CANCELLED": "Compra cancelada",
       "HYBRID_PURCHASE_EXPIRED": "Compra de funciones vencida",
       "HYBRID_RENEWAL_CANCELLED": "Renovación cancelada",
