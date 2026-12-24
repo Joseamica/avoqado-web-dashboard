@@ -307,6 +307,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (isStatusLoading || !isAuthenticated || !user) return
     if (location.pathname === '/support/whatsapp' || (location.pathname === '/auth/google/callback' && sessionStorage.getItem('avoqado_support_google_intent') === '1')) return
 
+    // La invitación decide sola a dónde sigue (al aceptar va a «/»): sin esto, quien aún no tiene sucursales salía de aquí hacia
+    // «abrir un negocio» antes de poder aceptarla (hz:99e19f75:D15).
+    if (location.pathname.startsWith('/invite/')) return
+
     const userVenues = user.venues || []
     const isSuperAdmin = user.role === 'SUPERADMIN'
     const accessibleVenues = isSuperAdmin ? allVenues : userVenues
@@ -494,7 +498,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       // Enterprise pattern: Handle users with no active venues but pending invitations
       // Instead of blocking login, we allow them to login and redirect to accept the invitation
-      if (data?.pendingInvitations && data.pendingInvitations.length > 0) {
+      // Si venía de una invitación que abrió (returnTo), gana ésa: abajo se respeta, igual que con Google.
+      const abrioOtra = new URLSearchParams(location.search).get('returnTo')?.startsWith('/invite/')
+      if (data?.pendingInvitations && data.pendingInvitations.length > 0 && !abrioOtra) {
         console.log('[AUTH] 🎫 User has pending invitations, redirecting to accept first one')
         const firstInvitation = data.pendingInvitations[0]
 
