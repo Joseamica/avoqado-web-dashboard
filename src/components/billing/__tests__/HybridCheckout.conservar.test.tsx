@@ -418,6 +418,23 @@ describe('con otra compra que ya estaba', () => {
   })
 
   it.each([
+    ['sin respuesta', new Error('Network Error'), null],
+    ['con un motivo', { response: { status: 409, data: { message: 'La oferta cambió.' } } }, 'La oferta cambió.'],
+  ])('si terminó y la cancelación llegó %s, no le pide retomarla; el motivo sí se ve', async (_caso, falla, motivo) => {
+    hay(ajena())
+    montar()
+    vi.mocked(hybridBilling.cancel).mockImplementation(async () => {
+      hay(ajena({ status: 'CANCELLED' }))
+      throw falla
+    })
+    await userEvent.click(await cancelar())
+    expect(await screen.findByText(billing.hybrid.closed)).toBeInTheDocument()
+    expect(screen.queryByText(billing.hybrid.error)).toBeNull()
+    if (motivo) expect(screen.getByText(motivo)).toBeInTheDocument()
+    else expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each([
     ['ya pagada', { status: 'DELIVERING' }, 'Tu compra de Plan Pro ya se pagó; se está activando.'],
     [
       'en revisión',

@@ -480,6 +480,8 @@ export function HybridCheckout({
       timeZone: timezone,
     }).format(new Date(value))
   const recoveryError = current.isError || (attemptId && status.isError)
+  // Se perdió la respuesta, pero la relectura ya dice que terminó: «retoma el mismo intento» la contradice. Un motivo del SERVIDOR sí se ve.
+  const aviso = purchase && finished(purchase.status) && error === t('hybrid.error') ? null : error
   const paymentUrl = safePaymentUrl(payment?.paymentUrl)
   // The one-click Básico: the saved card already paid the first invoice; nothing to open, delivery follows. Also after a
   // reload, when only the purchase says it (PAID / DELIVERING): «activando», never «Cancelar este intento».
@@ -562,9 +564,9 @@ export function HybridCheckout({
           {t('hybrid.offline')}
         </p>
       )}
-      {(error || recoveryError) && (
+      {(aviso || recoveryError) && (
         <div ref={alertRef} role="alert" className="space-y-2 rounded-xl border border-destructive p-4">
-          <p>{error ?? t('hybrid.error')}</p>
+          <p>{aviso ?? t('hybrid.error')}</p>
           {recoveryError && (
             <Button
               variant="outline"
