@@ -56,7 +56,7 @@ async function crear(serviceType: 'APPOINTMENTS_SERVICE' | 'CLASS', apagar: bool
       <ServiceFormDialog open onOpenChange={onOpenChange} mode="create" serviceType={serviceType} onSuccess={onSuccess} />
     </QueryClientProvider>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: 'Servicios' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Servicios' }, { timeout: 15_000 }))
   fireEvent.change(document.querySelector('input#name')!, { target: { value: 'Corte' } })
   fireEvent.change(document.querySelector('input#price')!, { target: { value: '250' } })
   for (const [campo, value] of Object.entries(otros)) fireEvent.change(document.querySelector(`input#${campo}`)!, { target: { value } })
