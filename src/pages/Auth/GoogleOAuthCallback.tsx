@@ -103,7 +103,7 @@ const GoogleOAuthCallback: React.FC = () => {
           })
         } else {
           toast({
-            title: result?.message || t('auth.google.success'),
+            title: t('auth.google.success'),
             description: isNewUser ? t('auth.google.welcomeNewUser') : undefined,
           })
         }

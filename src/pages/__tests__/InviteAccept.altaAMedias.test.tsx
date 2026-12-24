@@ -15,7 +15,7 @@ import { reiniciarCanjesParaPruebas } from '@/lib/googleSignupIntent'
 import { stashInviteToken } from '@/lib/pendingInvitation'
 import api from '@/api'
 
-const avisos = vi.hoisted(() => [] as { description?: string }[])
+const avisos = vi.hoisted(() => [] as { title?: string; description?: string }[])
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: object) => void avisos.push(a) }) }))
 vi.mock('@/api', () => ({ __esModule: true, default: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('react-i18next', () => {
@@ -388,6 +388,14 @@ describe('«Continuar con Google» desde la invitación', () => {
       google: { entra: { ...SIN_SUCURSAL, venues: [LA_QUE_INVITA] }, respuesta: { isNewUser: true } },
     })
     await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('🔴 al entrar, el título del aviso es el del panel y no el del SERVIDOR, que viene en inglés', async () => {
+    avisos.length = 0
+    await irAGoogleYVolver(DESDE_EL_LOGIN, 'code=c-1&state=s-1', {
+      google: { entra: CON_SUCURSAL_ACTIVA, respuesta: { message: 'Login successful' } },
+    })
+    await waitFor(() => expect(avisos.at(-1)?.title).toBe('auth.google.success'))
   })
 
   it('quien ya tenía cuenta regresa a su invitación pendiente', async () => {
