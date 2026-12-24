@@ -1899,6 +1899,7 @@
       "adjustment": "adjustment",
       "sold_one": "sold",
       "sold_other": "sold",
+      "soldOf": "Sale: {{qty}} × {{product}}",
       "usage": "used",
       "sale": "sale",
       "return": "return",

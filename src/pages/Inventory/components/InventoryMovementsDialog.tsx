@@ -11,6 +11,7 @@ import { Loader2, TrendingUp, TrendingDown, Package } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { Product } from '@/types'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { translateReason } from '../movementReason'
 
 interface InventoryMovementsDialogProps {
   open: boolean
@@ -145,7 +146,7 @@ export function InventoryMovementsDialog({ open, onOpenChange, product }: Invent
                           {movement.reason && (
                             <div className="flex gap-2">
                               <span className="text-xs text-muted-foreground">{t('rawMaterials.movements.reason')}:</span>
-                              <span className="text-xs text-foreground">{movement.reason}</span>
+                              <span className="text-xs text-foreground">{translateReason(t, movement.reason, movement.quantity, true)}</span>
                             </div>
                           )}
                           {movement.reference && (
