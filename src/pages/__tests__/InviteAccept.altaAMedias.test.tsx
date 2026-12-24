@@ -63,7 +63,7 @@ const ALTA_A_MEDIAS: Usuario = {
   wizardVersion: 2,
   onboardingCompleted: false,
   venues: [VACIA],
-  organizationMemberships: [{ organizationId: VACIA.organizationId }],
+  organizationMemberships: [{ organizationId: VACIA.organizationId, role: 'OWNER' }],
 }
 // Se registró y se fue antes de poner los datos de su negocio: todavía no nace su sucursal.
 const ALTA_SIN_SUCURSAL: Usuario = { ...ALTA_A_MEDIAS, venues: [] }
@@ -97,7 +97,10 @@ function abrir(
           ? {
               ...actual,
               venues: [...actual.venues, laQueInvita],
-              organizationMemberships: [...(actual.organizationMemberships ?? []), { organizationId: LA_QUE_INVITA.organizationId }],
+              organizationMemberships: [
+                ...(actual.organizationMemberships ?? []),
+                { organizationId: LA_QUE_INVITA.organizationId, role: laQueInvita.role === 'OWNER' ? 'OWNER' : 'MEMBER' },
+              ],
             }
           : actual
       return { data: { authenticated: !!user, user } }
@@ -229,7 +232,10 @@ describe('La sucursal que invita todavía no está activada', () => {
   const yaAceptada = (role: string, sesion: Usuario): Usuario => ({
     ...sesion,
     venues: [...sesion.venues, { ...SIN_ACTIVAR, role }],
-    organizationMemberships: [...sesion.organizationMemberships!, { organizationId: SIN_ACTIVAR.organizationId }],
+    organizationMemberships: [
+      ...sesion.organizationMemberships!,
+      { organizationId: SIN_ACTIVAR.organizationId, role: role === 'OWNER' ? 'OWNER' : 'MEMBER' },
+    ],
   })
 
   it.each(CASOS)('🔴 y al volver como %s, %s, tampoco', async (role, _, sesion) => {
@@ -305,6 +311,12 @@ describe('Invitación abierta por otras personas con sesión', () => {
 })
 
 describe('Lo que no cambia', () => {
+  it('🔴 si la quitaron del otro negocio, regresa a su alta: la membresía de empleada se queda, su sucursal no', async () => {
+    const otra = { organizationId: LA_QUE_INVITA.organizationId, role: 'MEMBER' }
+    abrir('/', { sesion: { ...ALTA_A_MEDIAS, organizationMemberships: [...ALTA_A_MEDIAS.organizationMemberships!, otra] } })
+    await caeEn('/setup')
+  })
+
   it.each([ALTA_A_MEDIAS, ALTA_SIN_SUCURSAL])('un alta a medias sin invitación también va a /setup al iniciar sesión', async cuenta => {
     abrir('/login', { cuenta })
     await userEvent.click(await screen.findByRole('button', { name: 'entrar' }))
