@@ -44,7 +44,6 @@ function Pagina({ liga }: { liga: string }) {
     networkMode: 'always',
     retry: false,
     onSuccess: () => {
-      setNoGuardado(false) // era de un envío anterior
       queryClient.setQueryData(queryKey, (d: typeof consulta.data) => d && { ...d, estado: 'ENVIADO' as const })
       void recargar() // ya enviado, el SERVIDOR dice si falta la dirección del local
     },
@@ -158,7 +157,10 @@ function Pagina({ liga }: { liga: string }) {
             documento={documento}
             maxBytes={data.maxBytes}
             bloqueado={!enLinea || enviar.isPending}
-            subir={(archivo, avance) => documentosDelNegocio.subir(liga, token, documento.key, archivo, avance)}
+            subir={(archivo, avance) => {
+              setNoGuardado(false) // el aviso habla del último archivo: ahora es éste
+              return documentosDelNegocio.subir(liga, token, documento.key, archivo, avance)
+            }}
             alTerminar={recargar}
             alQuedarFuera={() => setNoGuardado(true)}
           />

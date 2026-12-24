@@ -210,21 +210,36 @@ describe('subir los documentos desde el correo', () => {
     expect(screen.queryByText(/Revisa tu conexión/)).not.toBeInTheDocument()
   })
 
-  it('el aviso de un archivo que no entró no se repite en el siguiente envío', async () => {
-    const enviado = datos([], { estado: 'ENVIADO', documentos: [] })
+  it('el aviso de un archivo que no entró se va al guardar otro, aunque envíe el otro teléfono', async () => {
     api.ver
       .mockResolvedValueOnce(datos([]))
       .mockResolvedValueOnce(datos(CUATRO, { estado: 'RECHAZADO' }))
-      .mockResolvedValue(enviado)
-    api.subir.mockRejectedValue(falla(410, { code: 'DOCUMENTOS_YA_ENVIADOS' }))
-    api.enviar.mockResolvedValue(undefined as never)
+      .mockResolvedValue(datos([], { estado: 'ENVIADO', documentos: [] }))
+    api.subir.mockRejectedValueOnce(falla(410, { code: 'DOCUMENTOS_YA_ENVIADOS' })).mockResolvedValue(undefined as never)
     montar()
     await screen.findByText('0 de 4 documentos listos')
     elegir('Identificación oficial')
     await screen.findByText('4 de 4 documentos listos')
-    fireEvent.click(enviar())
+    elegir('Identificación oficial')
     expect(await screen.findByText('Recibimos tus documentos')).toBeVisible()
     expect(screen.queryByText(/no se guardó/)).not.toBeInTheDocument()
+  })
+
+  it('si no pudo recargar y toca «Enviar a Revisión», sigue diciendo que ese archivo quedó fuera', async () => {
+    api.ver
+      .mockResolvedValueOnce(datos(CUATRO))
+      .mockRejectedValueOnce(falla())
+      .mockResolvedValue(datos([], { estado: 'ENVIADO', documentos: [] }))
+    api.subir.mockRejectedValue(falla(410, { code: 'DOCUMENTOS_YA_ENVIADOS' }))
+    api.enviar.mockResolvedValue(undefined as never)
+    montar()
+    await screen.findByText('4 de 4 documentos listos')
+    elegir('Identificación oficial')
+    await waitFor(() => expect(api.ver).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(enviar()).toBeEnabled())
+    fireEvent.click(enviar())
+    expect(await screen.findByText('Recibimos tus documentos')).toBeVisible()
+    expect(screen.getByRole('alert')).toHaveTextContent('El último archivo que elegiste no se guardó')
   })
 
   it('sin internet al abrir: reintentar; sin clave: volver al correo', async () => {
