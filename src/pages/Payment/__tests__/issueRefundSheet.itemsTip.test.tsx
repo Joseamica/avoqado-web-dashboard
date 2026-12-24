@@ -304,6 +304,20 @@ describe('IssueRefundSheet: la parte del servicio regresa con el producto', () =
     expect(screen.getByText('Reembolso de $330.00')).toBeInTheDocument()
   })
 
+  it('lo elegido no cabe en este cobro: el botón se apaga y dice cuánto queda; al caber, el aviso se va', async () => {
+    const user = userEvent.setup()
+    mount({ ...conServicio, maxRefundable: 340, remainingSaleAmount: 340 })
+    const aviso = 'Lo elegido suma $350.00 y de la venta de este cobro quedan $340.00 por devolver. Quita productos o usa «Reembolsos por importe».'
+    expect(screen.queryByRole('status')).toBeNull()
+    await user.click(screen.getByText('Arrachera'))
+    await user.click(screen.getByText('Agua'))
+    expect(screen.getByRole('status')).toHaveTextContent(aviso)
+    expect(next()).toBeDisabled()
+    await user.click(screen.getByText('Agua'))
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(next()).toBeEnabled()
+  })
+
   it('ya devuelto: enseña lo que regresó, sin explicar nada más', () => {
     mount({ ...conServicio, orderItems: [{ ...conServicio.orderItems[0], priorRefundedQty: 1, priorRefundedAmount: 330 }, conServicio.orderItems[1]] })
     expect(screen.getByText('$330.00')).toBeInTheDocument()

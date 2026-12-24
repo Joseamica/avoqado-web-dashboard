@@ -489,6 +489,16 @@ export function IssueRefundSheet({
         {/* Footer — `flex-wrap`: en «Reabastecer existencias» van tres botones y a 375 px no caben en un renglón; sin él,
             la ventana se ensancha más que la pantalla y corta el importe de la fila (hz:fadcb147:D36). */}
         <div className="flex flex-wrap items-center justify-end gap-3 px-6 py-4 border-t border-border/60">
+          {/* hz:28d26371:D3: sin esto el botón sólo se apagaba (cuenta dividida, o lo elegido con su servicio pasa de lo que queda). */}
+          {tab === 'items' && itemStep === 'select' && itemsRefundAmount > 0 && !itemsCanProceedSelect && (
+            <p role="status" className="basis-full text-sm text-destructive">
+              {t('refund.items.exceeds', {
+                defaultValue: `Lo elegido suma ${Currency(itemsRefundAmount)} y de la venta de este cobro quedan ${Currency(remainingSaleAmount)} por devolver. Quita productos o usa «Reembolsos por importe».`,
+                selected: Currency(itemsRefundAmount),
+                remaining: Currency(remainingSaleAmount),
+              })}
+            </p>
+          )}
           {tab === 'items' && itemStep === 'restock' && (
             <Button
               variant="secondary"
