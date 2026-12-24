@@ -3,7 +3,7 @@
  *
  * El `AuthProvider` y las pantallas son los REALES (el desvío lo hacía el proveedor, no la página); sólo se simula la API.
  */
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom'
@@ -71,7 +71,7 @@ const CON_SUCURSAL_ACTIVA: Usuario = { id: 's-1', email: CORREO, role: 'ADMIN', 
 
 /**
  * `cuenta` es quien inicia sesión con contraseña cuando se abrió sin sesión. `seCorta`: el SERVIDOR acepta pero su respuesta no
- * llega; con «y-la-sesion» tampoco llega la siguiente lectura de la sesión.
+ * llega; con «y-la-sesion» tampoco llega la siguiente lectura de la sesión. `google`: lo que contesta el SERVIDOR al volver de Google.
  */
 function abrir(
   ruta: string,
@@ -81,7 +81,15 @@ function abrir(
     invitacion = {},
     seCorta,
     laQueInvita = LA_QUE_INVITA,
-  }: { sesion?: Usuario; cuenta?: Usuario; invitacion?: object; seCorta?: 'aceptar' | 'y-la-sesion'; laQueInvita?: { role?: string } },
+    google = {},
+  }: {
+    sesion?: Usuario
+    cuenta?: Usuario
+    invitacion?: object
+    seCorta?: 'aceptar' | 'y-la-sesion'
+    laQueInvita?: { role?: string }
+    google?: { rechazo?: string; entra?: Usuario; respuesta?: object }
+  },
 ) {
   let actual = sesion ?? null
   let aceptada = false
@@ -105,6 +113,7 @@ function abrir(
           : actual
       return { data: { authenticated: !!user, user } }
     }
+    if (url.endsWith('/google/url')) return { data: { authUrl: '#google' } }
     return { data: { ...INVITACION, ...invitacion } }
   })
   mockedApi.post.mockImplementation(async (url: string) => {
@@ -116,13 +125,24 @@ function abrir(
       return { data: { message: 'ok', user: { id: 's-1', organizationId: LA_QUE_INVITA.organizationId }, tokens: {} } }
     }
     if (url.endsWith('/auth/login')) actual = cuenta ?? null
+    if (url.includes('/auth/google/')) {
+      if (google.rechazo) throw { response: { status: 403, data: { code: google.rechazo, message: 'motivo del servidor' } } }
+      actual = google.entra ?? actual
+      return { data: { isNewUser: false, ...google.respuesta } }
+    }
     return { data: { isNewUser: false } }
   })
 
   const Donde = () => <output data-testid="ruta">{useLocation().pathname}</output>
   const Entrar = () => {
-    const { login } = useAuth()
-    return <button onClick={() => login({ email: CORREO, password: 'x' })}>entrar</button>
+    const { login, loginWithGoogle, loginWithOneTap } = useAuth()
+    return (
+      <>
+        <button onClick={() => login({ email: CORREO, password: 'x' })}>entrar</button>
+        <button onClick={() => loginWithGoogle()}>entrar con Google</button>
+        <button onClick={() => loginWithOneTap('credencial')}>un toque</button>
+      </>
+    )
   }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -307,6 +327,75 @@ describe('Invitación abierta por otras personas con sesión', () => {
     abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false } })
     await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/la-que-invita/home')
+  })
+})
+
+// hz:99e19f75:D8. Con PIN, Google no puede terminar la invitación de quien todavía no tiene cuenta: el SERVIDOR contesta 403.
+describe('«Continuar con Google» desde la invitación', () => {
+  const DESDE_LA_INVITACION = ['/invite/tok-1', 'continueWithGoogle'] as const
+  const DESDE_INICIA_SESION_AQUI = ['/login?returnTo=%2Finvite%2Ftok-1', 'entrar con Google'] as const
+  const DESDE_EL_LOGIN = ['/login', 'entrar con Google'] as const
+
+  async function irAGoogleYVolver([desde, boton]: readonly [string, string], vuelta: string, opciones: Parameters<typeof abrir>[1] = {}) {
+    window.location.hash = ''
+    abrir(desde, {})
+    await userEvent.click(await screen.findByRole('button', { name: boton }))
+    await waitFor(() => expect(window.location.hash).toBe('#google'))
+    cleanup() // Google es otra página: al volver sólo queda lo guardado en la pestaña.
+    abrir(`/auth/google/callback?${vuelta}`, opciones)
+  }
+
+  it.each([
+    ['pide PIN', DESDE_LA_INVITACION, 'code=c-1&state=s-1', 'INVITACION_PIDE_PIN'],
+    ['pide PIN y entró por «Inicia sesión aquí»', DESDE_INICIA_SESION_AQUI, 'code=c-1&state=s-1', 'INVITACION_PIDE_PIN'],
+    ['eligió otro correo, sin cuenta', DESDE_LA_INVITACION, 'code=c-1&state=s-1', 'INVITACION_NO_VALIDA'],
+    ['canceló en Google', DESDE_LA_INVITACION, 'error=access_denied', undefined],
+  ])('🔴 %s: regresa a su invitación, con el formulario para terminarla', async (_, desde, vuelta, rechazo) => {
+    await irAGoogleYVolver(desde, vuelta, { google: { rechazo } })
+    expect(await screen.findByLabelText('labels.pinRequired')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'acceptButton' })).toBeInTheDocument()
+    expect(ruta()).toBe('/invite/tok-1')
+    expect(sessionStorage).toHaveLength(0) // nada se queda para el siguiente inicio de sesión
+  })
+
+  // La borraron con la invitación viva: Google le crea la cuenta sin sucursal y la invitación sigue esperando su PIN.
+  const SIN_SUCURSAL: Usuario = { id: 's-1', email: CORREO, role: 'VIEWER', venues: [] }
+  const ESPERA_SU_PIN = { entra: SIN_SUCURSAL, respuesta: { isNewUser: true, pendingInvitations: [{ token: 'tok-1' }] } }
+
+  it.each([
+    ['desde la invitación', DESDE_LA_INVITACION],
+    ['desde un inicio de sesión normal', DESDE_EL_LOGIN],
+  ])('🔴 la cuenta recién creada que espera su PIN va a ponerlo, no a crear una sucursal (%s)', async (_, desde) => {
+    await irAGoogleYVolver(desde, 'code=c-1&state=s-1', { google: ESPERA_SU_PIN })
+    await botonDeAceptar()
+    expect(screen.getByLabelText('labels.pinRequired')).toBeInTheDocument()
+    expect(ruta()).toBe('/invite/tok-1')
+  })
+
+  it('sin PIN, Google ya la dejó aceptada: entra a su panel y no reabre la liga usada', async () => {
+    await irAGoogleYVolver(DESDE_LA_INVITACION, 'code=c-1&state=s-1', {
+      google: { entra: { ...SIN_SUCURSAL, venues: [LA_QUE_INVITA] }, respuesta: { isNewUser: true } },
+    })
+    await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('quien ya tenía cuenta regresa a su invitación pendiente', async () => {
+    await irAGoogleYVolver(DESDE_LA_INVITACION, 'code=c-1&state=s-1', { google: { entra: CON_SUCURSAL_ACTIVA } })
+    await botonDeAceptar()
+    expect(ruta()).toBe('/invite/tok-1')
+  })
+
+  it.each([
+    ['la que espera su PIN va a su invitación', ESPERA_SU_PIN, '/invite/tok-1'],
+    [
+      'la que ya quedó aceptada entra a su panel',
+      { entra: { ...SIN_SUCURSAL, venues: [LA_QUE_INVITA] }, respuesta: { isNewUser: true } },
+      '/venues/la-que-invita/home',
+    ],
+  ])('One Tap: %s', async (_, google, esperada) => {
+    abrir('/login', { google })
+    await userEvent.click(await screen.findByRole('button', { name: 'un toque' }))
+    await caeEn(esperada)
   })
 })
 

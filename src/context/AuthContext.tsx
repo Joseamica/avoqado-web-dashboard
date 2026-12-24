@@ -950,7 +950,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       prepareInviteTokenForGoogle(invitationToken)
       const returnTo = new URLSearchParams(location.search).get('returnTo')
       // La pantalla a la que iba (una liga de un correo, una pestaña): Google sólo regresa el `code` (hz:e67a0fbc:D2).
-      const regreso = rutaDeRegresoDeGoogle(returnTo)
+      const regreso = invitationToken ? `/invite/${invitationToken}` : rutaDeRegresoDeGoogle(returnTo)
       if (regreso) sessionStorage.setItem(GOOGLE_RETURN_KEY, regreso)
       else sessionStorage.removeItem(GOOGLE_RETURN_KEY)
       if (returnTo === '/support/whatsapp') sessionStorage.setItem('avoqado_support_google_intent', '1')

@@ -71,11 +71,18 @@ describe('resolvePostLoginRedirect', () => {
   })
 
   it('does NOT bounce a brand-new user to an invitation the backend already accepted', () => {
-    // isNewUser means loginWithGoogle created the account FROM the invitation and marked it
-    // ACCEPTED. /invite/:token would then render "Invitación no encontrada o ya utilizada" for
-    // something that in fact succeeded.
+    // The account was created FROM the invitation, which is now ACCEPTED: /invite/:token would render
+    // "Invitación no encontrada o ya utilizada" for something that in fact succeeded.
     stashInviteToken('tok-parked')
-    expect(resolvePostLoginRedirect({ isNewUser: true, pendingInvitations: [invitation('tok-x')] })).toBeNull()
+    expect(resolvePostLoginRedirect({ isNewUser: true, pendingInvitations: [] })).toBeNull()
+  })
+
+  // hz:99e19f75:D8: esta prueba pedía null también con una pendiente, como si `isNewUser` dijera «ya quedó aceptada». El SERVIDOR
+  // sólo manda pendientes de quien no tiene ninguna sucursal: si pide PIN, crea la cuenta y NO la acepta (googleOAuth.service).
+  it('🔴 sends a brand-new user to the invitation that still waits for her PIN', () => {
+    stashInviteToken('tok-parked')
+    expect(resolvePostLoginRedirect({ isNewUser: true, pendingInvitations: [invitation('tok-parked')] })).toBe('/invite/tok-parked')
+    expect(resolvePostLoginRedirect({ isNewUser: true, pendingInvitations: [invitation('tok-x')] })).toBe('/invite/tok-x')
   })
 
   it('still consumes the parked token on the isNewUser short-circuit', () => {
