@@ -155,6 +155,27 @@ describe('Movimientos', () => {
     pintar(<CreditPackTransactionsTab />)
     expect(await screen.findByText('10 ene 2027, 11:30 p.m.')).toBeInTheDocument()
   })
+
+  it('lo que ella usó sola dice «Cliente», nunca «reserva»: también puede ser un pedido de la tienda en línea', async () => {
+    paquetes.getTransactions.mockResolvedValue({
+      data: [canje('de la tienda', { reason: 'Pedido en línea WCMQT' })],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    })
+    pintar(<CreditPackTransactionsTab />)
+    const fila = (await screen.findByText('Pedido en línea WCMQT')).closest('tr')!
+    expect(within(fila).getByText(/^(Cliente|transactions\.columns\.customer)$/)).toBeInTheDocument()
+    expect(within(fila).queryByText(/reserva/)).toBeNull()
+  })
+
+  it('el crédito que regresa suma: «+1» en verde; el que se gasta, «-1» en rojo', async () => {
+    paquetes.getTransactions.mockResolvedValue({
+      data: [canje('regresa', { type: 'REFUND', quantity: 1 }), canje('se gasta')],
+      meta: { page: 1, limit: 20, total: 2, totalPages: 1 },
+    })
+    pintar(<CreditPackTransactionsTab />)
+    expect(await screen.findByText('+1')).toHaveClass('text-green-600')
+    expect(screen.getByText('-1')).toHaveClass('text-red-600')
+  })
 })
 
 describe('Aviso al apagar «Acepta paquetes» en Yin', () => {
