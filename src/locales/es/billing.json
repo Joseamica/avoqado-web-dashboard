@@ -878,6 +878,7 @@
     "unpaidCancelled": "Listo. Cancelamos {{names}} y no volveremos a intentar el cobro.",
     "unpaidWasPaid": "El banco sí cobró la renovación: conservas {{names}} hasta el {{date}} y ya no habrá más cobros.",
     "cancelUnknown": "No pudimos confirmar la cancelación. Revisa tu conexión: en esta página verás cómo quedó.",
+    "customSubscription": "Tu suscripción tiene un ajuste especial. Escríbenos y la cancelamos contigo.",
     "cancelled": "Renovación cancelada · termina {{date}}",
     "ended": "Contrato terminado",
     "permission": "Pide a tu administrador permiso para gestionar suscripciones.",

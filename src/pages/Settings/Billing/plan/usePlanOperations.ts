@@ -137,7 +137,8 @@ export function usePlanOperations(venueId: string, openCheckout: () => void) {
     },
     // Pudo quedar aunque se perdiera la respuesta: se relee sin hacerla esperar.
     onError: (value: unknown) => {
-      failToast('hybrid.cancelUnknown')(value)
+      if (serverCode(value) === 'HYBRID_CUSTOM_SUBSCRIPTION') toast({ title: t('hybrid.customSubscription'), variant: 'destructive' })
+      else failToast('hybrid.cancelUnknown')(value)
       void refresh()
     },
   })
