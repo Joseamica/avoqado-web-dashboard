@@ -35,6 +35,7 @@ import { useHomeChecklistAutoMark } from './hooks/useHomeChecklistAutoMark'
 import { useTourProgressSync } from './hooks/useTourProgressSync'
 import { useDemoTour } from './hooks/useDemoTour'
 import { useTranslation } from 'react-i18next'
+import { useTerminology } from './hooks/use-terminology'
 import { BreadcrumbProvider, useBreadcrumb } from './context/BreadcrumbContext'
 import { esIdDeRegistro } from './lib/esIdDeRegistro'
 import { getDecodedPathSegments } from './lib/document-title'
@@ -192,6 +193,7 @@ const routeKeyMap: Record<string, string> = {
 function DashboardContent() {
   const { t } = useTranslation()
   const { t: tVenue } = useTranslation('venue')
+  const { term } = useTerminology()
   const { toast } = useToast()
   const location = useLocation()
   const navigate = useNavigate()
@@ -427,6 +429,8 @@ function DashboardContent() {
     if (lowerSegment === 'orders' && pathSegments[index - 1]?.toLowerCase() === 'devices') {
       return t('tpv:tabs.orders')
     }
+    // La palabra del giro, igual que en el menú lateral: «Menú», «Catálogo», «Productos/Servicios»…
+    if (lowerSegment === 'menumaker') return term('menu')
     if (routeKeyMap[lowerSegment]) {
       return t(routeKeyMap[lowerSegment])
     }
