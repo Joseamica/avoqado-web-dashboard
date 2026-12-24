@@ -34,6 +34,7 @@ describe('reservation staff-aware HTTP contracts', () => {
 
     expect(mockedApi.get).toHaveBeenCalledWith(
       '/api/v1/dashboard/venues/venue-1/reservations/availability?date=2026-07-22&staffId=staff-1&productIds=service-1%2Cservice-2&includeFull=true&windowSemantics=base&reservationId=reservation-1',
+      { timeout: 15000 },
     )
   })
 
@@ -78,6 +79,7 @@ describe('reservation staff-aware HTTP contracts', () => {
 
     expect(mockedApi.get).toHaveBeenCalledWith(
       '/api/v1/dashboard/venues/venue-1/reservations/products/service-1/staff',
+      { timeout: 15000 },
     )
     expect(mockedApi.put).toHaveBeenCalledWith(
       '/api/v1/dashboard/venues/venue-1/reservations/products/service-1/staff',
