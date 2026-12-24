@@ -491,7 +491,7 @@ export default function InviteAccept() {
         sessionEmail={sessionStatus.sessionEmail}
         invitationEmail={invitationDetails.email}
         onLogout={handleLogoutAndContinue}
-        onCancel={() => navigate(-1)}
+        onCancel={() => navigate('/')}
       />
     )
   }

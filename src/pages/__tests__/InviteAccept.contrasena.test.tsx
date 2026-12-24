@@ -250,4 +250,10 @@ describe('Las otras salidas de la invitación', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'loginHere' }))
     await caeEn(`/login?returnTo=${encodeURIComponent(LIGA)}`)
   })
+
+  it('🔴 «Cancelar» con la sesión de otro correo lleva a su panel, aunque la pestaña esté recién abierta', async () => {
+    abrir({ conSesion: true, correo: 'otra@test.com' })
+    await userEvent.click(await screen.findByRole('button', { name: 'common:cancel' }))
+    await caeEn('/venues/propia/home')
+  })
 })
