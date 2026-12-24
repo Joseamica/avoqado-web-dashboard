@@ -257,6 +257,8 @@ describe('ModifiersManagerDialog — el SKU del extra, de la lista al formulario
     await abrirExtra(user)
     expect((await screen.findByText(/^Stock Actual:/)).textContent).not.toContain('$')
     await renombrar(user, 'Shot doble')
+    // El inventario sólo viaja si se cambió (hz:1d0a395d:D2): con otro modo se ve que la cantidad va como número.
+    await user.click(screen.getByRole('radio', { name: 'Sustitución' }))
     await guardar(user)
     await waitFor(() => expect(server.updateCalls).toHaveLength(1))
     expect(server.updateCalls[0][3]).toMatchObject({
@@ -265,7 +267,7 @@ describe('ModifiersManagerDialog — el SKU del extra, de la lista al formulario
       rawMaterialId: 'rm-1',
       quantityPerUnit: 0.25,
       unit: 'UNIT',
-      inventoryMode: 'ADDITION',
+      inventoryMode: 'SUBSTITUTION',
     })
     await abrirExtra(user, 'Shot doble')
     expect(screen.getByLabelText('Precio')).toHaveValue(5)

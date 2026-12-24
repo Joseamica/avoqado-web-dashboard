@@ -205,24 +205,35 @@ export default function EditModifier({
           : {}),
       }
 
-      // Add inventory fields if tracking is enabled
-      if (formValues.trackInventory && formValues.rawMaterialId) {
-        payload.rawMaterialId = formValues.rawMaterialId
+      // El platillo ligado sólo viaja si CAMBIÓ: re-mandar el mismo pediría el plan otra vez a un negocio que ya bajó de plan.
+      const linkedProductId = formValues.linkedEnabled && formValues.linkedProduct ? formValues.linkedProduct.id : null
+      if (linkedProductId !== (initialValues.linkedProductId ?? null)) payload.linkedProductId = linkedProductId
+
+      // El inventario viaja junto y sólo si CAMBIÓ (hz:1d0a395d:D2): guardar el precio no regresa el ingrediente que otra persona ya cambió.
+      // Sin unidad propia cuenta la del ingrediente. El modo en `null` no es un cambio: el SERVIDOR lo deja como está.
+      // Al ligar un platillo siempre van los `null`: el SERVIDOR rechaza que queden los dos.
+      const rawMaterialId = formValues.trackInventory ? formValues.rawMaterialId : null
+      const inventoryChanged =
+        Boolean(payload.linkedProductId) ||
+        rawMaterialId !== (initialValues.rawMaterialId || null) ||
+        (rawMaterialId !== null &&
+          (Number(formValues.quantityPerUnit || 0) !== Number(initialValues.quantityPerUnit || 0) ||
+            (formValues.unit || selectedRawMaterial?.unit) !== (initialValues.unit || initialValues.rawMaterial?.unit) ||
+            (formValues.inventoryMode !== null && formValues.inventoryMode !== initialValues.inventoryMode)))
+
+      if (inventoryChanged && rawMaterialId) {
+        payload.rawMaterialId = rawMaterialId
         payload.quantityPerUnit = formValues.quantityPerUnit
         // El SERVIDOR sólo acepta las de `Unit`. Si la del ingrediente es otra (pieza, metro…), `null` = en la del ingrediente.
         payload.unit = formValues.unit === selectedRawMaterial?.unit && !(formValues.unit in Unit) ? null : formValues.unit
         payload.inventoryMode = formValues.inventoryMode
-      } else {
+      } else if (inventoryChanged) {
         // Clear inventory fields if tracking is disabled
         payload.rawMaterialId = null
         payload.quantityPerUnit = null
         payload.unit = null
         payload.inventoryMode = null
       }
-
-      // El platillo ligado sólo viaja si CAMBIÓ: re-mandar el mismo pediría el plan otra vez a un negocio que ya bajó de plan.
-      const linkedProductId = formValues.linkedEnabled && formValues.linkedProduct ? formValues.linkedProduct.id : null
-      if (linkedProductId !== (initialValues.linkedProductId ?? null)) payload.linkedProductId = linkedProductId
 
       return await updateModifier(venueId, modifierGroupId, modifierId, payload)
     },
