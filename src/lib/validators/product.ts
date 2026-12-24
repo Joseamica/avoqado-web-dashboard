@@ -73,7 +73,8 @@ export const getPriceValidationRules = (t: (key: string) => string) => ({
   validate: {
     isNumber: (value: string) => !isNaN(parseFloat(value)) || t('products.create.priceValid'),
     // hz:99e19f75:D2: una clase o un servicio con cita puede ser gratis ($0), igual que en el SERVIDOR (`aceptaPrecioCero`).
-    isPositive: (value: string, form?: { type?: string }) =>
+    // `any`: con un tipo aquí, `FormField` cree que ése es todo el formulario y ya no compila.
+    isPositive: (value: string, form?: any) =>
       parseFloat(value) > 0 ||
       (parseFloat(value) === 0 && SERVICE_PRODUCT_TYPES.some(tipo => tipo === form?.type)) ||
       t('products.create.pricePositive'),
