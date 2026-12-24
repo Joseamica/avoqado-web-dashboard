@@ -48,10 +48,13 @@ function useRefreshAfterCorrection(venueId: string, reservationId: string, class
   }
 }
 
+/** hz:05efe1a4:D3: sin clase es una cita, y sus textos dicen «cita» y «crédito». */
+const deCita = (classSessionId?: string | null) => (classSessionId ? {} : { context: 'cita' })
+
 /** Texto de un pendiente; un código que este panel no conoce (server más nuevo) cae en un aviso genérico, nunca en el código crudo. */
-function usePendingText() {
+function usePendingText(classSessionId?: string | null) {
   const { t } = useTranslation('reservations')
-  return (code: string) => t(`undoNoShow.pending.${code}`, { defaultValue: t('undoNoShow.pending.OTHER') })
+  return (code: string) => t(`undoNoShow.pending.${code}`, { defaultValue: t('undoNoShow.pending.OTHER'), ...deCita(classSessionId) })
 }
 
 /**
@@ -105,7 +108,7 @@ export function UndoNoShowButton({
   const { toast } = useToast()
   const { formatTime } = useVenueDateTime()
   const refresh = useRefreshAfterCorrection(venueId, reservationId, classSessionId)
-  const pendingText = usePendingText()
+  const pendingText = usePendingText(classSessionId)
   const errorText = useErrorText()
   const [plan, setPlan] = useState<UndoNoShowPlan | null>(null)
   const [passNotice, setPassNotice] = useState(false)
@@ -201,8 +204,12 @@ export function UndoNoShowButton({
                 {plan.creditToReconsume > 0 && (
                   <PlanRow icon={Ticket}>
                     {plan.packName
-                      ? t('undoNoShow.rows.creditPack', { count: plan.creditToReconsume, packName: plan.packName })
-                      : t('undoNoShow.rows.credit', { count: plan.creditToReconsume })}
+                      ? t('undoNoShow.rows.creditPack', {
+                          count: plan.creditToReconsume,
+                          packName: plan.packName,
+                          ...deCita(classSessionId),
+                        })
+                      : t('undoNoShow.rows.credit', { count: plan.creditToReconsume, ...deCita(classSessionId) })}
                   </PlanRow>
                 )}
                 {plan.clearFee && (
@@ -280,7 +287,7 @@ export function NoShowPendingBanner({ venueId, reservationId, correction, classS
   const { can } = useAccess()
   const { toast } = useToast()
   const refresh = useRefreshAfterCorrection(venueId, reservationId, classSessionId)
-  const pendingText = usePendingText()
+  const pendingText = usePendingText(classSessionId)
   const errorText = useErrorText()
   // Candado SÍNCRONO (mismo motivo que en «Sí llegó»): el segundo clic sale antes de que `isPending` apague el botón.
   const enVuelo = useRef(false)

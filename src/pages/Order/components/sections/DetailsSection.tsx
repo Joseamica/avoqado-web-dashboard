@@ -4,6 +4,7 @@ import type { Order } from '@/types'
 import { getOrderTypeConfig } from '@/utils/orderStatus'
 import { DateTime } from 'luxon'
 import { useTranslation } from 'react-i18next'
+import { fechaEnSuIdioma } from '@/utils/i18n-locale'
 import { clienteDeLaVenta, nombreDelClienteDeLaVenta } from '../../clienteDeLaVenta'
 
 interface Props {
@@ -19,7 +20,7 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
 )
 
 export function DetailsSection({ order, venueTimezone }: Props) {
-  const { t } = useTranslation('orders')
+  const { t, i18n } = useTranslation('orders')
   const { category, term } = useTerminology()
   const isNonFoodService = category !== 'FOOD_SERVICE'
 
@@ -32,9 +33,12 @@ export function DetailsSection({ order, venueTimezone }: Props) {
   const phoneDeLaCuenta = cliente && order.customerPhone && order.customerPhone !== cliente.phone
   const server = order.servedBy ?? order.createdBy
   const serverName = server ? `${server.firstName ?? ''} ${server.lastName ?? ''}`.trim() : null
-  const createdAt = DateTime.fromISO(order.createdAt, { zone: 'utc' })
-    .setZone(venueTimezone)
-    .toFormat("d 'de' LLL yyyy, HH:mm", { locale: 'es' })
+  const createdAt = fechaEnSuIdioma(
+    DateTime.fromISO(order.createdAt, { zone: 'utc' }).setZone(venueTimezone),
+    i18n?.language,
+    "d 'de' LLL yyyy, HH:mm",
+    'LLL d, yyyy, HH:mm',
+  )
   const typeCfg = getOrderTypeConfig(order.type)
   const normalizedType = (order.type || '').toUpperCase()
   const typeLabel =
@@ -50,9 +54,7 @@ export function DetailsSection({ order, venueTimezone }: Props) {
         {phone && <Row label={t(phoneDeLaCuenta ? 'drawer.details.accountPhone' : 'drawer.details.phone')}>{phone}</Row>}
         {customerName && <Row label={t('drawer.details.customer')}>{customerName}</Row>}
         <Row label={t('drawer.details.createdAt')}>{createdAt}</Row>
-        <Row label={t('drawer.details.source')}>
-          {t(`drawer.sources.${order.source}`, { defaultValue: order.source })}
-        </Row>
+        <Row label={t('drawer.details.source')}>{t(`drawer.sources.${order.source}`, { defaultValue: order.source })}</Row>
         {order.terminal?.name && <Row label={t('drawer.details.terminal')}>{order.terminal.name}</Row>}
         {order.table?.number && <Row label={t('drawer.details.table')}>{order.table.number}</Row>}
         {serverName && <Row label={t('drawer.details.server')}>{serverName}</Row>}

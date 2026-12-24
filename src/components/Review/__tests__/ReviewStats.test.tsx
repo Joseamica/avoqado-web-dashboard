@@ -4,16 +4,17 @@ import { ReviewStats } from '../ReviewStats'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
-const reviews = [5, 5, 4, 1].map((overallRating, i) => ({
-  id: String(i),
-  overallRating,
-  source: 'AVOQADO',
-  createdAt: '2026-01-01T00:00:00Z',
-}))
+const stats = {
+  totalInRange: 4,
+  averageRating: 3.75,
+  ratingCounts: { 1: 1, 2: 0, 3: 0, 4: 1, 5: 2 },
+  sentiment: { positive: 3, neutral: 0, negative: 1 },
+  trend: 0,
+}
 
 describe('ReviewStats · Distribución (hz:6297cec3:D2)', () => {
   it('cada barra tiene su porcentaje y toda su cadena de contenedores tiene altura definida', () => {
-    const { container } = render(<ReviewStats reviews={reviews} />)
+    const { container } = render(<ReviewStats total={4} stats={stats} />)
     const bars = Array.from(container.querySelectorAll<HTMLElement>('[style*="height"]'))
     expect(bars.map(bar => bar.style.height)).toEqual(['25%', '0%', '0%', '25%', '50%'])
 
