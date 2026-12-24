@@ -131,12 +131,22 @@ const GoogleOAuthCallback: React.FC = () => {
         navigate(supportIntent ? '/support/whatsapp' : inviteRedirect ?? (altaNueva ? '/setup' : destino), { replace: true })
       } catch (error: any) {
         clearInviteToken()
-        // Este navegador no empezó este inicio de sesión (una liga ajena, o un intento viejo): se dice claro.
-        const stateRechazado = error.response?.data?.code === 'GOOGLE_OAUTH_STATE_INVALID'
+        const rechazo = error.response?.data?.code
+        // El SERVIDOR dice «Ábrela desde su correo» y «ya no es válida»: a quien regresa a su invitación eso lo confunde.
+        const enSuInvitacion = paginaDeRegreso.startsWith('/invite/')
+        const aviso =
+          // Este navegador no empezó este inicio de sesión (una liga ajena, o un intento viejo): se dice claro.
+          rechazo === 'GOOGLE_OAUTH_STATE_INVALID'
+            ? 'auth.google.stateInvalid'
+            : enSuInvitacion && rechazo === 'INVITACION_PIDE_PIN'
+              ? 'auth.google.invitePin'
+              : enSuInvitacion && rechazo === 'INVITACION_NO_VALIDA'
+                ? 'auth.google.inviteOtherAccount'
+                : null
         toast({
           title: t('auth.google.error'),
           variant: 'destructive',
-          description: stateRechazado ? t('auth.google.stateInvalid') : error.response?.data?.message || t('auth.google.genericError'),
+          description: aviso ? t(aviso) : error.response?.data?.message || t('auth.google.genericError'),
         })
         navigate(paginaDeRegreso, { replace: true })
       } finally {

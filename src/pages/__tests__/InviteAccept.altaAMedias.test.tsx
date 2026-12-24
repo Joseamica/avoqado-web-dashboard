@@ -15,7 +15,8 @@ import { reiniciarCanjesParaPruebas } from '@/lib/googleSignupIntent'
 import { stashInviteToken } from '@/lib/pendingInvitation'
 import api from '@/api'
 
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+const avisos = vi.hoisted(() => [] as { description?: string }[])
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: object) => void avisos.push(a) }) }))
 vi.mock('@/api', () => ({ __esModule: true, default: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('react-i18next', () => {
   const t = (key: string) => key
@@ -346,16 +347,26 @@ describe('«Continuar con Google» desde la invitación', () => {
   }
 
   it.each([
-    ['pide PIN', DESDE_LA_INVITACION, 'code=c-1&state=s-1', 'INVITACION_PIDE_PIN'],
-    ['pide PIN y entró por «Inicia sesión aquí»', DESDE_INICIA_SESION_AQUI, 'code=c-1&state=s-1', 'INVITACION_PIDE_PIN'],
-    ['eligió otro correo, sin cuenta', DESDE_LA_INVITACION, 'code=c-1&state=s-1', 'INVITACION_NO_VALIDA'],
-    ['canceló en Google', DESDE_LA_INVITACION, 'error=access_denied', undefined],
-  ])('🔴 %s: regresa a su invitación, con el formulario para terminarla', async (_, desde, vuelta, rechazo) => {
+    ['pide PIN', DESDE_LA_INVITACION, 'code=c-1&state=s-1', 'INVITACION_PIDE_PIN', 'auth.google.invitePin'],
+    ['pide PIN y entró por «Inicia sesión aquí»', DESDE_INICIA_SESION_AQUI, 'code=c-1&state=s-1', 'INVITACION_PIDE_PIN', 'auth.google.invitePin'],
+    ['eligió otro correo, sin cuenta', DESDE_LA_INVITACION, 'code=c-1&state=s-1', 'INVITACION_NO_VALIDA', 'auth.google.inviteOtherAccount'],
+    ['otro rechazo', DESDE_LA_INVITACION, 'code=c-1&state=s-1', 'OTRO', 'motivo del servidor'],
+    ['canceló en Google', DESDE_LA_INVITACION, 'error=access_denied', undefined, 'auth.google.cancelled'],
+  ])('🔴 %s: regresa a su invitación, con el formulario para terminarla y un aviso que sirve ahí', async (_, desde, vuelta, rechazo, aviso) => {
+    avisos.length = 0
     await irAGoogleYVolver(desde, vuelta, { google: { rechazo } })
+    await waitFor(() => expect(avisos.at(-1)?.description).toBe(aviso))
     expect(await screen.findByLabelText('labels.pinRequired')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'acceptButton' })).toBeInTheDocument()
     expect(ruta()).toBe('/invite/tok-1')
     expect(sessionStorage).toHaveLength(0) // nada se queda para el siguiente inicio de sesión
+  })
+
+  it('control: en un inicio de sesión normal el aviso sigue siendo el del SERVIDOR («Ábrela desde su correo»)', async () => {
+    avisos.length = 0
+    await irAGoogleYVolver(DESDE_EL_LOGIN, 'code=c-1&state=s-1', { google: { rechazo: 'INVITACION_PIDE_PIN' } })
+    await waitFor(() => expect(avisos.at(-1)?.description).toBe('motivo del servidor'))
+    await caeEn('/login')
   })
 
   // La borraron con la invitación viva: Google le crea la cuenta sin sucursal y la invitación sigue esperando su PIN.
