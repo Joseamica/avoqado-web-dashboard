@@ -108,9 +108,9 @@ export default function InviteAccept() {
 
   // «/» abre la última sucursal usada o la de mayor puesto: con un alta propia a medias ganaba la vacía, no la que invitó
   // (hz:99e19f75:D5). La organización viene en la respuesta de aceptar; el nombre solo no basta, las dos pueden llamarse igual.
+  const sucursalesDeLaSesion = () => queryClient.getQueryData<AuthStatusResponse>(['status'])?.user?.venues ?? []
   const irALaSucursalQueInvito = (organizationId?: string | null) => {
-    const venues = queryClient.getQueryData<AuthStatusResponse>(['status'])?.user?.venues
-    const venue = venues?.find(v => v.organizationId === organizationId && v.name === invitationDetails?.venueName)
+    const venue = sucursalesDeLaSesion().find(v => v.organizationId === organizationId && v.name === invitationDetails?.venueName)
     if (venue) localStorage.setItem('avoqado_current_venue_slug', venue.slug)
     setTimeout(() => navigate('/', { replace: true }), 1000)
   }
@@ -373,8 +373,12 @@ export default function InviteAccept() {
   }
 
   // Handle direct acceptance for users already logged in with matching email
+  const [isAcceptingDirectly, setIsAcceptingDirectly] = useState(false)
+  const sucursalesAntesDeAceptar = useRef<string[] | null>(null)
   const handleDirectAccept = async (pin?: string) => {
     if (!invitationDetails) return
+    setIsAcceptingDirectly(true)
+    sucursalesAntesDeAceptar.current ??= sucursalesDeLaSesion().map(v => v.id)
 
     try {
       // Logged-in user with no password (Google / PIN-only account): the invitation just gets
@@ -394,6 +398,23 @@ export default function InviteAccept() {
 
       irALaSucursalQueInvito(response.data?.user?.organizationId)
     } catch (error: any) {
+      // Sin respuesta (o «ya utilizada» al volver a tocar) la invitación pudo quedar aceptada: lo dice la sesión, no el error.
+      const status = error.response?.status
+      if (!status || status === 404 || status >= 500) {
+        await queryClient.refetchQueries({ queryKey: ['status'] })
+        const nueva = sucursalesDeLaSesion().find(
+          v => v.name === invitationDetails.venueName && !sucursalesAntesDeAceptar.current?.includes(v.id),
+        )
+        if (nueva) {
+          toast({
+            title: t('directAccept.successTitle'),
+            description: t('directAccept.successDescription'),
+          })
+          irALaSucursalQueInvito(nueva.organizationId)
+          return
+        }
+      }
+      setIsAcceptingDirectly(false)
       toast({
         title: t('common:error'),
         description: error.response?.data?.message || t('errors.acceptError'),
@@ -479,7 +500,7 @@ export default function InviteAccept() {
       <DirectAcceptInvitation
         invitationDetails={invitationDetails}
         onAccept={handleDirectAccept}
-        isAccepting={acceptInvitationMutation.isPending}
+        isAccepting={isAcceptingDirectly}
         requirePin={invitationDetails.requirePin === true}
       />
     )

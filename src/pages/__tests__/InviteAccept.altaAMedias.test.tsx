@@ -66,12 +66,28 @@ const ALTA_A_MEDIAS: Usuario = {
 }
 const CON_SUCURSAL_ACTIVA: Usuario = { id: 's-1', email: CORREO, role: 'ADMIN', onboardingCompleted: true, venues: [OTRA_ACTIVA] }
 
-/** `cuenta` es quien inicia sesión con contraseña cuando se abrió sin sesión. */
-function abrir(ruta: string, { sesion, cuenta, invitacion = {} }: { sesion?: Usuario; cuenta?: Usuario; invitacion?: object }) {
+/**
+ * `cuenta` es quien inicia sesión con contraseña cuando se abrió sin sesión. `seCorta`: el SERVIDOR acepta pero su respuesta no
+ * llega; con «y-la-sesion» tampoco llega la siguiente lectura de la sesión.
+ */
+function abrir(
+  ruta: string,
+  {
+    sesion,
+    cuenta,
+    invitacion = {},
+    seCorta,
+  }: { sesion?: Usuario; cuenta?: Usuario; invitacion?: object; seCorta?: 'aceptar' | 'y-la-sesion' },
+) {
   let actual = sesion ?? null
   let aceptada = false
+  let sesionCaida = false
   mockedApi.get.mockImplementation(async (url: string) => {
     if (url.endsWith('/auth/status')) {
+      if (sesionCaida) {
+        sesionCaida = false
+        throw new Error('Network Error')
+      }
       const user = actual && aceptada ? { ...actual, venues: [...actual.venues, LA_QUE_INVITA] } : actual
       return { data: { authenticated: !!user, user } }
     }
@@ -79,7 +95,10 @@ function abrir(ruta: string, { sesion, cuenta, invitacion = {} }: { sesion?: Usu
   })
   mockedApi.post.mockImplementation(async (url: string) => {
     if (url.endsWith('/accept')) {
+      if (aceptada) throw { response: { status: 404, data: { message: 'Invitación no encontrada o ya utilizada' } } }
       aceptada = true
+      sesionCaida = seCorta === 'y-la-sesion'
+      if (seCorta) throw new Error('Network Error')
       return { data: { message: 'ok', user: { id: 's-1', organizationId: LA_QUE_INVITA.organizationId }, tokens: {} } }
     }
     if (url.endsWith('/auth/login')) actual = cuenta ?? null
@@ -169,6 +188,33 @@ describe('Invitación abierta con un alta propia a medias', () => {
     abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, invitacion: { userAlreadyHasPassword: true, requirePin: false } })
     await userEvent.type(await screen.findByLabelText('labels.password'), 'mi-contrasena')
     await userEvent.click(screen.getByRole('button', { name: 'existingAccount.acceptButton' }))
+    await caeEn('/venues/la-que-invita/home')
+  })
+})
+
+describe('Con la red mala', () => {
+  const SIN_PIN = { sesion: ALTA_A_MEDIAS, invitacion: { requirePin: false } }
+  const aceptadas = () => mockedApi.post.mock.calls.filter(([url]) => url.endsWith('/accept')).length
+
+  it('🔴 mientras espera, el botón se apaga y dice que está aceptando: dos toques mandan uno', async () => {
+    abrir('/invite/tok-1', SIN_PIN)
+    await userEvent.dblClick(await botonDeAceptar())
+    expect(screen.getByRole('button', { name: 'directAccept.accepting' })).toBeDisabled()
+    expect(aceptadas()).toBe(1)
+    await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('🔴 si se acepta pero la respuesta no llega, entra igual a la sucursal que invitó', async () => {
+    localStorage.setItem('avoqado_current_venue_slug', VACIA.slug)
+    abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 'aceptar' })
+    await userEvent.click(await botonDeAceptar())
+    await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('🔴 y si tampoco se pudo leer la sesión, puede volver a tocar y entra', async () => {
+    abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 'y-la-sesion' })
+    await userEvent.click(await botonDeAceptar())
+    await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/la-que-invita/home')
   })
 })
