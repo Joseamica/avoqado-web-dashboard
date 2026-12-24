@@ -68,6 +68,7 @@ import { ManualPaymentDialog } from '@/components/ManualPaymentDialog/ManualPaym
 import { PaymentSourceBadge } from '@/components/PaymentSourceBadge'
 import { ChannelBadge } from '@/components/delivery/ChannelBadge'
 import { useAccess } from '@/hooks/use-access'
+import { useTerminology } from '@/hooks/use-terminology'
 import { getPaymentFilterOptions, getPayments, getPaymentsSummary, SIN_APARATO } from '@/services/payment.service'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
 import { paymentCardsForTab, paymentRowMatchesTab, paymentTabCounts } from './paymentSummary'
@@ -115,6 +116,7 @@ const formatCardBrandLabel = (brand: string): string => {
 export default function Payments() {
   const { t } = useTranslation('payment')
   const { t: tCommon } = useTranslation('common')
+  const { term } = useTerminology() // «Mesero» en un restaurante, «Vendedor» en una tienda, «Especialista» en un salón
   const { toast } = useToast()
   const { venueId } = useCurrentVenue()
   const { can } = useAccess()
@@ -845,8 +847,8 @@ export default function Payments() {
           return `${firstName} ${lastInitial}`.trim()
         },
         id: 'waiterName',
-        meta: { label: t('columns.waiter') },
-        header: t('columns.waiter'),
+        meta: { label: term('waiter') },
+        header: term('waiter'),
         cell: ({ getValue, row }) => {
           const waiterName = getValue() as string
           const commission = commissionByPaymentId.get(row.original.id)
@@ -1094,7 +1096,7 @@ export default function Payments() {
           ]
         : []),
     ],
-    [t, isSuperAdmin, hasChatbot, commissionByPaymentId],
+    [t, term, isSuperAdmin, hasChatbot, commissionByPaymentId],
   )
 
   // Filter columns based on visibility settings
@@ -1115,7 +1117,7 @@ export default function Payments() {
   const exportColumns = useMemo<ExportColumnOption[]>(
     () => [
       { id: 'createdAt', label: t('columns.date'), defaultSelected: true, required: true },
-      { id: 'waiterName', label: t('columns.waiter'), defaultSelected: true },
+      { id: 'waiterName', label: term('waiter'), defaultSelected: true },
       { id: 'merchantAccount', label: t('columns.merchantAccount'), defaultSelected: true },
       { id: 'method', label: t('columns.method'), defaultSelected: true },
       { id: 'source', label: t('columns.source'), defaultSelected: true },
@@ -1129,7 +1131,7 @@ export default function Payments() {
       { id: 'status', label: t('columns.status', { defaultValue: 'Estatus' }), defaultSelected: false },
       { id: 'paymentId', label: 'ID', defaultSelected: false },
     ],
-    [t],
+    [t, term],
   )
 
   // Filters to forward to the export endpoint — mirrors the listing query params.
@@ -1150,7 +1152,7 @@ export default function Payments() {
     if (merchantAccountFilter.length > 0) out.push({ label: t('columns.merchantAccount'), value: `${merchantAccountFilter.length}` })
     if (methodFilter.length > 0) out.push({ label: t('columns.method'), value: methodFilter.join(', ') })
     if (sourceFilter.length > 0) out.push({ label: t('columns.source'), value: sourceFilter.join(', ') })
-    if (waiterFilter.length > 0) out.push({ label: t('columns.waiter'), value: `${waiterFilter.length}` })
+    if (waiterFilter.length > 0) out.push({ label: term('waiter'), value: `${waiterFilter.length}` })
     if (deviceFilter.length > 0) {
       out.push({
         label: t('columns.device'),
@@ -1159,7 +1161,7 @@ export default function Payments() {
     }
     if (debouncedSearchTerm) out.push({ label: t('search', { defaultValue: 'Búsqueda' }), value: debouncedSearchTerm })
     return out
-  }, [merchantAccountFilter, methodFilter, sourceFilter, waiterFilter, deviceFilter, deviceOptions, debouncedSearchTerm, t])
+  }, [merchantAccountFilter, methodFilter, sourceFilter, waiterFilter, deviceFilter, deviceOptions, debouncedSearchTerm, t, term])
 
   return (
     <div className={`p-4 bg-background text-foreground`}>
@@ -1412,7 +1414,7 @@ export default function Payments() {
 
                 {/* Waiter Filter Pill */}
                 <FilterPill
-                  label={t('columns.waiter')}
+                  label={term('waiter')}
                   activeValue={getFilterDisplayLabel(
                     waiterFilter,
                     waiters.map((waiter: any) => ({
@@ -1425,7 +1427,7 @@ export default function Payments() {
                 >
                   <CheckboxFilterContent
                     fuente={filterOptionsQuery}
-                    title={`Filtrar por: ${t('columns.waiter').toLowerCase()}`}
+                    title={`Filtrar por: ${term('waiter').toLowerCase()}`}
                     options={waiters.map((waiter: any) => ({
                       value: waiter.id,
                       label: `${waiter.firstName} ${waiter.lastName}`.trim(),
@@ -1518,7 +1520,7 @@ export default function Payments() {
                     visible: visibleColumns.includes('international'),
                   },
                   { id: 'method', label: t('columns.method'), visible: visibleColumns.includes('method') },
-                  { id: 'waiterName', label: t('columns.waiter'), visible: visibleColumns.includes('waiterName') },
+                  { id: 'waiterName', label: term('waiter'), visible: visibleColumns.includes('waiterName') },
                   { id: 'amount', label: t('columns.subtotal'), visible: visibleColumns.includes('amount') },
                   { id: 'totalTipAmount', label: t('columns.tip'), visible: visibleColumns.includes('totalTipAmount') },
                   { id: 'totalAmount', label: t('columns.total'), visible: visibleColumns.includes('totalAmount'), disabled: true },
