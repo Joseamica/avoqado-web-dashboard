@@ -240,18 +240,20 @@ export function TotalPassCard({ venueId, connection, classProducts, canManage, p
   // El motivo que dejó el server. H6: el de un conectar a medias se dice en claro, con el texto técnico abajo, chico, para
   // soporte. Lo usan el formulario y la pausa por el plan (que no tiene formulario, pero el dueño debe saber que además la
   // llave está rechazada antes de mejorar el plan).
-  const lastErrorBlock = !connection.lastError ? null : pending ? (
+  // Recién presionado Desconectar, ese mismo motivo ya se lee junto al botón: no se repite arriba.
+  const lastError = connection.lastError === disconnectResult?.text ? null : connection.lastError
+  const lastErrorBlock = !lastError ? null : pending ? (
     <Alert variant="destructive">
       <AlertTriangle className="h-4 w-4" />
       <AlertDescription>
         <p>{t('totalpass.pendingHint')}</p>
-        <p className="text-xs text-muted-foreground">{connection.lastError}</p>
+        <p className="text-xs text-muted-foreground">{lastError}</p>
       </AlertDescription>
     </Alert>
   ) : (
     <Alert variant="destructive">
       <AlertTriangle className="h-4 w-4" />
-      <AlertDescription>{connection.lastError}</AlertDescription>
+      <AlertDescription>{lastError}</AlertDescription>
     </Alert>
   )
 
@@ -372,12 +374,7 @@ export function TotalPassCard({ venueId, connection, classProducts, canManage, p
             <>
               {place}
 
-              {connection.lastError && (
-                <Alert variant="destructive">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription>{connection.lastError}</AlertDescription>
-                </Alert>
-              )}
+              {lastErrorBlock}
 
               {canManage &&
                 (rekeyOpen ? (

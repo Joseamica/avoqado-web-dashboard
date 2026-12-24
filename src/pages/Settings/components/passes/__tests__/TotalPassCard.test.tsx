@@ -354,6 +354,9 @@ describe('TotalPassCard', () => {
     await user.click(screen.getByRole('button', { name: 'totalpass.disconnect' }))
     await user.click(await screen.findByRole('button', { name: 'totalpass.disconnectConfirm' }))
     await screen.findByText(NOTA)
+    // La recarga trae la misma nota: junto al botón basta, no dos veces en la tarjeta.
+    rerenderWith({ ...CONNECTED, lastError: NOTA, updatedAt: '2026-10-03T12:00:00.000Z' })
+    expect(screen.getAllByText(NOTA)).toHaveLength(1)
     rerenderWith({ ...CONNECTED, status: 'REVOKED', lastError: NOTA, updatedAt: '2026-10-03T12:05:00.000Z' })
     expect(await screen.findByText(NOTA)).toBeInTheDocument()
     expect(screen.queryByText('TotalPass no reconoce esa llave.')).not.toBeInTheDocument()
