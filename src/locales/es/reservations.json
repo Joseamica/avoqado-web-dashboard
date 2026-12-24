@@ -110,7 +110,7 @@
       "guestName": "Nombre del invitado",
       "guestPhone": "Teléfono de contacto",
       "guestEmail": "Email de contacto",
-      "specialRequests": "Alergias, cumpleaños, silla de bebé...",
+      "specialRequests": "Alergias, cumpleaños o algo que debamos saber...",
       "internalNotes": "Notas visibles solo para el personal",
       "tags": "Agregar etiqueta..."
     },
