@@ -44,6 +44,7 @@ import { actionOutcome } from '../lib/actionOutcome'
 import { createChime, type Chime } from '../lib/chime'
 import { accionesEnEspera, marcaDelPedido } from '../lib/marcaDelPedido'
 import { pauseLabel } from '../lib/pauseLabel'
+import { textoSinCaja } from '../lib/sinCaja'
 import { spaceFolio } from '../lib/spaceFolio'
 import { invalidateToPay } from '../lib/toPayLive'
 import { AcceptDialog } from './AcceptDialog'
@@ -256,14 +257,13 @@ export function InboxTab() {
     enabled: false,
     select: d => d.requiresAcceptance === false,
   }).data
-  const settingsNadie = useQuery({
+  const ajustes = useQuery({
     queryKey: onlineOrderingKeys.settings(venueId),
     queryFn: () => getSettings(venueId),
     enabled: !!venueId,
     retry: false,
-    select: st => st.requiresAcceptance === false,
   }).data
-  const nadieMode = toPayNadie ?? settingsNadie === true
+  const nadieMode = toPayNadie ?? ajustes?.requiresAcceptance === false
   const CLOSED: ReadonlySet<string> = new Set(['COMPLETED', 'REJECTED', 'EXPIRED', 'CANCELLED_BY_CUSTOMER', 'CANCELLED_BY_STAFF'])
   const nadieIds = [...(data?.orders ?? []), ...activeMore.items]
     .filter(o => o.requiresAcceptance === false && !CLOSED.has(o.status))
@@ -436,17 +436,21 @@ export function InboxTab() {
 
   const store = data.store
   const pause = pauseLabel(store, formatTime)
+  // hz:be9ff982:D1: sin caja conectada, ¿recibe de todos modos? `undefined` = falta leer los ajustes: no se afirma ni que sí ni que no.
+  const sinCaja = store?.status !== 'OFFLINE' || toPayNadie === false ? null : ajustes && textoSinCaja(ajustes)
   // Sin plan no llegan pedidos nuevos (el comensal recibe PLAN_REQUIRED) y quien no puede mantener abierta la tienda no
   // debe leer «deja la Bandeja abierta»: el texto no promete lo que no es cierto.
   const statusText = !hasPlan
     ? t('inbox.status.noPlan')
     : pause
       ? t(pause.key, pause.params)
-      : store?.status === 'OFFLINE' && nadieMode
-        ? t('inbox.status.offlineNadie')
-        : store?.status === 'OFFLINE' && !keepsStoreOpen
-          ? t('inbox.status.offlineNobody')
-          : t(`settings.status.${store?.status}`, { defaultValue: store?.status })
+      : sinCaja !== null
+        ? t(sinCaja ?? 'inbox.status.offline')
+        : store?.status === 'OFFLINE' && nadieMode
+          ? t('inbox.status.offlineNadie')
+          : store?.status === 'OFFLINE' && !keepsStoreOpen
+            ? t('inbox.status.offlineNobody')
+            : t(`settings.status.${store?.status}`, { defaultValue: store?.status })
   const soundSupported = chime().state() !== 'unsupported'
   const skewMs = Date.parse(data.serverTime) - dataUpdatedAt
 
@@ -472,9 +476,12 @@ export function InboxTab() {
             )}
             <PauseControl venueId={venueId} store={store} canPause={canPause} />
           </div>
-          <p className="text-sm text-muted-foreground">
-            {nadieMode ? t('inbox.keepsOpenNadie') : keepsStoreOpen ? t('inbox.keepsOpen') : t('inbox.viewOnly')}
-          </p>
+          {/* Si recibe sin caja, «sigue abierta mientras una terminal esté conectada» contradiría el estado de arriba. */}
+          {!sinCaja && (
+            <p className="text-sm text-muted-foreground">
+              {nadieMode ? t('inbox.keepsOpenNadie') : keepsStoreOpen ? t('inbox.keepsOpen') : t('inbox.viewOnly')}
+            </p>
+          )}
           {soundSupported ? (
             <div className="flex items-center gap-2">
               <Switch id="online-inbox-sound" checked={soundOn} onCheckedChange={toggleSound} data-tour="online-inbox-sound" />

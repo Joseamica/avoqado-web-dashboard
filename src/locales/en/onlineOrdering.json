@@ -34,6 +34,8 @@
       "pausedMissed": "Paused automatically: 2 orders in a row weren't accepted. Tap “Resume” to take orders again.",
       "pausedBusy": "Paused: too many orders waiting to be accepted",
       "OFFLINE": "No device connected: keep the Tray open and visible on a computer or tablet to receive orders",
+      "sinCaja": "No register connected: the store is still taking orders, and they are prepared when the customer arrives.",
+      "sinCajaConTarjeta": "No register connected: the store is still taking orders, and they are prepared when the customer arrives. If they pay by card, they are charged when they order.",
       "DISABLED": "Off"
     },
     "requirements": {
@@ -268,6 +270,7 @@
     "viewOnly": "You can see the orders, but your account doesn't keep the store open.",
     "status": {
       "noPlan": "No plan: new orders aren't coming in",
+      "offline": "No device connected",
       "offlineNobody": "Nobody who can answer orders has the Tray open",
       "offlineNadie": "No device connected: the store takes orders while a terminal or POS with “Orders to pay” is connected and its register is open"
     },

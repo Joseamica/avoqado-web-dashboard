@@ -188,6 +188,26 @@ describe('InboxTab · pagados con la caja apagada (hz:be9ff982:D1)', () => {
     expect(screen.queryByTestId('aviso-sin-llegada')).toBeNull()
   })
 
+  it('el de otro día dice el día junto a la hora, en «Pagados en espera» y en «Últimas 24 horas»; el de hoy, sólo la hora', async () => {
+    const hace3 = '2026-12-20T22:40:00.000Z'
+    getInbox.mockResolvedValue(
+      inbox([pagado({ createdAt: hace3 }), pagado({ orderId: 'p2' })], {
+        orders: [
+          pagado({ orderId: 'c1', status: 'COMPLETED', pickupDeadlineAt: null, createdAt: hace3 }),
+          pagado({ orderId: 'c2', status: 'COMPLETED', pickupDeadlineAt: null }),
+        ],
+      }),
+    )
+    renderTab()
+    for (const [viejo, deHoy] of [
+      ['p1', 'p2'],
+      ['c1', 'c2'],
+    ]) {
+      expect(within(await screen.findByTestId(`order-${viejo}`)).getByText(`20 dic, T(${hace3})`)).toBeInTheDocument()
+      expect(within(screen.getByTestId(`order-${deHoy}`)).getByText('T(2026-12-23T18:00:00.000Z)')).toBeInTheDocument()
+    }
+  })
+
   it('marca «Pagado · sin llegada registrada» con «Reembolsar» y «Ya se entregó»', async () => {
     getInbox.mockResolvedValue(inbox([sinLlegada()]))
     renderTab()
@@ -649,6 +669,121 @@ describe('InboxTab · pagados con la caja apagada (hz:be9ff982:D1)', () => {
       await abrirHoja()
       expect(await hoja().findByText('Todavía no hay reembolsos.')).toBeInTheDocument()
       expect(screen.queryByText(/OTRO_EFECTO/)).toBeNull()
+    })
+  })
+
+  describe('el estado de la tienda sin caja conectada (N1)', () => {
+    const SIGUE = 'Sin caja conectada: la tienda sigue recibiendo pedidos y se preparan cuando el cliente llega.'
+    const CON_TARJETA = `${SIGUE} Si paga con tarjeta, se le cobra al pedir.`
+    const DE_SIEMPRE =
+      'Sin aparato conectado: la tienda recibe pedidos mientras una terminal o un POS con «Pedidos por pagar» esté conectado y con la caja abierta'
+    const NEUTRO = 'Sin aparato conectado'
+    const LA_MANTIENE_LA_CAJA = /tu tienda sigue abierta mientras una terminal/
+    const tienda = (st: string, over: Record<string, unknown> = {}) => ({
+      status: st,
+      reason: null,
+      pausedUntil: null,
+      manualPause: false,
+      ...over,
+    })
+    const con = (store: object) => getInbox.mockResolvedValue({ ...inbox(), store })
+    const ajustes = (over: Record<string, unknown> = {}) => ({
+      requiresAcceptance: false,
+      prepareOnArrival: true,
+      alLlegarBloqueo: null,
+      cardAlLlegar: false,
+      cardLlegada: { enabled: false, cajaCapaz: true, offeredNow: false },
+      ...over,
+    })
+    const conTarjeta = { cardAlLlegar: true, cardLlegada: { enabled: true, cajaCapaz: true, offeredNow: true } }
+    const estado = async () => (await screen.findByText(/^Estado de la tienda/)).parentElement!.textContent!.replace(/^[^:]*: /, '')
+
+    it.each([
+      ['prendido «Recibir pedidos aunque no haya nadie en caja»', {}, SIGUE],
+      ['y además se cobra al pedir', conTarjeta, CON_TARJETA],
+      // Prendida, pero hoy no se ofrece (p. ej. sin una cuenta de Stripe que cobre): no se dice que se cobra.
+      [
+        'la tarjeta prendida que ahora no se ofrece',
+        { ...conTarjeta, cardLlegada: { enabled: true, cajaCapaz: true, offeredNow: false } },
+        SIGUE,
+      ],
+    ])('🔴 sigue recibiendo y no dice que necesita un aparato · %s', async (_c, over, texto) => {
+      con(tienda('OFFLINE'))
+      getSettings.mockResolvedValue(ajustes(over))
+      renderTab()
+      expect(await screen.findByText(texto)).toBeInTheDocument()
+      expect(await estado()).toBe(texto)
+      expect(screen.queryByText(/Sin aparato conectado/)).toBeNull()
+      expect(screen.queryByText(LA_MANTIENE_LA_CAJA)).toBeNull()
+    })
+
+    it.each([
+      ['apagada la casilla', { prepareOnArrival: false }],
+      ['apagada, con la tarjeta todavía guardada', { ...conTarjeta, prepareOnArrival: false }],
+      ['prendida, pero ninguna caja puede recibirlos', { alLlegarBloqueo: 'NO_AL_LLEGAR_DEVICE' }],
+      ['servidor viejo', { prepareOnArrival: undefined, alLlegarBloqueo: undefined, cardAlLlegar: undefined, cardLlegada: undefined }],
+    ])('no recibe sin caja: los textos de siempre · %s', async (_c, over) => {
+      con(tienda('OFFLINE'))
+      getSettings.mockResolvedValue(ajustes(over))
+      renderTab()
+      expect(await screen.findByText(DE_SIEMPRE)).toBeInTheDocument()
+      expect(screen.getByText(LA_MANTIENE_LA_CAJA)).toBeInTheDocument()
+    })
+
+    it('🔴 mientras los ajustes no cargan no afirma ninguna de las dos cosas', async () => {
+      const leyendo = deferred<unknown>()
+      con(tienda('OFFLINE'))
+      getSettings.mockReturnValue(leyendo.promise)
+      const { releer } = renderTab()
+      await screen.findByTestId('online-inbox')
+      await releer() // «Por pagar» ya dijo que entran solos; los ajustes siguen sin llegar
+      expect(await estado()).toBe(NEUTRO)
+      await act(async () => leyendo.resolve(ajustes(conTarjeta)))
+      expect(await screen.findByText(CON_TARJETA)).toBeInTheDocument()
+    })
+
+    it('si los ajustes no se pueden leer (sin permiso), tampoco', async () => {
+      con(tienda('OFFLINE'))
+      getSettings.mockRejectedValue(http(403, {}))
+      const { releer } = renderTab()
+      await screen.findByTestId('online-inbox')
+      await releer()
+      expect(await estado()).toBe(NEUTRO)
+    })
+
+    it.each([
+      ['«Por pagar» dice que alguien los acepta (sin leer los ajustes)', () => new Promise(() => {}), { requiresAcceptance: true }],
+      [
+        'los ajustes lo dicen, con la casilla todavía guardada',
+        async () => ajustes({ requiresAcceptance: true }),
+        { requiresAcceptance: true },
+      ],
+    ])('en «Mi equipo» nada cambia · %s', async (_c, leer, por) => {
+      con(tienda('OFFLINE'))
+      getSettings.mockImplementation(leer)
+      getToPay.mockResolvedValue({ ...toPay(), ...por })
+      const { releer } = renderTab()
+      await screen.findByTestId('online-inbox')
+      await releer()
+      expect(await estado()).toBe(
+        'Sin aparato conectado: deja la Bandeja abierta y visible en una computadora o tableta para recibir pedidos',
+      )
+    })
+
+    it.each([
+      ['sin plan', 'OFFLINE', {}, { hasPlan: false }, 'Sin plan: no llegan pedidos nuevos'],
+      ['en pausa', 'PAUSED', { manualPause: true }, {}, 'Pausada desde Configuración'],
+      ['apagada', 'DISABLED', {}, {}, 'Apagada'],
+      ['fuera de horario', 'CLOSED', {}, {}, 'Cerrada por horario'],
+      ['abierta', 'OPEN', {}, {}, 'Abierta'],
+    ])('con las dos casillas prendidas, gana el texto de siempre · %s', async (_c, st, over, permisos, texto) => {
+      mockStatus.mockReturnValue(status(permisos))
+      con(tienda(st, over))
+      getSettings.mockResolvedValue(ajustes(conTarjeta))
+      const { releer } = renderTab()
+      await screen.findByTestId('online-inbox')
+      await releer()
+      expect(await estado()).toBe(texto)
     })
   })
 })

@@ -607,7 +607,8 @@ export function CardRefundSheet({
               </Button>
             </div>
           )}
-          {refunds === undefined ? (
+          {/* hz:be9ff982:D1: «Todavía no hay reembolsos» sólo de una lectura de ahora: la de antes de reembolsar también venía vacía. */}
+          {refunds === undefined || (!refunds.length && !seen) ? (
             !falloDeCarga(list) && <Skeleton className="h-12 w-full rounded-lg" />
           ) : !refunds.length ? (
             <p className="text-sm text-muted-foreground">{t('cardRefund.empty')}</p>

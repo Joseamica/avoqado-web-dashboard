@@ -294,4 +294,39 @@ describe('SettingsTab · Cobrar con tarjeta aunque no haya nadie en caja (hz:be9
     await act(() => qc.refetchQueries())
     expect(await screen.findByText('Ahora tus clientes ven «Pagar ahora».')).toBeInTheDocument()
   })
+
+  describe('«Estado de la tienda» sin caja conectada (N1)', () => {
+    const SIGUE = 'Sin caja conectada: la tienda sigue recibiendo pedidos y se preparan cuando el cliente llega.'
+    const DE_SIEMPRE = 'Sin aparato conectado: deja la Bandeja abierta y visible en una computadora o tableta para recibir pedidos'
+    const estado = () => document.querySelector('[data-tour="online-ordering-store-status"]')!.textContent!.replace(/^[^:]*: /, '')
+
+    it.each([
+      ['prendido «al llegar»', ajustes(), SIGUE],
+      ['y se cobra al pedir', prendida({}, { offeredNow: true }), `${SIGUE} Si paga con tarjeta, se le cobra al pedir.`],
+      ['la tarjeta prendida que ahora no se ofrece', prendida(), SIGUE],
+      ['apagado «al llegar»', prendida({ prepareOnArrival: false }), DE_SIEMPRE],
+      ['ninguna caja puede recibirlos', ajustes({ alLlegarBloqueo: 'NO_AL_LLEGAR_DEVICE' }), DE_SIEMPRE],
+      ['«Mi equipo» con la casilla guardada', ajustes({ requiresAcceptance: true }), DE_SIEMPRE],
+      ['servidor viejo', ajustes({ prepareOnArrival: undefined, cardAlLlegar: undefined, cardLlegada: undefined }), DE_SIEMPRE],
+    ])('dice si sigue recibiendo · %s', async (_caso, s, texto) => {
+      await abrir(s)
+      expect(estado()).toBe(texto)
+    })
+
+    it.each([
+      ['en pausa', { status: 'PAUSED', manualPause: true }, 'Pausada desde Configuración'],
+      ['apagada', { status: 'DISABLED' }, 'Apagada'],
+      ['fuera de horario', { status: 'CLOSED' }, 'Cerrada por horario'],
+      ['abierta', { status: 'OPEN' }, 'Abierta'],
+    ])('con las dos casillas prendidas, gana el texto de siempre · %s', async (_caso, store, texto) => {
+      await abrir(prendida({ store }, { offeredNow: true }))
+      expect(estado()).toBe(texto)
+    })
+
+    it('habla de lo guardado: apagar la casilla sin guardar todavía no cambia el estado', async () => {
+      await abrir(ajustes())
+      await userEvent.click(screen.getByRole('switch', { name: AL_LLEGAR }))
+      expect(estado()).toBe(SIGUE)
+    })
+  })
 })

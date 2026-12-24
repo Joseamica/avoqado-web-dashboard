@@ -1667,6 +1667,35 @@ describe('Devolver a la tarjeta', () => {
         expect(screen.queryByText(/^cardRefund\.efecto/)).toBeNull()
       })
 
+      it.each([
+        ['llega', () => ({ refunds: [refund({ amount: '250.00' })], efecto: 'ENTREGADO' })],
+        ['falla', () => Promise.reject(http(500, {}))],
+      ])(
+        '🔴 N2 · recién reembolsado no dice «Todavía no hay reembolsos» con la lista de antes · la relectura %s',
+        async (caso, relectura) => {
+          leer('EN_ESPERA')
+          let termina!: () => void
+          createCardRefund.mockImplementation(async () => {
+            listCardRefunds.mockImplementation(async () => {
+              await new Promise<void>(r => (termina = r))
+              return relectura()
+            })
+            return recorded
+          })
+          await abrirNadie()
+          expect(screen.getByText('cardRefund.empty')).toBeInTheDocument() // recién leída y sin ninguno: sí se dice
+          await llenar()
+          await userEvent.click(devolverTodo())
+          expect(await screen.findByText('cardRefund.loading')).toBeInTheDocument()
+          expect(screen.queryByText('cardRefund.empty')).toBeNull()
+          await act(async () => termina())
+          if (caso === 'falla') expect(await screen.findByText('cardRefund.loadFailed')).toBeInTheDocument()
+          else expect(await screen.findByTestId('card-refund-r1')).toBeInTheDocument()
+          expect(screen.queryByText('cardRefund.empty')).toBeNull()
+          expect(document.querySelector('[role="dialog"] .animate-pulse')).toBeNull() // ya no está «cargando»
+        },
+      )
+
       it('en el detalle de la venta (sin la fecha límite) no se manda avisar a cocina mientras no se sepa el efecto', async () => {
         getOnlineOrder.mockResolvedValue(nadieOrder({ status: 'ACCEPTED' }))
         let leida!: (v: unknown) => void

@@ -34,6 +34,8 @@
       "pausedMissed": "Se pausó sola: 2 pedidos seguidos no se aceptaron. Toca «Reanudar» para volver a recibir pedidos.",
       "pausedBusy": "Pausada: muchos pedidos por aceptar",
       "OFFLINE": "Sin aparato conectado: deja la Bandeja abierta y visible en una computadora o tableta para recibir pedidos",
+      "sinCaja": "Sin caja conectada: la tienda sigue recibiendo pedidos y se preparan cuando el cliente llega.",
+      "sinCajaConTarjeta": "Sin caja conectada: la tienda sigue recibiendo pedidos y se preparan cuando el cliente llega. Si paga con tarjeta, se le cobra al pedir.",
       "DISABLED": "Apagada"
     },
     "requirements": {
@@ -268,6 +270,7 @@
     "viewOnly": "Puedes ver los pedidos, pero tu cuenta no mantiene abierta la tienda.",
     "status": {
       "noPlan": "Sin plan: no llegan pedidos nuevos",
+      "offline": "Sin aparato conectado",
       "offlineNobody": "Nadie con permiso de contestar tiene la Bandeja abierta",
       "offlineNadie": "Sin aparato conectado: la tienda recibe pedidos mientras una terminal o un POS con «Pedidos por pagar» esté conectado y con la caja abierta"
     },

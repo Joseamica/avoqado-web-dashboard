@@ -8,6 +8,7 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
 import { marcaDelPedido } from '../lib/marcaDelPedido'
+import { useDiaSiNoEsHoy } from '../lib/salidaDelPedido'
 
 /** Cerrados SIN cobro: nunca hubo (ni habrá) dinero que cobrar al recoger. */
 const NO_CHARGE: ReadonlySet<string> = new Set(['REJECTED', 'EXPIRED', 'CANCELLED_BY_CUSTOMER', 'CANCELLED_BY_STAFF'])
@@ -101,6 +102,7 @@ interface Props {
 export function OrderCard({ order, skewMs, canAnswer, canCancel, busy, acceptLocked = false, onAction, children }: Props) {
   const { t } = useTranslation('onlineOrdering')
   const { formatTime, formatDateTime } = useVenueDateTime()
+  const dia = useDiaSiNoEsHoy()(order.createdAt, Date.now() + skewMs)
   const noCharge = NO_CHARGE.has(order.status)
   const isCard = order.paymentMode === 'CARD_ONLINE'
   // 🔴 Tarjeta en línea: el panel nunca cobra (ni pide «Falta cobrarlo»); el dinero lo dice el cargo.
@@ -133,7 +135,10 @@ export function OrderCard({ order, skewMs, canAnswer, canCancel, busy, acceptLoc
           <ConCuenta order={order} />
         </div>
         <div className="shrink-0 text-right text-sm text-muted-foreground">
-          <p>{formatTime(order.createdAt)}</p>
+          <p>
+            {dia && `${dia}, `}
+            {formatTime(order.createdAt)}
+          </p>
         </div>
       </div>
       {isPending && order.acceptDeadlineAt && (
@@ -187,7 +192,6 @@ export function OrderCard({ order, skewMs, canAnswer, canCancel, busy, acceptLoc
           ) : (
             <Badge variant="secondary">{t(`inbox.card.status.${order.status}`, { defaultValue: order.status })}</Badge>
           )}
-          {/* hz:be9ff982:D1: con día y hora: puede haber pedido otro día, y arriba sólo sale la hora. */}
           {order.pickupDeadlineAt && (mark === 'awaitingArrival' || mark === 'noArrival') && (
             <span className="text-sm text-muted-foreground">
               {t(mark === 'noArrival' ? 'inbox.enEspera.expiredOn' : 'inbox.enEspera.validUntil', {

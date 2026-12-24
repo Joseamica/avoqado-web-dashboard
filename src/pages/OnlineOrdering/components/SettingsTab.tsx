@@ -44,6 +44,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { defaultWeek, overnightNotes, validateWeek } from '../lib/hours'
 import { laMasNueva, releerSinReusar, useRelecturaDeLaTienda } from '../hooks/useRelecturaDeLaTienda'
 import { pauseLabel } from '../lib/pauseLabel'
+import { textoSinCaja } from '../lib/sinCaja'
 import { CajasViejasAviso } from './CajasViejasAviso'
 import { PauseControl } from './PauseControl'
 import { StorefrontShareCard } from './StorefrontShareCard'
@@ -695,7 +696,7 @@ export function SettingsTab() {
   const statusText = pause
     ? t(pause.key, pause.params)
     : store?.status
-      ? t(`settings.status.${store.status}`, { defaultValue: store.status })
+      ? t((store.status === 'OFFLINE' && textoSinCaja(foto)) || `settings.status.${store.status}`, { defaultValue: store.status })
       : '—'
 
   return (
