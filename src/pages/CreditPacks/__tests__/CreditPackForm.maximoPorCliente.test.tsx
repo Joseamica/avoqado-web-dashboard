@@ -331,3 +331,39 @@ describe('CreditPackForm · máximo por cliente', () => {
     expect(paquetes.createCreditPack.mock.calls[0][1]).toHaveProperty('maxPerCustomer', 3)
   })
 })
+
+// hz:e8c8a280:D1: la descripción sigue el mismo trato que el máximo.
+describe('CreditPackForm · descripción', () => {
+  const conDescripcion = () => ({ ...paqueteConMaximo(null), description: 'Diez clases' })
+  const campo = () => screen.getByDisplayValue('Diez clases')
+
+  it('al editar, vaciarla manda description: null', async () => {
+    paquetes.getCreditPack.mockResolvedValue(conDescripcion())
+    pintar('pk1')
+    await screen.findByText('Lagree')
+    fireEvent.change(campo(), { target: { value: '' } })
+    guardar()
+    await waitFor(() => expect(paquetes.updateCreditPack).toHaveBeenCalledTimes(1))
+    expect(paquetes.updateCreditPack.mock.calls[0][2]).toHaveProperty('description', null)
+  })
+
+  it('al editar, con texto manda el texto', async () => {
+    paquetes.getCreditPack.mockResolvedValue(conDescripcion())
+    pintar('pk1')
+    await screen.findByText('Lagree')
+    fireEvent.change(campo(), { target: { value: 'Ocho clases' } })
+    guardar()
+    await waitFor(() => expect(paquetes.updateCreditPack).toHaveBeenCalledTimes(1))
+    expect(paquetes.updateCreditPack.mock.calls[0][2]).toHaveProperty('description', 'Ocho clases')
+  })
+
+  it('al crear sin descripción no manda null', async () => {
+    pintar()
+    fireEvent.click(await screen.findByRole('button', { name: 'elegir Lagree' }))
+    fireEvent.change(screen.getByPlaceholderText('form.placeholders.name'), { target: { value: 'Paquete 5' } })
+    fireEvent.change(screen.getByPlaceholderText('form.placeholders.price'), { target: { value: '500' } })
+    guardar()
+    await waitFor(() => expect(paquetes.createCreditPack).toHaveBeenCalledTimes(1))
+    expect(paquetes.createCreditPack.mock.calls[0][1].description).toBeUndefined()
+  })
+})
