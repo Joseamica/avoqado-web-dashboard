@@ -17,7 +17,6 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { tableName } from '@/lib/tableName'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -52,6 +51,7 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
 import type { RescheduleNotificationChannel, Reservation } from '@/types/reservation'
+import { useMesaDelGiro } from './mesa-del-giro'
 import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, dudaYaResuelta, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
 
 import { CambiarDeClase } from './components/CambiarDeClase'
@@ -72,6 +72,7 @@ function FichaDeReserva() {
   const { t: tCommon } = useTranslation()
   const { t: tGcal } = useTranslation('googleCalendar')
   const { venueId, fullBasePath } = useCurrentVenue()
+  const mesa = useMesaDelGiro()
   const { reservationId } = useParams<{ reservationId: string }>()
   const { toast } = useToast()
   const { can } = useAccess()
@@ -620,10 +621,10 @@ function FichaDeReserva() {
                 <div className="flex items-center gap-3">
                   <MapPin className="h-5 w-5 text-muted-foreground" />
                   <div>
-                    <div className="text-sm text-muted-foreground">{t('form.fields.table')}</div>
+                    <div className="text-sm text-muted-foreground">{mesa.palabra}</div>
                     <div className="font-medium">
                       {t('form.tableCapacity', {
-                        name: tableName(t, reservation.table.number),
+                        name: mesa.nombre(reservation.table.number),
                         capacity: reservation.table.capacity,
                       })}
                     </div>

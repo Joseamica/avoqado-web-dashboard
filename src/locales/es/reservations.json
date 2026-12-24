@@ -145,7 +145,7 @@
     "allServices": "Todos los servicios",
     "createService": "Crear servicio",
     "noService": "Sin servicio",
-    "selectTable": "Seleccionar mesa",
+    "selectTable": "Seleccionar {{table}}",
     "selectStaff": "Seleccionar personal",
     "tableCapacity": "{{name}} ({{capacity}} personas)",
     "slotFull": "Lleno",
@@ -595,8 +595,9 @@
       "maxRanges": "Máximo 3 rangos por día"
     },
     "scheduling": {
-      "slotInterval": "Intervalo de slots",
+      "slotInterval": "Intervalo entre horarios",
       "slotIntervalHelp": "Cada cuántos minutos se ofrecen horarios: en citas, mesas y reservas sin sesión. Las clases en línea usan el horario de cada sesión.",
+      "slotIntervalHelpNoTables": "Cada cuántos minutos se ofrecen horarios: en citas y reservas sin sesión. Las clases en línea usan el horario de cada sesión.",
       "defaultDuration": "Duración predeterminada",
       "defaultDurationHelp": "Cuánto dura una reservación cuando su servicio no tiene duración propia.",
       "autoConfirm": "Confirmar automáticamente",
@@ -617,7 +618,7 @@
       }
     },
     "pacing": {
-      "maxPerSlot": "Máximo por slot",
+      "maxPerSlot": "Máximo por horario",
       "maxPerSlotHelp": "Reservaciones simultáneas permitidas por horario. Para servicios 1:1 (citas individuales), el mínimo efectivo es 1 incluso si seleccionas 'Sin límite' — elige el número exacto de recursos paralelos (cabinas, estaciones, sillas) si tu negocio recibe varias reservas a la vez.",
       "onlineCapacity": "Capacidad online",
       "onlineCapacityHelp": "Qué parte del cupo de cada clase (o de un producto con cupo) se ofrece para reservar en línea. No cambia los horarios de las citas."
@@ -910,7 +911,7 @@
   "hours": "hrs",
   "people": "{{count}} persona",
   "people_other": "{{count}} personas",
-  "noTable": "Sin mesa",
+  "noTable": "Sin {{table}}",
   "noStaff": "Sin asignar",
   "unnamedGuest": "Invitado",
   "publicBooking": {
