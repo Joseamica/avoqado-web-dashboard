@@ -109,6 +109,28 @@ describe('GoogleOAuthCallback — alta', () => {
       await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
     })
 
+    // hz:99e19f75:D7: «Inicia sesión aquí» de la invitación también guarda su liga.
+    it('🔴 una invitación que Google ya dejó aceptada no se vuelve a abrir: diría «ya se usó»', async () => {
+      datos.set('avoqado_google_purchase_return', '/invite/tok-a')
+      googleOAuthCallback.mockResolvedValue({ isNewUser: true })
+      render(<GoogleOAuthCallback />)
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }))
+    })
+
+    it('si la invitación pide PIN sigue pendiente: regresa a ella para terminar', async () => {
+      datos.set('avoqado_google_purchase_return', '/invite/tok-a')
+      googleOAuthCallback.mockResolvedValue({ isNewUser: true, pendingInvitations: [{ token: 'tok-a' }] })
+      render(<GoogleOAuthCallback />)
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
+    })
+
+    it('y quien ya tenía cuenta regresa a su invitación', async () => {
+      datos.set('avoqado_google_purchase_return', '/invite/tok-a')
+      googleOAuthCallback.mockResolvedValue({ isNewUser: false })
+      render(<GoogleOAuthCallback />)
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
+    })
+
     it('el alta nueva va al asistente aunque hubiera una liga vieja', async () => {
       datos.set('avoqado_google_purchase_return', liga)
       guardarIntentoDeAltaGoogle({ legalVersion: 'v1' })

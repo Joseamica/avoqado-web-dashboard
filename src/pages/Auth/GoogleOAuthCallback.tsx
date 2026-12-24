@@ -121,7 +121,11 @@ const GoogleOAuthCallback: React.FC = () => {
         const altaNueva = !!intentoDeAlta && result?.businessCreated === true
         if (altaNueva) trackSignup('google', intentoDeAlta?.launchCampaignCode)
 
-        navigate(supportIntent ? '/support/whatsapp' : inviteRedirect ?? (altaNueva ? '/setup' : regreso ?? '/'), { replace: true })
+        // La invitación que Google ya dejó aceptada no se vuelve a abrir: diría «ya se usó». Si pide PIN sigue pendiente y ahí se termina.
+        const yaAceptada = isNewUser && !result?.pendingInvitations?.length && regreso?.startsWith('/invite/')
+        const destino = (!yaAceptada && regreso) || '/'
+
+        navigate(supportIntent ? '/support/whatsapp' : inviteRedirect ?? (altaNueva ? '/setup' : destino), { replace: true })
       } catch (error: any) {
         clearInviteToken()
         // Este navegador no empezó este inicio de sesión (una liga ajena, o un intento viejo): se dice claro.
