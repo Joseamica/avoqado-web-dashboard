@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import i18n from '@/i18n'
 import { StaffRole } from '@/types'
+import { casillasDelNivel } from '@/lib/permissions/nivelesDePermisos'
 import { DEPENDENCIAS_DEL_EDITOR } from '@/lib/permissions/__fixtures__/dependenciasDelEditor.fixture'
 
 /**
@@ -64,7 +65,16 @@ vi.mock('@/services/rolePermission.service', () => ({
 
 import RolePermissions from '../RolePermissions'
 
-const plan = (tier: string, extra: object = {}) => ({ tier, grandfathered: false, exempt: false, grantedFeatureCodes: [], ...extra })
+// Como contesta hoy `/plan-tier`: `grantedFeatureCodes` es la lista completa de lo que tiene, sueltas incluidas; el plan es sólo el nombre.
+const DEL_PLAN: Record<string, string[]> = { FREE: [], PRO: ['RESERVATIONS', 'TABLE_SERVICE', 'LOYALTY_PROGRAM'] }
+const plan = (tier: string, extra: object = {}) => ({
+  tier,
+  accessSchemaVersion: 1,
+  grandfathered: false,
+  exempt: false,
+  grantedFeatureCodes: DEL_PLAN[tier],
+  ...extra,
+})
 const DE_FABRICA = ['home:read', 'analytics:read', 'orders:read', 'orders:create', 'menu:read', 'products:read']
 
 const pintar = () => {
@@ -166,6 +176,14 @@ describe('Roles y permisos — las casillas de lo que trae el plan (hz:99e19f75:
       }
     })
 
+  it.each(['TABLE_SERVICE', 'RESERVATIONS'])('Gratis que compró sólo %s: encuentra «Actualizar estado de mesas»', async suelta => {
+    h.plan.mockResolvedValue(plan('FREE', { grantedFeatureCodes: [suelta] }))
+    pintar()
+    await abrir()
+    await userEvent.type(await buscador(), 'estado de mesas')
+    expect(await casilla(/^Actualizar estado de mesas/)).toBeInTheDocument()
+  })
+
   it('el Pro ve lo de Pro y no lo de Premium: Inventario sigue escondido y Lealtad ya sale', async () => {
     pintar()
     await abrir()
@@ -235,11 +253,18 @@ describe('Roles y permisos — las casillas de lo que trae el plan (hz:99e19f75:
       expect([...cambios.marcar, ...cambios.desmarcar].filter(p => /^(reservations|tables):/.test(p))).toEqual([])
     })
 
-  it('la tabla y el editor dicen el mismo nivel, ya con las casillas del plan', async () => {
+  // A este puesto sólo le falta una casilla de Lealtad para ser «Básico»: el nivel depende de si el plan la enseña.
+  it.each([
+    ['PRO', 'Personalizado', 'nivel-personalizado'],
+    ['FREE', 'Básico', 'nivel-basico'],
+  ])('la tabla y el editor dicen el mismo nivel con las casillas del plan (%s: %s)', async (tier, nivel, enEditor) => {
+    h.plan.mockResolvedValue(plan(tier))
+    puesto(casillasDelNivel('basico').filter(c => c !== 'loyalty:read'))
     pintar()
     const enTabla = await screen.findByTestId('nivel-de-CASHIER', {}, ESPERA)
-    await waitFor(() => expect(enTabla).toHaveTextContent('Personalizado'), ESPERA)
+    await waitFor(() => expect(enTabla).toHaveTextContent(nivel), ESPERA)
     await abrir()
-    expect(await screen.findByTestId('nivel-personalizado', {}, ESPERA)).toBeInTheDocument()
+    const marca = await screen.findByTestId(enEditor, {}, ESPERA)
+    if (tier === 'FREE') expect(marca).toHaveAttribute('aria-checked', 'true')
   })
 })

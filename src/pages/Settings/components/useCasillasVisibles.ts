@@ -17,7 +17,7 @@ const PLAZO_DEL_PLAN_MS = 8_000
  * usan ESTA misma lista, para que un puesto diga el mismo nivel en los dos lados (D12).
  *
  * `listas` es false mientras no se sabe el plan: `hasFeatureAccess` contesta «sí» a todo en ese rato y las casillas de un Gratis
- * saldrían y se irían. Una vez true ya no regresa en ese negocio: releer el plan no esconde un editor abierto.
+ * saldrían y se irían. Una vez true ya no regresa en ese negocio: releer el plan no vuelve a poner el esqueleto.
  */
 export function useCategoriasVisibles(venueId: string | undefined) {
   const { checkFeatureAccess, checkModuleAccess } = useAuth()
@@ -32,11 +32,12 @@ export function useCategoriasVisibles(venueId: string | undefined) {
   }, [planSabido, venueId])
   const filtrar = useCallback(
     (superCategories: SuperCategory[]) => {
-      const categoryFeatureMap: Record<string, string> = {
-        INVENTORY: 'INVENTORY_TRACKING',
-        LOYALTY: 'LOYALTY_PROGRAM',
-        TABLES: 'RESERVATIONS',
-        RESERVATIONS: 'RESERVATIONS',
+      const categoryFeatureMap: Record<string, string[]> = {
+        INVENTORY: ['INVENTORY_TRACKING'],
+        LOYALTY: ['LOYALTY_PROGRAM'],
+        // «Servicio de mesas» se vende sola; con sólo Reservaciones también se ven, como siempre.
+        TABLES: ['TABLE_SERVICE', 'RESERVATIONS'],
+        RESERVATIONS: ['RESERVATIONS'],
         // «Pedidos» (cuentas del POS) NO depende de los pedidos en línea: escondida, el dueño no podía apagar permisos como
         // «Ver el historial de ventas de todo el equipo» en un negocio sin tienda en línea.
       }
@@ -44,10 +45,10 @@ export function useCategoriasVisibles(venueId: string | undefined) {
         .map(superCat => ({
           ...superCat,
           categoryKeys: superCat.categoryKeys.filter(catKey => {
-            const requiredFeature = categoryFeatureMap[catKey]
-            if (!requiredFeature) return true
+            const conCualquiera = categoryFeatureMap[catKey]
+            if (!conCualquiera) return true
             // La suelta va aparte: en marca blanca el candado del plan no la conoce y se perdería.
-            return checkFeatureAccess(requiredFeature) || hasFeatureAccess(requiredFeature)
+            return conCualquiera.some(f => checkFeatureAccess(f) || hasFeatureAccess(f))
           }),
         }))
         .filter(superCat => superCat.categoryKeys.length > 0)
