@@ -422,6 +422,10 @@ function DashboardContent() {
     if (lowerSegment === 'promotions' && pathSegments[index - 1]?.toLowerCase() === 'loyalty') {
       return t('sidebar:customersMenu.loyaltyPromotions')
     }
+    // «devices/orders» son los pedidos de terminales, no el historial de ventas; se llama como su pestaña.
+    if (lowerSegment === 'orders' && pathSegments[index - 1]?.toLowerCase() === 'devices') {
+      return t('tpv:tabs.orders')
+    }
     if (routeKeyMap[lowerSegment]) {
       return t(routeKeyMap[lowerSegment])
     }
