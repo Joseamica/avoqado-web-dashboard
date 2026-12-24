@@ -13,7 +13,7 @@ import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { modifierInventoryApi, type ModifierLowStockItem, type ModifierUsageStats } from '@/services/inventory.service'
 import { Currency } from '@/utils/currency'
 import { Link } from 'react-router-dom'
-import { subDays, format } from 'date-fns'
+import { subDays } from 'date-fns'
 
 type DateRange = '7d' | '30d' | '90d'
 
@@ -24,20 +24,12 @@ export function ModifierInventoryAnalytics() {
   const { getShortLabel } = useUnitTranslation()
   const [dateRange, setDateRange] = useState<DateRange>('30d')
 
-  const getDateRange = (range: DateRange) => {
-    const endDate = new Date()
-    const startDate = subDays(endDate, range === '7d' ? 7 : range === '30d' ? 30 : 90)
-    return {
-      startDate: format(startDate, "yyyy-MM-dd'T'HH:mm:ss'Z'"),
-      endDate: format(endDate, "yyyy-MM-dd'T'HH:mm:ss'Z'"),
-    }
-  }
-
   const summaryQuery = useQuery({
     queryKey: ['modifier-inventory-summary', venueId, dateRange],
     queryFn: async () => {
-      const { startDate, endDate } = getDateRange(dateRange)
-      const response = await modifierInventoryApi.getSummary(venueId, { startDate, endDate })
+      // Sin tope: cuenta hasta la última venta, aunque el reloj de esta computadora vaya atrasado
+      const startDate = subDays(new Date(), parseInt(dateRange, 10)).toISOString()
+      const response = await modifierInventoryApi.getSummary(venueId, { startDate })
       return response.data.data
     },
     enabled: !!venueId,
