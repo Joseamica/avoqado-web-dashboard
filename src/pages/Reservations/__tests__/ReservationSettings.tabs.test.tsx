@@ -83,7 +83,7 @@ describe('Configuración de Reservaciones en pestañas (D680)', () => {
         fixedAmount: 100,
         percentageOfTotal: null,
         requiredForPartySizeGte: 4,
-        paymentWindowHrs: null,
+        // Sin `paymentWindowHrs`: el panel no lo enseña y mandarlo vacío lo borraba (hz:0adff0ce:D5).
       },
       payments: { appointmentUpfrontDefault: 'optional', classUpfrontDefault: 'required' },
       publicBooking: {
