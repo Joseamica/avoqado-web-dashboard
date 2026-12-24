@@ -27,7 +27,7 @@ import { textoDelServidorEnIdioma } from '@/pages/GiftCards/giftCardText'
 import { quedoEnDuda } from '@/pages/Commissions/envioUnico'
 import { esFolioDeOtraOperacion, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { paqueteDelFolioKey } from '@/services/creditPackFolio.service'
-import { lineRefundAmount, type RefundableItem } from './refundAmount'
+import { lineRefundAmount, lineRefundServiceCharge, type RefundableItem } from './refundAmount'
 import { cabeEnCentavos, propinaMarcadaPorDefecto, propinaQueCabe } from './refundTip'
 
 type Tab = 'items' | 'amount'
@@ -594,6 +594,7 @@ function ItemsSelectBody({
           const effectiveTotal = fullyRefunded
             ? priorAmount || (i.chargedTotal ?? i.total) // show what was actually refunded, not a prorated slice
             : lineRefundAmount(i, qty)
+          const serviceCharge = fullyRefunded ? 0 : lineRefundServiceCharge(i, qty)
           const showStepper = selected && remainingQty > 1
 
           return (
@@ -631,6 +632,14 @@ function ItemsSelectBody({
                 {i.quantity > 1 && !fullyRefunded && (
                   <p className="text-xs text-muted-foreground mt-1">
                     {Currency(i.unitPrice)} {t('refund.items.each', { defaultValue: 'c/u' })}
+                  </p>
+                )}
+                {serviceCharge > 0 && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {t('refund.items.serviceChargeIncluded', {
+                      defaultValue: `Incluye ${Currency(serviceCharge)} de servicio`,
+                      amount: Currency(serviceCharge),
+                    })}
                   </p>
                 )}
                 {partiallyRefunded && (

@@ -877,6 +877,7 @@
       "each": "each",
       "partialRefunded": "{{refunded}} of {{total}} already refunded",
       "tipIncluded": "Includes {{amount}} tip",
+      "serviceChargeIncluded": "Includes {{amount}} service charge",
       "tipUntouched": "Server's tip untouched",
       "includeTip": "Include tip in the refund",
       "includeTipOn": "The payment's tip is refunded too.",

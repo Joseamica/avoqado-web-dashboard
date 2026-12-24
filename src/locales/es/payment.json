@@ -879,6 +879,7 @@
       "includeTipOff": "Solo se reembolsan los productos; la propina del mesero queda intacta.",
       "partialRefunded": "{{refunded}} de {{total}} ya se reembolsó",
       "tipIncluded": "Incluye {{amount}} de propina",
+      "serviceChargeIncluded": "Incluye {{amount}} de servicio",
       "packNote": "Lo del paquete se devuelve en la venta, con «Devolver paquete»",
       "packNoteLink": "Ir a la venta"
     },
