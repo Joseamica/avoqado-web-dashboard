@@ -22,6 +22,8 @@ import {
 } from '@/services/manualPayment.service'
 import { esFolioDeOtraOperacion, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { quedoEnDuda } from '@/pages/Commissions/envioUnico'
+import { useRoleConfig } from '@/hooks/use-role-config'
+import { useTerminology } from '@/hooks/use-terminology'
 import { ExternalSourceCombobox } from './ExternalSourceCombobox'
 
 /**
@@ -120,6 +122,8 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation('payment')
+  const { term } = useTerminology()
+  const { getDisplayName } = useRoleConfig()
   /**
    * D1 (founder 13-nov: «A, una ventana = un folio»): la llave del pago nace al abrir este diálogo y se queda mientras siga
    * abierto. Reintentar aquí tras quedar en duda va con la misma llave (el servidor no registra otro); un éxito confirmado la
@@ -402,7 +406,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
               name="waiterId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Mesero (opcional)</FormLabel>
+                  <FormLabel>{t('manualPayment.staffOptional', { staff: term('waiter'), defaultValue: '{{staff}} (opcional)' })}</FormLabel>
                   <Select value={field.value || ''} onValueChange={v => field.onChange(v === '__none__' ? '' : v)}>
                     <FormControl>
                       <SelectTrigger>
@@ -413,7 +417,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
                       <SelectItem value="__none__">Nadie (se atribuye al admin)</SelectItem>
                       {waiters.map(w => (
                         <SelectItem key={w.id} value={w.id}>
-                          {w.firstName} {w.lastName} · {w.role}
+                          {w.firstName} {w.lastName} · {getDisplayName(w.role)}
                         </SelectItem>
                       ))}
                     </SelectContent>

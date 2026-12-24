@@ -1615,10 +1615,10 @@ export default function Orders() {
                   onValueChange={value => setEditValues(prev => ({ ...prev, tableId: value === 'none' ? '' : value }))}
                 >
                   <SelectTrigger className="border-amber-400/50 focus:border-amber-400 focus:ring-amber-400/20">
-                    <SelectValue placeholder={t('detail.fields.noTable')} />
+                    <SelectValue placeholder={t('detail.fields.noTable', { table: term('table').toLowerCase() })} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">{t('detail.fields.noTable')}</SelectItem>
+                    <SelectItem value="none">{t('detail.fields.noTable', { table: term('table').toLowerCase() })}</SelectItem>
                     {tablesData?.map((table: Table) => (
                       <SelectItem key={table.id} value={table.id}>
                         {table.area?.name ? `${table.area.name} - ${table.number}` : table.number}
@@ -1636,10 +1636,10 @@ export default function Orders() {
                   onValueChange={value => setEditValues(prev => ({ ...prev, servedById: value === 'none' ? '' : value }))}
                 >
                   <SelectTrigger className="border-amber-400/50 focus:border-amber-400 focus:ring-amber-400/20">
-                    <SelectValue placeholder={t('detail.fields.noWaiter')} />
+                    <SelectValue placeholder={t('detail.fields.noWaiter', { waiter: term('waiter').toLowerCase() })} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">{t('detail.fields.noWaiter')}</SelectItem>
+                    <SelectItem value="none">{t('detail.fields.noWaiter', { waiter: term('waiter').toLowerCase() })}</SelectItem>
                     {staffData?.data?.map((staff: TeamMember) => (
                       <SelectItem key={staff.id} value={staff.staffId}>
                         {staff.firstName} {staff.lastName}
