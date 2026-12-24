@@ -22,6 +22,7 @@
     "name": "Name",
     "namePlaceholder": "Corkage",
     "nameRequired": "Enter a name for the charge.",
+    "nameIsTip": "A tip is voluntary and separate: the customer leaves it when paying. Write which service you charge for, for example “Group service”.",
     "type": "Type",
     "types": {
       "PERCENTAGE": "Percentage of the check",

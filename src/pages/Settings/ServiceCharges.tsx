@@ -38,6 +38,8 @@ interface FormState {
   personas: string
 }
 
+/** La misma regla que `serviceCharge.schema.ts` del SERVIDOR: la propina es voluntaria y va por su propio flujo. */
+const esPropina = (texto: string) => /\b(propinas?|tips?|gratuit(y|ies))\b/i.test(texto.normalize('NFD').replace(/\p{M}/gu, ''))
 const VACIO: FormState = { name: '', type: 'PERCENTAGE', value: '', solo: false, personas: '' }
 
 export default function ServiceCharges() {
@@ -113,6 +115,7 @@ export default function ServiceCharges() {
     if (guardando.current) return
     const name = form.name.trim()
     if (!name) return setError({ campo: 'name', texto: t('form.nameRequired') })
+    if (esPropina(name)) return setError({ campo: 'name', texto: t('form.nameIsTip') })
     const escrito = normalizarNumero(form.value)
     const value = escrito === null ? NaN : Number(escrito)
     // Sin decimales en el %: las tablets y terminales instaladas lo enseñan redondeado (12.5 → «12%» en una y «13%» en la otra).

@@ -45,6 +45,16 @@ beforeEach(() => {
 })
 
 describe('Ajustes › Cobros por servicio', () => {
+  it('«Propina 15%» no se manda: dice que la propina va aparte', async () => {
+    await pintar()
+    fireEvent.click(screen.getByRole('button', { name: 'newButton' }))
+    escribir('form.name', 'Propina 15%')
+    escribir('form.percent', '15')
+    guardar()
+    expect(await screen.findByText('form.nameIsTip')).toBeInTheDocument()
+    expect(svc.createServiceCharge).not.toHaveBeenCalled()
+  })
+
   it('avisa que dos que se ponen solos se suman, y no cuenta al que se edita ni al apagado', async () => {
     const grupo = { ...descorche, id: 'c2', name: 'Grupo', type: 'PERCENTAGE', value: 10, autoApplyMinCovers: 6 }
     const apagado = { ...grupo, id: 'c3', name: 'Viejo', active: false }

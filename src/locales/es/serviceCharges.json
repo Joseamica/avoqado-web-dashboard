@@ -22,6 +22,7 @@
     "name": "Nombre",
     "namePlaceholder": "Descorche",
     "nameRequired": "Escribe el nombre del cobro.",
+    "nameIsTip": "La propina es voluntaria y va aparte: el cliente la deja al pagar. Escribe qué servicio cobras, por ejemplo «Servicio de grupo».",
     "type": "Tipo",
     "types": {
       "PERCENTAGE": "Porcentaje de la cuenta",
