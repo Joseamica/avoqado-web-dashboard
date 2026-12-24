@@ -39,9 +39,13 @@ it('se ve y se guarda tal cual al cambiar otra cosa', async () => {
   renderSettings([`${SETTINGS_PATH}#general`])
   const user = userEvent.setup()
 
-  expect(await screen.findByRole('combobox', { name: 'settings.scheduling.minNotice' })).toHaveTextContent('45')
-  expect(screen.getByRole('combobox', { name: 'settings.pacing.onlineCapacity' })).toHaveTextContent('80%')
-  expect(screen.getByRole('combobox', { name: 'settings.deposits.percentage' })).toHaveTextContent('35%')
+  const dice = async (nombre: string, valor: string) => {
+    const campo = await screen.findByRole('combobox', { name: nombre })
+    await waitFor(() => expect(campo).toHaveTextContent(valor))
+  }
+  await dice('settings.scheduling.minNotice', '45')
+  await dice('settings.pacing.onlineCapacity', '80%')
+  await dice('settings.deposits.percentage', '35%')
 
   await user.click(screen.getAllByRole('switch')[0])
   await user.click(screen.getByRole('button', { name: 'actions.saveChanges' }))
