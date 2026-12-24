@@ -164,6 +164,8 @@ export function CreateReservationForm({
   // la lista ya traiga ocupada su propia mesa.
   const [sinRespuesta, setSinRespuesta] = useState<{ huella: string; envio: Envio } | null>(null)
   const huellaMandada = useRef('')
+  // Sin tocarla, `watchDuration` se calcula; la que puso la persona manda hasta que elija un servicio que trae la suya.
+  const [duracionAMano, setDuracionAMano] = useState(false)
   const guardando = useGuardandoReserva()
   const buscandoHorarios = useBuscandoHorarios()
   const mesa = useMesaDelGiro()
@@ -198,7 +200,6 @@ export function CreateReservationForm({
 
   const watchDate = watch('date')
   const watchPartySize = watch('partySize')
-  const watchDuration = watch('duration')
   const watchProductId = watch('productId')
   const watchAssignedStaffId = watch('assignedStaffId')
   const watchStartTime = watch('startTime')
@@ -252,7 +253,6 @@ export function CreateReservationForm({
     staleTime: 60_000,
   })
 
-  // Auto-fill duration when a service with duration is selected
   const selectedProduct = useMemo(() => bookableProducts.find(p => p.id === watchProductId), [bookableProducts, watchProductId])
   const isAppointmentProduct = selectedProduct?.type === ProductType.APPOINTMENTS_SERVICE
 
@@ -276,10 +276,13 @@ export function CreateReservationForm({
   const duracionFija =
     staffAware && isAppointmentProduct ? (duracionPropia ?? reservationSettings?.scheduling.defaultDurationMin) : undefined
 
-  useEffect(() => {
-    const minutos = duracionFija ?? selectedProduct?.duration
-    if (minutos) setValue('duration', minutos)
-  }, [selectedProduct, duracionFija, setValue])
+  const huella = JSON.stringify([watch(), mesaPedida, duracionAMano])
+  const enDuda = sinRespuesta?.huella === huella ? sinRespuesta.envio : null
+  // Por cupo, sin servicio o con uno sin duración, la de los Ajustes (hz:0adff0ce:D11). Una clase o un evento no la usan.
+  const esClase = selectedProduct?.type === ProductType.CLASS || selectedProduct?.type === ProductType.EVENT
+  const deLosAjustes = staffAware || esClase ? undefined : reservationSettings?.scheduling.defaultDurationMin
+  const watchDuration =
+    enDuda?.data.duration ?? duracionFija ?? (duracionAMano ? watch('duration') : (duracionPropia ?? deLosAjustes ?? 60))
 
   // Fetch staff members
   const staffQuery = useQuery({
@@ -380,8 +383,6 @@ export function CreateReservationForm({
   // Se ofrecen las que faltan; una que ya pasó se elige en «Hora» (quien llegó sin cita).
   const horariosPorTocar = availableSlots.filter(slot => slot === selectedSlot || DateTime.fromISO(slot.startsAt) > DateTime.now())
   const mesasDeLaHora = (selectedSlot?.availableTables ?? []).filter(table => table.capacity >= Number(watchPartySize || 1))
-  const huella = JSON.stringify([watch(), mesaPedida])
-  const enDuda = sinRespuesta?.huella === huella ? sinRespuesta.envio : null
   // Sin escoger, la primera libre. La escogida que ya no está libre no se cambia por otra: se dice.
   const mesaElegida = enDuda
     ? enDuda.mesa
@@ -582,7 +583,7 @@ export function CreateReservationForm({
     }
     huellaMandada.current = huella
     if (enDuda) return guardar(enDuda)
-    const envio = { data, mesa: mesaElegida }
+    const envio = { data: { ...data, duration: watchDuration }, mesa: mesaElegida }
     // Una hora que ya pasó es quien llegó sin cita: no se pregunta. Lo demás que no cuadra, sí (como Toast y Cal.com).
     if ((avisoDeHora && !yaPaso) || mesaPerdida) {
       return setPorConfirmar({
@@ -695,6 +696,8 @@ export function CreateReservationForm({
               onChange={setProductSearch}
               onSelect={item => {
                 setValue('productId', item.id)
+                const elegido = bookableProducts.find(p => p.id === item.id)
+                if (elegido?.duration ?? elegido?.durationMinutes) setDuracionAMano(false)
                 setProductSearch('')
               }}
               onCreateNew={() => setShowServiceTypeSelector(true)}
@@ -771,9 +774,10 @@ export function CreateReservationForm({
               <Label className="text-xs text-muted-foreground">{t('form.fields.duration', { defaultValue: 'Duración' })}</Label>
               <Select
                 disabled={!!duracionFija}
-                value={String(watch('duration'))}
+                value={String(watchDuration)}
                 onValueChange={v => {
                   setValue('duration', Number(v))
+                  setDuracionAMano(true)
                 }}
               >
                 <SelectTrigger aria-label={t('form.fields.duration', { defaultValue: 'Duración' })} className="w-[88px] h-8 text-xs">
@@ -1055,6 +1059,7 @@ export function CreateReservationForm({
         onSuccess={productId => {
           setShowServiceForm(false)
           setValue('productId', productId)
+          setDuracionAMano(false)
           setProductSearch('')
           queryClient.invalidateQueries({ queryKey: ['products', venueId] })
         }}

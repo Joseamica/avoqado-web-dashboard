@@ -28,6 +28,7 @@ const red = vi.hoisted(() => ({
   equipo: [] as unknown[],
   modo: 'pacing' as 'pacing' | 'per_staff',
   predeterminada: 60,
+  ajustes: (): Promise<unknown> => Promise.resolve(),
   quienLoHace: [] as unknown[],
   disponibilidad: (_url: string): Promise<unknown> => Promise.resolve({ slots: [] }),
   envios: [] as Envio[],
@@ -46,10 +47,12 @@ vi.mock('@/api', () => {
     if (/venues\/v1\/products/.test(url)) return { data: red.productos }
     if (/products\/p1\/staff/.test(url)) return { data: { staff: red.quienLoHace } }
     if (/\/team/.test(url)) return { data: { data: red.equipo, meta: { currentPage: 1, totalPages: 1 } } }
-    if (/reservations\/settings/.test(url))
+    if (/reservations\/settings/.test(url)) {
+      await red.ajustes()
       return {
         data: { scheduling: { capacityMode: red.modo, defaultDurationMin: red.predeterminada }, publicBooking: { showStaffPicker: false } },
       }
+    }
     return { data: { success: true, data: [], total: 0, meta: { currentPage: 1, totalPages: 1 } } }
   }
   const cliente = {
@@ -181,6 +184,7 @@ beforeEach(() => {
   red.equipo = []
   red.modo = 'pacing'
   red.predeterminada = 60
+  red.ajustes = async () => {}
   red.disponibilidad = async () => ({ slots: [lasDiez, lasOnce] })
 })
 afterEach(() => {
@@ -769,5 +773,148 @@ describe('Crear cita: por personal, «Duración» es la del servicio (D8)', () =
     fireEvent.click(await screen.findByText('Corte'))
     await waitFor(() => expect(duracion().textContent).toBe('30 min'))
     await cambiarA('90 min')
+  })
+})
+
+/** hz:0adff0ce:D11: por cupo arrancaba en 60 aunque los Ajustes dijeran 2 h, y encima se podía agendar a otro cliente. */
+describe('Crear cita: por cupo, «Duración» es la del servicio o la de los Ajustes (D11)', () => {
+  const duracion = () => screen.getByRole('combobox', { name: 'Duración' }) as HTMLButtonElement
+  const dice = (minutos: string) => waitFor(() => expect(duracion().textContent).toBe(minutos))
+  const cambiarA = async (minutos: string) => {
+    fireEvent.keyDown(duracion(), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: minutos }))
+    await dice(minutos)
+  }
+  const elegir = async (nombre: string) => {
+    const buscador = screen.getByPlaceholderText('Buscar servicio por nombre...')
+    fireEvent.focus(buscador)
+    fireEvent.change(buscador, { target: { value: nombre } })
+    fireEvent.click(await screen.findByText(nombre))
+  }
+  const quitar = () => fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }))
+  const servicio = (id: string, name: string, duration: number | null, otros = {}) => ({
+    ...{ id, name, duration, type: 'APPOINTMENTS_SERVICE', active: true, price: 100 },
+    ...otros,
+  })
+  const sePuedeGuardar = () => waitFor(() => expect(guardar().disabled).toBe(false), { timeout: 4000 })
+  const abrir = async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(ventana(client, '10:00'))
+    fireEvent.change(screen.getByPlaceholderText('Nombre del invitado'), { target: { value: 'Ana' } })
+    await screen.findByPlaceholderText('Buscar servicio por nombre...')
+    await sePuedeGuardar()
+    return client
+  }
+  const mandada = async (vez = 1) => {
+    await sePuedeGuardar()
+    fireEvent.click(guardar())
+    await waitFor(() => expect(red.envios).toHaveLength(vez))
+    const { startsAt, endsAt, duration } = red.envios[vez - 1].cuerpo
+    expect(new Date(endsAt).getTime() - new Date(startsAt).getTime()).toBe(duration * 60_000)
+    return duration
+  }
+  const pedirOtraVez = (client: QueryClient, ...queryKey: string[]) => act(() => client.invalidateQueries({ queryKey }))
+  beforeEach(() => {
+    red.predeterminada = 120
+    red.productos = [servicio('p1', 'Corte', 90), servicio('p2', 'Tinte', null), servicio('p3', 'Barba', 30)]
+  })
+
+  it('sin servicio arranca con la de los Ajustes, pide sus horarios y la guarda', async () => {
+    const preguntas: string[] = []
+    red.disponibilidad = async url => (preguntas.push(url), { slots: [lasDiez, lasOnce] })
+    await abrir()
+    await dice('120 min')
+    expect(screen.getByText('10:00 — 12:00')).toBeTruthy()
+    expect(preguntas.every(url => /duration=120/.test(url))).toBe(true)
+    expect(await mandada()).toBe(120)
+  })
+
+  it('un servicio sin duración lleva la de los Ajustes, aunque antes se eligiera uno de 90', async () => {
+    await abrir()
+    await elegir('Corte')
+    await dice('90 min')
+    quitar()
+    await dice('120 min')
+    await elegir('Tinte')
+    await dice('120 min')
+    expect(await mandada()).toBe(120)
+  })
+
+  it('un servicio que sólo trae `durationMinutes` lleva ésa, como el SERVIDOR', async () => {
+    red.productos = [servicio('p1', 'Corte', null, { durationMinutes: 45 })]
+    await abrir()
+    await elegir('Corte')
+    await dice('45 min')
+    expect(await mandada()).toBe(45)
+  })
+
+  it('la puesta a mano se queda al volver a pedir servicios y Ajustes y al cambiar otra cosa; otro servicio manda la suya', async () => {
+    const client = await abrir()
+    await elegir('Corte')
+    await cambiarA('45 min')
+    red.productos = [servicio('p1', 'Corte', 90, { price: 150 }), servicio('p2', 'Tinte', null), servicio('p3', 'Barba', 30)]
+    await pedirOtraVez(client, 'products')
+    await screen.findAllByText('$150.00')
+    red.predeterminada = 180
+    await pedirOtraVez(client, 'reservation-settings')
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3' } })
+    await sePuedeGuardar()
+    expect(duracion().textContent).toBe('45 min')
+    quitar()
+    await elegir('Tinte') // no tiene duración propia: no hay con qué cambiar la que puso la persona
+    expect(duracion().textContent).toBe('45 min')
+    quitar()
+    await elegir('Barba')
+    await dice('30 min')
+    quitar()
+    await dice('180 min') // la puesta a mano no revive
+  })
+
+  it('si los Ajustes tardan no se puede guardar, y no pisan la que ya se puso a mano, ni siquiera la de 60', async () => {
+    let llegar = () => {}
+    red.ajustes = () => new Promise<void>(listo => (llegar = listo))
+    render(ventana(new QueryClient({ defaultOptions: { queries: { retry: false } } }), '10:00'))
+    fireEvent.change(screen.getByPlaceholderText('Nombre del invitado'), { target: { value: 'Ana' } })
+    expect(guardar().disabled).toBe(true)
+    await cambiarA('90 min')
+    await cambiarA('60 min')
+    await act(async () => llegar())
+    await sePuedeGuardar()
+    expect(await mandada()).toBe(60)
+  })
+
+  it('si los Ajustes no cargan se guarda con 60, la que se ve', async () => {
+    red.ajustes = () => Promise.reject(new Error('Network Error'))
+    await abrir()
+    await dice('60 min')
+    expect(await mandada()).toBe(60)
+  })
+
+  it('tras perder la respuesta, otros Ajustes no cambian lo que se ve ni lo que se reenvía; al cambiar algo, sí', async () => {
+    const client = await abrir()
+    expect(await mandada()).toBe(120)
+    await act(async () => red.envios[0].fallar({ message: 'Network Error' }))
+    red.predeterminada = 45
+    await pedirOtraVez(client, 'reservation-settings')
+    await sePuedeGuardar()
+    expect(duracion().textContent).toBe('120 min')
+    expect(await mandada(2)).toBe(120)
+    expect(red.envios[1]).toMatchObject({ cuerpo: red.envios[0].cuerpo, llave: red.envios[0].llave })
+    await act(async () => red.envios[1].fallar({ message: 'Network Error' }))
+    await cambiarA('60 min')
+    expect(await mandada(3)).toBe(60)
+  })
+
+  it('una clase sin duración sigue en 60: los Ajustes son de los servicios', async () => {
+    red.productos = [servicio('p1', 'Yoga', null, { type: 'CLASS' })]
+    await abrir()
+    await elegir('Yoga')
+    await dice('60 min')
+  })
+
+  it('por personal, sin servicio sigue en 60', async () => {
+    red.modo = 'per_staff'
+    await abrir()
+    await dice('60 min')
   })
 })
