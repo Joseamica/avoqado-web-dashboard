@@ -37,7 +37,6 @@ import { getConnectionStatus, subscribeToConnection } from '@/api'
 import { useDebounce } from '@/hooks/useDebounce'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { sinIva } from '@/lib/sinIva'
-import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 
 export function HybridTermsSummary({ terms, showRenewal = true }: { terms: HybridTerms; showRenewal?: boolean }) {
@@ -124,7 +123,6 @@ export function HybridCheckout({
   conservando?: boolean
 }) {
   const { t, i18n } = useTranslation('billing')
-  const { formatDateTime } = useVenueDateTime()
   const client = useQueryClient()
   const online = useSyncExternalStore(subscribeToConnection, onlineSnapshot, () => true)
   const [slug] = useState(() => {
@@ -491,8 +489,8 @@ export function HybridCheckout({
       : []
   const plazos = pasarAGratis && {
     plan: pasarAGratis.plan,
-    termina: pasarAGratis.termina ? formatDateTime(pasarAGratis.termina) : null,
-    hasta: pasarAGratis.eligeHasta ? formatDateTime(pasarAGratis.eligeHasta) : null,
+    termina: pasarAGratis.termina ? date(pasarAGratis.termina) : null,
+    hasta: pasarAGratis.eligeHasta ? date(pasarAGratis.eligeHasta) : null,
   }
   // Cómo usar su plan hasta el final: con un plan nuevo, los 3 días de después; uno de antes se apaga en su hora.
   const hastaElFinal = plazos?.hasta

@@ -24,9 +24,8 @@ vi.mock('@/api', () => ({
   subscribeToConnection: () => () => {},
 }))
 vi.mock('../FeatureCatalogBrowser', () => ({ FeatureCatalogBrowser: () => null }))
-vi.mock('@/utils/datetime', () => ({
-  useVenueDateTime: () => ({ formatDate: (v: string) => v.slice(0, 10), formatDateTime: (v: string) => v.slice(0, 16) }),
-}))
+// La cuadrícula: sus fechas no importan aquí.
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (v: string) => v.slice(0, 10) }) }))
 vi.mock('@/hooks/usePlanOffer', async () => {
   const f = await import('@/hooks/__tests__/planOfferFixtures')
   return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
@@ -189,12 +188,12 @@ describe('con su plan corriendo (CAMBIAR)', () => {
   it('dice qué pasa con su plan y cómo usarlo hasta el final: con un plan nuevo, hasta cuándo elige', async () => {
     montar()
     expect(await screen.findByText(/Tu Pro termina en cuanto se confirme tu pago/)).toBeInTheDocument()
-    expect(screen.getByText(/hasta el 2027-01-04T16:34.*quita tu tarjeta.*hasta el 2027-01-07T16:34/)).toBeInTheDocument()
+    expect(screen.getByText(/hasta el 4 ene 2027, 10:34 a.m..*quita tu tarjeta.*hasta el 7 ene 2027, 10:34 a.m./)).toBeInTheDocument()
   })
 
   it.each([
-    [true, /se cobra otra vez el 2027-01-04T16:34/],
-    [false, /termina el 2027-01-04T16:34 y a esa hora se apagan/],
+    [true, /se cobra otra vez el 4 ene 2027, 10:34 a.m./],
+    [false, /termina el 4 ene 2027, 10:34 a.m. y a esa hora se apagan/],
   ])('un plan de antes (se renueva: %s) no promete 3 días: dice el día y la hora', async (seRenueva, texto) => {
     montar({ ...CAMBIAR, planName: null, eligeHasta: null, seRenueva })
     expect(await screen.findByText(texto)).toBeInTheDocument()
@@ -289,7 +288,7 @@ describe('en sus 3 días (ELEGIR)', () => {
 
   it('elige sin reemplazar nada, sin preguntar quién se queda, y dice hasta cuándo', async () => {
     montar(ELEGIR)
-    expect(await screen.findByText(/Tu Pro ya terminó.*antes del 2027-01-07T16:34/)).toBeInTheDocument()
+    expect(await screen.findByText(/Tu Pro ya terminó.*antes del 7 ene 2027, 10:34 a.m./)).toBeInTheDocument()
     await userEvent.click(await casilla(NOMBRE.RESERVATIONS))
     await revisar()
     await waitFor(() => expect(hybridBilling.quote).toHaveBeenCalled())
