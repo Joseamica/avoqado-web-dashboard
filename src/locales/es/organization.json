@@ -1040,6 +1040,7 @@
       "VenueIvaPorProducto": "IVA por producto"
     },
     "detailKeys": {
+      "envio": "Cómo iba el envío",
       "series": "Números de serie",
       "carrier": "Paquetería",
       "trackingNumber": "Número de guía",
@@ -2785,6 +2786,7 @@
       "PEDIDO_TERMINAL_SERIES_ASIGNADAS": "Números de serie de un pedido de terminales asignados",
       "PEDIDO_TERMINAL_ENVIADO": "Pedido de terminales enviado",
       "PEDIDO_TERMINAL_GUIA_CORREGIDA": "Guía de un pedido de terminales corregida",
+      "PEDIDO_TERMINAL_REEMBOLSADO": "Pedido de terminales cancelado: se devolvió el dinero",
       "TERMINAL_CASH_REGISTER_CHANGED": "Caja de un aparato cambiada",
       "TERMINAL_IN_HOUSE_SDK_ENABLED": "Cobro propio de Avoqado prendido en una terminal",
       "TERMINAL_IN_HOUSE_SDK_DISABLED": "Cobro propio de Avoqado apagado en una terminal",
@@ -3009,6 +3011,14 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geovalla borrada"
     },
     "detailValues": {
+      "envio": {
+        "NEW": "Nuevo",
+        "AWAITING_SERIALS": "Por asignar series",
+        "SERIALS_ASSIGNED": "Listo para enviar",
+        "SHIPPED": "En camino",
+        "DELIVERED": "Entregado",
+        "CANCELLED": "Cancelado"
+      },
       "motivo": {
         "COBRARON_LA_CUENTA_COMPLETA": "Cobraron la cuenta completa sin saber que se había separado",
         "OTRO_PLAN": "El periodo que termina es de otro plan",

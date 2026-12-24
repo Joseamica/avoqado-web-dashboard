@@ -1040,6 +1040,7 @@
       "VenueIvaPorProducto": "VAT by product"
     },
     "detailKeys": {
+      "envio": "Shipping status at the time",
       "series": "Serial numbers",
       "carrier": "Carrier",
       "trackingNumber": "Tracking number",
@@ -2785,6 +2786,7 @@
       "PEDIDO_TERMINAL_SERIES_ASIGNADAS": "Serial numbers assigned to a terminal order",
       "PEDIDO_TERMINAL_ENVIADO": "Terminal order shipped",
       "PEDIDO_TERMINAL_GUIA_CORREGIDA": "Tracking number of a terminal order corrected",
+      "PEDIDO_TERMINAL_REEMBOLSADO": "Terminal order cancelled: the money was refunded",
       "TERMINAL_CASH_REGISTER_CHANGED": "Device cash register changed",
       "TERMINAL_IN_HOUSE_SDK_ENABLED": "Avoqado's own card processing turned on for a terminal",
       "TERMINAL_IN_HOUSE_SDK_DISABLED": "Avoqado's own card processing turned off for a terminal",
@@ -3009,6 +3011,14 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
+      "envio": {
+        "NEW": "New",
+        "AWAITING_SERIALS": "Awaiting serial numbers",
+        "SERIALS_ASSIGNED": "Ready to ship",
+        "SHIPPED": "On its way",
+        "DELIVERED": "Delivered",
+        "CANCELLED": "Cancelled"
+      },
       "motivo": {
         "COBRARON_LA_CUENTA_COMPLETA": "The whole order was paid without knowing it had been split",
         "OTRO_PLAN": "The period that ends belongs to another plan",
