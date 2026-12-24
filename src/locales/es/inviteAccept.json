@@ -62,8 +62,7 @@
   },
   "success": {
     "title": "Cuenta creada exitosamente",
-    "description": "Tu cuenta ha sido creada. Ahora puedes iniciar sesión.",
-    "loginMessage": "Tu cuenta ha sido creada exitosamente. Por favor inicia sesión con tus credenciales."
+    "description": "Tu cuenta ha sido creada. Ahora puedes iniciar sesión."
   },
   "emailMismatch": {
     "title": "Correos No Coinciden",
@@ -84,8 +83,8 @@
     "acceptButton": "Aceptar invitación",
     "accepting": "Aceptando invitación...",
     "note": "Esto agregará el equipo a tu cuenta existente",
-    "successTitle": "Invitacion aceptada",
-    "successDescription": "Invitacion aceptada. Redirigiendo a la nueva sucursal..."
+    "successTitle": "Invitación aceptada",
+    "successDescription": "Invitación aceptada. Redirigiendo a la nueva sucursal..."
   },
   "existsInDifferentOrg": {
     "title": "Cuenta ya registrada",

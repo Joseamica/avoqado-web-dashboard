@@ -94,6 +94,12 @@ declare module 'axios' {
      * por «sólo lectura» no se avisa.
      */
     deFondo?: boolean
+    /**
+     * hz:99e19f75:D7: `true` = la petición lleva su propia contraseña y el servidor la atiende sin sesión (aceptar una invitación,
+     * entrar). Su 401 dice que ESA contraseña no pasó, no que la sesión venció: no manda a iniciar sesión, porque la recarga borraba
+     * el motivo y lo escrito. Quien la llama enseña `data.message`. No la uses en una ruta que exija sesión: ahí un 401 sí es la sesión.
+     */
+    conCredencial?: boolean
   }
 }
 
@@ -216,7 +222,7 @@ api.interceptors.response.use(
     }
 
     // Handle 401 - redirect to login preserving deep-link context
-    if (status === 401 && !deFondo) {
+    if (status === 401 && !deFondo && !config?.conCredencial) {
       const loginRedirectUrl = getUnauthorizedLoginRedirectUrl(window.location)
       if (loginRedirectUrl) {
         window.location.href = loginRedirectUrl

@@ -58,12 +58,14 @@ describe('GoogleOAuthCallback — alta', () => {
     expect(datos.has('avoqado_pending_invite_token')).toBe(false)
   })
 
+  // hz:99e19f75:D8: regresa a esa pantalla (que dice si venció, si ya se usó o de qué correo es), no a /login.
   it('si la invitación abierta ya no es válida, la borra y no se queda para el siguiente login', async () => {
     datos.set('avoqado_pending_invite_token', 'tok-a')
+    datos.set('avoqado_google_purchase_return', '/invite/tok-a')
     googleOAuthCallback.mockRejectedValue({ response: { status: 403, data: { code: 'INVITACION_NO_VALIDA', message: 'Esta invitación ya no es válida' } } })
     render(<GoogleOAuthCallback />)
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login', { replace: true }))
-    expect(datos.has('avoqado_pending_invite_token')).toBe(false)
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
+    expect(datos.size).toBe(0)
   })
 
   it('returns a manager to the purchase order opened from the email', async () => {
@@ -104,6 +106,28 @@ describe('GoogleOAuthCallback — alta', () => {
     it('una invitación pendiente gana sobre la liga', async () => {
       datos.set('avoqado_google_purchase_return', liga)
       datos.set('avoqado_pending_invite_token', 'tok-a')
+      googleOAuthCallback.mockResolvedValue({ isNewUser: false })
+      render(<GoogleOAuthCallback />)
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
+    })
+
+    // hz:99e19f75:D7: «Inicia sesión aquí» de la invitación también guarda su liga.
+    it('🔴 una invitación que Google ya dejó aceptada no se vuelve a abrir: diría «ya se usó»', async () => {
+      datos.set('avoqado_google_purchase_return', '/invite/tok-a')
+      googleOAuthCallback.mockResolvedValue({ isNewUser: true })
+      render(<GoogleOAuthCallback />)
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }))
+    })
+
+    it('si la invitación pide PIN sigue pendiente: regresa a ella para terminar', async () => {
+      datos.set('avoqado_google_purchase_return', '/invite/tok-a')
+      googleOAuthCallback.mockResolvedValue({ isNewUser: true, pendingInvitations: [{ token: 'tok-a' }] })
+      render(<GoogleOAuthCallback />)
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
+    })
+
+    it('y quien ya tenía cuenta regresa a su invitación', async () => {
+      datos.set('avoqado_google_purchase_return', '/invite/tok-a')
       googleOAuthCallback.mockResolvedValue({ isNewUser: false })
       render(<GoogleOAuthCallback />)
       await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
