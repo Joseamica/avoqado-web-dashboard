@@ -40,7 +40,8 @@ export function DatePicker({
 
   const handleSelect = (date: Date | undefined) => {
     onChange?.(date)
-    if (date) setOpen(false)
+    // También sin fecha (tocar el día ya elegido): con lector de pantalla no hay otra forma de salir sin cambiar el día.
+    setOpen(false)
   }
 
   return (
