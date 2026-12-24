@@ -2640,6 +2640,7 @@
       "TARJETA_DEL_PLAN_QUITADA": "Tarjeta del plan quitada",
       "TARJETA_DEL_PLAN_SUSCRIPCION_CANCELADA": "Cobro automático del plan detenido",
       "TARJETA_DEL_PLAN_HEREDADA": "El plan nuevo se quedó con la tarjeta del anterior",
+      "TARJETA_ELIMINADA": "Tarjeta eliminada de los métodos de pago",
       "TARJETA_PREDETERMINADA_CAMBIADA": "Tarjeta predeterminada cambiada",
       "PROVIDER_COST_SAVED": "Costo del procesador guardado",
       "RONDA_TARDIA_EN_CUENTA_APARTE": "Ronda sin internet llegó con la cuenta ya cobrada: va en una cuenta aparte",

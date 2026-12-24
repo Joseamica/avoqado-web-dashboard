@@ -2640,6 +2640,7 @@
       "TARJETA_DEL_PLAN_QUITADA": "Plan card removed",
       "TARJETA_DEL_PLAN_SUSCRIPCION_CANCELADA": "Automatic plan billing stopped",
       "TARJETA_DEL_PLAN_HEREDADA": "New plan kept the card from the previous one",
+      "TARJETA_ELIMINADA": "Card removed from payment methods",
       "TARJETA_PREDETERMINADA_CAMBIADA": "Default card changed",
       "PROVIDER_COST_SAVED": "Processor cost saved",
       "RONDA_TARDIA_EN_CUENTA_APARTE": "Offline round arrived after the check was paid: placed on a separate check",
