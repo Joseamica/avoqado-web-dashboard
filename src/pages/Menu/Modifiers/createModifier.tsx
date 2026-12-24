@@ -264,7 +264,7 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
     setSelectedRawMaterial(material)
     form.setValue('rawMaterialId', material.id)
     form.setValue('unit', material.unit)
-    form.clearErrors('rawMaterialId')
+    form.clearErrors(['rawMaterialId', 'quantityPerUnit'])
   }
 
   // hz:e8c8a280:D6: la cantidad era la del ingrediente que se quita: 30 gramos de queso no son 30 litros de leche.
@@ -273,7 +273,6 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
     form.setValue('rawMaterialId', null)
     form.setValue('quantityPerUnit', null)
     form.setValue('unit', null)
-    form.clearErrors('quantityPerUnit')
   }
 
   return (

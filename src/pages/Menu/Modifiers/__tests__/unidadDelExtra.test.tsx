@@ -268,6 +268,24 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
       expect(await guardar(user, 'Guardar Cambios')).toMatchObject({ rawMaterialId: null, quantityPerUnit: null })
     })
 
+    it.each(['editar', 'crear'])('al %s: el aviso no se queda con el nombre del ingrediente anterior al apagar y prender', async modo => {
+      const user = userEvent.setup()
+      if (modo === 'editar') editar('GRAM')
+      else {
+        pintar(<CreateModifier {...comunes} />)
+        await user.type(campoNombre(), 'Leche extra')
+        await user.click(screen.getByRole('switch', { name: 'Rastrear Inventario' }))
+        await elegirIngrediente(user, /Queso/)
+      }
+      await cambiarQuesoPor(user, /Leche/)
+      await user.click(screen.getByRole('button', { name: modo === 'editar' ? 'Guardar Cambios' : 'Crear Modificador' }))
+      expect(await screen.findByText(FALTA_CANTIDAD)).toBeInTheDocument()
+      await user.click(screen.getByRole('switch', { name: 'Rastrear Inventario' }))
+      await user.click(screen.getByRole('switch', { name: 'Rastrear Inventario' }))
+      await elegirIngrediente(user, /Queso/)
+      expect(screen.queryByText(FALTA_CANTIDAD)).not.toBeInTheDocument()
+    })
+
     it('uno viejo ligado sin cantidad: se le puede cambiar el precio sin pedírsela', async () => {
       const user = userEvent.setup()
       pintar(<EditModifier {...comunes} modifierId="mod-1" initialValues={{ ...extraDeQueso(null), quantityPerUnit: null }} />)

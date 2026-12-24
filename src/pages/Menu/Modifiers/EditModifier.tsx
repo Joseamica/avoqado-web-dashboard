@@ -279,7 +279,7 @@ export default function EditModifier({
     setSelectedRawMaterial(material)
     form.setValue('rawMaterialId', material.id, { shouldDirty: true })
     form.setValue('unit', material.unit, { shouldDirty: true })
-    form.clearErrors('rawMaterialId')
+    form.clearErrors(['rawMaterialId', 'quantityPerUnit'])
   }
 
   // hz:e8c8a280:D6: la cantidad era la del ingrediente que se quita: 30 gramos de queso no son 30 litros de leche.
@@ -288,7 +288,6 @@ export default function EditModifier({
     form.setValue('rawMaterialId', null, { shouldDirty: true })
     form.setValue('quantityPerUnit', null, { shouldDirty: true })
     form.setValue('unit', null, { shouldDirty: true })
-    form.clearErrors('quantityPerUnit')
   }
 
   // Ligado sin cantidad nunca descuenta: se pide. Uno viejo que ya estaba así no frena un cambio de precio (como en la tablet).
