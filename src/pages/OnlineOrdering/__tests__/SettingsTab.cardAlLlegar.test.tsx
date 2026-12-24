@@ -48,6 +48,7 @@ import { SettingsTab } from '../components/SettingsTab'
 const CASILLA = 'Cobrar con tarjeta aunque no haya nadie en caja'
 const AL_LLEGAR = 'Recibir pedidos aunque no haya nadie en caja'
 const NO_COBRA_ANTES = /No se cobra nada antes\./
+const SOLO_APARTA = /^La clienta paga con tarjeta al pedir: su dinero se aparta/
 const COMISION = /Los reembolsos no regresan la comisión del cobro\./
 
 /** Todo listo para prenderla: «No, entran solos», «al llegar» y «Pagar en línea» prendidas, con una caja capaz. */
@@ -249,7 +250,6 @@ describe('SettingsTab · Cobrar con tarjeta aunque no haya nadie en caja (hz:be9
   })
 
   it('«Pagar en línea» no dice que el dinero siempre se aparta: con la casilla prendida, sin nadie en caja se cobra al pedir', async () => {
-    const SOLO_APARTA = /^La clienta paga con tarjeta al pedir: su dinero se aparta/
     await abrir(ajustes())
     expect(screen.getByText(SOLO_APARTA)).toBeInTheDocument()
     await prender()
@@ -259,6 +259,17 @@ describe('SettingsTab · Cobrar con tarjeta aunque no haya nadie en caja (hz:be9
         'La clienta paga con tarjeta al pedir. Si hay una caja atendiendo, su dinero se aparta y se cobra cuando la caja abre su pedido; si nadie lo abre en 10 minutos, se libera y no se le cobra. Si no hay nadie en caja, se le cobra al pedir.',
       ),
     ).toBeInTheDocument()
+  })
+
+  it.each([
+    ['«al llegar»', { prepareOnArrival: false }],
+    ['«Pagar en línea»', { cardOnlineNadie: false }],
+    ['una caja capaz', { cardLlegada: { enabled: true, cajaCapaz: false, offeredNow: false } }],
+  ])('prendida pero le falta %s: no se ofrece, y las ayudas de las otras casillas dicen lo de siempre', async (_falta, over) => {
+    await abrir(prendida(over))
+    expect(casilla()).toBeChecked()
+    expect(screen.getByText(NO_COBRA_ANTES)).toBeInTheDocument()
+    expect(screen.getByText(SOLO_APARTA)).toBeInTheDocument()
   })
 
   const PUEDEN = 'Ahora tus clientes pueden pagar con tarjeta aunque no haya nadie en caja.'

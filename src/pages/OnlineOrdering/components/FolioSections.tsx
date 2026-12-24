@@ -22,7 +22,7 @@ import { Beneficios, ConCuenta, MarcaDelPedido } from './OrderCard'
 
 /** Un folio tocado se oculta SÓLO mientras siga en la sección y con el estado que tenía al tocarlo; cuando el servidor lo mueve o lo cambia, se suelta. */
 export type FolioHide = { section: 'toPay' | 'toDeliver'; status: string; remainingCents: number }
-export type FolioAction = 'ready' | 'delivered' | 'cancelFolio'
+export type FolioAction = 'ready' | 'delivered' | 'cancelFolio' | 'reembolso'
 type Section = 'toPay' | 'toDeliver'
 
 /**
@@ -368,7 +368,9 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
         </div>
       )}
       {/* D661: un pedido pagado con tarjeta en línea se «cancela y devuelve» aquí (el botón sólo sale con la tarjeta cobrada). */}
-      {section === 'toDeliver' && !espera && canRefund && <CardRefundButton venueId={venueId} order={order} />}
+      {section === 'toDeliver' && !espera && canRefund && (
+        <CardRefundButton venueId={venueId} order={order} onOpen={() => onAct('reembolso')} />
+      )}
     </div>
   )
 }

@@ -656,6 +656,8 @@ export function SettingsTab() {
         : !cardLlegada?.cajaCapaz
           ? 'CAJA'
           : null
+  /** Prendida y sin que falte nada: sólo así se cobra al pedir, y sólo así lo dicen las ayudas de las otras casillas. */
+  const cobraAlPedir = cardAlLlegarOn && !faltaCardAlLlegar
   /** «Ahora» sólo se dice de lo GUARDADO: con algo que falta recién prendido y sin guardar, todavía no hay nada que decir. */
   const cardAlLlegarGuardada =
     settings.cardAlLlegar && settings.requiresAcceptance === false && settings.prepareOnArrival && settings.cardOnlineNadie
@@ -974,7 +976,7 @@ export function SettingsTab() {
                 {!cardAvailable
                   ? t(merchantStatus === 'NOT_CHARGEABLE' ? 'settings.card.notChargeable' : 'settings.card.notConnected')
                   : noOne
-                    ? t(cardAlLlegarOn ? 'settings.confirm.cardNoOneAlLlegar' : 'settings.confirm.cardNoOne')
+                    ? t(cobraAlPedir ? 'settings.confirm.cardNoOneAlLlegar' : 'settings.confirm.cardNoOne')
                     : cardOn
                       ? t('settings.card.ready')
                       : t('settings.card.off')}{' '}
@@ -1045,7 +1047,7 @@ export function SettingsTab() {
                 />
               </div>
               <p className="text-xs text-muted-foreground">
-                {t(cardAlLlegarOn ? 'settings.alLlegar.helpConTarjeta' : 'settings.alLlegar.help')}
+                {t(cobraAlPedir ? 'settings.alLlegar.helpConTarjeta' : 'settings.alLlegar.help')}
               </p>
               {alLlegarSinOfrecer && (
                 <p role="status" className="text-xs font-medium">

@@ -107,6 +107,19 @@ const inbox = (enEspera?: Pedido[], over: { sinLlegada?: number; total?: number;
   ...(enEspera ? { pagadosEnEspera: { orders: enEspera, total: over.total ?? enEspera.length, nextCursor: over.nextCursor ?? null } } : {}),
 })
 
+const toPay = (toDeliver: Pedido[] = []) => ({
+  serverTime: '2026-12-23T19:00:00.000Z',
+  enabled: true,
+  requiresAcceptance: false,
+  showTile: false,
+  pollSeconds: 30,
+  counts: { toPay: 0, toDeliver: toDeliver.length },
+  toPay: [],
+  toDeliver,
+  nextCursors: { toPay: null, toDeliver: null },
+  store: null,
+})
+
 const status = (over: Record<string, unknown> = {}) => ({
   hasPlan: true,
   tierLoading: false,
@@ -137,6 +150,7 @@ const renderTab = () => {
   const releer = () =>
     act(async () => {
       await qc.refetchQueries({ queryKey: onlineOrderingKeys.inbox('venue-1') })
+      await qc.refetchQueries({ queryKey: onlineOrderingKeys.toPay('venue-1') })
       await new Promise(r => setTimeout(r, 20))
     })
   return { releer }
@@ -155,18 +169,7 @@ describe('InboxTab · pagados con la caja apagada (hz:be9ff982:D1)', () => {
     olvidarDudas()
     mockStatus.mockReturnValue(status())
     getSettings.mockResolvedValue({ requiresAcceptance: false })
-    getToPay.mockResolvedValue({
-      serverTime: '2026-12-23T19:00:00.000Z',
-      enabled: true,
-      requiresAcceptance: false,
-      showTile: false,
-      pollSeconds: 30,
-      counts: { toPay: 0, toDeliver: 0 },
-      toPay: [],
-      toDeliver: [],
-      nextCursors: { toPay: null, toDeliver: null },
-      store: null,
-    })
+    getToPay.mockResolvedValue(toPay())
   })
 
   it('marca «Pagado · se prepara al llegar», hasta cuándo vale y sólo «Reembolsar»', async () => {
@@ -427,8 +430,8 @@ describe('InboxTab · pagados con la caja apagada (hz:be9ff982:D1)', () => {
       await userEvent.click(boton(await screen.findByTestId(`order-${id}`), 'Reembolsar')!)
       await screen.findByRole('dialog')
     }
-    const llenar = async () => {
-      expect(await hoja().findByText(NO_SE_PREPARA)).toBeInTheDocument()
+    const llenar = async (frase = NO_SE_PREPARA) => {
+      expect(await hoja().findByText(frase)).toBeInTheDocument()
       await userEvent.click(hoja().getByRole('button', { name: 'A su tarjeta' }))
       await userEvent.click(hoja().getByRole('button', { name: 'refund.reasons.OTHER' }))
       expect(enviar()).toBeEnabled()
@@ -560,6 +563,65 @@ describe('InboxTab · pagados con la caja apagada (hz:be9ff982:D1)', () => {
       await releer()
       expect(screen.queryByTestId('order-p1')).toBeNull()
       expect(hoja().getByText('Sólo se reembolsa el dinero: el pedido se queda como está.')).toBeInTheDocument()
+    })
+
+    it('pasar a otro pedido empieza de cero: nada de lo que se llenó para el anterior', async () => {
+      getInbox.mockResolvedValue(inbox([pagado(), pagado({ orderId: 'p2', orderNumber: 'W9XYZ' })]))
+      leer('EN_ESPERA')
+      renderTab()
+      await abrirHoja()
+      await llenar()
+      fireEvent.click(within(screen.getByTestId('order-p2')).getByText('Reembolsar'))
+      expect(await hoja().findByText(/W9XYZ/)).toBeInTheDocument()
+      expect(await hoja().findByText(NO_SE_PREPARA)).toBeInTheDocument()
+      expect(hoja().getByRole('button', { name: 'A su tarjeta' })).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    describe('desde «Por entregar»', () => {
+      const porEntregar = (over: Record<string, unknown> = {}) => pagado({ arrivedAt: '2026-12-23T18:30:00.000Z', ...over })
+      const abrirFolio = async () => {
+        await userEvent.click(boton(await screen.findByTestId('folio-p1'), 'Cancelar y reembolsar')!)
+        await screen.findByRole('dialog')
+        await llenar(TAMBIEN_SE_CIERRA)
+      }
+
+      it('🔴 la caja lo marca «Entregado» con la hoja abierta: 409, el renglón sale y el texto del servidor sigue a la vista', async () => {
+        const message = 'El pedido ya se entregó: cambió desde que lo revisaste.'
+        getInbox.mockResolvedValue(inbox([]))
+        getToPay.mockResolvedValue(toPay([porEntregar()]))
+        leer('POR_ENTREGAR')
+        createCardRefund.mockImplementation(async () => {
+          getToPay.mockResolvedValue(toPay())
+          leer('ENTREGADO')
+          throw http(409, { code: 'REFUND_EFFECT_CHANGED', message, details: { efecto: 'ENTREGADO' } })
+        })
+        renderTab()
+        await abrirFolio()
+        await userEvent.click(enviar())
+        await waitFor(() => expect(screen.queryByTestId('folio-p1')).toBeNull())
+        expect(await hoja().findByText('Sólo se reembolsa el dinero: el pedido se queda como está.')).toBeInTheDocument()
+        expect(hoja().getByText(message)).toBeInTheDocument()
+        expect(hoja().getByRole('button', { name: 'A su tarjeta' })).toHaveAttribute('aria-pressed', 'false')
+        expect(createCardRefund).toHaveBeenCalledTimes(1)
+      })
+
+      it('🔴 a medio llenar, el sondeo ya no lo trae: sigue abierta, dice qué cambió y pide elegir otra vez', async () => {
+        getInbox.mockResolvedValue(inbox([], { orders: [porEntregar()] }))
+        getToPay.mockResolvedValue(toPay([porEntregar()]))
+        leer('POR_ENTREGAR')
+        const { releer } = renderTab()
+        await abrirFolio()
+        await releer()
+        expect(enviar()).toBeEnabled() // sin cambios, el sondeo no toca lo que se llenó
+        getInbox.mockResolvedValue(inbox([], { orders: [porEntregar({ status: 'COMPLETED' })] }))
+        getToPay.mockResolvedValue(toPay())
+        leer('ENTREGADO')
+        await releer()
+        expect(await hoja().findByText(CAMBIO)).toBeInTheDocument()
+        expect(hoja().getByText('Sólo se reembolsa el dinero: el pedido se queda como está.')).toBeInTheDocument()
+        expect(hoja().getByRole('button', { name: 'A su tarjeta' })).toHaveAttribute('aria-pressed', 'false')
+        expect(createCardRefund).not.toHaveBeenCalled()
+      })
     })
 
     it('un efecto que este panel no conoce no pinta la llave cruda', async () => {

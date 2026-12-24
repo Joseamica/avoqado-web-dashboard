@@ -232,7 +232,7 @@ export function InboxTab() {
     if (a === 'ready') return run('READY', () => markReady(venueId, order.orderId), order.orderId, undefined, hideOf(order, 'toDeliver'))
     if (a === 'delivered')
       return run('COMPLETED', () => markDelivered(venueId, order.orderId), order.orderId, entregadoA(order), hideOf(order, 'toDeliver'))
-    setDialog({ kind: 'cancelFolio', order })
+    setDialog({ kind: a, order })
   }
 
   const unlockSound = async () => {
@@ -269,6 +269,7 @@ export function InboxTab() {
     .filter(o => o.requiresAcceptance === false && !CLOSED.has(o.status))
     .map(o => o.orderId)
   // hz:be9ff982:D1: la hoja de reembolso no vive en el renglón (puede salir o cambiar de marca con ella abierta): aquí se sabe cómo va él.
+  // «Por entregar» tiene su propia consulta: de ahí se sabe si sigue (`deliverIds`).
   const renglon =
     dialog?.kind === 'reembolso'
       ? [...(data?.pagadosEnEspera?.orders ?? []), ...esperaMore.items, ...(data?.orders ?? []), ...activeMore.items].find(
@@ -279,9 +280,10 @@ export function InboxTab() {
     <>
       {dialog?.kind === 'reembolso' && (
         <CardRefundSheet
+          key={dialog.order.orderId}
           venueId={venueId}
           order={renglon ?? dialog.order}
-          enLaBandeja={renglon ? marcaDelPedido(renglon) : 'fuera'}
+          enLaBandeja={`${renglon ? marcaDelPedido(renglon) : 'fuera'} ${deliverIds.has(dialog.order.orderId)}`}
           onClose={() => setDialog(null)}
         />
       )}
