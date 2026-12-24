@@ -124,3 +124,11 @@ describe('lista de espera (D12)', () => {
     expect(es.settings.waitlist.enabledTooltip).toContain('tu equipo le avisa')
   })
 })
+
+it('un recordatorio guardado que no es de los de siempre se ve y se puede quitar', async () => {
+  const user = await abrir(savedSettings({ reminders: { enabled: true, channels: ['EMAIL'], minutesBefore: [4320, 1440] } }))
+  await user.click(screen.getByRole('button', { name: '3 días antes', pressed: true }))
+  await guardar(user)
+  await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1))
+  expect(updateSettings.mock.calls[0][1].reminders).toMatchObject({ minutesBefore: [1440] })
+})

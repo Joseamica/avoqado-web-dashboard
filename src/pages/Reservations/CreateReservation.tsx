@@ -164,7 +164,9 @@ export function CreateReservationForm({
   // la lista ya traiga ocupada su propia mesa.
   const [sinRespuesta, setSinRespuesta] = useState<{ huella: string; envio: Envio } | null>(null)
   const huellaMandada = useRef('')
-  const horariosVistos = useRef(new Map<string, AvailableSlot[]>())
+  // La mesa que se vio en cada hora con la lista al día de ESTA ventana. Cuando esa hora ya empezó el SERVIDOR deja de ofrecerla, pero
+  // la acepta con su mesa: se manda ésta hasta que la rechace.
+  const mesasVistas = useRef(new Map<string, TableOption | null>())
   const guardando = useGuardandoReserva()
   const buscandoHorarios = useBuscandoHorarios()
   const mesa = useMesaDelGiro()
@@ -336,20 +338,19 @@ export function CreateReservationForm({
   const horaDe = (slot: AvailableSlot) => DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone).toFormat('HH:mm')
   // Por personal, los horarios dependen del servicio: sin uno de cita el SERVIDOR no contesta.
   const faltaServicio = staffAware && !isAppointmentProduct
-  const claveDeHorarios = [
-    'reservation-availability',
-    venueId,
-    watchDate,
-    watchPartySize,
-    watchDuration,
-    watchProductId,
-    watchAssignedStaffId,
-    staffAware,
-  ]
   const availabilityQuery = useQuery({
-    queryKey: claveDeHorarios,
-    queryFn: async () => {
-      const nuevos = await reservationService.getAvailability(venueId, {
+    queryKey: [
+      'reservation-availability',
+      venueId,
+      watchDate,
+      watchPartySize,
+      watchDuration,
+      watchProductId,
+      watchAssignedStaffId,
+      staffAware,
+    ],
+    queryFn: () =>
+      reservationService.getAvailability(venueId, {
         date: watchDate,
         partySize: watchPartySize || undefined,
         duration: watchDuration || undefined,
@@ -359,19 +360,7 @@ export function CreateReservationForm({
         staffId: watchAssignedStaffId || undefined,
         includeFull: staffAware && isAppointmentProduct ? true : undefined,
         windowSemantics: staffAware && isAppointmentProduct ? 'base' : undefined,
-      })
-      // Llegó la hora elegida con esta ventana abierta: el SERVIDOR ya no la ofrece, pero la acepta con su mesa. Se queda en la
-      // lista mientras no la rechace. De otra ventana no: su mesa pudo ocuparse.
-      const clave = JSON.stringify(claveDeHorarios)
-      const vistos = horariosVistos.current.get(clave) ?? []
-      const elegida = vistos.find(slot => horaDe(slot) === getValues('startTime') && DateTime.fromISO(slot.startsAt) <= DateTime.now())
-      const lista =
-        elegida && !nuevos.slots.some(slot => slot.startsAt === elegida.startsAt)
-          ? { ...nuevos, slots: [elegida, ...nuevos.slots] }
-          : nuevos
-      horariosVistos.current.set(clave, lista.slots)
-      return lista
-    },
+      }),
     enabled: !!watchDate && modoSabido && !faltaServicio,
     retry: 1,
     // Con la ventana abierta un rato, otra persona pudo ocupar la hora.
@@ -384,7 +373,13 @@ export function CreateReservationForm({
   // La hora, la mesa y la persona son lo que se escogió y nada las borra (como Square; founder, 24-dic: hz:0ce0cab8:D9). El
   // horario y la mesa que se guarda se calculan de ahí con la lista de este momento.
   const selectedSlot = (watchStartTime && availableSlots.find(slot => horaDe(slot) === watchStartTime)) || null
-  const mesasDeLaHora = (selectedSlot?.availableTables ?? []).filter(table => table.capacity >= Number(watchPartySize || 1))
+  const inicio = DateTime.fromISO(`${watchDate}T${watchStartTime}:00`, { zone: venueTimezone })
+  const yaPaso = inicio < DateTime.now()
+  const horaElegida = `${watchDate} ${watchStartTime}`
+  const mesaVista = !selectedSlot && yaPaso ? mesasVistas.current.get(horaElegida) : null
+  const mesasDeLaHora = (selectedSlot?.availableTables ?? (mesaVista ? [mesaVista] : [])).filter(
+    table => table.capacity >= Number(watchPartySize || 1),
+  )
   const huella = JSON.stringify([watch(), mesaPedida])
   const enDuda = sinRespuesta?.huella === huella ? sinRespuesta.envio : null
   // Sin escoger, la primera libre. La escogida que ya no está libre no se cambia por otra: se dice.
@@ -396,10 +391,11 @@ export function CreateReservationForm({
   // La mandada se enseña aunque la lista ya no la traiga.
   const mesasAElegir =
     mesaElegida && !mesasDeLaHora.some(table => table.id === mesaElegida.id) ? [mesaElegida, ...mesasDeLaHora] : mesasDeLaHora
-  const inicio = DateTime.fromISO(`${watchDate}T${watchStartTime}:00`, { zone: venueTimezone })
-  const yaPaso = inicio < DateTime.now()
   // La lista guardada en memoria puede ser vieja: sólo la recién traída dice que algo ya no está libre.
   const listaAlDia = !!availabilityData && availabilityQuery.isFetchedAfterMount && !availabilityQuery.isError && !enDuda && !guardando
+  useEffect(() => {
+    if (selectedSlot && listaAlDia) mesasVistas.current.set(horaElegida, mesaElegida)
+  }, [selectedSlot, listaAlDia, horaElegida, mesaElegida])
   // Sin los Ajustes no se piden horarios: si ésos son los que no llegan, también se dice.
   const noCargaron = falloDeCarga(modoSabido ? availabilityQuery : settingsQuery)
   const reintentarHorarios = async () => {
@@ -407,8 +403,9 @@ export function CreateReservationForm({
     await queryClient.invalidateQueries({ queryKey: ['reservation-availability', venueId] })
   }
   const mesaPerdida = mesaPedida && mesaPedida !== 'ninguna' && !mesaElegida ? mesaPedida : null
-  const sinMesa =
-    mesaPerdida || (availableSlots.length === 0 ? mesa.esComida : availableSlots.some(slot => slot.availableTables.length > 0))
+  const sinMesa = mesaElegida
+    ? ''
+    : mesaPerdida || (availableSlots.length === 0 ? mesa.esComida : availableSlots.some(slot => slot.availableTables.length > 0))
       ? ` ${t('form.savedWithoutTable', { table: mesa.palabra.toLowerCase() })}`
       : ''
   const avisoDeHora =
@@ -522,8 +519,8 @@ export function CreateReservationForm({
       // Algo se ocupó mientras tanto: la lista se vuelve a pedir para que la mesa y la hora digan lo de ahora.
       const code = getReservationConflictCode(error)
       if (status === 409) {
-        // Lo lleno por cupo no ocupó la mesa: ésa se queda por si se confirma.
-        if (code !== 'OVER_CAPACITY_CONFIRMATION_REQUIRED') horariosVistos.current.clear()
+        // El cupo lleno y la duración cambiada no dicen que la mesa se ocupó: ésa se queda.
+        if (code !== 'OVER_CAPACITY_CONFIRMATION_REQUIRED' && code !== 'APPOINTMENT_WINDOW_CHANGED') mesasVistas.current.clear()
         void queryClient.invalidateQueries({ queryKey: ['reservation-availability', venueId] })
       }
       if (status === 409 && code === 'OVER_CAPACITY_CONFIRMATION_REQUIRED') {

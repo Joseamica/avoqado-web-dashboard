@@ -237,6 +237,11 @@ const REMINDER_OFFSET_OPTIONS: NumberOption[] = [
   { value: 2880, label: '48h antes' },
   { value: 10080, label: '1 semana antes' },
 ]
+/** Uno guardado que no es de los de siempre (p. ej. 3 días antes, puesto con el asistente): sin su botón sale y nadie lo ve ni lo quita. */
+const otroRecordatorio = (min: number): NumberOption => ({
+  value: min,
+  label: min % 1440 === 0 ? `${min / 1440} días antes` : min % 60 === 0 ? `${min / 60}h antes` : `${min} min antes`,
+})
 
 // ----------------------------------------------------------------------------
 // Layout primitives — Square-style row pattern. SettingRow holds an arbitrary
@@ -409,7 +414,7 @@ function SelectField<T extends { value: number | null; label: string } | { value
   disabled?: boolean
 }) {
   // Un valor guardado que no está en la lista (p. ej. 35 %, puesto con el asistente) se agrega. Sin él, el selector salía en blanco y
-  // avisaba «» solo: el formulario lo leía como 0 y un depósito de 35 % se quedaba sin cobrar.
+  // avisaba «» solo al abrir: el formulario lo leía como 0 (un aviso mínimo de 45 min se guardaba como «Sin mínimo»).
   const enLista = options.some(o => encodeValue(o.value) === value)
   const modelo = options.find(o => o.value !== null && o.value > 1 && o.label.includes(String(o.value)))
   return (
@@ -1417,7 +1422,12 @@ export default function ReservationSettings() {
                         error={errorFor('reminderMinBefore')}
                       >
                         <MultiPillSelect
-                          options={REMINDER_OFFSET_OPTIONS}
+                          options={[
+                            ...REMINDER_OFFSET_OPTIONS,
+                            ...(settings.reminders.minutesBefore ?? [])
+                              .filter(min => !REMINDER_OFFSET_OPTIONS.some(o => o.value === min))
+                              .map(otroRecordatorio),
+                          ]}
                           value={formValues.reminderMinBefore}
                           onChange={next => setValue('reminderMinBefore', next, { shouldDirty: true })}
                           ariaLabel={t('settings.reminders.whenToSend')}

@@ -425,7 +425,7 @@ describe('Crear cita: la hora que se tocó en el Calendario (D9)', () => {
       red.disponibilidad = async () => ({ slots: [{ ...lasOnce, availableTables: [] }] })
       await act(async () => void (await client.invalidateQueries({ queryKey: ['reservation-availability', 'v1'] })))
       await waitFor(() => expect(guardar().disabled).toBe(false))
-      expect(screen.queryByRole('status')).toBeNull()
+      expect(screen.getByRole('status').textContent).toBe('form.timePast')
       fireEvent.click(guardar())
       await waitFor(() => expect(red.envios).toHaveLength(1))
       expect(red.envios[0].cuerpo).toMatchObject({ startsAt: lasDiez.startsAt, tableId: 'm1' })
@@ -441,10 +441,6 @@ describe('Crear cita: la hora que se tocó en el Calendario (D9)', () => {
       await desdeElCalendario('10:00', 60, client)
       const personas = screen.getByRole('spinbutton')
       const antes = (personas as HTMLInputElement).value
-      fireEvent.change(personas, { target: { value: '3' } })
-      await waitFor(() => expect(guardar().disabled).toBe(false))
-      fireEvent.change(personas, { target: { value: antes } })
-      await waitFor(() => expect(guardar().disabled).toBe(false))
       // Otra búsqueda llega al final, y luego se regresa a la primera con la hora ya empezada.
       fireEvent.change(personas, { target: { value: '4' } })
       await waitFor(() => expect(guardar().disabled).toBe(false))
@@ -453,7 +449,30 @@ describe('Crear cita: la hora que se tocó en el Calendario (D9)', () => {
       fireEvent.change(personas, { target: { value: antes } })
       await act(async () => void (await client.invalidateQueries({ queryKey: ['reservation-availability', 'v1'] })))
       await waitFor(() => expect(guardar().disabled).toBe(false))
-      expect(screen.queryByRole('status')).toBeNull()
+      expect(screen.getByRole('status').textContent).toBe('form.timePast')
+      fireEvent.click(guardar())
+      await waitFor(() => expect(red.envios).toHaveLength(1))
+      expect(red.envios[0].cuerpo.tableId).toBe('m1')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('la hora que ya empezó conserva su mesa al cambiar cuántos vienen; si no caben, lo dice', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-15T15:58:00.000Z') })
+    try {
+      await desdeElCalendario('10:00')
+      await waitFor(() => expect(guardar().disabled).toBe(false))
+      vi.setSystemTime(new Date('2030-01-15T16:01:00.000Z'))
+      red.disponibilidad = async () => ({ slots: [lasOnce] })
+      const personas = screen.getByRole('spinbutton')
+      fireEvent.change(personas, { target: { value: '3' } })
+      await waitFor(() => expect(guardar().disabled).toBe(false))
+      expect(screen.getByText('Mesa para 4')).toBeTruthy()
+      fireEvent.change(personas, { target: { value: '5' } })
+      await screen.findByText(/timePast.*savedWithoutTable/)
+      fireEvent.change(personas, { target: { value: '4' } })
+      await waitFor(() => expect(guardar().disabled).toBe(false))
       fireEvent.click(guardar())
       await waitFor(() => expect(red.envios).toHaveLength(1))
       expect(red.envios[0].cuerpo.tableId).toBe('m1')
