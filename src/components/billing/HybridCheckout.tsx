@@ -8,6 +8,7 @@ import { salesWhatsAppLink } from '@/config/plan-catalog'
 import { FUNCIONES_PROXIMAMENTE } from '@/config/plan-comparison'
 import { FeatureGrid } from '@/pages/Settings/Billing/plan/FeatureGrid'
 import { isMarkable } from '@/pages/Settings/Billing/plan/planActions'
+import { enRevision, HablarDeLaCompra } from '@/pages/Settings/Billing/plan/seguimientoDeCompra'
 import { dependencyIssue } from '@/pages/Settings/Billing/plan/usePlanOperations'
 import { DowngradeReconcileDialog } from './DowngradeReconcileDialog'
 import { esDePlan } from './esDePlan'
@@ -153,7 +154,10 @@ export function HybridCheckout({
   const [replace, setReplace] = useState<string[]>(() => (conservando && pasarAGratis?.subscriptionId ? [pasarAGratis.subscriptionId] : []))
   const [drop, setDrop] = useState<string[]>([])
   const [purchase, setPurchase] = useState<HybridPurchase | null>(null)
-  const [attemptId, setAttemptId] = useState(() => readHybridAttempt(venueId)?.id ?? null)
+  // Abierta para conservar funciones no retoma sola lo que ya estaba (Opus r1 #1): la guardada en el navegador (una cotización sin aceptar
+  // o una compra terminada) no se lee, y una abierta se nombra antes. `seguida`: la que cotizó aquí, o la que eligió seguir.
+  const [attemptId, setAttemptId] = useState(() => (conservando ? null : (readHybridAttempt(venueId)?.id ?? null)))
+  const [seguida, setSeguida] = useState<string | null>(null)
   const [payment, setPayment] = useState<HybridPayment | null>(null)
   const [consent, setConsent] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -419,6 +423,7 @@ export function HybridCheckout({
       })
       saveHybridAttempt(venueId, { id: result.id, clientKey: crypto.randomUUID() })
       setAttemptId(result.id)
+      setSeguida(result.id)
       setPurchase(result)
       setConsent(false)
       setPayment(null)
@@ -441,6 +446,7 @@ export function HybridCheckout({
   const resume = () =>
     run(async () => {
       if (!purchase) return
+      setSeguida(purchase.id)
       setPayment(await hybridBilling.resume(venueId, purchase.id))
       await status.refetch()
       await current.refetch()
@@ -454,6 +460,17 @@ export function HybridCheckout({
     void current.refetch()
     void replacements.refetch()
   }
+  const cancelarYElegir = () =>
+    run(async () => {
+      try {
+        await hybridBilling.cancel(venueId, purchase!.id)
+      } catch (falla) {
+        // Se pudo pagar mientras tanto, o la respuesta se perdió: se relee antes de decirlo.
+        await Promise.all([status.refetch(), current.refetch()])
+        throw falla
+      }
+      clear()
+    })
   const money = (value: string) =>
     new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(Number(value))
   const date = (value: string) =>
@@ -467,6 +484,10 @@ export function HybridCheckout({
   // The one-click Básico: the saved card already paid the first invoice; nothing to open, delivery follows. Also after a
   // reload, when only the purchase says it (PAID / DELIVERING): «activando», never «Cancelar este intento».
   const paid = payment?.status === 'ACTIVATION_PENDING' || purchase?.status === 'PAID' || purchase?.status === 'DELIVERING'
+  const nombres = purchase?.quote.lines.map(line => line.name).join(', ') ?? ''
+  const revision = !!purchase && enRevision(purchase)
+  const yaEstaba =
+    conservando && !!purchase && purchase.status !== 'QUOTED' && !finished(purchase.status) && (purchase.id !== seguida || revision)
   const reviewExpired = purchase && new Date(purchase.quoteExpiresAt).getTime() <= now
   // Codex d3a r1 H3: una cotización sin aceptar que trae un plan (o cobra la tarjeta guardada del Básico o del apunte) no se paga aquí. La
   // que cambia su plan por funciones sí (hz:e5b93316:D6). Una compra ya aceptada se retoma: su pago ya empezó.
@@ -504,6 +525,8 @@ export function HybridCheckout({
     plan: pasarAGratis.plan,
     termina: pasarAGratis.termina ? date(pasarAGratis.termina) : null,
     hasta: pasarAGratis.eligeHasta ? date(pasarAGratis.eligeHasta) : null,
+    cambia: pasarAGratis.cambiaHasta ? date(pasarAGratis.cambiaHasta) : null,
+    context: pasarAGratis.prueba ? 'prueba' : undefined,
   }
   // Cómo usar su plan hasta el final: con un plan nuevo, los 3 días de después; uno de antes se apaga en su hora.
   const hastaElFinal = plazos?.hasta
@@ -560,6 +583,7 @@ export function HybridCheckout({
           {purchase.status === 'COMPLETED' ? (
             <div className="space-y-4 rounded-2xl border border-input p-6">
               <h2 className="text-2xl font-semibold">{t('hybrid.completed')}</h2>
+              {conservando && <p className="font-medium">{nombres}</p>}
               <p>{t('hybrid.activation')}</p>
               <Button
                 disabled={busy}
@@ -582,9 +606,28 @@ export function HybridCheckout({
               <p>{t('hybrid.closed')}</p>
               <Button onClick={clear}>{t('hybrid.back')}</Button>
             </div>
+          ) : yaEstaba ? (
+            <div className="space-y-4 rounded-2xl border border-input p-6" data-tour="conservar-ya-estaba">
+              <p>{t(`tuPlan.d3b.abierta.${revision ? 'revision' : paid ? 'activando' : 'espera'}`, { lista: nombres })}</p>
+              {revision ? (
+                <HablarDeLaCompra lista={nombres} />
+              ) : (
+                !paid && (
+                  <div className="flex flex-wrap gap-3">
+                    <Button className="h-auto whitespace-normal" variant="outline" disabled={busy} onClick={cancelarYElegir}>
+                      {t('tuPlan.conservar.cancelarYElegir')}
+                    </Button>
+                    <Button variant="outline" disabled={busy} onClick={resume}>
+                      {t('tuPlan.conservar.seguirConEsa')}
+                    </Button>
+                  </div>
+                )
+              )}
+            </div>
           ) : purchase.status !== 'QUOTED' ? (
             <div className="space-y-4 rounded-2xl border border-input p-6">
               <h2 className="text-2xl font-semibold">{t(paid ? 'hybrid.paid' : 'hybrid.pending')}</h2>
+              {conservando && <p className="font-medium">{nombres}</p>}
               <p className="text-muted-foreground">{t(paid ? 'hybrid.paidHint' : 'hybrid.pendingHint')}</p>
               {paymentUrl && !paid && (
                 <Button asChild>
@@ -714,7 +757,12 @@ export function HybridCheckout({
           {conservando && plazos ? (
             <div className="space-y-2 text-muted-foreground" data-tour="conservar-intro">
               <p>{t(pasarAGratis?.como === 'ELEGIR' ? 'tuPlan.conservar.elegir' : 'tuPlan.conservar.cambiar', plazos)}</p>
-              {pasarAGratis?.como === 'CAMBIAR' && plazos.termina && <p>{t(`tuPlan.conservar.${hastaElFinal}`, plazos)}</p>}
+              {pasarAGratis?.como === 'CAMBIAR' && plazos.termina && (
+                <p>
+                  {t(`tuPlan.conservar.${hastaElFinal}`, plazos)}
+                  {plazos.cambia && ` ${t('tuPlan.conservar.hastaCuando', plazos)}`}
+                </p>
+              )}
             </div>
           ) : (
             <p className="text-muted-foreground">{t(sinPlanes ? 'hybrid.introSinPlanes' : 'hybrid.intro')}</p>

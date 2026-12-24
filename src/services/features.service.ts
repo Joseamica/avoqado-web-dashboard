@@ -361,9 +361,11 @@ export interface PasarAGratis {
   termina: string | null
   /** Hasta cuándo elige sin que nada se apague. null = a la hora de `termina` se apaga. */
   eligeHasta: string | null
+  /** Sólo CAMBIAR un plan de antes: hasta cuándo puede hacer el cambio (el último día ya no). Un SERVIDOR anterior no lo manda. */
+  cambiaHasta?: string | null
 }
-/** Con el nombre del plan que deja y el del gratuito, para la página y la ventana. */
-export type PasarAGratisConNombres = PasarAGratis & { plan: string; gratis: string }
+/** Con el nombre del plan que deja y el del gratuito, para la página y la ventana. `prueba`: la de un plan de antes, que aún no ha pagado. */
+export type PasarAGratisConNombres = PasarAGratis & { plan: string; gratis: string; prueba?: boolean }
 
 /** Get the venue's base-plan state. */
 export const getVenuePlan = async (venueId: string): Promise<PlanState> => {

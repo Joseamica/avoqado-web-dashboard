@@ -292,7 +292,12 @@ export function TuPlanLibre({
       ? t('hybrid.permission')
       : conservar.como === 'ESPERAR'
         ? t(`tuPlan.conservar.espera.${conservar.motivo}`, {
-            context: conservar.motivo === 'CUANDO_TERMINE' && conservar.eligeHasta ? 'hasta' : undefined,
+            context:
+              conservar.motivo === 'CUANDO_TERMINE' && conservar.eligeHasta
+                ? 'hasta'
+                : conservar.motivo === 'SE_VA_A_COBRAR' && conservar.prueba
+                  ? 'prueba'
+                  : undefined,
             plan: conservar.plan,
             termina: conservar.termina && formatDateTime(conservar.termina),
             hasta: conservar.eligeHasta && formatDateTime(conservar.eligeHasta),

@@ -71,6 +71,7 @@ const CAMBIAR: PasarAGratisConNombres = {
   plan: 'Pro',
   gratis: 'Gratis',
 }
+const DE_ANTES: PasarAGratisConNombres = { ...CAMBIAR, planName: null, eligeHasta: null, cambiaHasta: '2027-01-03T16:34:00.000Z' }
 const ELEGIR: PasarAGratisConNombres = { ...CAMBIAR, como: 'ELEGIR', subscriptionId: null, seRenueva: false }
 
 const cotizacion = (quote: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => ({
@@ -194,10 +195,22 @@ describe('con su plan corriendo (CAMBIAR)', () => {
   it.each([
     [true, /se cobra otra vez el 4 ene 2027, 10:34 a.m./],
     [false, /termina el 4 ene 2027, 10:34 a.m. y a esa hora se apagan/],
-  ])('un plan de antes (se renueva: %s) no promete 3 días: dice el día y la hora', async (seRenueva, texto) => {
-    montar({ ...CAMBIAR, planName: null, eligeHasta: null, seRenueva })
-    expect(await screen.findByText(texto)).toBeInTheDocument()
-    expect(screen.queryByText(/quita tu tarjeta/)).toBeNull()
+  ])(
+    'un plan de antes (se renueva: %s) no promete 3 días: dice el día y la hora, y hasta cuándo puede hacerlo',
+    async (seRenueva, texto) => {
+      montar({ ...DE_ANTES, seRenueva })
+      expect(await screen.findByText(texto)).toHaveTextContent('Puedes hacer el cambio hasta el 3 ene 2027, 10:34 a.m.')
+      expect(screen.queryByText(/quita tu tarjeta/)).toBeNull()
+    },
+  )
+
+  it('una prueba de antes: termina, no «se cobra otra vez», y no hay nada que descontar', async () => {
+    montar({ ...DE_ANTES, prueba: true })
+    expect(await screen.findByText(/Tu prueba de Pro termina el 4 ene 2027, 10:34 a.m./)).toHaveTextContent(
+      'hasta el 3 ene 2027, 10:34 a.m.',
+    )
+    expect(screen.getByText(/Tu prueba de Pro termina en cuanto se confirme tu pago\.$/)).toBeInTheDocument()
+    expect(screen.queryByText(/se cobra otra vez|se te descuenta/)).toBeNull()
   })
 
   it('con personas de más, elige quién se queda antes de cotizar', async () => {
@@ -345,5 +358,105 @@ describe('en sus 3 días (ELEGIR)', () => {
     montar(ELEGIR, false)
     const reservas = await casilla(NOMBRE.RESERVATIONS)
     expect(within(reservas).getByText(/\/mes/)).toBeInTheDocument()
+  })
+})
+
+describe('con otra compra que ya estaba', () => {
+  const [linea] = cotizacion().quote.lines
+  const ajena = (mas: Record<string, unknown> = {}) =>
+    cotizacion({ lines: [{ ...linea, name: 'Plan Pro', kind: 'PLAN' }], replaces: [] }, { id: 'ajena', status: 'PAYMENT_PENDING', ...mas })
+  const cancelar = () => screen.findByRole('button', { name: 'Cancelar ese intento y elegir mis funciones' })
+  const hay = (compra: object | null) => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra as never)
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(compra as never)
+  }
+
+  it.each([CAMBIAR, ELEGIR])('esperando el pago ($como): la nombra; cancelarla, una sola vez, deja elegir', async pasar => {
+    hay(ajena())
+    montar(pasar)
+    expect(await screen.findByText('Tienes una compra de Plan Pro esperando el pago.')).toBeInTheDocument()
+    expect(screen.queryByText(billing.hybrid.pending)).toBeNull()
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+    vi.mocked(hybridBilling.cancel).mockImplementation(async () => {
+      hay(null)
+      // En sus 3 días, la suscripción por pagar del plan contaba como suya hasta cancelarla.
+      if (pasar === ELEGIR) vi.mocked(hybridBilling.replacements).mockResolvedValue({ items: [], total: 0, standaloneFeatureCodes: [] })
+      return { status: 'CANCELLED' } as never
+    })
+    const boton = await cancelar()
+    boton.click()
+    boton.click()
+    expect(await casilla(NOMBRE.RESERVATIONS)).toBeInTheDocument()
+    expect(hybridBilling.cancel).toHaveBeenCalledTimes(1)
+    expect(hybridBilling.cancel).toHaveBeenCalledWith('venue', 'ajena')
+    expect(screen.queryByText(/Plan Pro/)).toBeNull()
+  })
+
+  it('«Seguir con esa compra» la retoma y enseña su pago, con su nombre', async () => {
+    hay(ajena())
+    vi.mocked(hybridBilling.resume).mockResolvedValue({
+      purchaseId: 'ajena',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/x',
+    } as never)
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Seguir con esa compra' }))
+    expect(await screen.findByRole('link', { name: billing.hybrid.pay })).toHaveAttribute('href', 'https://invoice.stripe.com/i/x')
+    expect(screen.getByText('Plan Pro')).toBeInTheDocument()
+  })
+
+  it('si se pagó mientras tanto, no se cancela: lo dice y ya no lo ofrece', async () => {
+    hay(ajena())
+    montar()
+    vi.mocked(hybridBilling.cancel).mockImplementation(async () => {
+      hay(ajena({ status: 'PAID' }))
+      throw { response: { status: 409, data: { message: 'El pago ya fue confirmado.' } } }
+    })
+    await userEvent.click(await cancelar())
+    expect(await screen.findByText('Tu compra de Plan Pro ya se pagó; se está activando.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Cancelar ese intento/ })).toBeNull()
+  })
+
+  it.each([
+    ['ya pagada', { status: 'DELIVERING' }, 'Tu compra de Plan Pro ya se pagó; se está activando.'],
+    [
+      'en revisión',
+      { lastIssue: 'HYBRID_DELIVERY_UNVERIFIED' },
+      'Tu compra de Plan Pro tuvo un problema y la estamos revisando. No la pagues otra vez.',
+    ],
+  ])('%s: no se cancela ni se paga otra vez', async (_caso, mas, texto) => {
+    hay(ajena(mas))
+    montar()
+    expect(await screen.findByText(texto)).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('una cotización ajena sin aceptar, o una compra ya terminada, no estorba', async () => {
+    saveHybridAttempt('venue', { id: 'ajena', clientKey: 'k' })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(ajena({ status: 'QUOTED' }) as never)
+    montar()
+    expect(await casilla(NOMBRE.RESERVATIONS)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: billing.hybrid.quoteTitle })).toBeNull()
+  })
+
+  it('la que ella acaba de aceptar aquí sigue como siempre', async () => {
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(cotizacion() as never)
+    vi.mocked(hybridBilling.accept).mockImplementation(async () => {
+      hay(cotizacion({}, { status: 'PAYMENT_PENDING' }))
+      return { purchaseId: 'compra1', status: 'PAYMENT_PENDING', paymentUrl: 'https://invoice.stripe.com/i/y' } as never
+    })
+    montar()
+    await userEvent.click(await casilla(NOMBRE.RESERVATIONS))
+    await revisar()
+    await userEvent.click(await screen.findByRole('checkbox'))
+    await userEvent.click(screen.getByRole('button', { name: 'Aceptar y confirmar' }))
+    expect(await screen.findByRole('link', { name: billing.hybrid.pay })).toBeInTheDocument()
+    expect(screen.queryByText(/esperando el pago/)).toBeNull()
+  })
+
+  it('con «Ver ofertas y funciones» se retoma como siempre', async () => {
+    hay(ajena())
+    montar(CAMBIAR, false)
+    expect(await screen.findByText(billing.hybrid.pending)).toBeInTheDocument()
   })
 })

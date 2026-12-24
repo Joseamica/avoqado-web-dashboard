@@ -588,6 +588,7 @@ export default function Subscriptions() {
       ? {
           ...pasar,
           plan: pasar.planName ?? tierName,
+          prueba: !pasar.planName && plan.data?.state === 'trial',
           gratis: planTier.escalera?.find(p => p.rango <= 0)?.nombre ?? nombreDelPlan('FREE'),
         }
       : null

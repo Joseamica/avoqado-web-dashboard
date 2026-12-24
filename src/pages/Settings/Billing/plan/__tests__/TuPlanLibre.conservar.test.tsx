@@ -77,6 +77,7 @@ it.each(['CAMBIAR', 'ELEGIR'] as const)('%s: el botón abre la compra', async co
 it.each([
   ['PAGA_PRIMERO', { eligeHasta: null }, 'Paga primero tu Pro. Al cambiarte se te descuenta lo que no uses.'],
   ['SE_VA_A_COBRAR', { eligeHasta: null }, /se cobra otra vez el 2027-01-04T16:34 y falta menos de un día/],
+  ['SE_VA_A_COBRAR', { eligeHasta: null, prueba: true }, /^Tu prueba de Pro termina el 2027-01-04T16:34 y falta menos de un día/],
   ['SE_ESTA_COBRANDO', {}, /Estamos cobrando tu Pro/],
   ['QUITA_TU_TARJETA', {}, /Primero toca «Quitar tarjeta»\. Después tienes hasta el 2027-01-07T16:34/],
   ['CUANDO_TERMINE', {}, /Tienes Pro hasta el 2027-01-04T16:34; cuando termine, tendrás hasta el 2027-01-07T16:34/],
