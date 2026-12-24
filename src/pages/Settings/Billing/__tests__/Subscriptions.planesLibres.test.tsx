@@ -1383,12 +1383,12 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
       expect(screen.queryByText(/página segura de Stripe/)).toBeNull()
     })
 
-    it('«Poner mi tarjeta» abre la página de Stripe, que regresa a ésta; mientras abre, apagado', async () => {
+    it('«Poner mi tarjeta» abre la página de Stripe, que regresa a ésta; mientras abre, apagado y lo dice', async () => {
       let abrir: (value: { url: string }) => void = () => undefined
       vi.mocked(getBillingPortalUrl).mockReturnValue(new Promise(resolve => void (abrir = resolve)) as never)
       await enPrueba(prueba('SIN_TARJETA'))
       await userEvent.click(screen.getByRole('button', { name: 'Poner mi tarjeta' }))
-      await waitFor(() => expect(boton('Poner mi tarjeta')).toBeDisabled())
+      await waitFor(() => expect(boton('Abriendo Stripe…')).toBeDisabled())
       await act(async () => abrir({ url: 'https://billing.stripe.example/p/1' }))
       await waitFor(() => expect(assign).toHaveBeenCalledWith('https://billing.stripe.example/p/1'))
       expect(getBillingPortalUrl).toHaveBeenCalledTimes(1)

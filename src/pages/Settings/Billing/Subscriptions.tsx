@@ -623,6 +623,7 @@ export default function Subscriptions() {
               onCancel={() => setCancelOpen(true)}
               onReactivate={() => ops.reactivate.mutate()}
               onUpdatePayment={() => ops.portal.mutate()}
+              abriendoTarjeta={ops.cardPortal.isPending}
               onPonerTarjeta={() =>
                 ops.cardPortal.mutate(undefined, {
                   onError: value => toast({ title: serverMessage(value, t('hybrid.error')), variant: 'destructive' }),

@@ -481,7 +481,7 @@
     "noCardTitle": "Start your {{plan}} trial",
     "noCardSubtitle": "{{count}} days free, no card needed.",
     "noCardSubtitle_one": "{{count}} day free, no card needed.",
-    "noCardLegal": "Your trial ends on {{fecha}}. To keep {{plan}}, add your card before then in «Your plan»; otherwise your business stays on Free that day. We don't ask for a card now.",
+    "noCardLegal": "Your trial ends on {{fecha}}. To keep {{plan}}, add your card before then in «Your plan»: you will be charged {{monto}} per month. If you don't add it, your business stays on Free that day. We don't ask for a card now.",
     "noCardWithCardLegal": "When your trial ends on {{fecha}}, {{monto}} will be charged to your {{brand}} card ••••{{last4}}; you can remove or change it beforehand on Stripe's page from «Your plan».",
     "recoveredMonthly": "You already had a plan in progress: {{plan}}, billed monthly. «Your plan» shows what will be charged.",
     "recoveredAnnual": "You already had a plan in progress: {{plan}}, billed yearly. «Your plan» shows what will be charged.",
