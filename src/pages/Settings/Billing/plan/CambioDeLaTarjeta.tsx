@@ -14,9 +14,11 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { DowngradeReconcileDialog } from '@/components/billing/DowngradeReconcileDialog'
+import { esDePlan, sePuedeCancelar } from '@/components/billing/esDePlan'
 import { LoadingButton } from '@/components/ui/loading-button'
 import { useToast } from '@/hooks/use-toast'
 import { getDowngradePreview } from '@/services/features.service'
+import { hybridBilling } from '@/services/hybridBilling.service'
 import { planesLibres } from '@/services/planesLibres.service'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -67,6 +69,19 @@ export function CambioDeLaTarjetaDialog({
     staleTime: 0,
     gcTime: 0,
   })
+  // Las funciones compradas aparte tienen su propio cobro: quitar la tarjeta del plan no lo detiene. Es la misma lectura de «Tus contratos».
+  // ponytail: sólo mira los 10 contratos más nuevos (la primera página); si alguien junta más, que el SERVIDOR mande las que siguen vivas.
+  const contratos = useQuery({
+    queryKey: ['hybrid-contracts', venueId, 1],
+    queryFn: () => hybridBilling.contracts(venueId, 1),
+    enabled: quitar,
+    staleTime: 30000,
+    retry: false,
+  })
+  // Sólo lo que ahí se puede cancelar, que es a donde manda la frase.
+  const sueltas = (contratos.data?.items ?? []).filter(c => !esDePlan(c) && sePuedeCancelar(c))
+  // Por función y no por `c.name`, que el SERVIDOR manda sólo en español.
+  const aparte = [...new Set(sueltas.flatMap(c => c.featureCodes))].map(code => t(`hybrid.featureNames.${code}`, { defaultValue: code }))
   const [elegidos, setElegidos] = useState<{ para: CambioDeLaTarjeta; keep?: string[] } | null>(null)
   const eleccion = elegidos && elegidos.para === cambio ? elegidos : null
   const enviar = useMutation({
@@ -156,6 +171,16 @@ export function CambioDeLaTarjetaDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{titulo}</AlertDialogTitle>
           <AlertDialogDescription>{descripcion}</AlertDialogDescription>
+          {quitar && (contratos.isError || aparte.length > 0) && (
+            <p className="text-sm text-muted-foreground">
+              {contratos.isError
+                ? t('tuPlan.d3b.quitar.aparteSinLeer')
+                : t('tuPlan.d3b.quitar.aparte', {
+                    count: aparte.length,
+                    funciones: new Intl.ListFormat(getIntlLocale(i18n.language), { type: 'conjunction' }).format(aparte),
+                  })}
+            </p>
+          )}
         </AlertDialogHeader>
         {aviso && (
           <p role="alert" className="text-sm text-destructive">
@@ -185,7 +210,8 @@ export function CambioDeLaTarjetaDialog({
               variant={cambio.tipo === 'QUITAR' ? 'destructive' : 'default'}
               isLoading={enviar.isPending}
               // Codex d3b r4 #1: sólo con la vista previa recién leída (sin error ni otra lectura en curso) se sabe si hay que elegir.
-              disabled={enviar.isPending || (quitar && (!quienSeQueda.isSuccess || quienSeQueda.isFetching))}
+              // Los contratos también se esperan, pero si fallan no la detienen: la frase de arriba lo dice.
+              disabled={enviar.isPending || (quitar && (!quienSeQueda.isSuccess || quienSeQueda.isFetching || contratos.isFetching))}
               onClick={confirmar}
             >
               {cambio.tipo === 'QUITAR' ? t('tuPlan.d3b.quitar.confirmar') : t('tuPlan.d3b.anual.confirmar')}
