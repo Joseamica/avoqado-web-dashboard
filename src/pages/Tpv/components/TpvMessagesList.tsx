@@ -508,7 +508,7 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
                               Estado de entrega
                             </p>
                             <span className="text-xs text-muted-foreground">
-                              {stats.acknowledged + stats.dismissed}/{stats.total} leidos
+                              {stats.acknowledged + stats.dismissed}/{stats.total} leídos
                             </span>
                           </div>
 
@@ -611,7 +611,7 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
                     onClick={() => setDisplayLimit((prev) => prev + PAGE_SIZE)}
                     className="text-xs"
                   >
-                    Ver mas mensajes
+                    Ver más mensajes
                   </Button>
                 )}
               </div>
@@ -625,8 +625,8 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
             <AlertDialogHeader>
               <AlertDialogTitle>Cancelar mensaje</AlertDialogTitle>
               <AlertDialogDescription>
-                El mensaje sera cancelado y removido de todas las terminales que aun no lo hayan visto.
-                Las terminales que ya lo confirmaron o descartaron no se veran afectadas.
+                El mensaje será cancelado y removido de todas las terminales que aún no lo hayan visto.
+                Las terminales que ya lo confirmaron o descartaron no se verán afectadas.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
