@@ -351,8 +351,9 @@ export default function InviteAccept() {
       // Con su código: el SERVIDOR acepta ESTA invitación y no otra viva de su correo (hz:77148fd2:D2).
       await loginWithGoogle(token)
     } catch {
-      setIsGoogleLoading(false)
       // Error is surfaced by AuthContext
+    } finally {
+      setIsGoogleLoading(false)
     }
   }
 
