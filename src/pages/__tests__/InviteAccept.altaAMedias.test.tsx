@@ -3,12 +3,12 @@
  *
  * El `AuthProvider` y las pantallas son los REALES (el desvío lo hacía el proveedor, no la página); sólo se simula la API.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { AuthProvider } from '@/context/AuthContext'
+import { AuthProvider, useAuth } from '@/context/AuthContext'
 import InviteAccept from '@/pages/InviteAccept'
 import GoogleOAuthCallback from '@/pages/Auth/GoogleOAuthCallback'
 import { reiniciarCanjesParaPruebas } from '@/lib/googleSignupIntent'
@@ -55,7 +55,7 @@ const LA_QUE_INVITA = {
 }
 const OTRA_ACTIVA = { id: 'v-otra', slug: 'otra-activa', name: 'Otra', organizationId: 'org-otra', role: 'ADMIN', status: 'ACTIVE' }
 
-type Usuario = Record<string, unknown> & { venues: object[] }
+type Usuario = Record<string, unknown> & { venues: object[]; organizationMemberships?: object[] }
 const ALTA_A_MEDIAS: Usuario = {
   id: 's-1',
   email: CORREO,
@@ -63,7 +63,10 @@ const ALTA_A_MEDIAS: Usuario = {
   wizardVersion: 2,
   onboardingCompleted: false,
   venues: [VACIA],
+  organizationMemberships: [{ organizationId: VACIA.organizationId }],
 }
+// Se registró y se fue antes de poner los datos de su negocio: todavía no nace su sucursal.
+const ALTA_SIN_SUCURSAL: Usuario = { ...ALTA_A_MEDIAS, venues: [] }
 const CON_SUCURSAL_ACTIVA: Usuario = { id: 's-1', email: CORREO, role: 'ADMIN', onboardingCompleted: true, venues: [OTRA_ACTIVA] }
 
 /**
@@ -89,7 +92,14 @@ function abrir(
         sesionCaida = false
         throw new Error('Network Error')
       }
-      const user = actual && aceptada ? { ...actual, venues: [...actual.venues, laQueInvita] } : actual
+      const user =
+        actual && aceptada
+          ? {
+              ...actual,
+              venues: [...actual.venues, laQueInvita],
+              organizationMemberships: [...(actual.organizationMemberships ?? []), { organizationId: LA_QUE_INVITA.organizationId }],
+            }
+          : actual
       return { data: { authenticated: !!user, user } }
     }
     return { data: { ...INVITACION, ...invitacion } }
@@ -107,6 +117,10 @@ function abrir(
   })
 
   const Donde = () => <output data-testid="ruta">{useLocation().pathname}</output>
+  const Entrar = () => {
+    const { login } = useAuth()
+    return <button onClick={() => login({ email: CORREO, password: 'x' })}>entrar</button>
+  }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
@@ -122,6 +136,7 @@ function abrir(
           >
             <Route path="/invite/:token" element={<InviteAccept />} />
             <Route path="/auth/google/callback" element={<GoogleOAuthCallback />} />
+            <Route path="/login" element={<Entrar />} />
             <Route path="/venues/:slug/*" element={null} />
             <Route path="*" element={null} />
           </Route>
@@ -129,6 +144,7 @@ function abrir(
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return queryClient
 }
 
 const ruta = () => screen.getByTestId('ruta').textContent
@@ -197,15 +213,35 @@ describe('La sucursal que invita todavía no está activada', () => {
   // La captura el equipo de Avoqado y se queda en ONBOARDING hasta aprobar sus documentos.
   const SIN_ACTIVAR = { ...LA_QUE_INVITA, status: 'ONBOARDING' }
 
-  it.each(['CASHIER', 'OWNER'])('🔴 invitada como %s: entra a esa sucursal, no regresa a su alta', async role => {
-    abrir('/invite/tok-1', { sesion: ALTA_A_MEDIAS, invitacion: { requirePin: false, role }, laQueInvita: { ...SIN_ACTIVAR, role } })
+  const CASOS = [
+    ['CASHIER', 'con sucursal propia', ALTA_A_MEDIAS],
+    ['OWNER', 'con sucursal propia', ALTA_A_MEDIAS],
+    ['CASHIER', 'sin sucursal propia', ALTA_SIN_SUCURSAL],
+    ['OWNER', 'sin sucursal propia', ALTA_SIN_SUCURSAL],
+  ] as const
+
+  it.each(CASOS)('🔴 invitada como %s, %s: entra a esa sucursal, no regresa a su alta', async (role, _, sesion) => {
+    abrir('/invite/tok-1', { sesion, invitacion: { requirePin: false, role }, laQueInvita: { ...SIN_ACTIVAR, role } })
     await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/la-que-invita/home')
   })
 
-  it.each(['CASHIER', 'OWNER'])('🔴 y al volver a entrar como %s tampoco', async role => {
+  const yaAceptada = (role: string, sesion: Usuario): Usuario => ({
+    ...sesion,
+    venues: [...sesion.venues, { ...SIN_ACTIVAR, role }],
+    organizationMemberships: [...sesion.organizationMemberships!, { organizationId: SIN_ACTIVAR.organizationId }],
+  })
+
+  it.each(CASOS)('🔴 y al volver como %s, %s, tampoco', async (role, _, sesion) => {
     localStorage.setItem('avoqado_current_venue_slug', LA_QUE_INVITA.slug)
-    abrir('/', { sesion: { ...ALTA_A_MEDIAS, venues: [VACIA, { ...SIN_ACTIVAR, role }] } })
+    abrir('/', { sesion: yaAceptada(role, sesion) })
+    await caeEn('/venues/la-que-invita/home')
+  })
+
+  it.each(CASOS)('🔴 ni al iniciar sesión otra vez como %s, %s', async (role, _, sesion) => {
+    localStorage.setItem('avoqado_current_venue_slug', LA_QUE_INVITA.slug)
+    abrir('/login', { cuenta: yaAceptada(role, sesion) })
+    await userEvent.click(await screen.findByRole('button', { name: 'entrar' }))
     await caeEn('/venues/la-que-invita/home')
   })
 })
@@ -230,8 +266,11 @@ describe('Con la red mala', () => {
   })
 
   it('🔴 y si tampoco se pudo leer la sesión, puede volver a tocar y entra', async () => {
-    abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 'y-la-sesion' })
+    const queryClient = abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 'y-la-sesion' })
     await userEvent.click(await botonDeAceptar())
+    await botonDeAceptar()
+    // La sesión se vuelve a leer sola (al regresar a la pestaña): la sucursal ya aparece ANTES del segundo toque.
+    await act(() => queryClient.refetchQueries({ queryKey: ['status'] }))
     await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/la-que-invita/home')
   })
@@ -240,7 +279,7 @@ describe('Con la red mala', () => {
 describe('Quien crea su cuenta desde la invitación', () => {
   it('cae en la sucursal que la invitó', async () => {
     abrir('/invite/tok-1', {
-      cuenta: { ...CON_SUCURSAL_ACTIVA, venues: [] },
+      cuenta: CON_SUCURSAL_ACTIVA,
       invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false },
     })
     await userEvent.type(await screen.findByLabelText(/^labels\.password/), 'Una-clave-2026')
@@ -266,6 +305,12 @@ describe('Invitación abierta por otras personas con sesión', () => {
 })
 
 describe('Lo que no cambia', () => {
+  it.each([ALTA_A_MEDIAS, ALTA_SIN_SUCURSAL])('un alta a medias sin invitación también va a /setup al iniciar sesión', async cuenta => {
+    abrir('/login', { cuenta })
+    await userEvent.click(await screen.findByRole('button', { name: 'entrar' }))
+    await caeEn('/setup')
+  })
+
   it.each(['/', '/venues/vacia/home'])('un alta a medias sin invitación sigue yendo a /setup desde %s', async desde => {
     abrir(desde, { sesion: ALTA_A_MEDIAS })
     await caeEn('/setup')
