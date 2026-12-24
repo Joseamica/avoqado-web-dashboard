@@ -66,6 +66,7 @@ import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { ReceiptUrls } from '@/constants/receipt'
 import { useAccess } from '@/hooks/use-access'
+import { useTerminology } from '@/hooks/use-terminology'
 import { useCommissionByPayment } from '@/hooks/useCommissions'
 import { useAuth } from '@/context/AuthContext'
 import { StaffRole, PaymentMethod, PaymentStatus, PaymentRecordType } from '@/types'
@@ -492,6 +493,7 @@ export default function PaymentId() {
   const canEdit = user?.role === StaffRole.SUPERADMIN
 
   const { t, i18n } = useTranslation(['payment', 'common'])
+  const { term } = useTerminology()
   const paymentQuery = useQuery({
     queryKey: ['payment', paymentId],
     queryFn: async () => {
@@ -945,7 +947,7 @@ export default function PaymentId() {
               </div>
               {getTableInfo(payment) && (
                 <div>
-                  <span className="text-muted-foreground">{t('detail.stats.table')}: </span>
+                  <span className="text-muted-foreground">{term('table')}: </span>
                   <span className="font-medium">{getTableInfo(payment)}</span>
                 </div>
               )}
@@ -997,7 +999,7 @@ export default function PaymentId() {
                     </p>
                   </div>
                   <div>
-                    <Label className="text-xs text-muted-foreground">{t('detail.fields.table')}</Label>
+                    <Label className="text-xs text-muted-foreground">{term('table')}</Label>
                     <p className="text-sm mt-1">{getTableInfo(payment) || t('detail.fields.noTable')}</p>
                   </div>
                   <div>
@@ -1648,13 +1650,13 @@ export default function PaymentId() {
                 <CardContent className="space-y-2 text-sm">
                   {getTableInfo(payment) && (
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">{t('detail.sidebar.table')}:</span>
+                      <span className="text-muted-foreground">{term('table')}:</span>
                       <span>{getTableInfo(payment)}</span>
                     </div>
                   )}
                   {/* Processed By */}
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">{t('detail.sidebar.waiter')}:</span>
+                    <span className="text-muted-foreground">{term('waiter')}:</span>
                     <span>{payment?.processedBy ? `${payment.processedBy.firstName} ${payment.processedBy.lastName}` : 'N/A'}</span>
                   </div>
                   {/* Served By - if different from processedBy */}
