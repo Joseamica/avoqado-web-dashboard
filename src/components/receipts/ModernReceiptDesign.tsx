@@ -663,6 +663,9 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                         payment?.tenderLabel,
                       )}
                     </p>
+                    {payment?.installments && (
+                      <p className="text-sm">{t('receipt.labels.installments', { meses: payment.installments })}</p>
+                    )}
                     <div className="flex items-center gap-2 mt-1">
                       <div
                         className={`w-2 h-2 rounded-full ${esDevolucion ? 'bg-red-500' : payment?.status === 'COMPLETED' ? 'bg-green-500' : 'bg-amber-500'}`}

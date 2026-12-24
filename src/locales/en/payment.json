@@ -278,6 +278,7 @@
       "weight": "Weight: {{weight}} kg",
       "unitPrice": "{{count}}× {{price}}",
       "extraIncluded": "+{{price}} included",
+      "installments": "{{meses}} monthly payments, interest-free",
       "noItems": "No individual items recorded",
       "orderTotal": "Order total",
       "subtotal": "Subtotal",
