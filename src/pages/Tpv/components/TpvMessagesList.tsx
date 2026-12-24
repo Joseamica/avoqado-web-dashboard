@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { PermissionGate } from '@/components/PermissionGate'
 import {
   ChevronDown,
   ChevronRight,
@@ -410,16 +411,14 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
 
                         {/* Meta row + delivery progress */}
                         <div className="flex items-center gap-3 mt-2.5">
-                          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                            <span>{DateTime.fromISO(message.createdAt).toRelative({ locale: 'es' })}</span>
-                            <span className="hidden sm:inline">
-                              {message.createdByName}
-                            </span>
+                          <div className="flex items-center gap-3 min-w-0 text-xs text-muted-foreground">
+                            <span className="whitespace-nowrap">{DateTime.fromISO(message.createdAt).toRelative({ locale: 'es' })}</span>
+                            <span className="min-w-0 truncate">{message.createdByName}</span>
                           </div>
 
                           {/* Delivery progress inline */}
                           {stats.total > 0 && (
-                            <div className="flex items-center gap-2 ml-auto">
+                            <div className="flex items-center gap-2 ml-auto shrink-0">
                               <Tooltip>
                                 <TooltipTrigger asChild>
                                   <div className="flex items-center gap-2 cursor-help">
@@ -459,24 +458,26 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
                       {/* Actions */}
                       <div className="flex items-center gap-1 shrink-0">
                         <div className="w-8 h-8">
-                          {message.status === 'ACTIVE' && stats.total > 0 && stats.acknowledged + stats.dismissed < stats.total && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setCancelDialogId(message.id)
-                                  }}
-                                >
-                                  <XCircle className="w-4 h-4" />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Cancelar mensaje</TooltipContent>
-                            </Tooltip>
-                          )}
+                          <PermissionGate permission="tpv-messages:send">
+                            {message.status === 'ACTIVE' && stats.total > 0 && stats.acknowledged + stats.dismissed < stats.total && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      setCancelDialogId(message.id)
+                                    }}
+                                  >
+                                    <XCircle className="w-4 h-4" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Cancelar mensaje</TooltipContent>
+                              </Tooltip>
+                            )}
+                          </PermissionGate>
                         </div>
                         <div className="w-5 flex justify-center">
                           {isExpanded ? (
