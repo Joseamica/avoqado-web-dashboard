@@ -10,6 +10,7 @@ import { rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { Loader2, TrendingUp, TrendingDown, Package } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { translateReason } from '../movementReason'
 
 interface StockMovementsDialogProps {
   open: boolean
@@ -159,7 +160,7 @@ export function StockMovementsDialog({ open, onOpenChange, rawMaterial }: StockM
                           {movement.reason && (
                             <div className="flex gap-2">
                               <span className="text-xs text-muted-foreground">{t('rawMaterials.movements.reason')}:</span>
-                              <span className="text-xs text-foreground">{movement.reason}</span>
+                              <span className="text-xs text-foreground">{translateReason(t, movement.reason, movement.quantity, true)}</span>
                             </div>
                           )}
                           {movement.reference && (

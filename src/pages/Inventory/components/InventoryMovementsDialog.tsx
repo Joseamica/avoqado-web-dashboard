@@ -5,12 +5,13 @@ import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { productInventoryApi, type InventoryMovement } from '@/services/inventory.service'
+import { productInventoryApi } from '@/services/inventory.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { Loader2, TrendingUp, TrendingDown, Package } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { Product } from '@/types'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { translateReason } from '../movementReason'
 
 interface InventoryMovementsDialogProps {
   open: boolean
@@ -31,7 +32,7 @@ export function InventoryMovementsDialog({ open, onOpenChange, product }: Invent
     queryFn: async () => {
       if (!product) return []
       const response = await productInventoryApi.getMovements(venueId, product.id)
-      return response.data as InventoryMovement[]
+      return response.data.data // la lista viene dentro de `data`: con el sobre entero la pantalla se caía
     },
     enabled: !!venueId && !!product && open,
   })
@@ -145,7 +146,7 @@ export function InventoryMovementsDialog({ open, onOpenChange, product }: Invent
                           {movement.reason && (
                             <div className="flex gap-2">
                               <span className="text-xs text-muted-foreground">{t('rawMaterials.movements.reason')}:</span>
-                              <span className="text-xs text-foreground">{movement.reason}</span>
+                              <span className="text-xs text-foreground">{translateReason(t, movement.reason, movement.quantity, true)}</span>
                             </div>
                           )}
                           {movement.reference && (

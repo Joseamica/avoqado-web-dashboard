@@ -862,7 +862,7 @@ export const productInventoryApi = {
 
   // Get movements for QUANTITY product
   getMovements: (venueId: string, productId: string) =>
-    api.get<InventoryMovement[]>(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/movements`),
+    api.get<{ data: InventoryMovement[] }>(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/movements`),
 }
 
 // ===========================================

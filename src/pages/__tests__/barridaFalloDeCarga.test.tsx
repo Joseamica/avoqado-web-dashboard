@@ -421,7 +421,7 @@ const casos: Caso[] = [
     nombre: 'Movimientos del producto',
     pantalla: () => <InventoryMovementsDialog open onOpenChange={nada} product={PRODUCTO as never} />,
     caida: /inventory\/products\/p1\/movements/,
-    rutas: [[/inventory\/products\/p1\/movements/, []]],
+    rutas: [[/inventory\/products\/p1\/movements/, { data: [] }]],
     miente: ['noData'],
   },
   {

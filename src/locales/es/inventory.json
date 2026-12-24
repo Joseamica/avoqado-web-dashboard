@@ -168,7 +168,10 @@
         "LOSS": "Merma",
         "TRANSFER": "Transferencia",
         "RETURN": "Devolución",
-        "COUNT": "Conteo"
+        "COUNT": "Conteo",
+        "SALE": "Venta",
+        "TRANSFER_IN": "Transferencia",
+        "TRANSFER_OUT": "Transferencia"
       }
     },
     "messages": {
@@ -1899,6 +1902,7 @@
       "adjustment": "ajuste",
       "sold_one": "vendido",
       "sold_other": "vendidos",
+      "soldOf": "Venta: {{qty}} × {{product}}",
       "usage": "uso",
       "sale": "venta",
       "return": "devolución",
