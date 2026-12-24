@@ -592,7 +592,7 @@
     "copyCode": "Copy Code",
     "copied": "Code copied to clipboard!",
     "close": "Close",
-    "generateSuccess": "Activation code generated successfully",
+    "generateSuccess": "Activation code ready",
     "generateError": "Failed to generate activation code",
     "alreadyActivated": "Terminal is already activated",
     "alreadyActivatedTooltip": "This terminal has already been activated. Cannot generate a new activation code.",

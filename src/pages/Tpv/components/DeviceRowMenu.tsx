@@ -1,4 +1,4 @@
-import { CheckCircle2, Eye, KeyRound, MoreHorizontal, Pencil, RotateCw, Trash2, Wrench } from 'lucide-react'
+import { CheckCircle2, Eye, KeyRound, Loader2, MoreHorizontal, Pencil, RotateCw, Trash2, Wrench } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 
@@ -21,6 +21,8 @@ interface DeviceRowMenuProps {
   detailTo: string
   detailState?: Record<string, unknown>
   onActivate: (device: TpvListDevice) => void
+  /** Su código viene en camino: el «⋯» gira y no se puede volver a tocar. */
+  activating?: boolean
   onRestart: (device: TpvListDevice) => void
   onCommand: (device: TpvListDevice, command: TpvCommandType) => void
   onDelete: (device: TpvListDevice) => void
@@ -35,7 +37,17 @@ interface DeviceRowMenuProps {
  * Cada opción pide su permiso (`tpv:update`, la casilla de su comando —`tpv:command:restart`,
  * `tpv:command:maintenance`—, `tpv:delete`) + lo que el aparato dice soportar.
  */
-export function DeviceRowMenu({ device, detailTo, detailState, onActivate, onRestart, onCommand, onDelete, onRename }: DeviceRowMenuProps) {
+export function DeviceRowMenu({
+  device,
+  detailTo,
+  detailState,
+  onActivate,
+  activating = false,
+  onRestart,
+  onCommand,
+  onDelete,
+  onRename,
+}: DeviceRowMenuProps) {
   const { t } = useTranslation('tpv')
   const { can } = useAccess()
   const navigate = useNavigate()
@@ -60,8 +72,15 @@ export function DeviceRowMenu({ device, detailTo, detailState, onActivate, onRes
     <div className="flex justify-end" onClick={e => e.stopPropagation()}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="size-8 cursor-pointer" aria-label={t('list.menu.open')}>
-            <MoreHorizontal className="size-4" />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 cursor-pointer"
+            aria-label={t('list.menu.open')}
+            aria-busy={activating}
+            disabled={activating}
+          >
+            {activating ? <Loader2 className="size-4 animate-spin" /> : <MoreHorizontal className="size-4" />}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">

@@ -107,4 +107,27 @@ test.describe('Dispositivos — «Activar» enseña el código', () => {
       await expect(dialogo.getByRole('textbox')).toHaveCount(0)
     })
   }
+
+  test('con internet lento, el «⋯» de esa terminal queda ocupado y no deja pedirlo dos veces', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await setup(page)
+    let soltar = () => {}
+    const llega = new Promise<void>(listo => (soltar = listo))
+    await page.route('**/api/v1/dashboard/venues/*/tpv/*/activation-code', async route => {
+      await llega
+      await route.fallback()
+    })
+    await page.goto(`/venues/${VENUE_SLUG}/devices`)
+
+    const boton = row(page, 'Terminal comprada').getByRole('button', { name: 'Más acciones' })
+    await boton.click({ timeout: 15_000 })
+    await page.getByRole('menuitem', { name: 'Activar' }).click()
+    await expect(boton).toBeDisabled()
+    await expect(row(page, 'Caja 2').getByRole('button', { name: 'Más acciones' })).toBeEnabled()
+
+    soltar()
+    await expect(page.getByRole('dialog').getByRole('tab', { name: 'Código QR' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(boton).toBeEnabled()
+  })
 })

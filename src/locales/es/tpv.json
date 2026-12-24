@@ -616,7 +616,7 @@
     "copyCode": "Copiar Código",
     "copied": "¡Código copiado al portapapeles!",
     "close": "Cerrar",
-    "generateSuccess": "Código de activación generado exitosamente",
+    "generateSuccess": "Código de activación listo",
     "generateError": "Error al generar código de activación",
     "alreadyActivated": "El terminal ya está activado",
     "alreadyActivatedTooltip": "Este terminal ya ha sido activado. No se puede generar un nuevo código de activación.",

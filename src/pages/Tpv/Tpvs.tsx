@@ -788,6 +788,7 @@ export default function Tpvs() {
           detailTo={row.original.id}
           detailState={rowLinkState}
           onActivate={activationCodeMutation.mutate}
+          activating={activationCodeMutation.isPending && activationCodeMutation.variables?.id === row.original.id}
           onRestart={setTerminalToRestart}
           onCommand={sendTpvCommand}
           onRename={device => setTerminalToRename({ id: device.id, name: device.name })}

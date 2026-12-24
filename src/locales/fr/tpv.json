@@ -366,7 +366,7 @@
     "copyCode": "Copier le Code",
     "copied": "Code copié dans le presse-papiers!",
     "close": "Fermer",
-    "generateSuccess": "Code d'activation généré avec succès",
+    "generateSuccess": "Code d'activation prêt",
     "generateError": "Échec de la génération du code d'activation",
     "alreadyActivated": "Le terminal est déjà activé",
     "alreadyActivatedTooltip": "Ce terminal a déjà été activé. Impossible de générer un nouveau code d'activation.",
