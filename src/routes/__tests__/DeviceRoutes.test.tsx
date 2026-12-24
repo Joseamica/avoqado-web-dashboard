@@ -115,6 +115,9 @@ describe('canonical device routes', () => {
     ['/venues/cafe/tpv?from=legacy#summary', '/venues/cafe/devices?from=legacy#summary', 'list'],
     ['/venues/cafe/tpv/orders/order-7?from=legacy#payment', '/venues/cafe/devices/orders/order-7?from=legacy#payment', 'order'],
     ['/venues/cafe/tpv/device-7?action=buy#commands', '/venues/cafe/devices/device-7?action=buy#commands', 'detail'],
+    // Tocar «Pedidos» en la ruta de arriba de un pedido: antes abría «Terminal No Encontrado» (hz:7ec64f51:D14).
+    ['/venues/cafe/devices/orders', '/venues/cafe/devices?tab=orders', 'list'],
+    ['/wl/venues/cafe/devices/orders', '/wl/venues/cafe/devices?tab=orders', 'list'],
     ['/wl/venues/cafe/tpv?from=legacy#summary', '/wl/venues/cafe/devices?from=legacy#summary', 'list'],
     ['/wl/venues/cafe/tpv/orders/order-7?from=legacy#payment', '/wl/venues/cafe/devices/orders/order-7?from=legacy#payment', 'order'],
     ['/wl/venues/cafe/tpv/device-7?action=buy#commands', '/wl/venues/cafe/devices/device-7?action=buy#commands', 'detail'],

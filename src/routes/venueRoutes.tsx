@@ -540,6 +540,8 @@ export function createVenueRoutes(): RouteObject[] {
             // Order detail comes BEFORE :tpvId so it matches first
             // (otherwise `devices/orders/:id` would be captured by `devices/:tpvId`).
             { path: 'devices/orders/:id', element: <TerminalOrderDetail /> },
+            // La ruta de arriba del pedido enlaza aquí; sin ella caía en `devices/:tpvId` con «orders».
+            { path: 'devices/orders', element: <LegacyRedirect to="devices?tab=orders" /> },
             { path: 'devices/:tpvId', element: <TpvId /> },
 
             // Legacy aliases preserve bookmarks while canonical navigation moves to /devices.
