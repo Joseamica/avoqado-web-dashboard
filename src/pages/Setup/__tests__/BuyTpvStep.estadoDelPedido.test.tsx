@@ -5,11 +5,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { BuyTpvStep } from '../steps/BuyTpvStep'
 
-const pedido = vi.hoisted(() => ({ actual: {} as Record<string, unknown>, leer: null as null | (() => Promise<unknown>) }))
+const pedido = vi.hoisted(() => ({ actual: {} as Record<string, unknown>, leer: null as null | (() => Promise<unknown>), lista: null as null | (() => Promise<unknown[]>) }))
 
 vi.mock('react-i18next', () => import('./traduccionesDePrueba'))
 vi.mock('@/pages/Tpv/components/purchase-wizard/TerminalPurchaseWizard', () => ({ TerminalPurchaseWizard: () => null }))
-vi.mock('@/services/tpvOrder.service', () => ({ tpvOrderService: { getById: async () => (pedido.leer ? pedido.leer() : pedido.actual) } }))
+vi.mock('@/services/tpvOrder.service', () => ({
+  tpvOrderService: {
+    getById: async () => (pedido.leer ? pedido.leer() : pedido.actual),
+    listForVenue: async () => (pedido.lista ? pedido.lista() : []),
+  },
+}))
 
 const falla = (status: number) => Promise.reject({ response: { status } })
 
@@ -33,6 +38,7 @@ describe('estado del pedido de terminal en el alta', () => {
   beforeEach(() => {
     pedido.actual = {}
     pedido.leer = null
+    pedido.lista = null
   })
 
   it.each([
@@ -135,6 +141,22 @@ describe('estado del pedido de terminal en el alta', () => {
     pedido.leer = () => falla(404)
     pintarSinEsperar()
     expect(await screen.findByText(/Ver catálogo y comprar/)).toBeTruthy()
+  })
+
+  it('🔴 si compró, salió del paso y al volver falla la lectura, no usa el «no hay pedido» de antes', async () => {
+    const paso = (
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BuyTpvStep onNext={vi.fn()} venueId="v1" tpvOrderId={null} {...({} as any)} />
+      </QueryClientProvider>
+    )
+    const { unmount } = render(paso)
+    expect(await screen.findByText(/Ver catálogo y comprar/)).toBeTruthy()
+    unmount()
+    await new Promise(r => setTimeout(r, 10))
+    pedido.lista = () => falla(503)
+    render(paso)
+    expect(await screen.findByRole('button', { name: /Terminar onboarding/ })).toBeTruthy()
+    expect(screen.queryByText(/Ver catálogo y comprar/)).toBeNull()
   })
 
   it('comprobante rechazado sin motivo: no enseña un «Motivo:» vacío', async () => {

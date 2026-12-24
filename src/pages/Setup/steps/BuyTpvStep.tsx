@@ -202,6 +202,8 @@ export function BuyTpvStep({ onNext, venueId, tpvOrderId }: BuyTpvStepProps) {
       return list[0] ?? null
     },
     enabled: Boolean(venueId),
+    // Al volver al paso se lee otra vez: un «no hay pedido» guardado de antes de comprar le ofrecería otra terminal.
+    gcTime: 0,
     // The order's status can change mid-onboarding (e.g. SPEI gets approved).
     // Refetch when window regains focus so the user sees the latest state.
     refetchOnWindowFocus: true,
