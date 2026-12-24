@@ -609,7 +609,8 @@
       "minNotice": "Minimum notice",
       "minNoticeHelp": "Minimum time before start time",
       "noShowGrace": "No Show grace period",
-      "noShowGraceHelp": "Minutes to wait before marking No Show",
+      "noShowGraceHelp": "Minutes to wait before marking No Show automatically. With “Don’t mark automatically”, the reservation stays as it is until someone on your team marks it. The kiosk accepts arrivals until that many minutes after the start time; without them, only until the start time.",
+      "noShowGraceOff": "Don’t mark automatically",
       "capacityMode": "Appointment capacity",
       "capacityModeHelp": "Choose whether availability is limited by the venue pacing cap or by the schedules of eligible staff members. It also changes the slots offered by the manual booking in the dashboard: with “Available staff”, only appointment services get slots there.",
       "capacityModes": {
