@@ -1044,6 +1044,7 @@
       "VenueIvaPorProducto": "IVA por producto"
     },
     "detailKeys": {
+      "coupon": "Cupón",
       "provider": "Proveedor",
       "externalBookingId": "Folio en la app de pases",
       "sinClase": "Sin clase en Avoqado",
@@ -1511,6 +1512,8 @@
       "cuentasDemoBorradas": "Cuentas demo borradas",
       "revision": "Versión",
       "featureCodes": "Funciones",
+      "funciones": "Funciones",
+      "plan": "Plan",
       "seatCap": "Tope de usuarios",
       "subscriptionId": "Suscripción",
       "muted": "Avisos apagados por el dueño",
@@ -1598,6 +1601,7 @@
       "quoteHash": "Huella de la cotización",
       "publicationId": "Versión del precio",
       "publicationIds": "Versión del precio",
+      "voidedInvoiceId": "Factura anulada",
       "invoiceId": "Factura de Stripe",
       "invoiceId_Supplier": "Factura del proveedor",
       "stripeSubscriptionId": "Suscripción",
@@ -2148,7 +2152,7 @@
       "COBRO_AL_VENCER_REVISAR": "Cobro del plan en revisión: cambió el importe",
       "COBRO_AL_VENCER_FALLO": "No se pudo cobrar el plan a la tarjeta guardada",
       "COBRO_AL_VENCER_PENDIENTE": "Cobro del plan pospuesto: el plan se extendió",
-      "COBRO_AL_VENCER_REEMPLAZADO": "Cobro pendiente del plan retirado: hay otro plan",
+      "COBRO_AL_VENCER_REEMPLAZADO": "Cobro pendiente del plan retirado: hubo otra compra",
       "HYBRID_PURCHASE_CANCELLED": "Compra cancelada",
       "HYBRID_PURCHASE_EXPIRED": "Compra de funciones vencida",
       "HYBRID_RENEWAL_CANCELLED": "Renovación cancelada",
@@ -3000,6 +3004,7 @@
       "PLAN_PAGO_MANUAL_CONFIRMADO": "Pago del plan por transferencia confirmado",
       "PLAN_PAGO_MANUAL_EN_DEVOLUCION": "Pago del plan por transferencia en devolución",
       "PLAN_PASO_A_GRATIS": "El negocio pasó al plan gratuito",
+      "PLAN_PASO_A_GRATIS_CON_FUNCIONES": "Pasó a Gratis y conservó funciones",
       "PLAN_TRANSFERENCIA_INSTRUIDA": "Datos para pagar el plan por transferencia entregados",
       "PLAN_TRIAL_ENDED_ONBOARDING": "Prueba del plan terminada en el alta",
       "PLAN_V2_ENTREGADO": "Plan activado tras el pago",
@@ -3032,6 +3037,26 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geovalla borrada"
     },
     "detailValues": {
+      "reason_HybridPurchase": {
+        "RENEWAL_CANCELLED": "Se canceló su renovación"
+      },
+      "estado_CobroAlVencer": {
+        "QUITADO": "Se quitó la tarjeta"
+      },
+      "code_CobroAlVencer": {
+        "HYBRID_OFFER_INELIGIBLE": "La oferta ya no es para este negocio",
+        "ERROR": "Error sin código"
+      },
+      "estadoDeLaCompra": {
+        "CANCELLED": "Cancelada",
+        "EXPIRED": "Vencida"
+      },
+      "coupon": {
+        "RETENTION_30_3M": "30 % por 3 meses"
+      },
+      "reason_OnboardingProgress": {
+        "RECOVERED_WITHOUT_COUPON": "Se activó sin el descuento"
+      },
       "envio": {
         "NEW": "Nuevo",
         "AWAITING_SERIALS": "Por asignar series",
@@ -3043,7 +3068,7 @@
       "motivo": {
         "COBRARON_LA_CUENTA_COMPLETA": "Cobraron la cuenta completa sin saber que se había separado",
         "OTRO_PLAN": "El periodo que termina es de otro plan",
-        "SUCURSAL_SUSPENDIDA": "La sucursal estaba suspendida",
+        "SUCURSAL_SUSPENDIDA": "La sucursal estaba suspendida o cerrada",
         "TARJETA_NO_LIGADA": "La tarjeta ya no está guardada",
         "COTIZACION": "El plan ya no se ofrece a este negocio",
         "ERROR_PERSISTENTE": "El cobro falló durante una hora",

@@ -602,6 +602,11 @@ describe('which tiles can be marked', () => {
     expect(isMarkable(entry('COMMISSIONS', 'PREMIUM'), 'ADD')).toBe(false)
   })
 
+  it('en los 3 días de su plan ya terminado, lo que conserva se puede comprar suelto', () => {
+    const e = entry('RESERVATIONS', 'PRO', 'PLAN', 129)
+    expect(isMarkable({ ...e, access: { ...e.access, soloPorLaGracia: true } }, 'ADD')).toBe(true)
+  })
+
   it('dropping to Gratis: only what the plan gives today, to keep it', () => {
     expect(isMarkable(entry('RESERVATIONS', 'PRO', 'PLAN', 129), 'DROP')).toBe(true)
     expect(isMarkable(entry('CFDI', 'PREMIUM', 'NONE', 249), 'DROP')).toBe(false)

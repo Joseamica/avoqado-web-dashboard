@@ -30,6 +30,8 @@
         "subtitlePlanNoDate": "Tu respuesta llega al equipo de Avoqado. Tu plan {{tier}} sigue activo hasta el final de tu periodo pagado; después pasas a Gratis.",
         "subtitleContract": "Tu respuesta llega al equipo de Avoqado. {{name}} deja de renovarse el {{date}}.",
         "subtitleContractNoDate": "Tu respuesta llega al equipo de Avoqado. {{name}} deja de renovarse al final de su periodo pagado.",
+        "subtitleContractUnpaid": "Tu respuesta llega al equipo de Avoqado. {{names}} se quita hoy y ya no intentaremos cobrar la renovación.",
+        "subtitleContractUnpaidTogether": "Tu respuesta llega al equipo de Avoqado. Se cobran juntas y se cancelan juntas: {{names}}. Se quitan hoy y ya no intentaremos cobrar la renovación.",
         "confirmContractCta": "Sí, cancelar la renovación",
         "keepContractCta": "Conservar la renovación"
       },
@@ -834,8 +836,9 @@
     "quoteTitle": "Confirma lo que vas a contratar",
     "total": "Precio mensual inicial",
     "totalYearly": "Precio anual inicial",
-    "credit": "Crédito por cobertura pagada sin usar",
-    "balance": "Saldo anterior (negativo = a favor)",
+    "credit": "Descuento por lo que ya habías pagado y no usaste",
+    "balance": "Saldo a favor que ya tenías",
+    "balanceDue": "Saldo pendiente",
     "due": "Total a pagar hoy",
     "creditAfter": "Saldo a favor después de este pago",
     "dropped": "Funciones que dejarás",
@@ -868,6 +871,14 @@
     "saveSelection": "Programar selección",
     "cancelContract": "Cancelar renovación",
     "ends": "Acceso pagado hasta {{date}}",
+    "unpaidRenewal": "Todavía no vemos el pago de la renovación del {{date}}.",
+    "unpaidRenewalKept": "La conservas hasta el {{date}}.",
+    "unpaidRenewalOff": "Mientras tanto, está apagada.",
+    "payRenewal": "Pagar",
+    "unpaidCancelled": "Listo. Cancelamos {{names}} y no volveremos a intentar el cobro.",
+    "unpaidWasPaid": "El banco sí cobró la renovación: conservas {{names}} hasta el {{date}} y ya no habrá más cobros.",
+    "cancelUnknown": "No pudimos confirmar la cancelación. Revisa tu conexión: en esta página verás cómo quedó.",
+    "customSubscription": "Tu suscripción tiene un ajuste especial. Escríbenos y la cancelamos contigo.",
     "cancelled": "Renovación cancelada · termina {{date}}",
     "ended": "Contrato terminado",
     "permission": "Pide a tu administrador permiso para gestionar suscripciones.",
@@ -921,7 +932,8 @@
     "cancelWithFundingIssue": "La renovación terminará el {{date}}. Cancelarla no resuelve la revisión del pago de {{name}}.",
     "planEnTuPlan": "Los planes se eligen en «Tu plan», arriba.",
     "planHablar": "Para cambiar de plan, habla con nosotros.",
-    "planHablarMensaje": "Hola, quiero cambiar mi plan de Avoqado."
+    "planHablarMensaje": "Hola, quiero cambiar mi plan de Avoqado.",
+    "acceptSinCobro": "Aceptar y confirmar"
   },
   "tuPlan": {
     "titulo": "Tu plan: {{plan}}",
@@ -1064,6 +1076,34 @@
         "alComprar": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán en cuanto se confirme el pago (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios).",
         "alQuitarConFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan, el {{date}} (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios).",
         "alQuitarSinFecha": "Tienes {{currentActive}} activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en RH › Personas si vuelves a un plan con más usuarios)."
+      }
+    },
+    "conservar": {
+      "boton": "Pasar a {{gratis}} y conservar funciones",
+      "cambiar": "Marca las funciones que quieras pagar aparte. Tu {{plan}} termina en cuanto se confirme tu pago, y se te descuenta lo que no usaste.",
+      "cambiar_prueba": "Marca las funciones que quieras pagar aparte. Tu prueba de {{plan}} termina en cuanto se confirme tu pago.",
+      "elegir": "Tu {{plan}} ya terminó. Elige las funciones que quieras conservar antes del {{hasta}}; después se apagan las demás.",
+      "oQuitaTuTarjeta": "También puedes usar tu {{plan}} hasta el {{termina}}: quita tu tarjeta y, cuando termine, tendrás hasta el {{hasta}} para elegir aquí tus funciones sin que se apaguen.",
+      "oEspera": "También puedes esperar: tienes {{plan}} hasta el {{termina}} y, cuando termine, tendrás hasta el {{hasta}} para elegir aquí tus funciones sin que se apaguen.",
+      "seCobra": "Tu {{plan}} se cobra otra vez el {{termina}} si no haces el cambio.",
+      "seCobra_prueba": "El {{termina}} termina tu prueba de {{plan}}.",
+      "seApaga": "Tu {{plan}} termina el {{termina}} y a esa hora se apagan sus funciones.",
+      "hastaCuando": "Tienes hasta el {{cambia}} para hacer el cambio.",
+      "cancelarYElegir": "Cancelar ese intento y elegir mis funciones",
+      "seguirConEsa": "Seguir con esa compra",
+      "dejas": "Dejas: {{lista}}",
+      "terminaAlPagar": "En cuanto se confirme, tu {{plan}} termina.",
+      "aparte": "Aparte sigues pagando {{lista}}: es otro cobro.",
+      "seSuma": "Los {{amount}} de hoy se suman a tu siguiente cobro.",
+      "saldo": "Tu saldo a favor se usa solo en tus siguientes cobros; no se regresa a tu tarjeta.",
+      "espera": {
+        "PAGA_PRIMERO": "Paga primero tu {{plan}}. Al cambiarte se te descuenta lo que no uses.",
+        "SE_VA_A_COBRAR": "Tu {{plan}} se cobra otra vez el {{termina}} y falta menos de un día. Haz el cambio después de ese cobro.",
+        "SE_VA_A_COBRAR_prueba": "Tu prueba de {{plan}} termina el {{termina}} y falta menos de un día. Haz el cambio después.",
+        "SE_ESTA_COBRANDO": "Estamos cobrando tu {{plan}}; puede tardar cerca de una hora. Haz el cambio después.",
+        "QUITA_TU_TARJETA": "Primero toca «{{quitar}}». Después tienes hasta el {{hasta}} para elegir aquí tus funciones sin que se apaguen.",
+        "CUANDO_TERMINE": "Tienes {{plan}} hasta el {{termina}}; cuando termine, podrás elegir tus funciones en esta página.",
+        "CUANDO_TERMINE_hasta": "Tienes {{plan}} hasta el {{termina}}; cuando termine, tendrás hasta el {{hasta}} para elegir aquí tus funciones sin que se apaguen."
       }
     }
   }

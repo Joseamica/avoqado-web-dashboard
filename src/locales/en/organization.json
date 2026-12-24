@@ -1044,6 +1044,7 @@
       "VenueIvaPorProducto": "VAT by product"
     },
     "detailKeys": {
+      "coupon": "Coupon",
       "provider": "Provider",
       "externalBookingId": "Booking ID in the pass app",
       "sinClase": "No class in Avoqado",
@@ -1511,6 +1512,8 @@
       "cuentasDemoBorradas": "Demo accounts deleted",
       "revision": "Revision",
       "featureCodes": "Features",
+      "funciones": "Features",
+      "plan": "Plan",
       "seatCap": "Seat limit",
       "subscriptionId": "Subscription",
       "muted": "Notices muted by the owner",
@@ -1598,6 +1601,7 @@
       "quoteHash": "Quote fingerprint",
       "publicationId": "Price version",
       "publicationIds": "Price version",
+      "voidedInvoiceId": "Voided invoice",
       "invoiceId": "Stripe invoice",
       "invoiceId_Supplier": "Supplier invoice",
       "stripeSubscriptionId": "Subscription",
@@ -2148,7 +2152,7 @@
       "COBRO_AL_VENCER_REVISAR": "Plan charge under review: the amount changed",
       "COBRO_AL_VENCER_FALLO": "Could not charge the plan to the saved card",
       "COBRO_AL_VENCER_PENDIENTE": "Plan charge postponed: the plan was extended",
-      "COBRO_AL_VENCER_REEMPLAZADO": "Pending plan charge dropped: there is another plan",
+      "COBRO_AL_VENCER_REEMPLAZADO": "Pending plan charge dropped: there was another purchase",
       "HYBRID_PURCHASE_CANCELLED": "Purchase cancelled",
       "HYBRID_PURCHASE_EXPIRED": "Feature purchase expired",
       "HYBRID_RENEWAL_CANCELLED": "Renewal cancelled",
@@ -3000,6 +3004,7 @@
       "PLAN_PAGO_MANUAL_CONFIRMADO": "Plan bank transfer confirmed",
       "PLAN_PAGO_MANUAL_EN_DEVOLUCION": "Plan bank transfer being refunded",
       "PLAN_PASO_A_GRATIS": "Business moved to the free plan",
+      "PLAN_PASO_A_GRATIS_CON_FUNCIONES": "Moved to Free and kept features",
       "PLAN_TRANSFERENCIA_INSTRUIDA": "Bank transfer details for the plan provided",
       "PLAN_TRIAL_ENDED_ONBOARDING": "Plan trial ended at signup",
       "PLAN_V2_ENTREGADO": "Plan activated after payment",
@@ -3032,6 +3037,26 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
+      "reason_HybridPurchase": {
+        "RENEWAL_CANCELLED": "Its renewal was cancelled"
+      },
+      "estado_CobroAlVencer": {
+        "QUITADO": "The card was removed"
+      },
+      "code_CobroAlVencer": {
+        "HYBRID_OFFER_INELIGIBLE": "The offer is no longer for this business",
+        "ERROR": "Error without a code"
+      },
+      "estadoDeLaCompra": {
+        "CANCELLED": "Cancelled",
+        "EXPIRED": "Expired"
+      },
+      "coupon": {
+        "RETENTION_30_3M": "30% for 3 months"
+      },
+      "reason_OnboardingProgress": {
+        "RECOVERED_WITHOUT_COUPON": "Activated without the discount"
+      },
       "envio": {
         "NEW": "New",
         "AWAITING_SERIALS": "Awaiting serial numbers",
@@ -3043,7 +3068,7 @@
       "motivo": {
         "COBRARON_LA_CUENTA_COMPLETA": "The whole order was paid without knowing it had been split",
         "OTRO_PLAN": "The period that ends belongs to another plan",
-        "SUCURSAL_SUSPENDIDA": "The venue was suspended",
+        "SUCURSAL_SUSPENDIDA": "The venue was suspended or closed",
         "TARJETA_NO_LIGADA": "The card is no longer saved",
         "COTIZACION": "The plan is no longer offered to this business",
         "ERROR_PERSISTENTE": "The charge kept failing for an hour",

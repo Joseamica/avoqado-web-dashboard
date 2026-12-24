@@ -81,16 +81,17 @@ export function FeatureGrid({
   const status = (entry: FeatureGridEntry): { text: string | null; owned: boolean } => {
     // Todavía no existe: ni «En tu plan» ni el nombre del plan que la trae (founder, 1-nov).
     if (proximamente(entry)) return { text: t('common:comingSoon'), owned: false }
-    const { source, paidThrough, cancelAt } = entry.access
+    const { source, paidThrough, cancelAt, soloPorLaGracia } = entry.access
     if (source === 'GRANDFATHERED') return { text: t('plan.grid.founder'), owned: true }
     if (source === 'FREE') return { text: t('plan.grid.included'), owned: true }
-    if (source === 'PLAN') return { text: t('plan.grid.inPlan'), owned: true }
+    if (source === 'PLAN') return { text: t('plan.grid.inPlan'), owned: !soloPorLaGracia }
     if (source === 'STANDALONE') return { text: t('plan.grid.owned'), owned: true }
     if (source === 'CONTRACT')
       return {
         text: cancelAt
           ? t('plan.grid.ownedEnds', { date: formatDate(cancelAt) })
-          : paidThrough
+          : // Con la fecha pasada no se sabe si se cobró: lo dice «Tus contratos».
+            paidThrough && Date.parse(paidThrough) > Date.now()
             ? t('plan.grid.ownedUntil', { date: formatDate(paidThrough) })
             : t('plan.grid.owned'),
         owned: true,
