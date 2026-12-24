@@ -161,7 +161,7 @@
     "of": "of",
     "payments": "payments",
     "clearAll": "Clear all filters",
-    "searchPlaceholder": "Search by ID, waiter, or amount...",
+    "searchPlaceholder": "Search by ID, {{waiter}}, or amount...",
     "merchantAccount": "Merchant Account",
     "allMerchantAccounts": "All Accounts",
     "method": "Payment Method",
@@ -823,6 +823,7 @@
     "margin": "margin"
   },
   "manualPayment": {
+    "staffOptional": "{{staff}} (optional)",
     "errorUnknownTitle": "Payment not confirmed",
     "errorUnknown": "We don't know if the payment was recorded. Trying again in this same window won't duplicate it. If you close it, check the payments before recording another one.",
     "alreadyRecordedTitle": "A payment was already recorded",
@@ -880,10 +881,10 @@
       "tipIncluded": "Includes {{amount}} tip",
       "serviceChargeIncluded": "Includes {{amount}} service charge",
       "exceeds": "You selected {{selected}}, but only {{remaining}} of this payment’s sale is left to refund. Remove items or use “Refund by amount”.",
-      "tipUntouched": "Server's tip untouched",
+      "tipUntouched": "Tip untouched",
       "includeTip": "Include tip in the refund",
       "includeTipOn": "The payment's tip is refunded too.",
-      "includeTipOff": "Only the items are refunded; the server's tip stays untouched.",
+      "includeTipOff": "Only the items are refunded; the tip stays untouched.",
       "packNote": "The pack is refunded on the order, with «Refund pack»",
       "packNoteLink": "Go to the order"
     },
@@ -898,7 +899,7 @@
       "includeTip": "Include tip in the refund",
       "includeTipOn": "The refund is split proportionally between the sale and the original payment's tip.",
       "includeTipPack": "Up to {{amount}} comes from the sale; the rest comes from the tip.",
-      "includeTipOff": "Only the product is refunded; the server's tip stays untouched.",
+      "includeTipOff": "Only the product is refunded; the tip stays untouched.",
       "exceeds": "The amount exceeds the maximum refundable"
     },
     "goToOrder": "Open the order",

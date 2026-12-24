@@ -33,11 +33,12 @@ export function useCategoriasVisibles(venueId: string | undefined) {
   const filtrar = useCallback(
     (superCategories: SuperCategory[]) => {
       const categoryFeatureMap: Record<string, string[]> = {
-        INVENTORY: ['INVENTORY_TRACKING'],
         LOYALTY: ['LOYALTY_PROGRAM'],
         // «Servicio de mesas» se vende sola; con sólo Reservaciones también se ven, como siempre.
         TABLES: ['TABLE_SERVICE', 'RESERVATIONS'],
         RESERVATIONS: ['RESERVATIONS'],
+        // «Inventario» NO depende del plan (hz:99e19f75:D16): contar piezas por producto es de todos los planes (founder, 29-sep:
+        // docs/decisiones-de-producto/precedentes.md) y ver existencias o entrar a «Inventario» en el POS lo deciden estas casillas.
         // «Pedidos» (cuentas del POS) NO depende de los pedidos en línea: escondida, el dueño no podía apagar permisos como
         // «Ver el historial de ventas de todo el equipo» en un negocio sin tienda en línea.
       }

@@ -184,12 +184,25 @@ describe('Roles y permisos — las casillas de lo que trae el plan (hz:99e19f75:
     expect(await casilla(/^Actualizar estado de mesas/)).toBeInTheDocument()
   })
 
-  it('el Pro ve lo de Pro y no lo de Premium: Inventario sigue escondido y Lealtad ya sale', async () => {
+  it('el Pro ve Lealtad, que sí trae su plan', async () => {
     pintar()
     await abrir()
     await buscador()
     expect((await screen.findAllByText('Programa de Lealtad', {}, ESPERA)).length).toBeGreaterThan(0)
-    expect(screen.queryByText('Inventario')).not.toBeInTheDocument()
+  })
+
+  // hz:99e19f75:D16: contar piezas por producto y ver existencias en el POS es de todos los planes, y lo deciden estas casillas.
+  it.each(['FREE', 'PRO'])('%s ve Inventario y puede quitarle al puesto la sección del punto de venta', async tier => {
+    h.plan.mockResolvedValue(plan(tier))
+    puesto([...DE_FABRICA, 'inventory:read', 'inventory:adjust', 'inventory:pos-section'])
+    pintar()
+    await abrir()
+    await userEvent.type(await buscador(), 'inventory:')
+    expect(await casilla(/^Ajustar cantidades de inventario/)).toBeChecked()
+    await userEvent.click(await casilla(/^Entrar a «Inventario» en el punto de venta/))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalledTimes(1), ESPERA)
+    expect(h.guardar.mock.calls[0][2]).toMatchObject({ marcar: [], desmarcar: ['inventory:pos-section'] })
   })
 
   it('mientras el plan carga no se enseña una lista que luego cambie: ni casillas en el editor ni nivel en la tabla', async () => {

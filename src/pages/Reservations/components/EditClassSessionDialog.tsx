@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
-import { AlertTriangle, Loader2, Trash2, Users, X } from 'lucide-react'
+import { AlertTriangle, Download, Loader2, Trash2, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -28,13 +28,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
-import { nombreCompleto } from '@/lib/nombreCompleto'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useVenueDateTime } from '@/utils/datetime'
 import { teamService } from '@/services/team.service'
-import classSessionService from '@/services/classSession.service'
+import classSessionService, { type ClassSessionPerson } from '@/services/classSession.service'
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
+import { descargarLista, nombreDe, textoDeAccess } from './conQueEntro'
 import { PagoDeClaseCard } from './PagoDeClaseCard'
+import { ReservationStatusBadge } from './ReservationStatusBadge'
 import { SessionPassCapField } from './SessionPassCapField'
 import { UndoNoShowButton } from './UndoNoShow'
 
@@ -67,7 +68,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   const { t } = useTranslation('reservations')
   const { t: tCommon } = useTranslation()
   const { venueId } = useCurrentVenue()
-  const { venueTimezone } = useVenueDateTime()
+  const { venueTimezone, formatDate, formatTime } = useVenueDateTime()
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
@@ -290,11 +291,35 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   // La duración que se enseña es la de ESTA clase (inicio → fin), no la del producto.
   const duracionClase = minutos(editEndTime) !== null && minutos(editStartTime) !== null ? minutos(editEndTime)! - minutos(editStartTime)! : productDuration
 
-  // Attendees are stored as reservations on the session
-  const attendees = useMemo(() => (session as any)?.reservations ?? [], [session])
+  // Attendees are stored as reservations on the session. Las «Completada» llegan aparte (no cuentan en el cupo) y también son de la clase.
+  const attendees = useMemo(
+    () => [...((session?.reservations ?? []) as unknown as ClassSessionPerson[]), ...(session?.completed ?? [])],
+    [session],
+  )
+  const completedHidden = Math.max(0, (session?.completedTotal ?? 0) - (session?.completed?.length ?? 0))
   // D4: las faltas van aparte (no cuentan en el cupo) y se pueden corregir con «Sí llegó» aunque la clase ya haya terminado.
   const noShows = session?.noShows ?? []
   const noShowsHidden = Math.max(0, (session?.noShowsTotal ?? 0) - noShows.length) // la lista llega recortada: «y N más»
+
+  const [descargando, setDescargando] = useState(false)
+  const descargar = async () => {
+    if (!session) return
+    setDescargando(true)
+    try {
+      await descargarLista(t, session, [...attendees, ...noShows], noShowsHidden + completedHidden, { formatDate, formatTime })
+    } catch {
+      toast({ title: t('classSession.downloadError'), variant: 'destructive' })
+    } finally {
+      setDescargando(false)
+    }
+  }
+  /** Con qué entró (hz:99e19f75:D14): nada si el servidor es anterior y no lo manda. */
+  const conQueEntro = (p: ClassSessionPerson) =>
+    p.access && (
+      <span className={`block text-xs ${p.access.kind === 'NONE' ? 'text-yellow-700 dark:text-yellow-300' : 'text-foreground'}`}>
+        {textoDeAccess(t, p.access, p.partySize)}
+      </span>
+    )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -347,7 +372,8 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                 {/* D108: «0/10 plazas disponibles» se leía como clase llena; son inscritos de su cupo. */}
                 <div>
                   <span className="font-medium">
-                    {session.enrolled}/{session.capacity}
+                    {/* Con las «Completada»: al terminar la clase, la lista no puede decir 12 personas y arriba «0/40». */}
+                    {session.enrolled + (session.completed ?? []).reduce((n, p) => n + p.partySize, 0)}/{session.capacity}
                   </span>
                   <span className="text-muted-foreground text-sm ml-1.5">
                     {t('classSession.enrolledLabel', { defaultValue: 'inscritos' })}
@@ -499,54 +525,65 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
               </div>
 
               {/* Attendees section */}
-              {attendees.length > 0 && (
+              {attendees.length + noShows.length > 0 && (
                 <>
                   <Separator />
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium">
-                      {t('classSession.attendees', { defaultValue: 'Asistentes' })} ({attendees.length})
-                    </Label>
-                    <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                      {attendees.map((a: any) => (
-                        <div key={a.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-muted/50 text-sm">
-                          <div className="min-w-0">
-                            <span className="font-medium truncate block">
-                              {nombreCompleto(a.customer) || a.guestName || t('unnamedGuest', { defaultValue: 'Sin nombre' })}
-                            </span>
-                            {(a.guestPhone || a.customer?.phone) && (
-                              <span className="text-xs text-muted-foreground">{a.guestPhone || a.customer?.phone}</span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            {a.partySize > 1 && (
-                              <Badge variant="outline" className="text-xs">
-                                {a.partySize}
-                              </Badge>
-                            )}
-                            {!isReadOnly && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="h-6 w-6"
-                                onClick={() => {
-                                  setPorQuitar({
-                                    id: a.id,
-                                    name: nombreCompleto(a.customer) || a.guestName || t('unnamedGuest', { defaultValue: 'Sin nombre' }),
-                                    conPase: !!a.aggregatorBooking,
-                                  })
-                                  setPreguntandoQuitar(true)
-                                }}
-                                disabled={removeAttendeeMutation.isPending}
-                                aria-label={t('classSession.removeAttendee', { defaultValue: 'Quitar de la clase' })}
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
+                    <div className="flex items-center justify-between gap-2 pt-2">
+                      <Label className="text-sm font-medium">
+                        {t('classSession.attendees', { defaultValue: 'Asistentes' })} ({attendees.length + completedHidden})
+                      </Label>
+                      <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={descargar} disabled={descargando}>
+                        {descargando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                        {t('classSession.downloadList')}
+                      </Button>
                     </div>
+                    <div className="max-h-72 space-y-1.5 overflow-y-auto">
+                      {attendees.map(a => {
+                        const nombre = nombreDe(t, a)
+                        return (
+                          <div key={a.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-muted/50 text-sm">
+                            <div className="min-w-0">
+                              <span className="font-medium truncate block">{nombre}</span>
+                              {conQueEntro(a)}
+                              {(a.guestPhone || a.customer?.phone) && (
+                                <span className="text-xs text-muted-foreground">{a.guestPhone || a.customer?.phone}</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {a.partySize > 1 && (
+                                <Badge variant="outline" className="text-xs">
+                                  {a.partySize}
+                                </Badge>
+                              )}
+                              <div className="flex flex-col items-end gap-0.5">
+                                {a.status && <ReservationStatusBadge status={a.status} className="pointer-events-none" />}
+                                {a.arrivedAt && <span className="text-xs text-muted-foreground">{formatTime(a.arrivedAt)}</span>}
+                              </div>
+                              {!isReadOnly && a.status !== 'COMPLETED' && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-6 w-6"
+                                  onClick={() => {
+                                    setPorQuitar({ id: a.id, name: nombre, conPase: !!a.aggregatorBooking })
+                                    setPreguntandoQuitar(true)
+                                  }}
+                                  disabled={removeAttendeeMutation.isPending}
+                                  aria-label={t('classSession.removeAttendee', { defaultValue: 'Quitar de la clase' })}
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                    {attendees.some(a => a.access?.kind === 'NONE') && (
+                      <p className="text-xs text-muted-foreground">{t('classSession.accessNoneHint')}</p>
+                    )}
                   </div>
                 </>
               )}
@@ -562,11 +599,12 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                     </Label>
                     <div className="space-y-1.5">
                       {noShows.map(n => {
-                        const nombre = nombreCompleto(n.customer) || n.guestName || t('unnamedGuest', { defaultValue: 'Sin nombre' })
+                        const nombre = nombreDe(t, n)
                         return (
                           <div key={n.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm">
                             <div className="min-w-0">
                               <span className="block truncate font-medium">{nombre}</span>
+                              {n.access?.kind !== 'NONE' && conQueEntro(n)}
                               {(n.guestPhone || n.customer?.phone) && (
                                 <span className="text-xs text-muted-foreground">{n.guestPhone || n.customer?.phone}</span>
                               )}
