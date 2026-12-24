@@ -122,6 +122,8 @@ export function ActivationCodeDialog({ open, onOpenChange, activationData }: Act
                         fgColor="#000000"
                       />
                     </div>
+                    {/* Con dos terminales nuevas en la mesa, dice de cuál es este QR. */}
+                    <p className="font-mono text-sm">{activationData.serialNumber}</p>
                     <p className="text-sm text-muted-foreground text-center">
                       {t('activation.scanQrInstructions')}
                     </p>
