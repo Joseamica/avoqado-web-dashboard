@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ReactNode } from 'react'
 
 /**
  * hz:99e19f75:D15 — quien no tiene sucursales y sí una invitación, al entrar con su contraseña cae en su invitación y no en
@@ -29,23 +30,38 @@ const Entrar = () => {
   const { login } = useAuth()
   return <button onClick={() => login({ email: 'a@b.c', password: 'x' } as never)}>ENTRAR</button>
 }
-const pintar = (ruta: string) =>
+// Como en la app: el router de datos, con la pantalla de la invitación bajándose aparte. Mientras llega, la ruta sigue en /login.
+const tarda = (Pantalla: () => ReactNode) => async () => {
+  await new Promise(r => setTimeout(r, 60))
+  return { Component: Pantalla }
+}
+const pintar = (ruta: string) => {
+  const router = createMemoryRouter(
+    [
+      {
+        element: (
+          <AuthProvider>
+            <Outlet />
+          </AuthProvider>
+        ),
+        children: [
+          { path: '/login', element: <Entrar /> },
+          { path: '/invite/A', lazy: tarda(() => <div>INVITACIÓN A</div>) },
+          { path: '/invite/B', lazy: tarda(() => <div>INVITACIÓN B</div>) },
+          { path: '/venues/new', element: <div>ABRIR UN NEGOCIO</div> },
+          { path: '/setup', element: <div>ALTA</div> },
+        ],
+      },
+    ],
+    { initialEntries: [ruta] },
+  )
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[ruta]}>
-        <AuthProvider>
-          <Routes>
-            <Route path="/login" element={<Entrar />} />
-            <Route path="/invite/A" element={<div>INVITACIÓN A</div>} />
-            <Route path="/invite/B" element={<div>INVITACIÓN B</div>} />
-            <Route path="/venues/new" element={<div>ABRIR UN NEGOCIO</div>} />
-            <Route path="/setup" element={<div>ALTA</div>} />
-          </Routes>
-        </AuthProvider>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-const reposa = () => new Promise(r => setTimeout(r, 200))
+}
+const reposa = () => new Promise(r => setTimeout(r, 400))
 const entrar = async (role: string | null) => {
   h.getAuthStatus.mockResolvedValue({ authenticated: false, user: null })
   h.login.mockImplementation(async () => {

@@ -302,6 +302,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return 'home'
   }, [])
 
+  /** La entrada con contraseña encontró una invitación pendiente y ya navega hacia ella. */
+  const vaASuInvitacion = useRef(false)
+
   // Efecto para sincronizar el venue activo y manejar redirecciones
   useEffect(() => {
     if (isStatusLoading || !isAuthenticated || !user) return
@@ -309,7 +312,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     // La invitación decide sola a dónde sigue (al aceptar va a «/»): sin esto, quien aún no tiene sucursales salía de aquí hacia
     // «abrir un negocio» antes de poder aceptarla (hz:99e19f75:D15).
-    if (location.pathname.startsWith('/invite/')) return
+    if (location.pathname.startsWith('/invite/')) {
+      vaASuInvitacion.current = false
+      return
+    }
+    // La entrada ya la mandó a su invitación; mientras esa pantalla se descarga, la ruta sigue siendo /login.
+    if (vaASuInvitacion.current && location.pathname === '/login') return
 
     const userVenues = user.venues || []
     const isSuperAdmin = user.role === 'SUPERADMIN'
@@ -503,6 +511,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (data?.pendingInvitations && data.pendingInvitations.length > 0 && !abrioOtra) {
         console.log('[AUTH] 🎫 User has pending invitations, redirecting to accept first one')
         const firstInvitation = data.pendingInvitations[0]
+        vaASuInvitacion.current = true
 
         // Show informative toast about the invitation
         toast({
