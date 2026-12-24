@@ -81,7 +81,7 @@ function abrir(
     invitacion = {},
     seCorta,
     laQueInvita = LA_QUE_INVITA,
-  }: { sesion?: Usuario; cuenta?: Usuario; invitacion?: object; seCorta?: 'aceptar' | 'y-la-sesion'; laQueInvita?: object },
+  }: { sesion?: Usuario; cuenta?: Usuario; invitacion?: object; seCorta?: 'aceptar' | 'y-la-sesion'; laQueInvita?: { role?: string } },
 ) {
   let actual = sesion ?? null
   let aceptada = false
