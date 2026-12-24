@@ -1085,6 +1085,8 @@
         "longDescription": "Choose whether to include all hours of the day or specify a custom time range.",
         "start": "Start time",
         "end": "End time",
+        "missingHour": "Enter the start and end times.",
+        "endsNextDay": "Ends the next day.",
         "options": {
           "all": "All day",
           "allDesc": "Include all hours (0:00-23:59)",

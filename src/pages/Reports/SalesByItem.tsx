@@ -39,6 +39,7 @@ import {
   ArrowUpDown,
   Info,
 } from 'lucide-react'
+import { AvisoDeHoras } from './components/AvisoDeHoras'
 import { SalesByItemChart } from './components/SalesByItemChart'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { agruparVentasPorFamilia } from './salesByItemFamilies'
@@ -427,6 +428,8 @@ export default function SalesByItem() {
   const hasReportTypeChange = pendingReportType !== reportType
   const hasHoursFilterChange = pendingHoursFilter !== hoursFilter ||
     (pendingHoursFilter === 'custom' && (pendingStartHour !== customStartHour || pendingEndHour !== customEndHour))
+  // Con una hora vacía el SERVIDOR no filtra y saldría el día entero: no se deja aplicar.
+  const faltaUnaHora = pendingHoursFilter === 'custom' && (!pendingStartHour || !pendingEndHour)
   const hasGroupByChange = pendingGroupBy !== groupBy
 
   // Open control panel
@@ -669,7 +672,7 @@ export default function SalesByItem() {
                   </Button>
                   <Button
                     className="rounded-full px-6 cursor-pointer"
-                    disabled={!hasHoursFilterChange}
+                    disabled={!hasHoursFilterChange || faltaUnaHora}
                     onClick={applyHoursFilter}
                   >
                     {t('salesByItem.controls.apply')}
@@ -728,6 +731,7 @@ export default function SalesByItem() {
                           className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                         />
                       </div>
+                      <AvisoDeHoras inicio={pendingStartHour} fin={pendingEndHour} />
                     </div>
                   )}
                 </div>

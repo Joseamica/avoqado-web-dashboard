@@ -29,6 +29,7 @@ import {
   type ReportType,
 } from '@/services/reports/salesByCategory.service'
 import { ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Download, MoreVertical, Tags, Settings2, ArrowUpDown } from 'lucide-react'
+import { AvisoDeHoras } from './components/AvisoDeHoras'
 import { SalesByCategoryChart } from './components/SalesByCategoryChart'
 import { agruparPorArea, ajusteDeRedondeo, csvDeVentasPorCategoria, hayAreas, margen, ordenarCategorias } from './salesByCategoryAreas'
 
@@ -258,6 +259,8 @@ export default function SalesByCategory() {
   const hasHoursFilterChange =
     pendingHoursFilter !== hoursFilter ||
     (pendingHoursFilter === 'custom' && (pendingStartHour !== customStartHour || pendingEndHour !== customEndHour))
+  // Con una hora vacía el SERVIDOR no filtra y saldría el día entero: no se deja aplicar.
+  const faltaUnaHora = pendingHoursFilter === 'custom' && (!pendingStartHour || !pendingEndHour)
 
   const openControlPanel = (panel: ControlPanel) => {
     setPendingReportType(reportType)
@@ -538,7 +541,11 @@ export default function SalesByCategory() {
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </Button>
-                  <Button className="rounded-full px-6 cursor-pointer" disabled={!hasHoursFilterChange} onClick={applyHoursFilter}>
+                  <Button
+                    className="rounded-full px-6 cursor-pointer"
+                    disabled={!hasHoursFilterChange || faltaUnaHora}
+                    onClick={applyHoursFilter}
+                  >
                     {t('salesByCategory.controls.apply')}
                   </Button>
                 </div>
@@ -590,6 +597,7 @@ export default function SalesByCategory() {
                           className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                         />
                       </div>
+                      <AvisoDeHoras inicio={pendingStartHour} fin={pendingEndHour} />
                     </div>
                   )}
                 </div>
