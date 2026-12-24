@@ -110,7 +110,7 @@
       "guestName": "Guest name",
       "guestPhone": "Contact phone",
       "guestEmail": "Contact email",
-      "specialRequests": "Allergies, birthday, high chair...",
+      "specialRequests": "Allergies, birthday or anything we should know...",
       "internalNotes": "Notes visible only to staff",
       "tags": "Add tag..."
     },
@@ -609,7 +609,8 @@
       "minNotice": "Minimum notice",
       "minNoticeHelp": "Minimum time before start time",
       "noShowGrace": "No Show grace period",
-      "noShowGraceHelp": "Minutes to wait before marking No Show",
+      "noShowGraceHelp": "Minutes to wait before marking No Show automatically. With “Don’t mark automatically”, the reservation stays as it is until someone on your team marks it. The kiosk accepts arrivals until that many minutes after the start time; without them, only until the start time.",
+      "noShowGraceOff": "Don’t mark automatically",
       "capacityMode": "Appointment capacity",
       "capacityModeHelp": "Choose whether availability is limited by the venue pacing cap or by the schedules of eligible staff members. It also changes the slots offered by the manual booking in the dashboard: with “Available staff”, only appointment services get slots there.",
       "capacityModes": {
@@ -712,7 +713,7 @@
       },
       "paymentsClasses": {
         "title": "Class payments",
-        "description": "Classes tab. Default upfront payment for a class: prepayment required, pay at the venue, or optional. Each class can override it."
+        "description": "Classes tab. Default upfront payment for a class: prepayment required or pay at the venue. Each class can override it."
       },
       "appointmentScheduling": {
         "title": "Appointment capacity",
@@ -720,20 +721,19 @@
       },
       "paymentsAppointments": {
         "title": "Appointment payments",
-        "description": "Default upfront payment for an appointment: pay at the venue, prepayment required, or optional. Each service can override it."
+        "description": "Default upfront payment for an appointment: pay at the venue or prepayment required. Each service can override it."
       }
     },
     "payments": {
       "classesTitle": "Class payments",
       "appointmentsTitle": "Appointment payments",
       "appointmentUpfrontDefault": "Upfront for appointments",
-      "appointmentUpfrontDefaultTooltip": "Default upfront-payment behavior for appointments: pay at the venue, require prepayment at booking, or optional. Each service can override this.",
+      "appointmentUpfrontDefaultTooltip": "Default upfront-payment behavior for appointments: pay at the venue or require prepayment at booking. Each service can override this.",
       "classUpfrontDefault": "Upfront for classes",
-      "classUpfrontDefaultTooltip": "Default upfront-payment behavior for classes: pay at the venue, require prepayment at booking, or optional. Each class can override this.",
+      "classUpfrontDefaultTooltip": "Default upfront-payment behavior for classes: pay at the venue or require prepayment at booking. Each class can override this.",
       "options": {
         "required": "Prepayment required",
-        "at_venue": "Pay at venue",
-        "optional": "Optional (customer chooses)"
+        "at_venue": "Pay at venue"
       }
     },
     "deposits": {

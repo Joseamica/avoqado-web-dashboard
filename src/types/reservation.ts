@@ -249,7 +249,8 @@ export interface ReservationSettings {
     percentageOfTotal: number | null
     fixedAmount: number | null
     requiredForPartySizeGte: number | null
-    paymentWindowHrs: number | null
+    /** Minutos para pagar el depósito, a pesar del nombre. El panel no lo enseña ni lo manda: mandarlo vacío lo borraba. */
+    paymentWindowHrs?: number | null
   }
   cancellation: {
     allowCustomerCancel: boolean

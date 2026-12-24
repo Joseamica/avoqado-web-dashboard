@@ -99,6 +99,7 @@ const routeKeyMap: Record<string, string> = {
   bundles: 'sidebar:routes.bundles',
   'sales-summary': 'sidebar:routes.reportSalesSummary',
   'kitchen-history': 'sidebar:reportsMenu.kitchenHistory',
+  'class-attendance': 'sidebar:reportsMenu.classAttendance',
   'sales-by-item': 'sidebar:routes.reportSalesByItem',
   'sales-by-category': 'sidebar:routes.reportSalesByCategory',
   'home-charts': 'sidebar:routes.reportHomeCharts',
@@ -421,6 +422,10 @@ function DashboardContent() {
     // «loyalty/promotions» es la promo de lealtad, no el menú de combos/2×1 que también se llama «promotions».
     if (lowerSegment === 'promotions' && pathSegments[index - 1]?.toLowerCase() === 'loyalty') {
       return t('sidebar:customersMenu.loyaltyPromotions')
+    }
+    // «devices/orders» son los pedidos de terminales, no el historial de ventas; se llama como su pestaña.
+    if (lowerSegment === 'orders' && pathSegments[index - 1]?.toLowerCase() === 'devices') {
+      return t('tpv:tabs.orders')
     }
     if (routeKeyMap[lowerSegment]) {
       return t(routeKeyMap[lowerSegment])

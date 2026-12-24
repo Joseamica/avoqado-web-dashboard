@@ -174,7 +174,8 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 
 		return (
 			<div key={day}>
-				<div className="flex items-center gap-3 py-2.5">
+				{/* En el teléfono no caben en un renglón: el día arriba y las horas abajo. */}
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 sm:flex-nowrap">
 					<Checkbox
 						checked={schedule.enabled}
 						onCheckedChange={() => toggleDay(day)}
@@ -183,7 +184,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 					<span className={`text-sm min-w-[120px] ${schedule.enabled ? 'text-foreground' : 'text-muted-foreground'}`}>
 						{label}
 					</span>
-					<div className="flex-1 flex flex-col gap-1.5">
+					<div className="flex w-full flex-col gap-1.5 sm:w-auto sm:flex-1">
 						{schedule.enabled ? (
 							schedule.ranges.map((range, index) => (
 								<div key={index} className="flex items-center gap-1.5">
@@ -192,7 +193,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 										onChange={time => updateRange(day, index, 'open', time)}
 										label=""
 										error={!!error}
-										className="w-[110px]"
+										className="w-[110px] min-w-0 px-3 sm:px-4"
 										placeholder="--:--"
 									/>
 									<span className="text-muted-foreground text-xs">–</span>
@@ -201,7 +202,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 										onChange={time => updateRange(day, index, 'close', time)}
 										label=""
 										error={!!error}
-										className="w-[110px]"
+										className="w-[110px] min-w-0 px-3 sm:px-4"
 										placeholder="--:--"
 									/>
 									{schedule.ranges.length > 1 && (
@@ -209,7 +210,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 											type="button"
 											variant="ghost"
 											size="icon"
-											className="h-7 w-7 text-muted-foreground hover:text-destructive"
+											className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
 											onClick={() => removeRange(day, index)}
 										>
 											<X className="h-3.5 w-3.5" />
@@ -220,7 +221,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 											type="button"
 											variant="ghost"
 											size="icon"
-											className="h-7 w-7 text-muted-foreground"
+											className="h-7 w-7 shrink-0 text-muted-foreground"
 											onClick={() => addRange(day)}
 										>
 											<Plus className="h-3.5 w-3.5" />
@@ -230,9 +231,9 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 							))
 						) : (
 							<div className="flex items-center gap-1.5">
-								<TimePicker disabled label="" className="w-[110px] opacity-40" placeholder="--:--" />
+								<TimePicker disabled label="" className="w-[110px] min-w-0 px-3 opacity-40 sm:px-4" placeholder="--:--" />
 								<span className="text-muted-foreground text-xs">–</span>
-								<TimePicker disabled label="" className="w-[110px] opacity-40" placeholder="--:--" />
+								<TimePicker disabled label="" className="w-[110px] min-w-0 px-3 opacity-40 sm:px-4" placeholder="--:--" />
 							</div>
 						)}
 					</div>
@@ -243,7 +244,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-lg">
+			<DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle>{t('availability.title', { defaultValue: 'Editar disponibilidad' })}</DialogTitle>
 				</DialogHeader>
@@ -265,13 +266,14 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 						</div>
 					)
 				) : (
-					<Tabs value={tab}>
-						<TabsList className="w-full justify-start bg-transparent border-b border-border rounded-none p-0 h-auto">
+					// Cuerpo desplazable: en el teléfono el diálogo crecía más que la pantalla y «Listo» no se alcanzaba.
+					<Tabs value={tab} className="-mx-6 -my-1 min-h-0 flex-1 overflow-y-auto px-6 py-1">
+						<TabsList className="w-full items-end justify-start bg-transparent border-b border-border rounded-none p-0 h-auto">
 							<TabsTrigger
 								value="single"
 								disabled
 								title={t('availability.singleChangeSoon')}
-								className="gap-2 rounded-none border-b-2 border-transparent bg-transparent data-[state=active]:bg-transparent data-[state=active]:border-foreground data-[state=active]:shadow-none px-4 pb-2 pt-1 text-sm"
+								className="flex-col gap-0.5 rounded-none border-b-2 border-transparent bg-transparent data-[state=active]:bg-transparent data-[state=active]:border-foreground data-[state=active]:shadow-none px-2 pb-2 pt-1 text-sm sm:flex-row sm:gap-2 sm:px-4"
 							>
 								{t('availability.singleChange', { defaultValue: 'Cambio único' })}
 								<Badge variant="outline" className="text-[10px] h-4 px-1.5">
@@ -280,7 +282,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 							</TabsTrigger>
 							<TabsTrigger
 								value="recurring"
-								className="rounded-none border-b-2 border-transparent bg-transparent data-[state=active]:bg-transparent data-[state=active]:border-foreground data-[state=active]:shadow-none px-4 pb-2 pt-1 text-sm"
+								className="rounded-none border-b-2 border-transparent bg-transparent data-[state=active]:bg-transparent data-[state=active]:border-foreground data-[state=active]:shadow-none px-2 pb-2 pt-1 text-sm sm:px-4"
 							>
 								{t('availability.recurringSchedule', { defaultValue: 'Calendario recurrente' })}
 							</TabsTrigger>

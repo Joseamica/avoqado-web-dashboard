@@ -98,6 +98,15 @@ describe('miga de pan · traduccion de las rutas', () => {
     expect(leer('src/dashboard.tsx')).toContain('getDecodedPathSegments(location.pathname)')
   })
 
+  it('«orders» dentro de Dispositivos son los pedidos de terminales, no el historial de ventas (hz:7ec64f51:D14)', () => {
+    expect(leer('src/dashboard.tsx')).toMatch(/lowerSegment === 'orders' && pathSegments\[index - 1\]\?\.toLowerCase\(\) === 'devices'/)
+    for (const [idioma, nombre] of [
+      ['es', 'Pedidos'],
+      ['en', 'Orders'],
+    ])
+      expect(JSON.parse(leer(`src/locales/${idioma}/tpv.json`).replace(/^\uFEFF/, '')).tabs.orders).toBe(nombre)
+  })
+
   it('no hay rutas nuevas sin traducir', () => {
     const mapeados = segmentosMapeados()
     const nuevos = [...segmentosDeRutas()].filter(s => !mapeados.has(s) && !DEUDA_CONOCIDA.has(s)).sort()

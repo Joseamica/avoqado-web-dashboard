@@ -40,11 +40,13 @@ export function DatePicker({
 
   const handleSelect = (date: Date | undefined) => {
     onChange?.(date)
-    if (date) setOpen(false)
+    // También sin fecha (tocar el día ya elegido): con lector de pantalla no hay otra forma de salir sin cambiar el día.
+    setOpen(false)
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    // `modal`: dentro de «Crear cita» (un diálogo), sin esto el dedo no desliza ni los atajos ni el calendario.
+    <Popover open={open} onOpenChange={setOpen} modal>
       <PopoverTrigger asChild>
         <Button
           variant="outline"
@@ -64,16 +66,17 @@ export function DatePicker({
           <CalendarIcon className="ml-auto h-4 w-4 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start" sideOffset={4}>
-        <div className="flex">
+      <PopoverContent className="max-h-[var(--radix-popover-content-available-height)] w-auto overflow-y-auto p-0" align="start" sideOffset={4}>
+        {/* En el teléfono, los atajos van arriba en una fila que se desliza; en lo demás, en una columna a la izquierda. */}
+        <div className="flex flex-col sm:flex-row">
           {/* Shortcuts panel */}
-          <div className="border-r border-border p-3 space-y-0.5 min-w-[130px]">
+          <div className="flex w-0 min-w-full gap-1 overflow-x-auto border-b border-border p-2 sm:w-auto sm:min-w-[130px] sm:flex-col sm:gap-0.5 sm:border-b-0 sm:border-r sm:p-3">
             {shortcuts.map(shortcut => (
               <button
                 key={shortcut.label}
                 type="button"
                 onClick={() => handleSelect(shortcut.getValue())}
-                className="w-full text-left px-2 py-1.5 text-sm rounded-md hover:bg-accent transition-colors text-foreground"
+                className="shrink-0 whitespace-nowrap text-left px-2 py-1.5 text-sm rounded-md hover:bg-accent transition-colors text-foreground"
               >
                 {shortcut.label}
               </button>
