@@ -66,6 +66,23 @@ describe('GoogleOAuthCallback — alta', () => {
     expect(datos.has('avoqado_pending_invite_token')).toBe(false)
   })
 
+  // hz:99e19f75:D15: un PIN no cabe en la vuelta de Google; el formulario de esa invitación sí lo pide.
+  it('si la invitación abierta pide un PIN, regresa a ella para llenarlo', async () => {
+    datos.set('avoqado_pending_invite_token', 'tok-a')
+    googleOAuthCallback.mockRejectedValue({ response: { status: 403, data: { code: 'INVITACION_PIDE_PIN', message: 'Ábrela desde su correo' } } })
+    render(<GoogleOAuthCallback />)
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
+    expect(toast).toHaveBeenCalledWith({ title: 'auth.google.invitationNeedsPin' })
+    expect(datos.has('avoqado_pending_invite_token')).toBe(false)
+  })
+
+  it('si pide un PIN y entró desde «Iniciar sesión», se queda ahí con el aviso de abrirla desde su correo', async () => {
+    googleOAuthCallback.mockRejectedValue({ response: { status: 403, data: { code: 'INVITACION_PIDE_PIN', message: 'Ábrela desde su correo' } } })
+    render(<GoogleOAuthCallback />)
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login', { replace: true }))
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Ábrela desde su correo' }))
+  })
+
   it('returns a manager to the purchase order opened from the email', async () => {
     const path = '/venues/tienda-qa/inventory/purchase-orders/c123456789012345678901234'
     datos.set('avoqado_google_purchase_return', path)

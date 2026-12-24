@@ -7,7 +7,7 @@ import { useToast } from '@/hooks/use-toast'
 import { ToastAction } from '@/components/ui/toast'
 import { salesWhatsAppLink } from '@/config/plan-catalog'
 import * as authService from '@/services/auth.service'
-import { clearInviteToken, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
+import { clearInviteToken, consumeInviteToken, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { tomarIntentoDeAltaGoogle, tomarTurnoParaCanjear, GOOGLE_RETURN_KEY, rutaDeRegresoDeGoogle } from '@/lib/googleSignupIntent'
 import { trackSignup } from '@/lib/gtag'
 
@@ -123,7 +123,13 @@ const GoogleOAuthCallback: React.FC = () => {
 
         navigate(supportIntent ? '/support/whatsapp' : inviteRedirect ?? (altaNueva ? '/setup' : regreso ?? '/'), { replace: true })
       } catch (error: any) {
-        clearInviteToken()
+        const invitacionAbierta = consumeInviteToken()
+        // Un PIN no cabe en la vuelta de Google: el formulario de esa invitación sí lo pide (hz:99e19f75:D15).
+        if (invitacionAbierta && error.response?.data?.code === 'INVITACION_PIDE_PIN') {
+          toast({ title: t('auth.google.invitationNeedsPin') })
+          navigate(`/invite/${invitacionAbierta}`, { replace: true })
+          return
+        }
         // Este navegador no empezó este inicio de sesión (una liga ajena, o un intento viejo): se dice claro.
         const stateRechazado = error.response?.data?.code === 'GOOGLE_OAUTH_STATE_INVALID'
         toast({

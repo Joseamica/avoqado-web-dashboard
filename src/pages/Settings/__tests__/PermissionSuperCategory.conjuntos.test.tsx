@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18n from '@/i18n'
 import { DASHBOARD_SUPER_CATEGORIES, TPV_SUPER_CATEGORIES } from '@/lib/permissions/permissionGroups'
@@ -167,8 +167,9 @@ describe('con una búsqueda, el interruptor de la categoría sólo cambia lo que
     const comunes = { selectedPermissions: new Set<string>(), defaultPermissions: [], impliedMap: new Map(), onChange: vi.fn() }
     const { rerender } = render(<PermissionDetailPanel {...comunes} categoryKey="TPV" searchTerm="terminal" />)
     expect(await screen.findByRole('checkbox', { name: /^Borrar datos de terminal/ })).toBeInTheDocument()
-    // Plegarlo a mano tampoco lo esconde mientras se busca.
-    screen.queryAllByRole('button', { name: /^Contraer/ }).forEach(b => b.click())
+    // Plegado a mano se respeta; la siguiente búsqueda lo vuelve a abrir.
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar los permisos de «Comandos remotos»' }))
+    expect(screen.queryByRole('checkbox', { name: /^Borrar datos de terminal/ })).not.toBeInTheDocument()
     rerender(<PermissionDetailPanel {...comunes} categoryKey="TPV" searchTerm="termina" />)
     expect(await screen.findByRole('checkbox', { name: /^Borrar datos de terminal/ })).toBeInTheDocument()
   })

@@ -772,9 +772,9 @@ export default function InviteAccept() {
             </p>
             <p className="mt-2">
               {t('haveAccount')}{' '}
-              <button onClick={() => navigate('/login')} className="text-blue-600 hover:text-blue-800 underline">
+              <Link to={`/login?returnTo=${encodeURIComponent(`/invite/${token}`)}`} className="text-blue-600 hover:text-blue-800 underline">
                 {t('loginHere')}
-              </button>
+              </Link>
             </p>
           </div>
         </CardContent>
@@ -957,9 +957,13 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
                 t('existingAccount.acceptButton', 'Verificar y aceptar invitación')
               )}
             </Button>
-            {onSkip && (
+            {onSkip ? (
               <Button type="button" variant="ghost" onClick={onSkip} disabled={isSubmitting} className="w-full">
                 {t('notNow')}
+              </Button>
+            ) : (
+              <Button asChild variant="ghost" className="w-full">
+                <Link to="/auth/forgot-password">{t('forgotPassword')}</Link>
               </Button>
             )}
           </form>
