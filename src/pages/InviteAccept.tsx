@@ -17,6 +17,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Icons } from '@/components/icons'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
+import { useSocket } from '@/context/SocketContext'
 import { contrasenaNuevaZod, CONTRASENA_MIN } from '@/lib/contrasenaNueva'
 import { EmailMismatchWarning } from './Auth/components/EmailMismatchWarning'
 import { DirectAcceptInvitation } from './Auth/components/DirectAcceptInvitation'
@@ -77,6 +78,7 @@ export default function InviteAccept() {
   const { token } = useParams<{ token: string }>()
   const navigate = useNavigate()
   const { toast } = useToast()
+  const { reconectar } = useSocket()
   const queryClient = useQueryClient()
   const { isAuthenticated, user, loginWithGoogle } = useAuth()
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
@@ -112,9 +114,9 @@ export default function InviteAccept() {
     const venue = sucursalesDeLaSesion().find(v => v.organizationId === organizationId && v.name === invitationDetails?.venueName)
     if (venue) {
       localStorage.setItem('avoqado_current_venue_slug', venue.slug)
-      // Aceptar no cambia la sesión abierta: seguía en el otro negocio, o en ninguno, y «Menú» o Google Calendar fallaban hasta volver
-      // a entrar. Si no se puede, entra igual: la invitación ya quedó aceptada (hz:99e19f75:D15).
-      await authService.switchVenue(venue.id).catch(() => {})
+      // Aceptar no cambia la sesión abierta: seguía en el otro negocio, o en ninguno, y «Menú», Google Calendar y los avisos en vivo
+      // fallaban hasta volver a entrar. Si no se puede, entra igual: la invitación ya quedó aceptada (hz:99e19f75:D15).
+      await authService.switchVenue(venue.id, { timeout: 20_000 }).then(reconectar, () => {})
     }
     setTimeout(() => navigate('/', { replace: true }), 1000)
   }
