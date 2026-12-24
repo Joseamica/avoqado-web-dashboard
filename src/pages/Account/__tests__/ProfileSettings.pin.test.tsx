@@ -14,7 +14,7 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/v1' }) }))
-const sesion = vi.hoisted(() => ({ role: 'CASHIER', sucursal: {} as Record<string, unknown> }))
+const sesion = vi.hoisted(() => ({ role: 'CASHIER', sucursal: {} as Record<string, unknown>, configs: [] as unknown[] }))
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
     user: {
@@ -28,7 +28,9 @@ vi.mock('@/context/AuthContext', () => ({
     },
   }),
 }))
-vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: (r: string) => `giro:${r}` }) }))
+vi.mock('@/hooks/use-role-config', () => ({
+  useRoleConfig: () => ({ configs: sesion.configs, getDisplayName: (r: string) => `puestos:${r}` }),
+}))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: () => '', formatDateTime: () => '' }) }))
 vi.mock('@/services/googleCalendar.service', () => ({ default: { listConnections: vi.fn().mockResolvedValue({ connections: [] }) } }))
 vi.mock('@/services/supportWhatsapp.service', () => ({ getSupportStatus: vi.fn().mockResolvedValue({}) }))
@@ -90,14 +92,36 @@ describe('Mi perfil: PIN', () => {
 })
 
 describe('Mi perfil: el puesto (hz:99e19f75:D11)', () => {
+  const CONFIGS = [{ role: 'OWNER' }]
   it.each([
-    ['el nombre que trae la sesión', { role: 'CASHIER', roleDisplayName: 'Recepcionista' }, 'Recepcionista'],
-    ['con un servidor anterior, el de su giro', { role: 'CASHIER' }, 'giro:CASHIER'],
-    ['si en esta sucursal tiene otro puesto, el suyo de siempre', { role: 'WAITER', roleDisplayName: 'Coach' }, 'giro:CASHIER'],
-  ])('%s, nunca la clave', async (_, sucursal, dice) => {
-    sesion.sucursal = sucursal
+    [
+      'sin permiso para ver los puestos, el nombre que trae la sesión',
+      'CASHIER',
+      { role: 'CASHIER', roleDisplayName: 'Recepcionista' },
+      [],
+      'Recepcionista',
+    ],
+    ['si la sesión no trae nombre, el de su giro', 'CASHIER', { role: 'CASHIER' }, [], 'puestos:CASHIER'],
+    ['🔴 con otro puesto en otra sucursal, el de ésta', 'CASHIER', { role: 'WAITER', roleDisplayName: 'Especialista' }, [], 'Especialista'],
+    [
+      '🔴 dueña en otro negocio y cajera aquí, el de aquí',
+      'OWNER',
+      { role: 'CASHIER', roleDisplayName: 'Recepcionista' },
+      [],
+      'Recepcionista',
+    ],
+    [
+      '🔴 dueña sin ficha aquí (la sesión trae el genérico), el de «Roles y permisos»',
+      'OWNER',
+      { role: 'OWNER', roleDisplayName: 'Propietario' },
+      CONFIGS,
+      'puestos:OWNER',
+    ],
+    ['SUPERADMIN conserva el suyo', 'SUPERADMIN', { role: 'OWNER', roleDisplayName: 'Propietario' }, [], 'puestos:SUPERADMIN'],
+  ])('%s', async (_, role, sucursal, configs, dice) => {
+    Object.assign(sesion, { role, sucursal, configs })
     montar()
     expect(await screen.findByText(dice)).toBeInTheDocument()
-    expect(screen.queryByText('CASHIER')).not.toBeInTheDocument()
+    expect(screen.queryByText(role)).not.toBeInTheDocument()
   })
 })

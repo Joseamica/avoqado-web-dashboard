@@ -40,9 +40,12 @@ export default function ProfileSettings() {
 
   const currentVenue = user?.venues?.find((v: any) => v.id === venueId)
   const currentPin = currentVenue?.pin || ''
-  // El puesto como lo llama «Roles y permisos». El de la sesión trae el nombre propio también a quien no puede ver los puestos.
-  const { getDisplayName } = useRoleConfig()
-  const puesto = (currentVenue?.role === user?.role && currentVenue?.roleDisplayName) || (user?.role && getDisplayName(user.role))
+  // Su puesto en ESTA sucursal (`user.role` es el más alto de todas), como lo llama «Roles y permisos». Quien no puede ver los puestos
+  // usa el nombre que trae la sesión.
+  const { configs, getDisplayName } = useRoleConfig()
+  const rol = user?.role === 'SUPERADMIN' ? user.role : (currentVenue?.role ?? user?.role)
+  const deLaSesion = configs.length === 0 && currentVenue?.role === rol ? currentVenue?.roleDisplayName : null
+  const puesto = rol && (deLaSesion || getDisplayName(rol))
 
   const { data: gcalConnectionsData, isLoading: gcalLoading } = useQuery({
     queryKey: ['google-calendar', 'connections'],
