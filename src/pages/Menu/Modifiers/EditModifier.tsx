@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 
 import { Button } from '@/components/ui/button'
@@ -189,6 +189,9 @@ export default function EditModifier({
     }
   }, [trackInventory, form])
 
+  // Un guardado que contesta error pudo entrar: desde ahí `initialValues` ya no dice qué hay en la base y la receta viaja siempre.
+  const recetaEnviada = useRef(false)
+
   // Mutation for updating the modifier
   const updateModifierMutation = useMutation<unknown, Error, FormValues>({
     mutationFn: async formValues => {
@@ -207,13 +210,14 @@ export default function EditModifier({
 
       // El platillo ligado sólo viaja si CAMBIÓ: re-mandar el mismo pediría el plan otra vez a un negocio que ya bajó de plan.
       const linkedProductId = formValues.linkedEnabled && formValues.linkedProduct ? formValues.linkedProduct.id : null
-      if (linkedProductId !== (initialValues.linkedProductId ?? null)) payload.linkedProductId = linkedProductId
+      if (recetaEnviada.current || linkedProductId !== (initialValues.linkedProductId ?? null)) payload.linkedProductId = linkedProductId
 
       // El inventario viaja junto y sólo si CAMBIÓ (hz:1d0a395d:D2): guardar el precio no regresa el ingrediente que otra persona ya cambió.
       // Sin unidad propia cuenta la del ingrediente. El modo en `null` no es un cambio: el SERVIDOR lo deja como está.
       // Al ligar un platillo siempre van los `null`: el SERVIDOR rechaza que queden los dos.
       const rawMaterialId = formValues.trackInventory ? formValues.rawMaterialId : null
       const inventoryChanged =
+        recetaEnviada.current ||
         Boolean(payload.linkedProductId) ||
         rawMaterialId !== (initialValues.rawMaterialId || null) ||
         (rawMaterialId !== null &&
@@ -235,6 +239,7 @@ export default function EditModifier({
         payload.inventoryMode = null
       }
 
+      if (inventoryChanged || payload.linkedProductId !== undefined) recetaEnviada.current = true
       return await updateModifier(venueId, modifierGroupId, modifierId, payload)
     },
     onSuccess: () => {
@@ -701,7 +706,11 @@ export default function EditModifier({
             <Button type="button" variant="outline" onClick={onBack}>
               {t('modifiers.editModifier.buttons.cancel')}
             </Button>
-            <Button type="submit" disabled={updateModifierMutation.isPending || !form.formState.isDirty}>
+            {/* Tras un error se queda prendido: pudo entrar, y regresar todo a como se abrió también es un cambio (hz:1d0a395d:D2). */}
+            <Button
+              type="submit"
+              disabled={updateModifierMutation.isPending || (!form.formState.isDirty && !updateModifierMutation.isError)}
+            >
               {updateModifierMutation.isPending ? t('modifiers.editModifier.buttons.saving') : t('modifiers.editModifier.buttons.save')}
             </Button>
           </div>

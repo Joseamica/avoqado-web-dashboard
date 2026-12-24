@@ -9,7 +9,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // hz:e8c8a280:D4: el panel dejaba poner mililitros a un ingrediente que se guarda en kilos; se guardaba y al vender no bajaba.
 // Mocks planos y no `vi.fn()`: la config de vitest tiene `mockReset: true`.
-const state = vi.hoisted(() => ({ guardados: [] as any[] }))
+const state = vi.hoisted(() => ({ guardados: [] as any[], sinRespuesta: false }))
 
 vi.mock('@/services/menu.service', () => ({
   createModifier: (...args: unknown[]) => {
@@ -18,7 +18,7 @@ vi.mock('@/services/menu.service', () => ({
   },
   updateModifier: (...args: unknown[]) => {
     state.guardados.push(args[3])
-    return Promise.resolve({ id: 'mod-1' })
+    return state.sinRespuesta ? Promise.reject(new Error('Network Error')) : Promise.resolve({ id: 'mod-1' })
   },
   searchLinkableProducts: () =>
     Promise.resolve({
@@ -133,6 +133,7 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
   })
   beforeEach(() => {
     state.guardados.length = 0
+    state.sinRespuesta = false
   })
 
   it('al crear: con un ingrediente en kilos sólo ofrece unidades de peso', async () => {
@@ -452,6 +453,33 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
       await user.click(platillo())
       await user.click(await screen.findByRole('button', { name: /Papas/ }))
       expect(await guardar(user, 'Guardar Cambios')).toMatchObject({ ...TODO_NULL, linkedProductId: 'p-papas' })
+    })
+
+    // El primer guardado pudo entrar aunque contestara error: lo que se abrió ya no dice qué hay en la base.
+    it('si un cambio contestó error y se regresa al ingrediente de antes, sí lo manda', async () => {
+      const user = abrir(QUESO)
+      await cambiarQuesoPor(user, /Leche/)
+      await user.type(cantidad(), '1')
+      state.sinRespuesta = true
+      expect(await guardar(user, 'Guardar Cambios')).toMatchObject({ rawMaterialId: 'rm-leche' })
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled())
+      state.sinRespuesta = false
+      state.guardados.length = 0
+      await quitarIngrediente(user, 'Leche')
+      await elegirIngrediente(user, /Queso/)
+      await user.type(cantidad(), '30')
+      elegirUnidad('Gramo')
+      expect(await guardar(user, 'Guardar Cambios')).toMatchObject({ ...EN_GRAMOS, linkedProductId: null })
+    })
+
+    it('si contestó error guardando sólo el precio, reintentar sigue sin mandarlo', async () => {
+      const user = abrir(QUESO)
+      await cambiarPrecio(user)
+      state.sinRespuesta = true
+      noMandaElInventario(await guardar(user, 'Guardar Cambios'))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled())
+      state.guardados.length = 0
+      noMandaElInventario(await guardar(user, 'Guardar Cambios'))
     })
 
     describe('uno ligado a un producto', () => {
