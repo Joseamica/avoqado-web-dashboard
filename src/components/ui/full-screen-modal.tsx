@@ -81,6 +81,9 @@ export function FullScreenModal({
           onOpenAutoFocus={onOpenAutoFocus ?? ((e) => e.preventDefault())}
           onCloseAutoFocus={onCloseAutoFocus}
           onEscapeKeyDown={onEscapeKeyDown}
+          // Cubre toda la pantalla: no hay un «afuera» para cerrarla. Sin esto, dos toques rápidos al cerrar un recuadro `modal` de
+          // adentro la cerraban y se perdía lo escrito (hz:0adff0ce:D3).
+          onPointerDownOutside={e => e.preventDefault()}
         >
           {/* Header */}
           <header className="sticky top-0 z-10 flex h-16 items-center justify-between bg-card px-4 border-b border-border/30">

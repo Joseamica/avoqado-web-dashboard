@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 
@@ -7,11 +8,14 @@ export function HybridCartBar({
   price,
   reviewDisabled,
   onReview,
+  aviso,
 }: {
   missing: { offer: string; count: number; rowId: string } | null
   price: string
   reviewDisabled: boolean
   onReview: () => void
+  /** Un renglón chico arriba del precio, dentro de su `aria-live`: un lector de pantalla lo dice cuando sale. */
+  aviso?: ReactNode
 }) {
   const { t } = useTranslation('billing')
   return (
@@ -20,6 +24,7 @@ export function HybridCartBar({
       className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-background p-4 shadow-lg"
     >
       <p aria-live="polite" className="text-sm font-medium">
+        {aviso && <span className="mb-1 block text-xs font-normal">{aviso}</span>}
         {missing ? t('hybrid.missing', { offer: missing.offer, count: missing.count }) : t('hybrid.cartSummary', { price })}
       </p>
       <div className="flex flex-wrap gap-2">

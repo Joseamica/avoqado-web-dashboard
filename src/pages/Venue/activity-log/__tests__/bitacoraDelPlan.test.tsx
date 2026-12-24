@@ -117,7 +117,7 @@ const partir = (texto: string) => texto.split(/\s+/).filter(Boolean)
 
 /** Los valores que se leen con nombre: cada lista es la del tipo o del código que la escribe en el SERVIDOR. */
 const VALORES: Record<string, string> = {
-  planId: 'FREE PRO PREMIUM ENTERPRISE',
+  planId: 'FREE BASICO PRO PREMIUM ENTERPRISE',
   tier: 'FREE PRO PREMIUM ENTERPRISE',
   intervalo: 'MONTHLY YEARLY',
   tipo: 'PRUEBA PREPAGO CORTESIA PRORROGA',
@@ -156,6 +156,24 @@ describe('cada acción del plan se lee completa', () => {
   it.each(['es', 'en'])('%s: cada valor de las listas del SERVIDOR tiene nombre', lng => {
     const nombreDe = detailValueOf(i18n.getFixedT(lng, 'organization'))
     expect(Object.entries(VALORES).flatMap(([clave, valores]) => partir(valores).filter(v => !nombreDe(clave, v)))).toEqual([])
+  })
+
+  // El SERVIDOR guarda la clave del plan, no su nombre: `BASICO_2` es otro «Básico» (la clave ya estaba usada). Un año es parte del nombre.
+  it.each(['planId', 'planTier', 'planQueTermina'])('%s: la clave de un plan se lee como nombre', clave => {
+    const nombreDe = detailValueOf(i18n.getFixedT('es', 'organization'), 'CobroAlVencer')
+    expect(['BASICO_2', 'PRO_ESPECIAL', 'CLASICO_2025', 'FREE', 'PREMIUM_3'].map(id => nombreDe(clave, id))).toEqual([
+      'Básico',
+      'Pro Especial',
+      'Clasico 2025',
+      'Gratis',
+      'Premium',
+    ])
+    // Lo que no es la clave de un plan se queda como viene.
+    expect(nombreDe(clave, ID)).toBeNull()
+  })
+
+  it('otra lista que no trae ese valor no se toca: «TIER_2» de los referidos conserva su número', () => {
+    expect(detailValueOf(i18n.getFixedT('es', 'organization'), 'Customer')('tier', 'TIER_2')).toBeNull()
   })
 
   it.each(['es', 'en'])('%s: los de una sola entidad tienen nombre en ella y en las demás siguen como vienen', lng => {
@@ -250,7 +268,7 @@ const RENGLONES: [accion: string, entidad: string, titulo: string, data: Record<
     'ContratoLocal',
     'Acceso al plan',
     { tipo: 'PRUEBA', endsAt: '2027-01-12T07:43:41.062Z', planId: 'PRO_ESPECIAL', seatCap: null },
-    ['Tipo: Prueba', 'Termina: 12 ene 2027, 1:43 a.m.', 'Plan: PRO_ESPECIAL', 'Tope de usuarios: —'],
+    ['Tipo: Prueba', 'Termina: 12 ene 2027, 1:43 a.m.', 'Plan: Pro Especial', 'Tope de usuarios: —'],
   ],
   [
     'PLAN_LOCAL_CORTESIA',

@@ -9,7 +9,7 @@ import { HybridCheckout } from '../HybridCheckout'
 
 vi.mock('@/services/hybridBilling.service', () => ({
   hybridBilling: Object.fromEntries(
-    ['offers', 'offer', 'current', 'purchase', 'quote', 'accept', 'resume', 'cancel', 'replacements'].map(k => [k, vi.fn()]),
+    ['offers', 'offer', 'current', 'purchase', 'quote', 'accept', 'resume', 'cancel', 'replacements', 'featureGrid'].map(k => [k, vi.fn()]),
   ),
 }))
 vi.mock('@/api', () => ({
@@ -88,6 +88,10 @@ beforeEach(() => {
     .mockImplementation(async slug => (slug === 'basico' ? PLAN : FUNCION))
   vi.mocked(hybridBilling.current).mockReset().mockResolvedValue(null)
   vi.mocked(hybridBilling.replacements).mockReset().mockResolvedValue({ items: [], total: 0, standaloneFeatureCodes: [] })
+  // Las funciones con precio tienen sus pruebas en `HybridCheckout.funcionesSueltas.test.tsx`.
+  vi.mocked(hybridBilling.featureGrid)
+    .mockReset()
+    .mockResolvedValue({ purchasesEnabled: true, entries: [] } as never)
 })
 
 it('sinPlanes: la oferta de un plan se ve con su aviso y su botón apagado; la de funciones se sigue eligiendo', async () => {

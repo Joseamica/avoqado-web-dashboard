@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest'
 
 import { useOrgVenueAccessCandidates, useGrantOrgVenueAccess } from '@/hooks/use-org-venue-access'
 import type { OrgVenueAccessCandidate } from '@/services/organizationDashboard.service'
@@ -68,6 +68,7 @@ vi.mock('@/components/search-combobox', () => ({
 // ─── Import component under test (AFTER all vi.mock calls) ────
 
 import OrgStaffAccessStep from '../components/OrgStaffAccessStep'
+import { RATO_DEL_DOBLE_CLIC_MS } from '@/lib/llaveDeEnvio'
 import { PIN_DE_8_MOTIVO } from '@/utils/pin'
 
 const mockedCandidates = vi.mocked(useOrgVenueAccessCandidates)
@@ -334,17 +335,23 @@ describe('OrgStaffAccessStep', () => {
 
   // Con red rápida la primera respuesta llega antes del segundo clic: la ventana se está cerrando (o el asistente revisa el
   // destino) y el botón sigue ahí (Codex r1 #7). Tras guardar bien, el candado se queda medio segundo.
-  it('el segundo clic que llega justo después de la respuesta no cuenta', async () => {
+  it('el segundo clic que llega justo después de la respuesta no cuenta; un clic después sí', async () => {
+    // El rato del candado (un setTimeout) lo mueve la prueba, no el reloj real (hz:76936011:D6).
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => void vi.useRealTimers())
     mockCandidates([sourcePerson])
     mockMutation()
     render(<OrgStaffAccessStep orgId="org-1" destVenueId="venue-dest" sourceVenueId="venue-src" onDone={vi.fn()} onSkip={vi.fn()} />)
 
     const boton = screen.getByText('terminals.staffAccess.grantAndContinue')
     fireEvent.click(boton)
-    await new Promise(r => setTimeout(r, 20)) // ya volvió
+    await vi.advanceTimersByTimeAsync(RATO_DEL_DOBLE_CLIC_MS - 1) // ya volvió
     fireEvent.click(boton)
-
     expect(mutateImpl).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1) // se cumple el rato
+    fireEvent.click(boton)
+    expect(mutateImpl).toHaveBeenCalledTimes(2)
   })
 
   it('un primer clic que el navegador marca como segundo (detail 2) sí cuenta', () => {

@@ -47,7 +47,11 @@ vi.mock('@/hooks/use-access', () => ({
     isLoading: access.cargando,
     can: (permission: string) =>
       !access.cargando &&
-      (permission === 'billing:subscriptions:manage' ? access.manage : permission === 'billing:payment-methods:manage' ? access.card : true),
+      (permission === 'billing:subscriptions:manage'
+        ? access.manage
+        : permission === 'billing:payment-methods:manage'
+          ? access.card
+          : true),
   }),
 }))
 const { toastSpy } = vi.hoisted(() => ({ toastSpy: vi.fn() }))
@@ -895,7 +899,8 @@ describe('«Tu plan» con la versión del editor (B2, Task 12)', () => {
 
   it('🔴 «Poner mi tarjeta»: llama a getBillingPortalUrl con flujo PONER_TARJETA y returnUrl con ?portal=tarjeta, y navega a su url; nunca createPlanCheckoutSession, ni AddPaymentMethodDialog, ni POST …/setup-intent', async () => {
     vi.mocked(getVenuePlan).mockResolvedValue(enPrueba(prueba('SIN_TARJETA'), { origin: { ...PRUEBA_PRO, faltaTarjeta: true } }) as never)
-    vi.mocked(getBillingPortalUrl).mockResolvedValue({ url: 'https://billing.stripe.example/p/1' } as never)
+    let contesta!: (v: unknown) => void
+    vi.mocked(getBillingPortalUrl).mockReturnValue(new Promise(ok => (contesta = ok)) as never)
     renderPage()
     expect(
       (await screen.findAllByText(S.trialCardSummary.replace('{{date}}', '2026-12-10').replace('{{price}}', '$810.84'))).length,
@@ -903,6 +908,10 @@ describe('«Tu plan» con la versión del editor (B2, Task 12)', () => {
     expect(screen.getByText(S.portalNote)).toBeInTheDocument()
     expect(review()).toHaveTextContent(S.addCard)
     await userEvent.click(review())
+    // Mientras Stripe contesta, el botón lo dice: apagado con el mismo texto parecía roto (Opus arreglos-d r1 #3).
+    await waitFor(() => expect(review()).toHaveTextContent('Abriendo Stripe…'))
+    expect(review()).toBeDisabled()
+    contesta({ url: 'https://billing.stripe.example/p/1' })
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://billing.stripe.example/p/1'))
     expect(getBillingPortalUrl).toHaveBeenCalledWith('venue', { flujo: 'PONER_TARJETA', returnUrl: `${SITIO}${PAGINA}?portal=tarjeta` })
     expect(createPlanCheckoutSession).not.toHaveBeenCalled()

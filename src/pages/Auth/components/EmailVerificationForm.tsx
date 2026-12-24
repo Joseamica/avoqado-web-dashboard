@@ -47,8 +47,9 @@ export function EmailVerificationForm({ email, wizardVersion, onVerified }: Emai
       const statusData = queryClient.getQueryData(['status']) as any
 
       if (statusData?.authenticated) {
-        // User is logged in, proceed to setup (v2) or onboarding (v1/legacy)
-        const destination = wizardVersion === 2 ? '/setup' : '/onboarding'
+        // User is logged in, proceed to setup (v2) or onboarding (v1/legacy). Manda el SERVIDOR: quien inició sesión en otro
+        // navegador no trae el recado del registro y caía en el alta vieja.
+        const destination = (statusData.user?.wizardVersion ?? wizardVersion) === 2 ? '/setup' : '/onboarding'
         navigate(destination)
       } else {
         // User session expired, redirect to login with success message

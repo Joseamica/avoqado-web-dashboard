@@ -11,6 +11,8 @@ export interface RefundableItem {
    * artículos con un 400 que se muestra tal cual). Sin él, la hoja usa `total`.
    */
   chargedTotal?: number | null
+  /** Cuánto de `chargedTotal` es su parte de los cobros por servicio en % (pesos; hz:28d26371:D3). Ausente: no pagó servicio. */
+  chargedServiceCharge?: number | null
   /** Whether this product has inventory tracking enabled (for the restock step) */
   trackInventory?: boolean
   venueName?: string
@@ -53,6 +55,16 @@ export function lineRefundAmount(
   return unitRefundCents(Math.round((item.chargedTotal ?? item.total) * 100), item.quantity, prior, count) / 100
 }
 
+/** Cuánto (pesos) de `lineRefundAmount` es servicio: lo demás de lo que cobraron esas piezas. Espejo de `devueltoDeLasPiezas` del servidor. */
+export function lineRefundServiceCharge(
+  item: { total: number; chargedTotal?: number | null; chargedServiceCharge?: number | null; quantity: number; priorRefundedQty?: number },
+  qty: number,
+): number {
+  if (!item.chargedServiceCharge || item.chargedTotal == null) return 0
+  const producto = { ...item, chargedTotal: item.chargedTotal - item.chargedServiceCharge }
+  return Math.round((lineRefundAmount(item, qty) - lineRefundAmount(producto, qty)) * 100) / 100
+}
+
 /**
  * Renglones de la orden del cobro (`payment.order.items[]`) como los pide la hoja de reembolso, con lo ya devuelto de cada
  * uno sumado de los reembolsos previos (`processorData.refundedItems[]`).
@@ -68,7 +80,7 @@ export function refundableItemsFromOrder(orderItems: any[], refunds: any[]): Ref
       refundedItems.forEach((ri: any) => {
         if (ri.orderItemId === item.id) {
           priorRefundedQty += Number(ri.quantity) || 0
-          priorRefundedAmount += Number(ri.amount) || 0
+          priorRefundedAmount += (Number(ri.amount) || 0) + (Number(ri.serviceChargeCents) || 0) / 100
         }
       })
     })
@@ -80,6 +92,7 @@ export function refundableItemsFromOrder(orderItems: any[], refunds: any[]): Ref
       unitPrice: Number(item.unitPrice) || 0,
       total: Number(item.total) || 0,
       chargedTotal: optionalPesos(item.chargedTotal),
+      chargedServiceCharge: optionalPesos(item.chargedServiceCharge),
       trackInventory: !!item.product?.trackInventory,
       priorRefundedQty,
       priorRefundedAmount,

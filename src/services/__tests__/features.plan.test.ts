@@ -51,11 +51,16 @@ describe('el checkout de «Tu plan» y el portal mandan sólo lo que traen', () 
 
   it('getBillingPortalUrl: sin opciones, el cuerpo de hoy (vuelve a esta página); con PONER_TARJETA, el flujo y su regreso', async () => {
     vi.mocked(api.post).mockResolvedValue({ data: { success: true, url: 'https://billing.stripe.example/p/1' } } as never)
+    const TOPE = { timeout: 30_000 } // con el SERVIDOR colgado, a los 30 s sale el aviso y el botón regresa
     await getBillingPortalUrl('v1')
-    expect(api.post).toHaveBeenLastCalledWith('/api/v1/dashboard/venues/v1/billing-portal', { returnUrl: window.location.href })
+    expect(api.post).toHaveBeenLastCalledWith('/api/v1/dashboard/venues/v1/billing-portal', { returnUrl: window.location.href }, TOPE)
     const regreso = 'https://dashboard.example.com/venues/x/settings/billing/subscriptions?portal=tarjeta'
     await getBillingPortalUrl('v1', { flujo: 'PONER_TARJETA', returnUrl: regreso })
-    expect(api.post).toHaveBeenLastCalledWith('/api/v1/dashboard/venues/v1/billing-portal', { returnUrl: regreso, flujo: 'PONER_TARJETA' })
+    expect(api.post).toHaveBeenLastCalledWith(
+      '/api/v1/dashboard/venues/v1/billing-portal',
+      { returnUrl: regreso, flujo: 'PONER_TARJETA' },
+      TOPE,
+    )
   })
 })
 

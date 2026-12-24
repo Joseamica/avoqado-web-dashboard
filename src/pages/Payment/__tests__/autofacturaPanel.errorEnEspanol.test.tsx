@@ -1,6 +1,6 @@
 /** hz:dcc82294:D1: si la petición falla sin mensaje del servidor, el cliente lee el texto de la app, nunca el de axios («Network Error»). */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
@@ -46,4 +46,39 @@ it.each([
   fireEvent.click(await screen.findByText('autofactura.dialog.submit'))
   expect(await screen.findByText(texto)).toBeInTheDocument()
   expect(screen.queryByText(error.message)).not.toBeInTheDocument()
+})
+
+/** hz:dcc82294:D2: el botón va al final de un formulario con scroll; en un celular el motivo salía arriba, fuera de la vista. */
+it.each([
+  ['se cae la señal', { message: 'Network Error' }],
+  ['el SAT rechaza los datos', { response: { status: 502, data: { message: 'El campo DomicilioFiscalReceptor no coincide.' } } }],
+  ['el servidor pide corregir', { response: { status: 422, data: { reasons: ['El RFC no es válido.'] } } }],
+])('el motivo queda junto al botón y a la vista cada vez que falla: %s', async (_, error) => {
+  const llevadosALaVista: Element[] = []
+  Element.prototype.scrollIntoView = function () {
+    llevadosALaVista.push(this)
+  }
+  let falla = () => {}
+  get.mockResolvedValue({ data: { cfdi: null, autofacturaAvailable: true } })
+  post.mockImplementation(() => new Promise((_ok, rechaza) => (falla = () => rechaza(error))))
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AutofacturaPanel accessKey="key-abc" />
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByText('autofactura.cta.button'))
+  const boton = await screen.findByText('autofactura.dialog.submit')
+
+  // Dos veces: el segundo intento falla igual y también se tiene que notar.
+  for (const intento of [1, 2]) {
+    await waitFor(() => expect(boton).toBeEnabled())
+    fireEvent.click(boton)
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(intento))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    falla()
+    const motivo = await screen.findByRole('alert')
+    expect(motivo.nextElementSibling).toBe(boton)
+    expect(llevadosALaVista).toHaveLength(intento)
+    expect(llevadosALaVista[intento - 1]).toBe(motivo)
+  }
 })
