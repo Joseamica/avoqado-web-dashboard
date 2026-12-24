@@ -6,7 +6,7 @@ export default function Tokens() {
 
   return (
     <div className="px-8 pt-6">
-      <TokenBudgetSection venueId={venueId} />
+      <TokenBudgetSection key={venueId} venueId={venueId} />
     </div>
   )
 }

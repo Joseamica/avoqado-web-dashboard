@@ -48,8 +48,8 @@ export default function ProfileSettings() {
   const puesto = rol && (deLaSesion || getDisplayName(rol))
 
   const { data: gcalConnectionsData, isLoading: gcalLoading } = useQuery({
-    queryKey: ['google-calendar', 'connections'],
-    queryFn: () => googleCalendarService.listConnections(),
+    queryKey: ['google-calendar', 'connections', venueId],
+    queryFn: () => googleCalendarService.listConnections(venueId),
   })
   const personalGoogleCalendarConnection =
     gcalConnectionsData?.connections?.find(c => c.scope === 'STAFF_PERSONAL' && c.staffId === user?.id && c.status !== 'DISCONNECTED') ??
