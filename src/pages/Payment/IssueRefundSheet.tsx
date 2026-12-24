@@ -921,7 +921,7 @@ function AmountBody({
           <div className="flex-1 px-4 py-2 flex items-center gap-2">
             <Input
               inputMode="decimal"
-              placeholder="0,00 $"
+              placeholder="$0.00"
               value={amountStr}
               onChange={e => onAmountChange(e.target.value)}
               className="border-0 shadow-none focus-visible:ring-0 text-right"

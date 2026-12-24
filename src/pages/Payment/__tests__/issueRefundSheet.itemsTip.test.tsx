@@ -147,7 +147,7 @@ describe('IssueRefundSheet: casilla propina en el reembolso por productos', () =
   it('B3 (importe): $0.33 cabe en el máximo de $1.00 − $0.67 (en dobles 0.33 > 0.32999999999999996 lo bloqueaba)', async () => {
     const user = userEvent.setup()
     mount({ orderItems: [], paymentTipAmount: 0, remainingTipAmount: 0, maxRefundable: 1 - 0.67, remainingSaleAmount: 1 - 0.67 })
-    await user.type(screen.getByPlaceholderText('0,00 $'), '0.33')
+    await user.type(screen.getByPlaceholderText('$0.00'), '0.33')
     await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
     expect(screen.queryByText('El importe excede el máximo reembolsable')).toBeNull()
     expect(screen.getByRole('button', { name: 'Reembolsar' })).toBeEnabled()
@@ -159,7 +159,7 @@ describe('IssueRefundSheet: casilla propina en el reembolso por productos', () =
   it('B3 (importe): un centavo por encima del máximo sigue bloqueado y se avisa', async () => {
     const user = userEvent.setup()
     mount({ orderItems: [], paymentTipAmount: 0, remainingTipAmount: 0, maxRefundable: 1 - 0.67, remainingSaleAmount: 1 - 0.67 })
-    await user.type(screen.getByPlaceholderText('0,00 $'), '0.34')
+    await user.type(screen.getByPlaceholderText('$0.00'), '0.34')
     await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
     expect(screen.getByText('El importe excede el máximo reembolsable')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reembolsar' })).toBeDisabled()
