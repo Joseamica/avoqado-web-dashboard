@@ -101,8 +101,8 @@ const DEL_PLAN: [entidad: string, acciones: string, claves: string][] = [
   ],
   [
     'VenueFeature',
-    `PLAN_CANCEL_SCHEDULED PLAN_REACTIVATED PLAN_PAYMENT_GRACE_STARTED`,
-    `subscriptionId cancelAtPeriodEnd reason comment historial invoiceId featureCode cortaElAcceso gracePeriodEndsAt`,
+    `PLAN_CANCEL_SCHEDULED PLAN_REACTIVATED PLAN_PAYMENT_GRACE_STARTED PLAN_RETENTION_DISCOUNT`,
+    `subscriptionId cancelAtPeriodEnd reason comment historial invoiceId featureCode cortaElAcceso gracePeriodEndsAt coupon`,
   ],
   [
     'OnboardingProgress',
@@ -131,6 +131,8 @@ const VALORES: Record<string, string> = {
      COMPRA_SIN_ENTREGAR FUERA_DEL_PLAZO IMPORTE_DISTINTO SIN_COBRAR_EN_SU_VENTANA COBERTURA_ALARGADA RECHAZO_DEL_BANCO`,
   historial: 'RECURRENTE TRAS_PRUEBA NUEVO',
   featureCode: 'PLAN_PRO PLAN_PREMIUM',
+  estadoDeLaCompra: 'CANCELLED EXPIRED',
+  coupon: 'RETENTION_30_3M',
 }
 
 /** Los que sólo se nombran en su entidad: `NUEVO`, `CAMBIO` o `PENDIENTE` quieren decir otra cosa en otras acciones. */
@@ -138,6 +140,10 @@ const VALORES_DE_SU_ENTIDAD: [entidad: string, clave: string, valores: string][]
   ['VenueFeature', 'motivo', 'GRACIA_VENCIDA PRIMER_COBRO CUARTO_INTENTO'],
   ['IntentoDePago', 'motivo', 'NUEVO RENOVAR CAMBIO SIN_INSTRUCCION'],
   ['CobroAlVencer', 'antes', 'PENDIENTE COBRANDO REVISAR FALLO'],
+  ['CobroAlVencer', 'estado', 'QUITADO'],
+  ['CobroAlVencer', 'code', 'HYBRID_OFFER_INELIGIBLE ERROR'],
+  ['HybridPurchase', 'reason', 'RENEWAL_CANCELLED'],
+  ['OnboardingProgress', 'reason', 'RECOVERED_WITHOUT_COUPON'],
 ]
 
 describe('cada acción del plan se lee completa', () => {

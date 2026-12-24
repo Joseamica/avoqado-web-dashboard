@@ -1040,6 +1040,7 @@
       "VenueIvaPorProducto": "IVA por producto"
     },
     "detailKeys": {
+      "coupon": "Cupón",
       "cuentaPedida": "Cuenta que se quiso cobrar",
       "importe": "Importe (MXN)",
       "sourceOrderNumber": "Cuenta que se juntó",
@@ -3007,10 +3008,30 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geovalla borrada"
     },
     "detailValues": {
+      "reason_HybridPurchase": {
+        "RENEWAL_CANCELLED": "Se canceló su renovación"
+      },
+      "estado_CobroAlVencer": {
+        "QUITADO": "Se quitó la tarjeta"
+      },
+      "code_CobroAlVencer": {
+        "HYBRID_OFFER_INELIGIBLE": "La oferta ya no es para este negocio",
+        "ERROR": "Error sin código"
+      },
+      "estadoDeLaCompra": {
+        "CANCELLED": "Cancelada",
+        "EXPIRED": "Vencida"
+      },
+      "coupon": {
+        "RETENTION_30_3M": "30 % por 3 meses"
+      },
+      "reason_OnboardingProgress": {
+        "RECOVERED_WITHOUT_COUPON": "Se activó sin el descuento"
+      },
       "motivo": {
         "COBRARON_LA_CUENTA_COMPLETA": "Cobraron la cuenta completa sin saber que se había separado",
         "OTRO_PLAN": "El periodo que termina es de otro plan",
-        "SUCURSAL_SUSPENDIDA": "La sucursal estaba suspendida",
+        "SUCURSAL_SUSPENDIDA": "La sucursal estaba suspendida o cerrada",
         "TARJETA_NO_LIGADA": "La tarjeta ya no está guardada",
         "COTIZACION": "El plan ya no se ofrece a este negocio",
         "ERROR_PERSISTENTE": "El cobro falló durante una hora",
