@@ -110,6 +110,65 @@ describe('PermissionSuperCategory y PermissionDetailPanel con dependencias de un
   })
 })
 
+// hz:99e19f75:D17: buscabas «cancelar», veías UNA casilla, y «Seleccionar Todo» prendía las cinco de Reservaciones sin decirlo.
+describe('con una búsqueda, el interruptor de la categoría sólo cambia lo que se ve', () => {
+  const superReservas = [...DASHBOARD_SUPER_CATEGORIES, ...TPV_SUPER_CATEGORIES].find(c => c.categoryKeys.includes('RESERVATIONS'))!
+  const editor = (): EditorDeDependencias => ({
+    faltan: () => [],
+    pedir: vi.fn(),
+    pendiente: null,
+    confirmar: () => {},
+    cancelar: () => {},
+  })
+  const pintar = (pantalla: 'celular' | 'computadora', marcados: string[], dep: EditorDeDependencias | null, onChange = vi.fn()) => {
+    const comunes = { selectedPermissions: new Set(marcados), defaultPermissions: [], onChange, searchTerm: 'cancelar' }
+    render(
+      <DependenciasDelEditorContext.Provider value={dep}>
+        {pantalla === 'celular' ? (
+          <PermissionSuperCategory {...comunes} superCategory={superReservas} isExpanded onToggleExpand={() => {}} />
+        ) : (
+          <PermissionDetailPanel {...comunes} categoryKey="RESERVATIONS" impliedMap={new Map()} />
+        )}
+      </DependenciasDelEditorContext.Provider>,
+    )
+    return onChange
+  }
+  const tocar = async (pantalla: 'celular' | 'computadora', nombre: string) =>
+    userEvent.click((await screen.findAllByRole(pantalla === 'celular' ? 'button' : 'switch', { name: nombre }))[0])
+
+  it.each(['celular', 'computadora'] as const)('%s, puestos: prende sólo la que se ve', async pantalla => {
+    const dep = editor()
+    pintar(pantalla, [], dep)
+    await tocar(pantalla, 'Seleccionar Todo')
+    expect((dep.pedir as any).mock.calls).toEqual([[expect.any(String), ['reservations:cancel'], true]])
+  })
+
+  it.each(['celular', 'computadora'] as const)('%s, puestos: con otras marcadas que no se ven, no las apaga', async pantalla => {
+    const dep = editor()
+    pintar(pantalla, ['reservations:read', 'reservations:create'], dep)
+    await tocar(pantalla, 'Seleccionar Todo')
+    expect((dep.pedir as any).mock.calls).toEqual([[expect.any(String), ['reservations:cancel'], true]])
+  })
+
+  it.each(['celular', 'computadora'] as const)('%s, puestos: «Deseleccionar Todo» apaga sólo la que se ve', async pantalla => {
+    const dep = editor()
+    pintar(pantalla, ['reservations:read', 'reservations:cancel'], dep)
+    await tocar(pantalla, 'Deseleccionar Todo')
+    expect((dep.pedir as any).mock.calls).toEqual([[expect.any(String), ['reservations:cancel'], false]])
+  })
+
+  it.each(['celular', 'computadora'] as const)('%s, sin dependencias a la vista: cambia sólo la que se ve', async pantalla => {
+    const onChange = pintar(pantalla, ['reservations:read'], null)
+    await tocar(pantalla, 'Seleccionar Todo')
+    expect(onChange.mock.calls).toEqual([['reservations:cancel', true]])
+  })
+
+  it('computadora: con la categoría apagada, la casilla que coincide se ve antes de tocar el interruptor', async () => {
+    pintar('computadora', [], editor())
+    expect(await screen.findAllByRole('checkbox')).toHaveLength(1)
+  })
+})
+
 describe('lista «A la persona le queda: X y Z» (hz:58b9ff48:D3)', () => {
   it('arma la lista en el idioma de la app, no en el del navegador', async () => {
     const Original = Intl.ListFormat

@@ -407,12 +407,12 @@ export function PermissionDetailPanel({
     [isGroupExpanded],
   )
 
-  // Category-level stats
-  const enabledCount = categoryPermissions.filter(p => selectedPermissions.has(p)).length
+  // Category-level stats. Con una búsqueda, el interruptor cuenta y cambia sólo lo que se ve (hz:99e19f75:D17).
+  const enabledCount = filteredPermissions.filter(p => selectedPermissions.has(p)).length
   // hasAnyEnabled drives the visual switch indicator (checked when ≥1 perm is on).
   // Kept as-is for visual continuity. The bug was in toggleAll, not the indicator.
   const hasAnyEnabled = enabledCount > 0
-  const isFullyEnabled = enabledCount === categoryPermissions.length
+  const isFullyEnabled = enabledCount === filteredPermissions.length
 
   // El interruptor de la categoría: ninguna casilla → prende todas; alguna o todas → apaga las marcadas (como Square).
   // Antes, «a medias» completaba la categoría y prendía en silencio reembolsos y demás (Codex D12 r1 #6).
@@ -422,7 +422,7 @@ export function PermissionDetailPanel({
       // Puestos: prendida «a medias» (algunas casillas) el interruptor APAGA, como en Square: nunca completa la categoría de un
       // golpe. Conjuntos (`aMediasCompleta`): la completa, como antes; lo que arrastra se pregunta igual.
       const apaga = dep.aMediasCompleta ? isFullyEnabled : hasAnyEnabled
-      const candidatos = categoryPermissions.filter(p =>
+      const candidatos = filteredPermissions.filter(p =>
         apaga ? selectedPermissions.has(p) && !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) : !selectedPermissions.has(p),
       )
       dep.pedir(`categoria:${categoryKey}`, candidatos, !apaga)
@@ -430,16 +430,16 @@ export function PermissionDetailPanel({
     }
     // Sin el contexto de dependencias (conjuntos de permisos) el toque en «a medias» completa, como en develop.
     if (isFullyEnabled) {
-      categoryPermissions.forEach(permission => {
+      filteredPermissions.forEach(permission => {
         if (isOwnRole && CRITICAL_PERMISSIONS.includes(permission)) return
         if (selectedPermissions.has(permission)) onChange(permission, false)
       })
     } else {
-      categoryPermissions.forEach(permission => {
+      filteredPermissions.forEach(permission => {
         if (!selectedPermissions.has(permission)) onChange(permission, true)
       })
     }
-  }, [disabled, categoryPermissions, hasAnyEnabled, isFullyEnabled, selectedPermissions, onChange, isOwnRole, dep, categoryKey])
+  }, [disabled, filteredPermissions, hasAnyEnabled, isFullyEnabled, selectedPermissions, onChange, isOwnRole, dep, categoryKey])
 
   if (!category) return null
 
@@ -485,8 +485,8 @@ export function PermissionDetailPanel({
         <AvisoDeDependencia ancla={`categoria:${categoryKey}`} />
       </div>
 
-      {/* Expandable permissions list */}
-      {hasAnyEnabled && (
+      {/* Expandable permissions list (al buscar se ve siempre: el interruptor no puede cambiar algo que no está a la vista) */}
+      {(hasAnyEnabled || !!searchTerm.trim()) && (
         <>
           <div className="border-t border-border mx-5 sm:mx-6" />
 
