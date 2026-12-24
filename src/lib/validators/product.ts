@@ -5,6 +5,8 @@
  * This ensures consistency between createProduct, productId, and wizard flows.
  */
 
+import { SERVICE_PRODUCT_TYPES } from '@/lib/product-types'
+
 // ============================================================================
 // SKU VALIDATION
 // ============================================================================
@@ -70,7 +72,11 @@ export const getPriceValidationRules = (t: (key: string) => string) => ({
   required: t('products.create.priceRequired'),
   validate: {
     isNumber: (value: string) => !isNaN(parseFloat(value)) || t('products.create.priceValid'),
-    isPositive: (value: string) => parseFloat(value) > 0 || t('products.create.pricePositive'),
+    // hz:99e19f75:D2: una clase o un servicio con cita puede ser gratis ($0), igual que en el SERVIDOR (`aceptaPrecioCero`).
+    isPositive: (value: string, form?: { type?: string }) =>
+      parseFloat(value) > 0 ||
+      (parseFloat(value) === 0 && SERVICE_PRODUCT_TYPES.some(tipo => tipo === form?.type)) ||
+      t('products.create.pricePositive'),
     hasValidDecimals: (value: string) => PRICE_DECIMAL_PATTERN.test(value) || t('products.create.priceDecimals'),
   },
 })
