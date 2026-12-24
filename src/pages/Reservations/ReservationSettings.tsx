@@ -732,7 +732,6 @@ export default function ReservationSettings() {
           fixedAmount: data.depositFixedAmount,
           percentageOfTotal: data.depositPercentage,
           requiredForPartySizeGte: data.depositPartySizeGte,
-          paymentWindowHrs: null,
         },
         payments: {
           appointmentUpfrontDefault: data.appointmentUpfrontDefault,
