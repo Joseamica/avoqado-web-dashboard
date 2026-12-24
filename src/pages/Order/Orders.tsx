@@ -1223,7 +1223,7 @@ export default function Orders() {
                   <div className="relative">
                     <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      placeholder={t('searchPlaceholder')}
+                      placeholder={t('searchPlaceholder', { table: term('table').toLowerCase(), waiter: term('waiter').toLowerCase() })}
                       value={searchTerm}
                       onChange={e => setSearchTerm(e.target.value)}
                       onKeyDown={e => {
@@ -1335,7 +1335,7 @@ export default function Orders() {
                   selectedValues={tableFilter}
                   onApply={setTableFilter}
                   searchable={tables.length > 5}
-                  searchPlaceholder="Buscar mesa..."
+                  searchPlaceholder={`Buscar ${term('table').toLowerCase()}...`}
                 />
               </FilterPill>
 
