@@ -199,14 +199,14 @@ describe('con su plan corriendo (CAMBIAR)', () => {
     'un plan de antes (se renueva: %s) no promete 3 días: dice el día y la hora, y hasta cuándo puede hacerlo',
     async (seRenueva, texto) => {
       montar({ ...DE_ANTES, seRenueva })
-      expect(await screen.findByText(texto)).toHaveTextContent('Puedes hacer el cambio hasta el 3 ene 2027, 10:34 a.m.')
+      expect(await screen.findByText(texto)).toHaveTextContent(/Tienes hasta el 3 ene 2027, 10:34 a\.m\. para hacer el cambio\.$/)
       expect(screen.queryByText(/quita tu tarjeta/)).toBeNull()
     },
   )
 
   it('una prueba de antes: termina, no «se cobra otra vez», y no hay nada que descontar', async () => {
     montar({ ...DE_ANTES, prueba: true })
-    expect(await screen.findByText(/Tu prueba de Pro termina el 4 ene 2027, 10:34 a.m./)).toHaveTextContent(
+    expect(await screen.findByText(/El 4 ene 2027, 10:34 a\.m\. termina tu prueba de Pro\./)).toHaveTextContent(
       'hasta el 3 ene 2027, 10:34 a.m.',
     )
     expect(screen.getByText(/Tu prueba de Pro termina en cuanto se confirme tu pago\.$/)).toBeInTheDocument()

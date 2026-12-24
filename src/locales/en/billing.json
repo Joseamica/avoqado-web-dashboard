@@ -1087,7 +1087,7 @@
       "seCobra": "Your {{plan}} is charged again on {{termina}} unless you make the change.",
       "seCobra_prueba": "Your {{plan}} trial ends on {{termina}}.",
       "seApaga": "Your {{plan}} ends on {{termina}} and its features turn off at that time.",
-      "hastaCuando": "You can make the change until {{cambia}}.",
+      "hastaCuando": "You have until {{cambia}} to make the change.",
       "cancelarYElegir": "Cancel that attempt and choose my features",
       "seguirConEsa": "Continue with that purchase",
       "dejas": "You'll lose: {{lista}}",
