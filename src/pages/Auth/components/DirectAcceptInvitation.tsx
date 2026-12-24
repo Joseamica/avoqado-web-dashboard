@@ -28,6 +28,8 @@ interface DirectAcceptInvitationProps {
    * also invent a password would be asking for a credential they never wanted.
    */
   requirePin?: boolean
+  /** Dejar la invitación pendiente y seguir a lo suyo (hz:99e19f75:D15). */
+  onSkip: () => void
 }
 
 
@@ -36,6 +38,7 @@ export function DirectAcceptInvitation({
   onAccept,
   isAccepting = false,
   requirePin = false,
+  onSkip,
 }: DirectAcceptInvitationProps) {
   const { t } = useTranslation(['inviteAccept', 'common'])
   const [pin, setPin] = useState('')
@@ -106,6 +109,9 @@ export function DirectAcceptInvitation({
             ) : (
               t('directAccept.acceptButton', 'Accept invitation')
             )}
+          </Button>
+          <Button type="button" variant="ghost" onClick={onSkip} disabled={isAccepting} className="w-full">
+            {t('notNow')}
           </Button>
 
           <div className="text-center text-xs text-muted-foreground">

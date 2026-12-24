@@ -443,7 +443,7 @@ describe('Roles y permisos — vista del celular', () => {
   it('«Seleccionar Todo» de una categoría a medias apaga, no concede reembolsos', async () => {
     h.getAll.mockResolvedValue(puesto(['payments:read', 'payments:create']))
     renderEditor()
-    await userEvent.type(await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA), 'pagos y transacciones')
+    await userEvent.type(await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA), 'pagos')
     const botones = await screen.findAllByRole('button', { name: 'Deseleccionar Todo' }, ESPERA)
     await userEvent.click(botones[botones.length - 1])
     const avisos = screen.queryAllByRole('button', { name: /Apagar las dos|Aplicar/ })

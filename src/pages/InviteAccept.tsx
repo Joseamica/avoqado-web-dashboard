@@ -17,6 +17,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Icons } from '@/components/icons'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
+import { useSocket } from '@/context/SocketContext'
 import { contrasenaNuevaZod, CONTRASENA_MIN } from '@/lib/contrasenaNueva'
 import { EmailMismatchWarning } from './Auth/components/EmailMismatchWarning'
 import { DirectAcceptInvitation } from './Auth/components/DirectAcceptInvitation'
@@ -77,6 +78,7 @@ export default function InviteAccept() {
   const { token } = useParams<{ token: string }>()
   const navigate = useNavigate()
   const { toast } = useToast()
+  const { reconectar } = useSocket()
   const queryClient = useQueryClient()
   const { isAuthenticated, user, loginWithGoogle } = useAuth()
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
@@ -108,9 +110,14 @@ export default function InviteAccept() {
   // «/» abre la última sucursal usada o la de mayor puesto: con un alta propia a medias ganaba la vacía, no la que invitó
   // (hz:99e19f75:D5). La organización viene en la respuesta de aceptar; el nombre solo no basta, las dos pueden llamarse igual.
   const sucursalesDeLaSesion = () => queryClient.getQueryData<AuthStatusResponse>(['status'])?.user?.venues ?? []
-  const irALaSucursalQueInvito = (organizationId?: string | null) => {
+  const irALaSucursalQueInvito = async (organizationId?: string | null) => {
     const venue = sucursalesDeLaSesion().find(v => v.organizationId === organizationId && v.name === invitationDetails?.venueName)
-    if (venue) localStorage.setItem('avoqado_current_venue_slug', venue.slug)
+    if (venue) {
+      localStorage.setItem('avoqado_current_venue_slug', venue.slug)
+      // Aceptar no cambia la sesión abierta: seguía en el otro negocio, o en ninguno, y «Menú», Google Calendar y los avisos en vivo
+      // fallaban hasta volver a entrar. Si no se puede, entra igual: la invitación ya quedó aceptada (hz:99e19f75:D15).
+      await authService.switchVenue(venue.id, { timeout: 20_000 }).then(reconectar, () => {})
+    }
     setTimeout(() => navigate('/', { replace: true }), 1000)
   }
 
@@ -260,7 +267,7 @@ export default function InviteAccept() {
         title: t(yaTenia ? 'directAccept.successTitle' : 'success.title'),
         description: t(yaTenia ? 'directAccept.successDescription' : 'success.description'),
       })
-      irALaSucursalQueInvito(organizationId)
+      await irALaSucursalQueInvito(organizationId)
     } catch (loginError: any) {
       console.error('Auto-login failed:', loginError.message) // el error completo lleva la contraseña
       const { status, data } = loginError.response ?? {}
@@ -381,7 +388,7 @@ export default function InviteAccept() {
       // Refresh auth status to get updated venue/role info
       await queryClient.refetchQueries({ queryKey: ['status'] })
 
-      irALaSucursalQueInvito(response.data?.user?.organizationId)
+      await irALaSucursalQueInvito(response.data?.user?.organizationId)
     } catch (error: any) {
       // Sin respuesta (o «ya utilizada» al volver a tocar) la invitación pudo quedar aceptada: lo dice la sesión, no el error.
       const status = error.response?.status
@@ -395,7 +402,7 @@ export default function InviteAccept() {
             title: t('directAccept.successTitle'),
             description: t('directAccept.successDescription'),
           })
-          irALaSucursalQueInvito(nueva.organizationId)
+          await irALaSucursalQueInvito(nueva.organizationId)
           return
         }
       }
@@ -510,6 +517,7 @@ export default function InviteAccept() {
         onAccept={handleDirectAccept}
         isAccepting={isAcceptingDirectly}
         requirePin={invitationDetails.requirePin === true}
+        onSkip={() => navigate('/', { replace: true })}
       />
     )
   }
@@ -577,7 +585,15 @@ export default function InviteAccept() {
   // Existing account with password: always ask for password verification
   // (even when already logged in) to match backend invitation acceptance rules.
   if (invitationDetails.userAlreadyHasPassword) {
-    return <ExistingUserPasswordVerification invitationDetails={invitationDetails} token={token!} onSuccess={entrarTrasAceptar} t={t} />
+    return (
+      <ExistingUserPasswordVerification
+        invitationDetails={invitationDetails}
+        token={token!}
+        onSuccess={entrarTrasAceptar}
+        onSkip={sessionStatus.hasSession ? () => navigate('/', { replace: true }) : undefined}
+        t={t}
+      />
+    )
   }
 
   return (
@@ -801,10 +817,18 @@ interface ExistingUserPasswordVerificationProps {
   invitationDetails: InvitationDetails
   token: string
   onSuccess: (password: string, organizationId?: string | null) => Promise<void>
+  /** Con la sesión abierta: dejar la invitación pendiente y seguir a lo suyo (hz:99e19f75:D15). */
+  onSkip?: () => void
   t: any
 }
 
-const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificationProps> = ({ invitationDetails, token, onSuccess, t }) => {
+const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificationProps> = ({
+  invitationDetails,
+  token,
+  onSuccess,
+  onSkip,
+  t,
+}) => {
   const [password, setPassword] = useState('')
   const [pin, setPin] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -962,6 +986,11 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
                 t('existingAccount.acceptButton', 'Verificar y aceptar invitación')
               )}
             </Button>
+            {onSkip && (
+              <Button type="button" variant="ghost" onClick={onSkip} disabled={isSubmitting} className="w-full">
+                {t('notNow')}
+              </Button>
+            )}
           </form>
         </CardContent>
       </Card>

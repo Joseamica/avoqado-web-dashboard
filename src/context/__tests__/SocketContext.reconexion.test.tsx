@@ -29,7 +29,7 @@ vi.mock('socket.io-client', () => ({
 
 vi.mock('../AuthContext', () => ({ useAuth: () => ({ isAuthenticated: true, isLoading: false }) }))
 
-import { SocketProvider } from '../SocketContext'
+import { SocketProvider, useSocket } from '../SocketContext'
 
 beforeEach(() => {
   sockets.length = 0
@@ -45,6 +45,26 @@ describe('SocketProvider · desconexión hecha por el servidor', () => {
     act(() => sockets[0].handlers.disconnect('io server disconnect'))
     act(() => vi.advanceTimersByTime(1500))
 
+    expect(sockets).toHaveLength(2)
+    expect(sockets[0].disconnect).toHaveBeenCalled()
+  })
+
+  // hz:99e19f75:D15: el SERVIDOR identifica la conexión una sola vez; con la sesión en otra sucursal hay que abrir otra.
+  it('🔴 `reconectar` abre una conexión nueva y cierra la anterior, aunque el SERVIDOR la hubiera rechazado', () => {
+    let reconectar = () => {}
+    const Pantalla = () => {
+      reconectar = useSocket().reconectar
+      return null
+    }
+    render(
+      <SocketProvider>
+        <Pantalla />
+      </SocketProvider>,
+    )
+    act(() => sockets[0].handlers.connect_error(new Error('sin sucursal')))
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(sockets).toHaveLength(1)
+    act(() => reconectar())
     expect(sockets).toHaveLength(2)
     expect(sockets[0].disconnect).toHaveBeenCalled()
   })
