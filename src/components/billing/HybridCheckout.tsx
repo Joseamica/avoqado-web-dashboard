@@ -816,26 +816,6 @@ export function HybridCheckout({
                   {t('hybrid.drop')}: {feature(code)}
                 </label>
               ))}
-              {planQueLasTrae && (
-                <div className="rounded-xl border border-emerald-600/20 bg-emerald-600/5 p-3 text-sm" data-tour="hybrid-plan-hint">
-                  <p>
-                    {t('plan.selection.hint', {
-                      count: purchasedCodes.length,
-                      context: deMas === 0 ? 'exacto' : deMas === 1 ? 'unaMas' : undefined,
-                      tier: planQueLasTrae.name,
-                      covered: purchasedCodes.length,
-                      more: deMas,
-                      price: money(String(sinIva(planQueLasTrae.price))),
-                    })}{' '}
-                    {onClose && (
-                      <button type="button" className="underline" onClick={onClose} data-tour="hybrid-plan-hint-cta">
-                        {t('plan.selection.hintCta', { tier: planQueLasTrae.name })}
-                      </button>
-                    )}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">{t('plan.selection.hintNote')}</p>
-                </div>
-              )}
             </div>
           )}
           {cart.length > 0 && (
@@ -856,6 +836,25 @@ export function HybridCheckout({
               }
               reviewDisabled={busy || reading || !valid || current.isPending || !!recoveryError || !replacements.data}
               onReview={review}
+              aviso={
+                planQueLasTrae && (
+                  <>
+                    {t('plan.selection.hint', {
+                      count: purchasedCodes.length,
+                      context: deMas === 0 ? 'exacto' : deMas === 1 ? 'unaMas' : undefined,
+                      tier: planQueLasTrae.name,
+                      covered: purchasedCodes.length,
+                      more: deMas,
+                      price: money(String(sinIva(planQueLasTrae.price))),
+                    })}{' '}
+                    {onClose && (
+                      <button type="button" className="underline" onClick={onClose} data-tour="hybrid-plan-hint-cta">
+                        {t('plan.selection.hintCta', { tier: planQueLasTrae.name })}
+                      </button>
+                    )}
+                  </>
+                )
+              }
             />
           )}
         </>

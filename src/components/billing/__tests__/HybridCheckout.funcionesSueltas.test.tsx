@@ -342,11 +342,10 @@ describe('un plan ya trae lo que lleva', () => {
     conPlanes({ PREMIUM, PRO, BASICO_2: plan('Plan Básico', 578.84, ['CFDI', 'ACCOUNTING', 'RESERVATIONS']) })
     montar()
     await userEvent.click(await casilla(NOMBRE.cfdi))
-    const seleccion = screen.getByRole('heading', { name: 'Tu selección' }).parentElement as HTMLElement
-    expect(within(seleccion).getByText(AVISO)).toHaveTextContent(
-      /^Plan Básico incluye esta y 2 funciones más, por .*499\.00 \+ IVA al mes\.$/,
-    )
-    expect(within(seleccion).getByText(billing.plan.selection.hintNote)).toBeInTheDocument()
+    // En la barra fija, junto al precio y donde un lector de pantalla ya escucha: al final de la lista nadie lo veía.
+    const aviso = within(screen.getByTestId('hybrid-cart-bar')).getByText(AVISO)
+    expect(aviso).toHaveTextContent(/^Plan Básico incluye esta y 2 funciones más, por .*499\.00 \+ IVA al mes\.$/)
+    expect(aviso.closest('[aria-live="polite"]')).toHaveTextContent(/al mes\.\s*Tu selección · /)
     await userEvent.click(await casilla(NOMBRE.lealtad))
     expect(screen.getByText(AVISO)).toHaveTextContent(/^Plan Pro incluye estas 2 y 2 funciones más, por .*799\.00 \+ IVA al mes\.$/)
   })
@@ -374,7 +373,8 @@ describe('un plan ya trae lo que lleva', () => {
     montar()
     await userEvent.click(await casilla(NOMBRE.cfdi))
     await userEvent.click(await casilla(NOMBRE.lealtad))
-    expect(screen.getByRole('heading', { name: 'Tu selección' })).toBeInTheDocument()
+    // La barra queda como siempre: sólo el precio, sin un renglón vacío.
+    expect(screen.getByText(/^Tu selección · /).children).toHaveLength(0)
     expect(screen.queryByText(AVISO)).toBeNull()
   })
 
