@@ -20,11 +20,13 @@ export const esConjuntoDesactualizado = (error: any): boolean =>
   error?.response?.status === 409 && error?.response?.data?.code === 'EDITOR_DESACTUALIZADO'
 
 /**
- * El 409 de un nombre que otro conjunto de la sucursal ya usa (NOMBRE_REPETIDO, hz:58b9ff48:D4): devuelve el texto del SERVIDOR para
- * ponerlo en el aviso junto al título («Error al crear…»), que solo no dice qué corregir. Cualquier otro error: undefined.
+ * Rechazos cuyo texto del SERVIDOR sí dice qué corregir y va en el aviso junto al título («Error al crear…»): un nombre que ya usa
+ * otro conjunto (NOMBRE_REPETIDO, hz:58b9ff48:D4) y una casilla que quien guarda no puede otorgar (TECHO_DE_PERMISOS,
+ * hz:76b83345:D1). El SERVIDOR nombra los permisos por su clave; `nombre` pone el de la casilla. Cualquier otro error: undefined.
  */
-export const textoDeNombreRepetido = (error: any): string | undefined =>
-  error?.response?.status === 409 && error?.response?.data?.code === 'NOMBRE_REPETIDO' ? error.response.data.message : undefined
+const CON_MOTIVO = ['NOMBRE_REPETIDO', 'TECHO_DE_PERMISOS']
+export const motivoDelRechazo = (error: any, nombre: (permiso: string) => string): string | undefined =>
+  CON_MOTIVO.includes(error?.response?.data?.code) ? error.response.data.message?.replace(/[\w*-]+:[\w*-]+/g, nombre) : undefined
 
 /** Aparte para poder probarlo (jsdom no deja cambiar `window.location`). */
 export const recargarElPanel = (): void => window.location.reload()
