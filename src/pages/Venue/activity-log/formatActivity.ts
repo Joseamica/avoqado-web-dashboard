@@ -201,7 +201,7 @@ export function detailValueOf(
     const code = detailValueKey(value)
     const nombreEn = (campo: string) =>
       textoDe(`activityLog.detailValues.${campo}.${code}`) ??
-      (Object.hasOwn(EN_OTRA_PANTALLA, campo) ? textoDe(EN_OTRA_PANTALLA[campo].replace('*', () => code)) : null)
+      (Object.prototype.hasOwnProperty.call(EN_OTRA_PANTALLA, campo) ? textoDe(EN_OTRA_PANTALLA[campo].replace('*', () => code)) : null)
     const campo = key === 'featureCodes' ? 'featureCode' : key
     // Un valor que sólo se traduce en una entidad (`OTHER` al cancelar el plan) va en `clave_Entidad`, como las etiquetas.
     return nombreEn(`${campo}_${entidad}`) ?? nombreEn(campo)
