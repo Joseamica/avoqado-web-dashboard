@@ -83,6 +83,7 @@ function abrir(
     seCorta,
     laQueInvita = LA_QUE_INVITA,
     google = {},
+    cambioFalla = false,
   }: {
     sesion?: Usuario
     cuenta?: Usuario
@@ -90,6 +91,7 @@ function abrir(
     seCorta?: 'aceptar' | 'y-la-sesion'
     laQueInvita?: { role?: string }
     google?: { rechazo?: string; entra?: Usuario; respuesta?: object }
+    cambioFalla?: boolean
   },
 ) {
   let actual = sesion ?? null
@@ -126,6 +128,7 @@ function abrir(
       return { data: { message: 'ok', user: { id: 's-1', organizationId: LA_QUE_INVITA.organizationId }, tokens: {} } }
     }
     if (url.endsWith('/auth/login')) actual = cuenta ?? null
+    if (url.endsWith('/auth/switch-venue') && cambioFalla) throw new Error('Network Error')
     if (url.includes('/auth/google/')) {
       if (google.rechazo) throw { response: { status: 403, data: { code: google.rechazo, message: 'motivo del servidor' } } }
       actual = google.entra ?? actual
@@ -327,6 +330,17 @@ describe('Invitación abierta por otras personas con sesión', () => {
     localStorage.setItem('avoqado_current_venue_slug', OTRA_ACTIVA.slug)
     abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false } })
     await userEvent.click(await botonDeAceptar())
+    await caeEn('/venues/la-que-invita/home')
+  })
+
+  // hz:99e19f75:D15. Aceptar no toca la sesión: seguía siendo la del otro negocio y «Menú» o la ficha daban 404 hasta volver a entrar.
+  it.each([
+    ['🔴 la sesión se cambia a la sucursal que invitó antes de entrar', {}],
+    ['🔴 si ese cambio falla, entra igual: la invitación ya quedó aceptada', { cambioFalla: true }],
+  ])('%s', async (_caso, extra) => {
+    abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false }, ...extra })
+    await userEvent.click(await botonDeAceptar())
+    await waitFor(() => expect(mockedApi.post).toHaveBeenCalledWith('/api/v1/dashboard/auth/switch-venue', { venueId: LA_QUE_INVITA.id }))
     await caeEn('/venues/la-que-invita/home')
   })
 })
