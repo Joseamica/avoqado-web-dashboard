@@ -1788,7 +1788,7 @@
       "ofCapacity": "{{pct}}% of capacity ({{total}})",
       "ofEnrolled": "{{pct}}% of enrolled",
       "noShowAuto": "{{n}} automatic",
-      "noShowAutoInfo": "Nobody marked their arrival, so the system set “No-show” after the grace period. If they did attend, fix it in their booking with “They showed up”.",
+      "noShowAutoInfo": "Nobody marked their arrival, so the system set “No-show” after the grace period. If they did attend, fix it in their booking with “They showed up” (TotalPass or Wellhub bookings can’t be fixed there).",
       "unmarkedInfo": "The class already started and nobody marked whether they arrived. We don't know if they attended."
     },
     "columns": {

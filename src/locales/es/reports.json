@@ -1788,7 +1788,7 @@
       "ofCapacity": "{{pct}} % del cupo ({{total}})",
       "ofEnrolled": "{{pct}} % de los inscritos",
       "noShowAuto": "{{n}} en automático",
-      "noShowAutoInfo": "Nadie marcó su llegada y, al pasar la tolerancia, el sistema les puso «No se presentó». Si sí fueron, corrígelo en su reserva con «Sí llegó».",
+      "noShowAutoInfo": "Nadie marcó su llegada y, al pasar la tolerancia, el sistema les puso «No se presentó». Si sí fueron, corrígelo en su reserva con «Sí llegó» (las de TotalPass o Wellhub no se corrigen ahí).",
       "unmarkedInfo": "La clase ya empezó y nadie marcó si llegaron o no. No se sabe si asistieron."
     },
     "columns": {

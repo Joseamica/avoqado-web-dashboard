@@ -161,6 +161,19 @@ describe('Exportar a Excel', () => {
     expect(m.excel.mock.calls[0][0]).toHaveLength(3)
   })
 
+  it('si cambian una clase de hora entre dos páginas y otra se pierde, no baja un archivo incompleto: lo dice', async () => {
+    abrir()
+    await fila()
+    // Había a, b, c, d. Leída la primera página mueven «a» a mañana: «c» sube a la página ya leída.
+    const paginas = [[clase('a'), clase('b')], [clase('d')]]
+    m.get.mockImplementation(async (_url: string, { params }: { params: { page: number } }) => ({
+      data: { data: reporte({ rows: paginas[params.page - 1], pagination: { total: params.page === 1 ? 4 : 3, totalPages: 2 } }) },
+    }))
+    fireEvent.click(screen.getByRole('button', { name: textos.export }))
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: textos.exportFailed })))
+    expect(m.excel).not.toHaveBeenCalled()
+  })
+
   it('si falla a la mitad no baja un archivo incompleto: lo dice', async () => {
     abrir()
     await fila()
