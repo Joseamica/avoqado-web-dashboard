@@ -338,6 +338,7 @@
       "PAID_ORDER": "Class paid",
       "PARTIAL_ORDER": "Partly paid, balance due",
       "ONLINE_PAYMENT": "Paid {{amount}} online",
+      "NO_CHARGE": "Comped or discounted: $0",
       "FREE": "Free class",
       "REFUNDED": "Payment refunded",
       "NONE": "No payment on record"

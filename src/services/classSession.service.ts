@@ -57,7 +57,7 @@ export type ClassAccess =
   | { kind: 'PASS'; provider: string }
   | { kind: 'CREDIT_PACK'; packName: string; coveredSeats: number }
   | { kind: 'ONLINE_PAYMENT'; amount: number }
-  | { kind: 'PAID_ORDER' | 'PARTIAL_ORDER' | 'REFUNDED' | 'FREE' | 'NONE' }
+  | { kind: 'PAID_ORDER' | 'PARTIAL_ORDER' | 'REFUNDED' | 'NO_CHARGE' | 'FREE' | 'NONE' }
 
 /** Una persona de la lista de la clase: activa, completada o falta. */
 export interface ClassSessionPerson {
@@ -68,7 +68,8 @@ export interface ClassSessionPerson {
   guestPhone: string | null
   customer: { id: string; firstName: string; lastName: string; phone: string | null } | null
   status: ReservationStatus
-  checkedInAt?: string | null
+  /** `null` también si llegó pero no se sabe a qué hora (se marcó después). */
+  arrivedAt?: string | null
   access?: ClassAccess
   aggregatorBooking?: { id: string; provider: string } | null
 }

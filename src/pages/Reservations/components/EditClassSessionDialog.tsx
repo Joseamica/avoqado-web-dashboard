@@ -558,7 +558,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                               )}
                               <div className="flex flex-col items-end gap-0.5">
                                 {a.status && <ReservationStatusBadge status={a.status} className="pointer-events-none" />}
-                                {a.checkedInAt && <span className="text-xs text-muted-foreground">{formatTime(a.checkedInAt)}</span>}
+                                {a.arrivedAt && <span className="text-xs text-muted-foreground">{formatTime(a.arrivedAt)}</span>}
                               </div>
                               {!isReadOnly && a.status !== 'COMPLETED' && (
                                 <Button

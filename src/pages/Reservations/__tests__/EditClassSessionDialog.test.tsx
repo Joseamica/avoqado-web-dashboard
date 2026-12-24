@@ -590,7 +590,7 @@ describe('quién llegó y con qué entró cada persona (hz:99e19f75:D14)', () =>
       reservations: [
         persona('a', 'Ana', {
           status: 'CHECKED_IN',
-          checkedInAt: '2026-09-28T13:52:00.000Z',
+          arrivedAt: '2026-09-28T13:52:00.000Z',
           access: { kind: 'CREDIT_PACK', packName: 'Paquete 8 clases', coveredSeats: 1 },
         }),
         persona('b', 'Bety', { access: { kind: 'PASS', provider: 'WELLHUB' }, aggregatorBooking: { id: 'x', provider: 'WELLHUB' } }),

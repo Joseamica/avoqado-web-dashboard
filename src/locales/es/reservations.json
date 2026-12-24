@@ -338,6 +338,7 @@
       "PAID_ORDER": "Clase pagada",
       "PARTIAL_ORDER": "Con abono, falta el resto",
       "ONLINE_PAYMENT": "Pagó {{amount}} en línea",
+      "NO_CHARGE": "Cortesía o descuento: $0",
       "FREE": "Clase gratis",
       "REFUNDED": "Pago devuelto",
       "NONE": "Sin pago registrado"

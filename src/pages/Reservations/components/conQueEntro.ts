@@ -41,7 +41,7 @@ export function descargarLista(
     [col('phone')]: p.guestPhone || p.customer?.phone || '',
     [col('seats')]: p.partySize,
     [col('status')]: t(`status.${p.status}`),
-    [col('arrivedAt')]: p.checkedInAt ? formatTime(p.checkedInAt) : '',
+    [col('arrivedAt')]: p.arrivedAt ? formatTime(p.arrivedAt) : '',
     [col('access')]: p.access ? textoDeAccess(t, p.access, p.partySize) : '',
     [col('code')]: p.confirmationCode,
   }))
