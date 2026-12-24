@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -30,33 +31,33 @@ import { ExternalSourceCombobox } from './ExternalSourceCombobox'
  * Local Zod schema — mirrors backend validation.
  * Enforces OTHER ↔ externalSource relationship via superRefine.
  */
-const schema = z
+const crearEsquema = (t: TFunction) => z
   .object({
     amount: z
       .string()
-      .min(1, 'El monto es requerido')
-      .refine(v => !isNaN(Number(v)) && Number(v) > 0, 'El monto debe ser un número mayor a 0'),
+      .min(1, t('manualPayment.amountRequired', { defaultValue: 'El monto es requerido' }))
+      .refine(v => !isNaN(Number(v)) && Number(v) > 0, t('manualPayment.amountPositive', { defaultValue: 'El monto debe ser un número mayor a 0' })),
     tipAmount: z
       .string()
       .optional()
-      .refine(v => !v || (!isNaN(Number(v)) && Number(v) >= 0), 'La propina debe ser un número positivo'),
+      .refine(v => !v || (!isNaN(Number(v)) && Number(v) >= 0), t('manualPayment.tipPositive', { defaultValue: 'La propina debe ser un número positivo' })),
     taxAmount: z
       .string()
       .optional()
-      .refine(v => !v || (!isNaN(Number(v)) && Number(v) >= 0), 'El IVA debe ser un número positivo'),
+      .refine(v => !v || (!isNaN(Number(v)) && Number(v) >= 0), t('manualPayment.taxPositive', { defaultValue: 'El IVA debe ser un número positivo' })),
     discountAmount: z
       .string()
       .optional()
-      .refine(v => !v || (!isNaN(Number(v)) && Number(v) >= 0), 'El descuento debe ser un número positivo'),
+      .refine(v => !v || (!isNaN(Number(v)) && Number(v) >= 0), t('manualPayment.discountPositive', { defaultValue: 'El descuento debe ser un número positivo' })),
     method: z.enum(['CASH', 'CREDIT_CARD', 'DEBIT_CARD', 'DIGITAL_WALLET', 'BANK_TRANSFER', 'CRYPTOCURRENCY', 'OTHER'] as const, {
-      required_error: 'El método es requerido',
+      required_error: t('manualPayment.methodRequired', { defaultValue: 'El método es requerido' }),
     }),
     source: z.enum(['TPV', 'DASHBOARD_TEST', 'QR', 'WEB', 'APP', 'PHONE', 'POS', 'SDK', 'OTHER'] as const, {
-      required_error: 'El origen es requerido',
+      required_error: t('manualPayment.sourceRequired', { defaultValue: 'El origen es requerido' }),
     }),
     externalSource: z.string().trim().optional(),
     waiterId: z.string().optional(),
-    reason: z.string().trim().max(500, 'La razón no puede exceder 500 caracteres').optional(),
+    reason: z.string().trim().max(500, t('manualPayment.reasonTooLong', { defaultValue: 'La razón no puede exceder 500 caracteres' })).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.source === 'OTHER') {
@@ -64,47 +65,25 @@ const schema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['externalSource'],
-          message: 'El proveedor externo es requerido cuando el origen es OTHER',
+          message: t('manualPayment.providerRequired', { defaultValue: 'El proveedor externo es requerido cuando el origen es «Otro (proveedor externo)»' }),
         })
       } else if (data.externalSource.trim().length > 100) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['externalSource'],
-          message: 'El proveedor externo no puede exceder 100 caracteres',
+          message: t('manualPayment.providerTooLong', { defaultValue: 'El proveedor externo no puede exceder 100 caracteres' }),
         })
       }
     } else if (data.externalSource && data.externalSource.trim().length > 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['externalSource'],
-        message: 'El proveedor externo solo aplica cuando el origen es OTHER',
+        message: t('manualPayment.providerOnlyOther', { defaultValue: 'El proveedor externo solo aplica cuando el origen es «Otro (proveedor externo)»' }),
       })
     }
   })
 
-type FormValues = z.infer<typeof schema>
-
-const METHOD_LABELS: Record<PaymentMethod, string> = {
-  CASH: 'Efectivo',
-  CREDIT_CARD: 'Tarjeta de crédito',
-  DEBIT_CARD: 'Tarjeta de débito',
-  DIGITAL_WALLET: 'Cartera digital',
-  BANK_TRANSFER: 'Transferencia bancaria',
-  CRYPTOCURRENCY: 'Criptomoneda',
-  OTHER: 'Otro',
-}
-
-const SOURCE_LABELS: Record<PaymentSource, string> = {
-  TPV: 'TPV',
-  DASHBOARD_TEST: 'Dashboard (prueba)',
-  QR: 'QR',
-  WEB: 'Web',
-  APP: 'App',
-  PHONE: 'Teléfono',
-  POS: 'POS',
-  SDK: 'SDK',
-  OTHER: 'Otro (proveedor externo)',
-}
+type FormValues = z.infer<ReturnType<typeof crearEsquema>>
 
 interface ManualPaymentDialogProps {
   open: boolean
@@ -131,6 +110,27 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
    */
   const { llave: llaveDelPago, estrenar: estrenarLlave } = useLlaveDeLaVentana(open)
   const conCandado = useCandado()
+  const schema = useMemo(() => crearEsquema(t), [t])
+  const METHOD_LABELS: Record<PaymentMethod, string> = {
+    CASH: t('manualPayment.methods.CASH', { defaultValue: 'Efectivo' }),
+    CREDIT_CARD: t('manualPayment.methods.CREDIT_CARD', { defaultValue: 'Tarjeta de crédito' }),
+    DEBIT_CARD: t('manualPayment.methods.DEBIT_CARD', { defaultValue: 'Tarjeta de débito' }),
+    DIGITAL_WALLET: t('manualPayment.methods.DIGITAL_WALLET', { defaultValue: 'Cartera digital' }),
+    BANK_TRANSFER: t('manualPayment.methods.BANK_TRANSFER', { defaultValue: 'Transferencia bancaria' }),
+    CRYPTOCURRENCY: t('manualPayment.methods.CRYPTOCURRENCY', { defaultValue: 'Criptomoneda' }),
+    OTHER: t('manualPayment.methods.OTHER', { defaultValue: 'Otro' }),
+  }
+  const SOURCE_LABELS: Record<PaymentSource, string> = {
+    TPV: t('manualPayment.sources.TPV', { defaultValue: 'TPV' }),
+    DASHBOARD_TEST: t('manualPayment.sources.DASHBOARD_TEST', { defaultValue: 'Dashboard (prueba)' }),
+    QR: t('manualPayment.sources.QR', { defaultValue: 'QR' }),
+    WEB: t('manualPayment.sources.WEB', { defaultValue: 'Web' }),
+    APP: t('manualPayment.sources.APP', { defaultValue: 'App' }),
+    PHONE: t('manualPayment.sources.PHONE', { defaultValue: 'Teléfono' }),
+    POS: t('manualPayment.sources.POS', { defaultValue: 'POS' }),
+    SDK: t('manualPayment.sources.SDK', { defaultValue: 'SDK' }),
+    OTHER: t('manualPayment.sources.OTHER', { defaultValue: 'Otro (proveedor externo)' }),
+  }
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -197,7 +197,10 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
     onSuccess: () => {
       // Confirmado: lo siguiente en este diálogo (aunque sea idéntico) es otro pago.
       estrenarLlave()
-      toast({ title: 'Pago registrado', description: 'El pago manual se registró correctamente.' })
+      toast({
+        title: t('manualPayment.successTitle', { defaultValue: 'Pago registrado' }),
+        description: t('manualPayment.success', { defaultValue: 'El pago manual se registró correctamente.' }),
+      })
       queryClient.invalidateQueries({ queryKey: ['orders', venueId] })
       queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
       queryClient.invalidateQueries({ queryKey: ['external-sources', venueId] })
@@ -237,7 +240,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
         err?.response?.data?.error?.message ||
         err?.response?.data?.message ||
         err?.message ||
-        'No se pudo registrar el pago manual.'
+        t('manualPayment.failed', { defaultValue: 'No se pudo registrar el pago manual.' })
       toast({
         title: 'Error',
         description: message,
@@ -261,12 +264,11 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
     >
       <DialogContent className="sm:max-w-[560px]">
         <DialogHeader>
-          <DialogTitle>Registrar pago manual</DialogTitle>
+          <DialogTitle>{t('manualPayment.title', { defaultValue: 'Registrar pago manual' })}</DialogTitle>
           <DialogDescription>
-            Registra un pago hecho fuera del sistema (BUQ, Clip, transferencia, efectivo, etc.).
+            {t('manualPayment.description', { defaultValue: 'Registra un pago hecho fuera del sistema (BUQ, Clip, transferencia, efectivo, etc.).' })}
           </DialogDescription>
         </DialogHeader>
-
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -276,7 +278,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
                 name="amount"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Monto</FormLabel>
+                    <FormLabel>{t('manualPayment.amount', { defaultValue: 'Monto' })}</FormLabel>
                     <FormControl>
                       <Input type="number" step="0.01" min="0" placeholder="0.00" {...field} />
                     </FormControl>
@@ -289,7 +291,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
                 name="tipAmount"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Propina (opcional)</FormLabel>
+                    <FormLabel>{t('manualPayment.tip', { defaultValue: 'Propina (opcional)' })}</FormLabel>
                     <FormControl>
                       <Input type="number" step="0.01" min="0" placeholder="0.00" {...field} />
                     </FormControl>
@@ -306,7 +308,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
                 name="taxAmount"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>IVA (opcional)</FormLabel>
+                    <FormLabel>{t('manualPayment.tax', { defaultValue: 'IVA (opcional)' })}</FormLabel>
                     <FormControl>
                       <Input type="number" step="0.01" min="0" placeholder="0.00" {...field} />
                     </FormControl>
@@ -319,7 +321,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
                 name="discountAmount"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Descuento (opcional)</FormLabel>
+                    <FormLabel>{t('manualPayment.discount', { defaultValue: 'Descuento (opcional)' })}</FormLabel>
                     <FormControl>
                       <Input type="number" step="0.01" min="0" placeholder="0.00" {...field} />
                     </FormControl>
@@ -335,7 +337,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
                 name="method"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Método</FormLabel>
+                    <FormLabel>{t('manualPayment.method', { defaultValue: 'Método' })}</FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger>
@@ -359,7 +361,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
                 name="source"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Origen</FormLabel>
+                    <FormLabel>{t('manualPayment.source', { defaultValue: 'Origen' })}</FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger>
@@ -386,7 +388,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
                 name="externalSource"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Proveedor externo</FormLabel>
+                    <FormLabel>{t('manualPayment.provider', { defaultValue: 'Proveedor externo' })}</FormLabel>
                     <FormControl>
                       <ExternalSourceCombobox
                         value={field.value ?? ''}
@@ -410,11 +412,11 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
                   <Select value={field.value || ''} onValueChange={v => field.onChange(v === '__none__' ? '' : v)}>
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder={waitersLoading ? 'Cargando...' : 'Nadie (se atribuye al admin)'} />
+                        <SelectValue placeholder={waitersLoading ? t('manualPayment.loading', { defaultValue: 'Cargando...' }) : t('manualPayment.nobody', { defaultValue: 'Nadie (se atribuye al admin)' })} />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="__none__">Nadie (se atribuye al admin)</SelectItem>
+                      <SelectItem value="__none__">{t('manualPayment.nobody', { defaultValue: 'Nadie (se atribuye al admin)' })}</SelectItem>
                       {waiters.map(w => (
                         <SelectItem key={w.id} value={w.id}>
                           {w.firstName} {w.lastName} · {getDisplayName(w.role)}
@@ -423,7 +425,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    La propina y comisiones se atribuyen a esta persona.
+                    {t('manualPayment.staffHint', { defaultValue: 'La propina y comisiones se atribuyen a esta persona.' })}
                   </p>
                   <FormMessage />
                 </FormItem>
@@ -435,10 +437,10 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
               name="reason"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Razón (opcional)</FormLabel>
+                  <FormLabel>{t('manualPayment.reason', { defaultValue: 'Razón (opcional)' })}</FormLabel>
                   <FormControl>
                     <Textarea
-                      placeholder="Nota interna: por qué se registró este pago manualmente."
+                      placeholder={t('manualPayment.reasonPlaceholder', { defaultValue: 'Nota interna: por qué se registró este pago manualmente.' })}
                       rows={3}
                       {...field}
                     />
@@ -450,10 +452,10 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose} disabled={mutation.isPending}>
-                Cancelar
+                {t('manualPayment.cancel', { defaultValue: 'Cancelar' })}
               </Button>
               <LoadingButton type="submit" isLoading={mutation.isPending}>
-                Registrar pago
+                {t('manualPayment.submit', { defaultValue: 'Registrar pago' })}
               </LoadingButton>
             </DialogFooter>
           </form>

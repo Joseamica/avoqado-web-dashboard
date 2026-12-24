@@ -50,6 +50,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import * as orderService from '@/services/order.service'
 import { teamService, type TeamMember } from '@/services/team.service'
 import { Order, OrderStatus, OrderType as OrderTypeEnum, StaffRole } from '@/types'
+import { tiposQueSeFiltran, tiposQueSeOfrecen } from './tiposDeVenta'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
@@ -1291,8 +1292,8 @@ export default function Orders() {
               <FilterPill
                 label={t('columns.type')}
                 activeValue={getFilterDisplayLabel(
-                  typeFilter,
-                  typeOptions.map(type => ({
+                  typeFilter.filter(type => tiposQueSeOfrecen(typeOptions, !isNonFoodService).includes(type)),
+                  tiposQueSeOfrecen(typeOptions, !isNonFoodService).map(type => ({
                     value: type,
                     label: getOrderTypeDisplayLabel(type),
                   })),
@@ -1303,12 +1304,12 @@ export default function Orders() {
                 <CheckboxFilterContent
                   fuente={filterOptionsQuery}
                   title={`Filtrar por: ${t('columns.type').toLowerCase()}`}
-                  options={typeOptions.map(type => ({
+                  options={tiposQueSeOfrecen(typeOptions, !isNonFoodService).map(type => ({
                     value: type,
                     label: getOrderTypeDisplayLabel(type),
                   }))}
-                  selectedValues={typeFilter}
-                  onApply={setTypeFilter}
+                  selectedValues={typeFilter.filter(type => tiposQueSeOfrecen(typeOptions, !isNonFoodService).includes(type))}
+                  onApply={elegidos => setTypeFilter(tiposQueSeFiltran(elegidos, typeOptions, !isNonFoodService))}
                 />
               </FilterPill>
 
@@ -1584,10 +1585,11 @@ export default function Orders() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={OrderTypeEnum.DINE_IN}>{getOrderTypeDisplayLabel(OrderTypeEnum.DINE_IN)}</SelectItem>
-                    <SelectItem value={OrderTypeEnum.TAKEOUT}>{getOrderTypeDisplayLabel(OrderTypeEnum.TAKEOUT)}</SelectItem>
-                    <SelectItem value={OrderTypeEnum.DELIVERY}>{t('types.DELIVERY')}</SelectItem>
-                    <SelectItem value={OrderTypeEnum.PICKUP}>{t('types.PICKUP')}</SelectItem>
+                    {tiposQueSeOfrecen(Object.values(OrderTypeEnum), !isNonFoodService, editInitial?.type).map(tipo => (
+                      <SelectItem key={tipo} value={tipo}>
+                        {getOrderTypeDisplayLabel(tipo)}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
