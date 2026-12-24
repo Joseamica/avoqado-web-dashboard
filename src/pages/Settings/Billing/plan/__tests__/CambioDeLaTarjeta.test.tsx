@@ -16,7 +16,7 @@ vi.mock('react-i18next', async () => {
   const lookup = (key: string) => key.split('.').reduce((node: any, part) => node?.[part], idioma.valor === 'en' ? en : es)
   return {
     useTranslation: () => ({
-      i18n: { language: 'es' },
+      i18n: { language: idioma.valor },
       t: (key: string, params: Record<string, unknown> = {}) =>
         String(lookup(key) ?? lookup(`${key}_${params.count === 1 ? 'one' : 'other'}`) ?? key).replace(/\{\{(\w+)\}\}/g, (_, name) =>
           String(params[name]),
@@ -95,10 +95,12 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
 
   // La suelta tiene su propio cobro: quitar la tarjeta del plan no lo detiene, y nadie se lo decía (hz:e5b93316:D6, W3).
   describe('la función comprada aparte que se sigue cobrando', () => {
-    const suelta = (name: string, extra: object = {}) => ({
-      id: name,
-      name,
+    // El nombre del contrato lo manda el SERVIDOR en español: aquí nunca se usa.
+    const suelta = (codes: string[], extra: object = {}) => ({
+      id: codes.join(),
+      name: 'Nombre del contrato',
       kind: 'FEATURES',
+      featureCodes: codes,
       definition: { kind: 'FEATURES', featureCodes: ['X'], terms: { price: 100, renewal: { kind: 'SAME_PRICE' } } },
       cancelAt: null,
       endedAt: null,
@@ -107,13 +109,27 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     const APARTE = /cobrando aparte/
 
     it.each([
-      ['una', [suelta('Facturación')], 'Facturación se sigue cobrando aparte; se cancela en «Tus contratos».'],
+      ['una', 'es', [suelta(['COMMISSIONS'])], 'Comisiones se sigue cobrando aparte; se cancela en «Tus contratos».'],
       [
         'dos',
-        [suelta('Facturación'), suelta('Lealtad')],
-        'Facturación y Lealtad se siguen cobrando aparte; se cancelan en «Tus contratos».',
+        'es',
+        [suelta(['CFDI']), suelta(['COMMISSIONS'])],
+        'Facturación CFDI y Comisiones se siguen cobrando aparte; se cancelan en «Tus contratos».',
       ],
-    ])('con %s, la ventana lo dice', async (_, items, linea) => {
+      [
+        'una promoción de dos y otra repetida',
+        'es',
+        [suelta(['CFDI', 'COMMISSIONS']), suelta(['CFDI'])],
+        'Facturación CFDI y Comisiones se siguen cobrando aparte; se cancelan en «Tus contratos».',
+      ],
+      [
+        'dos en inglés',
+        'en',
+        [suelta(['CFDI']), suelta(['COMMISSIONS'])],
+        'CFDI invoicing and Commissions are still charged separately; cancel them in «Your contracts».',
+      ],
+    ] as const)('con %s, la ventana lo dice', async (_, lengua, items, linea) => {
+      idioma.valor = lengua
       contratos(...items)
       abrir(QUITAR)
       expect(await screen.findByText(linea)).toBeInTheDocument()
@@ -121,17 +137,17 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     })
 
     it('no cuenta el plan, ni lo ya cancelado, ni lo que termina solo', async () => {
-      const def = suelta('x').definition
+      const def = suelta(['X']).definition
       contratos(
-        suelta('Facturación'),
-        suelta('Básico', { kind: 'PLAN', definition: { ...def, kind: 'PLAN' } }),
-        suelta('Básico de antes', { definition: { ...def, basicPlan: true } }),
-        suelta('Cancelada', { cancelAt: '2027-01-24T06:00:00.000Z' }),
-        suelta('Terminada', { endedAt: '2026-11-24T06:00:00.000Z' }),
-        suelta('Por 3 meses', { definition: { ...def, terms: { price: 100, promotionCycles: 3, renewal: { kind: 'END' } } } }),
+        suelta(['COMMISSIONS']),
+        suelta(['A'], { kind: 'PLAN', definition: { ...def, kind: 'PLAN' } }),
+        suelta(['B'], { definition: { ...def, basicPlan: true } }),
+        suelta(['C'], { cancelAt: '2027-01-24T06:00:00.000Z' }),
+        suelta(['D'], { endedAt: '2026-11-24T06:00:00.000Z' }),
+        suelta(['E'], { definition: { ...def, terms: { price: 100, promotionCycles: 3, renewal: { kind: 'END' } } } }),
       )
       abrir(QUITAR)
-      expect(await screen.findByText(APARTE)).toHaveTextContent(/^Facturación se sigue cobrando aparte;/)
+      expect(await screen.findByText(APARTE)).toHaveTextContent(/^Comisiones se sigue cobrando aparte;/)
     })
 
     it('si no se pudieron leer, no lo inventa y se puede quitar igual; «Paga 12 meses» ni los lee', async () => {

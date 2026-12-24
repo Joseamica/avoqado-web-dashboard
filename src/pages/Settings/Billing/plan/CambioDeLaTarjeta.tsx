@@ -78,9 +78,11 @@ export function CambioDeLaTarjetaDialog({
     staleTime: 30000,
     retry: false,
   })
-  const aparte = (contratos.data?.items ?? [])
-    .filter(c => !esDePlan(c) && !c.cancelAt && !c.endedAt && c.definition.terms.renewal.kind !== 'END')
-    .map(c => c.name)
+  const sueltas = (contratos.data?.items ?? []).filter(
+    c => !esDePlan(c) && !c.cancelAt && !c.endedAt && c.definition.terms.renewal.kind !== 'END',
+  )
+  // Por función y no por `c.name`, que el SERVIDOR manda sólo en español.
+  const aparte = [...new Set(sueltas.flatMap(c => c.featureCodes))].map(code => t(`hybrid.featureNames.${code}`, { defaultValue: code }))
   const [elegidos, setElegidos] = useState<{ para: CambioDeLaTarjeta; keep?: string[] } | null>(null)
   const eleccion = elegidos && elegidos.para === cambio ? elegidos : null
   const enviar = useMutation({
