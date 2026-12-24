@@ -12,12 +12,12 @@
  * "viene incluido" es exactamente lo que el backend va a reponer.
  *
  * 🔴 POR QUÉ NO SE ESCRIBE A MANO: la copia anterior había derivado a 68 entradas contra
- * 219 del servidor. Entre las 112 que faltaban estaban `tpv-payments:pay-later`,
+ * 220 del servidor. Entre las 112 que faltaban estaban `tpv-payments:pay-later`,
  * `discounts:apply` y `coupons:redeem` — justo las que el editor de roles necesita para
  * avisar "este permiso viene incluido en aquél". Sin ellas la pantalla dejaba desmarcar algo
  * que el backend repone en silencio: mentía.
  *
- * 207 entradas · derivado de avoqado-server · huella ef11d3799311beec.
+ * 208 entradas · derivado de avoqado-server · huella 0155fce8dfba7f75.
  * (12 excluidas: vertical white-label de PlayTelecom.)
  */
 
@@ -157,6 +157,7 @@ export const PERMISSION_DEPENDENCIES: Record<string, string[]> = {
   'scale:configure': ['scale:configure', 'scale:use', 'tpv:read', 'tpv-settings:read', 'tpv-settings:update'],
   'scale:use': ['scale:use', 'products:read'],
   'self-service:check-in': ['self-service:check-in'],
+  'service-charges:manage': ['service-charges:read', 'service-charges:manage'],
   'settings:manage': ['settings:read', 'settings:manage'],
   'settings:read': ['settings:read'],
   'settlements:read': ['settlements:read', 'payments:read', 'analytics:read'],
@@ -231,4 +232,4 @@ export const PERMISSION_DEPENDENCIES: Record<string, string[]> = {
   'venues:update': ['venues:read', 'venues:update'],
 }
 
-export const PERMISSION_DEPENDENCIES_DIGEST = 'ef11d3799311beec'
+export const PERMISSION_DEPENDENCIES_DIGEST = '0155fce8dfba7f75'
