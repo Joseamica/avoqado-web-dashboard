@@ -85,7 +85,7 @@
     "irAlPanel": "Entrar a mi panel",
     "recibidos": "El equipo de Avoqado va a revisar los documentos de {{negocio}}. Te avisamos por correo en cuanto estén.",
     "aprobadosTitulo": "Tus documentos están aprobados",
-    "aprobados": "No falta nada de {{negocio}}.",
+    "aprobados": "Ya los revisamos y están bien. Si te pedimos algo más de {{negocio}}, súbelo desde tu panel.",
     "sinConexion": "Sin conexión. Lo que ya dice «Guardado» está a salvo; conéctate para seguir subiendo.",
     "cuantos": "{{listos}} de {{total}} documentos listos",
     "guardado": "Guardado",
@@ -99,6 +99,10 @@
     "enviando": "Enviando…",
     "errorAlEnviar": "No se confirmó el envío. Vuelve a tocar «Enviar a Revisión»; tus documentos siguen guardados.",
     "alEnviar": "Usamos tus documentos sólo para activar tus cobros con el procesador de pagos.",
+    "cambiarReemplaza": "Reemplaza al que ya guardaste",
+    "noGuardado": "El último archivo que elegiste no se guardó: los documentos ya se habían enviado. Si era importante, escríbenos a hola@avoqado.io.",
+    "faltaDireccion": "Sólo falta la dirección de tu local. Sale en los tickets que les das a tus clientes.",
+    "ponerDireccion": "Poner la dirección",
     "documentos": {
       "ineUrl": {
         "nombre": "Identificación oficial",

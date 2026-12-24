@@ -133,6 +133,8 @@ export interface DocumentosDelNegocio {
   documentos: DocumentoDelNegocio[]
   puedeEnviar: boolean
   maxBytes: number
+  /** Ya no hay nada que subir, pero le falta la dirección del local: a dónde ir a ponerla en su panel. */
+  faltaDireccion?: string
 }
 const delNegocio = (liga: string) => `${base('negocio')}/${encodeURIComponent(liga)}`
 

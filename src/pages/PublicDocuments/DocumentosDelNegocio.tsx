@@ -26,6 +26,7 @@ function Pagina({ liga }: { liga: string }) {
   const queryClient = useQueryClient()
   const [token] = useState(() => getDocumentToken(liga))
   const [enLinea, setEnLinea] = useState(navigator.onLine)
+  const [noGuardado, setNoGuardado] = useState(false) // otro teléfono envió mientras éste subía: ese archivo se quedó fuera
   const queryKey = ['documentos-del-negocio', liga]
   const consulta = useQuery({
     queryKey,
@@ -42,7 +43,10 @@ function Pagina({ liga }: { liga: string }) {
     mutationFn: () => documentosDelNegocio.enviar(liga, token!),
     networkMode: 'always',
     retry: false,
-    onSuccess: () => queryClient.setQueryData(queryKey, (d: typeof consulta.data) => d && { ...d, estado: 'ENVIADO' as const }),
+    onSuccess: () => {
+      queryClient.setQueryData(queryKey, (d: typeof consulta.data) => d && { ...d, estado: 'ENVIADO' as const })
+      void recargar() // ya enviado, el SERVIDOR dice si falta la dirección del local
+    },
     onError: error => void (respuesta(error) && recargar()),
   })
   useEffect(() => {
@@ -98,8 +102,30 @@ function Pagina({ liga }: { liga: string }) {
           {t('abriendo')}
         </p>
       )
-    if (data.estado === 'ENVIADO') return aviso(comun('successTitle'), t('recibidos', { negocio: data.negocio }), undefined, true)
-    if (data.estado === 'APROBADO') return aviso(t('aprobadosTitulo'), t('aprobados', { negocio: data.negocio }), alPanel, true)
+    if (data.estado === 'ENVIADO' || data.estado === 'APROBADO') {
+      const enviado = data.estado === 'ENVIADO'
+      return aviso(
+        enviado ? comun('successTitle') : t('aprobadosTitulo'),
+        t(enviado ? 'recibidos' : 'aprobados', { negocio: data.negocio }),
+        <>
+          {noGuardado && (
+            <p className="mt-4 rounded-xl border border-destructive/40 p-4 text-sm" role="alert">
+              {t('noGuardado')}
+            </p>
+          )}
+          {data.faltaDireccion && (
+            <>
+              <p className="mt-4 leading-relaxed">{t('faltaDireccion')}</p>
+              <Button asChild className="mt-6 min-h-11">
+                <a href={data.faltaDireccion}>{t('ponerDireccion')}</a>
+              </Button>
+            </>
+          )}
+          {!enviado && !data.faltaDireccion && alPanel}
+        </>,
+        true,
+      )
+    }
     return (
       <div className="document-form mx-auto mt-8 max-w-2xl">
         <p className="document-eyebrow">{data.negocio}</p>
@@ -130,6 +156,7 @@ function Pagina({ liga }: { liga: string }) {
             bloqueado={!enLinea || enviar.isPending}
             subir={(archivo, avance) => documentosDelNegocio.subir(liga, token, documento.key, archivo, avance)}
             alTerminar={recargar}
+            alQuedarFuera={() => setNoGuardado(true)}
           />
         ))}
         {enviar.isError && (
@@ -181,6 +208,7 @@ function Documento(props: {
   bloqueado: boolean
   subir: (archivo: File, avance: (porcentaje: number) => void) => Promise<unknown>
   alTerminar: () => Promise<unknown>
+  alQuedarFuera: () => void
 }) {
   const { documento, maxBytes, bloqueado } = props
   const { t } = useTranslation('publicDocuments', { keyPrefix: 'negocio' })
@@ -197,7 +225,11 @@ function Documento(props: {
     },
     networkMode: 'always',
     retry: false,
-    onError: error => void (respuesta(error)?.data?.code === YA_ENVIADOS && props.alTerminar()),
+    onError: error => {
+      if (respuesta(error)?.data?.code !== YA_ENVIADOS) return
+      props.alQuedarFuera()
+      void props.alTerminar()
+    },
   })
   const elegir = (archivo?: File) => {
     if (!archivo) return
@@ -208,8 +240,11 @@ function Documento(props: {
   }
   const nombre = t(`documentos.${documento.key}.nombre`)
   const guardado = documento.estado === 'GUARDADO'
-  const permanente = respuesta(carga.error)?.status === 400
-  const error = rechazado || (carga.isError && ((permanente && respuesta(carga.error)?.data?.message) || t('errorAlSubir')))
+  const estatus = respuesta(carga.error)?.status ?? 0
+  const permanente = estatus === 400
+  // Un 429 también trae su razón («Van muchos archivos por hoy…»); lo demás es la conexión.
+  const error =
+    rechazado || (carga.isError && (([400, 429].includes(estatus) && respuesta(carga.error)?.data?.message) || t('errorAlSubir')))
   const apagado = bloqueado || carga.isPending
   return (
     <section className="document-requirement" aria-labelledby={`doc-${documento.key}`}>
@@ -256,7 +291,14 @@ function Documento(props: {
           <span className="document-upload-icon">
             <Upload className="size-4" aria-hidden="true" />
           </span>
-          {t(guardado ? 'cambiarArchivo' : 'elegirArchivo')}
+          {guardado ? (
+            <span>
+              {t('cambiarArchivo')}
+              <span className="block text-xs font-normal text-muted-foreground">{t('cambiarReemplaza')}</span>
+            </span>
+          ) : (
+            t('elegirArchivo')
+          )}
           <input
             className="sr-only"
             type="file"

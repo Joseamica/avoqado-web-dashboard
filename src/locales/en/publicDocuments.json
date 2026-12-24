@@ -85,7 +85,7 @@
     "irAlPanel": "Go to my dashboard",
     "recibidos": "The Avoqado team will review the documents for {{negocio}}. We'll email you as soon as they're ready.",
     "aprobadosTitulo": "Your documents are approved",
-    "aprobados": "Nothing is missing for {{negocio}}.",
+    "aprobados": "We reviewed them and they are fine. If we asked you for anything else for {{negocio}}, upload it from your dashboard.",
     "sinConexion": "You're offline. Anything marked “Saved” is safe; reconnect to keep uploading.",
     "cuantos": "{{listos}} of {{total}} documents ready",
     "guardado": "Saved",
@@ -99,6 +99,10 @@
     "enviando": "Submitting…",
     "errorAlEnviar": "The submission wasn't confirmed. Tap “Submit for Review” again; your documents are still saved.",
     "alEnviar": "We use your documents only to activate your payments with the payment processor.",
+    "cambiarReemplaza": "Replaces the one you already saved",
+    "noGuardado": "The last file you chose was not saved: the documents had already been sent. If it matters, write to hola@avoqado.io.",
+    "faltaDireccion": "Only your location’s address is missing. It appears on the receipts you give your customers.",
+    "ponerDireccion": "Add the address",
     "documentos": {
       "ineUrl": {
         "nombre": "Official ID",

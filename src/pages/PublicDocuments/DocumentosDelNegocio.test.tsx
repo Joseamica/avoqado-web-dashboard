@@ -111,6 +111,7 @@ describe('subir los documentos desde el correo', () => {
     fireEvent.click(enviar())
     expect(await screen.findByRole('alert')).toHaveTextContent('No se confirmó el envío')
     expect(api.enviar).toHaveBeenCalledTimes(1)
+    api.ver.mockResolvedValue(datos([], { estado: 'ENVIADO', documentos: [] }))
     fireEvent.click(enviar())
     expect(await screen.findByRole('heading', { name: 'Recibimos tus documentos' })).toBeVisible()
   })
@@ -143,6 +144,36 @@ describe('subir los documentos desde el correo', () => {
     await screen.findByText('0 de 4 documentos listos')
     elegir('Identificación oficial')
     expect(await screen.findByText('Recibimos tus documentos')).toBeVisible()
+    // Y no le hace creer que ese archivo también entró.
+    expect(screen.getByRole('alert')).toHaveTextContent('El último archivo que elegiste no se guardó')
+  })
+
+  it.each(['ENVIADO', 'APROBADO'] as const)('%s: si falta la dirección del local, lo dice y lleva a ponerla', async estado => {
+    api.ver.mockResolvedValue(datos([], { estado, documentos: [], faltaDireccion: '/venues/estetica-luna/activar-cobros' }))
+    montar()
+    expect(await screen.findByText(/Sólo falta la dirección de tu local/)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Poner la dirección' })).toHaveAttribute('href', '/venues/estetica-luna/activar-cobros')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('recién enviado también dice que falta la dirección, sin recargar la página', async () => {
+    api.ver
+      .mockResolvedValueOnce(datos(CUATRO))
+      .mockResolvedValue(datos([], { estado: 'ENVIADO', documentos: [], faltaDireccion: '/venues/x/activar-cobros' }))
+    api.enviar.mockResolvedValue(undefined)
+    montar()
+    await waitFor(() => expect(enviar()).toBeEnabled())
+    fireEvent.click(enviar())
+    expect(await screen.findByRole('link', { name: 'Poner la dirección' })).toBeVisible()
+  })
+
+  it('al cambiar uno guardado avisa que quita el anterior, y el tope del día dice su razón', async () => {
+    api.ver.mockResolvedValue(datos(['ineUrl']))
+    api.subir.mockRejectedValue(falla(429, { message: 'Van muchos archivos por hoy. Sigue mañana o desde tu panel.' }))
+    montar()
+    expect(await screen.findByText('Reemplaza al que ya guardaste')).toBeVisible()
+    elegir('Identificación oficial')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Van muchos archivos por hoy')
   })
 
   it.each([
