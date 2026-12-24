@@ -1907,6 +1907,8 @@ export interface SessionVenue {
   currency: string
   // El rol que el usuario logueado tiene EN ESTE venue específico
   role: StaffRole
+  // Cómo se llama ese puesto en este negocio (lo manda el SERVIDOR; los anteriores no)
+  roleDisplayName?: string | null
   // Venue operational status (single source of truth)
   // Use status === 'TRIAL' to check if venue is in demo mode
   status?: VenueStatus
