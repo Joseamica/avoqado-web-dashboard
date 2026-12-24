@@ -732,8 +732,7 @@
       "classUpfrontDefaultTooltip": "Default upfront-payment behavior for classes: pay at the venue or require prepayment at booking. Each class can override this.",
       "options": {
         "required": "Prepayment required",
-        "at_venue": "Pay at venue",
-        "optional": "Optional (no longer available)"
+        "at_venue": "Pay at venue"
       }
     },
     "deposits": {

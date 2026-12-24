@@ -85,7 +85,7 @@ describe('Configuración de Reservaciones en pestañas (D680)', () => {
         requiredForPartySizeGte: 4,
         paymentWindowHrs: null,
       },
-      payments: { appointmentUpfrontDefault: 'optional', classUpfrontDefault: 'required' },
+      payments: { appointmentUpfrontDefault: 'at_venue', classUpfrontDefault: 'required' },
       publicBooking: {
         enabled: true,
         requirePhone: false,
@@ -231,19 +231,17 @@ describe('Configuración de Reservaciones en pestañas (D680)', () => {
     expect(within(panel('citas')).getByText('settings.onlineCharge.missingUpfront')).toBeVisible()
   })
 
-  // hz:0adff0ce:D2: «Opcional (el cliente elige)» nunca dejó elegir. No se ofrece; quien lo tenía lo ve y puede cambiarlo.
-  it('«Opcional» sólo sale donde ya estaba guardado, y al elegir otra ya no vuelve', async () => {
-    const user = userEvent.setup()
-    renderSettings([`${SETTINGS_PATH}#citas`])
+  // hz:0adff0ce:D2: «Opcional (el cliente elige)» nunca dejó elegir; se cobraba igual que «Pagar en el local».
+  it('el cobro por adelantado ofrece sólo lo que hace, y un «Opcional» guardado se ve como «Pagar en el local»', async () => {
+    renderSettings([`${SETTINGS_PATH}#citas`]) // guardado: citas 'optional'
     await screen.findByText('settings.title')
-    const valores = (label: string) => [...(select(label) as HTMLSelectElement).options].map(o => o.value).filter(Boolean)
 
-    expect(select('settings.payments.appointmentUpfrontDefault')).toHaveValue('optional')
-    await user.selectOptions(select('settings.payments.appointmentUpfrontDefault'), 'at_venue')
-    expect(valores('settings.payments.appointmentUpfrontDefault')).toEqual(['required', 'at_venue'])
-
-    await user.click(tab(/settings\.tabs\.classes/))
-    expect(valores('settings.payments.classUpfrontDefault')).toEqual(['required', 'at_venue'])
+    expect(select('settings.payments.appointmentUpfrontDefault')).toHaveValue('at_venue')
+    expect(within(tab(/settings\.tabs\.appointments/)).queryByRole('img', { name: 'settings.tabs.unsaved' })).toBeNull()
+    for (const label of ['settings.payments.appointmentUpfrontDefault', 'settings.payments.classUpfrontDefault']) {
+      const lista = screen.getByRole<HTMLSelectElement>('combobox', { name: label, hidden: true })
+      expect([...lista.options].map(o => o.value).filter(Boolean)).toEqual(['required', 'at_venue'])
+    }
   })
 
   it('la pestaña con cambios sin guardar lleva su punto', async () => {

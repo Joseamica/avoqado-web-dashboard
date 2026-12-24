@@ -732,8 +732,7 @@
       "classUpfrontDefaultTooltip": "Cómo se cobra una clase por defecto: pagar en el local o requerir prepago al reservar. Cada clase puede sobreescribirlo.",
       "options": {
         "required": "Prepago obligatorio",
-        "at_venue": "Pagar en el local",
-        "optional": "Opcional (ya no está disponible)"
+        "at_venue": "Pagar en el local"
       }
     },
     "deposits": {

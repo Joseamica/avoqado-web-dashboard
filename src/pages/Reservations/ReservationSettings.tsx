@@ -472,6 +472,12 @@ function OnlineChargeStatus({ canChargeOnline, fullBasePath }: { canChargeOnline
 const nullableNumber = (validator: z.ZodNumber) =>
   z.preprocess(v => (v === '' || v === null || v === undefined ? null : Number(v)), validator.nullable())
 
+/**
+ * «Opcional (el cliente elige)» se quitó (hz:0adff0ce:D2): la página de reservas nunca dejó elegir y el SERVIDOR lo cobra igual que
+ * «Pagar en el local». Quien lo tenga guardado ve eso, que es lo que pasa.
+ */
+const cobroPorAdelantado = (guardado: 'required' | 'at_venue' | 'optional') => (guardado === 'optional' ? 'at_venue' : guardado)
+
 const settingsSchema = z.object({
   // Scheduling
   slotIntervalMin: z.coerce.number().min(5).max(120),
@@ -491,8 +497,8 @@ const settingsSchema = z.object({
   depositPercentage: nullableNumber(z.number().min(0).max(100)),
   depositPartySizeGte: nullableNumber(z.number().min(1)),
   // Payments — type-aware upfront defaults (separate per type)
-  appointmentUpfrontDefault: z.enum(['required', 'at_venue', 'optional']),
-  classUpfrontDefault: z.enum(['required', 'at_venue', 'optional']),
+  appointmentUpfrontDefault: z.enum(['required', 'at_venue']),
+  classUpfrontDefault: z.enum(['required', 'at_venue']),
   // Public booking
   publicBookingEnabled: z.boolean(),
   showStaffPicker: z.boolean(),
@@ -674,8 +680,8 @@ export default function ReservationSettings() {
         depositFixedAmount: settings.deposits.fixedAmount,
         depositPercentage: settings.deposits.percentageOfTotal,
         depositPartySizeGte: settings.deposits.requiredForPartySizeGte,
-        appointmentUpfrontDefault: settings.payments?.appointmentUpfrontDefault ?? 'at_venue',
-        classUpfrontDefault: settings.payments?.classUpfrontDefault ?? 'required',
+        appointmentUpfrontDefault: cobroPorAdelantado(settings.payments?.appointmentUpfrontDefault ?? 'at_venue'),
+        classUpfrontDefault: cobroPorAdelantado(settings.payments?.classUpfrontDefault ?? 'required'),
         publicBookingEnabled: settings.publicBooking.enabled,
         showStaffPicker: staffAwareSettings.showStaffPicker,
         requirePhone: settings.publicBooking.requirePhone,
@@ -1465,10 +1471,6 @@ export default function ReservationSettings() {
                           {t('settings.payments.options.required')}
                         </SelectItem>
                         <SelectItem value="at_venue">{t('settings.payments.options.at_venue')}</SelectItem>
-                        {/* La página de reservas nunca dejó elegir: sólo se enseña a quien ya lo tenía (hz:0adff0ce:D2). */}
-                        {formValues.classUpfrontDefault === 'optional' && (
-                          <SelectItem value="optional">{t('settings.payments.options.optional')}</SelectItem>
-                        )}
                       </SelectContent>
                     </Select>
                   </SettingRow>
@@ -1575,9 +1577,6 @@ export default function ReservationSettings() {
                           {t('settings.payments.options.required')}
                         </SelectItem>
                         <SelectItem value="at_venue">{t('settings.payments.options.at_venue')}</SelectItem>
-                        {formValues.appointmentUpfrontDefault === 'optional' && (
-                          <SelectItem value="optional">{t('settings.payments.options.optional')}</SelectItem>
-                        )}
                       </SelectContent>
                     </Select>
                   </SettingRow>
