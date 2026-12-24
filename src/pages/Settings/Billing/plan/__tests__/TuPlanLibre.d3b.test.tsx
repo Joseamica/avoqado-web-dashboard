@@ -334,6 +334,7 @@ describe('TuPlanLibre · botones de D3b', () => {
   it('en el plan que ya paga dice «Ya lo pagas» en vez de «Elegir», sólo en el intervalo que paga', async () => {
     pinta(conCortesiaEncima(CON_SUSCRIPCION), () => true, BASICO_Y_PRO)
     expect(columna('BASICO_2').getByText('Ya lo pagas')).toBeInTheDocument()
+    expect(document.getElementById('tu-plan-PRO')).toHaveAttribute('tabindex', '-1') // «Ver Plan X» le pasa el foco
     expect(columna('BASICO_2').queryByRole('button', { name: 'Elegir' })).toBeNull()
     expect(columna('PRO').getByRole('button', { name: 'Elegir' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Anual' }))
