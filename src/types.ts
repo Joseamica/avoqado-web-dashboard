@@ -1461,7 +1461,7 @@ export interface Modifier {
     currentStock: number
     costPerUnit?: number | string | null
   } | null
-  quantityPerUnit?: number | null // Amount of raw material per modifier unit
+  quantityPerUnit?: number | string | null // Amount of raw material per modifier unit (Decimal: the API sends it as text)
   unit?: Unit | string | null // Unit of measurement
   inventoryMode?: ModifierInventoryMode | null // ADDITION or SUBSTITUTION
   /** Platillo del menú que este extra «es» (encargo 27771e): al venderse descuenta su inventario. */

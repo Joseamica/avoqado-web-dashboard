@@ -56,7 +56,7 @@ describe('CreateModifier — SKU del extra (el código del OTRO POS, que sale im
     const user = userEvent.setup()
     renderCreate()
 
-    await user.type(screen.getByPlaceholderText('Ej: Sin sal, Con queso extra...'), 'Shot de espresso')
+    await user.type(screen.getByPlaceholderText('Ej: Grande, Extra...'), 'Shot de espresso')
     await user.type(screen.getByLabelText('SKU'), '  P000672 ')
     await user.click(screen.getByRole('button', { name: 'Crear Modificador' }))
 
@@ -71,7 +71,7 @@ describe('CreateModifier — SKU del extra (el código del OTRO POS, que sale im
     const user = userEvent.setup()
     renderCreate()
 
-    await user.type(screen.getByPlaceholderText('Ej: Sin sal, Con queso extra...'), 'Shot de espresso')
+    await user.type(screen.getByPlaceholderText('Ej: Grande, Extra...'), 'Shot de espresso')
     await user.click(screen.getByRole('button', { name: 'Crear Modificador' }))
 
     await waitFor(() => expect(createCalls).toHaveLength(1))

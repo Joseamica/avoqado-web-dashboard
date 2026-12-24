@@ -20,7 +20,7 @@ export function MessagesTab({ venueId }: MessagesTabProps) {
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-sm font-medium">Mensajes a terminales</h3>
-          <p className="text-xs text-muted-foreground">Envia anuncios, encuestas y acciones a las terminales TPV</p>
+          <p className="text-xs text-muted-foreground">Envía anuncios, encuestas y acciones a las terminales TPV</p>
         </div>
         <PermissionGate permission="tpv-messages:send">
           <Button size="sm" onClick={() => setShowCreateDialog(true)}>

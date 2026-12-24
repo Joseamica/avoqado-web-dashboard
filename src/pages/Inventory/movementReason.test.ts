@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import i18next from 'i18next'
 import { describe, expect, it } from 'vitest'
 import en from '@/locales/en/inventory.json'
@@ -125,6 +126,22 @@ describe('translateReason', () => {
   it.each(CASOS)('%s', async (guardado, enEspanol, enIngles) => {
     expect(translateReason(await panel('es'), guardado, 1)).toBe(enEspanol)
     expect(translateReason(await panel('en'), guardado, 1)).toBe(enIngles)
+  })
+
+  it('una venta: en el historial, una palabra; en los movimientos de un ingrediente, de qué platillo fue', async () => {
+    const [es, en] = [await panel('es'), await panel('en')]
+    expect(translateReason(es, 'Sold 4x Tacos al Pastor', 1)).toBe('vendido')
+    expect(translateReason(es, 'Sold 4x Tacos al Pastor', -0.6, true)).toBe('Venta: 4 × Tacos al Pastor')
+    expect(translateReason(es, 'Sold 0.5x Arrachera', -0.5, true)).toBe('Venta: 0.5 × Arrachera')
+    expect(translateReason(en, 'Sold 4x Tacos al Pastor', -0.6, true)).toBe('Sale: 4 × Tacos al Pastor')
+  })
+
+  it.each([
+    'pages/Inventory/components/StockMovementsDialog',
+    'pages/Inventory/components/InventoryMovementsDialog',
+    'components/inventory/RecentMovementsSection',
+  ])('%s no pinta el motivo crudo que guarda el servidor', archivo => {
+    expect(readFileSync(`src/${archivo}.tsx`, 'utf8')).not.toMatch(/>\{movement\.reason\}</)
   })
 
   it('lo que escribió una persona se muestra tal cual', async () => {

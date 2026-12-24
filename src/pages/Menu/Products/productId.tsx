@@ -184,12 +184,13 @@ export default function ProductId() {
 
       const payload: any = {
         name: formValues.name,
-        description: formValues.description || undefined,
+        // hz:e8c8a280:D1: vacío = `null` (borrar). `undefined` no viaja en el JSON y el SERVIDOR conservaba el dato de antes.
+        description: formValues.description || null,
         price: Number(formValues.price),
         type: formValues.type,
         imageUrl: imageUrl || formValues.imageUrl || data?.imageUrl || undefined,
         sku: formValues.sku,
-        gtin: formValues.gtin || undefined,
+        gtin: formValues.gtin || null,
         categoryId: formValues.categoryId,
         modifierGroupIds: validModifierIds, // Only send valid modifier groups
         allowCreditRedemption: formValues.allowCreditRedemption,

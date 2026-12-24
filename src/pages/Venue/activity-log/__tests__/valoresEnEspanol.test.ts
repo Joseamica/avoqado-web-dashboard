@@ -1,0 +1,123 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import i18n from '@/i18n'
+import { detailValueOf, toDetailRows } from '../formatActivity'
+
+// hz:bbceb700:D11 — los nombres de los datos ya se leían en español (D8), pero los valores salían en código:
+// «Unidad: KILOGRAM», «Motivo: DROPPED», «Hecho sin internet: true».
+const filas = (entidad: string, data: Record<string, unknown>) => {
+  const t = i18n.getFixedT(i18n.language, 'organization') as unknown as (k: string, o?: Record<string, unknown>) => string
+  const rows = toDetailRows(
+    data,
+    key => {
+      const full = `activityLog.detailKeys.${key}`
+      const texto = t(full, { context: entidad })
+      return texto === full ? null : texto
+    },
+    word => t(`activityLog.words.${word}`),
+    detailValueOf(t, entidad),
+  )
+  return Object.fromEntries(rows.map(r => [r.key, r.value]))
+}
+
+const ID = 'cmx9tv3rs004uwaplusmb9w42'
+
+describe('bitácora: los valores se leen sin códigos', () => {
+  const antes = i18n.language
+  beforeAll(() => i18n.changeLanguage('es'))
+  afterAll(() => i18n.changeLanguage(antes))
+
+  it('corte de caja cerrado', () => {
+    expect(
+      filas('Shift', { source: 'NONE', outcome: 'NOT_REQUESTED', action: 'SKIPPED', expectedSource: 'CAJON', isOfflineReplay: 'true' }),
+    ).toEqual({
+      source: 'Sin conteo',
+      outcome: 'No se pidió contar',
+      action: 'No se contó',
+      expectedSource: 'La caja',
+      isOfflineReplay: 'Sí',
+    })
+  })
+
+  it('merma: unidad y motivo con las mismas palabras que la pantalla de Mermas', () => {
+    expect(
+      filas('InventoryWasteReport', {
+        unit: 'KILOGRAM',
+        reasonCode: 'DROPPED',
+        itemType: 'RAW_MATERIAL',
+        costState: 'KNOWN',
+        source: 'POS',
+      }),
+    ).toEqual({
+      unit: 'Kilogramo',
+      reasonCode: 'Se cayó / derramó',
+      itemType: 'Insumo',
+      costState: 'Conocido',
+      source: 'Punto de venta',
+    })
+  })
+
+  it('reembolso: forma de pago y motivo', () => {
+    expect(filas('Payment', { originalMethod: 'CASH', reason: 'RETURNED_GOODS' })).toEqual({
+      originalMethod: 'Efectivo',
+      reason: 'Productos devueltos',
+    })
+  })
+
+  it('el mismo código dice lo que toca en cada entidad', () => {
+    expect(filas('Reservation', { status: 'NO_SHOW', method: 'STAFF' })).toEqual({
+      status: 'No se presentó',
+      method: 'Llegada marcada a mano',
+    })
+    expect(filas('TerminalPaymentRequest', { status: 'UNKNOWN' }).status).toBe('Resultado sin confirmar')
+    expect(filas('Table', { previousStatus: 'OCCUPIED' }).previousStatus).toBe('Ocupada')
+    expect(filas('Venue', { previousStatus: 'ACTIVE' }).previousStatus).toBe('Activa')
+  })
+
+  it('una lista de productos se lee por renglón y sin ids internos', () => {
+    expect(
+      filas('Order', {
+        ingredients: [
+          { unit: 'KILOGRAM', quantity: 1, ingredient: 'Pollo', rawMaterialId: ID },
+          { unit: 'PIECE', quantity: 2, ingredient: 'Bolillo', rawMaterialId: ID },
+        ],
+      }).ingredients,
+    ).toBe('Unidad: Kilogramo · Cantidad: 1 · Ingrediente: Pollo; Unidad: Pieza · Cantidad: 2 · Ingrediente: Bolillo')
+  })
+
+  it('cocina: cada producto dice cómo estaba y cómo quedó', () => {
+    const items = [{ id: ID, before: { PREPARING: 1, READY: 0 }, after: { PREPARING: 0, READY: 1 }, orderItemId: ID }]
+    expect(filas('KdsOrder', { items }).items).toBe('Antes (En preparación: 1 · Listos: 0) · Después (En preparación: 0 · Listos: 1)')
+  })
+
+  it('una lista que sólo trae ids dice cuántos son', () => {
+    expect(filas('Order', { items: [{ id: ID }, { id: ID }] }).items).toBe('2')
+  })
+
+  it('lo que no conoce se enseña como viene', () => {
+    expect(filas('Order', { unit: 'LINGOTE', source: 'constructor', reasonCode: 'toString' })).toEqual({
+      unit: 'LINGOTE',
+      source: 'constructor',
+      reasonCode: 'toString',
+    })
+  })
+
+  // Lo que el SERVIDOR escribió en 45 días y salía con su nombre de programa bajo el título («InventoryWasteReport»).
+  it('cada cosa tiene nombre en los dos idiomas', () => {
+    const cosas = `KdsOrderItem KdsOrder TerminalPaymentRequest TerminalAttemptResolution ProductGroup InventoryWasteReport
+      TpvShiftOperation payment-activation kyc OnlineOrder OnlineOrderingSettings CelularDeCampo PlatformCharge StaffPosition Exchange
+      ProviderEventLog CreditPack GiftCard GiftCardSettings PrivacyNoticeVersion ReceiptLayout AggregatorCapacityRule InventoryMovement
+      TerminalPaymentAttemptLink VenueIvaPorProducto`.split(/\s+/)
+    for (const idioma of ['es', 'en'])
+      expect(cosas.filter(c => !i18n.exists(`organization:activityLog.entities.${c}`, { lng: idioma, fallbackLng: [] }))).toEqual([])
+  })
+
+  it('en inglés también', async () => {
+    await i18n.changeLanguage('en')
+    expect(filas('InventoryWasteReport', { unit: 'KILOGRAM', reasonCode: 'DROPPED', costState: 'NONE' })).toEqual({
+      unit: 'Kilogram',
+      reasonCode: 'Dropped/Spilled',
+      costState: 'No cost',
+    })
+    await i18n.changeLanguage('es')
+  })
+})

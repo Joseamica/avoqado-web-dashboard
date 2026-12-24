@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import en from '@/locales/en/organization.json'
 import es from '@/locales/es/organization.json'
 import { detailValueOf, toDetailRows } from '../formatActivity'
+import { leerDe } from './leerDe'
 
 // `VALID_TRANSITIONS` de `avoqado-server/src/services/dashboard/superadmin.service.ts`.
 const ESTADOS = ['ONBOARDING', 'TRIAL', 'PENDING_ACTIVATION', 'ACTIVE', 'SUSPENDED', 'ADMIN_SUSPENDED', 'CLOSED']
@@ -13,7 +14,7 @@ describe('estado anterior y nuevo de la sucursal, en palabras', () => {
     ['es', es],
     ['en', en],
   ])('%s: todos los estados tienen su palabra en los dos campos', (_idioma, bundle) => {
-    const valueOf = detailValueOf(() => bundle.activityLog.detailValues)
+    const valueOf = detailValueOf(leerDe(bundle))
     for (const campo of ['previousStatus', 'newStatus']) {
       for (const estado of ESTADOS) expect(valueOf(campo, estado), `${campo} ${estado}`).toEqual(expect.stringMatching(/\S/))
     }
@@ -25,7 +26,7 @@ describe('estado anterior y nuevo de la sucursal, en palabras', () => {
       { previousStatus: 'ACTIVE', newStatus: 'ADMIN_SUSPENDED', reason: 'Falta de pago' },
       key => claves[key] ?? null,
       word => word,
-      detailValueOf(() => es.activityLog.detailValues),
+      detailValueOf(leerDe(es)),
     )
     expect(filas.map(f => `${f.label}: ${f.value}`)).toEqual([
       'Estado anterior: Activa',

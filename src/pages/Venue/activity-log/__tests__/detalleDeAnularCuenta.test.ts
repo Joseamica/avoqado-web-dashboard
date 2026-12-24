@@ -91,7 +91,7 @@ describe('bitácora: el detalle de anular una cuenta se lee sin códigos ni ids 
     expect(valueOf('canal', 'payCashOrder:cola')).toBe('Efectivo cobrado sin internet')
     expect(valueOf('canal', 'payCashOrder:registro')).toBe('Efectivo en el POS')
     expect(valueOf('camino', 'caminoNuevo')).toBeNull()
-    expect(detailValueOf(() => 'activityLog.detailValues')('camino', 'cancelOrder')).toBeNull()
+    expect(detailValueOf(ruta => ruta)('camino', 'cancelOrder')).toBeNull()
   })
 
   it('un camino que el DASHBOARD todavía no conoce sale como viene, no vacío', () => {
