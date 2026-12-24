@@ -1012,7 +1012,32 @@
       "ContratoLocal": "Acceso al plan",
       "CobroAlVencer": "Tarjeta del plan",
       "IntentoDePago": "Pago por transferencia",
-      "OnboardingProgress": "Alta del negocio"
+      "OnboardingProgress": "Alta del negocio",
+      "KdsOrderItem": "Producto en cocina",
+      "KdsOrder": "Comanda",
+      "TerminalPaymentRequest": "Cobro en la terminal",
+      "TerminalAttemptResolution": "Cobro en la terminal",
+      "TerminalPaymentAttemptLink": "Cobro en la terminal",
+      "ProductGroup": "Producto con variantes",
+      "InventoryWasteReport": "Merma",
+      "InventoryMovement": "Movimiento de inventario",
+      "TpvShiftOperation": "Corte de caja",
+      "payment-activation": "Activación de cobros",
+      "kyc": "Documentos del negocio",
+      "OnlineOrderingSettings": "Ajustes de la tienda en línea",
+      "OnlineOrder": "Pedido en línea",
+      "CelularDeCampo": "Celular de campo",
+      "PlatformCharge": "Cobro de Avoqado",
+      "StaffPosition": "Puesto",
+      "Exchange": "Cambio de producto",
+      "ProviderEventLog": "Aviso del procesador de pagos",
+      "CreditPack": "Paquete",
+      "GiftCard": "Tarjeta de regalo",
+      "GiftCardSettings": "Ajustes de tarjetas de regalo",
+      "PrivacyNoticeVersion": "Aviso de privacidad",
+      "ReceiptLayout": "Diseño del ticket",
+      "AggregatorCapacityRule": "Lugares para pases",
+      "VenueIvaPorProducto": "IVA por producto"
     },
     "detailKeys": {
       "cuentaPedida": "Cuenta que se quiso cobrar",
@@ -1651,7 +1676,30 @@
       "cancelAtPeriodEnd": "Se cancela al terminar el periodo",
       "historial": "Historial",
       "cortaElAcceso": "Corta el acceso",
-      "gracePeriodEndsAt": "Días de gracia hasta"
+      "gracePeriodEndsAt": "Días de gracia hasta",
+      "stationId": "Estación",
+      "barrido": "Ya se había juntado antes",
+      "available": "Disponible",
+      "requested": "Pedido",
+      "newTotal": "Total nuevo",
+      "oldTotal": "Total anterior",
+      "unlimited": "Ilimitado",
+      "barcode": "Código de barras",
+      "restock": "Regresa al inventario",
+      "counted": "Contado",
+      "difference": "Diferencia",
+      "giftCardId": "Tarjeta de regalo",
+      "at": "Hora",
+      "replay": "Reenvío",
+      "protocol": "Protocolo",
+      "values": "Valores",
+      "optionName": "Opción",
+      "resumen": "Resumen",
+      "label": "Nombre",
+      "tierLevel": "Nivel",
+      "rewardType": "Tipo de premio",
+      "rewardPercent": "Premio (%)",
+      "rate": "Tasa"
     },
     "actions": {
       "ACCOUNTING_MAPPING_SEEDED": "Mapeo contable generado",
@@ -2965,7 +3013,10 @@
         "IMPORTE_DISTINTO": "El importe cambió",
         "SIN_COBRAR_EN_SU_VENTANA": "No se pudo cobrar a tiempo",
         "COBERTURA_ALARGADA": "El plan se extendió",
-        "RECHAZO_DEL_BANCO": "El banco rechazó la tarjeta"
+        "RECHAZO_DEL_BANCO": "El banco rechazó la tarjeta",
+        "CELULAR_NUEVO": "Se activó en otro celular",
+        "SHOW_QR": "Ver el código",
+        "REPRINT": "Reimprimir"
       },
       "motivo_VenueFeature": {
         "GRACIA_VENCIDA": "Se acabaron los días de gracia",
@@ -3034,7 +3085,9 @@
         "CONTRATO": "Suscripción",
         "CONTRATO_EN_GRACIA": "Suscripción con un cobro pendiente",
         "FACTURA": "Factura de Stripe",
-        "NADA": "Sin cobro programado"
+        "NADA": "Sin cobro programado",
+        "LIMPIEZA_VENTA_COBRAR_ABANDONADA": "Limpieza automática de ventas sin cobrar",
+        "TPV_COBRAR_ATRAS_SIN_COBRO": "Salir de «Cobrar» en la terminal sin cobrar"
       },
       "canal": {
         "recordOrderPayment": "Cobro registrado",
@@ -3065,7 +3118,16 @@
         "MISSING_FEATURES": "Me falta una función",
         "TOO_COMPLEX": "Es difícil de usar",
         "SWITCHED_SERVICE": "Me cambio a otra herramienta",
-        "TEMPORARY": "Cierre o pausa temporal"
+        "TEMPORARY": "Cierre o pausa temporal",
+        "no_venue_access": "No tiene acceso a esta sucursal",
+        "NOT_OWNER_OR_ADMIN": "No es dueño ni administrador",
+        "UPLOAD_NOT_OWNER_OR_ADMIN": "No es dueño ni administrador",
+        "logout_all_devices": "Cerró la sesión en todos sus aparatos",
+        "too_many_failed_logins": "Demasiados intentos fallidos",
+        "SUPERVISOR_COLLECTION": "La recogió el supervisor",
+        "DAMAGED_SIM": "SIM dañada",
+        "STAFF_TERMINATED": "La persona ya no trabaja aquí",
+        "TASTE": "No le gustó"
       },
       "reason_VenueFeature": {
         "OTHER": "Otro"
@@ -3129,11 +3191,19 @@
         "PRUEBA": "Prueba",
         "CORTESIA": "Cortesía",
         "PREPAGO": "Prepago",
-        "PRORROGA": "Días de gracia"
+        "PRORROGA": "Días de gracia",
+        "FIXED_AMOUNT": "Monto fijo",
+        "PERCENTAGE": "Porcentaje"
       },
       "origen": {
         "RENOVACION": "Renovación",
-        "APUNTE": "Tarjeta guardada"
+        "APUNTE": "Tarjeta guardada",
+        "SQL": "Corrección de Avoqado",
+        "MCP": "Asistente de IA",
+        "PANEL": "Panel web",
+        "PROBE": "Pregunta a la terminal",
+        "TIMER": "Se acabó el tiempo",
+        "CANCEL_DISPOSITION": "Respuesta a la cancelación"
       },
       "desde": {
         "STRIPE": "El panel de Stripe"
@@ -3151,7 +3221,9 @@
         "barrido": "Revisión automática",
         "plan-regalado": "Plan de cortesía",
         "prueba-local": "Al empezar su prueba",
-        "compra-del-alta": "Al comprar su plan en el alta"
+        "compra-del-alta": "Al comprar su plan en el alta",
+        "onboarding_wizard": "Al terminar el alta",
+        "webhook": "Aviso del banco"
       },
       "unknownStaffId": {
         "system": "Sistema"
@@ -3164,6 +3236,304 @@
       "featureCode": {
         "PLAN_PRO": "Plan Pro",
         "PLAN_PREMIUM": "Plan Premium"
+      },
+      "source": {
+        "PAYMENT": "Cobro",
+        "IMPORT": "Importación",
+        "CAJA_MOVIL": "Caja del punto de venta",
+        "TURNO_TPV": "Caja de la terminal",
+        "POS": "Punto de venta",
+        "pos": "Punto de venta",
+        "MOBILE": "Punto de venta",
+        "mobile": "Punto de venta",
+        "POS_ANDROID": "POS Android",
+        "TPV": "Terminal",
+        "tpv": "Terminal",
+        "campo": "App de campo",
+        "BACKOFFICE": "Panel web",
+        "DASHBOARD": "Panel web",
+        "dashboard": "Panel web",
+        "MCP": "Asistente de IA",
+        "customer-mcp": "Asistente de IA",
+        "KIOSK": "Kiosco",
+        "RECONCILER": "Revisión automática",
+        "CORRECCION_MANUAL_PRODUCCION": "Corrección de Avoqado"
+      },
+      "source_Shift": {
+        "NEW": "Pantalla de cierre",
+        "LEGACY": "Pantalla de cierre anterior",
+        "NONE": "Sin conteo"
+      },
+      "outcome_Shift": {
+        "APPLIED": "Se guardó el conteo",
+        "LEGACY_APPLIED": "Se guardó el conteo",
+        "SKIPPED": "Se cerró sin contar",
+        "NOT_REQUESTED": "No se pidió contar",
+        "IGNORED_DISABLED": "El conteo estaba apagado",
+        "IGNORED_INVALID": "Conteo no válido: no se guardó",
+        "IGNORED_OVERFLOW": "Diferencia demasiado grande: no se guardó"
+      },
+      "action_Shift": {
+        "COUNTED": "Se contó el efectivo",
+        "SKIPPED": "No se contó"
+      },
+      "expectedSource": {
+        "CAJON": "La caja",
+        "TURNO": "El corte de caja",
+        "DESCONOCIDO": "No se sabe"
+      },
+      "openingDisposition": {
+        "OWN": "Se abrió en este aparato",
+        "ADOPTED": "Se unió a la caja que ya estaba abierta"
+      },
+      "ajusteDeReloj": {
+        "FUTURO": "El reloj del aparato iba adelantado",
+        "DEMASIADO_VIEJO": "La hora del aparato era demasiado vieja"
+      },
+      "itemType": {
+        "RAW_MATERIAL": "Insumo",
+        "PRODUCT": "Producto"
+      },
+      "costState": {
+        "KNOWN": "Conocido",
+        "PARTIAL": "Conocido en parte",
+        "UNKNOWN": "No se conoce",
+        "NONE": "Sin costo"
+      },
+      "inventoryMethod": {
+        "RECIPE": "Por receta",
+        "QUANTITY": "Por piezas"
+      },
+      "type": {
+        "ADJUSTMENT": "Ajuste",
+        "adjustment": "Ajuste",
+        "PURCHASE": "Compra",
+        "purchase": "Compra",
+        "COUNT": "Conteo",
+        "CYCLE": "Conteo parcial",
+        "FULL": "Conteo completo",
+        "FOOD_AND_BEV": "Alimentos y bebidas",
+        "REGULAR": "Artículo",
+        "TPV_ANDROID": "Terminal",
+        "POS_ANDROID": "POS Android",
+        "POS_IOS": "POS iPad o iPhone",
+        "POS_DESKTOP": "POS Windows"
+      },
+      "stage": {
+        "PRE_DEDUCTION": "Antes de descontar"
+      },
+      "previousStatus_Table": {
+        "AVAILABLE": "Libre",
+        "OCCUPIED": "Ocupada",
+        "RESERVED": "Reservada",
+        "CLEANING": "En limpieza"
+      },
+      "reason_Payment": {
+        "NO_SHIFT": "No había corte de caja abierto",
+        "SALE_SHIFT_CLOSED": "El corte de caja de la venta ya estaba cerrado",
+        "CUSTOMER_REQUEST": "Lo pidió el cliente"
+      },
+      "status_Payment": {
+        "PENDING": "Pendiente"
+      },
+      "status_AreaTicketPrintAttempt": {
+        "PRINTED": "Impreso",
+        "FAILED": "No se imprimió",
+        "PENDING": "Pendiente"
+      },
+      "kind": {
+        "ORIGINAL": "Original",
+        "REPRINT": "Reimpresión"
+      },
+      "errorCode": {
+        "PRINT_FAILED": "No se pudo imprimir"
+      },
+      "saleStatus": {
+        "COMPLETED": "Completada",
+        "PENDING": "Pendiente",
+        "CANCELLED": "Cancelada"
+      },
+      "channel": {
+        "recordOrderPayment": "Cobro registrado",
+        "recordFastPayment": "Pago rápido",
+        "payCashOrder": "Efectivo en el POS",
+        "payGiftCardBalanceOnOrder": "Tarjeta de regalo",
+        "issueRefund": "Reembolso",
+        "exchange": "Cambio de producto"
+      },
+      "method": {
+        "pin": "PIN",
+        "password": "Contraseña",
+        "google": "Google"
+      },
+      "fromState": {
+        "ADMIN_HELD": "En almacén",
+        "SUPERVISOR_HELD": "Con supervisor",
+        "PROMOTER_PENDING": "Pendiente de aceptar",
+        "PROMOTER_HELD": "Con promotor",
+        "PROMOTER_REJECTED": "Rechazada por el promotor",
+        "SOLD": "Vendida"
+      },
+      "toState": {
+        "ADMIN_HELD": "En almacén",
+        "SUPERVISOR_HELD": "Con supervisor",
+        "PROMOTER_PENDING": "Pendiente de aceptar",
+        "PROMOTER_HELD": "Con promotor",
+        "PROMOTER_REJECTED": "Rechazada por el promotor",
+        "SOLD": "Vendida"
+      },
+      "previousStatus_SaleVerification": {
+        "PENDING": "En revisión por administración",
+        "PROCESSING": "Procesándose",
+        "COMPLETED": "Aprobada",
+        "FAILED": "Revisar por promotor",
+        "REJECTED": "Rechazada",
+        "SKIPPED": "Sin verificar"
+      },
+      "newStatus_SaleVerification": {
+        "PENDING": "En revisión por administración",
+        "PROCESSING": "Procesándose",
+        "COMPLETED": "Aprobada",
+        "FAILED": "Revisar por promotor",
+        "REJECTED": "Rechazada",
+        "SKIPPED": "Sin verificar"
+      },
+      "decision": {
+        "APPROVE": "Aprobar",
+        "REJECT": "Regresar para corregir",
+        "REJECT_FINAL": "Rechazar",
+        "ELIGIBLE": "Sí le toca sello",
+        "NOT_PAID": "La venta no está pagada completa"
+      },
+      "slot": {
+        "VINCULACION": "Vinculación",
+        "PORTABILIDAD": "Portabilidad"
+      },
+      "field": {
+        "linkingNumber": "Número de vinculación",
+        "portedNumber": "Número portado",
+        "city": "Ciudad"
+      },
+      "campo": {
+        "imageUrl": "Foto"
+      },
+      "noChargeCause": {
+        "NO_RESPONSE": "La terminal no contestó",
+        "ACK_TIMEOUT": "La terminal no confirmó que recibió el cobro",
+        "TERMINAL_GONE": "La terminal se desconectó"
+      },
+      "priorFailureCode": {
+        "NO_RESPONSE": "La terminal no contestó",
+        "ACK_TIMEOUT": "La terminal no confirmó que recibió el cobro",
+        "TERMINAL_GONE": "La terminal se desconectó",
+        "CANCELLED": "Se canceló",
+        "TIMED_OUT": "Se acabó el tiempo",
+        "TPV_ERROR": "Error en la terminal",
+        "CANCEL_UNANSWERED": "La terminal no contestó la cancelación",
+        "EXECUTION_CLOSED": "La terminal ya no lo estaba cobrando",
+        "AUTO_RELEASED": "Se liberó sola",
+        "MANUAL_RECONCILE": "Se revisó a mano"
+      },
+      "evidence": {
+        "NOT_FOUND_UNKNOWN_PROVENANCE": "La terminal no lo tiene y no se sabe si le llegó",
+        "NOT_FOUND_AFTER_DELIVERY": "La terminal no lo tiene, aunque sí se le mandó",
+        "PRE_AUTHORIZATION": "Se detuvo antes de pedir la autorización",
+        "PROCESSOR_DECLINED": "El banco la rechazó"
+      },
+      "by": {
+        "AUTOMATIC": "El sistema",
+        "SESSION": "Quien tenía la sesión abierta",
+        "CUSTOMER": "El cliente"
+      },
+      "actor": {
+        "SYSTEM": "El sistema",
+        "CUSTOMER": "El cliente"
+      },
+      "motivo_TimeEntry": {
+        "HORARIO": "Se usó la salida de su horario",
+        "SIN_HORARIO": "Sin horario ese día: quedó en 0 horas"
+      },
+      "motivo_Terminal": {
+        "ABRIO_LA_CAJA_PRINCIPAL": "Abrió la caja principal"
+      },
+      "disparador": {
+        "JOB": "Revisión automática",
+        "ENTRADA": "Al checar su siguiente entrada",
+        "SALIDA": "Al checar su salida",
+        "IDENTIFICAR": "Al identificarse en el checador",
+        "KIOSCO": "Al checar en el kiosco"
+      },
+      "origenHora": {
+        "RELOJ_ANCLADO": "Hora de Avoqado",
+        "RELOJ_DEL_CELULAR": "Reloj del celular"
+      },
+      "validacionAnterior": {
+        "PENDING": "Pendiente",
+        "APPROVED": "Aprobada",
+        "REJECTED": "Rechazada"
+      },
+      "origin": {
+        "EMISION": "Al timbrar la factura",
+        "REENVIO": "Reenvío",
+        "MCP": "Asistente de IA",
+        "PUBLIC": "Página de reservas"
+      },
+      "platform": {
+        "APPLE": "Apple",
+        "GOOGLE": "Google",
+        "ANDROID": "Android",
+        "IOS": "iPad o iPhone"
+      },
+      "formFactor": {
+        "PHONE": "Teléfono",
+        "TABLET": "Tableta",
+        "HANDHELD_POS": "Terminal de mano",
+        "COUNTERTOP_POS": "Equipo de mostrador",
+        "DESKTOP": "Computadora",
+        "UNKNOWN": "No se sabe"
+      },
+      "flow": {
+        "AUTOFACTURA_A": "Autofactura",
+        "STAFF_B": "La hizo el personal",
+        "GLOBAL_C": "Factura global"
+      },
+      "effects": {
+        "PLATFORM_ORDER_STATUS_ONLY": "Sólo el estado de la venta"
+      },
+      "sweep": {
+        "paid-order-reconciler": "Ventas ya pagadas"
+      },
+      "trigger": {
+        "raw_material_cost_or_unit_change": "Cambió el costo o la unidad de un insumo"
+      },
+      "procedencia": {
+        "superadmin-rest": "Avoqado",
+        "mcp": "Asistente de IA"
+      },
+      "venueStatus": {
+        "ONBOARDING": "En configuración",
+        "ACTIVE": "Activa"
+      },
+      "onboardingType": {
+        "REAL": "Negocio real",
+        "DEMO": "Demo"
+      },
+      "sector": {
+        "restaurante": "Restaurante",
+        "retail": "Tienda",
+        "gimnasio": "Gimnasio",
+        "servicios": "Servicios"
+      },
+      "ivaCompra": {
+        "IVA_16": "16 %",
+        "IVA_8": "8 %",
+        "IVA_0": "0 %",
+        "EXENTO": "Exento"
+      },
+      "status": {
+        "NEW": "Nueva",
+        "PREPARING": "En preparación",
+        "READY": "Lista"
       }
     }
   },

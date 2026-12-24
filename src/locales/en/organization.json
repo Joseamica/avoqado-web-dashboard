@@ -1012,7 +1012,32 @@
       "ContratoLocal": "Plan access",
       "CobroAlVencer": "Plan card",
       "IntentoDePago": "Bank transfer payment",
-      "OnboardingProgress": "Business setup"
+      "OnboardingProgress": "Business setup",
+      "KdsOrderItem": "Kitchen item",
+      "KdsOrder": "Kitchen ticket",
+      "TerminalPaymentRequest": "Terminal payment",
+      "TerminalAttemptResolution": "Terminal payment",
+      "TerminalPaymentAttemptLink": "Terminal payment",
+      "ProductGroup": "Product with variants",
+      "InventoryWasteReport": "Waste",
+      "InventoryMovement": "Inventory movement",
+      "TpvShiftOperation": "Cash shift",
+      "payment-activation": "Payment activation",
+      "kyc": "Business documents",
+      "OnlineOrderingSettings": "Online store settings",
+      "OnlineOrder": "Online order",
+      "CelularDeCampo": "Field phone",
+      "PlatformCharge": "Avoqado charge",
+      "StaffPosition": "Position",
+      "Exchange": "Product exchange",
+      "ProviderEventLog": "Payment processor notice",
+      "CreditPack": "Pack",
+      "GiftCard": "Gift card",
+      "GiftCardSettings": "Gift card settings",
+      "PrivacyNoticeVersion": "Privacy notice",
+      "ReceiptLayout": "Receipt design",
+      "AggregatorCapacityRule": "Pass spots",
+      "VenueIvaPorProducto": "VAT by product"
     },
     "detailKeys": {
       "cuentaPedida": "Order they meant to charge",
@@ -1651,7 +1676,30 @@
       "cancelAtPeriodEnd": "Cancels at period end",
       "historial": "History",
       "cortaElAcceso": "Cuts off access",
-      "gracePeriodEndsAt": "Grace days until"
+      "gracePeriodEndsAt": "Grace days until",
+      "stationId": "Station",
+      "barrido": "Already merged before",
+      "available": "Available",
+      "requested": "Requested",
+      "newTotal": "New total",
+      "oldTotal": "Previous total",
+      "unlimited": "Unlimited",
+      "barcode": "Barcode",
+      "restock": "Goes back to stock",
+      "counted": "Counted",
+      "difference": "Difference",
+      "giftCardId": "Gift card",
+      "at": "Time",
+      "replay": "Resent",
+      "protocol": "Protocol",
+      "values": "Values",
+      "optionName": "Option",
+      "resumen": "Summary",
+      "label": "Name",
+      "tierLevel": "Level",
+      "rewardType": "Reward type",
+      "rewardPercent": "Reward (%)",
+      "rate": "Rate"
     },
     "actions": {
       "ACCOUNTING_MAPPING_SEEDED": "Accounting mapping seeded",
@@ -2965,7 +3013,10 @@
         "IMPORTE_DISTINTO": "The amount changed",
         "SIN_COBRAR_EN_SU_VENTANA": "It couldn't be charged in time",
         "COBERTURA_ALARGADA": "The plan was extended",
-        "RECHAZO_DEL_BANCO": "The bank declined the card"
+        "RECHAZO_DEL_BANCO": "The bank declined the card",
+        "CELULAR_NUEVO": "Activated on another phone",
+        "SHOW_QR": "Show the code",
+        "REPRINT": "Reprint"
       },
       "motivo_VenueFeature": {
         "GRACIA_VENCIDA": "The grace days ran out",
@@ -3034,7 +3085,9 @@
         "CONTRATO": "Subscription",
         "CONTRATO_EN_GRACIA": "Subscription with a pending charge",
         "FACTURA": "Stripe invoice",
-        "NADA": "No scheduled charge"
+        "NADA": "No scheduled charge",
+        "LIMPIEZA_VENTA_COBRAR_ABANDONADA": "Automatic cleanup of unpaid sales",
+        "TPV_COBRAR_ATRAS_SIN_COBRO": "Leaving “Charge” on the terminal without charging"
       },
       "canal": {
         "recordOrderPayment": "Recorded payment",
@@ -3065,7 +3118,16 @@
         "MISSING_FEATURES": "I'm missing a feature",
         "TOO_COMPLEX": "It's hard to use",
         "SWITCHED_SERVICE": "I'm switching to another tool",
-        "TEMPORARY": "Temporary closure or pause"
+        "TEMPORARY": "Temporary closure or pause",
+        "no_venue_access": "No access to this location",
+        "NOT_OWNER_OR_ADMIN": "Not an owner or administrator",
+        "UPLOAD_NOT_OWNER_OR_ADMIN": "Not an owner or administrator",
+        "logout_all_devices": "Signed out on all devices",
+        "too_many_failed_logins": "Too many failed attempts",
+        "SUPERVISOR_COLLECTION": "Collected by the supervisor",
+        "DAMAGED_SIM": "Damaged SIM",
+        "STAFF_TERMINATED": "The person no longer works here",
+        "TASTE": "Didn’t like it"
       },
       "reason_VenueFeature": {
         "OTHER": "Other"
@@ -3129,11 +3191,19 @@
         "PRUEBA": "Trial",
         "CORTESIA": "Courtesy",
         "PREPAGO": "Prepaid",
-        "PRORROGA": "Grace days"
+        "PRORROGA": "Grace days",
+        "FIXED_AMOUNT": "Fixed amount",
+        "PERCENTAGE": "Percentage"
       },
       "origen": {
         "RENOVACION": "Renewal",
-        "APUNTE": "Saved card"
+        "APUNTE": "Saved card",
+        "SQL": "Avoqado correction",
+        "MCP": "AI assistant",
+        "PANEL": "Web dashboard",
+        "PROBE": "Terminal check",
+        "TIMER": "Timed out",
+        "CANCEL_DISPOSITION": "Reply to the cancellation"
       },
       "desde": {
         "STRIPE": "Stripe dashboard"
@@ -3151,7 +3221,9 @@
         "barrido": "Automatic check",
         "plan-regalado": "Courtesy plan",
         "prueba-local": "When the trial started",
-        "compra-del-alta": "When the plan was bought at signup"
+        "compra-del-alta": "When the plan was bought at signup",
+        "onboarding_wizard": "When signup finished",
+        "webhook": "Bank notice"
       },
       "unknownStaffId": {
         "system": "System"
@@ -3164,6 +3236,304 @@
       "featureCode": {
         "PLAN_PRO": "Pro plan",
         "PLAN_PREMIUM": "Premium plan"
+      },
+      "source": {
+        "PAYMENT": "Payment",
+        "IMPORT": "Import",
+        "CAJA_MOVIL": "Point of sale drawer",
+        "TURNO_TPV": "Terminal drawer",
+        "POS": "Point of sale",
+        "pos": "Point of sale",
+        "MOBILE": "Point of sale",
+        "mobile": "Point of sale",
+        "POS_ANDROID": "Android POS",
+        "TPV": "Terminal",
+        "tpv": "Terminal",
+        "campo": "Field app",
+        "BACKOFFICE": "Web dashboard",
+        "DASHBOARD": "Web dashboard",
+        "dashboard": "Web dashboard",
+        "MCP": "AI assistant",
+        "customer-mcp": "AI assistant",
+        "KIOSK": "Kiosk",
+        "RECONCILER": "Automatic check",
+        "CORRECCION_MANUAL_PRODUCCION": "Avoqado correction"
+      },
+      "source_Shift": {
+        "NEW": "Closing screen",
+        "LEGACY": "Previous closing screen",
+        "NONE": "No count"
+      },
+      "outcome_Shift": {
+        "APPLIED": "Count saved",
+        "LEGACY_APPLIED": "Count saved",
+        "SKIPPED": "Closed without counting",
+        "NOT_REQUESTED": "No count was requested",
+        "IGNORED_DISABLED": "Counting was turned off",
+        "IGNORED_INVALID": "Invalid count: not saved",
+        "IGNORED_OVERFLOW": "Difference too large: not saved"
+      },
+      "action_Shift": {
+        "COUNTED": "Cash was counted",
+        "SKIPPED": "Not counted"
+      },
+      "expectedSource": {
+        "CAJON": "The cash drawer",
+        "TURNO": "The shift",
+        "DESCONOCIDO": "Unknown"
+      },
+      "openingDisposition": {
+        "OWN": "Opened on this device",
+        "ADOPTED": "Joined the drawer that was already open"
+      },
+      "ajusteDeReloj": {
+        "FUTURO": "The device clock was ahead",
+        "DEMASIADO_VIEJO": "The device time was too old"
+      },
+      "itemType": {
+        "RAW_MATERIAL": "Ingredient",
+        "PRODUCT": "Product"
+      },
+      "costState": {
+        "KNOWN": "Known",
+        "PARTIAL": "Partly known",
+        "UNKNOWN": "Unknown",
+        "NONE": "No cost"
+      },
+      "inventoryMethod": {
+        "RECIPE": "By recipe",
+        "QUANTITY": "By quantity"
+      },
+      "type": {
+        "ADJUSTMENT": "Adjustment",
+        "adjustment": "Adjustment",
+        "PURCHASE": "Purchase",
+        "purchase": "Purchase",
+        "COUNT": "Count",
+        "CYCLE": "Partial count",
+        "FULL": "Full count",
+        "FOOD_AND_BEV": "Food and beverage",
+        "REGULAR": "Item",
+        "TPV_ANDROID": "Terminal",
+        "POS_ANDROID": "Android POS",
+        "POS_IOS": "iPad or iPhone POS",
+        "POS_DESKTOP": "Windows POS"
+      },
+      "stage": {
+        "PRE_DEDUCTION": "Before deducting"
+      },
+      "previousStatus_Table": {
+        "AVAILABLE": "Available",
+        "OCCUPIED": "Occupied",
+        "RESERVED": "Reserved",
+        "CLEANING": "Being cleaned"
+      },
+      "reason_Payment": {
+        "NO_SHIFT": "No shift was open",
+        "SALE_SHIFT_CLOSED": "The sale’s shift was already closed",
+        "CUSTOMER_REQUEST": "Customer asked"
+      },
+      "status_Payment": {
+        "PENDING": "Pending"
+      },
+      "status_AreaTicketPrintAttempt": {
+        "PRINTED": "Printed",
+        "FAILED": "Not printed",
+        "PENDING": "Pending"
+      },
+      "kind": {
+        "ORIGINAL": "Original",
+        "REPRINT": "Reprint"
+      },
+      "errorCode": {
+        "PRINT_FAILED": "Could not print"
+      },
+      "saleStatus": {
+        "COMPLETED": "Completed",
+        "PENDING": "Pending",
+        "CANCELLED": "Canceled"
+      },
+      "channel": {
+        "recordOrderPayment": "Recorded payment",
+        "recordFastPayment": "Quick payment",
+        "payCashOrder": "Cash at the POS",
+        "payGiftCardBalanceOnOrder": "Gift card",
+        "issueRefund": "Refund",
+        "exchange": "Product exchange"
+      },
+      "method": {
+        "pin": "PIN",
+        "password": "Password",
+        "google": "Google"
+      },
+      "fromState": {
+        "ADMIN_HELD": "In warehouse",
+        "SUPERVISOR_HELD": "With supervisor",
+        "PROMOTER_PENDING": "Pending acceptance",
+        "PROMOTER_HELD": "With promoter",
+        "PROMOTER_REJECTED": "Rejected by the promoter",
+        "SOLD": "Sold"
+      },
+      "toState": {
+        "ADMIN_HELD": "In warehouse",
+        "SUPERVISOR_HELD": "With supervisor",
+        "PROMOTER_PENDING": "Pending acceptance",
+        "PROMOTER_HELD": "With promoter",
+        "PROMOTER_REJECTED": "Rejected by the promoter",
+        "SOLD": "Sold"
+      },
+      "previousStatus_SaleVerification": {
+        "PENDING": "Under admin review",
+        "PROCESSING": "Processing",
+        "COMPLETED": "Approved",
+        "FAILED": "To be fixed by the promoter",
+        "REJECTED": "Rejected",
+        "SKIPPED": "Not verified"
+      },
+      "newStatus_SaleVerification": {
+        "PENDING": "Under admin review",
+        "PROCESSING": "Processing",
+        "COMPLETED": "Approved",
+        "FAILED": "To be fixed by the promoter",
+        "REJECTED": "Rejected",
+        "SKIPPED": "Not verified"
+      },
+      "decision": {
+        "APPROVE": "Approve",
+        "REJECT": "Send back to fix",
+        "REJECT_FINAL": "Reject",
+        "ELIGIBLE": "Earns a stamp",
+        "NOT_PAID": "The sale is not fully paid"
+      },
+      "slot": {
+        "VINCULACION": "Linking",
+        "PORTABILIDAD": "Porting"
+      },
+      "field": {
+        "linkingNumber": "Linking number",
+        "portedNumber": "Ported number",
+        "city": "City"
+      },
+      "campo": {
+        "imageUrl": "Photo"
+      },
+      "noChargeCause": {
+        "NO_RESPONSE": "The terminal did not answer",
+        "ACK_TIMEOUT": "The terminal did not confirm it received the charge",
+        "TERMINAL_GONE": "The terminal went offline"
+      },
+      "priorFailureCode": {
+        "NO_RESPONSE": "The terminal did not answer",
+        "ACK_TIMEOUT": "The terminal did not confirm it received the charge",
+        "TERMINAL_GONE": "The terminal went offline",
+        "CANCELLED": "Canceled",
+        "TIMED_OUT": "Timed out",
+        "TPV_ERROR": "Terminal error",
+        "CANCEL_UNANSWERED": "The terminal did not answer the cancellation",
+        "EXECUTION_CLOSED": "The terminal was no longer charging it",
+        "AUTO_RELEASED": "Released automatically",
+        "MANUAL_RECONCILE": "Reviewed by hand"
+      },
+      "evidence": {
+        "NOT_FOUND_UNKNOWN_PROVENANCE": "The terminal does not have it and it is unknown whether it arrived",
+        "NOT_FOUND_AFTER_DELIVERY": "The terminal does not have it, although it was sent",
+        "PRE_AUTHORIZATION": "Stopped before asking for authorization",
+        "PROCESSOR_DECLINED": "Declined by the bank"
+      },
+      "by": {
+        "AUTOMATIC": "The system",
+        "SESSION": "Whoever was signed in",
+        "CUSTOMER": "The customer"
+      },
+      "actor": {
+        "SYSTEM": "The system",
+        "CUSTOMER": "The customer"
+      },
+      "motivo_TimeEntry": {
+        "HORARIO": "Used the end of their schedule",
+        "SIN_HORARIO": "No schedule that day: left at 0 hours"
+      },
+      "motivo_Terminal": {
+        "ABRIO_LA_CAJA_PRINCIPAL": "Opened the main drawer"
+      },
+      "disparador": {
+        "JOB": "Automatic check",
+        "ENTRADA": "At their next clock-in",
+        "SALIDA": "When clocking out",
+        "IDENTIFICAR": "When identifying at the time clock",
+        "KIOSCO": "When clocking at the kiosk"
+      },
+      "origenHora": {
+        "RELOJ_ANCLADO": "Avoqado time",
+        "RELOJ_DEL_CELULAR": "Phone clock"
+      },
+      "validacionAnterior": {
+        "PENDING": "Pending",
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected"
+      },
+      "origin": {
+        "EMISION": "When the invoice was issued",
+        "REENVIO": "Resent",
+        "MCP": "AI assistant",
+        "PUBLIC": "Booking page"
+      },
+      "platform": {
+        "APPLE": "Apple",
+        "GOOGLE": "Google",
+        "ANDROID": "Android",
+        "IOS": "iPad or iPhone"
+      },
+      "formFactor": {
+        "PHONE": "Phone",
+        "TABLET": "Tablet",
+        "HANDHELD_POS": "Handheld terminal",
+        "COUNTERTOP_POS": "Countertop device",
+        "DESKTOP": "Computer",
+        "UNKNOWN": "Unknown"
+      },
+      "flow": {
+        "AUTOFACTURA_A": "Self-invoicing",
+        "STAFF_B": "Made by staff",
+        "GLOBAL_C": "Global invoice"
+      },
+      "effects": {
+        "PLATFORM_ORDER_STATUS_ONLY": "Only the sale status"
+      },
+      "sweep": {
+        "paid-order-reconciler": "Sales already paid"
+      },
+      "trigger": {
+        "raw_material_cost_or_unit_change": "An ingredient’s cost or unit changed"
+      },
+      "procedencia": {
+        "superadmin-rest": "Avoqado",
+        "mcp": "AI assistant"
+      },
+      "venueStatus": {
+        "ONBOARDING": "Being set up",
+        "ACTIVE": "Active"
+      },
+      "onboardingType": {
+        "REAL": "Real business",
+        "DEMO": "Demo"
+      },
+      "sector": {
+        "restaurante": "Restaurant",
+        "retail": "Retail",
+        "gimnasio": "Gym",
+        "servicios": "Services"
+      },
+      "ivaCompra": {
+        "IVA_16": "16%",
+        "IVA_8": "8%",
+        "IVA_0": "0%",
+        "EXENTO": "Exempt"
+      },
+      "status": {
+        "NEW": "New",
+        "PREPARING": "Preparing",
+        "READY": "Ready"
       }
     }
   },
