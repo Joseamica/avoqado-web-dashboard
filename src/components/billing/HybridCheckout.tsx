@@ -102,7 +102,7 @@ export function HybridCheckout({
 }: {
   venueId: string
   onCompleted?: (purchaseId: string) => void | Promise<void>
-  /** Quien lo abre en una ventana pasa cómo cerrarla: con la lista vacía, el aviso trae su salida a los planes. */
+  /** Quien lo abre en una ventana pasa cómo cerrarla: con la lista vacía o si un plan ya las trae, el aviso trae su salida a los planes. */
   onClose?: () => void
   initialSlug?: string
   timezone?: string
@@ -322,6 +322,16 @@ export function HybridCheckout({
     row => row.offer.definition.kind === 'CHOICE_BUNDLE' && row.codes.length !== row.offer.definition.choiceCount,
   )
   const total = cart.reduce((sum, row) => sum + row.offer.definition.terms.price, 0)
+  // El plan más barato, al mes, que ya trae todo lo que lleva. El suyo no se sugiere (`suVersion`): si la versión de hoy trae más que la
+  // que contrató, en «Tu plan» no lo puede elegir.
+  const planQueLasTrae = purchasedCodes.length
+    ? Object.entries(cuadricula?.planesDeLaOferta ?? {})
+        .filter(([llave, plan]) => !llave.endsWith(':YEARLY') && !plan.fueraDeVenta && !plan.oculto && !plan.suVersion && plan.price > 0)
+        .map(([, plan]) => plan)
+        .filter(plan => purchasedCodes.every(code => plan.includedFeatureCodes.includes(code)))
+        .sort((a, b) => a.price - b.price)[0]
+    : undefined
+  const deMas = planQueLasTrae ? planQueLasTrae.includedFeatureCodes.length - purchasedCodes.length : 0
   const valid =
     cart.length > 0 &&
     effectiveCart.every(row => row.offer.definition.kind !== 'CHOICE_BUNDLE' || row.codes.length === row.offer.definition.choiceCount) &&
@@ -806,6 +816,26 @@ export function HybridCheckout({
                   {t('hybrid.drop')}: {feature(code)}
                 </label>
               ))}
+              {planQueLasTrae && (
+                <div className="rounded-xl border border-emerald-600/20 bg-emerald-600/5 p-3 text-sm" data-tour="hybrid-plan-hint">
+                  <p>
+                    {t('plan.selection.hint', {
+                      count: purchasedCodes.length,
+                      context: deMas === 0 ? 'exacto' : deMas === 1 ? 'unaMas' : undefined,
+                      tier: planQueLasTrae.name,
+                      covered: purchasedCodes.length,
+                      more: deMas,
+                      price: money(String(sinIva(planQueLasTrae.price))),
+                    })}{' '}
+                    {onClose && (
+                      <button type="button" className="underline" onClick={onClose} data-tour="hybrid-plan-hint-cta">
+                        {t('plan.selection.hintCta', { tier: planQueLasTrae.name })}
+                      </button>
+                    )}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">{t('plan.selection.hintNote')}</p>
+                </div>
+              )}
             </div>
           )}
           {cart.length > 0 && (

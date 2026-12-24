@@ -9,7 +9,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import billing from '@/locales/es/billing.json'
 import common from '@/locales/es/common.json'
 import { readHybridDraft, saveHybridDraft } from '@/lib/hybridIntent'
-import { hybridBilling, type FeatureGridEntry, type HybridOffer } from '@/services/hybridBilling.service'
+import { hybridBilling, type FeatureGridEntry, type FeatureGridOffer, type HybridOffer } from '@/services/hybridBilling.service'
 import { HybridCheckout } from '../HybridCheckout'
 
 vi.mock('@/services/hybridBilling.service', () => ({
@@ -20,6 +20,13 @@ vi.mock('@/services/hybridBilling.service', () => ({
 vi.mock('@/api', () => ({
   getConnectionStatus: () => ({ isOnline: true, isServerReachable: true }),
   subscribeToConnection: () => () => {},
+}))
+vi.mock('../FeatureCatalogBrowser', () => ({
+  FeatureCatalogBrowser: ({ selection }: { selection: { selectedCodes: string[]; onChange: (codes: string[]) => void } }) => (
+    <button onClick={() => selection.onChange([...selection.selectedCodes, ['CFDI', 'LOYALTY_PROGRAM'][selection.selectedCodes.length]])}>
+      Elegir otra
+    </button>
+  ),
 }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }))
 vi.mock('@/hooks/usePlanOffer', async () => {
@@ -88,19 +95,19 @@ const promocion = (id: string, name: string, codes: string[]) =>
     endsAt: null,
   }) as unknown as HybridOffer
 
-const cuadricula = (entries: FeatureGridEntry[], purchasesEnabled = true) =>
+const cuadricula = (entries: FeatureGridEntry[], purchasesEnabled = true, planesDeLaOferta?: Record<string, FeatureGridOffer>) =>
   vi
     .mocked(hybridBilling.featureGrid)
-    .mockResolvedValue({ catalogVersion: '1', purchasesEnabled, plans: { PRO: null, PREMIUM: null }, entries } as never)
+    .mockResolvedValue({ catalogVersion: '1', purchasesEnabled, plans: { PRO: null, PREMIUM: null }, planesDeLaOferta, entries } as never)
 const promociones = (...items: HybridOffer[]) =>
   vi.mocked(hybridBilling.offers).mockResolvedValue({ items, total: items.length, page: 1, pageSize: 6 } as never)
 
 let client: QueryClient
-const montar = (sinPlanes = true) =>
+const montar = (sinPlanes = true, onClose?: () => void) =>
   render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={client}>
-        <HybridCheckout venueId="venue" sinPlanes={sinPlanes} />
+        <HybridCheckout venueId="venue" sinPlanes={sinPlanes} onClose={onClose} />
       </QueryClientProvider>
     </I18nextProvider>,
   )
@@ -318,6 +325,88 @@ describe('con promociones publicadas, siguen debajo', () => {
     expect(await screen.findByRole('heading', { name: 'Extra' })).toBeInTheDocument()
     expect(buscador).toBeInTheDocument()
     expect(buscador).toHaveFocus()
+  })
+})
+
+// La página de hoy lo dice al marcar; aquí siete sueltas sumaban más que Pro y nada lo avisaba.
+describe('un plan ya trae lo que lleva', () => {
+  const plan = (name: string, price: number, codes: string[], extra: Partial<FeatureGridOffer> = {}) =>
+    ({ ...CFDI.offer, publicationId: `pub_${name}`, name, kind: 'PLAN', price, includedFeatureCodes: codes, ...extra }) as FeatureGridOffer
+  const DOS = ['CFDI', 'LOYALTY_PROGRAM']
+  const PRO = plan('Plan Pro', 926.84, [...DOS, 'RESERVATIONS', 'ACCOUNTING']) // $799 + IVA
+  const PREMIUM = plan('Plan Premium', 1472.04, [...PRO.includedFeatureCodes, 'CHATBOT', 'COMMISSIONS'])
+  const AVISO = /incluye est/
+  const conPlanes = (planes: Record<string, FeatureGridOffer>) => cuadricula([LEALTAD, CFDI, RESERVAS], true, planes)
+
+  it('dice el más barato que las trae todas, con su precio más IVA; con una sola también se lee bien', async () => {
+    conPlanes({ PREMIUM, PRO, BASICO_2: plan('Plan Básico', 578.84, ['CFDI', 'ACCOUNTING', 'RESERVATIONS']) })
+    montar()
+    await userEvent.click(await casilla(NOMBRE.cfdi))
+    const seleccion = screen.getByRole('heading', { name: 'Tu selección' }).parentElement as HTMLElement
+    expect(within(seleccion).getByText(AVISO)).toHaveTextContent(
+      /^Plan Básico incluye esta y 2 funciones más, por .*499\.00 \+ IVA al mes\.$/,
+    )
+    expect(within(seleccion).getByText(billing.plan.selection.hintNote)).toBeInTheDocument()
+    await userEvent.click(await casilla(NOMBRE.lealtad))
+    expect(screen.getByText(AVISO)).toHaveTextContent(/^Plan Pro incluye estas 2 y 2 funciones más, por .*799\.00 \+ IVA al mes\.$/)
+  })
+
+  it.each([
+    ['justo ésas', DOS, /^Plan Básico incluye estas 2, por .*499\.00 \+ IVA al mes\.$/],
+    ['ésas y una', [...DOS, 'ACCOUNTING'], /^Plan Básico incluye estas 2 y una función más, por .*499\.00 \+ IVA al mes\.$/],
+  ])('si el plan trae %s, no dice «0» ni «1 funciones más»', async (_, codes, frase) => {
+    conPlanes({ BASICO_2: plan('Plan Básico', 578.84, codes) })
+    montar()
+    await userEvent.click(await casilla(NOMBRE.cfdi))
+    await userEvent.click(await casilla(NOMBRE.lealtad))
+    expect(screen.getByText(AVISO)).toHaveTextContent(frase)
+  })
+
+  it.each<[string, Record<string, FeatureGridOffer>]>([
+    ['ninguno las trae todas', { BASICO_2: plan('Plan Básico', 578.84, ['CFDI']) }],
+    ['es el precio del año', { 'PRO:YEARLY': PRO }],
+    ['ya no se vende', { PRO: { ...PRO, fueraDeVenta: true } }],
+    ['es oculto', { PRO: { ...PRO, oculto: true } }],
+    ['no tiene precio', { PRO: { ...PRO, price: 0 } }],
+    ['es el suyo, en una versión de antes: no lo puede elegir', { PRO: { ...PRO, suVersion: { includedFeatureCodes: [] } as never } }],
+  ])('si %s, no lo dice', async (_, planes) => {
+    conPlanes(planes)
+    montar()
+    await userEvent.click(await casilla(NOMBRE.cfdi))
+    await userEvent.click(await casilla(NOMBRE.lealtad))
+    expect(screen.getByRole('heading', { name: 'Tu selección' })).toBeInTheDocument()
+    expect(screen.queryByText(AVISO)).toBeNull()
+  })
+
+  it('un paquete a elección cuenta por lo que eligió, y vacío no dice nada', async () => {
+    const elegir2 = promocion('pub_elige', 'Elige 2', ['CFDI', 'LOYALTY_PROGRAM', 'CHATBOT'])
+    Object.assign(elegir2.definition, { kind: 'CHOICE_BUNDLE', choiceCount: 2, eligibleFeatureCodes: elegir2.includedFeatureCodes })
+    promociones(elegir2)
+    // Pro no trae CHATBOT, que el paquete deja elegir: cuenta lo elegido, no lo que se podía elegir.
+    conPlanes({ PRO })
+    montar()
+    await casilla(NOMBRE.cfdi)
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar oferta' }))
+    const elegir = screen.getByRole('button', { name: 'Elegir otra' })
+    expect(screen.queryByText(AVISO)).toBeNull()
+    await userEvent.click(elegir)
+    expect(screen.getByText(AVISO)).toHaveTextContent(/^Plan Pro incluye esta y 3 funciones más/)
+    await userEvent.click(elegir)
+    expect(screen.getByText(AVISO)).toHaveTextContent(/^Plan Pro incluye estas 2 y 2 funciones más/)
+  })
+
+  it('«Ver» cierra la ventana; si no hay cómo cerrarla, sale sólo la frase', async () => {
+    const cerrar = vi.fn()
+    conPlanes({ PRO })
+    const { unmount } = montar(true, cerrar)
+    await userEvent.click(await casilla(NOMBRE.cfdi))
+    await userEvent.click(screen.getByRole('button', { name: 'Ver Plan Pro' }))
+    expect(cerrar).toHaveBeenCalledTimes(1)
+    unmount()
+    montar()
+    await userEvent.click(await casilla(NOMBRE.cfdi))
+    expect(screen.getByText(AVISO)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Ver / })).toBeNull()
   })
 })
 

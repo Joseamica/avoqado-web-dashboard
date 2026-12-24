@@ -9,7 +9,12 @@ import { hybridBilling } from '@/services/hybridBilling.service'
 vi.mock('@/services/hybridBilling.service', () => ({ hybridBilling: { contracts: vi.fn(), cancelContract: vi.fn(), selection: vi.fn() } }))
 vi.mock('../HybridCheckout', async () => ({
   ...(await vi.importActual('../HybridCheckout')),
-  HybridCheckout: ({ sinPlanes }: { sinPlanes?: boolean }) => <p>{sinPlanes ? 'compra sin planes' : 'compra con planes'}</p>,
+  HybridCheckout: ({ sinPlanes, onClose }: { sinPlanes?: boolean; onClose?: () => void }) => (
+    <>
+      <p>{sinPlanes ? 'compra sin planes' : 'compra con planes'}</p>
+      {onClose && <button onClick={onClose}>ver el plan</button>}
+    </>
+  ),
 }))
 vi.mock('react-i18next', async () => {
   const { default: d } = await import('@/locales/en/billing.json')
@@ -34,6 +39,7 @@ const contrato = (id: string, kind: 'PLAN' | 'FEATURES') => ({
   endedAt: null,
   pendingEffectiveAt: null,
 })
+const alAbrir = vi.fn()
 const pinta = (soloFunciones?: boolean, items = [contrato('Plan', 'PLAN'), contrato('Funciones', 'FEATURES')]) => {
   vi.mocked(hybridBilling.contracts).mockResolvedValue({
     items,
@@ -43,7 +49,15 @@ const pinta = (soloFunciones?: boolean, items = [contrato('Plan', 'PLAN'), contr
   } as never)
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-      <HybridBillingPanel venueId="venue" canRead canManage timezone="America/Mexico_City" checkoutOpen soloFunciones={soloFunciones} />
+      <HybridBillingPanel
+        venueId="venue"
+        canRead
+        canManage
+        timezone="America/Mexico_City"
+        checkoutOpen
+        onCheckoutOpenChange={alAbrir}
+        soloFunciones={soloFunciones}
+      />
     </QueryClientProvider>,
   )
 }
@@ -70,8 +84,15 @@ it('sin soloFunciones (la página de hoy): todo igual que antes', async () => {
   expect(within(articulo('Plan')).getByRole('button', { name: 'Cancel renewal', hidden: true })).toBeInTheDocument()
   expect(within(articulo('Plan')).getByText(SE_RENUEVA)).toBeInTheDocument()
   expect(await screen.findByText('compra con planes')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'ver el plan' })).toBeNull()
   expect(screen.getAllByRole('heading', { name: 'Plans, features and bundles', hidden: true })).toHaveLength(2)
   expect(screen.queryByText(/^Add features to your plan\./)).toBeNull()
+})
+
+it('soloFunciones: desde la compra se vuelve a los planes, que están detrás', async () => {
+  pinta(true)
+  await userEvent.click(await screen.findByRole('button', { name: 'ver el plan' }))
+  expect(alAbrir).toHaveBeenCalledWith(false)
 })
 
 // Un plan que ya no se cobraba solo (quitó su tarjeta, o Stripe canceló) decía aquí que se renovaba y arriba que no.

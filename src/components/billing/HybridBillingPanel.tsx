@@ -216,6 +216,7 @@ export function HybridBillingPanel({
               timezone={timezone}
               initialSlug={initialSlug}
               sinPlanes={soloFunciones}
+              onClose={soloFunciones ? () => setOpen(false) : undefined}
               onCompleted={async () => {
                 await invalidate()
                 setOpen(false)
