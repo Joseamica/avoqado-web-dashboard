@@ -255,6 +255,8 @@
       "paymentPending": "Your payment is pending and paid access is on hold. Update your payment method to get it back.",
       "paymentPendingUntil": "We couldn't charge your plan. Update your payment method before {{date}} so you don't lose it.",
       "paymentPendingNoDate": "We couldn't charge your plan. Update your payment method so you don't lose it.",
+      "owesCancelled": "You canceled your {{tier}} plan and we won't try to charge it again. You keep it until {{date}}; then you move to Free.",
+      "owesCancelledNoDate": "You canceled your {{tier}} plan and we won't try to charge it again.",
       "resume": "Resume",
       "firstChargeOn": "Your first charge will be on {{date}}.",
       "discountUntil": "With your discount you pay {{price}} until {{date}}; then {{list}}.",
@@ -442,6 +444,7 @@
       "invoices": "Invoices",
       "tokenPurchases": "Token Purchases"
     },
+    "invoiceNumber": "Invoice #{{number}}",
     "noInvoices": "No invoices yet",
     "description": "Your invoice history will appear here once you start getting charged",
     "sort": {

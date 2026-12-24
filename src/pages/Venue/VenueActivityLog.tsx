@@ -345,7 +345,7 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
 
         {/* Qué pasó */}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-foreground">{actionLabel(log.action, t)}</p>
+          <p className="break-words text-sm font-medium text-foreground sm:truncate">{actionLabel(log.action, t)}</p>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
             {/* En móvil la columna «Quién» no cabe: el nombre viaja aquí para
                 que la fila nunca se quede sin decir quién lo hizo. */}
