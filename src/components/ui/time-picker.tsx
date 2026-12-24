@@ -157,7 +157,14 @@ export function TimePicker({
   }, [inputValue, onChange, value])
 
   const optionsList = (
-    <div ref={listRef} className="max-h-[280px] overflow-y-auto py-1" onWheel={e => e.stopPropagation()}>
+    <div
+      ref={listRef}
+      className="max-h-[280px] overflow-y-auto py-1"
+      // Dentro de un diálogo, Radix cancela la rueda y el dedo de lo que se dibuja fuera de él, y la lista no se movía.
+      // Sin `modal` en el Popover: con él, tocar el campo donde se teclea la hora ya no le da el foco.
+      onWheel={e => e.stopPropagation()}
+      onTouchMove={e => e.stopPropagation()}
+    >
       {options.map(time => (
         <button
           key={time}
