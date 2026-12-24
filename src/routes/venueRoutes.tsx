@@ -131,6 +131,7 @@ import {
   PromotionSales,
   AppliedDiscounts,
   KitchenHistory,
+  ClassAttendance,
   SalesSummary,
   IncomeStatement,
   BankReconciliation,
@@ -347,6 +348,12 @@ export function createVenueRoutes(): RouteObject[] {
       path: 'reports/kitchen-history',
       element: <PermissionProtectedRoute permission="reports:read" />,
       children: [{ index: true, element: <KitchenHistory /> }],
+    },
+    // Asistencia a clases (hz:99e19f75:D4). El FeatureGate RESERVATIONS vive dentro de la página.
+    {
+      path: 'reports/class-attendance',
+      element: <PermissionProtectedRoute permission="reports:read" />,
+      children: [{ index: true, element: <ClassAttendance /> }],
     },
     // Bancos — hub de banca en vivo (PRO, teaser visible). Permiso financialConnections:manage;
     // el FeatureGate PRO vive dentro de cada página. Distinto de contabilidad/bancos (conciliación).
