@@ -824,6 +824,8 @@
       "retry": "Reintentar"
     },
     "entities": {
+      "AggregatorBooking": "Reserva de pase",
+      "AggregatorConnection": "Conexión con la app de pases",
       "AccountMapping": "Mapeo contable",
       "AccountingPeriodLock": "Periodo contable",
       "AngelPayUserAccount": "Cuenta AngelPay",
@@ -1041,6 +1043,16 @@
       "VenueIvaPorProducto": "IVA por producto"
     },
     "detailKeys": {
+      "provider": "Proveedor",
+      "externalBookingId": "Folio en la app de pases",
+      "sinClase": "Sin clase en Avoqado",
+      "externalPlaceName": "Sucursal en la app de pases",
+      "forced": "Desconexión forzada",
+      "leftPublished": "Clases que quedaron publicadas allá",
+      "futureBookings": "Reservas próximas",
+      "teardown": "Aviso a la app de pases al desconectar",
+      "linked_AggregatorConnection": "Clases ligadas",
+      "removed_AggregatorConnection": "Clases desligadas",
       "envio": "Cómo iba el envío",
       "series": "Números de serie",
       "carrier": "Paquetería",

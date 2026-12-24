@@ -824,6 +824,8 @@
       "retry": "Try again"
     },
     "entities": {
+      "AggregatorBooking": "Pass booking",
+      "AggregatorConnection": "Pass app connection",
       "AccountMapping": "Account mapping",
       "AccountingPeriodLock": "Accounting period",
       "AngelPayUserAccount": "AngelPay account",
@@ -1041,6 +1043,16 @@
       "VenueIvaPorProducto": "VAT by product"
     },
     "detailKeys": {
+      "provider": "Provider",
+      "externalBookingId": "Booking ID in the pass app",
+      "sinClase": "No class in Avoqado",
+      "externalPlaceName": "Location in the pass app",
+      "forced": "Forced disconnection",
+      "leftPublished": "Classes still published there",
+      "futureBookings": "Upcoming bookings",
+      "teardown": "Notice to the pass app when disconnecting",
+      "linked_AggregatorConnection": "Linked classes",
+      "removed_AggregatorConnection": "Unlinked classes",
       "envio": "Shipping status at the time",
       "series": "Serial numbers",
       "carrier": "Carrier",
