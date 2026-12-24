@@ -447,6 +447,8 @@
       "rawMaterial": "Raw Material",
       "quantityPerUnit": "Quantity per modifier",
       "quantityPerUnitDesc": "How much raw material is used per modifier",
+      "rawMaterialRequired": "Pick this extra's ingredient. If it has none, turn off “Track Inventory”.",
+      "quantityRequired": "Enter the quantity of “{{name}}”: it must be greater than 0.",
       "unit": "Unit",
       "selectUnit": "Select unit",
       "unitMismatch": "This extra's unit ({{unit}}) can't be converted to the ingredient's ({{ingredientUnit}}): selling it doesn't deduct inventory. Pick another unit.",

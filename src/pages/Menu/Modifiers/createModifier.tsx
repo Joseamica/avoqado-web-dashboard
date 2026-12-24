@@ -53,26 +53,38 @@ type FormValues = {
 }
 
 // Schema will be created inside component to access t() function
-const createFormSchema = (t: any) =>
-  z.object({
-    name: z.string().min(1, { message: t('modifiers.create.nameRequired') }),
-    price: z.number().min(0).default(0),
-    // Sin validación local a propósito: el servidor es la autoridad y su mensaje se muestra al fallar.
-    // Ojo: debe estar declarado aquí — zod descarta las llaves que el esquema no conoce y el SKU no se enviaría.
-    sku: z.string().optional(),
-    durationMin: z.number().int().min(0).max(480).nullable().default(null),
-    maxQuantity: z.number().int().min(1).max(99).nullable().default(null),
-    active: z.boolean().default(true),
-    // Inventory fields
-    trackInventory: z.boolean().default(false),
-    rawMaterialId: z.string().nullable().default(null),
-    quantityPerUnit: z.number().positive().nullable().default(null),
-    unit: z.string().nullable().default(null),
-    inventoryMode: z.nativeEnum(ModifierInventoryMode).nullable().default(null),
-    // Declarados aquí: zod descarta las llaves que el esquema no conoce y el platillo ligado no se enviaría.
-    linkedEnabled: z.boolean().default(false),
-    linkedProduct: z.object({ id: z.string(), name: z.string() }).passthrough().nullable().default(null),
-  })
+const createFormSchema = (t: any, ingrediente?: string) =>
+  z
+    .object({
+      name: z.string().min(1, { message: t('modifiers.create.nameRequired') }),
+      price: z.number().min(0).default(0),
+      // Sin validación local a propósito: el servidor es la autoridad y su mensaje se muestra al fallar.
+      // Ojo: debe estar declarado aquí — zod descarta las llaves que el esquema no conoce y el SKU no se enviaría.
+      sku: z.string().optional(),
+      durationMin: z.number().int().min(0).max(480).nullable().default(null),
+      maxQuantity: z.number().int().min(1).max(99).nullable().default(null),
+      active: z.boolean().default(true),
+      // Inventory fields
+      trackInventory: z.boolean().default(false),
+      rawMaterialId: z.string().nullable().default(null),
+      quantityPerUnit: z.number().positive().nullable().default(null),
+      unit: z.string().nullable().default(null),
+      inventoryMode: z.nativeEnum(ModifierInventoryMode).nullable().default(null),
+      // Declarados aquí: zod descarta las llaves que el esquema no conoce y el platillo ligado no se enviaría.
+      linkedEnabled: z.boolean().default(false),
+      linkedProduct: z.object({ id: z.string(), name: z.string() }).passthrough().nullable().default(null),
+    })
+    // Ligado sin cantidad nunca descuenta, y sin ingrediente se guardaba sin inventario y sin decirlo (hz:e8c8a280:D6; igual que la tablet).
+    .superRefine((v, ctx) => {
+      if (!v.trackInventory) return
+      if (!v.rawMaterialId) ctx.addIssue({ code: 'custom', path: ['rawMaterialId'], message: t('modifiers.inventory.rawMaterialRequired') })
+      else if (!v.quantityPerUnit)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['quantityPerUnit'],
+          message: t('modifiers.inventory.quantityRequired', { name: ingrediente }),
+        })
+    })
 
 interface CreateModifierProps {
   venueId: string
@@ -97,7 +109,7 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
 
   // Initialize the form with default values
   const form = useForm<FormValues>({
-    resolver: zodResolver(createFormSchema(t)),
+    resolver: zodResolver(createFormSchema(t, selectedRawMaterial?.name)),
     defaultValues: {
       name: '',
       price: 0,
@@ -252,12 +264,16 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
     setSelectedRawMaterial(material)
     form.setValue('rawMaterialId', material.id)
     form.setValue('unit', material.unit)
+    form.clearErrors('rawMaterialId')
   }
 
+  // hz:e8c8a280:D6: la cantidad era la del ingrediente que se quita: 30 gramos de queso no son 30 litros de leche.
   const handleClearRawMaterial = () => {
     setSelectedRawMaterial(null)
     form.setValue('rawMaterialId', null)
+    form.setValue('quantityPerUnit', null)
     form.setValue('unit', null)
+    form.clearErrors('quantityPerUnit')
   }
 
   return (
@@ -476,83 +492,90 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                   />
 
                   {/* Raw Material Selection */}
-                  <div className="space-y-2">
-                    <FormLabel>{t('modifiers.inventory.rawMaterial', 'Raw Material')} *</FormLabel>
+                  <FormField
+                    control={form.control}
+                    name="rawMaterialId"
+                    render={() => (
+                      <FormItem>
+                        <FormLabel>{t('modifiers.inventory.rawMaterial', 'Raw Material')} *</FormLabel>
 
-                    {/* Selected Raw Material Display */}
-                    {selectedRawMaterial ? (
-                      <div className="p-3 rounded-lg border border-border bg-primary/5">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <p className="text-sm font-medium text-foreground">{selectedRawMaterial.name}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {tInventory('rawMaterials.fields.currentStock')}: {Number(selectedRawMaterial.currentStock).toFixed(2)}{' '}
-                              {formatUnit(selectedRawMaterial.unit)} · {Currency(Number(selectedRawMaterial.costPerUnit))} /{' '}
-                              {formatUnit(selectedRawMaterial.unit)}
-                            </p>
+                        {/* Selected Raw Material Display */}
+                        {selectedRawMaterial ? (
+                          <div className="p-3 rounded-lg border border-border bg-primary/5">
+                            <div className="flex items-center justify-between">
+                              <div>
+                                <p className="text-sm font-medium text-foreground">{selectedRawMaterial.name}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {tInventory('rawMaterials.fields.currentStock')}: {Number(selectedRawMaterial.currentStock).toFixed(2)}{' '}
+                                  {formatUnit(selectedRawMaterial.unit)} · {Currency(Number(selectedRawMaterial.costPerUnit))} /{' '}
+                                  {formatUnit(selectedRawMaterial.unit)}
+                                </p>
+                              </div>
+                              <Button type="button" variant="ghost" size="sm" onClick={handleClearRawMaterial}>
+                                <X className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </div>
-                          <Button type="button" variant="ghost" size="sm" onClick={handleClearRawMaterial}>
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        {/* Search Input */}
-                        <div className="relative">
-                          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input
-                            placeholder={tInventory('rawMaterials.filters.search')}
-                            value={searchTerm}
-                            onChange={e => setSearchTerm(e.target.value)}
-                            className="pl-10"
-                          />
-                          {searchTerm !== debouncedSearchTerm && (
-                            <Loader2 className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
-                          )}
-                        </div>
+                        ) : (
+                          <>
+                            {/* Search Input */}
+                            <div className="relative">
+                              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                              <Input
+                                placeholder={tInventory('rawMaterials.filters.search')}
+                                value={searchTerm}
+                                onChange={e => setSearchTerm(e.target.value)}
+                                className="pl-10"
+                              />
+                              {searchTerm !== debouncedSearchTerm && (
+                                <Loader2 className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+                              )}
+                            </div>
 
-                        {/* Raw Materials List */}
-                        <ScrollArea className="h-[200px] rounded-lg border border-border">
-                          {materialsLoading ? (
-                            <div className="flex items-center justify-center py-8">
-                              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                            </div>
-                          ) : rawMaterials && rawMaterials.length > 0 ? (
-                            <div className="p-2 space-y-1">
-                              {rawMaterials.map(material => (
-                                <button
-                                  key={material.id}
-                                  type="button"
-                                  onClick={() => handleSelectRawMaterial(material)}
-                                  className="w-full p-3 rounded-lg border border-transparent hover:border-border hover:bg-accent/50 transition-colors text-left"
-                                >
-                                  <div className="flex items-center justify-between">
-                                    <div>
-                                      <p className="text-sm font-medium text-foreground">{material.name}</p>
-                                      <p className="text-xs text-muted-foreground">
-                                        {material.sku} · {formatUnit(material.unit)}
-                                      </p>
-                                    </div>
-                                    <div className="text-right">
-                                      <p className="text-sm font-medium text-foreground">{Currency(Number(material.costPerUnit))}</p>
-                                      <p className="text-xs text-muted-foreground">
-                                        {Number(material.currentStock).toFixed(2)} {formatUnit(material.unit)}
-                                      </p>
-                                    </div>
-                                  </div>
-                                </button>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-center py-8">
-                              <p className="text-sm text-muted-foreground">{tInventory('common.noData')}</p>
-                            </div>
-                          )}
-                        </ScrollArea>
-                      </>
+                            {/* Raw Materials List */}
+                            <ScrollArea className="h-[200px] rounded-lg border border-border">
+                              {materialsLoading ? (
+                                <div className="flex items-center justify-center py-8">
+                                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                                </div>
+                              ) : rawMaterials && rawMaterials.length > 0 ? (
+                                <div className="p-2 space-y-1">
+                                  {rawMaterials.map(material => (
+                                    <button
+                                      key={material.id}
+                                      type="button"
+                                      onClick={() => handleSelectRawMaterial(material)}
+                                      className="w-full p-3 rounded-lg border border-transparent hover:border-border hover:bg-accent/50 transition-colors text-left"
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <div>
+                                          <p className="text-sm font-medium text-foreground">{material.name}</p>
+                                          <p className="text-xs text-muted-foreground">
+                                            {material.sku} · {formatUnit(material.unit)}
+                                          </p>
+                                        </div>
+                                        <div className="text-right">
+                                          <p className="text-sm font-medium text-foreground">{Currency(Number(material.costPerUnit))}</p>
+                                          <p className="text-xs text-muted-foreground">
+                                            {Number(material.currentStock).toFixed(2)} {formatUnit(material.unit)}
+                                          </p>
+                                        </div>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="flex items-center justify-center py-8">
+                                  <p className="text-sm text-muted-foreground">{tInventory('common.noData')}</p>
+                                </div>
+                              )}
+                            </ScrollArea>
+                          </>
+                        )}
+                        <FormMessage />
+                      </FormItem>
                     )}
-                  </div>
+                  />
 
                   {/* Quantity and Unit - Only show when raw material is selected */}
                   {selectedRawMaterial && (

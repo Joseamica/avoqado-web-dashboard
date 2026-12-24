@@ -402,6 +402,8 @@
       "rawMaterial": "Matière première",
       "quantityPerUnit": "Quantité par modificateur",
       "quantityPerUnitDesc": "Quantité de matière première utilisée par modificateur",
+      "rawMaterialRequired": "Choisissez la matière première de cet extra. S'il n'en a pas, désactivez « Suivre l'inventaire ».",
+      "quantityRequired": "Saisissez la quantité de « {{name}} » : elle doit être supérieure à 0.",
       "unit": "Unité",
       "selectUnit": "Sélectionner l'unité"
     },
