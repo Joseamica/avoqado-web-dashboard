@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import TerminalOrderDetail from '../TerminalOrderDetail'
 
-const acceso = vi.hoisted(() => ({ permisos: [] as string[] }))
+const acceso = vi.hoisted(() => ({ permisos: [] as string[], pedido: {} as Record<string, unknown> }))
 
 vi.mock('@/hooks/use-access', () => ({
   useAccess: () => ({
@@ -36,6 +36,7 @@ vi.mock('@/services/tpvOrder.service', () => ({
       speiRecipient: { beneficiary: 'Avoqado', bank: 'BBVA', clabe: '012', amountCents: 100, concept: 'TO-1' },
       items: [],
       terminals: [],
+      ...acceso.pedido,
     }),
     uploadProof: vi.fn(),
   },
@@ -57,6 +58,7 @@ function pintar() {
 describe('comprobante SPEI del pedido de terminal', () => {
   beforeEach(() => {
     acceso.permisos = []
+    acceso.pedido = {}
   })
 
   it('sin tpv:create no muestra la zona de subida y sí el aviso', async () => {
@@ -70,5 +72,27 @@ describe('comprobante SPEI del pedido de terminal', () => {
     pintar()
     expect(await screen.findByText('Arrastra el comprobante aquí')).toBeTruthy()
     expect(screen.queryByText(/lo sube quien puede comprar terminales/i)).toBeNull()
+  })
+})
+
+// hz:7ec64f51:D8 — la guía se ve en el pedido aunque el correo no haya salido.
+describe('guía del envío', () => {
+  beforeEach(() => {
+    acceso.permisos = []
+  })
+
+  it('enviado: enseña la paquetería y el número de guía', async () => {
+    acceso.pedido = { paymentStatus: 'PAID', fulfillmentStatus: 'SHIPPED', carrier: 'DHL', trackingNumber: 'GUIA-77' }
+    pintar()
+    expect(await screen.findByText('GUIA-77')).toBeTruthy()
+    expect(screen.getByText('Número de guía')).toBeTruthy()
+    expect(screen.getByText('DHL')).toBeTruthy()
+  })
+
+  it('sin enviar (o con un SERVIDOR anterior): no enseña una guía vacía', async () => {
+    acceso.pedido = { paymentStatus: 'PAID', fulfillmentStatus: 'SERIALS_ASSIGNED' }
+    pintar()
+    await screen.findByText(/TO-1/)
+    expect(screen.queryByText('Número de guía')).toBeNull()
   })
 })

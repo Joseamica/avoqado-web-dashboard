@@ -889,6 +889,8 @@
       "CANCELLED": "Cancelado"
     },
     "detail": {
+      "carrier": "Paquetería",
+      "trackingNumber": "Número de guía",
       "documents": {
         "reviewing": "Estamos revisando tus documentos",
         "missing": "Para enviarla faltan tus documentos",

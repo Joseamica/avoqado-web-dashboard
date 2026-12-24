@@ -237,6 +237,13 @@ export default function TerminalOrderDetail() {
           <p className="mt-2 text-muted-foreground">
             {order.contactEmail} · {order.contactPhone}
           </p>
+          {/* La guía se ve aquí aunque el correo del envío no haya salido (hz:7ec64f51:D8) */}
+          {order.trackingNumber && (
+            <div className="mt-4 pt-2 border-t border-input">
+              <CopyableRow label={t('orders.detail.carrier', { defaultValue: 'Paquetería' })} value={order.carrier ?? '—'} />
+              <CopyableRow label={t('orders.detail.trackingNumber', { defaultValue: 'Número de guía' })} value={order.trackingNumber} />
+            </div>
+          )}
         </CardContent>
       </Card>
 

@@ -865,6 +865,8 @@
       "CANCELLED": "Cancelled"
     },
     "detail": {
+      "carrier": "Carrier",
+      "trackingNumber": "Tracking number",
       "documents": {
         "reviewing": "We are reviewing your documents",
         "missing": "We need your documents to ship it",

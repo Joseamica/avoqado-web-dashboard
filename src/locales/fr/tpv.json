@@ -511,6 +511,8 @@
   },
   "orders": {
     "detail": {
+      "carrier": "Transporteur",
+      "trackingNumber": "Numéro de suivi",
       "documents": {
         "reviewing": "Nous examinons vos documents",
         "missing": "Il nous faut vos documents pour l’expédier",
