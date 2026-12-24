@@ -1,5 +1,6 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@/context/AuthContext'
+import { useVenueTier } from '@/hooks/use-tier-feature-access'
 import {
   DASHBOARD_SUPER_CATEGORIES,
   TPV_SUPER_CATEGORIES,
@@ -8,12 +9,27 @@ import {
 } from '@/lib/permissions/permissionGroups'
 import { casillasDeCategorias } from '@/lib/permissions/nivelesDePermisos'
 
+/** Lo más que se espera al plan. Pasado esto se sigue sin él, como si su lectura hubiera fallado. */
+const PLAZO_DEL_PLAN_MS = 8_000
+
 /**
- * Las categorías de permisos que este negocio ve (por módulo y por función encendida). El editor y la lista de puestos usan
- * ESTA misma lista, para que un puesto diga el mismo nivel en los dos lados (D12).
+ * Las categorías de permisos que este negocio ve (por módulo, y por función suelta o de su plan). El editor y la lista de puestos
+ * usan ESTA misma lista, para que un puesto diga el mismo nivel en los dos lados (D12).
+ *
+ * `listas` es false mientras no se sabe el plan: `hasFeatureAccess` contesta «sí» a todo en ese rato y las casillas de un Gratis
+ * saldrían y se irían. Una vez true ya no regresa en ese negocio: releer el plan no esconde un editor abierto.
  */
-export function useCategoriasVisibles() {
+export function useCategoriasVisibles(venueId: string | undefined) {
   const { checkFeatureAccess, checkModuleAccess } = useAuth()
+  // El mismo candado del menú. Con una lectura fallida contesta «sí»: más vale enseñar de más que esconder lo que ya está marcado.
+  const { hasFeatureAccess, isLoading, isResolved } = useVenueTier()
+  // Sin negocio todavía (al recargar la página) la lectura ni empieza y tampoco está «cargando».
+  const planSabido = isResolved || (!!venueId && !isLoading)
+  const [sabidoDe, setSabidoDe] = useState<string>()
+  useEffect(() => {
+    const espera = setTimeout(() => setSabidoDe(venueId), planSabido ? 0 : PLAZO_DEL_PLAN_MS)
+    return () => clearTimeout(espera)
+  }, [planSabido, venueId])
   const filtrar = useCallback(
     (superCategories: SuperCategory[]) => {
       const categoryFeatureMap: Record<string, string> = {
@@ -30,14 +46,15 @@ export function useCategoriasVisibles() {
           categoryKeys: superCat.categoryKeys.filter(catKey => {
             const requiredFeature = categoryFeatureMap[catKey]
             if (!requiredFeature) return true
-            return checkFeatureAccess(requiredFeature)
+            // La suelta va aparte: en marca blanca el candado del plan no la conoce y se perdería.
+            return checkFeatureAccess(requiredFeature) || hasFeatureAccess(requiredFeature)
           }),
         }))
         .filter(superCat => superCat.categoryKeys.length > 0)
     },
-    [checkFeatureAccess, checkModuleAccess],
+    [checkFeatureAccess, checkModuleAccess, hasFeatureAccess],
   )
   const superCategorias = useMemo(() => [...filtrar(DASHBOARD_SUPER_CATEGORIES), ...filtrar(TPV_SUPER_CATEGORIES)], [filtrar])
   const casillasVisibles = useMemo(() => casillasDeCategorias(superCategorias.flatMap(c => c.categoryKeys)), [superCategorias])
-  return { superCategorias, casillasVisibles }
+  return { superCategorias, casillasVisibles, listas: planSabido || (!!venueId && sabidoDe === venueId) }
 }
