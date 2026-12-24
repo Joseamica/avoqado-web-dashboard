@@ -362,6 +362,15 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
     expect(within(screen.getByRole('alertdialog')).getByText('Los paquetes se quedan con sus 14 clases')).toBeInTheDocument()
   })
 
+  // hz:05efe1a4:D3: uno de citas basta para contar en «créditos».
+  it('con un paquete de clases y otro de citas dice «créditos»', async () => {
+    const con = (tipo: string) => ({ ...paquete().compra!, productTypes: [tipo] })
+    const citas = paquete({ orderItemId: 'oi-b', name: 'Paquete B', compra: con('APPOINTMENTS_SERVICE') })
+    const user = montar(estado({ paquetes: [paquete({ compra: con('CLASS') }), citas] }))
+    await user.click(await screen.findByRole('button', { name: 'El negocio absorbe $900.00' }))
+    expect(within(screen.getByRole('alertdialog')).getByText('Los paquetes se quedan con sus 14 créditos')).toBeInTheDocument()
+  })
+
   describe('lo que absorbió el negocio', () => {
     const hoy = new Date().toISOString()
     const absorcion = { cents: 50000, at: hoy }

@@ -3,7 +3,7 @@
  * La API va simulada con el contrato del SERVIDOR (Tasks 18–21). Folios, nombres y montos de ejemplo, inventados.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -179,6 +179,33 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
     permisos.lista = ['payments:refund', 'payments:refund-to-cash', 'creditPacks:delete']
   })
   afterEach(() => vi.useRealTimers())
+
+  // hz:05efe1a4:D3: las palabras salen de lo que trae el paquete; sin `productTypes` (SERVIDOR viejo) dice «clases», como la de abajo.
+  it.each([
+    ['puras clases', ['CLASS'], 'clases'],
+    ['puras citas', ['APPOINTMENTS_SERVICE'], 'créditos'],
+    ['clases y citas', ['CLASS', 'APPOINTMENTS_SERVICE'], 'créditos'],
+    ['un tipo que este panel no conoce', ['ALGO_NUEVO'], 'créditos'],
+  ])('las palabras de un paquete de %s', async (_que, productTypes, unidad) => {
+    const p = paquete({ compra: { ...paquete().compra!, productTypes: productTypes as string[] } })
+    montarHoja(estado({ paquetes: [p] }))
+    expect(screen.getByText(`Ya usó 3 de 10 ${unidad}`)).toBeInTheDocument()
+    expect(screen.getByText(`sugerido: $700.00 · 7 de 10 ${unidad} sin usar`)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `Devolver $700.00 y retirar 7 ${unidad}` })).toBeEnabled()
+  })
+
+  it('«Retirar el paquete» de citas: con saldo y con un ilimitado', async () => {
+    const deCitas = { ...paquete().compra!, productTypes: ['APPOINTMENTS_SERVICE'] }
+    const user = montarRenglon(estado({ paquetes: [paquete({ compra: deCitas })] }))
+    await user.click(await screen.findByRole('button', { name: 'Retirar el paquete' }))
+    expect(screen.getByText('Se retiran los 7 créditos de «Paquete 10 clases» y no se devuelve dinero')).toBeInTheDocument()
+    cleanup()
+
+    const ilimitado = { ...deCitas, ilimitado: true, clases: [{ productId: 'm', nombre: 'Masaje', total: null, restantes: null }] }
+    const otra = montarRenglon(estado({ paquetes: [paquete({ compra: ilimitado })] }))
+    await otra.click(await screen.findByRole('button', { name: 'Retirar el paquete' }))
+    expect(screen.getByText('Se retiran los créditos de «Paquete 10 clases» y no se devuelve dinero')).toBeInTheDocument()
+  })
 
   it('sugiere $700 con 3 de 10 usadas', () => {
     montarHoja(estado())
@@ -389,7 +416,7 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
 
   it.each([
     ['PACK_NEW_REFUND', 409, 'Mientras capturabas se registró otra devolución: revísala.'],
-    ['PACK_CLASSES_CHANGED', 409, 'La clienta acaba de usar una clase: revisa el importe.'],
+    ['PACK_CLASSES_CHANGED', 409, 'La clienta acaba de usar el paquete: revisa el importe.'],
     ['PACK_OVER_LINE', 400, 'A este paquete sólo le quedan $600.00 por devolver.'],
     [
       'PACK_OTHER_PACK_SHORT',
@@ -1051,7 +1078,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
         { destino: 'SALDO_A_FAVOR' as const, permisoRequerido: 'payments:refund' as const },
       ],
     }
-    const cambio = () => rechazo(409, { code: 'PACK_CLASSES_CHANGED', message: 'La clienta acaba de usar una clase: revisa el importe.' })
+    const cambio = () => rechazo(409, { code: 'PACK_CLASSES_CHANGED', message: 'La clienta acaba de usar el paquete: revisa el importe.' })
 
     it('la tarjeta con «Saldo a favor» que escogió sigue escogida (y no el primer cobro con su destino de fábrica)', async () => {
       api.post.mockRejectedValueOnce(cambio()).mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: retirado() } })
@@ -1060,7 +1087,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       await user.click(screen.getByRole('radio', { name: /Tarjeta ···4242/ }))
       await user.click(screen.getByRole('radio', { name: 'Saldo a favor' }))
       await user.click(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 7 clases' }))
-      expect(await screen.findByText('La clienta acaba de usar una clase: revisa el importe.')).toBeInTheDocument()
+      expect(await screen.findByText('La clienta acaba de usar el paquete: revisa el importe.')).toBeInTheDocument()
       await waitFor(() => expect(api.get).toHaveBeenCalled())
       expect(await screen.findByRole('radio', { name: /Tarjeta ···4242/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: 'Saldo a favor' })).toBeChecked()
@@ -1089,7 +1116,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [CON_SALDO] })] }))
       await user.click(screen.getByRole('radio', { name: 'Saldo a favor' }))
       await user.click(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 7 clases' }))
-      await screen.findByText('La clienta acaba de usar una clase: revisa el importe.')
+      await screen.findByText('La clienta acaba de usar el paquete: revisa el importe.')
       await waitFor(() => expect(screen.getByRole('radio', { name: 'Transferencia' })).toBeInTheDocument())
       expect(screen.getByRole('radio', { name: 'Transferencia' })).not.toBeChecked()
       expect(screen.getByRole('radio', { name: 'Por el mismo medio' })).not.toBeChecked()
@@ -1104,7 +1131,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       seDevuelveEnLaTerminal: false,
       destinos: [{ destino: 'SALDO_A_FAVOR' as const, permisoRequerido: 'payments:refund' as const }],
     }
-    const cambio = () => rechazo(409, { code: 'PACK_CLASSES_CHANGED', message: 'La clienta acaba de usar una clase: revisa el importe.' })
+    const cambio = () => rechazo(409, { code: 'PACK_CLASSES_CHANGED', message: 'La clienta acaba de usar el paquete: revisa el importe.' })
 
     it('si el cobro que escogió ya no está, no se escoge ninguno; el único que queda se escoge a mano y se puede seguir', async () => {
       api.post.mockRejectedValueOnce(cambio()).mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: retirado() } })
@@ -1112,7 +1139,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [EFECTIVO, CON_SALDO2] })] }))
       await user.click(screen.getByRole('radio', { name: /Tarjeta ···4242/ }))
       await user.click(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 7 clases' }))
-      await screen.findByText('La clienta acaba de usar una clase: revisa el importe.')
+      await screen.findByText('La clienta acaba de usar el paquete: revisa el importe.')
       const efectivo = await screen.findByRole('radio', { name: /^Efectivo · le quedan/ })
       expect(screen.getAllByRole('radio').filter(r => r.getAttribute('data-state') === 'checked')).toHaveLength(0)
       expect(screen.queryByRole('button', { name: /^Devolver \$/ })).not.toBeInTheDocument()
@@ -1133,7 +1160,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       await user.clear(importe)
       await user.type(importe, '123.45')
       await user.click(screen.getByRole('button', { name: 'Devolver $123.45 a saldo a favor y retirar 7 clases' }))
-      await screen.findByText('La clienta acaba de usar una clase: revisa el importe.')
+      await screen.findByText('La clienta acaba de usar el paquete: revisa el importe.')
       await waitFor(() => expect(api.get).toHaveBeenCalled())
       expect(await screen.findByLabelText('Importe a devolver')).toHaveValue('123.45')
     })
@@ -1147,7 +1174,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       await user.clear(importe)
       await user.type(importe, '500')
       await user.click(screen.getByRole('button', { name: 'Devolver $500.00 a saldo a favor y retirar 7 clases' }))
-      await screen.findByText('La clienta acaba de usar una clase: revisa el importe.')
+      await screen.findByText('La clienta acaba de usar el paquete: revisa el importe.')
       await waitFor(() => expect(screen.getByText(/le quedan \$100\.00/)).toBeInTheDocument())
       expect(screen.getByLabelText('Importe a devolver')).toHaveValue('')
     })
@@ -1267,9 +1294,9 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
   })
 
   const sinEntregar = () => paquete({ estado: 'RETENIDO', compra: null, sugeridoCents: 100000 })
-  const TITULO_SIN_ENTREGAR = 'Clases sin entregar'
+  const TITULO_SIN_ENTREGAR = 'Paquete sin entregar'
 
-  it('RETENIDO · el renglón avisa «Clases sin entregar» con qué hacer', async () => {
+  it('RETENIDO · el renglón avisa «Paquete sin entregar» con qué hacer', async () => {
     montarRenglon(estado({ paquetes: [sinEntregar()] }))
     expect(await screen.findByText(TITULO_SIN_ENTREGAR)).toBeInTheDocument()
     expect(
@@ -1284,7 +1311,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     ['ENTREGADO', paquete()],
     ['DEVUELTO', retirado()],
     ['SIN_PAGAR', paquete({ estado: 'SIN_PAGAR', compra: null })],
-  ])('%s · no enseña «Clases sin entregar»', async (_n, p) => {
+  ])('%s · no enseña «Paquete sin entregar»', async (_n, p) => {
     montarRenglon(estado({ paquetes: [p] }))
     expect(await screen.findByTestId('pack-line-oi-pack')).toBeInTheDocument()
     expect(screen.queryByText(TITULO_SIN_ENTREGAR)).not.toBeInTheDocument()
@@ -1326,6 +1353,14 @@ describe('Pulidos del panel con paquetes (T27a) · en inglés', () => {
   })
   afterEach(async () => {
     await i18next.changeLanguage('es')
+  })
+
+  it('un paquete de citas en inglés cuenta «credits»', async () => {
+    const compra = { ...paquete().compra!, productTypes: ['APPOINTMENTS_SERVICE'] }
+    const { user } = montarHoja(estado({ paquetes: [paquete({ compra, cobros: [{ ...TARJETA, seDevuelveEnLaTerminal: true }] })] }))
+    expect(screen.getByText('Used 3 of 10 credits')).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Store credit' }))
+    expect(screen.getByRole('button', { name: 'Refund $600.00 to store credit and remove 7 credits' })).toBeInTheDocument()
   })
 
   it('4 · el botón en inglés dice a dónde va el dinero', async () => {
@@ -1382,9 +1417,9 @@ describe('Pulidos del panel con paquetes (T27a) · en inglés', () => {
     expect(await screen.findByText('Removed')).toBeInTheDocument()
   })
 
-  it('RETENIDO · «Classes not delivered» en inglés', async () => {
+  it('RETENIDO · «Pack not delivered» en inglés', async () => {
     montarRenglon(estado({ paquetes: [paquete({ estado: 'RETENIDO', compra: null, sugeridoCents: 100000 })] }))
-    expect(await screen.findByText('Classes not delivered')).toBeInTheDocument()
+    expect(await screen.findByText('Pack not delivered')).toBeInTheDocument()
     expect(
       screen.getByText(/This pack is already paid, but something on the order doesn't add up \(a discount or money refunded\)/),
     ).toBeInTheDocument()

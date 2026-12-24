@@ -6,6 +6,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import i18next from 'i18next'
 
 import { quedoEnDuda } from '@/pages/Commissions/envioUnico'
+import { palabrasDelPaquete } from '@/pages/CreditPacks/palabrasDelPaquete'
 import { esIdiomaEspanol, textoDelServidorConCodigo } from '@/pages/GiftCards/giftCardText'
 import {
   codigoDelPaquete,
@@ -109,6 +110,12 @@ export function clasesDelPaquete(p: PaqueteDelFolio): { total: number; restantes
   })
 }
 
+/** El `context` con que se cuenta: vacío = «clases» (o un SERVIDOR viejo, que no manda los tipos); «créditos» si algo no es clase. */
+export function unidadDe(...paquetes: PaqueteDelFolio[]) {
+  const tipos = paquetes.flatMap(p => p.compra?.productTypes ?? [])
+  return tipos.length > 0 ? palabrasDelPaquete(tipos).unidad : {}
+}
+
 /** Lo que cambió en el folio y obliga a volver a leerlo antes de seguir. */
 const REPINTAN = new Set([
   'PACK_NEW_REFUND',
@@ -195,7 +202,11 @@ export function useEstadoDelPaquete(venueId: string, orderId: string, opciones?:
     // Un 403 (sin orders:read) no se arregla reintentando; lo demás, los reintentos de siempre.
     retry: (intentos, err) => {
       if ((err as { response?: { status?: number } } | null)?.response?.status === 403) return false
-      return typeof porDefecto === 'function' ? porDefecto(intentos, err) : typeof porDefecto === 'number' ? intentos < porDefecto : porDefecto
+      return typeof porDefecto === 'function'
+        ? porDefecto(intentos, err)
+        : typeof porDefecto === 'number'
+          ? intentos < porDefecto
+          : porDefecto
     },
   })
 }
