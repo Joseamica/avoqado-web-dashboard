@@ -535,6 +535,7 @@
       "confirm": "Remove card"
     },
     "removeButton": "Remove",
+    "removing": "Removing…",
     "setDefaultButton": "Set as Default",
     "defaultBadge": "Default",
     "defaultDescription": "This is your default payment method used for subscriptions",
