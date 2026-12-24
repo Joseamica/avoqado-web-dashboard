@@ -201,7 +201,6 @@ it('sinPlanes (H5): el Básico híbrido de antes es un plan: se ve con su aviso 
 
 it.each([
   ['con un plan', [linea({ publicationId: 'pub_plan', name: 'Básico', kind: 'PLAN', planId: 'basico' })], {}],
-  ['que reemplaza una suscripción', [linea()], { replaces: ['sub_plan'] }],
   ['que cobra la tarjeta guardada del Básico', [linea()], { paymentMethodId: 'pm_1' }],
 ])('sinPlanes (H3): una cotización guardada %s no se paga aquí: «habla con nosotros»', async (_, lines, extra) => {
   saveHybridAttempt('venue', { id: 'purchase_1', clientKey: 'k' })
@@ -215,11 +214,15 @@ it.each([
   expect(screen.queryByRole('checkbox')).toBeNull()
 })
 
-it('sinPlanes: una cotización guardada de funciones sueltas se sigue pagando', async () => {
+it.each([
+  ['', {}],
+  // hz:e5b93316:D6 · «Pasar a Gratis y conservar funciones»: cambia su plan por funciones, y eso sí se paga aquí.
+  [' que reemplaza su plan', { replaces: ['sub_plan'] }],
+])('sinPlanes: una cotización guardada de funciones sueltas%s se sigue pagando', async (_, extra) => {
   saveHybridAttempt('venue', { id: 'purchase_1', clientKey: 'k' })
   vi.mocked(hybridBilling.purchase)
     .mockReset()
-    .mockResolvedValue(cotizada([linea()]) as never)
+    .mockResolvedValue(cotizada([linea()], extra) as never)
   montar(true)
   expect(await screen.findByRole('button', { name: 'Accept terms and continue to payment' })).toBeInTheDocument()
   expect(screen.queryByText('To change your plan, talk to us.')).toBeNull()

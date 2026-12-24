@@ -103,6 +103,11 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
               <AlertCircle className="h-4 w-4" />
               {t('hybrid.fundingIssue')}
             </p>
+          ) : origin.unpaidRenewal && origin.currentPeriodEnd ? (
+            <p role="alert" className="flex items-center gap-2 text-destructive">
+              <AlertCircle className="h-4 w-4" />
+              {t('hybrid.unpaidRenewal', { date: formatDate(origin.currentPeriodEnd) })}
+            </p>
           ) : (
             <>
               {statusText && (

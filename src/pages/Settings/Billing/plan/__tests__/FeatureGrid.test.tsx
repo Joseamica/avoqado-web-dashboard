@@ -58,7 +58,7 @@ const ENTRIES = [
   entry('BASE_POS', 'sell', 'FREE', 'FREE', null),
   entry('LOYALTY_PROGRAM', 'customers', 'PRO', 'NONE', 199),
   entry('REFERRAL_PROGRAM', 'customers', 'PRO', 'CONTRACT', null, {
-    access: { source: 'CONTRACT', contractId: 'hc_1', paidThrough: '2026-10-27T00:00:00.000Z', cancelAt: null },
+    access: { source: 'CONTRACT', contractId: 'hc_1', paidThrough: '2099-10-27T00:00:00.000Z', cancelAt: null },
   }),
   entry('COMMISSIONS', 'team', 'PREMIUM', 'NONE', null),
   entry('MASTER_CATALOG', 'custom', null, 'NONE', null, { offering: 'CONTACT' }),
@@ -251,7 +251,14 @@ describe('FeatureGrid', () => {
   it('says what the venue already has: included, and by contract with its renewal', () => {
     renderGrid()
     expect(screen.getByText('plan.grid.included')).toBeInTheDocument()
-    expect(screen.getByText('plan.grid.ownedUntil|date=2026-10-27')).toBeInTheDocument()
+    expect(screen.getByText('plan.grid.ownedUntil|date=2099-10-27')).toBeInTheDocument()
+  })
+
+  it('hz:126035cb:D20: con su renovación sin cobrar no dice «renueva el» de una fecha que ya pasó', () => {
+    const suelta = entry('COMMISSIONS', 'customers', 'PREMIUM', 'NONE', 599)
+    suelta.access = { source: 'CONTRACT', contractId: 'hc_1', paidThrough: '2026-10-27T00:00:00.000Z', cancelAt: null }
+    renderGrid({ entries: [suelta] })
+    expect(screen.getByText('plan.grid.owned')).toBeInTheDocument()
   })
 
   it('a function that only comes in a plan preselects that plan; a quoted one says so', async () => {

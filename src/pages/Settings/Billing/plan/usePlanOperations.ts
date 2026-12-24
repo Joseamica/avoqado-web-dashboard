@@ -13,6 +13,8 @@ import {
   type CancellationInput,
 } from '@/services/features.service'
 import { hybridBilling, type HybridQuoteBody } from '@/services/hybridBilling.service'
+import { elBancoSiCobro } from '@/components/billing/esDePlan'
+import { useVenueDateTime } from '@/utils/datetime'
 import type { DependencyIssue } from './planActions'
 
 type ServerFailure = { response?: { status?: number; data?: { message?: string; code?: string; details?: unknown } } }
@@ -52,6 +54,7 @@ export const REFRESH = [
 export function usePlanOperations(venueId: string, openCheckout: () => void) {
   const { t } = useTranslation('billing')
   const { toast } = useToast()
+  const { formatDate } = useVenueDateTime()
   const client = useQueryClient()
   const refresh = () => Promise.all(REFRESH.map(key => client.invalidateQueries({ queryKey: [key, venueId] })))
   const failToast = (fallback: string) => (value: unknown) => toast({ title: serverMessage(value, t(fallback)), variant: 'destructive' })
@@ -111,13 +114,33 @@ export function usePlanOperations(venueId: string, openCheckout: () => void) {
     onError: failToast('plan.downgrade.errorToast'),
   })
   const cancelContract = useMutation({
-    mutationFn: ({ contractId, revision, input }: { contractId: string; revision: number; input: CancellationInput }) =>
-      hybridBilling.cancelContract(venueId, contractId, revision, input),
-    onSuccess: async () => {
+    mutationFn: ({
+      contractId,
+      revision,
+      input,
+    }: {
+      contractId: string
+      revision: number
+      input: CancellationInput
+      /** Su renovación no se había cobrado: el nombre del plan, para decir cómo quedó. */
+      unpaidName?: string
+    }) => hybridBilling.cancelContract(venueId, contractId, revision, input),
+    onSuccess: async ({ cancelAt }, { unpaidName }) => {
       await refresh()
-      toast({ title: t('plan.page.contractCancelled') })
+      toast({
+        title: !unpaidName
+          ? t('plan.page.contractCancelled')
+          : cancelAt && elBancoSiCobro(cancelAt)
+            ? t('hybrid.unpaidWasPaid', { names: unpaidName, date: formatDate(cancelAt) })
+            : t('plan.downgrade.owesToast'),
+      })
     },
-    onError: failToast('hybrid.error'),
+    // Pudo quedar aunque se perdiera la respuesta: se relee sin hacerla esperar.
+    onError: (value: unknown) => {
+      if (serverCode(value) === 'HYBRID_CUSTOM_SUBSCRIPTION') toast({ title: t('hybrid.customSubscription'), variant: 'destructive' })
+      else failToast('hybrid.cancelUnknown')(value)
+      void refresh()
+    },
   })
   const reactivate = useMutation({
     mutationFn: () => reactivateVenuePlan(venueId),

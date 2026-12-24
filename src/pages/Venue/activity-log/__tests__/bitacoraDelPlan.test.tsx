@@ -56,8 +56,8 @@ const DEL_PLAN: [entidad: string, acciones: string, claves: string][] = [
     'HybridPurchase',
     `HYBRID_PURCHASE_ACCEPTED HYBRID_PURCHASE_CANCELLED HYBRID_PURCHASE_EXPIRED HYBRID_PAYMENT_READY HYBRID_ACCESS_DELIVERED
      HYBRID_ACCESS_ENDED HYBRID_PAYMENT_REVERSED HYBRID_CONTRACT_ENDED_UNDER_CLOSED_PURCHASE TARJETA_DEL_PLAN_HEREDADA PLAN_V2_ENTREGADO
-     PLAN_PAGAR_AHORA`,
-    `quoteHash credit dueNow publicationIds providerClosed sinNadaEnStripe devuelta unknownStaffId subscriptionId invoiceId featureCodes
+     PLAN_PAGAR_AHORA PLAN_PASO_A_GRATIS_CON_FUNCIONES`,
+    `plan funciones quoteHash credit dueNow publicationIds providerClosed sinNadaEnStripe devuelta unknownStaffId subscriptionId invoiceId featureCodes
      fundedAmount contratoId contractIds reason fin disputed refunded transferredFundingLost contratos estadoDeLaCompra
      stripePaymentMethodId last4 stripeSubscriptionId deLaSuscripcion planId origenesTerminados pruebasTerminadas apuntesReemplazados
      apunteHecho revisionDeTarjeta topeAntes topeDespues recortados camino origen apunteId importeCents`,
@@ -66,7 +66,7 @@ const DEL_PLAN: [entidad: string, acciones: string, claves: string][] = [
     'HybridContract',
     `HYBRID_RENEWAL_CANCELLED HYBRID_RENEWAL_RESUMED HYBRID_SELECTION_SCHEDULED HYBRID_SELECTION_WITHDRAWN HYBRID_PLAN_FEATURE_ADDED
      TARJETA_DEL_PLAN_SUSCRIPCION_CANCELADA`,
-    `cancelAt desde reason comment unknownStaffId featureCodes effectiveAt featureCode planTier selection grants purchaseId subscriptionId`,
+    `cancelAt desde reason comment voidedInvoiceId unknownStaffId featureCodes effectiveAt featureCode planTier selection grants purchaseId subscriptionId`,
   ],
   [
     'CobroAlVencer',
@@ -101,8 +101,8 @@ const DEL_PLAN: [entidad: string, acciones: string, claves: string][] = [
   ],
   [
     'VenueFeature',
-    `PLAN_CANCEL_SCHEDULED PLAN_REACTIVATED PLAN_PAYMENT_GRACE_STARTED`,
-    `subscriptionId cancelAtPeriodEnd reason comment historial invoiceId featureCode cortaElAcceso gracePeriodEndsAt`,
+    `PLAN_CANCEL_SCHEDULED PLAN_REACTIVATED PLAN_PAYMENT_GRACE_STARTED PLAN_RETENTION_DISCOUNT`,
+    `subscriptionId cancelAtPeriodEnd reason comment historial invoiceId featureCode cortaElAcceso gracePeriodEndsAt coupon`,
   ],
   [
     'OnboardingProgress',
@@ -131,6 +131,8 @@ const VALORES: Record<string, string> = {
      COMPRA_SIN_ENTREGAR FUERA_DEL_PLAZO IMPORTE_DISTINTO SIN_COBRAR_EN_SU_VENTANA COBERTURA_ALARGADA RECHAZO_DEL_BANCO`,
   historial: 'RECURRENTE TRAS_PRUEBA NUEVO',
   featureCode: 'PLAN_PRO PLAN_PREMIUM',
+  estadoDeLaCompra: 'CANCELLED EXPIRED',
+  coupon: 'RETENTION_30_3M',
 }
 
 /** Los que sólo se nombran en su entidad: `NUEVO`, `CAMBIO` o `PENDIENTE` quieren decir otra cosa en otras acciones. */
@@ -138,6 +140,10 @@ const VALORES_DE_SU_ENTIDAD: [entidad: string, clave: string, valores: string][]
   ['VenueFeature', 'motivo', 'GRACIA_VENCIDA PRIMER_COBRO CUARTO_INTENTO'],
   ['IntentoDePago', 'motivo', 'NUEVO RENOVAR CAMBIO SIN_INSTRUCCION'],
   ['CobroAlVencer', 'antes', 'PENDIENTE COBRANDO REVISAR FALLO'],
+  ['CobroAlVencer', 'estado', 'QUITADO'],
+  ['CobroAlVencer', 'code', 'HYBRID_OFFER_INELIGIBLE ERROR'],
+  ['HybridPurchase', 'reason', 'RENEWAL_CANCELLED'],
+  ['OnboardingProgress', 'reason', 'RECOVERED_WITHOUT_COUPON'],
 ]
 
 describe('cada acción del plan se lee completa', () => {
@@ -234,6 +240,13 @@ const RENGLONES: [accion: string, entidad: string, titulo: string, data: Record<
       'Cambio de tarjeta n.º: 2',
       'Planes anteriores terminados: 0',
     ],
+  ],
+  [
+    'PLAN_PASO_A_GRATIS_CON_FUNCIONES',
+    'HybridPurchase',
+    'Compra de un plan o de funciones',
+    { plan: 'Plan Pro', funciones: ['Reservas y citas', 'Programa de lealtad'] },
+    ['Plan: Plan Pro', 'Funciones: Reservas y citas, Programa de lealtad'],
   ],
   [
     'PLAN_PAGAR_AHORA',

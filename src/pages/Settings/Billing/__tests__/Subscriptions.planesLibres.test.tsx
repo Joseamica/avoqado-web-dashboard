@@ -82,10 +82,25 @@ vi.mock('@/services/hybridBilling.service', () => ({
   },
 }))
 vi.mock('@/components/billing/HybridBillingPanel', () => ({
-  HybridBillingPanel: ({ soloFunciones, checkoutOpen }: { soloFunciones?: boolean; checkoutOpen?: boolean }) => (
+  HybridBillingPanel: ({
+    soloFunciones,
+    checkoutOpen,
+    onCheckoutOpenChange,
+    pasarAGratis,
+    conservando,
+  }: {
+    soloFunciones?: boolean
+    checkoutOpen?: boolean
+    onCheckoutOpenChange?: (open: boolean) => void
+    pasarAGratis?: { plan: string; gratis: string } | null
+    conservando?: boolean
+  }) => (
     <>
       <p>{soloFunciones ? 'panel de funciones sueltas' : 'panel de compras de hoy'}</p>
       {checkoutOpen && <p>compra abierta</p>}
+      {pasarAGratis && <p>{`de ${pasarAGratis.plan} a ${pasarAGratis.gratis}${conservando ? ', conservando' : ''}`}</p>}
+      <button onClick={() => onCheckoutOpenChange?.(false)}>cerrar compra</button>
+      <button onClick={() => onCheckoutOpenChange?.(true)}>abrir la de siempre</button>
     </>
   ),
 }))
@@ -298,6 +313,32 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     expect(within(gratis).queryByText(/Pasas a Gratis/)).toBeNull()
     expect(within(gratis).queryByRole('button')).toBeNull()
     expect(within(gratis).queryByRole('link')).toBeNull()
+  })
+
+  it('«Pasar a Gratis y conservar funciones» abre la compra para eso, con el nombre de su plan de antes; la de siempre, no', async () => {
+    const pasarAGratis = {
+      como: 'CAMBIAR',
+      motivo: null,
+      planName: null,
+      subscriptionId: 'sub_classic',
+      seRenueva: true,
+      termina: '2026-10-27T00:00:00.000Z',
+      eligeHasta: null,
+    }
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan(CLASSIC_PRO, { ...LIBRES, planId: 'pro', planName: 'Pro', planLocal: null, obligacion: null, pasarAGratis }) as never,
+    )
+    renderPage()
+    const boton = await screen.findByRole('button', { name: 'Pasar a Gratis y conservar funciones' })
+    expect(columna('gratis')).toContainElement(boton)
+    expect(screen.getByText('de Plus a Gratis')).toBeInTheDocument()
+    await userEvent.click(boton)
+    expect(screen.getByText('compra abierta')).toBeInTheDocument()
+    expect(screen.getByText('de Plus a Gratis, conservando')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'cerrar compra' }))
+    await userEvent.click(screen.getByRole('button', { name: 'abrir la de siempre' }))
+    expect(screen.getByText('compra abierta')).toBeInTheDocument()
+    expect(screen.getByText('de Plus a Gratis')).toBeInTheDocument()
   })
 
   // Quien entró con la liga de un plan oculto ve cinco: Premium caía a otra fila y su «Elegir» quedaba dos pantallas abajo.

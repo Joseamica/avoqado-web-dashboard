@@ -57,6 +57,12 @@ describe('feature grid and hybrid writes', () => {
     expect(parseFeatureGrid(grid)).toEqual(grid)
   })
 
+  it('conserva que una función del plan ya sólo se tiene por los 3 días de después', () => {
+    const access = { ...grid.entries[0].access, source: 'PLAN', soloPorLaGracia: true }
+    const enLosTresDias = { ...grid, entries: [{ ...grid.entries[0], access }] }
+    expect(parseFeatureGrid(enLosTresDias)).toEqual(enLosTresDias)
+  })
+
   it('planes libres: conserva la oferta de cada plan por su id, con la versión de la titular y si ya no se vende', () => {
     const plan = {
       ...offer,

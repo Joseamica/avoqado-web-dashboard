@@ -365,7 +365,7 @@ export function gridMode(target: PlanTarget, current: PlanTarget, dropReady: boo
 /** ADD: what the venue lacks and has an offer · DROP: only what the plan gives today, to keep it. */
 export function isMarkable(entry: FeatureGridEntry, mode: GridMode): boolean {
   if (!entry.offer) return false
-  if (mode === 'ADD') return entry.access.source === 'NONE'
+  if (mode === 'ADD') return entry.access.source === 'NONE' || !!entry.access.soloPorLaGracia
   if (mode === 'DROP') return entry.access.source === 'PLAN'
   return false
 }

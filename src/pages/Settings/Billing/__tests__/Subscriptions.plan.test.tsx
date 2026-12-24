@@ -71,7 +71,11 @@ vi.mock('@/services/hybridBilling.service', () => ({
   hybridBilling: { featureGrid: vi.fn(), replacements: vi.fn(), quote: vi.fn(), cancelContract: vi.fn() },
 }))
 vi.mock('@/components/billing/HybridBillingPanel', () => ({
-  HybridBillingPanel: ({ checkoutOpen }: { checkoutOpen?: boolean }) => <p>{checkoutOpen ? 'checkout abierto' : 'checkout cerrado'}</p>,
+  HybridBillingPanel: ({ checkoutOpen }: { checkoutOpen?: boolean }) => (
+    <section id="hybrid-contracts" tabIndex={-1}>
+      <p>{checkoutOpen ? 'checkout abierto' : 'checkout cerrado'}</p>
+    </section>
+  ),
 }))
 vi.mock('../components/SuperadminBillingSection', () => ({ SuperadminBillingSection: () => null }))
 // «Poner mi tarjeta» nunca abre un formulario propio ni pide un SetupIntent (§17): si alguien lo monta, se ve aquí.
@@ -585,6 +589,70 @@ describe('each choice opens its operation (spec §4.1)', () => {
       expect(hybridBilling.cancelContract).toHaveBeenCalledWith('venue', 'hc_1', 3, { reason: 'TEMPORARY', comment: 'Cerramos agosto' }),
     )
     expect(getDowngradePreview).not.toHaveBeenCalled()
+  })
+
+  // hz:126035cb:D19: el plan por contrato cuya renovación no se cobró.
+  const sinCobrar = (cancelsWith: { id: string; name: string }[]) =>
+    plan({
+      kind: 'CONTRACT',
+      tier: 'PRO',
+      contractId: 'hc_1',
+      contractRevision: 3,
+      currentPeriodEnd: '2026-12-24T18:00:00.000Z',
+      unpaidRenewal: { cancelsWith },
+    }) as never
+
+  it('con la renovación sin cobrar no promete «Se renueva el…»; cancelar dice que ya no se intentará cobrar', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(sinCobrar([]))
+    vi.mocked(hybridBilling.cancelContract).mockResolvedValue({ cancelAt: new Date().toISOString() } as never)
+    renderPage()
+    expect(await screen.findByText('Todavía no vemos el pago de la renovación del 2026-12-24.')).toBeInTheDocument()
+    expect(screen.queryByText(/Se renueva el/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar renovación' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Ya no intentaremos cobrar lo pendiente de Pro y te quedas en Gratis.')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sí, cancelar mi plan' }))
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ title: 'Listo. Ya no intentaremos cobrar lo pendiente.' }))
+  })
+
+  it('si se cobra junto con otra función, «Tu plan» lleva a «Tus contratos», que las nombra', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(sinCobrar([{ id: 'hc_2', name: 'Lealtad' }]))
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar renovación' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(document.getElementById('hybrid-contracts')).toHaveFocus()
+    expect(hybridBilling.cancelContract).not.toHaveBeenCalled()
+  })
+
+  it('se perdió la respuesta y sí quedó: la ventana se cierra sola al releer', async () => {
+    vi.mocked(getVenuePlan)
+      .mockResolvedValueOnce(sinCobrar([]))
+      .mockResolvedValue(plan({}) as never)
+    vi.mocked(hybridBilling.cancelContract).mockRejectedValue({ message: 'Network Error' })
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar renovación' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Sí, cancelar mi plan' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(toastSpy).toHaveBeenCalledWith({
+      title: 'No pudimos confirmar la cancelación. Revisa tu conexión: en esta página verás cómo quedó.',
+      variant: 'destructive',
+    })
+  })
+
+  it('con un ajuste puesto por Avoqado, «Tu plan» también dice que nos escriba', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(sinCobrar([]))
+    vi.mocked(hybridBilling.cancelContract).mockRejectedValue({
+      response: { status: 409, data: { code: 'HYBRID_CUSTOM_SUBSCRIPTION', message: 'del servidor' } },
+    })
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar renovación' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Sí, cancelar mi plan' }))
+    await waitFor(() =>
+      expect(toastSpy).toHaveBeenCalledWith({
+        title: 'Tu suscripción tiene un ajuste especial. Escríbenos y la cancelamos contigo.',
+        variant: 'destructive',
+      }),
+    )
   })
 
   it('adding functions on Gratis quotes one line per function, with the Pro comparison', async () => {
