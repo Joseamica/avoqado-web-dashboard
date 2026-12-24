@@ -28,13 +28,7 @@
   "totalpass": {
     "title": "TotalPass",
     "description": "Los socios de TotalPass reservan y hacen check-in en tus clases desde su app.",
-    "status": {
-      "connected": "Conectada",
-      "notConnected": "Sin conectar",
-      "paused": "Pausada",
-      "revoked": "Llave rechazada",
-      "planPaused": "Pausada por el plan"
-    },
+    "status": { "connected": "Conectada", "notConnected": "Sin conectar", "paused": "Pausada", "revoked": "Llave rechazada", "planPaused": "Pausada por el plan" },
     "planPausedAuto": "Tu plan ya no incluye pases. Ya no publicamos clases nuevas en TotalPass; lo que ya estaba publicado o reservado se respeta y sus check-ins se siguen confirmando solos.",
     "planPausedOnCheckin": "Tu plan ya no incluye pases. Ya no publicamos clases nuevas en TotalPass; lo que ya estaba publicado o reservado se respeta. Los check-ins que lleguen se confirman en Reservaciones › Pases.",
     "place": "Sucursal de TotalPass",
