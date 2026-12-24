@@ -3171,6 +3171,13 @@
         "STAFF_TERMINATED": "The person no longer works here",
         "TASTE": "Didn’t like it"
       },
+      "provider": {
+        "TOTALPASS": "TotalPass",
+        "WELLHUB": "Wellhub"
+      },
+      "cause": {
+        "CLASS_RESCHEDULED": "The class changed time"
+      },
       "reason_AggregatorBooking": {
         "CLASS_FULL": "The class is full",
         "CLASS_CANCELLED": "The class is cancelled",

@@ -32,6 +32,8 @@ const CAMPOS = [
   'classSessionId_AggregatorCapacityRule',
 ]
 const VALORES: Record<string, string[]> = {
+  provider: ['TOTALPASS', 'WELLHUB'],
+  cause: ['CLASS_RESCHEDULED'],
   reason_AggregatorBooking: ['CLASS_FULL', 'CLASS_CANCELLED', 'NOT_ELIGIBLE', 'ALREADY_IN_CLASS', 'OTHER'],
   reason_AggregatorConnection: ['disconnect'],
   teardown: ['OK', 'NO_KEY', 'UNAUTHORIZED', 'NO_PLACE_ID', 'NETWORK', 'TIMEOUT', 'EXCEPTION'],
