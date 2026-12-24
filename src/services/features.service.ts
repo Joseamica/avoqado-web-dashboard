@@ -305,6 +305,8 @@ export interface PlanState {
   finDeGracia?: string | null
   /** El día en que pasa a Gratis si nada lo renueva (ISO, toda la cadena de periodos con su gracia); null si algo lo renueva o no aplica. */
   pasaAGratisEl?: string | null
+  /** «Pasar a Gratis y conservar funciones»: qué puede hacer hoy y hasta cuándo; null = no aplica. Un SERVIDOR anterior no lo manda. */
+  pasarAGratis?: PasarAGratis | null
   /** La cortesía, prueba, prepago o prórroga que da el acceso de hoy. */
   planLocal?: { tipo: string; planId: string; planName: string; hasta: string; finDeGracia?: string } | null
   /** Lo que el SERVIDOR deja hacer en «Tu plan» (ver `plan/botonesDeTuPlan.ts`). */
@@ -345,6 +347,23 @@ export interface PlanState {
     sigueHasta?: string | null
   } | null
 }
+
+/** Lo que decide el SERVIDOR (`planesLibres/pasarAGratis.ts`); fechas ISO. */
+export interface PasarAGratis {
+  /** CAMBIAR: la compra reemplaza hoy su plan. ELEGIR: ya terminó y corren sus 3 días. ESPERAR: hoy no se puede (`motivo`). */
+  como: 'CAMBIAR' | 'ELEGIR' | 'ESPERAR'
+  motivo: 'PAGA_PRIMERO' | 'SE_VA_A_COBRAR' | 'SE_ESTA_COBRANDO' | 'QUITA_TU_TARJETA' | 'CUANDO_TERMINE' | null
+  /** null = el plan de `origin` (Pro o Premium de antes). */
+  planName: string | null
+  /** Sólo CAMBIAR: la suscripción que la compra reemplaza. */
+  subscriptionId: string | null
+  seRenueva: boolean
+  termina: string | null
+  /** Hasta cuándo elige sin que nada se apague. null = a la hora de `termina` se apaga. */
+  eligeHasta: string | null
+}
+/** Con el nombre del plan que deja y el del gratuito, para la página y la ventana. */
+export type PasarAGratisConNombres = PasarAGratis & { plan: string; gratis: string }
 
 /** Get the venue's base-plan state. */
 export const getVenuePlan = async (venueId: string): Promise<PlanState> => {

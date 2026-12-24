@@ -930,7 +930,8 @@
     "cancelWithFundingIssue": "Renewal will stop on {{date}}. Cancelling does not resolve the funding review for {{name}}.",
     "planEnTuPlan": "Plans are chosen in «Your plan», above.",
     "planHablar": "To change your plan, talk to us.",
-    "planHablarMensaje": "Hi, I want to change my Avoqado plan."
+    "planHablarMensaje": "Hi, I want to change my Avoqado plan.",
+    "acceptSinCobro": "Accept and confirm"
   },
   "tuPlan": {
     "titulo": "Your plan: {{plan}}",
@@ -1073,6 +1074,28 @@
         "alComprar": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated as soon as the payment is confirmed (they're not deleted: reactivate them in HR › People if you move to a plan with more users).",
         "alQuitarConFecha": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated when your plan ends, on {{date}} (they're not deleted: reactivate them in HR › People if you move to a plan with more users).",
         "alQuitarSinFecha": "You have {{currentActive}} active. Choose who stays; the rest will be deactivated when your plan ends (they're not deleted: reactivate them in HR › People if you move to a plan with more users)."
+      }
+    },
+    "conservar": {
+      "boton": "Move to {{gratis}} and keep features",
+      "cambiar": "Tick the features you want to pay for separately. Your {{plan}} ends as soon as your payment is confirmed, and the time you didn't use is discounted.",
+      "elegir": "Your {{plan}} has ended. Choose the features you want to keep before {{hasta}}; after that, the rest turn off.",
+      "oQuitaTuTarjeta": "You can also use your {{plan}} until {{termina}}: remove your card and, once it ends, you have until {{hasta}} to choose your features here without them turning off.",
+      "oEspera": "You can also wait: you have {{plan}} until {{termina}} and, once it ends, you have until {{hasta}} to choose your features here without them turning off.",
+      "seCobra": "Your {{plan}} is charged again on {{termina}} unless you make the change before then.",
+      "seApaga": "Your {{plan}} ends on {{termina}} and its features turn off at that time. Make the change before then.",
+      "dejas": "You'll lose: {{lista}}",
+      "terminaAlPagar": "When your payment is confirmed, your {{plan}} ends right then.",
+      "aparte": "You still pay for {{lista}} separately: it is another charge.",
+      "seSuma": "Today's {{amount}} is added to your next charge.",
+      "saldo": "Your credit is used automatically on your next charges; it is not refunded to your card.",
+      "espera": {
+        "PAGA_PRIMERO": "Pay for your {{plan}} first. When you switch, the time you don't use is discounted.",
+        "SE_VA_A_COBRAR": "Your {{plan}} is charged again on {{termina}}, in less than a day. Make the change after that charge.",
+        "SE_ESTA_COBRANDO": "We're charging your {{plan}}; it can take about an hour. Make the change afterwards.",
+        "QUITA_TU_TARJETA": "First tap «{{quitar}}». Then you have until {{hasta}} to choose your features here without them turning off.",
+        "CUANDO_TERMINE": "You have {{plan}} until {{termina}}; once it ends, you can choose your features on this page.",
+        "CUANDO_TERMINE_hasta": "You have {{plan}} until {{termina}}; once it ends, you have until {{hasta}} to choose your features here without them turning off."
       }
     }
   }

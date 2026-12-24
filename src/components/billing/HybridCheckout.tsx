@@ -9,9 +9,11 @@ import { FUNCIONES_PROXIMAMENTE } from '@/config/plan-comparison'
 import { FeatureGrid } from '@/pages/Settings/Billing/plan/FeatureGrid'
 import { isMarkable } from '@/pages/Settings/Billing/plan/planActions'
 import { dependencyIssue } from '@/pages/Settings/Billing/plan/usePlanOperations'
+import { DowngradeReconcileDialog } from './DowngradeReconcileDialog'
 import { esDePlan } from './esDePlan'
 import { FeatureCatalogBrowser } from './FeatureCatalogBrowser'
 import { HybridCartBar } from './HybridCartBar'
+import { getDowngradePreview, type DowngradePreview, type PasarAGratisConNombres } from '@/services/features.service'
 import {
   hybridBilling,
   type FeatureGridEntry,
@@ -35,6 +37,7 @@ import { getConnectionStatus, subscribeToConnection } from '@/api'
 import { useDebounce } from '@/hooks/useDebounce'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { sinIva } from '@/lib/sinIva'
+import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 
 export function HybridTermsSummary({ terms, showRenewal = true }: { terms: HybridTerms; showRenewal?: boolean }) {
@@ -100,6 +103,8 @@ export function HybridCheckout({
   initialSlug,
   timezone = 'America/Mexico_City',
   sinPlanes = false,
+  pasarAGratis = null,
+  conservando = false,
 }: {
   venueId: string
   onCompleted?: (purchaseId: string) => void | Promise<void>
@@ -113,8 +118,13 @@ export function HybridCheckout({
    * agregar hoy. Sin él, la compra de hoy.
    */
   sinPlanes?: boolean
+  /** Con `sinPlanes`: el plan que puede dejar por funciones. Va siempre, para nombrarlo en una cotización retomada al recargar. */
+  pasarAGratis?: PasarAGratisConNombres | null
+  /** Se abrió con «Pasar a Gratis y conservar funciones»: lo que se marca reemplaza su plan (CAMBIAR) o se elige en sus 3 días (ELEGIR). */
+  conservando?: boolean
 }) {
   const { t, i18n } = useTranslation('billing')
+  const { formatDateTime } = useVenueDateTime()
   const client = useQueryClient()
   const online = useSyncExternalStore(subscribeToConnection, onlineSnapshot, () => true)
   const [slug] = useState(() => {
@@ -124,11 +134,12 @@ export function HybridCheckout({
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const q = useDebounce(search, 300)
-  const [draft] = useState(() => readHybridDraft(venueId))
+  // La selección guardada es la de la compra de siempre: al conservar funciones no se lee ni se pisa.
+  const [draft] = useState(() => (conservando ? null : readHybridDraft(venueId)))
   const [restored, setRestored] = useState(!draft?.lines.length)
   const [draftSaveFailed, setDraftSaveFailed] = useState(false)
   const [cart, setCart] = useState<{ offer: HybridOffer; codes: string[] }[]>([])
-  const [replace, setReplace] = useState<string[]>([])
+  const [replace, setReplace] = useState<string[]>(() => (conservando && pasarAGratis?.subscriptionId ? [pasarAGratis.subscriptionId] : []))
   const [drop, setDrop] = useState<string[]>([])
   const [purchase, setPurchase] = useState<HybridPurchase | null>(null)
   const [attemptId, setAttemptId] = useState(() => readHybridAttempt(venueId)?.id ?? null)
@@ -180,7 +191,7 @@ export function HybridCheckout({
     }
   }, [restore.data, restore.isSuccess, restore.isFetchedAfterMount, restored, draft, sinPlanes])
   useEffect(() => {
-    if (!restored || purchase) return
+    if (!restored || purchase || conservando) return
     try {
       // ponytail: el borrador se restaura por `slug` y una función de la cuadrícula no tiene: cerrar la ventana pierde esas marcas (como
       // salir de la página de hoy). Si molesta, se guardan por código y se buscan en la cuadrícula al volver.
@@ -190,7 +201,7 @@ export function HybridCheckout({
     } catch {
       setDraftSaveFailed(true)
     }
-  }, [venueId, cart, replace, drop, restored, purchase])
+  }, [venueId, cart, replace, drop, restored, purchase, conservando])
   const current = useQuery({ queryKey: ['hybrid-current', venueId], queryFn: () => hybridBilling.current(venueId), retry: false })
   const status = useQuery({
     queryKey: ['hybrid-purchase', venueId, attemptId],
@@ -269,7 +280,8 @@ export function HybridCheckout({
   const replacements = useQuery({
     queryKey: ['hybrid-replacements', venueId],
     queryFn: () => hybridBilling.replacements(venueId),
-    enabled: !purchase,
+    // También con la cotización a la vista: dice qué se sigue cobrando aparte.
+    enabled: !purchase || purchase.status === 'QUOTED',
     staleTime: 60000,
     retry: false,
   })
@@ -308,8 +320,11 @@ export function HybridCheckout({
   // no tiene, sin precio ni casilla.
   const cuadricula = grid.isSuccess && grid.isFetchedAfterMount ? grid.data : null
   const funciones = cuadricula?.entries.filter(entry => !FUNCIONES_PROXIMAMENTE.includes(entry.featureCode ?? '')) ?? []
+  const modoDeLaCuadricula = conservando ? 'DROP' : 'ADD'
   const agregables = funciones.filter(entry =>
-    cuadricula?.purchasesEnabled ? isMarkable(entry, 'ADD') : entry.offering === 'CONFIGURABLE' && entry.access.source === 'NONE',
+    cuadricula?.purchasesEnabled
+      ? isMarkable(entry, modoDeLaCuadricula)
+      : entry.offering === 'CONFIGURABLE' && entry.access.source === 'NONE',
   )
   const yaLasTrae = funciones.every(
     entry => entry.offering !== 'CONFIGURABLE' || ['PLAN', 'FREE', 'GRANDFATHERED'].includes(entry.access.source),
@@ -331,18 +346,21 @@ export function HybridCheckout({
   // que contrató, en «Tu plan» no lo puede elegir. Ni uno que le quite algo de lo que su plan le da. `included` no sirve para eso: trae
   // siempre lo que es gratis para todos (CHATBOT), que los planes no enlistan; y lo que compró aparte lo conserva.
   const deSuPlan = (cuadricula?.entries ?? []).filter(entry => entry.access.source === 'PLAN').map(entry => entry.featureCode)
+  // Al conservar funciones ya decidió dejar su plan: sólo se le dice el que cuesta lo mismo o menos que lo que marcó, también el suyo.
   const planQueLasTrae = purchasedCodes.length
     ? Object.entries(cuadricula?.planesDeLaOferta ?? {})
-        .filter(([llave, plan]) => !llave.endsWith(':YEARLY') && !plan.fueraDeVenta && !plan.oculto && !plan.suVersion && plan.price > 0)
-        .map(([, plan]) => plan)
-        .filter(plan => [...purchasedCodes, ...deSuPlan].every(code => plan.includedFeatureCodes.includes(code)))
+        .filter(([llave, plan]) => !llave.endsWith(':YEARLY') && !plan.fueraDeVenta && !plan.oculto && plan.price > 0)
+        .filter(([, plan]) => conservando || !plan.suVersion)
+        .map(([, plan]) => ({ ...plan, ...(plan.suVersion ?? {}) }))
+        .filter(plan => [...purchasedCodes, ...(conservando ? [] : deSuPlan)].every(code => plan.includedFeatureCodes.includes(code)))
+        .filter(plan => !conservando || plan.price <= total)
         .sort((a, b) => a.price - b.price)[0]
     : undefined
   const deMas = planQueLasTrae ? planQueLasTrae.includedFeatureCodes.length - purchasedCodes.length : 0
   const valid =
     cart.length > 0 &&
     effectiveCart.every(row => row.offer.definition.kind !== 'CHOICE_BUNDLE' || row.codes.length === row.offer.definition.choiceCount) &&
-    leaving.every(code => drop.includes(code))
+    (conservando || leaving.every(code => drop.includes(code)))
   const fail = (value: unknown) => {
     // La que necesita se la da su prueba, una cortesía o un prepago: no sale en la lista, y «agrégalo o consérvalo» no tiene salida.
     // Sin fecha: `requiredUntil` es hasta cuándo dura la que compra, no cuándo termina la que ya tiene.
@@ -373,12 +391,20 @@ export function HybridCheckout({
     action.mutate(work)
   }
   const busy = action.isPending || !online || (!restored && !purchase)
-  const review = () =>
+  // Quién se queda en Gratis si hay personas de más: se elige antes de cotizar, sólo si esta compra termina su plan. En sus 3 días no:
+  // vale lo que eligió al quitar su tarjeta.
+  const [quien, setQuien] = useState<DowngradePreview | null>(null)
+  const review = (seQuedan?: string[]) =>
     run(async () => {
+      if (conservando && replace.length && !seQuedan) {
+        const vista = await getDowngradePreview(venueId)
+        if (vista.required) return setQuien(vista)
+      }
       const result = await hybridBilling.quote(venueId, {
         lines: effectiveCart.map(row => ({ publicationId: row.offer.id, selectedFeatureCodes: row.codes })),
         replaceSubscriptionIds: replace,
-        dropFeatureCodes: leaving.filter(code => drop.includes(code)),
+        dropFeatureCodes: conservando ? leaving : leaving.filter(code => drop.includes(code)),
+        ...(seQuedan?.length ? { keepStaffVenueIds: seQuedan } : {}),
       })
       saveHybridAttempt(venueId, { id: result.id, clientKey: crypto.randomUUID() })
       setAttemptId(result.id)
@@ -431,14 +457,51 @@ export function HybridCheckout({
   // reload, when only the purchase says it (PAID / DELIVERING): «activando», never «Cancelar este intento».
   const paid = payment?.status === 'ACTIVATION_PENDING' || purchase?.status === 'PAID' || purchase?.status === 'DELIVERING'
   const reviewExpired = purchase && new Date(purchase.quoteExpiresAt).getTime() <= now
-  // Codex d3a r1 H3: una cotización sin aceptar que trae un plan (o reemplaza una suscripción, o cobra la tarjeta guardada del Básico o
-  // del apunte) no se paga aquí. Una compra ya aceptada sí se retoma: su pago ya empezó.
+  // Codex d3a r1 H3: una cotización sin aceptar que trae un plan (o cobra la tarjeta guardada del Básico o del apunte) no se paga aquí. La
+  // que cambia su plan por funciones sí (hz:e5b93316:D6). Una compra ya aceptada se retoma: su pago ya empezó.
   const cotizacionDePlan =
     sinPlanes &&
     purchase?.status === 'QUOTED' &&
-    (purchase.quote.replaces.length > 0 ||
-      !!purchase.quote.paymentMethodId ||
-      purchase.quote.lines.some(line => line.kind === 'PLAN' || !!line.planId))
+    (!!purchase.quote.paymentMethodId || purchase.quote.lines.some(line => line.kind === 'PLAN' || !!line.planId))
+  const terminaSuPlan = !!pasarAGratis?.subscriptionId && !!purchase?.quote.replaces.includes(pasarAGratis.subscriptionId)
+  const lista = (codes: string[]) =>
+    codes
+      .filter(code => !FUNCIONES_PROXIMAMENTE.includes(code))
+      .map(feature)
+      .join(' · ')
+  // Lo que ya compró suelto y esta compra no toca: otra suscripción, otro cobro.
+  const aparte =
+    terminaSuPlan || pasarAGratis?.como === 'ELEGIR'
+      ? lista(
+          (replacements.data?.items ?? [])
+            .filter(item => !purchase?.quote.replaces.includes(item.subscriptionId))
+            .flatMap(item => item.featureCodes),
+        )
+      : ''
+  // Un renglón por cosa que va a pasar, antes de pagar.
+  const avisosDeLaCotizacion =
+    sinPlanes && purchase?.status === 'QUOTED' && !cotizacionDePlan
+      ? [
+          terminaSuPlan && t('tuPlan.conservar.terminaAlPagar', { plan: pasarAGratis?.plan }),
+          purchase.quote.seSumaAlSiguiente && t('tuPlan.conservar.seSuma', { amount: money(purchase.quote.seSumaAlSiguiente) }),
+          Number(purchase.quote.creditBalanceAfter) > 0 && t('tuPlan.conservar.saldo'),
+          purchase.paymentCard?.last4 && t('tuPlan.d3b.compra.tarjetaDespues', { last4: purchase.paymentCard.last4 }),
+          aparte && t('tuPlan.conservar.aparte', { lista: aparte }),
+        ].filter(Boolean)
+      : []
+  const plazos = pasarAGratis && {
+    plan: pasarAGratis.plan,
+    termina: pasarAGratis.termina ? formatDateTime(pasarAGratis.termina) : null,
+    hasta: pasarAGratis.eligeHasta ? formatDateTime(pasarAGratis.eligeHasta) : null,
+  }
+  // Cómo usar su plan hasta el final: con un plan nuevo, los 3 días de después; uno de antes se apaga en su hora.
+  const hastaElFinal = plazos?.hasta
+    ? pasarAGratis?.seRenueva
+      ? 'oQuitaTuTarjeta'
+      : 'oEspera'
+    : pasarAGratis?.seRenueva
+      ? 'seCobra'
+      : 'seApaga'
   return (
     <section className="mx-auto max-w-5xl space-y-6 pb-6" data-tour="hybrid-checkout">
       {!restored &&
@@ -592,6 +655,13 @@ export function HybridCheckout({
                     : t('hybrid.savedCardUnknown')}
                 </p>
               )}
+              {avisosDeLaCotizacion.length > 0 && (
+                <ul className="space-y-1 text-sm" data-tour="hybrid-quote-avisos">
+                  {avisosDeLaCotizacion.map(aviso => (
+                    <li key={String(aviso)}>{aviso}</li>
+                  ))}
+                </ul>
+              )}
               {reviewExpired && <p role="alert">{t('hybrid.expired')}</p>}
               {cotizacionDePlan ? (
                 <p role="note" className="text-sm" data-tour="hybrid-quote-plan">
@@ -623,7 +693,13 @@ export function HybridCheckout({
                   </Button>
                 ) : (
                   <Button disabled={busy || !consent || !!reviewExpired || !!recoveryError} onClick={accept} data-tour="hybrid-accept">
-                    {t(purchase.quote.paymentMethodId ? 'hybrid.acceptAndCharge' : 'hybrid.accept')}
+                    {t(
+                      purchase.quote.paymentMethodId
+                        ? 'hybrid.acceptAndCharge'
+                        : sinPlanes && Number(purchase.quote.dueNow) === 0
+                          ? 'hybrid.acceptSinCobro'
+                          : 'hybrid.accept',
+                    )}
                   </Button>
                 )}
                 <Button variant="outline" disabled={busy} onClick={clear}>
@@ -635,7 +711,14 @@ export function HybridCheckout({
         </>
       ) : (
         <>
-          <p className="text-muted-foreground">{t(sinPlanes ? 'hybrid.introSinPlanes' : 'hybrid.intro')}</p>
+          {conservando && plazos ? (
+            <div className="space-y-2 text-muted-foreground" data-tour="conservar-intro">
+              <p>{t(pasarAGratis?.como === 'ELEGIR' ? 'tuPlan.conservar.elegir' : 'tuPlan.conservar.cambiar', plazos)}</p>
+              {pasarAGratis?.como === 'CAMBIAR' && plazos.termina && <p>{t(`tuPlan.conservar.${hastaElFinal}`, plazos)}</p>}
+            </div>
+          ) : (
+            <p className="text-muted-foreground">{t(sinPlanes ? 'hybrid.introSinPlanes' : 'hybrid.intro')}</p>
+          )}
           {/* Un 4xx dice que la campaña ya no está; un 5xx o la red caída no dicen nada de ella: se avisa y se puede reintentar. */}
           {linked.isError &&
             (linkedStatus !== undefined && linkedStatus < 500 ? (
@@ -659,7 +742,7 @@ export function HybridCheckout({
               <FeatureGrid
                 entries={agregables}
                 purchasesEnabled={cuadricula.purchasesEnabled}
-                mode="ADD"
+                mode={modoDeLaCuadricula}
                 target="FREE"
                 canManage
                 marked={agregables.filter(entry => enElCarrito(entry.offer?.publicationId)).map(entry => entry.featureCode)}
@@ -821,7 +904,12 @@ export function HybridCheckout({
                   )}
                 </article>
               ))}
-              {leaving.map(code => (
+              {conservando && lista(leaving) && (
+                <p className="text-sm" data-testid="conservar-dejas">
+                  {t('tuPlan.conservar.dejas', { lista: lista(leaving) })}
+                </p>
+              )}
+              {(conservando ? [] : leaving).map(code => (
                 <label key={code} className="flex cursor-pointer gap-3">
                   <input
                     type="checkbox"
@@ -850,7 +938,7 @@ export function HybridCheckout({
                   : money(String(total))
               }
               reviewDisabled={busy || reading || !valid || current.isPending || !!recoveryError || !replacements.data}
-              onReview={review}
+              onReview={() => review()}
               aviso={
                 planQueLasTrae && (
                   <>
@@ -870,6 +958,23 @@ export function HybridCheckout({
                   </>
                 )
               }
+            />
+          )}
+          {quien && (
+            <DowngradeReconcileDialog
+              open
+              onClose={() => setQuien(null)}
+              preview={quien}
+              onConfirm={seQuedan => {
+                setQuien(null)
+                review(seQuedan)
+              }}
+              onSkip={() => {
+                setQuien(null)
+                review([])
+              }}
+              pending={action.isPending}
+              confirmLabel={t('plan.downgrade.payCta')}
             />
           )}
         </>

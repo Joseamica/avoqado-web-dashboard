@@ -51,6 +51,8 @@ export type HybridQuote = {
   featureCodes: string[]
   /** Spec §4.5: a function a replaced contract paid alone moves to today's price (pesos strings, '599.00'). */
   repriced?: { featureCode: string; from: string; to: string }[]
+  /** Planes libres: hoy tocaba menos de $10; no se cobra y se suma al siguiente cobro (pesos, '3.20'). */
+  seSumaAlSiguiente?: string
   /** The one-click Plan Básico: the saved card frozen in the quote, charged at acceptance (absent = hosted «Pagar»). */
   paymentMethodId?: string
 }
@@ -62,7 +64,7 @@ export type HybridPurchase = {
   quoteExpiresAt: string
   paymentExpiresAt: string | null
   lastIssue: string | null
-  /** Only on the quote response: the ending of the card `quote.paymentMethodId` charges. */
+  /** Only on the quote response: the card `quote.paymentMethodId` charges or, with $0 today, the one the next charges go to. */
   paymentCard?: { last4: string | null; brand: string | null }
 }
 export type HybridPayment = { purchaseId: string; status: string; paymentUrl?: string | null }
@@ -123,7 +125,14 @@ export type FeatureGridEntry = {
   category: 'sell' | 'customers' | 'inventory' | 'money' | 'team' | 'ai' | 'custom'
   minimumTier: 'FREE' | 'PRO' | 'PREMIUM' | 'ENTERPRISE' | null
   offering: 'INCLUDED' | 'CONFIGURABLE' | 'CONTACT'
-  access: { source: FeatureAccessSource; contractId: string | null; paidThrough: string | null; cancelAt: string | null }
+  access: {
+    source: FeatureAccessSource
+    contractId: string | null
+    paidThrough: string | null
+    cancelAt: string | null
+    /** Con `PLAN`: su plan ya terminó y sólo la conserva por sus 3 días, así que ya la puede comprar suelta. */
+    soloPorLaGracia?: true
+  }
   offer: FeatureGridOffer | null
   /** The function's LIST offer, only when it is not `offer` itself (spec §5). */
   listOffer?: FeatureGridOffer | null
@@ -271,6 +280,7 @@ const hybridPurchaseSchema = z.object({
       .array(z.object({ featureCode: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/), from: money, to: money }))
       .max(100)
       .optional(),
+    seSumaAlSiguiente: money.optional(),
     paymentMethodId: z.string().min(1).max(255).optional(),
   }),
 })
@@ -352,6 +362,7 @@ const featureGridSchema = z.object({
           contractId: identifier.nullable(),
           paidThrough: z.string().datetime().nullable(),
           cancelAt: z.string().datetime().nullable(),
+          soloPorLaGracia: z.literal(true).optional(),
         }),
         offer: gridOffer.nullable(),
         listOffer: gridOffer.nullable().optional(),

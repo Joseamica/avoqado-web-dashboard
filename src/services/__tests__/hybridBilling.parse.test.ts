@@ -54,8 +54,10 @@ describe('hybrid billing parsers', () => {
         droppedFeatureCodes: [],
         featureCodes: ['CFDI'],
         paymentMethodId: 'pm_saved',
+        seSumaAlSiguiente: '3.20',
       },
     })
+    expect(purchase.quote.seSumaAlSiguiente).toBe('3.20')
     expect(purchase.paymentCard).toEqual({ last4: '4242', brand: 'visa' })
     expect(purchase.quote.paymentMethodId).toBe('pm_saved')
   })
