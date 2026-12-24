@@ -60,6 +60,7 @@ describe('rutas que el KYC ya NO bloquea (operación diaria)', () => {
     'reports/promotions',
     'reports/discounts',
     'reports/kitchen-history',
+    'reports/class-attendance',
     'reports/pay-later-aging',
     'reports/home-charts',
     'commissions',
@@ -104,7 +105,10 @@ describe('la terminal se compra sin KYC verificado', () => {
 
   it('ni el botón ni ?action=buy dependen de los documentos', () => {
     expect(fuente).toMatch(/searchParams\.get\('action'\) === 'buy'\) \{\s+setWizardOpen\(true\)/)
-    const boton = fuente.slice(fuente.indexOf('data-tour="tpv-add-buy"'), fuente.indexOf('</DropdownMenuItem>', fuente.indexOf('data-tour="tpv-add-buy"')))
+    const boton = fuente.slice(
+      fuente.indexOf('data-tour="tpv-add-buy"'),
+      fuente.indexOf('</DropdownMenuItem>', fuente.indexOf('data-tour="tpv-add-buy"')),
+    )
     expect(boton).not.toMatch(/disabled/)
     expect(boton).toMatch(/buyHintDocuments/)
   })

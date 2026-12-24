@@ -99,6 +99,7 @@ const routeKeyMap: Record<string, string> = {
   bundles: 'sidebar:routes.bundles',
   'sales-summary': 'sidebar:routes.reportSalesSummary',
   'kitchen-history': 'sidebar:reportsMenu.kitchenHistory',
+  'class-attendance': 'sidebar:reportsMenu.classAttendance',
   'sales-by-item': 'sidebar:routes.reportSalesByItem',
   'sales-by-category': 'sidebar:routes.reportSalesByCategory',
   'home-charts': 'sidebar:routes.reportHomeCharts',
