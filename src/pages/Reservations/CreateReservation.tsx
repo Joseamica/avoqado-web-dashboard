@@ -373,22 +373,33 @@ export function CreateReservationForm({
     }
   }, [staffSelectionOptions, watchAssignedStaffId, setValue])
 
+  const horaDe = (slot: AvailableSlot) => DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone).toFormat('HH:mm')
+  // Cambió el servicio, el día, la duración o la persona: la hora se queda y se confirma con los horarios nuevos.
+  const horaPorConfirmar = useRef(false)
+
   useEffect(() => {
     // Sin respuesta todavía no se sabe si la hora sigue libre: no se borra lo que la persona eligió (hz:0ce0cab8:D9).
-    if (!selectedSlot || !availabilityData) return
-    const elMismo = availableSlots.find(slot => slot.startsAt === selectedSlot.startsAt && slot.endsAt === selectedSlot.endsAt)
+    if (!availabilityData || !watchStartTime) return
+    const elMismo = availableSlots.find(slot => horaDe(slot) === watchStartTime)
     if (elMismo) {
-      // Con otras personas o profesionista, esa hora trae otras mesas.
-      if (elMismo !== selectedSlot) setSelectedSlot(elMismo)
-      if (watchTableId && !elMismo.availableTables.some(table => table.id === watchTableId)) {
+      horaPorConfirmar.current = false
+      if (elMismo === selectedSlot) return
+      setSelectedSlot(elMismo)
+      // Esa hora puede traer otras mesas. «Sin mesa», elegido a mano, se respeta.
+      if ((!selectedSlot || watchTableId) && !elMismo.availableTables.some(table => table.id === watchTableId)) {
         setValue('tableId', elMismo.availableTables[0]?.id ?? '')
       }
-    } else {
+    } else if (selectedSlot || horaPorConfirmar.current) {
+      // La que se escribe a mano fuera de los horarios se respeta; la que dejó de estar libre se quita y se dice.
+      horaPorConfirmar.current = false
       setSelectedSlot(null)
+      setValue('startTime', '')
+      setValue('endTime', '')
       setValue('tableId', '')
-      setValue('assignedStaffId', '')
+      toast({ title: t('form.timeGoneTitle', { time: watchStartTime }), description: t('form.timeGoneDescription') })
     }
-  }, [availabilityData, availableSlots, selectedSlot, watchTableId, setValue])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `horaDe`, `t` y `toast` cambian en cada pintada; no deciden nada
+  }, [availabilityData, availableSlots, selectedSlot, watchStartTime, watchTableId, venueTimezone, setValue])
 
   const handleSlotSelect = (slot: AvailableSlot) => {
     ponerHorario(slot)
@@ -438,8 +449,9 @@ export function CreateReservationForm({
           }),
           customerId: data.guestMode === 'existing' && data.customerId ? data.customerId : undefined,
           guestName: data.guestMode === 'new' ? data.guestName : undefined,
-          guestPhone: data.guestPhone || undefined,
-          guestEmail: data.guestEmail || undefined,
+          // Con un cliente de la lista esos campos no se ven: lo que se haya escrito antes era de otra persona.
+          guestPhone: (data.guestMode === 'new' && data.guestPhone) || undefined,
+          guestEmail: (data.guestMode === 'new' && data.guestEmail) || undefined,
           tableId: data.tableId || undefined,
           assignedStaffId: data.assignedStaffId || undefined,
           specialRequests: data.specialRequests || undefined,
@@ -535,10 +547,10 @@ export function CreateReservationForm({
 
   // Compute subtotal from selected services
   const subtotal = selectedProduct ? Number(selectedProduct.price) : 0
-  const clearAppointmentWindow = (clearStaff = false) => {
+  /** Cambió algo que decide los horarios: la hora elegida se conserva y se confirma cuando lleguen los nuevos. */
+  const volverAConfirmarLaHora = (clearStaff = false) => {
+    horaPorConfirmar.current = true
     setSelectedSlot(null)
-    setValue('startTime', '')
-    setValue('endTime', '')
     setValue('tableId', '')
     if (clearStaff) setValue('assignedStaffId', '')
   }
@@ -622,7 +634,7 @@ export function CreateReservationForm({
                 onClick={() => {
                   setValue('productId', '')
                   setProductSearch('')
-                  clearAppointmentWindow(true)
+                  volverAConfirmarLaHora(true)
                 }}
               >
                 {t('form.changeService', { defaultValue: 'Cambiar' })}
@@ -638,7 +650,7 @@ export function CreateReservationForm({
               onSelect={item => {
                 setValue('productId', item.id)
                 setProductSearch('')
-                clearAppointmentWindow(true)
+                volverAConfirmarLaHora(true)
               }}
               onCreateNew={() => setShowServiceTypeSelector(true)}
               createNewLabel={() => t('form.createService', { defaultValue: 'Crear servicio' })}
@@ -683,7 +695,7 @@ export function CreateReservationForm({
                   const mm = String(date.getMonth() + 1).padStart(2, '0')
                   const dd = String(date.getDate()).padStart(2, '0')
                   setValue('date', `${yyyy}-${mm}-${dd}`, { shouldValidate: true })
-                  clearAppointmentWindow()
+                  volverAConfirmarLaHora()
                 }
               }}
             />
@@ -692,12 +704,8 @@ export function CreateReservationForm({
               onChange={time => {
                 setValue('startTime', time, { shouldValidate: true })
                 // Find matching slot for manually selected time → keep table data
-                const matchingSlot = availableSlots.find(slot => {
-                  const start = DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone)
-                  const slotTime = `${String(start.hour).padStart(2, '0')}:${String(start.minute).padStart(2, '0')}`
-                  return slotTime === time
-                })
-                ponerHorario(matchingSlot || null)
+                horaPorConfirmar.current = false
+                ponerHorario(availableSlots.find(slot => horaDe(slot) === time) || null)
               }}
               error={!!errors.startTime}
             />
@@ -713,7 +721,7 @@ export function CreateReservationForm({
                 value={String(watch('duration'))}
                 onValueChange={v => {
                   setValue('duration', Number(v))
-                  clearAppointmentWindow()
+                  volverAConfirmarLaHora()
                 }}
               >
                 <SelectTrigger className="w-[88px] h-8 text-xs">
@@ -825,8 +833,7 @@ export function CreateReservationForm({
               staff={staffSelectionOptions}
               value={watch('assignedStaffId') || ''}
               onChange={v => {
-                // La hora elegida se queda si esa persona está libre; si no se sabe, se elige otra vez con sus horarios.
-                if (v && !selectedSlot?.availableStaff.some(staff => staff.id === v)) clearAppointmentWindow()
+                horaPorConfirmar.current = true
                 setValue('assignedStaffId', v)
               }}
               placeholder={t('form.selectStaff', { defaultValue: 'Buscar personal…' })}
@@ -988,7 +995,7 @@ export function CreateReservationForm({
           setShowServiceForm(false)
           setValue('productId', productId)
           setProductSearch('')
-          clearAppointmentWindow(true)
+          volverAConfirmarLaHora(true)
           queryClient.invalidateQueries({ queryKey: ['products', venueId] })
         }}
       />

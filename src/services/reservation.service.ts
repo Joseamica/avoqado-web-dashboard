@@ -82,7 +82,11 @@ export const reservationService = {
 
   /** Con `llave`, repetir el mismo envío devuelve la reserva ya creada en vez de crear otra. */
   async createReservation(venueId: string, data: CreateReservationRequest, llave: string): Promise<Reservation> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations`, data, { headers: { 'Idempotency-Key': llave } })
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations`, data, {
+      headers: { 'Idempotency-Key': llave },
+      // Mientras guarda no se puede cerrar la ventana: sin plazo, una red colgada la dejaría así.
+      timeout: PLAZO_DE_UN_CAMBIO.timeout,
+    })
     return response.data
   },
 
