@@ -122,7 +122,7 @@ export function HybridCheckout({
   venueId: string
   onCompleted?: (purchaseId: string) => void | Promise<void>
   /** Quien lo abre en una ventana pasa cómo cerrarla: con la lista vacía o si un plan ya las trae, el aviso trae su salida a los planes. */
-  onClose?: () => void
+  onClose?: (planId?: string) => void
   initialSlug?: string
   timezone?: string
   /**
@@ -366,7 +366,7 @@ export function HybridCheckout({
     ? Object.entries(cuadricula?.planesDeLaOferta ?? {})
         .filter(([llave, plan]) => !llave.endsWith(':YEARLY') && !plan.fueraDeVenta && !plan.oculto && plan.price > 0)
         .filter(([, plan]) => conservando || !plan.suVersion)
-        .map(([, plan]) => ({ ...plan, ...(plan.suVersion ?? {}) }))
+        .map(([id, plan]) => ({ ...plan, ...(plan.suVersion ?? {}), id }))
         .filter(plan => [...purchasedCodes, ...(conservando ? [] : deSuPlan)].every(code => plan.includedFeatureCodes.includes(code)))
         .filter(plan => !conservando || plan.price <= total)
         .sort((a, b) => a.price - b.price)[0]
@@ -832,7 +832,7 @@ export function HybridCheckout({
                 <div className="flex flex-wrap items-center gap-3">
                   <p>{t('hybrid.empty')}</p>
                   {onClose && (
-                    <Button variant="outline" onClick={onClose}>
+                    <Button variant="outline" onClick={() => onClose()}>
                       {t('hybrid.backToPlans')}
                     </Button>
                   )}
@@ -999,7 +999,12 @@ export function HybridCheckout({
                       price: money(String(sinIva(planQueLasTrae.price))),
                     })}{' '}
                     {onClose && (
-                      <button type="button" className="underline" onClick={onClose} data-tour="hybrid-plan-hint-cta">
+                      <button
+                        type="button"
+                        className="underline"
+                        onClick={() => onClose(planQueLasTrae.id)}
+                        data-tour="hybrid-plan-hint-cta"
+                      >
                         {t('plan.selection.hintCta', { tier: planQueLasTrae.name })}
                       </button>
                     )}

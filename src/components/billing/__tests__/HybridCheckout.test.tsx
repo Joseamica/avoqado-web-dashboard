@@ -409,6 +409,7 @@ it('with no published offers the window is never a dead end: the notice carries 
   expect(await screen.findByText(/No published offers are available/)).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Back to plans' }))
   expect(close).toHaveBeenCalledTimes(1)
+  expect(close).toHaveBeenCalledWith() // ni el evento del clic: lo que recibe es la clave de un plan
 })
 it('the way back only shows when the host can close the window (the billing panel renders it inline)', async () => {
   vi.mocked(hybridBilling.offers).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 6 } as any)

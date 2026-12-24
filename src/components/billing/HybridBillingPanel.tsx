@@ -49,7 +49,7 @@ export function HybridBillingPanel({
   const [internalOpen, setInternalOpen] = useState(false)
   const open = checkoutOpen ?? internalOpen
   const setOpen = onCheckoutOpenChange ?? setInternalOpen
-  const aLosPlanes = useRef(false)
+  const aLosPlanes = useRef<string | null>(null)
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<HybridContract | null>(null)
   const [codes, setCodes] = useState<string[]>([])
@@ -316,12 +316,14 @@ export function HybridBillingPanel({
         titleClassName="max-sm:*:text-clip" // en un celular el título largo va en dos líneas, no cortado con «…»
         // Hasta que ya cerró: mientras se ve, la ventana retiene el foco y no deja mover la página de atrás.
         onCloseAutoFocus={event => {
-          const tabla = aLosPlanes.current ? document.getElementById('tu-plan-tabla') : null
-          aLosPlanes.current = false
-          if (!tabla) return
+          const plan = aLosPlanes.current
+          aLosPlanes.current = null
+          // En el celular las tarjetas van una bajo otra: se baja a la del plan que se ofreció, no al inicio de la tabla.
+          const destino = plan && (document.getElementById(`tu-plan-${plan}`) ?? document.getElementById('tu-plan-tabla'))
+          if (!destino) return
           event.preventDefault()
-          tabla.focus({ preventScroll: true })
-          tabla.scrollIntoView({ block: 'start' })
+          destino.focus({ preventScroll: true })
+          destino.scrollIntoView({ block: 'start' })
         }}
       >
         <div className="p-4 sm:p-8">
@@ -336,8 +338,8 @@ export function HybridBillingPanel({
               conservando={conservando}
               onClose={
                 soloFunciones
-                  ? () => {
-                      aLosPlanes.current = true
+                  ? planId => {
+                      aLosPlanes.current = planId ?? 'tabla'
                       setOpen(false)
                     }
                   : undefined

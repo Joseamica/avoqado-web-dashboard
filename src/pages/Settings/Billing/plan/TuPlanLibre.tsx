@@ -455,6 +455,7 @@ export function TuPlanLibre({
               <article
                 key={peldano.id}
                 id={`tu-plan-${peldano.id}`}
+                tabIndex={-1}
                 className={cn(
                   'flex flex-col gap-3 rounded-2xl border border-input bg-card p-5',
                   cinco && 'xl:p-3 xl:[&_h3]:text-base xl:[&_li]:flex-wrap xl:[&_ul]:text-xs',

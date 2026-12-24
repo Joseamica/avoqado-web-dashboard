@@ -1040,6 +1040,7 @@
       "VenueIvaPorProducto": "VAT by product"
     },
     "detailKeys": {
+      "coupon": "Coupon",
       "cuentaPedida": "Order they meant to charge",
       "importe": "Amount (MXN)",
       "sourceOrderNumber": "Order merged into this one",
@@ -3007,10 +3008,30 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
+      "reason_HybridPurchase": {
+        "RENEWAL_CANCELLED": "Its renewal was cancelled"
+      },
+      "estado_CobroAlVencer": {
+        "QUITADO": "The card was removed"
+      },
+      "code_CobroAlVencer": {
+        "HYBRID_OFFER_INELIGIBLE": "The offer is no longer for this business",
+        "ERROR": "Error without a code"
+      },
+      "estadoDeLaCompra": {
+        "CANCELLED": "Cancelled",
+        "EXPIRED": "Expired"
+      },
+      "coupon": {
+        "RETENTION_30_3M": "30% for 3 months"
+      },
+      "reason_OnboardingProgress": {
+        "RECOVERED_WITHOUT_COUPON": "Activated without the discount"
+      },
       "motivo": {
         "COBRARON_LA_CUENTA_COMPLETA": "The whole order was paid without knowing it had been split",
         "OTRO_PLAN": "The period that ends belongs to another plan",
-        "SUCURSAL_SUSPENDIDA": "The venue was suspended",
+        "SUCURSAL_SUSPENDIDA": "The venue was suspended or closed",
         "TARJETA_NO_LIGADA": "The card is no longer saved",
         "COTIZACION": "The plan is no longer offered to this business",
         "ERROR_PERSISTENTE": "The charge kept failing for an hour",
