@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bell,
   CreditCard,
+  HandPlatter,
   LayoutGrid,
   Clock,
   Link2,
@@ -124,6 +125,17 @@ export default function SettingsLayout() {
                 label: t('hub.items.serviceCourses'),
                 icon: Clock,
                 dataTour: 'settings-nav-service-courses',
+                premiumLocked: !hasFeatureAccess('TABLE_SERVICE'),
+              },
+            ]
+          : []),
+        ...(can('service-charges:read')
+          ? [
+              {
+                to: 'service-charges',
+                label: t('hub.items.serviceCharges'),
+                icon: HandPlatter,
+                dataTour: 'settings-nav-service-charges',
                 premiumLocked: !hasFeatureAccess('TABLE_SERVICE'),
               },
             ]

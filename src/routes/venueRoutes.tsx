@@ -121,6 +121,7 @@ import {
   ReceiptLayout,
   VenueServiceCourses,
   TenderTypes,
+  ServiceCharges,
   AreaTickets,
   ExternalSettlements,
   SalesByItem,
@@ -993,6 +994,12 @@ export function createVenueRoutes(): RouteObject[] {
           path: 'tender-types',
           element: <PermissionProtectedRoute permission="tender-types:read" />,
           children: [{ index: true, element: <TenderTypes /> }],
+        },
+        // Cobros por servicio (hz:bbceb700:D9): sin el plan, la página lo explica (FeatureGate TABLE_SERVICE).
+        {
+          path: 'service-charges',
+          element: <PermissionProtectedRoute permission="service-charges:read" />,
+          children: [{ index: true, element: <ServiceCharges /> }],
         },
         // Tarjetas de regalo — el switch canónico (apagado de fábrica), los términos y las reglas de venta. Por PERMISO y no
         // por rol: con giftCards:read se ve en sólo lectura; cambiar pide giftCards:manage (lo exige el server).

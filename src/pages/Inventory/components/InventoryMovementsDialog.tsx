@@ -21,7 +21,6 @@ interface InventoryMovementsDialogProps {
 
 export function InventoryMovementsDialog({ open, onOpenChange, product }: InventoryMovementsDialogProps) {
   const { t, i18n } = useTranslation('inventory')
-  const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
   const localeCode = getIntlLocale(i18n.language)
   const { formatUnitWithQuantity } = useUnitTranslation()
@@ -84,7 +83,7 @@ export function InventoryMovementsDialog({ open, onOpenChange, product }: Invent
         ) : movements === undefined && falloDeCarga(movementsQuery) ? null : !movements || movements.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <Package className="h-12 w-12 text-muted-foreground mb-4" />
-            <p className="text-sm text-muted-foreground">{tCommon('noData')}</p>
+            <p className="text-sm text-muted-foreground">{t('rawMaterials.movements.noRecentMovements')}</p>
           </div>
         ) : (
           <ScrollArea className="h-[500px] pr-4">
@@ -103,7 +102,9 @@ export function InventoryMovementsDialog({ open, onOpenChange, product }: Invent
                     className="relative flex gap-4 p-4 rounded-lg border border-border bg-card hover:bg-accent/50 transition-colors"
                   >
                     {/* Timeline connector */}
-                    {index < movements.length - 1 && <div className="absolute left-[26px] top-[60px] w-0.5 h-[calc(100%+12px)] bg-border" />}
+                    {index < movements.length - 1 && (
+                      <div className="absolute left-[26px] top-[60px] w-0.5 h-[calc(100%+12px)] bg-border" />
+                    )}
 
                     {/* Icon */}
                     <div className="relative shrink-0">
@@ -117,12 +118,14 @@ export function InventoryMovementsDialog({ open, onOpenChange, product }: Invent
                       {/* Header */}
                       <div className="flex items-start justify-between gap-4">
                         <div className="space-y-1">
-                          <Badge className={getMovementTypeColor(movement.type)}>{t(`rawMaterials.movements.types.${movement.type}`)}</Badge>
+                          <Badge className={getMovementTypeColor(movement.type)}>
+                            {t(`rawMaterials.movements.types.${movement.type}`)}
+                          </Badge>
                           <p className="text-xs text-muted-foreground">
                             {timeStr} · {dateStr}
                           </p>
                         </div>
-                        <div className="text-right">
+                        <div className="text-right whitespace-nowrap">
                           <p
                             className={`text-lg font-bold ${quantity > 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}
                           >
@@ -146,13 +149,15 @@ export function InventoryMovementsDialog({ open, onOpenChange, product }: Invent
                           {movement.reason && (
                             <div className="flex gap-2">
                               <span className="text-xs text-muted-foreground">{t('rawMaterials.movements.reason')}:</span>
-                              <span className="text-xs text-foreground">{translateReason(t, movement.reason, movement.quantity, true)}</span>
+                              <span className="text-xs text-foreground [overflow-wrap:anywhere]">
+                                {translateReason(t, movement.reason, movement.quantity, true)}
+                              </span>
                             </div>
                           )}
                           {movement.reference && (
                             <div className="flex gap-2">
                               <span className="text-xs text-muted-foreground">{t('rawMaterials.movements.reference')}:</span>
-                              <span className="text-xs text-foreground font-mono">{movement.reference}</span>
+                              <span className="text-xs text-foreground font-mono [overflow-wrap:anywhere]">{movement.reference}</span>
                             </div>
                           )}
                         </div>
