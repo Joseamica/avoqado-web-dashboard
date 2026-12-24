@@ -1465,9 +1465,10 @@ export default function ReservationSettings() {
                           {t('settings.payments.options.required')}
                         </SelectItem>
                         <SelectItem value="at_venue">{t('settings.payments.options.at_venue')}</SelectItem>
-                        <SelectItem value="optional" disabled={!canChargeOnline}>
-                          {t('settings.payments.options.optional')}
-                        </SelectItem>
+                        {/* La página de reservas nunca dejó elegir: sólo se enseña a quien ya lo tenía (hz:0adff0ce:D2). */}
+                        {formValues.classUpfrontDefault === 'optional' && (
+                          <SelectItem value="optional">{t('settings.payments.options.optional')}</SelectItem>
+                        )}
                       </SelectContent>
                     </Select>
                   </SettingRow>
@@ -1574,9 +1575,9 @@ export default function ReservationSettings() {
                           {t('settings.payments.options.required')}
                         </SelectItem>
                         <SelectItem value="at_venue">{t('settings.payments.options.at_venue')}</SelectItem>
-                        <SelectItem value="optional" disabled={!canChargeOnline}>
-                          {t('settings.payments.options.optional')}
-                        </SelectItem>
+                        {formValues.appointmentUpfrontDefault === 'optional' && (
+                          <SelectItem value="optional">{t('settings.payments.options.optional')}</SelectItem>
+                        )}
                       </SelectContent>
                     </Select>
                   </SettingRow>

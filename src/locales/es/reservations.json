@@ -712,7 +712,7 @@
       },
       "paymentsClasses": {
         "title": "Cobro de las clases",
-        "description": "Pestaña Clases. Cómo se cobra una clase por defecto: prepago obligatorio, pagar en el local u opcional. Cada clase puede cambiarlo."
+        "description": "Pestaña Clases. Cómo se cobra una clase por defecto: prepago obligatorio o pagar en el local. Cada clase puede cambiarlo."
       },
       "appointmentScheduling": {
         "title": "Capacidad de las citas",
@@ -720,20 +720,20 @@
       },
       "paymentsAppointments": {
         "title": "Cobro de las citas",
-        "description": "Cómo se cobra una cita por defecto: pagar en el local, prepago obligatorio u opcional. Cada servicio puede cambiarlo."
+        "description": "Cómo se cobra una cita por defecto: pagar en el local o prepago obligatorio. Cada servicio puede cambiarlo."
       }
     },
     "payments": {
       "classesTitle": "Cobro de las clases",
       "appointmentsTitle": "Cobro de las citas",
       "appointmentUpfrontDefault": "Cobro por adelantado en citas",
-      "appointmentUpfrontDefaultTooltip": "Cómo se cobra una cita por defecto: pagar en el local, requerir prepago al reservar, u opcional. Cada servicio puede sobreescribirlo.",
+      "appointmentUpfrontDefaultTooltip": "Cómo se cobra una cita por defecto: pagar en el local o requerir prepago al reservar. Cada servicio puede sobreescribirlo.",
       "classUpfrontDefault": "Cobro por adelantado en clases",
-      "classUpfrontDefaultTooltip": "Cómo se cobra una clase por defecto: pagar en el local, requerir prepago al reservar, u opcional. Cada clase puede sobreescribirlo.",
+      "classUpfrontDefaultTooltip": "Cómo se cobra una clase por defecto: pagar en el local o requerir prepago al reservar. Cada clase puede sobreescribirlo.",
       "options": {
         "required": "Prepago obligatorio",
         "at_venue": "Pagar en el local",
-        "optional": "Opcional (el cliente elige)"
+        "optional": "Opcional (ya no está disponible)"
       }
     },
     "deposits": {
