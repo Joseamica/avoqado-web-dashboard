@@ -53,6 +53,9 @@ beforeEach(() => {
   grants.list = ['menu:read', 'creditPacks:read']
 })
 
+// Pinta la pantalla entera: con la máquina ocupada pasaba de los 5 s de fábrica.
+vi.setConfig({ testTimeout: 20_000 })
+
 describe('depósito sin monto ni porcentaje (D14)', () => {
   const apagado = { mode: 'none' as const, fixedAmount: null, percentageOfTotal: null }
 

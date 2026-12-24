@@ -434,6 +434,34 @@ describe('Crear cita: la hora que se tocó en el Calendario (D9)', () => {
     }
   })
 
+  it('la hora que llega conserva su mesa aunque entre medio se haya buscado otra cosa', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-15T15:58:00.000Z') })
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      await desdeElCalendario('10:00', 60, client)
+      const personas = screen.getByRole('spinbutton')
+      const antes = (personas as HTMLInputElement).value
+      fireEvent.change(personas, { target: { value: '3' } })
+      await waitFor(() => expect(guardar().disabled).toBe(false))
+      fireEvent.change(personas, { target: { value: antes } })
+      await waitFor(() => expect(guardar().disabled).toBe(false))
+      // Otra búsqueda llega al final, y luego se regresa a la primera con la hora ya empezada.
+      fireEvent.change(personas, { target: { value: '4' } })
+      await waitFor(() => expect(guardar().disabled).toBe(false))
+      vi.setSystemTime(new Date('2030-01-15T16:01:00.000Z'))
+      red.disponibilidad = async () => ({ slots: [lasOnce] })
+      fireEvent.change(personas, { target: { value: antes } })
+      await act(async () => void (await client.invalidateQueries({ queryKey: ['reservation-availability', 'v1'] })))
+      await waitFor(() => expect(guardar().disabled).toBe(false))
+      expect(screen.queryByRole('status')).toBeNull()
+      fireEvent.click(guardar())
+      await waitFor(() => expect(red.envios).toHaveLength(1))
+      expect(red.envios[0].cuerpo.tableId).toBe('m1')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('una hora que ya pasó no hereda la mesa de otra ventana: se dice, y se guarda sin ella', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-15T15:58:00.000Z') })
     try {

@@ -436,7 +436,8 @@ describe('Crear reservación: selector de personal', () => {
     onlineManager.setOnline(false)
     await elegirServicio()
     await screen.findByText('form.staffMappingLoadError')
-    expect(await reintentar()).toBeInTheDocument()
+    // Los horarios de ese servicio tampoco cargan: cada aviso trae el suyo.
+    expect(screen.getAllByRole('button', { name: 'retry' })).toHaveLength(2)
   })
 
   it('equipo caído: lo dice, con reintento', async () => {

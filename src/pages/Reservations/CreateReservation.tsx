@@ -164,7 +164,7 @@ export function CreateReservationForm({
   // la lista ya traiga ocupada su propia mesa.
   const [sinRespuesta, setSinRespuesta] = useState<{ huella: string; envio: Envio } | null>(null)
   const huellaMandada = useRef('')
-  const horariosVistos = useRef<{ clave: string; slots: AvailableSlot[] } | null>(null)
+  const horariosVistos = useRef(new Map<string, AvailableSlot[]>())
   const guardando = useGuardandoReserva()
   const buscandoHorarios = useBuscandoHorarios()
   const mesa = useMesaDelGiro()
@@ -218,7 +218,12 @@ export function CreateReservationForm({
     enabled: !!venueId,
     staleTime: 60_000,
   })
-  const { data: allProducts = SIN_PRODUCTOS, isLoading: productsLoading } = productsQuery
+  const {
+    data: allProducts = SIN_PRODUCTOS,
+    isLoading: productsLoading,
+    isFetching: productsFetching,
+    isError: productsFailed,
+  } = productsQuery
 
   // All bookable products
   const bookableProducts = useMemo(
@@ -260,7 +265,9 @@ export function CreateReservationForm({
     staleTime: 60_000,
     retry: 1,
   })
-  const { data: reservationSettings, isFetched: modoSabido } = settingsQuery
+  const { data: reservationSettings } = settingsQuery
+  // La falla que dejó otra pantalla no cuenta: aquí se están pidiendo otra vez.
+  const modoSabido = reservationSettings !== undefined || settingsQuery.isFetchedAfterMount
   const staffAware = isStaffAwareSettings({
     capacityMode: reservationSettings?.scheduling.capacityMode,
     showStaffPicker: reservationSettings?.publicBooking.showStaffPicker,
@@ -356,13 +363,13 @@ export function CreateReservationForm({
       // Llegó la hora elegida con esta ventana abierta: el SERVIDOR ya no la ofrece, pero la acepta con su mesa. Se queda en la
       // lista mientras no la rechace. De otra ventana no: su mesa pudo ocuparse.
       const clave = JSON.stringify(claveDeHorarios)
-      const vistos = horariosVistos.current?.clave === clave ? horariosVistos.current.slots : []
+      const vistos = horariosVistos.current.get(clave) ?? []
       const elegida = vistos.find(slot => horaDe(slot) === getValues('startTime') && DateTime.fromISO(slot.startsAt) <= DateTime.now())
       const lista =
         elegida && !nuevos.slots.some(slot => slot.startsAt === elegida.startsAt)
           ? { ...nuevos, slots: [elegida, ...nuevos.slots] }
           : nuevos
-      horariosVistos.current = { clave, slots: lista.slots }
+      horariosVistos.current.set(clave, lista.slots)
       return lista
     },
     enabled: !!watchDate && modoSabido && !faltaServicio,
@@ -513,11 +520,12 @@ export function CreateReservationForm({
       const status = error?.response?.status
       const message = error?.response?.data?.message ?? ''
       // Algo se ocupó mientras tanto: la lista se vuelve a pedir para que la mesa y la hora digan lo de ahora.
+      const code = getReservationConflictCode(error)
       if (status === 409) {
-        horariosVistos.current = null
+        // Lo lleno por cupo no ocupó la mesa: ésa se queda por si se confirma.
+        if (code !== 'OVER_CAPACITY_CONFIRMATION_REQUIRED') horariosVistos.current.clear()
         void queryClient.invalidateQueries({ queryKey: ['reservation-availability', venueId] })
       }
-      const code = getReservationConflictCode(error)
       if (status === 409 && code === 'OVER_CAPACITY_CONFIRMATION_REQUIRED') {
         setPorConfirmar({ envio: variables, abierta: true })
         return
@@ -564,8 +572,8 @@ export function CreateReservationForm({
   const onSubmit = handleSubmit(data => {
     if (buscandoHorarios) return
     // Un servicio recién creado aquí: hasta que llegue no se ve ni se sabe cuánto dura.
-    if (watchProductId && !selectedProduct && (productsQuery.isFetching || productsQuery.isError)) {
-      if (!productsQuery.isFetching) void productsQuery.refetch()
+    if (watchProductId && !selectedProduct && (productsFetching || productsFailed)) {
+      if (!productsFetching) void productsQuery.refetch()
       toast({ title: t('form.loadingService') })
       return
     }

@@ -408,12 +408,19 @@ function SelectField<T extends { value: number | null; label: string } | { value
   ariaLabel: string
   disabled?: boolean
 }) {
+  // Un valor guardado que no está en la lista (p. ej. 35 %, puesto con el asistente) se agrega. Sin él, el selector salía en blanco y
+  // avisaba «» solo: el formulario lo leía como 0 y un depósito de 35 % se quedaba sin cobrar.
+  const enLista = options.some(o => encodeValue(o.value) === value)
+  const modelo = options.find(o => o.value !== null && o.value > 1 && o.label.includes(String(o.value)))
   return (
-    <Select value={value} onValueChange={onChange} disabled={disabled}>
+    <Select value={value} onValueChange={raw => raw !== '' && onChange(raw)} disabled={disabled}>
       <SelectTrigger aria-label={ariaLabel} className="h-10">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
+        {!enLista && value !== '' && (
+          <SelectItem value={value}>{modelo ? modelo.label.replace(String(modelo.value), value) : value}</SelectItem>
+        )}
         {options.map(o => (
           <SelectItem key={encodeValue(o.value)} value={encodeValue(o.value)}>
             {o.label}
