@@ -144,6 +144,7 @@ const routeKeyMap: Record<string, string> = {
   contabilidad: 'sidebar:routes.accounting',
   nomina: 'sidebar:routes.payroll',
   'tender-types': 'sidebar:routes.tenderTypes',
+  'service-charges': 'sidebar:routes.serviceCharges',
   'payment-methods': 'sidebar:routes.paymentMethods',
   fiscal: 'sidebar:routes.fiscal',
   cfdi: 'sidebar:routes.cfdi',
