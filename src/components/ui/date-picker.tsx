@@ -64,17 +64,17 @@ export function DatePicker({
           <CalendarIcon className="ml-auto h-4 w-4 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start" sideOffset={4}>
-        {/* En el teléfono, los atajos arriba en dos columnas: a un lado dejaban el calendario fuera de la pantalla. */}
+      <PopoverContent className="max-h-[var(--radix-popover-content-available-height)] w-auto overflow-y-auto p-0" align="start" sideOffset={4}>
+        {/* En el teléfono, los atajos van arriba en una fila que se desliza; en lo demás, en una columna a la izquierda. */}
         <div className="flex flex-col sm:flex-row">
           {/* Shortcuts panel */}
-          <div className="grid grid-cols-2 gap-0.5 border-b border-border p-3 sm:block sm:min-w-[130px] sm:space-y-0.5 sm:border-b-0 sm:border-r">
+          <div className="flex w-0 min-w-full gap-1 overflow-x-auto border-b border-border p-2 sm:w-auto sm:min-w-[130px] sm:flex-col sm:gap-0.5 sm:border-b-0 sm:border-r sm:p-3">
             {shortcuts.map(shortcut => (
               <button
                 key={shortcut.label}
                 type="button"
                 onClick={() => handleSelect(shortcut.getValue())}
-                className="w-full text-left px-2 py-1.5 text-sm rounded-md hover:bg-accent transition-colors text-foreground"
+                className="shrink-0 whitespace-nowrap text-left px-2 py-1.5 text-sm rounded-md hover:bg-accent transition-colors text-foreground"
               >
                 {shortcut.label}
               </button>
