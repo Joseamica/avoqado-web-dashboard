@@ -1,6 +1,7 @@
 import api from '@/api'
 import { PLAZO_DE_CANCELAR_CLASE, PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 import type { SessionPasses } from '@/types/passes'
+import type { ReservationStatus } from '@/types/reservation'
 
 export type ClassSessionStatus = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED'
 
@@ -43,18 +44,37 @@ export interface ClassSession {
   noShowsTotal?: number
   /** Reservas activas de la sesión; `spotIds` = lugares ocupados (hz:ea4f509b:D2). Opcional: un server viejo no lo manda. */
   reservations?: Array<{ id: string; partySize: number; spotIds?: string[] }>
+  /** Las «Completada», APARTE como las faltas (hz:99e19f75:D14): no cuentan en `enrolled`. Ausente = server anterior. */
+  completed?: ClassSessionPerson[]
+  completedTotal?: number
 }
 
-export interface ClassSessionNoShow {
+/**
+ * Con qué entró una persona a su clase (hz:99e19f75:D14). `NONE` = no hay pago ligado a su reserva; NO quiere decir que deba (un
+ * descuento hecho a mano en su paquete no se liga a la clase). Ausente = server anterior.
+ */
+export type ClassAccess =
+  | { kind: 'PASS'; provider: string }
+  | { kind: 'CREDIT_PACK'; packName: string; coveredSeats: number }
+  | { kind: 'ONLINE_PAYMENT'; amount: number }
+  | { kind: 'PAID_ORDER' | 'PARTIAL_ORDER' | 'REFUNDED' | 'FREE' | 'NONE' }
+
+/** Una persona de la lista de la clase: activa, completada o falta. */
+export interface ClassSessionPerson {
   id: string
   confirmationCode: string
   partySize: number
   guestName: string | null
   guestPhone: string | null
   customer: { id: string; firstName: string; lastName: string; phone: string | null } | null
+  status: ReservationStatus
+  checkedInAt?: string | null
+  access?: ClassAccess
+  aggregatorBooking?: { id: string; provider: string } | null
+}
+
+export interface ClassSessionNoShow extends ClassSessionPerson {
   noShowAt: string | null
-  status: string
-  aggregatorBooking: { id: string; provider: string } | null
 }
 
 export interface ClassSessionAttendee {

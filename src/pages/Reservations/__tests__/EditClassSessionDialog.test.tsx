@@ -18,7 +18,11 @@ vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId:
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => access.allowed.includes(p) }) }))
 vi.mock('@/utils/datetime', () => ({
-  useVenueDateTime: () => ({ venueTimezone: 'America/Mexico_City', formatTime: (d: string) => d.split('T')[1].substring(0, 5) }),
+  useVenueDateTime: () => ({
+    venueTimezone: 'America/Mexico_City',
+    formatTime: (d: string) => d.split('T')[1].substring(0, 5),
+    formatDate: (d: string) => d.split('T')[0],
+  }),
 }))
 vi.mock('@/services/reservation.service', () => ({
   default: { previewUndoNoShow: (...a: unknown[]) => m.preview(...a), undoNoShow: (...a: unknown[]) => m.undo(...a) },
@@ -37,6 +41,8 @@ vi.mock('@/components/ui/time-picker', () => ({
     </>
   ),
 }))
+const excel = vi.hoisted(() => vi.fn())
+vi.mock('@/utils/export', () => ({ exportToExcel: (...a: unknown[]) => excel(...a) }))
 vi.mock('@/services/team.service', () => ({ teamService: { getTeamMembers: () => m.team() } }))
 vi.mock('@/services/classSession.service', () => ({
   default: {
@@ -565,5 +571,95 @@ describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', (
     await waitFor(() => expect(screen.getByRole('button', { name: 'Cancelar clase' })).toBeDisabled())
     respuesta.soltar(clase())
     await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
+  })
+})
+
+describe('quién llegó y con qué entró cada persona (hz:99e19f75:D14)', () => {
+  const persona = (id: string, guestName: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    guestName,
+    guestPhone: null,
+    customer: null,
+    confirmationCode: `RES-${id}`,
+    partySize: 1,
+    status: 'CONFIRMED',
+    ...extra,
+  })
+  const conTodo = () =>
+    clase({
+      reservations: [
+        persona('a', 'Ana', {
+          status: 'CHECKED_IN',
+          checkedInAt: '2026-09-28T13:52:00.000Z',
+          access: { kind: 'CREDIT_PACK', packName: 'Paquete 8 clases', coveredSeats: 1 },
+        }),
+        persona('b', 'Bety', { access: { kind: 'PASS', provider: 'WELLHUB' }, aggregatorBooking: { id: 'x', provider: 'WELLHUB' } }),
+        persona('c', 'Caro', { access: { kind: 'NONE' } }),
+      ],
+      completed: [persona('d', '=Dani', { status: 'COMPLETED', access: { kind: 'PAID_ORDER' } })],
+      completedTotal: 1,
+      noShows: [
+        persona('e', 'Eli', { status: 'NO_SHOW', noShowAt: null, access: { kind: 'CREDIT_PACK', packName: 'Ilimitado', coveredSeats: 1 } }),
+        persona('f', 'Fer', { status: 'NO_SHOW', noShowAt: null, access: { kind: 'NONE' } }),
+      ],
+      noShowsTotal: 4,
+    })
+
+  it('lo dice en cada renglón; la completada ya no desaparece ni se puede quitar', async () => {
+    m.session.mockResolvedValue(conTodo())
+    pintar()
+    expect(await screen.findByText('Paquete 8 clases')).toBeInTheDocument()
+    expect(screen.getByText('13:52')).toBeInTheDocument()
+    expect(screen.getByText('status.CHECKED_IN')).toBeInTheDocument()
+    expect(screen.getByText('Wellhub')).toBeInTheDocument()
+    expect(screen.getByText('=Dani')).toBeInTheDocument()
+    expect(screen.getByText('status.COMPLETED')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Quitar de la clase' })).toHaveLength(3)
+    // «Sin pago» sólo de quien tiene su lugar, con su explicación; una falta sin pago no lo dice.
+    expect(screen.getAllByText('classSession.access.NONE')).toHaveLength(1)
+    expect(screen.getByText('classSession.accessNoneHint')).toBeInTheDocument()
+    expect(screen.getByText('Ilimitado')).toBeInTheDocument()
+  })
+
+  it('«Descargar lista» baja a todas, también las faltas, y dice cuántas no trae', async () => {
+    m.session.mockResolvedValue(conTodo())
+    excel.mockResolvedValue(undefined)
+    pintar()
+    fireEvent.click(await screen.findByRole('button', { name: 'classSession.downloadList' }))
+    await waitFor(() => expect(excel).toHaveBeenCalledTimes(1))
+    const [filas, nombre] = excel.mock.calls[0]
+    expect(nombre).toBe('Yoga 2026-09-28')
+    expect(filas.map((f: Record<string, unknown>) => f['classSession.file.person'])).toEqual([
+      'Ana',
+      'Bety',
+      'Caro',
+      '=Dani',
+      'Eli',
+      'Fer',
+      undefined,
+    ])
+    expect(filas[0]).toMatchObject({
+      'classSession.file.access': 'Paquete 8 clases',
+      'classSession.file.arrivedAt': '13:52',
+      'classSession.file.status': 'status.CHECKED_IN',
+    })
+    expect(filas[6]).toEqual({ 'classSession.file.class': 'classSession.file.missing' }) // 4 faltas y llegaron 2
+  })
+
+  it('si el archivo falla, lo dice y el botón vuelve', async () => {
+    m.session.mockResolvedValue(conTodo())
+    excel.mockRejectedValue(new Error('sin memoria'))
+    pintar()
+    const boton = await screen.findByRole('button', { name: 'classSession.downloadList' })
+    fireEvent.click(boton)
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'classSession.downloadError', variant: 'destructive' }))
+    await waitFor(() => expect(boton).toBeEnabled())
+  })
+
+  it('con un servidor anterior (sin `access`) la lista se ve como antes', async () => {
+    m.session.mockResolvedValue(clase({ reservations: [persona('a', 'Ana')] }))
+    pintar()
+    expect(await screen.findByText('Ana')).toBeInTheDocument()
+    expect(screen.queryByText(/classSession\.access/)).not.toBeInTheDocument()
   })
 })
