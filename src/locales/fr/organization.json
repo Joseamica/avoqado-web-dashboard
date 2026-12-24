@@ -297,6 +297,8 @@
       "retry": "Réessayer"
     },
     "entities": {
+      "AggregatorBooking": "Réservation par pass",
+      "AggregatorConnection": "Connexion à l'app de pass",
       "AccountMapping": "Correspondance comptable",
       "AccountingPeriodLock": "Période comptable",
       "AngelPayUserAccount": "Compte AngelPay",

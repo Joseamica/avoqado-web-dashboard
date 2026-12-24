@@ -339,6 +339,29 @@ describe('TotalPassCard', () => {
     expect(screen.queryByText(/2 reservas\./)).not.toBeInTheDocument()
   })
 
+  // hz:a9278bba:D14: la cola del server puede pasar la conexión a REVOKED con la tarjeta abierta. La respuesta de Desconectar se va con
+  // la recarga, pero la nota guardada tiene que verse: dice que TotalPass está negando las reservas antes de que la desconecten.
+  it('un error viejo de la llave no tapa la nota que dejó un Desconectar rechazado', async () => {
+    const user = userEvent.setup()
+    const NOTA = 'TotalPass no acepta la llave guardada y está negando las reservas de tu sucursal.'
+    svc.connectTotalPass.mockRejectedValue({ response: { status: 400, data: { message: 'TotalPass no reconoce esa llave.' } } })
+    svc.disconnectPassProvider.mockRejectedValue({ response: { status: 409, data: { message: NOTA, code: 'PASS_DISCONNECT_BLOCKED' } } })
+    const { rerenderWith } = renderCard({ ...CONNECTED, updatedAt: '2026-10-03T12:00:00.000Z' })
+    await user.click(screen.getByRole('button', { name: 'totalpass.rekey' }))
+    await user.type(screen.getByLabelText('totalpass.keyLabel'), KEY)
+    await user.click(screen.getByRole('button', { name: 'totalpass.connect' }))
+    expect(await screen.findByText('TotalPass no reconoce esa llave.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'totalpass.disconnect' }))
+    await user.click(await screen.findByRole('button', { name: 'totalpass.disconnectConfirm' }))
+    await screen.findByText(NOTA)
+    // La recarga trae la misma nota: junto al botón basta, no dos veces en la tarjeta.
+    rerenderWith({ ...CONNECTED, lastError: NOTA, updatedAt: '2026-10-03T12:00:00.000Z' })
+    expect(screen.getAllByText(NOTA)).toHaveLength(1)
+    rerenderWith({ ...CONNECTED, status: 'REVOKED', lastError: NOTA, updatedAt: '2026-10-03T12:05:00.000Z' })
+    expect(await screen.findByText(NOTA)).toBeInTheDocument()
+    expect(screen.queryByText('TotalPass no reconoce esa llave.')).not.toBeInTheDocument()
+  })
+
   // Minor 9: un fallo de red al desconectar también recarga: el server pudo haber revocado y la tarjeta diría «Conectada».
   it('desconectar falla por red ⇒ el mensaje se ve y la vista general se recarga', async () => {
     const user = userEvent.setup()
@@ -543,7 +566,11 @@ describe('TotalPassCard', () => {
     })
 
     it('si ya no la trae ningún plan, no invita a mejorar: «ya no se incluye en los planes»', () => {
-      ofertaActual.valor = { ...o, PRO: { ...o.PRO, features: sinPases(o.PRO.features) }, PREMIUM: { ...o.PREMIUM, features: sinPases(o.PREMIUM.features) } }
+      ofertaActual.valor = {
+        ...o,
+        PRO: { ...o.PRO, features: sinPases(o.PRO.features) },
+        PREMIUM: { ...o.PREMIUM, features: sinPases(o.PREMIUM.features) },
+      }
       renderCard(CONNECTED, true, true)
       expect(screen.getByText('billing:featureGate.notInPlans')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /featureGate\.upgrade/ })).not.toBeInTheDocument()
