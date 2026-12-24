@@ -207,6 +207,8 @@ const opcionesDeAgrupar = async () => {
 }
 
 beforeEach(() => {
+  // Las reservas son «hoy a las 10:00»: con el reloj de verdad, a mediodía ya pasaron.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-15T12:00:00.000Z') })
   red.venue.type = 'SALON'
   red.idioma = 'es'
   red.reservas = [reserva()]
@@ -214,7 +216,10 @@ beforeEach(() => {
   red.pedidos = []
   vi.mocked(localStorage.getItem).mockImplementation(() => null)
 })
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 describe('Resumen: la columna de la mesa', () => {
   it('restaurante: «Mesa» sale aunque ninguna reserva tenga', async () => {
