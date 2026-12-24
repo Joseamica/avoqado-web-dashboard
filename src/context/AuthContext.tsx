@@ -10,6 +10,7 @@ import { clearAllChatStorage } from '@/services/chatService'
 import { LoadingScreen } from '@/components/spinner'
 import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
+import { soloTieneSuAltaAMedias } from '@/lib/altaAMedias'
 import { identifyUser, resetUser } from '@/lib/posthog'
 import { prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
@@ -312,18 +313,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const userVenues = user.venues || []
     const isSuperAdmin = user.role === 'SUPERADMIN'
     const accessibleVenues = isSuperAdmin ? allVenues : userVenues
-    // "Still onboarding" detection for the provisional-venue feature (Steps 8/9).
-    // An OWNER can now have a venue mid-onboarding, so `userVenues.length` alone is
-    // not a reliable proxy. We require BOTH signals to avoid two false positives:
-    //   1. org.onboardingCompletedAt is null (wizard not finished) — but LEGACY orgs
-    //      that completed before this field existed also have null, even with active
-    //      venues. So we also require...
-    //   2. no operational venue exists — every venue is still status=ONBOARDING (a
-    //      provisional venue), or there are none. A user with any ACTIVE/PENDING
-    //      venue is past onboarding regardless of the (possibly-stale) timestamp.
-    // Gate on explicit `=== false` so a missing field (older API payload) is a no-op.
-    const hasOperationalVenue = userVenues.some((v: any) => v.status && v.status !== 'ONBOARDING')
-    const stillOnboarding = (user as any).onboardingCompleted === false && !hasOperationalVenue
+    const stillOnboarding = soloTieneSuAltaAMedias(user as any)
 
     // PRIORITY 1: URL-based returnTo parameter (Stripe/GitHub pattern)
     // This is the industry-standard way to preserve navigation state across login
@@ -565,12 +555,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
 
         const userVenues = freshUser.venues || []
-        // Same provisional-venue handling as the resolution effect. Require BOTH
-        // signals (onboarding not finished AND no operational venue) so legacy orgs
-        // with active venues but a null onboardingCompletedAt are NOT bounced into
-        // the wizard. Gate on explicit `=== false` so a missing field is a no-op.
-        const hasOperationalVenue = userVenues.some((v: any) => v.status && v.status !== 'ONBOARDING')
-        const stillOnboarding = (freshUser as any).onboardingCompleted === false && !hasOperationalVenue
+        const stillOnboarding = soloTieneSuAltaAMedias(freshUser as any)
 
         // 3. OWNER who hasn't finished onboarding → /setup (v2) or /onboarding (legacy)
         if (userVenues.length === 0 || stillOnboarding) {

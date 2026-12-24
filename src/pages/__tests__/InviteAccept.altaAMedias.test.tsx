@@ -77,7 +77,8 @@ function abrir(
     cuenta,
     invitacion = {},
     seCorta,
-  }: { sesion?: Usuario; cuenta?: Usuario; invitacion?: object; seCorta?: 'aceptar' | 'y-la-sesion' },
+    laQueInvita = LA_QUE_INVITA,
+  }: { sesion?: Usuario; cuenta?: Usuario; invitacion?: object; seCorta?: 'aceptar' | 'y-la-sesion'; laQueInvita?: object },
 ) {
   let actual = sesion ?? null
   let aceptada = false
@@ -88,7 +89,7 @@ function abrir(
         sesionCaida = false
         throw new Error('Network Error')
       }
-      const user = actual && aceptada ? { ...actual, venues: [...actual.venues, LA_QUE_INVITA] } : actual
+      const user = actual && aceptada ? { ...actual, venues: [...actual.venues, laQueInvita] } : actual
       return { data: { authenticated: !!user, user } }
     }
     return { data: { ...INVITACION, ...invitacion } }
@@ -192,6 +193,23 @@ describe('Invitación abierta con un alta propia a medias', () => {
   })
 })
 
+describe('La sucursal que invita todavía no está activada', () => {
+  // La captura el equipo de Avoqado y se queda en ONBOARDING hasta aprobar sus documentos.
+  const SIN_ACTIVAR = { ...LA_QUE_INVITA, status: 'ONBOARDING' }
+
+  it.each(['CASHIER', 'OWNER'])('🔴 invitada como %s: entra a esa sucursal, no regresa a su alta', async role => {
+    abrir('/invite/tok-1', { sesion: ALTA_A_MEDIAS, invitacion: { requirePin: false, role }, laQueInvita: { ...SIN_ACTIVAR, role } })
+    await userEvent.click(await botonDeAceptar())
+    await caeEn('/venues/la-que-invita/home')
+  })
+
+  it.each(['CASHIER', 'OWNER'])('🔴 y al volver a entrar como %s tampoco', async role => {
+    localStorage.setItem('avoqado_current_venue_slug', LA_QUE_INVITA.slug)
+    abrir('/', { sesion: { ...ALTA_A_MEDIAS, venues: [VACIA, { ...SIN_ACTIVAR, role }] } })
+    await caeEn('/venues/la-que-invita/home')
+  })
+})
+
 describe('Con la red mala', () => {
   const SIN_PIN = { sesion: ALTA_A_MEDIAS, invitacion: { requirePin: false } }
   const aceptadas = () => mockedApi.post.mock.calls.filter(([url]) => url.endsWith('/accept')).length
@@ -215,6 +233,19 @@ describe('Con la red mala', () => {
     abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 'y-la-sesion' })
     await userEvent.click(await botonDeAceptar())
     await userEvent.click(await botonDeAceptar())
+    await caeEn('/venues/la-que-invita/home')
+  })
+})
+
+describe('Quien crea su cuenta desde la invitación', () => {
+  it('cae en la sucursal que la invitó', async () => {
+    abrir('/invite/tok-1', {
+      cuenta: { ...CON_SUCURSAL_ACTIVA, venues: [] },
+      invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false },
+    })
+    await userEvent.type(await screen.findByLabelText(/^labels\.password/), 'Una-clave-2026')
+    await userEvent.type(screen.getByLabelText(/^labels\.confirmPassword/), 'Una-clave-2026')
+    await userEvent.click(screen.getByRole('button', { name: 'acceptButton' }))
     await caeEn('/venues/la-que-invita/home')
   })
 })
