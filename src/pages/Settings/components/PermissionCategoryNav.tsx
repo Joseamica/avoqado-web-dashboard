@@ -83,7 +83,6 @@ const CATEGORY_ICON_MAP: Record<string, React.ReactNode> = {
   TPV_SHIFTS: <Clock className="w-4 h-4" />,
   TPV_TABLES: <Grid3x3 className="w-4 h-4" />,
   TPV_FLOOR_ELEMENTS: <MapPin className="w-4 h-4" />,
-  TPV_CUSTOMERS: <UserPlus className="w-4 h-4" />,
   TPV_TIME_ENTRIES: <Clock className="w-4 h-4" />,
   TPV_REPORTS: <BarChart3 className="w-4 h-4" />,
   TPV_PRODUCTS: <Box className="w-4 h-4" />,
