@@ -94,7 +94,6 @@ const MIN_NOTICE_OPTIONS: NumberOption[] = [
 ]
 
 const NO_SHOW_GRACE_OPTIONS: NumberOption[] = [
-  { value: 0, label: 'Sin gracia' },
   { value: 5, label: '5 minutos' },
   { value: 10, label: '10 minutos' },
   { value: 15, label: '15 minutos' },
@@ -1040,7 +1039,7 @@ export default function ReservationSettings() {
                     error={errorFor('noShowGraceMin')}
                   >
                     <SelectField
-                      options={NO_SHOW_GRACE_OPTIONS}
+                      options={[{ value: 0, label: t('settings.scheduling.noShowGraceOff') }, ...NO_SHOW_GRACE_OPTIONS]}
                       value={encodeValue(formValues.noShowGraceMin)}
                       onChange={raw => setNumber('noShowGraceMin', raw)}
                       ariaLabel={t('settings.scheduling.noShowGrace')}
