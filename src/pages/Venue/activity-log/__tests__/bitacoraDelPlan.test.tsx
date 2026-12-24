@@ -66,7 +66,7 @@ const DEL_PLAN: [entidad: string, acciones: string, claves: string][] = [
     'HybridContract',
     `HYBRID_RENEWAL_CANCELLED HYBRID_RENEWAL_RESUMED HYBRID_SELECTION_SCHEDULED HYBRID_SELECTION_WITHDRAWN HYBRID_PLAN_FEATURE_ADDED
      TARJETA_DEL_PLAN_SUSCRIPCION_CANCELADA`,
-    `cancelAt desde reason comment unknownStaffId featureCodes effectiveAt featureCode planTier selection grants purchaseId subscriptionId`,
+    `cancelAt desde reason comment voidedInvoiceId unknownStaffId featureCodes effectiveAt featureCode planTier selection grants purchaseId subscriptionId`,
   ],
   [
     'CobroAlVencer',

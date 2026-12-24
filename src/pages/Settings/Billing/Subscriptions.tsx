@@ -483,7 +483,15 @@ export default function Subscriptions() {
       if (preview.required) return setReconcile({ preview, purpose: 'HYBRID', op })
       return quote({ lines: op.lines, replaceSubscriptionIds: op.replaceSubscriptionIds, dropFeatureCodes: op.dropFeatureCodes })
     }
-    if (op.kind === 'DOWNGRADE_CLASSIC' || op.kind === 'CANCEL_CONTRACT') setCancelOpen(true)
+    if (op.kind === 'DOWNGRADE_CLASSIC' || op.kind === 'CANCEL_CONTRACT') pedirCancelar()
+  }
+
+  // hz:126035cb:D19: sin cobrar y en la misma compra que otra función, se cancelan juntas: la ventana que las nombra está en «Tus contratos».
+  const pedirCancelar = () => {
+    if (!origin.unpaidRenewal?.cancelsWith.length) return setCancelOpen(true)
+    const contratos = document.getElementById('hybrid-contracts')
+    contratos?.scrollIntoView?.({ block: 'start' })
+    contratos?.focus({ preventScroll: true })
   }
 
   // Same lock as `review`: two clicks on «Terminar mi Pro» in the same instant sent two downgrades (2 correos, 2 códigos
@@ -502,7 +510,12 @@ export default function Subscriptions() {
     if (origin.kind === 'CONTRACT' && origin.contractId && origin.contractRevision != null)
       return ops.cancelContract
         .mutateAsync(
-          { contractId: origin.contractId, revision: origin.contractRevision, input },
+          {
+            contractId: origin.contractId,
+            revision: origin.contractRevision,
+            input,
+            unpaidName: origin.unpaidRenewal ? tierName : undefined,
+          },
           {
             onSuccess: () => {
               setCancelOpen(false)
@@ -568,6 +581,8 @@ export default function Subscriptions() {
   const suspendido = origin.kind === 'CLASSIC' && plan.data?.state === 'suspended'
   const debe = suspendido || (origin.kind === 'CLASSIC' && plan.data?.state === 'past_due')
   const fin = plan.data?.gracePeriodEndsAt
+  // Su mes pagado ya se acabó y no se ha cobrado: cancelar no conserva nada hasta ninguna fecha.
+  const sinCobrar = !!origin.unpaidRenewal
   const graciaHasta = !suspendido && fin && new Date(fin) > new Date() ? formatDate(fin) : null
   // Every write in flight blocks every write control: quote and downgrade carry no idempotency key.
   const busy = Object.values(ops).some(op => op.isPending)
@@ -620,7 +635,7 @@ export default function Subscriptions() {
               onAccion={abrirAccion}
               canCard={canCard}
               busy={busy}
-              onCancel={() => setCancelOpen(true)}
+              onCancel={pedirCancelar}
               onReactivate={() => ops.reactivate.mutate()}
               onUpdatePayment={() => ops.portal.mutate()}
               abriendoTarjeta={ops.cardPortal.isPending}
@@ -659,7 +674,7 @@ export default function Subscriptions() {
               canManage={canManage}
               canCard={canCard}
               busy={busy}
-              onCancel={() => setCancelOpen(true)}
+              onCancel={pedirCancelar}
               onReactivate={() => ops.reactivate.mutate()}
               onUpdatePayment={() => ops.portal.mutate()}
               preferList={preferList}
@@ -746,13 +761,14 @@ export default function Subscriptions() {
       {/* r2 H4: con «Tu plan» sin leer, ningún diálogo de la página clásica (el efecto de arriba además los cierra). */}
       <PlanUpgradeDialog tier={sinLeer ? null : assistedTier} title={t('plan.selection.assisted')} onClose={() => setAssistedTier(null)} />
       <CancelPlanDialog
-        open={cancelOpen && !sinLeer}
+        // Releída tras perder la respuesta: si el contrato ya no está, no queda qué cancelar.
+        open={cancelOpen && !sinLeer && origin.kind !== 'NONE'}
         onOpenChange={setCancelOpen}
         target={{
           kind: 'PLAN',
           tierName,
-          until: debe ? graciaHasta : until,
-          owes: debe,
+          until: sinCobrar ? null : debe ? graciaHasta : until,
+          owes: debe || sinCobrar,
           classic: origin.kind === 'CLASSIC',
           retentionOfferEligible: plan.data?.retentionOfferEligible ?? false,
         }}

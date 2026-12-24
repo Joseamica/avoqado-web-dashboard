@@ -99,6 +99,16 @@ const compra = (line: Record<string, unknown>) => ({
     featureCodes: ['CFDI'],
   },
 })
+describe('hz:126035cb:D19: la renovación sin cobrar', () => {
+  const deHoy = contrato({ schemaVersion: 1, kind: 'PLAN', planTier: 'PRO', terms })
+  it('se lee con quiénes se cancela; un SERVIDOR anterior no la manda', () => {
+    const cancelsWith = [{ id: 'hc_2', name: 'Lealtad' }]
+    expect(parseHybridContract({ ...deHoy, unpaidRenewal: { cancelsWith } }).unpaidRenewal).toEqual({ cancelsWith })
+    expect(parseHybridContract({ ...deHoy, unpaidRenewal: null }).unpaidRenewal).toBeNull()
+    expect(parseHybridContract(deHoy).unpaidRenewal).toBeNull()
+  })
+})
+
 describe('planes libres: contratos y compras de un plan por su id', () => {
   it('acepta un contrato de un plan por su id, con su tope de usuarios y pagado por año', () => {
     const leido = parseHybridContract(contrato({ schemaVersion: 1, kind: 'PLAN', planId: 'BASICO_2', usuarios: 3, terms: anual }))

@@ -5,11 +5,13 @@ import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { CancelPlanDialog } from './CancelPlanDialog'
-import { esDePlan, sePuedeCancelar } from './esDePlan'
+import { elBancoSiCobro, esDePlan, sePuedeCancelar } from './esDePlan'
 import { FeatureCatalogBrowser } from './FeatureCatalogBrowser'
 import { HybridTermsSummary } from './HybridCheckout'
+import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { hybridBilling, type HybridContract } from '@/services/hybridBilling.service'
+import type { CancellationInput } from '@/services/features.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 const Checkout = lazy(() => import('./HybridCheckout').then(module => ({ default: module.HybridCheckout })))
 export function HybridBillingPanel({
@@ -37,6 +39,7 @@ export function HybridBillingPanel({
   soloFunciones?: boolean
 }) {
   const { t, i18n } = useTranslation('billing')
+  const { toast } = useToast()
   const client = useQueryClient()
   const [internalOpen, setInternalOpen] = useState(false)
   const open = checkoutOpen ?? internalOpen
@@ -45,7 +48,8 @@ export function HybridBillingPanel({
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<HybridContract | null>(null)
   const [codes, setCodes] = useState<string[]>([])
-  const [cancelling, setCancelling] = useState<HybridContract | null>(null)
+  // Sólo su id: la ventana dice lo que la lista dice AHORA (el cobro pudo pasar con ella abierta).
+  const [cancellingId, setCancelling] = useState<string | null>(null)
   // Codex d3a r1 H4: al pasar a planes libres se cierra la cancelación que estaba abierta, como los diálogos de «Tu plan».
   useEffect(() => {
     if (soloFunciones) setCancelling(null)
@@ -59,6 +63,15 @@ export function HybridBillingPanel({
     staleTime: 30000,
     retry: false,
   })
+  const elegido = contracts.data?.items.find(c => c.id === cancellingId)
+  const cancelling = elegido && sePuedeCancelar(elegido) ? elegido : null
+  // Se perdió la respuesta pero sí quedó: su tarjeta ya dice cómo terminó, y el aviso de falla mentiría.
+  const yaQuedo = !!elegido && !cancelling
+  useEffect(() => {
+    if (!yaQuedo) return
+    setCancelling(null)
+    setError(null)
+  }, [yaQuedo])
   const invalidate = async () => {
     await Promise.all(
       ['hybrid-contracts', 'venuePlan', 'venueFeatures', 'seatStatus', 'user-access', 'featureGrid', 'hybrid-replacements'].map(key =>
@@ -76,11 +89,48 @@ export function HybridBillingPanel({
       setCancelling(null)
       await invalidate()
     },
-    onError: (value: unknown) =>
-      setError((value as { response?: { data?: { message?: string } } })?.response?.data?.message ?? t('hybrid.error')),
+    onError: (value: unknown) => {
+      setError(
+        (value as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+          t(cancellingId ? 'hybrid.cancelUnknown' : 'hybrid.error'),
+      )
+      // Pudo quedar aunque se perdiera la respuesta: se relee sin hacerla esperar.
+      void invalidate()
+    },
   })
   const date = (value: string) =>
     new Intl.DateTimeFormat(getIntlLocale(i18n.language), { dateStyle: 'medium', timeZone: timezone }).format(new Date(value))
+  // Un segundo toque puede llegar antes de que el botón se pinte ocupado.
+  const enCurso = useRef(false)
+  const cancelar = (contract: HybridContract, input: CancellationInput) => {
+    if (enCurso.current) return
+    enCurso.current = true
+    const { unpaidRenewal } = contract
+    update.mutate(async () => {
+      try {
+        const alsoCancelContractIds = unpaidRenewal?.cancelsWith.map(c => c.id)
+        const { cancelAt } = await hybridBilling.cancelContract(venueId, contract.id, contract.revision, {
+          ...input,
+          ...(alsoCancelContractIds ? { alsoCancelContractIds } : {}),
+        })
+        if (!unpaidRenewal) return
+        const cobrada = elBancoSiCobro(cancelAt)
+        toast({
+          title: t(cobrada ? 'hybrid.unpaidWasPaid' : 'hybrid.unpaidCancelled', {
+            names: juntas(contract),
+            ...(cobrada && cancelAt ? { date: date(cancelAt) } : {}),
+          }),
+        })
+      } finally {
+        enCurso.current = false
+      }
+    })
+  }
+  const juntas = (c: HybridContract) =>
+    new Intl.ListFormat(getIntlLocale(i18n.language), { type: 'conjunction' }).format([
+      c.name,
+      ...(c.unpaidRenewal?.cancelsWith ?? []).map(otra => otra.name),
+    ])
   const names = (values: string[]) => values.map(code => t(`hybrid.featureNames.${code}`, { defaultValue: code })).join(' · ')
   return (
     <section
@@ -137,14 +187,16 @@ export function HybridBillingPanel({
                     </p>
                   )}
                   <p className="text-sm">{names(contract.featureCodes)}</p>
-                  <p className="text-sm text-muted-foreground">
+                  <p className={contract.unpaidRenewal ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
                     {contract.endedAt
                       ? t('hybrid.ended')
                       : contract.cancelAt
                         ? t('hybrid.cancelled', { date: date(contract.cancelAt) })
-                        : contract.paidThrough
-                          ? t('hybrid.ends', { date: date(contract.paidThrough) })
-                          : t('hybrid.pending')}
+                        : contract.unpaidRenewal && contract.paidThrough
+                          ? t('hybrid.unpaidRenewal', { date: date(contract.paidThrough) })
+                          : contract.paidThrough
+                            ? t('hybrid.ends', { date: date(contract.paidThrough) })
+                            : t('hybrid.pending')}
                   </p>
                   {contract.pendingEffectiveAt && (
                     <div className="space-y-2 rounded-xl bg-muted p-3">
@@ -175,11 +227,15 @@ export function HybridBillingPanel({
                         </Button>
                       )}
                       {/* Codex d3a r1 H5: el Básico híbrido de antes también es el plan, aunque se guarde como funciones. */}
-                      {!(soloFunciones && esDePlan(contract)) && (
+                      {/* Si se cobra junto con otra función, «Tu plan» manda aquí, donde la ventana las nombra. */}
+                      {(!(soloFunciones && esDePlan(contract)) || !!contract.unpaidRenewal?.cancelsWith.length) && (
                         <Button
                           variant="outline"
                           disabled={!canManage || update.isPending}
-                          onClick={() => setCancelling(contract)}
+                          onClick={() => {
+                            setError(null)
+                            setCancelling(contract.id)
+                          }}
                           data-tour="billing-hybrid-cancel"
                         >
                           {t('hybrid.cancelContract')}
@@ -296,18 +352,27 @@ export function HybridBillingPanel({
           onOpenChange={value => {
             if (!value && !update.isPending) setCancelling(null)
           }}
-          target={{ kind: 'CONTRACT', name: cancelling.name, until: cancelling.paidThrough ? date(cancelling.paidThrough) : null }}
+          target={{
+            kind: 'CONTRACT',
+            name: cancelling.name,
+            until: cancelling.paidThrough ? date(cancelling.paidThrough) : null,
+            ...(cancelling.unpaidRenewal
+              ? { unpaid: { names: juntas(cancelling), together: cancelling.unpaidRenewal.cancelsWith.length > 0 } }
+              : {}),
+          }}
           note={
             cancelling.paymentIssue
-              ? t('hybrid.cancelWithFundingIssue', {
-                  name: cancelling.name,
-                  date: cancelling.paidThrough ? date(cancelling.paidThrough) : '—',
-                })
+              ? cancelling.unpaidRenewal
+                ? t('hybrid.fundingIssue')
+                : t('hybrid.cancelWithFundingIssue', {
+                    name: cancelling.name,
+                    date: cancelling.paidThrough ? date(cancelling.paidThrough) : '—',
+                  })
               : null
           }
           pending={update.isPending}
           error={error}
-          onConfirm={input => update.mutate(() => hybridBilling.cancelContract(venueId, cancelling.id, cancelling.revision, input))}
+          onConfirm={input => cancelar(cancelling, input)}
         />
       )}
     </section>

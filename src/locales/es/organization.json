@@ -1573,6 +1573,7 @@
       "quoteHash": "Huella de la cotización",
       "publicationId": "Versión del precio",
       "publicationIds": "Versión del precio",
+      "voidedInvoiceId": "Factura anulada",
       "invoiceId": "Factura de Stripe",
       "invoiceId_Supplier": "Factura del proveedor",
       "stripeSubscriptionId": "Suscripción",
