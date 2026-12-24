@@ -51,6 +51,16 @@ beforeEach(() => {
 })
 afterEach(() => client?.clear())
 
+describe('Lo que se lee de una factura', () => {
+  it('sin descripción de Stripe la nombra en su idioma, y el importe va como en México', async () => {
+    mocks.facturas.mockResolvedValue([{ ...factura, description: null, amount_due: 129900 }])
+    montar()
+
+    expect(await screen.findByText('billingHistory.invoiceNumber')).toBeInTheDocument()
+    expect(screen.getByText('$1,299.00')).toBeInTheDocument()
+  })
+})
+
 describe('Historial de facturación si falla la carga', () => {
   it('si fallan las facturas no dice «no hay facturas»', async () => {
     mocks.facturas.mockRejectedValue({ response: { status: 500 } })

@@ -440,6 +440,7 @@
       "invoices": "Facturas",
       "tokenPurchases": "Compras de Tokens"
     },
+    "invoiceNumber": "Factura #{{number}}",
     "noInvoices": "Aún no hay facturas",
     "description": "Tu historial de facturas aparecerá aquí una vez que comiences a recibir cobros",
     "sort": {

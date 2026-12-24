@@ -440,6 +440,7 @@
       "invoices": "Invoices",
       "tokenPurchases": "Token Purchases"
     },
+    "invoiceNumber": "Invoice #{{number}}",
     "noInvoices": "No invoices yet",
     "description": "Your invoice history will appear here once you start getting charged",
     "sort": {
