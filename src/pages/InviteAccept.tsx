@@ -75,7 +75,7 @@ interface InvitationDetails {
 }
 
 export default function InviteAccept() {
-  const { t, i18n } = useTranslation(['inviteAccept', 'common'])
+  const { t, i18n } = useTranslation(['inviteAccept', 'common', 'auth'])
   const { token } = useParams<{ token: string }>()
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -869,12 +869,21 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
                 </>
               )}{' '}
               {t('as', 'como')} <strong>{invitationDetails.roleDisplayName || invitationDetails.role}</strong>
+              <p className="mt-1 break-all">
+                {t('emailLabel')}: <strong>{invitationDetails.email}</strong>
+              </p>
             </AlertDescription>
           </Alert>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="verify-password">{t('labels.password', 'Contraseña')}</Label>
+              <div className="flex flex-wrap items-center justify-between gap-x-2">
+                <Label htmlFor="verify-password">{t('labels.password', 'Contraseña')}</Label>
+                {/* En otra pestaña: aquí se queda la invitación, con lo que ya escribió (hz:99e19f75:D7) */}
+                <Link to="/auth/forgot-password" target="_blank" className="text-sm underline-offset-4 hover:underline">
+                  {t('auth:login.forgotPassword')}
+                </Link>
+              </div>
               <div className="relative">
                 <Input
                   id="verify-password"
