@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { hybridBilling } from '@/services/hybridBilling.service'
 import { HybridCheckout } from '../HybridCheckout'
-import { readHybridAttempt, saveHybridAttempt } from '@/lib/hybridIntent'
+import { readHybridAttempt, saveHybridAttempt, saveHybridDraft } from '@/lib/hybridIntent'
 vi.mock('@/services/hybridBilling.service', () => ({
   hybridBilling: Object.fromEntries(
     ['offers', 'offer', 'current', 'purchase', 'quote', 'accept', 'resume', 'cancel', 'replacements'].map(k => [k, vi.fn()]),
@@ -223,6 +223,47 @@ const loyalty = {
   includedFeatureCodes: ['LOYALTY_PROGRAM'],
 } as const
 const card = (name: string) => screen.getByRole('heading', { name }).closest('article') as HTMLElement
+it('the rejected quote goes away when the bundle choice, the replaced subscription or a dropped function changes', async () => {
+  Element.prototype.scrollIntoView = vi.fn()
+  vi.mocked(hybridBilling.offers).mockResolvedValue({ items: [bundle], total: 1, page: 1, pageSize: 6 } as any)
+  vi.mocked(hybridBilling.replacements).mockResolvedValue({
+    items: [{ subscriptionId: 'sub', replaceable: true, featureCodes: ['CHATBOT'] }],
+    total: 1,
+    standaloneFeatureCodes: [],
+  } as any)
+  vi.mocked(hybridBilling.quote).mockRejectedValue({ response: { data: { message: 'Rejected' } } })
+  mount()
+  await userEvent.click(await screen.findByRole('button', { name: 'Add offer' }))
+  const replaced = document.querySelector('details input') as HTMLElement
+  const cfdi = screen.getByRole('checkbox', { name: 'CFDI' })
+  const dropped = () => screen.getByRole('checkbox', { name: /Give up this feature/ })
+  await userEvent.click(cfdi)
+  await userEvent.click(replaced)
+  await userEvent.click(dropped())
+  // Each change undoes itself, so the next quote is asked with a complete selection again.
+  for (const change of [() => cfdi, dropped, () => replaced]) {
+    await userEvent.click(screen.getByRole('button', { name: 'Review quote' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Rejected')
+    await userEvent.click(change())
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    if (change() !== replaced) await userEvent.click(change())
+  }
+})
+it('a saved selection that comes back late does not erase the rejected payment of the pending purchase', async () => {
+  Element.prototype.scrollIntoView = vi.fn()
+  let arrive!: (value: unknown) => void
+  vi.mocked(hybridBilling.offer).mockReturnValue(new Promise(resolve => (arrive = resolve)) as any)
+  saveHybridDraft('venue', { lines: [{ id: 'pub', slug: 'invoicing', codes: [] }], replace: [], drop: [] })
+  vi.mocked(hybridBilling.current).mockResolvedValue(purchase as any)
+  vi.mocked(hybridBilling.accept).mockRejectedValue({ response: { data: { message: 'Card declined' } } })
+  mount()
+  await userEvent.click(await screen.findByRole('checkbox', { name: /I accept today/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Accept terms and continue to payment' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Card declined')
+  await act(async () => arrive(offer))
+  await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+  expect(screen.getByRole('alert')).toHaveTextContent('Card declined')
+})
 it('the modal already carries the title, so the checkout does not repeat it; prices read as money', async () => {
   mount()
   await screen.findByRole('button', { name: 'Add offer' })

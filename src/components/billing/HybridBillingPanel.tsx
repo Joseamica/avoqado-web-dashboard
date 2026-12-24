@@ -1,11 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { CancelPlanDialog } from './CancelPlanDialog'
-import { esDePlan } from './esDePlan'
+import { esDePlan, sePuedeCancelar } from './esDePlan'
 import { FeatureCatalogBrowser } from './FeatureCatalogBrowser'
 import { HybridTermsSummary } from './HybridCheckout'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -41,6 +41,7 @@ export function HybridBillingPanel({
   const [internalOpen, setInternalOpen] = useState(false)
   const open = checkoutOpen ?? internalOpen
   const setOpen = onCheckoutOpenChange ?? setInternalOpen
+  const aLosPlanes = useRef(false)
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<HybridContract | null>(null)
   const [codes, setCodes] = useState<string[]>([])
@@ -49,6 +50,7 @@ export function HybridBillingPanel({
   useEffect(() => {
     if (soloFunciones) setCancelling(null)
   }, [soloFunciones])
+  const titulo = soloFunciones ? 'hybrid.titleSinPlanes' : 'hybrid.title'
   const [error, setError] = useState<string | null>(null)
   const contracts = useQuery({
     queryKey: ['hybrid-contracts', venueId, page],
@@ -89,8 +91,8 @@ export function HybridBillingPanel({
     >
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold">{t('hybrid.title')}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{t('hybrid.intro')}</p>
+          <h2 className="text-xl font-semibold">{t(titulo)}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t(soloFunciones ? 'hybrid.introSinPlanes' : 'hybrid.intro')}</p>
         </div>
         <Button disabled={!canManage} onClick={() => setOpen(true)} data-tour="billing-hybrid-buy">
           {t('hybrid.open')}
@@ -157,7 +159,7 @@ export function HybridBillingPanel({
                       </Button>
                     </div>
                   )}
-                  {!contract.endedAt && !contract.cancelAt && contract.paidThrough && (
+                  {sePuedeCancelar(contract) && (
                     <div className="flex flex-wrap gap-3">
                       {contract.kind === 'CHOICE_BUNDLE' && (
                         <Button
@@ -206,7 +208,21 @@ export function HybridBillingPanel({
           )}
         </>
       )}
-      <FullScreenModal open={open} onClose={() => setOpen(false)} title={t('hybrid.title')} contentClassName="bg-muted/30">
+      <FullScreenModal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={t(titulo)}
+        contentClassName="bg-muted/30"
+        // Hasta que ya cerró: mientras se ve, la ventana retiene el foco y no deja mover la página de atrás.
+        onCloseAutoFocus={event => {
+          const tabla = aLosPlanes.current ? document.getElementById('tu-plan-tabla') : null
+          aLosPlanes.current = false
+          if (!tabla) return
+          event.preventDefault()
+          tabla.focus({ preventScroll: true })
+          tabla.scrollIntoView({ block: 'start' })
+        }}
+      >
         <div className="p-4 sm:p-8">
           <Suspense fallback={<p>{t('catalog.loading')}</p>}>
             <Checkout
@@ -215,6 +231,14 @@ export function HybridBillingPanel({
               timezone={timezone}
               initialSlug={initialSlug}
               sinPlanes={soloFunciones}
+              onClose={
+                soloFunciones
+                  ? () => {
+                      aLosPlanes.current = true
+                      setOpen(false)
+                    }
+                  : undefined
+              }
               onCompleted={async () => {
                 await invalidate()
                 setOpen(false)

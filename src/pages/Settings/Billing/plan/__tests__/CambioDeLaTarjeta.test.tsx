@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDowngradePreview } from '@/services/features.service'
+import { hybridBilling } from '@/services/hybridBilling.service'
 import { planesLibres } from '@/services/planesLibres.service'
 import { type CambioDeLaTarjeta, CambioDeLaTarjetaDialog } from '../CambioDeLaTarjeta'
 
@@ -15,9 +16,11 @@ vi.mock('react-i18next', async () => {
   const lookup = (key: string) => key.split('.').reduce((node: any, part) => node?.[part], idioma.valor === 'en' ? en : es)
   return {
     useTranslation: () => ({
-      i18n: { language: 'es' },
+      i18n: { language: idioma.valor },
       t: (key: string, params: Record<string, unknown> = {}) =>
-        String(lookup(key) ?? key).replace(/\{\{(\w+)\}\}/g, (_, name) => String(params[name])),
+        String(lookup(key) ?? lookup(`${key}_${params.count === 1 ? 'one' : 'other'}`) ?? key).replace(/\{\{(\w+)\}\}/g, (_, name) =>
+          String(params[name]),
+        ),
     }),
   }
 })
@@ -26,6 +29,7 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }))
 vi.mock('@/services/planesLibres.service', () => ({ planesLibres: { quitarTarjeta: vi.fn(), cambiarIntervalo: vi.fn() } }))
 vi.mock('@/services/features.service', () => ({ getDowngradePreview: vi.fn() }))
+vi.mock('@/services/hybridBilling.service', () => ({ hybridBilling: { contracts: vi.fn() } }))
 vi.mock('@/components/billing/DowngradeReconcileDialog', () => ({
   DowngradeReconcileDialog: ({
     onConfirm,
@@ -67,6 +71,9 @@ const ANUAL: CambioDeLaTarjeta = {
   desde: '2027-01-15T06:00:00.000Z',
 }
 
+const contratos = (...items: object[]) =>
+  vi.mocked(hybridBilling.contracts).mockResolvedValue({ items, total: items.length, page: 1, pageSize: 10 } as never)
+
 function abrir(cambio: CambioDeLaTarjeta, onClose = vi.fn()) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>
@@ -83,6 +90,104 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     vi.mocked(planesLibres.quitarTarjeta).mockResolvedValue({ mensaje: 'Quitamos tu tarjeta', quitada: true })
     vi.mocked(planesLibres.cambiarIntervalo).mockResolvedValue({ mensaje: 'Pasaste a 12 meses' })
     vi.mocked(getDowngradePreview).mockResolvedValue(LIBRE as never)
+    contratos()
+  })
+
+  // La suelta tiene su propio cobro: quitar la tarjeta del plan no lo detiene, y nadie se lo decía (hz:e5b93316:D6, W3).
+  describe('la función comprada aparte que se sigue cobrando', () => {
+    // El nombre del contrato lo manda el SERVIDOR en español: aquí nunca se usa.
+    const suelta = (codes: string[], extra: object = {}) => ({
+      id: codes.join(),
+      name: 'Nombre del contrato',
+      kind: 'FEATURES',
+      featureCodes: codes,
+      paidThrough: '2027-01-24T06:00:00.000Z',
+      definition: { kind: 'FEATURES', featureCodes: ['X'], terms: { price: 100, renewal: { kind: 'SAME_PRICE' } } },
+      cancelAt: null,
+      endedAt: null,
+      ...extra,
+    })
+    const APARTE = /cobrando aparte/
+
+    it.each([
+      ['una', 'es', [suelta(['COMMISSIONS'])], 'Comisiones se sigue cobrando aparte; se cancela en «Tus contratos».'],
+      [
+        'dos',
+        'es',
+        [suelta(['CFDI']), suelta(['COMMISSIONS'])],
+        'Facturación CFDI y Comisiones se siguen cobrando aparte; se cancelan en «Tus contratos».',
+      ],
+      [
+        'una promoción de dos y otra repetida',
+        'es',
+        [suelta(['CFDI', 'COMMISSIONS']), suelta(['CFDI'])],
+        'Facturación CFDI y Comisiones se siguen cobrando aparte; se cancelan en «Tus contratos».',
+      ],
+      [
+        'dos en inglés',
+        'en',
+        [suelta(['CFDI']), suelta(['COMMISSIONS'])],
+        'CFDI invoicing and Commissions are still charged separately; cancel them in «Your contracts».',
+      ],
+    ] as const)('con %s, la ventana lo dice', async (_, lengua, items, linea) => {
+      idioma.valor = lengua
+      contratos(...items)
+      abrir(QUITAR)
+      expect(await screen.findByText(linea)).toBeInTheDocument()
+      expect(hybridBilling.contracts).toHaveBeenCalledWith('venue', 1)
+    })
+
+    it('una promoción que termina sola se cobra hasta entonces y «Tus contratos» la deja cancelar: también la dice', async () => {
+      const def = suelta(['X']).definition
+      contratos(suelta(['COMMISSIONS'], { definition: { ...def, terms: { price: 100, promotionCycles: 3, renewal: { kind: 'END' } } } }))
+      abrir(QUITAR)
+      expect(await screen.findByText(APARTE)).toHaveTextContent(/^Comisiones se sigue cobrando aparte;/)
+    })
+
+    // Codex b4 sueltas r1 #1: el SERVIDOR crea el contrato antes del pago; decirlo mandaba a cancelar algo que ahí no se cancela.
+    it('no cuenta el plan, ni lo ya cancelado o terminado, ni lo que nunca se pagó', async () => {
+      const def = suelta(['X']).definition
+      contratos(
+        suelta(['COMMISSIONS']),
+        suelta(['A'], { kind: 'PLAN', definition: { ...def, kind: 'PLAN' } }),
+        suelta(['B'], { definition: { ...def, basicPlan: true } }),
+        suelta(['C'], { cancelAt: '2027-01-24T06:00:00.000Z' }),
+        suelta(['D'], { endedAt: '2026-11-24T06:00:00.000Z' }),
+        suelta(['CFDI'], { paidThrough: null }),
+      )
+      abrir(QUITAR)
+      expect(await screen.findByText(APARTE)).toHaveTextContent(/^Comisiones se sigue cobrando aparte;/)
+    })
+
+    it('mientras no llegan, «Quitar tarjeta» espera', async () => {
+      let responder: (value: unknown) => void = () => undefined
+      vi.mocked(hybridBilling.contracts).mockReturnValue(new Promise(resolver => void (responder = resolver)) as never)
+      abrir(QUITAR)
+      await waitFor(() => expect(getDowngradePreview).toHaveBeenCalled())
+      await act(async () => undefined)
+      expect(screen.getByRole('button', { name: 'Quitar tarjeta' })).toBeDisabled()
+      await act(async () => responder({ items: [suelta(['COMMISSIONS'])], total: 1, page: 1, pageSize: 10 }))
+      expect(await screen.findByText(APARTE)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Quitar tarjeta' })).toBeEnabled()
+    })
+
+    it.each([
+      ['es', 'Si compraste funciones aparte, se siguen cobrando: revísalas en «Tus contratos».'],
+      ['en', 'If you bought features separately, they are still charged: check them in «Your contracts».'],
+    ] as const)(
+      'si no se pudieron leer (%s), no afirma nada y se puede quitar igual; «Paga 12 meses» ni los lee',
+      async (lengua, linea) => {
+        idioma.valor = lengua
+        vi.mocked(hybridBilling.contracts).mockRejectedValue(new Error('network'))
+        abrir(QUITAR)
+        expect(await screen.findByText(linea)).toBeInTheDocument()
+        await waitFor(() => expect(screen.getByRole('button', { name: lengua === 'es' ? 'Quitar tarjeta' : 'Remove card' })).toBeEnabled())
+        expect(screen.queryByText(APARTE)).toBeNull()
+        vi.mocked(hybridBilling.contracts).mockClear()
+        abrir(ANUAL)
+        expect(hybridBilling.contracts).not.toHaveBeenCalled()
+      },
+    )
   })
 
   it('🔴 Codex d3b r3 #1: con más personas de las que caben en Gratis, primero «quién se queda» y la baja manda esa elección', async () => {
