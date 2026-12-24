@@ -88,6 +88,7 @@
     "loadingSlots": "Recherche des horaires…",
     "timeNotListed": "{{time}} ne fait pas partie des horaires disponibles.",
     "timePast": "{{time}} est déjà passé.",
+    "timePastNotListed": "{{time}} est déjà passé et ne figure pas parmi les horaires disponibles.",
     "slotsNotLoaded": "Impossible de charger les horaires.",
     "tableNotFree": "{{table}} n'est pas libre à cette heure pour ce nombre de personnes.",
     "staffClearedTitle": "{{name}} ne fait pas ce service",

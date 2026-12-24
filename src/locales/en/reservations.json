@@ -167,6 +167,7 @@
     "loadingSlots": "Checking times…",
     "timeNotListed": "{{time}} is not among the available times.",
     "timePast": "{{time}} has already passed.",
+    "timePastNotListed": "{{time}} has already passed and is not among the available times.",
     "slotsNotLoaded": "We couldn't load the times.",
     "tableNotFree": "{{table}} is not free at that time for that party.",
     "staffClearedTitle": "{{name}} doesn't do this service",

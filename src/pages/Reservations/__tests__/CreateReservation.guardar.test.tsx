@@ -394,7 +394,7 @@ describe('Crear cita: la hora que se tocó en el Calendario (D9)', () => {
     expect(red.envios[0].cuerpo.tableId).toBeUndefined()
   })
 
-  it('una hora que ya pasó es quien llegó sin cita: se dice, pero no se pregunta', async () => {
+  it('una hora que ya pasó es quien llegó sin cita: se dice, también que no está libre, pero no se pregunta', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-15T16:07:00.000Z') })
     try {
       red.disponibilidad = async () => ({ slots: [lasOnce] })
@@ -409,7 +409,7 @@ describe('Crear cita: la hora que se tocó en el Calendario (D9)', () => {
         </QueryClientProvider>,
       )
       fireEvent.change(screen.getByPlaceholderText('Nombre del invitado'), { target: { value: 'Ana' } })
-      await screen.findByText(/form.timePast/)
+      await screen.findByText(/form.timePastNotListed/)
       await waitFor(() => expect(guardar().disabled).toBe(false))
       fireEvent.click(guardar())
       await waitFor(() => expect(red.envios).toHaveLength(1))

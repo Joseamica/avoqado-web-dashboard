@@ -167,6 +167,7 @@
     "loadingSlots": "Buscando horarios…",
     "timeNotListed": "Las {{time}} no están entre los horarios disponibles.",
     "timePast": "Las {{time}} ya pasaron.",
+    "timePastNotListed": "Las {{time}} ya pasaron y no están entre los horarios disponibles.",
     "slotsNotLoaded": "No pudimos cargar los horarios.",
     "tableNotFree": "{{table}} no está libre a esa hora para esas personas.",
     "staffClearedTitle": "{{name}} no hace este servicio",

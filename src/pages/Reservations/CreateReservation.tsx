@@ -409,7 +409,8 @@ export function CreateReservationForm({
     selectedSlot && listaAlDia && mesaPerdida ? t('form.tableNotFree', { table: mesa.nombre(mesaPerdida.number) }) + sinMesa : ''
   const avisoDeHora =
     inicio.isValid && listaAlDia && (yaPaso || !selectedSlot)
-      ? t(yaPaso ? 'form.timePast' : 'form.timeNotListed', { time: watchStartTime }) + (avisoDeMesa ? '' : sinMesa)
+      ? t(!yaPaso ? 'form.timeNotListed' : selectedSlot ? 'form.timePast' : 'form.timePastNotListed', { time: watchStartTime }) +
+        (avisoDeMesa ? '' : sinMesa)
       : ''
   const avisoDeCarga = noCargaron ? t('form.slotsNotLoaded') + (mesaPerdida ? sinMesa : '') : ''
   const requiresProductStaffMapping = staffAware && isAppointmentProduct
