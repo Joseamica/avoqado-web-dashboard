@@ -336,7 +336,7 @@ describe('un plan ya trae lo que lleva', () => {
   const PRO = plan('Plan Pro', 926.84, [...DOS, 'RESERVATIONS', 'ACCOUNTING']) // $799 + IVA
   const PREMIUM = plan('Plan Premium', 1472.04, [...PRO.includedFeatureCodes, 'CHATBOT', 'COMMISSIONS'])
   const AVISO = /incluye est/
-  const conPlanes = (planes: Record<string, FeatureGridOffer>) => cuadricula([LEALTAD, CFDI, RESERVAS], true, planes)
+  const conPlanes = (planes: Record<string, FeatureGridOffer>) => cuadricula([LEALTAD, CFDI], true, planes)
 
   it('dice el más barato que las trae todas, con su precio más IVA; con una sola también se lee bien', async () => {
     conPlanes({ PREMIUM, PRO, BASICO_2: plan('Plan Básico', 578.84, ['CFDI', 'ACCOUNTING', 'RESERVATIONS']) })
@@ -375,6 +375,21 @@ describe('un plan ya trae lo que lleva', () => {
     await userEvent.click(await casilla(NOMBRE.lealtad))
     // La barra queda como siempre: sólo el precio, sin un renglón vacío.
     expect(screen.getByText(/^Tu selección · /).children).toHaveLength(0)
+    expect(screen.queryByText(AVISO)).toBeNull()
+  })
+
+  // Codex b4 sueltas r1 #5: con una versión nueva que agrega la función a todos, a quien paga Pro le sugería Básico.
+  it('nunca uno que le quite lo que su plan ya le da; lo que compró aparte no cuenta, porque lo conserva', async () => {
+    const BASICO_2 = plan('Plan Básico', 578.84, ['CFDI'])
+    const aparte = funcion('COMMISSIONS', null, { access: { source: 'CONTRACT', contractId: 'c1', paidThrough: null, cancelAt: null } })
+    cuadricula([CFDI, RESERVAS, aparte], true, { BASICO_2, PRO })
+    const { unmount } = montar()
+    await userEvent.click(await casilla(NOMBRE.cfdi))
+    expect(screen.getByText(AVISO)).toHaveTextContent(/^Plan Pro incluye esta y 3 funciones más/)
+    unmount()
+    cuadricula([CFDI, RESERVAS], true, { BASICO_2 })
+    montar()
+    await userEvent.click(await casilla(NOMBRE.cfdi))
     expect(screen.queryByText(AVISO)).toBeNull()
   })
 

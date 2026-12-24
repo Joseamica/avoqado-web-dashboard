@@ -324,12 +324,14 @@ export function HybridCheckout({
   )
   const total = cart.reduce((sum, row) => sum + row.offer.definition.terms.price, 0)
   // El plan más barato, al mes, que ya trae todo lo que lleva. El suyo no se sugiere (`suVersion`): si la versión de hoy trae más que la
-  // que contrató, en «Tu plan» no lo puede elegir.
+  // que contrató, en «Tu plan» no lo puede elegir. Ni uno que le quite algo de lo que su plan le da. `included` no sirve para eso: trae
+  // siempre lo que es gratis para todos (CHATBOT), que los planes no enlistan; y lo que compró aparte lo conserva.
+  const deSuPlan = (cuadricula?.entries ?? []).filter(entry => entry.access.source === 'PLAN').map(entry => entry.featureCode)
   const planQueLasTrae = purchasedCodes.length
     ? Object.entries(cuadricula?.planesDeLaOferta ?? {})
         .filter(([llave, plan]) => !llave.endsWith(':YEARLY') && !plan.fueraDeVenta && !plan.oculto && !plan.suVersion && plan.price > 0)
         .map(([, plan]) => plan)
-        .filter(plan => purchasedCodes.every(code => plan.includedFeatureCodes.includes(code)))
+        .filter(plan => [...purchasedCodes, ...deSuPlan].every(code => plan.includedFeatureCodes.includes(code)))
         .sort((a, b) => a.price - b.price)[0]
     : undefined
   const deMas = planQueLasTrae ? planQueLasTrae.includedFeatureCodes.length - purchasedCodes.length : 0
