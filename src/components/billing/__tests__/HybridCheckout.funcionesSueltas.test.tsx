@@ -436,9 +436,9 @@ describe('depende de una que ya tiene, pero que termina antes', () => {
     requiredUntil: '2027-03-24T06:00:00.000Z',
     unit: { kind: 'RETAINED', source: 'manual' },
   }
-  const cotizar = async (detalle: object, sinPlanes = true) => {
+  const cotizar = async (detalle: object, sinPlanes = true, ...otras: FeatureGridEntry[]) => {
     const ia = funcion('UPSELL_AI', 115.84, { category: 'ai' })
-    cuadricula([ia, CFDI])
+    cuadricula([ia, CFDI, ...otras])
     promociones(...(sinPlanes ? [] : [promocion('pub_UPSELL_AI', 'Sugerencias', ['UPSELL_AI'])]))
     vi.mocked(hybridBilling.quote).mockRejectedValue({
       response: { status: 409, data: { code: 'HYBRID_DEPENDENCY_TERM', message: MENSAJE, details: [detalle] } },
@@ -469,6 +469,29 @@ describe('depende de una que ya tiene, pero que termina antes', () => {
 
   it('en la compra de hoy, el mensaje del SERVIDOR', async () => {
     expect(await cotizar(DETALLE, false)).toHaveTextContent(MENSAJE)
+  })
+
+  it('quitar la función borra el aviso', async () => {
+    await cotizar(DETALLE)
+    await userEvent.click(await casilla(billing.hybrid.featureNames.UPSELL_AI))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
+  it('agregar la que pide, también', async () => {
+    await cotizar({ ...DETALLE, unit: null }, true, funcion('UPSELL', 173.84, { category: 'ai' }))
+    await userEvent.click(await casilla(billing.hybrid.featureNames.UPSELL))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
+  it('si lo que falló fue leer su compra pendiente, cambiar la selección no lo borra', async () => {
+    vi.mocked(hybridBilling.current).mockRejectedValue(new Error('sin servidor'))
+    montar()
+    expect(await screen.findByRole('alert')).toHaveTextContent(billing.hybrid.error)
+    const cfdi = await casilla(NOMBRE.cfdi)
+    await waitFor(() => expect(cfdi).toBeEnabled())
+    await userEvent.click(cfdi)
+    expect(cfdi).toBeChecked()
+    expect(screen.getByRole('alert')).toHaveTextContent(billing.hybrid.error)
   })
 })
 

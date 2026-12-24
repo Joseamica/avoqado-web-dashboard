@@ -140,6 +140,10 @@ export function HybridCheckout({
   useEffect(() => {
     if (error) alertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [error])
+  // Otra selección es otra cotización: su aviso se va. Con una compra a la vista, `error` es de ella, y el borrador puede llegar tarde.
+  useEffect(() => {
+    if (!purchase) setError(null)
+  }, [cart, replace, drop, purchase])
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30000)
