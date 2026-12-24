@@ -202,6 +202,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
           price: Number(data.price),
           categoryId: data.categoryId,
           type: effectiveType,
+          active: data.active,
           imageUrl: uploadedImageUrl || undefined,
           duration: isAppointment && data.duration ? Number(data.duration) : undefined,
           bufferAfterMin: isAppointment && data.bufferAfterMin ? Number(data.bufferAfterMin) : undefined,
@@ -215,7 +216,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       }
       return productWizardApi.createProductWithInventory(venueId!, payload)
     },
-    onSuccess: response => {
+    onSuccess: (response, data) => {
       const resData = (response as any)?.data?.data ?? (response as any)?.data
       const productId = resData?.productId ?? resData?.id
       queryClient.invalidateQueries({ queryKey: ['products', venueId] })
@@ -224,7 +225,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
         description: t('services.toasts.createdDesc'),
       })
       onOpenChange(false)
-      onSuccess?.(productId)
+      // «Crear cita» deja elegido lo recién creado pero sólo pinta activos: uno apagado quedaría puesto sin verse.
+      if (data.active) onSuccess?.(productId)
     },
     onError: () => {
       toast({
