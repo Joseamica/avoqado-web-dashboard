@@ -133,6 +133,7 @@ export default function SignupWizard() {
       } catch {
         /* sin almacenamiento no hay nada que limpiar */
       }
+    } finally {
       setIsGoogleLoading(false)
     }
   }

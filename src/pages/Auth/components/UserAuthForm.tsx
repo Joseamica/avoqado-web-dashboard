@@ -101,8 +101,9 @@ export function UserAuthForm({ className, ...props }: React.ComponentProps<'form
       setIsGoogleLoading(true)
       await loginWithGoogle()
     } catch {
-      setIsGoogleLoading(false)
       // Error is handled in the context
+    } finally {
+      setIsGoogleLoading(false)
     }
   }
 

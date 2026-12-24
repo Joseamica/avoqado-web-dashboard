@@ -960,6 +960,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       // Redirect to Google OAuth
       window.location.href = authUrl
+
+      // Termina sólo si la persona vuelve con «Atrás» y el navegador restaura la página como la dejó (bfcache): mientras sale,
+      // el botón de quien llama sigue apagado, y al volver se prende. No borra lo guardado: con «Adelante» aún puede terminar
+      // en Google (hz:99e19f75:D19).
+      await new Promise<void>(volvio => {
+        const alMostrar = (e: PageTransitionEvent) => {
+          if (!e.persisted) return
+          window.removeEventListener('pageshow', alMostrar)
+          volvio()
+        }
+        window.addEventListener('pageshow', alMostrar)
+      })
     } catch (error: any) {
       // Con el almacenamiento bloqueado esto también truena: no puede tapar el aviso de abajo (hz:77148fd2:D2, Codex r2 #2).
       try {
