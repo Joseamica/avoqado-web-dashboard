@@ -268,10 +268,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       // hz:3a184f5b:D5: «No se vende» al día. reset descarta también una lectura que arrancó antes de guardar, aunque sea la
       // primera y todavía no traiga datos (Codex r6 #3, r7 #1, r8 #1).
       queryClient.resetQueries({ queryKey: ['credit-packs', venueId] })
-      toast({
-        title: t('services.toasts.saved'),
-        description: t('services.toasts.createdDesc'),
-      })
+      toast({ title: t('services.toasts.saved') })
       onOpenChange(false)
       onSuccess?.(productId!)
     },
@@ -383,11 +380,13 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                       className="pl-7"
                       {...register('price', {
                         required: t('products.create.priceRequired'),
-                        validate: v => Number(v) > 0 || t('products.create.pricePositive'),
+                        // hz:99e19f75:D2: $0 vale. Una clase o un servicio con cita puede ser gratis.
+                        validate: v => Number(v) >= 0 || t('services.form.priceNegative'),
                       })}
                     />
                   </div>
                   {errors.price && <p className="text-xs text-destructive">{errors.price.message}</p>}
+                  <p className="text-xs text-muted-foreground">{t('services.form.priceHelp')}</p>
                 </div>
 
                 {/* Description */}
@@ -749,7 +748,9 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                       {watchedName || (isClass ? t('services.form.nameClassPlaceholder') : t('services.form.namePlaceholder'))}
                     </p>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
-                      {watchedPrice ? <span>{Currency(Number(watchedPrice))}</span> : <span>$0.00</span>}
+                      <span>
+                        {watchedPrice !== '' && Number(watchedPrice) === 0 ? t('services.free') : Currency(Number(watchedPrice) || 0)}
+                      </span>
                       {isAppointment && watchedDuration && (
                         <>
                           <span>&middot;</span>

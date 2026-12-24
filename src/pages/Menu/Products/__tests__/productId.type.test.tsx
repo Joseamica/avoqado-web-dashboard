@@ -140,6 +140,26 @@ describe('ficha de producto: el tipo (W1)', () => {
   })
 
   it.each([
+    ['CLASS', true],
+    ['APPOINTMENTS_SERVICE', true],
+    ['REGULAR', false],
+  ])('hz:99e19f75:D2 — %s en $0: ¿se guarda? %s', async (codigo, seGuarda) => {
+    svc.getProduct.mockResolvedValue({ ...producto(codigo), trackInventory: false, inventoryMethod: null })
+    pintar()
+    const precio = await screen.findByDisplayValue('499')
+    await userEvent.clear(precio)
+    await userEvent.type(precio, '0')
+    await userEvent.click(screen.getByRole('button', { name: 'modifiers.forms.save' }))
+    if (seGuarda) {
+      await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
+      expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ type: codigo, price: 0 })
+    } else {
+      expect(await screen.findByText('products.create.pricePositive')).toBeInTheDocument()
+      expect(svc.updateProduct).not.toHaveBeenCalled()
+    }
+  })
+
+  it.each([
     ['APPOINTMENTS_SERVICE', 'Servicio con cita'],
     ['CLASS', 'Clase / Taller'],
   ])('un producto guardado como %s lo sigue mostrando, lo ofrece SÓLO a él y lo conserva al guardar', async (codigo, nombre) => {

@@ -630,7 +630,8 @@
       "minNotice": "Aviso mínimo",
       "minNoticeHelp": "Tiempo mínimo antes de la hora de inicio",
       "noShowGrace": "Gracia para «No se presentó»",
-      "noShowGraceHelp": "Minutos de espera antes de marcar «No se presentó»",
+      "noShowGraceHelp": "Minutos de espera antes de marcar «No se presentó» automáticamente. Con «No marcar automáticamente», la reservación se queda como está hasta que alguien de tu equipo la marque. En el kiosco se puede registrar la llegada hasta esos minutos después de la hora de inicio; sin ellos, sólo hasta la hora de inicio.",
+      "noShowGraceOff": "No marcar automáticamente",
       "capacityMode": "Capacidad para citas",
       "capacityModeHelp": "Elige si la disponibilidad se limita por el ritmo general del negocio o por los horarios del personal elegible. También cambia los horarios que ofrece la reserva manual del panel: con «Personal disponible», ahí sólo salen horarios para servicios de cita.",
       "capacityModes": {

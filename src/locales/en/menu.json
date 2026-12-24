@@ -866,7 +866,7 @@
   "services": {
     "title": "Services",
     "new": "Create service",
-    "emptyState": "You don't have any services yet. Create your first service to get started.",
+    "info": "Your classes and bookable services: price, duration or spots, and whether they are available.",
     "columns": {
       "photo": "Photo",
       "name": "Name",
@@ -879,6 +879,7 @@
       "service": "Service",
       "class": "Class"
     },
+    "free": "Free",
     "typeSelector": {
       "title": "What type of service?",
       "description": "Select the type of service you want to offer.",
@@ -898,6 +899,8 @@
       "descriptionClassPlaceholder": "Describe the class...",
       "priceLabel": "Price",
       "pricePlaceholder": "0.00",
+      "priceHelp": "Enter 0 if it's free.",
+      "priceNegative": "Price can't be negative.",
       "durationLabel": "Duration (minutes)",
       "durationPlaceholder": "60",
       "durationRequired": "Duration is required for appointments. Without it, the system can't offer correct time slots.",

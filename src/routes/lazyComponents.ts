@@ -286,9 +286,7 @@ export const WLSalesExecutive = lazyWithRetry(() => import('@/pages/organization
 export const WLSalesDetail = lazyWithRetry(() => import('@/pages/organizations/SalesDetail/SalesDetail'))
 export const WLOrganizationActivityLog = lazyWithRetry(() => import('@/pages/organizations/WLOrganizationActivityLog'))
 export const WLLiveLocation = lazyWithRetry(() => import('@/pages/organizations/LiveLocation/LiveLocation'))
-export const CelularesDePromotores = lazyWithRetry(
-  () => import('@/pages/Organization/CelularesDePromotores/CelularesDePromotores'),
-)
+export const CelularesDePromotores = lazyWithRetry(() => import('@/pages/Organization/CelularesDePromotores/CelularesDePromotores'))
 
 // Bancos hub (banca en vivo, PRO)
 export const BancosResumen = lazyWithRetry(() => import('@/pages/Bancos/BancosResumen'))
@@ -324,6 +322,7 @@ export const PaymentMethods = lazyWithRetry(() => import('@/pages/Reports/Paymen
 export const Refunds = lazyWithRetry(() => import('@/pages/Reports/Refunds'))
 export const PromotionSales = lazyWithRetry(() => import('@/pages/Reports/PromotionSales'))
 export const AppliedDiscounts = lazyWithRetry(() => import('@/pages/Reports/AppliedDiscounts'))
+export const ClassAttendance = lazyWithRetry(() => import('@/pages/Reports/ClassAttendance'))
 export const KitchenHistory = lazyWithRetry(() => import('@/pages/Reports/KitchenHistory'))
 export const HomeDashboardCharts = lazyWithRetry(() => import('@/pages/Reports/HomeDashboardCharts'))
 

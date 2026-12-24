@@ -62,8 +62,7 @@
   },
   "success": {
     "title": "Account created successfully",
-    "description": "Your account has been created. You can now log in.",
-    "loginMessage": "Your account has been created successfully. Please log in with your credentials."
+    "description": "Your account has been created. You can now log in."
   },
   "emailMismatch": {
     "title": "Email Mismatch",

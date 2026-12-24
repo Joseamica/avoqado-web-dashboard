@@ -18,7 +18,7 @@ describe('pageForOtherVenue: al cambiar de sucursal no se arrastra el id de la a
   it.each([
     ['team/cmn3ayy350022n2272jhdbgw5', 'team'], // la ficha de una persona → la lista de Personas (caso de prod, 12-oct)
     ['orders/cmabc123', 'orders'],
-    ['devices/orders/cmabc123', 'devices'], // «devices/orders» sola caería en devices/:tpvId con tpvId = «orders»
+    ['devices/orders/cmabc123', 'devices/orders'], // un pedido de terminal → la pestaña «Pedidos» (hz:7ec64f51:D14)
     ['devices/cmabc123', 'devices'],
     ['inventory/stock-counts/cmabc123', 'inventory/stock-counts'],
     ['customers/cmabc123', 'customers'],

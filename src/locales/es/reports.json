@@ -1777,5 +1777,51 @@
     "pageInfo_other": "Página {{page}} de {{totalPages}} · {{total}} comandas",
     "prev": "Anterior",
     "next": "Siguiente"
+  },
+  "classAttendance": {
+    "title": "Asistencia a clases",
+    "info": "Cada clase que ya empezó, con cuántas personas estaban inscritas y cuántas llegaron. Las reservas canceladas no cuentan. Una reserva de grupo cuenta completa al marcar su llegada.",
+    "cards": {
+      "classes": "Clases",
+      "cancelled_one": "{{count}} cancelada, aparte",
+      "cancelled_other": "{{count}} canceladas, aparte",
+      "ofCapacity": "{{pct}} % del cupo ({{total}})",
+      "ofEnrolled": "{{pct}} % de los inscritos",
+      "noShowAuto": "{{n}} en automático",
+      "noShowAutoInfo": "Nadie marcó su llegada y, al pasar la tolerancia, el sistema les puso «No se presentó». Si sí fueron, corrígelo en su reserva con «Sí llegó» (las de TotalPass o Wellhub no se corrigen ahí).",
+      "unmarkedInfo": "La clase ya empezó y nadie marcó si llegaron o no. No se sabe si asistieron."
+    },
+    "columns": {
+      "when": "Fecha y hora",
+      "class": "Clase",
+      "instructor": "Instructor",
+      "status": "Estado",
+      "capacity": "Cupo",
+      "enrolled": "Inscritos",
+      "arrived": "Llegaron",
+      "noShow": "No se presentaron",
+      "noShowAuto": "De ellas, en automático",
+      "unmarked": "Sin marcar"
+    },
+    "filters": {
+      "class": "Todas las clases",
+      "instructor": "Todos los instructores"
+    },
+    "cancelled": "Cancelada",
+    "noInstructor": "Sin instructor",
+    "export": "Exportar a Excel",
+    "exportFailed": "No se pudo exportar. Inténtalo otra vez.",
+    "fileName": "asistencia-a-clases",
+    "empty": {
+      "period": "No hubo clases en el periodo.",
+      "filtered": "No hubo clases con esos filtros en el periodo.",
+      "rangeTooLong": "Elige un periodo de hasta un año.",
+      "noClassesTitle": "Todavía no has dado clases",
+      "noClassesText": "Cuando programes tus clases en Reservaciones, aquí verás cuántas personas se inscribieron y cuántas llegaron a cada una."
+    },
+    "pageInfo_one": "Página {{page}} de {{totalPages}} · {{total}} clase",
+    "pageInfo_other": "Página {{page}} de {{totalPages}} · {{total}} clases",
+    "prev": "Anterior",
+    "next": "Siguiente"
   }
 }
