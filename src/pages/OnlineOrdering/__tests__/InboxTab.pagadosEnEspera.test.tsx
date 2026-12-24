@@ -751,6 +751,36 @@ describe('InboxTab · pagados con la caja apagada (hz:be9ff982:D1)', () => {
       expect(await estado()).toBe(NEUTRO)
     })
 
+    // La segunda línea: sin leer los ajustes tampoco promete quién mantiene abierta la tienda.
+    const LA_MANTIENE_ESTA_PESTANA = /Mientras esta pestaña esté abierta y visible/
+    const SIN_LEER: [string, () => Promise<unknown>][] = [
+      ['ajustes cargando', () => new Promise(() => {})],
+      ['ajustes en 403', () => Promise.reject(http(403, {}))],
+    ]
+    it.each(SIN_LEER)('🔴 sin caja y sin leer los ajustes, no sale quién mantiene abierta la tienda · %s', async (_c, leer) => {
+      con(tienda('OFFLINE'))
+      getSettings.mockImplementation(leer)
+      const { releer } = renderTab()
+      await screen.findByTestId('online-inbox')
+      const ninguna = () => {
+        expect(screen.queryByText(LA_MANTIENE_LA_CAJA)).toBeNull()
+        expect(screen.queryByText(LA_MANTIENE_ESTA_PESTANA)).toBeNull()
+      }
+      ninguna()
+      await releer()
+      expect(await estado()).toBe(NEUTRO)
+      ninguna()
+    })
+
+    it.each(SIN_LEER)('con caja conectada, la línea de siempre sigue · %s', async (_c, leer) => {
+      con(tienda('OPEN'))
+      getSettings.mockImplementation(leer)
+      const { releer } = renderTab()
+      await screen.findByTestId('online-inbox')
+      await releer()
+      expect(screen.getByText(LA_MANTIENE_LA_CAJA)).toBeInTheDocument()
+    })
+
     it.each([
       ['«Por pagar» dice que alguien los acepta (sin leer los ajustes)', () => new Promise(() => {}), { requiresAcceptance: true }],
       [

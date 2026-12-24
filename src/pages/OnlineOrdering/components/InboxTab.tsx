@@ -476,8 +476,8 @@ export function InboxTab() {
             )}
             <PauseControl venueId={venueId} store={store} canPause={canPause} />
           </div>
-          {/* Si recibe sin caja, «sigue abierta mientras una terminal esté conectada» contradiría el estado de arriba. */}
-          {!sinCaja && (
+          {/* Si recibe sin caja, o falta leerlo, «sigue abierta mientras una terminal esté conectada» no sería cierto. */}
+          {sinCaja === null && (
             <p className="text-sm text-muted-foreground">
               {nadieMode ? t('inbox.keepsOpenNadie') : keepsStoreOpen ? t('inbox.keepsOpen') : t('inbox.viewOnly')}
             </p>
