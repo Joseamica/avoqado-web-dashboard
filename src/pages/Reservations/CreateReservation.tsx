@@ -164,9 +164,6 @@ export function CreateReservationForm({
   // la lista ya traiga ocupada su propia mesa.
   const [sinRespuesta, setSinRespuesta] = useState<{ huella: string; envio: Envio } | null>(null)
   const huellaMandada = useRef('')
-  // La mesa que se vio en cada hora con la lista al día de ESTA ventana. Cuando esa hora ya empezó el SERVIDOR deja de ofrecerla, pero
-  // la acepta con su mesa: se manda ésta hasta que la rechace.
-  const mesasVistas = useRef(new Map<string, TableOption | null>())
   const guardando = useGuardandoReserva()
   const buscandoHorarios = useBuscandoHorarios()
   const mesa = useMesaDelGiro()
@@ -179,7 +176,6 @@ export function CreateReservationForm({
     register,
     handleSubmit,
     setValue,
-    getValues,
     watch,
     formState: { errors },
   } = useForm<CreateFormData>({
@@ -363,6 +359,8 @@ export function CreateReservationForm({
         // Sin la mesa elegida: cada horario ya trae las suyas, y preguntar otra vez borraba la hora recién tocada (hz:0ce0cab8:D9).
         staffId: watchAssignedStaffId || undefined,
         includeFull: staffAware && isAppointmentProduct ? true : undefined,
+        // El SERVIDOR sí deja guardar una hora que ya empezó: que diga sus mesas y su personal.
+        includePast: true,
         windowSemantics: staffAware && isAppointmentProduct ? 'base' : undefined,
       }),
     enabled: !!watchDate && modoSabido && !faltaServicio,
@@ -379,11 +377,9 @@ export function CreateReservationForm({
   const selectedSlot = (watchStartTime && availableSlots.find(slot => horaDe(slot) === watchStartTime)) || null
   const inicio = DateTime.fromISO(`${watchDate}T${watchStartTime}:00`, { zone: venueTimezone })
   const yaPaso = inicio < DateTime.now()
-  const horaElegida = `${watchDate} ${watchStartTime}`
-  const mesaVista = !selectedSlot && yaPaso ? mesasVistas.current.get(horaElegida) : null
-  const mesasDeLaHora = (selectedSlot?.availableTables ?? (mesaVista ? [mesaVista] : [])).filter(
-    table => table.capacity >= Number(watchPartySize || 1),
-  )
+  // Se ofrecen las que faltan; una que ya pasó se escribe arriba (quien llegó sin cita).
+  const horariosPorTocar = availableSlots.filter(slot => slot === selectedSlot || DateTime.fromISO(slot.startsAt) > DateTime.now())
+  const mesasDeLaHora = (selectedSlot?.availableTables ?? []).filter(table => table.capacity >= Number(watchPartySize || 1))
   const huella = JSON.stringify([watch(), mesaPedida])
   const enDuda = sinRespuesta?.huella === huella ? sinRespuesta.envio : null
   // Sin escoger, la primera libre. La escogida que ya no está libre no se cambia por otra: se dice.
@@ -397,9 +393,6 @@ export function CreateReservationForm({
     mesaElegida && !mesasDeLaHora.some(table => table.id === mesaElegida.id) ? [mesaElegida, ...mesasDeLaHora] : mesasDeLaHora
   // La lista guardada en memoria puede ser vieja: sólo la recién traída dice que algo ya no está libre.
   const listaAlDia = !!availabilityData && availabilityQuery.isFetchedAfterMount && !availabilityQuery.isError && !enDuda && !guardando
-  useEffect(() => {
-    if (selectedSlot && listaAlDia) mesasVistas.current.set(horaElegida, mesaElegida)
-  }, [selectedSlot, listaAlDia, horaElegida, mesaElegida])
   // Sin los Ajustes no se piden horarios: si ésos son los que no llegan, también se dice.
   const noCargaron = falloDeCarga(modoSabido ? availabilityQuery : settingsQuery)
   const reintentarHorarios = async () => {
@@ -412,12 +405,12 @@ export function CreateReservationForm({
     : mesaPerdida || (availableSlots.length === 0 ? mesa.esComida : availableSlots.some(slot => slot.availableTables.length > 0))
       ? ` ${t('form.savedWithoutTable', { table: mesa.palabra.toLowerCase() })}`
       : ''
-  const avisoDeHora =
-    inicio.isValid && listaAlDia && !selectedSlot
-      ? t(yaPaso ? 'form.timePast' : 'form.timeNotListed', { time: watchStartTime }) + sinMesa
-      : ''
   const avisoDeMesa =
     selectedSlot && listaAlDia && mesaPerdida ? t('form.tableNotFree', { table: mesa.nombre(mesaPerdida.number) }) + sinMesa : ''
+  const avisoDeHora =
+    inicio.isValid && listaAlDia && (yaPaso || !selectedSlot)
+      ? t(yaPaso ? 'form.timePast' : 'form.timeNotListed', { time: watchStartTime }) + (avisoDeMesa ? '' : sinMesa)
+      : ''
   const avisoDeCarga = noCargaron ? t('form.slotsNotLoaded') + (mesaPerdida ? sinMesa : '') : ''
   const requiresProductStaffMapping = staffAware && isAppointmentProduct
 
@@ -523,8 +516,6 @@ export function CreateReservationForm({
       // Algo se ocupó mientras tanto: la lista se vuelve a pedir para que la mesa y la hora digan lo de ahora.
       const code = getReservationConflictCode(error)
       if (status === 409) {
-        // El cupo lleno y la duración cambiada no dicen que la mesa se ocupó: ésa se queda.
-        if (code !== 'OVER_CAPACITY_CONFIRMATION_REQUIRED' && code !== 'APPOINTMENT_WINDOW_CHANGED') mesasVistas.current.clear()
         void queryClient.invalidateQueries({ queryKey: ['reservation-availability', venueId] })
       }
       if (status === 409 && code === 'OVER_CAPACITY_CONFIRMATION_REQUIRED') {
@@ -831,18 +822,18 @@ export function CreateReservationForm({
           {faltaServicio && !watchProductId && modoSabido && <p className="text-xs text-muted-foreground">{t('form.pickServiceFirst')}</p>}
 
           {/* Availability slots — shown as selectable time grid */}
-          {availableSlots.length > 0 && (
+          {horariosPorTocar.length > 0 && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                   {t('form.availableSlots', { defaultValue: 'Horarios disponibles' })}
                 </p>
                 <span className="text-[11px] text-muted-foreground tabular-nums">
-                  {availableSlots.length} {availableSlots.length === 1 ? 'horario' : 'horarios'}
+                  {horariosPorTocar.length} {horariosPorTocar.length === 1 ? 'horario' : 'horarios'}
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto rounded-lg border border-border/50 p-3 bg-muted/20">
-                {availableSlots.map(slot => {
+                {horariosPorTocar.map(slot => {
                   const timeStr = horaDe(slot)
                   const isSelected = selectedSlot?.startsAt === slot.startsAt
                   const isFull = slot.available === false && slot.reason === 'FULL'

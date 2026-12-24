@@ -42,6 +42,8 @@ export interface AvailabilityQueryParams {
   productId?: string
   productIds?: string[]
   includeFull?: boolean
+  /** También las horas que ya pasaron. */
+  includePast?: boolean
   windowSemantics?: 'base'
   reservationId?: string
 }
@@ -203,6 +205,7 @@ export const reservationService = {
     if (params.productId) searchParams.append('productId', params.productId)
     if (params.productIds?.length) searchParams.append('productIds', params.productIds.join(','))
     if (params.includeFull !== undefined) searchParams.append('includeFull', String(params.includeFull))
+    if (params.includePast) searchParams.append('includePast', 'true')
     if (params.windowSemantics) searchParams.append('windowSemantics', params.windowSemantics)
     if (params.reservationId) searchParams.append('reservationId', params.reservationId)
 
