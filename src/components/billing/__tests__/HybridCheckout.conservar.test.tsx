@@ -431,9 +431,9 @@ describe('con otra compra que ya estaba', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('una cotización ajena sin aceptar, o una compra ya terminada, no estorba', async () => {
+  it.each(['QUOTED', 'COMPLETED'])('la guardada en este navegador que ya no está abierta (%s) no estorba', async status => {
     saveHybridAttempt('venue', { id: 'ajena', clientKey: 'k' })
-    vi.mocked(hybridBilling.purchase).mockResolvedValue(ajena({ status: 'QUOTED' }) as never)
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(ajena({ status }) as never)
     montar()
     expect(await casilla(NOMBRE.RESERVATIONS)).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: billing.hybrid.quoteTitle })).toBeNull()
