@@ -191,7 +191,8 @@ export default function CreditPackTransactionsTab() {
           // No staff = automatic/system transaction
           const type = row.original.type
           if (type === 'PURCHASE') return <span className="text-sm text-muted-foreground">{t('transactions.actor.system', { defaultValue: 'Sistema (Stripe)' })}</span>
-          if (type === 'REDEEM') return <span className="text-sm text-muted-foreground">{t('transactions.actor.customer', { defaultValue: 'Cliente (reserva)' })}</span>
+          // Ella sola: al reservar o al pedir en la tienda en línea; cuál de las dos lo dice la razón.
+          if (type === 'REDEEM') return <span className="text-sm text-muted-foreground">{t('transactions.columns.customer')}</span>
           if (type === 'EXPIRE') return <span className="text-sm text-muted-foreground">{t('transactions.actor.system', { defaultValue: 'Sistema (Stripe)' })}</span>
           return <span className="text-muted-foreground">—</span>
         },
