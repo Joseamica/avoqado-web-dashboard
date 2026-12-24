@@ -147,6 +147,24 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
     expect(unidadesOfrecidas()).toEqual(ofrecidas)
   })
 
+  // El SERVIDOR sólo acepta en un extra las 10 de `Unit`: con PIECE contestaba 400. `null` = en la unidad del ingrediente.
+  it('al crear en la unidad del ingrediente, si el SERVIDOR no la acepta se manda `null`', async () => {
+    const user = userEvent.setup()
+    pintar(<CreateModifier {...comunes} />)
+    await user.type(screen.getByPlaceholderText('Ej: Sin sal, Con queso extra...'), 'Huevo extra')
+    await user.click(screen.getByRole('switch', { name: 'Rastrear Inventario' }))
+    await elegirIngrediente(user, /Huevo/)
+    expect(await guardar(user, 'Crear Modificador')).toMatchObject({ rawMaterialId: 'rm-huevo', unit: null })
+  })
+
+  it('al editar en la unidad del ingrediente, si el SERVIDOR no la acepta se manda `null`', async () => {
+    const user = userEvent.setup()
+    editar('GRAM')
+    await cambiarQuesoPor(user, /Listón/)
+    await user.type(screen.getByLabelText('Precio'), '5')
+    expect(await guardar(user, 'Guardar Cambios')).toMatchObject({ rawMaterialId: 'rm-liston', unit: null })
+  })
+
   it('al editar uno guardado en una unidad que no está en el enum ni se convierte: se ve cuál es y avisa', () => {
     editar('BOX')
     expect(selector()).toHaveTextContent('Caja')
@@ -193,8 +211,9 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
     })
   })
 
-  it('un extra sin unidad propia (va en la del ingrediente) no sale como error', () => {
+  it('un extra sin unidad propia enseña la del ingrediente, que es en la que cuenta, y no sale como error', () => {
     editar(null)
+    expect(selector()).toHaveTextContent('Kilogramo')
     expect(screen.queryByText(/no se pueden convertir/)).not.toBeInTheDocument()
   })
 

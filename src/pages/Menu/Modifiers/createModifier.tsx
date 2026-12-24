@@ -188,7 +188,8 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
       if (formValues.trackInventory && formValues.rawMaterialId) {
         payload.rawMaterialId = formValues.rawMaterialId
         payload.quantityPerUnit = formValues.quantityPerUnit
-        payload.unit = formValues.unit
+        // El SERVIDOR sólo acepta las de `Unit`. Si la del ingrediente es otra (pieza, metro…), `null` = en la del ingrediente.
+        payload.unit = formValues.unit === selectedRawMaterial?.unit && !(formValues.unit in Unit) ? null : formValues.unit
         payload.inventoryMode = formValues.inventoryMode
       }
 
