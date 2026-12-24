@@ -6,7 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { RATO_DEL_DOBLE_CLIC_MS } from '@/lib/llaveDeEnvio'
 import OrganizationTeam from '../OrganizationTeam'
 
 const m = vi.hoisted(() => ({ actualizar: vi.fn(), activa: true }))
@@ -183,15 +184,21 @@ describe('Organización › Equipo › doble clic en «Activar»', () => {
       m.activa = true
       return { success: true }
     })
+    // El reloj que lee la pantalla lo mueve la prueba: con el real, una máquina lenta pasaba del rato antes del segundo clic y el
+    // CI salía rojo sin que nada estuviera roto (hz:76936011:D6).
+    let ahora = Date.now()
+    const reloj = vi.spyOn(Date, 'now').mockImplementation(() => ahora)
+    onTestFinished(() => reloj.mockRestore())
     await abrirFicha()
 
     fireEvent.click(screen.getByRole('button', { name: 'Activar' }))
     const desactivar = await screen.findByRole('button', { name: 'Desactivar' })
+    ahora += RATO_DEL_DOBLE_CLIC_MS - 1
     fireEvent.click(desactivar) // el segundo clic del doble clic
     await unRato()
     expect(screen.queryByRole('alertdialog')).toBeNull()
 
-    await new Promise(r => setTimeout(r, 600))
+    ahora += 1 // se cumple el rato
     fireEvent.click(screen.getByRole('button', { name: 'Desactivar' })) // un clic deliberado, después
     expect(await screen.findByRole('alertdialog')).toBeTruthy()
     expect(m.actualizar).toHaveBeenCalledTimes(1)

@@ -5,7 +5,8 @@
 // Un doble clic no manda dos veces. Textos reales de es/team.json.
 import { onlineManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { RATO_DEL_DOBLE_CLIC_MS } from '@/lib/llaveDeEnvio'
 import type { SeatStatus } from '@/services/features.service'
 import { RELECTURA_TRAS_LA_DUDA_MS, SeatCapSuspendedNotice } from '../components/SeatCapSuspendedNotice'
 
@@ -87,6 +88,13 @@ beforeEach(() => {
 const alma = persona('sv-alma', 'Alma', 'ADMIN')
 const mia = persona('sv-mia', 'Mía')
 const volver = async () => act(async () => fireEvent.click(screen.getByRole('button', { name: 'Volver a activarlas' })))
+// El rato del candado (un setTimeout) lo mueve la prueba: con el reloj real, en una máquina lenta vencía antes del segundo clic y el
+// CI salía rojo sin que nada estuviera roto (hz:76936011:D6).
+const conRelojDeLaPrueba = () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => void vi.useRealTimers())
+  return (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+}
 
 describe('SeatCapSuspendedNotice', () => {
   it('sin nadie apagado (o con un SERVIDOR que no manda la lista) no enseña nada', () => {
@@ -443,11 +451,17 @@ describe('SeatCapSuspendedNotice', () => {
   })
 
   it('🔴 doble clic: el segundo toque no cierra la ventana que acaba de salir', async () => {
+    const pasan = conRelojDeLaPrueba()
     m.reactivar.mockResolvedValue({ restored: [], notRestored: [{ id: 'sv-ana', reason: 'NO_ROOM' }], cap: 2, remaining: 1 })
     pintar(estado(2, 1, [ana]))
     await volver()
+    await pasan(RATO_DEL_DOBLE_CLIC_MS - 1)
     fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
     expect(screen.getByText('No volvió nadie.')).toBeInTheDocument()
+
+    await pasan(1) // se cumple el rato
+    fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
+    expect(screen.queryByText('No volvió nadie.')).toBeNull()
   })
 
   it('más de 20 apagadas: nombra las 20 que manda el SERVIDOR, «y N más», y el botón manda esas 20', async () => {
@@ -501,12 +515,14 @@ describe('SeatCapSuspendedNotice', () => {
   })
 
   it('🔴 doble clic con un 503 rápido: el segundo clic no manda otra vez (Codex c14 #2)', async () => {
+    const pasan = conRelojDeLaPrueba()
     m.reactivar.mockRejectedValue({ response: { status: 503 } })
     pintar(estado(null, 1))
     await volver() // el primero ya recibió el 503
+    await pasan(RATO_DEL_DOBLE_CLIC_MS - 1)
     await volver() // el segundo clic del doble clic
     expect(m.reactivar).toHaveBeenCalledTimes(1)
-    await act(async () => new Promise(r => setTimeout(r, 600))) // pasado el doble clic, sí se puede volver a tocar
+    await pasan(1) // pasado el doble clic, sí se puede volver a tocar
     await volver()
     expect(m.reactivar).toHaveBeenCalledTimes(2)
   })
