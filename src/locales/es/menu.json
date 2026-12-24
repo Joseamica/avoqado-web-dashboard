@@ -874,6 +874,7 @@
       "service": "Servicio",
       "class": "Clase"
     },
+    "free": "Gratis",
     "typeSelector": {
       "title": "¿Qué tipo de servicio?",
       "description": "Selecciona el tipo de servicio que quieres ofrecer.",
@@ -893,6 +894,8 @@
       "descriptionClassPlaceholder": "Describe la clase...",
       "priceLabel": "Precio",
       "pricePlaceholder": "0.00",
+      "priceHelp": "Pon 0 si es gratis.",
+      "priceNegative": "El precio no puede ser negativo.",
       "durationLabel": "Duración (minutos)",
       "durationPlaceholder": "60",
       "durationRequired": "La duración es obligatoria para citas. Sin ella, el sistema no puede ofrecer horarios correctos.",
