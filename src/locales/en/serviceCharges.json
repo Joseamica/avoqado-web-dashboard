@@ -1,0 +1,55 @@
+{
+  "title": "Service charges",
+  "description": "Corkage, group service or a cake fee. Once saved here, staff can add them to a table's check.",
+  "newButton": "New charge",
+  "loading": "Loading…",
+  "empty": "You don't have service charges yet. Create the first one, for example \"Corkage\" for $250.00.",
+  "emptyReadOnly": "This location has no service charges yet.",
+  "sections": {
+    "active": "On",
+    "inactive": "Off"
+  },
+  "list": {
+    "manual": "Added by hand",
+    "auto_one": "Added automatically from {{count}} guest",
+    "auto_other": "Added automatically from {{count}} guests",
+    "edit": "Edit {{name}}",
+    "toggle": "Turn {{name}} on or off"
+  },
+  "form": {
+    "createTitle": "New service charge",
+    "editTitle": "Edit service charge",
+    "name": "Name",
+    "namePlaceholder": "Corkage",
+    "nameRequired": "Enter a name for the charge.",
+    "nameIsTip": "A tip is voluntary and separate: the customer leaves it when paying. Write which service you charge for, for example “Group service”.",
+    "type": "Type",
+    "types": {
+      "PERCENTAGE": "Percentage of the check",
+      "FIXED_AMOUNT": "Fixed amount in pesos"
+    },
+    "percent": "Percentage",
+    "amount": "Amount",
+    "percentInvalid": "Enter a whole percentage between 1 and 100, without decimals.",
+    "amountInvalid": "Enter an amount between $0.01 and $99,999.99, with up to two decimals.",
+    "taxHint": "Tax is already included.",
+    "invoiceHint": "For now, a check with a service charge can't be invoiced in Avoqado.",
+    "auto": "Add automatically",
+    "autoHint": "Added to the table based on its party size. Applies to checks opened from now on.",
+    "covers": "From how many guests",
+    "coversInvalid": "Enter a whole number between 1 and 200.",
+    "consent": "Announce it on your menu and before serving. If the guest doesn't accept it, the server can remove it.",
+    "offline": "It isn't added automatically while offline. When the connection is back, your staff checks the bill and adds it if missing before charging.",
+    "stacks": "Also added automatically: {{names}}. If the table qualifies for both, both are charged.",
+    "keepsOld": "Checks that are already open don't change.",
+    "save": "Save",
+    "saving": "Saving…"
+  },
+  "toast": {
+    "created": "Service charge created",
+    "updated": "Service charge updated",
+    "error": "The change wasn't saved",
+    "unconfirmed": "We couldn't confirm whether it was saved",
+    "unconfirmedHint": "Check the list before trying again."
+  }
+}

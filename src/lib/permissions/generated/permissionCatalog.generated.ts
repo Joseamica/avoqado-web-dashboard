@@ -21,7 +21,7 @@
  * nadie, ni siquiera armando un rol personalizado. Una copia a mano no se queda
  * desactualizada con ruido, se queda desactualizada en silencio.
  *
- * 78 categorías · 262 permisos · derivado de avoqado-server · huella d7644fbda8759f62.
+ * 79 categorías · 264 permisos · derivado de avoqado-server · huella 18a0339c101de8f6.
  */
 
 export const PERMISSION_CATEGORIES = {
@@ -110,6 +110,10 @@ export const PERMISSION_CATEGORIES = {
   TENDER_TYPES: {
     label: 'Tipos de pago',
     permissions: ['tender-types:read', 'tender-types:manage'],
+  },
+  SERVICE_CHARGES: {
+    label: 'Cobros por servicio',
+    permissions: ['service-charges:read', 'service-charges:manage'],
   },
   SALE_VERIFICATIONS: {
     label: 'Verificación de ventas',
@@ -467,6 +471,7 @@ export const SUPER_CATEGORY_KEYS = {
     'PAYMENTS',
     'PAYMENT_LINK',
     'TENDER_TYPES',
+    'SERVICE_CHARGES',
     'SALE_VERIFICATIONS',
     'UPSELLS',
     'AREA_TICKETS',
@@ -522,4 +527,4 @@ export const SUPER_CATEGORY_KEYS = {
 } as const satisfies Record<string, readonly PermissionCategoryKey[]>
 
 /** Huella del catálogo del servidor del que salió este archivo. */
-export const CATALOG_DIGEST = 'd7644fbda8759f62'
+export const CATALOG_DIGEST = '18a0339c101de8f6'

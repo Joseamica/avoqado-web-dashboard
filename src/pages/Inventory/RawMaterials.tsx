@@ -1184,7 +1184,7 @@ export default function RawMaterials() {
         open={deleteConfirmOpen}
         onOpenChange={setDeleteConfirmOpen}
         title={t('rawMaterials.delete')}
-        description={`${tCommon('confirm')}? ${t('rawMaterials.delete')} "${selectedMaterial?.name}"`}
+        description={t('rawMaterials.deleteConfirm', { name: selectedMaterial?.name })}
         confirmText={tCommon('delete')}
         cancelText={t('cancel')}
         variant="destructive"
