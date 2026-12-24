@@ -886,6 +886,15 @@ describe('Crear cita: por cupo, «Duración» es la del servicio o la de los Aju
     expect(await mandada()).toBe(90)
   })
 
+  it('un servicio de menos de 15 min: se cambia, se regresa a la suya y se guarda', async () => {
+    red.productos = [servicio('p1', 'Corte', 10)]
+    await abrir()
+    await elegir('Corte')
+    await cambiarA('30 min')
+    await cambiarA('10 min')
+    expect(await mandada()).toBe(10)
+  })
+
   it('una predeterminada que no es de las de siempre se puede volver a elegir después de cambiarla', async () => {
     red.predeterminada = 240
     await abrir()

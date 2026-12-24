@@ -60,7 +60,8 @@ const createSchema = z
   .object({
     date: z.string().min(1, 'Selecciona una fecha'),
     startTime: z.string().min(1, 'Selecciona una hora'),
-    duration: z.coerce.number().min(15),
+    // Un servicio puede durar menos de 15 min: el mínimo lo pone el SERVIDOR, que contesta con su motivo (hz:0adff0ce:D7).
+    duration: z.coerce.number().min(1),
     partySize: z.coerce.number().min(1),
     // Service
     productId: z.string().optional(),

@@ -422,6 +422,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         setValueAs: raw => (raw === '' || raw === null ? null : Number(raw)),
                         min: { value: 5, message: t('services.form.durationMin') },
                         max: { value: 1440, message: t('services.form.durationMax') },
+                        validate: v => v === null || Number.isInteger(Number(v)) || t('services.form.durationInteger'),
                       })}
                     />
                     {errors.duration && <p className="text-xs text-destructive">{errors.duration.message as string}</p>}
@@ -443,7 +444,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         setValueAs: raw => (raw === '' || raw === null ? null : Number(raw)),
                         min: { value: 0, message: t('services.form.bufferAfterMin') },
                         max: { value: 240, message: t('services.form.bufferAfterMax') },
-                        validate: v => v === null || Number.isInteger(v) || t('services.form.bufferAfterInteger'),
+                        validate: v => v === null || Number.isInteger(Number(v)) || t('services.form.bufferAfterInteger'),
                       })}
                     />
                     {errors.bufferAfterMin && <p className="text-xs text-destructive">{errors.bufferAfterMin.message as string}</p>}

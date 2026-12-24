@@ -903,6 +903,7 @@
       "durationRequired": "Duration is required for appointments. Without it, the system can't offer correct time slots.",
       "durationMin": "Duration must be at least 5 minutes.",
       "durationMax": "Duration can't exceed 1440 minutes (24 hours).",
+      "durationInteger": "Duration must be a whole number of minutes",
       "maxParticipantsLabel": "Max participants",
       "maxParticipantsPlaceholder": "15",
       "photoLabel": "Photo",

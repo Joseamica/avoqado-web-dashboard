@@ -94,9 +94,12 @@ describe('Crear servicio: «Disponible» viaja en el alta', () => {
     expect(onSuccess).toHaveBeenCalledWith('nuevo', 90)
   })
 
-  it('una limpieza con decimales dice qué está mal y no se manda', async () => {
-    await crear('APPOINTMENTS_SERVICE', false, { bufferAfterMin: '7.5' }, false)
-    await screen.findByText('services.form.bufferAfterInteger')
+  it.each([
+    ['bufferAfterMin', 'services.form.bufferAfterInteger'],
+    ['duration', 'services.form.durationInteger'],
+  ])('%s con decimales dice qué está mal y no se manda', async (campo, aviso) => {
+    await crear('APPOINTMENTS_SERVICE', false, { [campo]: '7.5' }, false)
+    await screen.findByText(aviso)
     expect(m.post).not.toHaveBeenCalled()
   })
 })
