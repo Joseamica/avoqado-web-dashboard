@@ -212,10 +212,8 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
           setOpen(false)
           return
         default:
-          setResult({
-            kind: 'generic',
-            message: data?.error || (axios.isAxiosError(err) ? err.message : '') || t('autofactura.errors.generic'),
-          })
+          // Nunca `err.message`: es de axios y sale en inglés («Network Error»). Reintentar es seguro: si ya se timbró, el servidor lo dice.
+          setResult({ kind: 'generic', message: data?.error || t('autofactura.errors.generic') })
       }
     },
   })
