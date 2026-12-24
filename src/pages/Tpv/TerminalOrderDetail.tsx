@@ -35,7 +35,7 @@ const PAYMENT_STATUS_LABELS: Record<TerminalOrderPaymentStatus, string> = {
   PROOF_UPLOADED: 'Comprobante subido',
   PAID: 'Pagado',
   REJECTED: 'Rechazado',
-  EXPIRED: 'Expirado',
+  EXPIRED: 'Vencido',
   REFUNDED: 'Reembolsado',
 }
 
@@ -269,7 +269,7 @@ export default function TerminalOrderDetail() {
         <Card className="border-input">
           <CardHeader>
             <CardTitle className="text-base">
-              {t('orders.detail.assignedTerminals', { defaultValue: 'Terminales asignados' })}
+              {t('orders.detail.assignedTerminals', { defaultValue: 'Terminales asignadas' })}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-sm space-y-2">

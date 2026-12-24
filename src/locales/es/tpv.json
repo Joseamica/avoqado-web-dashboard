@@ -877,7 +877,7 @@
       "PROOF_UPLOADED": "Comprobante recibido",
       "PAID": "Pagado",
       "REJECTED": "Rechazado",
-      "EXPIRED": "Expirado",
+      "EXPIRED": "Vencido",
       "REFUNDED": "Reembolsado"
     },
     "fulfillmentStatus": {
@@ -902,7 +902,7 @@
       "notFound": "Pedido no encontrado",
       "items": "Productos",
       "shipping": "Dirección de envío",
-      "assignedTerminals": "Terminales asignados",
+      "assignedTerminals": "Terminales asignadas",
       "activationCode": "Código de activación",
       "viewReceipt": "Ver recibo",
       "stripeReturn": {
