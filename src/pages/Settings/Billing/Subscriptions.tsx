@@ -709,6 +709,7 @@ export default function Subscriptions() {
                 canManage={canManage}
                 canCard={canCard}
                 busy={busy}
+                abriendoTarjeta={ops.cardPortal.isPending}
                 error={error?.message ?? null}
                 dependency={error?.issue ? dependencyFix(error.issue, selection) : null}
                 onPreferList={preferListFor}
