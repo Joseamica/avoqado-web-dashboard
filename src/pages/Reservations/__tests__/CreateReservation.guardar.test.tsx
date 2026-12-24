@@ -162,7 +162,7 @@ describe('Crear cita: la hora elegida con la red lenta (D9)', () => {
     fireEvent.click(await laHora('10:00'))
     personas('3')
     await laHora('11:00')
-    await waitFor(() => expect(red.avisos.at(-1)?.title).toBe('form.timeGoneTitle'))
+    await waitFor(() => expect(red.avisos[red.avisos.length - 1]?.title).toBe('form.timeGoneTitle'))
     expect(screen.queryByRole('button', { name: '10:00' })).toBeNull()
     fireEvent.click(guardar())
     await unRato()
@@ -249,7 +249,7 @@ describe('Crear cita: la hora que se tocó en el Calendario (D9)', () => {
     red.disponibilidad = async url => ({ slots: /productId=p1/.test(url) ? [lasOnce] : [lasDiez, lasOnce] })
     await desdeElCalendario('10:00')
     await elegirServicio()
-    await waitFor(() => expect(red.avisos.at(-1)?.title).toBe('form.timeGoneTitle'))
+    await waitFor(() => expect(red.avisos[red.avisos.length - 1]?.title).toBe('form.timeGoneTitle'))
     expect(red.avisos).toHaveLength(1)
     fireEvent.click(guardar())
     await unRato()
@@ -288,7 +288,7 @@ describe('Crear cita: «Guardar» con la red lenta (D11)', () => {
     expect(guardar().textContent).toContain('actions.saving')
     await act(async () => red.envios[0].fallar({ response: { status: 409, data: { message: 'La mesa ya está ocupada' } } }))
     await waitFor(() => expect(guardar().disabled).toBe(false))
-    expect(red.avisos.at(-1).description).toBe('La mesa ya está ocupada')
+    expect(red.avisos[red.avisos.length - 1].description).toBe('La mesa ya está ocupada')
   })
 
   it('si se pierde la respuesta, lo dice y el siguiente toque lleva la misma llave', async () => {
@@ -296,7 +296,7 @@ describe('Crear cita: «Guardar» con la red lenta (D11)', () => {
     fireEvent.click(guardar())
     await waitFor(() => expect(red.envios).toHaveLength(1))
     await act(async () => red.envios[0].fallar({ message: 'Network Error' }))
-    expect(red.avisos.at(-1).title).toBe('form.saveUnknownTitle')
+    expect(red.avisos[red.avisos.length - 1].title).toBe('form.saveUnknownTitle')
     await waitFor(() => expect(guardar().disabled).toBe(false))
     fireEvent.click(guardar())
     await waitFor(() => expect(red.envios).toHaveLength(2))
@@ -313,6 +313,6 @@ describe('Crear cita: «Guardar» con la red lenta (D11)', () => {
         response: { status: 409, data: { error: 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_BODY', message: 'La llave de idempotencia…' } },
       }),
     )
-    expect(red.avisos.at(-1).title).toBe('form.saveAlreadySentTitle')
+    expect(red.avisos[red.avisos.length - 1].title).toBe('form.saveAlreadySentTitle')
   })
 })
