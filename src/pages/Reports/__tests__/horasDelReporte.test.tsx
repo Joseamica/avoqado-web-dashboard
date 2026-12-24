@@ -105,6 +105,12 @@ describe.each([
     await waitFor(() => expect(pedir).toHaveBeenLastCalledWith(expect.objectContaining({ startHour: '22:00', endHour: '06:00' })))
     expect(screen.getByText(DEL_HORARIO)).toBeInTheDocument()
     expect(screen.queryByText(DEL_CORTE)).toBeNull()
+    // De vuelta a «Todo el día», regresa la del corte.
+    fireEvent.click(await screen.findByRole('button', { name: /Horas de los informes diarios/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: /Todo el día/ }))
+    const todoElDia = screen.getByRole('radio', { name: /Todo el día/ }).closest('.absolute') as HTMLElement
+    fireEvent.click([...todoElDia.querySelectorAll('button')].find(b => b.textContent === 'Aplicar') as HTMLButtonElement)
+    expect(await screen.findByText(DEL_CORTE)).toBeInTheDocument()
   })
 
   it('un horario que no pasa de medianoche deja la leyenda del corte', async () => {
