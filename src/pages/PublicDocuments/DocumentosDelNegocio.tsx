@@ -157,9 +157,9 @@ function Pagina({ liga }: { liga: string }) {
             documento={documento}
             maxBytes={data.maxBytes}
             bloqueado={!enLinea || enviar.isPending}
-            subir={(archivo, avance) => {
-              setNoGuardado(false) // el aviso habla del último archivo: ahora es éste
-              return documentosDelNegocio.subir(liga, token, documento.key, archivo, avance)
+            subir={async (archivo, avance) => {
+              await documentosDelNegocio.subir(liga, token, documento.key, archivo, avance)
+              setNoGuardado(false) // el aviso habla del último archivo, y éste sí entró
             }}
             alTerminar={recargar}
             alQuedarFuera={() => setNoGuardado(true)}

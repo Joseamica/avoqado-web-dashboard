@@ -242,6 +242,25 @@ describe('subir los documentos desde el correo', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('El último archivo que elegiste no se guardó')
   })
 
+  it('si la segunda carga se cae por la red, el aviso de la primera no se pierde', async () => {
+    api.ver
+      .mockResolvedValueOnce(datos(CUATRO))
+      .mockRejectedValueOnce(falla())
+      .mockResolvedValue(datos([], { estado: 'ENVIADO', documentos: [] }))
+    api.subir.mockRejectedValueOnce(falla(410, { code: 'DOCUMENTOS_YA_ENVIADOS' })).mockRejectedValue(falla())
+    api.enviar.mockResolvedValue(undefined as never)
+    montar()
+    await screen.findByText('4 de 4 documentos listos')
+    elegir('Identificación oficial')
+    await waitFor(() => expect(api.ver).toHaveBeenCalledTimes(2))
+    elegir('Identificación oficial')
+    await waitFor(() => expect(api.subir).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(enviar()).toBeEnabled())
+    fireEvent.click(enviar())
+    expect(await screen.findByText('Recibimos tus documentos')).toBeVisible()
+    expect(screen.getByRole('alert')).toHaveTextContent('El último archivo que elegiste no se guardó')
+  })
+
   it('sin internet al abrir: reintentar; sin clave: volver al correo', async () => {
     api.ver.mockRejectedValueOnce(falla()).mockResolvedValue(datos([]))
     const vista = montar()
