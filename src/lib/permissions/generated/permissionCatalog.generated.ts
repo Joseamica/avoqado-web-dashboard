@@ -21,7 +21,7 @@
  * nadie, ni siquiera armando un rol personalizado. Una copia a mano no se queda
  * desactualizada con ruido, se queda desactualizada en silencio.
  *
- * 79 categorías · 264 permisos · derivado de avoqado-server · huella 18a0339c101de8f6.
+ * 77 categorías · 256 permisos · derivado de avoqado-server · huella 18a0339c101de8f6.
  */
 
 export const PERMISSION_CATEGORIES = {
@@ -300,13 +300,7 @@ export const PERMISSION_CATEGORIES = {
       'billing:history:read',
       'billing:payment-methods:read',
       'billing:payment-methods:manage',
-      'billing:tokens:read',
-      'billing:tokens:purchase',
     ],
-  },
-  PLATFORM_BILLING: {
-    label: 'Facturación de plataforma',
-    permissions: ['platform-billing:view', 'platform-billing:configure', 'platform-billing:issue', 'platform-billing:delete'],
   },
   CFDI: {
     label: 'Facturación CFDI',
@@ -417,10 +411,6 @@ export const PERMISSION_CATEGORIES = {
     label: 'Floor Elements',
     permissions: ['tpv-floor-elements:read', 'tpv-floor-elements:write', 'tpv-floor-elements:delete'],
   },
-  TPV_CUSTOMERS: {
-    label: 'TPV Customers',
-    permissions: ['tpv-customers:read', 'tpv-customers:create'],
-  },
   TPV_PRODUCTS: {
     label: 'TPV Products (Scan & Go)',
     permissions: ['tpv-products:read', 'tpv-products:write'],
@@ -505,7 +495,6 @@ export const SUPER_CATEGORY_KEYS = {
     'FEATURES',
     'NOTIFICATIONS',
     'BILLING',
-    'PLATFORM_BILLING',
     'CFDI',
     'VENUE_FISCAL_PROFILE',
   ],
@@ -523,7 +512,7 @@ export const SUPER_CATEGORY_KEYS = {
   'terminal-operations': ['TPV_TERMINAL', 'TPV_DEVICES', 'TPV_SHIFTS', 'TPV_KIOSK', 'TPV_FACTORY_RESET'],
   'tpv-orders-payments': ['TPV_ORDERS', 'TPV_PAYMENTS'],
   'floor-management': ['TPV_TABLES', 'TPV_FLOOR_ELEMENTS'],
-  'staff-customers': ['TPV_CUSTOMERS', 'TPV_PRODUCTS', 'TPV_TIME_ENTRIES', 'TPV_REPORTS', 'TPV_MESSAGES', 'TPV_SETTINGS', 'VENUE_CRYPTO'],
+  'staff-customers': ['TPV_PRODUCTS', 'TPV_TIME_ENTRIES', 'TPV_REPORTS', 'TPV_MESSAGES', 'TPV_SETTINGS', 'VENUE_CRYPTO'],
 } as const satisfies Record<string, readonly PermissionCategoryKey[]>
 
 /** Huella del catálogo del servidor del que salió este archivo. */

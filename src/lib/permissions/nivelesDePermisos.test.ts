@@ -30,7 +30,22 @@ describe('clasificación explícita de las casillas', () => {
   })
   it('Completo deja fuera sólo pagar o cambiar el plan', () => {
     const fuera = CATALOGO.filter(p => !casillasDelNivel('completo').includes(p))
-    expect(fuera.sort()).toEqual(['billing:payment-methods:manage', 'billing:subscriptions:manage', 'billing:tokens:purchase'])
+    expect(fuera.sort()).toEqual(['billing:payment-methods:manage', 'billing:subscriptions:manage'])
+  })
+  // hz:1e91f553:D1: ninguna ruta de un negocio las pide y, en «Crear Conjunto», ni el dueño podía guardarlas.
+  it('el catálogo no enseña casillas que no hacen nada en un negocio', () => {
+    expect(CATALOGO.filter(p => /^(platform-billing|tpv-customers|billing:tokens):/.test(p))).toEqual([])
+  })
+  it('lo que un puesto ya tenía guardado sin casilla se conserva al aplicar un nivel', () => {
+    const actuales = [...casillasDelNivel('ampliado'), 'tpv-customers:read', 'billing:tokens:read']
+    const r = aplicarNivel('completo', {
+      visibles: new Set(CATALOGO),
+      dependencias: DEPENDENCIAS_DEL_EDITOR,
+      puestoDeQuienEdita: StaffRole.OWNER,
+      actuales,
+    })
+    expect(r.marcadas).toEqual(expect.arrayContaining(['tpv-customers:read', 'billing:tokens:read']))
+    expect(r.cambios.desmarcar).toEqual([])
   })
   it('Básico no trae ningún movimiento de dinero delicado', () => {
     const basico = new Set(casillasDelNivel('basico'))
@@ -129,12 +144,11 @@ describe('aplicarNivel — Codex r1 (D12)', () => {
     expect(puedeConceder(StaffRole.MANAGER, 'system:manage')).toBe(false)
   })
 
-  it('el aviso de dinero nombra ruteo de pagos, suscripción, métodos de pago y compra de tokens', () => {
+  it('el aviso de dinero nombra ruteo de pagos, suscripción y métodos de pago', () => {
     for (const p of [
       'payments:routing-manage',
       'billing:subscriptions:manage',
       'billing:payment-methods:manage',
-      'billing:tokens:purchase',
       'tender-types:manage',
     ])
       expect(CASILLAS_DE_DINERO).toContain(p)

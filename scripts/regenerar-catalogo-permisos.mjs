@@ -66,8 +66,20 @@ const DESTINO = resolve(DASHBOARD, 'src/lib/permissions/generated/permissionCata
  * Para levantar el veto basta borrar la entrada: el permiso vuelve a aparecer y
  * el script exigirá su categoría en `CURACION`.
  */
-const RECURSOS_EXCLUIDOS = new Set(['sim-custody', 'tpv-sim-custody'])
-const PERMISOS_EXCLUIDOS = new Set(['serialized-inventory:change-category'])
+const RECURSOS_EXCLUIDOS = new Set([
+  'sim-custody',
+  'tpv-sim-custody',
+  // Casillas que no hacen nada en un negocio (hz:1e91f553:D1); en «Crear Conjunto», ni el dueño las podía guardar. El SERVIDOR
+  // sigue conociendo los nombres (nunca se quitan) y lo que un puesto ya tenga guardado se conserva.
+  'platform-billing', // la facturación de Avoqado: sus rutas exigen SUPERADMIN
+  'tpv-customers', // ninguna ruta lo pide: los clientes de la terminal van con `customers:*`
+])
+const PERMISOS_EXCLUIDOS = new Set([
+  'serialized-inventory:change-category',
+  // Tokens del asistente viejo del panel (legacy): sus rutas piden dueño o administrador, no este permiso (hz:1e91f553:D1).
+  'billing:tokens:read',
+  'billing:tokens:purchase',
+])
 
 /**
  * Curación: cómo se agrupa el catálogo para que la pantalla se lea.
@@ -143,7 +155,6 @@ const CURACION = {
     ['FEATURES', ['features'], 'Feature Flags'],
     ['NOTIFICATIONS', ['notifications'], 'Notifications'],
     ['BILLING', ['billing'], 'Billing & Subscriptions'],
-    ['PLATFORM_BILLING', ['platform-billing'], 'Facturación de plataforma'],
     ['CFDI', ['cfdi'], 'Facturación CFDI'],
     ['VENUE_FISCAL_PROFILE', ['venue-fiscal-profile'], 'Perfil fiscal'],
   ],
@@ -177,7 +188,6 @@ const CURACION = {
     ['TPV_FLOOR_ELEMENTS', ['tpv-floor-elements'], 'Floor Elements'],
   ],
   'staff-customers': [
-    ['TPV_CUSTOMERS', ['tpv-customers'], 'TPV Customers'],
     ['TPV_PRODUCTS', ['tpv-products'], 'TPV Products (Scan & Go)'],
     ['TPV_TIME_ENTRIES', ['tpv-time-entries'], 'Time Clock'],
     ['TPV_REPORTS', ['tpv-reports'], 'TPV Reports'],
