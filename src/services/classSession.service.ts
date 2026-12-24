@@ -47,6 +47,8 @@ export interface ClassSession {
   /** Las «Completada», APARTE como las faltas (hz:99e19f75:D14): no cuentan en `enrolled`. Ausente = server anterior. */
   completed?: ClassSessionPerson[]
   completedTotal?: number
+  /** Sólo en la lista del Calendario: lugares «Completada» de la clase (hz:2d212ea6:D4). Ausente = server anterior. */
+  completedSeats?: number
 }
 
 /**
