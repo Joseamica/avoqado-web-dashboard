@@ -269,7 +269,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const last4Raw = payment.last4 || payment.processorData?.last4 || payment.processorData?.maskedPan || ''
   const last4Digits = last4Raw ? String(last4Raw).replace(/\D/g, '').slice(-4) : ''
   const methodSuffix = [cardBrand, last4Digits].filter(Boolean).join(' ')
-  const methodDisplay = methodSuffix ? `${methodLabel} · ${methodSuffix}` : methodLabel
+  const meses = payment.processorData?.installments
+  const methodDisplay = [methodLabel, methodSuffix, meses > 1 && t('receipt.labels.installments', { meses })].filter(Boolean).join(' · ')
 
   // Refund calculations
   // Los topes cuentan igual que `issueRefund` (sólo COMPLETED; el máximo entre las filas y el acumulado histórico del

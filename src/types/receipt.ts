@@ -11,6 +11,8 @@ export interface ReceiptPayment {
   method: string
   /** Nombre de la forma de pago cuando `method` es `OTHER` («Tarjeta de regalo»); ausente en los demás y en recibos viejos. */
   tenderLabel?: string
+  /** A cuántos meses sin intereses se cobró la tarjeta; ausente de contado y en recibos viejos. */
+  installments?: number
   status: string
   createdAt: string
   cardBrand?: string
