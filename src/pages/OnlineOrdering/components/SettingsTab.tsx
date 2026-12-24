@@ -1126,7 +1126,7 @@ export function SettingsTab() {
           )}
           {!noOne && settings.prepareOnArrival === true && (
             <div className="space-y-1 text-xs text-muted-foreground">
-              <p>{t('settings.alLlegar.guardadoEnMiEquipo')}</p>
+              <p>{t('settings.alLlegar.guardadoEnMiEquipo', { opcion: t('settings.confirm.noOne.label') })}</p>
               {alLlegarBloqueado && <p>{t('settings.alLlegar.blocked')}</p>}
             </div>
           )}

@@ -178,7 +178,7 @@
       "label": "Receive orders even when no one is at the register",
       "help": "Customers can order while the register is off or outside business hours. Their order waits in «Prepared on arrival», makes no sound, and the kitchen doesn't get it until they arrive and pay at the register. Nothing is charged beforehand.",
       "helpConTarjeta": "Customers can order while the register is off or outside business hours. Their order waits at the register, in «Prepared on arrival»; if they already paid, you see it in this dashboard's Inbox, in «Paid, waiting». It makes no sound, and the kitchen doesn't get it until they arrive. If they pay by card, they are charged when they order; otherwise they pay at the register on arrival.",
-      "guardadoEnMiEquipo": "\"Receive orders even when no one is at the register\" is still saved as on. It only applies with «No one».",
+      "guardadoEnMiEquipo": "\"Receive orders even when no one is at the register\" is still saved as on. It only applies with «{{opcion}}».",
       "blocked": "No register can receive on-arrival orders yet: update the terminal or the POS and open it with someone who takes payments",
       "offNow": "On, but not offered today: no updated register has been opened in 7 days.",
       "viejas": {
@@ -365,6 +365,8 @@
       "delivering": "Marking as delivered…",
       "notice_one": "{{count}} paid order expired with no arrival recorded. Check it in «Paid, waiting»: if the customer did take it, mark it as delivered; if not, refund it.",
       "notice_other": "{{count}} paid orders expired with no arrival recorded. Check them in «Paid, waiting»: if the customer did take it, mark it as delivered; if not, refund it.",
+      "noticeSinPermiso_one": "{{count}} paid order expired with no arrival recorded. Check it in «Paid, waiting»: if the customer did take it, mark it as delivered. If it was not picked up, ask someone who can refund to do it.",
+      "noticeSinPermiso_other": "{{count}} paid orders expired with no arrival recorded. Check them in «Paid, waiting»: if the customer did take it, mark it as delivered. If it was not picked up, ask someone who can refund to do it.",
       "confirm": {
         "title": "Did the customer take their order?",
         "description": "It is deducted from inventory. Nothing is sent to the kitchen and no money moves.",
@@ -392,6 +394,7 @@
     "description": "The money goes back to the card the customer paid with.",
     "history": "Refunds for this order",
     "empty": "No refunds yet.",
+    "loading": "Loading this order's refunds…",
     "loadFailed": "Couldn't load the refunds.",
     "reload": "Reload",
     "changed": "There is a new refund in the list. Check it before refunding.",
@@ -434,6 +437,7 @@
     },
     "nadie": {
       "open": "Refund",
+      "ver": "View refund",
       "cancelAndRefund": "Cancel and refund",
       "title": "Refund the payment · folio {{folio}}",
       "description": "They get back everything they paid. Choose where it goes.",

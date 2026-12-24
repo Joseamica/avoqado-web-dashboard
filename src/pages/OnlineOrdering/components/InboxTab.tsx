@@ -487,7 +487,9 @@ export function InboxTab() {
 
         {sinLlegada > 0 && (
           <Alert role="status" data-testid="aviso-sin-llegada">
-            <AlertDescription>{t('inbox.enEspera.notice', { count: sinLlegada })}</AlertDescription>
+            <AlertDescription>
+              {t(canRefund ? 'inbox.enEspera.notice' : 'inbox.enEspera.noticeSinPermiso', { count: sinLlegada })}
+            </AlertDescription>
           </Alert>
         )}
         {isError && (

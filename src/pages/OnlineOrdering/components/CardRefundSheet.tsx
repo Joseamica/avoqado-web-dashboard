@@ -173,8 +173,8 @@ const isCardCaptured = (o: Pick<InboxOrder, 'paymentMode' | 'card'>) => o.paymen
 /**
  * El botón y su hoja. Quien lo pinta ya comprobó `payments:refund` (el servidor lo vuelve a exigir). D661: un pedido de «Nadie» se
  * devuelve completo, a saldo a favor o a su tarjeta: «Cancelar y devolver» mientras está por entregar, «Devolver» ya cerrado o mientras
- * espera su llegada (hz:be9ff982:D1: no hay nada en marcha que cancelar). Con `onOpen` la hoja la pinta quien lo pasa: en la Bandeja el
- * renglón puede salir con la hoja abierta, y ella no se cierra sola.
+ * espera su llegada (hz:be9ff982:D1: no hay nada en marcha que cancelar), y «Ver reembolso» si ya se reembolsó todo. Con `onOpen` la hoja
+ * la pinta quien lo pasa: en la Bandeja el renglón puede salir con la hoja abierta, y ella no se cierra sola.
  */
 export function CardRefundButton({
   venueId,
@@ -193,9 +193,11 @@ export function CardRefundButton({
   const label =
     order.requiresAcceptance !== false
       ? 'cardRefund.open'
-      : order.status === 'COMPLETED' || accionesEnEspera(order).reembolsar
-        ? 'cardRefund.nadie.open'
-        : 'cardRefund.nadie.cancelAndRefund'
+      : marcaDelPedido(order)?.startsWith('refunded')
+        ? 'cardRefund.nadie.ver'
+        : order.status === 'COMPLETED' || accionesEnEspera(order).reembolsar
+          ? 'cardRefund.nadie.open'
+          : 'cardRefund.nadie.cancelAndRefund'
   return (
     <>
       <Button
@@ -555,10 +557,13 @@ export function CardRefundSheet({
   const destinoVisto = enDuda ? (enDuda.body.destino ?? null) : destino
   const motivoVisto = enDuda ? enDuda.body.reason : reason
   const notaVista = enDuda ? (enDuda.body.note ?? '') : note
-  // hz:be9ff982:D1: qué le pasa al pedido sólo se dice si queda algo por reembolsar (o un envío en duda): ya reembolsado, el SERVIDOR
-  // contesta ENTREGADO («se queda como está») también del que se acaba de cerrar. Uno que este panel no conoce no pinta nada.
+  // hz:be9ff982:D1: se elige y se manda sólo con la lista ya leída y algo por reembolsar (o un envío en duda). Antes de leerla decía
+  // «Reembolsar $0.00» y lo elegido se borraba al llegar; sin nada por reembolsar, la hoja es sólo el historial.
+  const formulario = !!enDuda || (seen !== undefined && !!hint)
+  // Qué le pasa al pedido: ya reembolsado no se dice (el SERVIDOR contesta ENTREGADO, «se queda como está», también del que se acaba de
+  // cerrar). Uno que este panel no conoce no pinta nada.
   const efectoVisto = enDuda ? enDuda.body.efecto : seen?.efecto
-  const efectoTexto = efectoVisto && (enDuda || hint) ? t(`cardRefund.efecto.${efectoVisto}`, { defaultValue: '' }) : ''
+  const efectoTexto = efectoVisto && formulario ? t(`cardRefund.efecto.${efectoVisto}`, { defaultValue: '' }) : ''
   // Avisar a cocina: con el efecto que se sabe; sin él (servidor viejo), por el estado, y sólo cuando la lectura ya dijo que no viene.
   const efectoLeido = enDuda?.body.efecto ?? efecto
   const avisarACocina =
@@ -569,16 +574,21 @@ export function CardRefundSheet({
   // Ruling 60: sin nada por devolver a la tarjeta, la hoja dice cómo está el dinero: en camino, regresado por el banco o ya nada.
   const enCamino = !!refunds?.some(r => EN_CAMINO.has(r.status))
   const seDebe = !!refunds?.some(r => r.status === 'REVERSED' && !r.reversal?.resolvedAt)
+  const sinFormulario = seen
+    ? t(enCamino ? 'cardRefund.nadie.inProcess' : seDebe ? 'inbox.card.mark.reversed' : 'cardRefund.nadie.nothingLeft')
+    : falloDeCarga(list)
+      ? null // el historial ya dice que no se pudo cargar
+      : t('cardRefund.loading')
 
   return (
     <Dialog open onOpenChange={open => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent className="flex max-h-[90vh] flex-col overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {nadie ? t('cardRefund.nadie.title', { folio: order.orderNumber }) : t('cardRefund.title', { number: order.orderNumber })}
           </DialogTitle>
           <DialogDescription>
-            {t(nadie ? 'cardRefund.nadie.description' : 'cardRefund.description')}
+            {formulario ? t(nadie ? 'cardRefund.nadie.description' : 'cardRefund.description') : sinFormulario}
             {/* hz:be9ff982:D1: qué le pasa al pedido, dicho por el SERVIDOR (`efecto`). */}
             {efectoTexto && <span className="block font-medium">{efectoTexto}</span>}
             {/* D661: «Cancelar y devolver» no avisa a nadie; quien devuelve le avisa a cocina (límite declarado de la promesa). */}
@@ -665,7 +675,7 @@ export function CardRefundSheet({
           )}
         </section>
 
-        <div className="space-y-4">
+        <div className="space-y-4 empty:hidden">
           {changed && (
             <Alert role="status">
               <AlertDescription>{changed}</AlertDescription>
@@ -695,139 +705,142 @@ export function CardRefundSheet({
               <AlertDescription>{porFuera}</AlertDescription>
             </Alert>
           )}
-          {nadie ? (
-            <>
-              {hint !== null && (
-                <p className="text-sm font-medium">
-                  {hint
-                    ? t('cardRefund.nadie.amount', { amount: Currency(hint / 100) })
-                    : enCamino
-                      ? t('cardRefund.nadie.inProcess')
-                      : seDebe
-                        ? t('inbox.card.mark.reversed')
-                        : t('cardRefund.nadie.nothingLeft')}
-                </p>
-              )}
-              <div className="space-y-1.5">
-                <p className="text-sm font-medium">{t('cardRefund.destino.title')}</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    type="button"
-                    className="h-auto whitespace-normal py-2"
-                    data-tour="online-order-refund-store-credit"
-                    variant={destinoVisto === 'STORE_CREDIT' ? 'default' : 'outline'}
-                    aria-pressed={destinoVisto === 'STORE_CREDIT'}
-                    disabled={!!sinSaldo || !!porFuera || !!enDuda}
-                    onClick={() => setDestino('STORE_CREDIT')}
-                  >
-                    {t('cardRefund.destino.storeCredit', { negocio })}
-                  </Button>
-                  <Button
-                    type="button"
-                    className="h-auto whitespace-normal py-2"
-                    data-tour="online-order-refund-card"
-                    variant={destinoVisto === 'CARD' ? 'default' : 'outline'}
-                    aria-pressed={destinoVisto === 'CARD'}
-                    disabled={!!porFuera || !!enDuda}
-                    onClick={() => setDestino('CARD')}
-                  >
-                    {t('cardRefund.destino.card')}
-                  </Button>
-                </div>
-                {sinSaldo ? (
-                  <p role="alert" className="text-xs">
-                    {sinSaldo}
-                  </p>
-                ) : (
-                  destinoVisto === 'STORE_CREDIT' && (
-                    <p className="text-xs text-muted-foreground">{t('cardRefund.destino.storeCreditHelp', { negocio })}</p>
-                  )
-                )}
-                {destinoVisto === 'CARD' && <p className="text-xs font-medium">{t('cardRefund.destino.cardFee')}</p>}
-              </div>
-            </>
-          ) : (
-            <>
-              {hint !== null && <p className="text-sm font-medium">{t('cardRefund.upTo', { amount: Currency(hint / 100) })}</p>}
-              <div className="space-y-1.5">
-                <Label htmlFor="card-refund-amount">{t('cardRefund.amount')}</Label>
-                <Input
-                  id="card-refund-amount"
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  step="0.01"
-                  value={enDuda ? enDuda.body.amount : shownAmount}
-                  disabled={!!enDuda}
-                  onChange={e => setAmountStr(e.target.value)}
-                />
-                {!enDuda && shownAmount !== '' && !amountCents && (
-                  <p className="text-xs text-destructive">{t('cardRefund.amountInvalid')}</p>
-                )}
-              </div>
-            </>
-          )}
-          <div className="space-y-1.5">
-            <p className="text-sm font-medium">{t('cardRefund.reason')}</p>
-            <div className="grid grid-cols-2 gap-2">
-              {REASONS.map(r => (
-                <Button
-                  key={r}
-                  type="button"
-                  variant={motivoVisto === r ? 'default' : 'outline'}
-                  aria-pressed={motivoVisto === r}
-                  disabled={!!enDuda}
-                  onClick={() => setReason(r)}
-                >
-                  {tPay(`refund.reasons.${r}`)}
-                </Button>
-              ))}
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="card-refund-note">{t('cardRefund.note')}</Label>
-            <Textarea
-              id="card-refund-note"
-              maxLength={NOTE_MAX}
-              value={notaVista}
-              disabled={!!enDuda}
-              onChange={e => setNote(e.target.value)}
-            />
-            <p className="text-right text-xs text-muted-foreground">
-              {notaVista.length}/{NOTE_MAX}
-            </p>
-          </div>
         </div>
 
-        <DialogFooter>
-          {fija ? (
-            // Ruling 61: lo único que se puede hacer hasta saber qué pasó.
-            <>
-              <Button type="button" variant="outline" onClick={onClose}>
-                {t('cardRefund.close')}
-              </Button>
-              <Button type="button" onClick={retry}>
-                {t('cardRefund.retry')}
-              </Button>
-            </>
-          ) : nadie && hint === 0 && !refund.isPending ? null : ( // W7: sin nada por devolver, sin un «Devolver $0.00» apagado
-            <Button type="button" disabled={!amountCents || !reason || !canSend || blocked || refund.isPending} onClick={() => submit()}>
-              {refund.isPending
-                ? t('cardRefund.sending')
-                : nadie
-                  ? // Ruling 101: el botón dice a dónde va el dinero.
-                    t(
-                      destino === 'CARD'
-                        ? 'cardRefund.nadie.submitCard'
-                        : destino === 'STORE_CREDIT'
-                          ? 'cardRefund.nadie.submitStoreCredit'
-                          : 'cardRefund.nadie.submit',
-                      { amount: Currency((amountCents ?? 0) / 100) },
-                    )
-                  : t('cardRefund.submit')}
-            </Button>
-          )}
-        </DialogFooter>
+        {formulario && (
+          <>
+            <div className="space-y-4">
+              {nadie ? (
+                <>
+                  {!!hint && <p className="text-sm font-medium">{t('cardRefund.nadie.amount', { amount: Currency(hint / 100) })}</p>}
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-medium">{t('cardRefund.destino.title')}</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        type="button"
+                        className="h-auto whitespace-normal py-2"
+                        data-tour="online-order-refund-store-credit"
+                        variant={destinoVisto === 'STORE_CREDIT' ? 'default' : 'outline'}
+                        aria-pressed={destinoVisto === 'STORE_CREDIT'}
+                        disabled={!!sinSaldo || !!porFuera || !!enDuda}
+                        onClick={() => setDestino('STORE_CREDIT')}
+                      >
+                        {t('cardRefund.destino.storeCredit', { negocio })}
+                      </Button>
+                      <Button
+                        type="button"
+                        className="h-auto whitespace-normal py-2"
+                        data-tour="online-order-refund-card"
+                        variant={destinoVisto === 'CARD' ? 'default' : 'outline'}
+                        aria-pressed={destinoVisto === 'CARD'}
+                        disabled={!!porFuera || !!enDuda}
+                        onClick={() => setDestino('CARD')}
+                      >
+                        {t('cardRefund.destino.card')}
+                      </Button>
+                    </div>
+                    {sinSaldo ? (
+                      <p role="alert" className="text-xs">
+                        {sinSaldo}
+                      </p>
+                    ) : (
+                      destinoVisto === 'STORE_CREDIT' && (
+                        <p className="text-xs text-muted-foreground">{t('cardRefund.destino.storeCreditHelp', { negocio })}</p>
+                      )
+                    )}
+                    {destinoVisto === 'CARD' && <p className="text-xs font-medium">{t('cardRefund.destino.cardFee')}</p>}
+                  </div>
+                </>
+              ) : (
+                <>
+                  {!!hint && <p className="text-sm font-medium">{t('cardRefund.upTo', { amount: Currency(hint / 100) })}</p>}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="card-refund-amount">{t('cardRefund.amount')}</Label>
+                    <Input
+                      id="card-refund-amount"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="0.01"
+                      value={enDuda ? enDuda.body.amount : shownAmount}
+                      disabled={!!enDuda}
+                      onChange={e => setAmountStr(e.target.value)}
+                    />
+                    {!enDuda && shownAmount !== '' && !amountCents && (
+                      <p className="text-xs text-destructive">{t('cardRefund.amountInvalid')}</p>
+                    )}
+                  </div>
+                </>
+              )}
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium">{t('cardRefund.reason')}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {REASONS.map(r => (
+                    <Button
+                      key={r}
+                      type="button"
+                      variant={motivoVisto === r ? 'default' : 'outline'}
+                      aria-pressed={motivoVisto === r}
+                      disabled={!!enDuda}
+                      onClick={() => setReason(r)}
+                    >
+                      {tPay(`refund.reasons.${r}`)}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="card-refund-note">{t('cardRefund.note')}</Label>
+                <Textarea
+                  id="card-refund-note"
+                  maxLength={NOTE_MAX}
+                  value={notaVista}
+                  disabled={!!enDuda}
+                  onChange={e => setNote(e.target.value)}
+                />
+                <p className="text-right text-xs text-muted-foreground">
+                  {notaVista.length}/{NOTE_MAX}
+                </p>
+              </div>
+            </div>
+
+            {/* Pegado abajo: en una pantalla baja la hoja se recorre y «Reintentar» quedaba cortado. El -6 come el relleno de la hoja; la
+                hoja va en `flex-col` porque en el `grid` de siempre no se pega (su renglón mide lo mismo que el pie). */}
+            <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 border-t border-border bg-card px-6 pb-6 pt-4">
+              {fija ? (
+                // Ruling 61: lo único que se puede hacer hasta saber qué pasó.
+                <>
+                  <Button type="button" variant="outline" onClick={onClose}>
+                    {t('cardRefund.close')}
+                  </Button>
+                  <Button type="button" onClick={retry}>
+                    {t('cardRefund.retry')}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  disabled={!amountCents || !reason || !canSend || blocked || refund.isPending}
+                  onClick={() => submit()}
+                >
+                  {refund.isPending
+                    ? t('cardRefund.sending')
+                    : nadie
+                      ? // Ruling 101: el botón dice a dónde va el dinero.
+                        t(
+                          destino === 'CARD'
+                            ? 'cardRefund.nadie.submitCard'
+                            : destino === 'STORE_CREDIT'
+                              ? 'cardRefund.nadie.submitStoreCredit'
+                              : 'cardRefund.nadie.submit',
+                          { amount: Currency((amountCents ?? 0) / 100) },
+                        )
+                      : t('cardRefund.submit')}
+                </Button>
+              )}
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   )

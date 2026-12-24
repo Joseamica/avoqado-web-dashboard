@@ -178,7 +178,7 @@
       "label": "Recibir pedidos aunque no haya nadie en caja",
       "help": "La clienta puede pedir con la caja apagada o fuera de horario. Su pedido espera en «Se prepara al llegar», no suena y la cocina no lo recibe hasta que llega y paga en caja. No se cobra nada antes.",
       "helpConTarjeta": "La clienta puede pedir con la caja apagada o fuera de horario. Su pedido espera en la caja, en «Se prepara al llegar»; si ya lo pagó, en la Bandeja de este panel lo ves en «Pagados en espera». No suena y la cocina no lo recibe hasta que llega. Si paga con tarjeta, se le cobra al pedir; si no, paga en caja al llegar.",
-      "guardadoEnMiEquipo": "\"Recibir pedidos aunque no haya nadie en caja\" sigue guardado como prendido. Sólo aplica con «Nadie».",
+      "guardadoEnMiEquipo": "\"Recibir pedidos aunque no haya nadie en caja\" sigue guardado como prendido. Sólo aplica con «{{opcion}}».",
       "blocked": "Ninguna caja puede recibir los pedidos al llegar todavía: actualiza la terminal o el POS y ábrelo con alguien que cobre",
       "offNow": "Prendido, pero hoy no se ofrece: ninguna caja actualizada se ha abierto en 7 días.",
       "viejas": {
@@ -365,6 +365,8 @@
       "delivering": "Marcando como entregado…",
       "notice_one": "{{count}} pedido pagado venció sin llegada registrada. Revísalo en «Pagados en espera»: si la clienta sí se lo llevó, márcalo como entregado; si no, reembólsalo.",
       "notice_other": "{{count}} pedidos pagados vencieron sin llegada registrada. Revísalos en «Pagados en espera»: si la clienta sí se lo llevó, márcalo como entregado; si no, reembólsalo.",
+      "noticeSinPermiso_one": "{{count}} pedido pagado venció sin llegada registrada. Revísalo en «Pagados en espera»: si la clienta sí se lo llevó, márcalo como entregado. Si no lo recogió, pídele a quien pueda reembolsar que lo haga.",
+      "noticeSinPermiso_other": "{{count}} pedidos pagados vencieron sin llegada registrada. Revísalos en «Pagados en espera»: si la clienta sí se lo llevó, márcalo como entregado. Si no lo recogió, pídele a quien pueda reembolsar que lo haga.",
       "confirm": {
         "title": "¿La clienta sí se llevó su pedido?",
         "description": "Se descuenta del inventario. No se manda a cocina ni se mueve dinero.",
@@ -392,6 +394,7 @@
     "description": "El dinero regresa a la tarjeta con la que pagó el cliente.",
     "history": "Reembolsos de este pedido",
     "empty": "Todavía no hay reembolsos.",
+    "loading": "Cargando los reembolsos de este pedido…",
     "loadFailed": "No se pudieron cargar los reembolsos.",
     "reload": "Volver a cargar",
     "changed": "Hay un reembolso nuevo en la lista. Revísalo antes de reembolsar.",
@@ -434,6 +437,7 @@
     },
     "nadie": {
       "open": "Reembolsar",
+      "ver": "Ver reembolso",
       "cancelAndRefund": "Cancelar y reembolsar",
       "title": "Reembolsar el pago · folio {{folio}}",
       "description": "Se le reembolsa todo lo que pagó. Elige a dónde.",

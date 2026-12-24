@@ -256,6 +256,24 @@ describe('InboxTab · pagados con la caja apagada (hz:be9ff982:D1)', () => {
     expect(screen.queryByTestId('aviso-sin-llegada')).toBeNull()
   })
 
+  // hz:be9ff982:D1 (recorrido en navegador): a quien no puede reembolsar se le pedía hacerlo y su único botón era «Ya se entregó».
+  it.each([
+    [true, 'si no, reembólsalo.', 'pídele a quien pueda reembolsar'],
+    [false, 'Si no lo recogió, pídele a quien pueda reembolsar que lo haga.', 'reembólsalo'],
+  ])('el aviso de vencidos, con permiso de reembolsar: %s', async (canRefund, dice, noDice) => {
+    mockStatus.mockReturnValue(status({ canRefund }))
+    getInbox.mockResolvedValue(inbox([sinLlegada()], { sinLlegada: 1 }))
+    const { releer } = renderTab()
+    const uno = await screen.findByTestId('aviso-sin-llegada')
+    expect(uno).toHaveTextContent('si la clienta sí se lo llevó, márcalo como entregado')
+    expect(uno).toHaveTextContent(dice)
+    expect(uno).not.toHaveTextContent(noDice)
+    getInbox.mockResolvedValue(inbox([sinLlegada()], { sinLlegada: 3 }))
+    await releer()
+    expect(screen.getByTestId('aviso-sin-llegada')).toHaveTextContent('3 pedidos pagados vencieron sin llegada registrada')
+    expect(screen.getByTestId('aviso-sin-llegada')).toHaveTextContent(dice)
+  })
+
   it('servidor viejo sin los campos → nada nuevo se pinta; con la sección vacía, tampoco', async () => {
     getInbox.mockResolvedValue(inbox())
     const { releer } = renderTab()
