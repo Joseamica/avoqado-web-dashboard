@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { DowngradeReconcileDialog } from '@/components/billing/DowngradeReconcileDialog'
-import { esDePlan } from '@/components/billing/esDePlan'
+import { esDePlan, sePuedeCancelar } from '@/components/billing/esDePlan'
 import { LoadingButton } from '@/components/ui/loading-button'
 import { useToast } from '@/hooks/use-toast'
 import { getDowngradePreview } from '@/services/features.service'
@@ -78,9 +78,8 @@ export function CambioDeLaTarjetaDialog({
     staleTime: 30000,
     retry: false,
   })
-  const sueltas = (contratos.data?.items ?? []).filter(
-    c => !esDePlan(c) && !c.cancelAt && !c.endedAt && c.definition.terms.renewal.kind !== 'END',
-  )
+  // Sólo lo que ahí se puede cancelar, que es a donde manda la frase.
+  const sueltas = (contratos.data?.items ?? []).filter(c => !esDePlan(c) && sePuedeCancelar(c))
   // Por función y no por `c.name`, que el SERVIDOR manda sólo en español.
   const aparte = [...new Set(sueltas.flatMap(c => c.featureCodes))].map(code => t(`hybrid.featureNames.${code}`, { defaultValue: code }))
   const [elegidos, setElegidos] = useState<{ para: CambioDeLaTarjeta; keep?: string[] } | null>(null)
@@ -172,12 +171,14 @@ export function CambioDeLaTarjetaDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{titulo}</AlertDialogTitle>
           <AlertDialogDescription>{descripcion}</AlertDialogDescription>
-          {quitar && aparte.length > 0 && (
+          {quitar && (contratos.isError || aparte.length > 0) && (
             <p className="text-sm text-muted-foreground">
-              {t('tuPlan.d3b.quitar.aparte', {
-                count: aparte.length,
-                funciones: new Intl.ListFormat(getIntlLocale(i18n.language), { type: 'conjunction' }).format(aparte),
-              })}
+              {contratos.isError
+                ? t('tuPlan.d3b.quitar.aparteSinLeer')
+                : t('tuPlan.d3b.quitar.aparte', {
+                    count: aparte.length,
+                    funciones: new Intl.ListFormat(getIntlLocale(i18n.language), { type: 'conjunction' }).format(aparte),
+                  })}
             </p>
           )}
         </AlertDialogHeader>
@@ -209,7 +210,8 @@ export function CambioDeLaTarjetaDialog({
               variant={cambio.tipo === 'QUITAR' ? 'destructive' : 'default'}
               isLoading={enviar.isPending}
               // Codex d3b r4 #1: sólo con la vista previa recién leída (sin error ni otra lectura en curso) se sabe si hay que elegir.
-              disabled={enviar.isPending || (quitar && (!quienSeQueda.isSuccess || quienSeQueda.isFetching))}
+              // Los contratos también se esperan, pero si fallan no la detienen: la frase de arriba lo dice.
+              disabled={enviar.isPending || (quitar && (!quienSeQueda.isSuccess || quienSeQueda.isFetching || contratos.isFetching))}
               onClick={confirmar}
             >
               {cambio.tipo === 'QUITAR' ? t('tuPlan.d3b.quitar.confirmar') : t('tuPlan.d3b.anual.confirmar')}

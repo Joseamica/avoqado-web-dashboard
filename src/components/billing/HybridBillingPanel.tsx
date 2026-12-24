@@ -5,7 +5,7 @@ import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { CancelPlanDialog } from './CancelPlanDialog'
-import { esDePlan } from './esDePlan'
+import { esDePlan, sePuedeCancelar } from './esDePlan'
 import { FeatureCatalogBrowser } from './FeatureCatalogBrowser'
 import { HybridTermsSummary } from './HybridCheckout'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -158,7 +158,7 @@ export function HybridBillingPanel({
                       </Button>
                     </div>
                   )}
-                  {!contract.endedAt && !contract.cancelAt && contract.paidThrough && (
+                  {sePuedeCancelar(contract) && (
                     <div className="flex flex-wrap gap-3">
                       {contract.kind === 'CHOICE_BUNDLE' && (
                         <Button

@@ -101,6 +101,7 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
       name: 'Nombre del contrato',
       kind: 'FEATURES',
       featureCodes: codes,
+      paidThrough: '2027-01-24T06:00:00.000Z',
       definition: { kind: 'FEATURES', featureCodes: ['X'], terms: { price: 100, renewal: { kind: 'SAME_PRICE' } } },
       cancelAt: null,
       endedAt: null,
@@ -136,7 +137,15 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
       expect(hybridBilling.contracts).toHaveBeenCalledWith('venue', 1)
     })
 
-    it('no cuenta el plan, ni lo ya cancelado, ni lo que termina solo', async () => {
+    it('una promoción que termina sola se cobra hasta entonces y «Tus contratos» la deja cancelar: también la dice', async () => {
+      const def = suelta(['X']).definition
+      contratos(suelta(['COMMISSIONS'], { definition: { ...def, terms: { price: 100, promotionCycles: 3, renewal: { kind: 'END' } } } }))
+      abrir(QUITAR)
+      expect(await screen.findByText(APARTE)).toHaveTextContent(/^Comisiones se sigue cobrando aparte;/)
+    })
+
+    // Codex b4 sueltas r1 #1: el SERVIDOR crea el contrato antes del pago; decirlo mandaba a cancelar algo que ahí no se cancela.
+    it('no cuenta el plan, ni lo ya cancelado o terminado, ni lo que nunca se pagó', async () => {
       const def = suelta(['X']).definition
       contratos(
         suelta(['COMMISSIONS']),
@@ -144,21 +153,41 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
         suelta(['B'], { definition: { ...def, basicPlan: true } }),
         suelta(['C'], { cancelAt: '2027-01-24T06:00:00.000Z' }),
         suelta(['D'], { endedAt: '2026-11-24T06:00:00.000Z' }),
-        suelta(['E'], { definition: { ...def, terms: { price: 100, promotionCycles: 3, renewal: { kind: 'END' } } } }),
+        suelta(['CFDI'], { paidThrough: null }),
       )
       abrir(QUITAR)
       expect(await screen.findByText(APARTE)).toHaveTextContent(/^Comisiones se sigue cobrando aparte;/)
     })
 
-    it('si no se pudieron leer, no lo inventa y se puede quitar igual; «Paga 12 meses» ni los lee', async () => {
-      vi.mocked(hybridBilling.contracts).mockRejectedValue(new Error('network'))
+    it('mientras no llegan, «Quitar tarjeta» espera', async () => {
+      let responder: (value: unknown) => void = () => undefined
+      vi.mocked(hybridBilling.contracts).mockReturnValue(new Promise(resolver => void (responder = resolver)) as never)
       abrir(QUITAR)
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Quitar tarjeta' })).toBeEnabled())
-      expect(screen.queryByText(APARTE)).toBeNull()
-      vi.mocked(hybridBilling.contracts).mockClear()
-      abrir(ANUAL)
-      expect(hybridBilling.contracts).not.toHaveBeenCalled()
+      await waitFor(() => expect(getDowngradePreview).toHaveBeenCalled())
+      await act(async () => undefined)
+      expect(screen.getByRole('button', { name: 'Quitar tarjeta' })).toBeDisabled()
+      await act(async () => responder({ items: [suelta(['COMMISSIONS'])], total: 1, page: 1, pageSize: 10 }))
+      expect(await screen.findByText(APARTE)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Quitar tarjeta' })).toBeEnabled()
     })
+
+    it.each([
+      ['es', 'Si compraste funciones aparte, se siguen cobrando: revísalas en «Tus contratos».'],
+      ['en', 'If you bought features separately, they are still charged: check them in «Your contracts».'],
+    ] as const)(
+      'si no se pudieron leer (%s), no afirma nada y se puede quitar igual; «Paga 12 meses» ni los lee',
+      async (lengua, linea) => {
+        idioma.valor = lengua
+        vi.mocked(hybridBilling.contracts).mockRejectedValue(new Error('network'))
+        abrir(QUITAR)
+        expect(await screen.findByText(linea)).toBeInTheDocument()
+        await waitFor(() => expect(screen.getByRole('button', { name: lengua === 'es' ? 'Quitar tarjeta' : 'Remove card' })).toBeEnabled())
+        expect(screen.queryByText(APARTE)).toBeNull()
+        vi.mocked(hybridBilling.contracts).mockClear()
+        abrir(ANUAL)
+        expect(hybridBilling.contracts).not.toHaveBeenCalled()
+      },
+    )
   })
 
   it('🔴 Codex d3b r3 #1: con más personas de las que caben en Gratis, primero «quién se queda» y la baja manda esa elección', async () => {

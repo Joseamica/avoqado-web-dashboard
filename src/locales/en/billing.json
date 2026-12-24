@@ -991,6 +991,7 @@
         "enLaGracia": "We won't try to charge {{plan}} again. If you don't pay another way, you move to {{gratis}}.",
         "aparte_one": "{{funciones}} is still charged separately; cancel it in «Your contracts».",
         "aparte_other": "{{funciones}} are still charged separately; cancel them in «Your contracts».",
+        "aparteSinLeer": "If you bought features separately, they are still charged: check them in «Your contracts».",
         "confirmar": "Remove card"
       },
       "anual": {
