@@ -180,6 +180,7 @@ export default function ReservationCalendar() {
   const { data: settings } = useQuery({
     queryKey: ['reservation-settings', venueId],
     queryFn: () => reservationService.getSettings(venueId),
+    retry: 1,
   })
   const [view, setView] = useState<CalendarView>(loadView)
   const [groupBy, setGroupBy] = useState<GroupByMode>(loadGroupBy)

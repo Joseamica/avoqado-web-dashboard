@@ -85,6 +85,8 @@ const createSchema = z
   )
 
 type CreateFormData = z.infer<typeof createSchema>
+const SIN_PRODUCTOS: Awaited<ReturnType<typeof getProducts>> = []
+
 type Envio = { data: CreateFormData; mesa: TableOption | null; allowOverCapacity?: boolean }
 
 const FECHA_INVALIDA = 'Invalid reservation datetime'
@@ -162,6 +164,7 @@ export function CreateReservationForm({
   // la lista ya traiga ocupada su propia mesa.
   const [sinRespuesta, setSinRespuesta] = useState<{ huella: string; envio: Envio } | null>(null)
   const huellaMandada = useRef('')
+  const horariosVistos = useRef<{ clave: string; slots: AvailableSlot[] } | null>(null)
   const guardando = useGuardandoReserva()
   const buscandoHorarios = useBuscandoHorarios()
   const mesa = useMesaDelGiro()
@@ -209,16 +212,13 @@ export function CreateReservationForm({
   }, [suggestedSize, setValue])
 
   // Fetch APPOINTMENTS_SERVICE products for the service selector
-  const {
-    data: allProducts = [],
-    isLoading: productsLoading,
-    isFetching: productsFetching,
-  } = useQuery({
+  const productsQuery = useQuery({
     queryKey: ['products', venueId, 'all'],
     queryFn: () => getProducts(venueId!),
     enabled: !!venueId,
     staleTime: 60_000,
   })
+  const { data: allProducts = SIN_PRODUCTOS, isLoading: productsLoading } = productsQuery
 
   // All bookable products
   const bookableProducts = useMemo(
@@ -253,13 +253,14 @@ export function CreateReservationForm({
   const selectedProduct = useMemo(() => bookableProducts.find(p => p.id === watchProductId), [bookableProducts, watchProductId])
   const isAppointmentProduct = selectedProduct?.type === ProductType.APPOINTMENTS_SERVICE
 
-  const { data: reservationSettings, isFetched: modoSabido } = useQuery({
+  const settingsQuery = useQuery({
     queryKey: ['reservation-settings', venueId],
     queryFn: () => reservationService.getSettings(venueId),
     enabled: !!venueId,
     staleTime: 60_000,
     retry: 1,
   })
+  const { data: reservationSettings, isFetched: modoSabido } = settingsQuery
   const staffAware = isStaffAwareSettings({
     capacityMode: reservationSettings?.scheduling.capacityMode,
     showStaffPicker: reservationSettings?.publicBooking.showStaffPicker,
@@ -352,13 +353,17 @@ export function CreateReservationForm({
         includeFull: staffAware && isAppointmentProduct ? true : undefined,
         windowSemantics: staffAware && isAppointmentProduct ? 'base' : undefined,
       })
-      // Llegó la hora elegida con la ventana abierta: el SERVIDOR ya no la ofrece, pero la acepta con su mesa. Se queda en la lista.
-      const elegida = queryClient
-        .getQueryData<typeof nuevos>(claveDeHorarios)
-        ?.slots.find(slot => horaDe(slot) === getValues('startTime') && DateTime.fromISO(slot.startsAt) <= DateTime.now())
-      return elegida && !nuevos.slots.some(slot => slot.startsAt === elegida.startsAt)
-        ? { ...nuevos, slots: [elegida, ...nuevos.slots] }
-        : nuevos
+      // Llegó la hora elegida con esta ventana abierta: el SERVIDOR ya no la ofrece, pero la acepta con su mesa. Se queda en la
+      // lista mientras no la rechace. De otra ventana no: su mesa pudo ocuparse.
+      const clave = JSON.stringify(claveDeHorarios)
+      const vistos = horariosVistos.current?.clave === clave ? horariosVistos.current.slots : []
+      const elegida = vistos.find(slot => horaDe(slot) === getValues('startTime') && DateTime.fromISO(slot.startsAt) <= DateTime.now())
+      const lista =
+        elegida && !nuevos.slots.some(slot => slot.startsAt === elegida.startsAt)
+          ? { ...nuevos, slots: [elegida, ...nuevos.slots] }
+          : nuevos
+      horariosVistos.current = { clave, slots: lista.slots }
+      return lista
     },
     enabled: !!watchDate && modoSabido && !faltaServicio,
     retry: 1,
@@ -388,7 +393,12 @@ export function CreateReservationForm({
   const yaPaso = inicio < DateTime.now()
   // La lista guardada en memoria puede ser vieja: sólo la recién traída dice que algo ya no está libre.
   const listaAlDia = !!availabilityData && availabilityQuery.isFetchedAfterMount && !availabilityQuery.isError && !enDuda && !guardando
-  const noCargaron = falloDeCarga(availabilityQuery)
+  // Sin los Ajustes no se piden horarios: si ésos son los que no llegan, también se dice.
+  const noCargaron = falloDeCarga(modoSabido ? availabilityQuery : settingsQuery)
+  const reintentarHorarios = async () => {
+    if (!settingsQuery.data) await settingsQuery.refetch()
+    await queryClient.invalidateQueries({ queryKey: ['reservation-availability', venueId] })
+  }
   const mesaPerdida = mesaPedida && mesaPedida !== 'ninguna' && !mesaElegida ? mesaPedida : null
   const sinMesa =
     mesaPerdida || (availableSlots.length === 0 ? mesa.esComida : availableSlots.some(slot => slot.availableTables.length > 0))
@@ -503,7 +513,10 @@ export function CreateReservationForm({
       const status = error?.response?.status
       const message = error?.response?.data?.message ?? ''
       // Algo se ocupó mientras tanto: la lista se vuelve a pedir para que la mesa y la hora digan lo de ahora.
-      if (status === 409) void queryClient.invalidateQueries({ queryKey: ['reservation-availability', venueId] })
+      if (status === 409) {
+        horariosVistos.current = null
+        void queryClient.invalidateQueries({ queryKey: ['reservation-availability', venueId] })
+      }
       const code = getReservationConflictCode(error)
       if (status === 409 && code === 'OVER_CAPACITY_CONFIRMATION_REQUIRED') {
         setPorConfirmar({ envio: variables, abierta: true })
@@ -550,8 +563,9 @@ export function CreateReservationForm({
   // Expose submit to parent via ref
   const onSubmit = handleSubmit(data => {
     if (buscandoHorarios) return
-    // Un servicio recién creado aquí: hasta que llegue no se sabe cuánto dura.
-    if (watchProductId && !selectedProduct && productsFetching) {
+    // Un servicio recién creado aquí: hasta que llegue no se ve ni se sabe cuánto dura.
+    if (watchProductId && !selectedProduct && (productsQuery.isFetching || productsQuery.isError)) {
+      if (!productsQuery.isFetching) void productsQuery.refetch()
       toast({ title: t('form.loadingService') })
       return
     }
@@ -568,7 +582,11 @@ export function CreateReservationForm({
     const envio = { data, mesa: mesaElegida }
     // Una hora que ya pasó es quien llegó sin cita: no se pregunta. Lo demás que no cuadra, sí (como Toast y Cal.com).
     if ((avisoDeHora && !yaPaso) || mesaPerdida) {
-      return setPorConfirmar({ envio, abierta: true, aviso: [avisoDeHora || avisoDeCarga, avisoDeMesa].filter(Boolean).join(' ') })
+      return setPorConfirmar({
+        envio,
+        abierta: true,
+        aviso: ([avisoDeHora || avisoDeCarga, avisoDeMesa].filter(Boolean).join(' ') || sinMesa).trim(),
+      })
     }
     guardar(envio)
   })
@@ -637,6 +655,8 @@ export function CreateReservationForm({
               <Loader2 className="h-4 w-4 animate-spin" />
               {tCommon('loading')}
             </div>
+          ) : bookableProducts.length === 0 && falloDeCarga(productsQuery) ? (
+            <AvisoDeCarga query={productsQuery} hayDatos={false} />
           ) : bookableProducts.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border p-4 text-center space-y-2">
               <p className="text-sm text-muted-foreground">
@@ -738,7 +758,7 @@ export function CreateReservationForm({
           {avisoDeCarga && (
             <div role="status" className="flex flex-wrap items-center gap-2">
               <p className="text-xs text-destructive">{avisoDeCarga}</p>
-              <BotonReintentar query={availabilityQuery} />
+              <BotonReintentar query={{ ...(modoSabido ? availabilityQuery : settingsQuery), refetch: reintentarHorarios }} />
             </div>
           )}
 

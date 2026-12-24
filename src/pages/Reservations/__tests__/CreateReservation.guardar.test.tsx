@@ -146,6 +146,29 @@ const guardarAsi = async (aviso: RegExp) => {
   return red.envios[0].cuerpo
 }
 
+/** La ventana «Crear cita» como la abre el Calendario. */
+const ventana = (client: QueryClient, startTime: string) => {
+  const submitRef = { current: null as (() => void) | null }
+  return (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <CreateReservationForm defaultDate="2030-01-15" defaultStartTime={startTime} submitRef={submitRef} />
+        <BotonGuardarReserva submitRef={submitRef} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+}
+
+const mesa2 = { id: 'm2', number: '2', capacity: 5 }
+const conMesas = (slot: typeof lasDiez, ...mesas: (typeof mesa1)[]) => ({ ...slot, availableTables: mesas })
+const elegirMesa2 = async () => {
+  fireEvent.click(screen.getByRole('button', { name: /noTable/ }))
+  const buscador = screen.getByPlaceholderText('form.selectTable')
+  fireEvent.focus(buscador)
+  fireEvent.change(buscador, { target: { value: '5' } })
+  fireEvent.click(await screen.findByText('Mesa para 5'))
+}
+
 beforeEach(() => {
   red.envios.length = 0
   red.avisos.length = 0
@@ -233,16 +256,6 @@ describe('Crear cita: la hora elegida con la red lenta (D9)', () => {
     await waitFor(() => expect(guardar().disabled).toBe(false))
     expect((await guardada()).startsAt).toContain('T16:00')
   })
-
-  const mesa2 = { id: 'm2', number: '2', capacity: 5 }
-  const conMesas = (slot: typeof lasDiez, ...mesas: (typeof mesa1)[]) => ({ ...slot, availableTables: mesas })
-  const elegirMesa2 = async () => {
-    fireEvent.click(screen.getByRole('button', { name: /noTable/ }))
-    const buscador = screen.getByPlaceholderText('form.selectTable')
-    fireEvent.focus(buscador)
-    fireEvent.change(buscador, { target: { value: '5' } })
-    fireEvent.click(await screen.findByText('Mesa para 5'))
-  }
 
   it('la mesa elegida a mano se queda aunque cambien los horarios', async () => {
     red.disponibilidad = async () => ({ slots: [conMesas(lasDiez, mesa1, mesa2)] })
@@ -421,6 +434,47 @@ describe('Crear cita: la hora que se tocó en el Calendario (D9)', () => {
     }
   })
 
+  it('una hora que ya pasó no hereda la mesa de otra ventana: se dice, y se guarda sin ella', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-15T15:58:00.000Z') })
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      await desdeElCalendario('10:00', 60, client)
+      cleanup()
+      vi.setSystemTime(new Date('2030-01-15T16:02:00.000Z'))
+      red.disponibilidad = async () => ({ slots: [lasOnce] })
+      render(ventana(client, '10:00'))
+      fireEvent.change(screen.getByPlaceholderText('Nombre del invitado'), { target: { value: 'Luis' } })
+      await screen.findByText(/timePast/)
+      await waitFor(() => expect(guardar().disabled).toBe(false))
+      fireEvent.click(guardar())
+      await waitFor(() => expect(red.envios).toHaveLength(1))
+      expect(red.envios[0].cuerpo.tableId).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('si la mesa de la hora que ya empezó se ocupó, tras el rechazo se suelta y el siguiente toque guarda', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-15T15:58:00.000Z') })
+    try {
+      await desdeElCalendario('10:00')
+      await waitFor(() => expect(guardar().disabled).toBe(false))
+      vi.setSystemTime(new Date('2030-01-15T16:01:00.000Z'))
+      red.disponibilidad = async () => ({ slots: [lasOnce] })
+      fireEvent.click(guardar())
+      await waitFor(() => expect(red.envios).toHaveLength(1))
+      expect(red.envios[0].cuerpo.tableId).toBe('m1')
+      await act(async () => red.envios[0].fallar({ response: { status: 409, data: { message: 'Este horario ya esta reservado' } } }))
+      await screen.findByText(/timePast.*savedWithoutTable/)
+      await waitFor(() => expect(guardar().disabled).toBe(false))
+      fireEvent.click(guardar())
+      await waitFor(() => expect(red.envios).toHaveLength(2))
+      expect(red.envios[1].cuerpo.tableId).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('por personal, sin servicio no pide horarios ni dice que fallaron; al elegirlo los trae y guarda', async () => {
     red.modo = 'per_staff'
     red.quienLoHace = [{ staffId: 's1', staffVenueId: 'sv1' }]
@@ -451,6 +505,24 @@ describe('Crear cita: la hora que se tocó en el Calendario (D9)', () => {
     fireEvent.click(guardar())
     await waitFor(() => expect(red.envios).toHaveLength(1))
     expect(red.envios[0].cuerpo).toMatchObject({ startsAt: lasDiez.startsAt, productIds: ['p1'], windowSemantics: 'base' })
+  })
+
+  it('por personal, quitar el servicio con una mesa escogida dice que irá sin mesa, no que está lleno', async () => {
+    red.modo = 'per_staff'
+    red.quienLoHace = [{ staffId: 's1', staffVenueId: 'sv1' }]
+    red.disponibilidad = async () => ({ slots: [{ ...lasDiez, availableTables: [mesa1, mesa2] }] })
+    red.productos = [{ id: 'p1', name: 'Corte', type: 'APPOINTMENTS_SERVICE', active: true, price: 100, duration: 60 }]
+    render(ventana(new QueryClient({ defaultOptions: { queries: { retry: false } } }), '10:00'))
+    fireEvent.change(screen.getByPlaceholderText('Nombre del invitado'), { target: { value: 'Ana' } })
+    await screen.findByText('form.pickServiceFirst')
+    await elegirServicio()
+    await laHora('10:00')
+    await elegirMesa2()
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }))
+    await guardarAsi(/saveAnywayTitle.*savedWithoutTable/)
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    expect(red.envios[0].cuerpo.tableId).toBeUndefined()
+    expect(red.envios[0].cuerpo.allowOverCapacity).toBeFalsy()
   })
 
   it('con la lista vacía en un restaurante, dice que se guardará sin mesa', async () => {
