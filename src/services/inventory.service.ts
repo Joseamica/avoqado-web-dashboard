@@ -704,6 +704,7 @@ export interface ProductWizardStep1Data {
   duration?: number | null        // For APPOINTMENTS_SERVICE (minutes)
   maxParticipants?: number | null // For CLASS
   printStationId?: string | null  // Print-station override; null inherits from category
+  active?: boolean // «Disponible» al crear; sin él, el servidor lo deja activo
 }
 
 export interface ProductWizardStep2Data {

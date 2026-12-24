@@ -906,6 +906,7 @@
       "durationRequired": "Duration is required for appointments. Without it, the system can't offer correct time slots.",
       "durationMin": "Duration must be at least 5 minutes.",
       "durationMax": "Duration can't exceed 1440 minutes (24 hours).",
+      "durationInteger": "Duration must be a whole number of minutes",
       "maxParticipantsLabel": "Max participants",
       "maxParticipantsPlaceholder": "15",
       "photoLabel": "Photo",
@@ -928,6 +929,7 @@
       "bufferAfterPlaceholder": "e.g. 15",
       "bufferAfterMin": "Cleanup time cannot be negative",
       "bufferAfterMax": "Cleanup time cannot exceed 240 minutes",
+      "bufferAfterInteger": "Cleanup time must be a whole number of minutes",
       "bufferAfterHelp": "Optional. Blocks this much time after the appointment for cleanup or setup, and nobody can book it. The customer still sees when their service ends, not this."
     },
     "toasts": {

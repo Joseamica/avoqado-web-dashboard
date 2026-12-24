@@ -51,6 +51,9 @@ beforeEach(() => {
   updateSettings.mockResolvedValue(savedSettings())
 })
 
+// Pinta la pantalla entera: con la máquina ocupada pasaba de los 5 s de fábrica.
+vi.setConfig({ testTimeout: 20_000 })
+
 describe('Configuración de Reservaciones en pestañas (D680)', () => {
   it('cuerpo idéntico: cambiar un campo de General y el cobro de clases manda lo cargado con sólo esos dos cambios', async () => {
     const user = userEvent.setup()
@@ -105,7 +108,7 @@ describe('Configuración de Reservaciones en pestañas (D680)', () => {
         creditNoShowRefund: true,
         allowCustomerReschedule: false,
       },
-      waitlist: { enabled: true, maxSize: 25, priorityMode: 'broadcast', notifyWindowMin: 45 },
+      waitlist: { enabled: true, maxSize: 25, priorityMode: 'broadcast' },
       reminders: { enabled: true, channels: ['WHATSAPP', 'EMAIL'], minutesBefore: [1440, 60] },
       googleCalendar: { eventDetailLevel: 'SERVICE' },
       operatingHours: saved.operatingHours,

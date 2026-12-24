@@ -207,6 +207,8 @@ const opcionesDeAgrupar = async () => {
 }
 
 beforeEach(() => {
+  // Las reservas son «hoy a las 10:00»: con el reloj de verdad, a mediodía ya pasaron.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-15T12:00:00.000Z') })
   red.venue.type = 'SALON'
   red.idioma = 'es'
   red.reservas = [reserva()]
@@ -214,7 +216,10 @@ beforeEach(() => {
   red.pedidos = []
   vi.mocked(localStorage.getItem).mockImplementation(() => null)
 })
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 describe('Resumen: la columna de la mesa', () => {
   it('restaurante: «Mesa» sale aunque ninguna reserva tenga', async () => {
@@ -287,19 +292,12 @@ describe('Detalle: el renglón de la mesa', () => {
 
 describe('Alta: el campo de la mesa', () => {
   const elegirHora = async () => fireEvent.click(await screen.findByRole('button', { name: '10:00' }))
-  // El primer toque vuelve a pedir los horarios con esa mesa y, mientras llegan, la elección se borra: queda con el segundo.
-  // Es de antes de este cambio (también en un restaurante) y está reportado aparte.
-  const elegirHoraConMesa = async () => {
-    await elegirHora()
-    await waitFor(() => expect(red.pedidos.some(u => /availability.*tableId=t1/.test(u))).toBe(true))
-    await elegirHora()
-  }
 
   it('restaurante con mesas: «Mesa», con la primera ya puesta y «Sin mesa»', async () => {
     red.venue.type = 'RESTAURANT'
     red.mesasLibres = [{ id: 't1', number: '3', capacity: 4 }]
     pintar(<CreateReservationForm />)
-    await elegirHoraConMesa()
+    await elegirHora()
     expect(await screen.findByText('Mesa')).toBeInTheDocument()
     expect(screen.getByText('Mesa 3 (4 personas)')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sin mesa' }))
@@ -318,7 +316,7 @@ describe('Alta: el campo de la mesa', () => {
   it('🔴 estética con mesas: se ve la que se va a guardar, como «Estación»', async () => {
     red.mesasLibres = [{ id: 't1', number: '3', capacity: 4 }]
     pintar(<CreateReservationForm />)
-    await elegirHoraConMesa()
+    await elegirHora()
     expect(await screen.findByText('Estación 3 (4 personas)')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sin estación' }))
     expect(await screen.findByPlaceholderText('Seleccionar estación')).toBeInTheDocument()

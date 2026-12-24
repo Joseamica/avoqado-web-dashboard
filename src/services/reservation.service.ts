@@ -42,6 +42,8 @@ export interface AvailabilityQueryParams {
   productId?: string
   productIds?: string[]
   includeFull?: boolean
+  /** También las horas que ya pasaron. */
+  includePast?: boolean
   windowSemantics?: 'base'
   reservationId?: string
 }
@@ -80,8 +82,13 @@ export const reservationService = {
     return response.data
   },
 
-  async createReservation(venueId: string, data: CreateReservationRequest): Promise<Reservation> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations`, data)
+  /** Con `llave`, repetir el mismo envío devuelve la reserva ya creada en vez de crear otra. */
+  async createReservation(venueId: string, data: CreateReservationRequest, llave: string): Promise<Reservation> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations`, data, {
+      headers: { 'Idempotency-Key': llave },
+      // Mientras guarda no se puede cerrar la ventana: sin plazo, una red colgada la dejaría así.
+      timeout: PLAZO_DE_UN_CAMBIO.timeout,
+    })
     return response.data
   },
 
@@ -198,10 +205,14 @@ export const reservationService = {
     if (params.productId) searchParams.append('productId', params.productId)
     if (params.productIds?.length) searchParams.append('productIds', params.productIds.join(','))
     if (params.includeFull !== undefined) searchParams.append('includeFull', String(params.includeFull))
+    if (params.includePast) searchParams.append('includePast', 'true')
     if (params.windowSemantics) searchParams.append('windowSemantics', params.windowSemantics)
     if (params.reservationId) searchParams.append('reservationId', params.reservationId)
 
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/availability?${searchParams}`)
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/availability?${searchParams}`, {
+      // Crear cita espera esta lista para guardar: una red colgada no la deja así.
+      timeout: 15_000,
+    })
     return response.data
   },
 
@@ -243,7 +254,7 @@ export const reservationService = {
   // ==================== SETTINGS ====================
 
   async getSettings(venueId: string): Promise<ReservationSettings> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/settings`)
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/settings`, { timeout: 15_000 })
     return response.data
   },
 
@@ -263,7 +274,7 @@ export const reservationService = {
   },
 
   async getProductStaff(venueId: string, productId: string): Promise<ProductStaffResult> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`)
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, { timeout: 15_000 })
     return response.data
   },
 

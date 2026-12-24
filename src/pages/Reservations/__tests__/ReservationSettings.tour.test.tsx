@@ -46,6 +46,9 @@ beforeEach(() => {
   getSettings.mockResolvedValue(savedSettings())
 })
 
+// Pinta la pantalla entera: con la máquina ocupada pasaba de los 5 s de fábrica.
+vi.setConfig({ testTimeout: 20_000 })
+
 describe('Tour de Configuración de Reservaciones en pestañas (D680)', () => {
   // El motor de driver.js es el de verdad: si «Siguiente» se atora o un paso señala algo oculto
   // después de la bienvenida (p. ej. al pasar de General a Clases), esta prueba truena.
