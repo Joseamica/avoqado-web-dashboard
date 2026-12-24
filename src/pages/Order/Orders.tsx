@@ -797,8 +797,8 @@ export default function Orders() {
         // Mesa (Table)
         accessorFn: row => row.table?.number || '-',
         id: 'tableName',
-        meta: { label: t('columns.table') },
-        header: t('columns.table'),
+        meta: { label: term('table') },
+        header: term('table'),
         cell: info => <span className="text-sm text-foreground">{info.getValue() as string}</span>,
       },
       {
@@ -812,8 +812,8 @@ export default function Orders() {
           return `${firstName} ${lastInitial}`.trim() || '-'
         },
         id: 'waiterName',
-        meta: { label: t('columns.waiter') },
-        header: () => renderSortableHeader(t('columns.waiter'), 'waiterName'),
+        meta: { label: term('waiter') },
+        header: () => renderSortableHeader(term('waiter'), 'waiterName'),
         cell: info => <span className="text-sm text-foreground">{info.getValue() as string}</span>,
       },
       {
@@ -909,7 +909,7 @@ export default function Orders() {
     ],
     // formatDate/formatTime/venueTimezoneShort/sortField/sortOrder are captured transitively
     // through renderSortableHeader, so they are not direct deps of this useMemo.
-    [t, tCommon, isSuperAdmin, hasChatbot, renderSortableHeader, canCreateManualPayment, navigate, fullBasePath],
+    [t, term, tCommon, isSuperAdmin, hasChatbot, renderSortableHeader, canCreateManualPayment, navigate, fullBasePath],
   )
 
   // Filter columns based on visibility settings
@@ -1084,15 +1084,15 @@ export default function Orders() {
       { id: 'orderNumber', label: t('columns.orderNumber'), defaultSelected: true, required: true },
       { id: 'type', label: t('columns.type'), defaultSelected: true },
       { id: 'customerName', label: t('columns.customer', { defaultValue: 'Cliente' }), defaultSelected: false },
-      { id: 'tableName', label: t('columns.table'), defaultSelected: true },
-      { id: 'waiterName', label: t('columns.waiter'), defaultSelected: true },
+      { id: 'tableName', label: term('table'), defaultSelected: true },
+      { id: 'waiterName', label: term('waiter'), defaultSelected: true },
       { id: 'status', label: t('columns.status'), defaultSelected: true },
       { id: 'productsCount', label: t('columns.products', { defaultValue: 'Productos' }), defaultSelected: false },
       { id: 'tipAmount', label: t('columns.tip'), defaultSelected: true },
       { id: 'total', label: t('columns.total'), defaultSelected: true },
       { id: 'orderId', label: 'ID', defaultSelected: false },
     ],
-    [t],
+    [t, term],
   )
 
   // Filters forwarded to the export endpoint — mirrors the listing query params.
@@ -1112,12 +1112,12 @@ export default function Orders() {
     const out: Array<{ label: string; value: string }> = []
     if (listStatuses) out.push({ label: t('columns.status'), value: listStatuses.join(', ') })
     if (typeFilter.length > 0) out.push({ label: t('columns.type'), value: typeFilter.join(', ') })
-    if (tableFilter.length > 0) out.push({ label: t('columns.table'), value: `${tableFilter.length}` })
-    if (waiterFilter.length > 0) out.push({ label: t('columns.waiter'), value: `${waiterFilter.length}` })
+    if (tableFilter.length > 0) out.push({ label: term('table'), value: `${tableFilter.length}` })
+    if (waiterFilter.length > 0) out.push({ label: term('waiter'), value: `${waiterFilter.length}` })
     if (debouncedSearchTerm) out.push({ label: t('search', { defaultValue: 'Búsqueda' }), value: debouncedSearchTerm })
     if (conAnulados) out.push({ label: t('filters.withVoids'), value: t('filters.withVoidsOn') })
     return out
-  }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm, conAnulados, t])
+  }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm, conAnulados, t, term])
 
   return (
     <div className={`p-4 bg-background text-foreground`}>
@@ -1223,7 +1223,7 @@ export default function Orders() {
                   <div className="relative">
                     <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      placeholder={t('searchPlaceholder')}
+                      placeholder={t('searchPlaceholder', { table: term('table').toLowerCase(), waiter: term('waiter').toLowerCase() })}
                       value={searchTerm}
                       onChange={e => setSearchTerm(e.target.value)}
                       onKeyDown={e => {
@@ -1314,7 +1314,7 @@ export default function Orders() {
 
               {/* Table Filter Pill */}
               <FilterPill
-                label={t('columns.table')}
+                label={term('table')}
                 activeValue={getFilterDisplayLabel(
                   tableFilter,
                   tables.map((tb: any) => ({
@@ -1327,7 +1327,7 @@ export default function Orders() {
               >
                 <CheckboxFilterContent
                   fuente={filterOptionsQuery}
-                  title={`Filtrar por: ${t('columns.table').toLowerCase()}`}
+                  title={`Filtrar por: ${term('table').toLowerCase()}`}
                   options={tables.map((tb: any) => ({
                     value: tb.id,
                     label: tb.area?.name ? `${tb.area.name} - ${tb.number}` : tb.number,
@@ -1335,13 +1335,13 @@ export default function Orders() {
                   selectedValues={tableFilter}
                   onApply={setTableFilter}
                   searchable={tables.length > 5}
-                  searchPlaceholder="Buscar mesa..."
+                  searchPlaceholder={`Buscar ${term('table').toLowerCase()}...`}
                 />
               </FilterPill>
 
               {/* Waiter Filter Pill */}
               <FilterPill
-                label={t('columns.waiter')}
+                label={term('waiter')}
                 activeValue={getFilterDisplayLabel(
                   waiterFilter,
                   waiterOptions.map((w: any) => ({
@@ -1354,7 +1354,7 @@ export default function Orders() {
               >
                 <CheckboxFilterContent
                   fuente={filterOptionsQuery}
-                  title={`Filtrar por: ${t('columns.waiter').toLowerCase()}`}
+                  title={`Filtrar por: ${term('waiter').toLowerCase()}`}
                   options={waiterOptions.map((w: any) => ({
                     value: w.id,
                     label: `${w.firstName} ${w.lastName}`.trim(),
@@ -1443,8 +1443,8 @@ export default function Orders() {
                 { id: 'customerName', label: t('columns.customer'), visible: visibleColumns.includes('customerName') },
                 { id: 'type', label: t('columns.type'), visible: visibleColumns.includes('type') },
                 { id: 'productsCount', label: t('columns.products'), visible: visibleColumns.includes('productsCount') },
-                { id: 'tableName', label: t('columns.table'), visible: visibleColumns.includes('tableName') },
-                { id: 'waiterName', label: t('columns.waiter'), visible: visibleColumns.includes('waiterName') },
+                { id: 'tableName', label: term('table'), visible: visibleColumns.includes('tableName') },
+                { id: 'waiterName', label: term('waiter'), visible: visibleColumns.includes('waiterName') },
                 { id: 'status', label: t('columns.status'), visible: visibleColumns.includes('status') },
                 { id: 'tipAmount', label: t('columns.tip'), visible: visibleColumns.includes('tipAmount') },
                 { id: 'total', label: t('columns.total'), visible: visibleColumns.includes('total'), disabled: true },
@@ -1609,7 +1609,7 @@ export default function Orders() {
             <div className="grid grid-cols-2 gap-4">
               {/* Table dropdown */}
               <div className="space-y-2">
-                <Label htmlFor="edit-table">{t('columns.table')}</Label>
+                <Label htmlFor="edit-table">{term('table')}</Label>
                 <Select
                   value={editValues.tableId || 'none'}
                   onValueChange={value => setEditValues(prev => ({ ...prev, tableId: value === 'none' ? '' : value }))}
@@ -1630,7 +1630,7 @@ export default function Orders() {
 
               {/* Waiter dropdown */}
               <div className="space-y-2">
-                <Label htmlFor="edit-waiter">{t('columns.waiter')}</Label>
+                <Label htmlFor="edit-waiter">{term('waiter')}</Label>
                 <Select
                   value={editValues.servedById || 'none'}
                   onValueChange={value => setEditValues(prev => ({ ...prev, servedById: value === 'none' ? '' : value }))}
