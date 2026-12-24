@@ -149,20 +149,29 @@
     "finish": "Terminar onboarding →",
     "state": {
       "label": "Estado:",
+      "awaitingPayment": "Esperando tu pago",
       "awaitingSpei": "Esperando comprobante SPEI",
       "speiReceived": "Comprobante recibido — revisando",
       "paid": "Pago confirmado",
       "shipped": "Tu terminal está en camino",
       "delivered": "Entregada",
-      "rejected": "Pedido cancelado"
+      "rejected": "Pedido cancelado",
+      "preparing": "Estamos preparando tu terminal",
+      "proofRejected": "Necesitamos otro comprobante",
+      "expired": "Pedido vencido"
     },
     "help": {
-      "awaitingSpei": "Sube tu comprobante desde TPV → Pedidos cuando estés listo.",
+      "awaitingPayment": "Si ya pagaste, se actualiza sola en unos minutos. Si no terminaste de pagar, intenta de nuevo.",
+      "awaitingSpei": "Sube tu comprobante desde Dispositivos → Pedidos cuando estés listo.",
       "speiReceived": "Te notificaremos por correo cuando lo aprobemos.",
       "paid": "La enviamos en cuanto aprobemos tus documentos.",
-      "shipped": "Te enviamos los detalles de envío al correo.",
-      "delivered": "Empieza a cobrar desde TPV → Equipos.",
-      "rejected": "Puedes intentar de nuevo o saltar este paso."
+      "shipped": "La paquetería y el número de guía están en tu pedido, en Dispositivos → Pedidos.",
+      "delivered": "Encuéntrala en Dispositivos para empezar a cobrar.",
+      "rejected": "Puedes intentar de nuevo o saltar este paso.",
+      "preparing": "Cuando salga te mandamos el número de guía por correo.",
+      "rejectionReason": "Motivo: {{reason}}",
+      "proofRejected": "Si ya transferiste el total, no vuelvas a pagar: al terminar, sube otro comprobante desde Dispositivos → Pedidos.",
+      "expiredSpei": "Si ya transferiste, no vuelvas a pagar: escríbenos a hola@avoqado.io con tu comprobante y el número de este pedido."
     }
   },
   "businessType": {

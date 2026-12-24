@@ -25,7 +25,9 @@ import { MapPin, ShoppingBag } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { TPV_CATALOG, formatMxnCents } from '@/config/tpvCatalog'
-import { tpvOrderService } from '@/services/tpvOrder.service'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { detalleNoCargo, esNoEncontrado } from '@/lib/falloDeCarga'
+import { tpvOrderService, type TerminalOrder } from '@/services/tpvOrder.service'
 import { TerminalPurchaseWizard } from '@/pages/Tpv/components/purchase-wizard/TerminalPurchaseWizard'
 import type { StepProps } from '../types'
 // (venueId is threaded explicitly to the wizard — required on /setup where
@@ -54,13 +56,25 @@ const CATALOG_SUMMARY = [
 // Both fields live on TerminalOrder (paymentStatus, fulfillmentStatus). The
 // "shown" state is derived from whichever signal is most informative for the
 // user right now — payment first (until PAID), then fulfillment.
-function deriveOrderState(order: { paymentStatus: string; fulfillmentStatus: string }, t: any) {
+function deriveOrderState(
+  order: Pick<TerminalOrder, 'paymentStatus' | 'fulfillmentStatus' | 'paymentMethod' | 'speiRejectionReason'>,
+  t: any,
+) {
   // Payment hasn't completed yet — paymentStatus is the leading signal.
+  if (order.paymentStatus === 'AWAITING_PAYMENT') {
+    return {
+      label: t('step9.state.awaitingPayment', { defaultValue: 'Esperando tu pago' }),
+      help: t('step9.help.awaitingPayment', {
+        defaultValue: 'Si ya pagaste, se actualiza sola en unos minutos. Si no terminaste de pagar, intenta de nuevo.',
+      }),
+      isTerminal: true,
+    }
+  }
   if (order.paymentStatus === 'AWAITING_PROOF') {
     return {
       label: t('step9.state.awaitingSpei', { defaultValue: 'Esperando comprobante SPEI' }),
       help: t('step9.help.awaitingSpei', {
-        defaultValue: 'Sube tu comprobante desde TPV → Pedidos cuando estés listo.',
+        defaultValue: 'Sube tu comprobante desde Dispositivos → Pedidos cuando estés listo.',
       }),
       isTerminal: false,
     }
@@ -74,17 +88,40 @@ function deriveOrderState(order: { paymentStatus: string; fulfillmentStatus: str
       isTerminal: false,
     }
   }
-  if (
-    order.paymentStatus === 'REJECTED' ||
-    order.paymentStatus === 'EXPIRED' ||
-    order.paymentStatus === 'REFUNDED' ||
-    order.fulfillmentStatus === 'CANCELLED'
-  ) {
+  if (order.paymentStatus === 'REFUNDED' || order.fulfillmentStatus === 'CANCELLED') {
     return {
       label: t('step9.state.rejected', { defaultValue: 'Pedido cancelado' }),
       help: t('step9.help.rejected', {
         defaultValue: 'Puedes intentar de nuevo o saltar este paso.',
       }),
+      isTerminal: true,
+    }
+  }
+  // Rechazar un comprobante no cancela el pedido: ofrecerle otra terminal lo invitaba a pagar dos veces (hz:7ec64f51:D9).
+  if (order.paymentStatus === 'REJECTED') {
+    const motivo = order.speiRejectionReason
+      ? `${t('step9.help.rejectionReason', { defaultValue: 'Motivo: {{reason}}', reason: order.speiRejectionReason })}\n`
+      : ''
+    return {
+      label: t('step9.state.proofRejected', { defaultValue: 'Necesitamos otro comprobante' }),
+      help:
+        motivo +
+        t('step9.help.proofRejected', {
+          defaultValue: 'Si ya transferiste el total, no vuelvas a pagar: al terminar, sube otro comprobante desde Dispositivos → Pedidos.',
+        }),
+      isTerminal: false,
+    }
+  }
+  if (order.paymentStatus === 'EXPIRED') {
+    return {
+      label: t('step9.state.expired', { defaultValue: 'Pedido vencido' }),
+      help:
+        order.paymentMethod === 'SPEI'
+          ? t('step9.help.expiredSpei', {
+              defaultValue:
+                'Si ya transferiste, no vuelvas a pagar: escríbenos a hola@avoqado.io con tu comprobante y el número de este pedido.',
+            })
+          : t('step9.help.rejected', { defaultValue: 'Puedes intentar de nuevo o saltar este paso.' }),
       isTerminal: true,
     }
   }
@@ -98,11 +135,18 @@ function deriveOrderState(order: { paymentStatus: string; fulfillmentStatus: str
       isTerminal: false,
     }
   }
-  if (order.fulfillmentStatus === 'SERIALS_ASSIGNED' || order.fulfillmentStatus === 'SHIPPED') {
+  if (order.fulfillmentStatus === 'SERIALS_ASSIGNED') {
+    return {
+      label: t('step9.state.preparing', { defaultValue: 'Estamos preparando tu terminal' }),
+      help: t('step9.help.preparing', { defaultValue: 'Cuando salga te mandamos el número de guía por correo.' }),
+      isTerminal: false,
+    }
+  }
+  if (order.fulfillmentStatus === 'SHIPPED') {
     return {
       label: t('step9.state.shipped', { defaultValue: 'Tu terminal está en camino' }),
       help: t('step9.help.shipped', {
-        defaultValue: 'Te enviamos los detalles de envío al correo.',
+        defaultValue: 'La paquetería y el número de guía están en tu pedido, en Dispositivos → Pedidos.',
       }),
       isTerminal: false,
     }
@@ -111,7 +155,7 @@ function deriveOrderState(order: { paymentStatus: string; fulfillmentStatus: str
     return {
       label: t('step9.state.delivered', { defaultValue: 'Entregada' }),
       help: t('step9.help.delivered', {
-        defaultValue: 'Empieza a cobrar desde TPV → Equipos.',
+        defaultValue: 'Encuéntrala en Dispositivos para empezar a cobrar.',
       }),
       isTerminal: false,
     }
@@ -143,21 +187,31 @@ export function BuyTpvStep({ onNext, venueId, tpvOrderId }: BuyTpvStepProps) {
   //      resolveTpvPurchase already does this server-side, but we also do it
   //      client-side so the UI hydrates even if the backend payload missed it.
   //   3. No venueId → can't query; render View A.
-  const { data: order, isLoading: orderLoading } = useQuery({
+  const orderQuery = useQuery({
     queryKey: ['tpv-order-onboarding', venueId, resolvedOrderId],
     queryFn: async () => {
       if (!venueId) return null
       if (resolvedOrderId) {
-        return tpvOrderService.getById(venueId, resolvedOrderId).catch(() => null)
+        // Sólo un 404 es «no hay pedido»: una lectura que falla no puede ofrecerle comprar otra a quien ya pagó.
+        return tpvOrderService.getById(venueId, resolvedOrderId).catch(e => {
+          if (esNoEncontrado(e)) return null
+          throw e
+        })
       }
       const list = await tpvOrderService.listForVenue(venueId)
       return list[0] ?? null
     },
     enabled: Boolean(venueId),
+    // Al volver al paso se lee otra vez: un «no hay pedido» guardado de antes de comprar le ofrecería otra terminal.
+    gcTime: 0,
     // The order's status can change mid-onboarding (e.g. SPEI gets approved).
     // Refetch when window regains focus so the user sees the latest state.
     refetchOnWindowFocus: true,
+    // Al volver de Stripe, el pago se confirma unos segundos después (igual que en el detalle del pedido).
+    refetchInterval: q => (q.state.data?.paymentStatus === 'AWAITING_PAYMENT' ? 3000 : false),
   })
+
+  const { data: order, isLoading: orderLoading } = orderQuery
 
   const handleSkip = () =>
     onNext({
@@ -206,53 +260,39 @@ export function BuyTpvStep({ onNext, venueId, tpvOrderId }: BuyTpvStepProps) {
   // -------- View B: order exists --------
   if (order) {
     const stateMsg = deriveOrderState(order, t)
-    const itemsLabel = order.items
-      .map(item => `${item.quantity}× ${TPV_CATALOG[item.catalogKey]?.name ?? item.productName}`)
-      .join(', ')
+    const itemsLabel = order.items.map(item => `${item.quantity}× ${TPV_CATALOG[item.catalogKey]?.name ?? item.productName}`).join(', ')
 
     return (
       <div className="flex flex-col gap-8 max-w-2xl mx-auto">
         <header>
           <h1 className="text-2xl font-semibold sm:text-3xl">
-            ✓ {t('step9.orderCreated', { defaultValue: 'Pedido' })} {order.orderNumber}
+            {!stateMsg.isTerminal && '✓ '}
+            {t('step9.orderCreated', { defaultValue: 'Pedido' })} {order.orderNumber}
           </h1>
         </header>
 
         <Card className="p-6 flex flex-col gap-4 border-input">
           <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-            <span className="text-muted-foreground">
-              {t('step9.product', { defaultValue: 'Producto:' })}
-            </span>
+            <span className="text-muted-foreground">{t('step9.product', { defaultValue: 'Producto:' })}</span>
             <span>{itemsLabel}</span>
-            <span className="text-muted-foreground">
-              {t('step9.total', { defaultValue: 'Total:' })}
-            </span>
+            <span className="text-muted-foreground">{t('step9.total', { defaultValue: 'Total:' })}</span>
             <span>
               {formatMxnCents(order.totalCents)} {t('step9.includeTax', { defaultValue: '(con IVA)' })}
             </span>
-            <span className="text-muted-foreground">
-              {t('step9.state.label', { defaultValue: 'Estado:' })}
-            </span>
+            <span className="text-muted-foreground">{t('step9.state.label', { defaultValue: 'Estado:' })}</span>
             <span className="font-medium">{stateMsg.label}</span>
-            <span className="text-muted-foreground">
-              {t('step9.shippingTo', { defaultValue: 'Envío a:' })}
-            </span>
+            <span className="text-muted-foreground">{t('step9.shippingTo', { defaultValue: 'Envío a:' })}</span>
             <span className="flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
               {[order.shippingAddress, order.shippingCity, order.shippingState].filter(Boolean).join(', ')}
             </span>
           </div>
-          {stateMsg.help && <p className="text-xs text-muted-foreground">{stateMsg.help}</p>}
+          {stateMsg.help && <p className="text-xs text-muted-foreground whitespace-pre-line">{stateMsg.help}</p>}
         </Card>
 
         <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-input">
           {stateMsg.isTerminal && venueId && (
-            <Button
-              variant="outline"
-              onClick={() => setWizardOpen(true)}
-              className="rounded-full"
-              data-tour="onboarding-tpv-retry"
-            >
+            <Button variant="outline" onClick={() => setWizardOpen(true)} className="rounded-full" data-tour="onboarding-tpv-retry">
               {t('step9.retry', { defaultValue: 'Intentar de nuevo' })}
             </Button>
           )}
@@ -260,11 +300,7 @@ export function BuyTpvStep({ onNext, venueId, tpvOrderId }: BuyTpvStepProps) {
               order state. Buying a TPV is optional; the merchant can finish
               onboarding with a pending SPEI, a paid order, a shipped order,
               or even a rejected order. */}
-          <Button
-            onClick={handleFinish}
-            className="rounded-full sm:ml-auto"
-            data-tour="onboarding-tpv-finish"
-          >
+          <Button onClick={handleFinish} className="rounded-full sm:ml-auto" data-tour="onboarding-tpv-finish">
             {t('step9.finish', { defaultValue: 'Terminar onboarding →' })}
           </Button>
         </div>
@@ -278,6 +314,18 @@ export function BuyTpvStep({ onNext, venueId, tpvOrderId }: BuyTpvStepProps) {
             onComplete={handleWizardComplete}
           />
         )}
+      </div>
+    )
+  }
+
+  // -------- No se pudo leer: ni «no hay pedido» ni una venta --------
+  if (venueId && detalleNoCargo(orderQuery)) {
+    return (
+      <div className="flex flex-col gap-8 max-w-2xl mx-auto">
+        <AvisoDeCarga query={orderQuery} hayDatos={false} />
+        <Button onClick={handleFinish} className="rounded-full sm:ml-auto">
+          {t('step9.finish', { defaultValue: 'Terminar onboarding →' })}
+        </Button>
       </div>
     )
   }
@@ -299,9 +347,7 @@ export function BuyTpvStep({ onNext, venueId, tpvOrderId }: BuyTpvStepProps) {
       <Card className="p-6 flex flex-col gap-4 border-input">
         <div className="flex items-center gap-2">
           <ShoppingBag className="h-4 w-4 text-muted-foreground" />
-          <p className="font-medium text-sm">
-            {t('step9.catalogHeading', { defaultValue: 'Modelos disponibles' })}
-          </p>
+          <p className="font-medium text-sm">{t('step9.catalogHeading', { defaultValue: 'Modelos disponibles' })}</p>
         </div>
         <ul className="text-sm space-y-1.5">
           {CATALOG_SUMMARY.map(m => {
