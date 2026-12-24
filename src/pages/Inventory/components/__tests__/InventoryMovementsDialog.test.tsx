@@ -39,6 +39,13 @@ describe('Movimientos de un producto (hz:a71fa74a:D5)', () => {
     expect(screen.queryByText(/movements\.types/)).not.toBeInTheDocument()
   })
 
+  it('sin movimientos lo dice, en vez de enseñar la llave del texto (hz:a71fa74a:D8)', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { data: [] } })
+    abre()
+    expect(await screen.findByText(en.rawMaterials.movements.noRecentMovements)).toBeInTheDocument()
+    expect(screen.queryByText('noData')).not.toBeInTheDocument()
+  })
+
   // Los tipos que guarda el servidor (MovementType y RawMaterialMovementType): sin su texto, la etiqueta enseña la llave.
   it.each([
     'PURCHASE',
