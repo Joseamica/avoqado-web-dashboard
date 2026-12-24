@@ -8,7 +8,6 @@ import { Badge } from '@/components/ui/badge'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
-import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -39,7 +38,7 @@ import {
   ArrowUpDown,
   Info,
 } from 'lucide-react'
-import { AvisoDeHoras } from './components/AvisoDeHoras'
+import { AvisoDeHoras, LeyendaDelDia } from './components/AvisoDeHoras'
 import { SalesByItemChart } from './components/SalesByItemChart'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { agruparVentasPorFamilia } from './salesByItemFamilies'
@@ -879,7 +878,7 @@ export default function SalesByItem() {
           showCompare={false}
           horaDeCorte={HORA_DE_CORTE}
         />
-        <LeyendaDelCorte />
+        <LeyendaDelDia {...(hoursFilter === 'custom' && { inicio: customStartHour, fin: customEndHour })} />
       </div>
 
       {/* Control Pills */}

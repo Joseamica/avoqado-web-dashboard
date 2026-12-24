@@ -9,7 +9,6 @@ import { Badge } from '@/components/ui/badge'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
-import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { RadioGroup } from '@/components/ui/radio-group'
@@ -29,7 +28,7 @@ import {
   type ReportType,
 } from '@/services/reports/salesByCategory.service'
 import { ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Download, MoreVertical, Tags, Settings2, ArrowUpDown } from 'lucide-react'
-import { AvisoDeHoras } from './components/AvisoDeHoras'
+import { AvisoDeHoras, LeyendaDelDia } from './components/AvisoDeHoras'
 import { SalesByCategoryChart } from './components/SalesByCategoryChart'
 import { agruparPorArea, ajusteDeRedondeo, csvDeVentasPorCategoria, hayAreas, margen, ordenarCategorias } from './salesByCategoryAreas'
 
@@ -676,7 +675,7 @@ export default function SalesByCategory() {
           showCompare={false}
           horaDeCorte={HORA_DE_CORTE}
         />
-        <LeyendaDelCorte />
+        <LeyendaDelDia {...(hoursFilter === 'custom' && { inicio: customStartHour, fin: customEndHour })} />
       </div>
 
       {/* Control Pills */}

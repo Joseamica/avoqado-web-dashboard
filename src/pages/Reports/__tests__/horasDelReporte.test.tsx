@@ -3,7 +3,8 @@
  *
  * 🔴 Lo que protege:
  *  1. Con una hora borrada, «Aplicar» se apaga y dice por qué: el SERVIDOR no filtra con una hora vacía y salía el día entero.
- *  2. Un horario que pasa de medianoche (20:00 a 02:00) sí se aplica, avisa que termina al día siguiente y viaja tal cual.
+ *  2. Un horario que pasa de medianoche (22:00 a 06:00) sí se aplica, avisa que termina al día siguiente y viaja tal cual.
+ *  3. Con ese horario, la leyenda junto a la fecha dice el día que de verdad se lee: ya no va de 4:00 a. m. a 4:00 a. m.
  */
 import i18n from '@/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -43,6 +44,8 @@ import SalesByItem from '../SalesByItem'
 
 const FALTA = 'Escribe la hora de inicio y la de fin.'
 const SIGUIENTE = 'Termina al día siguiente.'
+const DEL_CORTE = 'Días de 4:00 a. m. a 4:00 a. m. del día siguiente'
+const DEL_HORARIO = 'Días de 22:00 a 06:00 del día siguiente'
 
 async function abrirPersonalizado(Pantalla: ComponentType) {
   render(
@@ -89,14 +92,27 @@ describe.each([
     }
   })
 
-  it('de 20:00 a 02:00 se aplica, avisa que termina al día siguiente y pide esas horas', async () => {
+  it('de 22:00 a 06:00 se aplica, avisa que termina al día siguiente, pide esas horas y la leyenda dice ese día', async () => {
     await abrirPersonalizado(Pantalla)
     expect(screen.queryByText(SIGUIENTE)).toBeNull()
-    escribir(inicio(), '20:00')
-    escribir(fin(), '02:00')
+    escribir(inicio(), '22:00')
+    escribir(fin(), '06:00')
     expect(screen.getByText(SIGUIENTE)).toBeInTheDocument()
     expect(aplicar()).toBeEnabled()
+    // Todavía sin aplicar, el reporte sigue siendo el de antes.
+    expect(screen.getByText(DEL_CORTE)).toBeInTheDocument()
     fireEvent.click(aplicar())
-    await waitFor(() => expect(pedir).toHaveBeenLastCalledWith(expect.objectContaining({ startHour: '20:00', endHour: '02:00' })))
+    await waitFor(() => expect(pedir).toHaveBeenLastCalledWith(expect.objectContaining({ startHour: '22:00', endHour: '06:00' })))
+    expect(screen.getByText(DEL_HORARIO)).toBeInTheDocument()
+    expect(screen.queryByText(DEL_CORTE)).toBeNull()
+  })
+
+  it('un horario que no pasa de medianoche deja la leyenda del corte', async () => {
+    await abrirPersonalizado(Pantalla)
+    escribir(inicio(), '06:00')
+    escribir(fin(), '14:18')
+    fireEvent.click(aplicar())
+    await waitFor(() => expect(pedir).toHaveBeenLastCalledWith(expect.objectContaining({ startHour: '06:00', endHour: '14:18' })))
+    expect(screen.getByText(DEL_CORTE)).toBeInTheDocument()
   })
 })

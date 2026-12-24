@@ -1087,6 +1087,7 @@
         "end": "Hora fin",
         "missingHour": "Escribe la hora de inicio y la de fin.",
         "endsNextDay": "Termina al día siguiente.",
+        "dayOfTheSchedule": "Días de {{start}} a {{end}} del día siguiente",
         "options": {
           "all": "Todo el día",
           "allDesc": "Incluir todas las horas (0:00-23:59)",

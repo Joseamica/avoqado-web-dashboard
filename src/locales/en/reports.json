@@ -1087,6 +1087,7 @@
         "end": "End time",
         "missingHour": "Enter the start and end times.",
         "endsNextDay": "Ends the next day.",
+        "dayOfTheSchedule": "Days run from {{start}} to {{end}} the next day",
         "options": {
           "all": "All day",
           "allDesc": "Include all hours (0:00-23:59)",
