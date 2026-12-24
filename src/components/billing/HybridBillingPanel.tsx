@@ -311,6 +311,7 @@ export function HybridBillingPanel({
         }}
         title={conservando && pasarAGratis ? t('tuPlan.conservar.boton', { gratis: pasarAGratis.gratis }) : t(titulo)}
         contentClassName="bg-muted/30"
+        titleClassName="max-sm:*:text-clip" // en un celular el título largo va en dos líneas, no cortado con «…»
         // Hasta que ya cerró: mientras se ve, la ventana retiene el foco y no deja mover la página de atrás.
         onCloseAutoFocus={event => {
           const tabla = aLosPlanes.current ? document.getElementById('tu-plan-tabla') : null

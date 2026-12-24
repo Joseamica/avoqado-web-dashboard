@@ -243,6 +243,47 @@ describe('la cotización', () => {
     expect(screen.getByRole('button', { name: 'Aceptar y confirmar' })).toBeEnabled()
   })
 
+  const cuenta = () =>
+    [...document.querySelectorAll('[data-tour="hybrid-quote"] dl > div')].map(d =>
+      [...d.children].map(x => x.textContent!.replace(/[\u00a0\u202f]/g, ' ')),
+    )
+  it.each([
+    [
+      'baja de plan: lo no usado resta, y el $0 no se pinta',
+      { credit: '210.86', dueNow: '139.14', creditBalanceAfter: '0.00' },
+      [
+        ['Precio mensual inicial', '$350.00'],
+        ['Descuento por lo que ya habías pagado y no usaste', '−$210.86'],
+        ['Total a pagar hoy', '$139.14'],
+      ],
+    ],
+    [
+      'ya tenía saldo a favor, y le sobra',
+      { existingBalance: '-20.00', creditBalanceAfter: '81.19' },
+      [
+        ['Precio mensual inicial', '$350.00'],
+        ['Descuento por lo que ya habías pagado y no usaste', '−$411.19'],
+        ['Saldo a favor que ya tenías', '−$20.00'],
+        ['Total a pagar hoy', '$0.00'],
+        ['Saldo a favor después de este pago', '$81.19'],
+      ],
+    ],
+    [
+      'debía algo de antes; una función suelta, sin descuento',
+      { replaces: [], droppedFeatureCodes: [], credit: '0.00', existingBalance: '4.56', dueNow: '354.56', creditBalanceAfter: '0.00' },
+      [
+        ['Precio mensual inicial', '$350.00'],
+        ['Saldo pendiente', '+$4.56'],
+        ['Total a pagar hoy', '$354.56'],
+      ],
+    ],
+  ])('la cuenta se lee como suma: %s', async (_caso, quote, esperada) => {
+    await abrir(quote)
+    expect(cuenta()).toEqual(esperada)
+    // A 390 px el «−» se quedaba solo en un renglón y el importe bajaba al siguiente.
+    document.querySelectorAll('[data-tour="hybrid-quote"] dd').forEach(dd => expect(dd).toHaveClass('whitespace-nowrap'))
+  })
+
   it('una cotización que SÍ trae un plan sigue diciendo que hable con nosotros', async () => {
     const [linea] = cotizacion().quote.lines
     await abrir({ lines: [{ ...linea, kind: 'PLAN' }] })

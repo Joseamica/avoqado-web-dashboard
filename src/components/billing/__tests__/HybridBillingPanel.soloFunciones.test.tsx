@@ -89,7 +89,9 @@ it('abierta con «Pasar a Gratis y conservar funciones», la ventana se llama as
     </QueryClientProvider>,
   )
   expect(await screen.findByText('conservando')).toBeInTheDocument()
-  expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Move to Free and keep features' })).toBeInTheDocument()
+  const titulo = within(screen.getByRole('dialog')).getByRole('heading', { name: 'Move to Free and keep features' })
+  // En un celular el título largo va en dos líneas, no cortado con «…».
+  expect(titulo.parentElement).not.toHaveClass('max-sm:*:truncate')
 })
 
 // Ya comprada, cerrar con la ✕ en vez de «Continuar» dejaba atrás «Tu plan: Pro» con su botón encendido.

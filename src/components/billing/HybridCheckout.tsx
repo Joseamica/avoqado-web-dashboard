@@ -59,6 +59,19 @@ export function HybridTermsSummary({ terms, showRenewal = true }: { terms: Hybri
     </div>
   )
 }
+/** Los renglones de la cuenta: su texto, su importe y si va con signo. */
+const renglones = (quote: HybridPurchase['quote']): [string, number, boolean?][] => {
+  const saldo = Number(quote.existingBalance) // Como en Stripe: negativo = a favor.
+  const todos: [string, number, boolean?][] = [
+    // Planes libres: una cotización sólo de planes por año dice «precio anual inicial» (Codex D1 plan r1 #3).
+    [quote.lines.every(line => line.terms.interval === 'YEARLY') ? 'totalYearly' : 'total', Number(quote.total)],
+    ['credit', -Number(quote.credit), true],
+    [saldo > 0 ? 'balanceDue' : 'balance', saldo, true],
+    ['due', Number(quote.dueNow)],
+    ['creditAfter', Number(quote.creditBalanceAfter)],
+  ]
+  return todos.filter(([label, importe]) => label === 'due' || importe !== 0)
+}
 const finished = (status: string) => ['COMPLETED', 'CANCELLED', 'EXPIRED'].includes(status)
 const onlineSnapshot = () => getConnectionStatus().isOnline
 export const safePaymentUrl = (value?: string | null) => {
@@ -617,26 +630,15 @@ export function HybridCheckout({
                   {t('plan.review.repriced', { name: feature(item.featureCode), from: money(item.from), to: money(item.to) })}
                 </p>
               ))}
+              {/* Se lee como suma: lo que resta va con «−», y un $0 que no dice nada no se pinta. */}
               <dl className="space-y-2">
-                {(
-                  [
-                    ['total', 'total'],
-                    ['credit', 'credit'],
-                    ['balance', 'existingBalance'],
-                    ['due', 'dueNow'],
-                    ['creditAfter', 'creditBalanceAfter'],
-                  ] as const
-                ).map(([label, key]) => (
-                  <div key={key} className={`flex justify-between gap-4 ${key === 'dueNow' ? 'text-xl font-semibold' : 'text-sm'}`}>
-                    {/* Planes libres: una cotización sólo de planes por año dice «precio anual inicial» (Codex D1 plan r1 #3). */}
-                    <dt>
-                      {t(
-                        label === 'total' && purchase.quote.lines.every(l => l.terms.interval === 'YEARLY')
-                          ? 'hybrid.totalYearly'
-                          : `hybrid.${label}`,
-                      )}
-                    </dt>
-                    <dd className="tabular-nums">{money(purchase.quote[key])}</dd>
+                {renglones(purchase.quote).map(([label, importe, conSigno]) => (
+                  <div key={label} className={`flex justify-between gap-4 ${label === 'due' ? 'text-xl font-semibold' : 'text-sm'}`}>
+                    <dt>{t(`hybrid.${label}`)}</dt>
+                    <dd className="whitespace-nowrap tabular-nums">
+                      {conSigno && (importe < 0 ? '−' : '+')}
+                      {money(String(Math.abs(importe)))}
+                    </dd>
                   </div>
                 ))}
               </dl>
