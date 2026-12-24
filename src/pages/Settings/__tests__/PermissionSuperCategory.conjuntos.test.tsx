@@ -27,7 +27,7 @@ describe('PermissionSuperCategory sin dependencias a la vista (conjuntos)', () =
         selectedPermissions={new Set(['payments:read'])}
         defaultPermissions={[]}
         onChange={onChange}
-        searchTerm="pagos y transacciones"
+        searchTerm="pagos"
         isExpanded
         onToggleExpand={() => {}}
       />,
@@ -76,7 +76,7 @@ describe('PermissionSuperCategory y PermissionDetailPanel con dependencias de un
           selectedPermissions={new Set(['payments:read'])}
           defaultPermissions={[]}
           onChange={vi.fn()}
-          searchTerm="pagos y transacciones"
+          searchTerm="pagos"
           isExpanded
           onToggleExpand={() => {}}
         />
