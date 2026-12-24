@@ -58,16 +58,6 @@ export function getDeviceRole(device: Pick<DeviceListInput, 'type'>): DeviceRole
   }
 }
 
-// ── Activar ───────────────────────────────────────────────────────────────────
-
-/**
- * Hay dos caminos para activar y el botón sólo conocía uno:
- * - `bindSerial`: terminal COMPRADA (orden de compra) → nace PENDING_ACTIVATION sin serie y se le
- *   asigna la serie del aparato que llegó (`activateTerminal` sólo acepta ese estado).
- * - `generateCode`: cualquier otra sin activar (p. ej. la que crea el superadmin con serie, que nace
- *   INACTIVE) → código de 6 caracteres que se teclea en la terminal. Antes le pedía la serie otra vez
- *   y el server respondía «is not in PENDING_ACTIVATION status».
- */
 /**
  * La lista de cuentas de una terminal al vincular o quitar una. El SERVIDOR reemplaza la lista completa: si no se leyó
  * lo que ya tiene (`actuales` sin definir), no hay lista que mandar, porque le quitaría sus otras cuentas.
@@ -128,12 +118,6 @@ export function cuentasQueHeredaDelNegocio<T extends { id: string; active?: bool
     if (cuenta && cuenta.active !== false && !heredadas.has(cuenta.id)) heredadas.set(cuenta.id, cuenta)
   }
   return [...heredadas.values()]
-}
-
-export type ActivationRoute = 'bindSerial' | 'generateCode'
-
-export function getActivationRoute(device: Pick<DeviceListInput, 'status' | 'serialNumber'>): ActivationRoute {
-  return device.status === 'PENDING_ACTIVATION' ? 'bindSerial' : 'generateCode'
 }
 
 // ── Sistema operativo ──────────────────────────────────────────────────────────

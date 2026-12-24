@@ -609,7 +609,7 @@
   "activation": {
     "title": "Activar Terminal",
     "notRequired": "Este dispositivo no requiere activación",
-    "description": "Ingresa el número de serie físico del dispositivo PAX para activar este terminal.",
+    "description": "Teclea este código en la terminal o escanea el QR con ella. No necesitas escribir su número de serie: la terminal ya lo trae.",
     "code": "Código de Activación",
     "expiresIn": "Expira en {{days}} días",
     "expiresAt": "Expira el",
@@ -620,38 +620,21 @@
     "generateError": "Error al generar código de activación",
     "alreadyActivated": "El terminal ya está activado",
     "alreadyActivatedTooltip": "Este terminal ya ha sido activado. No se puede generar un nuevo código de activación.",
-    "serialNumber": "Número de Serie",
-    "serialNumberDesc": "Ingresa el número de serie impreso en la parte posterior del dispositivo PAX",
-    "serialNumberPlaceholder": "Ej: PAX-A910S-12345678",
-    "activate": "Activar",
     "qrCode": "Código QR",
     "manualCode": "Código Manual",
-    "scanQrInstructions": "Escanea este código QR con la app Avoqado TPV para activar el terminal automáticamente",
+    "scanQrInstructions": "Escanea este código QR desde la pantalla «Activar Terminal» de la terminal",
     "qrInstructions": {
       "title": "Instrucciones de Activación por QR",
-      "step1": "1. Abre la app Avoqado TPV en el dispositivo Android",
-      "step2": "2. Selecciona \"Escanear QR\" en la pantalla de activación",
+      "step1": "1. Prende la terminal y abre la app de Avoqado",
+      "step2": "2. En «Activar Terminal», toca el botón de escanear código QR",
       "step3": "3. Apunta la cámara al código QR mostrado arriba"
     },
     "instructions": {
       "title": "Instrucciones de Activación",
-      "step1": "1. Abre la app Avoqado TPV en el dispositivo Android",
-      "step2": "2. Ingresa el número de serie del dispositivo: {{serialNumber}}",
-      "step3": "3. Ingresa este código de activación",
-      "step4": "4. El terminal estará activado y listo para usar"
-    },
-    "validation": {
-      "serialRequired": "El número de serie es requerido",
-      "serialMinLength": "El número de serie debe tener al menos 8 caracteres",
-      "serialMaxLength": "El número de serie no puede exceder 50 caracteres"
-    },
-    "success": {
-      "title": "Terminal Activado",
-      "description": "El terminal ha sido activado exitosamente"
-    },
-    "errors": {
-      "activationFailed": "No se pudo activar el terminal",
-      "duplicateSerial": "Este número de serie ya está registrado"
+      "step1": "1. Prende la terminal y abre la app de Avoqado",
+      "step2": "2. Revisa que en su pantalla diga este número de serie: {{serialNumber}}",
+      "step3": "3. Teclea este código en «Código de Activación»",
+      "step4": "4. Toca «Activar Terminal» y queda lista para usar"
     }
   },
   "purchaseWizard": {
