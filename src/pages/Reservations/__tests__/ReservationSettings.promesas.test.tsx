@@ -180,7 +180,8 @@ describe('recordatorios sin canal o sin tiempo (hz:0adff0ce:D10)', () => {
     expect(avisoDe(caso.grupoVaciado)).toBe(caso.aviso)
 
     // El último (WhatsApp, 1 semana antes): volver a lo guardado deja «Guardar» apagado.
-    await user.click(within(grupo(caso.grupoVaciado)).getAllByRole('button').at(-1)!)
+    const botones = within(grupo(caso.grupoVaciado)).getAllByRole('button')
+    await user.click(botones[botones.length - 1])
     expect(avisoDe(caso.grupoVaciado)).toBeNull()
     await guardar(user)
     await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1))

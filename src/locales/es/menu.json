@@ -920,6 +920,7 @@
       "bufferAfterPlaceholder": "Ej. 15",
       "bufferAfterMin": "El tiempo de limpieza no puede ser negativo",
       "bufferAfterMax": "El tiempo de limpieza no puede pasar de 240 minutos",
+      "bufferAfterInteger": "El tiempo de limpieza va en minutos enteros",
       "bufferAfterHelp": "Opcional. Aparta este rato después de la cita para limpiar o preparar, y nadie puede reservarlo. Al cliente se le sigue mostrando la hora en que termina su servicio, no esta."
     },
     "toasts": {

@@ -784,8 +784,8 @@ export function CreateReservationForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {/* La del servicio también, aunque no sea de las de siempre: si no, el campo sale en blanco. */}
-                  {[...new Set([15, 30, 45, 60, 90, 120, 150, 180, Number(watchDuration)])]
+                  {/* La que se ve, la del servicio y la de los Ajustes también, aunque no sean de las de siempre. */}
+                  {[...new Set([15, 30, 45, 60, 90, 120, 150, 180, Number(watchDuration), duracionPropia ?? deLosAjustes ?? 60])]
                     .sort((a, b) => a - b)
                     .map(min => (
                       <SelectItem key={min} value={String(min)}>
@@ -1056,10 +1056,10 @@ export function CreateReservationForm({
         onOpenChange={setShowServiceForm}
         mode="create"
         serviceType={newServiceType}
-        onSuccess={productId => {
+        onSuccess={(productId, duracion) => {
           setShowServiceForm(false)
           setValue('productId', productId)
-          setDuracionAMano(false)
+          if (duracion) setDuracionAMano(false)
           setProductSearch('')
           queryClient.invalidateQueries({ queryKey: ['products', venueId] })
         }}

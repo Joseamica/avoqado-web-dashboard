@@ -48,7 +48,7 @@ vi.mock('@/components/search-combobox', () => ({
 
 vi.setConfig({ testTimeout: 30_000 })
 
-async function crear(serviceType: 'APPOINTMENTS_SERVICE' | 'CLASS', apagar: boolean) {
+async function crear(serviceType: 'APPOINTMENTS_SERVICE' | 'CLASS', apagar: boolean, otros: Record<string, string> = {}, seGuarda = true) {
   const onSuccess = vi.fn()
   const onOpenChange = vi.fn()
   render(
@@ -59,12 +59,13 @@ async function crear(serviceType: 'APPOINTMENTS_SERVICE' | 'CLASS', apagar: bool
   fireEvent.click(await screen.findByRole('button', { name: 'Servicios' }))
   fireEvent.change(document.querySelector('input#name')!, { target: { value: 'Corte' } })
   fireEvent.change(document.querySelector('input#price')!, { target: { value: '250' } })
+  for (const [campo, value] of Object.entries(otros)) fireEvent.change(document.querySelector(`input#${campo}`)!, { target: { value } })
   // «Disponible» es el interruptor de la tarjeta que dice «Activo» / «Inactivo».
   const disponible = screen.getByText('services.filters.active').closest('.rounded-lg')!.querySelector('[role=switch]')!
   if (apagar) fireEvent.click(disponible)
   fireEvent.click(screen.getByRole('button', { name: 'create' }))
-  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
-  return { mandado: m.post.mock.calls[0][1].product.active, onSuccess }
+  if (seGuarda) await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  return { mandado: m.post.mock.calls[0]?.[1].product.active, onSuccess }
 }
 
 describe('Crear servicio: «Disponible» viaja en el alta', () => {
@@ -85,6 +86,17 @@ describe('Crear servicio: «Disponible» viaja en el alta', () => {
   it.each(['APPOINTMENTS_SERVICE', 'CLASS'] as const)('%s sin tocarlo: se manda activo y queda elegido', async tipo => {
     const { mandado, onSuccess } = await crear(tipo, false)
     expect(mandado).toBe(true)
-    expect(onSuccess).toHaveBeenCalledWith('nuevo')
+    // La cita nace con 60 min escritos; la clase no lleva duración.
+    expect(onSuccess).toHaveBeenCalledWith('nuevo', tipo === 'CLASS' ? undefined : 60)
+  })
+  it('una cita con duración la avisa a quien abrió la ventana (hz:0adff0ce:D11)', async () => {
+    const { onSuccess } = await crear('APPOINTMENTS_SERVICE', false, { duration: '90' })
+    expect(onSuccess).toHaveBeenCalledWith('nuevo', 90)
+  })
+
+  it('una limpieza con decimales dice qué está mal y no se manda', async () => {
+    await crear('APPOINTMENTS_SERVICE', false, { bufferAfterMin: '7.5' }, false)
+    await screen.findByText('services.form.bufferAfterInteger')
+    expect(m.post).not.toHaveBeenCalled()
   })
 })

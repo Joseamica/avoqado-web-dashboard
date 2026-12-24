@@ -43,7 +43,8 @@ interface ServiceFormData {
 interface ServiceFormDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSuccess?: (productId: string) => void
+  /** Al crear, también la duración que se le puso, si se le puso una. */
+  onSuccess?: (productId: string, duracion?: number) => void
   mode: 'create' | 'edit'
   productId?: string
   serviceType?: ProductType | null
@@ -226,7 +227,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       })
       onOpenChange(false)
       // «Crear cita» deja elegido lo recién creado pero sólo pinta activos: uno apagado quedaría puesto sin verse.
-      if (data.active) onSuccess?.(productId)
+      if (data.active) onSuccess?.(productId, isAppointment && data.duration ? Number(data.duration) : undefined)
     },
     onError: () => {
       toast({
@@ -442,6 +443,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         setValueAs: raw => (raw === '' || raw === null ? null : Number(raw)),
                         min: { value: 0, message: t('services.form.bufferAfterMin') },
                         max: { value: 240, message: t('services.form.bufferAfterMax') },
+                        validate: v => v === null || Number.isInteger(v) || t('services.form.bufferAfterInteger'),
                       })}
                     />
                     {errors.bufferAfterMin && <p className="text-xs text-destructive">{errors.bufferAfterMin.message as string}</p>}
@@ -632,7 +634,9 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         onChange={e => field.onChange(e.target.value as ServiceFormData['upfrontPolicy'])}
                         className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                       >
-                        <option value="inherit">{t('services.form.upfrontPolicy.inherit', { defaultValue: 'Usar el de la sucursal' })}</option>
+                        <option value="inherit">
+                          {t('services.form.upfrontPolicy.inherit', { defaultValue: 'Usar el de la sucursal' })}
+                        </option>
                         <option value="required">
                           {t('services.form.upfrontPolicy.required', { defaultValue: 'Pago obligatorio al reservar' })}
                         </option>
@@ -647,7 +651,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                   />
                   <p className="text-xs text-muted-foreground">
                     {t('services.form.upfrontPolicyHelp', {
-                      defaultValue: '«Usar el de la sucursal» toma lo que la sucursal tiene por default (las clases piden pago, las citas pagan en la sucursal).',
+                      defaultValue:
+                        '«Usar el de la sucursal» toma lo que la sucursal tiene por default (las clases piden pago, las citas pagan en la sucursal).',
                     })}
                   </p>
                 </div>

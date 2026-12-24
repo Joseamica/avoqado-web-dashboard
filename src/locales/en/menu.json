@@ -925,6 +925,7 @@
       "bufferAfterPlaceholder": "e.g. 15",
       "bufferAfterMin": "Cleanup time cannot be negative",
       "bufferAfterMax": "Cleanup time cannot exceed 240 minutes",
+      "bufferAfterInteger": "Cleanup time must be a whole number of minutes",
       "bufferAfterHelp": "Optional. Blocks this much time after the appointment for cleanup or setup, and nobody can book it. The customer still sees when their service ends, not this."
     },
     "toasts": {

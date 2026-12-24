@@ -32,6 +32,7 @@ const red = vi.hoisted(() => ({
   quienLoHace: [] as unknown[],
   disponibilidad: (_url: string): Promise<unknown> => Promise.resolve({ slots: [] }),
   envios: [] as Envio[],
+  alCrear: (_id: string, _duracion?: number) => {},
   avisos: [] as any[],
   t: (k: string, o?: unknown) =>
     k === 'form.tableCapacity'
@@ -71,6 +72,10 @@ vi.mock('@/api', () => {
     subscribeToConnection: () => () => {},
   }
 })
+// «Crear servicio» tiene sus pruebas; aquí sólo importa lo que avisa al terminar.
+vi.mock('@/pages/Menu/Services/ServiceFormDialog', () => ({
+  ServiceFormDialog: ({ onSuccess }: { onSuccess: (id: string, duracion?: number) => void }) => ((red.alCrear = onSuccess), null),
+}))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (aviso: unknown) => red.avisos.push(aviso) }) }))
 vi.mock('@/context/AuthContext', () => ({
   AuthProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -868,6 +873,26 @@ describe('Crear cita: por cupo, «Duración» es la del servicio o la de los Aju
     await dice('30 min')
     quitar()
     await dice('180 min') // la puesta a mano no revive
+  })
+
+  it('crear ahí mismo un servicio sin duración no borra la puesta a mano; uno que la trae, sí', async () => {
+    await abrir()
+    await cambiarA('45 min')
+    act(() => red.alCrear('p2'))
+    await screen.findByRole('button', { name: 'Cambiar' })
+    await dice('45 min')
+    act(() => red.alCrear('p1', 90))
+    await dice('90 min')
+    expect(await mandada()).toBe(90)
+  })
+
+  it('una predeterminada que no es de las de siempre se puede volver a elegir después de cambiarla', async () => {
+    red.predeterminada = 240
+    await abrir()
+    await dice('240 min')
+    await cambiarA('180 min')
+    await cambiarA('240 min')
+    expect(await mandada()).toBe(240)
   })
 
   it('si los Ajustes tardan no se puede guardar, y no pisan la que ya se puso a mano, ni siquiera la de 60', async () => {
