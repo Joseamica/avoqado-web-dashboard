@@ -52,7 +52,7 @@ export default function ModifierGroups() {
           title={t('modifiers.title')}
           className="text-xl font-semibold"
           tooltip={t('info.modifierGroups', {
-            defaultValue: 'Configura grupos de modificadores para personalizar productos (ej. extras o tamanos).',
+            defaultValue: 'Configura grupos de modificadores para personalizar productos (ej. extras o tamaños).',
           })}
         />
       ),
