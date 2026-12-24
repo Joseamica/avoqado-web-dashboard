@@ -828,7 +828,7 @@
     "reminders": {
       "enabled": "Enviar recordatorios",
       "enabledTooltip": "Envía recordatorios automáticos antes del inicio de la reserva por email o WhatsApp (según los canales activos).",
-      "channelsTooltip": "Los canales por los que se mandan los recordatorios. Puedes elegir uno o varios. Si quitas todos, se usa Email; para no mandar ninguno, apaga «Enviar recordatorios».",
+      "channelsTooltip": "Los canales por los que se mandan los recordatorios. Puedes elegir uno o varios. Para no mandar ninguno, apaga «Enviar recordatorios».",
       "whenToSend": "Cuándo enviar",
       "whenToSendTooltip": "El tiempo de anticipación con el que se envía cada recordatorio. Puedes configurar varios — por ejemplo 24h antes y 2h antes para reforzar.",
       "channels": "Canales",
@@ -839,7 +839,9 @@
       },
       "minutesBefore": "Enviar antes de",
       "minutesBeforeHelp": "Minutos antes de la reservación",
-      "smsNotSent": "Los SMS todavía no se mandan: elige Email o WhatsApp para que el recordatorio salga."
+      "smsNotSent": "Los SMS todavía no se mandan: elige Email o WhatsApp para que el recordatorio salga.",
+      "channelRequired": "Elige al menos un canal. Sin eso no sale ningún recordatorio.",
+      "timeRequired": "Elige al menos un momento de envío. Sin eso no sale ningún recordatorio."
     },
     "saved": "Configuración guardada exitosamente",
     "onlineCharge": {

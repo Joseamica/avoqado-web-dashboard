@@ -536,6 +536,9 @@ export type SettingsFormData = z.infer<typeof settingsSchema>
 /** hz:0ce0cab8:D14: un depósito prendido sin monto ni porcentaje no cobra nada al reservar. */
 const depositoSinMonto = (modo: string, fijo: number | null, porcentaje: number | null) => modo !== 'none' && !fijo && !porcentaje
 
+/** hz:0adff0ce:D10: con los recordatorios prendidos y sin canal o sin tiempo, el SERVIDOR no manda ninguno. */
+const recordatorioIncompleto = (prendidos: boolean, elegidos: unknown[]) => prendidos && elegidos.length === 0
+
 export default function ReservationSettings() {
   const { venueId, fullBasePath } = useCurrentVenue()
   const { esComida } = useMesaDelGiro()
@@ -700,10 +703,9 @@ export default function ReservationSettings() {
         waitlistMaxSize: settings.waitlist.maxSize,
         waitlistPriorityMode: settings.waitlist.priorityMode,
         remindersEnabled: settings.reminders.enabled,
-        reminderChannels: (settings.reminders.channels?.length ? settings.reminders.channels : ['EMAIL']) as (
-          'EMAIL' | 'SMS' | 'WHATSAPP'
-        )[],
-        reminderMinBefore: settings.reminders.minutesBefore?.length ? settings.reminders.minutesBefore : [1440, 120],
+        // Tal como están guardados, también vacíos: enseñar «Email» y «24h» sin tenerlos hacía creer que sí salían.
+        reminderChannels: settings.reminders.channels as SettingsFormData['reminderChannels'],
+        reminderMinBefore: settings.reminders.minutesBefore,
         googleCalendarEventDetailLevel: (settings.googleCalendar?.eventDetailLevel as 'MINIMAL' | 'SERVICE' | 'FULL' | undefined) ?? 'FULL',
       })
     }
@@ -767,8 +769,8 @@ export default function ReservationSettings() {
         },
         reminders: {
           enabled: data.remindersEnabled,
-          channels: data.reminderChannels.length ? data.reminderChannels : ['EMAIL'],
-          minutesBefore: data.reminderMinBefore.length ? [...data.reminderMinBefore].sort((a, b) => b - a) : [1440, 120],
+          channels: data.reminderChannels,
+          minutesBefore: [...data.reminderMinBefore].sort((a, b) => b - a),
         },
         googleCalendar: {
           eventDetailLevel: data.googleCalendarEventDetailLevel,
@@ -797,11 +799,19 @@ export default function ReservationSettings() {
   // Quien ya lo tenía guardado así ve el aviso, pero puede guardar sus demás ajustes (la misma regla que el SERVIDOR).
   const yaEstabaSinMonto =
     !!settings && depositoSinMonto(settings.deposits.mode, settings.deposits.fixedAmount, settings.deposits.percentageOfTotal)
+  const sinCanal = recordatorioIncompleto(formValues.remindersEnabled, formValues.reminderChannels)
+  const sinTiempo = recordatorioIncompleto(formValues.remindersEnabled, formValues.reminderMinBefore)
+  const yaEstabaSinCanal = !!settings && recordatorioIncompleto(settings.reminders.enabled, settings.reminders.channels)
+  const yaEstabaSinTiempo = !!settings && recordatorioIncompleto(settings.reminders.enabled, settings.reminders.minutesBefore)
   const handleSave = handleSubmit(
     data => {
-      if (sinMonto && !yaEstabaSinMonto) {
+      const falta =
+        (sinMonto && !yaEstabaSinMonto && 'settings.deposits.amountRequired') ||
+        (sinCanal && !yaEstabaSinCanal && 'settings.reminders.channelRequired') ||
+        (sinTiempo && !yaEstabaSinTiempo && 'settings.reminders.timeRequired')
+      if (falta) {
         setSettingsTab('general')
-        toast({ title: t('settings.validation.title'), description: t('settings.deposits.amountRequired'), variant: 'destructive' })
+        toast({ title: t('settings.validation.title'), description: t(falta), variant: 'destructive' })
         return
       }
       updateMutation.mutate(data)
@@ -1399,7 +1409,10 @@ export default function ReservationSettings() {
                       <SettingRow
                         label={t('settings.reminders.channels')}
                         tooltip={t('settings.reminders.channelsTooltip')}
-                        error={errorFor('reminderChannels') ?? (soloSms ? t('settings.reminders.smsNotSent') : undefined)}
+                        error={
+                          errorFor('reminderChannels') ??
+                          (sinCanal ? t('settings.reminders.channelRequired') : soloSms ? t('settings.reminders.smsNotSent') : undefined)
+                        }
                       >
                         <MultiPillSelect
                           options={REMINDER_CHANNEL_OPTIONS}
@@ -1419,7 +1432,7 @@ export default function ReservationSettings() {
                       <SettingRow
                         label={t('settings.reminders.whenToSend')}
                         tooltip={t('settings.reminders.whenToSendTooltip')}
-                        error={errorFor('reminderMinBefore')}
+                        error={errorFor('reminderMinBefore') ?? (sinTiempo ? t('settings.reminders.timeRequired') : undefined)}
                       >
                         <MultiPillSelect
                           options={[

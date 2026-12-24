@@ -205,6 +205,10 @@
     }
   },
   "settings": {
+    "reminders": {
+      "channelRequired": "Choisissez au moins un canal. Sans cela, aucun rappel n'est envoyé.",
+      "timeRequired": "Choisissez au moins un moment d'envoi. Sans cela, aucun rappel n'est envoyé."
+    },
     "sections": {
       "staffing": "Professionnels et horaires"
     },

@@ -3,6 +3,7 @@
  * - D12: la lista de espera la lleva el equipo; nadie manda el aviso solo.
  * - D13: SMS todavía no se manda y «0 %» no se puede guardar.
  * - D14: un depósito sin monto ni porcentaje no cobra nada, así que no se deja prender así.
+ * - hz:0adff0ce:D10: sin canal o sin tiempo no sale ningún recordatorio; la pantalla enseña lo guardado y lo dice.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
@@ -131,4 +132,88 @@ it('un recordatorio guardado que no es de los de siempre se ve y se puede quitar
   await guardar(user)
   await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1))
   expect(updateSettings.mock.calls[0][1].reminders).toMatchObject({ minutesBefore: [1440] })
+})
+
+describe('recordatorios sin canal o sin tiempo (hz:0adff0ce:D10)', () => {
+  const CANALES = 'settings.reminders.channels'
+  const TIEMPOS = 'settings.reminders.whenToSend'
+  const FALTA_CANAL = 'settings.reminders.channelRequired'
+  const FALTA_TIEMPO = 'settings.reminders.timeRequired'
+  const grupo = (nombre: string) => screen.getByRole('group', { name: nombre })
+  const prendidos = (nombre: string) =>
+    within(grupo(nombre))
+      .queryAllByRole('button', { pressed: true })
+      .map(b => b.textContent)
+  const avisoDe = (nombre: string) => within(grupo(nombre).parentElement!).queryByRole('alert')?.textContent ?? null
+  const interruptor = () => within(document.querySelector<HTMLElement>('[data-tour=reservation-settings-reminders]')!).getByRole('switch')
+  const mandado = () => updateSettings.mock.calls[0][1].reminders
+  const fabrica = { enabled: true, channels: ['EMAIL'], minutesBefore: [1440, 120] }
+
+  it.each([
+    { falta: 'canales', reminders: { ...fabrica, channels: [] }, vacio: CANALES, lleno: TIEMPOS, aviso: FALTA_CANAL },
+    { falta: 'tiempos', reminders: { ...fabrica, minutesBefore: [] }, vacio: TIEMPOS, lleno: CANALES, aviso: FALTA_TIEMPO },
+  ])('sin $falta guardados: ningún botón prendido, lo dice, y deja guardar otra cosa sin cambiarlos', async caso => {
+    const user = await abrir(savedSettings({ reminders: caso.reminders }))
+    expect(prendidos(caso.vacio)).toEqual([])
+    expect(avisoDe(caso.vacio)).toBe(caso.aviso)
+    expect(prendidos(caso.lleno)).not.toEqual([])
+    expect(avisoDe(caso.lleno)).toBeNull()
+
+    await user.selectOptions(select('settings.scheduling.minNotice'), '240')
+    await guardar(user)
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1))
+    expect(mandado()).toEqual(caso.reminders)
+  })
+
+  it.each([
+    { campo: 'canales', grupoVaciado: CANALES, aviso: FALTA_CANAL },
+    { campo: 'tiempos', grupoVaciado: TIEMPOS, aviso: FALTA_TIEMPO },
+  ])('el dueño quita todos los $campo: no guarda, lleva a General y lo dice; al elegir uno ya guarda', async caso => {
+    const user = await abrir(savedSettings({ reminders: fabrica }))
+    for (const boton of within(grupo(caso.grupoVaciado)).getAllByRole('button', { pressed: true })) await user.click(boton)
+    await user.click(screen.getByRole('tab', { name: /settings.tabs.classes/ }))
+    await guardar(user)
+
+    await waitFor(() => expect(avisar).toHaveBeenCalledWith(expect.objectContaining({ description: caso.aviso })))
+    expect(updateSettings).not.toHaveBeenCalled()
+    expect(screen.getByTestId('location')).toHaveTextContent('#general')
+    expect(avisoDe(caso.grupoVaciado)).toBe(caso.aviso)
+
+    // El último (WhatsApp, 1 semana antes): volver a lo guardado deja «Guardar» apagado.
+    await user.click(within(grupo(caso.grupoVaciado)).getAllByRole('button').at(-1)!)
+    expect(avisoDe(caso.grupoVaciado)).toBeNull()
+    await guardar(user)
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1))
+  })
+
+  it('quien ya no tenía canal tampoco puede quitar los tiempos sin que se le diga', async () => {
+    const user = await abrir(savedSettings({ reminders: { ...fabrica, channels: [], minutesBefore: [120] } }))
+    await user.click(within(grupo(TIEMPOS)).getByRole('button', { pressed: true }))
+    await guardar(user)
+    await waitFor(() => expect(avisar).toHaveBeenCalledWith(expect.objectContaining({ description: FALTA_TIEMPO })))
+    expect(updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('al apagarlos guarda y conserva lo elegido', async () => {
+    const user = await abrir(savedSettings({ reminders: { enabled: true, channels: ['WHATSAPP'], minutesBefore: [4320, 60] } }))
+    await user.click(interruptor())
+    await guardar(user)
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1))
+    expect(mandado()).toEqual({ enabled: false, channels: ['WHATSAPP'], minutesBefore: [4320, 60] })
+  })
+
+  it('apagados y vacíos: no estorba al guardar otra cosa; al prenderlos pide elegir', async () => {
+    const user = await abrir(savedSettings({ reminders: { enabled: false, channels: [], minutesBefore: [] } }))
+    expect(screen.queryByText(FALTA_CANAL)).toBeNull()
+    await user.selectOptions(select('settings.scheduling.minNotice'), '240')
+    await guardar(user)
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1))
+    expect(mandado()).toEqual({ enabled: false, channels: [], minutesBefore: [] })
+
+    await user.click(interruptor())
+    expect([avisoDe(CANALES), avisoDe(TIEMPOS)]).toEqual([FALTA_CANAL, FALTA_TIEMPO])
+    await guardar(user)
+    await waitFor(() => expect(avisar).toHaveBeenCalledWith(expect.objectContaining({ description: FALTA_CANAL })))
+    expect(updateSettings).toHaveBeenCalledTimes(1)
+  })
 })

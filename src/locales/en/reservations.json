@@ -828,7 +828,7 @@
     "reminders": {
       "enabled": "Send reminders",
       "enabledTooltip": "Sends automatic reminders before the booking starts via email or WhatsApp (depending on active channels).",
-      "channelsTooltip": "Channels used to send reminders. You can pick one or several. If you remove them all, Email is used; to send none, turn off “Send reminders”.",
+      "channelsTooltip": "Channels used to send reminders. You can pick one or several. To send none, turn off “Send reminders”.",
       "whenToSend": "When to send",
       "whenToSendTooltip": "Lead time for each reminder. You can configure several — e.g. 24h before and 2h before for a stronger nudge.",
       "channels": "Channels",
@@ -839,7 +839,9 @@
       },
       "minutesBefore": "Send before",
       "minutesBeforeHelp": "Minutes before the reservation",
-      "smsNotSent": "SMS is not sent yet: pick Email or WhatsApp so the reminder goes out."
+      "smsNotSent": "SMS is not sent yet: pick Email or WhatsApp so the reminder goes out.",
+      "channelRequired": "Pick at least one channel. Without one, no reminders go out.",
+      "timeRequired": "Pick at least one time to send. Without one, no reminders go out."
     },
     "saved": "Settings saved successfully",
     "onlineCharge": {
