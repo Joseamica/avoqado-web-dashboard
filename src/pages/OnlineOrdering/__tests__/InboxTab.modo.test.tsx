@@ -7,7 +7,12 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, o?: Record<string, unknown>) => (o ? `${key}|${Object.values(o).join(',')}` : key) }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'venue-1', fullBasePath: '/venues/t' }) }))
-vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: (d: string) => `T(${d})` }) }))
+vi.mock('@/utils/datetime', () => ({
+  useVenueDateTime: () => ({
+    formatTime: (d: string) => `T(${d})`,
+    formatDateISO: (d: string | Date) => new Date(d).toISOString().slice(0, 10),
+  }),
+}))
 const mockStatus = vi.fn()
 vi.mock('@/hooks/use-online-ordering-status', () => ({ useOnlineOrderingStatus: () => mockStatus() }))
 const toast = vi.fn()
@@ -393,6 +398,37 @@ describe('to-pay · modo y visibilidad (R88)', () => {
     await advance(100)
     expect(screen.getByTestId('al-llegar-g1')).toHaveTextContent('alLlegar.cancelado')
     expect(screen.getByTestId('folio-f1')).toHaveTextContent('folio.expiresIn|17')
+  })
+
+  it('hz:a5bfc2b4:D1 · «Se prepara al llegar»: leída a las 23:58 y pintada a las 00:02, la salida de ese nuevo día dice «de hoy»', async () => {
+    getSettings.mockResolvedValue({ requiresAcceptance: false })
+    const guardado = {
+      guardadoId: 'g1',
+      folio: 'AB123',
+      customerName: 'Ana',
+      total: 84,
+      lines: [{ name: 'Licuado', quantity: 1 }],
+      valeHasta: '2026-10-18T10:00:00.000Z',
+      abrimos: null,
+      createdAt: '2026-10-17T20:00:00.000Z',
+      desenlace: null,
+      salida: { hora: '2026-10-18T09:00:00.000Z', clase: '' },
+    }
+    // Una sola lectura buena (servidor 23:58 del 17); las siguientes no contestan: el reloj avanza desde esa lectura.
+    getToPay
+      .mockResolvedValueOnce(
+        toPayRes([folio()], [], {
+          serverTime: '2026-10-17T23:58:00.000Z',
+          alLlegar: [guardado],
+          counts: { toPay: 1, toDeliver: 0, alLlegar: 1 },
+        }),
+      )
+      .mockReturnValue(new Promise(() => {}))
+    renderTab()
+    await advance(300)
+    expect(await screen.findByTestId('al-llegar-g1')).toHaveTextContent('salida.manana|T(2026-10-18T09:00:00.000Z)')
+    await advance(4 * 60_000)
+    expect(screen.getByTestId('al-llegar-g1')).toHaveTextContent('salida.hoy|T(2026-10-18T09:00:00.000Z)')
   })
 
   it('R90 #1/#3 · Inbox en ERROR: las tarjetas se ven pero sus acciones están apagadas, con la razón', async () => {

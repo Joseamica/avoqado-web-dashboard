@@ -7,7 +7,12 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, o?: Record<string, unknown>) => (o ? `${key}|${Object.values(o).join(',')}` : key) }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'venue-1', fullBasePath: '/venues/t' }) }))
-vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: (d: string) => `T(${d})` }) }))
+vi.mock('@/utils/datetime', () => ({
+  useVenueDateTime: () => ({
+    formatTime: (d: string) => `T(${d})`,
+    formatDateISO: (d: string | Date) => new Date(d).toISOString().slice(0, 10),
+  }),
+}))
 const mockStatus = vi.fn()
 vi.mock('@/hooks/use-online-ordering-status', () => ({ useOnlineOrderingStatus: () => mockStatus() }))
 const toast = vi.fn()
@@ -829,6 +834,7 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     expect(within(card).getByText('Ana')).toBeInTheDocument()
     expect(within(card).getByText('folio.expiresIn|22')).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'folio.cancel' })).toBeInTheDocument()
+    expect(within(card).queryByText(/^salida\./)).toBeNull()
     expect(within(card).queryByRole('button', { name: 'inbox.actions.accept' })).toBeNull()
     expect(within(card).queryByRole('button', { name: /collect|cobrar/i })).toBeNull()
     expect(screen.getByText('folio.note')).toBeInTheDocument()
@@ -842,6 +848,49 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     expect(within(card).getByText(/^folio\.alreadyPaid\|/)).toBeInTheDocument()
     expect(within(card).getByText('folio.collectAtRegister')).toBeInTheDocument()
     expect(within(card).queryByRole('button', { name: 'folio.cancel' })).toBeNull()
+  })
+
+  it('hz:a5bfc2b4:D1 · pedido de una salida de otro día con más de 30 min por delante: dice la salida y no «Vence en N min»', async () => {
+    getToPay.mockResolvedValue(
+      toPayRes([folio({ acceptDeadlineAt: '2026-10-18T18:22:00.000Z', salida: { hora: '2026-10-18T15:00:00.000Z', clase: 'Pilates' } })]),
+    )
+    renderTab()
+    const card = await screen.findByTestId('folio-f1')
+    expect(within(card).getByText('salida.conClase|salida.manana|T(2026-10-18T15:00:00.000Z),Pilates')).toBeInTheDocument()
+    expect(within(card).queryByText(/folio\.expiresIn/)).toBeNull()
+  })
+
+  it('hz:a5bfc2b4:D1 · con 30 min o menos por delante sale la salida Y «Vence en N min»', async () => {
+    getToPay.mockResolvedValue(
+      toPayRes([folio({ acceptDeadlineAt: '2026-10-17T18:25:00.000Z', salida: { hora: '2026-10-17T18:40:00.000Z', clase: 'Pilates' } })]),
+    )
+    renderTab()
+    const card = await screen.findByTestId('folio-f1')
+    expect(within(card).getByText('folio.expiresIn|25')).toBeInTheDocument()
+    expect(within(card).getByText('salida.conClase|salida.hoy|T(2026-10-17T18:40:00.000Z),Pilates')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['más de 30 min', '2026-10-18T18:22:00.000Z'],
+    ['30 min o menos', '2026-10-17T18:25:00.000Z'],
+  ])('hz:a5bfc2b4:D1 · con abono y %s por delante la salida se sigue diciendo, sin «Vence en»', async (_caso, acceptDeadlineAt) => {
+    getToPay.mockResolvedValue(
+      toPayRes([
+        folio({
+          total: 185,
+          remaining: 85,
+          paymentStatus: 'PARTIAL',
+          acceptDeadlineAt,
+          salida: { hora: '2026-10-18T15:00:00.000Z', clase: 'Pilates' },
+        }),
+      ]),
+    )
+    renderTab()
+    const card = await screen.findByTestId('folio-f1')
+    expect(within(card).getByText('salida.conClase|salida.manana|T(2026-10-18T15:00:00.000Z),Pilates')).toBeInTheDocument()
+    expect(within(card).getByText(/^folio\.missing\|/)).toBeInTheDocument()
+    expect(within(card).getByText('folio.collectAtRegister')).toBeInTheDocument()
+    expect(within(card).queryByText(/folio\.expiresIn|folio\.expiring|folio\.expiresAt/)).toBeNull()
   })
 
   it('con 5 min o menos el tiempo va en ámbar, nunca rojo', async () => {
