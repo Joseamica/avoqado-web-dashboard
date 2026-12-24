@@ -801,6 +801,7 @@
     "search": "Buscar una oferta",
     "empty": "No hay ofertas publicadas disponibles. Puedes seguir con los planes habituales.",
     "backToPlans": "Volver a los planes",
+    "terminaAntes": "{{dependiente}} necesita {{requerida}}, y hoy la tienes sólo por un tiempo. Quita {{dependiente}} de tu selección o elige un plan que traiga las dos.",
     "unavailable": "Esta campaña terminó o no está disponible. Conservamos tu selección para que puedas revisarla.",
     "error": "No pudimos completar la solicitud. Revisa tu conexión y retoma el mismo intento.",
     "select": "Agregar oferta",

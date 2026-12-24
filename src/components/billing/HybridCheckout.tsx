@@ -8,6 +8,7 @@ import { salesWhatsAppLink } from '@/config/plan-catalog'
 import { FUNCIONES_PROXIMAMENTE } from '@/config/plan-comparison'
 import { FeatureGrid } from '@/pages/Settings/Billing/plan/FeatureGrid'
 import { isMarkable } from '@/pages/Settings/Billing/plan/planActions'
+import { dependencyIssue } from '@/pages/Settings/Billing/plan/usePlanOperations'
 import { esDePlan } from './esDePlan'
 import { FeatureCatalogBrowser } from './FeatureCatalogBrowser'
 import { HybridCartBar } from './HybridCartBar'
@@ -336,8 +337,16 @@ export function HybridCheckout({
     cart.length > 0 &&
     effectiveCart.every(row => row.offer.definition.kind !== 'CHOICE_BUNDLE' || row.codes.length === row.offer.definition.choiceCount) &&
     leaving.every(code => drop.includes(code))
-  const fail = (value: unknown) =>
-    setError((value as { response?: { data?: { message?: string } } })?.response?.data?.message ?? t('hybrid.error'))
+  const fail = (value: unknown) => {
+    // La que necesita se la da su prueba, una cortesía o un prepago: no sale en la lista, y «agrégalo o consérvalo» no tiene salida.
+    // Sin fecha: `requiredUntil` es hasta cuándo dura la que compra, no cuándo termina la que ya tiene.
+    const falta = sinPlanes ? dependencyIssue(value) : undefined
+    setError(
+      falta?.unit?.kind === 'RETAINED' && purchasedCodes.includes(falta.featureCode)
+        ? t('hybrid.terminaAntes', { dependiente: feature(falta.featureCode), requerida: feature(falta.requiredFeatureCode) })
+        : ((value as { response?: { data?: { message?: string } } })?.response?.data?.message ?? t('hybrid.error')),
+    )
+  }
   // Every button here goes through `run`. `busy` only disables them after the next render, so two clicks in the same
   // instant both got through: a double click on «Aceptar y pagar» sent two accepts, and the 409 of the second showed
   // in red beside «Tu compra está activa» (re-prueba 18-nov).

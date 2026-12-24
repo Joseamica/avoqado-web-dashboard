@@ -801,6 +801,7 @@
     "search": "Search offers",
     "empty": "No published offers are available. You can continue with the standard plans.",
     "backToPlans": "Back to plans",
+    "terminaAntes": "{{dependiente}} needs {{requerida}}, and right now you only have it for a limited time. Remove {{dependiente}} from your selection or choose a plan that includes both.",
     "unavailable": "This campaign has ended or is unavailable. Your selection remains available to review.",
     "error": "We could not complete the request. Check your connection and resume the same attempt.",
     "select": "Add offer",

@@ -410,6 +410,53 @@ describe('un plan ya trae lo que lleva', () => {
   })
 })
 
+// Codex b4 sueltas r1 #3: la otra se la da su prueba (o una cortesía, o un prepago), así que no sale en la lista: «agrégalo o consérvalo»
+// no tenía salida.
+describe('depende de una que ya tiene, pero que termina antes', () => {
+  const MENSAJE = 'mensaje del SERVIDOR'
+  // `requiredUntil` es hasta cuándo dura la que compra, no cuándo termina la que ya tiene: nunca se enseña.
+  const DETALLE = {
+    featureCode: 'UPSELL_AI',
+    requiredFeatureCode: 'UPSELL',
+    requiredUntil: '2027-03-24T06:00:00.000Z',
+    unit: { kind: 'RETAINED', source: 'manual' },
+  }
+  const cotizar = async (detalle: object, sinPlanes = true) => {
+    const ia = funcion('UPSELL_AI', 115.84, { category: 'ai' })
+    cuadricula([ia, CFDI])
+    promociones(...(sinPlanes ? [] : [promocion('pub_UPSELL_AI', 'Sugerencias', ['UPSELL_AI'])]))
+    vi.mocked(hybridBilling.quote).mockRejectedValue({
+      response: { status: 409, data: { code: 'HYBRID_DEPENDENCY_TERM', message: MENSAJE, details: [detalle] } },
+    })
+    montar(sinPlanes)
+    await userEvent.click(
+      sinPlanes ? await casilla(billing.hybrid.featureNames.UPSELL_AI) : await screen.findByRole('button', { name: 'Agregar oferta' }),
+    )
+    const revisar = screen.getByRole('button', { name: 'Revisar cotización' })
+    await waitFor(() => expect(revisar).toBeEnabled())
+    await userEvent.click(revisar)
+    return screen.findByRole('alert')
+  }
+
+  it('dice qué puede hacer, sin una fecha que no es', async () => {
+    expect(await cotizar(DETALLE)).toHaveTextContent(
+      /^Sugerencias escritas con IA necesita Sugerencias «¿algo más\?» al cobrar, y hoy la tienes sólo por un tiempo\. Quita Sugerencias escritas con IA de tu selección o elige un plan que traiga las dos\.$/,
+    )
+  })
+
+  it.each([
+    ['la trae otra oferta de la compra', { ...DETALLE, unit: { kind: 'LINE', publicationId: 'pub_x' } }],
+    ['nadie la trae', { ...DETALLE, unit: null }],
+    ['la que depende no está en su selección: no la puede quitar', { ...DETALLE, featureCode: 'AUTO_REORDER' }],
+  ])('si %s, el mensaje del SERVIDOR', async (_, detalle) => {
+    expect(await cotizar(detalle)).toHaveTextContent(MENSAJE)
+  })
+
+  it('en la compra de hoy, el mensaje del SERVIDOR', async () => {
+    expect(await cotizar(DETALLE, false)).toHaveTextContent(MENSAJE)
+  })
+})
+
 it('el borrador: vuelve la promoción guardada; una función de la cuadrícula no se guarda ni lo echa a perder', async () => {
   const extra = promocion('pub_extra', 'Extra', ['ACCOUNTING'])
   promociones(extra)
