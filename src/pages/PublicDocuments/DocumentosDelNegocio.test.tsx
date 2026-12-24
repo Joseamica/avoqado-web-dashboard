@@ -151,7 +151,7 @@ describe('subir los documentos desde el correo', () => {
   it.each(['ENVIADO', 'APROBADO'] as const)('%s: si falta la dirección del local, lo dice y lleva a ponerla', async estado => {
     api.ver.mockResolvedValue(datos([], { estado, documentos: [], faltaDireccion: '/venues/estetica-luna/activar-cobros' }))
     montar()
-    expect(await screen.findByText(/Sólo falta la dirección de tu local/)).toBeVisible()
+    expect(await screen.findByText(/Sólo falta la dirección de tu sucursal/)).toBeVisible()
     expect(screen.getByRole('link', { name: 'Poner la dirección' })).toHaveAttribute('href', '/venues/estetica-luna/activar-cobros')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
