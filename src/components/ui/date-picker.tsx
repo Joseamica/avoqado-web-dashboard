@@ -44,7 +44,8 @@ export function DatePicker({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    // `modal`: dentro de «Crear cita» (un diálogo), sin esto el dedo no desliza ni los atajos ni el calendario.
+    <Popover open={open} onOpenChange={setOpen} modal>
       <PopoverTrigger asChild>
         <Button
           variant="outline"
