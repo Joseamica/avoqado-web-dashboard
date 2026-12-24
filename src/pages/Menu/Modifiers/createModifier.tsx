@@ -22,6 +22,7 @@ import { apiErrorDescription } from '@/utils/apiError'
 import { Currency } from '@/utils/currency'
 import { Loader2, Search, Package, X } from 'lucide-react'
 import { ModifierInventoryMode, Unit, type ModifierLinkedProduct } from '@/types'
+import { convertirUnidad } from '@/pages/Inventory/recipeUnits'
 import { normalizeModifierSku } from './modifierSku'
 import { LinkedProductField } from './LinkedProductField'
 import { MaxVecesField } from './MaxVecesField'
@@ -592,11 +593,14 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                                 </SelectTrigger>
                               </FormControl>
                               <SelectContent>
-                                {Object.values(Unit).map(unit => (
-                                  <SelectItem key={unit} value={unit}>
-                                    {formatUnit(unit)}
-                                  </SelectItem>
-                                ))}
+                                {/* hz:e8c8a280:D4: sólo las que se convierten a la del ingrediente; con otra, al vender no baja del inventario. */}
+                                {Object.values(Unit)
+                                  .filter(unit => convertirUnidad(1, unit, selectedRawMaterial.unit) !== null)
+                                  .map(unit => (
+                                    <SelectItem key={unit} value={unit}>
+                                      {formatUnit(unit)}
+                                    </SelectItem>
+                                  ))}
                               </SelectContent>
                             </Select>
                             <FormMessage />

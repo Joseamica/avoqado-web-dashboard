@@ -1,0 +1,174 @@
+import type { ComponentProps, ReactElement } from 'react'
+
+import i18n from '@/i18n'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// hz:e8c8a280:D4: el panel dejaba poner mililitros a un ingrediente que se guarda en kilos; se guardaba y al vender no bajaba.
+// Mocks planos y no `vi.fn()`: la config de vitest tiene `mockReset: true`.
+const state = vi.hoisted(() => ({ guardados: [] as any[] }))
+
+vi.mock('@/services/menu.service', () => ({
+  createModifier: (...args: unknown[]) => {
+    state.guardados.push(args[2])
+    return Promise.resolve({ id: 'mod-1' })
+  },
+  updateModifier: (...args: unknown[]) => {
+    state.guardados.push(args[3])
+    return Promise.resolve({ id: 'mod-1' })
+  },
+}))
+vi.mock('@/services/inventory.service', () => ({
+  rawMaterialsApi: {
+    getAll: () =>
+      Promise.resolve({
+        data: {
+          data: [
+            { id: 'rm-queso', name: 'Queso', sku: 'Q1', unit: 'KILOGRAM', currentStock: 5, costPerUnit: 100 },
+            { id: 'rm-leche', name: 'Leche', sku: 'L1', unit: 'LITER', currentStock: 8, costPerUnit: 20 },
+          ],
+        },
+      }),
+  },
+}))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+vi.mock('@/hooks/use-tier-feature-access', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()),
+  useVenueTier: () => ({}),
+}))
+
+import CreateModifier from '../createModifier'
+import EditModifier from '../EditModifier'
+
+const DE_PESO = ['Kilogramo', 'Gramo', 'Onza', 'Libra']
+const DE_VOLUMEN = ['Litro', 'Mililitro', 'Taza', 'Cucharada', 'Cucharadita']
+const AVISO =
+  'Este extra está en ml y el ingrediente se guarda en kg: no se pueden convertir, así que al venderlo no baja del inventario. Elige otra unidad.'
+
+const comunes = { venueId: 'venue-1', modifierGroupId: 'group-1', onBack: () => {}, onSuccess: () => {} }
+const pintar = (ui: ReactElement) =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      {ui}
+    </QueryClientProvider>,
+  )
+const extraDeQueso = (unit: string | null): ComponentProps<typeof EditModifier>['initialValues'] => ({
+  name: 'Queso extra',
+  price: 10,
+  active: true,
+  rawMaterialId: 'rm-queso',
+  rawMaterial: { id: 'rm-queso', name: 'Queso', unit: 'KILOGRAM', currentStock: 5 },
+  quantityPerUnit: 30,
+  unit,
+})
+const editar = (unit: string | null) => pintar(<EditModifier {...comunes} modifierId="mod-1" initialValues={extraDeQueso(unit)} />)
+
+const selector = () => screen.getByRole('combobox', { name: 'Unidad' })
+// jsdom no tiene `hasPointerCapture`: el Select se abre con el teclado.
+const unidadesOfrecidas = () => {
+  fireEvent.keyDown(selector(), { key: 'Enter' })
+  return screen
+    .getAllByRole('option')
+    .map(o => o.textContent)
+    .sort()
+}
+const elegirUnidad = (nombre: string) => {
+  unidadesOfrecidas()
+  fireEvent.click(screen.getByRole('option', { name: nombre }))
+}
+const elegirIngrediente = async (user: ReturnType<typeof userEvent.setup>, nombre: RegExp) =>
+  user.click(await screen.findByRole('button', { name: nombre }))
+const cambiarQuesoPorLeche = async (user: ReturnType<typeof userEvent.setup>) => {
+  // La ✕ del ingrediente elegido no tiene nombre: es el botón de su tarjeta.
+  await user.click(screen.getByText('Queso').closest('.rounded-lg')!.querySelector('button')!)
+  await elegirIngrediente(user, /Leche/)
+}
+const guardar = async (user: ReturnType<typeof userEvent.setup>, boton: string) => {
+  await user.click(screen.getByRole('button', { name: boton }))
+  await waitFor(() => expect(state.guardados).toHaveLength(1))
+  return state.guardados[0]
+}
+
+describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () => {
+  beforeAll(async () => {
+    await i18n.changeLanguage('es')
+  })
+  beforeEach(() => {
+    state.guardados.length = 0
+  })
+
+  it('al crear: con un ingrediente en kilos sólo ofrece unidades de peso', async () => {
+    const user = userEvent.setup()
+    pintar(<CreateModifier {...comunes} />)
+    await user.click(screen.getByRole('switch', { name: 'Rastrear Inventario' }))
+    await elegirIngrediente(user, /Queso/)
+    expect(selector()).toHaveTextContent('Kilogramo')
+    expect(unidadesOfrecidas()).toEqual([...DE_PESO].sort())
+  })
+
+  it('al crear: si cambia de ingrediente, la unidad del anterior no se manda', async () => {
+    const user = userEvent.setup()
+    pintar(<CreateModifier {...comunes} />)
+    await user.type(screen.getByPlaceholderText('Ej: Sin sal, Con queso extra...'), 'Leche extra')
+    await user.click(screen.getByRole('switch', { name: 'Rastrear Inventario' }))
+    await elegirIngrediente(user, /Queso/)
+    elegirUnidad('Gramo')
+    await cambiarQuesoPorLeche(user)
+    expect(unidadesOfrecidas()).toEqual([...DE_VOLUMEN].sort())
+    await user.keyboard('{Escape}')
+    expect(await guardar(user, 'Crear Modificador')).toMatchObject({ rawMaterialId: 'rm-leche', unit: 'LITER' })
+  })
+
+  it('al editar uno bien ligado: sólo las de su tipo y sin aviso', () => {
+    editar('GRAM')
+    expect(selector()).toHaveTextContent('Gramo')
+    expect(screen.queryByText(/no se pueden convertir/)).not.toBeInTheDocument()
+    expect(unidadesOfrecidas()).toEqual([...DE_PESO].sort())
+  })
+
+  it('al editar: si cambia de ingrediente, la unidad del anterior no se manda', async () => {
+    const user = userEvent.setup()
+    editar('GRAM')
+    await cambiarQuesoPorLeche(user)
+    expect(unidadesOfrecidas()).toEqual([...DE_VOLUMEN].sort())
+    await user.keyboard('{Escape}')
+    await user.type(screen.getByLabelText('Precio'), '5')
+    expect(await guardar(user, 'Guardar Cambios')).toMatchObject({ rawMaterialId: 'rm-leche', unit: 'LITER' })
+  })
+
+  describe('uno viejo mal ligado (mililitros de algo en kilos)', () => {
+    it('enseña cuál tiene y avisa, sin cambiarla sola: guardar otro precio manda la misma', async () => {
+      const user = userEvent.setup()
+      editar('MILLILITER')
+      expect(selector()).toHaveTextContent('Mililitro')
+      expect(screen.getByText(AVISO)).toBeInTheDocument()
+      const precio = screen.getByLabelText('Precio')
+      await user.clear(precio)
+      await user.type(precio, '12')
+      expect(await guardar(user, 'Guardar Cambios')).toMatchObject({ price: 12, unit: 'MILLILITER' })
+    })
+
+    it('se corrige eligiendo una de su tipo: se va el aviso y se manda la nueva', async () => {
+      const user = userEvent.setup()
+      editar('MILLILITER')
+      expect(unidadesOfrecidas()).toEqual([...DE_PESO, 'Mililitro'].sort())
+      fireEvent.click(screen.getByRole('option', { name: 'Gramo' }))
+      expect(screen.queryByText(AVISO)).not.toBeInTheDocument()
+      expect(await guardar(user, 'Guardar Cambios')).toMatchObject({ rawMaterialId: 'rm-queso', unit: 'GRAM' })
+    })
+  })
+
+  it('un extra sin unidad propia (va en la del ingrediente) no sale como error', () => {
+    editar(null)
+    expect(screen.queryByText(/no se pueden convertir/)).not.toBeInTheDocument()
+  })
+
+  it('el aviso también está en inglés', async () => {
+    await i18n.changeLanguage('en')
+    editar('MILLILITER')
+    expect(screen.getByText(/can't be converted/)).toBeInTheDocument()
+    await i18n.changeLanguage('es')
+  })
+})

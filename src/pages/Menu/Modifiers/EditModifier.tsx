@@ -20,6 +20,7 @@ import { Currency } from '@/utils/currency'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Search, Package, X } from 'lucide-react'
 import { ModifierInventoryMode, Unit, type Modifier, type ModifierLinkedProduct } from '@/types'
+import { convertirUnidad } from '@/pages/Inventory/recipeUnits'
 import { normalizeModifierSku } from './modifierSku'
 import { LinkedProductField } from './LinkedProductField'
 import { MaxVecesField } from './MaxVecesField'
@@ -86,7 +87,7 @@ export default function EditModifier({
   const { t: tInventory } = useTranslation('inventory')
   const { toast } = useToast()
   const queryClient = useQueryClient()
-  const { formatUnit } = useUnitTranslation()
+  const { formatUnit, getShortLabel } = useUnitTranslation()
 
   // State for raw material selection
   const [searchTerm, setSearchTerm] = useState('')
@@ -283,6 +284,9 @@ export default function EditModifier({
     form.setValue('rawMaterialId', null)
     form.setValue('unit', null)
   }
+
+  // hz:e8c8a280:D4: con una unidad de otro tipo que la del ingrediente (ml de algo en kg), al vender no baja del inventario.
+  const seConvierte = (unit: string) => convertirUnidad(1, unit, selectedRawMaterial?.unit) !== null
 
   const receivedUnitCost = selectedRawMaterial?.costPerUnit
   const parsedUnitCost =
@@ -626,13 +630,24 @@ export default function EditModifier({
                                 </SelectTrigger>
                               </FormControl>
                               <SelectContent>
-                                {Object.values(Unit).map(unit => (
-                                  <SelectItem key={unit} value={unit}>
-                                    {formatUnit(unit)}
-                                  </SelectItem>
-                                ))}
+                                {/* La guardada se queda aunque no sirva: que se vea cuál es y la cambie la persona. */}
+                                {Object.values(Unit)
+                                  .filter(unit => unit === field.value || seConvierte(unit))
+                                  .map(unit => (
+                                    <SelectItem key={unit} value={unit}>
+                                      {formatUnit(unit)}
+                                    </SelectItem>
+                                  ))}
                               </SelectContent>
                             </Select>
+                            {field.value && !seConvierte(field.value) && (
+                              <FormDescription className="text-xs text-destructive">
+                                {t('modifiers.inventory.unitMismatch', {
+                                  unit: getShortLabel(field.value),
+                                  ingredientUnit: getShortLabel(selectedRawMaterial.unit),
+                                })}
+                              </FormDescription>
+                            )}
                             <FormMessage />
                           </FormItem>
                         )}
