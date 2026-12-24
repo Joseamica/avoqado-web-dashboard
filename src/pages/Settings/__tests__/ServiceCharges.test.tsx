@@ -45,6 +45,20 @@ beforeEach(() => {
 })
 
 describe('Ajustes › Cobros por servicio', () => {
+  it('avisa que dos que se ponen solos se suman, y no cuenta al que se edita ni al apagado', async () => {
+    const grupo = { ...descorche, id: 'c2', name: 'Grupo', type: 'PERCENTAGE', value: 10, autoApplyMinCovers: 6 }
+    const apagado = { ...grupo, id: 'c3', name: 'Viejo', active: false }
+    svc.listServiceCharges.mockResolvedValue([descorche, grupo, apagado])
+    await pintar()
+    fireEvent.click(screen.getByRole('button', { name: 'newButton' }))
+    expect(screen.queryByText(/form\.stacks/)).toBeNull()
+    fireEvent.click(screen.getByRole('switch', { name: 'form.auto' }))
+    expect(screen.getByText('form.stacks «Grupo»')).toBeInTheDocument()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    fireEvent.click(await screen.findByRole('button', { name: 'list.edit Grupo' }))
+    expect(screen.queryByText(/form\.stacks/)).toBeNull()
+  })
+
   it('da de alta un % que se pone solo desde 8 personas; dos toques seguidos mandan uno', async () => {
     await pintar()
     fireEvent.click(screen.getByRole('button', { name: 'newButton' }))

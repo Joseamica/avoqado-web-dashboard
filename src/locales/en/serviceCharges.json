@@ -38,7 +38,8 @@
     "covers": "From how many guests",
     "coversInvalid": "Enter a whole number between 1 and 200.",
     "consent": "Announce it on your menu and before serving. If the guest doesn't accept it, the server can remove it.",
-    "offline": "It isn't added automatically while offline: the server adds it by hand.",
+    "offline": "It isn't added automatically while offline. When the connection is back, the server checks the bill and adds it if missing before charging.",
+    "stacks": "Also added automatically: {{names}}. If the table qualifies for both, both are charged.",
     "keepsOld": "Checks that are already open don't change.",
     "save": "Save",
     "saving": "Saving…"

@@ -179,6 +179,7 @@ export default function ServiceCharges() {
   )
 
   const encendidos = cobros?.filter(c => c.active) ?? []
+  const otrosSolos = encendidos.filter(c => c.autoApplyMinCovers !== null && c.id !== editing?.id)
   const apagados = cobros?.filter(c => !c.active) ?? []
 
   return (
@@ -308,6 +309,9 @@ export default function ServiceCharges() {
                       />
                       {mensaje('personas')}
                     </div>
+                    {otrosSolos.length > 0 && (
+                      <p className="text-sm font-medium">{t('form.stacks', { names: otrosSolos.map(c => `«${c.name}»`).join(', ') })}</p>
+                    )}
                     <p className="text-sm text-muted-foreground">{t('form.consent')}</p>
                     <p className="text-sm text-muted-foreground">{t('form.offline')}</p>
                   </>

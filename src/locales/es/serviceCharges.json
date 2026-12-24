@@ -38,7 +38,8 @@
     "covers": "Desde cuántas personas",
     "coversInvalid": "Escribe un número entero entre 1 y 200.",
     "consent": "Avísalo en tu carta y antes de servir. Si el cliente no lo acepta, el mesero lo puede quitar.",
-    "offline": "Sin internet no se pone solo: el mesero lo agrega a mano.",
+    "offline": "Sin internet no se pone solo. Cuando vuelva la conexión, el mesero revisa la cuenta y, si falta, lo agrega antes de cobrar.",
+    "stacks": "También se pone solo: {{names}}. Si la mesa llega a los dos, se cobran juntos.",
     "keepsOld": "Las cuentas que ya están abiertas no cambian.",
     "save": "Guardar",
     "saving": "Guardando…"
