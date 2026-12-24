@@ -101,6 +101,7 @@ test.describe('Dispositivos — «Activar» enseña el código', () => {
       // El diálogo abre en «Código QR»; el código escrito vive en «Código Manual».
       const dialogo = page.getByRole('dialog')
       await expect(dialogo.getByRole('tab', { name: 'Código QR' })).toBeVisible()
+      await expect(dialogo.getByText(serie)).toBeVisible()
       await dialogo.getByRole('tab', { name: 'Código Manual' }).click()
       await expect(dialogo.getByText('K7P2QX')).toBeVisible()
       await expect(dialogo.getByText(serie)).toBeVisible()
