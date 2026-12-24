@@ -25,7 +25,7 @@ import { MapPin, ShoppingBag } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { TPV_CATALOG, formatMxnCents } from '@/config/tpvCatalog'
-import { tpvOrderService } from '@/services/tpvOrder.service'
+import { tpvOrderService, type TerminalOrder } from '@/services/tpvOrder.service'
 import { TerminalPurchaseWizard } from '@/pages/Tpv/components/purchase-wizard/TerminalPurchaseWizard'
 import type { StepProps } from '../types'
 // (venueId is threaded explicitly to the wizard — required on /setup where
@@ -54,13 +54,16 @@ const CATALOG_SUMMARY = [
 // Both fields live on TerminalOrder (paymentStatus, fulfillmentStatus). The
 // "shown" state is derived from whichever signal is most informative for the
 // user right now — payment first (until PAID), then fulfillment.
-function deriveOrderState(order: { paymentStatus: string; fulfillmentStatus: string }, t: any) {
+function deriveOrderState(
+  order: Pick<TerminalOrder, 'paymentStatus' | 'fulfillmentStatus' | 'paymentMethod' | 'speiRejectionReason'>,
+  t: any,
+) {
   // Payment hasn't completed yet — paymentStatus is the leading signal.
   if (order.paymentStatus === 'AWAITING_PROOF') {
     return {
       label: t('step9.state.awaitingSpei', { defaultValue: 'Esperando comprobante SPEI' }),
       help: t('step9.help.awaitingSpei', {
-        defaultValue: 'Sube tu comprobante desde TPV → Pedidos cuando estés listo.',
+        defaultValue: 'Sube tu comprobante desde Dispositivos → Pedidos cuando estés listo.',
       }),
       isTerminal: false,
     }
@@ -74,17 +77,40 @@ function deriveOrderState(order: { paymentStatus: string; fulfillmentStatus: str
       isTerminal: false,
     }
   }
-  if (
-    order.paymentStatus === 'REJECTED' ||
-    order.paymentStatus === 'EXPIRED' ||
-    order.paymentStatus === 'REFUNDED' ||
-    order.fulfillmentStatus === 'CANCELLED'
-  ) {
+  if (order.paymentStatus === 'REFUNDED' || order.fulfillmentStatus === 'CANCELLED') {
     return {
       label: t('step9.state.rejected', { defaultValue: 'Pedido cancelado' }),
       help: t('step9.help.rejected', {
         defaultValue: 'Puedes intentar de nuevo o saltar este paso.',
       }),
+      isTerminal: true,
+    }
+  }
+  // Rechazar un comprobante no cancela el pedido: ofrecerle otra terminal lo invitaba a pagar dos veces (hz:7ec64f51:D9).
+  if (order.paymentStatus === 'REJECTED') {
+    const motivo = order.speiRejectionReason
+      ? `${t('step9.help.rejectionReason', { defaultValue: 'Motivo: {{reason}}', reason: order.speiRejectionReason })}\n`
+      : ''
+    return {
+      label: t('step9.state.proofRejected', { defaultValue: 'Necesitamos otro comprobante' }),
+      help:
+        motivo +
+        t('step9.help.proofRejected', {
+          defaultValue:
+            'Si ya transferiste el total, no vuelvas a pagar: al terminar, sube otro comprobante desde Dispositivos → Pedidos.',
+        }),
+      isTerminal: false,
+    }
+  }
+  if (order.paymentStatus === 'EXPIRED') {
+    return {
+      label: t('step9.state.expired', { defaultValue: 'Pedido vencido' }),
+      help:
+        order.paymentMethod === 'SPEI'
+          ? t('step9.help.expiredSpei', {
+              defaultValue: 'Si ya transferiste, no vuelvas a pagar: haz otro pedido y sube ahí el mismo comprobante.',
+            })
+          : t('step9.help.rejected', { defaultValue: 'Puedes intentar de nuevo o saltar este paso.' }),
       isTerminal: true,
     }
   }
@@ -98,11 +124,18 @@ function deriveOrderState(order: { paymentStatus: string; fulfillmentStatus: str
       isTerminal: false,
     }
   }
-  if (order.fulfillmentStatus === 'SERIALS_ASSIGNED' || order.fulfillmentStatus === 'SHIPPED') {
+  if (order.fulfillmentStatus === 'SERIALS_ASSIGNED') {
+    return {
+      label: t('step9.state.preparing', { defaultValue: 'Estamos preparando tu terminal' }),
+      help: t('step9.help.preparing', { defaultValue: 'Cuando salga te mandamos el número de guía por correo.' }),
+      isTerminal: false,
+    }
+  }
+  if (order.fulfillmentStatus === 'SHIPPED') {
     return {
       label: t('step9.state.shipped', { defaultValue: 'Tu terminal está en camino' }),
       help: t('step9.help.shipped', {
-        defaultValue: 'Te enviamos los detalles de envío al correo.',
+        defaultValue: 'La paquetería y el número de guía están en tu pedido, en Dispositivos → Pedidos.',
       }),
       isTerminal: false,
     }
@@ -111,7 +144,7 @@ function deriveOrderState(order: { paymentStatus: string; fulfillmentStatus: str
     return {
       label: t('step9.state.delivered', { defaultValue: 'Entregada' }),
       help: t('step9.help.delivered', {
-        defaultValue: 'Empieza a cobrar desde TPV → Equipos.',
+        defaultValue: 'Encuéntrala en Dispositivos para empezar a cobrar.',
       }),
       isTerminal: false,
     }
@@ -242,7 +275,7 @@ export function BuyTpvStep({ onNext, venueId, tpvOrderId }: BuyTpvStepProps) {
               {[order.shippingAddress, order.shippingCity, order.shippingState].filter(Boolean).join(', ')}
             </span>
           </div>
-          {stateMsg.help && <p className="text-xs text-muted-foreground">{stateMsg.help}</p>}
+          {stateMsg.help && <p className="text-xs text-muted-foreground whitespace-pre-line">{stateMsg.help}</p>}
         </Card>
 
         <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-input">

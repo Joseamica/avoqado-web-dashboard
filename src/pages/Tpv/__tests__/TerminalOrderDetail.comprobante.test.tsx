@@ -96,3 +96,42 @@ describe('guía del envío', () => {
     expect(screen.queryByText('Número de guía')).toBeNull()
   })
 })
+
+// hz:7ec64f51:D9 — a quien ya transfirió no se le invita a transferir otra vez.
+describe('ya transfirió y no debe pagar dos veces', () => {
+  beforeEach(() => {
+    acceso.permisos = ['tpv:create']
+  })
+
+  it('esperando comprobante: los datos del banco siguen a la vista', async () => {
+    acceso.pedido = {}
+    pintar()
+    expect((await screen.findByText('CLABE')).closest('details')).toBeNull()
+  })
+
+  it('rechazado: dice que no vuelva a pagar, deja subir otro y pliega los datos del banco', async () => {
+    acceso.pedido = { paymentStatus: 'REJECTED', speiRejectionReason: 'No se lee la fecha.' }
+    pintar()
+    expect(await screen.findByText('Si ya transferiste el total, no vuelvas a pagar: sólo sube otro comprobante.')).toBeTruthy()
+    expect(screen.getByText('No se lee la fecha.')).toBeTruthy()
+    expect(screen.getByText('Arrastra el comprobante aquí')).toBeTruthy()
+    const plegado = screen.getByText('Ver datos para transferir').closest('details')
+    expect(plegado?.open).toBe(false)
+    expect(screen.getByText('CLABE').closest('details')).toBe(plegado)
+  })
+
+  it('vencido por SPEI: pide otro pedido, sin datos del banco ni zona de subida', async () => {
+    acceso.pedido = { paymentStatus: 'EXPIRED' }
+    pintar()
+    expect(await screen.findByText('Si ya transferiste, no vuelvas a pagar: haz otro pedido y sube ahí el mismo comprobante.')).toBeTruthy()
+    expect(screen.queryByText('CLABE')).toBeNull()
+    expect(screen.queryByText('Arrastra el comprobante aquí')).toBeNull()
+  })
+
+  it('vencido con tarjeta: no habla de transferencias', async () => {
+    acceso.pedido = { paymentStatus: 'EXPIRED', paymentMethod: 'CARD_STRIPE', speiRecipient: null }
+    pintar()
+    await screen.findByText(/TO-1/)
+    expect(screen.queryByText(/Si ya transferiste/)).toBeNull()
+  })
+})

@@ -928,8 +928,14 @@
           "title": "Comprobante recibido",
           "description": "Te avisaremos cuando lo verifiquemos."
         },
+        "showBankDetails": "Ver datos para transferir",
+        "expired": {
+          "title": "Pedido vencido",
+          "description": "Si ya transferiste, no vuelvas a pagar: haz otro pedido y sube ahí el mismo comprobante."
+        },
         "rejected": {
           "title": "Necesitamos verificar tu pago",
+          "doNotPayAgain": "Si ya transferiste el total, no vuelvas a pagar: sólo sube otro comprobante.",
           "fallbackReason": "Hubo un problema con el comprobante.",
           "callToAction": "Por favor verifica los datos y vuelve a subirlo."
         },

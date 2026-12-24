@@ -904,8 +904,14 @@
           "title": "Receipt received",
           "description": "We'll notify you once we verify it."
         },
+        "showBankDetails": "Show bank details",
+        "expired": {
+          "title": "Order expired",
+          "description": "If you already transferred, don't pay again: place another order and upload the same receipt there."
+        },
         "rejected": {
           "title": "We need to verify your payment",
+          "doNotPayAgain": "If you already transferred the full amount, don't pay again: just upload another receipt.",
           "fallbackReason": "There was a problem with the receipt.",
           "callToAction": "Please verify the details and upload it again."
         },

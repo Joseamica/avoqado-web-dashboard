@@ -247,6 +247,18 @@ export default function TerminalOrderDetail() {
         </CardContent>
       </Card>
 
+      {/* Un vencido no acepta comprobante: el pedido nuevo sí (hz:7ec64f51:D9) */}
+      {order.paymentMethod === 'SPEI' && order.paymentStatus === 'EXPIRED' && (
+        <Alert>
+          <AlertTitle>{t('orders.detail.spei.expired.title', { defaultValue: 'Pedido vencido' })}</AlertTitle>
+          <AlertDescription>
+            {t('orders.detail.spei.expired.description', {
+              defaultValue: 'Si ya transferiste, no vuelvas a pagar: haz otro pedido y sube ahí el mismo comprobante.',
+            })}
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* SPEI bank details + upload. Pagado, reembolsado o vencido no: «haz la transferencia» le pediría pagar otra vez, o tarde. */}
       {order.paymentMethod === 'SPEI' && order.speiRecipient && ['AWAITING_PROOF', 'PROOF_UPLOADED', 'REJECTED'].includes(order.paymentStatus) && (
         <SpeiPaymentSection order={order} />
@@ -367,44 +379,48 @@ function SpeiPaymentSection({ order }: { order: TerminalOrder }) {
       maximumFractionDigits: 2,
     })} ${order.currency}`
 
+  const bankDetails = (
+    <Card className="border-input">
+      <CardHeader>
+        <CardTitle className="text-base">
+          {t('orders.detail.spei.bankDetailsTitle', {
+            defaultValue: 'Datos para tu transferencia SPEI',
+          })}
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">
+          {t('orders.detail.spei.bankDetailsHelp', {
+            defaultValue:
+              'Copia los datos y haz la transferencia desde tu banco. El concepto debe ser exactamente el número de pedido.',
+          })}
+        </p>
+      </CardHeader>
+      <CardContent>
+        <CopyableRow
+          label={t('orders.detail.spei.beneficiary', { defaultValue: 'Beneficiario' })}
+          value={order.speiRecipient!.beneficiary}
+        />
+        <CopyableRow label="CLABE" value={order.speiRecipient!.clabe} />
+        <CopyableRow
+          label={t('orders.detail.spei.bank', { defaultValue: 'Banco' })}
+          value={order.speiRecipient!.bank}
+        />
+        <CopyableRow label="RFC" value={order.speiRecipient!.rfc} />
+        <CopyableRow
+          label={t('orders.detail.spei.amount', { defaultValue: 'Monto exacto' })}
+          value={fmtMx(order.totalCents)}
+        />
+        <CopyableRow
+          label={t('orders.detail.spei.concept', { defaultValue: 'Concepto' })}
+          value={order.orderNumber}
+        />
+      </CardContent>
+    </Card>
+  )
+
   return (
     <>
-      {/* Bank details. Con el comprobante arriba ya transfirió: volver a enseñarlos lo invita a pagar dos veces. */}
-      {!showProofUploaded && (<Card className="border-input">
-        <CardHeader>
-          <CardTitle className="text-base">
-            {t('orders.detail.spei.bankDetailsTitle', {
-              defaultValue: 'Datos para tu transferencia SPEI',
-            })}
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            {t('orders.detail.spei.bankDetailsHelp', {
-              defaultValue:
-                'Copia los datos y haz la transferencia desde tu banco. El concepto debe ser exactamente el número de pedido.',
-            })}
-          </p>
-        </CardHeader>
-        <CardContent>
-          <CopyableRow
-            label={t('orders.detail.spei.beneficiary', { defaultValue: 'Beneficiario' })}
-            value={order.speiRecipient!.beneficiary}
-          />
-          <CopyableRow label="CLABE" value={order.speiRecipient!.clabe} />
-          <CopyableRow
-            label={t('orders.detail.spei.bank', { defaultValue: 'Banco' })}
-            value={order.speiRecipient!.bank}
-          />
-          <CopyableRow label="RFC" value={order.speiRecipient!.rfc} />
-          <CopyableRow
-            label={t('orders.detail.spei.amount', { defaultValue: 'Monto exacto' })}
-            value={fmtMx(order.totalCents)}
-          />
-          <CopyableRow
-            label={t('orders.detail.spei.concept', { defaultValue: 'Concepto' })}
-            value={order.orderNumber}
-          />
-        </CardContent>
-      </Card>)}
+      {/* Con el comprobante arriba ya transfirió: volver a enseñar los datos lo invita a pagar dos veces. Rechazado, van plegados abajo. */}
+      {order.paymentStatus === 'AWAITING_PROOF' && bankDetails}
 
       {/* Rejection notice */}
       {order.paymentStatus === 'REJECTED' && (
@@ -422,6 +438,11 @@ function SpeiPaymentSection({ order }: { order: TerminalOrder }) {
                   t('orders.detail.spei.rejected.fallbackReason', {
                     defaultValue: 'Hubo un problema con el comprobante.',
                   })}
+              </div>
+              <div className="font-medium text-amber-900 dark:text-amber-100 mt-2">
+                {t('orders.detail.spei.rejected.doNotPayAgain', {
+                  defaultValue: 'Si ya transferiste el total, no vuelvas a pagar: sólo sube otro comprobante.',
+                })}
               </div>
               <div className="text-amber-700 dark:text-amber-300 mt-2 text-xs">
                 {t('orders.detail.spei.rejected.callToAction', {
@@ -508,6 +529,15 @@ function SpeiPaymentSection({ order }: { order: TerminalOrder }) {
           </CardContent>
         </Card>
         </PermissionGate>
+      )}
+
+      {order.paymentStatus === 'REJECTED' && (
+        <details className="rounded-xl border border-input p-4">
+          <summary className="cursor-pointer text-sm font-medium">
+            {t('orders.detail.spei.showBankDetails', { defaultValue: 'Ver datos para transferir' })}
+          </summary>
+          <div className="mt-4">{bankDetails}</div>
+        </details>
       )}
 
       {/* Proof uploaded — awaiting verification */}
