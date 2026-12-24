@@ -188,3 +188,58 @@ describe('Contraseña mal escrita en la invitación', () => {
     await waitFor(() => expect(window.location.href).toBe(`/login?returnTo=${encodeURIComponent(LIGA)}`))
   })
 })
+
+describe('Ya aceptó con su contraseña, pero no se pudo abrir la sesión', () => {
+  const BLOQUEADA = 'Tu cuenta está bloqueada por 60 minutos'
+  const aceptar = async () => {
+    await escribirContrasena(BUENA)
+    await verificar()
+    expect(await screen.findByText('directAccept.successTitle')).toBeInTheDocument()
+    expect(screen.queryByText('creatingAccount')).not.toBeInTheDocument()
+  }
+
+  it.each([
+    ['sin sesión', false],
+    ['con su sesión abierta', true],
+  ])('🔴 %s: le dice que ya quedó aceptada y con «Reintentar» entra, sin aceptar dos veces', async (_n, conSesion) => {
+    let fallas = 1
+    abrir({
+      conSesion,
+      invitacion: { requirePin: false },
+      contesta: (_m, url) =>
+        url.endsWith('/auth/status') && cuantas('/accept') && fallas-- > 0 ? { status: 503, data: { message: 'x' } } : undefined,
+    })
+    await aceptar()
+    expect(screen.getByText('errors.loadError')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'retry' }))
+    await caeEn('/venues/la-que-invita/home')
+    expect(cuantas('/accept')).toBe(1)
+  })
+
+  it('al crear la cuenta es igual: dice que ya quedó creada y con «Reintentar» entra', async () => {
+    let fallas = 1
+    abrir({
+      invitacion: { userAlreadyHasPassword: false, requirePin: false, firstName: 'Ana', lastName: 'Ruiz' },
+      contesta: (_m, url) => (url.endsWith('/auth/login') && fallas-- > 0 ? { status: 503, data: { message: 'x' } } : undefined),
+    })
+    await userEvent.type(await screen.findByLabelText(/^labels\.password/), BUENA)
+    await userEvent.type(screen.getByLabelText(/^labels\.confirmPassword/), BUENA)
+    await userEvent.click(screen.getByRole('button', { name: 'acceptButton' }))
+    expect(await screen.findByText('success.title')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'retry' }))
+    await caeEn('/venues/la-que-invita/home')
+    expect(cuantas('/accept')).toBe(1)
+  })
+
+  it('🔴 si la entrada la rechaza el SERVIDOR, enseña su motivo y deja ir a iniciar sesión', async () => {
+    abrir({
+      invitacion: { requirePin: false },
+      contesta: (_m, url) => (url.endsWith('/auth/login') ? { status: 403, data: { message: BLOQUEADA } } : undefined),
+    })
+    await aceptar()
+    expect(screen.getByText(BLOQUEADA)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'goToLogin' }))
+    await caeEn('/login')
+  })
+})

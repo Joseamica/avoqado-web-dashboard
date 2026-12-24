@@ -62,8 +62,7 @@
   },
   "success": {
     "title": "Cuenta creada exitosamente",
-    "description": "Tu cuenta ha sido creada. Ahora puedes iniciar sesión.",
-    "loginMessage": "Tu cuenta ha sido creada exitosamente. Por favor inicia sesión con tus credenciales."
+    "description": "Tu cuenta ha sido creada. Ahora puedes iniciar sesión."
   },
   "emailMismatch": {
     "title": "Correos No Coinciden",

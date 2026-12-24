@@ -97,6 +97,7 @@ export default function InviteAccept() {
     emailMatches?: boolean
   }>({ hasSession: false })
   const [isProcessingAutoLogin, setIsProcessingAutoLogin] = useState(false)
+  const [entradaPendiente, setEntradaPendiente] = useState<{ motivo: string; reintentar: () => void } | null>(null)
 
   const fetchFreshAuthStatus = async () => {
     return queryClient.fetchQuery({
@@ -235,6 +236,41 @@ export default function InviteAccept() {
     })
   }, [isAuthenticated, user, invitationDetails])
 
+  // La invitación YA quedó aceptada: sólo falta abrir la sesión. Si no se puede (se cayó la red, cuenta bloqueada) lo dice y deja
+  // reintentar SÓLO la entrada: aceptar otra vez contestaría «ya se usó» (hz:99e19f75:D7).
+  const entrarTrasAceptar = async (password: string, organizationId?: string | null) => {
+    // Set flag to prevent showing DirectAcceptInvitation during auto-login
+    setIsProcessingAutoLogin(true)
+    setEntradaPendiente(null)
+
+    try {
+      let freshStatus = await fetchFreshAuthStatus()
+
+      // Fallback: if backend accepted invitation but did not establish session, login explicitly
+      if (!freshStatus?.authenticated || !freshStatus?.user) {
+        await api.post('/api/v1/dashboard/auth/login', { email: invitationDetails?.email, password }, { conCredencial: true })
+        freshStatus = await fetchFreshAuthStatus()
+      }
+
+      if (!freshStatus?.authenticated || !freshStatus?.user) {
+        throw new Error('Session was not established after accepting invitation')
+      }
+
+      toast({
+        title: t('success.title'),
+        description: t('success.description'),
+      })
+      irALaSucursalQueInvito(organizationId)
+    } catch (loginError: any) {
+      console.error('Auto-login failed:', loginError.message) // el error completo lleva la contraseña
+      const { status, data } = loginError.response ?? {}
+      setEntradaPendiente({
+        motivo: (status < 500 && data?.message) || t('errors.loadError'),
+        reintentar: () => entrarTrasAceptar(password, organizationId),
+      })
+    }
+  }
+
   // Accept invitation mutation
   const acceptInvitationMutation = useMutation({
     mutationFn: async (data: AcceptInvitationFormData) => {
@@ -242,56 +278,7 @@ export default function InviteAccept() {
       const response = await api.post(`/api/v1/invitations/${token}/accept`, datos, { conCredencial: true })
       return response.data
     },
-    onSuccess: async (accepted, formData) => {
-      // Set flag to prevent showing DirectAcceptInvitation during auto-login
-      setIsProcessingAutoLogin(true)
-
-      // Note: No localStorage cleanup needed - we use URL-based state now (Stripe/GitHub pattern)
-
-      try {
-        let freshStatus = await fetchFreshAuthStatus()
-        const isAuthenticatedAfterAccept = !!freshStatus?.authenticated && !!freshStatus?.user
-
-        // Fallback: if backend accepted invitation but did not establish session, login explicitly
-        if (!isAuthenticatedAfterAccept) {
-          if (!invitationDetails?.email || !formData.password) {
-            throw new Error('Missing email or password for invitation auto-login')
-          }
-
-          await api.post(
-            '/api/v1/dashboard/auth/login',
-            { email: invitationDetails.email, password: formData.password },
-            { conCredencial: true },
-          )
-
-          freshStatus = await fetchFreshAuthStatus()
-        }
-
-        if (!freshStatus?.authenticated || !freshStatus?.user) {
-          throw new Error('Session was not established after accepting invitation')
-        }
-
-        toast({
-          title: t('success.title'),
-          description: t('success.description'),
-        })
-
-        irALaSucursalQueInvito(accepted?.user?.organizationId)
-      } catch (loginError) {
-        console.error('Auto-login failed:', loginError)
-        // Fallback: redirect to login page
-        toast({
-          title: t('success.title'),
-          description: t('success.loginMessage'),
-        })
-        navigate('/login', {
-          state: {
-            email: invitationDetails?.email,
-            message: t('success.loginMessage'),
-          },
-        })
-      }
-    },
+    onSuccess: (accepted, formData) => entrarTrasAceptar(formData.password, accepted?.user?.organizationId),
     onError: (error: any) => {
       setIsProcessingAutoLogin(false)
       const status = error.response?.status
@@ -462,6 +449,27 @@ export default function InviteAccept() {
   // Check if invitation is expired
   const isExpired = new Date(invitationDetails.expiresAt) < new Date()
 
+  if (entradaPendiente) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <Card className="w-full max-w-md">
+          <CardHeader className="text-center">
+            <CardTitle>{t(invitationDetails.userAlreadyHasPassword ? 'directAccept.successTitle' : 'success.title')}</CardTitle>
+            <CardDescription>{entradaPendiente.motivo}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <Button onClick={entradaPendiente.reintentar} className="w-full">
+              {t('retry')}
+            </Button>
+            <Button onClick={() => navigate('/login')} variant="outline" className="w-full">
+              {t('goToLogin')}
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
   // Show loading state during auto-login process
   if (isProcessingAutoLogin) {
     return (
@@ -566,37 +574,7 @@ export default function InviteAccept() {
   // Existing account with password: always ask for password verification
   // (even when already logged in) to match backend invitation acceptance rules.
   if (invitationDetails.userAlreadyHasPassword) {
-    return (
-      <ExistingUserPasswordVerification
-        invitationDetails={invitationDetails}
-        token={token!}
-        onSuccess={async (password, organizationId) => {
-          setIsProcessingAutoLogin(true)
-
-          let freshStatus = await fetchFreshAuthStatus()
-          const isAuthenticatedAfterAccept = !!freshStatus?.authenticated && !!freshStatus?.user
-
-          // Some backends accept invitation but don't establish session in this path.
-          // If that happens, login with the verified credentials and retry auth status.
-          if (!isAuthenticatedAfterAccept) {
-            await api.post('/api/v1/dashboard/auth/login', { email: invitationDetails.email, password }, { conCredencial: true })
-
-            freshStatus = await fetchFreshAuthStatus()
-          }
-
-          if (!freshStatus?.authenticated || !freshStatus?.user) {
-            throw new Error('Unable to establish session after accepting invitation')
-          }
-
-          toast({
-            title: t('success.title'),
-            description: t('success.description'),
-          })
-          irALaSucursalQueInvito(organizationId)
-        }}
-        t={t}
-      />
-    )
+    return <ExistingUserPasswordVerification invitationDetails={invitationDetails} token={token!} onSuccess={entrarTrasAceptar} t={t} />
   }
 
   return (
