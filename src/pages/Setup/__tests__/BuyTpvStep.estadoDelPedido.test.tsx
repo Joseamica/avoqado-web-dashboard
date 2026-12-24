@@ -1,30 +1,38 @@
 /** Qué lee el dueño de su pedido de terminal al volver al alta, con los textos reales en español (hz:7ec64f51:D8 y D9). */
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { BuyTpvStep } from '../steps/BuyTpvStep'
 
-const pedido = vi.hoisted(() => ({ actual: {} as Record<string, unknown> }))
+const pedido = vi.hoisted(() => ({ actual: {} as Record<string, unknown>, leer: null as null | (() => Promise<unknown>) }))
 
 vi.mock('react-i18next', () => import('./traduccionesDePrueba'))
 vi.mock('@/pages/Tpv/components/purchase-wizard/TerminalPurchaseWizard', () => ({ TerminalPurchaseWizard: () => null }))
-vi.mock('@/services/tpvOrder.service', () => ({ tpvOrderService: { getById: async () => pedido.actual } }))
+vi.mock('@/services/tpvOrder.service', () => ({ tpvOrderService: { getById: async () => (pedido.leer ? pedido.leer() : pedido.actual) } }))
+
+const falla = (status: number) => Promise.reject({ response: { status } })
 
 async function pintar(estado: Record<string, unknown>) {
   pedido.actual = { id: 'o1', orderNumber: 'TO-1', items: [], totalCents: 100, paymentMethod: 'SPEI', fulfillmentStatus: 'NEW', ...estado }
+  pintarSinEsperar()
+  await screen.findByText(/TO-1/)
+}
+function pintarSinEsperar() {
+  const onNext = vi.fn()
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <BuyTpvStep onNext={vi.fn()} venueId="v1" tpvOrderId="o1" {...({} as any)} />
+      <BuyTpvStep onNext={onNext} venueId="v1" tpvOrderId="o1" {...({} as any)} />
     </QueryClientProvider>,
   )
-  await screen.findByText(/TO-1/)
+  return onNext
 }
 const ofreceOtra = () => screen.queryByRole('button', { name: 'Intentar de nuevo' }) !== null
 
 describe('estado del pedido de terminal en el alta', () => {
   beforeEach(() => {
     pedido.actual = {}
+    pedido.leer = null
   })
 
   it.each([
@@ -103,6 +111,30 @@ describe('estado del pedido de terminal en el alta', () => {
     expect(ayuda).toContain('Motivo: No se lee la fecha.')
     expect(ayuda).toContain('Dispositivos → Pedidos')
     expect(ofreceOtra()).toBe(false)
+  })
+
+  it('🔴 una lectura que falla mientras espera el pago no cambia la pantalla por «Compra tu terminal»', async () => {
+    await pintar({ paymentStatus: 'AWAITING_PAYMENT', paymentMethod: 'CARD_STRIPE' })
+    let lecturas = 0
+    pedido.leer = () => (++lecturas === 1 ? falla(503) : Promise.resolve({ ...pedido.actual, paymentStatus: 'PAID' }))
+    await waitFor(() => expect(lecturas).toBe(1), { timeout: 5000 })
+    expect(screen.getByText('Esperando tu pago')).toBeTruthy()
+    expect(screen.queryByText(/Ver catálogo y comprar/)).toBeNull()
+    expect(await screen.findByText('Pago confirmado', {}, { timeout: 5000 })).toBeTruthy()
+  }, 15_000)
+
+  it('🔴 si el pedido no se pudo leer, no ofrece comprar otro; deja reintentar y terminar', async () => {
+    pedido.leer = () => falla(503)
+    const onNext = pintarSinEsperar()
+    fireEvent.click(await screen.findByRole('button', { name: /Terminar onboarding/ }))
+    expect(screen.queryByText(/Ver catálogo y comprar/)).toBeNull()
+    expect(onNext.mock.calls[0][0].tpvPurchase).toMatchObject({ tpvOrderId: 'o1', skipped: false })
+  })
+
+  it('un pedido que ya no existe sí deja comprar', async () => {
+    pedido.leer = () => falla(404)
+    pintarSinEsperar()
+    expect(await screen.findByText(/Ver catálogo y comprar/)).toBeTruthy()
   })
 
   it('comprobante rechazado sin motivo: no enseña un «Motivo:» vacío', async () => {

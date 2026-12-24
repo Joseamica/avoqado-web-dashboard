@@ -25,6 +25,8 @@ import { MapPin, ShoppingBag } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { TPV_CATALOG, formatMxnCents } from '@/config/tpvCatalog'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { detalleNoCargo, esNoEncontrado } from '@/lib/falloDeCarga'
 import { tpvOrderService, type TerminalOrder } from '@/services/tpvOrder.service'
 import { TerminalPurchaseWizard } from '@/pages/Tpv/components/purchase-wizard/TerminalPurchaseWizard'
 import type { StepProps } from '../types'
@@ -185,12 +187,16 @@ export function BuyTpvStep({ onNext, venueId, tpvOrderId }: BuyTpvStepProps) {
   //      resolveTpvPurchase already does this server-side, but we also do it
   //      client-side so the UI hydrates even if the backend payload missed it.
   //   3. No venueId → can't query; render View A.
-  const { data: order, isLoading: orderLoading } = useQuery({
+  const orderQuery = useQuery({
     queryKey: ['tpv-order-onboarding', venueId, resolvedOrderId],
     queryFn: async () => {
       if (!venueId) return null
       if (resolvedOrderId) {
-        return tpvOrderService.getById(venueId, resolvedOrderId).catch(() => null)
+        // Sólo un 404 es «no hay pedido»: una lectura que falla no puede ofrecerle comprar otra a quien ya pagó.
+        return tpvOrderService.getById(venueId, resolvedOrderId).catch(e => {
+          if (esNoEncontrado(e)) return null
+          throw e
+        })
       }
       const list = await tpvOrderService.listForVenue(venueId)
       return list[0] ?? null
@@ -202,6 +208,8 @@ export function BuyTpvStep({ onNext, venueId, tpvOrderId }: BuyTpvStepProps) {
     // Al volver de Stripe, el pago se confirma unos segundos después (igual que en el detalle del pedido).
     refetchInterval: q => (q.state.data?.paymentStatus === 'AWAITING_PAYMENT' ? 3000 : false),
   })
+
+  const { data: order, isLoading: orderLoading } = orderQuery
 
   const handleSkip = () =>
     onNext({
@@ -323,6 +331,18 @@ export function BuyTpvStep({ onNext, venueId, tpvOrderId }: BuyTpvStepProps) {
             onComplete={handleWizardComplete}
           />
         )}
+      </div>
+    )
+  }
+
+  // -------- No se pudo leer: ni «no hay pedido» ni una venta --------
+  if (venueId && detalleNoCargo(orderQuery)) {
+    return (
+      <div className="flex flex-col gap-8 max-w-2xl mx-auto">
+        <AvisoDeCarga query={orderQuery} hayDatos={false} />
+        <Button onClick={handleFinish} className="rounded-full sm:ml-auto">
+          {t('step9.finish', { defaultValue: 'Terminar onboarding →' })}
+        </Button>
       </div>
     )
   }
