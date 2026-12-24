@@ -10,6 +10,10 @@
   "stars": "stars",
   "reviewCount": "{{count}} review(s)",
 
+  "info": {
+    "page": "Your customers' reviews in the selected period, with filters for text, rating and sentiment."
+  },
+
   "sources": {
     "avoqado": "Avoqado",
     "google": "Google",
@@ -52,8 +56,10 @@
       "label": "Review Source"
     },
     "rating": {
-      "label": "Minimum Rating",
+      "label": "Rating",
       "all": "All ratings",
+      "exact": "{{rating}} stars",
+      "multiSelectHint": "Filtering by: ",
       "exactly": "{{rating}} stars only",
       "andUp": "{{rating}}+ stars"
     },
@@ -74,7 +80,9 @@
     "averageRating": "Average Rating",
     "responseRate": "Response Rate",
     "avgResponseTimeLabel": "Avg Response Time",
-    "allTime": "All time",
+    "inPeriod": "In the selected period",
+    "ratingDistribution": "Distribution",
+    "sentimentOverview": "Sentiment",
     "vsLastWeek": "vs last week",
     "responded": "responded",
     "averageTime": "Average time to respond",
@@ -124,7 +132,7 @@
   },
 
   "emptyState": {
-    "title": "No reviews yet",
+    "title": "No reviews in this period",
     "description": "Reviews from your customers will appear here.",
     "noResults": "No reviews match your filters",
     "adjustFilters": "Try adjusting your filters to see more results."
