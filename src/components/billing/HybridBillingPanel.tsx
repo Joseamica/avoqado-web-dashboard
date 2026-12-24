@@ -304,7 +304,11 @@ export function HybridBillingPanel({
       )}
       <FullScreenModal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false)
+          // Ya comprada también se cierra con la ✕: sin releer, atrás seguiría su plan anterior.
+          if (soloFunciones) void invalidate()
+        }}
         title={conservando && pasarAGratis ? t('tuPlan.conservar.boton', { gratis: pasarAGratis.gratis }) : t(titulo)}
         contentClassName="bg-muted/30"
         // Hasta que ya cerró: mientras se ve, la ventana retiene el foco y no deja mover la página de atrás.

@@ -237,7 +237,7 @@ describe('la cotización', () => {
 
   it('reemplaza su plan por funciones: se paga aquí, también tras recargar', async () => {
     await abrir()
-    expect(screen.getByText('Al confirmarse tu pago, tu Pro termina en ese momento.')).toBeInTheDocument()
+    expect(screen.getByText('En cuanto se confirme, tu Pro termina.')).toBeInTheDocument()
     expect(screen.queryByText(billing.hybrid.planHablar)).toBeNull()
     await userEvent.click(screen.getByRole('checkbox'))
     expect(screen.getByRole('button', { name: 'Aceptar y confirmar' })).toBeEnabled()

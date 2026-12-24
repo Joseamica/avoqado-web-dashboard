@@ -1085,7 +1085,7 @@
       "seCobra": "Your {{plan}} is charged again on {{termina}} unless you make the change before then.",
       "seApaga": "Your {{plan}} ends on {{termina}} and its features turn off at that time. Make the change before then.",
       "dejas": "You'll lose: {{lista}}",
-      "terminaAlPagar": "When your payment is confirmed, your {{plan}} ends right then.",
+      "terminaAlPagar": "Your {{plan}} ends as soon as this is confirmed.",
       "aparte": "You still pay for {{lista}} separately: it is another charge.",
       "seSuma": "Today's {{amount}} is added to your next charge.",
       "saldo": "Your credit is used automatically on your next charges; it is not refunded to your card.",

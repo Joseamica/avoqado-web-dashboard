@@ -92,6 +92,22 @@ it('abierta con «Pasar a Gratis y conservar funciones», la ventana se llama as
   expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Move to Free and keep features' })).toBeInTheDocument()
 })
 
+// Ya comprada, cerrar con la ✕ en vez de «Continuar» dejaba atrás «Tu plan: Pro» con su botón encendido.
+it('al cerrar con la ✕, la página vuelve a leer su plan', async () => {
+  vi.mocked(hybridBilling.contracts).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10 } as never)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  const releer = vi.spyOn(client, 'invalidateQueries')
+  render(
+    <QueryClientProvider client={client}>
+      <HybridBillingPanel venueId="venue" canRead canManage timezone="America/Mexico_City" checkoutOpen soloFunciones conservando />
+    </QueryClientProvider>,
+  )
+  await screen.findByText('conservando')
+  expect(releer).not.toHaveBeenCalled()
+  await userEvent.click(within(screen.getByRole('dialog')).getAllByRole('button')[0])
+  await waitFor(() => expect(releer).toHaveBeenCalledWith({ queryKey: ['venuePlan', 'venue'] }))
+})
+
 it('sin soloFunciones (la página de hoy): todo igual que antes', async () => {
   pinta()
   await screen.findByRole('heading', { name: 'Plan', hidden: true })

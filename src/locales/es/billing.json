@@ -1085,7 +1085,7 @@
       "seCobra": "Tu {{plan}} se cobra otra vez el {{termina}} si no haces el cambio antes.",
       "seApaga": "Tu {{plan}} termina el {{termina}} y a esa hora se apagan sus funciones. Haz el cambio antes.",
       "dejas": "Dejas: {{lista}}",
-      "terminaAlPagar": "Al confirmarse tu pago, tu {{plan}} termina en ese momento.",
+      "terminaAlPagar": "En cuanto se confirme, tu {{plan}} termina.",
       "aparte": "Aparte sigues pagando {{lista}}: es otro cobro.",
       "seSuma": "Los {{amount}} de hoy se suman a tu siguiente cobro.",
       "saldo": "Tu saldo a favor se usa solo en tus siguientes cobros; no se regresa a tu tarjeta.",
