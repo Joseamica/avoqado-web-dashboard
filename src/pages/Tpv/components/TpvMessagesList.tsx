@@ -410,8 +410,8 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
                         <p className="text-xs text-muted-foreground mt-1 line-clamp-1">{message.body}</p>
 
                         {/* Meta row + delivery progress */}
-                        <div className="flex items-center gap-3 mt-2.5">
-                          <div className="flex items-center gap-3 min-w-0 text-xs text-muted-foreground">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-2.5">
+                          <div className="flex flex-wrap items-center gap-x-3 min-w-0 text-xs text-muted-foreground">
                             <span className="whitespace-nowrap">{DateTime.fromISO(message.createdAt).toRelative({ locale: 'es' })}</span>
                             <span className="min-w-0 truncate">{message.createdByName}</span>
                           </div>
@@ -524,7 +524,7 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
                                   className="flex items-center gap-3 px-3 py-2 rounded-lg bg-muted/40"
                                 >
                                   <DIcon className={`w-4 h-4 shrink-0 ${dConfig.color}`} />
-                                  <span className="text-sm flex-1 truncate">
+                                  <span className="text-sm flex-1 min-w-0 break-words sm:truncate">
                                     {delivery.terminal?.name || delivery.terminalId.slice(-8)}
                                   </span>
                                   <Badge
@@ -541,7 +541,7 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
                                   >
                                     {dConfig.label}
                                   </Badge>
-                                  <span className="text-[11px] text-muted-foreground min-w-[60px] text-right">
+                                  <span className="text-[11px] text-muted-foreground sm:min-w-[60px] text-right">
                                     {delivery.acknowledgedAt
                                       ? DateTime.fromISO(delivery.acknowledgedAt).toRelative({ locale: 'es' })
                                       : delivery.deliveredAt
