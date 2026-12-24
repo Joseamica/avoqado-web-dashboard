@@ -144,7 +144,15 @@ function Asistencia({ venueId }: { venueId: string | null | undefined }) {
 
   return (
     <div className="p-4 md:p-6 space-y-6">
-      <PageTitleWithInfo title={t('classAttendance.title')} className="text-2xl font-bold" tooltip={t('classAttendance.info')} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PageTitleWithInfo title={t('classAttendance.title')} className="text-2xl font-bold" tooltip={t('classAttendance.info')} />
+        {!prohibido && !sinClases && (
+          <Button variant="outline" onClick={exportar} disabled={!data || data.pagination.total === 0 || query.isFetching || exportando}>
+            {exportando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {t('classAttendance.export')}
+          </Button>
+        )}
+      </div>
 
       {!sinClases && (
         <div className="flex flex-wrap items-center gap-3">
@@ -166,15 +174,6 @@ function Asistencia({ venueId }: { venueId: string | null | undefined }) {
             <>
               <Filtro nombre="class" elegida={clase} opciones={opciones.clases} onElegir={elegir(setClase)} />
               <Filtro nombre="instructor" elegida={instructor} opciones={opciones.instructores} onElegir={elegir(setInstructor)} />
-              <Button
-                variant="outline"
-                className="sm:ml-auto"
-                onClick={exportar}
-                disabled={!data || data.pagination.total === 0 || query.isFetching || exportando}
-              >
-                {exportando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                {t('classAttendance.export')}
-              </Button>
             </>
           )}
         </div>

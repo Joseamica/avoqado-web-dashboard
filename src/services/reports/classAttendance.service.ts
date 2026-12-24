@@ -61,7 +61,8 @@ export async function fetchClassAttendance(
 export async function fetchAllClassAttendance(venueId: string, f: Omit<ClassAttendanceFilters, 'page' | 'pageSize'>) {
   const rows: ClassAttendanceRow[] = []
   for (let page = 1, paginas = 1; page <= paginas; page++) {
-    const r = await fetchClassAttendance(venueId, { ...f, page, pageSize: 100 })
+    // Con plazo: si el servidor se queda mudo, el botón no gira para siempre.
+    const r = await fetchClassAttendance(venueId, { ...f, page, pageSize: 100 }, { timeout: 30_000, _retry: true })
     rows.push(...r.rows)
     paginas = r.pagination.totalPages
   }
