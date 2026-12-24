@@ -4,14 +4,16 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
 import { HybridBillingPanel } from '../HybridBillingPanel'
+import type { PasarAGratisConNombres } from '@/services/features.service'
 import { hybridBilling } from '@/services/hybridBilling.service'
 
 vi.mock('@/services/hybridBilling.service', () => ({ hybridBilling: { contracts: vi.fn(), cancelContract: vi.fn(), selection: vi.fn() } }))
 vi.mock('../HybridCheckout', async () => ({
   ...(await vi.importActual('../HybridCheckout')),
-  HybridCheckout: ({ sinPlanes, onClose }: { sinPlanes?: boolean; onClose?: () => void }) => (
+  HybridCheckout: ({ sinPlanes, conservando, onClose }: { sinPlanes?: boolean; conservando?: boolean; onClose?: () => void }) => (
     <>
       <p>{sinPlanes ? 'compra sin planes' : 'compra con planes'}</p>
+      {conservando && <p>conservando</p>}
       {onClose && <button onClick={onClose}>ver el plan</button>}
     </>
   ),
@@ -67,6 +69,27 @@ it('soloFunciones: el contrato del plan no se cancela aquí y la compra no ofrec
   expect(screen.getByText(/^Add features to your plan\./)).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: 'Plans, features and bundles', hidden: true })).toBeNull()
   expect(screen.getByRole('button', { name: 'Explore offers and features', hidden: true })).toBeInTheDocument()
+})
+
+it('abierta con «Pasar a Gratis y conservar funciones», la ventana se llama así y lo sabe', async () => {
+  vi.mocked(hybridBilling.contracts).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10 } as never)
+  const pasarAGratis = { como: 'CAMBIAR', plan: 'Pro', gratis: 'Free' } as PasarAGratisConNombres
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <HybridBillingPanel
+        venueId="venue"
+        canRead
+        canManage
+        timezone="America/Mexico_City"
+        checkoutOpen
+        soloFunciones
+        pasarAGratis={pasarAGratis}
+        conservando
+      />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('conservando')).toBeInTheDocument()
+  expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Move to Free and keep features' })).toBeInTheDocument()
 })
 
 it('sin soloFunciones (la página de hoy): todo igual que antes', async () => {

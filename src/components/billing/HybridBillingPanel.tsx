@@ -11,7 +11,7 @@ import { HybridTermsSummary } from './HybridCheckout'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { hybridBilling, type HybridContract } from '@/services/hybridBilling.service'
-import { getVenueInvoices, type CancellationInput } from '@/services/features.service'
+import { getVenueInvoices, type CancellationInput, type PasarAGratisConNombres } from '@/services/features.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 const Checkout = lazy(() => import('./HybridCheckout').then(module => ({ default: module.HybridCheckout })))
 export function HybridBillingPanel({
@@ -23,6 +23,8 @@ export function HybridBillingPanel({
   onCheckoutOpenChange,
   initialSlug,
   soloFunciones = false,
+  pasarAGratis = null,
+  conservando = false,
 }: {
   venueId: string
   canRead: boolean
@@ -37,6 +39,9 @@ export function HybridBillingPanel({
    * promete la renovación de su contrato; las funciones sueltas siguen igual. Sin él, el panel de hoy.
    */
   soloFunciones?: boolean
+  /** Con `soloFunciones`: el plan que puede dejar por funciones, y si la compra se abrió para eso (ver `HybridCheckout`). */
+  pasarAGratis?: PasarAGratisConNombres | null
+  conservando?: boolean
 }) {
   const { t, i18n } = useTranslation('billing')
   const { toast } = useToast()
@@ -97,6 +102,7 @@ export function HybridBillingPanel({
         'user-access',
         'featureGrid',
         'hybrid-replacements',
+        'team-members',
       ].map(key => client.invalidateQueries({ queryKey: [key, venueId] })),
     )
   }
@@ -299,7 +305,7 @@ export function HybridBillingPanel({
       <FullScreenModal
         open={open}
         onClose={() => setOpen(false)}
-        title={t(titulo)}
+        title={conservando && pasarAGratis ? t('tuPlan.conservar.boton', { gratis: pasarAGratis.gratis }) : t(titulo)}
         contentClassName="bg-muted/30"
         // Hasta que ya cerró: mientras se ve, la ventana retiene el foco y no deja mover la página de atrás.
         onCloseAutoFocus={event => {
@@ -319,6 +325,8 @@ export function HybridBillingPanel({
               timezone={timezone}
               initialSlug={initialSlug}
               sinPlanes={soloFunciones}
+              pasarAGratis={pasarAGratis}
+              conservando={conservando}
               onClose={
                 soloFunciones
                   ? () => {

@@ -183,6 +183,8 @@ export default function Subscriptions() {
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   // Plan Básico: «Contratar Básico» abre la compra híbrida con el Básico arriba; el botón genérico la abre sin nada.
   const [checkoutSlug, setCheckoutSlug] = useState<string | undefined>(undefined)
+  // La misma compra, abierta con «Pasar a Gratis y conservar funciones».
+  const [conservando, setConservando] = useState(false)
   const [error, setError] = useState<{ message: string; issue?: DependencyIssue } | null>(null)
   // Planes libres D3b: la ventana de dinero abierta desde «Tu plan» (una a la vez).
   const [comprar, setComprar] = useState<PlanAComprar | null>(null)
@@ -193,7 +195,10 @@ export default function Subscriptions() {
     if (accion.tipo === 'COMPRAR') setComprar(accion.plan)
     else if (accion.tipo === 'TARJETA') setTarjeta(accion.plan)
     else if (accion.tipo === 'CAMBIO') setCambio(accion.cambio)
-    else setDeuda(accion.deuda)
+    else if (accion.tipo === 'PASAR_A_GRATIS') {
+      setConservando(true)
+      setCheckoutOpen(true)
+    } else setDeuda(accion.deuda)
   }
   const ops = usePlanOperations(venueId, () => {
     if (modoRef.current === 'CLASICO' && cotizadaEn.current === foto()) setCheckoutOpen(true)
@@ -577,6 +582,15 @@ export default function Subscriptions() {
   }
 
   const tierName = origin.tier ? nombreDelPlan(origin.tier) : ''
+  const pasar = plan.data?.pasarAGratis
+  const pasarAGratis =
+    modo === 'LIBRES' && pasar
+      ? {
+          ...pasar,
+          plan: pasar.planName ?? tierName,
+          gratis: planTier.escalera?.find(p => p.rango <= 0)?.nombre ?? nombreDelPlan('FREE'),
+        }
+      : null
   const until = origin.currentPeriodEnd ? formatDate(origin.currentPeriodEnd) : null
   const suspendido = origin.kind === 'CLASSIC' && plan.data?.state === 'suspended'
   const debe = suspendido || (origin.kind === 'CLASSIC' && plan.data?.state === 'past_due')
@@ -631,6 +645,7 @@ export default function Subscriptions() {
               escalera={planTier.escalera}
               planesPublicos={oferta.planes}
               nombresDeFunciones={oferta.featureNames}
+              pasarAGratis={pasarAGratis}
               can={can}
               onAccion={abrirAccion}
               canCard={canCard}
@@ -746,6 +761,8 @@ export default function Subscriptions() {
             onCheckoutOpenChange={open => {
               setCheckoutOpen(open)
               if (!open) setCheckoutSlug(undefined)
+              // Su propio botón abre la compra de siempre.
+              else setConservando(false)
             }}
             initialSlug={checkoutSlug}
             canRead={canRead}
@@ -753,6 +770,8 @@ export default function Subscriptions() {
             timezone={venue?.timezone ?? 'America/Mexico_City'}
             // Con planes libres el plan se elige en «Tu plan»: aquí sólo las funciones sueltas.
             soloFunciones={modo === 'LIBRES'}
+            pasarAGratis={pasarAGratis}
+            conservando={conservando}
           />
         )}
         {isSuperadmin && <SuperadminBillingSection venueId={venueId} venueName={venue?.name} planState={plan.data} />}
