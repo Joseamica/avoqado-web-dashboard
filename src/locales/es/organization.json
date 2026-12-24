@@ -1040,6 +1040,9 @@
       "VenueIvaPorProducto": "IVA por producto"
     },
     "detailKeys": {
+      "series": "Números de serie",
+      "carrier": "Paquetería",
+      "trackingNumber": "Número de guía",
       "cuentaPedida": "Cuenta que se quiso cobrar",
       "importe": "Importe (MXN)",
       "sourceOrderNumber": "Cuenta que se juntó",
@@ -2779,6 +2782,9 @@
       "PEDIDO_TERMINAL_COMPROBANTE_SUBIDO": "Comprobante de un pedido de terminales subido",
       "PEDIDO_TERMINAL_COMPROBANTE_RECHAZADO": "Comprobante de un pedido de terminales rechazado",
       "PEDIDO_TERMINAL_SPEI_APROBADO": "Pago SPEI de un pedido de terminales aprobado",
+      "PEDIDO_TERMINAL_SERIES_ASIGNADAS": "Números de serie de un pedido de terminales asignados",
+      "PEDIDO_TERMINAL_ENVIADO": "Pedido de terminales enviado",
+      "PEDIDO_TERMINAL_GUIA_CORREGIDA": "Guía de un pedido de terminales corregida",
       "TERMINAL_CASH_REGISTER_CHANGED": "Caja de un aparato cambiada",
       "TERMINAL_IN_HOUSE_SDK_ENABLED": "Cobro propio de Avoqado prendido en una terminal",
       "TERMINAL_IN_HOUSE_SDK_DISABLED": "Cobro propio de Avoqado apagado en una terminal",
@@ -3221,6 +3227,7 @@
         "NINGUNO": "Sin plan de pago"
       },
       "via": {
+        "liga": "Desde la liga del correo",
         "cobro": "Al cobrar el plan",
         "navegador": "Desde el navegador",
         "aviso-stripe": "Aviso de Stripe",
