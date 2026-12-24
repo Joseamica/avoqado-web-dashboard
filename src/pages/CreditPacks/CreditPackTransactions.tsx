@@ -148,7 +148,7 @@ export default function CreditPackTransactionsTab() {
             ? `${usedFor.name} · ${formatDateTime(usedFor.startsAt)}`
             : row.original.creditItemBalance?.product?.name
           const qty = row.original.quantity
-          const isPositive = ['PURCHASE', 'ADJUST'].includes(row.original.type) && qty > 0
+          const isPositive = qty > 0
           // La compra o la anulación de un Ilimitado mueven 99,999 por dentro: se dice «Ilimitado» (D679).
           const ilimitado = describeMovement(row.original)
           return (
