@@ -137,12 +137,28 @@ describe('PlanRow', () => {
     expect(screen.queryByRole('button', { name: 'plan.row.resume' })).toBeNull()
   })
 
-  it('🔴 suspendido: puede pagar o cancelar, pero no elegir otro plan', () => {
+  // hz:126035cb:D22: le seguía pidiendo «Actualiza tu método de pago… para no perderlo», como si no hubiera cancelado.
+  it.each([
+    ['past_due', '2099-11-22T04:40:00.000Z', 'plan.row.owesCancelled|tier=plan.tiers.pro.name|date=2099-11-22'],
+    ['past_due', null, 'plan.row.owesCancelledNoDate|tier=plan.tiers.pro.name'],
+    ['suspended', '2020-11-22T04:40:00.000Z', 'plan.row.owesCancelledNoDate|tier=plan.tiers.pro.name'],
+  ])('debe (%s, gracia %s) y ya canceló: dice que canceló y hasta cuándo lo conserva, sin pedirle la tarjeta', (state, gracia, texto) => {
     render(
       <PlanRow
-        {...props({ origin: CLASSIC, planState: { state: 'suspended' } as never, current: 'PRO', selected: 'PRO' })}
+        {...props({
+          origin: { ...CLASSIC, cancelAt: CLASSIC.currentPeriodEnd },
+          planState: { state, gracePeriodEndsAt: gracia } as never,
+          current: 'PRO',
+          selected: 'PRO',
+        })}
       />,
     )
+    expect(screen.getByText(texto)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('🔴 suspendido: puede pagar o cancelar, pero no elegir otro plan', () => {
+    render(<PlanRow {...props({ origin: CLASSIC, planState: { state: 'suspended' } as never, current: 'PRO', selected: 'PRO' })} />)
     expect(screen.getByRole('button', { name: 'currentPlan.actions.updatePayment' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'currentPlan.actions.cancel' })).toBeEnabled()
     // Elegir otro plan era una compra con la deuda encima.

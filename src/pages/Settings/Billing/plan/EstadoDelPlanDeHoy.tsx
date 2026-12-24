@@ -32,6 +32,9 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
   const suspended = origin.kind === 'CLASSIC' && planState?.state === 'suspended'
   const pagoPendiente = origin.kind === 'CLASSIC' && planState?.state === 'past_due'
   const graciaHasta = pagoPendiente && planState?.gracePeriodEndsAt ? formatDate(planState.gracePeriodEndsAt) : null
+  // Canceló debiendo (founder, 21-dic): Stripe ya no lo intenta y conserva el plan hasta su gracia. No se le pide la tarjeta «para no
+  // perderlo» (hz:126035cb:D22); si cambia de opinión, lo que lo regresa es pagar.
+  const canceloDebiendo = (suspended || pagoPendiente) && !!origin.cancelAt
   const pruebaTerminada = planState?.cotizacion?.estadoDeLaPrueba?.estado === 'TERMINADA'
   // Una cancelación o un pago pendiente se dicen en este mismo renglón: entonces no se habla de la prueba ni se pide la tarjeta.
   const prueba =
@@ -88,7 +91,13 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
         </p>
       ) : origin.kind === 'NONE' ? null : (
         <div className="flex flex-wrap items-center gap-3 text-sm" data-tour="plan-status">
-          {suspended ? (
+          {canceloDebiendo ? (
+            <p className="text-muted-foreground">
+              {graciaHasta
+                ? t('plan.row.owesCancelled', { tier: originTier, date: graciaHasta })
+                : t('plan.row.owesCancelledNoDate', { tier: originTier })}
+            </p>
+          ) : suspended ? (
             <p role="alert" className="flex items-center gap-2 text-destructive">
               <AlertCircle className="h-4 w-4" />
               {t('plan.row.paymentPending')}
@@ -125,7 +134,7 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
           )}
           {/* Debiendo no hay «Reanudar»: lo que regresa el plan es pagar. Cancelar sí: Stripe deja de intentar el cobro. */}
           {origin.kind === 'CLASSIC' &&
-            !((suspended || pagoPendiente) && origin.cancelAt) &&
+            !canceloDebiendo &&
             (origin.cancelAt ? (
               <Button size="sm" disabled={!canManage || busy} onClick={props.onReactivate} data-tour="plan-reactivate">
                 {basic?.kind === 'TRIAL_ENDS_FREE' ? t('plan.basic.stayPro', { pro }) : t('plan.row.resume')}

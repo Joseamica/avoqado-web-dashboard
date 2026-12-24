@@ -253,6 +253,8 @@
       "paymentPending": "Tu pago está pendiente y el acceso de pago está en pausa. Actualiza tu método de pago para recuperarlo.",
       "paymentPendingUntil": "No pudimos cobrar tu plan. Actualiza tu método de pago antes del {{date}} para no perderlo.",
       "paymentPendingNoDate": "No pudimos cobrar tu plan. Actualiza tu método de pago para no perderlo.",
+      "owesCancelled": "Cancelaste tu plan {{tier}} y ya no intentaremos cobrarlo. Lo conservas hasta el {{date}}; después pasas a Gratis.",
+      "owesCancelledNoDate": "Cancelaste tu plan {{tier}} y ya no intentaremos cobrarlo.",
       "resume": "Reanudar",
       "firstChargeOn": "Tu primer cobro será el {{date}}.",
       "discountUntil": "Con tu descuento pagas {{price}} hasta el {{date}}; después {{list}}.",
