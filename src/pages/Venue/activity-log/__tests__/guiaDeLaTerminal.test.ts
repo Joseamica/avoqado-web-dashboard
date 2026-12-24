@@ -16,3 +16,7 @@ it('la guía corregida dice paquetería y número, antes y después', () => {
     'Después: Paquetería: Estafeta · Número de guía: BUENA',
   ])
 })
+
+it('el renglón nombra el pedido en español, no «TerminalOrder»', () => {
+  expect((es.activityLog.entities as Record<string, string>).TerminalOrder).toBe('Pedido de terminales')
+})

@@ -970,6 +970,7 @@
       "SupplierItemCode": "Supplier item code",
       "Table": "Table",
       "Terminal": "Terminal",
+      "TerminalOrder": "Terminal order",
       "TimeEntry": "Time entry",
       "TokenPurchase": "Credit purchase",
       "UpsellRule": "Upsell rule",

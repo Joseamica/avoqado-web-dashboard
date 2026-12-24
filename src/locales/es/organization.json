@@ -970,6 +970,7 @@
       "SupplierItemCode": "Código del proveedor",
       "Table": "Mesa",
       "Terminal": "Terminal",
+      "TerminalOrder": "Pedido de terminales",
       "TimeEntry": "Checada",
       "TokenPurchase": "Compra de créditos",
       "UpsellRule": "Sugerencia de venta",
