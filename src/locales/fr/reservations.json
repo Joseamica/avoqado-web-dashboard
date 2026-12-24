@@ -84,7 +84,18 @@
     "saveAlreadySentTitle": "Votre réservation précédente est peut-être déjà enregistrée",
     "saveAlreadySentDescription": "Vous avez modifié quelque chose après l'envoi. Cherchez-la dans la liste des réservations ; si elle n'y est pas, fermez cette fenêtre et créez-la de nouveau.",
     "windowChangedTitle": "La durée du service a changé",
-    "windowChangedDescription": "Le service et les disponibilités ont été actualisés. Sélectionnez de nouveau une heure."
+    "windowChangedDescription": "Nous avons actualisé le service et les horaires. Vérifiez l'heure avant d'enregistrer.",
+    "loadingSlots": "Recherche des horaires…",
+    "timeNotListed": "{{time}} ne fait pas partie des horaires disponibles.",
+    "timePast": "{{time}} est déjà passé.",
+    "slotsNotLoaded": "Impossible de charger les horaires.",
+    "tableNotFree": "{{table}} n'est pas libre à cette heure pour ce nombre de personnes.",
+    "staffClearedTitle": "{{name}} ne fait pas ce service",
+    "staffClearedDescription": "Choisissez une autre personne ou laissez sans affectation.",
+    "savedWithoutTable": "Elle sera enregistrée sans {{table}}.",
+    "saveAnywayTitle": "Enregistrer ainsi ?",
+    "saveAnywayCancel": "Modifier",
+    "saveAnywayConfirm": "Enregistrer ainsi"
   },
   "toasts": {
     "createSuccess": "Reservation created successfully",

@@ -162,10 +162,19 @@
     "saveUnknownDescription": "Se cortó la conexión. Vuelve a tocar «Guardar» sin cambiar nada: si ya se había guardado, no se crea otra.",
     "saveAlreadySentTitle": "Tu reserva anterior quizá ya se guardó",
     "saveAlreadySentDescription": "Cambiaste algo después de mandarla. Búscala en la lista de reservaciones; si no está, cierra esta ventana y créala de nuevo.",
-    "timeGoneTitle": "Las {{time}} no están disponibles",
-    "timeGoneDescription": "Elige otro horario de la lista.",
     "windowChangedTitle": "Cambió la duración del servicio",
-    "windowChangedDescription": "Actualizamos el servicio y la disponibilidad. Selecciona nuevamente un horario antes de guardar."
+    "windowChangedDescription": "Actualizamos el servicio y los horarios. Revisa la hora antes de guardar.",
+    "loadingSlots": "Buscando horarios…",
+    "timeNotListed": "Las {{time}} no están entre los horarios disponibles.",
+    "timePast": "Las {{time}} ya pasaron.",
+    "slotsNotLoaded": "No pudimos cargar los horarios.",
+    "tableNotFree": "{{table}} no está libre a esa hora para esas personas.",
+    "staffClearedTitle": "{{name}} no hace este servicio",
+    "staffClearedDescription": "Elige a otra persona o déjala sin asignar.",
+    "savedWithoutTable": "Se guardará sin {{table}}.",
+    "saveAnywayTitle": "¿Guardar así?",
+    "saveAnywayCancel": "Cambiar",
+    "saveAnywayConfirm": "Guardar así"
   },
   "detail": {
     "unpaidOrder": "Falta cobrar {{amount}} de su cuenta {{folio}}.",

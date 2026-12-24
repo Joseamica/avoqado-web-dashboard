@@ -206,7 +206,10 @@ export const reservationService = {
     if (params.windowSemantics) searchParams.append('windowSemantics', params.windowSemantics)
     if (params.reservationId) searchParams.append('reservationId', params.reservationId)
 
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/availability?${searchParams}`)
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/availability?${searchParams}`, {
+      // Crear cita espera esta lista para guardar: una red colgada no la deja así.
+      timeout: 15_000,
+    })
     return response.data
   },
 
@@ -268,7 +271,7 @@ export const reservationService = {
   },
 
   async getProductStaff(venueId: string, productId: string): Promise<ProductStaffResult> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`)
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, { timeout: 15_000 })
     return response.data
   },
 

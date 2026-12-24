@@ -162,10 +162,19 @@
     "saveUnknownDescription": "The connection dropped. Tap “Save” again without changing anything: if it was already saved, we won't create another one.",
     "saveAlreadySentTitle": "Your previous booking may already be saved",
     "saveAlreadySentDescription": "You changed something after sending it. Look for it in the reservations list; if it isn't there, close this window and create it again.",
-    "timeGoneTitle": "{{time}} is not available",
-    "timeGoneDescription": "Pick another time from the list.",
     "windowChangedTitle": "The service duration changed",
-    "windowChangedDescription": "We refreshed the service and availability. Select a time again before saving."
+    "windowChangedDescription": "We updated the service and the times. Check the time before saving.",
+    "loadingSlots": "Checking times…",
+    "timeNotListed": "{{time}} is not among the available times.",
+    "timePast": "{{time}} has already passed.",
+    "slotsNotLoaded": "We couldn't load the times.",
+    "tableNotFree": "{{table}} is not free at that time for that party.",
+    "staffClearedTitle": "{{name}} doesn't do this service",
+    "staffClearedDescription": "Pick someone else or leave it unassigned.",
+    "savedWithoutTable": "It will be saved without a {{table}}.",
+    "saveAnywayTitle": "Save it like this?",
+    "saveAnywayCancel": "Change",
+    "saveAnywayConfirm": "Save it like this"
   },
   "detail": {
     "unpaidOrder": "{{amount}} still due on order {{folio}}.",
