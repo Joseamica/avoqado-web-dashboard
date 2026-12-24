@@ -238,12 +238,8 @@ export default function InviteAccept() {
   // Accept invitation mutation
   const acceptInvitationMutation = useMutation({
     mutationFn: async (data: AcceptInvitationFormData) => {
-      const response = await api.post(`/api/v1/invitations/${token}/accept`, {
-        firstName: data.firstName,
-        lastName: data.lastName,
-        password: data.password,
-        pin: data.pin || null,
-      })
+      const datos = { firstName: data.firstName, lastName: data.lastName, password: data.password, pin: data.pin || null }
+      const response = await api.post(`/api/v1/invitations/${token}/accept`, datos, { conCredencial: true })
       return response.data
     },
     onSuccess: async (accepted, formData) => {
@@ -262,10 +258,11 @@ export default function InviteAccept() {
             throw new Error('Missing email or password for invitation auto-login')
           }
 
-          await api.post('/api/v1/dashboard/auth/login', {
-            email: invitationDetails.email,
-            password: formData.password,
-          })
+          await api.post(
+            '/api/v1/dashboard/auth/login',
+            { email: invitationDetails.email, password: formData.password },
+            { conCredencial: true },
+          )
 
           freshStatus = await fetchFreshAuthStatus()
         }
@@ -582,10 +579,7 @@ export default function InviteAccept() {
           // Some backends accept invitation but don't establish session in this path.
           // If that happens, login with the verified credentials and retry auth status.
           if (!isAuthenticatedAfterAccept) {
-            await api.post('/api/v1/dashboard/auth/login', {
-              email: invitationDetails.email,
-              password,
-            })
+            await api.post('/api/v1/dashboard/auth/login', { email: invitationDetails.email, password }, { conCredencial: true })
 
             freshStatus = await fetchFreshAuthStatus()
           }
@@ -855,10 +849,7 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
     setIsSubmitting(true)
 
     try {
-      const response = await api.post(`/api/v1/invitations/${token}/accept`, {
-        password,
-        pin: pin || null,
-      })
+      const response = await api.post(`/api/v1/invitations/${token}/accept`, { password, pin: pin || null }, { conCredencial: true })
       await onSuccess(password, response.data?.user?.organizationId)
     } catch (err: any) {
       const status = err.response?.status
