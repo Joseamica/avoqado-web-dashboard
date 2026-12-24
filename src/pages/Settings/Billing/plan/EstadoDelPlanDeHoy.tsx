@@ -15,6 +15,8 @@ export type EstadoDelPlanDeHoyProps = Pick<
 > & {
   /** Sólo con planes libres: ahí no hay «Tu selección», así que el monto de la prueba y «Poner mi tarjeta» van aquí. */
   onPonerTarjeta?: () => void
+  /** Ya se le pidió a Stripe su página: el botón lo dice mientras espera. */
+  abriendoTarjeta?: boolean
 }
 
 export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
@@ -118,7 +120,7 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
           )}
           {ponerTarjeta && (
             <Button size="sm" disabled={!canManage || !props.canCard || busy} onClick={ponerTarjeta} data-tour="plan-add-card">
-              {t('plan.selection.addCard')}
+              {t(props.abriendoTarjeta ? 'plan.selection.addCardOpening' : 'plan.selection.addCard')}
             </Button>
           )}
           {/* Debiendo no hay «Reanudar»: lo que regresa el plan es pagar. Cancelar sí: Stripe deja de intentar el cobro. */}
