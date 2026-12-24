@@ -174,7 +174,9 @@
     "savedWithoutTable": "Se guardará sin {{table}}.",
     "saveAnywayTitle": "¿Guardar así?",
     "saveAnywayCancel": "Cambiar",
-    "saveAnywayConfirm": "Guardar así"
+    "saveAnywayConfirm": "Guardar así",
+    "pickServiceFirst": "Elige un servicio para ver los horarios disponibles.",
+    "loadingService": "Estamos cargando el servicio nuevo. Toca «Guardar» en unos segundos."
   },
   "detail": {
     "unpaidOrder": "Falta cobrar {{amount}} de su cuenta {{folio}}.",

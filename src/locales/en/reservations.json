@@ -174,7 +174,9 @@
     "savedWithoutTable": "It will be saved without a {{table}}.",
     "saveAnywayTitle": "Save it like this?",
     "saveAnywayCancel": "Change",
-    "saveAnywayConfirm": "Save it like this"
+    "saveAnywayConfirm": "Save it like this",
+    "pickServiceFirst": "Pick a service to see the available times.",
+    "loadingService": "Loading the new service. Tap “Save” in a few seconds."
   },
   "detail": {
     "unpaidOrder": "{{amount}} still due on order {{folio}}.",

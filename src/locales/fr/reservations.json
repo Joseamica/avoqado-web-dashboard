@@ -95,7 +95,9 @@
     "savedWithoutTable": "Elle sera enregistrée sans {{table}}.",
     "saveAnywayTitle": "Enregistrer ainsi ?",
     "saveAnywayCancel": "Modifier",
-    "saveAnywayConfirm": "Enregistrer ainsi"
+    "saveAnywayConfirm": "Enregistrer ainsi",
+    "pickServiceFirst": "Choisissez un service pour voir les horaires disponibles.",
+    "loadingService": "Chargement du nouveau service. Touchez « Enregistrer » dans quelques secondes."
   },
   "toasts": {
     "createSuccess": "Reservation created successfully",

@@ -26,6 +26,8 @@ const red = vi.hoisted(() => ({
   },
   productos: [] as unknown[],
   equipo: [] as unknown[],
+  modo: 'pacing' as 'pacing' | 'per_staff',
+  quienLoHace: [] as unknown[],
   disponibilidad: (_url: string): Promise<unknown> => Promise.resolve({ slots: [] }),
   envios: [] as Envio[],
   avisos: [] as any[],
@@ -41,9 +43,10 @@ vi.mock('@/api', () => {
   const leer = async (url: string) => {
     if (/reservations\/availability/.test(url)) return { data: await red.disponibilidad(url) }
     if (/venues\/v1\/products/.test(url)) return { data: red.productos }
+    if (/products\/p1\/staff/.test(url)) return { data: { staff: red.quienLoHace } }
     if (/\/team/.test(url)) return { data: { data: red.equipo, meta: { currentPage: 1, totalPages: 1 } } }
     if (/reservations\/settings/.test(url))
-      return { data: { scheduling: { capacityMode: 'pacing' }, publicBooking: { showStaffPicker: false } } }
+      return { data: { scheduling: { capacityMode: red.modo }, publicBooking: { showStaffPicker: false } } }
     return { data: { success: true, data: [], total: 0, meta: { currentPage: 1, totalPages: 1 } } }
   }
   const cliente = {
@@ -148,6 +151,7 @@ beforeEach(() => {
   red.avisos.length = 0
   red.productos = []
   red.equipo = []
+  red.modo = 'pacing'
   red.disponibilidad = async () => ({ slots: [lasDiez, lasOnce] })
 })
 afterEach(() => cleanup())
@@ -398,6 +402,64 @@ describe('Crear cita: la hora que se tocó en el Calendario (D9)', () => {
     }
   })
 
+  it('si la hora llega con la ventana abierta, la hora y su mesa se quedan', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-15T15:58:00.000Z') })
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      await desdeElCalendario('10:00', 60, client)
+      await waitFor(() => expect(guardar().disabled).toBe(false))
+      vi.setSystemTime(new Date('2030-01-15T16:01:00.000Z'))
+      red.disponibilidad = async () => ({ slots: [{ ...lasOnce, availableTables: [] }] })
+      await act(async () => void (await client.invalidateQueries({ queryKey: ['reservation-availability', 'v1'] })))
+      await waitFor(() => expect(guardar().disabled).toBe(false))
+      expect(screen.queryByRole('status')).toBeNull()
+      fireEvent.click(guardar())
+      await waitFor(() => expect(red.envios).toHaveLength(1))
+      expect(red.envios[0].cuerpo).toMatchObject({ startsAt: lasDiez.startsAt, tableId: 'm1' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('por personal, sin servicio no pide horarios ni dice que fallaron; al elegirlo los trae y guarda', async () => {
+    red.modo = 'per_staff'
+    red.quienLoHace = [{ staffId: 's1', staffVenueId: 'sv1' }]
+    const preguntas: string[] = []
+    red.disponibilidad = async url => {
+      preguntas.push(url)
+      if (!/productIds=p1/.test(url)) throw { response: { status: 400 } }
+      return { slots: [{ ...lasDiez, availableTables: [] }] }
+    }
+    red.productos = [{ id: 'p1', name: 'Corte', type: 'APPOINTMENTS_SERVICE', active: true, price: 100, duration: 60 }]
+    const submitRef = { current: null as (() => void) | null }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <CreateReservationForm defaultDate="2030-01-15" defaultStartTime="10:00" submitRef={submitRef} />
+          <BotonGuardarReserva submitRef={submitRef} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    fireEvent.change(screen.getByPlaceholderText('Nombre del invitado'), { target: { value: 'Ana' } })
+    await screen.findByText('form.pickServiceFirst')
+    await unRato()
+    expect(preguntas).toHaveLength(0)
+    expect(screen.queryByText('form.slotsNotLoaded')).toBeNull()
+    await elegirServicio()
+    await laHora('10:00')
+    await waitFor(() => expect(guardar().disabled).toBe(false))
+    fireEvent.click(guardar())
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    expect(red.envios[0].cuerpo).toMatchObject({ startsAt: lasDiez.startsAt, productIds: ['p1'], windowSemantics: 'base' })
+  })
+
+  it('con la lista vacía en un restaurante, dice que se guardará sin mesa', async () => {
+    red.disponibilidad = async url => ({ slots: /productId=p1/.test(url) ? [] : [lasDiez] })
+    await desdeElCalendario('10:00')
+    await elegirServicio()
+    await guardarAsi(/timeNotListed.*savedWithoutTable/)
+  })
+
   it('la persona elegida se queda al elegir el servicio', async () => {
     red.equipo = [{ id: 'sv1', staffId: 's1', firstName: 'Lupita', lastName: '', active: true }]
     red.disponibilidad = async () => ({ slots: [{ ...lasDiez, availableStaff: [{ id: 's1', firstName: 'Lupita', lastName: '' }] }] })
@@ -471,19 +533,49 @@ describe('Crear cita: «Guardar» con la red lenta (D11)', () => {
   })
 
   it('el reintento manda lo mismo aunque la primera sí haya entrado y su mesa ya salga ocupada', async () => {
-    const mesa2 = { id: 'm2', number: '2', capacity: 4 }
+    const mesa2 = { id: 'm2', number: '2', capacity: 6 }
     const client = pintar()
     fireEvent.click(await laHora('10:00'))
     await unRato()
     fireEvent.click(guardar())
     await waitFor(() => expect(red.envios).toHaveLength(1))
     await act(async () => red.envios[0].fallar({ message: 'Network Error' }))
-    red.disponibilidad = async () => ({ slots: [{ ...lasDiez, availableTables: [mesa2] }, lasOnce] })
+    red.disponibilidad = async () => ({ slots: [{ ...lasDiez, availableTables: [mesa2] }] })
     await act(async () => void (await client.invalidateQueries({ queryKey: ['reservation-availability', 'v1'] })))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '11:00' })).toBeNull())
     await waitFor(() => expect(guardar().disabled).toBe(false))
+    // La mesa que se ve es la que se mandó, no la que la lista pondría ahora, y no dice que no está libre.
+    expect(screen.getByText('Mesa para 4')).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
     fireEvent.click(guardar())
     await waitFor(() => expect(red.envios).toHaveLength(2))
     expect(red.envios[1].cuerpo).toEqual(red.envios[0].cuerpo)
+  })
+
+  it('si se guardó sin horarios y sin red, al volver la lista enseña que va sin mesa hasta que se cambie algo', async () => {
+    red.disponibilidad = () => Promise.reject(new Error('Network Error'))
+    const submitRef = { current: null as (() => void) | null }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CreateReservationForm defaultDate="2030-01-15" defaultStartTime="10:00" submitRef={submitRef} />
+          <BotonGuardarReserva submitRef={submitRef} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const nombre = screen.getByPlaceholderText('Nombre del invitado')
+    fireEvent.change(nombre, { target: { value: 'Ana' } })
+    await screen.findByText('form.slotsNotLoaded', undefined, { timeout: 4000 })
+    fireEvent.click(guardar())
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    await act(async () => red.envios[0].fallar({ message: 'Network Error' }))
+    red.disponibilidad = async () => ({ slots: [lasDiez, lasOnce] })
+    await act(async () => void (await client.invalidateQueries({ queryKey: ['reservation-availability', 'v1'] })))
+    await laHora('10:00')
+    expect(screen.queryByText('Mesa para 4')).toBeNull()
+    fireEvent.change(nombre, { target: { value: 'Ana López' } })
+    expect(await screen.findByText('Mesa para 4')).toBeTruthy()
   })
 
   it('si cambió algo tras perder la respuesta, avisa que la primera pudo entrar', async () => {

@@ -251,7 +251,7 @@ export const reservationService = {
   // ==================== SETTINGS ====================
 
   async getSettings(venueId: string): Promise<ReservationSettings> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/settings`)
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/settings`, { timeout: 15_000 })
     return response.data
   },
 
