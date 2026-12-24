@@ -918,8 +918,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           disabled={ocupado || avisoRecargar !== null}
           className="text-destructive hover:text-destructive"
         >
-          <RotateCcw className="h-4 w-4 mr-1.5" />
-          {t('rolePermissions.revertToDefaults')}
+          <RotateCcw className="h-4 w-4 sm:mr-1.5" />
+          {/* En un celular sólo el ícono: con el texto, «Guardar Cambios» salía cortado (hz:99e19f75:D10). */}
+          <span className="max-sm:sr-only">{t('rolePermissions.revertToDefaults')}</span>
         </Button>
       )}
       <Button
