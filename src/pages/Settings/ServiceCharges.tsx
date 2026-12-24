@@ -39,7 +39,7 @@ interface FormState {
 }
 
 /** La misma regla que `serviceCharge.schema.ts` del SERVIDOR: la propina es voluntaria y va por su propio flujo. */
-const esPropina = (texto: string) => /\b(propinas?|tips?|gratuit(y|ies))\b/i.test(texto.normalize('NFD').replace(/\p{M}/gu, ''))
+const esPropina = (texto: string) => /(^|[^a-z])(propinas?|tips?|gratuit(y|ies))(?![a-z])/i.test(texto.normalize('NFD').replace(/\p{M}/gu, ''))
 const VACIO: FormState = { name: '', type: 'PERCENTAGE', value: '', solo: false, personas: '' }
 
 export default function ServiceCharges() {
