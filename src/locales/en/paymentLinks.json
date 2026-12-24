@@ -107,7 +107,9 @@
     "whatsapp": "Share via WhatsApp",
     "whatsappMessage": "Pay here: {{title}} — {{url}}",
     "qrCode": "QR Code",
-    "downloadQr": "Download QR"
+    "downloadQr": "Download QR",
+    "sentTitle": "Link sent via WhatsApp",
+    "sendFailed": "The send could not be confirmed. Try again or send it from your own WhatsApp."
   },
   "actions": {
     "edit": "Edit",

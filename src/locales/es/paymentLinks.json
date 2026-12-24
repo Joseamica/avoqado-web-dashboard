@@ -107,7 +107,9 @@
     "whatsapp": "Compartir por WhatsApp",
     "whatsappMessage": "Paga aquí: {{title}} — {{url}}",
     "qrCode": "Código QR",
-    "downloadQr": "Descargar QR"
+    "downloadQr": "Descargar QR",
+    "sentTitle": "Liga enviada por WhatsApp",
+    "sendFailed": "No se pudo confirmar el envío. Inténtalo otra vez o usa «Enviar desde mi WhatsApp»."
   },
   "actions": {
     "edit": "Editar",
