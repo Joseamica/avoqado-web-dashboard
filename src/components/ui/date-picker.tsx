@@ -65,9 +65,10 @@ export function DatePicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start" sideOffset={4}>
-        <div className="flex">
+        {/* En el teléfono, los atajos arriba en dos columnas: a un lado dejaban el calendario fuera de la pantalla. */}
+        <div className="flex flex-col sm:flex-row">
           {/* Shortcuts panel */}
-          <div className="border-r border-border p-3 space-y-0.5 min-w-[130px]">
+          <div className="grid grid-cols-2 gap-0.5 border-b border-border p-3 sm:block sm:min-w-[130px] sm:space-y-0.5 sm:border-b-0 sm:border-r">
             {shortcuts.map(shortcut => (
               <button
                 key={shortcut.label}
