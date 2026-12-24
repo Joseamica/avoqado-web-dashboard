@@ -34,7 +34,7 @@
     "place": "TotalPass location",
     "pausedHint": "This connection is paused. Paste your key to reconnect it.",
     "pendingHint": "The last attempt to connect didn't finish. Paste your key again.",
-    "revokedHint": "TotalPass rejected the key for “{{place}}”. Paste a new key to reconnect, or disconnect to clean up the connection.",
+    "revokedHint": "TotalPass rejected the key for “{{place}}” and is denying its bookings. Paste a new key to reconnect; if you disconnect like this, it may keep denying them.",
     "keyLabel": "Your location key (place_api_key)",
     "keyPlaceholder": "Paste the key here",
     "showKey": "Show the key",
