@@ -41,7 +41,7 @@ export function ModifierInventoryAnalytics() {
   const encabezado = (
     <>
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{t('modifierAnalytics.title', 'Modifier Inventory Analytics')}</h2>
           <p className="text-sm text-muted-foreground">{t('modifierAnalytics.description', 'Track modifier usage and inventory impact')}</p>
