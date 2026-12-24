@@ -88,6 +88,7 @@
     "aprobados": "Ya los revisamos y están bien. Si te pedimos algo más de {{negocio}}, súbelo desde tu panel.",
     "sinConexion": "Sin conexión. Lo que ya dice «Guardado» está a salvo; conéctate para seguir subiendo.",
     "cuantos": "{{listos}} de {{total}} documentos listos",
+    "cambiaAlMenosUno": "Cambia al menos un documento para volver a enviarlos",
     "guardado": "Guardado",
     "falta": "Falta",
     "cambiar": "Hay que cambiarlo",

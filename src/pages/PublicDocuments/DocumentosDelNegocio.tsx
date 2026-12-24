@@ -44,6 +44,7 @@ function Pagina({ liga }: { liga: string }) {
     networkMode: 'always',
     retry: false,
     onSuccess: () => {
+      setNoGuardado(false) // era de un envío anterior
       queryClient.setQueryData(queryKey, (d: typeof consulta.data) => d && { ...d, estado: 'ENVIADO' as const })
       void recargar() // ya enviado, el SERVIDOR dice si falta la dirección del local
     },
@@ -85,7 +86,7 @@ function Pagina({ liga }: { liga: string }) {
 
   const contenido = () => {
     if (!token) return aviso(t('sinClaveTitulo'), t('sinClave'), alPanel)
-    if (consulta.isError && !data) {
+    if (consulta.isError && (!data || yaNoSirve(consulta.error))) {
       if (respuesta(consulta.error)?.data?.code === 'LIGA_VENCIDA') return aviso(t('vencidaTitulo'), t('vencida'), alPanel)
       if (yaNoSirve(consulta.error)) return aviso(t('noDisponibleTitulo'), t('noDisponible'), alPanel)
       return aviso(
@@ -145,7 +146,10 @@ function Pagina({ liga }: { liga: string }) {
         <div className="mt-6">
           <p className="document-completion" aria-live="polite">
             <FileCheck2 className="size-4" aria-hidden="true" />
-            {t('cuantos', { listos, total: obligatorios.length })}
+            {/* Un rechazo que no señaló cuáles: están todos, pero el SERVIDOR espera al menos uno nuevo. */}
+            {data.estado === 'RECHAZADO' && !data.puedeEnviar && listos === obligatorios.length
+              ? t('cambiaAlMenosUno')
+              : t('cuantos', { listos, total: obligatorios.length })}
           </p>
         </div>
         {data.documentos.map(documento => (
@@ -226,9 +230,9 @@ function Documento(props: {
     networkMode: 'always',
     retry: false,
     onError: error => {
-      if (respuesta(error)?.data?.code !== YA_ENVIADOS) return
-      props.alQuedarFuera()
-      void props.alTerminar()
+      const enviados = respuesta(error)?.data?.code === YA_ENVIADOS
+      if (enviados) props.alQuedarFuera()
+      if (enviados || yaNoSirve(error)) void props.alTerminar()
     },
   })
   const elegir = (archivo?: File) => {

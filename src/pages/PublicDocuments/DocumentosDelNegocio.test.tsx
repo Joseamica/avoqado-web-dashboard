@@ -187,6 +187,46 @@ describe('subir los documentos desde el correo', () => {
     expect(screen.getByRole('link', { name: 'Entrar a mi panel' })).toHaveAttribute('href', '/')
   })
 
+  it('un rechazo que no señala cuáles dice qué hacer, en vez de «4 de 4 documentos listos» con el botón apagado', async () => {
+    api.ver
+      .mockResolvedValueOnce(datos(CUATRO, { estado: 'RECHAZADO', puedeEnviar: false }))
+      .mockResolvedValue(datos(CUATRO, { estado: 'RECHAZADO' }))
+    montar()
+    expect(await screen.findByText('Cambia al menos un documento para volver a enviarlos')).toBeVisible()
+    expect(screen.queryByText(/documentos listos/)).not.toBeInTheDocument()
+    elegir('Identificación oficial')
+    expect(await screen.findByText('4 de 4 documentos listos')).toBeVisible()
+    expect(enviar()).toBeEnabled()
+  })
+
+  it('si la liga vence con la página abierta lo dice, no culpa a la conexión', async () => {
+    const vencida = falla(410, { code: 'LIGA_VENCIDA' })
+    api.ver.mockResolvedValueOnce(datos([])).mockRejectedValue(vencida)
+    api.subir.mockRejectedValue(vencida)
+    montar()
+    await screen.findByText('0 de 4 documentos listos')
+    elegir('Identificación oficial')
+    expect(await screen.findByRole('link', { name: 'Entrar a mi panel' })).toBeVisible()
+    expect(screen.queryByText(/Revisa tu conexión/)).not.toBeInTheDocument()
+  })
+
+  it('el aviso de un archivo que no entró no se repite en el siguiente envío', async () => {
+    const enviado = datos([], { estado: 'ENVIADO', documentos: [] })
+    api.ver
+      .mockResolvedValueOnce(datos([]))
+      .mockResolvedValueOnce(datos(CUATRO, { estado: 'RECHAZADO' }))
+      .mockResolvedValue(enviado)
+    api.subir.mockRejectedValue(falla(410, { code: 'DOCUMENTOS_YA_ENVIADOS' }))
+    api.enviar.mockResolvedValue(undefined as never)
+    montar()
+    await screen.findByText('0 de 4 documentos listos')
+    elegir('Identificación oficial')
+    await screen.findByText('4 de 4 documentos listos')
+    fireEvent.click(enviar())
+    expect(await screen.findByText('Recibimos tus documentos')).toBeVisible()
+    expect(screen.queryByText(/no se guardó/)).not.toBeInTheDocument()
+  })
+
   it('sin internet al abrir: reintentar; sin clave: volver al correo', async () => {
     api.ver.mockRejectedValueOnce(falla()).mockResolvedValue(datos([]))
     const vista = montar()
