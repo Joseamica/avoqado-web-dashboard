@@ -80,8 +80,9 @@ export const reservationService = {
     return response.data
   },
 
-  async createReservation(venueId: string, data: CreateReservationRequest): Promise<Reservation> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations`, data)
+  /** Con `llave`, repetir el mismo envío devuelve la reserva ya creada en vez de crear otra. */
+  async createReservation(venueId: string, data: CreateReservationRequest, llave: string): Promise<Reservation> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations`, data, { headers: { 'Idempotency-Key': llave } })
     return response.data
   },
 

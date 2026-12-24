@@ -45,7 +45,7 @@ import classSessionService, { type ClassSession } from '@/services/classSession.
 import googleCalendarService, { type ExternalBusyBlock } from '@/services/googleCalendar.service'
 import type { Reservation, ReservationSettings, ReservationStatus, RescheduleNotificationChannel } from '@/types/reservation'
 
-import { CreateReservationForm } from './CreateReservation'
+import { BotonGuardarReserva, CreateReservationForm } from './CreateReservation'
 import { useMesaDelGiro } from './mesa-del-giro'
 import { avisoPorOmision, CANALES_DE_AVISO } from './reagendar'
 import { CreateClassSessionDialog } from './components/CreateClassSessionDialog'
@@ -1614,7 +1614,7 @@ export default function ReservationCalendar() {
           open={createModal.open}
           onClose={closeCreateModal}
           title={t('form.createTitle')}
-          actions={<Button onClick={() => createFormSubmitRef.current?.()}>{t('actions.save')}</Button>}
+          actions={<BotonGuardarReserva submitRef={createFormSubmitRef} />}
         >
           <div className="max-w-4xl mx-auto p-6">
             <CreateReservationForm

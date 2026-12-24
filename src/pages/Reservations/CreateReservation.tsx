@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -9,6 +9,8 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
+import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { cn, includesNormalized } from '@/lib/utils'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
@@ -86,6 +88,21 @@ const createSchema = z
 
 type CreateFormData = z.infer<typeof createSchema>
 
+const FECHA_INVALIDA = 'Invalid reservation datetime'
+const guardadoDeReserva = (venueId: string | null | undefined) => ['crear-reserva', venueId]
+
+/** hz:0ce0cab8:D11: el «Guardar» de crear cita (página, lista y calendario): apagado y con «Guardando…» mientras se manda. */
+export function BotonGuardarReserva({ submitRef }: { submitRef: MutableRefObject<(() => void) | null> }) {
+  const { t } = useTranslation('reservations')
+  const { venueId } = useCurrentVenue()
+  const guardando = useIsMutating({ mutationKey: guardadoDeReserva(venueId) }) > 0
+  return (
+    <Button onClick={() => submitRef.current?.()} disabled={guardando} data-testid="guardar-reserva">
+      {guardando ? t('actions.saving') : t('actions.save')}
+    </Button>
+  )
+}
+
 // --- Reusable form (used in both standalone page and modal) ---
 
 interface CreateReservationFormProps {
@@ -123,6 +140,9 @@ export function CreateReservationForm({
   const [pendingOverCapacity, setPendingOverCapacity] = useState<CreateFormData | null>(null)
   const mesa = useMesaDelGiro()
   const partySizeEdited = useRef(false)
+  // Una llave por formulario abierto: el SERVIDOR reconoce el reintento tras perder la respuesta y devuelve la misma reserva.
+  const { llave } = useLlaveDeLaVentana(true)
+  const conCandado = useCandado()
 
   const {
     register,
@@ -312,6 +332,13 @@ export function CreateReservationForm({
         windowSemantics: staffAware && isAppointmentProduct ? 'base' : undefined,
       }),
     enabled: !!watchDate,
+    // Elegir una hora pone mesa y vuelve a preguntar: mientras llega, los horarios se quedan. Si cambió otra cosa (fecha, personas,
+    // servicio…) son otros horarios y no se enseñan los viejos.
+    placeholderData: (anterior, consulta) => {
+      const antes = consulta?.queryKey
+      const ahora = [venueId, watchDate, watchPartySize, watchDuration, watchProductId]
+      return antes && ahora.every((valor, i) => valor === antes[i + 1]) && antes[8] === staffAware ? anterior : undefined
+    },
   })
 
   const availableSlots = useMemo(() => availabilityData?.slots ?? [], [availabilityData?.slots])
@@ -331,8 +358,7 @@ export function CreateReservationForm({
       availableStaffIds: selectedSlot ? new Set(selectedSlot.availableStaff.map(staff => staff.id)) : undefined,
     })
   }, [staffMembers, requiresProductStaffMapping, productStaffQuery.data, selectedSlot])
-  const productStaffUnavailable =
-    requiresProductStaffMapping && (!productStaffQuery.data || productStaffQuery.data.staff.length === 0)
+  const productStaffUnavailable = requiresProductStaffMapping && (!productStaffQuery.data || productStaffQuery.data.staff.length === 0)
 
   useEffect(() => {
     if (!watchAssignedStaffId) return
@@ -343,14 +369,15 @@ export function CreateReservationForm({
   }, [staffSelectionOptions, watchAssignedStaffId, setValue])
 
   useEffect(() => {
-    if (!selectedSlot) return
+    // Sin respuesta todavía no se sabe si la hora sigue libre: no se borra lo que la persona eligió (hz:0ce0cab8:D9).
+    if (!selectedSlot || !availabilityData) return
     const slotStillAvailable = availableSlots.some(slot => slot.startsAt === selectedSlot.startsAt && slot.endsAt === selectedSlot.endsAt)
     if (!slotStillAvailable) {
       setSelectedSlot(null)
       setValue('tableId', '')
       setValue('assignedStaffId', '')
     }
-  }, [availableSlots, selectedSlot, setValue])
+  }, [availabilityData, availableSlots, selectedSlot, setValue])
 
   const handleSlotSelect = (slot: AvailableSlot) => {
     setSelectedSlot(slot)
@@ -365,19 +392,20 @@ export function CreateReservationForm({
 
   // Create mutation
   const createMutation = useMutation({
+    mutationKey: guardadoDeReserva(venueId),
     mutationFn: ({ data, allowOverCapacity = false }: { data: CreateFormData; allowOverCapacity?: boolean }) => {
       const startsAtDt = DateTime.fromISO(`${data.date}T${data.startTime}:00`, { zone: venueTimezone })
       const endsAtDt = DateTime.fromISO(`${data.date}T${data.endTime}:00`, { zone: venueTimezone })
 
       if (!startsAtDt.isValid || !endsAtDt.isValid) {
-        throw new Error('Invalid reservation datetime')
+        throw new Error(FECHA_INVALIDA)
       }
 
       const startsAt = startsAtDt.toUTC().toISO()
       const endsAt = endsAtDt.toUTC().toISO()
 
       if (!startsAt || !endsAt) {
-        throw new Error('Invalid reservation datetime')
+        throw new Error(FECHA_INVALIDA)
       }
 
       const appointmentProductId = allProducts.some(
@@ -386,27 +414,31 @@ export function CreateReservationForm({
         ? data.productId
         : undefined
 
-      return reservationService.createReservation(venueId, {
-        startsAt,
-        endsAt,
-        duration: data.duration,
-        partySize: data.partySize,
-        channel: 'DASHBOARD',
-        productId: data.productId || undefined,
-        ...buildAppointmentCreateContract({
-          staffAware,
-          appointmentProductId,
-          allowOverCapacity,
-        }),
-        customerId: data.guestMode === 'existing' && data.customerId ? data.customerId : undefined,
-        guestName: data.guestMode === 'new' ? data.guestName : undefined,
-        guestPhone: data.guestPhone || undefined,
-        guestEmail: data.guestEmail || undefined,
-        tableId: data.tableId || undefined,
-        assignedStaffId: data.assignedStaffId || undefined,
-        specialRequests: data.specialRequests || undefined,
-        internalNotes: data.internalNotes || undefined,
-      })
+      return reservationService.createReservation(
+        venueId,
+        {
+          startsAt,
+          endsAt,
+          duration: data.duration,
+          partySize: data.partySize,
+          channel: 'DASHBOARD',
+          productId: data.productId || undefined,
+          ...buildAppointmentCreateContract({
+            staffAware,
+            appointmentProductId,
+            allowOverCapacity,
+          }),
+          customerId: data.guestMode === 'existing' && data.customerId ? data.customerId : undefined,
+          guestName: data.guestMode === 'new' ? data.guestName : undefined,
+          guestPhone: data.guestPhone || undefined,
+          guestEmail: data.guestEmail || undefined,
+          tableId: data.tableId || undefined,
+          assignedStaffId: data.assignedStaffId || undefined,
+          specialRequests: data.specialRequests || undefined,
+          internalNotes: data.internalNotes || undefined,
+        },
+        llave,
+      )
     },
     onSuccess: reservation => {
       setPendingOverCapacity(null)
@@ -447,6 +479,16 @@ export function CreateReservationForm({
         })
         return
       }
+      const yaSeMando = error?.response?.data?.error === 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_BODY'
+      if (yaSeMando || (error?.response ? sinRespuestaClara(error) : error?.message !== FECHA_INVALIDA)) {
+        queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
+        toast({
+          title: t(yaSeMando ? 'form.saveAlreadySentTitle' : 'form.saveUnknownTitle'),
+          description: t(yaSeMando ? 'form.saveAlreadySentDescription' : 'form.saveUnknownDescription'),
+          variant: 'destructive',
+        })
+        return
+      }
       const isExternalCalendarBusy = code === 'external_calendar_busy' || (status === 409 && /calendario\s+externo/i.test(message))
       if (isExternalCalendarBusy) {
         toast({
@@ -463,6 +505,10 @@ export function CreateReservationForm({
     },
   })
 
+  // El error ya lo enseña `onError`.
+  const guardar = (variables: { data: CreateFormData; allowOverCapacity?: boolean }) =>
+    void conCandado(() => createMutation.mutateAsync(variables)).catch(() => {})
+
   // Expose submit to parent via ref
   const onSubmit = handleSubmit(data => {
     if (productStaffUnavailable) {
@@ -473,7 +519,7 @@ export function CreateReservationForm({
       })
       return
     }
-    createMutation.mutate({ data })
+    guardar({ data })
   })
   if (submitRef) {
     submitRef.current = onSubmit
@@ -959,7 +1005,7 @@ export function CreateReservationForm({
                 if (!pendingOverCapacity) return
                 const pendingData = pendingOverCapacity
                 setPendingOverCapacity(null)
-                createMutation.mutate({ data: pendingData, allowOverCapacity: true })
+                guardar({ data: pendingData, allowOverCapacity: true })
               }}
             >
               {t('form.overCapacityConfirm')}
@@ -989,7 +1035,7 @@ export default function CreateReservation() {
         <div className="flex-1">
           <h1 className="text-2xl font-bold">{t('form.createTitle', { defaultValue: 'Crear cita' })}</h1>
         </div>
-        <Button onClick={() => submitRef.current?.()}>{t('actions.save', { defaultValue: 'Guardar' })}</Button>
+        <BotonGuardarReserva submitRef={submitRef} />
       </div>
 
       <CreateReservationForm submitRef={submitRef} />

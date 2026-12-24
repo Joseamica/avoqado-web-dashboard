@@ -80,6 +80,7 @@
     "edit": "Editar",
     "viewDetails": "Ver Detalles",
     "save": "Guardar",
+    "saving": "Guardando…",
     "saveChanges": "Guardar Cambios",
     "goBack": "Volver"
   },
@@ -157,6 +158,10 @@
     "overCapacityDescription": "El límite de ritmo del negocio ya está lleno. El servidor volverá a validar elegibilidad y disponibilidad del profesionista antes de crear la cita.",
     "overCapacityCancel": "Elegir otro horario",
     "overCapacityConfirm": "Confirmar sobre-agendado",
+    "saveUnknownTitle": "No sabemos si la reserva se guardó",
+    "saveUnknownDescription": "Se cortó la conexión. Vuelve a tocar «Guardar» sin cambiar nada: si ya se había guardado, no se crea otra.",
+    "saveAlreadySentTitle": "Tu reserva anterior quizá ya se guardó",
+    "saveAlreadySentDescription": "Cambiaste algo después de mandarla. Búscala en la lista de reservaciones; si no está, cierra esta ventana y créala de nuevo.",
     "windowChangedTitle": "Cambió la duración del servicio",
     "windowChangedDescription": "Actualizamos el servicio y la disponibilidad. Selecciona nuevamente un horario antes de guardar."
   },

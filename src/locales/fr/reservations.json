@@ -65,6 +65,7 @@
     "edit": "Edit",
     "viewDetails": "View Details",
     "save": "Save",
+    "saving": "Saving…",
     "saveChanges": "Save Changes",
     "goBack": "Go Back"
   },
@@ -78,6 +79,10 @@
     "overCapacityDescription": "La limite globale est atteinte. Le serveur vérifiera de nouveau l'éligibilité et la disponibilité avant de créer le rendez-vous.",
     "overCapacityCancel": "Choisir une autre heure",
     "overCapacityConfirm": "Confirmer la surréservation",
+    "saveUnknownTitle": "Nous ne savons pas si la réservation a été enregistrée",
+    "saveUnknownDescription": "La connexion a été coupée. Touchez de nouveau « Save » sans rien changer : si elle était déjà enregistrée, aucune autre ne sera créée.",
+    "saveAlreadySentTitle": "Votre réservation précédente est peut-être déjà enregistrée",
+    "saveAlreadySentDescription": "Vous avez modifié quelque chose après l'envoi. Cherchez-la dans la liste des réservations ; si elle n'y est pas, fermez cette fenêtre et créez-la de nouveau.",
     "windowChangedTitle": "La durée du service a changé",
     "windowChangedDescription": "Le service et les disponibilités ont été actualisés. Sélectionnez de nouveau une heure."
   },
