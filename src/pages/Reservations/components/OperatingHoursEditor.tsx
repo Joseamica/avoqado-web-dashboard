@@ -70,7 +70,8 @@ export function OperatingHoursEditor({ value, onChange }: OperatingHoursEditorPr
 			{DAY_KEYS.map(day => {
 				const schedule = value[day]
 				return (
-					<div key={day} className="flex items-start gap-4 rounded-lg border border-input p-3">
+					// Baja las horas debajo del día cuando no caben juntos: según su tarjeta, no la pantalla (en computadora también hay tarjetas angostas).
+					<div key={day} className="flex flex-wrap items-start gap-x-4 gap-y-2 rounded-lg border border-input p-3">
 						{/* Day toggle */}
 						<div className="flex items-center gap-3 min-w-[140px] pt-1">
 							<Switch checked={schedule.enabled} onCheckedChange={() => toggleDay(day)} />
@@ -78,16 +79,16 @@ export function OperatingHoursEditor({ value, onChange }: OperatingHoursEditorPr
 						</div>
 
 						{/* Time ranges or "Closed" label */}
-						<div className="flex-1">
+						<div className="min-w-0 flex-1 basis-[310px]">
 							{schedule.enabled ? (
 								<div className="space-y-2">
 									{schedule.ranges.map((range, index) => (
-										<div key={index} className="flex items-center gap-2">
+										<div key={index} className="flex flex-wrap items-center gap-1 sm:gap-2">
 											<TimePicker
 												value={range.open}
 												onChange={time => updateRange(day, index, 'open', time)}
 												label=""
-												className="w-[120px]"
+												className="min-w-fit max-w-[120px] flex-1 px-2 sm:px-4"
 												placeholder="--:--"
 											/>
 											<span className="text-muted-foreground">—</span>
@@ -95,7 +96,7 @@ export function OperatingHoursEditor({ value, onChange }: OperatingHoursEditorPr
 												value={range.close}
 												onChange={time => updateRange(day, index, 'close', time)}
 												label=""
-												className="w-[120px]"
+												className="min-w-fit max-w-[120px] flex-1 px-2 sm:px-4"
 												placeholder="--:--"
 											/>
 											{schedule.ranges.length > 1 && (
@@ -103,7 +104,7 @@ export function OperatingHoursEditor({ value, onChange }: OperatingHoursEditorPr
 													type="button"
 													variant="ghost"
 													size="icon"
-													className="h-8 w-8 text-muted-foreground hover:text-destructive"
+													className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
 													onClick={() => removeRange(day, index)}
 													title={t('settings.operatingHours.removeRange')}
 												>

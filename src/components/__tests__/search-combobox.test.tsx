@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { SearchCombobox } from '../search-combobox'
 import { Command, CommandItem, CommandList } from '../ui/command'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => `t:${k}` }) }))
 
@@ -74,6 +75,30 @@ describe('SearchCombobox: el foco que llega a la lista después de elegir (orden
     const lista = await screen.findByRole('listbox')
     await act(async () => { lista.focus(); await Promise.resolve() })
     expect(campo).toHaveFocus()
+    expect(screen.getByRole('listbox')).toBeInTheDocument()
+  })
+})
+
+// El diálogo de Radix cancela (`preventDefault`) el dedo y la rueda de lo que se dibuja fuera de él: la lista no se deslizaba.
+describe('SearchCombobox dentro de un diálogo', () => {
+  it('🔴 deja deslizar la lista con el dedo y con la rueda, sin elegir nada', async () => {
+    const onSelect = vi.fn()
+    render(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>Cita</DialogTitle>
+          <DialogDescription>Cita</DialogDescription>
+          <SearchCombobox items={[{ id: 'c1', label: 'Bebidas' }]} value="" onChange={() => {}} onSelect={onSelect} />
+        </DialogContent>
+      </Dialog>,
+    )
+    fireEvent.focus(screen.getByRole('combobox'))
+    const opcion = await screen.findByRole('option', { name: 'Bebidas' })
+    fireEvent.touchStart(opcion, { changedTouches: [{ clientX: 50, clientY: 200 }] })
+    // `fireEvent` devuelve false si alguien canceló el evento.
+    expect(fireEvent.touchMove(opcion, { changedTouches: [{ clientX: 50, clientY: 100 }] })).toBe(true)
+    expect(fireEvent.wheel(opcion, { deltaY: 100 })).toBe(true)
+    expect(onSelect).not.toHaveBeenCalled()
     expect(screen.getByRole('listbox')).toBeInTheDocument()
   })
 })
