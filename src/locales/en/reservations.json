@@ -709,7 +709,7 @@
       },
       "deposits": {
         "title": "Deposits",
-        "description": "Decide if you require a deposit at booking and how: fixed amount, percentage of total, or only for large parties. Applies to both types, only when customers book online: what your team schedules never asks for it."
+        "description": "Decide if you require a deposit at booking and how: fixed amount, percentage of total, or only for large parties. It is only asked for when customers book online: what your team schedules never asks for it, and classes are charged separately, in their own tab."
       },
       "publicBooking": {
         "title": "Online Booking",
@@ -760,7 +760,7 @@
     "deposits": {
       "enabled": "Require deposit",
       "mode": "Deposit mode",
-      "modeTooltip": "Defines whether to require a deposit at booking and what type: none, partial deposit or full prepayment. It is only asked for on bookings customers make online; the ones your team schedules never ask for it. Card hold is coming soon.",
+      "modeTooltip": "Defines whether to require a deposit at booking and what type: none, partial deposit or full prepayment. It is only asked for on bookings customers make online; the ones your team schedules never ask for it, and classes are charged separately, in their own tab. Card hold is coming soon.",
       "modes": {
         "none": "No deposit",
         "card_hold": "Card hold (coming soon)",

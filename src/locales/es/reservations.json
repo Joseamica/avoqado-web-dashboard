@@ -709,7 +709,7 @@
       },
       "deposits": {
         "title": "Depósitos",
-        "description": "Decide si pides depósito al reservar y cómo: monto fijo, porcentaje del total, o solo para grupos grandes. Aplica a ambos tipos, sólo cuando el cliente reserva en línea: lo que agenda tu equipo no lo pide."
+        "description": "Decide si pides depósito al reservar y cómo: monto fijo, porcentaje del total, o solo para grupos grandes. Sólo se pide cuando el cliente reserva en línea: lo que agenda tu equipo no lo pide, y las clases se cobran aparte, en su pestaña."
       },
       "publicBooking": {
         "title": "Reservaciones Online",
@@ -760,7 +760,7 @@
     "deposits": {
       "enabled": "Requerir depósito",
       "mode": "Modo de depósito",
-      "modeTooltip": "Define si pides depósito al reservar y de qué tipo: sin depósito, depósito parcial o prepago total. Se pide en las reservas que hace el cliente en línea; las que agenda tu equipo no lo piden. La retención de tarjeta llega pronto.",
+      "modeTooltip": "Define si pides depósito al reservar y de qué tipo: sin depósito, depósito parcial o prepago total. Se pide en las reservas que hace el cliente en línea; las que agenda tu equipo no lo piden, y las clases se cobran aparte, en su pestaña. La retención de tarjeta llega pronto.",
       "modes": {
         "none": "Sin depósito",
         "card_hold": "Retención de tarjeta (próximamente)",
