@@ -29,6 +29,7 @@ vi.mock('@/services/inventory.service', () => ({
             { id: 'rm-queso', name: 'Queso', sku: 'Q1', unit: 'KILOGRAM', currentStock: 5, costPerUnit: 100 },
             { id: 'rm-leche', name: 'Leche', sku: 'L1', unit: 'LITER', currentStock: 8, costPerUnit: 20 },
             { id: 'rm-huevo', name: 'Huevo', sku: 'H1', unit: 'PIECE', currentStock: 30, costPerUnit: 3 },
+            { id: 'rm-cereza', name: 'Cereza', sku: 'C1', unit: 'JAR', currentStock: 6, costPerUnit: 90 },
             { id: 'rm-liston', name: 'Listón', sku: 'LI1', unit: 'METER', currentStock: 50, costPerUnit: 8 },
           ],
         },
@@ -47,7 +48,7 @@ import EditModifier from '../EditModifier'
 const DE_PESO = ['Kilogramo', 'Gramo', 'Onza', 'Libra']
 const DE_VOLUMEN = ['Litro', 'Mililitro', 'Taza', 'Cucharada', 'Cucharadita']
 const AVISO =
-  'Este extra está en ml y el ingrediente se guarda en kg: no se pueden convertir, así que al venderlo no baja del inventario. Elige otra unidad.'
+  'La unidad de este extra (mililitro) no se convierte a la del ingrediente (kilogramo): al venderlo no baja del inventario. Elige otra unidad.'
 
 const comunes = { venueId: 'venue-1', modifierGroupId: 'group-1', onBack: () => {}, onSuccess: () => {} }
 const pintar = (ui: ReactElement) =>
@@ -127,6 +128,8 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
   it.each([
     [/Huevo/, 'Pieza', ['Pieza', 'Unidad']],
     [/Listón/, 'Metro', ['Metro']],
+    // Un envase es la pieza entera: «Unidad» de cerezas por frasco bajaría el frasco (como la tablet, hz:00e03653:D6).
+    [/Cereza/, 'Frasco', ['Frasco']],
   ])('al crear con %s, que se guarda en otra unidad: sale elegida «%s» y se ofrece', async (nombre, suya, ofrecidas) => {
     const user = userEvent.setup()
     pintar(<CreateModifier {...comunes} />)
@@ -139,6 +142,7 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
   it.each([
     [/Huevo/, 'Pieza', ['Pieza', 'Unidad']],
     [/Listón/, 'Metro', ['Metro']],
+    [/Cereza/, 'Frasco', ['Frasco']],
   ])('al editar y cambiar a %s: sale elegida «%s» y se ofrece', async (nombre, suya, ofrecidas) => {
     const user = userEvent.setup()
     editar('GRAM')
@@ -168,14 +172,14 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
   it('al editar uno guardado en una unidad que no está en el enum ni se convierte: se ve cuál es y avisa', () => {
     editar('BOX')
     expect(selector()).toHaveTextContent('Caja')
-    expect(screen.getByText(/no se pueden convertir/)).toBeInTheDocument()
+    expect(screen.getByText(/no se convierte a la del ingrediente/)).toBeInTheDocument()
     expect(unidadesOfrecidas()).toEqual([...DE_PESO, 'Caja'].sort())
   })
 
   it('al editar uno bien ligado: sólo las de su tipo y sin aviso', () => {
     editar('GRAM')
     expect(selector()).toHaveTextContent('Gramo')
-    expect(screen.queryByText(/no se pueden convertir/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/no se convierte a la del ingrediente/)).not.toBeInTheDocument()
     expect(unidadesOfrecidas()).toEqual([...DE_PESO].sort())
   })
 
@@ -214,7 +218,7 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
   it('un extra sin unidad propia enseña la del ingrediente, que es en la que cuenta, y no sale como error', () => {
     editar(null)
     expect(selector()).toHaveTextContent('Kilogramo')
-    expect(screen.queryByText(/no se pueden convertir/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/no se convierte a la del ingrediente/)).not.toBeInTheDocument()
   })
 
   it('el aviso también está en inglés', async () => {

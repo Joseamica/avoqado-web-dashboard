@@ -449,7 +449,7 @@
       "quantityPerUnitDesc": "How much raw material is used per modifier",
       "unit": "Unit",
       "selectUnit": "Select unit",
-      "unitMismatch": "This extra is in {{unit}} and the ingredient is kept in {{ingredientUnit}}: they can't be converted, so selling it doesn't deduct inventory. Pick another unit.",
+      "unitMismatch": "This extra's unit ({{unit}}) can't be converted to the ingredient's ({{ingredientUnit}}): selling it doesn't deduct inventory. Pick another unit.",
       "linked": {
         "title": "This extra is a menu item",
         "desc": "When sold, its units show in Sales by Item as “Inside packages” (not as a standalone sale of that item) and, if the item tracks inventory, it deducts it (its pieces or its recipe). Its price is the extra's.",

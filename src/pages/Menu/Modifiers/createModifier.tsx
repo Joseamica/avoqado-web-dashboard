@@ -22,9 +22,9 @@ import { apiErrorDescription } from '@/utils/apiError'
 import { Currency } from '@/utils/currency'
 import { Loader2, Search, Package, X } from 'lucide-react'
 import { ModifierInventoryMode, Unit, type ModifierLinkedProduct } from '@/types'
-import { convertirUnidad } from '@/pages/Inventory/recipeUnits'
 import { normalizeModifierSku } from './modifierSku'
 import { LinkedProductField } from './LinkedProductField'
+import { unidadesDelExtra } from './unidadesDelExtra'
 import { MaxVecesField } from './MaxVecesField'
 
 // Schema for the form validation
@@ -594,15 +594,11 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                                 </SelectTrigger>
                               </FormControl>
                               <SelectContent>
-                                {/* hz:e8c8a280:D4: sólo las que se convierten a la del ingrediente; con otra, al vender no baja del inventario. */}
-                                {/* La del ingrediente va siempre: puede ser una que no está en `Unit` (pieza, metro, caja…). */}
-                                {[...new Set<string>([...Object.values(Unit), selectedRawMaterial.unit])]
-                                  .filter(unit => convertirUnidad(1, unit, selectedRawMaterial.unit) !== null)
-                                  .map(unit => (
-                                    <SelectItem key={unit} value={unit}>
-                                      {getFullName(unit)}
-                                    </SelectItem>
-                                  ))}
+                                {unidadesDelExtra(selectedRawMaterial.unit).map(unit => (
+                                  <SelectItem key={unit} value={unit}>
+                                    {getFullName(unit)}
+                                  </SelectItem>
+                                ))}
                               </SelectContent>
                             </Select>
                             <FormMessage />

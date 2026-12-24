@@ -23,6 +23,7 @@ import { ModifierInventoryMode, Unit, type Modifier, type ModifierLinkedProduct 
 import { convertirUnidad } from '@/pages/Inventory/recipeUnits'
 import { normalizeModifierSku } from './modifierSku'
 import { LinkedProductField } from './LinkedProductField'
+import { unidadesDelExtra } from './unidadesDelExtra'
 import { MaxVecesField } from './MaxVecesField'
 
 // Define form values type
@@ -87,7 +88,7 @@ export default function EditModifier({
   const { t: tInventory } = useTranslation('inventory')
   const { toast } = useToast()
   const queryClient = useQueryClient()
-  const { formatUnit, getFullName, getShortLabel } = useUnitTranslation()
+  const { formatUnit, getFullName } = useUnitTranslation()
 
   // State for raw material selection
   const [searchTerm, setSearchTerm] = useState('')
@@ -285,9 +286,6 @@ export default function EditModifier({
     form.setValue('rawMaterialId', null)
     form.setValue('unit', null)
   }
-
-  // hz:e8c8a280:D4: con una unidad de otro tipo que la del ingrediente (ml de algo en kg), al vender no baja del inventario.
-  const seConvierte = (unit: string) => convertirUnidad(1, unit, selectedRawMaterial?.unit) !== null
 
   const receivedUnitCost = selectedRawMaterial?.costPerUnit
   const parsedUnitCost =
@@ -631,28 +629,18 @@ export default function EditModifier({
                                 </SelectTrigger>
                               </FormControl>
                               <SelectContent>
-                                {/* La del ingrediente va siempre: puede ser una que no está en `Unit` (pieza, metro, caja…). La guardada se
-                                    queda aunque no sirva: que se vea cuál es y la cambie la persona. */}
-                                {[
-                                  ...new Set<string>([
-                                    ...Object.values(Unit),
-                                    selectedRawMaterial.unit,
-                                    field.value || selectedRawMaterial.unit,
-                                  ]),
-                                ]
-                                  .filter(unit => unit === field.value || seConvierte(unit))
-                                  .map(unit => (
-                                    <SelectItem key={unit} value={unit}>
-                                      {getFullName(unit)}
-                                    </SelectItem>
-                                  ))}
+                                {unidadesDelExtra(selectedRawMaterial.unit, field.value).map(unit => (
+                                  <SelectItem key={unit} value={unit}>
+                                    {getFullName(unit)}
+                                  </SelectItem>
+                                ))}
                               </SelectContent>
                             </Select>
-                            {field.value && !seConvierte(field.value) && (
+                            {field.value && convertirUnidad(1, field.value, selectedRawMaterial.unit) === null && (
                               <FormDescription className="text-xs text-destructive">
                                 {t('modifiers.inventory.unitMismatch', {
-                                  unit: getShortLabel(field.value),
-                                  ingredientUnit: getShortLabel(selectedRawMaterial.unit),
+                                  unit: getFullName(field.value).toLowerCase(),
+                                  ingredientUnit: getFullName(selectedRawMaterial.unit).toLowerCase(),
                                 })}
                               </FormDescription>
                             )}

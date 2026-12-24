@@ -438,7 +438,7 @@
       "quantityPerUnitDesc": "Cuánto ingrediente se usa por cada modificador",
       "unit": "Unidad",
       "selectUnit": "Seleccionar unidad",
-      "unitMismatch": "Este extra está en {{unit}} y el ingrediente se guarda en {{ingredientUnit}}: no se pueden convertir, así que al venderlo no baja del inventario. Elige otra unidad.",
+      "unitMismatch": "La unidad de este extra ({{unit}}) no se convierte a la del ingrediente ({{ingredientUnit}}): al venderlo no baja del inventario. Elige otra unidad.",
       "linked": {
         "title": "Este extra es un producto del menú",
         "desc": "Al venderse, sus unidades salen en Ventas por producto como «Dentro de paquete» (no como venta suelta de ese producto) y, si el producto lleva inventario, lo descuenta (sus piezas o su receta). Su precio es el del extra.",
