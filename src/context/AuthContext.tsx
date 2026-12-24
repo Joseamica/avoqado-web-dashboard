@@ -515,11 +515,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
         // Show informative toast about the invitation
         toast({
-          title: t('toast.pending_invitation_title', { defaultValue: 'Tienes una invitación pendiente' }),
-          description: t('toast.pending_invitation_desc', {
-            defaultValue: `Te han invitado a unirte a ${firstInvitation.organizationName}`,
-            org: firstInvitation.organizationName,
-          }),
+          title: t('toast.pending_invitation_title'),
+          description: t('toast.pending_invitation_desc', { org: firstInvitation.organizationName }),
         })
 
         // Ensure auth state is synchronized before opening invitation flow

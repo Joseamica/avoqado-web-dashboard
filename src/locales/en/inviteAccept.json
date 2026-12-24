@@ -11,6 +11,7 @@
   "expiredTitle": "Invitation Expired",
   "loadFailedTitle": "We couldn't open your invitation",
   "retry": "Try again",
+  "notNow": "Not now",
   "expiredDescription": "This invitation expired on {{date}}. Please contact the team administrator for a new invitation.",
   "goToLogin": "Go to Login",
   "labels": {

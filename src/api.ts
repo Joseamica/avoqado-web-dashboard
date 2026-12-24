@@ -68,8 +68,10 @@ export const publicApi = axios.create({
 export const getUnauthorizedLoginRedirectUrl = (location: Pick<Location, 'pathname' | 'search' | 'hash'>): string | null => {
   const isLoginRoute = location.pathname.startsWith('/login')
   const isGoogleCallbackRoute = location.pathname.startsWith('/auth/google/callback')
+  // Pantalla pública que enseña su propio error: ahí un 401 es la contraseña mal escrita, no una sesión vencida (hz:99e19f75:D15).
+  const isInviteRoute = location.pathname.startsWith('/invite/')
 
-  if (isLoginRoute || isGoogleCallbackRoute) {
+  if (isLoginRoute || isGoogleCallbackRoute || isInviteRoute) {
     return null
   }
 

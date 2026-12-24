@@ -56,8 +56,8 @@ interface ResolveArgs {
   pendingInvitations?: PendingInvitation[]
   /**
    * True when the backend created the account from an invitation during THIS login, which means it
-   * already marked that invitation ACCEPTED. Sending them to /invite/:token afterwards would render
-   * "Invitación no encontrada o ya utilizada" for something that actually succeeded.
+   * already marked that invitation ACCEPTED: the parked token would render "Invitación no encontrada o
+   * ya utilizada" for something that actually succeeded. Only what the backend still reports counts.
    */
   isNewUser?: boolean
 }
@@ -78,14 +78,11 @@ export function resolvePostLoginRedirect({ pendingInvitations, isNewUser }: Reso
   // hijack the user's NEXT sign-in in this tab.
   const stashed = consumeInviteToken()
 
-  // The backend already accepted the invitation while creating this account. Nothing left to do.
-  if (isNewUser) return null
+  const delServidor = pendingInvitations?.length ? `/invite/${pendingInvitations[0].token}` : null
 
-  if (stashed) return `/invite/${stashed}`
+  // The backend already accepted the invitation while creating this account… unless it still sends one: that one asks for a PIN and
+  // is waiting for it (hz:99e19f75:D15).
+  if (isNewUser) return delServidor
 
-  if (pendingInvitations && pendingInvitations.length > 0) {
-    return `/invite/${pendingInvitations[0].token}`
-  }
-
-  return null
+  return stashed ? `/invite/${stashed}` : delServidor
 }

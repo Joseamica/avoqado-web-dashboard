@@ -478,6 +478,7 @@ export default function InviteAccept() {
         onAccept={handleDirectAccept}
         isAccepting={acceptInvitationMutation.isPending}
         requirePin={invitationDetails.requirePin === true}
+        onSkip={() => navigate('/', { replace: true })}
       />
     )
   }
@@ -549,6 +550,7 @@ export default function InviteAccept() {
       <ExistingUserPasswordVerification
         invitationDetails={invitationDetails}
         token={token!}
+        onSkip={sessionStatus.hasSession ? () => navigate('/', { replace: true }) : undefined}
         onSuccess={async password => {
           setIsProcessingAutoLogin(true)
 
@@ -801,10 +803,12 @@ interface ExistingUserPasswordVerificationProps {
   invitationDetails: InvitationDetails
   token: string
   onSuccess: (password: string) => Promise<void>
+  /** Con la sesión abierta: dejar la invitación pendiente y seguir a lo suyo (hz:99e19f75:D15). */
+  onSkip?: () => void
   t: any
 }
 
-const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificationProps> = ({ invitationDetails, token, onSuccess, t }) => {
+const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificationProps> = ({ invitationDetails, token, onSuccess, onSkip, t }) => {
   const [password, setPassword] = useState('')
   const [pin, setPin] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -953,6 +957,11 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
                 t('existingAccount.acceptButton', 'Verificar y aceptar invitación')
               )}
             </Button>
+            {onSkip && (
+              <Button type="button" variant="ghost" onClick={onSkip} disabled={isSubmitting} className="w-full">
+                {t('notNow')}
+              </Button>
+            )}
           </form>
         </CardContent>
       </Card>

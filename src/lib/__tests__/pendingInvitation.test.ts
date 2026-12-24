@@ -75,7 +75,12 @@ describe('resolvePostLoginRedirect', () => {
     // ACCEPTED. /invite/:token would then render "Invitación no encontrada o ya utilizada" for
     // something that in fact succeeded.
     stashInviteToken('tok-parked')
-    expect(resolvePostLoginRedirect({ isNewUser: true, pendingInvitations: [invitation('tok-x')] })).toBeNull()
+    expect(resolvePostLoginRedirect({ isNewUser: true })).toBeNull()
+  })
+
+  it('una cuenta nueva cuya invitación pide PIN sí va a ella: el servidor la regresa porque sigue pendiente (hz:99e19f75:D15)', () => {
+    stashInviteToken('tok-parked')
+    expect(resolvePostLoginRedirect({ isNewUser: true, pendingInvitations: [invitation('tok-x')] })).toBe('/invite/tok-x')
   })
 
   it('still consumes the parked token on the isNewUser short-circuit', () => {
