@@ -105,7 +105,7 @@ describe('Configuración de Reservaciones en pestañas (D680)', () => {
         creditNoShowRefund: true,
         allowCustomerReschedule: false,
       },
-      waitlist: { enabled: true, maxSize: 25, priorityMode: 'broadcast', notifyWindowMin: 45 },
+      waitlist: { enabled: true, maxSize: 25, priorityMode: 'broadcast' },
       reminders: { enabled: true, channels: ['WHATSAPP', 'EMAIL'], minutesBefore: [1440, 60] },
       googleCalendar: { eventDetailLevel: 'SERVICE' },
       operatingHours: saved.operatingHours,

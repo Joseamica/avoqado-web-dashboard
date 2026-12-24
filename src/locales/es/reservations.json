@@ -709,11 +709,11 @@
       },
       "waitlist": {
         "title": "Lista de espera",
-        "description": "Si una clase o cita se llena, los clientes pueden anotarse a la lista y se les notifica cuando se libera un lugar. Tú defines el orden de prioridad y cuánto tiempo tienen para responder."
+        "description": "Una lista para cuando no hay lugar. Tu equipo apunta a la persona y le avisa cuando se libera uno; tú defines cuántas caben y en qué orden salen."
       },
       "reminders": {
         "title": "Recordatorios",
-        "description": "Envía recordatorios automáticos antes de la reserva (email, SMS o WhatsApp) para reducir las faltas. Elige los canales y cuándo se mandan."
+        "description": "Envía recordatorios automáticos antes de la reserva (email o WhatsApp) para reducir las faltas. Elige los canales y cuándo se mandan."
       },
       "paymentsClasses": {
         "title": "Cobro de las clases",
@@ -754,11 +754,12 @@
       "fixedAmount": "Monto fijo",
       "fixedAmountTooltip": "Cantidad fija que el cliente paga como depósito al reservar.",
       "percentage": "Porcentaje",
-      "percentageTooltip": "Porcentaje del total de la reserva que se cobra como depósito.",
+      "percentageTooltip": "Porcentaje del precio del servicio que se cobra como depósito (100 % cobra el total). Una reserva sin servicio no tiene precio: para ésas usa un monto fijo.",
       "partySizeGte": "Para grupos de",
       "partySizeGteHelp": "Solo se exige depósito a partir de este tamaño de grupo. Útil para no fricciones en reservas pequeñas.",
       "paymentWindow": "Ventana de pago",
-      "paymentWindowHelp": "Horas para completar el pago"
+      "paymentWindowHelp": "Horas para completar el pago",
+      "amountRequired": "Elige un monto fijo o un porcentaje (100 % cobra el total). Sin eso no se cobra nada al reservar."
     },
     "publicBooking": {
       "enabled": "Habilitar reservaciones online",
@@ -803,18 +804,16 @@
     },
     "waitlist": {
       "enabled": "Habilitar lista de espera",
-      "enabledTooltip": "Cuando una clase o servicio se llena, los clientes pueden anotarse a la lista de espera y serán notificados si se libera un lugar.",
+      "enabledTooltip": "Una lista para cuando no hay lugar. La lleva tu equipo: apunta a la persona en Reservaciones › Lista de espera y, cuando se libera un lugar, tu equipo le avisa. Avoqado todavía no manda ese aviso solo.",
       "maxSize": "Tamaño máximo",
-      "maxSizeTooltip": "Número máximo de personas que pueden estar simultáneamente en la lista de espera de una misma clase.",
+      "maxSizeTooltip": "Cuántas personas pueden estar esperando al mismo tiempo en tu negocio.",
       "priorityMode": "Modo de prioridad",
-      "priorityModeTooltip": "Orden en que se notifica a la lista cuando se libera un lugar: primero en llegar, por tamaño del grupo o notificación masiva.",
-      "notifyWindow": "Ventana de notificación",
-      "notifyWindowHelp": "Minutos que tiene el cliente para responder"
+      "priorityModeTooltip": "En qué orden sale la lista para que tu equipo sepa a quién avisarle primero: quien llegó primero, los grupos más chicos o sin orden."
     },
     "reminders": {
       "enabled": "Enviar recordatorios",
-      "enabledTooltip": "Envía recordatorios automáticos antes del inicio de la reserva por email, SMS o WhatsApp (según los canales activos).",
-      "channelsTooltip": "Los canales por los que se mandan los recordatorios. Puedes elegir uno o varios. Si dejas todo desactivado, no se envía nada.",
+      "enabledTooltip": "Envía recordatorios automáticos antes del inicio de la reserva por email o WhatsApp (según los canales activos).",
+      "channelsTooltip": "Los canales por los que se mandan los recordatorios. Puedes elegir uno o varios. Si quitas todos, se usa Email; para no mandar ninguno, apaga «Enviar recordatorios».",
       "whenToSend": "Cuándo enviar",
       "whenToSendTooltip": "El tiempo de anticipación con el que se envía cada recordatorio. Puedes configurar varios — por ejemplo 24h antes y 2h antes para reforzar.",
       "channels": "Canales",
@@ -824,7 +823,8 @@
         "WHATSAPP": "WhatsApp"
       },
       "minutesBefore": "Enviar antes de",
-      "minutesBeforeHelp": "Minutos antes de la reservación"
+      "minutesBeforeHelp": "Minutos antes de la reservación",
+      "smsNotSent": "Los SMS todavía no se mandan: elige Email o WhatsApp para que el recordatorio salga."
     },
     "saved": "Configuración guardada exitosamente",
     "onlineCharge": {

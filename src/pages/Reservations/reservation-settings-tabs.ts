@@ -80,7 +80,6 @@ export const FIELD_TAB: Record<keyof SettingsFormData, SettingsTab> = {
   waitlistEnabled: 'general',
   waitlistMaxSize: 'general',
   waitlistPriorityMode: 'general',
-  waitlistNotifyWindow: 'general',
   remindersEnabled: 'general',
   reminderChannels: 'general',
   reminderMinBefore: 'general',

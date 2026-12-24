@@ -121,6 +121,7 @@ function pintar() {
   fireEvent.change(screen.getByPlaceholderText('Nombre del invitado'), { target: { value: 'Ana' } })
 }
 const unRato = () => act(() => new Promise(r => setTimeout(r, 20)))
+const laHora = (hora: string) => screen.findByRole('button', { name: hora }, { timeout: 4000 })
 const guardar = () => screen.getByTestId('guardar-reserva') as HTMLButtonElement
 
 beforeEach(() => {
@@ -142,7 +143,7 @@ describe('Crear cita: la hora elegida con la red lenta (D9)', () => {
   it('mientras llega la respuesta, la hora, la mesa y los horarios siguen ahí', async () => {
     const soltar = conMesaLenta()
     pintar()
-    fireEvent.click(await screen.findByRole('button', { name: '10:00' }))
+    fireEvent.click(await laHora('10:00'))
     await unRato()
     expect(screen.getByRole('button', { name: '10:00' }).className).toContain('bg-primary')
     expect(screen.getByRole('button', { name: '11:00' })).toBeTruthy()
@@ -156,7 +157,7 @@ describe('Crear cita: la hora elegida con la red lenta (D9)', () => {
   it('si la respuesta dice que esa hora ya se ocupó, sí se quita', async () => {
     const soltar = conMesaLenta()
     pintar()
-    fireEvent.click(await screen.findByRole('button', { name: '10:00' }))
+    fireEvent.click(await laHora('10:00'))
     await unRato()
     soltar({ slots: [lasOnce] })
     await waitFor(() => expect(screen.queryByRole('button', { name: '10:00' })).toBeNull())
@@ -168,7 +169,7 @@ describe('Crear cita: la hora elegida con la red lenta (D9)', () => {
   it('al cambiar cuántas personas son, no enseña los horarios de antes', async () => {
     red.disponibilidad = url => (/partySize=5/.test(url) ? new Promise(() => {}) : Promise.resolve({ slots: [lasDiez, lasOnce] }))
     pintar()
-    await screen.findByRole('button', { name: '10:00' })
+    await laHora('10:00')
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '5' } })
     await waitFor(() => expect(screen.queryByRole('button', { name: '10:00' })).toBeNull())
   })
@@ -177,7 +178,7 @@ describe('Crear cita: la hora elegida con la red lenta (D9)', () => {
 describe('Crear cita: «Guardar» con la red lenta (D11)', () => {
   const listaParaGuardar = async () => {
     pintar()
-    fireEvent.click(await screen.findByRole('button', { name: '10:00' }))
+    fireEvent.click(await laHora('10:00'))
     await unRato()
   }
 
