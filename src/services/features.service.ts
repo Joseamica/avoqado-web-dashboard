@@ -67,6 +67,8 @@ export interface StripeInvoice {
   description: string | null
   invoice_pdf: string
   hosted_invoice_url: string | null
+  /** La foto de su suscripción: `hybridPurchaseId` dice de qué compra es. */
+  parent?: { subscription_details?: { metadata?: Record<string, string> | null } | null } | null
 }
 
 /**
@@ -179,6 +181,11 @@ export interface PlanOrigin {
   faltaTarjeta?: true
   /** Planes libres: sólo en el contrato de un plan nuevo. */
   planId?: string
+  /**
+   * hz:126035cb:D19: CONTRACT cuyo mes pagado se acabó (`currentPeriodEnd`) y no vemos el cobro de la renovación. `cancelsWith`, las
+   * funciones de la misma compra que se cancelan con él. Sólo viaja entonces; un servidor anterior no lo manda.
+   */
+  unpaidRenewal?: { cancelsWith: { id: string; name: string }[] }
 }
 
 /**

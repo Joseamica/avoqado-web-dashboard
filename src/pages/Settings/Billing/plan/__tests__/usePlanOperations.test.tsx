@@ -8,10 +8,15 @@ import { hybridBilling } from '@/services/hybridBilling.service'
 import { saveHybridAttempt } from '@/lib/hybridIntent'
 import { serverCode, serverMessage, usePlanOperations } from '../usePlanOperations'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, params: Record<string, unknown> = {}) => [key, ...Object.entries(params).map(([k, v]) => `${k}=${v}`)].join('|'),
+  }),
+}))
 const toast = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/lib/hybridIntent', () => ({ saveHybridAttempt: vi.fn() }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }))
 vi.mock('@/services/features.service', () => ({
   createPlanCheckoutSession: vi.fn(),
   downgradeVenueToFree: vi.fn(),
@@ -58,6 +63,22 @@ describe('usePlanOperations', () => {
     const { result } = renderHook(() => usePlanOperations('venue', vi.fn()), { wrapper })
     await act(() => result.current.cancelContract.mutateAsync({ contractId: 'hc_1', revision: 3, input: { reason: 'TEMPORARY' } }))
     expect(hybridBilling.cancelContract).toHaveBeenCalledWith('venue', 'hc_1', 3, { reason: 'TEMPORARY' })
+  })
+
+  it('hz:126035cb:D19: cancelar una renovación sin cobrar dice cómo quedó: ya no se cobra, o el banco sí la había cobrado', async () => {
+    const { result } = renderHook(() => usePlanOperations('venue', vi.fn()), { wrapper })
+    const cancela = (unpaidName?: string) =>
+      act(() => result.current.cancelContract.mutateAsync({ contractId: 'hc_1', revision: 3, input: {}, unpaidName }))
+    const enUnMes = new Date(Date.now() + 30 * 86_400_000).toISOString()
+    vi.mocked(hybridBilling.cancelContract).mockResolvedValue({ cancelAt: new Date().toISOString() })
+    await cancela('Pro')
+    expect(toast).toHaveBeenLastCalledWith({ title: 'plan.downgrade.owesToast' })
+    vi.mocked(hybridBilling.cancelContract).mockResolvedValue({ cancelAt: enUnMes })
+    await cancela('Pro')
+    expect(toast).toHaveBeenLastCalledWith({ title: `hybrid.unpaidWasPaid|names=Pro|date=${enUnMes.slice(0, 10)}` })
+    // Con su mes pagado, el aviso de siempre.
+    await cancela()
+    expect(toast).toHaveBeenLastCalledWith({ title: 'plan.page.contractCancelled' })
   })
 
   it('the classic checkout fails when the server returns no url, instead of navigating to "undefined"', async () => {

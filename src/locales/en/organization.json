@@ -1573,6 +1573,7 @@
       "quoteHash": "Quote fingerprint",
       "publicationId": "Price version",
       "publicationIds": "Price version",
+      "voidedInvoiceId": "Voided invoice",
       "invoiceId": "Stripe invoice",
       "invoiceId_Supplier": "Supplier invoice",
       "stripeSubscriptionId": "Subscription",

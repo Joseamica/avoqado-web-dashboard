@@ -81,6 +81,16 @@ export type HybridContract = {
   pendingFeatureCodes: string[]
   pendingEffectiveAt: string | null
   revision: number
+  /**
+   * hz:126035cb:D19: su mes pagado se acabó y no vemos el cobro de la renovación; `cancelsWith` son las de la misma compra que se cancelan
+   * con ella. `null` si no es el caso; un SERVIDOR anterior no lo manda.
+   */
+  unpaidRenewal?: UnpaidRenewal | null
+}
+export type UnpaidRenewal = {
+  cancelsWith: { id: string; name: string }[]
+  /** hz:126035cb:D20: hasta cuándo la conserva aunque no se haya cobrado (3 días). Sin él, ya está apagada. */
+  accessUntil?: string | null
 }
 export type FeatureAccessSource = 'GRANDFATHERED' | 'FREE' | 'PLAN' | 'CONTRACT' | 'STANDALONE' | 'NONE'
 export type FeatureGridOffer = {
@@ -281,6 +291,14 @@ const hybridContractSchema = z
     pendingFeatureCodes: codes.nullable().transform(value => value ?? []),
     pendingEffectiveAt: z.string().datetime().nullable(),
     revision: z.number().int().positive(),
+    unpaidRenewal: z
+      .object({
+        cancelsWith: z.array(z.object({ id: identifier, name: z.string().min(1) })).max(8),
+        accessUntil: z.string().datetime().nullable().optional(),
+      })
+      .nullable()
+      .optional()
+      .default(null),
   })
   .refine(value => value.kind === value.definition.kind)
 export const parseHybridContract = (value: unknown): HybridContract => hybridContractSchema.parse(value) as HybridContract
@@ -402,8 +420,16 @@ export const hybridBilling = {
       .then(page => ({ ...page, items: page.items.map(parseHybridContract) })),
   selection: (venueId: string, id: string, expectedRevision: number, featureCodes: string[] | null) =>
     api.post(`${base(venueId)}/contracts/${encodeURIComponent(id)}/selection`, { expectedRevision, featureCodes }),
-  cancelContract: (venueId: string, id: string, expectedRevision: number, input: CancellationInput = {}) =>
-    api.post(`${base(venueId)}/contracts/${encodeURIComponent(id)}/cancel`, { expectedRevision, ...input }, { repetible: true }),
+  /** `alsoCancelContractIds`: las de `unpaidRenewal.cancelsWith`, que ella vio con su nombre antes de confirmar. */
+  cancelContract: (
+    venueId: string,
+    id: string,
+    expectedRevision: number,
+    input: CancellationInput & { alsoCancelContractIds?: string[] } = {},
+  ): Promise<{ cancelAt?: string }> =>
+    api
+      .post(`${base(venueId)}/contracts/${encodeURIComponent(id)}/cancel`, { expectedRevision, ...input }, { repetible: true })
+      .then(data<{ cancelAt?: string }>),
   featureGrid: (venueId: string) =>
     api
       .get<{ data: FeatureGrid }>(`${base(venueId)}/feature-grid`)
