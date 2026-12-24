@@ -45,10 +45,10 @@ beforeEach(() => {
 })
 
 describe('Ajustes › Cobros por servicio', () => {
-  it('«Propina 15%» no se manda: dice que la propina va aparte', async () => {
+  it('«Propina15%» no se manda: dice que la propina va aparte', async () => {
     await pintar()
     fireEvent.click(screen.getByRole('button', { name: 'newButton' }))
-    escribir('form.name', 'Propina 15%')
+    escribir('form.name', 'Propina15%')
     escribir('form.percent', '15')
     guardar()
     expect(await screen.findByText('form.nameIsTip')).toBeInTheDocument()
