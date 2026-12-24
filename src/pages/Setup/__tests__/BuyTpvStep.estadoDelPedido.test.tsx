@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { BuyTpvStep } from '../steps/BuyTpvStep'
 
-const pedido = vi.hoisted(() => ({ actual: {} as Record<string, unknown>, leer: null as null | (() => Promise<unknown>), lista: null as null | (() => Promise<unknown[]>) }))
+const pedido = vi.hoisted(() => ({
+  actual: {} as Record<string, unknown>,
+  leer: null as null | (() => Promise<unknown>),
+  lista: null as null | (() => Promise<unknown[]>),
+}))
 
 vi.mock('react-i18next', () => import('./traduccionesDePrueba'))
 vi.mock('@/pages/Tpv/components/purchase-wizard/TerminalPurchaseWizard', () => ({ TerminalPurchaseWizard: () => null }))
