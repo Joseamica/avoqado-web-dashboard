@@ -91,6 +91,9 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   // Tipos de pago
   'tender-types:read': 'ampliado',
   'tender-types:manage': 'completo',
+  // Cobros por servicio (el catálogo; ponerlos en una cuenta es `orders:update`)
+  'service-charges:read': 'ampliado',
+  'service-charges:manage': 'completo',
   // Verificación de ventas
   'sale-verifications:review': 'ampliado',
   'sale-verifications:approve': 'ampliado',
@@ -412,6 +415,7 @@ export const CASILLAS_DE_DINERO: readonly string[] = [
   'billing:payment-methods:manage',
   'billing:tokens:purchase',
   'tender-types:manage',
+  'service-charges:manage',
 ]
 
 export type NivelDeLaLista =

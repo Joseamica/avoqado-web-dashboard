@@ -100,6 +100,7 @@ const CURACION = {
     ['PAYMENTS', ['payments', 'payment'], 'Payments'],
     ['PAYMENT_LINK', ['payment-link'], 'Links de pago'],
     ['TENDER_TYPES', ['tender-types'], 'Tipos de pago'],
+    ['SERVICE_CHARGES', ['service-charges'], 'Cobros por servicio'],
     ['SALE_VERIFICATIONS', ['sale-verifications'], 'Verificación de ventas'],
     ['UPSELLS', ['upsells'], 'Sugerencias de venta'],
     ['AREA_TICKETS', ['area-tickets'], 'Vales por área'],

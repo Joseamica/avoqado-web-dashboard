@@ -68,6 +68,8 @@ const extraDeQueso = (unit: string | null): ComponentProps<typeof EditModifier>[
 })
 const editar = (unit: string | null) => pintar(<EditModifier {...comunes} modifierId="mod-1" initialValues={extraDeQueso(unit)} />)
 
+// Por su llave y no por el texto: el ejemplo cambió en otro PR y esta prueba se puso roja.
+const campoNombre = () => screen.getByPlaceholderText(i18n.t('menu:modifiers.create.namePlaceholder'))
 const selector = () => screen.getByRole('combobox', { name: 'Unidad' })
 // jsdom no tiene `hasPointerCapture`: el Select se abre con el teclado.
 const unidadesOfrecidas = () => {
@@ -114,7 +116,7 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
   it('al crear: si cambia de ingrediente, la unidad del anterior no se manda', async () => {
     const user = userEvent.setup()
     pintar(<CreateModifier {...comunes} />)
-    await user.type(screen.getByPlaceholderText('Ej: Sin sal, Con queso extra...'), 'Leche extra')
+    await user.type(campoNombre(), 'Leche extra')
     await user.click(screen.getByRole('switch', { name: 'Rastrear Inventario' }))
     await elegirIngrediente(user, /Queso/)
     elegirUnidad('Gramo')
@@ -155,7 +157,7 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
   it('al crear en la unidad del ingrediente, si el SERVIDOR no la acepta se manda `null`', async () => {
     const user = userEvent.setup()
     pintar(<CreateModifier {...comunes} />)
-    await user.type(screen.getByPlaceholderText('Ej: Sin sal, Con queso extra...'), 'Huevo extra')
+    await user.type(campoNombre(), 'Huevo extra')
     await user.click(screen.getByRole('switch', { name: 'Rastrear Inventario' }))
     await elegirIngrediente(user, /Huevo/)
     expect(await guardar(user, 'Crear Modificador')).toMatchObject({ rawMaterialId: 'rm-huevo', unit: null })
