@@ -30,7 +30,8 @@
     "TAKEOUT": "Takeout",
     "RETAIL_SALE": "Retail Sale",
     "DELIVERY": "Delivery",
-    "PICKUP": "Pickup"
+    "PICKUP": "Pickup",
+    "MANUAL_ENTRY": "Direct record"
   },
   "statuses": {
     "PENDING": "Pending",
