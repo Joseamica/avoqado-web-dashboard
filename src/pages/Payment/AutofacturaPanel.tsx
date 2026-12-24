@@ -110,6 +110,9 @@ function fieldForCfdiError(
   return null
 }
 
+/** hz:dcc82294:D2: el botón va al final de un formulario con scroll; al fallar, el motivo aparece junto a él y a la vista. */
+const llevarALaVista = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'center' })
+
 export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
   const { t } = useTranslation('cfdi')
   const queryClient = useQueryClient()
@@ -227,7 +230,8 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
   })
 
   const onSubmit = (values: AutofacturaReceptorFormValues) => {
-    setResult(prev => (prev.kind === 'validation' ? { kind: 'idle' } : prev))
+    // El motivo del intento anterior se va al reintentar: si vuelve a fallar igual, se anuncia y se lleva a la vista otra vez.
+    setResult({ kind: 'idle' })
     // Clear any inline server errors from a previous attempt so stale hints don't linger.
     form.clearErrors(['rfc', 'razonSocial', 'codigoPostal', 'regimenFiscal', 'usoCfdi'])
     mutation.mutate(values)
@@ -510,33 +514,48 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
             </div>
           )}
 
-          {result.kind === 'validation' && (
-            <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-destructive">
-              <div className="flex items-center gap-2 font-medium">
-                <AlertTriangle className="h-4 w-4" />
-                {t('autofactura.errors.validation')}
-              </div>
-              <ul className="mt-2 list-disc space-y-1 pl-7 text-sm">
-                {result.reasons.map((reason, i) => (
-                  <li key={i}>{reason}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {result.kind === 'pacRejected' && (
-            <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-              {result.message || t('autofactura.errors.pacRejected')}
-            </div>
-          )}
-
-          {result.kind === 'generic' && (
-            <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">{result.message}</div>
-          )}
-
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               <ReceptorFields form={form} emailRequired />
+
+              {result.kind === 'validation' && (
+                <div
+                  role="alert"
+                  ref={llevarALaVista}
+                  className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-destructive"
+                >
+                  <div className="flex items-center gap-2 font-medium">
+                    <AlertTriangle className="h-4 w-4" />
+                    {t('autofactura.errors.validation')}
+                  </div>
+                  <ul className="mt-2 list-disc space-y-1 pl-7 text-sm">
+                    {result.reasons.map((reason, i) => (
+                      <li key={i}>{reason}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {result.kind === 'pacRejected' && (
+                <div
+                  role="alert"
+                  ref={llevarALaVista}
+                  className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
+                >
+                  {result.message || t('autofactura.errors.pacRejected')}
+                </div>
+              )}
+
+              {result.kind === 'generic' && (
+                <div
+                  role="alert"
+                  ref={llevarALaVista}
+                  className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
+                >
+                  {result.message}
+                </div>
+              )}
+
               <Button type="submit" size="lg" className="h-12 w-full" disabled={mutation.isPending} data-tour="autofactura-submit">
                 {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {t('autofactura.dialog.submit')}

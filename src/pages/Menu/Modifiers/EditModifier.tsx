@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 
 import { Button } from '@/components/ui/button'
@@ -189,6 +189,10 @@ export default function EditModifier({
     }
   }, [trackInventory, form])
 
+  // Un guardado que contesta error pudo entrar: desde ahí `initialValues` ya no dice qué hay en la base, y lo que sólo viaja si cambió
+  // (inventario, platillo ligado y veces) viaja siempre.
+  const guardadoEnDuda = useRef(false)
+
   // Mutation for updating the modifier
   const updateModifierMutation = useMutation<unknown, Error, FormValues>({
     mutationFn: async formValues => {
@@ -200,19 +204,35 @@ export default function EditModifier({
         durationMin: formValues.durationMin,
         active: formValues.active,
         // Sólo si el grupo deja repetir y se CAMBIÓ (Codex r2 #3): guardar el precio no restaura un tope viejo.
-        ...(permiteRepetir && formValues.maxQuantity !== (initialValues.maxQuantity ?? null)
+        ...(permiteRepetir && (guardadoEnDuda.current || formValues.maxQuantity !== (initialValues.maxQuantity ?? null))
           ? { maxQuantity: formValues.maxQuantity }
           : {}),
       }
 
-      // Add inventory fields if tracking is enabled
-      if (formValues.trackInventory && formValues.rawMaterialId) {
-        payload.rawMaterialId = formValues.rawMaterialId
+      // El platillo ligado sólo viaja si CAMBIÓ: re-mandar el mismo pediría el plan otra vez a un negocio que ya bajó de plan.
+      const linkedProductId = formValues.linkedEnabled && formValues.linkedProduct ? formValues.linkedProduct.id : null
+      if (guardadoEnDuda.current || linkedProductId !== (initialValues.linkedProductId ?? null)) payload.linkedProductId = linkedProductId
+
+      // El inventario viaja junto y sólo si CAMBIÓ (hz:1d0a395d:D2): guardar el precio no regresa el ingrediente que otra persona ya cambió.
+      // Sin unidad propia cuenta la del ingrediente. El modo en `null` no es un cambio: el SERVIDOR lo deja como está.
+      // Al ligar un platillo siempre van los `null`: el SERVIDOR rechaza que queden los dos.
+      const rawMaterialId = formValues.trackInventory ? formValues.rawMaterialId : null
+      const inventoryChanged =
+        guardadoEnDuda.current ||
+        Boolean(payload.linkedProductId) ||
+        rawMaterialId !== (initialValues.rawMaterialId || null) ||
+        (rawMaterialId !== null &&
+          (Number(formValues.quantityPerUnit || 0) !== Number(initialValues.quantityPerUnit || 0) ||
+            (formValues.unit || selectedRawMaterial?.unit) !== (initialValues.unit || initialValues.rawMaterial?.unit) ||
+            (formValues.inventoryMode !== null && formValues.inventoryMode !== initialValues.inventoryMode)))
+
+      if (inventoryChanged && rawMaterialId) {
+        payload.rawMaterialId = rawMaterialId
         payload.quantityPerUnit = formValues.quantityPerUnit
         // El SERVIDOR sólo acepta las de `Unit`. Si la del ingrediente es otra (pieza, metro…), `null` = en la del ingrediente.
         payload.unit = formValues.unit === selectedRawMaterial?.unit && !(formValues.unit in Unit) ? null : formValues.unit
         payload.inventoryMode = formValues.inventoryMode
-      } else {
+      } else if (inventoryChanged) {
         // Clear inventory fields if tracking is disabled
         payload.rawMaterialId = null
         payload.quantityPerUnit = null
@@ -220,10 +240,7 @@ export default function EditModifier({
         payload.inventoryMode = null
       }
 
-      // El platillo ligado sólo viaja si CAMBIÓ: re-mandar el mismo pediría el plan otra vez a un negocio que ya bajó de plan.
-      const linkedProductId = formValues.linkedEnabled && formValues.linkedProduct ? formValues.linkedProduct.id : null
-      if (linkedProductId !== (initialValues.linkedProductId ?? null)) payload.linkedProductId = linkedProductId
-
+      if (inventoryChanged || payload.linkedProductId !== undefined || payload.maxQuantity !== undefined) guardadoEnDuda.current = true
       return await updateModifier(venueId, modifierGroupId, modifierId, payload)
     },
     onSuccess: () => {
@@ -256,6 +273,8 @@ export default function EditModifier({
       onSuccess()
     },
     onError: error => {
+      // Pudo entrar: que al cancelar y reabrir se vea lo que quedó guardado y no la copia de antes.
+      queryClient.invalidateQueries({ queryKey: ['modifier-group', modifierGroupId, venueId] })
       toast({
         title: t('modifiers.editModifier.toast.error'),
         // La frase en español de siempre + el motivo que contesta el servidor (p. ej. «El SKU sólo admite letras,
@@ -690,7 +709,11 @@ export default function EditModifier({
             <Button type="button" variant="outline" onClick={onBack}>
               {t('modifiers.editModifier.buttons.cancel')}
             </Button>
-            <Button type="submit" disabled={updateModifierMutation.isPending || !form.formState.isDirty}>
+            {/* Tras un error se queda prendido: pudo entrar, y regresar todo a como se abrió también es un cambio (hz:1d0a395d:D2). */}
+            <Button
+              type="submit"
+              disabled={updateModifierMutation.isPending || (!form.formState.isDirty && !updateModifierMutation.isError)}
+            >
               {updateModifierMutation.isPending ? t('modifiers.editModifier.buttons.saving') : t('modifiers.editModifier.buttons.save')}
             </Button>
           </div>

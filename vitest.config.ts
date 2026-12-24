@@ -24,6 +24,9 @@ export default defineConfig({
     // Mock API calls by default
     mockReset: true,
     restoreMocks: true,
+    // Mismo límite en el CI y en local: con la máquina cargada, los 5 s de fábrica daban rojos falsos.
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
   },
   resolve: {
     alias: {

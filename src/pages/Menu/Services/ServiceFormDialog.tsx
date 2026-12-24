@@ -644,9 +644,12 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         <option value="at_venue">
                           {t('services.form.upfrontPolicy.at_venue', { defaultValue: 'Pago en la sucursal' })}
                         </option>
-                        <option value="optional">
-                          {t('services.form.upfrontPolicy.optional', { defaultValue: 'Opcional (cliente elige)' })}
-                        </option>
+                        {/* La página de reservas nunca dejó elegir: sólo se enseña a quien ya lo tenía (hz:0adff0ce:D2). */}
+                        {field.value === 'optional' && (
+                          <option value="optional">
+                            {t('services.form.upfrontPolicy.optional', { defaultValue: 'Opcional (ya no está disponible)' })}
+                          </option>
+                        )}
                       </select>
                     )}
                   />
