@@ -29,6 +29,7 @@ import { GoogleCalendarConnectionCard } from '@/pages/GoogleCalendar/components/
 import { GoogleCalendarDeadLetterBanner } from './components/GoogleCalendarDeadLetterBanner'
 import { GoogleCalendarPrivacySection } from './components/GoogleCalendarPrivacySection'
 import { ReservationStaffConfiguration } from './components/ReservationStaffConfiguration'
+import { useMesaDelGiro } from './mesa-del-giro'
 import { buildStaffAwareSettingsPatch, readStaffAwareSettings } from './reservation-staff-settings'
 import { SETTINGS_TABS, firstTabWithError, hashForTab, tabFromHash, tabsWithChanges, type SettingsTab } from './reservation-settings-tabs'
 import type { OperatingHours } from '@/types/reservation'
@@ -532,6 +533,7 @@ export type SettingsFormData = z.infer<typeof settingsSchema>
 
 export default function ReservationSettings() {
   const { venueId, fullBasePath } = useCurrentVenue()
+  const { esComida } = useMesaDelGiro()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation('reservations')
@@ -969,7 +971,7 @@ export default function ReservationSettings() {
                 <div className="divide-y divide-input">
                   <SettingRow
                     label={t('settings.scheduling.slotInterval')}
-                    tooltip={t('settings.scheduling.slotIntervalHelp')}
+                    tooltip={t(esComida ? 'settings.scheduling.slotIntervalHelp' : 'settings.scheduling.slotIntervalHelpNoTables')}
                     error={errorFor('slotIntervalMin')}
                   >
                     <SelectField

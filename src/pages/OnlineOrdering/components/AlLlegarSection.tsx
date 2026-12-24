@@ -20,12 +20,15 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
 import { useExtraPages } from '../hooks/useExtraPages'
+import { useTextoDeSalida } from '../lib/salidaDelPedido'
 
 interface Props {
   venueId: string
   data: ToPayResponse
   /** Cambia con cada sondeo de `to-pay` (dataUpdatedAt): las páginas de «Cargar más» se releen con él. */
   pollToken?: number
+  /** La hora del servidor «ahora» (la lectura más lo que pasó desde ella). Sin ella, la de la última lectura. */
+  nowServer?: number
   /** `orders:cancel-unpaid` (lo trae la Bandeja del mismo hook). */
   canCancel?: boolean
 }
@@ -39,11 +42,12 @@ const DESENLACE: Record<GuardadoCancelOutcome, NonNullable<GuardadoParaCaja['des
 }
 
 /** «Se prepara al llegar»: pedidos guardados sin caja prendida. Sólo se pintan si la respuesta trae al menos uno (vivo o cerrado en 2 h). */
-export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = false }: Props) {
+export function AlLlegarSection({ venueId, data, pollToken = 0, nowServer, canCancel = false }: Props) {
   const { t } = useTranslation('onlineOrdering')
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { formatTime } = useVenueDateTime()
+  const textoDeSalida = useTextoDeSalida()
   // Lo que respondió el servidor al cancelar: la tarjeta cambia al instante, sin esperar la relectura.
   const [outcomes, setOutcomes] = useState<ReadonlyMap<string, GuardadoCancelOutcome>>(new Map())
   const [target, setTarget] = useState<GuardadoParaCaja | null>(null)
@@ -122,7 +126,8 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = fals
         {t('alLlegar.title')}{' '}
         <span className="text-muted-foreground">({data.counts.alLlegar ?? list.filter(g => !g.desenlace).length})</span>
       </h2>
-      <p className="text-xs text-muted-foreground">{t('alLlegar.help')}</p>
+      {list.some(g => !g.salida) && <p className="text-xs text-muted-foreground">{t('alLlegar.help')}</p>}
+      {list.some(g => g.salida) && <p className="text-xs text-muted-foreground">{t('alLlegar.helpSalida')}</p>}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {list.map(g => {
           const closed = closedLabel(g)
@@ -162,7 +167,11 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = fals
               {closed ? (
                 <p className="text-sm font-medium text-muted-foreground">{closed}</p>
               ) : (
-                <p className="text-sm text-muted-foreground">{t('alLlegar.valeHasta', { time: formatTime(g.valeHasta) })}</p>
+                // hz:a5bfc2b4:D1: un pedido para la salida de una clase dice su salida; «vale hasta» de otro día confunde.
+                <p className="break-words text-sm text-muted-foreground">
+                  {(g.salida && textoDeSalida(g.salida, nowServer ?? Date.parse(data.serverTime))) ||
+                    t('alLlegar.valeHasta', { time: formatTime(g.valeHasta) })}
+                </p>
               )}
               {!closed && canCancel && (
                 <Button

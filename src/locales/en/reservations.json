@@ -145,7 +145,7 @@
     "allServices": "All services",
     "createService": "Create service",
     "noService": "No service",
-    "selectTable": "Select table",
+    "selectTable": "Select {{table}}",
     "selectStaff": "Select staff",
     "tableCapacity": "{{name}} ({{capacity}} seats)",
     "slotFull": "Full",
@@ -597,6 +597,7 @@
     "scheduling": {
       "slotInterval": "Slot interval",
       "slotIntervalHelp": "How often time slots are offered: for appointments, tables and bookings without a session. Online classes use each session’s time.",
+      "slotIntervalHelpNoTables": "How often time slots are offered: for appointments and bookings without a session. Online classes use each session’s time.",
       "defaultDuration": "Default duration",
       "defaultDurationHelp": "How long a reservation lasts when its service has no duration of its own.",
       "autoConfirm": "Auto-confirm",
@@ -915,7 +916,7 @@
   "hours": "hrs",
   "people": "{{count}} person",
   "people_other": "{{count}} people",
-  "noTable": "No table",
+  "noTable": "No {{table}}",
   "noStaff": "Unassigned",
   "unnamedGuest": "Guest",
   "publicBooking": {

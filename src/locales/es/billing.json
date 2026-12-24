@@ -535,6 +535,7 @@
       "confirm": "Eliminar tarjeta"
     },
     "removeButton": "Eliminar",
+    "removing": "Eliminando…",
     "setDefaultButton": "Establecer como Predeterminado",
     "defaultBadge": "Predeterminado",
     "defaultDescription": "Este es tu método de pago predeterminado utilizado para suscripciones",

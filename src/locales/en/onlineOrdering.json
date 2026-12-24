@@ -82,6 +82,12 @@
     "minOrderHelp": "Price already includes tax. Leave blank to keep it unchanged.",
     "prepTime": "Preparation time",
     "prepOption": "{{minutes}} min",
+    "bebidasPorSalida": {
+      "label": "Drinks per class exit",
+      "help": "How many drinks or food items you accept for classes that end within the same 15 minutes.",
+      "error": "Enter a whole number from 1 to 100.",
+      "cajaSinActualizar": "Your customers don't see it yet: update the terminal or the POS and open it once as someone who can take payments."
+    },
     "manualPause": "Pause orders",
     "manualPauseHelp": "While paused, no new orders arrive.",
     "hours": {
@@ -412,7 +418,8 @@
     "note": "Folios are paid at the register (terminal or POS). Here you can see them, cancel the fake ones and mark what was handed over.",
     "sections": {
       "toPay": "To pay",
-      "toDeliver": "To hand over"
+      "toDeliver": "To hand over",
+      "salenSolos": "Goes to prep automatically"
     },
     "expiresIn": "Expires in {{minutes}} min",
     "expiresAt": "Expires at {{time}}",
@@ -421,6 +428,7 @@
     "alreadyPaid": "Already paid {{paid}}",
     "collectAtRegister": "Paid at the register",
     "orderedAt": "Ordered {{time}}",
+    "orderedOn": "Ordered {{date}}, {{time}}",
     "paidTag": "Paid",
     "products_one": "{{count}} item",
     "products_other": "{{count}} items",
@@ -441,13 +449,23 @@
     "retry": "Retry",
     "loadMoreFailed": "We couldn't load more folios. Try again.",
     "paidAt": "Paid at {{time}}",
+    "paidOn": "Paid on {{date}}, {{time}}",
+    "saleSolaAt": "Paid · goes to prep at {{time}}",
+    "saleSolaOn": "Paid · goes to prep on {{date}}, {{time}}",
     "reloadInboxFirst": "Reload the Inbox first",
     "readyChip": "Ready",
     "packBadge": "Pack"
   },
+  "salida": {
+    "hoy": "For today's exit, {{time}}",
+    "manana": "For tomorrow's exit, {{time}}",
+    "otro": "For the {{date}} exit, {{time}}",
+    "conClase": "{{linea}} · {{clase}}"
+  },
   "alLlegar": {
     "title": "Prepared on arrival",
     "help": "Orders placed with no register on or outside opening hours. They are charged and prepared when the customer arrives at the register; until then they are not a sale.",
+    "helpSalida": "Ordered for when their class ends: they are charged when they stop by the register and come out on their own at the right time.",
     "valeHasta": "Valid until {{time}}",
     "vencio": "Expired",
     "cancelado": "Cancelled",

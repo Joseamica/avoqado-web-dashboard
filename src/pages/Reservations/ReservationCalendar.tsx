@@ -3,7 +3,6 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock, Columns3, Eye, EyeOff, 
 import { DateTime } from 'luxon'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { tableName } from '@/lib/tableName'
 import { useNavigate } from 'react-router-dom'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -47,6 +46,7 @@ import googleCalendarService, { type ExternalBusyBlock } from '@/services/google
 import type { Reservation, ReservationSettings, ReservationStatus, RescheduleNotificationChannel } from '@/types/reservation'
 
 import { CreateReservationForm } from './CreateReservation'
+import { useMesaDelGiro } from './mesa-del-giro'
 import { avisoPorOmision, CANALES_DE_AVISO } from './reagendar'
 import { CreateClassSessionDialog } from './components/CreateClassSessionDialog'
 import { EditClassSessionDialog } from './components/EditClassSessionDialog'
@@ -333,6 +333,12 @@ export default function ReservationCalendar() {
   const { data: calendarData, isLoading } = calendarQuery
 
   const reservations = useMemo(() => calendarData?.reservations ?? [], [calendarData])
+
+  // Fuera de comida, agrupar por mesa sólo si ese día hay alguna. La elección se guarda por navegador y puede venir de otro negocio:
+  // ahí se enseña sin agrupar, sin borrarla.
+  const mesa = useMesaDelGiro()
+  const hayMesas = mesa.seEnsena(reservations)
+  const agrupado: GroupByMode = groupBy === 'table' && !hayMesas ? 'none' : groupBy
 
   // Fetch class sessions for the same date range
   const sessionsQuery = useQuery({
@@ -759,16 +765,16 @@ export default function ReservationCalendar() {
     [venueTimezone],
   )
   const groupedColumns = useMemo(() => {
-    if (!activeGroupBy || !calendarData?.grouped) return null
+    if (!activeGroupBy || agrupado === 'none' || !calendarData?.grouped) return null
     const hoy = fechaDelDia(currentDate)
     return columnasAgrupadas(
       calendarData.grouped,
       classSessions.filter(s => diaDelNegocio(s.startsAt) === hoy),
-      activeGroupBy,
+      agrupado,
       mostrarReserva,
-      { sinAsignar: t('calendar.groupBy.unassigned'), mesa: numero => tableName(t, numero) },
+      { sinAsignar: t('calendar.groupBy.unassigned'), mesa: mesa.nombre },
     )
-  }, [activeGroupBy, calendarData?.grouped, classSessions, currentDate, diaDelNegocio, mostrarReserva, t])
+  }, [activeGroupBy, agrupado, mesa.nombre, calendarData?.grouped, classSessions, currentDate, diaDelNegocio, mostrarReserva, t])
 
   // D102: lo que se encima en horario va lado a lado.
   const carrilesPorDia = useMemo(() => {
@@ -989,7 +995,7 @@ export default function ReservationCalendar() {
               )}
               <div className="text-muted-foreground pt-1">
                 {formatTime(reservation.startsAt)} – {formatTime(reservation.endsAt)} · {reservation.partySize}p
-                {reservation.table && ` · ${tableName(t, reservation.table.number)}`}
+                {reservation.table && ` · ${mesa.nombre(reservation.table.number)}`}
               </div>
             </div>
           </TooltipContent>
@@ -1374,24 +1380,24 @@ export default function ReservationCalendar() {
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs font-medium">
                     <Columns3 className="h-3.5 w-3.5" />
-                    {groupBy === 'none' ? t('calendar.groupBy.label') : `${t('calendar.groupBy.label')}: `}
-                    {groupBy !== 'none' && (
-                      <span className="font-bold">{groupBy === 'staff' ? t('calendar.groupBy.staff') : t('calendar.groupBy.table')}</span>
+                    {agrupado === 'none' ? t('calendar.groupBy.label') : `${t('calendar.groupBy.label')}: `}
+                    {agrupado !== 'none' && (
+                      <span className="font-bold">{agrupado === 'staff' ? t('calendar.groupBy.staff') : mesa.palabra}</span>
                     )}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-40">
-                  {(['none', 'staff', 'table'] as GroupByMode[]).map(mode => (
+                  {(['none', 'staff', ...(hayMesas ? ['table'] : [])] as GroupByMode[]).map(mode => (
                     <DropdownMenuItem
                       key={mode}
-                      className={`cursor-pointer ${groupBy === mode ? 'font-bold bg-accent' : ''}`}
+                      className={`cursor-pointer ${agrupado === mode ? 'font-bold bg-accent' : ''}`}
                       onClick={() => setGroupBy(mode)}
                     >
                       {mode === 'none'
                         ? t('calendar.groupBy.none')
                         : mode === 'staff'
                           ? t('calendar.groupBy.staff')
-                          : t('calendar.groupBy.table')}
+                          : mesa.palabra}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>

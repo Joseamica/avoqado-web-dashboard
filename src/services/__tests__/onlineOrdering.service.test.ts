@@ -14,6 +14,7 @@ import {
   getMenuProducts,
   setMenuAvailability,
   getInbox,
+  getToPay,
   acceptOrder,
   rejectOrder,
   markReady,
@@ -70,6 +71,15 @@ describe('onlineOrdering.service', () => {
     const cfg = get.mock.calls[1][1]
     expect(cfg.params).toEqual({ status: 'all', pausaSola: '1' })
     expect(cfg.headers).toBeUndefined()
+  })
+
+  it('getToPay: pide siempre los que esperan su hora (`salidas=1`), también al «Cargar más»', async () => {
+    // hz:a5bfc2b4:D1: en la URL, como `pausaSola` (el CORS no deja pasar una cabecera nueva). Un servidor viejo lo ignora.
+    get.mockResolvedValue({ data: { data: { toDeliver: [] } } })
+    expect(await getToPay('v1')).toEqual({ toDeliver: [] })
+    expect(get).toHaveBeenLastCalledWith(`${base}/orders/to-pay`, { params: { salidas: 1 } })
+    await getToPay('v1', { section: 'toDeliver', cursor: 'CUR1' })
+    expect(get).toHaveBeenLastCalledWith(`${base}/orders/to-pay`, { params: { section: 'toDeliver', cursor: 'CUR1', salidas: 1 } })
   })
 
   it('acciones sobre el pedido', async () => {

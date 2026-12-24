@@ -1,7 +1,7 @@
 import { VenueType } from '@/types'
 
 /** Giros cuyas reservas pueden ser de una mesa. */
-export const VENUE_TYPES_WITH_TABLES = new Set<string>([
+const VENUE_TYPES_WITH_TABLES = new Set<string>([
   VenueType.RESTAURANT,
   VenueType.BAR,
   VenueType.CAFE,
