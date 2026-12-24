@@ -26,6 +26,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { CreateClassSessionDialog } from './components/CreateClassSessionDialog'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { CreateReservationForm } from './CreateReservation'
+import { useMesaDelGiro } from './mesa-del-giro'
 
 type TabValue = 'all' | 'pending' | 'confirmed' | 'today' | 'noShow'
 
@@ -144,6 +145,10 @@ export default function Reservations() {
   // Guest display name helper
   const getGuestName = useCallback((r: Reservation) => nombreCompleto(r.customer) || r.guestName || t('unnamedGuest'), [t])
 
+  // Fuera de comida, la columna sale sólo si alguna reserva de la lista trae mesa.
+  const mesa = useMesaDelGiro()
+  const columnaDeMesa = mesa.seEnsena(reservations) ? mesa.palabra : null
+
   // Column definitions
   const columns: ColumnDef<Reservation>[] = useMemo(
     () => [
@@ -219,16 +224,20 @@ export default function Reservations() {
           </div>
         ),
       },
-      {
-        id: 'table',
-        header: t('columns.table'),
-        cell: ({ row }) =>
-          row.original.table ? (
-            <Badge variant="outline">{row.original.table.number}</Badge>
-          ) : (
-            <span className="text-muted-foreground">—</span>
-          ),
-      },
+      ...(columnaDeMesa
+        ? [
+            {
+              id: 'table',
+              header: columnaDeMesa,
+              cell: ({ row }) =>
+                row.original.table ? (
+                  <Badge variant="outline">{row.original.table.number}</Badge>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                ),
+            } satisfies ColumnDef<Reservation>,
+          ]
+        : []),
       {
         accessorKey: 'status',
         header: t('columns.status'),
@@ -240,7 +249,7 @@ export default function Reservations() {
         cell: ({ row }) => <span className="text-sm text-muted-foreground">{t(`channel.${row.original.channel}`)}</span>,
       },
     ],
-    [t, formatDate, formatTime, getGuestName],
+    [t, formatDate, formatTime, getGuestName, columnaDeMesa],
   )
 
   // Channel filter options
