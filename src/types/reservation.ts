@@ -267,7 +267,8 @@ export interface ReservationSettings {
     enabled: boolean
     maxSize: number
     priorityMode: 'fifo' | 'party_size' | 'broadcast'
-    notifyWindowMin: number
+    /** Guardada, sin uso: el SERVIDOR no avisa a la lista de espera (hz:0ce0cab8:D12). El panel ya no la enseña ni la manda. */
+    notifyWindowMin?: number
   }
   reminders: {
     enabled: boolean

@@ -118,8 +118,8 @@ const PACING_MAX_OPTIONS: NullableOption[] = [
   { value: 50, label: '50 reservas' },
 ]
 
+// Sin 0 %: el SERVIDOR no lo acepta. Para no recibir reservas en línea está «Habilitar reservaciones online».
 const ONLINE_CAPACITY_OPTIONS: NumberOption[] = [
-  { value: 0, label: '0%' },
   { value: 25, label: '25%' },
   { value: 50, label: '50%' },
   { value: 75, label: '75%' },
@@ -214,25 +214,15 @@ const WAITLIST_MAX_SIZE_OPTIONS: NumberOption[] = [
 const WAITLIST_PRIORITY_OPTIONS: { value: 'fifo' | 'party_size' | 'broadcast'; label: string }[] = [
   { value: 'fifo', label: 'Primero en llegar' },
   { value: 'party_size', label: 'Por tamaño del grupo' },
-  { value: 'broadcast', label: 'Notificación masiva' },
-]
-
-const WAITLIST_NOTIFY_OPTIONS: NumberOption[] = [
-  { value: 5, label: '5 minutos' },
-  { value: 10, label: '10 minutos' },
-  { value: 15, label: '15 minutos' },
-  { value: 30, label: '30 minutos' },
-  { value: 45, label: '45 minutos' },
-  { value: 60, label: '1 hora' },
-  { value: 90, label: '1 hora 30 minutos' },
-  { value: 120, label: '2 horas' },
+  { value: 'broadcast', label: 'Sin orden (a todos por igual)' },
 ]
 
 const DEPOSIT_MODE_OPTIONS = ['none', 'card_hold', 'deposit', 'prepaid'] as const
 
-const REMINDER_CHANNEL_OPTIONS: { value: 'EMAIL' | 'SMS' | 'WHATSAPP'; label: string }[] = [
+// `soon`: todavía no se manda (no hay servicio de SMS). Se ve y no se puede prender; quien ya lo tenía lo ve prendido y lo puede quitar.
+const REMINDER_CHANNEL_OPTIONS: { value: 'EMAIL' | 'SMS' | 'WHATSAPP'; label: string; soon?: boolean }[] = [
   { value: 'EMAIL', label: 'Email' },
-  { value: 'SMS', label: 'SMS' },
+  { value: 'SMS', label: 'SMS (muy pronto)', soon: true },
   { value: 'WHATSAPP', label: 'WhatsApp' },
 ]
 
@@ -246,6 +236,11 @@ const REMINDER_OFFSET_OPTIONS: NumberOption[] = [
   { value: 2880, label: '48h antes' },
   { value: 10080, label: '1 semana antes' },
 ]
+/** Uno guardado que no es de los de siempre (p. ej. 3 días antes, puesto con el asistente): sin su botón sale y nadie lo ve ni lo quita. */
+const otroRecordatorio = (min: number): NumberOption => ({
+  value: min,
+  label: min % 1440 === 0 ? `${min / 1440} días antes` : min % 60 === 0 ? `${min / 60}h antes` : `${min} min antes`,
+})
 
 // ----------------------------------------------------------------------------
 // Layout primitives — Square-style row pattern. SettingRow holds an arbitrary
@@ -362,7 +357,7 @@ function MultiPillSelect<T extends string | number>({
   onChange,
   ariaLabel,
 }: {
-  options: { value: T; label: string }[]
+  options: { value: T; label: string; soon?: boolean }[]
   value: T[]
   onChange: (next: T[]) => void
   ariaLabel: string
@@ -375,12 +370,13 @@ function MultiPillSelect<T extends string | number>({
           <button
             key={String(o.value)}
             type="button"
+            disabled={o.soon && !selected}
             onClick={() => {
               onChange(selected ? value.filter(v => v !== o.value) : [...value, o.value])
             }}
             aria-pressed={selected}
             className={cn(
-              'rounded-full border px-2.5 py-1 text-xs font-medium transition',
+              'rounded-full border px-2.5 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
               selected
                 ? 'border-transparent bg-foreground text-background'
                 : 'border-input bg-card text-muted-foreground hover:bg-muted/60',
@@ -416,12 +412,19 @@ function SelectField<T extends { value: number | null; label: string } | { value
   ariaLabel: string
   disabled?: boolean
 }) {
+  // Un valor guardado que no está en la lista (p. ej. 35 %, puesto con el asistente) se agrega. Sin él, el selector salía en blanco y
+  // avisaba «» solo al abrir: el formulario lo leía como 0 (un aviso mínimo de 45 min se guardaba como «Sin mínimo»).
+  const enLista = options.some(o => encodeValue(o.value) === value)
+  const modelo = options.find(o => o.value !== null && o.value > 1 && o.label.includes(String(o.value)))
   return (
-    <Select value={value} onValueChange={onChange} disabled={disabled}>
+    <Select value={value} onValueChange={raw => raw !== '' && onChange(raw)} disabled={disabled}>
       <SelectTrigger aria-label={ariaLabel} className="h-10">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
+        {!enLista && value !== '' && (
+          <SelectItem value={value}>{modelo ? modelo.label.replace(String(modelo.value), value) : value}</SelectItem>
+        )}
         {options.map(o => (
           <SelectItem key={encodeValue(o.value)} value={encodeValue(o.value)}>
             {o.label}
@@ -489,7 +492,7 @@ const settingsSchema = z.object({
   capacityMode: z.enum(['pacing', 'per_staff']),
   // Pacing
   pacingMaxPerSlot: nullableNumber(z.number().min(0)),
-  onlineCapacityPercent: z.coerce.number().min(0).max(100),
+  onlineCapacityPercent: z.coerce.number().min(1).max(100),
   // Deposits
   depositMode: z.enum(['none', 'card_hold', 'deposit', 'prepaid']),
   depositFixedAmount: nullableNumber(z.number().min(0)),
@@ -523,7 +526,6 @@ const settingsSchema = z.object({
   waitlistEnabled: z.boolean(),
   waitlistMaxSize: z.coerce.number().min(1).max(500),
   waitlistPriorityMode: z.enum(['fifo', 'party_size', 'broadcast']),
-  waitlistNotifyWindow: z.coerce.number().min(5).max(120),
   // Reminders
   remindersEnabled: z.boolean(),
   reminderChannels: z.array(z.enum(['EMAIL', 'SMS', 'WHATSAPP'])),
@@ -535,6 +537,12 @@ const settingsSchema = z.object({
 })
 
 export type SettingsFormData = z.infer<typeof settingsSchema>
+
+/** hz:0ce0cab8:D14: un depósito prendido sin monto ni porcentaje no cobra nada al reservar. */
+const depositoSinMonto = (modo: string, fijo: number | null, porcentaje: number | null) => modo !== 'none' && !fijo && !porcentaje
+
+/** hz:0adff0ce:D10: con los recordatorios prendidos y sin canal o sin tiempo, el SERVIDOR no manda ninguno. */
+const recordatorioIncompleto = (prendidos: boolean, elegidos: unknown[]) => prendidos && elegidos.length === 0
 
 export default function ReservationSettings() {
   const { venueId, fullBasePath } = useCurrentVenue()
@@ -644,7 +652,6 @@ export default function ReservationSettings() {
       waitlistEnabled: true,
       waitlistMaxSize: 50,
       waitlistPriorityMode: 'fifo',
-      waitlistNotifyWindow: 30,
       remindersEnabled: true,
       reminderChannels: ['EMAIL'],
       reminderMinBefore: [1440, 120],
@@ -700,12 +707,10 @@ export default function ReservationSettings() {
         waitlistEnabled: settings.waitlist.enabled,
         waitlistMaxSize: settings.waitlist.maxSize,
         waitlistPriorityMode: settings.waitlist.priorityMode,
-        waitlistNotifyWindow: settings.waitlist.notifyWindowMin,
         remindersEnabled: settings.reminders.enabled,
-        reminderChannels: (settings.reminders.channels?.length ? settings.reminders.channels : ['EMAIL']) as (
-          'EMAIL' | 'SMS' | 'WHATSAPP'
-        )[],
-        reminderMinBefore: settings.reminders.minutesBefore?.length ? settings.reminders.minutesBefore : [1440, 120],
+        // Tal como están guardados, también vacíos: enseñar «Email» y «24h» sin tenerlos hacía creer que sí salían.
+        reminderChannels: settings.reminders.channels as SettingsFormData['reminderChannels'],
+        reminderMinBefore: settings.reminders.minutesBefore,
         googleCalendarEventDetailLevel: (settings.googleCalendar?.eventDetailLevel as 'MINIMAL' | 'SERVICE' | 'FULL' | undefined) ?? 'FULL',
       })
     }
@@ -765,12 +770,11 @@ export default function ReservationSettings() {
           enabled: data.waitlistEnabled,
           maxSize: data.waitlistMaxSize,
           priorityMode: data.waitlistPriorityMode,
-          notifyWindowMin: data.waitlistNotifyWindow,
         },
         reminders: {
           enabled: data.remindersEnabled,
-          channels: data.reminderChannels.length ? data.reminderChannels : ['EMAIL'],
-          minutesBefore: data.reminderMinBefore.length ? [...data.reminderMinBefore].sort((a, b) => b - a) : [1440, 120],
+          channels: data.reminderChannels,
+          minutesBefore: [...data.reminderMinBefore].sort((a, b) => b - a),
         },
         googleCalendar: {
           eventDetailLevel: data.googleCalendarEventDetailLevel,
@@ -795,14 +799,34 @@ export default function ReservationSettings() {
   const canSave = isDirty && !isPending
   // Un valor que el formulario rechaza puede vivir en otra pestaña (p. ej. una duración de 10 min
   // que el SERVIDOR aceptó): sin esto, «Guardar» no hacía nada y no decía por qué.
+  const sinMonto = depositoSinMonto(formValues.depositMode, formValues.depositFixedAmount, formValues.depositPercentage)
+  // Quien ya lo tenía guardado así ve el aviso, pero puede guardar sus demás ajustes (la misma regla que el SERVIDOR).
+  const yaEstabaSinMonto =
+    !!settings && depositoSinMonto(settings.deposits.mode, settings.deposits.fixedAmount, settings.deposits.percentageOfTotal)
+  const sinCanal = recordatorioIncompleto(formValues.remindersEnabled, formValues.reminderChannels)
+  const sinTiempo = recordatorioIncompleto(formValues.remindersEnabled, formValues.reminderMinBefore)
+  const yaEstabaSinCanal = !!settings && recordatorioIncompleto(settings.reminders.enabled, settings.reminders.channels)
+  const yaEstabaSinTiempo = !!settings && recordatorioIncompleto(settings.reminders.enabled, settings.reminders.minutesBefore)
   const handleSave = handleSubmit(
-    data => updateMutation.mutate(data),
+    data => {
+      const falta =
+        (sinMonto && !yaEstabaSinMonto && 'settings.deposits.amountRequired') ||
+        (sinCanal && !yaEstabaSinCanal && 'settings.reminders.channelRequired') ||
+        (sinTiempo && !yaEstabaSinTiempo && 'settings.reminders.timeRequired')
+      if (falta) {
+        setSettingsTab('general')
+        toast({ title: t('settings.validation.title'), description: t(falta), variant: 'destructive' })
+        return
+      }
+      updateMutation.mutate(data)
+    },
     invalid => {
       const tab = firstTabWithError(Object.keys(invalid))
       if (tab) setSettingsTab(tab)
       toast({ title: t('settings.validation.title'), variant: 'destructive' })
     },
   )
+  const soloSms = formValues.reminderChannels.length > 0 && formValues.reminderChannels.every(channel => channel === 'SMS')
   const changedTabs = tabsWithChanges(dirtyFields)
   const errorFor = (field: keyof SettingsFormData) => (errors[field] ? t('settings.validation.invalidOption') : undefined)
   // Una fila que un interruptor esconde se muestra si su valor no pasa (p. ej. lista de espera apagada con 600 lugares,
@@ -1125,7 +1149,7 @@ export default function ReservationSettings() {
                       <SettingRow
                         label={t('settings.deposits.fixedAmount')}
                         tooltip={t('settings.deposits.fixedAmountTooltip')}
-                        error={errorFor('depositFixedAmount')}
+                        error={errorFor('depositFixedAmount') ?? (sinMonto ? t('settings.deposits.amountRequired') : undefined)}
                       >
                         <SelectField
                           options={DEPOSIT_FIXED_OPTIONS}
@@ -1304,7 +1328,7 @@ export default function ReservationSettings() {
                     checked={formValues.waitlistEnabled}
                     onCheckedChange={v => setValue('waitlistEnabled', v, { shouldDirty: true })}
                   />
-                  {shownOr(formValues.waitlistEnabled, 'waitlistMaxSize', 'waitlistNotifyWindow') && (
+                  {shownOr(formValues.waitlistEnabled, 'waitlistMaxSize') && (
                     <>
                       <SettingRow
                         label={t('settings.waitlist.maxSize')}
@@ -1338,18 +1362,6 @@ export default function ReservationSettings() {
                             ))}
                           </SelectContent>
                         </Select>
-                      </SettingRow>
-                      <SettingRow
-                        label={t('settings.waitlist.notifyWindow')}
-                        tooltip={t('settings.waitlist.notifyWindowHelp')}
-                        error={errorFor('waitlistNotifyWindow')}
-                      >
-                        <SelectField
-                          options={WAITLIST_NOTIFY_OPTIONS}
-                          value={encodeValue(formValues.waitlistNotifyWindow)}
-                          onChange={raw => setNumber('waitlistNotifyWindow', raw)}
-                          ariaLabel={t('settings.waitlist.notifyWindow')}
-                        />
                       </SettingRow>
                     </>
                   )}
@@ -1401,7 +1413,10 @@ export default function ReservationSettings() {
                       <SettingRow
                         label={t('settings.reminders.channels')}
                         tooltip={t('settings.reminders.channelsTooltip')}
-                        error={errorFor('reminderChannels')}
+                        error={
+                          errorFor('reminderChannels') ??
+                          (sinCanal ? t('settings.reminders.channelRequired') : soloSms ? t('settings.reminders.smsNotSent') : undefined)
+                        }
                       >
                         <MultiPillSelect
                           options={REMINDER_CHANNEL_OPTIONS}
@@ -1421,10 +1436,15 @@ export default function ReservationSettings() {
                       <SettingRow
                         label={t('settings.reminders.whenToSend')}
                         tooltip={t('settings.reminders.whenToSendTooltip')}
-                        error={errorFor('reminderMinBefore')}
+                        error={errorFor('reminderMinBefore') ?? (sinTiempo ? t('settings.reminders.timeRequired') : undefined)}
                       >
                         <MultiPillSelect
-                          options={REMINDER_OFFSET_OPTIONS}
+                          options={[
+                            ...REMINDER_OFFSET_OPTIONS,
+                            ...(settings.reminders.minutesBefore ?? [])
+                              .filter(min => !REMINDER_OFFSET_OPTIONS.some(o => o.value === min))
+                              .map(otroRecordatorio),
+                          ]}
                           value={formValues.reminderMinBefore}
                           onChange={next => setValue('reminderMinBefore', next, { shouldDirty: true })}
                           ariaLabel={t('settings.reminders.whenToSend')}

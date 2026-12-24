@@ -25,7 +25,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 import { CreateClassSessionDialog } from './components/CreateClassSessionDialog'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
-import { CreateReservationForm } from './CreateReservation'
+import { BotonGuardarReserva, CreateReservationForm, useGuardandoReserva } from './CreateReservation'
 import { useMesaDelGiro } from './mesa-del-giro'
 
 type TabValue = 'all' | 'pending' | 'confirmed' | 'today' | 'noShow'
@@ -61,6 +61,7 @@ export default function Reservations() {
   // FullScreenModal state for creating reservations (Cita)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const createFormSubmitRef = useMemo<MutableRefObject<(() => void) | null>>(() => ({ current: null }), [])
+  const guardandoCita = useGuardandoReserva()
 
   // CreateClassSessionDialog state (Clase)
   const [showClassModal, setShowClassModal] = useState(false)
@@ -432,9 +433,10 @@ export default function Reservations() {
       {/* Create Reservation Modal */}
       <FullScreenModal
         open={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
+        onClose={() => !guardandoCita && setShowCreateModal(false)}
+        closeDisabled={guardandoCita}
         title={t('form.createTitle')}
-        actions={<Button onClick={() => createFormSubmitRef.current?.()}>{t('actions.save')}</Button>}
+        actions={<BotonGuardarReserva submitRef={createFormSubmitRef} />}
       >
         <div className="max-w-4xl mx-auto p-6">
           <CreateReservationForm

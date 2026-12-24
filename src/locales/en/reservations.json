@@ -80,6 +80,7 @@
     "edit": "Edit",
     "viewDetails": "View Details",
     "save": "Save",
+    "saving": "Saving…",
     "saveChanges": "Save Changes",
     "goBack": "Go Back"
   },
@@ -157,8 +158,28 @@
     "overCapacityDescription": "The venue pacing limit is already full. The backend will re-check staff eligibility and availability before creating this appointment.",
     "overCapacityCancel": "Choose another time",
     "overCapacityConfirm": "Confirm overbooking",
+    "saveUnknownTitle": "We don't know if the booking was saved",
+    "saveUnknownDescription": "The connection dropped. Tap “Save” again without changing anything: if it was already saved, we won't create another one.",
+    "saveAlreadySentTitle": "Your previous booking may already be saved",
+    "saveAlreadySentDescription": "You changed something after sending it. Look for it in the reservations list; if it isn't there, close this window and create it again.",
     "windowChangedTitle": "The service duration changed",
-    "windowChangedDescription": "We refreshed the service and availability. Select a time again before saving."
+    "windowChangedDescription": "We updated the service and the times. Check the time before saving.",
+    "loadingSlots": "Checking times…",
+    "timeNotListed": "{{time}} is not among the available times.",
+    "timePast": "{{time}} has already passed.",
+    "timePastNotListed": "{{time}} has already passed and is not among the available times.",
+    "slotsNotLoaded": "We couldn't load the times.",
+    "tableNotFree": "{{table}} is not free at that time for that party.",
+    "staffClearedTitle": "{{name}} doesn't do this service",
+    "staffClearedDescription": "Pick someone else or leave it unassigned.",
+    "savedWithoutTable": "It will be saved without a {{table}}.",
+    "saveAnywayTitle": "Save it like this?",
+    "saveAnywayCancel": "Change",
+    "saveAnywayConfirm": "Save it like this",
+    "pickServiceFirst": "Pick a service to see the available times.",
+    "durationFromService": "Set by the service",
+    "durationFromSettings": "From your Settings",
+    "loadingService": "Loading the new service. Tap “Save” in a few seconds."
   },
   "detail": {
     "unpaidOrder": "{{amount}} still due on order {{folio}}.",
@@ -717,7 +738,7 @@
       },
       "deposits": {
         "title": "Deposits",
-        "description": "Decide if you require a deposit at booking and how: card hold, fixed amount, percentage of total, or only for large parties. Applies to both types."
+        "description": "Decide if you require a deposit at booking and how: fixed amount, percentage of total, or only for large parties. It is only asked for when customers book online: what your team schedules never asks for it, and classes are charged separately, in their own tab."
       },
       "publicBooking": {
         "title": "Online Booking",
@@ -733,11 +754,11 @@
       },
       "waitlist": {
         "title": "Waitlist",
-        "description": "If a class or appointment fills up, customers can join the waitlist and get notified when a spot opens. You set the priority order and how long they have to respond."
+        "description": "A list for when there is no room. Your team adds the person and lets them know when a spot opens; you set how many fit and in what order they appear."
       },
       "reminders": {
         "title": "Reminders",
-        "description": "Automatic reminders before each booking (email, SMS, or WhatsApp) to reduce no-shows. Pick the channels and when they are sent."
+        "description": "Automatic reminders before each booking (email or WhatsApp) to reduce no-shows. Pick the channels and when they are sent."
       },
       "paymentsClasses": {
         "title": "Class payments",
@@ -767,7 +788,7 @@
     "deposits": {
       "enabled": "Require deposit",
       "mode": "Deposit mode",
-      "modeTooltip": "Defines whether to require a deposit at booking and what type: none, card hold, partial deposit or full prepayment.",
+      "modeTooltip": "Defines whether to require a deposit at booking and what type: none, partial deposit or full prepayment. It is only asked for on bookings customers make online; the ones your team schedules never ask for it, and classes are charged separately, in their own tab. Card hold is coming soon.",
       "modes": {
         "none": "No deposit",
         "card_hold": "Card hold (coming soon)",
@@ -777,11 +798,12 @@
       "fixedAmount": "Fixed amount",
       "fixedAmountTooltip": "Flat amount the customer pays as a deposit when booking.",
       "percentage": "Percentage",
-      "percentageTooltip": "Percentage of the booking total charged as a deposit.",
+      "percentageTooltip": "Percentage of the service price charged as a deposit (100% charges the full price). A booking without a service has no price: use a fixed amount for those.",
       "partySizeGte": "For parties of",
       "partySizeGteHelp": "Deposits are only enforced from this party size up. Useful to keep small bookings frictionless.",
       "paymentWindow": "Payment window",
-      "paymentWindowHelp": "Hours to complete payment"
+      "paymentWindowHelp": "Hours to complete payment",
+      "amountRequired": "Pick a fixed amount or a percentage (100% charges the full price). Without one, nothing is charged at booking."
     },
     "publicBooking": {
       "enabled": "Enable online booking",
@@ -826,18 +848,16 @@
     },
     "waitlist": {
       "enabled": "Enable waitlist",
-      "enabledTooltip": "When a class or service is full, customers can join the waitlist and be notified if a spot opens up.",
+      "enabledTooltip": "A list for when there is no room. Your team runs it: add the person in Reservations › Waitlist and, when a spot opens, your team lets them know. Avoqado does not send that notice by itself yet.",
       "maxSize": "Maximum size",
-      "maxSizeTooltip": "Maximum number of people who can be on the waitlist for the same class simultaneously.",
+      "maxSizeTooltip": "How many people can be waiting at the same time in your business.",
       "priorityMode": "Priority mode",
-      "priorityModeTooltip": "Order in which the waitlist is notified when a spot opens: first-come, by party size, or broadcast to everyone.",
-      "notifyWindow": "Notification window",
-      "notifyWindowHelp": "Minutes the customer has to respond"
+      "priorityModeTooltip": "The order of the list, so your team knows who to contact first: first come, smaller parties first, or no order."
     },
     "reminders": {
       "enabled": "Send reminders",
-      "enabledTooltip": "Sends automatic reminders before the booking starts via email, SMS or WhatsApp (depending on active channels).",
-      "channelsTooltip": "Channels used to send reminders. You can pick one or several. If all are off, nothing is sent.",
+      "enabledTooltip": "Sends automatic reminders before the booking starts via email or WhatsApp (depending on active channels).",
+      "channelsTooltip": "Channels used to send reminders. You can pick one or several. To send none, turn off “Send reminders”.",
       "whenToSend": "When to send",
       "whenToSendTooltip": "Lead time for each reminder. You can configure several — e.g. 24h before and 2h before for a stronger nudge.",
       "channels": "Channels",
@@ -847,7 +867,10 @@
         "WHATSAPP": "WhatsApp"
       },
       "minutesBefore": "Send before",
-      "minutesBeforeHelp": "Minutes before the reservation"
+      "minutesBeforeHelp": "Minutes before the reservation",
+      "smsNotSent": "SMS is not sent yet: pick Email or WhatsApp so the reminder goes out.",
+      "channelRequired": "Pick at least one channel. Without one, no reminders go out.",
+      "timeRequired": "Pick at least one time to send. Without one, no reminders go out."
     },
     "saved": "Settings saved successfully",
     "onlineCharge": {
