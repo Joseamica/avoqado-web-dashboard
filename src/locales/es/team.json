@@ -31,7 +31,7 @@
       "kitchen": "Cocina",
       "kitchenDesc": "Ver y preparar órdenes desde la cocina",
       "host": "Anfitrión",
-      "hostDesc": "Gestionar reservas de mesas y asientos",
+      "hostDesc": "Recibir a los clientes y llevar las reservaciones o citas",
       "viewer": "Visualizador",
       "viewerDesc": "Acceso de solo lectura a análisis y reportes"
     },
