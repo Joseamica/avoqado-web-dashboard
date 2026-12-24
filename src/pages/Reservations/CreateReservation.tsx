@@ -377,7 +377,7 @@ export function CreateReservationForm({
   const selectedSlot = (watchStartTime && availableSlots.find(slot => horaDe(slot) === watchStartTime)) || null
   const inicio = DateTime.fromISO(`${watchDate}T${watchStartTime}:00`, { zone: venueTimezone })
   const yaPaso = inicio < DateTime.now()
-  // Se ofrecen las que faltan; una que ya pasó se escribe arriba (quien llegó sin cita).
+  // Se ofrecen las que faltan; una que ya pasó se elige en «Hora» (quien llegó sin cita).
   const horariosPorTocar = availableSlots.filter(slot => slot === selectedSlot || DateTime.fromISO(slot.startsAt) > DateTime.now())
   const mesasDeLaHora = (selectedSlot?.availableTables ?? []).filter(table => table.capacity >= Number(watchPartySize || 1))
   const huella = JSON.stringify([watch(), mesaPedida])
