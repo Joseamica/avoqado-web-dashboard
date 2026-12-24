@@ -111,7 +111,7 @@ jobs:
       # test to main (productId.variant.test.tsx:171) and this pipeline stayed green because it never
       # ran it.
       - name: 🧪 Run unit test suite (vitest)
-        timeout-minutes: 30
+        timeout-minutes: 45 # a slow GitHub runner needs a bit over 30 min; fast ones ~20
         run: npm run test:run -- --pool=forks --maxWorkers=3 --testTimeout=20000 --hookTimeout=20000
 
       - name: 🏗️ Build application (CI validation only)
