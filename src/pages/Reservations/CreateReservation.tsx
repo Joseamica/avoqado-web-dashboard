@@ -745,8 +745,9 @@ export function CreateReservationForm({
           )}
         </div>
 
-        {/* Assignment — Mesa (sólo si el negocio tiene; el horario elegido ya trae una puesta y se guarda) + Personal */}
-        <div className={`grid gap-3 ${selectedSlot && selectedSlot.availableTables.length > 0 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        {/* Assignment — Mesa (sólo si el negocio tiene; el horario elegido ya trae una puesta y se guarda) + Personal.
+            Una debajo de otra: lado a lado, «Sin mesa» no dejaba leer el nombre. */}
+        <div className="grid gap-3">
           {selectedSlot && selectedSlot.availableTables.length > 0 && (
             <div className="space-y-1.5">
               <Label className="text-xs text-muted-foreground">{mesa.palabra}</Label>
