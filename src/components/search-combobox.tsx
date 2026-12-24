@@ -212,10 +212,10 @@ export function SearchCombobox({
                 })
               }}
               className="max-h-[360px]"
-              // Some ancestor in the dashboard layout intercepts wheel events
-              // (same workaround as time-picker.tsx:160). Without this, mouse
-              // wheel scroll is blocked even though the scrollbar drag works.
+              // Dentro de un diálogo, Radix cancela la rueda y el dedo de lo que se dibuja fuera de él, y la lista no se
+              // movía (igual en `ui/time-picker.tsx`).
               onWheel={e => e.stopPropagation()}
+              onTouchMove={e => e.stopPropagation()}
             >
               {items.length === 0 && value.trim() ? (
                 !hideNoResults && <CommandEmpty>{t('noResults')}</CommandEmpty>
