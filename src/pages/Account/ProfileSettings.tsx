@@ -11,6 +11,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useRoleConfig } from '@/hooks/use-role-config'
 import { User, Mail, Shield, Calendar, KeyRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -39,6 +40,12 @@ export default function ProfileSettings() {
 
   const currentVenue = user?.venues?.find((v: any) => v.id === venueId)
   const currentPin = currentVenue?.pin || ''
+  // Su puesto en ESTA sucursal (`user.role` es el más alto de todas), como lo llama «Roles y permisos». Quien no puede ver los puestos
+  // usa el nombre que trae la sesión.
+  const { configs, getDisplayName } = useRoleConfig()
+  const rol = user?.role === 'SUPERADMIN' ? user.role : (currentVenue?.role ?? user?.role)
+  const deLaSesion = configs.length === 0 && currentVenue?.role === rol ? currentVenue?.roleDisplayName : null
+  const puesto = rol && (deLaSesion || getDisplayName(rol))
 
   const { data: gcalConnectionsData, isLoading: gcalLoading } = useQuery({
     queryKey: ['google-calendar', 'connections'],
@@ -146,7 +153,7 @@ export default function ProfileSettings() {
                 <User className="h-4 w-4 text-muted-foreground" />
                 <div>
                   <p className="text-sm font-medium">{t('accountInfo.role')}</p>
-                  <Badge variant="secondary">{user?.role}</Badge>
+                  <Badge variant="secondary">{puesto}</Badge>
                 </div>
               </div>
               <div className="flex items-center gap-3">
@@ -177,11 +184,14 @@ export default function ProfileSettings() {
             </CardHeader>
             <CardContent>
               <Form {...profileForm}>
-                <form onSubmit={profileForm.handleSubmit(v => {
-                  const motivo = v.pin !== currentPin && v.pin ? motivoPinInvalido(v.pin) : null
-                  if (motivo) return profileForm.setError('pin', { type: 'validate', message: motivo })
-                  editProfile.mutate(v)
-                })} className="space-y-6">
+                <form
+                  onSubmit={profileForm.handleSubmit(v => {
+                    const motivo = v.pin !== currentPin && v.pin ? motivoPinInvalido(v.pin) : null
+                    if (motivo) return profileForm.setError('pin', { type: 'validate', message: motivo })
+                    editProfile.mutate(v)
+                  })}
+                  className="space-y-6"
+                >
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <FormField
                       control={profileForm.control}
