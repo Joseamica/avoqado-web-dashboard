@@ -1,5 +1,5 @@
 // Planes libres D3a: con planes libres el plan se elige en «Tu plan»; el panel sólo maneja funciones sueltas (Codex d3 plan r1 #7).
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
@@ -39,7 +39,6 @@ const contrato = (id: string, kind: 'PLAN' | 'FEATURES') => ({
   endedAt: null,
   pendingEffectiveAt: null,
 })
-const alAbrir = vi.fn()
 const pinta = (soloFunciones?: boolean, items = [contrato('Plan', 'PLAN'), contrato('Funciones', 'FEATURES')]) => {
   vi.mocked(hybridBilling.contracts).mockResolvedValue({
     items,
@@ -49,15 +48,7 @@ const pinta = (soloFunciones?: boolean, items = [contrato('Plan', 'PLAN'), contr
   } as never)
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-      <HybridBillingPanel
-        venueId="venue"
-        canRead
-        canManage
-        timezone="America/Mexico_City"
-        checkoutOpen
-        onCheckoutOpenChange={alAbrir}
-        soloFunciones={soloFunciones}
-      />
+      <HybridBillingPanel venueId="venue" canRead canManage timezone="America/Mexico_City" checkoutOpen soloFunciones={soloFunciones} />
     </QueryClientProvider>,
   )
 }
@@ -89,10 +80,30 @@ it('sin soloFunciones (la página de hoy): todo igual que antes', async () => {
   expect(screen.queryByText(/^Add features to your plan\./)).toBeNull()
 })
 
-it('soloFunciones: desde la compra se vuelve a los planes, que están detrás', async () => {
-  pinta(true)
+// Codex b4 sueltas r1 #2: la ventana se abre desde el final de «Tu plan»; sólo cerrarla dejaba los planes muy arriba.
+it('soloFunciones: «Ver» el plan cierra la ventana y lleva a la tabla de planes; la ✕ la deja donde estaba', async () => {
+  vi.mocked(hybridBilling.contracts).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10 } as never)
+  const aLaVista = vi.fn()
+  Element.prototype.scrollIntoView = aLaVista
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <section id="tu-plan-tabla" tabIndex={-1} data-testid="planes" />
+      <HybridBillingPanel venueId="venue" canRead canManage timezone="America/Mexico_City" soloFunciones />
+    </QueryClientProvider>,
+  )
+  const abrir = screen.getByRole('button', { name: 'Explore offers and features' })
+  await userEvent.click(abrir)
   await userEvent.click(await screen.findByRole('button', { name: 'ver el plan' }))
-  expect(alAbrir).toHaveBeenCalledWith(false)
+  await waitFor(() => expect(screen.getByTestId('planes')).toHaveFocus())
+  expect(screen.queryByText('compra sin planes')).toBeNull()
+  expect(aLaVista.mock.contexts).toEqual([screen.getByTestId('planes')])
+  await userEvent.click(abrir)
+  await screen.findByText('compra sin planes')
+  await userEvent.click(within(screen.getByRole('dialog')).getAllByRole('button')[0])
+  await waitFor(() => expect(screen.queryByText('compra sin planes')).toBeNull())
+  await act(() => new Promise(listo => setTimeout(listo, 20))) // el foco se mueve después de cerrar
+  expect(screen.getByTestId('planes')).not.toHaveFocus()
+  expect(aLaVista).toHaveBeenCalledTimes(1)
 })
 
 // Un plan que ya no se cobraba solo (quitó su tarjeta, o Stripe canceló) decía aquí que se renovaba y arriba que no.

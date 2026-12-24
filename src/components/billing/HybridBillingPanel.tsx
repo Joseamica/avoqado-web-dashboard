@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
@@ -41,6 +41,7 @@ export function HybridBillingPanel({
   const [internalOpen, setInternalOpen] = useState(false)
   const open = checkoutOpen ?? internalOpen
   const setOpen = onCheckoutOpenChange ?? setInternalOpen
+  const aLosPlanes = useRef(false)
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<HybridContract | null>(null)
   const [codes, setCodes] = useState<string[]>([])
@@ -207,7 +208,21 @@ export function HybridBillingPanel({
           )}
         </>
       )}
-      <FullScreenModal open={open} onClose={() => setOpen(false)} title={t(titulo)} contentClassName="bg-muted/30">
+      <FullScreenModal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={t(titulo)}
+        contentClassName="bg-muted/30"
+        // Hasta que ya cerró: mientras se ve, la ventana retiene el foco y no deja mover la página de atrás.
+        onCloseAutoFocus={event => {
+          const tabla = aLosPlanes.current ? document.getElementById('tu-plan-tabla') : null
+          aLosPlanes.current = false
+          if (!tabla) return
+          event.preventDefault()
+          tabla.focus({ preventScroll: true })
+          tabla.scrollIntoView({ block: 'start' })
+        }}
+      >
         <div className="p-4 sm:p-8">
           <Suspense fallback={<p>{t('catalog.loading')}</p>}>
             <Checkout
@@ -216,7 +231,14 @@ export function HybridBillingPanel({
               timezone={timezone}
               initialSlug={initialSlug}
               sinPlanes={soloFunciones}
-              onClose={soloFunciones ? () => setOpen(false) : undefined}
+              onClose={
+                soloFunciones
+                  ? () => {
+                      aLosPlanes.current = true
+                      setOpen(false)
+                    }
+                  : undefined
+              }
               onCompleted={async () => {
                 await invalidate()
                 setOpen(false)
