@@ -176,6 +176,7 @@
     "alLlegar": {
       "label": "Receive orders even when no one is at the register",
       "help": "Customers can order while the register is off or outside business hours. Their order waits in «Prepared on arrival», makes no sound, and the kitchen doesn't get it until they arrive and pay at the register. Nothing is charged beforehand.",
+      "helpConTarjeta": "Customers can order while the register is off or outside business hours. Their order waits in «Prepared on arrival», makes no sound, and the kitchen doesn't get it until they arrive. If they pay by card, they are charged when they order; otherwise they pay at the register on arrival.",
       "guardadoEnMiEquipo": "\"Receive orders even when no one is at the register\" is still saved as on. It only applies with «No one».",
       "blocked": "No register can receive on-arrival orders yet: update the terminal or the POS and open it with someone who takes payments",
       "offNow": "On, but not offered today: no updated register has been opened in 7 days.",
@@ -196,6 +197,30 @@
         "TMS": "Updated through its terminal management system (TMS): ask Avoqado support",
         "ACTUALIZADOR_POS": "Update the app from the store",
         "ABRIR_APP_NUEVA": "Open the updated app on that register"
+      }
+    },
+    "cardAlLlegar": {
+      "label": "Charge cards even when no one is at the register",
+      "help": "The customer is charged when they order, even if the register is off. Their order is prepared when they arrive and “Arrived” is tapped at the register. If they don't show up, it stays pending so you can refund them or mark it as delivered. Refunds don't return the processing fee.",
+      "falta": {
+        "NADIE": "First set the store to “No, they come in on their own”.",
+        "AL_LLEGAR": "First turn on “Receive orders even when no one is at the register”.",
+        "TARJETA_NADIE": "First turn on “Pay online”.",
+        "CAJA": "A register that can receive paid orders is missing: update the terminal or the POS and open it once with someone who can take payments."
+      },
+      "sinOfrecer": "It stays on, but it isn't offered like this.",
+      "ahora": {
+        "offered": "Right now your customers can pay by card even when no one is at the register.",
+        "DISABLED": "Not offered right now: the store is off.",
+        "PAUSED": "Not offered right now: the store is paused.",
+        "CON_CAJA": "A register is active right now: your customers use “Pay online” as usual. This one is offered when no one is there.",
+        "STRIPE": "Not offered right now: a Stripe account that can charge is missing.",
+        "other": "Not offered right now. Check that the store has business hours for today or tomorrow and that the business has a phone number."
+      },
+      "confirm": {
+        "title": "Charge cards even when no one is at the register?",
+        "yes": "Yes, charge when ordering",
+        "back": "Back"
       }
     }
   },
@@ -293,7 +318,10 @@
         "refundedTransfer": "Refunded by transfer",
         "refunding": "Refunding…",
         "reversed": "The bank sent the refund back: the customer is still owed",
-        "notPickedUp": "Not picked up"
+        "notPickedUp": "Not picked up",
+        "arrivedNotDelivered": "Arrived · nobody marked it Delivered",
+        "awaitingArrival": "Paid · prepared on arrival",
+        "noArrival": "Paid · no arrival recorded"
       }
     },
     "actions": {
@@ -327,6 +355,22 @@
       "confirm": "Yes, cancel",
       "back": "Go back"
     },
+    "enEspera": {
+      "title": "Paid, waiting",
+      "help": "They already paid by card. They are prepared when the customer arrives and the register taps «Ya llegó».",
+      "validUntil": "Valid until {{when}}",
+      "expiredOn": "Expired {{when}}",
+      "delivered": "Already handed over",
+      "delivering": "Marking as delivered…",
+      "notice_one": "{{count}} paid order expired with no arrival recorded. Check it in «Paid, waiting»: if the customer did take it, mark it as delivered; if not, refund it.",
+      "notice_other": "{{count}} paid orders expired with no arrival recorded. Check them in «Paid, waiting»: if the customer did take it, mark it as delivered; if not, refund it.",
+      "confirm": {
+        "title": "Did the customer take their order?",
+        "description": "It is deducted from inventory. Nothing is sent to the kitchen and no money moves.",
+        "yes": "Yes, already handed over",
+        "back": "Go back"
+      }
+    },
     "outcome": {
       "gone": "That order is no longer available",
       "hasPayments": "This order already has a payment; cancel it from the POS.",
@@ -350,6 +394,13 @@
     "loadFailed": "Couldn't load the refunds.",
     "reload": "Reload",
     "changed": "There is a new refund in the list. Check it before refunding.",
+    "efectoChanged": "The order changed since you opened this window. Check it and choose again.",
+    "efecto": {
+      "EN_ESPERA": "It won't be prepared: the order is closed as refunded.",
+      "SIN_LLEGADA": "It won't be prepared: the order is closed as refunded.",
+      "POR_ENTREGAR": "The order is also closed as refunded.",
+      "ENTREGADO": "Only the money is refunded: the order stays as it is."
+    },
     "confirmAnother": "There is already a {{amount}} refund from {{minutes}} min ago. Make ANOTHER {{amount}} refund?",
     "confirmYes": "Yes, another refund",
     "upTo": "You can refund up to {{amount}}",

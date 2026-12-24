@@ -58,6 +58,13 @@ export interface OnlineOrderingSettings {
   /** Cajas vistas en 7 días que no verán los pedidos al llegar hasta actualizarse (tope 100). */
   alLlegarCajasViejas?: CajaVieja[]
   alLlegarCajasViejasHayMas?: boolean
+  /** hz:be9ff982:D1 · «Cobrar con tarjeta aunque no haya nadie en caja»: se cobra al pedir y se prepara cuando la clienta llega. */
+  cardAlLlegar?: boolean
+  /**
+   * hz:be9ff982:D1 · `cajaCapaz: false` = ninguna caja puede recibir esos pedidos todavía; `offeredNow` = ¿la tienda la ofrece AHORA?
+   * Opcional: un servidor viejo no lo manda y el panel no pinta la casilla.
+   */
+  cardLlegada?: { enabled: boolean; cajaCapaz: boolean; offeredNow: boolean }
   /** hz:a5bfc2b4:D1 · Bebidas o alimentos que la barra acepta para clases que terminan en los mismos 15 min (1–100). Opcional: un servidor viejo no lo manda. */
   bebidasPorSalida?: number
   /** hz:a5bfc2b4:D1 · `cajaCapaz: false` = ninguna caja que entienda los pedidos para la salida se abrió en 7 días; `hayClases: false` = el negocio no tiene clases. Opcional: servidor viejo. */
@@ -93,7 +100,7 @@ export type OnlineOrderingSettingsSaved = Omit<OnlineOrderingSettings, 'store' |
 export type OnlineOrderingSettingsInput = Pick<
   OnlineOrderingSettings,
   'enabled' | 'minOrderAmount' | 'defaultPrepMinutes' | 'acceptsPayAtPickup' | 'acceptsCardOnline' | 'manualPause' | 'pausedUntil' | 'hours'
-> & { requiresAcceptance: boolean; cardOnlineNadie: boolean; prepareOnArrival: boolean; bebidasPorSalida: number }
+> & { requiresAcceptance: boolean; cardOnlineNadie: boolean; prepareOnArrival: boolean; cardAlLlegar: boolean; bebidasPorSalida: number }
 
 /** 400 del PUT /settings cuando falta algo para abrir la tienda. */
 export interface StoreRequirementsMissingBody {
@@ -188,6 +195,13 @@ export interface InboxOrder {
   refundRequestedAt?: string | null
   /** «Devuelto». */
   refundedAt?: string | null
+  // hz:be9ff982:D1 (pagado con tarjeta con la caja apagada), ISO o `null`. Opcionales: un servidor viejo no los manda.
+  /** Cuándo la caja registró que llegó por él. */
+  arrivedAt?: string | null
+  /** Hasta cuándo puede llegar por él. Sólo en `pagadosEnEspera`: que venga dice que todavía se espera su llegada. */
+  pickupDeadlineAt?: string | null
+  /** Venció sin que nadie registrara su llegada. Sólo en `pagadosEnEspera`. */
+  noArrivalAt?: string | null
   /**
    * D661 · Ruling 60: el estado REAL del dinero devuelto, con la misma regla del seguimiento público: `PENDING` en camino, `DONE` hecha,
    * `REVERSED` el banco la regresó y se le debe a la clienta (`refundedAt` se queda para que el pedido siga cerrado). `null` sin
@@ -207,10 +221,15 @@ export interface Inbox {
   storeNextDeadlineAt?: string | null
   /** Sólo del navegador: cuándo salió la petición. */
   enviadoEn?: number
-  counts: { pending: number; accepted: number; ready: number; active: number; done: number; acceptedTeam?: number }
+  counts: { pending: number; accepted: number; ready: number; active: number; done: number; acceptedTeam?: number; sinLlegada?: number }
   orders: InboxOrder[]
   truncated: boolean
   nextCursor: string | null
+  /**
+   * hz:be9ff982:D1 · Los pagados con tarjeta que esperan su llegada (`counts.sinLlegada`: cuántos vencieron sin ella). Los dos faltan en
+   * un servidor viejo, si esa lectura falló sola y en la siguiente página de los activos: faltar NO dice «no hay».
+   */
+  pagadosEnEspera?: { orders: InboxOrder[]; total: number; nextCursor: string | null }
   store: (StoreState & { status: StoreStatus }) | null
 }
 
@@ -275,6 +294,8 @@ export type CardRefundReason = 'RETURNED_GOODS' | 'ACCIDENTAL_CHARGE' | 'CANCELL
 export type CardRefundResolveMethod = 'CASH' | 'BANK_TRANSFER'
 /** D661: a dónde va el dinero. `CARD` (lo de siempre) o `STORE_CREDIT`, saldo a favor en el negocio (sólo pedidos de «Nadie»). */
 export type CardRefundDestino = 'CARD' | 'STORE_CREDIT'
+/** hz:be9ff982:D1 · Qué le pasa al pedido si se reembolsa ahora. Lo calcula el SERVIDOR; el panel lo enseña y lo manda igual al confirmar. */
+export type EfectoDeDevolucion = 'EN_ESPERA' | 'SIN_LLEGADA' | 'POR_ENTREGAR' | 'ENTREGADO'
 
 export interface CardRefund {
   id: string

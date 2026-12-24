@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useSocket } from '@/context/SocketContext'
 import { getInbox, onlineOrderingKeys } from '@/services/onlineOrdering.service'
+import type { Inbox } from '@/types/onlineOrdering'
 
 import { invalidateToPay } from '../lib/toPayLive'
 import { releerSinReusar, useRelecturaDeLaTienda } from './useRelecturaDeLaTienda'
@@ -18,7 +19,17 @@ export function useOnlineOrdersInbox(venueId: string, opts: { trayActive: () => 
 
   const query = useQuery({
     queryKey: onlineOrderingKeys.inbox(venueId),
-    queryFn: () => getInbox(venueId, { tray: document.visibilityState === 'visible' && opts.trayActive() }),
+    queryFn: async () => {
+      const nueva = await getInbox(venueId, { tray: document.visibilityState === 'visible' && opts.trayActive() })
+      // hz:be9ff982:D1: el SERVIDOR omite los pagados en espera si su lectura falló sola; eso no dice «no hay»: se queda lo último leído.
+      const previa = queryClient.getQueryData<Inbox>(onlineOrderingKeys.inbox(venueId))
+      if (nueva.pagadosEnEspera || !previa?.pagadosEnEspera) return nueva
+      return {
+        ...nueva,
+        pagadosEnEspera: previa.pagadosEnEspera,
+        counts: { ...nueva.counts, sinLlegada: previa.counts.sinLlegada },
+      }
+    },
     enabled: !!venueId,
     refetchInterval: 10_000,
     refetchIntervalInBackground: false,

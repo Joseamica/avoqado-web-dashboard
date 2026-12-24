@@ -29,7 +29,11 @@ vi.mock('@/services/onlineOrdering.service', async importOriginal => {
   return {
     ...actual,
     getOnlineOrder: (...a: unknown[]) => getOnlineOrder(...a),
-    listCardRefunds: (...a: unknown[]) => listCardRefunds(...a),
+    // hz:be9ff982:D1: la lectura trae la lista y el `efecto`; una prueba que sólo dice la lista es un SERVIDOR que no lo manda.
+    listCardRefunds: async (...a: unknown[]) => {
+      const r = await listCardRefunds(...a)
+      return Array.isArray(r) ? { refunds: r } : r
+    },
     createCardRefund: (...a: unknown[]) => createCardRefund(...a),
     resolveCardRefund: (...a: unknown[]) => resolveCardRefund(...a),
   }
@@ -1432,6 +1436,177 @@ describe('Devolver a la tarjeta', () => {
       expect(screen.getByText('cardRefund.nadie.nothingLeft')).toBeInTheDocument()
       // W7 (full-testing 21-nov): ya no se enseña un «Devolver $0.00» apagado (antes esta prueba lo fijaba).
       expect(screen.queryByRole('button', { name: /^cardRefund\.nadie\.submit/ })).toBeNull()
+    })
+
+    // ── hz:be9ff982:D1 · «Reembolsar» manda lo que vio el dueño ──
+    describe('el efecto que se vio', () => {
+      const leer = (efecto?: string, refunds: unknown[] = []) => listCardRefunds.mockResolvedValue({ refunds, efecto })
+      const enEspera = (over: Record<string, unknown> = {}) =>
+        nadieOrder({ pickupDeadlineAt: '2026-11-03T03:00:00.000Z', noArrivalAt: null, ...over })
+      const llenar = async () => {
+        await userEvent.click(destino('tarjeta'))
+        await motivo('CANCELLED_ORDER')
+      }
+      const cambio = (efecto: string) =>
+        http(409, {
+          message: 'El pedido cambió desde que lo revisaste.',
+          code: 'REFUND_EFFECT_CHANGED',
+          details: { efecto, cierraComoDevuelto: efecto !== 'ENTREGADO' },
+        })
+      /** Los efectos que viajaron, en orden, y sus llaves. */
+      const mandados = () => createCardRefund.mock.calls.map(c => [c[2].efecto, c[3]])
+
+      it('el que espera su llegada dice «Reembolsar» (no hay nada en marcha que cancelar)', () => {
+        const { unmount } = wrap(<CardRefundButton venueId="venue-1" order={enEspera()} />)
+        expect(screen.getByRole('button', { name: 'cardRefund.nadie.open' })).toBeInTheDocument()
+        unmount()
+        wrap(<CardRefundButton venueId="venue-1" order={enEspera({ noArrivalAt: '2026-11-03T03:01:00.000Z' })} />)
+        expect(screen.getByRole('button', { name: 'cardRefund.nadie.open' })).toBeInTheDocument()
+      })
+
+      it.each([
+        ['EN_ESPERA', false],
+        ['SIN_LLEGADA', false],
+        ['POR_ENTREGAR', true],
+        ['ENTREGADO', false],
+      ])('%s: la hoja dice qué le pasa al pedido (avisar a cocina: %s) y lo manda', async (efecto, cocina) => {
+        leer(efecto)
+        createCardRefund.mockResolvedValue(recorded)
+        await abrirNadie()
+        expect(screen.getByText(`cardRefund.efecto.${efecto}`)).toBeInTheDocument()
+        expect(!!screen.queryByText('cardRefund.nadie.kitchen')).toBe(cocina)
+        await llenar()
+        await userEvent.click(devolverTodo())
+        await waitFor(() => expect(createCardRefund).toHaveBeenCalledTimes(1))
+        expect(createCardRefund.mock.calls[0][2]).toMatchObject({ efecto, destino: 'CARD', amount: '250.00' })
+      })
+
+      it('los textos: qué se cierra y qué no', () => {
+        const e = esOnline.cardRefund.efecto
+        expect(e.EN_ESPERA).toBe('No se va a preparar: el pedido se cierra como reembolsado.')
+        expect(e.SIN_LLEGADA).toBe(e.EN_ESPERA)
+        expect(e.POR_ENTREGAR).toBe('El pedido también se cierra como reembolsado.')
+        expect(e.ENTREGADO).toBe('Sólo se reembolsa el dinero: el pedido se queda como está.')
+      })
+
+      it('sin `efecto` (servidor viejo o «Mi equipo») la hoja y lo que manda quedan como hoy', async () => {
+        createCardRefund.mockResolvedValue(recorded)
+        await abrirNadie()
+        expect(screen.queryByText(/^cardRefund\.efecto/)).toBeNull()
+        expect(screen.getByText('cardRefund.nadie.kitchen')).toBeInTheDocument()
+        await llenar()
+        await userEvent.click(devolverTodo())
+        await waitFor(() => expect(createCardRefund).toHaveBeenCalledTimes(1))
+        expect(createCardRefund.mock.calls[0][2]).toEqual({
+          amount: '250.00',
+          reason: 'CANCELLED_ORDER',
+          destino: 'CARD',
+          expectedLatestRefundId: null,
+        })
+      })
+
+      it('🔴 409 REFUND_EFFECT_CHANGED: enseña el texto del servidor, relee, NO reenvía; confirmar otra vez es otra llave y otro efecto', async () => {
+        leer('EN_ESPERA')
+        createCardRefund.mockRejectedValueOnce(cambio('POR_ENTREGAR'))
+        createCardRefund.mockResolvedValue(recorded)
+        await abrirNadie()
+        await llenar()
+        leer('POR_ENTREGAR')
+        await userEvent.click(devolverTodo())
+        expect(await screen.findByText('El pedido cambió desde que lo revisaste.')).toBeInTheDocument()
+        expect(await screen.findByText('cardRefund.efecto.POR_ENTREGAR')).toBeInTheDocument()
+        expect(screen.queryByText('cardRefund.efecto.EN_ESPERA')).toBeNull()
+        // Hay que decidir otra vez: nada quedó elegido y nada salió solo.
+        expect(destino('tarjeta')).toHaveAttribute('aria-pressed', 'false')
+        expect(devolverTodo()).toBeDisabled()
+        await act(() => new Promise(r => setTimeout(r, 50)))
+        expect(createCardRefund).toHaveBeenCalledTimes(1)
+        await llenar()
+        await userEvent.click(devolverTodo())
+        await waitFor(() => expect(createCardRefund).toHaveBeenCalledTimes(2))
+        const [uno, dos] = mandados()
+        expect([uno[0], dos[0]]).toEqual(['EN_ESPERA', 'POR_ENTREGAR'])
+        expect(dos[1]).not.toBe(uno[1])
+        await waitFor(() => expect(screen.queryByText('El pedido cambió desde que lo revisaste.')).toBeNull())
+      })
+
+      it('🔴 400 REFUND_EFFECT_REQUIRED: enseña el texto, relee y pide confirmar otra vez, ya con el efecto', async () => {
+        createCardRefund.mockRejectedValueOnce(
+          http(400, { message: 'Actualiza la página para devolver este pedido', code: 'REFUND_EFFECT_REQUIRED' }),
+        )
+        createCardRefund.mockResolvedValue(recorded)
+        await abrirNadie()
+        await llenar()
+        leer('SIN_LLEGADA')
+        await userEvent.click(devolverTodo())
+        expect(await screen.findByText('Actualiza la página para devolver este pedido')).toBeInTheDocument()
+        expect(await screen.findByText('cardRefund.efecto.SIN_LLEGADA')).toBeInTheDocument()
+        expect(devolverTodo()).toBeDisabled()
+        expect(createCardRefund).toHaveBeenCalledTimes(1)
+        await llenar()
+        await userEvent.click(devolverTodo())
+        await waitFor(() => expect(mandados().map(m => m[0])).toEqual([undefined, 'SIN_LLEGADA']))
+      })
+
+      it('🔴 si el efecto cambia con la hoja abierta, lo elegido se limpia y se avisa: no se manda lo que nadie vio', async () => {
+        leer('EN_ESPERA')
+        createCardRefund.mockResolvedValue(recorded)
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+        render(
+          <QueryClientProvider client={qc}>
+            <CardRefundButton venueId="venue-1" order={enEspera()} />
+          </QueryClientProvider>,
+        )
+        await userEvent.click(screen.getByRole('button', { name: 'cardRefund.nadie.open' }))
+        await listaLeida()
+        await llenar()
+        expect(devolverTodo()).toBeEnabled()
+        leer('POR_ENTREGAR')
+        await act(async () => void (await qc.invalidateQueries()))
+        expect(await screen.findByText('cardRefund.efectoChanged')).toBeInTheDocument()
+        expect(screen.getByText('cardRefund.efecto.POR_ENTREGAR')).toBeInTheDocument()
+        expect(devolverTodo()).toBeDisabled()
+        expect(createCardRefund).not.toHaveBeenCalled()
+      })
+
+      it('🔴 sin respuesta: «Reintentar» lleva la MISMA llave y el MISMO efecto, aunque la relectura ya diga otro', async () => {
+        leer('EN_ESPERA')
+        createCardRefund.mockRejectedValueOnce(networkError())
+        createCardRefund.mockResolvedValue(recorded)
+        await abrirNadie()
+        await llenar()
+        leer('POR_ENTREGAR')
+        await userEvent.click(devolverTodo())
+        const reintentar = await screen.findByRole('button', { name: 'cardRefund.retry' })
+        await waitFor(() => expect(listCardRefunds.mock.calls.length).toBeGreaterThan(1))
+        await act(() => new Promise(r => setTimeout(r, 20)))
+        // Mientras no se sepa qué pasó, la hoja enseña lo que se mandó y no pide decidir otra cosa.
+        expect(screen.getByText('cardRefund.efecto.EN_ESPERA')).toBeInTheDocument()
+        expect(screen.queryByText('cardRefund.efectoChanged')).toBeNull()
+        await userEvent.click(reintentar)
+        await waitFor(() => expect(createCardRefund).toHaveBeenCalledTimes(2))
+        const [uno, dos] = mandados()
+        expect(dos).toEqual(uno)
+        expect(uno[0]).toBe('EN_ESPERA')
+      })
+
+      it('🔴 con la hoja ya cerrada, el cambio se dice en un aviso (que sepa que no se reembolsó)', async () => {
+        leer('EN_ESPERA')
+        let rechazar!: (e: unknown) => void
+        createCardRefund.mockReturnValue(new Promise((_r, x) => (rechazar = x)))
+        await abrirNadie()
+        await llenar()
+        await userEvent.click(devolverTodo())
+        await userEvent.keyboard('{Escape}')
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+        await act(async () => rechazar(cambio('SIN_LLEGADA')))
+        await waitFor(() =>
+          expect(toast).toHaveBeenCalledWith(
+            expect.objectContaining({ title: 'El pedido cambió desde que lo revisaste.', variant: 'destructive' }),
+          ),
+        )
+        expect(createCardRefund).toHaveBeenCalledTimes(1)
+      })
     })
   })
 })

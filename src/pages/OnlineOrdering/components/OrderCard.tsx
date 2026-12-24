@@ -47,7 +47,7 @@ function Countdown({ deadline, skewMs }: { deadline: string; skewMs: number }) {
   return <span className="font-medium tabular-nums">{t('inbox.card.deadline', { time: `${minutes}:${seconds}` })}</span>
 }
 
-/** D661: «Devuelto», «Devolviendo…» o «No lo recogió» (ver `marcaDelPedido`); sin marca, nada. */
+/** En qué quedó el pedido o qué espera (ver `marcaDelPedido`); sin marca, nada. */
 export function MarcaDelPedido({ order }: { order: InboxOrder }) {
   const { t } = useTranslation('onlineOrdering')
   const mark = marcaDelPedido(order)
@@ -100,7 +100,7 @@ interface Props {
 
 export function OrderCard({ order, skewMs, canAnswer, canCancel, busy, acceptLocked = false, onAction, children }: Props) {
   const { t } = useTranslation('onlineOrdering')
-  const { formatTime } = useVenueDateTime()
+  const { formatTime, formatDateTime } = useVenueDateTime()
   const noCharge = NO_CHARGE.has(order.status)
   const isCard = order.paymentMode === 'CARD_ONLINE'
   // 🔴 Tarjeta en línea: el panel nunca cobra (ni pide «Falta cobrarlo»); el dinero lo dice el cargo.
@@ -186,6 +186,14 @@ export function OrderCard({ order, skewMs, canAnswer, canCancel, busy, acceptLoc
             <MarcaDelPedido order={order} />
           ) : (
             <Badge variant="secondary">{t(`inbox.card.status.${order.status}`, { defaultValue: order.status })}</Badge>
+          )}
+          {/* hz:be9ff982:D1: con día y hora: puede haber pedido otro día, y arriba sólo sale la hora. */}
+          {order.pickupDeadlineAt && (mark === 'awaitingArrival' || mark === 'noArrival') && (
+            <span className="text-sm text-muted-foreground">
+              {t(mark === 'noArrival' ? 'inbox.enEspera.expiredOn' : 'inbox.enEspera.validUntil', {
+                when: formatDateTime(order.pickupDeadlineAt),
+              })}
+            </span>
           )}
           {order.status === 'REJECTED' && order.rejectReason && (
             <span className="text-sm text-muted-foreground">{t(`inbox.reject.reasons.${order.rejectReason}`)}</span>
