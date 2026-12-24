@@ -70,7 +70,10 @@ export function RecentMovementsSection({ movements, isLoading, hasRecentMovement
             {movements.map(movement => {
               const isRecent = new Date().getTime() - new Date(movement.createdAt).getTime() < 5 * 60 * 1000 // 5 minutes
               const isCurrentUser = movement.createdBy === staffInfo?.id
-              const displayName = isCurrentUser ? tCommon('you') : movement.createdBy || tCommon('system')
+              // hz:a71fa74a:D6: `createdBy` es un código interno; sin su nombre se dice «Otra persona», nunca el código.
+              const displayName = isCurrentUser
+                ? tCommon('you')
+                : movement.staffName || tCommon(movement.createdBy ? 'otherPerson' : 'system')
               const isIncrease = movement.quantity > 0
 
               return (
