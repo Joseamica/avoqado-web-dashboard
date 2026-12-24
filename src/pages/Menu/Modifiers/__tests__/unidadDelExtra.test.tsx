@@ -472,6 +472,22 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
       expect(await guardar(user, 'Guardar Cambios')).toMatchObject({ ...EN_GRAMOS, linkedProductId: null })
     })
 
+    it('«Veces» también: si subirlas contestó error y se regresan, sí las manda', async () => {
+      const user = userEvent.setup()
+      pintar(<EditModifier {...comunes} modifierId="mod-1" permiteRepetir initialValues={{ ...QUESO, maxQuantity: 3 }} />)
+      const veces = screen.getByLabelText(i18n.t('menu:modifiers.repeat.maxQuantity'))
+      await user.clear(veces)
+      await user.type(veces, '5')
+      state.sinRespuesta = true
+      expect(await guardar(user, 'Guardar Cambios')).toHaveProperty('maxQuantity', 5)
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled())
+      state.sinRespuesta = false
+      state.guardados.length = 0
+      await user.clear(veces)
+      await user.type(veces, '3')
+      expect(await guardar(user, 'Guardar Cambios')).toHaveProperty('maxQuantity', 3)
+    })
+
     it('si contestó error guardando sólo el precio, reintentar sigue sin mandarlo', async () => {
       const user = abrir(QUESO)
       await cambiarPrecio(user)

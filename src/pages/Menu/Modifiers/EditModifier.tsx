@@ -189,8 +189,9 @@ export default function EditModifier({
     }
   }, [trackInventory, form])
 
-  // Un guardado que contesta error pudo entrar: desde ahí `initialValues` ya no dice qué hay en la base y la receta viaja siempre.
-  const recetaEnviada = useRef(false)
+  // Un guardado que contesta error pudo entrar: desde ahí `initialValues` ya no dice qué hay en la base, y lo que sólo viaja si cambió
+  // (inventario, platillo ligado y veces) viaja siempre.
+  const guardadoEnDuda = useRef(false)
 
   // Mutation for updating the modifier
   const updateModifierMutation = useMutation<unknown, Error, FormValues>({
@@ -203,21 +204,21 @@ export default function EditModifier({
         durationMin: formValues.durationMin,
         active: formValues.active,
         // Sólo si el grupo deja repetir y se CAMBIÓ (Codex r2 #3): guardar el precio no restaura un tope viejo.
-        ...(permiteRepetir && formValues.maxQuantity !== (initialValues.maxQuantity ?? null)
+        ...(permiteRepetir && (guardadoEnDuda.current || formValues.maxQuantity !== (initialValues.maxQuantity ?? null))
           ? { maxQuantity: formValues.maxQuantity }
           : {}),
       }
 
       // El platillo ligado sólo viaja si CAMBIÓ: re-mandar el mismo pediría el plan otra vez a un negocio que ya bajó de plan.
       const linkedProductId = formValues.linkedEnabled && formValues.linkedProduct ? formValues.linkedProduct.id : null
-      if (recetaEnviada.current || linkedProductId !== (initialValues.linkedProductId ?? null)) payload.linkedProductId = linkedProductId
+      if (guardadoEnDuda.current || linkedProductId !== (initialValues.linkedProductId ?? null)) payload.linkedProductId = linkedProductId
 
       // El inventario viaja junto y sólo si CAMBIÓ (hz:1d0a395d:D2): guardar el precio no regresa el ingrediente que otra persona ya cambió.
       // Sin unidad propia cuenta la del ingrediente. El modo en `null` no es un cambio: el SERVIDOR lo deja como está.
       // Al ligar un platillo siempre van los `null`: el SERVIDOR rechaza que queden los dos.
       const rawMaterialId = formValues.trackInventory ? formValues.rawMaterialId : null
       const inventoryChanged =
-        recetaEnviada.current ||
+        guardadoEnDuda.current ||
         Boolean(payload.linkedProductId) ||
         rawMaterialId !== (initialValues.rawMaterialId || null) ||
         (rawMaterialId !== null &&
@@ -239,7 +240,7 @@ export default function EditModifier({
         payload.inventoryMode = null
       }
 
-      if (inventoryChanged || payload.linkedProductId !== undefined) recetaEnviada.current = true
+      if (inventoryChanged || payload.linkedProductId !== undefined || payload.maxQuantity !== undefined) guardadoEnDuda.current = true
       return await updateModifier(venueId, modifierGroupId, modifierId, payload)
     },
     onSuccess: () => {
@@ -272,6 +273,8 @@ export default function EditModifier({
       onSuccess()
     },
     onError: error => {
+      // Pudo entrar: que al cancelar y reabrir se vea lo que quedó guardado y no la copia de antes.
+      queryClient.invalidateQueries({ queryKey: ['modifier-group', modifierGroupId, venueId] })
       toast({
         title: t('modifiers.editModifier.toast.error'),
         // La frase en español de siempre + el motivo que contesta el servidor (p. ej. «El SKU sólo admite letras,
