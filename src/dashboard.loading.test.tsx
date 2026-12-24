@@ -33,7 +33,7 @@ vi.mock('./hooks/useAtomicTourListener', () => ({
 }))
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es' } }),
 }))
 
 describe('Dashboard loading state', () => {

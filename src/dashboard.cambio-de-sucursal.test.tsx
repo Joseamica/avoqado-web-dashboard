@@ -78,7 +78,7 @@ vi.mock('./hooks/useAtomicTourListener', () => ({
   consumeAtomicTourReturnPath: () => null,
   usePeekAtomicTourCompletion: () => {},
 }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es' } }) }))
 
 // Lo que rodea al contenido no importa aquí.
 vi.mock('./components/ui/sidebar', () => ({
