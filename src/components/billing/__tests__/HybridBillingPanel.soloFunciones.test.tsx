@@ -57,6 +57,11 @@ it('soloFunciones: el contrato del plan no se cancela aquí y la compra no ofrec
   expect(within(articulo('Plan')).queryByRole('button', { name: 'Cancel renewal', hidden: true })).toBeNull()
   expect(within(articulo('Funciones')).getByRole('button', { name: 'Cancel renewal', hidden: true })).toBeInTheDocument()
   expect(await screen.findByText('compra sin planes')).toBeInTheDocument()
+  // Ni la página ni la ventana dicen que aquí se eligen planes; el botón es el que citan las guías.
+  expect(screen.getAllByRole('heading', { name: 'Features and promotions', hidden: true })).toHaveLength(2)
+  expect(screen.getByText(/^Add features to your plan\./)).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Plans, features and bundles', hidden: true })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Explore offers and features', hidden: true })).toBeInTheDocument()
 })
 
 it('sin soloFunciones (la página de hoy): todo igual que antes', async () => {
@@ -65,6 +70,8 @@ it('sin soloFunciones (la página de hoy): todo igual que antes', async () => {
   expect(within(articulo('Plan')).getByRole('button', { name: 'Cancel renewal', hidden: true })).toBeInTheDocument()
   expect(within(articulo('Plan')).getByText(SE_RENUEVA)).toBeInTheDocument()
   expect(await screen.findByText('compra con planes')).toBeInTheDocument()
+  expect(screen.getAllByRole('heading', { name: 'Plans, features and bundles', hidden: true })).toHaveLength(2)
+  expect(screen.queryByText(/^Add features to your plan\./)).toBeNull()
 })
 
 // Un plan que ya no se cobraba solo (quitó su tarjeta, o Stripe canceló) decía aquí que se renovaba y arriba que no.

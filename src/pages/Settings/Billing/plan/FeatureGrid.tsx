@@ -26,6 +26,11 @@ export interface FeatureGridProps {
   target: PlanTarget
   /** Functions the owner chose at list price: the tile shows the offer the summary and the quote carry. */
   preferList?: string[]
+  /**
+   * Planes libres, en la ventana de compra: `entries` trae sólo lo que se puede agregar, así que no hay conteo ni etiqueta de plan (el
+   * tier no vale con planes editables). `renglones` = todo lo que lleva el carrito (para el tope); `motivo` = por qué una no se marca.
+   */
+  soloAgregar?: { renglones: number; motivo: (entry: FeatureGridEntry) => string | null }
 }
 
 /** All 40 functions at once, by area (the founder's choice, Odoo-style): nothing hidden, nothing paged. */
@@ -40,6 +45,7 @@ export function FeatureGrid({
   canManage,
   target,
   preferList,
+  soloAgregar,
 }: FeatureGridProps) {
   const { t, i18n } = useTranslation('billing')
   const tierName = useNombresDelPlan()
@@ -48,7 +54,7 @@ export function FeatureGrid({
   const money = (value: number) => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(value)
   const name = (entry: FeatureGridEntry) =>
     entry.featureCode ? t(`hybrid.featureNames.${entry.featureCode}`, { defaultValue: entry.names[lang] }) : entry.names[lang]
-  const full = marked.length >= MAX_OFFERS
+  const full = (soloAgregar?.renglones ?? marked.length) >= MAX_OFFERS
   // How long a promotional price lasts (spec §5): «Por 3 meses; luego $599», «Mientras la conserves». A promotion with no
   // list under it says it too, as the summary does; the same price forever is a promotion only below a list.
   // Without its cycles (or the price it renews to) a term cannot be said (never a raw key): no line, as in the summary.
@@ -59,7 +65,16 @@ export function FeatureGrid({
     if (offer.renewal === 'END') return t('plan.selection.promoEnd', { count: offer.promotionCycles })
     return renewsTo != null ? t('plan.selection.promo', { count: offer.promotionCycles, price: money(renewsTo) }) : null
   }
-  const intro = !purchasesEnabled ? 'plan.grid.introClosed' : mode === 'DROP' ? 'plan.grid.introDrop' : 'plan.grid.intro'
+  // En la ventana de compra la entrada ya está arriba: aquí sólo se dice si las compras están cerradas.
+  const intro = soloAgregar
+    ? purchasesEnabled
+      ? null
+      : 'plan.grid.closedAdd'
+    : !purchasesEnabled
+      ? 'plan.grid.introClosed'
+      : mode === 'DROP'
+        ? 'plan.grid.introDrop'
+        : 'plan.grid.intro'
 
   const proximamente = (entry: FeatureGridEntry) => !!entry.featureCode && FUNCIONES_PROXIMAMENTE.includes(entry.featureCode)
 
@@ -80,7 +95,7 @@ export function FeatureGrid({
             : t('plan.grid.owned'),
         owned: true,
       }
-    if (entry.minimumTier && entry.minimumTier !== 'FREE') return { text: tierName(entry.minimumTier), owned: false }
+    if (!soloAgregar && entry.minimumTier && entry.minimumTier !== 'FREE') return { text: tierName(entry.minimumTier), owned: false }
     return { text: null, owned: false }
   }
 
@@ -103,6 +118,7 @@ export function FeatureGrid({
     const showPrice = !!offer && purchasesEnabled && (mode === 'DROP' || !owned)
     const listPrice = showPrice && offer?.listPrice != null && offer.listPrice > offer.price ? offer.listPrice : null
     const terms = showPrice && offer ? condition(offer, listPrice) : null
+    const motivo = soloAgregar?.motivo(entry)
     const tour = `feature-tile-${entry.id.toLowerCase()}`
     const className = cn(
       'flex w-full items-center gap-3 rounded-xl border border-input bg-card p-3 text-left',
@@ -130,6 +146,7 @@ export function FeatureGrid({
             )}
           </span>
           {terms && <span className="block text-xs text-muted-foreground">{terms}</span>}
+          {motivo && <span className="block text-xs text-muted-foreground">{motivo}</span>}
         </span>
         <span className="flex flex-col items-end gap-1">
           {markable ? (
@@ -187,9 +204,9 @@ export function FeatureGrid({
     <section className="space-y-5" data-tour="feature-grid" aria-labelledby="feature-grid-title">
       <header className="space-y-1">
         <h2 id="feature-grid-title" className="text-lg font-semibold">
-          {t('plan.grid.title', { count: entries.length })}
+          {soloAgregar ? t('plan.grid.titleAdd') : t('plan.grid.title', { count: entries.length })}
         </h2>
-        <p className="text-sm text-muted-foreground">{t(intro)}</p>
+        {intro && <p className="text-sm text-muted-foreground">{t(intro)}</p>}
         {full && (
           <p className="text-xs text-muted-foreground" role="status">
             {t('plan.grid.maxOffers')}

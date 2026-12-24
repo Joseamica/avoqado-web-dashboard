@@ -49,6 +49,7 @@ export function HybridBillingPanel({
   useEffect(() => {
     if (soloFunciones) setCancelling(null)
   }, [soloFunciones])
+  const titulo = soloFunciones ? 'hybrid.titleSinPlanes' : 'hybrid.title'
   const [error, setError] = useState<string | null>(null)
   const contracts = useQuery({
     queryKey: ['hybrid-contracts', venueId, page],
@@ -89,8 +90,8 @@ export function HybridBillingPanel({
     >
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold">{t('hybrid.title')}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{t('hybrid.intro')}</p>
+          <h2 className="text-xl font-semibold">{t(titulo)}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t(soloFunciones ? 'hybrid.introSinPlanes' : 'hybrid.intro')}</p>
         </div>
         <Button disabled={!canManage} onClick={() => setOpen(true)} data-tour="billing-hybrid-buy">
           {t('hybrid.open')}
@@ -206,7 +207,7 @@ export function HybridBillingPanel({
           )}
         </>
       )}
-      <FullScreenModal open={open} onClose={() => setOpen(false)} title={t('hybrid.title')} contentClassName="bg-muted/30">
+      <FullScreenModal open={open} onClose={() => setOpen(false)} title={t(titulo)} contentClassName="bg-muted/30">
         <div className="p-4 sm:p-8">
           <Suspense fallback={<p>{t('catalog.loading')}</p>}>
             <Checkout

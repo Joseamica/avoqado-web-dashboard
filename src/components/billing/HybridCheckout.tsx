@@ -5,11 +5,16 @@ import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { salesWhatsAppLink } from '@/config/plan-catalog'
+import { FUNCIONES_PROXIMAMENTE } from '@/config/plan-comparison'
+import { FeatureGrid } from '@/pages/Settings/Billing/plan/FeatureGrid'
+import { isMarkable } from '@/pages/Settings/Billing/plan/planActions'
 import { esDePlan } from './esDePlan'
 import { FeatureCatalogBrowser } from './FeatureCatalogBrowser'
 import { HybridCartBar } from './HybridCartBar'
 import {
   hybridBilling,
+  type FeatureGridEntry,
+  type FeatureGridOffer,
   type HybridOffer,
   type HybridPurchase,
   type HybridTerms,
@@ -28,6 +33,7 @@ import {
 import { getConnectionStatus, subscribeToConnection } from '@/api'
 import { useDebounce } from '@/hooks/useDebounce'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { sinIva } from '@/lib/sinIva'
 import { getIntlLocale } from '@/utils/i18n-locale'
 
 export function HybridTermsSummary({ terms, showRenewal = true }: { terms: HybridTerms; showRenewal?: boolean }) {
@@ -61,6 +67,30 @@ export const safePaymentUrl = (value?: string | null) => {
   }
 }
 
+/** La oferta de una función de la cuadrícula, como renglón del mismo carrito: la misma publicación es el mismo `id`. */
+const ofertaDeLaCuadricula = (offer: FeatureGridOffer, name: string): HybridOffer => ({
+  id: offer.publicationId,
+  name,
+  slug: '',
+  definition: {
+    schemaVersion: 1,
+    kind: 'FEATURES',
+    featureCodes: offer.includedFeatureCodes,
+    terms: {
+      currency: 'MXN',
+      interval: 'MONTHLY',
+      price: offer.price,
+      taxIncluded: true,
+      promotionCycles: offer.promotionCycles,
+      renewal: offer.renewal === 'REPRICE' ? { kind: 'REPRICE', price: offer.renewalPrice } : { kind: offer.renewal },
+    },
+  },
+  includedFeatureCodes: offer.includedFeatureCodes,
+  purchaseAvailable: true,
+  placesRemaining: null,
+  endsAt: null,
+})
+
 /** The same published-offer checkout serves onboarding and existing venues. All charges come from the saved server quote. */
 export function HybridCheckout({
   venueId,
@@ -78,7 +108,8 @@ export function HybridCheckout({
   timezone?: string
   /**
    * Planes libres D3a: el plan se elige en «Tu plan». Una oferta de plan se ve con su aviso y su botón apagado (la lista no se filtra:
-   * su total sigue siendo el del SERVIDOR), y una selección guardada vuelve sin el plan. Sin él, la compra de hoy.
+   * su total sigue siendo el del SERVIDOR), y una selección guardada vuelve sin el plan. Arriba van las funciones con precio que puede
+   * agregar hoy. Sin él, la compra de hoy.
    */
   sinPlanes?: boolean
 }) {
@@ -146,7 +177,10 @@ export function HybridCheckout({
   useEffect(() => {
     if (!restored || purchase) return
     try {
-      saveHybridDraft(venueId, { lines: cart.map(row => ({ id: row.offer.id, slug: row.offer.slug, codes: row.codes })), replace, drop })
+      // ponytail: el borrador se restaura por `slug` y una función de la cuadrícula no tiene: cerrar la ventana pierde esas marcas (como
+      // salir de la página de hoy). Si molesta, se guardan por código y se buscan en la cuadrícula al volver.
+      const lines = cart.filter(row => row.offer.slug).map(row => ({ id: row.offer.id, slug: row.offer.slug, codes: row.codes }))
+      saveHybridDraft(venueId, { lines, replace, drop })
       setDraftSaveFailed(false)
     } catch {
       setDraftSaveFailed(true)
@@ -199,6 +233,17 @@ export function HybridCheckout({
     retry: false,
     staleTime: 0,
     refetchOnMount: 'always',
+  })
+  // Con su propia clave: si la relectura de `['featureGrid', venueId]` falla, la página deja de pintar «Tu plan» y cierra esta ventana
+  // antes de que su aviso se vea. Lo que invalida aquella clave también alcanza a ésta (es su prefijo).
+  const grid = useQuery({
+    queryKey: ['featureGrid', venueId, 'compra'],
+    queryFn: () => hybridBilling.featureGrid(venueId),
+    enabled: sinPlanes && !purchase,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+    retry: false,
   })
   // Until the list (and the linked offer, if any) have been read since this opening, what shows may be the old cached read:
   // nothing is picked or reviewed from it. Only the FIRST read counts (M3): after it, a page change or a search keeps showing
@@ -254,9 +299,29 @@ export function HybridCheckout({
     const owned = offer.definition.kind === 'FEATURES' ? offer.includedFeatureCodes.filter(code => included.includes(code)) : []
     return owned.length ? t('hybrid.owned', { features: owned.map(feature).join(' · ') }) : null
   }
+  // Sólo lo leído desde que se abrió la ventana: un precio viejo no se enseña. Con las compras cerradas nadie trae oferta: se ven las que
+  // no tiene, sin precio ni casilla.
+  const cuadricula = grid.isSuccess && grid.isFetchedAfterMount ? grid.data : null
+  const funciones = cuadricula?.entries.filter(entry => !FUNCIONES_PROXIMAMENTE.includes(entry.featureCode ?? '')) ?? []
+  const agregables = funciones.filter(entry =>
+    cuadricula?.purchasesEnabled ? isMarkable(entry, 'ADD') : entry.offering === 'CONFIGURABLE' && entry.access.source === 'NONE',
+  )
+  const yaLasTrae = funciones.every(
+    entry => entry.offering !== 'CONFIGURABLE' || ['PLAN', 'FREE', 'GRANDFATHERED'].includes(entry.access.source),
+  )
+  const enElCarrito = (id?: string) => cart.some(row => row.offer.id === id)
+  const motivo = (entry: FeatureGridEntry) => (entry.offer ? conflict(ofertaDeLaCuadricula(entry.offer, entry.id)) : null)
+  const alternar = (offer: HybridOffer) =>
+    setCart(rows =>
+      rows.some(row => row.offer.id === offer.id) ? rows.filter(row => row.offer.id !== offer.id) : [...rows, { offer, codes: [] }],
+    )
+  // «No hay» sólo se dice con la lista (y la oferta de la liga) ya leída, y nunca de una búsqueda.
+  const sinPromociones = sinPlanes && !search && !q && freshSinceOpening && offers.isSuccess && !offers.isPlaceholderData && !visible.length
+  const leyendoPromociones = offers.data === undefined && !falloDeCarga(offers)
   const incomplete = effectiveCart.find(
     row => row.offer.definition.kind === 'CHOICE_BUNDLE' && row.codes.length !== row.offer.definition.choiceCount,
   )
+  const total = cart.reduce((sum, row) => sum + row.offer.definition.terms.price, 0)
   const valid =
     cart.length > 0 &&
     effectiveCart.every(row => row.offer.definition.kind !== 'CHOICE_BUNDLE' || row.codes.length === row.offer.definition.choiceCount) &&
@@ -545,7 +610,7 @@ export function HybridCheckout({
         </>
       ) : (
         <>
-          <p className="text-muted-foreground">{t('hybrid.intro')}</p>
+          <p className="text-muted-foreground">{t(sinPlanes ? 'hybrid.introSinPlanes' : 'hybrid.intro')}</p>
           {/* Un 4xx dice que la campaña ya no está; un 5xx o la red caída no dicen nada de ella: se avisa y se puede reintentar. */}
           {linked.isError &&
             (linkedStatus !== undefined && linkedStatus < 500 ? (
@@ -554,18 +619,48 @@ export function HybridCheckout({
               <AvisoDeCarga query={linked} hayDatos={false} />
             ))}
           {retiredBasic && <p role="status">{t('hybrid.unavailable')}</p>}
-          <Input
-            aria-label={t('hybrid.search')}
-            placeholder={t('hybrid.search')}
-            value={search}
-            maxLength={120}
-            data-tour="hybrid-offers-search"
-            onChange={event => {
-              setSearch(event.target.value)
-              setPage(1)
-            }}
-          />
-          {offers.data === undefined && !falloDeCarga(offers) ? (
+          {sinPlanes &&
+            (!cuadricula ? (
+              falloDeCarga(grid) ? (
+                <div role="alert" className="flex flex-wrap items-center gap-3">
+                  <p>{t('plan.page.gridError')}</p>
+                  <BotonReintentar query={grid} />
+                </div>
+              ) : (
+                // Si las promociones también se están leyendo, su aviso basta.
+                !leyendoPromociones && <p role="status">{t('catalog.loading')}</p>
+              )
+            ) : agregables.length ? (
+              <FeatureGrid
+                entries={agregables}
+                purchasesEnabled={cuadricula.purchasesEnabled}
+                mode="ADD"
+                target="FREE"
+                canManage
+                marked={agregables.filter(entry => enElCarrito(entry.offer?.publicationId)).map(entry => entry.featureCode)}
+                isMarkable={entry => !busy && !motivo(entry)}
+                onToggle={code => alternar(ofertaDeLaCuadricula(agregables.find(entry => entry.featureCode === code).offer, feature(code)))}
+                onPickTier={() => undefined}
+                soloAgregar={{ renglones: cart.length, motivo }}
+              />
+            ) : (
+              sinPromociones && <p>{t(yaLasTrae ? 'hybrid.yaLasTrae' : 'hybrid.sinMasFunciones')}</p>
+            ))}
+          {/* Sin promociones publicadas no hay qué buscar; y mientras se leen no se enseña un buscador que luego se quita. */}
+          {!sinPromociones && !(sinPlanes && leyendoPromociones) && (
+            <Input
+              aria-label={t('hybrid.search')}
+              placeholder={t('hybrid.search')}
+              value={search}
+              maxLength={120}
+              data-tour="hybrid-offers-search"
+              onChange={event => {
+                setSearch(event.target.value)
+                setPage(1)
+              }}
+            />
+          )}
+          {sinPromociones ? null : leyendoPromociones ? (
             <p role="status">{t('catalog.loading')}</p>
           ) : offers.data === undefined ? (
             <div role="alert">
@@ -619,9 +714,7 @@ export function HybridCheckout({
                         className="mt-auto"
                         disabled={busy || reading || !offer.purchaseAvailable || !!blocked || (!selected && cart.length >= 8)}
                         data-tour="hybrid-offer-select"
-                        onClick={() =>
-                          setCart(rows => (selected ? rows.filter(row => row.offer.id !== offer.id) : [...rows, { offer, codes: [] }]))
-                        }
+                        onClick={() => alternar(offer)}
                       >
                         {t(selected ? 'hybrid.remove' : 'hybrid.select')}
                       </Button>
@@ -726,7 +819,11 @@ export function HybridCheckout({
                     }
                   : null
               }
-              price={money(String(cart.reduce((sum, row) => sum + row.offer.definition.terms.price, 0)))}
+              price={
+                sinPlanes
+                  ? t('plan.selection.netPlusIva', { net: money(String(sinIva(total))), gross: money(String(total)) })
+                  : money(String(total))
+              }
               reviewDisabled={busy || reading || !valid || current.isPending || !!recoveryError || !replacements.data}
               onReview={review}
             />
