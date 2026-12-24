@@ -51,6 +51,10 @@ const h = vi.hoisted(() => ({
 
 const auth = { staffInfo: { role: 'OWNER' }, checkFeatureAccess: (_f: string) => true, checkModuleAccess: () => true }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
+// El plan se prueba en RolePermissions.casillasDelPlan: aquí no abre nada y manda `checkFeatureAccess`.
+vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useVenueTier: () => ({ hasFeatureAccess: () => false, isLoading: false, isResolved: true }),
+}))
 vi.mock('@/hooks/use-role-config', () => ({
   useRoleConfig: () => h.roleConfig,
   roleConfigQueryKey: (v: string | null) => ['role-config', v],
@@ -514,7 +518,7 @@ describe('Roles y permisos — tocar un nivel marca el borrador y «Guardar» ma
     await userEvent.click(await casilla(/Exportar datos de analíticas/))
   }
   const prepara = async (c: (typeof casos)[number]) => {
-    auth.checkFeatureAccess = f => !(c.sinMesas && f === 'RESERVATIONS')
+    auth.checkFeatureAccess = f => !(c.sinMesas && ['RESERVATIONS', 'TABLE_SERVICE'].includes(f))
     h.getAll.mockResolvedValue(puesto(c.inicial))
     renderEditor()
     await screen.findByTestId('nivel-basico', {}, ESPERA)

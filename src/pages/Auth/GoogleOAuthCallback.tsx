@@ -33,7 +33,10 @@ const GoogleOAuthCallback: React.FC = () => {
       const regreso = !intentoDeAlta ? rutaDeRegresoDeGoogle(sessionStorage.getItem(GOOGLE_RETURN_KEY)) : null
       sessionStorage.removeItem(GOOGLE_RETURN_KEY)
       const returnTo = supportIntent ? '/support/whatsapp' : regreso
-      const paginaDeRegreso = intentoDeAlta ? '/signup' : returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : '/login'
+      // Si no se pudo, a su invitación se regresa directo: ahí la termina, con el PIN que pide o con otro correo. En /login no
+      // puede entrar quien todavía no tiene cuenta (hz:99e19f75:D8).
+      const login = returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : '/login'
+      const paginaDeRegreso = intentoDeAlta ? '/signup' : returnTo?.startsWith('/invite/') ? returnTo : login
 
       if (error) {
         sessionStorage.removeItem('avoqado_support_google_intent')
@@ -100,7 +103,7 @@ const GoogleOAuthCallback: React.FC = () => {
           })
         } else {
           toast({
-            title: result?.message || t('auth.google.success'),
+            title: t('auth.google.success'),
             description: isNewUser ? t('auth.google.welcomeNewUser') : undefined,
           })
         }
@@ -121,15 +124,29 @@ const GoogleOAuthCallback: React.FC = () => {
         const altaNueva = !!intentoDeAlta && result?.businessCreated === true
         if (altaNueva) trackSignup('google', intentoDeAlta?.launchCampaignCode)
 
-        navigate(supportIntent ? '/support/whatsapp' : inviteRedirect ?? (altaNueva ? '/setup' : regreso ?? '/'), { replace: true })
+        // La invitación que Google ya dejó aceptada no se vuelve a abrir: diría «ya se usó». La que sigue pendiente es `inviteRedirect`.
+        const yaAceptada = isNewUser && regreso?.startsWith('/invite/')
+        const destino = (!yaAceptada && regreso) || '/'
+
+        navigate(supportIntent ? '/support/whatsapp' : inviteRedirect ?? (altaNueva ? '/setup' : destino), { replace: true })
       } catch (error: any) {
         clearInviteToken()
-        // Este navegador no empezó este inicio de sesión (una liga ajena, o un intento viejo): se dice claro.
-        const stateRechazado = error.response?.data?.code === 'GOOGLE_OAUTH_STATE_INVALID'
+        const rechazo = error.response?.data?.code
+        // El SERVIDOR dice «Ábrela desde su correo» y «ya no es válida»: a quien regresa a su invitación eso lo confunde.
+        const enSuInvitacion = paginaDeRegreso.startsWith('/invite/')
+        const aviso =
+          // Este navegador no empezó este inicio de sesión (una liga ajena, o un intento viejo): se dice claro.
+          rechazo === 'GOOGLE_OAUTH_STATE_INVALID'
+            ? 'auth.google.stateInvalid'
+            : enSuInvitacion && rechazo === 'INVITACION_PIDE_PIN'
+              ? 'auth.google.invitePin'
+              : enSuInvitacion && rechazo === 'INVITACION_NO_VALIDA'
+                ? 'auth.google.inviteOtherAccount'
+                : null
         toast({
           title: t('auth.google.error'),
           variant: 'destructive',
-          description: stateRechazado ? t('auth.google.stateInvalid') : error.response?.data?.message || t('auth.google.genericError'),
+          description: aviso ? t(aviso) : error.response?.data?.message || t('auth.google.genericError'),
         })
         navigate(paginaDeRegreso, { replace: true })
       } finally {

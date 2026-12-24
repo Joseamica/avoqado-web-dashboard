@@ -73,7 +73,6 @@ export default function RolePermissions() {
   const { t } = useTranslation('settings')
   const { t: tCommon } = useTranslation('common')
   const { getDisplayName: getRoleDisplayName } = useRoleConfig()
-  const { casillasVisibles } = useCategoriasVisibles()
 
   const [editingRole, setEditingRole] = useState<StaffRole | null>(null)
   const [editingPermissionSet, setEditingPermissionSet] = useState<PermissionSet | null>(null)
@@ -81,6 +80,7 @@ export default function RolePermissions() {
   const [filterTerm, setFilterTerm] = useState('')
 
   const venueId = activeVenue?.id || user?.venues.find(v => v.slug === slug)?.id
+  const { casillasVisibles, listas: casillasListas } = useCategoriasVisibles(venueId)
 
   // Modifiable roles for current user
   const modifiableRoles = useMemo(() => (staffInfo?.role ? getModifiableRoles(staffInfo.role) : []), [staffInfo?.role])
@@ -122,12 +122,12 @@ export default function RolePermissions() {
           label: roleData?.apariencia?.displayName ?? getRoleDisplayName(role),
           permissions,
           accessSummary,
-          nivel: etiquetaDelNivel(roleData, casillasVisibles, t),
+          nivel: casillasListas ? etiquetaDelNivel(roleData, casillasVisibles, t) : null,
           staffCount: roleData?.staffCount || 0,
           isCustom: roleData?.isCustom || false,
         }
       })
-  }, [modifiableRoles, rolePermissionsData, filterTerm, getRoleDisplayName, t, casillasVisibles])
+  }, [modifiableRoles, rolePermissionsData, filterTerm, getRoleDisplayName, t, casillasVisibles, casillasListas])
 
   // Build permission set rows (filtered)
   const permissionSetRows = useMemo(() => {

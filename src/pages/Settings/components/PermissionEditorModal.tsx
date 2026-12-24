@@ -340,7 +340,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   }, [open])
 
   // Categorías que este negocio ve (la misma lista que usa la tabla de puestos para decir el nivel).
-  const { superCategorias: allSuperCategories, casillasVisibles: visibles } = useCategoriasVisibles()
+  const { superCategorias: allSuperCategories, casillasVisibles: visibles, listas: casillasListas } = useCategoriasVisibles(venueId)
 
   const filteredAllCategories = useMemo(
     () => filterPermissionsBySearch(allSuperCategories, debouncedSearchTerm, t),
@@ -918,8 +918,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           disabled={ocupado || avisoRecargar !== null}
           className="text-destructive hover:text-destructive"
         >
-          <RotateCcw className="h-4 w-4 mr-1.5" />
-          {t('rolePermissions.revertToDefaults')}
+          <RotateCcw className="h-4 w-4 sm:mr-1.5" />
+          {/* En un celular sólo el ícono: con el texto, «Guardar Cambios» salía cortado (hz:99e19f75:D10). */}
+          <span className="max-sm:sr-only">{t('rolePermissions.revertToDefaults')}</span>
         </Button>
       )}
       <Button
@@ -1181,8 +1182,10 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           {/* Un solo aviso para las dos lecturas (cada una con su «Reintentar» si es la que falló). */}
           <AvisoDeCarga query={rolePermissionsQuery.isError ? rolePermissionsQuery : jerarquiaQuery} hayDatos={permisosListos} />
           {/* Cargando, o sin red con la lectura en pausa: el editor espera, nunca abre a medias. */}
-          {!permisosListos && !rolePermissionsQuery.isError && !jerarquiaQuery.isError && <Skeleton className="h-96 w-full rounded-xl" />}
-          {permisosListos && (
+          {!(permisosListos && casillasListas) && !rolePermissionsQuery.isError && !jerarquiaQuery.isError && (
+            <Skeleton className="h-96 w-full rounded-xl" />
+          )}
+          {permisosListos && casillasListas && (
             <>
               {/* Full Access toggle card */}
               <div className="rounded-xl border border-border p-4 sm:p-5 flex items-center justify-between gap-4">

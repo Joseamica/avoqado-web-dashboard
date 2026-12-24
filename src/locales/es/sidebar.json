@@ -123,7 +123,8 @@
     "voids": "Productos cancelados",
     "modifiers": "Modificadores",
     "appliedDiscounts": "Descuentos",
-    "kitchenHistory": "Historial de cocina"
+    "kitchenHistory": "Historial de cocina",
+    "classAttendance": "Asistencia a clases"
   },
   "playtelecom": {
     "title": "PlayTelecom",

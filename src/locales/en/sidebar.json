@@ -124,7 +124,8 @@
     "voids": "Voids",
     "modifiers": "Modifiers",
     "appliedDiscounts": "Discounts",
-    "kitchenHistory": "Kitchen history"
+    "kitchenHistory": "Kitchen history",
+    "classAttendance": "Class attendance"
   },
   "playtelecom": {
     "title": "PlayTelecom",
