@@ -33,7 +33,7 @@
     "percentInvalid": "Escribe un porcentaje entero entre 1 y 100, sin decimales.",
     "amountInvalid": "Escribe un monto entre $0.01 y $99,999.99, con máximo dos decimales.",
     "taxHint": "El IVA ya va incluido.",
-    "invoiceHint": "Por ahora, una cuenta con un cobro por servicio no se puede facturar en Avoqado.",
+    "invoiceHint": "En la factura sale en su propio renglón, con el 16 % de IVA incluido.",
     "auto": "Se pone solo",
     "autoHint": "Se agrega a la mesa según cuántas personas tenga. Aplica a las cuentas que se abran desde ahora.",
     "covers": "Desde cuántas personas",

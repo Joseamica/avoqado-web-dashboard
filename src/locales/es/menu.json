@@ -436,6 +436,8 @@
       "rawMaterial": "Ingrediente",
       "quantityPerUnit": "Cantidad por modificador",
       "quantityPerUnitDesc": "Cuánto ingrediente se usa por cada modificador",
+      "rawMaterialRequired": "Elige el ingrediente de este extra. Si no lleva, apaga «Rastrear Inventario».",
+      "quantityRequired": "Escribe la cantidad de «{{name}}»: tiene que ser mayor a 0.",
       "unit": "Unidad",
       "selectUnit": "Seleccionar unidad",
       "unitMismatch": "La unidad de este extra ({{unit}}) no se convierte a la del ingrediente ({{ingredientUnit}}): al venderlo no baja del inventario. Elige otra unidad.",
