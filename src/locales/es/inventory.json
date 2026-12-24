@@ -175,17 +175,17 @@
       }
     },
     "messages": {
-      "created": "Ingrediente creada exitosamente",
+      "created": "Ingrediente creado exitosamente",
       "updated": "Ingrediente actualizado",
       "stockCostCorrected": "Lo que tienes valía {{before}} y ahora vale {{after}}.",
       "stockCostKept": "Lo que entró con orden de compra, llegó de otra sucursal o está retenido conserva su precio.",
-      "deleted": "Ingrediente eliminada exitosamente",
-      "deleteFailed": "Error al eliminar Ingrediente",
-      "createFailed": "Error al crear Ingrediente",
-      "cannotDelete": "No se Puede Eliminar Ingrediente",
-      "usedInRecipes": "Esta Ingrediente está siendo usada en {{count}} receta(s). Por favor elimínala de todas las recetas antes de eliminarla.",
-      "activated": "Ingrediente activada exitosamente",
-      "deactivated": "Ingrediente desactivada exitosamente",
+      "deleted": "Ingrediente eliminado exitosamente",
+      "deleteFailed": "Error al eliminar el ingrediente",
+      "createFailed": "Error al crear el ingrediente",
+      "cannotDelete": "No se puede eliminar el ingrediente",
+      "usedInRecipes": "Este ingrediente se usa en {{count}} receta(s). Quítalo de todas las recetas antes de eliminarlo.",
+      "activated": "Ingrediente activado exitosamente",
+      "deactivated": "Ingrediente desactivado exitosamente",
       "stockAdjusted": "Stock ajustado exitosamente",
       "stockAdjustEnDudaTitle": "No supimos si se guardó el ajuste",
       "stockAdjustEnDuda": "No supimos si se guardó. Toca Guardar otra vez: no se sumará dos veces. Si cierras la ventana, revisa las existencias antes de volver a ajustar.",
@@ -209,10 +209,10 @@
     "usage": {
       "column": "Uso en receta",
       "title": "Uso en Recetas",
-      "usedIn": "Usada en {{count}} receta(s)",
+      "usedIn": "Usado en {{count}} receta(s)",
       "inRecipes": "En {{count}} receta(s)",
       "inRecipesFilter": "Usado en recetas",
-      "notUsed": "No usada",
+      "notUsed": "No usado",
       "noRecipes": "Este ingrediente no está siendo usado en ninguna receta aún.",
       "noRecipesHint": "Puedes agregar este ingrediente a la receta de un producto desde la sección de Recetas.",
       "goToRecipes": "Ir a Recetas"
@@ -321,7 +321,7 @@
       "configError": "Error de Configuración"
     },
     "errors": {
-      "missingRawMaterial": "Ingrediente no encontrada",
+      "missingRawMaterial": "Ingrediente no encontrado",
       "cannotAdjustMissingRawMaterial": "No se puede ajustar: Ingrediente no existe",
       "cannotViewMissingRawMaterial": "No se pueden ver movimientos: Ingrediente no existe"
     },
