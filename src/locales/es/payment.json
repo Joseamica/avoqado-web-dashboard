@@ -669,6 +669,11 @@
     "tip": "Propina",
     "total": "Total",
     "receiptNumber": "Ticket n.º",
+    "thisPaymentAmount": "Importe de este cobro",
+    "refundedAmount": "Importe reembolsado",
+    "partOfSale": "Parte de una venta de {{total}}",
+    "refundOfSale": "Reembolso de una venta de {{total}}",
+    "theSale": "Venta de {{total}}",
     "items": {
       "courtesy": "Cortesía",
       "each": "c/u"
