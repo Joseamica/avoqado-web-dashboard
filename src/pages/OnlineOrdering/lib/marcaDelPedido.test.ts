@@ -11,9 +11,20 @@ describe('marcaDelPedido · pagado con la caja apagada (hz:be9ff982:D1)', () => 
     expect(marcaDelPedido({ ...base, notPickedUpAt: null, refundRequestedAt: null, refundedAt: null })).toBeNull()
   })
 
-  it('espera su llegada: con su hora límite, y también si llegara sin ella', () => {
+  it('espera su llegada: con su hora límite', () => {
     expect(marcaDelPedido({ ...base, pickupDeadlineAt: T, noArrivalAt: null })).toBe('awaitingArrival')
-    expect(marcaDelPedido({ ...base, pickupDeadlineAt: null, noArrivalAt: null })).toBe('awaitingArrival')
+  })
+
+  it('el detalle de la venta manda las dos fechas en `null` cuando no aplican: sin marca ni acciones', () => {
+    const o = { ...base, pickupDeadlineAt: null, noArrivalAt: null, arrivedAt: null }
+    expect(marcaDelPedido(o)).toBeNull()
+    expect(accionesEnEspera(o)).toEqual({ reembolsar: false, entregar: false })
+  })
+
+  it('si ya llegó, ya no se espera su llegada, aunque vengan las fechas', () => {
+    expect(marcaDelPedido({ ...base, pickupDeadlineAt: T, noArrivalAt: null, arrivedAt: T })).toBeNull()
+    expect(marcaDelPedido({ ...base, pickupDeadlineAt: T, noArrivalAt: T, arrivedAt: T })).toBeNull()
+    expect(accionesEnEspera({ ...base, pickupDeadlineAt: T, noArrivalAt: T, arrivedAt: T })).toEqual({ reembolsar: false, entregar: false })
   })
 
   it('venció sin llegar: «sin llegada registrada»', () => {

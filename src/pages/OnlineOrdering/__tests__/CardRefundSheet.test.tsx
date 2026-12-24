@@ -9,7 +9,11 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string, o?: Record<string, unknown>) => (o ? `${key}|${Object.values(o).join(',')}` : key) }),
+  useTranslation: () => ({
+    // `defaultValue` no se pinta: es lo que i18next usa sólo si falta la llave.
+    t: (key: string, { defaultValue: _, ...o }: Record<string, unknown> = {}) =>
+      Object.keys(o).length ? `${key}|${Object.values(o).join(',')}` : key,
+  }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'venue-1', fullBasePath: '/venues/t', venue: { name: 'Taquería' } }),
@@ -1588,6 +1592,52 @@ describe('Devolver a la tarjeta', () => {
         const [uno, dos] = mandados()
         expect(dos).toEqual(uno)
         expect(uno[0]).toBe('EN_ESPERA')
+      })
+
+      it('ya reembolsado completo no se dice qué le pasa al pedido ni que «cambió»: el SERVIDOR contesta ENTREGADO a todo pedido cerrado', async () => {
+        const hecho = refund({ amount: '250.00' })
+        leer('EN_ESPERA')
+        createCardRefund.mockImplementation(async () => {
+          leer('EN_ESPERA', [hecho]) // primero la lista trae el reembolso y el pedido todavía no se cierra…
+          return recorded
+        })
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+        render(
+          <QueryClientProvider client={qc}>
+            <CardRefundButton venueId="venue-1" order={enEspera()} />
+          </QueryClientProvider>,
+        )
+        await userEvent.click(screen.getByRole('button', { name: 'cardRefund.nadie.open' }))
+        await listaLeida()
+        await llenar()
+        await userEvent.click(devolverTodo())
+        expect(await screen.findByText('cardRefund.nadie.nothingLeft')).toBeInTheDocument()
+        await waitFor(() => expect(screen.queryByText(/^cardRefund\.efecto/)).toBeNull())
+        leer('ENTREGADO', [hecho]) // …y en la siguiente ya está cerrado
+        await act(async () => void (await qc.invalidateQueries()))
+        await act(() => new Promise(r => setTimeout(r, 20)))
+        expect(screen.getByText('cardRefund.nadie.nothingLeft')).toBeInTheDocument()
+        expect(screen.queryByText(/^cardRefund\.efecto/)).toBeNull()
+      })
+
+      it('en el detalle de la venta (sin la fecha límite) no se manda avisar a cocina mientras no se sepa el efecto', async () => {
+        getOnlineOrder.mockResolvedValue(nadieOrder({ status: 'ACCEPTED' }))
+        let leida!: (v: unknown) => void
+        listCardRefunds.mockReturnValue(new Promise(r => (leida = r)))
+        wrap(<OrderCardRefund venueId="venue-1" orderId="o1" source="WEB" />)
+        await userEvent.click(await screen.findByRole('button', { name: 'cardRefund.nadie.cancelAndRefund' }))
+        await screen.findByRole('dialog')
+        expect(screen.queryByText('cardRefund.nadie.kitchen')).toBeNull()
+        await act(async () => leida({ refunds: [], efecto: 'EN_ESPERA' }))
+        expect(await screen.findByText('cardRefund.efecto.EN_ESPERA')).toBeInTheDocument()
+        expect(screen.queryByText('cardRefund.nadie.kitchen')).toBeNull()
+        // Tampoco mientras se relee después de un rechazo: el pedido sigue siendo de los que esperan.
+        await llenar()
+        listCardRefunds.mockReturnValue(new Promise(() => {}))
+        createCardRefund.mockRejectedValueOnce(cambio('SIN_LLEGADA'))
+        await userEvent.click(devolverTodo())
+        expect(await screen.findByText('El pedido cambió desde que lo revisaste.')).toBeInTheDocument()
+        expect(screen.queryByText('cardRefund.nadie.kitchen')).toBeNull()
       })
 
       it('🔴 con la hoja ya cerrada, el cambio se dice en un aviso (que sepa que no se reembolsó)', async () => {

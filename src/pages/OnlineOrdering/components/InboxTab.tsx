@@ -42,12 +42,12 @@ import { useExtraPages } from '../hooks/useExtraPages'
 import { useOnlineOrdersInbox } from '../hooks/useOnlineOrdersInbox'
 import { actionOutcome } from '../lib/actionOutcome'
 import { createChime, type Chime } from '../lib/chime'
-import { accionesEnEspera } from '../lib/marcaDelPedido'
+import { accionesEnEspera, marcaDelPedido } from '../lib/marcaDelPedido'
 import { pauseLabel } from '../lib/pauseLabel'
 import { spaceFolio } from '../lib/spaceFolio'
 import { invalidateToPay } from '../lib/toPayLive'
 import { AcceptDialog } from './AcceptDialog'
-import { CardRefundButton } from './CardRefundSheet'
+import { CardRefundButton, CardRefundSheet } from './CardRefundSheet'
 import { FolioSections, type FolioAction, type FolioHide } from './FolioSections'
 import { OrderCard, type OrderAction } from './OrderCard'
 import { PauseControl } from './PauseControl'
@@ -80,7 +80,7 @@ const SECTIONS: Array<{ key: keyof Inbox['counts']; match: (s: OnlineOrderStatus
   { key: 'done', match: s => s !== 'PENDING_ACCEPTANCE' && s !== 'ACCEPTED' && s !== 'READY' },
 ]
 
-type DialogState = { kind: 'accept' | 'reject' | 'cancel' | 'cancelFolio' | 'sinLlegada'; order: InboxOrder } | null
+type DialogState = { kind: 'accept' | 'reject' | 'cancel' | 'cancelFolio' | 'sinLlegada' | 'reembolso'; order: InboxOrder } | null
 type Act = {
   target: OnlineOrderStatus
   run: () => Promise<unknown>
@@ -268,8 +268,23 @@ export function InboxTab() {
   const nadieIds = [...(data?.orders ?? []), ...activeMore.items]
     .filter(o => o.requiresAcceptance === false && !CLOSED.has(o.status))
     .map(o => o.orderId)
+  // hz:be9ff982:D1: la hoja de reembolso no vive en el renglón (puede salir o cambiar de marca con ella abierta): aquí se sabe cómo va él.
+  const renglon =
+    dialog?.kind === 'reembolso'
+      ? [...(data?.pagadosEnEspera?.orders ?? []), ...esperaMore.items, ...(data?.orders ?? []), ...activeMore.items].find(
+          o => o.orderId === dialog.order.orderId,
+        )
+      : undefined
   const dialogs = (
     <>
+      {dialog?.kind === 'reembolso' && (
+        <CardRefundSheet
+          venueId={venueId}
+          order={renglon ?? dialog.order}
+          enLaBandeja={renglon ? marcaDelPedido(renglon) : 'fuera'}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'accept' && (
         <AcceptDialog
           order={dialog.order}
@@ -527,7 +542,14 @@ export function InboxTab() {
                           {t(enCamino ? 'inbox.enEspera.delivering' : 'inbox.enEspera.delivered')}
                         </Button>
                       )}
-                      {puede.reembolsar && canRefund && <CardRefundButton venueId={venueId} order={order} disabled={action.isPending} />}
+                      {puede.reembolsar && canRefund && (
+                        <CardRefundButton
+                          venueId={venueId}
+                          order={order}
+                          disabled={action.isPending}
+                          onOpen={() => setDialog({ kind: 'reembolso', order })}
+                        />
+                      )}
                     </div>
                   </OrderCard>
                 )
@@ -576,7 +598,9 @@ export function InboxTab() {
                       acceptLocked={order.orderId in confirmingSince && dataUpdatedAt <= confirmingSince[order.orderId]}
                       onAction={a => onAction(order, a)}
                     >
-                      {canRefund && <CardRefundButton venueId={venueId} order={order} />}
+                      {canRefund && (
+                        <CardRefundButton venueId={venueId} order={order} onOpen={() => setDialog({ kind: 'reembolso', order })} />
+                      )}
                     </OrderCard>
                   ))}
                 </div>

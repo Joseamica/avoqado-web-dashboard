@@ -238,11 +238,49 @@ describe('SettingsTab · Cobrar con tarjeta aunque no haya nadie en caja (hz:be9
     expect(caja().getByRole('status')).toHaveTextContent(texto)
   })
 
-  it('la ayuda de «al llegar» no promete «no se cobra nada antes» con la casilla prendida', async () => {
+  it('la ayuda de «al llegar» no promete «no se cobra nada antes» con la casilla prendida, y dice dónde se ve en cada lado', async () => {
     await abrir(ajustes())
     expect(screen.getByText(NO_COBRA_ANTES)).toBeInTheDocument()
     await prender()
     expect(screen.queryByText(NO_COBRA_ANTES)).toBeNull()
-    expect(screen.getByText(/Si paga con tarjeta, se le cobra al pedir; si no, paga en caja al llegar\./)).toBeInTheDocument()
+    const ayuda = screen.getByText(/Si paga con tarjeta, se le cobra al pedir; si no, paga en caja al llegar\./)
+    expect(ayuda).toHaveTextContent('en la caja, en «Se prepara al llegar»')
+    expect(ayuda).toHaveTextContent('en la Bandeja de este panel lo ves en «Pagados en espera»')
+  })
+
+  it('«Pagar en línea» no dice que el dinero siempre se aparta: con la casilla prendida, sin nadie en caja se cobra al pedir', async () => {
+    const SOLO_APARTA = /^La clienta paga con tarjeta al pedir: su dinero se aparta/
+    await abrir(ajustes())
+    expect(screen.getByText(SOLO_APARTA)).toBeInTheDocument()
+    await prender()
+    expect(screen.queryByText(SOLO_APARTA)).toBeNull()
+    expect(
+      screen.getByText(
+        'La clienta paga con tarjeta al pedir. Si hay una caja atendiendo, su dinero se aparta y se cobra cuando la caja abre su pedido; si nadie lo abre en 10 minutos, se libera y no se le cobra. Si no hay nadie en caja, se le cobra al pedir.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  const PUEDEN = 'Ahora tus clientes pueden pagar con tarjeta aunque no haya nadie en caja.'
+  it.each([
+    ['cerrada por horario', { store: { status: 'CLOSED' } }],
+    ['sin una caja', {}],
+    ['abierta, sin una caja que avise', { store: { status: 'OPEN' } }],
+    ['abierta por otra regla', { store: { status: 'RARO' }, cardNadie: { enabled: true, lastAlertAt: null, offeredNow: true } }],
+  ])('si ahora se ofrece por la casilla, «Pagar en línea» no dice que no pueden pagar · tienda %s', async (_caso, over) => {
+    await abrir(prendida(over, { offeredNow: true }))
+    expect(caja().getByRole('status')).toHaveTextContent(PUEDEN)
+    expect(screen.queryByText(/no ven «Pagar ahora»/)).toBeNull()
+    expect(screen.queryByText(/^Ahora no se ofrece/)).toBeNull()
+  })
+
+  it('si no se ofrece por la casilla, «Pagar en línea» sigue diciendo por qué no; y con una caja que avisa, que sí', async () => {
+    await abrir(prendida({ store: { status: 'CLOSED' } }))
+    expect(screen.getByText('Ahora tus clientes no ven «Pagar ahora»: la tienda está cerrada por horario.')).toBeInTheDocument()
+    getSettings.mockResolvedValue(
+      prendida({ store: { status: 'OPEN' }, cardNadie: { enabled: true, lastAlertAt: null, offeredNow: true } }, { offeredNow: true }),
+    )
+    await act(() => qc.refetchQueries())
+    expect(await screen.findByText('Ahora tus clientes ven «Pagar ahora».')).toBeInTheDocument()
   })
 })

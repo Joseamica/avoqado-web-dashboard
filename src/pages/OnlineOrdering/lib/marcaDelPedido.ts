@@ -12,7 +12,8 @@ type ConMarca = Pick<
  * sigue cerrado) pero la clienta no recibió su dinero; y si el negocio se la pagó por otro medio, se dice cuál. Sólo en «Nadie»: en
  * «Mi equipo» una devolución parcial no marca el pedido.
  * hz:be9ff982:D1 (pagado con la caja apagada): se decide con las FECHAS, no con `status` (el SERVIDOR manda `ACCEPTED`). Si llegó y nadie
- * lo marcó entregado no se dice «No lo recogió»; y `pickupDeadlineAt` sólo viene en los que todavía esperan su llegada.
+ * lo marcó entregado no se dice «No lo recogió». Se espera su llegada si hay fecha límite y no ha llegado: que el campo venga no basta (el
+ * detalle de la venta lo manda en `null` cuando no aplica).
  */
 export const marcaDelPedido = (o: ConMarca) => {
   const dinero = o.requiresAcceptance === false ? o.refund : null
@@ -24,8 +25,9 @@ export const marcaDelPedido = (o: ConMarca) => {
   if (o.refundedAt) return 'refunded'
   if (o.refundRequestedAt) return 'refunding'
   if (o.notPickedUpAt) return o.arrivedAt ? 'arrivedNotDelivered' : 'notPickedUp'
+  if (o.arrivedAt) return null
   if (o.noArrivalAt) return 'noArrival'
-  return o.pickupDeadlineAt !== undefined ? 'awaitingArrival' : null
+  return o.pickupDeadlineAt ? 'awaitingArrival' : null
 }
 
 /** hz:be9ff982:D1 · Lo que se puede hacer con un pagado que espera su llegada, según su marca. Con su reembolso en camino, nada. */

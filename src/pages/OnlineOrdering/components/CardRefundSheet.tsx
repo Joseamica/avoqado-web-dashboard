@@ -173,9 +173,20 @@ const isCardCaptured = (o: Pick<InboxOrder, 'paymentMode' | 'card'>) => o.paymen
 /**
  * El botón y su hoja. Quien lo pinta ya comprobó `payments:refund` (el servidor lo vuelve a exigir). D661: un pedido de «Nadie» se
  * devuelve completo, a saldo a favor o a su tarjeta: «Cancelar y devolver» mientras está por entregar, «Devolver» ya cerrado o mientras
- * espera su llegada (hz:be9ff982:D1: no hay nada en marcha que cancelar).
+ * espera su llegada (hz:be9ff982:D1: no hay nada en marcha que cancelar). Con `onOpen` la hoja la pinta quien lo pasa: en la Bandeja el
+ * renglón puede salir con la hoja abierta, y ella no se cierra sola.
  */
-export function CardRefundButton({ venueId, order, disabled }: { venueId: string; order: InboxOrder; disabled?: boolean }) {
+export function CardRefundButton({
+  venueId,
+  order,
+  disabled,
+  onOpen,
+}: {
+  venueId: string
+  order: InboxOrder
+  disabled?: boolean
+  onOpen?: () => void
+}) {
   const { t } = useTranslation('onlineOrdering')
   const [open, setOpen] = useState(false)
   if (!isCardCaptured(order)) return null
@@ -192,7 +203,7 @@ export function CardRefundButton({ venueId, order, disabled }: { venueId: string
         variant="outline"
         size="sm"
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={onOpen ?? (() => setOpen(true))}
         data-tour="online-order-card-refund"
       >
         {t(label)}
@@ -227,7 +238,18 @@ export function OrderCardRefund({ venueId, orderId, source }: { venueId: string;
   )
 }
 
-function CardRefundSheet({ venueId, order, onClose }: { venueId: string; order: InboxOrder; onClose: () => void }) {
+/** `enLaBandeja` (sólo si la pinta la Bandeja): en qué va el pedido en su última lectura. */
+export function CardRefundSheet({
+  venueId,
+  order,
+  enLaBandeja,
+  onClose,
+}: {
+  venueId: string
+  order: InboxOrder
+  enLaBandeja?: string | null
+  onClose: () => void
+}) {
   const { t } = useTranslation('onlineOrdering')
   const { t: tPay } = useTranslation('payment')
   const { toast } = useToast()
@@ -422,10 +444,19 @@ function CardRefundSheet({ venueId, order, onClose }: { venueId: string; order: 
       clearForm()
       // Con un envío en duda la hoja está fija en lo que se mandó: el cambio de efecto puede ser suyo y no hay nada que decidir.
       if (latest !== seen.latest) setChanged(t('cardRefund.changed'))
-      else if (!enDuda) setChanged(t('cardRefund.efectoChanged'))
+      else if (!enDuda && hint) setChanged(t('cardRefund.efectoChanged')) // ya reembolsado, que se cierre no es algo por decidir
       setSeen({ latest, efecto })
     }
-  }, [latest, efecto, seen, readAfter, list.dataUpdatedAt, enDuda, t])
+  }, [latest, efecto, hint, seen, readAfter, list.dataUpdatedAt, enDuda, t])
+
+  // hz:be9ff982:D1: si en la Bandeja el pedido cambió o salió, se vuelve a leer y el efecto de arriba dice qué cambió. Con la petición de
+  // esta hoja en camino se espera: el cambio puede ser ella.
+  const vistoEnLaBandeja = useRef(enLaBandeja)
+  useEffect(() => {
+    if (refund.isPending || vistoEnLaBandeja.current === enLaBandeja) return
+    vistoEnLaBandeja.current = enLaBandeja
+    void qc.invalidateQueries({ queryKey: onlineOrderingKeys.cardRefunds(venueId, order.orderId) })
+  }, [enLaBandeja, refund.isPending, qc, venueId, order.orderId])
 
   // Ruling 61: si la lista ya trae una devolución más nueva que la que se vio al mandar, se sabe qué pasó (si no fue esa petición, el
   // SERVIDOR ya no la deja hacer otra: pide la misma «última vista»). Una lista sin nada nuevo NO suelta: la primera petición pudo no
@@ -524,7 +555,17 @@ function CardRefundSheet({ venueId, order, onClose }: { venueId: string; order: 
   const destinoVisto = enDuda ? (enDuda.body.destino ?? null) : destino
   const motivoVisto = enDuda ? enDuda.body.reason : reason
   const notaVista = enDuda ? (enDuda.body.note ?? '') : note
+  // hz:be9ff982:D1: qué le pasa al pedido sólo se dice si queda algo por reembolsar (o un envío en duda): ya reembolsado, el SERVIDOR
+  // contesta ENTREGADO («se queda como está») también del que se acaba de cerrar. Uno que este panel no conoce no pinta nada.
   const efectoVisto = enDuda ? enDuda.body.efecto : seen?.efecto
+  const efectoTexto = efectoVisto && (enDuda || hint) ? t(`cardRefund.efecto.${efectoVisto}`, { defaultValue: '' }) : ''
+  // Avisar a cocina: con el efecto que se sabe; sin él (servidor viejo), por el estado, y sólo cuando la lectura ya dijo que no viene.
+  const efectoLeido = enDuda?.body.efecto ?? efecto
+  const avisarACocina =
+    nadie &&
+    (efectoLeido
+      ? efectoLeido === 'POR_ENTREGAR'
+      : refunds !== undefined && order.status !== 'COMPLETED' && !accionesEnEspera(order).reembolsar)
   // Ruling 60: sin nada por devolver a la tarjeta, la hoja dice cómo está el dinero: en camino, regresado por el banco o ya nada.
   const enCamino = !!refunds?.some(r => EN_CAMINO.has(r.status))
   const seDebe = !!refunds?.some(r => r.status === 'REVERSED' && !r.reversal?.resolvedAt)
@@ -539,12 +580,9 @@ function CardRefundSheet({ venueId, order, onClose }: { venueId: string; order: 
           <DialogDescription>
             {t(nadie ? 'cardRefund.nadie.description' : 'cardRefund.description')}
             {/* hz:be9ff982:D1: qué le pasa al pedido, dicho por el SERVIDOR (`efecto`). */}
-            {efectoVisto && <span className="block font-medium">{t(`cardRefund.efecto.${efectoVisto}`)}</span>}
+            {efectoTexto && <span className="block font-medium">{efectoTexto}</span>}
             {/* D661: «Cancelar y devolver» no avisa a nadie; quien devuelve le avisa a cocina (límite declarado de la promesa). */}
-            {nadie &&
-              (efectoVisto ? efectoVisto === 'POR_ENTREGAR' : order.status !== 'COMPLETED' && !accionesEnEspera(order).reembolsar) && (
-                <span className="block">{t('cardRefund.nadie.kitchen')}</span>
-              )}
+            {avisarACocina && <span className="block">{t('cardRefund.nadie.kitchen')}</span>}
           </DialogDescription>
         </DialogHeader>
 

@@ -152,6 +152,7 @@
       "payNoOne": "When orders come in on their own, they can always pay at the register.",
       "cardNoOneLabel": "Pay online",
       "cardNoOne": "The customer pays by card when ordering: the money is held and charged when a register opens the order. If nobody opens it within 10 minutes, the hold is released and they are not charged.",
+      "cardNoOneAlLlegar": "The customer pays by card when ordering. If a register is active, the money is held and charged when the register opens the order; if nobody opens it within 10 minutes, the hold is released and they are not charged. If no one is at the register, they are charged when they order.",
       "cardNoOneOffered": "Right now your customers see “Pay now”.",
       "cardNoOneNotOffered": "Not offered right now: no register is alerting orders paid online. It comes back on its own as soon as an updated register (terminal or POS) is open on the orders list.",
       "cardNoOneLastAlert": "A register last alerted: {{when}}.",
@@ -176,7 +177,7 @@
     "alLlegar": {
       "label": "Receive orders even when no one is at the register",
       "help": "Customers can order while the register is off or outside business hours. Their order waits in «Prepared on arrival», makes no sound, and the kitchen doesn't get it until they arrive and pay at the register. Nothing is charged beforehand.",
-      "helpConTarjeta": "Customers can order while the register is off or outside business hours. Their order waits in «Prepared on arrival», makes no sound, and the kitchen doesn't get it until they arrive. If they pay by card, they are charged when they order; otherwise they pay at the register on arrival.",
+      "helpConTarjeta": "Customers can order while the register is off or outside business hours. Their order waits at the register, in «Prepared on arrival»; if they already paid, you see it in this dashboard's Inbox, in «Paid, waiting». It makes no sound, and the kitchen doesn't get it until they arrive. If they pay by card, they are charged when they order; otherwise they pay at the register on arrival.",
       "guardadoEnMiEquipo": "\"Receive orders even when no one is at the register\" is still saved as on. It only applies with «No one».",
       "blocked": "No register can receive on-arrival orders yet: update the terminal or the POS and open it with someone who takes payments",
       "offNow": "On, but not offered today: no updated register has been opened in 7 days.",
@@ -357,7 +358,7 @@
     },
     "enEspera": {
       "title": "Paid, waiting",
-      "help": "They already paid by card. They are prepared when the customer arrives and the register taps «Ya llegó».",
+      "help": "They already paid by card. They are prepared when the customer arrives and the register taps “Arrived”.",
       "validUntil": "Valid until {{when}}",
       "expiredOn": "Expired {{when}}",
       "delivered": "Already handed over",

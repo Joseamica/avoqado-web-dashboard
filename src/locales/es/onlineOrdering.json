@@ -152,6 +152,7 @@
       "payNoOne": "Si los pedidos entran solos, siempre se puede pagar en caja.",
       "cardNoOneLabel": "Pagar en línea",
       "cardNoOne": "La clienta paga con tarjeta al pedir: su dinero se aparta y se cobra cuando una caja abre su pedido. Si nadie lo abre en 10 minutos, se libera y no se le cobra.",
+      "cardNoOneAlLlegar": "La clienta paga con tarjeta al pedir. Si hay una caja atendiendo, su dinero se aparta y se cobra cuando la caja abre su pedido; si nadie lo abre en 10 minutos, se libera y no se le cobra. Si no hay nadie en caja, se le cobra al pedir.",
       "cardNoOneOffered": "Ahora tus clientes ven «Pagar ahora».",
       "cardNoOneNotOffered": "Ahora no se ofrece: ninguna caja está avisando los pedidos pagados en línea. Vuelve sola en cuanto una caja actualizada (terminal o POS) esté abierta en la lista de pedidos.",
       "cardNoOneLastAlert": "Una caja avisó por última vez: {{when}}.",
@@ -176,7 +177,7 @@
     "alLlegar": {
       "label": "Recibir pedidos aunque no haya nadie en caja",
       "help": "La clienta puede pedir con la caja apagada o fuera de horario. Su pedido espera en «Se prepara al llegar», no suena y la cocina no lo recibe hasta que llega y paga en caja. No se cobra nada antes.",
-      "helpConTarjeta": "La clienta puede pedir con la caja apagada o fuera de horario. Su pedido espera en «Se prepara al llegar», no suena y la cocina no lo recibe hasta que llega. Si paga con tarjeta, se le cobra al pedir; si no, paga en caja al llegar.",
+      "helpConTarjeta": "La clienta puede pedir con la caja apagada o fuera de horario. Su pedido espera en la caja, en «Se prepara al llegar»; si ya lo pagó, en la Bandeja de este panel lo ves en «Pagados en espera». No suena y la cocina no lo recibe hasta que llega. Si paga con tarjeta, se le cobra al pedir; si no, paga en caja al llegar.",
       "guardadoEnMiEquipo": "\"Recibir pedidos aunque no haya nadie en caja\" sigue guardado como prendido. Sólo aplica con «Nadie».",
       "blocked": "Ninguna caja puede recibir los pedidos al llegar todavía: actualiza la terminal o el POS y ábrelo con alguien que cobre",
       "offNow": "Prendido, pero hoy no se ofrece: ninguna caja actualizada se ha abierto en 7 días.",

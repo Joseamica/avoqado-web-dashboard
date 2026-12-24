@@ -198,9 +198,9 @@ export interface InboxOrder {
   // hz:be9ff982:D1 (pagado con tarjeta con la caja apagada), ISO o `null`. Opcionales: un servidor viejo no los manda.
   /** Cuándo la caja registró que llegó por él. */
   arrivedAt?: string | null
-  /** Hasta cuándo puede llegar por él. Sólo en `pagadosEnEspera`: que venga dice que todavía se espera su llegada. */
+  /** Hasta cuándo puede llegar por él: en `pagadosEnEspera` y en el detalle de la venta (`null` = no aplica). */
   pickupDeadlineAt?: string | null
-  /** Venció sin que nadie registrara su llegada. Sólo en `pagadosEnEspera`. */
+  /** Venció sin que nadie registrara su llegada. Viene donde viene `pickupDeadlineAt`. */
   noArrivalAt?: string | null
   /**
    * D661 · Ruling 60: el estado REAL del dinero devuelto, con la misma regla del seguimiento público: `PENDING` en camino, `DONE` hecha,

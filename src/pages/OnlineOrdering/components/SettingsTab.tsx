@@ -686,6 +686,9 @@ export function SettingsTab() {
         ? t('settings.read.refreshing')
         : t('settings.read.seen', { time: vistoA })
       : null
+  /** «Pagar en línea» dice si se ofrece AHORA, salvo que paguen con tarjeta por la casilla (ninguna caja avisa): ahí diría que no pueden. */
+  const cardNadieAhora =
+    settings.cardNadie?.enabled && (!!lecturaTexto || !cardLlegada?.offeredNow || (store?.status === 'OPEN' && cardNadie?.offeredNow))
   const pause = pauseLabel(store, formatTime)
   const statusText = pause
     ? t(pause.key, pause.params)
@@ -971,7 +974,7 @@ export function SettingsTab() {
                 {!cardAvailable
                   ? t(merchantStatus === 'NOT_CHARGEABLE' ? 'settings.card.notChargeable' : 'settings.card.notConnected')
                   : noOne
-                    ? t('settings.confirm.cardNoOne')
+                    ? t(cardAlLlegarOn ? 'settings.confirm.cardNoOneAlLlegar' : 'settings.confirm.cardNoOne')
                     : cardOn
                       ? t('settings.card.ready')
                       : t('settings.card.off')}{' '}
@@ -986,7 +989,7 @@ export function SettingsTab() {
               {/* D661 · apagado se ve y se explica: prendida (y guardada así en «Nadie»), ¿la tienda la ofrece AHORA? Lo dice el SERVIDOR
                   con la misma regla de la tienda, y «Pagar ahora» sólo con la tienda abierta. Es un estado, nunca un error. Sin el bloque
                   (servidor viejo) no se dice nada. */}
-              {noOne && cardAvailable && cardNadieOn && settings.requiresAcceptance === false && settings.cardNadie?.enabled && (
+              {noOne && cardAvailable && cardNadieOn && settings.requiresAcceptance === false && cardNadieAhora && (
                 <div role="status" className="space-y-0.5 text-xs">
                   {lecturaTexto ? (
                     // Ruling 63: sin una lectura buena reciente no se dice «ahora».
