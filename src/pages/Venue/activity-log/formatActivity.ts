@@ -185,6 +185,9 @@ const EN_OTRA_PANTALLA: Record<string, string> = {
   featureCode: 'billing:hybrid.featureNames.*',
 }
 
+/** Los campos que guardan la clave de un plan. `tier` no: también lo usan los referidos (`TIER_2`). */
+const CAMPOS_DEL_PLAN = ['planId', 'planTier', 'planQueTermina']
+
 /**
  * Se pide sólo el texto que toca. Pedir la lista entera (`returnObjects`) la traducía completa en cada renglón: con ~370 valores,
  * una página tardaba 104 ms; así, 7 (medido).
@@ -197,6 +200,19 @@ export function detailValueOf(
     const texto = t(ruta, { defaultValue: '' })
     return typeof texto === 'string' && texto !== '' && texto !== ruta ? texto : null
   }
+  // El founder crea planes y su clave no trae nombre: `BASICO_2` es otro «Básico» (la clave ya estaba usada) y `PRO_ESPECIAL`, «Pro
+  // Especial». El contador es de una o dos cifras; un año (`CLASICO_2025`) es parte del nombre.
+  const nombreDelPlan = (id: string) => {
+    if (!/^[A-Z][A-Z0-9_]{1,23}$/.test(id)) return null
+    const base = id.replace(/_\d{1,2}$/, '')
+    return (
+      textoDe(`activityLog.detailValues.planId.${base}`) ??
+      base
+        .split('_')
+        .map(palabra => palabra.charAt(0) + palabra.slice(1).toLowerCase())
+        .join(' ')
+    )
+  }
   return (key, value) => {
     const code = detailValueKey(value)
     const nombreEn = (campo: string) =>
@@ -204,7 +220,7 @@ export function detailValueOf(
       (Object.prototype.hasOwnProperty.call(EN_OTRA_PANTALLA, campo) ? textoDe(EN_OTRA_PANTALLA[campo].replace('*', () => code)) : null)
     const campo = key === 'featureCodes' ? 'featureCode' : key
     // Un valor que sólo se traduce en una entidad (`OTHER` al cancelar el plan) va en `clave_Entidad`, como las etiquetas.
-    return nombreEn(`${campo}_${entidad}`) ?? nombreEn(campo)
+    return nombreEn(`${campo}_${entidad}`) ?? nombreEn(campo) ?? (CAMPOS_DEL_PLAN.includes(campo) ? nombreDelPlan(value) : null)
   }
 }
 

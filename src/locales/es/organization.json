@@ -3178,6 +3178,7 @@
       },
       "planId": {
         "FREE": "Gratis",
+        "BASICO": "Básico",
         "PRO": "Pro",
         "PREMIUM": "Premium",
         "ENTERPRISE": "Enterprise"
