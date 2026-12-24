@@ -37,7 +37,7 @@ const INVITACION = {
   requirePin: false,
 }
 
-let pedirLigaDeGoogle: ReturnType<typeof vi.fn>
+const pedirLigaDeGoogle = vi.fn<(config?: object) => Promise<object>>()
 
 async function abrir(ruta: string) {
   render(
@@ -69,7 +69,7 @@ const mostrarPagina = (persisted: boolean) => act(async () => void window.dispat
 beforeEach(() => {
   sessionStorage.clear()
   window.location.hash = ''
-  pedirLigaDeGoogle = vi.fn().mockResolvedValue({ data: { authUrl: '#google' } })
+  pedirLigaDeGoogle.mockReset().mockResolvedValue({ data: { authUrl: '#google' } })
   vi.mocked(api.get).mockImplementation(async (url: string, config?: object) => {
     if (url.endsWith('/auth/status')) return { data: { authenticated: false, user: null } }
     if (url.endsWith('/google/url')) return pedirLigaDeGoogle(config)
