@@ -28,13 +28,19 @@
   "totalpass": {
     "title": "TotalPass",
     "description": "Los socios de TotalPass reservan y hacen check-in en tus clases desde su app.",
-    "status": { "connected": "Conectada", "notConnected": "Sin conectar", "paused": "Pausada", "revoked": "Llave rechazada", "planPaused": "Pausada por el plan" },
+    "status": {
+      "connected": "Conectada",
+      "notConnected": "Sin conectar",
+      "paused": "Pausada",
+      "revoked": "Llave rechazada",
+      "planPaused": "Pausada por el plan"
+    },
     "planPausedAuto": "Tu plan ya no incluye pases. Ya no publicamos clases nuevas en TotalPass; lo que ya estaba publicado o reservado se respeta y sus check-ins se siguen confirmando solos.",
     "planPausedOnCheckin": "Tu plan ya no incluye pases. Ya no publicamos clases nuevas en TotalPass; lo que ya estaba publicado o reservado se respeta. Los check-ins que lleguen se confirman en Reservaciones › Pases.",
     "place": "Sucursal de TotalPass",
     "pausedHint": "Esta conexión está en pausa. Pega tu llave para volver a conectarla.",
     "pendingHint": "El último intento de conectar no terminó. Vuelve a pegar tu llave.",
-    "revokedHint": "TotalPass rechazó la llave de «{{place}}». Pega una llave nueva para reconectarla, o desconecta para limpiar la conexión.",
+    "revokedHint": "TotalPass rechazó la llave de «{{place}}» y está negando sus reservas. Pega una llave nueva para reconectarla; si la desconectas así, las puede seguir negando.",
     "keyLabel": "Llave de tu sucursal (place_api_key)",
     "keyPlaceholder": "Pega aquí la llave",
     "showKey": "Mostrar la llave",

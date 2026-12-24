@@ -194,6 +194,8 @@ export function TotalPassCard({ venueId, connection, classProducts, canManage, p
     },
     onError: (error: unknown) => {
       setDisconnectOpen(false)
+      // Un error viejo de la llave taparía la nota que el server acaba de guardar (`lastErrorBlock`): por qué no se desconectó.
+      setKeyError(null)
       const text = apiErrorDescription(error) || t('errors.generic')
       const code = (error as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code
       setDisconnectResult({ text, unlinking: code === 'PASS_DISCONNECT_UNLINKING' })
