@@ -250,13 +250,6 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'billing:history:read': 'completo',
   'billing:payment-methods:read': 'completo',
   'billing:payment-methods:manage': 'fuera',
-  'billing:tokens:read': 'completo',
-  'billing:tokens:purchase': 'fuera',
-  // Facturación de plataforma
-  'platform-billing:view': 'completo',
-  'platform-billing:configure': 'completo',
-  'platform-billing:issue': 'completo',
-  'platform-billing:delete': 'completo',
   // Facturación CFDI
   'cfdi:configure': 'completo',
   'cfdi:issue': 'ampliado',
@@ -344,9 +337,6 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'tpv-floor-elements:read': 'ampliado',
   'tpv-floor-elements:write': 'ampliado',
   'tpv-floor-elements:delete': 'ampliado',
-  // Clientes TPV
-  'tpv-customers:read': 'completo',
-  'tpv-customers:create': 'completo',
   // Productos TPV (Scan & Go)
   'tpv-products:read': 'ampliado',
   'tpv-products:write': 'ampliado',
@@ -413,7 +403,6 @@ export const CASILLAS_DE_DINERO: readonly string[] = [
   'payments:routing-manage',
   'billing:subscriptions:manage',
   'billing:payment-methods:manage',
-  'billing:tokens:purchase',
   'tender-types:manage',
   'service-charges:manage',
 ]
