@@ -67,3 +67,19 @@ describe.each(['es', 'en'])('llaves common:… que pide el panel (%s)', idioma =
     expect(faltan).toEqual([])
   })
 })
+
+// hz:e8c8a280:D7: cinco ventanas de Inventario enseñaban un botón «cancel»: pedían `cancel` a inventory.json y no existía.
+const deInventario = new Set<string>()
+for (const archivo of archivos(path.join(SRC, 'pages/Inventory'))) {
+  const codigo = fs.readFileSync(archivo, 'utf8')
+  if (!/\{ t \} = useTranslation\('inventory'\)/.test(codigo)) continue
+  for (const m of codigo.matchAll(/\bt\(\s*'([A-Za-z_]+)'\s*\)/g)) deInventario.add(m[1])
+}
+
+describe.each(['es', 'en'])('inventory.json en %s', idioma => {
+  it('tiene las llaves sueltas que piden las pantallas de Inventario (cancel, save…)', () => {
+    const inventario = JSON.parse(fs.readFileSync(path.join(SRC, 'locales', idioma, 'inventory.json'), 'utf8'))
+    expect(deInventario).toContain('cancel')
+    expect([...deInventario].filter(llave => typeof inventario[llave] !== 'string')).toEqual([])
+  })
+})
