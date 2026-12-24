@@ -931,7 +931,7 @@
         "showBankDetails": "Ver datos para transferir",
         "expired": {
           "title": "Pedido vencido",
-          "description": "Si ya transferiste, no vuelvas a pagar: haz otro pedido y sube ahí el mismo comprobante."
+          "description": "Si ya transferiste, no vuelvas a pagar: escríbenos a hola@avoqado.io con tu comprobante y el número de este pedido."
         },
         "rejected": {
           "title": "Necesitamos verificar tu pago",

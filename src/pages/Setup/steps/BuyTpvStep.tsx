@@ -59,6 +59,15 @@ function deriveOrderState(
   t: any,
 ) {
   // Payment hasn't completed yet — paymentStatus is the leading signal.
+  if (order.paymentStatus === 'AWAITING_PAYMENT') {
+    return {
+      label: t('step9.state.awaitingPayment', { defaultValue: 'Esperando tu pago' }),
+      help: t('step9.help.awaitingPayment', {
+        defaultValue: 'Si ya pagaste, se actualiza sola en unos minutos. Si no terminaste de pagar, intenta de nuevo.',
+      }),
+      isTerminal: true,
+    }
+  }
   if (order.paymentStatus === 'AWAITING_PROOF') {
     return {
       label: t('step9.state.awaitingSpei', { defaultValue: 'Esperando comprobante SPEI' }),
@@ -108,7 +117,7 @@ function deriveOrderState(
       help:
         order.paymentMethod === 'SPEI'
           ? t('step9.help.expiredSpei', {
-              defaultValue: 'Si ya transferiste, no vuelvas a pagar: haz otro pedido y sube ahí el mismo comprobante.',
+              defaultValue: 'Si ya transferiste, no vuelvas a pagar: escríbenos a hola@avoqado.io con tu comprobante y el número de este pedido.',
             })
           : t('step9.help.rejected', { defaultValue: 'Puedes intentar de nuevo o saltar este paso.' }),
       isTerminal: true,
@@ -190,6 +199,8 @@ export function BuyTpvStep({ onNext, venueId, tpvOrderId }: BuyTpvStepProps) {
     // The order's status can change mid-onboarding (e.g. SPEI gets approved).
     // Refetch when window regains focus so the user sees the latest state.
     refetchOnWindowFocus: true,
+    // Al volver de Stripe, el pago se confirma unos segundos después (igual que en el detalle del pedido).
+    refetchInterval: q => (q.state.data?.paymentStatus === 'AWAITING_PAYMENT' ? 3000 : false),
   })
 
   const handleSkip = () =>
@@ -247,7 +258,8 @@ export function BuyTpvStep({ onNext, venueId, tpvOrderId }: BuyTpvStepProps) {
       <div className="flex flex-col gap-8 max-w-2xl mx-auto">
         <header>
           <h1 className="text-2xl font-semibold sm:text-3xl">
-            ✓ {t('step9.orderCreated', { defaultValue: 'Pedido' })} {order.orderNumber}
+            {!stateMsg.isTerminal && '✓ '}
+            {t('step9.orderCreated', { defaultValue: 'Pedido' })} {order.orderNumber}
           </h1>
         </header>
 

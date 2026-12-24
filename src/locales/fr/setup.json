@@ -307,22 +307,15 @@
       "paid": "Paiement confirmé",
       "shipped": "Votre terminal est en route",
       "delivered": "Livré",
-      "rejected": "Commande annulée",
-      "preparing": "Nous préparons votre terminal",
-      "proofRejected": "Il nous faut un autre justificatif",
-      "expired": "Commande expirée"
+      "rejected": "Commande annulée"
     },
     "help": {
-      "awaitingSpei": "Téléversez votre justificatif depuis Appareils → Commandes quand vous serez prêt.",
+      "awaitingSpei": "Téléversez votre justificatif depuis TPV → Commandes quand vous serez prêt.",
       "speiReceived": "Nous vous écrirons dès validation.",
       "paid": "Nous l’expédions dès que vos documents sont approuvés.",
-      "shipped": "Le transporteur et le numéro de suivi sont dans votre commande, dans Appareils → Commandes.",
-      "delivered": "Retrouvez-le dans Appareils pour commencer à encaisser.",
-      "rejected": "Vous pouvez réessayer ou passer cette étape.",
-      "preparing": "Nous vous enverrons le numéro de suivi par e-mail à l’expédition.",
-      "rejectionReason": "Motif : {{reason}}",
-      "proofRejected": "Si vous avez déjà viré le montant total, ne payez pas à nouveau : à la fin, téléversez un autre justificatif depuis Appareils → Commandes.",
-      "expiredSpei": "Si vous avez déjà fait le virement, ne payez pas à nouveau : passez une autre commande et téléversez-y le même justificatif."
+      "shipped": "Nous avons envoyé les détails de livraison par e-mail.",
+      "delivered": "Commencez à encaisser depuis TPV → Équipement.",
+      "rejected": "Vous pouvez réessayer ou passer cette étape."
     }
   }
 }

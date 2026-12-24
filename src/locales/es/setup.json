@@ -149,6 +149,7 @@
     "finish": "Terminar onboarding →",
     "state": {
       "label": "Estado:",
+      "awaitingPayment": "Esperando tu pago",
       "awaitingSpei": "Esperando comprobante SPEI",
       "speiReceived": "Comprobante recibido — revisando",
       "paid": "Pago confirmado",
@@ -160,6 +161,7 @@
       "expired": "Pedido vencido"
     },
     "help": {
+      "awaitingPayment": "Si ya pagaste, se actualiza sola en unos minutos. Si no terminaste de pagar, intenta de nuevo.",
       "awaitingSpei": "Sube tu comprobante desde Dispositivos → Pedidos cuando estés listo.",
       "speiReceived": "Te notificaremos por correo cuando lo aprobemos.",
       "paid": "La enviamos en cuanto aprobemos tus documentos.",
@@ -169,7 +171,7 @@
       "preparing": "Cuando salga te mandamos el número de guía por correo.",
       "rejectionReason": "Motivo: {{reason}}",
       "proofRejected": "Si ya transferiste el total, no vuelvas a pagar: al terminar, sube otro comprobante desde Dispositivos → Pedidos.",
-      "expiredSpei": "Si ya transferiste, no vuelvas a pagar: haz otro pedido y sube ahí el mismo comprobante."
+      "expiredSpei": "Si ya transferiste, no vuelvas a pagar: escríbenos a hola@avoqado.io con tu comprobante y el número de este pedido."
     }
   },
   "businessType": {

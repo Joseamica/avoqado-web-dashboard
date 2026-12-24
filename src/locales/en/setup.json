@@ -149,6 +149,7 @@
     "finish": "Finish onboarding →",
     "state": {
       "label": "Status:",
+      "awaitingPayment": "Waiting for your payment",
       "awaitingSpei": "Awaiting SPEI proof",
       "speiReceived": "Proof received — reviewing",
       "paid": "Payment confirmed",
@@ -160,6 +161,7 @@
       "expired": "Order expired"
     },
     "help": {
+      "awaitingPayment": "If you already paid, this updates by itself in a few minutes. If you didn't finish paying, try again.",
       "awaitingSpei": "Upload your proof from Devices → Orders when you're ready.",
       "speiReceived": "We'll email you once we approve it.",
       "paid": "We ship it as soon as we approve your documents.",
@@ -169,7 +171,7 @@
       "preparing": "We'll email you the tracking number when it ships.",
       "rejectionReason": "Reason: {{reason}}",
       "proofRejected": "If you already transferred the full amount, don't pay again: when you finish, upload another proof from Devices → Orders.",
-      "expiredSpei": "If you already transferred, don't pay again: place another order and upload the same proof there."
+      "expiredSpei": "If you already transferred, don't pay again: email your proof and this order number to hola@avoqado.io."
     }
   },
   "businessType": {

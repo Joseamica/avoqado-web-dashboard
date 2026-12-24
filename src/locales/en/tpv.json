@@ -907,7 +907,7 @@
         "showBankDetails": "Show bank details",
         "expired": {
           "title": "Order expired",
-          "description": "If you already transferred, don't pay again: place another order and upload the same receipt there."
+          "description": "If you already transferred, don't pay again: email your proof and this order number to hola@avoqado.io."
         },
         "rejected": {
           "title": "We need to verify your payment",

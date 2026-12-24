@@ -247,13 +247,13 @@ export default function TerminalOrderDetail() {
         </CardContent>
       </Card>
 
-      {/* Un vencido no acepta comprobante: el pedido nuevo sí (hz:7ec64f51:D9) */}
+      {/* Un vencido no acepta comprobante. No se manda a otro pedido: ahí le pediría transferir otra vez (hz:7ec64f51:D9) */}
       {order.paymentMethod === 'SPEI' && order.paymentStatus === 'EXPIRED' && (
         <Alert>
           <AlertTitle>{t('orders.detail.spei.expired.title', { defaultValue: 'Pedido vencido' })}</AlertTitle>
           <AlertDescription>
             {t('orders.detail.spei.expired.description', {
-              defaultValue: 'Si ya transferiste, no vuelvas a pagar: haz otro pedido y sube ahí el mismo comprobante.',
+              defaultValue: 'Si ya transferiste, no vuelvas a pagar: escríbenos a hola@avoqado.io con tu comprobante y el número de este pedido.',
             })}
           </AlertDescription>
         </Alert>

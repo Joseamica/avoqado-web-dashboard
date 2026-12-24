@@ -28,6 +28,13 @@ describe('estado del pedido de terminal en el alta', () => {
   })
 
   it.each([
+    [
+      'se regresó de pagar con tarjeta sin terminar',
+      { paymentStatus: 'AWAITING_PAYMENT', paymentMethod: 'CARD_STRIPE' },
+      'Esperando tu pago',
+      /Si no terminaste de pagar, intenta de nuevo/,
+      true,
+    ],
     ['esperando comprobante', { paymentStatus: 'AWAITING_PROOF' }, 'Esperando comprobante SPEI', /Dispositivos → Pedidos/, false],
     [
       'comprobante en revisión',
@@ -40,7 +47,7 @@ describe('estado del pedido de terminal en el alta', () => {
       'vencido por SPEI',
       { paymentStatus: 'EXPIRED' },
       'Pedido vencido',
-      'Si ya transferiste, no vuelvas a pagar: haz otro pedido y sube ahí el mismo comprobante.',
+      'Si ya transferiste, no vuelvas a pagar: escríbenos a hola@avoqado.io con tu comprobante y el número de este pedido.',
       true,
     ],
     [

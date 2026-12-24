@@ -120,10 +120,10 @@ describe('ya transfirió y no debe pagar dos veces', () => {
     expect(screen.getByText('CLABE').closest('details')).toBe(plegado)
   })
 
-  it('vencido por SPEI: pide otro pedido, sin datos del banco ni zona de subida', async () => {
+  it('vencido por SPEI: manda con el equipo, sin datos del banco ni zona de subida', async () => {
     acceso.pedido = { paymentStatus: 'EXPIRED' }
     pintar()
-    expect(await screen.findByText('Si ya transferiste, no vuelvas a pagar: haz otro pedido y sube ahí el mismo comprobante.')).toBeTruthy()
+    expect(await screen.findByText('Si ya transferiste, no vuelvas a pagar: escríbenos a hola@avoqado.io con tu comprobante y el número de este pedido.')).toBeTruthy()
     expect(screen.queryByText('CLABE')).toBeNull()
     expect(screen.queryByText('Arrastra el comprobante aquí')).toBeNull()
   })
