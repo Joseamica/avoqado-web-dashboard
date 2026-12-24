@@ -173,6 +173,8 @@ const elegirMesa2 = async () => {
 }
 
 beforeEach(() => {
+  // Con el reloj de verdad, «hoy a las 10:00» ya pasó o no según la hora en que corra.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-15T12:00:00.000Z') })
   red.envios.length = 0
   red.avisos.length = 0
   red.productos = []
@@ -181,7 +183,10 @@ beforeEach(() => {
   red.predeterminada = 60
   red.disponibilidad = async () => ({ slots: [lasDiez, lasOnce] })
 })
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 describe('Crear cita: la hora elegida con la red lenta (D9)', () => {
   const personas = (n: string) => fireEvent.change(screen.getByRole('spinbutton'), { target: { value: n } })
@@ -435,8 +440,6 @@ describe('Crear cita: la hora que se tocó en el Calendario (D9)', () => {
       fireEvent.change(screen.getByRole('spinbutton'), { target: { value: cuantas } })
       await waitFor(() => expect(guardar().disabled).toBe(false))
     }
-    afterEach(() => void vi.useRealTimers())
-
     it('la pide, conserva su mesa y lo dice; las demás que ya pasaron no se ofrecen', async () => {
       const preguntas: string[] = []
       const lasNueve = hora('15:00', '16:00')
