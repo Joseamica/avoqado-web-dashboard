@@ -8,7 +8,7 @@ import { useToast } from '@/hooks/use-toast'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { esConjuntoDesactualizado, esPanelDesactualizado, recargarElPanel, textoDeNombreRepetido } from '@/lib/permissions/editorDePermisos'
+import { esConjuntoDesactualizado, esPanelDesactualizado, recargarElPanel, motivoDelRechazo } from '@/lib/permissions/editorDePermisos'
 import { Input } from '@/components/ui/input'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
@@ -309,7 +309,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       if (avisoDePanelViejo(error)) return
       toast({
         title: t('rolePermissions.permissionSets.createError', 'Failed to create permission set'),
-        description: textoDeNombreRepetido(error),
+        description: motivoDelRechazo(error, p => formatPermissionLabel(p, t)),
         variant: 'destructive',
       })
     },
@@ -335,7 +335,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       if (avisoDePanelViejo(error)) return
       toast({
         title: t('rolePermissions.permissionSets.updateError', 'Failed to update permission set'),
-        description: textoDeNombreRepetido(error),
+        description: motivoDelRechazo(error, p => formatPermissionLabel(p, t)),
         variant: 'destructive',
       })
     },
