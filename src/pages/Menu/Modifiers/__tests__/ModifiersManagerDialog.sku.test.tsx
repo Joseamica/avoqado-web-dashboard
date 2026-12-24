@@ -22,6 +22,8 @@ const server = vi.hoisted(() => ({
   updateCalls: [] as unknown[][],
   /** Distinto de null => `updateModifier` rechaza con esto (p. ej. un error de axios). */
   rejectWith: null as unknown,
+  /** Guarda igual y ENTONCES contesta `rejectWith`: la respuesta que se pierde. */
+  entraAunqueFalle: false,
 }))
 
 vi.mock('@/services/menu.service', () => ({
@@ -43,7 +45,7 @@ vi.mock('@/services/menu.service', () => ({
   createModifier: async () => ({}),
   updateModifier: async (...args: unknown[]) => {
     server.updateCalls.push(args)
-    if (server.rejectWith) throw server.rejectWith
+    if (server.rejectWith && !server.entraAunqueFalle) throw server.rejectWith
     const payload = args[3] as Record<string, unknown>
     // El contrato del servidor ya entregado: `sku` ausente => no se toca, `null` => se borra, texto => se guarda.
     server.modifier = {
@@ -55,6 +57,7 @@ vi.mock('@/services/menu.service', () => ({
     for (const key of ['durationMin', 'rawMaterialId', 'quantityPerUnit', 'unit', 'inventoryMode']) {
       if (payload[key] !== undefined) server.modifier = { ...server.modifier, [key]: payload[key] }
     }
+    if (server.rejectWith) throw server.rejectWith
     return server.modifier
   },
 }))
@@ -151,6 +154,7 @@ describe('ModifiersManagerDialog — el SKU del extra, de la lista al formulario
     server.modifier = null
     server.updateCalls.length = 0
     server.rejectWith = null
+    server.entraAunqueFalle = false
   })
 
   it('guardar un extra cambiando sólo el nombre manda el SKU que ya tenía — no lo borra', async () => {
@@ -200,6 +204,35 @@ describe('ModifiersManagerDialog — el SKU del extra, de la lista al formulario
     await waitFor(() => expect(server.updateCalls).toHaveLength(1))
     expect(server.updateCalls[0][3]).toHaveProperty('sku', null)
     expect(await abrirExtra(user, 'Shot doble')).toHaveValue('')
+  })
+
+  // hz:1d0a395d:D2: la lista se quedaba con la copia vieja y al reabrir enseñaba el ingrediente que ya no era.
+  it('si el guardado entró pero contestó error, al cancelar y reabrir se ve lo que quedó guardado', async () => {
+    server.modifier = {
+      ...extra(null),
+      rawMaterialId: 'rm-1',
+      rawMaterial: { id: 'rm-1', name: 'Queso', unit: 'KILOGRAM', currentStock: 5 },
+      quantityPerUnit: 0.25,
+      unit: 'KILOGRAM',
+      inventoryMode: 'ADDITION',
+    }
+    server.rejectWith = new Error('Network Error')
+    server.entraAunqueFalle = true
+    const user = userEvent.setup()
+    renderDialog()
+    await abrirExtra(user)
+    const cantidad = () => screen.getByRole('spinbutton', { name: 'Cantidad por modificador' })
+    await user.clear(cantidad())
+    await user.type(cantidad(), '0.5')
+    await renombrar(user, 'Shot doble')
+    await guardar(user)
+    await waitFor(() => expect(server.updateCalls).toHaveLength(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled())
+    // La relectura no borra lo que la persona tiene tecleado.
+    expect(cantidad()).toHaveValue(0.5)
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await abrirExtra(user, 'Shot doble')
+    expect(cantidad()).toHaveValue(0.5)
   })
 
   it('un SKU que el servidor rechaza no borra lo que la persona tecleó: sale el aviso y el campo queda como estaba', async () => {
@@ -257,6 +290,8 @@ describe('ModifiersManagerDialog — el SKU del extra, de la lista al formulario
     await abrirExtra(user)
     expect((await screen.findByText(/^Stock Actual:/)).textContent).not.toContain('$')
     await renombrar(user, 'Shot doble')
+    // El inventario sólo viaja si se cambió (hz:1d0a395d:D2): con otro modo se ve que la cantidad va como número.
+    await user.click(screen.getByRole('radio', { name: 'Sustitución' }))
     await guardar(user)
     await waitFor(() => expect(server.updateCalls).toHaveLength(1))
     expect(server.updateCalls[0][3]).toMatchObject({
@@ -265,7 +300,7 @@ describe('ModifiersManagerDialog — el SKU del extra, de la lista al formulario
       rawMaterialId: 'rm-1',
       quantityPerUnit: 0.25,
       unit: 'UNIT',
-      inventoryMode: 'ADDITION',
+      inventoryMode: 'SUBSTITUTION',
     })
     await abrirExtra(user, 'Shot doble')
     expect(screen.getByLabelText('Precio')).toHaveValue(5)
