@@ -813,7 +813,7 @@ function ConfirmBody({
                         defaultValue: `Incluye ${Currency(tipAmount)} de propina`,
                         amount: Currency(tipAmount),
                       })
-                    : t('refund.items.tipUntouched', { defaultValue: 'Sin tocar la propina del mesero' })}
+                    : t('refund.items.tipUntouched', { defaultValue: 'Sin tocar la propina' })}
                 </p>
               )}
             </>
@@ -851,7 +851,7 @@ function ConfirmBody({
               {includeTip
                 ? t('refund.items.includeTipOn', { defaultValue: 'Se reembolsa también la propina del cobro.' })
                 : t('refund.items.includeTipOff', {
-                    defaultValue: 'Solo se reembolsan los productos; la propina del mesero queda intacta.',
+                    defaultValue: 'Solo se reembolsan los productos; la propina queda intacta.',
                   })}
             </div>
           </div>
@@ -979,7 +979,7 @@ function AmountBody({
                   })
                 : t('refund.amount.includeTipOff', {
                     defaultValue:
-                      'Solo se reembolsa el producto; la propina del mesero queda intacta.',
+                      'Solo se reembolsa el producto; la propina queda intacta.',
                   })}
             </div>
           </div>
