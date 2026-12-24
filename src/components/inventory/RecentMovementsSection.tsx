@@ -10,6 +10,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import type { InventoryMovement } from '@/services/inventory.service'
+import { translateReason } from '@/pages/Inventory/movementReason'
 
 interface RecentMovementsSectionProps {
   movements: InventoryMovement[]
@@ -100,7 +101,7 @@ export function RecentMovementsSection({ movements, isLoading, hasRecentMovement
                           </Badge>
                         </div>
                         {movement.reason && (
-                          <p className="text-xs text-muted-foreground mt-1 line-clamp-1">{movement.reason}</p>
+                          <p className="text-xs text-muted-foreground mt-1 line-clamp-1">{translateReason(t, movement.reason, movement.quantity, true)}</p>
                         )}
                         <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                           <span>{displayName}</span>

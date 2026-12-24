@@ -168,7 +168,10 @@
         "LOSS": "Waste",
         "TRANSFER": "Transfer",
         "RETURN": "Return",
-        "COUNT": "Stock Count"
+        "COUNT": "Stock Count",
+        "SALE": "Sale",
+        "TRANSFER_IN": "Transfer",
+        "TRANSFER_OUT": "Transfer"
       }
     },
     "messages": {
@@ -1899,6 +1902,7 @@
       "adjustment": "adjustment",
       "sold_one": "sold",
       "sold_other": "sold",
+      "soldOf": "Sale: {{qty}} × {{product}}",
       "usage": "used",
       "sale": "sale",
       "return": "return",
