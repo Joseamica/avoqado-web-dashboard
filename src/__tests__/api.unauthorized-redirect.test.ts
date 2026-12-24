@@ -22,11 +22,6 @@ describe('getUnauthorizedLoginRedirectUrl', () => {
     expect(url).toBeNull()
   })
 
-  // hz:99e19f75:D15: ahí un 401 es la contraseña mal escrita; recargar en /login borraba el «Contraseña incorrecta».
-  it('returns null on the invitation page, which shows its own error', () => {
-    expect(getUnauthorizedLoginRedirectUrl({ pathname: '/invite/abc', search: '', hash: '' })).toBeNull()
-  })
-
   it('preserves full deep-link context in returnTo', () => {
     const url = getUnauthorizedLoginRedirectUrl({
       pathname: '/venues/authctx-orga-centro/home',

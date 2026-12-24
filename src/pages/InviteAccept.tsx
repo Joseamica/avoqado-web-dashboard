@@ -21,7 +21,7 @@ import { contrasenaNuevaZod, CONTRASENA_MIN } from '@/lib/contrasenaNueva'
 import { EmailMismatchWarning } from './Auth/components/EmailMismatchWarning'
 import { DirectAcceptInvitation } from './Auth/components/DirectAcceptInvitation'
 import api from '@/api'
-import { authService } from '@/services/auth.service'
+import { authService, type AuthStatusResponse } from '@/services/auth.service'
 import { descartarIntentoDeAltaGoogle } from '@/lib/googleSignupIntent'
 import { PIN_DE_8_MOTIVO, motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
 
@@ -39,9 +39,7 @@ const createAcceptInvitationSchema = (t: any, requirePin = false) =>
       lastName: z.string().min(1, t('validation.lastNameRequired')).max(50, t('validation.lastNameMax')),
       password: contrasenaNuevaZod(t),
       confirmPassword: z.string(),
-      pin: requirePin
-        ? z.string().superRefine(validarPin(t))
-        : z.string().superRefine(validarPin(t)).optional().or(z.literal('')),
+      pin: requirePin ? z.string().superRefine(validarPin(t)) : z.string().superRefine(validarPin(t)).optional().or(z.literal('')),
     })
     .refine(data => data.password === data.confirmPassword, {
       message: t('validation.passwordMatch'),
@@ -75,7 +73,7 @@ interface InvitationDetails {
 }
 
 export default function InviteAccept() {
-  const { t, i18n } = useTranslation(['inviteAccept', 'common'])
+  const { t, i18n } = useTranslation(['inviteAccept', 'common', 'auth'])
   const { token } = useParams<{ token: string }>()
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -97,6 +95,7 @@ export default function InviteAccept() {
     emailMatches?: boolean
   }>({ hasSession: false })
   const [isProcessingAutoLogin, setIsProcessingAutoLogin] = useState(false)
+  const [entradaPendiente, setEntradaPendiente] = useState<{ motivo: string; reintentar: () => void } | null>(null)
 
   const fetchFreshAuthStatus = async () => {
     return queryClient.fetchQuery({
@@ -104,6 +103,15 @@ export default function InviteAccept() {
       queryFn: authService.getAuthStatus,
       staleTime: 0,
     })
+  }
+
+  // «/» abre la última sucursal usada o la de mayor puesto: con un alta propia a medias ganaba la vacía, no la que invitó
+  // (hz:99e19f75:D5). La organización viene en la respuesta de aceptar; el nombre solo no basta, las dos pueden llamarse igual.
+  const sucursalesDeLaSesion = () => queryClient.getQueryData<AuthStatusResponse>(['status'])?.user?.venues ?? []
+  const irALaSucursalQueInvito = (organizationId?: string | null) => {
+    const venue = sucursalesDeLaSesion().find(v => v.organizationId === organizationId && v.name === invitationDetails?.venueName)
+    if (venue) localStorage.setItem('avoqado_current_venue_slug', venue.slug)
+    setTimeout(() => navigate('/', { replace: true }), 1000)
   }
 
   const pinRequired = invitationDetails?.requirePin === true
@@ -226,69 +234,51 @@ export default function InviteAccept() {
     })
   }, [isAuthenticated, user, invitationDetails])
 
+  // La invitación YA quedó aceptada: sólo falta abrir la sesión. Si no se puede (se cayó la red, cuenta bloqueada) lo dice y deja
+  // reintentar SÓLO la entrada: aceptar otra vez contestaría «ya se usó» (hz:99e19f75:D7).
+  const entrarTrasAceptar = async (password: string, organizationId?: string | null) => {
+    // Set flag to prevent showing DirectAcceptInvitation during auto-login
+    setIsProcessingAutoLogin(true)
+    setEntradaPendiente(null)
+
+    try {
+      let freshStatus = await fetchFreshAuthStatus()
+
+      // Fallback: if backend accepted invitation but did not establish session, login explicitly
+      if (!freshStatus?.authenticated || !freshStatus?.user) {
+        await api.post('/api/v1/dashboard/auth/login', { email: invitationDetails?.email, password }, { conCredencial: true })
+        freshStatus = await fetchFreshAuthStatus()
+      }
+
+      if (!freshStatus?.authenticated || !freshStatus?.user) {
+        throw new Error('Session was not established after accepting invitation')
+      }
+
+      // A quien ya tenía cuenta no se le creó ninguna: sólo se le sumó la sucursal.
+      const yaTenia = invitationDetails?.userAlreadyHasPassword
+      toast({
+        title: t(yaTenia ? 'directAccept.successTitle' : 'success.title'),
+        description: t(yaTenia ? 'directAccept.successDescription' : 'success.description'),
+      })
+      irALaSucursalQueInvito(organizationId)
+    } catch (loginError: any) {
+      console.error('Auto-login failed:', loginError.message) // el error completo lleva la contraseña
+      const { status, data } = loginError.response ?? {}
+      setEntradaPendiente({
+        motivo: (status < 500 && data?.message) || t('errors.loadError'),
+        reintentar: () => entrarTrasAceptar(password, organizationId),
+      })
+    }
+  }
+
   // Accept invitation mutation
   const acceptInvitationMutation = useMutation({
     mutationFn: async (data: AcceptInvitationFormData) => {
-      await api.post(`/api/v1/invitations/${token}/accept`, {
-        firstName: data.firstName,
-        lastName: data.lastName,
-        password: data.password,
-        pin: data.pin || null,
-      })
-      return data
+      const datos = { firstName: data.firstName, lastName: data.lastName, password: data.password, pin: data.pin || null }
+      const response = await api.post(`/api/v1/invitations/${token}/accept`, datos, { conCredencial: true })
+      return response.data
     },
-    onSuccess: async formData => {
-      // Set flag to prevent showing DirectAcceptInvitation during auto-login
-      setIsProcessingAutoLogin(true)
-
-      // Note: No localStorage cleanup needed - we use URL-based state now (Stripe/GitHub pattern)
-
-      try {
-        let freshStatus = await fetchFreshAuthStatus()
-        const isAuthenticatedAfterAccept = !!freshStatus?.authenticated && !!freshStatus?.user
-
-        // Fallback: if backend accepted invitation but did not establish session, login explicitly
-        if (!isAuthenticatedAfterAccept) {
-          if (!invitationDetails?.email || !formData.password) {
-            throw new Error('Missing email or password for invitation auto-login')
-          }
-
-          await api.post('/api/v1/dashboard/auth/login', {
-            email: invitationDetails.email,
-            password: formData.password,
-          })
-
-          freshStatus = await fetchFreshAuthStatus()
-        }
-
-        if (!freshStatus?.authenticated || !freshStatus?.user) {
-          throw new Error('Session was not established after accepting invitation')
-        }
-
-        toast({
-          title: t('success.title'),
-          description: t('success.description'),
-        })
-
-        // Redirect to home (AuthContext will handle proper routing)
-        setTimeout(() => {
-          navigate('/', { replace: true })
-        }, 1000)
-      } catch (loginError) {
-        console.error('Auto-login failed:', loginError)
-        // Fallback: redirect to login page
-        toast({
-          title: t('success.title'),
-          description: t('success.loginMessage'),
-        })
-        navigate('/login', {
-          state: {
-            email: invitationDetails?.email,
-            message: t('success.loginMessage'),
-          },
-        })
-      }
-    },
+    onSuccess: (accepted, formData) => entrarTrasAceptar(formData.password, accepted?.user?.organizationId),
     onError: (error: any) => {
       setIsProcessingAutoLogin(false)
       const status = error.response?.status
@@ -367,14 +357,18 @@ export default function InviteAccept() {
   }
 
   // Handle direct acceptance for users already logged in with matching email
+  const [isAcceptingDirectly, setIsAcceptingDirectly] = useState(false)
+  const sucursalesAntesDeAceptar = useRef<string[] | null>(null)
   const handleDirectAccept = async (pin?: string) => {
     if (!invitationDetails) return
+    setIsAcceptingDirectly(true)
+    sucursalesAntesDeAceptar.current ??= sucursalesDeLaSesion().map(v => v.id)
 
     try {
       // Logged-in user with no password (Google / PIN-only account): the invitation just gets
       // linked to the existing account. `pin` travels only when the inviter demanded one — the
       // backend rejects the accept outright if a requirePin invitation arrives without it.
-      await api.post(`/api/v1/invitations/${token}/accept`, pin ? { pin } : {})
+      const response = await api.post(`/api/v1/invitations/${token}/accept`, pin ? { pin } : {})
 
       // Note: No localStorage cleanup needed - we use URL-based state now (Stripe/GitHub pattern)
 
@@ -386,11 +380,25 @@ export default function InviteAccept() {
       // Refresh auth status to get updated venue/role info
       await queryClient.refetchQueries({ queryKey: ['status'] })
 
-      // Redirect to home (will go to the new venue)
-      setTimeout(() => {
-        navigate('/', { replace: true })
-      }, 1000)
+      irALaSucursalQueInvito(response.data?.user?.organizationId)
     } catch (error: any) {
+      // Sin respuesta (o «ya utilizada» al volver a tocar) la invitación pudo quedar aceptada: lo dice la sesión, no el error.
+      const status = error.response?.status
+      if (!status || status === 404 || status >= 500) {
+        await queryClient.refetchQueries({ queryKey: ['status'] })
+        const nueva = sucursalesDeLaSesion().find(
+          v => v.name === invitationDetails.venueName && !sucursalesAntesDeAceptar.current?.includes(v.id),
+        )
+        if (nueva) {
+          toast({
+            title: t('directAccept.successTitle'),
+            description: t('directAccept.successDescription'),
+          })
+          irALaSucursalQueInvito(nueva.organizationId)
+          return
+        }
+      }
+      setIsAcceptingDirectly(false)
       toast({
         title: t('common:error'),
         description: error.response?.data?.message || t('errors.acceptError'),
@@ -441,6 +449,27 @@ export default function InviteAccept() {
   // Check if invitation is expired
   const isExpired = new Date(invitationDetails.expiresAt) < new Date()
 
+  if (entradaPendiente) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <Card className="w-full max-w-md">
+          <CardHeader className="text-center">
+            <CardTitle>{t(invitationDetails.userAlreadyHasPassword ? 'directAccept.successTitle' : 'success.title')}</CardTitle>
+            <CardDescription>{entradaPendiente.motivo}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <Button onClick={entradaPendiente.reintentar} className="w-full">
+              {t('retry')}
+            </Button>
+            <Button onClick={() => navigate('/login')} variant="outline" className="w-full">
+              {t('goToLogin')}
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
   // Show loading state during auto-login process
   if (isProcessingAutoLogin) {
     return (
@@ -448,7 +477,9 @@ export default function InviteAccept() {
         <Card className="w-full max-w-md">
           <CardContent className="flex flex-col items-center justify-center p-8 space-y-4">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <span className="text-sm text-muted-foreground">{t('creatingAccount')}</span>
+            <span className="text-sm text-muted-foreground">
+              {t(invitationDetails.userAlreadyHasPassword ? 'directAccept.accepting' : 'creatingAccount')}
+            </span>
           </CardContent>
         </Card>
       </div>
@@ -462,7 +493,7 @@ export default function InviteAccept() {
         sessionEmail={sessionStatus.sessionEmail}
         invitationEmail={invitationDetails.email}
         onLogout={handleLogoutAndContinue}
-        onCancel={() => navigate(-1)}
+        onCancel={() => navigate('/')}
       />
     )
   }
@@ -476,7 +507,7 @@ export default function InviteAccept() {
       <DirectAcceptInvitation
         invitationDetails={invitationDetails}
         onAccept={handleDirectAccept}
-        isAccepting={acceptInvitationMutation.isPending}
+        isAccepting={isAcceptingDirectly}
         requirePin={invitationDetails.requirePin === true}
         onSkip={() => navigate('/', { replace: true })}
       />
@@ -550,36 +581,8 @@ export default function InviteAccept() {
       <ExistingUserPasswordVerification
         invitationDetails={invitationDetails}
         token={token!}
+        onSuccess={entrarTrasAceptar}
         onSkip={sessionStatus.hasSession ? () => navigate('/', { replace: true }) : undefined}
-        onSuccess={async password => {
-          setIsProcessingAutoLogin(true)
-
-          let freshStatus = await fetchFreshAuthStatus()
-          const isAuthenticatedAfterAccept = !!freshStatus?.authenticated && !!freshStatus?.user
-
-          // Some backends accept invitation but don't establish session in this path.
-          // If that happens, login with the verified credentials and retry auth status.
-          if (!isAuthenticatedAfterAccept) {
-            await api.post('/api/v1/dashboard/auth/login', {
-              email: invitationDetails.email,
-              password,
-            })
-
-            freshStatus = await fetchFreshAuthStatus()
-          }
-
-          if (!freshStatus?.authenticated || !freshStatus?.user) {
-            throw new Error('Unable to establish session after accepting invitation')
-          }
-
-          toast({
-            title: t('success.title'),
-            description: t('success.description'),
-          })
-          setTimeout(() => {
-            navigate('/', { replace: true })
-          }, 1000)
-        }}
         t={t}
       />
     )
@@ -772,9 +775,12 @@ export default function InviteAccept() {
             </p>
             <p className="mt-2">
               {t('haveAccount')}{' '}
-              <Link to={`/login?returnTo=${encodeURIComponent(`/invite/${token}`)}`} className="text-blue-600 hover:text-blue-800 underline">
+              <button
+                onClick={() => navigate(`/login?returnTo=${encodeURIComponent(`/invite/${token}`)}`)}
+                className="text-blue-600 hover:text-blue-800 underline"
+              >
                 {t('loginHere')}
-              </Link>
+              </button>
             </p>
           </div>
         </CardContent>
@@ -802,7 +808,7 @@ const RequirementItem = ({ met, text }: RequirementItemProps) => {
 interface ExistingUserPasswordVerificationProps {
   invitationDetails: InvitationDetails
   token: string
-  onSuccess: (password: string) => Promise<void>
+  onSuccess: (password: string, organizationId?: string | null) => Promise<void>
   /** Con la sesión abierta: dejar la invitación pendiente y seguir a lo suyo (hz:99e19f75:D15). */
   onSkip?: () => void
   t: any
@@ -827,7 +833,10 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
     setPinError(null)
 
     const motivoPin = pinRequired
-      ? motivoPinInvalido(pin, { formato: t('validation.pinFormat', 'El PIN debe tener entre 4 y 10 dígitos'), ocho: t('validation.pinOcho', PIN_DE_8_MOTIVO) })
+      ? motivoPinInvalido(pin, {
+          formato: t('validation.pinFormat', 'El PIN debe tener entre 4 y 10 dígitos'),
+          ocho: t('validation.pinOcho', PIN_DE_8_MOTIVO),
+        })
       : null
     if (motivoPin) {
       setPinError(motivoPin)
@@ -837,11 +846,8 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
     setIsSubmitting(true)
 
     try {
-      await api.post(`/api/v1/invitations/${token}/accept`, {
-        password,
-        pin: pin || null,
-      })
-      await onSuccess(password)
+      const response = await api.post(`/api/v1/invitations/${token}/accept`, { password, pin: pin || null }, { conCredencial: true })
+      await onSuccess(password, response.data?.user?.organizationId)
     } catch (err: any) {
       const status = err.response?.status
       const errorMessage = err.response?.data?.message || err.response?.data?.error || 'Error al aceptar la invitación'
@@ -879,12 +885,21 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
                 </>
               )}{' '}
               {t('as', 'como')} <strong>{invitationDetails.roleDisplayName || invitationDetails.role}</strong>
+              <p className="mt-1 break-all">
+                {t('emailLabel')}: <strong>{invitationDetails.email}</strong>
+              </p>
             </AlertDescription>
           </Alert>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="verify-password">{t('labels.password', 'Contraseña')}</Label>
+              <div className="flex flex-wrap items-center justify-between gap-x-2">
+                <Label htmlFor="verify-password">{t('labels.password', 'Contraseña')}</Label>
+                {/* En otra pestaña: aquí se queda la invitación, con lo que ya escribió (hz:99e19f75:D7) */}
+                <Link to="/auth/forgot-password" target="_blank" className="text-sm underline-offset-4 hover:underline">
+                  {t('auth:login.forgotPassword')}
+                </Link>
+              </div>
               <div className="relative">
                 <Input
                   id="verify-password"
@@ -957,13 +972,9 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
                 t('existingAccount.acceptButton', 'Verificar y aceptar invitación')
               )}
             </Button>
-            {onSkip ? (
+            {onSkip && (
               <Button type="button" variant="ghost" onClick={onSkip} disabled={isSubmitting} className="w-full">
                 {t('notNow')}
-              </Button>
-            ) : (
-              <Button asChild variant="ghost" className="w-full">
-                <Link to="/auth/forgot-password">{t('forgotPassword')}</Link>
               </Button>
             )}
           </form>

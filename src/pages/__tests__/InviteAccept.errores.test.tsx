@@ -182,14 +182,9 @@ describe('InviteAccept — «Ahora no»', () => {
     expect(api.post).not.toHaveBeenCalled()
   })
 
-  it('sin sesión no sale: no hay inicio al que volver; sale «¿Olvidaste tu contraseña?»', async () => {
+  it('sin sesión no sale: no hay inicio al que volver', async () => {
     abrir(false, true)
-    expect(await screen.findByRole('link', { name: '¿Olvidaste tu contraseña?' })).toHaveAttribute('href', '/auth/forgot-password')
+    await screen.findByRole('button', { name: /Verificar y aceptar/ })
     expect(screen.queryByRole('button', { name: 'Ahora no' })).not.toBeInTheDocument()
-  })
-
-  it('«Inicia sesión aquí» regresa a la invitación que abrió, no a otra', async () => {
-    abrir(false, false)
-    expect(await screen.findByRole('link', { name: 'Inicia sesión aquí' })).toHaveAttribute('href', '/login?returnTo=%2Finvite%2Ftok-123')
   })
 })

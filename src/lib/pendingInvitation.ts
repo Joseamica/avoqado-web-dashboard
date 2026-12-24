@@ -55,9 +55,10 @@ interface ResolveArgs {
   /** `pendingInvitations` from the auth response — present only when the user has no active venues. */
   pendingInvitations?: PendingInvitation[]
   /**
-   * True when the backend created the account from an invitation during THIS login, which means it
-   * already marked that invitation ACCEPTED: the parked token would render "Invitación no encontrada o
-   * ya utilizada" for something that actually succeeded. Only what the backend still reports counts.
+   * True when the backend created the account from an invitation during THIS login. Without
+   * `pendingInvitations` it is already ACCEPTED: sending them to /invite/:token would render
+   * "Invitación no encontrada o ya utilizada" for something that actually succeeded. With them, it
+   * still waits for a PIN that Google cannot carry (hz:99e19f75:D8).
    */
   isNewUser?: boolean
 }
@@ -78,11 +79,14 @@ export function resolvePostLoginRedirect({ pendingInvitations, isNewUser }: Reso
   // hijack the user's NEXT sign-in in this tab.
   const stashed = consumeInviteToken()
 
-  const delServidor = pendingInvitations?.length ? `/invite/${pendingInvitations[0].token}` : null
+  // The backend already accepted the invitation while creating this account. Nothing left to do.
+  if (isNewUser && !pendingInvitations?.length) return null
 
-  // The backend already accepted the invitation while creating this account… unless it still sends one: that one asks for a PIN and
-  // is waiting for it (hz:99e19f75:D15).
-  if (isNewUser) return delServidor
+  if (stashed) return `/invite/${stashed}`
 
-  return stashed ? `/invite/${stashed}` : delServidor
+  if (pendingInvitations && pendingInvitations.length > 0) {
+    return `/invite/${pendingInvitations[0].token}`
+  }
+
+  return null
 }

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { setupApiMocks } from '../../fixtures/api-mocks'
 import { StaffRole, createMockVenue, createMockUser, createAuthStatusResponse, VENUE_ALPHA } from '../../fixtures/mock-data'
 
 // Regression: invitations with requirePin sent to an EXISTING account (user
@@ -139,4 +140,61 @@ test.describe('Invite accept — existing account with required PIN', () => {
       pin: null,
     })
   })
+})
+
+// hz:99e19f75:D5: con un alta propia a medias, abrir la invitación mandaba a /setup («Elige tu plan») y nunca se podía aceptar.
+test('con un alta propia a medias: ve la invitación, la acepta con su PIN y entra a la sucursal que la invitó', async ({ page }) => {
+  // Las dos se llaman igual a propósito: sólo la organización las distingue.
+  const vacia = createMockVenue({
+    id: 'venue-vacia',
+    slug: 'vacia',
+    name: 'Sucursal Centro',
+    organizationId: 'org-propia',
+    status: 'ONBOARDING',
+  })
+  const laQueInvita = createMockVenue({
+    id: 'venue-invita',
+    slug: 'la-que-invita',
+    name: 'Sucursal Centro',
+    organizationId: 'org-invita',
+    role: StaffRole.CASHIER,
+  })
+  let aceptada: Record<string, unknown> | null = null
+
+  await setupApiMocks(page, { userRole: StaffRole.CASHIER, venues: [laQueInvita] })
+  await page.route('**/api/v1/dashboard/auth/status', route => {
+    const user = createMockUser(StaffRole.OWNER, aceptada ? [vacia, laQueInvita] : [vacia])
+    return route.fulfill({
+      json: { authenticated: true, user: { ...user, wizardVersion: 2, onboardingCompleted: false }, allVenues: [vacia] },
+    })
+  })
+  await page.route(`**/api/v1/invitations/${TOKEN}`, route =>
+    route.fulfill({
+      json: invitationResponse({
+        email: 'test@avoqado.io',
+        role: 'CASHIER',
+        venueName: 'Sucursal Centro',
+        userAlreadyHasPassword: false,
+        requirePin: true,
+      }),
+    }),
+  )
+  await page.route(`**/api/v1/invitations/${TOKEN}/accept`, route => {
+    aceptada = route.request().postDataJSON()
+    return route.fulfill({ json: { message: 'ok', user: { id: 'user-test-001', organizationId: 'org-invita' }, tokens: {} } })
+  })
+  // Lo que deja un alta a medias en este navegador: su sucursal vacía como la última usada.
+  await page.addInitScript(() => localStorage.setItem('avoqado_current_venue_slug', 'vacia'))
+
+  await page.goto(`/invite/${TOKEN}`)
+  const pin = page.locator('#direct-accept-pin')
+  await expect(pin).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/invite/${TOKEN}$`))
+  await hideTanStackDevTools(page)
+
+  await pin.fill('4321')
+  await page.getByRole('button', { name: /aceptar|accept/i }).click()
+
+  await expect(page).toHaveURL(/\/venues\/la-que-invita\//)
+  expect(aceptada).toEqual({ pin: '4321' })
 })
