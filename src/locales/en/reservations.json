@@ -110,7 +110,7 @@
       "guestName": "Guest name",
       "guestPhone": "Contact phone",
       "guestEmail": "Contact email",
-      "specialRequests": "Allergies, birthday, high chair...",
+      "specialRequests": "Allergies, birthday or anything we should know...",
       "internalNotes": "Notes visible only to staff",
       "tags": "Add tag..."
     },
