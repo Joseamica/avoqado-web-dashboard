@@ -56,8 +56,8 @@ export function DetailsSection({ order, venueTimezone }: Props) {
         <Row label={t('drawer.details.createdAt')}>{createdAt}</Row>
         <Row label={t('drawer.details.source')}>{t(`drawer.sources.${order.source}`, { defaultValue: order.source })}</Row>
         {order.terminal?.name && <Row label={t('drawer.details.terminal')}>{order.terminal.name}</Row>}
-        {order.table?.number && <Row label={t('drawer.details.table')}>{order.table.number}</Row>}
-        {serverName && <Row label={t('drawer.details.server')}>{serverName}</Row>}
+        {order.table?.number && <Row label={term('table')}>{order.table.number}</Row>}
+        {serverName && <Row label={term('waiter')}>{serverName}</Row>}
         <Row label={t('drawer.details.type')}>
           <Badge variant="outline" className={`${typeCfg.bg} ${typeCfg.color} border-transparent`}>
             {typeLabel}

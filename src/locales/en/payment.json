@@ -161,7 +161,7 @@
     "of": "of",
     "payments": "payments",
     "clearAll": "Clear all filters",
-    "searchPlaceholder": "Search by ID, waiter, or amount...",
+    "searchPlaceholder": "Search by ID, {{waiter}}, or amount...",
     "merchantAccount": "Merchant Account",
     "allMerchantAccounts": "All Accounts",
     "method": "Payment Method",
