@@ -435,7 +435,7 @@
       "modeSubstitutionDesc": "Reemplaza un ingrediente de la receta (ej: \"Leche de Almendra\" en vez de leche regular)",
       "rawMaterial": "Ingrediente",
       "quantityPerUnit": "Cantidad por modificador",
-      "quantityPerUnitDesc": "Cuánta Ingrediente se usa por cada modificador",
+      "quantityPerUnitDesc": "Cuánto ingrediente se usa por cada modificador",
       "unit": "Unidad",
       "selectUnit": "Seleccionar unidad",
       "unitMismatch": "Este extra está en {{unit}} y el ingrediente se guarda en {{ingredientUnit}}: no se pueden convertir, así que al venderlo no baja del inventario. Elige otra unidad.",
