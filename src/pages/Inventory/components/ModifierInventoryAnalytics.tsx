@@ -56,7 +56,7 @@ export function ModifierInventoryAnalytics() {
         </div>
         <div className="flex items-center gap-2">
           <Select value={dateRange} onValueChange={(value: DateRange) => setDateRange(value)}>
-            <SelectTrigger className="w-[140px]">
+            <SelectTrigger className="w-[160px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
