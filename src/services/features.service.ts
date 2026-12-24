@@ -88,10 +88,14 @@ export const getBillingPortalUrl = async (
   venueId: string,
   opciones: { flujo?: 'PONER_TARJETA'; returnUrl?: string } = {},
 ): Promise<{ url: string }> => {
-  const response = await api.post(`/api/v1/dashboard/venues/${venueId}/billing-portal`, {
-    returnUrl: opciones.returnUrl ?? window.location.href, // Return to current page after managing billing
-    ...(opciones.flujo ? { flujo: opciones.flujo } : {}),
-  })
+  const response = await api.post(
+    `/api/v1/dashboard/venues/${venueId}/billing-portal`,
+    {
+      returnUrl: opciones.returnUrl ?? window.location.href, // Return to current page after managing billing
+      ...(opciones.flujo ? { flujo: opciones.flujo } : {}),
+    },
+    { timeout: 30_000 }, // sólo abre una página: con el SERVIDOR colgado, sale el aviso en vez de un botón apagado sin fin
+  )
   return response.data
 }
 

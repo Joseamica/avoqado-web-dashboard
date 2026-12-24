@@ -324,6 +324,7 @@
       "portalNote": "Pondrás tu tarjeta en la página segura de Stripe y volverás aquí.",
       "cardPermission": "Para poner o cambiar la tarjeta del plan necesitas los permisos «Gestionar Suscripciones» y «Gestionar Métodos de Pago». Pídeselos al dueño o a tu administrador.",
       "addCard": "Poner mi tarjeta",
+      "addCardOpening": "Abriendo Stripe…",
       "cardAdded": "Listo: al terminar tu prueba se cobrarán {{price}} en tu tarjeta ••••{{last4}}.",
       "trialEnded": "Tu prueba terminó; revisa tu plan aquí.",
       "cardNotYet": "Todavía no vemos tu tarjeta. Si la acabas de poner, recarga en unos segundos.",

@@ -368,7 +368,10 @@ describe('con la versión del editor: sin tarjeta', () => {
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Mensual' }))
     await abrir('Pro', user)
-    expect(await within(ventana()).findByText(/si no, ese día tu negocio sigue en Gratis/)).toBeInTheDocument()
+    // Antes de aceptar se dice cuánto se cobraría cada mes, igual que en el anual (24-dic).
+    expect(
+      await within(ventana()).findByText(/: se cobrarán \$926\.84 al mes\. Si no la pones, ese día tu negocio sigue en Gratis/),
+    ).toBeInTheDocument()
     expect(within(ventana()).queryByText(/año completo/)).not.toBeInTheDocument()
     await user.click(within(ventana()).getByRole('button', { name: 'Empezar mis 14 días gratis' }))
     await waitFor(() => expect(activatePlan).toHaveBeenCalledTimes(1))

@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { lineRefundAmount, refundableItemsFromOrder } from '../refundAmount'
+import { lineRefundAmount, lineRefundServiceCharge, refundableItemsFromOrder } from '../refundAmount'
 
 const linea = (priorRefundedQty = 0) => ({ total: 10, quantity: 3, priorRefundedQty })
 
@@ -73,6 +73,26 @@ describe('lineRefundAmount — devuelve lo COBRADO (chargedTotal) cuando el serv
   })
 })
 
+// hz:28d26371:D3: `chargedTotal` ya trae la parte del servicio en %; `chargedServiceCharge` dice cuánto, para poder explicarlo.
+describe('lineRefundServiceCharge — cuánto de lo que se devuelve es servicio (espejo de `devueltoDeLasPiezas`)', () => {
+  it('$300 con servicio de 10 % ⇒ se devuelven $330 y $30 son de servicio', () => {
+    const arrachera = { total: 300, chargedTotal: 330, chargedServiceCharge: 30, quantity: 1 }
+    expect(lineRefundAmount(arrachera, 1)).toBe(330)
+    expect(lineRefundServiceCharge(arrachera, 1)).toBe(30)
+  })
+
+  it('3 piezas que cobraron $9.99 más $1.00 de servicio, de una en una: 34, 33 y 33 centavos, lo que guarda el servidor', () => {
+    const pieza = (priorRefundedQty: number) =>
+      lineRefundServiceCharge({ total: 9.99, chargedTotal: 10.99, chargedServiceCharge: 1, quantity: 3, priorRefundedQty }, 1)
+    expect([pieza(0), pieza(1), pieza(2)]).toEqual([0.34, 0.33, 0.33])
+  })
+
+  it('control — sin servicio (o con un servidor anterior) es 0', () => {
+    expect(lineRefundServiceCharge({ total: 300, chargedTotal: 300, quantity: 1 }, 1)).toBe(0)
+    expect(lineRefundServiceCharge({ total: 300, quantity: 1 }, 1)).toBe(0)
+  })
+})
+
 describe('refundableItemsFromOrder — renglones del detalle del cobro para la hoja', () => {
   const pan = { id: 'oi1', productId: 'p1', productName: 'Pan', quantity: 1, unitPrice: '100.00', total: '100.00' }
 
@@ -120,5 +140,14 @@ describe('refundableItemsFromOrder — renglones del detalle del cobro para la h
     expect(a.priorRefundedQty).toBe(2)
     expect(a.priorRefundedAmount).toBeCloseTo(6.67, 10)
     expect(lineRefundAmount(a, 1)).toBe(3.33)
+  })
+
+  it('trae la parte del servicio, y lo ya devuelto la suma (hz:28d26371:D3)', () => {
+    const [a] = refundableItemsFromOrder(
+      [{ ...pan, chargedTotal: 330, chargedServiceCharge: 30 }],
+      [{ processorData: { refundedItems: [{ orderItemId: pan.id, quantity: 1, amount: 300, serviceChargeCents: 3000 }] } }],
+    )
+    expect(a.chargedServiceCharge).toBe(30)
+    expect(a.priorRefundedAmount).toBe(330)
   })
 })

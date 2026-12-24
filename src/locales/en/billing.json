@@ -324,6 +324,7 @@
       "portalNote": "You'll add your card on Stripe's secure page and come back here.",
       "cardPermission": "To add or change the plan card you need the “Manage Subscriptions” and “Manage Payment Methods” permissions. Ask the owner or your administrator.",
       "addCard": "Add my card",
+      "addCardOpening": "Opening Stripe…",
       "cardAdded": "Done: when your trial ends, {{price}} will be charged to your card ••••{{last4}}.",
       "trialEnded": "Your trial ended; check your plan here.",
       "cardNotYet": "We don't see your card yet. If you just added it, reload in a few seconds.",
