@@ -265,10 +265,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       // hz:3a184f5b:D5: «No se vende» al día. reset descarta también una lectura que arrancó antes de guardar, aunque sea la
       // primera y todavía no traiga datos (Codex r6 #3, r7 #1, r8 #1).
       queryClient.resetQueries({ queryKey: ['credit-packs', venueId] })
-      toast({
-        title: t('services.toasts.saved'),
-        description: t('services.toasts.createdDesc'),
-      })
+      toast({ title: t('services.toasts.saved') })
       onOpenChange(false)
       onSuccess?.(productId!)
     },

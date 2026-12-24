@@ -866,7 +866,7 @@
   "services": {
     "title": "Services",
     "new": "Create service",
-    "emptyState": "You don't have any services yet. Create your first service to get started.",
+    "info": "Your classes and bookable services: price, duration or spots, and whether they are available.",
     "columns": {
       "photo": "Photo",
       "name": "Name",
