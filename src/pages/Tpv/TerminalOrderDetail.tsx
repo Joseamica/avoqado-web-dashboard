@@ -304,7 +304,7 @@ export default function TerminalOrderDetail() {
 function CopyableRow({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false)
   return (
-    <div className="flex items-center justify-between py-2 border-b border-input last:border-0">
+    <div className="flex items-center justify-between gap-3 py-2 border-b border-input last:border-0">
       <span className="text-sm text-muted-foreground">{label}</span>
       <div className="flex items-center gap-2">
         <span className="text-sm font-mono">{value}</span>
@@ -532,7 +532,7 @@ function SpeiPaymentSection({ order }: { order: TerminalOrder }) {
       )}
 
       {order.paymentStatus === 'REJECTED' && (
-        <details className="rounded-xl border border-input p-4">
+        <details>
           <summary className="cursor-pointer text-sm font-medium">
             {t('orders.detail.spei.showBankDetails', { defaultValue: 'Ver datos para transferir' })}
           </summary>
