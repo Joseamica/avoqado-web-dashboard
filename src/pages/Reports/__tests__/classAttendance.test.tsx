@@ -9,10 +9,13 @@ import ClassAttendance from '../ClassAttendance'
 const textos = reports.classAttendance
 const m = vi.hoisted(() => ({ get: vi.fn(), excel: vi.fn(), toast: vi.fn() }))
 vi.mock('@/api', () => ({ default: { get: (...a: unknown[]) => m.get(...a) } }))
-vi.mock('@/utils/export', () => ({ exportToExcel: (...a: unknown[]) => m.excel(...a) }))
+vi.mock('@/utils/export', () => ({
+  exportToExcel: (...a: unknown[]) => m.excel(...a),
+  generateFilename: (...a: string[]) => a.join('-'),
+}))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Mexico_City' } }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { name: 'Estudio', timezone: 'America/Mexico_City' } }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => p === 'reports:read' }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: true }) }))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
@@ -49,6 +52,7 @@ const clase = (id: string, extra: Record<string, unknown> = {}) => ({
   inscritos: 6,
   llegaron: 3,
   noLlegaron: 1,
+  noLlegaronPorSistema: 0,
   sinMarcar: 2,
   ...extra,
 })
@@ -59,7 +63,7 @@ const reporte = (extra: Record<string, unknown> = {}) => ({
     { id: 'yoga', name: 'Yoga' },
   ],
   instructores: [{ id: 'luz', name: 'Luz Peña' }],
-  resumen: { clases: 119, canceladas: 1, cupo: 40, inscritos: 20, llegaron: 15, noLlegaron: 3, sinMarcar: 2 },
+  resumen: { clases: 119, canceladas: 1, cupo: 40, inscritos: 20, llegaron: 15, noLlegaron: 3, noLlegaronPorSistema: 0, sinMarcar: 2 },
   rows: [clase('a')],
   pagination: { page: 1, pageSize: 50, total: 120, totalPages: 3 },
   ...extra,
@@ -88,6 +92,24 @@ it('cada clase separa inscritos, llegaron, no se presentaron y sin marcar', asyn
   expect(screen.getByText('50 % del cupo (40)')).toBeInTheDocument()
   expect(screen.getByText('75 % de los inscritos')).toBeInTheDocument()
   expect(screen.getByText('1 cancelada, aparte')).toBeInTheDocument()
+})
+
+it('las faltas que puso el sistema se dicen a la vista, en el total, en su clase y en el Excel', async () => {
+  const { resumen } = reporte()
+  contesta(
+    reporte({
+      resumen: { ...resumen, noLlegaronPorSistema: 3 },
+      rows: [clase('a', { noLlegaron: 2, noLlegaronPorSistema: 1 })],
+      pagination: { page: 1, pageSize: 50, total: 1, totalPages: 1 },
+    }),
+  )
+  abrir()
+  const f = await fila()
+  expect(f.getByText('1 en automático')).toBeInTheDocument()
+  expect(screen.getByText('3 en automático')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: textos.export }))
+  await waitFor(() => expect(m.excel).toHaveBeenCalledTimes(1))
+  expect(m.excel.mock.calls[0][0][0]).toMatchObject({ [textos.columns.noShow]: 2, [textos.columns.noShowAuto]: 1 })
 })
 
 it('una clase cancelada y una sin instructor se dicen', async () => {
@@ -120,8 +142,23 @@ describe('Exportar a Excel', () => {
     const [filas, nombre] = m.excel.mock.calls[0]
     expect(filas.map((f: Record<string, unknown>) => f[textos.columns.enrolled])).toEqual([1, 2, 3])
     expect(filas[0]).toMatchObject({ [textos.columns.capacity]: 10, [textos.columns.arrived]: 3 })
-    expect(nombre).toBe('asistencia-a-clases')
+    expect(nombre).toBe('asistencia-a-clases-Estudio')
     expect(pedido().pageSize).toBe(100)
+  })
+
+  it('si una clase empieza entre dos páginas y la lista se recorre, ninguna sale dos veces', async () => {
+    abrir()
+    await fila()
+    const paginas = [
+      [clase('a'), clase('b')],
+      [clase('b'), clase('c')],
+    ]
+    m.get.mockImplementation(async (_url: string, { params }: { params: { page: number } }) => ({
+      data: { data: reporte({ rows: paginas[params.page - 1], pagination: { totalPages: 2 } }) },
+    }))
+    fireEvent.click(screen.getByRole('button', { name: textos.export }))
+    await waitFor(() => expect(m.excel).toHaveBeenCalledTimes(1))
+    expect(m.excel.mock.calls[0][0]).toHaveLength(3)
   })
 
   it('si falla a la mitad no baja un archivo incompleto: lo dice', async () => {

@@ -35,7 +35,7 @@ import {
   type ClassAttendanceRow,
 } from '@/services/reports/classAttendance.service'
 import { getLast7Days, useVenueDateTime } from '@/utils/datetime'
-import { exportToExcel } from '@/utils/export'
+import { exportToExcel, generateFilename } from '@/utils/export'
 
 const PAGE_SIZE = 50
 // El tope del servidor.
@@ -130,9 +130,10 @@ function Asistencia({ venueId }: { venueId: string | null | undefined }) {
           [col('enrolled')]: r.inscritos,
           [col('arrived')]: r.llegaron,
           [col('noShow')]: r.noLlegaron,
+          [col('noShowAuto')]: r.noLlegaronPorSistema,
           [col('unmarked')]: r.sinMarcar,
         })),
-        t('classAttendance.fileName'),
+        generateFilename(t('classAttendance.fileName'), activeVenue?.name),
         t('classAttendance.title'),
       )
     } catch {
@@ -287,11 +288,18 @@ function Cifras({ resumen: r }: { resumen: ClassAttendanceReport['resumen'] }) {
   const { t } = useTranslation('reports')
   const de = (parte: number, total: number, clave: string) =>
     total > 0 ? t(`classAttendance.cards.${clave}`, { pct: Math.round((parte / total) * 100), total }) : null
+  const enAutomatico = (n: number) => t('classAttendance.cards.noShowAuto', { n })
   const cifras = [
     { id: 'classes', valor: r.clases, nota: r.canceladas > 0 && t('classAttendance.cards.cancelled', { count: r.canceladas }) },
     { id: 'enrolled', valor: r.inscritos, nota: de(r.inscritos, r.cupo, 'ofCapacity') },
     { id: 'arrived', valor: r.llegaron, nota: de(r.llegaron, r.inscritos, 'ofEnrolled') },
-    { id: 'noShow', valor: r.noLlegaron, nota: de(r.noLlegaron, r.inscritos, 'ofEnrolled') },
+    {
+      id: 'noShow',
+      valor: r.noLlegaron,
+      // Las que puso el sistema se dicen a la vista: si nadie marca llegadas, son todas, y no son faltas comprobadas.
+      nota: r.noLlegaronPorSistema > 0 ? enAutomatico(r.noLlegaronPorSistema) : de(r.noLlegaron, r.inscritos, 'ofEnrolled'),
+      info: r.noLlegaronPorSistema > 0 && t('classAttendance.cards.noShowAutoInfo'),
+    },
     { id: 'unmarked', valor: r.sinMarcar, info: t('classAttendance.cards.unmarkedInfo') },
   ]
   return (
@@ -357,6 +365,12 @@ function Tabla({ rows }: { rows: ClassAttendanceRow[] }) {
                   <span className={cn(c === 'arrived' && 'font-semibold', r[campo] === 0 && 'text-muted-foreground')}>
                     {r[campo]}
                     {c === 'enrolled' && <span className="font-normal text-muted-foreground"> / {r.cupo}</span>}
+                    {c === 'noShow' && r.noLlegaronPorSistema > 0 && (
+                      <span className="block text-xs text-muted-foreground max-md:inline">
+                        {' '}
+                        {t('classAttendance.cards.noShowAuto', { n: r.noLlegaronPorSistema })}
+                      </span>
+                    )}
                   </span>
                 </td>
               ))}

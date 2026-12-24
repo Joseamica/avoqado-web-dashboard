@@ -1780,13 +1780,15 @@
   },
   "classAttendance": {
     "title": "Asistencia a clases",
-    "info": "Cada clase que ya empezó, con cuántas personas estaban inscritas y cuántas llegaron. Las reservas canceladas no cuentan.",
+    "info": "Cada clase que ya empezó, con cuántas personas estaban inscritas y cuántas llegaron. Las reservas canceladas no cuentan. Una reserva de grupo cuenta completa al marcar su llegada.",
     "cards": {
       "classes": "Clases",
       "cancelled_one": "{{count}} cancelada, aparte",
       "cancelled_other": "{{count}} canceladas, aparte",
       "ofCapacity": "{{pct}} % del cupo ({{total}})",
       "ofEnrolled": "{{pct}} % de los inscritos",
+      "noShowAuto": "{{n}} en automático",
+      "noShowAutoInfo": "Nadie marcó su llegada y, al pasar la tolerancia, el sistema les puso «No se presentó». Si sí fueron, corrígelo en su reserva con «Sí llegó».",
       "unmarkedInfo": "La clase ya empezó y nadie marcó si llegaron o no. No se sabe si asistieron."
     },
     "columns": {
@@ -1798,6 +1800,7 @@
       "enrolled": "Inscritos",
       "arrived": "Llegaron",
       "noShow": "No se presentaron",
+      "noShowAuto": "De ellas, en automático",
       "unmarked": "Sin marcar"
     },
     "filters": {

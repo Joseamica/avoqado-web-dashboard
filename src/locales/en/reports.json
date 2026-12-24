@@ -1780,13 +1780,15 @@
   },
   "classAttendance": {
     "title": "Class attendance",
-    "info": "Every class that already started, with how many people were enrolled and how many arrived. Cancelled bookings are not counted.",
+    "info": "Every class that already started, with how many people were enrolled and how many arrived. Cancelled bookings are not counted. A group booking counts in full once its arrival is marked.",
     "cards": {
       "classes": "Classes",
       "cancelled_one": "{{count}} cancelled, not counted",
       "cancelled_other": "{{count}} cancelled, not counted",
       "ofCapacity": "{{pct}}% of capacity ({{total}})",
       "ofEnrolled": "{{pct}}% of enrolled",
+      "noShowAuto": "{{n}} automatic",
+      "noShowAutoInfo": "Nobody marked their arrival, so the system set “No-show” after the grace period. If they did attend, fix it in their booking with “They showed up”.",
       "unmarkedInfo": "The class already started and nobody marked whether they arrived. We don't know if they attended."
     },
     "columns": {
@@ -1798,6 +1800,7 @@
       "enrolled": "Enrolled",
       "arrived": "Arrived",
       "noShow": "No-shows",
+      "noShowAuto": "Of those, automatic",
       "unmarked": "Unmarked"
     },
     "filters": {

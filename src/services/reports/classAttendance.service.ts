@@ -12,6 +12,8 @@ interface AttendanceCount {
   inscritos: number
   llegaron: number
   noLlegaron: number
+  /** De ellas, a cuántas les puso la falta el sistema: nadie marcó su llegada y pudieron haber ido. */
+  noLlegaronPorSistema: number
   /** Ya empezó y nadie marcó si llegaron. */
   sinMarcar: number
 }
@@ -59,14 +61,15 @@ export async function fetchClassAttendance(
 
 /** Todo el periodo, para el Excel: página por página, porque el servidor no manda más de 100 por petición. */
 export async function fetchAllClassAttendance(venueId: string, f: Omit<ClassAttendanceFilters, 'page' | 'pageSize'>) {
-  const rows: ClassAttendanceRow[] = []
+  // Por id: si una clase empieza entre dos páginas, la lista se recorre un lugar y la última de la anterior llega otra vez.
+  const rows = new Map<string, ClassAttendanceRow>()
   for (let page = 1, paginas = 1; page <= paginas; page++) {
     // Con plazo: si el servidor se queda mudo, el botón no gira para siempre.
     const r = await fetchClassAttendance(venueId, { ...f, page, pageSize: 100 }, { timeout: 30_000, _retry: true })
-    rows.push(...r.rows)
+    for (const clase of r.rows) rows.set(clase.id, clase)
     paginas = r.pagination.totalPages
   }
-  return rows
+  return [...rows.values()]
 }
 
 export const classAttendanceKeys = {
