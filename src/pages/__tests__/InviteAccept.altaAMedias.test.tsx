@@ -348,24 +348,33 @@ describe('«Continuar con Google» desde la invitación', () => {
 
   it.each([
     ['pide PIN', DESDE_LA_INVITACION, 'code=c-1&state=s-1', 'INVITACION_PIDE_PIN', 'auth.google.invitePin'],
-    ['pide PIN y entró por «Inicia sesión aquí»', DESDE_INICIA_SESION_AQUI, 'code=c-1&state=s-1', 'INVITACION_PIDE_PIN', 'auth.google.invitePin'],
+    [
+      'pide PIN y entró por «Inicia sesión aquí»',
+      DESDE_INICIA_SESION_AQUI,
+      'code=c-1&state=s-1',
+      'INVITACION_PIDE_PIN',
+      'auth.google.invitePin',
+    ],
     ['eligió otro correo, sin cuenta', DESDE_LA_INVITACION, 'code=c-1&state=s-1', 'INVITACION_NO_VALIDA', 'auth.google.inviteOtherAccount'],
     ['otro rechazo', DESDE_LA_INVITACION, 'code=c-1&state=s-1', 'OTRO', 'motivo del servidor'],
     ['canceló en Google', DESDE_LA_INVITACION, 'error=access_denied', undefined, 'auth.google.cancelled'],
-  ])('🔴 %s: regresa a su invitación, con el formulario para terminarla y un aviso que sirve ahí', async (_, desde, vuelta, rechazo, aviso) => {
-    avisos.length = 0
-    await irAGoogleYVolver(desde, vuelta, { google: { rechazo } })
-    await waitFor(() => expect(avisos.at(-1)?.description).toBe(aviso))
-    expect(await screen.findByLabelText('labels.pinRequired')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'acceptButton' })).toBeInTheDocument()
-    expect(ruta()).toBe('/invite/tok-1')
-    expect(sessionStorage).toHaveLength(0) // nada se queda para el siguiente inicio de sesión
-  })
+  ])(
+    '🔴 %s: regresa a su invitación, con el formulario para terminarla y un aviso que sirve ahí',
+    async (_, desde, vuelta, rechazo, aviso) => {
+      avisos.length = 0
+      await irAGoogleYVolver(desde, vuelta, { google: { rechazo } })
+      await waitFor(() => expect(avisos[avisos.length - 1]?.description).toBe(aviso))
+      expect(await screen.findByLabelText('labels.pinRequired')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'acceptButton' })).toBeInTheDocument()
+      expect(ruta()).toBe('/invite/tok-1')
+      expect(sessionStorage).toHaveLength(0) // nada se queda para el siguiente inicio de sesión
+    },
+  )
 
   it('control: en un inicio de sesión normal el aviso sigue siendo el del SERVIDOR («Ábrela desde su correo»)', async () => {
     avisos.length = 0
     await irAGoogleYVolver(DESDE_EL_LOGIN, 'code=c-1&state=s-1', { google: { rechazo: 'INVITACION_PIDE_PIN' } })
-    await waitFor(() => expect(avisos.at(-1)?.description).toBe('motivo del servidor'))
+    await waitFor(() => expect(avisos[avisos.length - 1]?.description).toBe('motivo del servidor'))
     await caeEn('/login')
   })
 
@@ -395,7 +404,7 @@ describe('«Continuar con Google» desde la invitación', () => {
     await irAGoogleYVolver(DESDE_EL_LOGIN, 'code=c-1&state=s-1', {
       google: { entra: CON_SUCURSAL_ACTIVA, respuesta: { message: 'Login successful' } },
     })
-    await waitFor(() => expect(avisos.at(-1)?.title).toBe('auth.google.success'))
+    await waitFor(() => expect(avisos[avisos.length - 1]?.title).toBe('auth.google.success'))
   })
 
   it('quien ya tenía cuenta regresa a su invitación pendiente', async () => {
