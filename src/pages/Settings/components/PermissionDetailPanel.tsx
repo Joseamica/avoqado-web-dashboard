@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ChevronDown } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
@@ -383,15 +383,19 @@ export function PermissionDetailPanel({
 
   // Expand / collapse — manual overrides keyed by group id
   const [expandOverrides, setExpandOverrides] = useState<Record<string, boolean>>({})
+  // Cada búsqueda empieza con los grupos abiertos: el interruptor de arriba no debe prender algo plegado (hz:99e19f75:D17).
+  const buscando = !!searchTerm.trim()
+  useEffect(() => setExpandOverrides({}), [searchTerm])
 
   const isGroupExpanded = useCallback(
     (group: PermissionGroup) => {
       if (group.id in expandOverrides) return expandOverrides[group.id]
+      if (buscando) return true
       // Auto-expand when any permission in the group is enabled
       const all = group.parentPermission ? [group.parentPermission, ...group.children] : group.children
       return all.some(p => selectedPermissions.has(p))
     },
-    [expandOverrides, selectedPermissions],
+    [expandOverrides, selectedPermissions, buscando],
   )
 
   const dejarAbierto = useCallback(
@@ -486,7 +490,7 @@ export function PermissionDetailPanel({
       </div>
 
       {/* Expandable permissions list (al buscar se ve siempre: el interruptor no puede cambiar algo que no está a la vista) */}
-      {(hasAnyEnabled || !!searchTerm.trim()) && (
+      {(hasAnyEnabled || buscando) && (
         <>
           <div className="border-t border-border mx-5 sm:mx-6" />
 

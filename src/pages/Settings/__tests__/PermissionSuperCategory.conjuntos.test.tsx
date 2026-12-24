@@ -163,6 +163,16 @@ describe('con una búsqueda, el interruptor de la categoría sólo cambia lo que
     expect(onChange.mock.calls).toEqual([['reservations:cancel', true]])
   })
 
+  it('computadora: al buscar se abren los grupos plegados, para ver todo lo que cambia el interruptor', async () => {
+    const comunes = { selectedPermissions: new Set<string>(), defaultPermissions: [], impliedMap: new Map(), onChange: vi.fn() }
+    const { rerender } = render(<PermissionDetailPanel {...comunes} categoryKey="TPV" searchTerm="terminal" />)
+    expect(await screen.findByRole('checkbox', { name: /^Borrar datos de terminal/ })).toBeInTheDocument()
+    // Plegarlo a mano tampoco lo esconde mientras se busca.
+    screen.queryAllByRole('button', { name: /^Contraer/ }).forEach(b => b.click())
+    rerender(<PermissionDetailPanel {...comunes} categoryKey="TPV" searchTerm="termina" />)
+    expect(await screen.findByRole('checkbox', { name: /^Borrar datos de terminal/ })).toBeInTheDocument()
+  })
+
   it('computadora: con la categoría apagada, la casilla que coincide se ve antes de tocar el interruptor', async () => {
     pintar('computadora', [], editor())
     expect(await screen.findAllByRole('checkbox')).toHaveLength(1)
