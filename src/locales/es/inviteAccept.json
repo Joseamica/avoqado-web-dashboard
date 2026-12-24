@@ -84,8 +84,8 @@
     "acceptButton": "Aceptar invitación",
     "accepting": "Aceptando invitación...",
     "note": "Esto agregará el equipo a tu cuenta existente",
-    "successTitle": "Invitacion aceptada",
-    "successDescription": "Invitacion aceptada. Redirigiendo a la nueva sucursal..."
+    "successTitle": "Invitación aceptada",
+    "successDescription": "Invitación aceptada. Redirigiendo a la nueva sucursal..."
   },
   "existsInDifferentOrg": {
     "title": "Cuenta ya registrada",
