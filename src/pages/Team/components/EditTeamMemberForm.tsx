@@ -20,6 +20,8 @@ import { usePermissionSets } from '@/hooks/use-permission-sets'
 import { StaffRole } from '@/types'
 import teamService, { TeamMember, UpdateTeamMemberRequest } from '@/services/team.service'
 import permissionSetService from '@/services/permissionSet.service'
+import { motivoDelRechazo } from '@/lib/permissions/editorDePermisos'
+import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 import { canViewSuperadminInfo, getRoleBadgeColor } from '@/utils/role-permissions'
 import { soloDigitosDePin } from '@/utils/pin'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
@@ -39,6 +41,7 @@ interface EditTeamMemberFormProps {
 export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: EditTeamMemberFormProps) {
   const { t } = useTranslation('team')
   const { t: tCommon } = useTranslation()
+  const { t: tPermisos } = useTranslation('settings')
   const { toast } = useToast()
   const { staffInfo } = useAuth()
   const { getDisplayName: getCustomRoleDisplayName } = useRoleConfig()
@@ -150,7 +153,8 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
     },
     onError: (error: any) => {
-      const errorMessage = error.response?.data?.message || tCommon('common.error')
+      const errorMessage =
+        motivoDelRechazo(error, p => formatPermissionLabel(p, tPermisos)) || error.response?.data?.message || tCommon('common.error')
       toast({
         title: tCommon('common.error'),
         description: errorMessage,

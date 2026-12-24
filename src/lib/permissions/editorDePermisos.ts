@@ -26,7 +26,7 @@ export const esConjuntoDesactualizado = (error: any): boolean =>
  */
 const CON_MOTIVO = ['NOMBRE_REPETIDO', 'TECHO_DE_PERMISOS']
 export const motivoDelRechazo = (error: any, nombre: (permiso: string) => string): string | undefined =>
-  CON_MOTIVO.includes(error?.response?.data?.code) ? error.response.data.message?.replace(/[\w*-]+:[\w*-]+/g, nombre) : undefined
+  CON_MOTIVO.includes(error?.response?.data?.code) ? error.response.data.message?.replace(/[\w*-]+(?::[\w*-]+)+/g, nombre) : undefined
 
 /** Aparte para poder probarlo (jsdom no deja cambiar `window.location`). */
 export const recargarElPanel = (): void => window.location.reload()

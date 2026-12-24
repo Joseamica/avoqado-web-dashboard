@@ -90,6 +90,40 @@ describe('Editar miembro: prender con el plan lleno', () => {
     expect(screen.getByRole('switch')).not.toBeChecked()
   })
 
+  // hz:76b83345:D1: el SERVIDOR nombra el permiso por su clave; la ficha enseña el nombre de la casilla.
+  it('un conjunto que quien guarda no puede otorgar: el aviso nombra la casilla, no la clave', async () => {
+    m.asignar.mockRejectedValue({
+      response: {
+        status: 403,
+        data: { code: 'TECHO_DE_PERMISOS', message: 'No puedes asignar un conjunto con permisos que tu rol no tiene: staffpay:close' },
+      },
+    })
+    montar()
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'ps-1' }).length).toBeGreaterThan(0))
+    await userEvent.selectOptions(screen.getAllByRole('combobox')[1], 'ps-1')
+    await guardar()
+
+    await waitFor(() =>
+      expect(m.toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description: 'No puedes asignar un conjunto con permisos que tu rol no tiene: rolePermissions.permissionLabels.staffpay_close',
+        }),
+      ),
+    )
+  })
+
+  it('otro error al asignar conserva su texto', async () => {
+    m.asignar.mockRejectedValue({ response: { status: 403, data: { message: 'No puedes cambiar a alguien de rango mayor' } } })
+    montar()
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'ps-1' }).length).toBeGreaterThan(0))
+    await userEvent.selectOptions(screen.getAllByRole('combobox')[1], 'ps-1')
+    await guardar()
+
+    await waitFor(() =>
+      expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'No puedes cambiar a alguien de rango mayor' })),
+    )
+  })
+
   // Lo que no cambia.
   it('con lugar: guarda estado y conjunto, y cierra', async () => {
     m.actualizar.mockResolvedValue({ data: { role: 'WAITER', active: true } })

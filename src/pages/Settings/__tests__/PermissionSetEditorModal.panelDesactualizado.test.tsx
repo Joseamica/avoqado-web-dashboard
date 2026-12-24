@@ -102,8 +102,8 @@ describe('conjunto guardado desde un panel viejo', () => {
   })
 
   describe('🔴 hz:76b83345:D1: quien guarda no puede otorgar una casilla: el aviso dice cuál', () => {
-    const TECHO = 'No puedes otorgar permisos que tu rol no tiene: Cerrar periodos y registrar pagos, Ejecutar restablecimiento de fábrica'
-    const message = 'No puedes otorgar permisos que tu rol no tiene: staffpay:close, tpv-factory-reset:execute'
+    const TECHO = 'No puedes otorgar permisos que tu rol no tiene: Cerrar periodos y registrar pagos, Ver tokens de IA'
+    const message = 'No puedes otorgar permisos que tu rol no tiene: staffpay:close, billing:tokens:read'
     const rechazo = { response: { status: 403, data: { message, code: 'TECHO_DE_PERMISOS' } } }
 
     it('al editar', async () => {
