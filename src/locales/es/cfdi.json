@@ -447,7 +447,7 @@
         "CONTRATO_DESCONOCIDO": "sin confirmar si el IVA iba incluido",
         "IVA_APARTE_MIXTA": "IVA cobrado aparte",
         "OCHO_SIN_REGLA": "productos al 8 %",
-        "CARGO_POR_SERVICIO": "cargo por servicio",
+        "CARGO_POR_SERVICIO": "cargo por servicio que no se puede facturar",
         "SIN_IMPORTE": "sin importe",
         "NO_CUADRA": "no cuadra con lo cobrado",
         "CORREGIDA_DESPUES": "corregida después de timbrar",

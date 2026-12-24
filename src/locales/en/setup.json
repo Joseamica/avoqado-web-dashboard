@@ -149,20 +149,29 @@
     "finish": "Finish onboarding →",
     "state": {
       "label": "Status:",
+      "awaitingPayment": "Waiting for your payment",
       "awaitingSpei": "Awaiting SPEI proof",
       "speiReceived": "Proof received — reviewing",
       "paid": "Payment confirmed",
       "shipped": "Your terminal is on the way",
       "delivered": "Delivered",
-      "rejected": "Order cancelled"
+      "rejected": "Order cancelled",
+      "preparing": "We're preparing your terminal",
+      "proofRejected": "We need another proof of payment",
+      "expired": "Order expired"
     },
     "help": {
-      "awaitingSpei": "Upload your proof from TPV → Orders when you're ready.",
+      "awaitingPayment": "If you already paid, this updates by itself in a few minutes. If you didn't finish paying, try again.",
+      "awaitingSpei": "Upload your proof from Devices → Orders when you're ready.",
       "speiReceived": "We'll email you once we approve it.",
       "paid": "We ship it as soon as we approve your documents.",
-      "shipped": "We sent the shipping details to your email.",
-      "delivered": "Start charging from TPV → Equipment.",
-      "rejected": "You can try again or skip this step."
+      "shipped": "The carrier and tracking number are in your order, under Devices → Orders.",
+      "delivered": "Find it under Devices to start charging.",
+      "rejected": "You can try again or skip this step.",
+      "preparing": "We'll email you the tracking number when it ships.",
+      "rejectionReason": "Reason: {{reason}}",
+      "proofRejected": "If you already transferred the full amount, don't pay again: when you finish, upload another proof from Devices → Orders.",
+      "expiredSpei": "If you already transferred, don't pay again: email your proof and this order number to hola@avoqado.io."
     }
   },
   "businessType": {

@@ -20,8 +20,8 @@ import { StaffRole } from '@/types'
  * Se guarda la lista LITERAL, comodines incluidos: un `scale:*` intacto sigue concediendo lo
  * que la plataforma agregue mañana bajo ese recurso. Expandirlo congelaría al dashboard.
  *
- * 9 roles · huella b28d48d948fbf612.
- * ADMIN 122 · CASHIER 47 · HOST 19 · KITCHEN 10 · MANAGER 149 · OWNER 126 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
+ * 9 roles · huella 2df1df2dd4834f90.
+ * ADMIN 123 · CASHIER 47 · HOST 19 · KITCHEN 10 · MANAGER 150 · OWNER 127 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
  */
 export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ADMIN: [
@@ -56,6 +56,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'payments:resolve-no-instrument',
     'payments:reconcile-uncharged',
     'tender-types:*',
+    'service-charges:*',
     'area-tickets:*',
     'scale:*',
     'payment:create-manual',
@@ -255,6 +256,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'accounting:read',
     'payments:routing-read',
     'tender-types:read',
+    'service-charges:read',
     'printers:read',
     'printers:manage',
     'customer-display:*',
@@ -420,6 +422,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'payments:resolve-no-instrument',
     'payments:reconcile-uncharged',
     'tender-types:*',
+    'service-charges:*',
     'area-tickets:*',
     'scale:*',
     'payment:create-manual',
@@ -584,4 +587,4 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ],
 } as Record<StaffRole, string[]>
 
-export const DEFAULT_PERMISSIONS_DIGEST = 'b28d48d948fbf612'
+export const DEFAULT_PERMISSIONS_DIGEST = '2df1df2dd4834f90'

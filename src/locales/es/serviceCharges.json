@@ -1,0 +1,55 @@
+{
+  "title": "Cobros por servicio",
+  "description": "Descorche, servicio para grupos o cargo por pastel. Al guardarlos aquí, el personal los puede agregar a la cuenta de una mesa.",
+  "newButton": "Nuevo cobro",
+  "loading": "Cargando…",
+  "empty": "Todavía no tienes cobros por servicio. Crea el primero, por ejemplo «Descorche» de $250.00.",
+  "emptyReadOnly": "Todavía no hay cobros por servicio en esta sucursal.",
+  "sections": {
+    "active": "Encendidos",
+    "inactive": "Apagados"
+  },
+  "list": {
+    "manual": "Se agrega a mano",
+    "auto_one": "Se pone solo desde {{count}} persona",
+    "auto_other": "Se pone solo desde {{count}} personas",
+    "edit": "Editar {{name}}",
+    "toggle": "Encender o apagar {{name}}"
+  },
+  "form": {
+    "createTitle": "Nuevo cobro por servicio",
+    "editTitle": "Editar cobro por servicio",
+    "name": "Nombre",
+    "namePlaceholder": "Descorche",
+    "nameRequired": "Escribe el nombre del cobro.",
+    "nameIsTip": "La propina es voluntaria y va aparte: el cliente la deja al pagar. Escribe qué servicio cobras, por ejemplo «Servicio de grupo».",
+    "type": "Tipo",
+    "types": {
+      "PERCENTAGE": "Porcentaje de la cuenta",
+      "FIXED_AMOUNT": "Monto fijo en pesos"
+    },
+    "percent": "Porcentaje",
+    "amount": "Monto",
+    "percentInvalid": "Escribe un porcentaje entero entre 1 y 100, sin decimales.",
+    "amountInvalid": "Escribe un monto entre $0.01 y $99,999.99, con máximo dos decimales.",
+    "taxHint": "El IVA ya va incluido.",
+    "invoiceHint": "En la factura sale en su propio renglón, con el 16 % de IVA incluido.",
+    "auto": "Se pone solo",
+    "autoHint": "Se agrega a la mesa según cuántas personas tenga. Aplica a las cuentas que se abran desde ahora.",
+    "covers": "Desde cuántas personas",
+    "coversInvalid": "Escribe un número entero entre 1 y 200.",
+    "consent": "Avísalo en tu carta y antes de servir. Si el cliente no lo acepta, el mesero lo puede quitar.",
+    "offline": "Sin internet no se pone solo. Cuando vuelva la conexión, el mesero revisa la cuenta y, si falta, lo agrega antes de cobrar.",
+    "stacks": "También se pone solo: {{names}}. Si la mesa llega a los dos, se cobran juntos.",
+    "keepsOld": "Las cuentas que ya están abiertas no cambian.",
+    "save": "Guardar",
+    "saving": "Guardando…"
+  },
+  "toast": {
+    "created": "Cobro por servicio creado",
+    "updated": "Cobro por servicio actualizado",
+    "error": "No se guardó el cambio",
+    "unconfirmed": "No pudimos confirmar si se guardó",
+    "unconfirmedHint": "Revisa la lista antes de intentarlo otra vez."
+  }
+}

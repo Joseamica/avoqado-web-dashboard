@@ -877,7 +877,7 @@
       "PROOF_UPLOADED": "Comprobante recibido",
       "PAID": "Pagado",
       "REJECTED": "Rechazado",
-      "EXPIRED": "Expirado",
+      "EXPIRED": "Vencido",
       "REFUNDED": "Reembolsado"
     },
     "fulfillmentStatus": {
@@ -889,6 +889,8 @@
       "CANCELLED": "Cancelado"
     },
     "detail": {
+      "carrier": "Paquetería",
+      "trackingNumber": "Número de guía",
       "documents": {
         "reviewing": "Estamos revisando tus documentos",
         "missing": "Para enviarla faltan tus documentos",
@@ -900,7 +902,7 @@
       "notFound": "Pedido no encontrado",
       "items": "Productos",
       "shipping": "Dirección de envío",
-      "assignedTerminals": "Terminales asignados",
+      "assignedTerminals": "Terminales asignadas",
       "activationCode": "Código de activación",
       "viewReceipt": "Ver recibo",
       "stripeReturn": {
@@ -926,8 +928,14 @@
           "title": "Comprobante recibido",
           "description": "Te avisaremos cuando lo verifiquemos."
         },
+        "showBankDetails": "Ver datos para transferir",
+        "expired": {
+          "title": "Pedido vencido",
+          "description": "Si ya transferiste, no vuelvas a pagar: escríbenos a hola@avoqado.io con tu comprobante y el número de este pedido."
+        },
         "rejected": {
           "title": "Necesitamos verificar tu pago",
+          "doNotPayAgain": "Si ya transferiste el total, no vuelvas a pagar: sólo sube otro comprobante.",
           "fallbackReason": "Hubo un problema con el comprobante.",
           "callToAction": "Por favor verifica los datos y vuelve a subirlo."
         },

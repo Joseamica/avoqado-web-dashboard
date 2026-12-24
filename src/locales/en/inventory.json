@@ -8,6 +8,7 @@
   },
   "title": "Inventory Management",
   "subtitle": "Manage raw materials, recipes, and stock levels",
+  "cancel": "Cancel",
   "save": "Save",
   "badge": {
     "status": {
@@ -65,6 +66,7 @@
     "add": "Add Raw Material",
     "edit": "Edit Raw Material",
     "delete": "Delete Raw Material",
+    "deleteConfirm": "Delete “{{name}}”?",
     "activate": "Activate",
     "deactivate": "Deactivate",
     "adjustStock": "Adjust Stock",
