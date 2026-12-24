@@ -13,6 +13,7 @@ import {
   redactSensitive,
   toDetailRows,
 } from '../formatActivity'
+import { leerDe } from './leerDe'
 
 describe('isOpaqueId', () => {
   it('reconoce un cuid de Prisma', () => {
@@ -146,8 +147,8 @@ describe('toDetailRows: fechas, listas y objetos de un nivel', () => {
   const etiquetas: Record<string, string> = { planId: 'Plan', tope: 'Tope', importeCents: 'Importe (MXN)', terminado: 'Terminado' }
   const palabras = { yes: 'Sí', no: 'No', empty: '—' }
   const textos: Record<string, unknown> = {
-    'activityLog.detailValues': { planId: { PRO: 'Pro' } },
-    'billing:hybrid.featureNames': { RESERVATIONS: 'Reservas y citas' },
+    'activityLog.detailValues.planId.PRO': 'Pro',
+    'billing:hybrid.featureNames.RESERVATIONS': 'Reservas y citas',
   }
   const valores = (data: Record<string, unknown>, personas?: Record<string, string>) =>
     toDetailRows(
@@ -237,7 +238,7 @@ describe('quién autorizó', () => {
   })
 
   it('los nombres no quitan los de `detailValues`', () => {
-    const tConValores = () => ({ camino: { cancelOrder: 'Cancelar la cuenta' } })
+    const tConValores = leerDe({ activityLog: { detailValues: { camino: { cancelOrder: 'Cancelar la cuenta' } } } })
     expect(detailValueWithPeopleOf(tConValores, personas)('camino', 'cancelOrder')).toBe('Cancelar la cuenta')
     expect(detailValueOf(tConValores)('camino', 'cancelOrder')).toBe('Cancelar la cuenta')
   })
@@ -301,7 +302,7 @@ describe('quién autorizó', () => {
     })
     // El francés no tiene `detailValues`: sus valores caen al inglés.
     if (idioma === 'fr') return
-    const valueOf = detailValueOf(() => activityLog.detailValues)
+    const valueOf = detailValueOf(leerDe({ activityLog }))
     expect([valueOf('por', 'CLIENTA'), valueOf('por', 'STAFF')]).toEqual([clienta, personal])
   })
 })

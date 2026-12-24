@@ -55,9 +55,9 @@ describe('bitácora: ventas sin internet y funciones prendidas por admin', () =>
 
   it('🔴 un monto en centavos con etiqueta en pesos se muestra en pesos', () => {
     const labelOf = (k: string) => (es as unknown as Bitacora).activityLog.detailKeys[k] ?? null
-    const rows = toDetailRows({ montoCents: 12550, amountCents: 12550, motivo: 'respuesta 403' }, labelOf, () => '—')
+    const rows = toDetailRows({ montoCents: 12550, sinEtiquetaCents: 12550, motivo: 'respuesta 403' }, labelOf, () => '—')
     expect(rows.find(r => r.key === 'montoCents')).toMatchObject({ label: 'Monto cobrado (MXN)', value: '125.50' })
-    // Sin etiqueta se ve el nombre crudo del campo («amountCents»): el valor sigue crudo para no contradecirlo.
-    expect(rows.find(r => r.key === 'amountCents')).toMatchObject({ label: 'amountCents', value: '12550' })
+    // Sin etiqueta se ve el nombre crudo del campo («sinEtiquetaCents»): el valor sigue crudo para no contradecirlo.
+    expect(rows.find(r => r.key === 'sinEtiquetaCents')).toMatchObject({ label: 'sinEtiquetaCents', value: '12550' })
   })
 })

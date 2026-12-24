@@ -70,14 +70,17 @@ describe('las bitácoras dicen quién autorizó', () => {
 
   it('sucursal: al abrir el renglón sale «Autorizó» con el nombre', async () => {
     pintar(<VenueActivityLog />)
-    fireEvent.click(await screen.findByRole('button', { name: new RegExp(es.activityLog.actions.PERMISSION_OVERRIDE_USED) }))
+    // 1 s (lo de fábrica) no alcanza con la máquina cargada: el primer pintado llega a tardar 1.4 s.
+    fireEvent.click(
+      await screen.findByRole('button', { name: new RegExp(es.activityLog.actions.PERMISSION_OVERRIDE_USED) }, { timeout: 4000 }),
+    )
     expect(renglon('Autorizó')).toBe('AutorizóGerente Uno')
     expect(renglon('PIN de')).toBe('PIN deGerente Uno')
   })
 
   it('organización: al abrir el renglón sale «Autorizó» con el nombre', async () => {
     pintar(<OrganizationActivityLog />)
-    fireEvent.click(await screen.findByRole('button', { name: es.activityLog.showDetails }))
+    fireEvent.click(await screen.findByRole('button', { name: es.activityLog.showDetails }, { timeout: 4000 }))
     expect(renglon('Autorizó')).toBe('AutorizóGerente Uno')
     expect(renglon('PIN de')).toBe('PIN deGerente Uno')
   })
