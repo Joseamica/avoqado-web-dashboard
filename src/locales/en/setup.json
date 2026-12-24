@@ -159,7 +159,7 @@
     "help": {
       "awaitingSpei": "Upload your proof from TPV → Orders when you're ready.",
       "speiReceived": "We'll email you once we approve it.",
-      "paid": "We'll assign your terminal in the next few hours.",
+      "paid": "We ship it as soon as we approve your documents.",
       "shipped": "We sent the shipping details to your email.",
       "delivered": "Start charging from TPV → Equipment.",
       "rejected": "You can try again or skip this step."
@@ -512,7 +512,7 @@
     "localTrialStart": "Start my free trial",
     "localTrialError": "We couldn't start your trial. Please try again.",
     "localTrialOfferChanged": "That plan changed. These are the plans you can choose.",
-    "ligaMuerta": "This plan is no longer available. These are the plans you can choose.",
+    "ligaMuerta": "This link no longer opens a special plan. These are the plans you can choose.",
     "loadingPlans": "Loading plans…",
     "plansLoadError": "We couldn't load the plans.",
     "localTrialSubtitle": "{{count}} days free, no card"

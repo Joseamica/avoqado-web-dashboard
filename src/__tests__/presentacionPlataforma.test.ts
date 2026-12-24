@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cargarPagina, espera, visible, type Respuesta } from './presentacionHelper'
 
 const bruto = (n: number) => Math.round(n * 1.16)
@@ -175,6 +175,33 @@ describe('presentación de la plataforma: lee la oferta vigente', () => {
       expect(visible(d.querySelector(SECCION + ' .grid4'))).toBe(true)
     })
   }
+
+  describe('si el SERVIDOR nunca contesta', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('a los 15 s deja de decir «Cargando precios…» y ofrece «Reintentar», que los vuelve a leer', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      let n = 0
+      const { document: d } = cargar(() => (n++ === 0 ? 'colgada' : ok(v1)))
+      const est = d.querySelector('[data-plan-status]')!
+      await vi.advanceTimersByTimeAsync(14_999)
+      expect(norm(est.textContent)).toBe('Cargando precios…')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(norm(est.textContent)).toBe('No pudimos cargar los preciosReintentar')
+      est.querySelector('button')!.click()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(visible(est)).toBe(false)
+      expect(visible(tarjeta(d, 'PRO'))).toBe(true)
+    })
+  })
+
+  it('en un navegador de antes de 2022, que no sabe poner ese tope, enseña los precios igual', async () => {
+    const { document: d } = cargarPagina('avoqado-plataforma.html', () => ok(v1), '', true)
+    await espera()
+    expect(visible(tarjeta(d, 'PRO'))).toBe(true)
+  })
 
   const dañadas: Array<[string, unknown]> = [
     ['success:false', { success: false, data: {} }],

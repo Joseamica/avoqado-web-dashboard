@@ -28,6 +28,8 @@ export interface PaymentActivationStatus {
   /** `missing`: los obligatorios que faltan, por nombre (la pantalla los enumera). */
   documents: { required: string[]; uploaded: string[]; missing?: string[] }
   terminalsCount: number
+  /** El pedido de terminal ya pagado (o con su comprobante arriba). Ausente con un SERVIDOR anterior. */
+  terminalOrderId?: string | null
   onlinePaymentsConnected: boolean
 }
 

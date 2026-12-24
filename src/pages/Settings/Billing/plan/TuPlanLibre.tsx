@@ -57,7 +57,7 @@ export function TuPlanLibre({
   nombresDeFunciones?: Record<string, { es?: string; en?: string; fr?: string }>
   can: (permiso: string) => boolean
   onAccion: (accion: AccionDeTuPlan) => void
-} & Pick<EstadoDelPlanDeHoyProps, 'canCard' | 'busy' | 'onCancel' | 'onReactivate' | 'onUpdatePayment'>) {
+} & Pick<EstadoDelPlanDeHoyProps, 'canCard' | 'busy' | 'onCancel' | 'onReactivate' | 'onUpdatePayment' | 'onPonerTarjeta'>) {
   const { t, i18n } = useTranslation('billing')
   const { formatDate } = useVenueDateTime()
   const { toast } = useToast()
@@ -91,7 +91,7 @@ export function TuPlanLibre({
   const cobraEl = ob?.estado === 'AL_DIA' ? fecha(ob.seCobraEl) : null
   // Codex d3a r1 H8: con un plan local (cortesía, prueba) encima de una suscripción clásica o un contrato de antes, el SERVIDOR no manda
   // obligación, pero esa suscripción sigue cobrando por fuera. La clásica se dice aquí con lo que ya trae su origen; el contrato de
-  // antes sale en «Tus compras».
+  // antes sale en «Tus contratos».
   const origen = originOf(plan)
   const porFuera = !!local && (origen.kind === 'CLASSIC' || origen.kind === 'CONTRACT')
   // Quien trae un plan de hoy conserva su fecha, su aviso y sus botones. No: el contrato de un plan nuevo (`planId`), ni una cortesía de
@@ -241,11 +241,14 @@ export function TuPlanLibre({
   const ofertas = grid.planesDeLaOferta ?? {}
   const conAnual = escalera.some(p => p.rango > 0 && ofertas[`${p.id}:YEARLY`])
   const ofertaDe = (id: string): FeatureGridOffer | undefined => ofertas[intervalo === 'YEARLY' ? `${id}:YEARLY` : id]
+  // Con cinco (entró con la liga de un plan oculto) van en una fila: a 1280 px cada columna mide ~125 px, y con la letra y el relleno de
+  // siempre una palabra larga se sale de su tarjeta.
+  const cinco = escalera.length === 5
 
   const funciones = (codes: string[], otras?: string[]) => (
     <ul className="flex flex-wrap gap-1.5 text-sm">
       {codes.map(code => (
-        <li key={code} className="flex items-center gap-1 rounded-full border border-input px-2.5 py-0.5">
+        <li key={code} className="flex items-center gap-1 rounded-2xl border border-input px-2.5 py-0.5">
           {nombreDeFuncion(code)}
           {otras && !otras.includes(code) && (
             <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
@@ -373,7 +376,7 @@ export function TuPlanLibre({
             </div>
           )}
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className={cn('grid gap-4 sm:grid-cols-2 xl:grid-cols-4', cinco && 'xl:grid-cols-5 xl:gap-2')}>
           {escalera.map(peldano => {
             const esSuyo = suPlan === peldano.id
             const gratis = peldano.rango <= 0 ? planesPublicos.find(p => p.id === peldano.id) : undefined
@@ -426,6 +429,7 @@ export function TuPlanLibre({
                 id={`tu-plan-${peldano.id}`}
                 className={cn(
                   'flex flex-col gap-3 rounded-2xl border border-input bg-card p-5',
+                  cinco && 'xl:p-3 xl:[&_h3]:text-base xl:[&_li]:flex-wrap xl:[&_ul]:text-xs',
                   esSuyo && 'border-foreground ring-1 ring-foreground',
                 )}
                 data-tour="tu-plan-columna"

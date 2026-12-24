@@ -2,9 +2,8 @@
  * La tarjeta «Activa tus cobros» del Home (§4.2).
  *
  * 🔴 Lo que fija: no se puede DESCARTAR (a diferencia del checklist normal), cada ítem se marca
- * con la respuesta del servidor y no con una casilla local, y la compra de terminal aparece
- * DESHABILITADA con su motivo mientras el KYC no esté enviado (D5) — apagado se ve y se explica,
- * nunca desaparece.
+ * con la respuesta del servidor y no con una casilla local, y la terminal se compra desde el
+ * día 1: se envía al aprobar los documentos (founder, 23-dic-2026).
  */
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -129,21 +128,31 @@ describe('cada ítem se marca con lo que dice el servidor', () => {
   })
 })
 
-describe('la compra de terminal conserva su candado (D5)', () => {
-  it('sin KYC enviado el botón está DESHABILITADO y explicado', async () => {
+describe('la terminal se compra desde el día 1 (hz:7ec64f51:D2)', () => {
+  const filaDeLaTerminal = async () => (await screen.findByText(/Compra tu terminal/i)).closest('li')!
+
+  it('sin documentos se puede comprar, y dice cuándo se envía', async () => {
     pintar()
-    await screen.findByText(/Disponible cuando envíes tus documentos/i)
-    const botones = screen.getAllByRole('button', { name: /Empezar/i })
-    expect(botones.some(b => (b as HTMLButtonElement).disabled)).toBe(true)
+    const fila = await filaDeLaTerminal()
+    expect(fila).toHaveTextContent('La enviamos en cuanto aprobemos tus documentos.')
+    await userEvent.setup().click(fila.querySelector('button')!)
+    expect(navigate).toHaveBeenCalledWith('/venues/mi-negocio/devices?action=buy')
   })
 
-  it('con el KYC ya enviado se puede comprar', async () => {
-    get.mockResolvedValue(respuesta({ kycStatus: 'PENDING_REVIEW' }))
+  it('🔴 ya pagada cuenta como hecha y lleva a su pedido: nunca le ofrece comprar otra', async () => {
+    get.mockResolvedValue(respuesta({ terminalOrderId: 'ord_1' }))
     pintar()
-    await screen.findByText(/Activa tus cobros/i)
-    await waitFor(() => expect(screen.queryByText(/Disponible cuando envíes tus documentos/i)).not.toBeInTheDocument())
-    const botones = screen.getAllByRole('button', { name: /Empezar/i })
-    expect(botones.every(b => !(b as HTMLButtonElement).disabled)).toBe(true)
+    const fila = await filaDeLaTerminal()
+    expect(screen.getByText(/1 de 4 listos/)).toBeInTheDocument()
+    await userEvent.setup().click(fila.querySelector('button')!)
+    expect(navigate).toHaveBeenCalledWith('/venues/mi-negocio/devices/orders/ord_1')
+  })
+
+  it('con terminal, «Revisar» lleva a sus aparatos y no al asistente de compra', async () => {
+    get.mockResolvedValue(respuesta({ terminalsCount: 1 }))
+    pintar()
+    await userEvent.setup().click((await filaDeLaTerminal()).querySelector('button')!)
+    expect(navigate).toHaveBeenCalledWith('/venues/mi-negocio/devices')
   })
 
   it('el primer ítem lleva a «activar-cobros», la pantalla que captura todo', async () => {

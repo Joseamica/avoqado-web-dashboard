@@ -43,7 +43,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
-import { canMoveMoney } from '@/lib/kyc-utils'
+import { useTerminalWaitsForDocuments } from '@/hooks/use-terminal-waits-for-documents'
 import { isTerminalOnline } from '@/lib/terminal-status'
 import { useDebounce } from '@/hooks/useDebounce'
 import { paymentProviderAPI, type MerchantAccount } from '@/services/paymentProvider.service'
@@ -141,22 +141,19 @@ export default function Tpvs() {
   // Deeplink: HomeSetupChecklist's "Compra tu primer TPV" step navigates here
   // with `?action=buy` to auto-open the purchase wizard. Clean the param after
   // opening so a refresh doesn't re-trigger the wizard mid-flow.
-  // 🔴 La COMPRA conserva el candado de KYC (D5, §4.4) aunque el listado ya sea libre: una terminal
-  // sin cuenta procesadora no puede cobrar —la crea la aprobación del KYC—, así que venderla antes
-  // es venderle al cliente un aparato que todavía no le sirve. El candado se VE y se EXPLICA: el
-  // botón queda deshabilitado con su motivo, nunca desaparece.
-  const puedeComprarTerminal = canMoveMoney(venue ?? null)
+  // La terminal se compra desde el día 1 y se envía al aprobar los documentos (founder, 23-dic-2026; cambia su D5 del 17-sep). El freno
+  // del envío vive en el SERVIDOR (`assignSerials`); aquí sólo se avisa antes de pagar.
+  const seEnviaAlAprobar = useTerminalWaitsForDocuments(venue ?? null, venueId)
 
   useEffect(() => {
     if (searchParams.get('action') === 'buy') {
-      // El deeplink respeta el mismo candado que el botón: si no, bastaría con la URL para saltarlo.
-      if (puedeComprarTerminal) setWizardOpen(true)
+      setWizardOpen(true)
       const next = new URLSearchParams(searchParams)
       next.delete('action')
       setSearchParams(next, { replace: true })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to URL changes
-  }, [searchParams, puedeComprarTerminal])
+  }, [searchParams])
   const [superadminDialogOpen, setSuperadminDialogOpen] = useState(false)
   const [activationModalOpen, setActivationModalOpen] = useState(false)
   const [selectedTerminalForActivation, setSelectedTerminalForActivation] = useState<string | null>(null)
@@ -885,7 +882,6 @@ export default function Tpvs() {
                 <DropdownMenuContent align="end" className="w-80">
                   <DropdownMenuItem
                     data-tour="tpv-add-buy"
-                    disabled={!puedeComprarTerminal}
                     onSelect={() => setWizardOpen(true)}
                     className="items-start py-2.5"
                   >
@@ -893,11 +889,9 @@ export default function Tpvs() {
                     <span className="flex flex-col gap-0.5">
                       <span className="font-medium">{tTpv('list.add.buy')}</span>
                       <span className="text-xs text-muted-foreground">
-                        {puedeComprarTerminal
-                          ? tTpv('list.add.buyHint')
-                          : tTpv('actions.buyBlockedByKyc', {
-                              defaultValue: 'Activa tus cobros para pedir una terminal: sin eso no podría cobrar con tarjeta.',
-                            })}
+                        {seEnviaAlAprobar
+                          ? tTpv('list.add.buyHintDocuments', { defaultValue: 'La enviamos en cuanto aprobemos tus documentos.' })
+                          : tTpv('list.add.buyHint')}
                       </span>
                     </span>
                   </DropdownMenuItem>

@@ -98,11 +98,19 @@ export interface TerminalOrder {
     rfc: string
     bank: string
   } | null
+  /** El negocio todavía no puede cobrar con tarjeta: la terminal se envía al aprobar sus documentos. Ausente con un SERVIDOR anterior. */
+  waitsForDocuments?: boolean
   createdAt: string
   updatedAt: string
 }
 
 export const tpvOrderService = {
+  /** Lo sabe el SERVIDOR: una sucursal con cuenta de cobro (propia o de su organización) no espera documentos aunque no estén aprobados. */
+  async waitsForDocuments(venueId: string): Promise<boolean> {
+    const { data } = await api.get(`/api/v1/dashboard/venues/${venueId}/tpv-orders`)
+    return data.waitsForDocuments !== false
+  },
+
   async create(venueId: string, payload: CreateOrderPayload): Promise<CreateOrderResponse> {
     const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/tpv-orders`, payload)
     return data.data

@@ -159,7 +159,7 @@
     "help": {
       "awaitingSpei": "Sube tu comprobante desde TPV → Pedidos cuando estés listo.",
       "speiReceived": "Te notificaremos por correo cuando lo aprobemos.",
-      "paid": "Asignaremos tu terminal en las próximas horas.",
+      "paid": "La enviamos en cuanto aprobemos tus documentos.",
       "shipped": "Te enviamos los detalles de envío al correo.",
       "delivered": "Empieza a cobrar desde TPV → Equipos.",
       "rejected": "Puedes intentar de nuevo o saltar este paso."
@@ -512,7 +512,7 @@
     "localTrialStart": "Empezar mi prueba gratis",
     "localTrialError": "No pudimos empezar tu prueba. Vuelve a intentarlo.",
     "localTrialOfferChanged": "Ese plan cambió. Estos son los planes que puedes elegir.",
-    "ligaMuerta": "Este plan ya no está disponible. Estos son los planes que puedes elegir.",
+    "ligaMuerta": "Esta liga ya no abre un plan especial. Estos son los planes que puedes elegir.",
     "loadingPlans": "Cargando planes…",
     "plansLoadError": "No pudimos cargar los planes.",
     "localTrialSubtitle": "{{count}} días gratis, sin tarjeta"

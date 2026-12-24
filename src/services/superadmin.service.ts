@@ -317,10 +317,11 @@ export async function getKYCReview(venueId: string): Promise<any> {
 }
 
 /**
- * Approve KYC for a venue
+ * Approve KYC for a venue. Devuelve cómo quedó: uno suspendido o cerrado NO se reactiva (hz:446f6f48:D1).
  */
-export async function approveKYC(venueId: string): Promise<void> {
-  await api.post(`/api/v1/superadmin/kyc/${venueId}/approve`)
+export async function approveKYC(venueId: string): Promise<{ status?: string } | undefined> {
+  const response = await api.post(`/api/v1/superadmin/kyc/${venueId}/approve`)
+  return response.data?.data
 }
 
 // ===== MASTER TOTP SETUP =====
@@ -1057,9 +1058,7 @@ export const superadminAPI = {
   getKYCReview: async (venueId: string): Promise<any> => {
     return await getKYCReview(venueId)
   },
-  approveKYC: async (venueId: string): Promise<void> => {
-    await approveKYC(venueId)
-  },
+  approveKYC,
   rejectKYC: async (venueId: string, reason: string, rejectedDocuments?: string[]): Promise<void> => {
     await rejectKYC(venueId, reason, rejectedDocuments)
   },

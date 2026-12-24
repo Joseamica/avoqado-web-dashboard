@@ -19,8 +19,7 @@
     "locked": "Locked",
     "unlocked": "Unlocked",
     "globalConfig": "Global config",
-    "customerDisplayInverted": "Invert screens",
-    "buyBlockedByKyc": "Activate payments to order a terminal: without it, it could not take card payments."
+    "customerDisplayInverted": "Invert screens"
   },
   "paymentRelease": {
     "title": "Payment holding this terminal",
@@ -632,6 +631,7 @@
     }
   },
   "purchaseWizard": {
+    "shipsAfterDocuments": "You can pay for it today. We ship it as soon as we approve your documents; if we do not approve them, we refund you in full.",
     "title": "Purchase Terminal",
     "subtitle": "Choose the models for your order",
     "step1": {
@@ -858,13 +858,20 @@
     },
     "fulfillmentStatus": {
       "NEW": "New",
-      "AWAITING_SERIALS": "Assigning serials",
+      "AWAITING_SERIALS": "To be prepared",
       "SERIALS_ASSIGNED": "In preparation",
       "SHIPPED": "Shipped",
       "DELIVERED": "Delivered",
       "CANCELLED": "Cancelled"
     },
     "detail": {
+      "documents": {
+        "reviewing": "We are reviewing your documents",
+        "missing": "We need your documents to ship it",
+        "explanation": "We ship your terminal as soon as we approve them. If we do not approve them, we refund you in full.",
+        "cta": "Activate payments",
+        "askOwner": "Ask the owner or an administrator to upload them under “Activate payments” on their Home page."
+      },
       "title": "Order",
       "notFound": "Order not found",
       "items": "Items",
@@ -1003,6 +1010,7 @@
       "button": "Add device",
       "buy": "Buy a terminal",
       "buyHint": "PAX A910S, NEXGO N86 or N62, shipped to you.",
+      "buyHintDocuments": "We ship it as soon as we approve your documents.",
       "app": "Phone, tablet or computer",
       "appHint": "No registration needed: sign in to the Avoqado app and it shows up here."
     },

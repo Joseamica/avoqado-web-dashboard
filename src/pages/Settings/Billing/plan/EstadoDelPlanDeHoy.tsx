@@ -5,13 +5,17 @@ import { Button } from '@/components/ui/button'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { useNombresDelPlan } from '@/hooks/usePlanOffer'
+import { describirPrueba } from './describirPrueba'
 import { basicNotice } from './planActions'
 import type { PlanRowProps } from './PlanRow'
 
 export type EstadoDelPlanDeHoyProps = Pick<
   PlanRowProps,
   'origin' | 'planState' | 'grandfathered' | 'canManage' | 'canCard' | 'busy' | 'onCancel' | 'onReactivate' | 'onUpdatePayment'
->
+> & {
+  /** Sólo con planes libres: ahí no hay «Tu selección», así que el monto de la prueba y «Poner mi tarjeta» van aquí. */
+  onPonerTarjeta?: () => void
+}
 
 export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
   const { t, i18n } = useTranslation('billing')
@@ -27,6 +31,13 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
   const pagoPendiente = origin.kind === 'CLASSIC' && planState?.state === 'past_due'
   const graciaHasta = pagoPendiente && planState?.gracePeriodEndsAt ? formatDate(planState.gracePeriodEndsAt) : null
   const pruebaTerminada = planState?.cotizacion?.estadoDeLaPrueba?.estado === 'TERMINADA'
+  // Una cancelación o un pago pendiente se dicen en este mismo renglón: entonces no se habla de la prueba ni se pide la tarjeta.
+  const prueba =
+    props.onPonerTarjeta && !origin.cancelAt && !suspended && !pagoPendiente ? planState?.cotizacion?.estadoDeLaPrueba : undefined
+  const textoDeLaPrueba = prueba ? describirPrueba(prueba, { t, formatDate, money }) : null
+  // Nunca «Poner mi tarjeta» sin decir cuánto se cobrará: sin el monto de Stripe se queda «Actualizar método de pago».
+  const sinTarjeta = prueba?.estado === 'SIN_TARJETA'
+  const ponerTarjeta = sinTarjeta && textoDeLaPrueba ? props.onPonerTarjeta : undefined
   // D5: con un cupón vigente, lo que paga, hasta cuándo y el precio después — nunca sólo el precio de lista.
   const descuento = origin.kind === 'CLASSIC' ? origin.discount : null
   const discountText =
@@ -43,7 +54,8 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
       : null
   const basic = basicNotice(planState, origin)
   const statusText =
-    basic?.kind === 'TRIAL_ENDS_FREE'
+    textoDeLaPrueba ??
+    (basic?.kind === 'TRIAL_ENDS_FREE'
       ? basic.date
         ? t('plan.basic.trialEnds', { date: formatDate(basic.date) })
         : t('plan.basic.trialEndsNoDate')
@@ -64,7 +76,7 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
                   planState?.state === 'trial'
                   ? t('plan.row.firstChargeOn', { date: untilText })
                   : t('currentPlan.renewsOn', { date: untilText })
-                : null
+                : null)
 
   return (
     <>
@@ -91,13 +103,23 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
             </p>
           ) : (
             <>
-              {statusText && <p className="text-muted-foreground">{statusText}</p>}
+              {statusText && (
+                <p className="text-muted-foreground">
+                  {statusText}
+                  {sinTarjeta && ` ${t('plan.selection.trialNoCardThenFree')}`}
+                </p>
+              )}
               {discountText && (
                 <p className="text-muted-foreground" data-tour="plan-discount">
                   {discountText}
                 </p>
               )}
             </>
+          )}
+          {ponerTarjeta && (
+            <Button size="sm" disabled={!canManage || !props.canCard || busy} onClick={ponerTarjeta} data-tour="plan-add-card">
+              {t('plan.selection.addCard')}
+            </Button>
           )}
           {/* Debiendo no hay «Reanudar»: lo que regresa el plan es pagar. Cancelar sí: Stripe deja de intentar el cobro. */}
           {origin.kind === 'CLASSIC' &&
@@ -111,7 +133,7 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
                 {t('currentPlan.actions.cancel')}
               </Button>
             ))}
-          {origin.kind === 'CLASSIC' && (
+          {origin.kind === 'CLASSIC' && !ponerTarjeta && (
             <Button
               size="sm"
               variant="outline"
@@ -126,6 +148,11 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
             <Button size="sm" variant="outline" disabled={!canManage || busy} onClick={props.onCancel} data-tour="plan-cancel">
               {t('hybrid.cancelContract')}
             </Button>
+          )}
+          {ponerTarjeta && (
+            <p className="w-full text-xs text-muted-foreground" data-tour="plan-portal-note">
+              {t('plan.selection.portalNote')}
+            </p>
           )}
         </div>
       )}

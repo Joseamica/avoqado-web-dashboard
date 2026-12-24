@@ -43,6 +43,7 @@ import CreditPackFormModal from './CreditPackForm'
 import CreditPackPurchasesTab from './CreditPackPurchases'
 import CreditPackTransactionsTab from './CreditPackTransactions'
 import { contenidoDelPaquete } from './contenidoDelPaquete'
+import { palabrasDelPaquete, tiposDe } from './palabrasDelPaquete'
 import { clasesDelRenglon, soloEnCaja } from './paqueteVendible'
 
 // ─── Hash-based tabs ───────────────────────────────────────
@@ -249,7 +250,10 @@ export default function CreditPacks() {
           <span className="text-sm text-muted-foreground">
             {row.original.validityDays
               ? row.original.validityStartsOnFirstClass
-                ? t('validity.fromFirstClass', { count: row.original.validityDays })
+                ? t('validity.fromFirstClass', {
+                    count: row.original.validityDays,
+                    ...palabrasDelPaquete(tiposDe(row.original.items)).reserva,
+                  })
                 : t('validity.days', { days: row.original.validityDays })
               : t('validity.noExpiry')}
           </span>

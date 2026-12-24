@@ -28,10 +28,10 @@
       "action": "Start Now"
     },
     "pending": {
-      "message": "Verification in progress - All features will be unlocked once your KYC is approved (usually 1-2 business days)"
+      "message": "We are reviewing your documents. It usually takes 1 to 2 business days."
     },
     "rejected": {
-      "message": "KYC verification rejected - Please review the rejection reason and resubmit your documents",
+      "message": "We need you to correct your documents. Check what is missing and send them again.",
       "action": "Resubmit"
     }
   },
@@ -94,6 +94,7 @@
     "approveDialog": {
       "title": "Approve KYC Verification",
       "description": "Are you sure you want to approve KYC for {{venueName}}? This will allow them to accept payments.",
+      "descriptionOutOfService": "Its documents will be approved, but {{venueName}} will stay suspended or closed. Reactivating it is a separate decision, made in “Change status”.",
       "cancel": "Cancel"
     },
     "rejectDialog": {
@@ -118,6 +119,7 @@
     "toast": {
       "approveSuccess": "KYC Approved",
       "approveDescription": "{{venueName}} has been approved and can now accept payments.",
+      "approveDescriptionOutOfService": "{{venueName}}'s documents were approved. The venue is still suspended or closed.",
       "approveFailed": "Approval Failed",
       "rejectSuccess": "KYC Rejected",
       "rejectDescription": "{{venueName}} has been notified of the rejection.",

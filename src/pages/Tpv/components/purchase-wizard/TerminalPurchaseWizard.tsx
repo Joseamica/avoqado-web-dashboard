@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
@@ -12,6 +13,7 @@ import { Progress } from '@/components/ui/progress'
 import { CartLine } from '@/config/tpvCatalog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { useTerminalWaitsForDocuments } from '@/hooks/use-terminal-waits-for-documents'
 import { tpvOrderService } from '@/services/tpvOrder.service'
 
 import { Step1Configuration } from './wizard-steps/Step1Configuration'
@@ -70,6 +72,7 @@ export function TerminalPurchaseWizard({
   // Explicit prop wins (onboarding /setup has no venue in the URL); otherwise
   // use the current-venue context (normal /venues/:slug/devices usage).
   const venueId = venueIdProp ?? venueIdFromContext
+  const seEnviaAlAprobar = useTerminalWaitsForDocuments(venue ?? null, venueId)
 
   const [currentStep, setCurrentStep] = useState<WizardStep>(1)
   const [cart, setCart] = useState<CartLine[]>([])
@@ -77,6 +80,8 @@ export function TerminalPurchaseWizard({
   const [step2Data, setStep2Data] = useState<Step2Data | null>(null)
   const [buscandoDireccion, setBuscandoDireccion] = useState(false)
   const [step3Data, setStep3Data] = useState<Step3Data | null>(null)
+  // Un pedido por confirmación: el segundo toque llega antes de que el botón se apague.
+  const confirmado = useRef(false)
 
   // Clear the empty-cart error as soon as the user adds at least one item.
   useEffect(() => {
@@ -120,6 +125,8 @@ export function TerminalPurchaseWizard({
       setShowEmptyCartError(false)
       setStep2Data(null)
       setStep3Data(null)
+      confirmado.current = false
+      createOrderMutation.reset()
 
       step2Form.reset()
       step3Form.reset()
@@ -194,6 +201,7 @@ export function TerminalPurchaseWizard({
       onSuccess?.()
     },
     onError: (error: any) => {
+      confirmado.current = false
       toast({
         title: tCommon('error', { defaultValue: 'Error' }),
         description:
@@ -266,10 +274,13 @@ export function TerminalPurchaseWizard({
       })
       return
     }
+    if (confirmado.current) return
+    confirmado.current = true
     createOrderMutation.mutate()
   }
 
-  const isLoading = createOrderMutation.isPending
+  // También al terminar: con tarjeta, la página de pago tarda en abrir y el botón no se vuelve a encender.
+  const isLoading = createOrderMutation.isPending || createOrderMutation.isSuccess
 
   // Get step title
   const getStepTitle = () => {
@@ -290,7 +301,9 @@ export function TerminalPurchaseWizard({
   return (
     <FullScreenModal
       open={open}
-      onClose={() => onOpenChange(false)}
+      // Mientras se manda el pedido no se cierra (ni con Escape): al reabrirlo se olvidaría y saldría otro.
+      onClose={() => !createOrderMutation.isPending && onOpenChange(false)}
+      closeDisabled={createOrderMutation.isPending}
       title={t('purchaseWizard.title')}
       subtitle={t('purchaseWizard.subtitle')}
       contentClassName="bg-muted/30"
@@ -330,6 +343,19 @@ export function TerminalPurchaseWizard({
           </div>
           <Progress value={progressPercentage} className="h-2" />
         </div>
+
+        {/* Antes de elegir y antes de pagar: se envía al aprobar los documentos, y si no se aprueban se devuelve todo (hz:7ec64f51:D2).
+            En el alta (`/setup`) todavía no hay sucursal en la URL y sus documentos nunca están aprobados: también se avisa. */}
+        {(currentStep === 1 || currentStep === 4) && seEnviaAlAprobar && (
+          <Alert>
+            <AlertDescription>
+              {t('purchaseWizard.shipsAfterDocuments', {
+                defaultValue:
+                  'Puedes pagarla hoy. La enviamos en cuanto aprobemos tus documentos; si no los aprobamos, te devolvemos todo tu dinero.',
+              })}
+            </AlertDescription>
+          </Alert>
+        )}
 
         {/* Step Content */}
         <div>

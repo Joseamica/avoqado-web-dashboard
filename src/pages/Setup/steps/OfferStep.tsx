@@ -243,8 +243,9 @@ export function OfferStep({
   // Planes editables (B2): la versión del editor que publica el SERVIDOR. Sin ella, el alta de hoy.
   const ofertaDelAlta = planQuote?.oferta ?? null
 
-  // Planes libres D2-3: los planes nuevos de la v2 que cobra, con la liga de quien llegó por una (la reclama esta alta).
-  const liga = leerLigaDelPlan(organizationId)
+  // Planes libres D2-3: los planes nuevos de la v2 que cobra, con la liga de quien llegó por una (la reclama esta alta). Sin una en este
+  // navegador, la que se guardó con la cuenta: pudo abrir el anuncio en otro aparato.
+  const liga = leerLigaDelPlan(organizationId) ?? data?.ligaDelPlan ?? null
   const conPlanesLibres = !!ofertaDelAlta && planesLibresListos
   const ofertaGlobal = usePlanOffer({ enabled: conPlanesLibres })
   const ofertaConLiga = usePlanOffer({ liga, enabled: conPlanesLibres && !!liga })

@@ -96,23 +96,16 @@ describe('el guard no se quedó huérfano', () => {
 })
 
 /**
- * La COMPRA de terminal (D5) no se puede comprobar con el árbol de rutas: vive DENTRO de la
- * pantalla de aparatos, detrás de `?action=buy` y de un botón. Se fija a nivel de FUENTE, que es
- * lo que puede caerse en un refactor sin que ninguna prueba de comportamiento lo note.
+ * La COMPRA de terminal ya no espera a los documentos (founder, 23-dic-2026; cambia su D5 del 17-sep): se paga desde el día 1 y se ENVÍA al
+ * aprobarlos. El freno del envío vive en el SERVIDOR; aquí se fija que ningún botón ni liga la vuelva a cerrar en silencio.
  */
-describe('la compra de terminal conserva su candado (D5)', () => {
+describe('la terminal se compra sin KYC verificado', () => {
   const fuente = readFileSync(path.resolve(__dirname, '../../pages/Tpv/Tpvs.tsx'), 'utf8')
 
-  it('el botón se deshabilita con el mismo predicado del dinero', () => {
-    expect(fuente).toMatch(/canMoveMoney\(/)
-    expect(fuente).toMatch(/disabled=\{!puedeComprarTerminal\}/)
-  })
-
-  it('el deeplink ?action=buy respeta el candado — si no, la URL lo saltaría', () => {
-    expect(fuente).toMatch(/if \(puedeComprarTerminal\) setWizardOpen\(true\)/)
-  })
-
-  it('apagado se VE y se EXPLICA: hay un motivo, no una desaparición', () => {
-    expect(fuente).toMatch(/buyBlockedByKyc/)
+  it('ni el botón ni ?action=buy dependen de los documentos', () => {
+    expect(fuente).toMatch(/searchParams\.get\('action'\) === 'buy'\) \{\s+setWizardOpen\(true\)/)
+    const boton = fuente.slice(fuente.indexOf('data-tour="tpv-add-buy"'), fuente.indexOf('</DropdownMenuItem>', fuente.indexOf('data-tour="tpv-add-buy"')))
+    expect(boton).not.toMatch(/disabled/)
+    expect(boton).toMatch(/buyHintDocuments/)
   })
 })

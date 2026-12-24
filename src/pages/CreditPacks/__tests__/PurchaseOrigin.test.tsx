@@ -26,6 +26,14 @@ vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: 
 
 import CreditPackPurchasesTab from '../CreditPackPurchases'
 
+const saldo = (type: string) => ({
+  id: 'b1',
+  productId: 'p1',
+  product: { id: 'p1', name: 'Uno', type },
+  originalQuantity: 10,
+  remainingQuantity: 10,
+})
+
 const compra = (over: Partial<CreditPackPurchase>): CreditPackPurchase => ({
   id: 'c1',
   venueId: 'v1',
@@ -36,7 +44,7 @@ const compra = (over: Partial<CreditPackPurchase>): CreditPackPurchase => ({
   purchasedAt: '2026-12-01T06:00:00.000Z',
   status: 'ACTIVE',
   amountPaid: 1000,
-  itemBalances: [],
+  itemBalances: [saldo('CLASS')],
   createdAt: '2026-12-01T06:00:00.000Z',
   ...over,
 })
@@ -97,6 +105,34 @@ describe('La compra dice de dónde vino', () => {
   it('$600 y luego $400 con «Devolver más» → «Devuelto por Lupita Prueba el …: $1,000, 10 clases»', async () => {
     pintar('es')
     expect(await screen.findByText('Devuelto por Lupita Prueba el el-2026-12-14: $1,000.00, 10 clases')).toBeInTheDocument()
+  })
+
+  // hz:05efe1a4:D2: un paquete de faciales no devuelve «clases».
+  it.each([
+    ['citas', [saldo('APPOINTMENTS_SERVICE')]],
+    ['clases y citas', [saldo('CLASS'), { ...saldo('APPOINTMENTS_SERVICE'), id: 'b2' }]],
+    [
+      'un renglón para una clase y una cita',
+      [
+        {
+          ...saldo('CLASS'),
+          covers: [
+            { id: 'a', name: 'A', type: 'CLASS' },
+            { id: 'b', name: 'B', type: 'APPOINTMENTS_SERVICE' },
+          ],
+        },
+      ],
+    ],
+  ])('de %s dice «10 créditos» (es) y «10 credits» (en)', async (_caso, itemBalances) => {
+    paquetes.getPurchases.mockResolvedValue({
+      data: [{ ...DEVUELTA, itemBalances }],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    })
+    const { unmount } = pintar('es')
+    expect(await screen.findByText('Devuelto por Lupita Prueba el el-2026-12-14: $1,000.00, 10 créditos')).toBeInTheDocument()
+    unmount()
+    pintar('en')
+    expect(await screen.findByText(/^Returned by Lupita Prueba on el-2026-12-14: .*1,000\.00, 10 credits$/)).toBeInTheDocument()
   })
 
   it('traída de otro sistema (hz:c222f6db:D1): lo dice y no enseña un «$0.00» como si se hubiera cobrado', async () => {

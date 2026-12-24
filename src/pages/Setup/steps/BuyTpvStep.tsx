@@ -93,7 +93,7 @@ function deriveOrderState(order: { paymentStatus: string; fulfillmentStatus: str
     return {
       label: t('step9.state.paid', { defaultValue: 'Pago confirmado' }),
       help: t('step9.help.paid', {
-        defaultValue: 'Asignaremos tu terminal en las próximas horas.',
+        defaultValue: 'La enviamos en cuanto aprobemos tus documentos.',
       }),
       isTerminal: false,
     }

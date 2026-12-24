@@ -36,6 +36,13 @@ describe('la liga de un plan oculto (planes libres D2, spec §3.6)', () => {
     expect(leerLigaDelPlan('org_A', ahora + 3000)).toBeNull()
   })
 
+  it('🔴 al crear la cuenta se lee sin organización: no la reclama, y la que ya reclamó otra cuenta de este navegador no se ve', () => {
+    capturarLigaDelPlan(en('/signup', '?plan=deA'), ahora)
+    expect(leerLigaDelPlan(undefined, ahora)).toBe('deA')
+    expect(leerLigaDelPlan('org_A', ahora)).toBe('deA')
+    expect(leerLigaDelPlan(undefined, ahora)).toBeNull()
+  })
+
   it('se guarda al llegar a /setup o /signup con ?plan= y se lee 7 días', () => {
     capturarLigaDelPlan(en('/setup', '?plan=Ab_-9'), ahora)
     expect(leerLigaDelPlan(undefined, ahora + 1000)).toBe('Ab_-9')

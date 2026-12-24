@@ -82,7 +82,10 @@ export function planesDelAlta(args: {
     return camino ? [{ ...p, camino }] : []
   })
   const enElAlta = new Set([...CLASICOS, ...nuevos.map(p => p.id)])
-  const tarjetas = [...planes].filter(p => enElAlta.has(p.id)).sort((a, b) => a.rango - b.rango)
+  // El de la liga, primero: quien llega del anuncio en su celular lo ve sin bajar. Los demás, por rango.
+  const tarjetas = [...planes]
+    .filter(p => enElAlta.has(p.id))
+    .sort((a, b) => Number(b.id === deLaLiga) - Number(a.id === deLaLiga) || a.rango - b.rango)
   return {
     nuevos,
     orden: tarjetas.map(p => p.id),

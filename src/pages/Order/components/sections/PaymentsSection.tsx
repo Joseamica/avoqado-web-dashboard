@@ -11,6 +11,7 @@ import { Banknote, ChevronDown, CreditCard, ExternalLink, RotateCcw, Wallet } fr
 import { DateTime } from 'luxon'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { fechaEnSuIdioma } from '@/utils/i18n-locale'
 import { Link } from 'react-router-dom'
 
 /**
@@ -72,14 +73,15 @@ const DetailLink = ({ label, href, text }: { label: string; href: string; text: 
 )
 
 const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string }) => {
-  const { t } = useTranslation('orders')
+  const { t, i18n } = useTranslation('orders')
   const { t: tPayment } = useTranslation('payment')
   const [open, setOpen] = useState(false)
   const isRefund = (p as any).type === 'REFUND'
   const total = Number((p as any).amount ?? 0) + Number((p as any).tipAmount ?? 0)
   // Redondeo de efectivo (27-nov): el importe de arriba es la venta exacta; lo redondeado va en su renglón.
   const redondeo = isRefund ? 0 : redondeoDe(p.cashRoundingAmount)
-  const date = DateTime.fromISO(p.createdAt, { zone: 'utc' }).setZone(venueTimezone).toFormat("d LLL, HH:mm", { locale: 'es' })
+  const createdAt = DateTime.fromISO(p.createdAt, { zone: 'utc' }).setZone(venueTimezone)
+  const date = fechaEnSuIdioma(createdAt, i18n?.language, 'd LLL, HH:mm', 'LLL d, HH:mm')
   const statusCfg = getOrderStatusConfig((p as any).status)
   const last4 = (p as any).maskedPan?.slice(-4)
   const label = isRefund
@@ -157,7 +159,9 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
                   />
                 )}
                 {processedByName && <Detail label={t('drawer.payments.processedBy')} value={processedByName} />}
-                {(p as any).authorizationNumber && <Detail label={t('drawer.payments.authorization')} value={(p as any).authorizationNumber} />}
+                {(p as any).authorizationNumber && (
+                  <Detail label={t('drawer.payments.authorization')} value={(p as any).authorizationNumber} />
+                )}
                 {(p as any).referenceNumber && <Detail label={t('drawer.payments.reference')} value={(p as any).referenceNumber} />}
               </>
             )}

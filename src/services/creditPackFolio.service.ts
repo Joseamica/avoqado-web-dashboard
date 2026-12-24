@@ -44,6 +44,8 @@ export type EstadoDelPaqueteEnElFolio = {
       id: string
       status: CreditPurchaseStatus
       clases: Array<{ productId: string; nombre: string; total: number | null; restantes: number | null }>
+      /** hz:05efe1a4:D3: los tipos de lo que trae, para contar en «clases» o en «créditos». Ausente = SERVIDOR viejo. */
+      productTypes?: (string | null)[]
       ilimitado: boolean
       vencido: boolean
       movimientos: number

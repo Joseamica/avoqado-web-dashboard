@@ -139,8 +139,8 @@ interface TarjetasDePlanesProps {
   plazo?: 'monthly' | 'annual'
   onPlazo?: (plazo: 'monthly' | 'annual') => void
   /**
-   * Planes libres D2: los planes nuevos de la v2 que cobra (`planesDelAlta`), en `orden` (por rango, junto a Pro y Premium), y el que
-   * abrió la liga («Para ti»). Sin ellos, las tarjetas de hoy.
+   * Planes libres D2: los planes nuevos de la v2 que cobra (`planesDelAlta`), en `orden` (junto a Pro y Premium), y el que abrió la
+   * liga («Para ti»). Sin ellos, las tarjetas de hoy.
    */
   planesNuevos?: PlanNuevo[]
   orden?: string[]
@@ -225,12 +225,12 @@ export function TarjetasDePlanes({
     p => p === 'ENTERPRISE' || !ofertaDelAlta || ofertaDelAlta.planes[p]?.onSale === true,
   )
   const nuevoDe = (id: string) => planesNuevos.find(p => p.id === id)
-  // Planes libres D2: con planes nuevos, el orden del editor (rango); Pro y Premium sólo si esta pantalla los vende.
+  // Planes libres D2: con planes nuevos, el orden de `planesDelAlta`; Pro y Premium sólo si esta pantalla los vende.
   const todos: string[] =
     hayNuevos && ordenDeLosPlanes?.length ? ordenDeLosPlanes.filter(id => !!nuevoDe(id) || planes.includes(id as Plan)) : planes
-  // En celular van apiladas: la de la campaña primero. En computadora el orden no cambia.
-  const orden =
-    esCelular && oferta && todos.includes(oferta.planTier) ? [oferta.planTier, ...todos.filter(p => p !== oferta.planTier)] : todos
+  // La de la liga, primero. Sin ella, en celular (van apiladas) la de la campaña; en computadora el orden no cambia.
+  const primera = deLaLiga ?? (esCelular ? oferta?.planTier : undefined)
+  const orden = primera && todos.includes(primera) ? [primera, ...todos.filter(p => p !== primera)] : todos
   const idioma = (i18n.resolvedLanguage ?? i18n.language ?? 'es').slice(0, 2) as 'es' | 'en'
   const nombreDeFuncion = (code: string) =>
     nombresDeFunciones?.[code]?.[idioma] ??

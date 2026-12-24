@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { apiErrorDescription, mensajeDelServidor4xx } from '../apiError'
+import { beforeAll, describe, expect, it } from 'vitest'
+import i18n from '@/i18n'
+import { apiErrorDescription, mensajeDelServidor4xx, textoDelServidor } from '../apiError'
 
 // Caso real (2026-09-01): el server respondía el motivo exacto del 409 en
 // { error: '...' }, el toast leía sólo data.message y el founder vio el
@@ -50,5 +51,35 @@ describe('mensajeDelServidor4xx', () => {
     expect(mensajeDelServidor4xx(new Error('Network Error'))).toBeUndefined()
     expect(mensajeDelServidor4xx({ response: { status: 400, data: { message: '  ' } } })).toBeUndefined()
     expect(mensajeDelServidor4xx(undefined)).toBeUndefined()
+  })
+})
+
+// hz:446f6f48:D6 (23-dic): la cajera cambiaba una categoría sin `menu:update` y le salía «Error al guardar · Forbidden».
+describe('el 403 de falta de permiso se dice en palabras, y sólo ése', () => {
+  beforeAll(() => i18n.changeLanguage('es'))
+  const con403 = (data: object) => ({ response: { status: 403, data }, message: 'Request failed with status code 403' })
+  const SIN_PERMISO = 'No tienes permiso para hacer esto. Pídeselo a quien administra el negocio.'
+
+  it.each([
+    { error: 'Forbidden', message: "Permission 'menu:update' required", required: 'menu:update', userRole: 'CASHIER' },
+    { error: 'Forbidden', message: 'One of these permissions required: a, b', required: ['a', 'b'], userRole: 'CASHIER' },
+    { error: 'Forbidden', message: 'No access to this venue' }, // le quitaron la sucursal con el panel abierto
+  ])('checkPermission: %o', data => {
+    for (const leer of [textoDelServidor, apiErrorDescription, mensajeDelServidor4xx]) expect(leer(con403(data))).toBe(SIN_PERMISO)
+  })
+
+  it.each([
+    ['Ver como', { error: 'Forbidden', message: 'Solo un SUPERADMIN puede impersonar.' }],
+    ['plan', { error: 'Función no incluida en tu plan', message: 'Esta función es del plan Pro.', required: 'PRO' }],
+    ['regla del servicio', { message: 'Sólo el dueño de la organización puede…', code: 'ORG_OWNER_REQUIRED' }],
+  ])('otro rechazo (%s) conserva su texto', (_, data) => {
+    expect(apiErrorDescription(con403(data))).toBe(data.message)
+    expect(mensajeDelServidor4xx(con403(data))).toBe(data.message)
+    expect(textoDelServidor(con403(data))).toBe('error' in data && data.error !== 'Forbidden' ? data.error : data.message)
+  })
+
+  it('el mismo cuerpo con otro status no es falta de permiso: va el texto del servidor', () => {
+    const data = { error: 'Forbidden', message: 'x', required: 'menu:update' }
+    expect(textoDelServidor({ response: { status: 400, data } })).toBe('x')
   })
 })

@@ -623,6 +623,11 @@ export default function Subscriptions() {
               onCancel={() => setCancelOpen(true)}
               onReactivate={() => ops.reactivate.mutate()}
               onUpdatePayment={() => ops.portal.mutate()}
+              onPonerTarjeta={() =>
+                ops.cardPortal.mutate(undefined, {
+                  onError: value => toast({ title: serverMessage(value, t('hybrid.error')), variant: 'destructive' }),
+                })
+              }
             />
             <ComprarPlan venueId={venueId} plan={comprar} onClose={() => setComprar(null)} />
             <TarjetaDelPlan

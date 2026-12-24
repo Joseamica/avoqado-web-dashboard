@@ -52,7 +52,7 @@ const PAYMENT_STATUS_LABELS: Record<TerminalOrderPaymentStatus, string> = {
 
 const FULFILLMENT_STATUS_LABELS: Record<TerminalOrderFulfillmentStatus, string> = {
   NEW: 'Nuevo',
-  AWAITING_SERIALS: 'Pendiente de asignar',
+  AWAITING_SERIALS: 'Por preparar',
   SERIALS_ASSIGNED: 'Listo para enviar',
   SHIPPED: 'Enviado',
   DELIVERED: 'Entregado',

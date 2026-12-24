@@ -4,8 +4,11 @@ import { JSDOM } from 'jsdom'
 
 export type Respuesta = { status: number; body?: unknown } | 'red' | 'colgada'
 
-/** Carga una página de public/presentacion en jsdom, corre sus scripts en línea y le da un `fetch` falso. */
-export function cargarPagina(archivo: string, responder: (url: string) => Respuesta, search = '') {
+/**
+ * Carga una página de public/presentacion en jsdom, corre sus scripts en línea y le da un `fetch` falso. `viejo` es un navegador de
+ * antes de 2022 (Safari 15): todavía no trae `AbortSignal.timeout`.
+ */
+export function cargarPagina(archivo: string, responder: (url: string) => Respuesta, search = '', viejo = false) {
   const llamadas: string[] = []
   const html = readFileSync(join(process.cwd(), 'public/presentacion', archivo), 'utf8').replace(/<script[^>]*\bsrc=[^>]*><\/script>/g, '')
   const dom = new JSDOM(html, {
@@ -13,11 +16,13 @@ export function cargarPagina(archivo: string, responder: (url: string) => Respue
     runScripts: 'dangerously',
     pretendToBeVisual: true,
     beforeParse(window) {
-      ;(window as any).fetch = (url: string) => {
+      if (viejo) delete (window as any).AbortSignal.timeout
+      ;(window as any).fetch = (url: string, init?: RequestInit) => {
         llamadas.push(String(url))
         const r = responder(String(url))
         if (r === 'red') return Promise.reject(new TypeError('network'))
-        if (r === 'colgada') return new Promise(() => {})
+        // Colgada: el SERVIDOR no contesta nunca; sólo la suelta el tope que le haya puesto la página.
+        if (r === 'colgada') return new Promise((_, soltar) => init?.signal?.addEventListener('abort', () => soltar(init.signal?.reason)))
         return Promise.resolve({ ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.body })
       }
     },

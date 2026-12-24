@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react'
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
@@ -20,6 +20,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 import { StaffRole } from '@/types'
 import { superadminAPI } from '@/services/superadmin.service'
+import { isOutOfServiceVenueStatus } from '@/types/superadmin'
 
 interface VenueDocuments {
   id: string
@@ -38,6 +39,7 @@ interface VenueDocuments {
   legalName: string | null
   fiscalRegime: string | null
   entityType: 'PERSONA_FISICA' | 'PERSONA_MORAL' | null
+  status?: string
   // KYC status
   kycStatus: string
   kycRejectionReason: string | null
@@ -162,15 +164,20 @@ export default function VenueDocuments() {
     },
   })
 
+  // Dos toques en el mismo instante mandaban dos aprobaciones (como en KYCReview).
+  const aprobando = useRef(false)
+
   // Superadmin: Approve KYC mutation
   const approveKycMutation = useMutation({
     mutationFn: () => superadminAPI.approveKYC(venueId!),
-    onSuccess: () => {
+    onSuccess: aprobado => {
       toast({
         title: t('edit.documents.superadmin.approveSuccess', { defaultValue: 'KYC Aprobado' }),
-        description: t('edit.documents.superadmin.approveSuccessDesc', {
-          defaultValue: 'La documentación KYC ha sido aprobada exitosamente.',
-        }),
+        description: isOutOfServiceVenueStatus(aprobado?.status)
+          ? t('kyc:review.toast.approveDescriptionOutOfService', { venueName: venue?.name })
+          : t('edit.documents.superadmin.approveSuccessDesc', {
+              defaultValue: 'La documentación KYC ha sido aprobada exitosamente.',
+            }),
       })
       setIsApproveDialogOpen(false)
       queryClient.invalidateQueries({ queryKey: ['venue-documents', venueId] })
@@ -183,6 +190,9 @@ export default function VenueDocuments() {
         title: t('edit.documents.superadmin.approveError', { defaultValue: 'Error al aprobar' }),
         description: error.response?.data?.message || t('edit.documents.superadmin.approveErrorDesc', { defaultValue: 'No se pudo aprobar el KYC.' }),
       })
+    },
+    onSettled: () => {
+      aprobando.current = false
     },
   })
 
@@ -216,6 +226,8 @@ export default function VenueDocuments() {
 
   // Handle KYC approval
   const handleApproveKyc = useCallback(() => {
+    if (aprobando.current) return
+    aprobando.current = true
     approveKycMutation.mutate()
   }, [approveKycMutation])
 
@@ -727,9 +739,12 @@ export default function VenueDocuments() {
               {t('edit.documents.superadmin.approveDialogTitle', { defaultValue: 'Confirmar Aprobación' })}
             </DialogTitle>
             <DialogDescription>
-              {t('edit.documents.superadmin.approveDialogDesc', {
-                defaultValue: '¿Estás seguro de que deseas aprobar la documentación KYC de esta sucursal? La sucursal podrá comenzar a procesar pagos reales.',
-              })}
+              {isOutOfServiceVenueStatus(venue?.status)
+                ? t('kyc:review.approveDialog.descriptionOutOfService', { venueName: venue?.name })
+                : t('edit.documents.superadmin.approveDialogDesc', {
+                    defaultValue:
+                      '¿Estás seguro de que deseas aprobar la documentación KYC de esta sucursal? La sucursal podrá comenzar a procesar pagos reales.',
+                  })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

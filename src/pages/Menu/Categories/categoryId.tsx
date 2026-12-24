@@ -157,12 +157,11 @@ function FichaDeCategoria() {
       queryClient.invalidateQueries({ queryKey: ['category', categoryId] })
       form.setValue('active', newActiveState) // Update form state
     },
-    onError: (error: any) => {
-      const currentActive = form.getValues('active')
-      form.setValue('active', currentActive) // Revert on error
+    onError: (error: unknown, enviado) => {
+      form.setValue('active', !enviado) // el botón ya enseñaba lo enviado: vuelve a lo de antes del toque
       toast({
         title: t('categoryDetail.toasts.statusError'),
-        description: error.message || t('categoryDetail.toasts.statusErrorDesc'),
+        description: textoDelServidor(error) ?? t('categoryDetail.toasts.statusErrorDesc'),
         variant: 'destructive',
       })
     },

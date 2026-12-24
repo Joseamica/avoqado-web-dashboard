@@ -1,5 +1,7 @@
 export interface SetupData {
   hybridOfferSlug?: string
+  /** La liga de un plan oculto que se guardó al crear la cuenta (`v2SetupData.hybrid`, como `hybridOfferSlug`). */
+  ligaDelPlan?: string
   // Step 2: Business Info
   businessName?: string
   /**

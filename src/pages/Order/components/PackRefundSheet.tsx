@@ -65,6 +65,7 @@ import {
   seDevuelveEnLaTerminal,
   textoDelRechazo,
   trasGuardar,
+  unidadDe,
 } from '../paqueteDelFolio'
 
 export type ModoDeLaHoja = 'devolver' | 'devolverMas' | 'porFuera'
@@ -363,7 +364,12 @@ function Devolver({
         ? t('pack.sheet.refundOnlyTo', { amount: importe, ...para })
         : t('pack.sheet.refundOnly', { amount: importe })
       : clases && clases.restantes > 0
-        ? t(para ? 'pack.sheet.refundAndRetireTo' : 'pack.sheet.refundAndRetire', { amount: importe, count: clases.restantes, ...para })
+        ? t(para ? 'pack.sheet.refundAndRetireTo' : 'pack.sheet.refundAndRetire', {
+            amount: importe,
+            count: clases.restantes,
+            ...para,
+            ...unidadDe(paquete),
+          })
         : para
           ? t('pack.sheet.refundAndRetirePackTo', { amount: importe, ...para })
           : t('pack.sheet.refundAndRetirePack', { amount: importe })
@@ -373,7 +379,12 @@ function Devolver({
       <div className="px-6 py-6 space-y-5 max-h-[60vh] overflow-y-auto">
         {clases && (
           <p className="text-sm font-medium">
-            {t('pack.sheet.used', { count: clases.total, used: clases.total - clases.restantes, total: clases.total })}
+            {t('pack.sheet.used', {
+              count: clases.total,
+              used: clases.total - clases.restantes,
+              total: clases.total,
+              ...unidadDe(paquete),
+            })}
           </p>
         )}
         {mas && paquete.devueltoFueraDespuesDelRetiroCents > 0 && (
@@ -452,7 +463,12 @@ function Devolver({
                 />
                 {clases && paquete.sugeridoCents !== null && (
                   <p className="text-xs text-muted-foreground">
-                    {t('pack.sheet.suggested', { amount: pesos(paquete.sugeridoCents), left: clases.restantes, total: clases.total })}
+                    {t('pack.sheet.suggested', {
+                      amount: pesos(paquete.sugeridoCents),
+                      left: clases.restantes,
+                      total: clases.total,
+                      ...unidadDe(paquete),
+                    })}
                   </p>
                 )}
                 {!mas && !clases && base != null && base > 0 && (
@@ -835,8 +851,8 @@ export function RetirePackDialog({ venueId, orderId, paquete: inicial, faltanteV
           <AlertDialogTitle>{t('pack.retire.title')}</AlertDialogTitle>
           <AlertDialogDescription>
             {clases && clases.restantes > 0
-              ? t('pack.retire.body', { count: clases.restantes, name: paquete.name })
-              : t('pack.retire.bodyPack', { name: paquete.name })}
+              ? t('pack.retire.body', { count: clases.restantes, name: paquete.name, ...unidadDe(paquete) })
+              : t('pack.retire.bodyPack', { name: paquete.name, ...unidadDe(paquete) })}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

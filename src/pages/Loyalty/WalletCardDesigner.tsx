@@ -399,19 +399,21 @@ export default function WalletCardDesigner() {
     // contenido llega no hay salto de disposición ni sorpresa. Un spinner en medio
     // de la nada no dice nada y hace que la llegada se sienta brusca.
     return (
-      <div className="space-y-6 p-4 md:p-6" aria-busy="true" aria-live="polite">
-        <span className="sr-only">{t('card.loading')}</span>
-        <div className="h-7 w-48 animate-pulse rounded-md bg-muted" />
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="order-2 space-y-4 lg:order-1">
-            <div className="h-52 animate-pulse rounded-2xl bg-muted" />
-            <div className="h-72 animate-pulse rounded-2xl bg-muted" />
-          </div>
-          <div className="order-1 lg:order-2">
-            <div className="mx-auto h-[300px] w-[300px] animate-pulse rounded-[18px] bg-muted" />
+      <FeatureGate feature="LOYALTY_PROGRAM">
+        <div className="space-y-6 p-4 md:p-6" aria-busy="true" aria-live="polite">
+          <span className="sr-only">{t('card.loading')}</span>
+          <div className="h-7 w-48 animate-pulse rounded-md bg-muted" />
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="order-2 space-y-4 lg:order-1">
+              <div className="h-52 animate-pulse rounded-2xl bg-muted" />
+              <div className="h-72 animate-pulse rounded-2xl bg-muted" />
+            </div>
+            <div className="order-1 lg:order-2">
+              <div className="mx-auto h-[300px] w-[300px] animate-pulse rounded-[18px] bg-muted" />
+            </div>
           </div>
         </div>
-      </div>
+      </FeatureGate>
     )
   }
 

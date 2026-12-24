@@ -27,17 +27,17 @@ const contrato = (id: string, kind: 'PLAN' | 'FEATURES') => ({
   name: id,
   revision: 1,
   kind,
-  definition: { kind, terms: { price: 499, currency: 'MXN', taxInclusive: true, renewal: { kind: 'SAME' } } },
+  definition: { kind, terms: { price: 499, currency: 'MXN', taxInclusive: true, renewal: { kind: 'SAME_PRICE' } } },
   featureCodes: ['CFDI'],
   paidThrough: '2030-01-10T00:00:00Z',
   cancelAt: null,
   endedAt: null,
   pendingEffectiveAt: null,
 })
-const pinta = (soloFunciones?: boolean) => {
+const pinta = (soloFunciones?: boolean, items = [contrato('Plan', 'PLAN'), contrato('Funciones', 'FEATURES')]) => {
   vi.mocked(hybridBilling.contracts).mockResolvedValue({
-    items: [contrato('Plan', 'PLAN'), contrato('Funciones', 'FEATURES')],
-    total: 2,
+    items,
+    total: items.length,
     page: 1,
     pageSize: 10,
   } as never)
@@ -49,6 +49,7 @@ const pinta = (soloFunciones?: boolean) => {
 }
 // La compra abierta (pantalla completa) deja el resto fuera del árbol accesible: se busca con `hidden`.
 const articulo = (nombre: string) => screen.getByRole('heading', { name: nombre, hidden: true }).closest('article') as HTMLElement
+const SE_RENUEVA = 'Renews monthly at the same price until you cancel.'
 
 it('soloFunciones: el contrato del plan no se cancela aquí y la compra no ofrece planes; las funciones sueltas siguen', async () => {
   pinta(true)
@@ -62,7 +63,22 @@ it('sin soloFunciones (la página de hoy): todo igual que antes', async () => {
   pinta()
   await screen.findByRole('heading', { name: 'Plan', hidden: true })
   expect(within(articulo('Plan')).getByRole('button', { name: 'Cancel renewal', hidden: true })).toBeInTheDocument()
+  expect(within(articulo('Plan')).getByText(SE_RENUEVA)).toBeInTheDocument()
   expect(await screen.findByText('compra con planes')).toBeInTheDocument()
+})
+
+// Un plan que ya no se cobraba solo (quitó su tarjeta, o Stripe canceló) decía aquí que se renovaba y arriba que no.
+it('soloFunciones: si el plan se renueva lo dice «Tu plan», no su contrato; lo que sigue a su promoción se queda', async () => {
+  const basico = contrato('Básico', 'FEATURES')
+  Object.assign(basico.definition, { basicPlan: true })
+  const promocion = contrato('Promoción', 'PLAN')
+  Object.assign(promocion.definition.terms, { promotionCycles: 3, renewal: { kind: 'REPRICE', price: 1158.84 } })
+  pinta(true, [contrato('Plan', 'PLAN'), basico, promocion, contrato('Funciones', 'FEATURES')])
+  await screen.findByRole('heading', { name: 'Plan', hidden: true })
+  expect(within(articulo('Plan')).queryByText(SE_RENUEVA)).toBeNull()
+  expect(within(articulo('Básico')).queryByText(SE_RENUEVA)).toBeNull()
+  expect(within(articulo('Promoción')).getByText(/^For 3 months; then .*1,158\.84 per month, tax included\.$/)).toBeInTheDocument()
+  expect(within(articulo('Funciones')).getByText(SE_RENUEVA)).toBeInTheDocument()
 })
 
 it('soloFunciones (Codex d3a r1 H5): el Básico híbrido de antes es el plan aunque se guarde como funciones: tampoco se cancela aquí', async () => {

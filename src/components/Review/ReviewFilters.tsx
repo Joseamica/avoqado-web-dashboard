@@ -75,7 +75,8 @@ export function ReviewFilters({ filters, onFiltersChange, totalCount, filteredCo
   return (
     <Card>
       <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
+        {/* El alto del contador en dos renglones: si sale o se va, los filtros no brincan. */}
+        <div className="flex min-h-9 items-center justify-between">
           <div className="flex items-center gap-2">
             <CardTitle className="text-base">{t('filters.title')}</CardTitle>
             {hasActiveFilters && totalCount !== undefined && (
@@ -155,7 +156,7 @@ export function ReviewFilters({ filters, onFiltersChange, totalCount, filteredCo
                     size="sm"
                     onClick={() => handleRatingToggle(star)}
                     className="h-9 p-0 flex items-center justify-center gap-1"
-                    title={t('filters.rating.exact', { rating: star, defaultValue: `${star} estrellas` })}
+                    title={t('filters.rating.exact', { rating: star })}
                   >
                     <span className="font-medium">{star}</span>
                     <Star
@@ -172,9 +173,7 @@ export function ReviewFilters({ filters, onFiltersChange, totalCount, filteredCo
 
             {filters.ratings.length > 0 && (
               <p className="text-xs text-muted-foreground text-center pt-1">
-                {t('filters.rating.multiSelectHint', { defaultValue: 'Filtrando por: ' }) +
-                  filters.ratings.sort((a, b) => b - a).join(', ') +
-                  ' ★'}
+                {t('filters.rating.multiSelectHint') + filters.ratings.sort((a, b) => b - a).join(', ') + ' ★'}
               </p>
             )}
           </div>

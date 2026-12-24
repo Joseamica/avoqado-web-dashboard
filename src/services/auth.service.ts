@@ -151,6 +151,8 @@ export interface SignupDto {
   /** Código de la campaña del anuncio. Uno inválido lo descarta el servidor en silencio (§3.5). */
   launchCampaignCode?: string
   hybridOfferSlug?: string
+  /** La clave de un plan oculto (`/signup?plan=`). Se guarda con la cuenta; una que no es clave la descarta el servidor en silencio. */
+  ligaDelPlan?: string
   /** UTMs y click ids, con la misma lista permitida que la landing. */
   utm?: Record<string, string>
   /** Host del sitio de donde llegó (`avoqado.io`), sin protocolo ni ruta. */

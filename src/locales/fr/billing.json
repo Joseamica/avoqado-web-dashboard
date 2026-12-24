@@ -738,7 +738,7 @@
     },
     "restoreChanged": "Une offre de votre sélection enregistrée a changé ou n’est plus disponible. Réessayez ou choisissez à nouveau avant de demander un devis.",
     "draftSaveFailed": "Votre sélection n’a pas pu être enregistrée dans ce navigateur. Gardez cette page ouverte pour la conserver.",
-    "managePlan": "Gérez le renouvellement de votre forfait dans Vos achats.",
+    "managePlan": "Gérez le renouvellement de votre forfait dans Vos contrats.",
     "fundingIssue": "Un remboursement ou un litige a affecté le paiement de cet achat. Nous vérifions son accès. Les fonctions payées par d’autres achats restent disponibles.",
     "cancelWithFundingIssue": "Le renouvellement prendra fin le {{date}}. L’annulation ne résout pas la vérification du paiement de {{name}}."
   }
