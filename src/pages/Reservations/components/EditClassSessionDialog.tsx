@@ -372,7 +372,8 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                 {/* D108: «0/10 plazas disponibles» se leía como clase llena; son inscritos de su cupo. */}
                 <div>
                   <span className="font-medium">
-                    {session.enrolled}/{session.capacity}
+                    {/* Con las «Completada»: al terminar la clase, la lista no puede decir 12 personas y arriba «0/40». */}
+                    {session.enrolled + (session.completed ?? []).reduce((n, p) => n + p.partySize, 0)}/{session.capacity}
                   </span>
                   <span className="text-muted-foreground text-sm ml-1.5">
                     {t('classSession.enrolledLabel', { defaultValue: 'inscritos' })}
@@ -528,7 +529,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                 <>
                   <Separator />
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 pt-2">
                       <Label className="text-sm font-medium">
                         {t('classSession.attendees', { defaultValue: 'Asistentes' })} ({attendees.length + completedHidden})
                       </Label>
@@ -556,7 +557,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                                 </Badge>
                               )}
                               <div className="flex flex-col items-end gap-0.5">
-                                {a.status && <ReservationStatusBadge status={a.status} />}
+                                {a.status && <ReservationStatusBadge status={a.status} className="pointer-events-none" />}
                                 {a.checkedInAt && <span className="text-xs text-muted-foreground">{formatTime(a.checkedInAt)}</span>}
                               </div>
                               {!isReadOnly && a.status !== 'COMPLETED' && (

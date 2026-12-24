@@ -47,6 +47,6 @@ export function descargarLista(
   }))
   // Nunca un archivo incompleto que parezca completo.
   if (faltan > 0) filas.push({ [col('class')]: t('classSession.file.missing', { count: faltan }) } as (typeof filas)[number])
-  const nombre = `${session.product.name} ${session.startsAt.slice(0, 10)}`.replace(/[\\/:*?"<>|]/g, '-')
+  const nombre = `${session.product.name} ${formatDate(session.startsAt)}`.replace(/[\\/:*?"<>|]/g, '-')
   return exportToExcel(filas, nombre, t('classSession.attendees'))
 }

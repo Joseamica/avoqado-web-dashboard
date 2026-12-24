@@ -614,6 +614,7 @@ describe('quién llegó y con qué entró cada persona (hz:99e19f75:D14)', () =>
     expect(screen.getByText('Wellhub')).toBeInTheDocument()
     expect(screen.getByText('=Dani')).toBeInTheDocument()
     expect(screen.getByText('status.COMPLETED')).toBeInTheDocument()
+    expect(screen.getByText('9/12')).toBeInTheDocument() // 8 activas + 1 completada
     expect(screen.getAllByRole('button', { name: 'Quitar de la clase' })).toHaveLength(3)
     // «Sin pago» sólo de quien tiene su lugar, con su explicación; una falta sin pago no lo dice.
     expect(screen.getAllByText('classSession.access.NONE')).toHaveLength(1)
