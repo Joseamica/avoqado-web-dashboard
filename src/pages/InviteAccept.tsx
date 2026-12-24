@@ -39,9 +39,7 @@ const createAcceptInvitationSchema = (t: any, requirePin = false) =>
       lastName: z.string().min(1, t('validation.lastNameRequired')).max(50, t('validation.lastNameMax')),
       password: contrasenaNuevaZod(t),
       confirmPassword: z.string(),
-      pin: requirePin
-        ? z.string().superRefine(validarPin(t))
-        : z.string().superRefine(validarPin(t)).optional().or(z.literal('')),
+      pin: requirePin ? z.string().superRefine(validarPin(t)) : z.string().superRefine(validarPin(t)).optional().or(z.literal('')),
     })
     .refine(data => data.password === data.confirmPassword, {
       message: t('validation.passwordMatch'),
@@ -256,9 +254,11 @@ export default function InviteAccept() {
         throw new Error('Session was not established after accepting invitation')
       }
 
+      // A quien ya tenía cuenta no se le creó ninguna: sólo se le sumó la sucursal.
+      const yaTenia = invitationDetails?.userAlreadyHasPassword
       toast({
-        title: t('success.title'),
-        description: t('success.description'),
+        title: t(yaTenia ? 'directAccept.successTitle' : 'success.title'),
+        description: t(yaTenia ? 'directAccept.successDescription' : 'success.description'),
       })
       irALaSucursalQueInvito(organizationId)
     } catch (loginError: any) {
@@ -477,7 +477,9 @@ export default function InviteAccept() {
         <Card className="w-full max-w-md">
           <CardContent className="flex flex-col items-center justify-center p-8 space-y-4">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <span className="text-sm text-muted-foreground">{t('creatingAccount')}</span>
+            <span className="text-sm text-muted-foreground">
+              {t(invitationDetails.userAlreadyHasPassword ? 'directAccept.accepting' : 'creatingAccount')}
+            </span>
           </CardContent>
         </Card>
       </div>
@@ -820,7 +822,10 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
     setPinError(null)
 
     const motivoPin = pinRequired
-      ? motivoPinInvalido(pin, { formato: t('validation.pinFormat', 'El PIN debe tener entre 4 y 10 dígitos'), ocho: t('validation.pinOcho', PIN_DE_8_MOTIVO) })
+      ? motivoPinInvalido(pin, {
+          formato: t('validation.pinFormat', 'El PIN debe tener entre 4 y 10 dígitos'),
+          ocho: t('validation.pinOcho', PIN_DE_8_MOTIVO),
+        })
       : null
     if (motivoPin) {
       setPinError(motivoPin)

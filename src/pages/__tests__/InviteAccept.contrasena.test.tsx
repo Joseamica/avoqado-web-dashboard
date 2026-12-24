@@ -164,6 +164,22 @@ describe('Contraseña mal escrita en la invitación', () => {
     expect(window.location.href).toBe(LIGA)
   })
 
+  it('🔴 quien no la recuerda ve de qué correo es la cuenta y puede recuperarla sin perder la invitación', async () => {
+    abrir()
+    const liga = await screen.findByRole('link', { name: 'auth:login.forgotPassword' })
+    expect(liga).toHaveAttribute('href', '/auth/forgot-password')
+    expect(liga).toHaveAttribute('target', '_blank') // en otra pestaña: aquí sigue la invitación con lo que ya escribió
+    expect(screen.getByText(CORREO)).toBeInTheDocument()
+  })
+
+  it('🔴 a quien ya tenía cuenta no le dice que se la creó', async () => {
+    abrir({ invitacion: { requirePin: false } })
+    await escribirContrasena(BUENA)
+    await verificar()
+    await caeEn('/venues/la-que-invita/home')
+    expect(avisos.map(a => a.title)).toEqual(['directAccept.successTitle'])
+  })
+
   it('🔴 al crear la cuenta, si ese correo ya tenía una de Google, le dice que inicie sesión y no la saca', async () => {
     const YA_TIENES = 'Ya tienes una cuenta en Avoqado. Inicia sesión con ella'
     abrir({
