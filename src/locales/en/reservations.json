@@ -176,6 +176,8 @@
     "saveAnywayCancel": "Change",
     "saveAnywayConfirm": "Save it like this",
     "pickServiceFirst": "Pick a service to see the available times.",
+    "durationFromService": "Set by the service",
+    "durationFromSettings": "From your Settings",
     "loadingService": "Loading the new service. Tap “Save” in a few seconds."
   },
   "detail": {

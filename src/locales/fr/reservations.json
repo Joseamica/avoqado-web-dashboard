@@ -97,6 +97,8 @@
     "saveAnywayCancel": "Modifier",
     "saveAnywayConfirm": "Enregistrer ainsi",
     "pickServiceFirst": "Choisissez un service pour voir les horaires disponibles.",
+    "durationFromService": "Définie par le service",
+    "durationFromSettings": "Vient de vos paramètres",
     "loadingService": "Chargement du nouveau service. Touchez « Enregistrer » dans quelques secondes."
   },
   "toasts": {

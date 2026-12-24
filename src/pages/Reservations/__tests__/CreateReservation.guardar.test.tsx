@@ -27,6 +27,7 @@ const red = vi.hoisted(() => ({
   productos: [] as unknown[],
   equipo: [] as unknown[],
   modo: 'pacing' as 'pacing' | 'per_staff',
+  predeterminada: 60,
   quienLoHace: [] as unknown[],
   disponibilidad: (_url: string): Promise<unknown> => Promise.resolve({ slots: [] }),
   envios: [] as Envio[],
@@ -46,7 +47,9 @@ vi.mock('@/api', () => {
     if (/products\/p1\/staff/.test(url)) return { data: { staff: red.quienLoHace } }
     if (/\/team/.test(url)) return { data: { data: red.equipo, meta: { currentPage: 1, totalPages: 1 } } }
     if (/reservations\/settings/.test(url))
-      return { data: { scheduling: { capacityMode: red.modo }, publicBooking: { showStaffPicker: false } } }
+      return {
+        data: { scheduling: { capacityMode: red.modo, defaultDurationMin: red.predeterminada }, publicBooking: { showStaffPicker: false } },
+      }
     return { data: { success: true, data: [], total: 0, meta: { currentPage: 1, totalPages: 1 } } }
   }
   const cliente = {
@@ -175,6 +178,7 @@ beforeEach(() => {
   red.productos = []
   red.equipo = []
   red.modo = 'pacing'
+  red.predeterminada = 60
   red.disponibilidad = async () => ({ slots: [lasDiez, lasOnce] })
 })
 afterEach(() => cleanup())
@@ -707,5 +711,99 @@ describe('Crear cita: «Guardar» con la red lenta (D11)', () => {
       }),
     )
     expect(red.avisos[red.avisos.length - 1].title).toBe('form.saveAlreadySentTitle')
+  })
+})
+
+/** hz:0adff0ce:D8: por personal, el SERVIDOR sólo acepta la duración del servicio; otra puesta a mano se rechazaba siempre. */
+describe('Crear cita: por personal, «Duración» es la del servicio (D8)', () => {
+  const duracion = () => screen.getByRole('combobox', { name: 'Duración' }) as HTMLButtonElement
+  const cambiarA = async (minutos: string) => {
+    fireEvent.keyDown(duracion(), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: minutos }))
+    await waitFor(() => expect(duracion().textContent).toBe(minutos))
+  }
+  const elegir = async (nombre: string) => {
+    const buscador = screen.getByPlaceholderText('Buscar servicio por nombre...')
+    fireEvent.focus(buscador)
+    fireEvent.change(buscador, { target: { value: nombre } })
+    fireEvent.click(await screen.findByText(nombre))
+    await laHora('10:00')
+  }
+  const abrir = async (modo: 'pacing' | 'per_staff', servicio: Record<string, unknown>) => {
+    red.modo = modo
+    red.quienLoHace = [{ staffId: 's1', staffVenueId: 'sv1' }]
+    red.productos = [{ id: 'p1', name: 'Corte', type: 'APPOINTMENTS_SERVICE', active: true, price: 100, ...servicio }]
+    render(ventana(new QueryClient({ defaultOptions: { queries: { retry: false } } }), '10:00'))
+    fireEvent.change(screen.getByPlaceholderText('Nombre del invitado'), { target: { value: 'Ana' } })
+    await waitFor(() => expect(guardar().disabled).toBe(false))
+  }
+  const mandada = async (vez = 1) => {
+    await waitFor(() => expect(guardar().disabled).toBe(false))
+    fireEvent.click(guardar())
+    await waitFor(() => expect(red.envios).toHaveLength(vez))
+    const { startsAt, endsAt, duration } = red.envios[vez - 1].cuerpo
+    expect(new Date(endsAt).getTime() - new Date(startsAt).getTime()).toBe(duration * 60_000)
+    return duration
+  }
+
+  it('enseña la del servicio, no deja cambiarla, dice por qué y guarda, aunque antes se hubiera puesto otra', async () => {
+    await abrir('per_staff', { duration: 50 })
+    await cambiarA('90 min')
+    await elegir('Corte')
+    await waitFor(() => expect(duracion().textContent).toBe('50 min'))
+    expect(duracion().disabled).toBe(true)
+    expect(screen.getByText('form.durationFromService')).toBeTruthy()
+    expect(await mandada()).toBe(50)
+  })
+
+  it('un servicio sin duración propia lleva la predeterminada de los Ajustes, no la que se había puesto', async () => {
+    red.predeterminada = 45
+    await abrir('per_staff', { duration: null, durationMinutes: null })
+    await cambiarA('90 min')
+    await elegir('Corte')
+    await waitFor(() => expect(duracion().textContent).toBe('45 min'))
+    expect(duracion().disabled).toBe(true)
+    expect(screen.getByText('form.durationFromSettings')).toBeTruthy()
+    expect(await mandada()).toBe(45)
+  })
+
+  it('si otra persona cambió la predeterminada, tras el rechazo enseña la nueva y el siguiente toque la lleva', async () => {
+    red.predeterminada = 45
+    await abrir('per_staff', { duration: null })
+    await elegir('Corte')
+    expect(await mandada()).toBe(45)
+    red.predeterminada = 30
+    await act(async () => red.envios[0].fallar({ response: { status: 409, data: { code: 'APPOINTMENT_WINDOW_CHANGED', message: 'x' } } }))
+    await waitFor(() => expect(duracion().textContent).toBe('30 min'))
+    expect(await mandada(2)).toBe(30)
+  })
+
+  it('al quitar el servicio se puede cambiar otra vez', async () => {
+    await abrir('per_staff', { duration: 30 })
+    await elegir('Corte')
+    await waitFor(() => expect(duracion().disabled).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }))
+    await waitFor(() => expect(duracion().disabled).toBe(false))
+    expect(screen.queryByText('form.durationFromService')).toBeNull()
+    await cambiarA('120 min')
+  })
+
+  it('por cupo se sigue pudiendo cambiar con el servicio elegido, y se guarda la que se puso', async () => {
+    await abrir('pacing', { duration: 30 })
+    await elegir('Corte')
+    await waitFor(() => expect(duracion().textContent).toBe('30 min'))
+    await cambiarA('90 min')
+    expect(screen.queryByText('form.durationFromService')).toBeNull()
+    expect(await mandada()).toBe(90)
+  })
+
+  it('por personal, una clase no fija la duración', async () => {
+    await abrir('per_staff', { type: 'CLASS', duration: 30 })
+    const buscador = screen.getByPlaceholderText('Buscar servicio por nombre...')
+    fireEvent.focus(buscador)
+    fireEvent.change(buscador, { target: { value: 'Corte' } })
+    fireEvent.click(await screen.findByText('Corte'))
+    await waitFor(() => expect(duracion().textContent).toBe('30 min'))
+    await cambiarA('90 min')
   })
 })

@@ -176,6 +176,8 @@
     "saveAnywayCancel": "Cambiar",
     "saveAnywayConfirm": "Guardar así",
     "pickServiceFirst": "Elige un servicio para ver los horarios disponibles.",
+    "durationFromService": "La pone el servicio",
+    "durationFromSettings": "Viene de tus Ajustes",
     "loadingService": "Estamos cargando el servicio nuevo. Toca «Guardar» en unos segundos."
   },
   "detail": {

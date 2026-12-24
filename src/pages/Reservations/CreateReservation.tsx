@@ -275,11 +275,15 @@ export function CreateReservationForm({
     showStaffPicker: reservationSettings?.publicBooking.showStaffPicker,
   })
 
+  // Por personal, el SERVIDOR sólo acepta ésta (`resolveCanonicalAppointmentDuration`): se enseña fija (hz:0adff0ce:D8).
+  const duracionPropia = selectedProduct?.duration ?? selectedProduct?.durationMinutes
+  const duracionFija =
+    staffAware && isAppointmentProduct ? (duracionPropia ?? reservationSettings?.scheduling.defaultDurationMin) : undefined
+
   useEffect(() => {
-    if (selectedProduct?.duration) {
-      setValue('duration', selectedProduct.duration)
-    }
-  }, [selectedProduct, setValue])
+    const minutos = duracionFija ?? selectedProduct?.duration
+    if (minutos) setValue('duration', minutos)
+  }, [selectedProduct, duracionFija, setValue])
 
   // Fetch staff members
   const staffQuery = useQuery({
@@ -529,6 +533,8 @@ export function CreateReservationForm({
       }
       if (status === 409 && code === 'APPOINTMENT_WINDOW_CHANGED') {
         void queryClient.invalidateQueries({ queryKey: ['products', venueId, 'all'] })
+        // La de un servicio sin duración propia sale de los Ajustes.
+        void queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] })
         toast({
           title: t('form.windowChangedTitle'),
           description: t('form.windowChangedDescription'),
@@ -772,22 +778,31 @@ export function CreateReservationForm({
             <div className="flex items-center gap-2">
               <Label className="text-xs text-muted-foreground">{t('form.fields.duration', { defaultValue: 'Duración' })}</Label>
               <Select
+                disabled={!!duracionFija}
                 value={String(watch('duration'))}
                 onValueChange={v => {
                   setValue('duration', Number(v))
                 }}
               >
-                <SelectTrigger className="w-[88px] h-8 text-xs">
+                <SelectTrigger aria-label={t('form.fields.duration', { defaultValue: 'Duración' })} className="w-[88px] h-8 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {[15, 30, 45, 60, 90, 120, 150, 180].map(min => (
-                    <SelectItem key={min} value={String(min)}>
-                      {min} min
-                    </SelectItem>
-                  ))}
+                  {/* La del servicio también, aunque no sea de las de siempre: si no, el campo sale en blanco. */}
+                  {[...new Set([15, 30, 45, 60, 90, 120, 150, 180, Number(watchDuration)])]
+                    .sort((a, b) => a - b)
+                    .map(min => (
+                      <SelectItem key={min} value={String(min)}>
+                        {min} min
+                      </SelectItem>
+                    ))}
                 </SelectContent>
               </Select>
+              {duracionFija && (
+                <span className="text-xs text-muted-foreground">
+                  {t(duracionPropia ? 'form.durationFromService' : 'form.durationFromSettings')}
+                </span>
+              )}
             </div>
             <div className="w-px h-4 bg-border" />
             <div className="flex items-center gap-2">

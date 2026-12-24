@@ -950,6 +950,7 @@ export interface Product {
 
   // Service-specific fields
   duration?: number | null // For APPOINTMENTS_SERVICE (minutes)
+  durationMinutes?: number | null // Espejo de `duration`; el SERVIDOR lo usa si `duration` viene vacía
   maxParticipants?: number | null // For CLASS
 
   // Credit pack settings
