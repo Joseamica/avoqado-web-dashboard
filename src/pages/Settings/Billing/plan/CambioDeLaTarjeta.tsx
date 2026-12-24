@@ -14,9 +14,11 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { DowngradeReconcileDialog } from '@/components/billing/DowngradeReconcileDialog'
+import { esDePlan } from '@/components/billing/esDePlan'
 import { LoadingButton } from '@/components/ui/loading-button'
 import { useToast } from '@/hooks/use-toast'
 import { getDowngradePreview } from '@/services/features.service'
+import { hybridBilling } from '@/services/hybridBilling.service'
 import { planesLibres } from '@/services/planesLibres.service'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -67,6 +69,18 @@ export function CambioDeLaTarjetaDialog({
     staleTime: 0,
     gcTime: 0,
   })
+  // Las funciones compradas aparte tienen su propio cobro: quitar la tarjeta del plan no lo detiene. Es la misma lectura de «Tus contratos».
+  // ponytail: sólo mira los 10 contratos más nuevos (la primera página); si alguien junta más, que el SERVIDOR mande las que siguen vivas.
+  const contratos = useQuery({
+    queryKey: ['hybrid-contracts', venueId, 1],
+    queryFn: () => hybridBilling.contracts(venueId, 1),
+    enabled: quitar,
+    staleTime: 30000,
+    retry: false,
+  })
+  const aparte = (contratos.data?.items ?? [])
+    .filter(c => !esDePlan(c) && !c.cancelAt && !c.endedAt && c.definition.terms.renewal.kind !== 'END')
+    .map(c => c.name)
   const [elegidos, setElegidos] = useState<{ para: CambioDeLaTarjeta; keep?: string[] } | null>(null)
   const eleccion = elegidos && elegidos.para === cambio ? elegidos : null
   const enviar = useMutation({
@@ -156,6 +170,14 @@ export function CambioDeLaTarjetaDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{titulo}</AlertDialogTitle>
           <AlertDialogDescription>{descripcion}</AlertDialogDescription>
+          {quitar && aparte.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {t('tuPlan.d3b.quitar.aparte', {
+                count: aparte.length,
+                funciones: new Intl.ListFormat(getIntlLocale(i18n.language), { type: 'conjunction' }).format(aparte),
+              })}
+            </p>
+          )}
         </AlertDialogHeader>
         {aviso && (
           <p role="alert" className="text-sm text-destructive">

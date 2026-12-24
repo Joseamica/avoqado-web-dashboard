@@ -986,6 +986,8 @@
         "conFecha": "Ya no se cobrará {{plan}} el {{date}}. Sigues con {{plan}} hasta entonces.",
         "sinFecha": "Ya no se cobrará {{plan}} automáticamente.",
         "enLaGracia": "Ya no volveremos a intentar el cobro de {{plan}}. Si no lo pagas de otra forma, pasas a {{gratis}}.",
+        "aparte_one": "{{funciones}} se sigue cobrando aparte; se cancela en «Tus contratos».",
+        "aparte_other": "{{funciones}} se siguen cobrando aparte; se cancelan en «Tus contratos».",
         "confirmar": "Quitar tarjeta"
       },
       "anual": {

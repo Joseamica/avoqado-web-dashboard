@@ -986,6 +986,8 @@
         "conFecha": "{{plan}} will no longer be charged on {{date}}. You keep {{plan}} until then.",
         "sinFecha": "{{plan}} will no longer be charged automatically.",
         "enLaGracia": "We won't try to charge {{plan}} again. If you don't pay another way, you move to {{gratis}}.",
+        "aparte_one": "{{funciones}} is still charged separately; cancel it in «Your contracts».",
+        "aparte_other": "{{funciones}} are still charged separately; cancel them in «Your contracts».",
         "confirmar": "Remove card"
       },
       "anual": {
