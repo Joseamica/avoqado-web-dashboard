@@ -87,7 +87,7 @@ export default function EditModifier({
   const { t: tInventory } = useTranslation('inventory')
   const { toast } = useToast()
   const queryClient = useQueryClient()
-  const { formatUnit, getShortLabel } = useUnitTranslation()
+  const { formatUnit, getFullName, getShortLabel } = useUnitTranslation()
 
   // State for raw material selection
   const [searchTerm, setSearchTerm] = useState('')
@@ -630,12 +630,19 @@ export default function EditModifier({
                                 </SelectTrigger>
                               </FormControl>
                               <SelectContent>
-                                {/* La guardada se queda aunque no sirva: que se vea cuál es y la cambie la persona. */}
-                                {Object.values(Unit)
+                                {/* La del ingrediente va siempre: puede ser una que no está en `Unit` (pieza, metro, caja…). La guardada se
+                                    queda aunque no sirva: que se vea cuál es y la cambie la persona. */}
+                                {[
+                                  ...new Set<string>([
+                                    ...Object.values(Unit),
+                                    selectedRawMaterial.unit,
+                                    field.value || selectedRawMaterial.unit,
+                                  ]),
+                                ]
                                   .filter(unit => unit === field.value || seConvierte(unit))
                                   .map(unit => (
                                     <SelectItem key={unit} value={unit}>
-                                      {formatUnit(unit)}
+                                      {getFullName(unit)}
                                     </SelectItem>
                                   ))}
                               </SelectContent>

@@ -28,6 +28,8 @@ vi.mock('@/services/inventory.service', () => ({
           data: [
             { id: 'rm-queso', name: 'Queso', sku: 'Q1', unit: 'KILOGRAM', currentStock: 5, costPerUnit: 100 },
             { id: 'rm-leche', name: 'Leche', sku: 'L1', unit: 'LITER', currentStock: 8, costPerUnit: 20 },
+            { id: 'rm-huevo', name: 'Huevo', sku: 'H1', unit: 'PIECE', currentStock: 30, costPerUnit: 3 },
+            { id: 'rm-liston', name: 'Listón', sku: 'LI1', unit: 'METER', currentStock: 50, costPerUnit: 8 },
           ],
         },
       }),
@@ -80,10 +82,10 @@ const elegirUnidad = (nombre: string) => {
 }
 const elegirIngrediente = async (user: ReturnType<typeof userEvent.setup>, nombre: RegExp) =>
   user.click(await screen.findByRole('button', { name: nombre }))
-const cambiarQuesoPorLeche = async (user: ReturnType<typeof userEvent.setup>) => {
+const cambiarQuesoPor = async (user: ReturnType<typeof userEvent.setup>, nombre: RegExp) => {
   // La ✕ del ingrediente elegido no tiene nombre: es el botón de su tarjeta.
   await user.click(screen.getByText('Queso').closest('.rounded-lg')!.querySelector('button')!)
-  await elegirIngrediente(user, /Leche/)
+  await elegirIngrediente(user, nombre)
 }
 const guardar = async (user: ReturnType<typeof userEvent.setup>, boton: string) => {
   await user.click(screen.getByRole('button', { name: boton }))
@@ -115,10 +117,41 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
     await user.click(screen.getByRole('switch', { name: 'Rastrear Inventario' }))
     await elegirIngrediente(user, /Queso/)
     elegirUnidad('Gramo')
-    await cambiarQuesoPorLeche(user)
+    await cambiarQuesoPor(user, /Leche/)
     expect(unidadesOfrecidas()).toEqual([...DE_VOLUMEN].sort())
     await user.keyboard('{Escape}')
     expect(await guardar(user, 'Crear Modificador')).toMatchObject({ rawMaterialId: 'rm-leche', unit: 'LITER' })
+  })
+
+  // El enum `Unit` del panel trae 10 unidades; un ingrediente se puede guardar en otras (pieza, metro, caja…).
+  it.each([
+    [/Huevo/, 'Pieza', ['Pieza', 'Unidad']],
+    [/Listón/, 'Metro', ['Metro']],
+  ])('al crear con %s, que se guarda en otra unidad: sale elegida «%s» y se ofrece', async (nombre, suya, ofrecidas) => {
+    const user = userEvent.setup()
+    pintar(<CreateModifier {...comunes} />)
+    await user.click(screen.getByRole('switch', { name: 'Rastrear Inventario' }))
+    await elegirIngrediente(user, nombre)
+    expect(selector()).toHaveTextContent(suya)
+    expect(unidadesOfrecidas()).toEqual(ofrecidas)
+  })
+
+  it.each([
+    [/Huevo/, 'Pieza', ['Pieza', 'Unidad']],
+    [/Listón/, 'Metro', ['Metro']],
+  ])('al editar y cambiar a %s: sale elegida «%s» y se ofrece', async (nombre, suya, ofrecidas) => {
+    const user = userEvent.setup()
+    editar('GRAM')
+    await cambiarQuesoPor(user, nombre)
+    expect(selector()).toHaveTextContent(suya)
+    expect(unidadesOfrecidas()).toEqual(ofrecidas)
+  })
+
+  it('al editar uno guardado en una unidad que no está en el enum ni se convierte: se ve cuál es y avisa', () => {
+    editar('BOX')
+    expect(selector()).toHaveTextContent('Caja')
+    expect(screen.getByText(/no se pueden convertir/)).toBeInTheDocument()
+    expect(unidadesOfrecidas()).toEqual([...DE_PESO, 'Caja'].sort())
   })
 
   it('al editar uno bien ligado: sólo las de su tipo y sin aviso', () => {
@@ -131,7 +164,7 @@ describe('La unidad de un extra sólo puede ser del tipo de su ingrediente', () 
   it('al editar: si cambia de ingrediente, la unidad del anterior no se manda', async () => {
     const user = userEvent.setup()
     editar('GRAM')
-    await cambiarQuesoPorLeche(user)
+    await cambiarQuesoPor(user, /Leche/)
     expect(unidadesOfrecidas()).toEqual([...DE_VOLUMEN].sort())
     await user.keyboard('{Escape}')
     await user.type(screen.getByLabelText('Precio'), '5')

@@ -88,7 +88,7 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
   const { t: tInventory } = useTranslation('inventory')
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const { formatUnit } = useUnitTranslation()
+  const { formatUnit, getFullName } = useUnitTranslation()
 
   // State for raw material selection
   const [searchTerm, setSearchTerm] = useState('')
@@ -594,11 +594,12 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                               </FormControl>
                               <SelectContent>
                                 {/* hz:e8c8a280:D4: sólo las que se convierten a la del ingrediente; con otra, al vender no baja del inventario. */}
-                                {Object.values(Unit)
+                                {/* La del ingrediente va siempre: puede ser una que no está en `Unit` (pieza, metro, caja…). */}
+                                {[...new Set<string>([...Object.values(Unit), selectedRawMaterial.unit])]
                                   .filter(unit => convertirUnidad(1, unit, selectedRawMaterial.unit) !== null)
                                   .map(unit => (
                                     <SelectItem key={unit} value={unit}>
-                                      {formatUnit(unit)}
+                                      {getFullName(unit)}
                                     </SelectItem>
                                   ))}
                               </SelectContent>
