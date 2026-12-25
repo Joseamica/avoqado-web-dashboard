@@ -8,7 +8,7 @@ import type { Reservation } from '@/types/reservation'
 
 import { yaContestada } from './destinoDelDeposito'
 
-export type Aviso = { title: string; variant?: 'destructive' }
+export type Aviso = { title: string; description?: string; variant?: 'destructive' }
 
 export interface PropsDelAnticipo {
   venueId: string

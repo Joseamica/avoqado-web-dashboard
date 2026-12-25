@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { BotonReintentar } from '@/components/AvisoDeCarga'
 import {
   AlertDialogAction,
   AlertDialogCancel,
@@ -11,7 +12,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
 import reservationService from '@/services/reservation.service'
 import type { DepositAnswer } from '@/types/reservation'
 
@@ -40,7 +40,7 @@ export function QuitarDeLaClase({ venueId, persona, quitando, onQuitar }: Quitar
   const queryClient = useQueryClient()
   const { id, name, conPase, leer } = persona
   const [valor, setValor] = useState<DepositAnswer | null>(null)
-  const { data, isFetching, isError, isFetchedAfterMount, refetch } = useQuery({
+  const lectura = useQuery({
     queryKey: ['reservation', venueId, id],
     queryFn: () => reservationService.getReservation(venueId, id),
     enabled: leer,
@@ -49,6 +49,7 @@ export function QuitarDeLaClase({ venueId, persona, quitando, onQuitar }: Quitar
   // Al cerrar se olvida: si la quitaron, su ficha no puede salir con lo de cuando seguía en la clase.
   useEffect(() => () => queryClient.removeQueries({ queryKey: ['reservation', venueId, id] }), [queryClient, venueId, id])
 
+  const { data, isFetching, isError, isFetchedAfterMount } = lectura
   const cita = leer && isFetchedAfterMount && !isError ? data : undefined
   const sinLeer = leer && !cita
   const { deposit, falta, opciones } = depositoAlCancelar(cita?.depositDecision, valor)
@@ -65,9 +66,7 @@ export function QuitarDeLaClase({ venueId, persona, quitando, onQuitar }: Quitar
       {sinLeer && !isFetching && (
         <div role="alert" className="flex items-center justify-between gap-3 text-sm">
           <span>{t('classSession.removeReadError')}</span>
-          <Button type="button" variant="outline" size="sm" onClick={() => refetch()} data-tour="class-attendee-remove-retry">
-            {tCommon('retry')}
-          </Button>
+          <BotonReintentar query={lectura} />
         </div>
       )}
       <AlertDialogFooter>

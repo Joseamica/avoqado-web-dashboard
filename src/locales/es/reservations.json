@@ -244,6 +244,7 @@
       "settled": "Ya se descontó en la caja",
       "refund": "Devolver anticipo",
       "refundDescription": "Se le regresan {{amount}} a su tarjeta. No se puede deshacer.",
+      "refundReadError": "No pudimos leer la reservación.",
       "refundCancelsBill": "Su cuenta se cancela.",
       "refundSending": "Devolviendo…",
       "refunding": "Devolución en proceso",

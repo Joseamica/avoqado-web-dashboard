@@ -122,6 +122,18 @@ const avisos = () => toast.mock.calls.map(([aviso]) => aviso.title)
 const marcadas = () => screen.queryAllByRole('radio', { checked: true })
 /** Ya no vuelve a contestar: lo que se ve sale de lo que dejó la acción, no de releer. */
 const relecturaDetenida = () => svc.getReservation.mockReturnValue(new Promise(() => {}))
+const cerrada = () => waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+/** Otra persona la cambió desde otro aparato: aquí se ve al volver a la pestaña. */
+const otraPersona = async (reserva: Partial<Reservation>) => {
+  red.reserva = reserva
+  const leidas = svc.getReservation.mock.calls.length
+  fireEvent(window, new Event('visibilitychange'))
+  await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(leidas))
+  await waitFor(() => expect(screen.getAllByText(reservationsEs.status[reserva.status!]).length).toBeGreaterThan(0))
+}
+/** Llegó: ya no se cancela ni se marca «No se presentó». */
+const llego = () =>
+  cita({ status: 'CHECKED_IN', ...decision({ options: ['CHARGED_REMAINDER', 'CHARGED_ALL'], onCancel: null, noShowOptions: [] }) })
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -266,7 +278,21 @@ describe('Cancelar una cita que el cliente ya pagó en línea', () => {
     await abrirCancelar()
     fireEvent.click(opcion(QUEDAR)!)
     fireEvent.click(confirmar())
-    await waitFor(() => expect(avisos()).toEqual([NO_SE_GUARDO]))
+    await waitFor(() =>
+      expect(toast.mock.calls).toEqual([[{ title: 'Reservación cancelada', description: NO_SE_GUARDO, variant: 'destructive' }]]),
+    )
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('otra persona marca la llegada con la ventana abierta y luego la deshace: no vuelve sola con lo que se había marcado', async () => {
+    const suya = cita(pregunta(['REFUND', 'KEEP']))
+    await abrirFicha(suya)
+    await abrirCancelar()
+    fireEvent.click(opcion(QUEDAR)!)
+    await otraPersona(llego())
+    await cerrada()
+    await otraPersona(suya)
+    expect(boton('Cancelar')).toBeTruthy()
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
@@ -502,9 +528,37 @@ describe('La ficha pregunta por lo que ya pagó', () => {
       svc.markNoShow.mockImplementation(queda({ status: 'NO_SHOW' }, false))
       fireEvent.click(opcion(DEVOLVER)!)
       fireEvent.click(aceptar())
-      await waitFor(() => expect(avisos()).toEqual([NO_SE_GUARDO]))
+      await waitFor(() => expect(toast.mock.calls).toEqual([[{ title: MARCADA, description: NO_SE_GUARDO, variant: 'destructive' }]]))
       await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
       expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+
+    it('otra persona marca la llegada con la ventana abierta y luego la deshace: no vuelve sola con lo que se había marcado', async () => {
+      await abrir()
+      const suya = red.reserva as Partial<Reservation>
+      fireEvent.click(opcion(QUEDAR)!)
+      await otraPersona(llego())
+      await cerrada()
+      await otraPersona(suya)
+      expect(boton(new RegExp(`^${texto}`))).toBeTruthy()
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+
+    it.each([
+      ['cerró la ventana sin aceptar', true],
+      ['la dejó abierta', false],
+    ])('marcó una respuesta y %s; otra persona la marca sin decidir: la ficha pregunta sin nada marcado', async (_caso, cerrar) => {
+      await abrir()
+      fireEvent.click(opcion(QUEDAR)!)
+      if (cerrar) {
+        fireEvent.click(ventana().getByRole('button', { name: 'Cancelar' }))
+        await cerrada()
+      }
+      await otraPersona(pide(['REFUND', 'KEEP'], { status: 'NO_SHOW' }))
+      await cerrada()
+      expect(screen.getByRole('region', { name: QUE_HACEMOS })).toBeTruthy()
+      expect(marcadas()).toEqual([])
+      expect(guardar().disabled).toBe(true)
     })
 
     it('sin permiso de cancelar: la marca, y la ventana dice que su dinero queda sin decidir y quién contesta', async () => {
@@ -707,7 +761,9 @@ describe('La ficha pregunta por lo que ya pagó', () => {
       expect(botones().map(b => b!.split('Se ')[0])).toEqual([TODAVIA, `${FALTABA}No se cobra ni se devuelve nada`, TODO])
 
       // `useCandado` descarta el doble clic durante un rato.
+      tocar(TODAVIA)
       await new Promise(listo => setTimeout(listo, RATO_DEL_DOBLE_CLIC_MS))
+      expect(svc.checkIn).toHaveBeenCalledTimes(1)
       tocar(TODAVIA)
       await waitFor(() => expect(svc.checkIn).toHaveBeenCalledTimes(2))
     })
@@ -791,9 +847,15 @@ describe.each([
 ])('Devolver un %s aparte de cualquier pregunta', (_palabra, depositRequestedAt, DEVOLVERLO) => {
   const suya = (extra: Partial<Reservation> = {}) => cita({ depositRequestedAt, ...extra })
   const DE_LA_CAJA: DepositDecision['options'] = ['CHARGED_REMAINDER', 'CHARGED_ALL']
-  const abrirVentana = async () => {
+  const SIN_LEER = 'No pudimos leer la reservación.'
+  const abrirla = async () => {
     fireEvent.click(boton(DEVOLVERLO)!)
     return within(await screen.findByRole('alertdialog'))
+  }
+  const abrirVentana = async () => {
+    const ventana = await abrirla()
+    await waitFor(() => expect(ventana.getByRole<HTMLButtonElement>('button', { name: DEVOLVERLO }).disabled).toBe(false))
+    return ventana
   }
 
   it.each<[string, Partial<Reservation>, 'sí' | 'sí, y se cancela su cuenta' | 'no']>([
@@ -823,6 +885,38 @@ describe.each([
     expect(ventana.getByText(`Se le regresan $300.00 a su tarjeta. No se puede deshacer.${cuenta}`)).toBeTruthy()
   })
 
+  it('se relee al abrirla: si otro aparato ya marcó la llegada, dice que su cuenta se cancela antes de que se pueda aceptar', async () => {
+    await abrirFicha(suya())
+    let contestar: (r: unknown) => void = () => {}
+    svc.getReservation.mockReturnValueOnce(new Promise(listo => (contestar = listo)))
+    const ventana = await abrirla()
+    const cargando = ventana.getByRole<HTMLButtonElement>('button', { name: 'Cargando...' })
+    expect(cargando.disabled).toBe(true)
+    fireEvent.click(cargando)
+    expect(ventana.queryByText(/Su cuenta se cancela/)).toBeNull()
+
+    contestar(suya({ status: 'CHECKED_IN', depositDecision: null }))
+    expect(await ventana.findByText(/No se puede deshacer\. Su cuenta se cancela\.$/)).toBeTruthy()
+    expect(ventana.getByRole<HTMLButtonElement>('button', { name: DEVOLVERLO }).disabled).toBe(false)
+    expect(svc.refundDepositRequest).not.toHaveBeenCalled()
+    expect(svc.getReservation).toHaveBeenCalledTimes(2)
+  })
+
+  it('si no se pudo releer, lo dice, no se devuelve nada y «Reintentar» la vuelve a leer', async () => {
+    await abrirFicha(suya())
+    svc.getReservation.mockRejectedValueOnce(new Error('Network Error'))
+    const ventana = await abrirla()
+    expect(await ventana.findByText(SIN_LEER)).toBeTruthy()
+    const aceptar = ventana.getByRole<HTMLButtonElement>('button', { name: DEVOLVERLO })
+    expect(aceptar.disabled).toBe(true)
+    fireEvent.click(aceptar)
+    expect(svc.refundDepositRequest).not.toHaveBeenCalled()
+
+    fireEvent.click(ventana.getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(ventana.getByRole<HTMLButtonElement>('button', { name: DEVOLVERLO }).disabled).toBe(false))
+    expect(ventana.queryByText(SIN_LEER)).toBeNull()
+  })
+
   it('sin permiso de cancelar no sale', async () => {
     red.permisos = ['reservations:read', 'reservations:update']
     await abrirFicha(suya())
@@ -832,6 +926,9 @@ describe.each([
   it('con un SERVIDOR que no lo dice, sólo lo que pidió el personal, como antes', async () => {
     await abrirFicha(suya({ depositDecision: undefined, depositRefundable: undefined }))
     expect(!!boton(DEVOLVERLO)).toBe(!!depositRequestedAt)
+    if (!depositRequestedAt) return
+    await abrirVentana()
+    expect(svc.getReservation).toHaveBeenCalledTimes(1)
   })
 
   it.each([

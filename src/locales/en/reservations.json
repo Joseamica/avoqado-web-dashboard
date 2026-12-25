@@ -244,6 +244,7 @@
       "settled": "Already taken off at the register",
       "refund": "Refund advance payment",
       "refundDescription": "{{amount}} goes back to their card. This can't be undone.",
+      "refundReadError": "We couldn't load the booking.",
       "refundCancelsBill": "Their bill is cancelled.",
       "refundSending": "Refunding…",
       "refunding": "Refund in progress",

@@ -42,15 +42,22 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   const { can } = useAccess()
   const { formatTime } = useVenueDateTime()
   const [elegida, setElegida] = useState<Respuesta['cual'] | null>(null)
-  /** Lo que dice la ventana abierta, guardado al tocar: si la ficha se repinta, no se cierra ni cambia. */
+  /** Lo que dice la ventana abierta, guardado al tocar: si la ficha se repinta en el mismo estado, no se cierra ni cambia. */
   const [porConfirmar, setPorConfirmar] = useState('')
   const [destino, setDestino] = useState<DepositAnswer | null>(null)
   const [siVino, setSiVino] = useState(false)
-  const { ocupado, apagado, correr, pintar, contestada } = useAccionDelAnticipo(props, () => {
+  const empezarDeNuevo = () => {
     setElegida(null)
     setDestino(null)
     setSiVino(false)
-  })
+  }
+  const { ocupado, apagado, correr, pintar, contestada } = useAccionDelAnticipo(props, empezarDeNuevo)
+  // Si la cita cambió de estado, lo marcado era para otra pregunta. No con `key`: se perdería el candado del doble clic.
+  const [estadoAntes, setEstadoAntes] = useState(reservation.status)
+  if (reservation.status !== estadoAntes) {
+    setEstadoAntes(reservation.status)
+    empezarDeNuevo()
+  }
 
   const { id, status, startsAt, depositQuestion, depositDecision: decision } = reservation
   const pregunta = decision === undefined ? depositQuestion : decision?.options.length && decision
@@ -122,7 +129,8 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
           ? reservationService.markNoShow(venueId, id, true, deposit)
           : reservationService.markNoShow(venueId, id, true))
         pintar({ ...contestada, ...comoQuedo(marcada) })
-        return (deposit && avisoSinGuardar(t, marcada)) || { title: t('toasts.noShowSuccess') }
+        const title = t('toasts.noShowSuccess')
+        return (deposit && avisoSinGuardar(t, marcada, title)) || { title }
       },
     },
   ]

@@ -225,7 +225,8 @@ function FichaDeReserva() {
         : reservationService.markNoShow(venueId, reservationId!),
     onSuccess: (marcada, deposit) => {
       pintarComoQuedo(marcada)
-      toast((deposit && avisoSinGuardar(t, marcada)) || { title: t('toasts.noShowSuccess') })
+      const title = t('toasts.noShowSuccess')
+      toast((deposit && avisoSinGuardar(t, marcada, title)) || { title })
       setShowNoShowDialog(false)
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
@@ -277,7 +278,8 @@ function FichaDeReserva() {
     networkMode: 'always',
     onSuccess: (cancelada, { deposit }) => {
       pintarComoQuedo(cancelada)
-      toast((deposit && avisoSinGuardar(t, cancelada)) || { title: t('toasts.cancelSuccess') })
+      const title = t('toasts.cancelSuccess')
+      toast((deposit && avisoSinGuardar(t, cancelada, title)) || { title })
       setShowCancelDialog(false)
       setCancelReason('')
       releerTodo(cancelada.id)
@@ -461,6 +463,10 @@ function FichaDeReserva() {
   const canUndoNoShow = reservation.status === 'NO_SHOW' // «Sí llegó»: el botón se oculta solo sin reservations:update
   const canCancel = puedeCancelar && ['PENDING', 'CONFIRMED'].includes(reservation.status)
   const canReschedule = puedeModificar && ['PENDING', 'CONFIRMED'].includes(reservation.status)
+  // hz:0e9fdf20:D4: si otra persona la cancela o marca la llegada con la ventana abierta, ya no aplica y se cierra: lo que falte contestar
+  // está en la ficha. De verdad, no sólo escondida: al «Deshacer llegada» volvería sola con lo que se había marcado.
+  if (showCancelDialog && !canCancel) setShowCancelDialog(false)
+  if (showNoShowDialog && !canNoShow) setShowNoShowDialog(false)
   const alCancelar = depositoAlCancelar(reservation.depositDecision, destino)
   const alNoVenir = depositoAlNoVenir(reservation.depositDecision, destino, puedeCancelar)
 
@@ -939,8 +945,7 @@ function FichaDeReserva() {
 
       {/* Cancel Dialog */}
       {/* QA r9 (red lenta): la confirmación no se cierra al tocar; se queda en gris con «Cancelando…» hasta que el SERVIDOR contesta. */}
-      {/* hz:0e9fdf20:D4: si otra persona la cancela con esto abierto, ya no hay nada que cancelar: lo que falte contestar está en la ficha. */}
-      <AlertDialog open={showCancelDialog && canCancel} onOpenChange={open => !cancelMutation.isPending && setShowCancelDialog(open)}>
+      <AlertDialog open={showCancelDialog} onOpenChange={open => !cancelMutation.isPending && setShowCancelDialog(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('detail.cancel.title')}</AlertDialogTitle>
