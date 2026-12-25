@@ -175,7 +175,8 @@ describe('IssueRefundSheet · tope sin paquete', () => {
     expect(mostrado.description).toBe('Lo del paquete se devuelve en la venta, con «Devolver paquete».')
     expect(mostrado.description).not.toMatch(/\$|por fuera/)
     expect(mostrado.action.props.children.props.to).toBe('/venues/t/orders/o1')
-    expect(get).not.toHaveBeenCalled()
+    // Lo único que la ventana lee es si regresa el crédito (hz:f240839f:D1).
+    expect(get.mock.calls.filter(([url]) => url !== '/api/v1/dashboard/venues/v1/payments/p1/refunds')).toEqual([])
     for (const queryKey of [
       ['creditPackFolio', 'v1', 'o1'],
       ['payment', 'p1'],
