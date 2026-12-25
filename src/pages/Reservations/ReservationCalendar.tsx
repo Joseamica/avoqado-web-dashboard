@@ -169,8 +169,10 @@ const SIN_CLASES: ClassSession[] = []
 export default function ReservationCalendar() {
   const { t, i18n } = useTranslation('reservations')
   const { venueId, fullBasePath } = useCurrentVenue()
-  // D107: sólo quien puede editar reservas las mueve arrastrando; quien sólo las ve, las abre.
-  const puedeMoverCitas = useAccess().can('reservations:update')
+  const { can } = useAccess()
+  // D107: sólo quien puede editar reservas las mueve arrastrando; quien sólo las ve, las abre. hz:0e9fdf20:D10: las clases, igual.
+  const puedeMover = can('reservations:update')
+  const puedeCrear = can('reservations:create')
   const navigate = useNavigate()
   const { t: tCommon } = useTranslation()
   const { t: tGcal } = useTranslation('googleCalendar')
@@ -808,7 +810,7 @@ export default function ReservationCalendar() {
     const inscritos = session.enrolled + (session.completedSeats ?? 0)
     const isFull = inscritos >= session.capacity
     const spotsLeft = session.capacity - inscritos
-    const canDrag = session.status !== 'CANCELLED' && session.status !== 'COMPLETED'
+    const canDrag = puedeMover && session.status !== 'CANCELLED' && session.status !== 'COMPLETED'
 
     return (
       <div
@@ -883,7 +885,7 @@ export default function ReservationCalendar() {
     const top = (startHour - firstHour) * 64 + GRID_TOP_PAD
     const height = Math.max((endHour - startHour) * 64, 24)
     // D107: sólo lo que todavía no pasa se mueve arrastrando; lo demás se abre con un clic.
-    const seMueve = puedeMoverCitas && (reservation.status === 'PENDING' || reservation.status === 'CONFIRMED')
+    const seMueve = puedeMover && (reservation.status === 'PENDING' || reservation.status === 'CONFIRMED')
 
     const guestName = nombreCompleto(reservation.customer) || reservation.guestName || t('unnamedGuest')
 
@@ -1042,6 +1044,7 @@ export default function ReservationCalendar() {
 
   const handleGridMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>, day: Date) => {
+      if (!puedeCrear) return
       // Treat reservations, class sessions, AND Google Calendar overlay blocks
       // as "filled" so hovering over a busy block doesn't render the
       // create-here ghost preview.
@@ -1069,7 +1072,7 @@ export default function ReservationCalendar() {
       const dayKey = fechaDelDia(day)
       setHoverSlot(prev => (prev?.time === time && prev?.dayKey === dayKey ? prev : { top, time, dayKey }))
     },
-    [firstHour, lastHour],
+    [firstHour, lastHour, puedeCrear],
   )
 
   const handleGridMouseLeave = useCallback(() => setHoverSlot(null), [])
@@ -1080,7 +1083,7 @@ export default function ReservationCalendar() {
       // Don't trigger if user clicked on an existing reservation block OR an
       // external Google Calendar busy block (those are read-only overlays).
       // D107: soltar algo que se arrastró dispara un «clic» en la cuadrícula; no es para crear nada.
-      if (didDragRef.current) return
+      if (didDragRef.current || !puedeCrear) return
       const tgt = e.target as HTMLElement
       if (tgt.closest('[data-reservation]') || tgt.closest('[data-gcal-overlay]')) return
 
@@ -1103,7 +1106,7 @@ export default function ReservationCalendar() {
       // Show the event type picker at click position
       setGridClickMenu({ open: true, x: e.clientX, y: e.clientY, date, startTime })
     },
-    [firstHour, lastHour],
+    [firstHour, lastHour, puedeCrear],
   )
 
   const handleGridMenuSelect = useCallback(
@@ -1147,7 +1150,7 @@ export default function ReservationCalendar() {
         {/* Time grid */}
         <div
           data-day-key={dayKey}
-          className={`relative cursor-pointer ${dayIsToday && view === 'day' ? 'bg-primary/2' : ''}`}
+          className={`relative ${puedeCrear ? 'cursor-pointer' : ''} ${dayIsToday && view === 'day' ? 'bg-primary/2' : ''}`}
           style={{ height: `${HOURS.length * 64 + GRID_TOP_PAD + 8}px` }}
           onClick={e => handleGridClick(e, day)}
           onMouseMove={e => handleGridMouseMove(e, day)}
@@ -1226,7 +1229,7 @@ export default function ReservationCalendar() {
         {/* Time grid */}
         <div
           data-day-key={dayKey}
-          className={`relative cursor-pointer ${dayIsToday ? 'bg-primary/2' : ''}`}
+          className={`relative ${puedeCrear ? 'cursor-pointer' : ''} ${dayIsToday ? 'bg-primary/2' : ''}`}
           style={{ height: `${HOURS.length * 64 + GRID_TOP_PAD + 8}px` }}
           onClick={e => handleGridClick(e, day)}
           onMouseMove={e => handleGridMouseMove(e, day)}
@@ -1455,31 +1458,33 @@ export default function ReservationCalendar() {
             </Button>
 
             {/* Crear dropdown — estilo Square */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" className="h-8 gap-1.5">
-                  <Plus className="h-3.5 w-3.5" />
-                  {t('calendar.create', { defaultValue: 'Crear' })}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem
-                  className="gap-2 cursor-pointer"
-                  onClick={() => setCreateModal({ open: true, date: fechaDelDia(currentDate), startTime: '' })}
-                >
-                  <CalendarDays className="h-4 w-4 text-muted-foreground" />
-                  {t('calendar.createCita', { defaultValue: 'Cita' })}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="gap-2 cursor-pointer"
-                  onClick={() => setClassModal({ open: true, date: fechaDelDia(currentDate), startTime: '' })}
-                >
-                  <Users className="h-4 w-4 text-muted-foreground" />
-                  {t('calendar.createClase', { defaultValue: 'Clase' })}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {puedeCrear && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" className="h-8 gap-1.5">
+                    <Plus className="h-3.5 w-3.5" />
+                    {t('calendar.create', { defaultValue: 'Crear' })}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem
+                    className="gap-2 cursor-pointer"
+                    onClick={() => setCreateModal({ open: true, date: fechaDelDia(currentDate), startTime: '' })}
+                  >
+                    <CalendarDays className="h-4 w-4 text-muted-foreground" />
+                    {t('calendar.createCita', { defaultValue: 'Cita' })}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="gap-2 cursor-pointer"
+                    onClick={() => setClassModal({ open: true, date: fechaDelDia(currentDate), startTime: '' })}
+                  >
+                    <Users className="h-4 w-4 text-muted-foreground" />
+                    {t('calendar.createClase', { defaultValue: 'Clase' })}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </div>
 
