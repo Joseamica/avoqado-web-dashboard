@@ -87,19 +87,20 @@ function membresia(organizationId: string, role: 'OWNER' | 'ADMIN' | 'VIEWER' | 
   return { organizationId, organizationName: 'Org', role, masterCatalogVisible: false }
 }
 
-function abrirCajon() {
+function abrirCajon(cambios: Partial<OrgTerminal> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
       <OrgTerminalDrawer
         orgId={ORG}
         terminalId={terminal.id}
-        fromCache={terminal}
+        fromCache={{ ...terminal, ...cambios }}
         onClose={() => undefined}
         onCommand={() => undefined}
         onEditMerchants={() => undefined}
         onMigrate={() => undefined}
         onGrantAccess={() => undefined}
+        onGenerateActivationCode={() => undefined}
       />
     </QueryClientProvider>,
   )
@@ -126,6 +127,14 @@ describe('OrgTerminalDrawer · acciones del dueño de la organización', () => {
     expect(screen.getByText(COMERCIOS)).toBeInTheDocument()
     expect(screen.getByText(MIGRAR)).toBeInTheDocument()
     expect(screen.getByText(DAR_ACCESO)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['PENDING_ACTIVATION', true],
+    ['RETIRED', false],
+  ])('sin activar y %s: ¿ofrece «Generar código»? %s (hz:7d798c6d:D2)', (status, ofrece) => {
+    abrirCajon({ status, activatedAt: null, capabilities: { ...capacidades, requiresActivation: true } } as Partial<OrgTerminal>)
+    expect(!!screen.queryByText('terminals.actions.generateCode')).toBe(ofrece)
   })
 
   it.each([

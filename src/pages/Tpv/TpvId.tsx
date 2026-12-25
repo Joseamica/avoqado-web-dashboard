@@ -103,7 +103,7 @@ import { CustomerDisplaySection } from './customer-display/CustomerDisplaySectio
 import { DeviceSetupBlock, type DeviceMenusDeLaFicha } from './components/DeviceSetupBlock'
 import { useIrALaSeccion } from './components/useIrALaSeccion'
 import { papelDelAparato, type AreaDeLaFicha } from './papelDelAparato'
-import { canActivate, canConfigurePayments, canSendCommand, getDeviceActionPolicy } from './deviceCapabilities'
+import { canActivate, canConfigurePayments, canOfferActivation, canSendCommand, getDeviceActionPolicy } from './deviceCapabilities'
 import { DeviceBatteryCell, DeviceIcon, DeviceIdCell, DeviceStatusPill, DeviceSystemCell } from './components/DeviceListCells'
 import { RenameDeviceDialog } from './components/RenameDeviceDialog'
 import { ScreenLockSection } from './components/ScreenLockSection'
@@ -686,7 +686,7 @@ function TpvIdContent() {
       if (!venueId || !tpvId) {
         throw new Error(t('detail.errors.venueOrTpvUndefined'))
       }
-      if (!getDeviceActionPolicy(tpv?.capabilities, tpv?.activatedAt).activationPending) {
+      if (!canOfferActivation(tpv)) {
         throw new Error(t('activation.notRequired'))
       }
       return generateActivationCode(venueId, tpvId)
@@ -886,7 +886,7 @@ function TpvIdContent() {
   const menuCanRestart = can('tpv:command:restart') && canRestart
   const menuCanMaintenance = can('tpv:command:maintenance') && canSendCommand(tpv.capabilities, maintenanceTransition)
   const menuCanLock = can('tpv:command:lock') && canSendCommand(tpv.capabilities, lockTransition)
-  const menuCanGenerateCode = canUpdate && actionPolicy.activationPending
+  const menuCanGenerateCode = canUpdate && canOfferActivation(tpv)
   const hasMenuActions = menuCanRestart || menuCanMaintenance || menuCanLock || menuCanGenerateCode || canUpdate
 
   const deviceForCells = tpv as unknown as DeviceListInput
@@ -1697,7 +1697,7 @@ function TpvIdContent() {
                     isOnline={terminalOnline}
                     isLocked={tpv?.isLocked ?? false}
                     isInMaintenance={isInMaintenance}
-                    activationPending={actionPolicy.activationPending}
+                    activationPending={canOfferActivation(tpv)}
                     isSuperadmin={isSuperAdmin}
                     venueId={venueId!}
                     currentVersion={tpv?.version}

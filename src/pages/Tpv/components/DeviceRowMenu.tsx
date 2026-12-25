@@ -14,7 +14,7 @@ import { useAccess } from '@/hooks/use-access'
 import { isTerminalOnline } from '@/lib/terminal-status'
 import type { TpvListDevice } from '@/services/tpv.service'
 import { TpvCommandType } from '@/types/tpv-commands'
-import { canSendCommand, getDeviceActionPolicy } from '../deviceCapabilities'
+import { canOfferActivation, canSendCommand, getDeviceActionPolicy } from '../deviceCapabilities'
 
 interface DeviceRowMenuProps {
   device: TpvListDevice
@@ -56,7 +56,7 @@ export function DeviceRowMenu({
   const online = isTerminalOnline(device.lastHeartbeat)
   const inMaintenance = device.status === 'MAINTENANCE'
 
-  const canActivate = policy.activationPending && can('tpv:update')
+  const canActivate = canOfferActivation(device) && can('tpv:update')
   // Cada acción pide sólo su casilla, igual que su ruta en el SERVIDOR (hz:30cef9bc:D2).
   const canRestart = can('tpv:command:restart') && canSendCommand(device.capabilities, TpvCommandType.RESTART)
   const canMaintenance = can('tpv:command:maintenance')

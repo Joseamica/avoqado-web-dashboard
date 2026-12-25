@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -39,12 +39,12 @@ const aparato = {
   },
 } as unknown as TpvListDevice
 
-async function abrirMenu(lista: string[]) {
+async function abrirMenu(lista: string[], cambios: object = {}) {
   permisos = new Set(lista)
   render(
     <MemoryRouter>
       <DeviceRowMenu
-        device={aparato}
+        device={{ ...aparato, ...cambios } as TpvListDevice}
         detailTo="/x"
         onActivate={() => undefined}
         onRestart={() => undefined}
@@ -65,6 +65,17 @@ describe('menú «⋯» de la lista de aparatos: cada opción pide su casilla', 
 
     expect(screen.queryByText('list.menu.restart')).not.toBeInTheDocument()
     expect(screen.queryByText('list.menu.maintenance')).not.toBeInTheDocument()
+  })
+
+  it('🔴 una retirada que nunca se activó no ofrece «Activar» (la terminal rechaza su código), pero sí se puede eliminar (hz:7d798c6d:D2)', async () => {
+    const sinActivar = { activatedAt: null, capabilities: { ...aparato.capabilities, requiresActivation: true } }
+    await abrirMenu(['tpv:update', 'tpv:delete'], { ...sinActivar, status: 'PENDING_ACTIVATION' })
+    expect(screen.getByText('list.menu.activate')).toBeInTheDocument()
+    cleanup()
+
+    await abrirMenu(['tpv:update', 'tpv:delete'], { ...sinActivar, status: 'RETIRED' })
+    expect(screen.queryByText('list.menu.activate')).not.toBeInTheDocument()
+    expect(screen.getByText('list.menu.delete')).toBeInTheDocument()
   })
 
   it('🔴 la casilla basta sola: con «Reiniciar» ofrece Reiniciar y no Mantenimiento', async () => {

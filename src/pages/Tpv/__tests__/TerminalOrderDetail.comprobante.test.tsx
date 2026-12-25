@@ -97,6 +97,23 @@ describe('guía del envío', () => {
   })
 })
 
+// hz:7d798c6d:D1 — con serie + código se activa la terminal: sólo lo ve quien puede activarla.
+describe('código de activación en el pedido', () => {
+  const terminals = [{ id: 't1', name: 'Caja 1', serialNumber: 'AVQD-1', activationCode: 'K7P2QX', status: 'PENDING_ACTIVATION' }]
+
+  it.each([
+    ['con tpv:update lo enseña', ['tpv:update'], true],
+    ['sólo con ver Dispositivos no aparece ni su letrero', ['tpv:read'], false],
+  ])('%s; la terminal y su serie se ven siempre', async (_, permisos, seVe) => {
+    acceso.permisos = permisos
+    acceso.pedido = { paymentStatus: 'PAID', fulfillmentStatus: 'SHIPPED', terminals }
+    pintar()
+    expect(await screen.findByText('Serial: AVQD-1')).toBeTruthy()
+    expect(!!screen.queryByText('K7P2QX')).toBe(seVe)
+    expect(!!screen.queryByText('Código de activación')).toBe(seVe)
+  })
+})
+
 // hz:7ec64f51:D9 — a quien ya transfirió no se le invita a transferir otra vez.
 describe('ya transfirió y no debe pagar dos veces', () => {
   beforeEach(() => {
