@@ -11,7 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import commonEs from '@/locales/es/common.json'
 import reservationsEs from '@/locales/es/reservations.json'
 
-const red = vi.hoisted(() => ({ t: {} as Record<string, unknown>, permisos: [] as string[], ajustes: {} as Record<string, unknown> }))
+const red = vi.hoisted(() => ({
+  t: {} as Record<string, unknown>,
+  permisos: [] as string[],
+  ajustes: {} as Record<string, unknown>,
+  abierto: true,
+}))
 const toast = vi.hoisted(() => vi.fn())
 const svc = vi.hoisted(() => ({
   getSettings: vi.fn(),
@@ -22,6 +27,11 @@ const svc = vi.hoisted(() => ({
 }))
 
 vi.mock('@/services/reservation.service', () => ({ default: svc, reservationService: svc }))
+vi.mock('../pedirAnticipo', () => ({
+  get SE_PUEDE_PEDIR_ANTICIPO() {
+    return red.abierto
+  },
+}))
 vi.mock('@/services/menu.service', async original => ({
   ...(await original<typeof import('@/services/menu.service')>()),
   getProducts: async () => [
@@ -116,6 +126,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-15T12:00:00.000Z') })
   vi.resetAllMocks()
   red.permisos = ['reservations:create', 'reservations:update']
+  red.abierto = true
   red.ajustes = { scheduling: { capacityMode: 'pacing' }, publicBooking: { showStaffPicker: false }, canChargeOnline: true }
   svc.getSettings.mockImplementation(async () => red.ajustes)
   svc.getAvailability.mockResolvedValue({
@@ -159,6 +170,16 @@ describe('Crear cita — cuándo se ofrece pedir anticipo', () => {
     await elegirServicio()
     await waitFor(() => expect(boton().disabled).toBe(false))
     expect(screen.queryByText(/anticipo/i)).toBeNull()
+  })
+
+  it('mientras no se pueda pedir: el formulario queda como antes', async () => {
+    red.abierto = false
+    await abrir()
+    await elegirServicio()
+    await guardar()
+    await waitFor(() => expect(svc.createReservation).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText(/anticipo/i)).toBeNull()
+    expect(svc.requestDeposit).not.toHaveBeenCalled()
   })
 
   it('sin permiso de modificar reservas no sale: el SERVIDOR lo negaría', async () => {

@@ -59,6 +59,7 @@ import {
 import { ANTICIPO_EN_BLANCO, CamposDelAnticipo, importeValido, type AnticipoCapturado } from './components/CamposDelAnticipo'
 import { useMesaDelGiro } from './mesa-del-giro'
 import { suggestedPartySize } from './party-size'
+import { SE_PUEDE_PEDIR_ANTICIPO } from './pedirAnticipo'
 import { claveDeDuda } from './reagendar'
 
 const createSchema = z
@@ -611,7 +612,8 @@ export function CreateReservationForm({
   // Lo que va a cobrar la cita: el precio es de una persona. Con «Personas» a medio escribir, el de una.
   const maximoDelAnticipo = (Math.round(subtotal * 100) * Math.max(1, Number(watchPartySize) || 1)) / 100
   const cobraEnLinea = reservationSettings?.canChargeOnline
-  const ofreceAnticipo = cobraEnLinea !== undefined && maximoDelAnticipo >= ANTICIPO_MINIMO && can('reservations:update')
+  const ofreceAnticipo =
+    SE_PUEDE_PEDIR_ANTICIPO && cobraEnLinea !== undefined && maximoDelAnticipo >= ANTICIPO_MINIMO && can('reservations:update')
   const anticipoPrendido = ofreceAnticipo && cobraEnLinea ? anticipo : null
   // De un cliente de la lista no se sabe aquí si tiene teléfono: si no, el SERVIDOR contesta que no se mandó.
   const conTelefono = guestMode === 'existing' || !!watch('guestPhone')?.trim()
