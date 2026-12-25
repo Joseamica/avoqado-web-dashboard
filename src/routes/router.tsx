@@ -71,8 +71,6 @@ import {
   PlayTelecomManualSalesUpload,
   Privacy,
   ProfitAnalyticsDashboard,
-  PublicBookingPage,
-  BookingManagePage,
   ReceiptViewer,
   SettlementReport,
   ResetPassword,
@@ -941,22 +939,6 @@ const router = createBrowserRouter(
         {
           path: '/reports/settlement/:token',
           element: <SettlementReport />,
-          errorElement: <ErrorPage />,
-        },
-        // Rutas públicas para reservaciones online (legacy fallback).
-        // Production customer-facing booking lives at book.avoqado.io and is
-        // served by the avoqado-booking-widget Cloudflare Pages project, NOT
-        // the dashboard SPA. These routes remain so existing links pointing to
-        // dashboard.avoqado.io/book/<slug> keep working until they're rotated.
-        // New venues should always share book.avoqado.io URLs.
-        {
-          path: '/book/:venueSlug',
-          element: <PublicBookingPage />,
-          errorElement: <ErrorPage />,
-        },
-        {
-          path: '/book/:venueSlug/manage/:cancelSecret',
-          element: <BookingManagePage />,
           errorElement: <ErrorPage />,
         },
         {
