@@ -160,6 +160,7 @@
     "manage": "Gérer",
     "statusActive": "Actif",
     "statusPending": "En attente",
+    "statusInactive": "Inactif",
     "amountTypeLabel": "Type de paiement",
     "amountFixed": "Montant fixe",
     "amountOpen": "Montant libre",

@@ -160,6 +160,7 @@
     "manage": "Administrar",
     "statusActive": "Activo",
     "statusPending": "Pendiente",
+    "statusInactive": "Inactivo",
     "amountTypeLabel": "Tipo de cobro",
     "amountFixed": "Monto fijo",
     "amountOpen": "Monto abierto",

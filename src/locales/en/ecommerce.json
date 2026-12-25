@@ -160,6 +160,7 @@
     "manage": "Manage",
     "statusActive": "Active",
     "statusPending": "Pending",
+    "statusInactive": "Inactive",
     "amountTypeLabel": "Charge type",
     "amountFixed": "Fixed amount",
     "amountOpen": "Open amount",
