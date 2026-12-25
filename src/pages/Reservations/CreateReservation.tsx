@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom'
 
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { cn, includesNormalized } from '@/lib/utils'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
@@ -29,9 +30,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input'
 import { TimePicker } from '@/components/ui/time-picker'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
@@ -53,8 +56,10 @@ import {
   isStaffAwareSettings,
   type StaffSelectionOption,
 } from './create-reservation-staff'
+import { ANTICIPO_EN_BLANCO, CamposDelAnticipo, importeValido, type AnticipoCapturado } from './components/CamposDelAnticipo'
 import { useMesaDelGiro } from './mesa-del-giro'
 import { suggestedPartySize } from './party-size'
+import { claveDeDuda } from './reagendar'
 
 const createSchema = z
   .object({
@@ -93,7 +98,16 @@ const createSchema = z
 type CreateFormData = z.infer<typeof createSchema>
 const SIN_PRODUCTOS: Awaited<ReturnType<typeof getProducts>> = []
 
-type Envio = { data: CreateFormData; mesa: TableOption | null; allowOverCapacity?: boolean }
+type Envio = {
+  data: CreateFormData
+  mesa: TableOption | null
+  allowOverCapacity?: boolean
+  /** Lo que se le pide al cliente en cuanto la cita queda guardada (hz:0e9fdf20:D1). */
+  anticipo?: { amount: number; sendWhatsApp: boolean }
+}
+
+/** El SERVIDOR manda el suyo con la reserva, que aquí todavía no existe. Si el suyo cambia, él contesta el motivo. */
+const ANTICIPO_MINIMO = 10
 
 const FECHA_INVALIDA = 'Invalid reservation datetime'
 const guardadoDeReserva = (venueId: string | null | undefined) => ['crear-reserva', venueId]
@@ -179,6 +193,10 @@ export function CreateReservationForm({
   // Una llave por formulario abierto: el SERVIDOR reconoce el reintento tras perder la respuesta y devuelve la misma reserva.
   const { llave } = useLlaveDeLaVentana(true)
   const conCandado = useCandado()
+  const { can } = useAccess()
+  /** `null`: el interruptor «Pedir anticipo» está apagado. */
+  const [anticipo, setAnticipo] = useState<AnticipoCapturado | null>(null)
+  const importeDelAnticipo = useRef<HTMLInputElement>(null)
 
   const {
     register,
@@ -449,10 +467,27 @@ export function CreateReservationForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `t` y `toast` cambian en cada pintada; no deciden nada
   }, [staffSelectionOptions, watchAssignedStaffId, setValue])
 
+  /** La cita ya quedó guardada: pase lo que pase aquí, no es un error de crearla (se crearía otra). */
+  const pedirAnticipo = async (id: string, porPedir: NonNullable<Envio['anticipo']>) => {
+    try {
+      const { whatsapp } = await reservationService.requestDeposit(venueId, id, porPedir)
+      if (whatsapp === 'SENT') return { aviso: { description: t('detail.prepayment.requestedSent') }, faltaVerlo: false }
+      const description = t(whatsapp === 'NOT_SENT' ? 'detail.prepayment.requestedCopy' : 'detail.prepayment.requestedNotSent')
+      return { aviso: { description }, faltaVerlo: true }
+    } catch (error: any) {
+      const dudosa = esRespuestaDudosa(error)
+      if (dudosa) queryClient.setQueryData(claveDeDuda(venueId, id), true)
+      const title = dudosa
+        ? t('form.prepaymentUnknown')
+        : t('form.prepaymentFailed', { reason: error.response.data?.message || t('toasts.error') })
+      return { aviso: { title, variant: 'destructive' as const }, faltaVerlo: true }
+    }
+  }
+
   // Create mutation
   const createMutation = useMutation({
     mutationKey: guardadoDeReserva(venueId),
-    mutationFn: ({ data, mesa: mesaDelEnvio, allowOverCapacity = false }: Envio) => {
+    mutationFn: async ({ data, mesa: mesaDelEnvio, allowOverCapacity = false, anticipo: porPedir }: Envio) => {
       const startsAtDt = DateTime.fromISO(`${data.date}T${data.startTime}:00`, { zone: venueTimezone })
       const endsAtDt = startsAtDt.plus({ minutes: data.duration })
 
@@ -473,7 +508,7 @@ export function CreateReservationForm({
         ? data.productId
         : undefined
 
-      return reservationService.createReservation(
+      const reservation = await reservationService.createReservation(
         venueId,
         {
           startsAt,
@@ -499,15 +534,13 @@ export function CreateReservationForm({
         },
         llave,
       )
+      return { reservation, anticipo: porPedir && (await pedirAnticipo(reservation.id, porPedir)) }
     },
-    onSuccess: reservation => {
-      toast({ title: t('toasts.createSuccess') })
+    onSuccess: ({ reservation, anticipo: pedido }) => {
+      toast({ title: t('toasts.createSuccess'), ...pedido?.aviso })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
-      if (onSuccess) {
-        onSuccess(reservation)
-      } else {
-        navigate(`${fullBasePath}/reservations/${reservation.id}`)
-      }
+      onSuccess?.(reservation)
+      if (!onSuccess || pedido?.faltaVerlo) navigate(`${fullBasePath}/reservations/${reservation.id}`)
     },
     onError: (error: any, variables) => {
       // External Google Calendar busy-block conflict — backend currently
@@ -567,8 +600,21 @@ export function CreateReservationForm({
     },
   })
 
-  // El error ya lo enseña `onError`.
-  const guardar = (envio: Envio) => void conCandado(() => createMutation.mutateAsync(envio)).catch(() => {})
+  // El error ya lo enseña `onError`. Ya guardada, otro toque mientras la ventana se cierra no crea otra.
+  const guardar = (envio: Envio) => {
+    if (!createMutation.isSuccess) void conCandado(() => createMutation.mutateAsync(envio)).catch(() => {})
+  }
+
+  // Compute subtotal from selected services
+  const subtotal = selectedProduct ? Number(selectedProduct.price) : 0
+
+  // Lo que va a cobrar la cita: el precio es de una persona. Con «Personas» a medio escribir, el de una.
+  const maximoDelAnticipo = (Math.round(subtotal * 100) * Math.max(1, Number(watchPartySize) || 1)) / 100
+  const cobraEnLinea = reservationSettings?.canChargeOnline
+  const ofreceAnticipo = cobraEnLinea !== undefined && maximoDelAnticipo >= ANTICIPO_MINIMO && can('reservations:update')
+  const anticipoPrendido = ofreceAnticipo && cobraEnLinea ? anticipo : null
+  // De un cliente de la lista no se sabe aquí si tiene teléfono: si no, el SERVIDOR contesta que no se mandó.
+  const conTelefono = guestMode === 'existing' || !!watch('guestPhone')?.trim()
 
   // Expose submit to parent via ref
   const onSubmit = handleSubmit(data => {
@@ -587,9 +633,18 @@ export function CreateReservationForm({
       })
       return
     }
+    if (anticipoPrendido && !importeValido(anticipoPrendido.importe, ANTICIPO_MINIMO, maximoDelAnticipo)) {
+      setAnticipo({ ...anticipoPrendido, revisado: true })
+      importeDelAnticipo.current?.focus()
+      return
+    }
+    const porPedir = anticipoPrendido
+      ? { amount: Number(anticipoPrendido.importe), sendWhatsApp: anticipoPrendido.porWhatsApp && conTelefono }
+      : undefined
     huellaMandada.current = huella
-    if (enDuda) return guardar(enDuda)
-    const envio = { data: { ...data, duration: watchDuration }, mesa: mesaElegida }
+    // La cita se repite igual; el anticipo todavía no se pidió, así que va el que se ve ahora.
+    if (enDuda) return guardar({ ...enDuda, anticipo: porPedir })
+    const envio = { data: { ...data, duration: watchDuration }, mesa: mesaElegida, anticipo: porPedir }
     // Una hora que ya pasó es quien llegó sin cita: no se pregunta. Lo demás que no cuadra, sí (como Toast y Cal.com).
     if ((avisoDeHora && !yaPaso) || mesaPerdida) {
       return setPorConfirmar({
@@ -603,9 +658,6 @@ export function CreateReservationForm({
   if (submitRef) {
     submitRef.current = onSubmit
   }
-
-  // Compute subtotal from selected services
-  const subtotal = selectedProduct ? Number(selectedProduct.price) : 0
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8">
@@ -688,6 +740,7 @@ export function CreateReservationForm({
                 onClick={() => {
                   setValue('productId', '')
                   setProductSearch('')
+                  setAnticipo(null)
                 }}
               >
                 {t('form.changeService', { defaultValue: 'Cambiar' })}
@@ -733,6 +786,35 @@ export function CreateReservationForm({
               <span>${subtotal.toFixed(2)}</span>
             </div>
           </div>
+
+          {ofreceAnticipo && (
+            <div className="space-y-3 rounded-lg border border-input p-4">
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="pedir-anticipo">{t('detail.prepayment.request')}</Label>
+                <Switch
+                  id="pedir-anticipo"
+                  checked={!!anticipoPrendido}
+                  onCheckedChange={prender => setAnticipo(prender ? ANTICIPO_EN_BLANCO : null)}
+                  disabled={!cobraEnLinea || guardando}
+                  data-tour="reservation-create-prepayment"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t(cobraEnLinea ? 'detail.prepayment.requestDescription' : 'form.prepaymentNeedsOnlineCharges')}
+              </p>
+              {anticipoPrendido && (
+                <CamposDelAnticipo
+                  capturado={anticipoPrendido}
+                  onCambio={setAnticipo}
+                  minimo={ANTICIPO_MINIMO}
+                  maximo={maximoDelAnticipo}
+                  conTelefono={conTelefono}
+                  ocupado={guardando}
+                  importeRef={importeDelAnticipo}
+                />
+              )}
+            </div>
+          )}
         </div>
 
         {/* Fecha y hora */}

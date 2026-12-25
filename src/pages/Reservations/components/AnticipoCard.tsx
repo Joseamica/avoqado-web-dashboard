@@ -17,12 +17,10 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
-import { MONTO_VALIDO } from '@/pages/StaffPay/rangos'
 import reservationService from '@/services/reservation.service'
 import { VenueType } from '@/types'
 import { Currency } from '@/utils/currency'
@@ -31,6 +29,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { avisoDeDevolucion } from '../avisoDeDevolucion'
 import { useMesaDelGiro } from '../mesa-del-giro'
 import { useAccionDelAnticipo, type PropsDelAnticipo } from '../useAccionDelAnticipo'
+import { ANTICIPO_EN_BLANCO, CamposDelAnticipo, importeValido } from './CamposDelAnticipo'
 
 /** Sin tope, una relectura que nunca contesta dejaría el botón en «Mandando…» para siempre. */
 const TOPE_DE_RELECTURA_MS = 10_000
@@ -46,9 +45,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
   const { formatDate, formatTime } = useVenueDateTime()
   const queryClient = useQueryClient()
   const [ventana, setVentana] = useState<'pedir' | 'quitar' | 'devolver' | null>(null)
-  const [importe, setImporte] = useState('')
-  const [revisado, setRevisado] = useState(false)
-  const [porWhatsApp, setPorWhatsApp] = useState(true)
+  const [capturado, setCapturado] = useState(ANTICIPO_EN_BLANCO)
   const [ligaEscrita, setLigaEscrita] = useState(false)
 
   const { id, status, depositRequestedAt, depositRequestable, depositStatus, depositPayUrl, depositLinkSentAt } = reservation
@@ -59,16 +56,14 @@ export function AnticipoCard(props: PropsDelAnticipo) {
   const { ocupado, correr, pintar } = useAccionDelAnticipo(props, () => setVentana(null))
 
   const telefono = reservation.customer?.phone || reservation.guestPhone
-  const mandar = porWhatsApp && !!telefono
   const minimo = Number(depositRequestable?.min)
   const maximo = Number(depositRequestable?.max)
-  const valido = MONTO_VALIDO.test(importe) && Number(importe) >= minimo && Number(importe) <= maximo
   const pedir = () => {
-    if (!valido) return setRevisado(true)
+    if (!importeValido(capturado.importe, minimo, maximo)) return setCapturado({ ...capturado, revisado: true })
     correr(async () => {
       const { reservation: nueva, whatsapp } = await reservationService.requestDeposit(venueId, id, {
-        amount: Number(importe),
-        sendWhatsApp: mandar,
+        amount: Number(capturado.importe),
+        sendWhatsApp: capturado.porWhatsApp && !!telefono,
       })
       pintar(nueva)
       if (whatsapp === 'SENT') return { title: t('detail.prepayment.requestedSent') }
@@ -222,9 +217,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
         variant="outline"
         disabled={!depositRequestable.ok}
         onClick={() => {
-          setImporte('')
-          setRevisado(false)
-          setPorWhatsApp(true)
+          setCapturado(ANTICIPO_EN_BLANCO)
           setVentana('pedir')
         }}
         data-tour="reservation-prepayment-request"
@@ -251,47 +244,14 @@ export function AnticipoCard(props: PropsDelAnticipo) {
         ocupado={ocupado}
         onAceptar={pedir}
       >
-        <div className="space-y-2">
-          <Label htmlFor="anticipo-importe">{t('detail.prepayment.amount')}</Label>
-          <Input
-            id="anticipo-importe"
-            className="h-12 text-base"
-            inputMode="decimal"
-            autoComplete="off"
-            value={importe}
-            onChange={e => {
-              setImporte(e.target.value.trim())
-              setRevisado(false)
-            }}
-            onBlur={() => setRevisado(importe !== '')}
-            disabled={ocupado}
-            aria-invalid={revisado && !valido}
-            aria-describedby="anticipo-importe-ayuda"
-            data-tour="reservation-prepayment-amount"
-          />
-          <div id="anticipo-importe-ayuda" className="text-xs">
-            {revisado && !valido ? (
-              <p role="alert" className="text-destructive">
-                {t('detail.prepayment.invalidAmount', { min: Currency(minimo), max: Currency(maximo) })}
-              </p>
-            ) : (
-              <p className="text-muted-foreground">{t('detail.prepayment.max', { amount: Currency(maximo) })}</p>
-            )}
-          </div>
-        </div>
-        <div className="space-y-1">
-          <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="anticipo-whatsapp">{t('detail.prepayment.sendWhatsApp')}</Label>
-            <Switch
-              id="anticipo-whatsapp"
-              checked={mandar}
-              onCheckedChange={setPorWhatsApp}
-              disabled={!telefono || ocupado}
-              data-tour="reservation-prepayment-whatsapp"
-            />
-          </div>
-          {!telefono && <p className="text-xs text-muted-foreground">{t('detail.prepayment.noPhone')}</p>}
-        </div>
+        <CamposDelAnticipo
+          capturado={capturado}
+          onCambio={setCapturado}
+          minimo={minimo}
+          maximo={maximo}
+          conTelefono={!!telefono}
+          ocupado={ocupado}
+        />
       </Ventana>
     </Tarjeta>
   )
