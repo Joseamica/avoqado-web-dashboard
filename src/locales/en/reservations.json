@@ -452,7 +452,7 @@
     "cancelConfirmEmpty": "This action cannot be undone.",
     "cancelRefunds_one": "{{amount}} is refunded for one booking paid online.",
     "cancelRefunds_other": "{{amount}} in total is refunded for {{count}} bookings paid online.",
-    "cancelRefundsNoShow": "Anyone who paid online and didn't show up gets their payment back.",
+    "cancelRefundsNoShow": "Includes no-shows whose payment is still undecided.",
     "confirmCancel": "Yes, cancel",
     "cancelling": "Cancelling…",
     "cancelUnknownOutcome": "We couldn't tell if the class was cancelled; it may take a few seconds to show. Check the class before trying again.",

@@ -213,7 +213,7 @@ describe('Cancelar la clase entera', () => {
   const HOY =
     '¿Cancelar esta clase?Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Llegó» y «No se presentó» se quedan como están: ' +
     'esta cancelación no les devuelve su clase. Esta acción no se puede deshacer.CancelarSí, cancelar'
-  const NO_VINO = 'A quien pagó en línea y no se presentó se le devuelve su pago.'
+  const NO_VINO = 'Incluye a quien no se presentó, si su pago sigue sin decidir.'
   const abrirCancelar = async () => {
     fireEvent.click(boton('Cancelar clase'))
     return ventana()
@@ -223,7 +223,7 @@ describe('Cancelar la clase entera', () => {
     clases.getClassSession.mockResolvedValue(clase(conDinero(3, '900', 1)))
     await abrirClase()
     const v = await abrirCancelar()
-    expect(v.getByText('Se devuelven $900.00 en total de 3 reservaciones pagadas en línea.')).toBeTruthy()
+    expect(v.getByText('Se devuelven $900.00 en total de 3 reservas pagadas en línea.')).toBeTruthy()
     expect(v.getByText(NO_VINO)).toBeTruthy()
   })
 
@@ -231,7 +231,7 @@ describe('Cancelar la clase entera', () => {
     clases.getClassSession.mockResolvedValue(clase(conDinero(1, '300')))
     await abrirClase()
     const v = await abrirCancelar()
-    expect(v.getByText('Se devuelven $300.00 de una reservación pagada en línea.')).toBeTruthy()
+    expect(v.getByText('Se devuelven $300.00 de una reserva pagada en línea.')).toBeTruthy()
     expect(v.queryByText(NO_VINO)).toBeNull()
   })
 
@@ -253,7 +253,7 @@ describe('Cancelar la clase entera', () => {
     clases.getClassSession.mockResolvedValue(clase(conDinero(2, '600')))
     await abrirClase()
     const v = await abrirCancelar()
-    expect(await v.findByText('Se devuelven $600.00 en total de 2 reservaciones pagadas en línea.')).toBeTruthy()
+    expect(await v.findByText('Se devuelven $600.00 en total de 2 reservas pagadas en línea.')).toBeTruthy()
   })
 
   it('el aviso final dice lo que contestó el SERVIDOR, no lo que decía la ventana', async () => {
@@ -264,7 +264,7 @@ describe('Cancelar la clase entera', () => {
     fireEvent.click(boton('Sí, cancelar'))
     await waitFor(() =>
       expect(toast.mock.calls).toEqual([
-        [{ title: 'Clase cancelada', description: 'Se devuelven $300.00 de una reservación pagada en línea.' }],
+        [{ title: 'Clase cancelada', description: 'Se devuelven $300.00 de una reserva pagada en línea.' }],
       ]),
     )
   })
