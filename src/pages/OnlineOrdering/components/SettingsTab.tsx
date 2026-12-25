@@ -696,7 +696,11 @@ export function SettingsTab() {
   const statusText = pause
     ? t(pause.key, pause.params)
     : store?.status
-      ? t((store.status === 'OFFLINE' && textoSinCaja(foto)) || `settings.status.${store.status}`, { defaultValue: store.status })
+      ? t(
+          (store.status === 'OFFLINE' && (textoSinCaja(foto) || (foto.requiresAcceptance === false && 'inbox.status.offlineNadie'))) ||
+            `settings.status.${store.status}`,
+          { defaultValue: store.status },
+        )
       : '—'
 
   return (
@@ -704,43 +708,46 @@ export function SettingsTab() {
     // porque allá le ganaría al rojo de «inactivo» de Productos y Servicios.
     <form noValidate onSubmit={onSubmit} className="space-y-6 dark:[&_[role=switch][data-state=unchecked]]:bg-muted-foreground/60">
       <AvisoDeCarga query={settingsQuery} hayDatos />
-      <div className="sticky top-0 z-10 flex items-center justify-between gap-3 rounded-xl border border-border bg-background/95 p-3 backdrop-blur">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="text-sm" data-tour="online-ordering-store-status">
-            <span className="text-muted-foreground">{t('settings.status.label')}: </span>
-            <span className="font-medium">{lecturaTexto ?? statusText}</span>
+      {/* hz:24d26862:D3: lo que pasó al guardar va pegado a «Guardar»: quien guarda desde abajo no veía el aviso, que quedaba arriba. */}
+      <div className="sticky top-0 z-10 space-y-3">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/95 p-3 backdrop-blur">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-sm" data-tour="online-ordering-store-status">
+              <span className="text-muted-foreground">{t('settings.status.label')}: </span>
+              <span className="font-medium">{lecturaTexto ?? statusText}</span>
+            </div>
+            {/* D662: la pausa SOLA dice «Toca Reanudar»: el botón también está aquí, no sólo en la bandeja (mismo permiso que pausar). */}
+            {store?.autoPausedAt && venueId && <PauseControl venueId={venueId} store={store} canPause={can('online-orders:pause')} />}
           </div>
-          {/* D662: la pausa SOLA dice «Toca Reanudar»: el botón también está aquí, no sólo en la bandeja (mismo permiso que pausar). */}
-          {store?.autoPausedAt && venueId && <PauseControl venueId={venueId} store={store} canPause={can('online-orders:pause')} />}
+          <div className="flex items-center gap-3">
+            {hasChanges && <span className="text-xs font-medium text-muted-foreground">{t('settings.unsaved')}</span>}
+            <Button type="submit" className="cursor-pointer" disabled={!hasChanges || hourErrors.length > 0 || mutation.isPending}>
+              {t('settings.save')}
+            </Button>
+          </div>
         </div>
-        <div className="flex items-center gap-3">
-          {hasChanges && <span className="text-xs font-medium text-muted-foreground">{t('settings.unsaved')}</span>}
-          <Button type="submit" className="cursor-pointer" disabled={!hasChanges || hourErrors.length > 0 || mutation.isPending}>
-            {t('settings.save')}
-          </Button>
-        </div>
-      </div>
 
-      {sinConfirmar && (
-        <Alert role="status">
-          {/* Ruling 105: pasada la ventana sin una lectura que decida, ya no «seguimos revisando»: sigue sin saberse, y lo tecleado se queda.
-              Mientras corre la relectura que decide, todavía se revisa; si contestó el servidor (5xx), no se culpa a la conexión. */}
-          <AlertDescription>
-            {t(
-              releyendo || Date.now() < sinConfirmar.hasta
-                ? 'settings.saveUnconfirmed'
-                : sinConfirmar.contesto
-                  ? 'settings.saveUnknownServer'
-                  : 'settings.saveUnknown',
-            )}
-          </AlertDescription>
-        </Alert>
-      )}
-      {saveError && (
-        <Alert variant="destructive">
-          <AlertDescription>{saveError}</AlertDescription>
-        </Alert>
-      )}
+        {sinConfirmar && (
+          <Alert role="status" className="bg-background">
+            {/* Ruling 105: pasada la ventana sin una lectura que decida, ya no «seguimos revisando»: sigue sin saberse, y lo tecleado se queda.
+                Mientras corre la relectura que decide, todavía se revisa; si contestó el servidor (5xx), no se culpa a la conexión. */}
+            <AlertDescription>
+              {t(
+                releyendo || Date.now() < sinConfirmar.hasta
+                  ? 'settings.saveUnconfirmed'
+                  : sinConfirmar.contesto
+                    ? 'settings.saveUnknownServer'
+                    : 'settings.saveUnknown',
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+        {saveError && (
+          <Alert variant="destructive" className="bg-background">
+            <AlertDescription>{saveError}</AlertDescription>
+          </Alert>
+        )}
+      </div>
 
       {/* Los pasos se ven mientras la tienda GUARDADA esté apagada (el servidor sólo los exige al encenderla), también con todo
           listo. Sin `requirements` no se sabe qué falta: sólo se pinta si un 400 `STORE_REQUIREMENTS_MISSING` lo dijo, nunca un

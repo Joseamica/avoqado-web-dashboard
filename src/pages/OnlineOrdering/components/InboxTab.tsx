@@ -264,6 +264,8 @@ export function InboxTab() {
     queryFn: () => getSettings(venueId),
     enabled: !!venueId,
     retry: false,
+    // hz:24d26862:D3: sin caja conectada, el texto de arriba sale de estos ajustes y otra persona puede cambiarlos.
+    refetchInterval: data?.store?.status === 'OFFLINE' && 30_000,
   }).data
   const nadieMode = toPayNadie ?? ajustes?.requiresAcceptance === false
   const CLOSED: ReadonlySet<string> = new Set(['COMPLETED', 'REJECTED', 'EXPIRED', 'CANCELLED_BY_CUSTOMER', 'CANCELLED_BY_STAFF'])
