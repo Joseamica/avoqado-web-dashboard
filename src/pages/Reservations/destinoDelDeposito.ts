@@ -32,6 +32,11 @@ export function depositoAlNoVenir(
   return { deposit, falta: !deposit }
 }
 
+/** «Devolver» se ofrece aparte. Un SERVIDOR anterior no lo dice: ahí, como en D1, sólo lo que pidió el personal. */
+export const seDevuelve = (r: Reservation): boolean =>
+  r.depositRefundable ??
+  (!!r.depositRequestedAt && r.depositStatus === 'PAID' && !r.refundStatus && !r.depositSettledAt && r.status !== 'CANCELLED')
+
 /** Lo que pide el personal es un «anticipo»; lo que se paga al reservar en línea, un «depósito». */
 export function palabraDelDeposito(
   t: TFunction<'reservations'>,

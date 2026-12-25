@@ -785,6 +785,100 @@ it('en inglés también: con anticipo se lee como antes, y con depósito dice «
   ])
 })
 
+describe.each([
+  ['depósito', null, 'Devolver depósito'],
+  ['anticipo', '2027-03-01T16:00:00.000Z', 'Devolver anticipo'],
+])('Devolver un %s aparte de cualquier pregunta', (_palabra, depositRequestedAt, DEVOLVERLO) => {
+  const suya = (extra: Partial<Reservation> = {}) => cita({ depositRequestedAt, ...extra })
+  const DE_LA_CAJA: DepositDecision['options'] = ['CHARGED_REMAINDER', 'CHARGED_ALL']
+  const abrirVentana = async () => {
+    fireEvent.click(boton(DEVOLVERLO)!)
+    return within(await screen.findByRole('alertdialog'))
+  }
+
+  it.each<[string, Partial<Reservation>, 'sí' | 'sí, y se cancela su cuenta' | 'no']>([
+    ['confirmada para otro día', {}, 'sí'],
+    ['llegó y su cuenta ya lo trae descontado', { status: 'CHECKED_IN', depositDecision: null }, 'sí, y se cancela su cuenta'],
+    ['completada con él descontado', { status: 'COMPLETED', depositDecision: null }, 'sí, y se cancela su cuenta'],
+    ['pagó todo y no vino', { status: 'NO_SHOW', depositDecision: null }, 'sí'],
+    ['el negocio se lo quedó al cancelar', { status: 'CANCELLED', depositStatus: 'FORFEITED', depositDecision: null }, 'sí'],
+    ['el negocio se lo quedó porque no vino', { status: 'NO_SHOW', depositStatus: 'FORFEITED', depositDecision: null }, 'sí'],
+    ['su día, con «¿Qué pasó en la caja?» abierta', decision({ options: [...DE_LA_CAJA, 'NO_SHOW'] }), 'sí'],
+    // `depositQuestion` no viene en una mesa sin servicio: no es señal de que su cuenta lo descuente.
+    ['llegó a una mesa sin servicio', { status: 'CHECKED_IN', depositQuestion: null, ...decision({ options: DE_LA_CAJA }) }, 'sí'],
+    [
+      'la pregunta ya trae «Se le devuelven»',
+      { status: 'NO_SHOW', depositRefundable: false, ...decision({ options: ['REFUND', 'KEEP'] }) },
+      'no',
+    ],
+    ['en devolución', { refundStatus: 'PENDING', depositRefundable: false, depositDecision: null }, 'no'],
+    ['ya se descontó', { depositSettledAt: '2027-03-15T16:00:00.000Z', depositRefundable: false, depositDecision: null }, 'no'],
+    ['por pagar', { depositStatus: 'PENDING', depositPaidAt: null, depositRefundable: false, depositDecision: null }, 'no'],
+    ['en disputa', { depositStatus: 'DISPUTED', depositRefundable: false, depositDecision: null }, 'no'],
+  ])('%s', async (_caso, extra, sale) => {
+    await abrirFicha(suya(extra))
+    if (sale === 'no') return expect(boton(DEVOLVERLO)).toBeNull()
+    const ventana = await abrirVentana()
+    const cuenta = sale === 'sí' ? '' : ' Su cuenta se cancela.'
+    expect(ventana.getByText(`Se le regresan $300.00 a su tarjeta. No se puede deshacer.${cuenta}`)).toBeTruthy()
+  })
+
+  it('sin permiso de cancelar no sale', async () => {
+    red.permisos = ['reservations:read', 'reservations:update']
+    await abrirFicha(suya())
+    expect(boton(DEVOLVERLO)).toBeNull()
+  })
+
+  it('con un SERVIDOR que no lo dice, sólo lo que pidió el personal, como antes', async () => {
+    await abrirFicha(suya({ depositDecision: undefined, depositRefundable: undefined }))
+    expect(!!boton(DEVOLVERLO)).toBe(!!depositRequestedAt)
+  })
+
+  it.each([
+    ['PENDING', 'Devolución en proceso'],
+    ['SUCCEEDED', 'Devuelto'],
+    ['FAILED', reservationsEs.detail.prepayment.refundRejected],
+  ] as const)('sale una sola vez y dice cómo va (%s), y el botón se va aunque la relectura tarde', async (refundStatus, aviso) => {
+    await abrirFicha(suya())
+    let contestar: () => void = () => {}
+    svc.refundDepositRequest.mockReturnValue(
+      new Promise(listo => {
+        contestar = () => {
+          relecturaDetenida()
+          listo({ reservation: suya({ refundStatus, depositRefundable: false, depositDecision: null }) })
+        }
+      }),
+    )
+    const ventana = await abrirVentana()
+    const aceptar = ventana.getByRole('button', { name: DEVOLVERLO })
+    fireEvent.click(aceptar)
+    fireEvent.click(aceptar)
+    expect(((await ventana.findByRole('button', { name: 'Devolviendo…' })) as HTMLButtonElement).disabled).toBe(true)
+    contestar()
+    await waitFor(() => expect(avisos()).toEqual([aviso]))
+    expect(svc.refundDepositRequest.mock.calls).toEqual([['v1', 'r1']])
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(boton(DEVOLVERLO)).toBeNull()
+  })
+})
+
+describe('El «Estado» de la tarjeta «Depósito»', () => {
+  it('ya se descontó en la caja: lo dice, para que nadie lo devuelva otro día', async () => {
+    await abrirFicha(cita({ depositSettledAt: '2027-03-15T16:00:00.000Z', depositRefundable: false, depositDecision: null }))
+    expect(screen.getByText('Ya se descontó en la caja')).toBeTruthy()
+    expect(screen.queryByText('Pagado')).toBeNull()
+  })
+
+  it.each([
+    ['en la caja le cobraron todo: lo que importa es su devolución', { refundStatus: 'PENDING' }, 'En proceso: se termina sola'],
+    ['el cliente lo reclamó a su banco', { depositStatus: 'DISPUTED' }, 'En disputa'],
+  ] as const)('%s', async (_caso, extra, seLee) => {
+    await abrirFicha(cita({ depositSettledAt: '2027-03-15T16:00:00.000Z', depositRefundable: false, depositDecision: null, ...extra }))
+    expect(screen.getByText(seLee)).toBeTruthy()
+    expect(screen.queryByText('Ya se descontó en la caja')).toBeNull()
+  })
+})
+
 /** El servicio de verdad: la ruta, el cuerpo y la llave que salen a la red. */
 describe('lo que sale a la red', () => {
   const adaptador = api.defaults.adapter

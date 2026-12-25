@@ -59,6 +59,7 @@ import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, dudaYaResuelta, horaDel
 import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
 import { DepositoAlCancelar, DepositoAlNoVenir } from './components/DestinoDelDeposito'
+import { DevolverDeposito } from './components/DevolverDeposito'
 import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
@@ -906,7 +907,10 @@ function FichaDeReserva() {
                       {/* D681: «Esperando pago» sólo mientras la reserva sigue activa; cancelada, no llegó o terminada, nadie lo espera. */}
                       {reservation.depositStatus === 'PENDING' && !['CANCELLED', 'NO_SHOW', 'COMPLETED'].includes(reservation.status)
                         ? t('detail.deposit.waiting')
-                        : t(`depositStatus.${reservation.depositStatus}`)}
+                        : // hz:0e9fdf20:D4: con «Pagado» a secas, otro día alguien lo devolvería otra vez.
+                          reservation.depositStatus === 'PAID' && reservation.depositSettledAt && !reservation.refundStatus
+                          ? t('detail.prepayment.settled')
+                          : t(`depositStatus.${reservation.depositStatus}`)}
                     </span>
                   </div>
                 )}
@@ -926,6 +930,7 @@ function FichaDeReserva() {
                     {reservation.refundFailedReason && <p className="text-xs text-muted-foreground">{reservation.refundFailedReason}</p>}
                   </div>
                 )}
+                <DevolverDeposito {...delAnticipo} />
               </div>
             </div>
           )}

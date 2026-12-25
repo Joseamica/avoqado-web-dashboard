@@ -13,9 +13,9 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { avisoDeDevolucion, avisoSinGuardar } from '../avisoDeDevolucion'
 import { comoQuedo, depositoAlNoVenir, palabraDelDeposito } from '../destinoDelDeposito'
 import { useAccionDelAnticipo, type Aviso, type PropsDelAnticipo } from '../useAccionDelAnticipo'
-import { Ventana } from './AnticipoCard'
 import { DepositoAlNoVenir, DestinoDelDeposito } from './DestinoDelDeposito'
 import { AMBER_PANEL } from './UndoNoShow'
+import { Ventana } from './Ventana'
 
 /** Con más que esto por delante, «Todavía no le cobramos» puede ser cierto sin que el cliente haya llegado. */
 const UNA_HORA_MS = 60 * 60_000

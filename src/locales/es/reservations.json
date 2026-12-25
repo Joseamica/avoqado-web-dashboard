@@ -199,7 +199,8 @@
       "waiting": "Esperando pago",
       "refund": "Reembolso",
       "refundInProgress": "En proceso: se termina sola",
-      "refundFailed": "No se pudo reembolsar"
+      "refundFailed": "No se pudo reembolsar",
+      "refundAction": "Devolver depósito"
     },
     "prepayment": {
       "title": "Anticipo",

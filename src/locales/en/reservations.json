@@ -199,7 +199,8 @@
       "waiting": "Awaiting payment",
       "refund": "Refund",
       "refundInProgress": "In progress: it finishes on its own",
-      "refundFailed": "Could not refund"
+      "refundFailed": "Could not refund",
+      "refundAction": "Refund deposit"
     },
     "prepayment": {
       "title": "Advance payment",
