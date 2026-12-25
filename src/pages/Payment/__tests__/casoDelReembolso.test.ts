@@ -34,7 +34,7 @@ describe('casoDelReembolso', () => {
   })
 
   it('🔴 lo que no se cobró en Avoqado se avisa SIEMPRE, sin adivinar por su nombre: «Clip» sin clave del SAT, «Tarjeta (terminal externa)», transferencia…', () => {
-    for (const source of ['POS', 'TPV', 'OTHER', 'DELIVERY_PLATFORM', null])
+    for (const source of ['POS', 'TPV', 'OTHER', null])
       for (const method of ['OTHER', 'BANK_TRANSFER', 'DIGITAL_WALLET', 'CRYPTOCURRENCY'])
         expect(casoDelReembolso({ method, source }), `${method} ${source}`).toBe('POR_FUERA')
   })
@@ -45,8 +45,17 @@ describe('casoDelReembolso', () => {
     expect(casoDelReembolso({ method: 'OTHER', source: 'POS', tenderCountsAsCash: true })).toBeUndefined()
   })
 
-  it('sin aviso: lo que lleva Avoqado (tarjeta de regalo, saldo a favor, crédito de un cambio, anticipo de una reserva)', () => {
-    for (const tenderSystemKind of ['GIFT_CARD', 'STORE_CREDIT', 'EXCHANGE_CREDIT', 'RESERVATION_PREPAYMENT'])
+  it('sin aviso: lo que lleva Avoqado (tarjeta de regalo, saldo a favor, anticipo de una reserva)', () => {
+    for (const tenderSystemKind of ['GIFT_CARD', 'STORE_CREDIT', 'RESERVATION_PREPAYMENT'])
       expect(casoDelReembolso({ method: 'OTHER', source: 'OTHER', tenderSystemKind })).toBeUndefined()
+  })
+
+  it('🔴 el crédito de un cambio SÍ avisa: el SERVIDOR lo devuelve como pagó la compra original, y nadie manda ese dinero', () => {
+    expect(casoDelReembolso({ method: 'OTHER', source: 'POS', tenderSystemKind: 'EXCHANGE_CREDIT' })).toBe('CREDITO_DE_CAMBIO')
+  })
+
+  it('app de reparto: su propio aviso, porque lo que ajusta la app se puede anotar solo; en efectivo sale de la caja', () => {
+    expect(casoDelReembolso({ method: 'OTHER', source: 'DELIVERY_PLATFORM' })).toBe('APP_DE_REPARTO')
+    expect(casoDelReembolso({ method: 'CASH', source: 'DELIVERY_PLATFORM' })).toBeUndefined()
   })
 })
