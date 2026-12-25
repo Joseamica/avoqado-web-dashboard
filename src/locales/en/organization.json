@@ -752,6 +752,7 @@
       "created": "Terminal created successfully",
       "updated": "Terminal updated successfully",
       "deleted": "Terminal deleted successfully",
+      "alreadyGone": "That terminal is no longer in the list",
       "activationCodeGenerated": "Activation code generated",
       "remoteActivationSent": "Remote activation command sent",
       "merchantsAssigned": "Merchants assigned successfully",
