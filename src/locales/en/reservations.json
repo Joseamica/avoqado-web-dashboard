@@ -272,7 +272,7 @@
         "hint": "Marks them as “No Show”"
       },
       "confirmAll": "Only if they already paid in full. {{amount}} goes back to their card.",
-      "confirmEarly": "Their appointment is at {{time}}. This marks them as arrived now and opens their bill.",
+      "confirmEarly": "This marks them as arrived now and opens their bill. Their appointment is at {{time}}",
       "cannotUndo": "You won't be able to undo their arrival.",
       "cannotChange": "This answer can't be changed later.",
       "orderWithoutDeposit": "Their bill {{folio}} was opened without taking off the advance payment.",

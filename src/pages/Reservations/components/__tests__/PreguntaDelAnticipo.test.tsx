@@ -337,7 +337,7 @@ describe('¿Qué pasó en la caja? — «Todavía no le cobramos» horas antes d
     await abrirFicha(cita({ startsAt: A_LAS_4, endsAt: '2027-03-15T23:00:00.000Z', ...extra }), client)
     svc.checkIn.mockImplementation(queda({ status: 'CHECKED_IN' }))
   }
-  const AVISO = 'Su cita es a las 4:00 p.m. Se marca su llegada ahora y se abre su cuenta.'
+  const AVISO = 'Se marca su llegada ahora y se abre su cuenta. Su cita es a las 4:00 p.m.'
   afterEach(() => void vi.useRealTimers())
 
   it('a más de 60 minutos confirma con la hora de su cita', async () => {

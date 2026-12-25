@@ -272,7 +272,7 @@
         "hint": "Se marca «No se presentó»"
       },
       "confirmAll": "Sólo si ya pagó completo. Se le regresan {{amount}} a su tarjeta.",
-      "confirmEarly": "Su cita es a las {{time}} Se marca su llegada ahora y se abre su cuenta.",
+      "confirmEarly": "Se marca su llegada ahora y se abre su cuenta. Su cita es a las {{time}}",
       "cannotUndo": "Su llegada ya no se podrá deshacer.",
       "cannotChange": "Esta respuesta ya no se podrá cambiar.",
       "orderWithoutDeposit": "Su cuenta {{folio}} se abrió sin descontar el anticipo.",
