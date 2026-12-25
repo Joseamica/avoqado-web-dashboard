@@ -1,17 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { getTokenBudgetStatus, TokenBudgetStatus } from '@/services/chatService'
 
-// Query key for token budget
+// Query key for token budget: el prefijo para invalidar; cada sucursal guarda el suyo (hz:99e19f75:D21)
 export const tokenBudgetQueryKey = ['chat', 'tokenBudget'] as const
 
 /**
- * Hook to fetch and manage token budget status for the current venue
+ * Hook to fetch and manage token budget status for the venue on screen
  * Automatically refetches when the venue changes (via query key)
  */
-export function useTokenBudget() {
+export function useTokenBudget(venueId: string | null | undefined) {
   return useQuery<TokenBudgetStatus>({
-    queryKey: tokenBudgetQueryKey,
-    queryFn: getTokenBudgetStatus,
+    queryKey: [...tokenBudgetQueryKey, venueId],
+    queryFn: () => getTokenBudgetStatus(venueId!),
+    enabled: !!venueId,
     staleTime: 2 * 60 * 1000, // 2 minutes - budget doesn't change frequently
     gcTime: 5 * 60 * 1000, // 5 minutes cache
     retry: 1, // Reduce retries to fail faster

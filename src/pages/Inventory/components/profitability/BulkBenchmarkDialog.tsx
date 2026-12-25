@@ -73,10 +73,10 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
   const [addTokensOpen, setAddTokensOpen] = useState(false)
 
   // ── Token budget awareness ────────────────────────────────────────
-  const { data: tokenBudget } = useTokenBudget()
+  const { data: tokenBudget } = useTokenBudget(venueId)
 
   // Payment methods are needed by AddTokensDialog. Fetch lazily.
-  const { data: paymentMethods } = useQuery<Array<{ id: string; card: { brand: string; last4: string } }>>({
+  const { data: paymentMethods } = useQuery<Array<{ id: string; card: { brand: string; last4: string }; isDefault?: boolean }>>({
     queryKey: ['paymentMethods', venueId],
     queryFn: async () => {
       const res = await api.get(`/api/v1/dashboard/venues/${venueId}/payment-methods`)
@@ -85,13 +85,13 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
     enabled: !!venueId && open,
     staleTime: 5 * 60 * 1000,
   })
-  const defaultPaymentMethod = paymentMethods?.[0]
+  const defaultPaymentMethod = paymentMethods?.find(pm => pm.isDefault) ?? paymentMethods?.[0]
   const hasPaymentMethod = !!defaultPaymentMethod
 
   // Purchase mutation — mirrors the one in TokenBudgetSection.tsx
   const purchaseMutation = useMutation({
     mutationFn: ({ tokenAmount, paymentMethodId }: { tokenAmount: number; paymentMethodId: string }) =>
-      purchaseTokens(tokenAmount, paymentMethodId),
+      purchaseTokens(venueId!, tokenAmount, paymentMethodId),
     onSuccess: (_, { tokenAmount }) => {
       queryClient.invalidateQueries({ queryKey: tokenBudgetQueryKey })
       setAddTokensOpen(false)

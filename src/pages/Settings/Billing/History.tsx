@@ -82,7 +82,7 @@ export default function History() {
   // Fetch token purchases
   const tokensQuery = useQuery({
     queryKey: ['tokenHistory', venueId],
-    queryFn: () => getTokenHistory({ limit: 100 }),
+    queryFn: () => getTokenHistory(venueId, { limit: 100 }),
     enabled: !!venueId && veTokens && !cargandoPermisos,
   })
   const { data: tokenHistory, isLoading: loadingTokens } = tokensQuery
