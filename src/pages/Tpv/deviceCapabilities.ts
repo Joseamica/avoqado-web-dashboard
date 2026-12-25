@@ -49,6 +49,13 @@ export function isActivationPending(capabilities: DeviceCapabilitiesInput, activ
   return canActivate(capabilities) && !activatedAt
 }
 
+/** Offer a code or a remote activation. A retired terminal rejects both (stolen devices), so neither is offered (hz:7d798c6d:D2). */
+export function canOfferActivation(
+  device: { capabilities?: DeviceCapabilitiesInput; activatedAt?: string | null; status?: string | null } | null | undefined,
+): boolean {
+  return isActivationPending(device?.capabilities, device?.activatedAt) && device?.status !== 'RETIRED'
+}
+
 export function canDeactivate(capabilities: DeviceCapabilitiesInput, activatedAt?: string | null): boolean {
   return canActivate(capabilities) && Boolean(activatedAt)
 }

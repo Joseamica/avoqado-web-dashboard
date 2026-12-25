@@ -6,7 +6,7 @@ import { StatusPulse } from '@/components/ui/status-pulse'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getDateFnsLocale } from '@/utils/i18n-locale'
 import { getTerminalStatusInfo } from '@/lib/terminal-status'
-import { canHardDeleteDevice, canSendCommand, getDeviceActionPolicy } from '@/pages/Tpv/deviceCapabilities'
+import { canHardDeleteDevice, canOfferActivation, canSendCommand, getDeviceActionPolicy } from '@/pages/Tpv/deviceCapabilities'
 import { useAuth } from '@/context/AuthContext'
 import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import {
@@ -241,13 +241,13 @@ export function OrgTerminalDrawer({
                 {t('terminals.actions.maintenance')}
               </Button>
             ) : null}
-            {actionPolicy.activationPending && supportsCommand(TpvCommandType.REMOTE_ACTIVATE) && onRemoteActivate && (
+            {canOfferActivation(terminal) && supportsCommand(TpvCommandType.REMOTE_ACTIVATE) && onRemoteActivate && (
               <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => onRemoteActivate(terminal)}>
                 <Zap className="h-3.5 w-3.5" />
                 {t('terminals.actions.remoteActivate', { defaultValue: 'Activar' })}
               </Button>
             )}
-            {actionPolicy.activationPending && onGenerateActivationCode && (
+            {canOfferActivation(terminal) && onGenerateActivationCode && (
               <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => onGenerateActivationCode(terminal)}>
                 {t('terminals.actions.generateCode')}
               </Button>
