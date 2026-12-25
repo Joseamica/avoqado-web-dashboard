@@ -246,6 +246,31 @@
       "refunded": "Devuelto",
       "refundRejected": "El banco rechazó la devolución. Avoqado ya lo está revisando: no le digas que ya la tiene"
     },
+    "depositQuestion": {
+      "title": "Anticipo sin usar: {{amount}} · ¿Qué pasó en la caja?",
+      "askManager": "Pide a un gerente que conteste",
+      "registering": "Registrando…",
+      "notCharged": {
+        "label": "Todavía no le cobramos",
+        "hint": "Se marca su llegada y su cuenta sale con el anticipo descontado"
+      },
+      "remainder": {
+        "label": "Le cobramos sólo lo que faltaba",
+        "hint": "Se marca su llegada. No se cobra ni se devuelve nada"
+      },
+      "all": {
+        "label": "Le cobramos todo",
+        "hint": "Se le regresan {{amount}} a su tarjeta"
+      },
+      "noShow": {
+        "label": "No vino",
+        "hint": "Se marca «No se presentó»"
+      },
+      "confirmAll": "Sólo si ya pagó completo. Se le regresan {{amount}} a su tarjeta.",
+      "cannotUndo": "Su llegada ya no se podrá deshacer.",
+      "orderWithoutDeposit": "Su cuenta {{folio}} se abrió sin descontar el anticipo. Si todavía no le cobras, toca «Deshacer llegada» y vuelve a marcarla",
+      "orderNotOpened": "Su llegada quedó marcada, pero no se abrió su cuenta. Vuelve a tocar «Todavía no le cobramos»"
+    },
     "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.",
     "changeClass": {
       "title": "Cambiar a otra clase",

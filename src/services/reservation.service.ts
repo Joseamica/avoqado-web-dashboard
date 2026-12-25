@@ -119,8 +119,9 @@ export const reservationService = {
     return response.data
   },
 
-  /** `answersDepositQuestion`: contesta «¿Qué pasó en la caja?» («Todavía no le cobramos»). El botón suelto no lo manda. */
-  async checkIn(venueId: string, id: string, answersDepositQuestion?: true): Promise<Reservation> {
+  /** `answersDepositQuestion`: contesta «¿Qué pasó en la caja?» («Todavía no le cobramos»). El botón suelto no lo manda.
+   * `orderError`: la llegada quedó, pero no se abrió su cuenta. Es una clave, no un texto. */
+  async checkIn(venueId: string, id: string, answersDepositQuestion?: true): Promise<Reservation & { orderError?: string }> {
     const url = `/api/v1/dashboard/venues/${venueId}/reservations/${id}/check-in`
     const response = await (answersDepositQuestion ? api.post(url, { answersDepositQuestion }, conLlave()) : api.post(url))
     return response.data

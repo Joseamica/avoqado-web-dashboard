@@ -171,6 +171,12 @@ describe('Anticipo — antes de pedirlo', () => {
       expect(boton('Pedir anticipo')?.disabled).toBe(false)
     })
 
+    it('antro: una mesa sin servicio tampoco la enseña', async () => {
+      red.giro = 'NIGHTCLUB'
+      await abrirFicha(cita(enGris))
+      expect(screen.queryByText(/anticipo/i)).toBeNull()
+    })
+
     it('restaurante: si ya trae un anticipo, la tarjeta sale aunque no tenga servicio', async () => {
       red.giro = 'RESTAURANT'
       await abrirFicha(cita(PEDIDO))
@@ -277,6 +283,18 @@ describe('Anticipo — pedirlo', () => {
     await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
     expect(boton('Pedir anticipo')).toBeNull()
     expect(screen.getByRole('heading', { name: 'Anticipo de $300.00' })).toBeTruthy()
+  })
+
+  it('contesta sin decir si se puede pagar y la relectura falla: no se queda con el «no se puede» de antes de pedirlo', async () => {
+    const { importe, pedir } = await abrirVentana({ depositPayable: { ok: false, motivo: 'NOT_REQUESTED' } })
+    svc.requestDeposit.mockImplementation(async () => {
+      svc.getReservation.mockRejectedValue(new Error('sin red'))
+      return { reservation: cita(PEDIDO), payUrl: PEDIDO.depositPayUrl, whatsapp: 'SENT' }
+    })
+    fireEvent.change(importe, { target: { value: '300' } })
+    pedir()
+    expect(await screen.findByText('Falta que lo pague')).toBeTruthy()
+    expect(boton('Mandar por WhatsApp')).toBeTruthy()
   })
 
   it('doble toque: una sola petición; mientras espera dice «Pidiendo…» y la ventana no se cierra', async () => {

@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,42 +21,30 @@ import { Switch } from '@/components/ui/switch'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
-import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { cn } from '@/lib/utils'
 import { MONTO_VALIDO } from '@/pages/StaffPay/rangos'
 import reservationService from '@/services/reservation.service'
-import type { Reservation } from '@/types/reservation'
+import { VenueType } from '@/types'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
 import { avisoDeDevolucion } from '../avisoDeDevolucion'
 import { useMesaDelGiro } from '../mesa-del-giro'
+import { useAccionDelAnticipo, type PropsDelAnticipo } from '../useAccionDelAnticipo'
 
 /** Sin tope, una relectura que nunca contesta dejaría el botón en «Mandando…» para siempre. */
 const TOPE_DE_RELECTURA_MS = 10_000
 
-type Aviso = { title: string; variant?: 'destructive' }
-
-interface Props {
-  venueId: string
-  reservation: Reservation
-  /** El SERVIDOR contestó: hay que volver a leer la reserva. */
-  onCambio: () => void
-  /** No contestó: no se sabe si quedó. */
-  onDudosa: (id: string) => void
-}
-
 /** hz:0e9fdf20:D1: el anticipo que pide el personal. El depósito de una reserva en línea sigue en su tarjeta «Depósito». */
-export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props) {
+export function AnticipoCard(props: PropsDelAnticipo) {
+  const { venueId, reservation } = props
   const { t } = useTranslation('reservations')
   const { toast } = useToast()
   const { can } = useAccess()
-  const { fullBasePath } = useCurrentVenue()
+  const { fullBasePath, venue } = useCurrentVenue()
   const { esComida } = useMesaDelGiro()
   const { formatDate, formatTime } = useVenueDateTime()
   const queryClient = useQueryClient()
-  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const [ventana, setVentana] = useState<'pedir' | 'quitar' | 'devolver' | null>(null)
   const [importe, setImporte] = useState('')
   const [revisado, setRevisado] = useState(false)
@@ -68,26 +56,7 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
   const puedeModificar = can('reservations:update')
   const porVenir = status === 'PENDING' || status === 'CONFIRMED'
 
-  const mutation = useMutation({
-    mutationFn: (hacer: () => Promise<Aviso>) => hacer(),
-    networkMode: 'always',
-    onSuccess: aviso => {
-      setVentana(null)
-      toast(aviso)
-      onCambio()
-    },
-    onError: (error: any) => {
-      setVentana(null)
-      if (esRespuestaDudosa(error)) return onDudosa(id)
-      toast({ title: error.response.data?.message || t('toasts.error'), variant: 'destructive' })
-      onCambio()
-    },
-  })
-  const ocupado = mutation.isPending
-  const correr = (hacer: () => Promise<Aviso>) => void conCandado(() => mutation.mutateAsync(hacer)).catch(() => undefined)
-  /** Lo que contestó el SERVIDOR se ve ya, sin esperar a la relectura. */
-  const pintar = (nueva: Reservation) =>
-    queryClient.setQueryData<Reservation>(['reservation', venueId, id], prev => prev && { ...prev, ...nueva })
+  const { ocupado, correr, pintar } = useAccionDelAnticipo(props, () => setVentana(null))
 
   const telefono = reservation.customer?.phone || reservation.guestPhone
   const mandar = porWhatsApp && !!telefono
@@ -243,8 +212,9 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
   }
 
   if (!depositRequestable || reservation.depositAmount || !porVenir || !puedeModificar) return null
-  // En comida, una reserva sin servicio es una mesa: no tiene de dónde descontar el anticipo.
-  if (esComida && !reservation.product && !reservation.services?.length && !reservation.classSessionId) return null
+  // En comida o en un antro, una reserva sin servicio es una mesa: no tiene de dónde descontar el anticipo.
+  const esMesa = esComida || venue?.type === VenueType.NIGHTCLUB
+  if (esMesa && !reservation.product && !reservation.services?.length && !reservation.classSessionId) return null
 
   return (
     <Tarjeta titulo={t('detail.prepayment.title')}>
@@ -349,7 +319,7 @@ interface VentanaProps {
 }
 
 /** Como las otras confirmaciones de la ficha: mientras el SERVIDOR no contesta, se queda abierta con su botón apagado. */
-function Ventana({ abierta, onCerrar, titulo, descripcion, boton, esperando, ocupado, onAceptar, children }: VentanaProps) {
+export function Ventana({ abierta, onCerrar, titulo, descripcion, boton, esperando, ocupado, onAceptar, children }: VentanaProps) {
   const { t: tCommon } = useTranslation()
   return (
     <AlertDialog open={abierta} onOpenChange={open => !open && !ocupado && onCerrar()}>

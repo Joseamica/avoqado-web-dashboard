@@ -246,6 +246,31 @@
       "refunded": "Refunded",
       "refundRejected": "The bank declined the refund. Avoqado is already looking into it: don't tell them they have it yet"
     },
+    "depositQuestion": {
+      "title": "Unused advance payment: {{amount}} · What happened at the register?",
+      "askManager": "Ask a manager to answer",
+      "registering": "Saving…",
+      "notCharged": {
+        "label": "We haven't charged them yet",
+        "hint": "Checks them in and their bill opens with the advance payment taken off"
+      },
+      "remainder": {
+        "label": "We only charged what was left",
+        "hint": "Checks them in. Nothing is charged or refunded"
+      },
+      "all": {
+        "label": "We charged the full amount",
+        "hint": "{{amount}} goes back to their card"
+      },
+      "noShow": {
+        "label": "They didn't come",
+        "hint": "Marks them as “No Show”"
+      },
+      "confirmAll": "Only if they already paid in full. {{amount}} goes back to their card.",
+      "cannotUndo": "You won't be able to undo their arrival.",
+      "orderWithoutDeposit": "Their bill {{folio}} was opened without taking off the advance payment. If you haven't charged them yet, tap “Undo arrival” and check them in again",
+      "orderNotOpened": "They're checked in, but their bill wasn't opened. Tap “We haven't charged them yet” again"
+    },
     "unknownOutcome": "We couldn't tell if the change went through; it may take a few seconds to show. Check the reservation before trying again.",
     "changeClass": {
       "title": "Move to another class",

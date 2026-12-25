@@ -56,6 +56,7 @@ import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, dudaYaResuelta, horaDel
 
 import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
+import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
 
@@ -414,6 +415,16 @@ function FichaDeReserva() {
   const canCancel = ['PENDING', 'CONFIRMED'].includes(reservation.status)
   const canReschedule = ['PENDING', 'CONFIRMED'].includes(reservation.status)
 
+  const delAnticipo = {
+    venueId,
+    reservation,
+    onCambio: () => {
+      setHuboDuda(false)
+      releerTodo(reservation.id)
+    },
+    onDudosa: quedoEnDuda,
+  }
+
   return (
     <div className="p-4 bg-background text-foreground">
       <AvisoDeCarga query={reservationQuery} hayDatos />
@@ -570,6 +581,8 @@ function FichaDeReserva() {
           )}
         </div>
       )}
+
+      <PreguntaDelAnticipo {...delAnticipo} />
 
       <NoShowPendingBanner
         venueId={venueId}
@@ -811,15 +824,7 @@ function FichaDeReserva() {
             </div>
           </div>
 
-          <AnticipoCard
-            venueId={venueId}
-            reservation={reservation}
-            onCambio={() => {
-              setHuboDuda(false)
-              releerTodo(reservation.id)
-            }}
-            onDudosa={quedoEnDuda}
-          />
+          <AnticipoCard {...delAnticipo} />
 
           {/* Deposit info */}
           {reservation.depositAmount != null && reservation.depositAmount > 0 && !reservation.depositRequestedAt && (

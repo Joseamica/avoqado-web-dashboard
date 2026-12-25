@@ -1,0 +1,360 @@
+/**
+ * hz:0e9fdf20:D1 — «¿Qué pasó en la caja?», vista desde la ficha de la cita (así se prueba también qué mandan sus botones sueltos).
+ * Textos reales de `src/locales`; sólo se fingen el servicio, los permisos y los avisos.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import i18next from 'i18next'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { BreadcrumbProvider } from '@/context/BreadcrumbContext'
+import commonEs from '@/locales/es/common.json'
+import reservationsEs from '@/locales/es/reservations.json'
+import type { Reservation } from '@/types/reservation'
+
+const red = vi.hoisted(() => ({
+  t: {} as Record<string, unknown>,
+  permisos: [] as string[],
+  reserva: {} as Record<string, unknown>,
+}))
+const toast = vi.hoisted(() => vi.fn())
+const svc = vi.hoisted(() => ({
+  getReservation: vi.fn(),
+  checkIn: vi.fn(),
+  markNoShow: vi.fn(),
+  settleDepositRequest: vi.fn(),
+  refundDepositRequest: vi.fn(),
+}))
+
+vi.mock('@/services/reservation.service', () => ({ default: svc, reservationService: svc }))
+vi.mock('@/services/classSession.service', () => ({ default: {} }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => red.permisos.includes(p) }) }))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio', venue: { type: 'SALON' } }),
+}))
+vi.mock('@/utils/datetime', () => ({
+  useVenueDateTime: () => ({
+    formatDate: (d: string) => d.slice(0, 10),
+    formatTime: (d: string) => d.slice(11, 16),
+    venueTimezone: 'America/Mexico_City',
+  }),
+}))
+vi.mock('react-i18next', async original => ({
+  ...(await original<typeof import('react-i18next')>()),
+  useTranslation: (ns?: string) => ({ t: red.t[ns ?? 'common'] ?? ((k: string) => k), i18n: { language: 'es' } }),
+}))
+
+const textos = i18next.createInstance()
+void textos.init({
+  lng: 'es',
+  initAsync: false,
+  interpolation: { escapeValue: false },
+  resources: { es: { common: commonEs, reservations: reservationsEs } },
+})
+for (const ns of ['common', 'reservations']) red.t[ns] = textos.getFixedT('es', ns)
+
+import ReservationDetail from '../../ReservationDetail'
+
+const PREGUNTA = 'Anticipo sin usar: $300.00 · ¿Qué pasó en la caja?'
+const FALTABA = 'Le cobramos sólo lo que faltaba'
+const TODAVIA = 'Todavía no le cobramos'
+const TODO = 'Le cobramos todo'
+const NO_VINO = 'No vino'
+const TODAS = [TODAVIA, FALTABA, TODO, NO_VINO]
+
+const pregunta = (orderWithoutDeposit: { id: string; orderNumber: string } | null = null) => ({
+  depositQuestion: { amount: '300', since: '2027-03-15T06:00:00.000Z', orderWithoutDeposit },
+})
+const cita = (extra: Partial<Reservation> = {}): Partial<Reservation> => ({
+  id: 'r1',
+  venueId: 'v1',
+  confirmationCode: 'RES-1',
+  status: 'CONFIRMED',
+  channel: 'DASHBOARD',
+  startsAt: '2027-03-15T14:00:00.000Z',
+  endsAt: '2027-03-15T15:00:00.000Z',
+  duration: 60,
+  guestName: 'Cliente',
+  guestPhone: '5550000000',
+  customer: null,
+  partySize: 1,
+  depositRequestedAt: '2027-03-01T16:00:00.000Z',
+  depositPaidAt: '2027-03-03T12:00:00.000Z',
+  depositAmount: 300,
+  depositStatus: 'PAID',
+  refundStatus: null,
+  tags: [],
+  statusLog: [],
+  ...pregunta(),
+  ...extra,
+})
+
+const abrirFicha = async (reserva: Partial<Reservation>) => {
+  red.reserva = reserva
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/reservations/r1']}>
+        <BreadcrumbProvider>
+          <Routes>
+            <Route path="/reservations/:reservationId" element={<ReservationDetail />} />
+          </Routes>
+        </BreadcrumbProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await screen.findByRole('heading', { name: 'Cliente' })
+}
+const panel = () => screen.queryByRole('region', { name: PREGUNTA })
+/** El nombre del botón trae también su renglón: se busca por la respuesta, que va primero. */
+const respuesta = (texto: string) => {
+  const aqui = panel()
+  return aqui && (within(aqui).queryByRole('button', { name: new RegExp(`^${texto}`) }) as HTMLButtonElement | null)
+}
+const contestar = (texto: string) => fireEvent.click(respuesta(texto)!)
+const visibles = () => TODAS.filter(respuesta)
+const ventana = async () => within(await screen.findByRole('alertdialog'))
+const confirmar = async (boton: string) => fireEvent.click((await ventana()).getByRole('button', { name: boton }))
+const avisos = () => toast.mock.calls.map(([aviso]) => aviso.title)
+/** El SERVIDOR ya lo guardó: contesta la reserva y la relectura la trae sin la pregunta. */
+const queda =
+  (extra: Partial<Reservation>, conSobre = false) =>
+  async () => {
+    red.reserva = cita({ depositQuestion: null, ...extra })
+    return conSobre ? { reservation: red.reserva } : red.reserva
+  }
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  red.permisos = ['reservations:read', 'reservations:update', 'reservations:cancel']
+  svc.getReservation.mockImplementation(async () => red.reserva)
+})
+
+describe('¿Qué pasó en la caja? — qué se enseña', () => {
+  it('sin pregunta (o con un SERVIDOR anterior, que no la manda) no pinta nada', async () => {
+    const { depositQuestion: _sinPregunta, ...anterior } = cita()
+    await abrirFicha(anterior)
+    expect(screen.queryByText(/¿Qué pasó en la caja\?/)).toBeNull()
+    expect(screen.queryByRole('button', { name: new RegExp(TODAVIA) })).toBeNull()
+  })
+
+  it('las cuatro respuestas, cada una con lo que va a pasar', async () => {
+    await abrirFicha(cita())
+    expect(within(panel()!).getByText(PREGUNTA)).toBeTruthy()
+    expect(TODAS.map(texto => respuesta(texto)?.textContent)).toEqual([
+      'Todavía no le cobramosSe marca su llegada y su cuenta sale con el anticipo descontado',
+      'Le cobramos sólo lo que faltabaSe marca su llegada. No se cobra ni se devuelve nada',
+      'Le cobramos todoSe le regresan $300.00 a su tarjeta',
+      'No vinoSe marca «No se presentó»',
+    ])
+    expect(document.querySelectorAll('[data-tour^="reservation-prepayment-answer-"]')).toHaveLength(4)
+  })
+
+  it.each([
+    ['CONFIRMED', TODAS],
+    ['NO_SHOW', TODAS],
+    ['CHECKED_IN', [TODAVIA, FALTABA, TODO]],
+    ['COMPLETED', [FALTABA, TODO]],
+  ] as const)('cita %s: %j', async (status, esperadas) => {
+    await abrirFicha(cita({ status }))
+    expect(visibles()).toEqual(esperadas)
+  })
+
+  it('su cuenta ya se abrió sin el anticipo: lo dice y no ofrece volver a abrirla', async () => {
+    await abrirFicha(cita({ status: 'CHECKED_IN', ...pregunta({ id: 'o1', orderNumber: 'A-15' }) }))
+    expect(visibles()).toEqual([FALTABA, TODO])
+    expect(
+      within(panel()!).getByText(
+        'Su cuenta A-15 se abrió sin descontar el anticipo. Si todavía no le cobras, toca «Deshacer llegada» y vuelve a marcarla',
+      ),
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Deshacer llegada' })).toBeTruthy()
+  })
+
+  it('Completada con esa cuenta: no manda a un botón que ya no está', async () => {
+    await abrirFicha(cita({ status: 'COMPLETED', ...pregunta({ id: 'o1', orderNumber: 'A-15' }) }))
+    expect(visibles()).toEqual([FALTABA, TODO])
+    expect(screen.queryByText(/Deshacer llegada/)).toBeNull()
+  })
+
+  it('sin permiso de cancelar reservas no sale «Le cobramos todo»', async () => {
+    red.permisos = ['reservations:read', 'reservations:update']
+    await abrirFicha(cita())
+    expect(visibles()).toEqual([TODAVIA, FALTABA, NO_VINO])
+  })
+
+  it('sin permiso de modificar reservas: la pregunta se ve, sin botones', async () => {
+    red.permisos = ['reservations:read', 'reservations:cancel']
+    await abrirFicha(cita())
+    expect(within(panel()!).getByText('Pide a un gerente que conteste')).toBeTruthy()
+    expect(within(panel()!).queryAllByRole('button')).toHaveLength(0)
+  })
+})
+
+describe('¿Qué pasó en la caja? — contestar', () => {
+  it('«Todavía no le cobramos» marca la llegada contestando la pregunta, avisa y relee', async () => {
+    await abrirFicha(cita())
+    svc.checkIn.mockImplementation(queda({ status: 'CHECKED_IN' }))
+    contestar(TODAVIA)
+    await waitFor(() => expect(avisos()).toEqual(['Llegada registrada']))
+    expect(svc.checkIn.mock.calls).toEqual([['v1', 'r1', true]])
+    await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
+    expect(panel()).toBeNull()
+  })
+
+  it('«Le cobramos sólo lo que faltaba» se guarda sin preguntar otra vez', async () => {
+    await abrirFicha(cita())
+    svc.settleDepositRequest.mockImplementation(queda({ status: 'CHECKED_IN', depositSettledAt: '2027-03-15T16:00:00.000Z' }, true))
+    contestar(FALTABA)
+    await waitFor(() => expect(avisos()).toEqual(['Ya se descontó en la caja']))
+    expect(svc.settleDepositRequest.mock.calls).toEqual([['v1', 'r1']])
+    await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
+    expect(panel()).toBeNull()
+  })
+
+  it('«Le cobramos todo» confirma antes, y devuelve contestando la pregunta', async () => {
+    await abrirFicha(cita())
+    svc.refundDepositRequest.mockImplementation(queda({ status: 'CHECKED_IN', refundStatus: 'PENDING' }, true))
+    contestar(TODO)
+    expect((await ventana()).getByText('Sólo si ya pagó completo. Se le regresan $300.00 a su tarjeta.')).toBeTruthy()
+    expect(svc.refundDepositRequest).not.toHaveBeenCalled()
+    await confirmar(TODO)
+    await waitFor(() => expect(avisos()).toEqual(['Devolución en proceso']))
+    expect(svc.refundDepositRequest.mock.calls).toEqual([['v1', 'r1', true]])
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(panel()).toBeNull()
+  })
+
+  it('«No vino» confirma antes, y marca «No se presentó» contestando la pregunta', async () => {
+    await abrirFicha(cita())
+    svc.markNoShow.mockImplementation(queda({ status: 'NO_SHOW', depositStatus: 'FORFEITED' }))
+    contestar(NO_VINO)
+    expect((await ventana()).getByText('¿Confirmas que el cliente no se presentó?')).toBeTruthy()
+    expect(svc.markNoShow).not.toHaveBeenCalled()
+    await confirmar(NO_VINO)
+    await waitFor(() => expect(avisos()).toEqual(['Marcada como «No se presentó»']))
+    expect(svc.markNoShow.mock.calls).toEqual([['v1', 'r1', true]])
+    expect(panel()).toBeNull()
+  })
+
+  it('cancelar la confirmación no manda nada', async () => {
+    await abrirFicha(cita())
+    contestar(TODO)
+    await confirmar('Cancelar')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(svc.refundDepositRequest).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['CONFIRMED', 'Marcar llegada', svc.checkIn],
+    ['CONFIRMED', 'No se presentó', svc.markNoShow],
+  ] as const)('cita %s: el botón suelto «%s» NO contesta la pregunta', async (status, boton, llamada) => {
+    llamada.mockReturnValue(new Promise(() => {}))
+    await abrirFicha(cita({ status }))
+    fireEvent.click(screen.getByRole('button', { name: boton }))
+    if (boton === 'No se presentó') await confirmar(boton)
+    await waitFor(() => expect(llamada.mock.calls).toEqual([['v1', 'r1']]))
+  })
+
+  it.each([
+    [FALTABA, svc.settleDepositRequest, 'Se marca su llegada. No se cobra ni se devuelve nada.'],
+    [TODO, svc.refundDepositRequest, 'Sólo si ya pagó completo. Se le regresan $300.00 a su tarjeta.'],
+  ] as const)('desde «No se presentó», «%s» confirma: esa llegada ya no se puede deshacer', async (texto, llamada, queHace) => {
+    await abrirFicha(cita({ status: 'NO_SHOW' }))
+    contestar(texto)
+    expect((await ventana()).getByText(`${queHace} Su llegada ya no se podrá deshacer.`)).toBeTruthy()
+    expect(llamada).not.toHaveBeenCalled()
+    llamada.mockReturnValue(new Promise(() => {}))
+    await confirmar(texto)
+    await waitFor(() => expect(llamada).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('¿Qué pasó en la caja? — cuando algo no sale', () => {
+  it('otra persona ya contestó: enseña lo que contestó y vuelve a leer', async () => {
+    const message = 'Ya contestaron que no vino.'
+    await abrirFicha(cita())
+    svc.checkIn.mockImplementation(async () => {
+      red.reserva = cita({ status: 'NO_SHOW', depositStatus: 'FORFEITED', depositQuestion: null })
+      throw { response: { status: 409, data: { code: 'DEPOSIT_ALREADY_ANSWERED', message } } }
+    })
+    contestar(TODAVIA)
+    await waitFor(() => expect(avisos()).toEqual([message]))
+    await waitFor(() => expect(panel()).toBeNull())
+    expect(svc.getReservation).toHaveBeenCalledTimes(2)
+  })
+
+  it('llegó, pero su cuenta no se abrió: lo dice en llano y deja volver a tocarla', async () => {
+    await abrirFicha(cita())
+    svc.checkIn.mockImplementation(async () => {
+      red.reserva = cita({ status: 'CHECKED_IN' })
+      return { ...red.reserva, depositQuestion: undefined, orderId: null, orderError: 'ORDER_CREATION_FAILED' }
+    })
+    contestar(TODAVIA)
+    await waitFor(() =>
+      expect(avisos()).toEqual(['Su llegada quedó marcada, pero no se abrió su cuenta. Vuelve a tocar «Todavía no le cobramos»']),
+    )
+    expect(toast.mock.calls[0][0].variant).toBe('destructive')
+    await waitFor(() => expect(visibles()).toEqual([TODAVIA, FALTABA, TODO]))
+    expect(respuesta(TODAVIA)!.disabled).toBe(false)
+  })
+
+  it('el banco rechazó la devolución: el mismo aviso rojo de «Devolver anticipo», aunque falle la relectura', async () => {
+    const RECHAZADA = 'El banco rechazó la devolución. Avoqado ya lo está revisando: no le digas que ya la tiene'
+    await abrirFicha(cita())
+    svc.refundDepositRequest.mockImplementation(async () => {
+      svc.getReservation.mockRejectedValue(new Error('sin red'))
+      const { depositQuestion: _sinPregunta, ...guardada } = cita({ status: 'CHECKED_IN', refundStatus: 'FAILED' })
+      return { reservation: guardada }
+    })
+    contestar(TODO)
+    await confirmar(TODO)
+    await waitFor(() => expect(toast.mock.calls).toEqual([[{ title: RECHAZADA, variant: 'destructive' }]]))
+    expect(await screen.findByText(RECHAZADA)).toBeTruthy()
+    expect(panel()).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Devolver anticipo' })).toBeNull()
+  })
+
+  it('sin respuesta: no afirma nada ni lo repite; avisa la duda y relee', async () => {
+    await abrirFicha(cita())
+    svc.settleDepositRequest.mockRejectedValue(new Error('timeout'))
+    contestar(FALTABA)
+    expect(await screen.findByText(reservationsEs.detail.unknownOutcome)).toBeTruthy()
+    expect(toast).not.toHaveBeenCalled()
+    expect(svc.settleDepositRequest).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
+  })
+
+  it('doble toque: una sola llamada; mientras espera dice «Registrando…» y las otras tres se apagan', async () => {
+    svc.checkIn.mockReturnValue(new Promise(() => {}))
+    await abrirFicha(cita())
+    const boton = respuesta(TODAVIA)!
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    await waitFor(() => expect(boton.textContent).toMatch(/^Registrando…/))
+    expect(
+      within(panel()!)
+        .getAllByRole('button')
+        .map(b => (b as HTMLButtonElement).disabled),
+    ).toEqual([true, true, true, true])
+    for (const otra of [FALTABA, TODO, NO_VINO]) contestar(otra)
+    expect(svc.checkIn).toHaveBeenCalledTimes(1)
+    expect(svc.settleDepositRequest).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('doble toque al confirmar: una sola devolución, y la ventana no se cierra mientras espera', async () => {
+    svc.refundDepositRequest.mockReturnValue(new Promise(() => {}))
+    await abrirFicha(cita())
+    contestar(TODO)
+    const boton = (await ventana()).getByRole('button', { name: TODO })
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    const esperando = (await (await ventana()).findByRole('button', { name: 'Devolviendo…' })) as HTMLButtonElement
+    expect(esperando.disabled).toBe(true)
+    fireEvent.keyDown(esperando, { key: 'Escape' })
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
+    expect(svc.refundDepositRequest).toHaveBeenCalledTimes(1)
+  })
+})

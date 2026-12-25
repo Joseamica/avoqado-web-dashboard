@@ -1,0 +1,50 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+
+import { useToast } from '@/hooks/use-toast'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
+import type { Reservation } from '@/types/reservation'
+
+export type Aviso = { title: string; variant?: 'destructive' }
+
+export interface PropsDelAnticipo {
+  venueId: string
+  reservation: Reservation
+  /** El SERVIDOR contestó: hay que volver a leer la reserva. */
+  onCambio: () => void
+  /** No contestó: no se sabe si quedó. */
+  onDudosa: (id: string) => void
+}
+
+/** hz:0e9fdf20:D1: lo que se toca de un anticipo sale una vez por toque, y sin respuesta no se afirma nada. */
+export function useAccionDelAnticipo({ venueId, reservation: { id }, onCambio, onDudosa }: PropsDelAnticipo, cerrar: () => void) {
+  const { t } = useTranslation('reservations')
+  const { toast } = useToast()
+  const queryClient = useQueryClient()
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
+
+  const mutation = useMutation({
+    mutationFn: (hacer: () => Promise<Aviso>) => hacer(),
+    networkMode: 'always',
+    onSuccess: aviso => {
+      cerrar()
+      toast(aviso)
+      onCambio()
+    },
+    onError: (error: any) => {
+      cerrar()
+      if (esRespuestaDudosa(error)) return onDudosa(id)
+      toast({ title: error.response.data?.message || t('toasts.error'), variant: 'destructive' })
+      onCambio()
+    },
+  })
+
+  return {
+    ocupado: mutation.isPending,
+    correr: (hacer: () => Promise<Aviso>) => void conCandado(() => mutation.mutateAsync(hacer)).catch(() => undefined),
+    /** Lo que contestó el SERVIDOR se ve ya, sin esperar a la relectura. Si no dijo si se puede pagar, lo de antes ya no vale. */
+    pintar: (nueva: Partial<Reservation>) =>
+      queryClient.setQueryData<Reservation>(['reservation', venueId, id], prev => prev && { ...prev, depositPayable: undefined, ...nueva }),
+  }
+}

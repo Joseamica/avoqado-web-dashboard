@@ -28,7 +28,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 const PASS_BOOKING = 'NO_SHOW_UNDO_PASS_BOOKING'
 const NOT_APPLICABLE = 'NO_SHOW_UNDO_NOT_APPLICABLE'
-const AMBER_PANEL = 'rounded-md border border-amber-500/40 bg-amber-50 p-3 text-sm dark:border-amber-500/30 dark:bg-amber-950/40'
+export const AMBER_PANEL = 'rounded-md border border-amber-500/40 bg-amber-50 p-3 text-sm dark:border-amber-500/30 dark:bg-amber-950/40'
 
 const errorCode = (error: any): string | undefined => {
   const data = error?.response?.data
