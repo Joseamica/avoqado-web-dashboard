@@ -138,9 +138,17 @@
 
   "settings": {
     "button": "Paramètres",
+    "question": {
+      "label": "Votre question",
+      "description": "Votre client la voit une fois payé, sur l'écran client et sur son reçu numérique. Le terminal affiche « Comment était notre service ? ».",
+      "placeholder": "Comment était notre service ?",
+      "hint": "{{max}} caractères maximum. Vide : la question par défaut.",
+      "noGoogle": "Avec 5 étoiles, votre client peut laisser un avis Google, mais votre lien manque.",
+      "addGoogle": "Ajouter mon lien Google"
+    },
     "badReviews": {
-      "title": "Alertes Avis Négatifs",
-      "description": "Configurez les notifications automatiques lorsque vous recevez des avis à faible note.",
+      "title": "Paramètres des avis",
+      "description": "Ce que vous demandez à votre client une fois payé, et qui est prévenu des mauvaises notes.",
       "enableNotifications": "Activer les notifications",
       "enableNotificationsDescription": "Recevez des alertes lorsqu'un client laisse un avis à faible note.",
       "thresholdLabel": "Seuil de note",

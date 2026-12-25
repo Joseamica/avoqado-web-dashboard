@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { Bell, AlertTriangle } from 'lucide-react'
 
 import api from '@/api'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -16,13 +19,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import { StaffRole, VenueSettings } from '@/types'
 
-const AVAILABLE_ROLES: StaffRole[] = [
-  StaffRole.OWNER,
-  StaffRole.ADMIN,
-  StaffRole.MANAGER,
-  StaffRole.CASHIER,
-  StaffRole.WAITER,
-]
+const AVAILABLE_ROLES: StaffRole[] = [StaffRole.OWNER, StaffRole.ADMIN, StaffRole.MANAGER, StaffRole.CASHIER, StaffRole.WAITER]
 
 const THRESHOLD_OPTIONS = [
   { value: '1', labelKey: 'settings.badReviews.threshold.1star' },
@@ -31,10 +28,15 @@ const THRESHOLD_OPTIONS = [
   { value: '4', labelKey: 'settings.badReviews.threshold.4stars' },
 ]
 
+/** El mismo tope del SERVIDOR (`PREGUNTA_DE_CALIFICACION_MAX`). */
+const PREGUNTA_MAX = 60
+
 interface BadReviewSettings {
   notifyBadReviews: boolean
   badReviewThreshold: number
   badReviewAlertRoles: StaffRole[]
+  /** Sólo viaja si cambió: en Gratis el SERVIDOR rechaza la guardada, y con ella las alertas. */
+  reviewQuestion?: string
 }
 
 interface BadReviewSettingsDialogProps {
@@ -43,7 +45,7 @@ interface BadReviewSettingsDialogProps {
 }
 
 export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSettingsDialogProps) {
-  const { venueId } = useCurrentVenue()
+  const { venueId, fullBasePath } = useCurrentVenue()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation('reviews')
@@ -199,6 +201,35 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
                 </div>
               </>
             )}
+
+            <div className="border-t pt-6">
+              <FeatureGate feature="GOOGLE_REVIEW_REDIRECT" sinToque>
+                <div className="space-y-2">
+                  <Label htmlFor="review-question">{t('settings.question.label')}</Label>
+                  <p className="text-sm text-muted-foreground">{t('settings.question.description')}</p>
+                  <Input
+                    id="review-question"
+                    value={settings.reviewQuestion ?? venueSettings.reviewQuestion ?? ''}
+                    maxLength={PREGUNTA_MAX}
+                    placeholder={t('settings.question.placeholder')}
+                    onChange={e => {
+                      const reviewQuestion = e.target.value
+                      setSettings(prev => ({ ...prev, reviewQuestion }))
+                      setIsDirty(true)
+                    }}
+                  />
+                  <p className="text-xs text-muted-foreground">{t('settings.question.hint', { max: PREGUNTA_MAX })}</p>
+                  {!venueSettings.googleReviewLink && (
+                    <p className="text-sm text-muted-foreground">
+                      {t('settings.question.noGoogle')}{' '}
+                      <Link to={`${fullBasePath}/settings/integrations/google`} className="font-medium text-foreground underline">
+                        {t('settings.question.addGoogle')}
+                      </Link>
+                    </p>
+                  )}
+                </div>
+              </FeatureGate>
+            </div>
 
             {/* Save button */}
             <div className="flex justify-end pt-4 border-t">
