@@ -624,7 +624,9 @@ function TpvIdContent() {
       const response = await api.put(`/api/v1/dashboard/venues/${venueId}/tpv/${tpvId}`, body)
       return response.data
     },
-    onSuccess: () => {
+    onSuccess: (_respuesta, guardado) => {
+      // Lo guardado es ahora el punto de partida: sin esto, regresar el estado antes del refetch parecía «sin cambio» y no viajaba.
+      form.reset(guardado)
       // Invalidate and refetch
       queryClient.invalidateQueries({ queryKey: ['tpv', venueId, tpvId] })
       queryClient.invalidateQueries({ queryKey: ['tpvs', venueId] })

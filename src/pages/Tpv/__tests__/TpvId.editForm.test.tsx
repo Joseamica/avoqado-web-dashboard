@@ -354,6 +354,23 @@ describe('🔴 «Guardar» no regresa el estado de una terminal que retiraron mi
     expect(apiPut.mock.calls[0][1]).toMatchObject({ status: 'RETIRED' })
   })
 
+  it('si se arrepiente y lo regresa antes de que la ficha se refresque, también lo manda', async () => {
+    sesion.role = 'SUPERADMIN'
+    renderDetail()
+    const guardarEstado = async (opcion: string, veces: number) => {
+      fireEvent.click(await screen.findByRole('button', { name: 'common:edit' }))
+      fireEvent.click(screen.getByRole('combobox', { name: /detail.terminalStatus/ }))
+      fireEvent.click(await screen.findByRole('option', { name: opcion }))
+      fireEvent.click(screen.getByRole('button', { name: 'detail.saveChanges' }))
+      await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(veces))
+    }
+    await screen.findByRole('button', { name: 'common:edit' })
+    apiGet.mockImplementation(() => new Promise(() => {})) // la ficha tarda en refrescarse
+    await guardarEstado('detail.statusOptions.retired', 1)
+    await guardarEstado('detail.statusOptions.active', 2)
+    expect(apiPut.mock.calls[1][1]).toMatchObject({ status: 'ACTIVE' })
+  })
+
   it('si el SERVIDOR rechaza el cambio, el aviso dice su motivo', async () => {
     sesion.role = 'MANAGER'
     const message = 'Esta terminal está retirada y ya no se puede activar.'
