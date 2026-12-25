@@ -709,7 +709,7 @@ export function SettingsTab() {
     <form noValidate onSubmit={onSubmit} className="space-y-6 dark:[&_[role=switch][data-state=unchecked]]:bg-muted-foreground/60">
       <AvisoDeCarga query={settingsQuery} hayDatos />
       {/* hz:24d26862:D3: lo que pasó al guardar va pegado a «Guardar»: quien guarda desde abajo no veía el aviso, que quedaba arriba. */}
-      <div className="sticky top-0 z-10 space-y-3">
+      <div className="sticky top-0 z-10 space-y-3 rounded-xl bg-background">
         <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/95 p-3 backdrop-blur">
           <div className="flex flex-wrap items-center gap-3">
             <div className="text-sm" data-tour="online-ordering-store-status">
