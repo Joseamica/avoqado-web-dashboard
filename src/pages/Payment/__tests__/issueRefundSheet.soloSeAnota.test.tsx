@@ -29,7 +29,7 @@ const AVISOS = {
   MERCADO_PAGO: `${SOLO} Si todavía no se lo devuelves, hazlo desde tu cuenta de Mercado Pago.`,
   EN_LINEA: `${SOLO} Si todavía no se lo devuelves, hazlo desde la cuenta con la que cobras en línea.`,
   TERMINAL_AVOQADO: `${SOLO} Para devolvérselo, haz el reembolso en la terminal; ahí se anota solo, no lo anotes también aquí. Si la terminal no te deja, pídelo a soporte y, cuando lo devuelvan, anótalo aquí.`,
-  OTRA_TERMINAL: `${SOLO} Si todavía no se lo devuelves, hazlo en la terminal o la app donde pagó.`,
+  POR_FUERA: `${SOLO} Si todavía no se lo devuelves, hazlo por donde pagó: la terminal, la app o el banco.`,
 } as const
 const CASOS = Object.entries(AVISOS) as [keyof typeof AVISOS, string][]
 
@@ -105,7 +105,7 @@ describe('IssueRefundSheet — un cobro con tarjeta sólo se anota', () => {
 
   it('🔴 si falla, dice que no se pudo anotar', async () => {
     post.mockReset().mockRejectedValue(Object.assign(new Error('400'), { response: { status: 400, data: { message: 'No cabe' } } }))
-    const user = montar({ caso: 'OTRA_TERMINAL' })
+    const user = montar({ caso: 'POR_FUERA' })
     await user.type(screen.getByRole('textbox'), '50')
     await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
     await user.click(screen.getByRole('button', { name: 'Anotar reembolso de $50.00' }))
