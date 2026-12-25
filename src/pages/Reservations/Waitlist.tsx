@@ -26,6 +26,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { FeatureGate } from '@/components/billing/FeatureGate'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { nombreCompleto } from '@/lib/nombreCompleto'
@@ -57,6 +58,8 @@ export default function Waitlist() {
   const { t } = useTranslation('reservations')
   const { t: tCommon } = useTranslation()
   const { venueId } = useCurrentVenue()
+  const { can } = useAccess()
+  const puedeQuitar = can('reservations:cancel')
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { formatTime, formatDate, venueTimezone } = useVenueDateTime()
@@ -212,13 +215,14 @@ export default function Waitlist() {
         header: '',
         cell: ({ row }) => {
           const entry = row.original
-          if (entry.status !== 'WAITING' && entry.status !== 'NOTIFIED') return null
+          if (!puedeQuitar || (entry.status !== 'WAITING' && entry.status !== 'NOTIFIED')) return null
           return (
             <div className="flex items-center gap-1 justify-end">
               <Button
                 variant="ghost"
                 size="sm"
                 className="text-destructive hover:text-destructive"
+                aria-label={t('waitlist.actions.remove')}
                 onClick={e => {
                   e.stopPropagation()
                   setRemoveEntry(entry)
@@ -231,7 +235,7 @@ export default function Waitlist() {
         },
       },
     ],
-    [t, formatDate, formatTime, getGuestName],
+    [t, formatDate, formatTime, getGuestName, puedeQuitar],
   )
 
   return (
@@ -243,10 +247,12 @@ export default function Waitlist() {
           <h1 className="text-2xl font-bold">{t('waitlist.title')}</h1>
           <p className="text-muted-foreground">{t('waitlist.subtitle')}</p>
         </div>
-        <Button onClick={() => setShowAddModal(true)}>
-          <Plus className="h-4 w-4 mr-2" />
-          {t('waitlist.actions.add')}
-        </Button>
+        {can('reservations:create') && (
+          <Button onClick={() => setShowAddModal(true)}>
+            <Plus className="h-4 w-4 mr-2" />
+            {t('waitlist.actions.add')}
+          </Button>
+        )}
       </div>
 
       {/* Tabs */}

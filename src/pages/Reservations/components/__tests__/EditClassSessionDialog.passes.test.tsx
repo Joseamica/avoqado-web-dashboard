@@ -35,7 +35,8 @@ vi.mock('@/utils/datetime', () => ({
 vi.mock('@/hooks/use-tier-feature-access', () => ({
   useVenueTier: () => ({ hasFeatureAccess: () => true, isLoading: false, isResolved: true }),
 }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+const access = vi.hoisted(() => ({ sin: [] as string[] }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => !access.sin.includes(p) }) }))
 const toastSpy = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastSpy }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
@@ -95,6 +96,7 @@ function renderDialog(cached?: typeof SESSION) {
 }
 
 beforeEach(() => {
+  access.sin = []
   team.getTeamMembers.mockResolvedValue({ data: [] })
   sessions.getClassSession.mockResolvedValue(SESSION)
   sessions.updateClassSession.mockResolvedValue(SESSION)
@@ -102,6 +104,14 @@ beforeEach(() => {
 })
 
 describe('EditClassSessionDialog + lugares para pases', () => {
+  // hz:0e9fdf20:D10: los lugares para pases tienen su propio permiso; no editar la clase no se los quita a quien sí lo tiene.
+  it('sin permiso de editar la clase, quien maneja los pases sigue pudiendo cambiar sus lugares', async () => {
+    access.sin = ['reservations:update']
+    renderDialog()
+    expect(await screen.findByLabelText(PASS_CAP)).toBeEnabled()
+    expect(screen.getByLabelText('classSession.fields.capacity')).toBeDisabled()
+  })
+
   // P1-5 (C3, ronda 2: el refetch trae OTRO passes.sessionCap, no la misma respuesta)
   it('guardar los lugares para pases NO borra las notas que el dueño tenía a medio escribir', async () => {
     const user = userEvent.setup()
