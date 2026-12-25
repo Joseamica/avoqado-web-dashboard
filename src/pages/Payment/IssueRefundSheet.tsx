@@ -522,7 +522,8 @@ export function IssueRefundSheet({
               onReasonChange={setReason}
               reasons={reasons}
               overLimit={!cabeEnCentavos(parsedAmount, maxPorImporte)}
-              ilegible={amountStr.trim() !== '' && importeLeido === null}
+              // A media escritura («1,») todavía no: el texto rojo parpadearía en cada importe con coma.
+              ilegible={/[^\s$.,]\s*$/.test(amountStr) && importeLeido === null}
               paymentTipAmount={paymentTipAmount}
               includeTip={includeTip}
               onIncludeTipChange={setIncludeTip}
@@ -967,13 +968,14 @@ function AmountBody({
             {t('refund.amount.importe', { defaultValue: 'Importe' })}
           </div>
           <div className="flex-1 px-4 py-2">
-            <div className="flex items-center gap-2">
+            {/* En un teléfono el máximo baja de renglón: si no, tapa lo que se está escribiendo. */}
+            <div className="flex flex-wrap items-center justify-end gap-x-2">
               <Input
                 inputMode="decimal"
                 placeholder="$0.00"
                 value={amountStr}
                 onChange={e => onAmountChange(e.target.value)}
-                className="border-0 shadow-none focus-visible:ring-0 text-right"
+                className="w-auto min-w-32 flex-1 border-0 shadow-none focus-visible:ring-0 text-right"
                 autoFocus
                 aria-invalid={ilegible}
                 aria-describedby={ilegible ? 'refund-amount-unreadable' : undefined}

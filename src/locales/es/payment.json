@@ -929,11 +929,11 @@
     "confirmAmount": "Reembolsar {{amount}}",
     "recordOnly": {
       "notice": {
-        "STRIPE": "Aquí sólo se anota el reembolso: a la tarjeta de tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde tu cuenta de Stripe.",
-        "MERCADO_PAGO": "Aquí sólo se anota el reembolso: a la tarjeta de tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde tu cuenta de Mercado Pago.",
-        "EN_LINEA": "Aquí sólo se anota el reembolso: a la tarjeta de tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde la cuenta con la que cobras en línea.",
-        "TERMINAL_AVOQADO": "Aquí sólo se anota el reembolso: a la tarjeta de tu cliente no le llega dinero. Para devolvérselo, haz el reembolso en la terminal; ahí se anota solo, no lo anotes también aquí.",
-        "OTRA_TERMINAL": "Aquí sólo se anota el reembolso: a la tarjeta de tu cliente no le llega dinero. Devuélveselo en la terminal donde pagó."
+        "STRIPE": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde tu cuenta de Stripe.",
+        "MERCADO_PAGO": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde tu cuenta de Mercado Pago.",
+        "EN_LINEA": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde la cuenta con la que cobras en línea.",
+        "TERMINAL_AVOQADO": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Para devolvérselo, haz el reembolso en la terminal; ahí se anota solo, no lo anotes también aquí.",
+        "OTRA_TERMINAL": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Devuélveselo en la terminal donde pagó."
       },
       "paidWith": "Se cobró con",
       "confirm": "Anotar reembolso",

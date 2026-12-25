@@ -13,7 +13,6 @@ interface Cobro {
   source?: string | null
   tenderSystemKind?: string | null
   idempotencyKey?: string | null
-  merchantAccount?: unknown
   ecommerceMerchant?: { provider?: { code?: string | null } | null } | null
 }
 
@@ -28,5 +27,6 @@ export function casoDelReembolso(cobro: Cobro): CasoDelReembolso | undefined {
   // Tarjeta = lo que el panel ya llama tarjeta (también el «CARD» viejo).
   const metodo = etiquetaDeMetodo(cobro.method, llave => llave, cobro.tenderSystemKind)
   if (!['methods.creditCard', 'methods.debitCard', 'methods.card'].includes(metodo)) return undefined
-  return cobro.merchantAccount ? 'TERMINAL_AVOQADO' : 'OTRA_TERMINAL'
+  // La misma regla del SERVIDOR (`seDevuelveEnTerminal`): sólo lo que cobró nuestra terminal se devuelve en ella.
+  return cobro.source === 'TPV' ? 'TERMINAL_AVOQADO' : 'OTRA_TERMINAL'
 }

@@ -88,6 +88,13 @@ describe('IssueRefundSheet — el importe escrito', () => {
     expect(screen.getByRole('button', { name: 'Reembolsar' })).toBeDisabled()
   })
 
+  it('a media escritura («1,») todavía no regaña, y el botón sigue apagado', async () => {
+    const user = montar()
+    await escribir(user, '1,')
+    expect(screen.queryByText(ILEGIBLE)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reembolsar' })).toBeDisabled()
+  })
+
   it('por productos, el último paso dice la cantidad con todo y propina', async () => {
     const user = montar({
       orderItems: [{ id: 'i1', productId: 'prod1', productName: 'Playera', quantity: 1, unitPrice: 1200, total: 1200 }],

@@ -23,7 +23,7 @@ vi.mock('react-i18next', async () => {
 
 import { IssueRefundSheet } from '../IssueRefundSheet'
 
-const SOLO = 'Aquí sólo se anota el reembolso: a la tarjeta de tu cliente no le llega dinero.'
+const SOLO = 'Aquí sólo se anota el reembolso: a tu cliente no le llega dinero.'
 const AVISOS = {
   STRIPE: `${SOLO} Si todavía no se lo devuelves, hazlo desde tu cuenta de Stripe.`,
   MERCADO_PAGO: `${SOLO} Si todavía no se lo devuelves, hazlo desde tu cuenta de Mercado Pago.`,

@@ -21,11 +21,10 @@ describe('casoDelReembolso', () => {
     expect(casoDelReembolso({ method: 'CREDIT_CARD', source: 'WEB', ecommerceMerchant: null })).toBe('EN_LINEA')
   })
 
-  it('tarjeta en terminal: de Avoqado con cuenta comercial, otra sin ella', () => {
-    const cuenta = { id: 'ma1', displayName: 'Cuenta A' }
+  it('tarjeta: sólo la que cobró nuestra terminal se devuelve en ella, como en el SERVIDOR', () => {
     for (const method of ['CREDIT_CARD', 'DEBIT_CARD', 'CARD']) {
-      expect(casoDelReembolso({ method, source: 'TPV', merchantAccount: cuenta })).toBe('TERMINAL_AVOQADO')
-      expect(casoDelReembolso({ method, source: 'POS', merchantAccount: null })).toBe('OTRA_TERMINAL')
+      expect(casoDelReembolso({ method, source: 'TPV' })).toBe('TERMINAL_AVOQADO')
+      for (const source of ['POS', 'OTHER', null]) expect(casoDelReembolso({ method, source })).toBe('OTRA_TERMINAL')
     }
   })
 
@@ -36,7 +35,7 @@ describe('casoDelReembolso', () => {
 
   it('lo demás queda como siempre', () => {
     for (const method of ['CASH', 'BANK_TRANSFER', 'DIGITAL_WALLET', 'CRYPTOCURRENCY', 'OTHER', null, undefined])
-      expect(casoDelReembolso({ method, source: 'POS', merchantAccount: { id: 'ma1' } }), String(method)).toBeUndefined()
+      expect(casoDelReembolso({ method, source: 'TPV' }), String(method)).toBeUndefined()
     // El anticipo de una reservación aplicado a su cuenta y lo pagado con saldo a favor.
     expect(casoDelReembolso({ method: 'OTHER', source: 'OTHER', tenderSystemKind: 'RESERVATION_PREPAYMENT' })).toBeUndefined()
     expect(casoDelReembolso({ method: 'OTHER', source: 'POS', tenderSystemKind: 'STORE_CREDIT' })).toBeUndefined()
