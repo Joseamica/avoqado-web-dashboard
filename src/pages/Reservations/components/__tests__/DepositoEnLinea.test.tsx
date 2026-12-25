@@ -176,6 +176,8 @@ describe('Cancelar una cita que el cliente ya pagó en línea', () => {
   })
 
   it('ya había empezado: también se puede decir que sí vino, y el motivo viaja junto', async () => {
+    // Aquí viaja en el mismo cancelar, que no pide modificar.
+    red.permisos = ['reservations:read', 'reservations:cancel']
     await abrirFicha(cita(pregunta(['REFUND', 'KEEP', 'SETTLED'])))
     svc.cancelReservation.mockImplementation(cancelada({ depositSettledAt: '2027-03-15T16:00:00.000Z' }))
     const ventana = await abrirCancelar()
@@ -477,6 +479,24 @@ describe('La ficha pregunta por lo que ya pagó', () => {
       await abrirFicha(pide(['REFUND', 'KEEP', ...DE_LA_CAJA], { status: 'NO_SHOW' }))
       expect(within(panel()!).getByText(PIDE)).toBeTruthy()
       expect(botones()).toEqual([])
+    })
+
+    // `/no-show` y `/deposit-request/settled` piden modificar; `/refund` y `/keep`, cancelar.
+    it('sin permiso de modificar: en «No se presentó» se lo pide a un gerente, para no dejar sólo «El negocio se los queda»', async () => {
+      red.permisos = ['reservations:read', 'reservations:cancel']
+      await abrirFicha(pide(['REFUND', 'KEEP', ...DE_LA_CAJA], { status: 'NO_SHOW' }))
+      expect(within(panel()!).getByText(QUE_HACEMOS)).toBeTruthy()
+      expect(within(panel()!).getByText(PIDE)).toBeTruthy()
+      expect(opciones()).toEqual([])
+      expect(botones()).toEqual([])
+    })
+
+    it('sin permiso de modificar: en una cancelada decide, menos lo que se contesta como en la caja', async () => {
+      red.permisos = ['reservations:read', 'reservations:cancel']
+      await abrirFicha(pide(['REFUND', 'KEEP', 'SETTLED'], { status: 'CANCELLED' }))
+      expect(opciones()).toEqual([`${DEVOLVER}A su tarjeta. No se puede deshacer`, `${QUEDAR}No tiene correo: avísale tú`])
+      expect(botones()).toEqual([GUARDAR])
+      expect(screen.queryByText(PIDE)).toBeNull()
     })
 
     it('alguien contestó antes: dice qué contestó, relee y no deja nada marcado', async () => {

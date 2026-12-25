@@ -123,7 +123,13 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
 
   const deLaCaja = todas.filter(respuesta => respuesta.sale)
 
-  const destinos = (['REFUND', 'KEEP', 'SETTLED'] as const).filter(opcion => sePuede(opcion, false))
+  // Aquí «Sí vino: ya se los descontamos» y devolverle a quien no vino piden también modificar. Sin ese permiso, en «No se presentó»
+  // sólo quedaría quedarse con el dinero: mejor que conteste un gerente.
+  const puedeModificar = can('reservations:update')
+  const puedeDecidir = can('reservations:cancel') && (puedeModificar || status !== 'NO_SHOW')
+  const destinos = (['REFUND', 'KEEP', 'SETTLED'] as const).filter(
+    opcion => sePuede(opcion, false) && (opcion !== 'SETTLED' || puedeModificar),
+  )
   if (destinos.length && !(siVino && deLaCaja.length)) {
     const contestado = destinos.find(opcion => opcion === destino)
     const enviar: Record<DepositAnswer, () => Promise<Reservation>> = {
@@ -146,7 +152,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
     const queHacemos = t('detail.depositDecision.title', cuanto)
     return (
       <section aria-label={queHacemos} className={cn(AMBER_PANEL, 'mb-4 space-y-3')}>
-        {can('reservations:cancel') ? (
+        {puedeDecidir ? (
           <>
             <DestinoDelDeposito reservation={reservation} opciones={destinos} valor={destino} onCambio={setDestino} disabled={apagado} />
             <Button
@@ -165,7 +171,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
             <p>{t('detail.depositQuestion.askManager')}</p>
           </>
         )}
-        {deLaCaja.length > 0 && can('reservations:update') && (
+        {deLaCaja.length > 0 && puedeModificar && (
           <div>
             <Button size="sm" variant="outline" disabled={apagado} onClick={() => setSiVino(true)} data-tour="reservation-deposit-came">
               {t('detail.depositDecision.came')}
@@ -189,7 +195,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
           {canUndoCheckIn && ` ${t('detail.depositQuestion.undoCheckIn')}`}
         </p>
       )}
-      {!can('reservations:update') ? (
+      {!puedeModificar ? (
         <p>{t('detail.depositQuestion.askManager')}</p>
       ) : (
         <div className="space-y-2">
