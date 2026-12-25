@@ -408,6 +408,10 @@
       "POR_ENTREGAR": "El pedido también se cierra como reembolsado.",
       "ENTREGADO": "Sólo se reembolsa el dinero: el pedido se queda como está."
     },
+    "credito": {
+      "REGRESA": "Lo que pagó con su paquete regresa solo a su paquete.",
+      "NO_REGRESA": "Lo que pagó con su paquete no regresa solo. Si quieres devolvérselo, usa «Ajustar Balance» en Paquetes de Créditos."
+    },
     "confirmAnother": "Ya hay un reembolso de {{amount}} de hace {{minutes}} min. ¿Hacer OTRO reembolso de {{amount}}?",
     "confirmYes": "Sí, otro reembolso",
     "upTo": "Puedes reembolsar hasta {{amount}}",

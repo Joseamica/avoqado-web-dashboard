@@ -408,6 +408,10 @@
       "POR_ENTREGAR": "The order is also closed as refunded.",
       "ENTREGADO": "Only the money is refunded: the order stays as it is."
     },
+    "credito": {
+      "REGRESA": "What they paid with their pack goes back to the pack on its own.",
+      "NO_REGRESA": "What they paid with their pack doesn't go back on its own. To give it back, use “Adjust Balance” in Credit Packs."
+    },
     "confirmAnother": "There is already a {{amount}} refund from {{minutes}} min ago. Make ANOTHER {{amount}} refund?",
     "confirmYes": "Yes, another refund",
     "upTo": "You can refund up to {{amount}}",

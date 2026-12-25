@@ -296,6 +296,8 @@ export type CardRefundResolveMethod = 'CASH' | 'BANK_TRANSFER'
 export type CardRefundDestino = 'CARD' | 'STORE_CREDIT'
 /** hz:be9ff982:D1 · Qué le pasa al pedido si se reembolsa ahora. Lo calcula el SERVIDOR; el panel lo enseña y lo manda igual al confirmar. */
 export type EfectoDeDevolucion = 'EN_ESPERA' | 'SIN_LLEGADA' | 'POR_ENTREGAR' | 'ENTREGADO'
+/** hz:24d26862:D8 · Si se reembolsa, lo que se pagó con un paquete ¿vuelve solo al paquete? Lo calcula el SERVIDOR; el panel sólo lo dice. */
+export type CreditoAlDevolver = 'REGRESA' | 'NO_REGRESA'
 
 export interface CardRefund {
   id: string

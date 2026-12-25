@@ -1532,6 +1532,22 @@ describe('Devolver a la tarjeta', () => {
         expect(createCardRefund.mock.calls[0][2]).toMatchObject({ efecto, destino: 'CARD', amount: '250.00' })
       })
 
+      it.each(['REGRESA', 'NO_REGRESA'])(
+        'hz:24d26862:D8 · pagó algo con su paquete (%s): la hoja lo dice antes de confirmar',
+        async credito => {
+          listCardRefunds.mockResolvedValue({ refunds: [], efecto: 'POR_ENTREGAR', credito })
+          await abrirNadie()
+          expect(screen.getByText(`cardRefund.credito.${credito}`)).toBeInTheDocument()
+          for (const l of [esOnline, enOnline]) expect(l.cardRefund.credito).toHaveProperty(credito)
+        },
+      )
+
+      it('hz:24d26862:D8 · sin paquete (o servidor viejo) no menciona ningún crédito', async () => {
+        leer('POR_ENTREGAR')
+        await abrirNadie()
+        expect(screen.queryByText(/^cardRefund\.credito/)).toBeNull()
+      })
+
       it('los textos: qué se cierra y qué no', () => {
         const e = esOnline.cardRefund.efecto
         expect(e.EN_ESPERA).toBe('No se va a preparar: el pedido se cierra como reembolsado.')
