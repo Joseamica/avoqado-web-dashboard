@@ -916,7 +916,9 @@ function TpvIdContent() {
   const activationText = canActivate(tpv.capabilities)
     ? tpv.activatedAt
       ? t('device.activation.activatedOn', { date: formatVenueDate(tpv.activatedAt) })
-      : t('device.activation.pending')
+      : tpv.status === 'RETIRED' // una retirada ya no se puede activar: no se le dice «Falta activar»
+        ? '—'
+        : t('device.activation.pending')
     : tpv.selfRegistered
       ? t('device.activation.selfRegistered')
       : t('device.activation.notRequired')
