@@ -620,9 +620,9 @@ function TpvIdContent() {
       if (!venueId || !tpvId) {
         throw new Error(t('detail.errors.venueOrTpvUndefined'))
       }
-      // Sin `config` (el formulario ya no lo edita) y sin serie vacía: el SERVIDOR lo toma como «sin cambio».
+      // Sin `config` (el formulario ya no lo edita) y sin serie vacía o apagada: el SERVIDOR lo toma como «sin cambio».
       const { serialNumber, status, ...rest } = updatedData
-      const body = { ...rest, ...(serialNumber?.trim() && { serialNumber }), ...(cambioElEstado && { status }) }
+      const body = { ...rest, ...(!serialLocked && serialNumber?.trim() && { serialNumber }), ...(cambioElEstado && { status }) }
       const response = await api.put(`/api/v1/dashboard/venues/${venueId}/tpv/${tpvId}`, body)
       return response.data
     },
@@ -1334,7 +1334,12 @@ function TpvIdContent() {
                                 <FormItem>
                                   <FormLabel>{t('detail.serialNumber')}</FormLabel>
                                   <FormControl>
-                                    <Input {...field} disabled={serialLocked} className="h-11 font-mono" />
+                                    <Input
+                                      {...field}
+                                      value={serialLocked ? (tpv?.serialNumber ?? '') : field.value}
+                                      disabled={serialLocked}
+                                      className="h-11 font-mono"
+                                    />
                                   </FormControl>
                                   {serialLocked && <p className="text-xs text-muted-foreground">{t('detail.serialLockedRetired')}</p>}
                                   <FormMessage />
