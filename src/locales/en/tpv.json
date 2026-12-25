@@ -197,6 +197,7 @@
     "remoteCommands": "Remote Commands",
     "remoteCommandsDesc": "Send only the remote actions supported by this device",
     "noSupportedActions": "This device does not support remote actions from Avoqado. Its local functions remain available.",
+    "retired": "This terminal is retired: it no longer receives commands.",
     "unsupportedForDevice": "This action is not supported by this device",
     "offlineError": "Terminal Offline",
     "offlineErrorDesc": "This command requires the terminal to be online",

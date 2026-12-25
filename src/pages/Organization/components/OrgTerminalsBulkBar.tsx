@@ -43,7 +43,7 @@ const ACTION_ICON: Record<OrgTerminalBulkCommand, React.ComponentType<{ classNam
 
 function supportsBulkCommandForSelection(selected: OrgTerminal[], command: OrgTerminalBulkCommand): boolean {
   if (selected.length === 0) return false
-  const common = getCommonSupportedRemoteCommands(selected.map(device => device.capabilities))
+  const common = getCommonSupportedRemoteCommands(selected)
   if (!common.includes(command as TpvCommandType)) return false
   if (command === TpvCommandType.LOCK) return selected.every(device => !device.isLocked)
   if (command === TpvCommandType.UNLOCK) return selected.every(device => device.isLocked)

@@ -16,6 +16,9 @@ export interface DeviceActionPolicy {
   showTpvSettings: boolean
 }
 
+/** Lo que hay que saber de un aparato para ofrecerle un comando: qué soporta y en qué estado está. */
+export type CommandTarget = { capabilities?: DeviceCapabilitiesInput; status?: string | null } | null | undefined
+
 export type CapabilityStateTranslationKey =
   'capabilities.states.supported' | 'capabilities.states.unsupported' | 'capabilities.states.unknown'
 
@@ -37,8 +40,16 @@ export function canAcceptTerminalPaymentRequests(capabilities: DeviceCapabilitie
   return capabilities?.canAcceptTerminalPaymentRequests === true
 }
 
-export function canSendCommand(capabilities: DeviceCapabilitiesInput, command: TpvCommandType): boolean {
-  return capabilities?.supportedRemoteCommands.includes(command) === true
+/**
+ * A retired terminal (stolen devices) obeys no remote command: the server rejects its heartbeat and it wipes itself
+ * (hz:7d798c6d:D8). Server-side actions (revoke sessions, edit, delete…) are not commands and don't ask here.
+ */
+export function acceptsRemoteCommands(device: { status?: string | null } | null | undefined): boolean {
+  return device?.status !== 'RETIRED'
+}
+
+export function canSendCommand(device: CommandTarget, command: TpvCommandType): boolean {
+  return acceptsRemoteCommands(device) && device?.capabilities?.supportedRemoteCommands.includes(command) === true
 }
 
 export function canRequestDisplayInversion(capabilities: DeviceCapabilitiesInput): boolean {
@@ -80,26 +91,25 @@ export function getActivationLifecycleState(
   return activatedAt ? 'activated' : 'pending'
 }
 
-/** Commands that are both reported by the device and intentionally exposed in venue/org UI. */
-export function getSupportedRemoteCommands(capabilities: DeviceCapabilitiesInput): TpvCommandType[] {
-  if (!capabilities) return []
-  return capabilities.supportedRemoteCommands.filter(command => UI_AVAILABLE_COMMANDS.includes(command))
+/** Commands that are reported by the device, intentionally exposed in venue/org UI, and that it would still obey. */
+export function getSupportedRemoteCommands(device: CommandTarget): TpvCommandType[] {
+  if (!acceptsRemoteCommands(device)) return []
+  return device?.capabilities?.supportedRemoteCommands.filter(command => UI_AVAILABLE_COMMANDS.includes(command)) ?? []
 }
 
 /** Safe intersection for mixed bulk selections. One unknown legacy projection closes the action set. */
-export function getCommonSupportedRemoteCommands(capabilities: DeviceCapabilitiesInput[]): TpvCommandType[] {
-  if (capabilities.length === 0 || capabilities.some(item => !item)) return []
-  const [first, ...rest] = capabilities as EffectiveDeviceCapabilities[]
+export function getCommonSupportedRemoteCommands(devices: CommandTarget[]): TpvCommandType[] {
+  if (devices.length === 0 || devices.some(item => !item?.capabilities)) return []
+  const [first, ...rest] = devices
   return getSupportedRemoteCommands(first).filter(command => rest.every(item => canSendCommand(item, command)))
 }
 
 export function getDeviceActionPolicy(
-  capabilities: DeviceCapabilitiesInput,
-  activatedAt?: string | null,
-  type?: string | null,
+  device: (NonNullable<CommandTarget> & { activatedAt?: string | null; type?: string | null }) | null | undefined,
 ): DeviceActionPolicy {
-  const supportedRemoteCommands = getSupportedRemoteCommands(capabilities)
-  const isAvoqadoTpv = type === 'TPV_ANDROID'
+  const { capabilities, activatedAt } = device ?? {}
+  const supportedRemoteCommands = getSupportedRemoteCommands(device)
+  const isAvoqadoTpv = device?.type === 'TPV_ANDROID'
 
   return {
     activationState: getActivationLifecycleState(capabilities, activatedAt),
@@ -108,7 +118,8 @@ export function getDeviceActionPolicy(
     canConfigurePayments: canConfigurePayments(capabilities),
     canRequestDisplayInversion: canRequestDisplayInversion(capabilities),
     supportedRemoteCommands,
-    showRemoteCommands: supportedRemoteCommands.length > 0,
+    // La pestaña no depende del estado: en una retirada sigue ahí para consultar el historial.
+    showRemoteCommands: getSupportedRemoteCommands({ capabilities }).length > 0,
     showTpvMessages: isAvoqadoTpv,
     showTpvSettings: isAvoqadoTpv,
   }

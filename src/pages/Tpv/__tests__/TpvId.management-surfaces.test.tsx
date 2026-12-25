@@ -545,6 +545,37 @@ describe('pestaña «Comandos remotos»: lo que abre cada casilla', () => {
     await userEvent.click(await screen.findByRole('button', { name: /device\.actions/ }))
   }
 
+  async function ficha(status: string) {
+    const aparato = (await apiGet.getMockImplementation()?.('')) as { data: Record<string, any> }
+    apiGet.mockResolvedValue({ data: { ...aparato.data, status, isLocked: true, lastHeartbeat: new Date().toISOString() } })
+  }
+
+  it('🔴 RETIRADA: sin comandos; la pestaña conserva el historial y dice por qué (hz:7d798c6d:D8)', async () => {
+    await ficha('RETIRED')
+    await abrirComandos()
+
+    expect(await screen.findByText('commands.retired')).toBeInTheDocument()
+    expect(screen.getByTestId('historial-de-comandos')).toBeInTheDocument()
+    expect(screen.queryByTestId('panel-de-comandos')).not.toBeInTheDocument()
+    expect(screen.queryByText('device.banner.locked')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /device\.actions/ }))
+    expect(await screen.findByText('device.menu.edit')).toBeInTheDocument()
+    expect(screen.queryByText(/list\.menu\.(restart|maintenance)/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/device\.menu\.(lock|unlock)/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument()
+  })
+
+  it('ACTIVA y bloqueada sigue igual: aviso con «Desbloquear» y panel de comandos', async () => {
+    await ficha('ACTIVE')
+    await abrirComandos()
+
+    expect(await screen.findByTestId('panel-de-comandos')).toBeInTheDocument()
+    expect(screen.queryByText('commands.retired')).not.toBeInTheDocument()
+    expect(screen.getByText('device.banner.locked')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'device.menu.unlock' })).toBeInTheDocument()
+  })
+
   it('🔴 menú «Acciones» con sólo «Bloquear»: ofrece Bloquear y no Reiniciar', async () => {
     acceso.permisos = new Set(['tpv:read', 'tpv:command:lock'])
     await abrirAcciones()

@@ -26,6 +26,7 @@ import {
   getCommonSupportedRemoteCommands,
   getDeviceActionPolicy,
   getCapabilityStateTranslationKey,
+  type CommandTarget,
   isActivationPending,
 } from '../deviceCapabilities'
 
@@ -90,8 +91,8 @@ describe('device capability helpers', () => {
       supportedRemoteCommands: [TpvCommandType.LOCK],
     }
 
-    expect(canSendCommand(capabilities, TpvCommandType.LOCK)).toBe(true)
-    expect(canSendCommand(capabilities, TpvCommandType.RESTART)).toBe(false)
+    expect(canSendCommand({ capabilities }, TpvCommandType.LOCK)).toBe(true)
+    expect(canSendCommand({ capabilities }, TpvCommandType.RESTART)).toBe(false)
   })
 
   it('accepts the AngelPay merchant command emitted by the server capability DTO', () => {
@@ -101,7 +102,7 @@ describe('device capability helpers', () => {
       supportedRemoteCommands: [TpvCommandType.FETCH_ANGELPAY_MERCHANTS],
     }
 
-    expect(canSendCommand(capabilities, TpvCommandType.FETCH_ANGELPAY_MERCHANTS)).toBe(true)
+    expect(canSendCommand({ capabilities }, TpvCommandType.FETCH_ANGELPAY_MERCHANTS)).toBe(true)
   })
 
   it('catalogs AngelPay merchant discovery without exposing it in venue command UI', () => {
@@ -156,10 +157,8 @@ describe('device capability helpers', () => {
     expectTypeOf(canConfigurePayments).parameters.toEqualTypeOf<[EffectiveDeviceCapabilities | null | undefined]>()
     expectTypeOf(canAcceptTerminalPaymentRequests).parameters.toEqualTypeOf<[EffectiveDeviceCapabilities | null | undefined]>()
     expectTypeOf(canRequestDisplayInversion).parameters.toEqualTypeOf<[EffectiveDeviceCapabilities | null | undefined]>()
-    expectTypeOf(canSendCommand).parameters.toEqualTypeOf<[
-      EffectiveDeviceCapabilities | null | undefined,
-      TpvCommandType,
-    ]>()
+    // Los comandos piden el APARATO entero: con sólo sus capacidades, quien llama podría olvidar el estado.
+    expectTypeOf(canSendCommand).parameters.toEqualTypeOf<[CommandTarget, TpvCommandType]>()
   })
 
   it('allows hard-delete only for provisioned activation-based TPVs, independent of actor permission', () => {
@@ -176,8 +175,8 @@ describe('device capability helpers', () => {
     expect(canActivate(undefined)).toBe(false)
     expect(canConfigurePayments(undefined)).toBe(false)
     expect(canRequestDisplayInversion(undefined)).toBe(false)
-    expect(canSendCommand(undefined, TpvCommandType.RESTART)).toBe(false)
-    expect(getDeviceActionPolicy(undefined, null)).toEqual({
+    expect(canSendCommand({ capabilities: undefined }, TpvCommandType.RESTART)).toBe(false)
+    expect(getDeviceActionPolicy(undefined)).toEqual({
       activationState: 'capabilities-unavailable',
       activationPending: false,
       canDeactivate: false,
@@ -220,7 +219,7 @@ describe('device capability helpers', () => {
       phonePos: baseCapabilities,
     }
 
-    expect(getDeviceActionPolicy(fixtures.provisionedTpv, null, 'TPV_ANDROID')).toEqual({
+    expect(getDeviceActionPolicy({ capabilities: fixtures.provisionedTpv, activatedAt: null, type: 'TPV_ANDROID' })).toEqual({
       activationState: 'pending',
       activationPending: true,
       canDeactivate: false,
@@ -231,12 +230,12 @@ describe('device capability helpers', () => {
       showTpvMessages: true,
       showTpvSettings: true,
     })
-    expect(getDeviceActionPolicy(fixtures.provisionedTpv, '2026-08-31T12:00:00.000Z', 'TPV_ANDROID')).toMatchObject({
+    expect(getDeviceActionPolicy({ capabilities: fixtures.provisionedTpv, activatedAt: '2026-08-31T12:00:00.000Z', type: 'TPV_ANDROID' })).toMatchObject({
       activationState: 'activated',
       activationPending: false,
       canDeactivate: true,
     })
-    expect(getDeviceActionPolicy(fixtures.d3, null)).toEqual({
+    expect(getDeviceActionPolicy({ capabilities: fixtures.d3, activatedAt: null })).toEqual({
       activationState: 'not-required',
       activationPending: false,
       canDeactivate: false,
@@ -247,7 +246,7 @@ describe('device capability helpers', () => {
       showTpvMessages: false,
       showTpvSettings: false,
     })
-    expect(getDeviceActionPolicy(fixtures.t3Pro, null)).toEqual({
+    expect(getDeviceActionPolicy({ capabilities: fixtures.t3Pro, activatedAt: null })).toEqual({
       activationState: 'not-required',
       activationPending: false,
       canDeactivate: false,
@@ -258,25 +257,22 @@ describe('device capability helpers', () => {
       showTpvMessages: false,
       showTpvSettings: false,
     })
-    expect(getDeviceActionPolicy(fixtures.phonePos, null)).toEqual(getDeviceActionPolicy(fixtures.t3Pro, null))
+    expect(getDeviceActionPolicy({ capabilities: fixtures.phonePos, activatedAt: null })).toEqual(getDeviceActionPolicy({ capabilities: fixtures.t3Pro, activatedAt: null }))
   })
 
   it('keeps avoqado-tpv management surfaces off POS iOS devices', () => {
-    expect(getDeviceActionPolicy(baseCapabilities, null, 'POS_IOS')).toMatchObject({
+    expect(getDeviceActionPolicy({ capabilities: baseCapabilities, activatedAt: null, type: 'POS_IOS' })).toMatchObject({
       showRemoteCommands: false,
       showTpvMessages: false,
       showTpvSettings: false,
     })
 
     expect(
-      getDeviceActionPolicy(
-        {
-          ...baseCapabilities,
-          supportedRemoteCommands: [TpvCommandType.RESTART],
-        },
-        '2026-08-31T12:00:00.000Z',
-        'TPV_ANDROID',
-      ),
+      getDeviceActionPolicy({
+        capabilities: { ...baseCapabilities, supportedRemoteCommands: [TpvCommandType.RESTART] },
+        activatedAt: '2026-08-31T12:00:00.000Z',
+        type: 'TPV_ANDROID',
+      }),
     ).toMatchObject({
       showRemoteCommands: true,
       showTpvMessages: true,
@@ -296,8 +292,25 @@ describe('device capability helpers', () => {
   })
 
   it('distinguishes a missing capability projection from an explicit activation opt-out', () => {
-    expect(getDeviceActionPolicy(undefined, null).activationState).toBe('capabilities-unavailable')
-    expect(getDeviceActionPolicy(baseCapabilities, null).activationState).toBe('not-required')
+    expect(getDeviceActionPolicy(undefined).activationState).toBe('capabilities-unavailable')
+    expect(getDeviceActionPolicy({ capabilities: baseCapabilities }).activationState).toBe('not-required')
+  })
+
+  it('una RETIRADA no obedece ningún comando; la pestaña sigue (por el historial) y los demás estados no cambian (hz:7d798c6d:D8)', () => {
+    const capabilities = { ...baseCapabilities, supportedRemoteCommands: Object.values(TpvCommandType) }
+    const retired = { capabilities, status: 'RETIRED', type: 'TPV_ANDROID' }
+    const active = { ...retired, status: 'ACTIVE' }
+
+    for (const command of Object.values(TpvCommandType)) {
+      expect(canSendCommand(retired, command)).toBe(false)
+      expect(canSendCommand(active, command)).toBe(true)
+    }
+    expect(getDeviceActionPolicy(retired)).toMatchObject({ supportedRemoteCommands: [], showRemoteCommands: true })
+    expect(getDeviceActionPolicy(active).supportedRemoteCommands).toEqual(UI_AVAILABLE_COMMANDS)
+    expect(getCommonSupportedRemoteCommands([active, retired])).toEqual([])
+    for (const status of ['INACTIVE', 'MAINTENANCE', 'PENDING_ACTIVATION']) {
+      expect(getDeviceActionPolicy({ ...retired, status }).supportedRemoteCommands).toEqual(UI_AVAILABLE_COMMANDS)
+    }
   })
 
   it('intersects bulk commands across every selected device and excludes venue-internal commands', () => {
@@ -314,8 +327,8 @@ describe('device capability helpers', () => {
       supportedRemoteCommands: [TpvCommandType.RESTART, TpvCommandType.LOCK],
     }
 
-    expect(getCommonSupportedRemoteCommands([first, second])).toEqual([TpvCommandType.RESTART])
-    expect(getCommonSupportedRemoteCommands([first, undefined])).toEqual([])
+    expect(getCommonSupportedRemoteCommands([{ capabilities: first }, { capabilities: second }])).toEqual([TpvCommandType.RESTART])
+    expect(getCommonSupportedRemoteCommands([{ capabilities: first }, undefined])).toEqual([])
     expect(getCommonSupportedRemoteCommands([])).toEqual([])
   })
 })
