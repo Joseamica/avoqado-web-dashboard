@@ -271,7 +271,8 @@
       },
       "confirmAll": "Only if they already paid in full. {{amount}} goes back to their card.",
       "cannotUndo": "You won't be able to undo their arrival.",
-      "orderWithoutDeposit": "Their bill {{folio}} was opened without taking off the advance payment. If you haven't charged them yet, tap “Undo arrival” and check them in again",
+      "orderWithoutDeposit": "Their bill {{folio}} was opened without taking off the advance payment.",
+      "undoCheckIn": "If you haven't charged them yet, tap “Undo arrival” and check them in again",
       "orderNotOpened": "They're checked in, but their bill wasn't opened. Tap “We haven't charged them yet” again"
     },
     "unknownOutcome": "We couldn't tell if the change went through; it may take a few seconds to show. Check the reservation before trying again.",
@@ -963,6 +964,8 @@
     "cancelSuccess": "Reservation cancelled",
     "confirmSuccess": "Reservation confirmed",
     "checkInSuccess": "Checked in successfully",
+    "checkInOrderNotOpened": "They're checked in, but their bill wasn't opened",
+    "checkInOrderNotOpenedHint": "To open it, tap “Undo arrival” and check them in again",
     "completeSuccess": "Reservation completed",
     "alreadyChanged": "This reservation is already “{{status}}”. Showing the latest version.",
     "noShowSuccess": "Marked as No Show",

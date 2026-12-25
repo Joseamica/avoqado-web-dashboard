@@ -378,6 +378,17 @@ describe('EditClassSessionDialog — quitar a alguien con su anticipo sin usar',
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(screen.getByRole('link', { name: 'Cliente 0' }).getAttribute('href')).toBe('/venues/mi-negocio/reservations/r0')
   })
+
+  it('el nombre abre su reserva en otra pestaña (los cambios sin guardar de la clase se quedan), también el de una falta', async () => {
+    const falta = { id: 'n1', partySize: 1, guestName: 'Karla R.', guestPhone: null, customer: null, status: 'NO_SHOW' }
+    m.session.mockResolvedValue(clase({ noShows: [falta] }))
+    pintar()
+    const ligas = [await screen.findByRole('link', { name: 'Cliente 0' }), screen.getByRole('link', { name: 'Karla R.' })]
+    expect(ligas.map(l => [l.getAttribute('href'), l.getAttribute('target')])).toEqual([
+      ['/venues/mi-negocio/reservations/r0', '_blank'],
+      ['/venues/mi-negocio/reservations/n1', '_blank'],
+    ])
+  })
 })
 
 // hz:6dab954e:D2 — la ✕ quitaba al instante y a la alumna ya le llega aviso: un toque por error no se puede deshacer.

@@ -1405,6 +1405,9 @@
       "oldCostPerServing": "Costo por porción antes",
       "newCostPerServing": "Costo por porción ahora",
       "orderNumber": "Folio",
+      "answer": "Respuesta",
+      "orderError": "Su cuenta",
+      "cancelledOrderNumber": "Cuenta cancelada",
       "serviceChargeId": "Cargo por servicio",
       "localOrderId": "Folio local de la cuenta",
       "intentId": "Envío del aparato",
@@ -3043,6 +3046,15 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geovalla borrada"
     },
     "detailValues": {
+      "answer": {
+        "NOT_CHARGED": "Todavía no le cobramos",
+        "CHARGED_REMAINDER": "Le cobramos sólo lo que faltaba",
+        "CHARGED_ALL": "Le cobramos todo",
+        "NO_SHOW": "No vino"
+      },
+      "orderError": {
+        "ORDER_CREATION_FAILED": "No se pudo abrir"
+      },
       "reason_HybridPurchase": {
         "RENEWAL_CANCELLED": "Se canceló su renovación"
       },

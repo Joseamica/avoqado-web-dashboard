@@ -90,6 +90,8 @@ interface UndoNoShowButtonProps {
   classSessionId?: string | null
   size?: 'default' | 'sm'
   variant?: 'default' | 'outline'
+  /** Otra cosa de esta reserva va en camino. */
+  disabled?: boolean
 }
 
 export function UndoNoShowButton({
@@ -101,6 +103,7 @@ export function UndoNoShowButton({
   classSessionId,
   size = 'default',
   variant = 'default',
+  disabled = false,
 }: UndoNoShowButtonProps) {
   const { t } = useTranslation('reservations')
   const { t: tCommon } = useTranslation()
@@ -178,7 +181,7 @@ export function UndoNoShowButton({
         size={size}
         className="shrink-0"
         onClick={() => sinDobleClic(() => previewMutation.mutate())}
-        disabled={previewMutation.isPending || undoMutation.isPending}
+        disabled={disabled || previewMutation.isPending || undoMutation.isPending}
       >
         {previewMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Undo2 className="mr-2 h-4 w-4" />}
         {t('undoNoShow.button')}

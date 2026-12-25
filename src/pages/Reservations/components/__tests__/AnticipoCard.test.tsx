@@ -304,6 +304,7 @@ describe('Anticipo — pedirlo', () => {
     pedir()
     pedir()
     const esperando = (await ventana.findByRole('button', { name: 'Pidiendo…' })) as HTMLButtonElement
+    expect(guia('request-confirm')).toBe(esperando)
     expect(esperando.disabled).toBe(true)
     fireEvent.keyDown(importe, { key: 'Escape' })
     expect(screen.getByRole('alertdialog')).toBeTruthy()
@@ -542,6 +543,7 @@ describe('Anticipo — quitarlo', () => {
     const { ventana, quitar } = await abrirQuitar()
     quitar()
     const esperando = (await ventana.findByRole('button', { name: 'Quitando…' })) as HTMLButtonElement
+    expect(guia('remove-confirm')).toBe(esperando)
     expect(esperando.disabled).toBe(true)
     fireEvent.keyDown(esperando, { key: 'Escape' })
     expect(screen.getByRole('alertdialog')).toBeTruthy()
@@ -680,6 +682,7 @@ describe('Anticipo — pagado y devolverlo', () => {
     const { ventana, devolver } = await abrirDevolver()
     devolver()
     const esperando = (await ventana.findByRole('button', { name: 'Devolviendo…' })) as HTMLButtonElement
+    expect(guia('refund-confirm')).toBe(esperando)
     expect(esperando.disabled).toBe(true)
     fireEvent.keyDown(esperando, { key: 'Escape' })
     expect(screen.getByRole('alertdialog')).toBeTruthy()

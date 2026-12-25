@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CalendarDays,
   Check,
@@ -59,6 +59,7 @@ import { CambiarDeClase } from './components/CambiarDeClase'
 import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
+import { claveDelAnticipo } from './useAccionDelAnticipo'
 
 /**
  * hz:ea4f509b:D2 (Codex r12 #4): la ruta `:reservationId` reusa el componente al pasar de una ficha a otra. Con `key` cada reserva es
@@ -156,6 +157,10 @@ function FichaDeReserva() {
   const textoSinCobrar = (cuenta: Reservation['unpaidOrder']) =>
     cuenta ? t('detail.unpaidOrder', { amount: Currency(cuenta.amountDueCents, true), folio: cuenta.orderNumber }) : undefined
 
+  // hz:0e9fdf20:D1: mientras se registra qué pasó con el anticipo, el encabezado espera: una llegada que entrara antes abriría una
+  // cuenta por lo que ya le cobraron.
+  const anticipoEnCamino = useIsMutating({ mutationKey: claveDelAnticipo(venueId, reservationId) }) > 0
+
   // Mutations
   const confirmMutation = useMutation({
     mutationFn: () => reservationService.confirmReservation(venueId, reservationId!),
@@ -169,8 +174,12 @@ function FichaDeReserva() {
 
   const checkInMutation = useMutation({
     mutationFn: () => reservationService.checkIn(venueId, reservationId!),
-    onSuccess: () => {
-      toast({ title: t('toasts.checkInSuccess') })
+    onSuccess: llegada => {
+      toast(
+        llegada?.orderError
+          ? { title: t('toasts.checkInOrderNotOpened'), description: t('toasts.checkInOrderNotOpenedHint'), variant: 'destructive' }
+          : { title: t('toasts.checkInSuccess') },
+      )
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
@@ -466,19 +475,19 @@ function FichaDeReserva() {
         {/* so the last button doesn't look clipped mid-label ("Cancela..."). */}
         <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:justify-end md:overflow-visible md:px-0 md:pb-0">
           {canConfirm && (
-            <Button className="shrink-0" onClick={() => unaVez(confirmMutation)} disabled={confirmMutation.isPending}>
+            <Button className="shrink-0" onClick={() => unaVez(confirmMutation)} disabled={anticipoEnCamino || confirmMutation.isPending}>
               {confirmMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
               {t('actions.confirm')}
             </Button>
           )}
           {canCheckIn && (
-            <Button className="shrink-0" onClick={() => unaVez(checkInMutation)} disabled={checkInMutation.isPending}>
+            <Button className="shrink-0" onClick={() => unaVez(checkInMutation)} disabled={anticipoEnCamino || checkInMutation.isPending}>
               {checkInMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogIn className="mr-2 h-4 w-4" />}
               {t('actions.checkIn')}
             </Button>
           )}
           {canComplete && (
-            <Button className="shrink-0" onClick={() => unaVez(completeMutation)} disabled={completeMutation.isPending}>
+            <Button className="shrink-0" onClick={() => unaVez(completeMutation)} disabled={anticipoEnCamino || completeMutation.isPending}>
               {completeMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
               {t('actions.complete')}
             </Button>
@@ -487,6 +496,7 @@ function FichaDeReserva() {
             <Button
               variant="outline"
               className="shrink-0"
+              disabled={anticipoEnCamino}
               onClick={() => {
                 setHuboDuda(false)
                 setDeshacerLlegadaDe(reservation)
@@ -500,6 +510,7 @@ function FichaDeReserva() {
             <Button
               variant="outline"
               className="shrink-0"
+              disabled={anticipoEnCamino}
               onClick={() => {
                 // hz:ea4f509b:D2: una reserva de CLASE se cambia a otra clase (no a otra hora: se quedaba en la clase vieja).
                 if (reservation.classSessionId) {
@@ -517,7 +528,7 @@ function FichaDeReserva() {
             </Button>
           )}
           {canNoShow && (
-            <Button variant="outline" className="shrink-0" onClick={() => setShowNoShowDialog(true)}>
+            <Button variant="outline" className="shrink-0" disabled={anticipoEnCamino} onClick={() => setShowNoShowDialog(true)}>
               <AlertTriangle className="mr-2 h-4 w-4" />
               {t('actions.markNoShow')}
             </Button>
@@ -530,12 +541,14 @@ function FichaDeReserva() {
               serviceName={reservation.product?.name}
               startsAt={reservation.startsAt}
               classSessionId={reservation.classSessionId}
+              disabled={anticipoEnCamino}
             />
           )}
           {canCancel && (
             <Button
               variant="destructive"
               className="shrink-0"
+              disabled={anticipoEnCamino}
               onClick={() => {
                 setHuboDuda(false)
                 setShowCancelDialog(true)
@@ -582,7 +595,7 @@ function FichaDeReserva() {
         </div>
       )}
 
-      <PreguntaDelAnticipo {...delAnticipo} />
+      <PreguntaDelAnticipo {...delAnticipo} canUndoCheckIn={canUndoCheckIn} />
 
       <NoShowPendingBanner
         venueId={venueId}

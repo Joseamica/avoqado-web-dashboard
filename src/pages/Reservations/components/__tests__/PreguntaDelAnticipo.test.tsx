@@ -64,6 +64,14 @@ const TODO = 'Le cobramos todo'
 const NO_VINO = 'No vino'
 const TODAS = [TODAVIA, FALTABA, TODO, NO_VINO]
 
+const CORRECCION = {
+  id: 'nc1',
+  pending: [],
+  resolvedAt: null,
+  createdAt: '2027-03-15T16:00:00.000Z',
+  source: 'WEB',
+  actorName: null,
+} as unknown as Reservation['noShowCorrection']
 const pregunta = (orderWithoutDeposit: { id: string; orderNumber: string } | null = null) => ({
   depositQuestion: { amount: '300', since: '2027-03-15T06:00:00.000Z', orderWithoutDeposit },
 })
@@ -172,11 +180,22 @@ describe('¿Qué pasó en la caja? — qué se enseña', () => {
     expect(screen.getByRole('button', { name: 'Deshacer llegada' })).toBeTruthy()
   })
 
-  it('Completada con esa cuenta: no manda a un botón que ya no está', async () => {
-    await abrirFicha(cita({ status: 'COMPLETED', ...pregunta({ id: 'o1', orderNumber: 'A-15' }) }))
-    expect(visibles()).toEqual([FALTABA, TODO])
-    expect(screen.queryByText(/Deshacer llegada/)).toBeNull()
-  })
+  // Sin esto, «Todavía no le cobramos» se iba sin decir por qué.
+  it.each([
+    ['por llegar', { status: 'CONFIRMED' }, [FALTABA, TODO, NO_VINO]],
+    ['«No se presentó»', { status: 'NO_SHOW' }, [FALTABA, TODO, NO_VINO]],
+    ['Completada', { status: 'COMPLETED' }, [FALTABA, TODO]],
+    ['llegó corrigiendo un «No se presentó»', { status: 'CHECKED_IN', noShowCorrection: CORRECCION }, [FALTABA, TODO]],
+    ['llegó con un pase', { status: 'CHECKED_IN', checkInMethod: 'PASS' }, [FALTABA, TODO]],
+  ] as [string, Partial<Reservation>, string[]][])(
+    '%s con esa cuenta: lo dice, sin mandar a un botón que no está',
+    async (_caso, extra, esperadas) => {
+      await abrirFicha(cita({ ...extra, ...pregunta({ id: 'o1', orderNumber: 'A-15' }) }))
+      expect(visibles()).toEqual(esperadas)
+      expect(within(panel()!).getByText('Su cuenta A-15 se abrió sin descontar el anticipo.')).toBeTruthy()
+      expect(screen.queryByText(/Deshacer llegada/)).toBeNull()
+    },
+  )
 
   it('sin permiso de cancelar reservas no sale «Le cobramos todo»', async () => {
     red.permisos = ['reservations:read', 'reservations:update']
@@ -352,9 +371,70 @@ describe('¿Qué pasó en la caja? — cuando algo no sale', () => {
     fireEvent.click(boton)
     fireEvent.click(boton)
     const esperando = (await (await ventana()).findByRole('button', { name: 'Devolviendo…' })) as HTMLButtonElement
+    expect(esperando.dataset.tour).toBe('reservation-prepayment-answer-all-confirm')
     expect(esperando.disabled).toBe(true)
     fireEvent.keyDown(esperando, { key: 'Escape' })
     expect(screen.getByRole('alertdialog')).toBeTruthy()
     expect(svc.refundDepositRequest).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Si «Marcar llegada» entra antes que la respuesta, se abre una cuenta por lo que ya le cobraron.
+describe('¿Qué pasó en la caja? — mientras se contesta, el encabezado espera', () => {
+  const delEncabezado = (nombres: readonly string[]) => nombres.map(name => screen.getByRole('button', { name }) as HTMLButtonElement)
+
+  it.each([
+    ['PENDING', ['Confirmar', 'Reagendar', 'Cancelar']],
+    ['CONFIRMED', ['Marcar llegada', 'Reagendar', 'No se presentó', 'Cancelar']],
+    ['NO_SHOW', ['Sí llegó']],
+    ['CHECKED_IN', ['Completar', 'Deshacer llegada']],
+  ] as const)('cita %s: %j se apagan y, al contestar el SERVIDOR, vuelven', async (status, nombres) => {
+    let contestaElServidor = (_error: unknown) => {}
+    svc.settleDepositRequest.mockReturnValue(new Promise((_, rechaza) => (contestaElServidor = rechaza)))
+    await abrirFicha(cita({ status }))
+    expect(delEncabezado(nombres).map(b => b.disabled)).toEqual(nombres.map(() => false))
+
+    contestar(FALTABA)
+    if (status === 'NO_SHOW') await confirmar(FALTABA)
+    await waitFor(() => expect(svc.settleDepositRequest).toHaveBeenCalledTimes(1))
+    // La ventana abierta tapa el encabezado: se busca aunque esté oculto.
+    const apagados = () => nombres.map(name => screen.getByRole('button', { name, hidden: true }) as HTMLButtonElement).map(b => b.disabled)
+    await waitFor(() => expect(apagados()).toEqual(nombres.map(() => true)))
+
+    contestaElServidor({ response: { status: 409, data: { message: 'Vuelve a intentar' } } })
+    await waitFor(() => expect(delEncabezado(nombres).map(b => b.disabled)).toEqual(nombres.map(() => false)))
+  })
+
+  it('«Marcar llegada» tocado mientras tanto no sale', async () => {
+    svc.settleDepositRequest.mockReturnValue(new Promise(() => {}))
+    await abrirFicha(cita())
+    contestar(FALTABA)
+    const llegada = screen.getByRole('button', { name: 'Marcar llegada' }) as HTMLButtonElement
+    await waitFor(() => expect(llegada.disabled).toBe(true))
+    fireEvent.click(llegada)
+    expect(svc.checkIn).not.toHaveBeenCalled()
+  })
+})
+
+describe('«Marcar llegada» suelto', () => {
+  it('llegó, pero su cuenta no se abrió: aviso rojo que lo dice, no «Llegada registrada»', async () => {
+    await abrirFicha(cita({ depositQuestion: null }))
+    svc.checkIn.mockImplementation(async () => {
+      red.reserva = cita({ status: 'CHECKED_IN', depositQuestion: null })
+      return { ...red.reserva, orderId: null, orderError: 'ORDER_CREATION_FAILED' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar llegada' }))
+    await waitFor(() =>
+      expect(toast.mock.calls).toEqual([
+        [
+          {
+            title: 'Su llegada quedó registrada, pero no se abrió su cuenta',
+            description: 'Para abrirla, toca «Deshacer llegada» y vuelve a marcarla',
+            variant: 'destructive',
+          },
+        ],
+      ]),
+    )
+    expect(await screen.findByRole('button', { name: 'Deshacer llegada' })).toBeTruthy()
   })
 })

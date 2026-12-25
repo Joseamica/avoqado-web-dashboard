@@ -23,7 +23,7 @@ interface Respuesta {
 }
 
 /** hz:0e9fdf20:D1: el anticipo quedó pagado y nadie sabe si en la caja se descontó. El sistema no decide sobre ese dinero: pregunta. */
-export function PreguntaDelAnticipo(props: PropsDelAnticipo) {
+export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAnticipo & { canUndoCheckIn: boolean }) {
   const { venueId, reservation } = props
   const { t } = useTranslation('reservations')
   const { can } = useAccess()
@@ -91,9 +91,11 @@ export function PreguntaDelAnticipo(props: PropsDelAnticipo) {
   return (
     <section aria-label={titulo} className={cn(AMBER_PANEL, 'mb-4 space-y-3')}>
       <p className="font-medium">{titulo}</p>
-      {/* «Deshacer llegada» sólo está mientras sigue en «Llegó». */}
-      {cuentaSinAnticipo && status === 'CHECKED_IN' && (
-        <p>{t('detail.depositQuestion.orderWithoutDeposit', { folio: cuentaSinAnticipo.orderNumber })}</p>
+      {cuentaSinAnticipo && (
+        <p>
+          {t('detail.depositQuestion.orderWithoutDeposit', { folio: cuentaSinAnticipo.orderNumber })}
+          {canUndoCheckIn && ` ${t('detail.depositQuestion.undoCheckIn')}`}
+        </p>
       )}
       {!can('reservations:update') ? (
         <p>{t('detail.depositQuestion.askManager')}</p>
@@ -123,6 +125,7 @@ export function PreguntaDelAnticipo(props: PropsDelAnticipo) {
                   </Button>
                   {confirma && (
                     <Ventana
+                      tour={`reservation-prepayment-answer-${cual}`}
                       abierta={elegida === cual}
                       onCerrar={() => setElegida(null)}
                       titulo={texto}

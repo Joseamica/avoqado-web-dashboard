@@ -271,7 +271,8 @@
       },
       "confirmAll": "Sólo si ya pagó completo. Se le regresan {{amount}} a su tarjeta.",
       "cannotUndo": "Su llegada ya no se podrá deshacer.",
-      "orderWithoutDeposit": "Su cuenta {{folio}} se abrió sin descontar el anticipo. Si todavía no le cobras, toca «Deshacer llegada» y vuelve a marcarla",
+      "orderWithoutDeposit": "Su cuenta {{folio}} se abrió sin descontar el anticipo.",
+      "undoCheckIn": "Si todavía no le cobras, toca «Deshacer llegada» y vuelve a marcarla",
       "orderNotOpened": "Su llegada quedó marcada, pero no se abrió su cuenta. Vuelve a tocar «Todavía no le cobramos»"
     },
     "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.",
@@ -963,6 +964,8 @@
     "cancelSuccess": "Reservación cancelada",
     "confirmSuccess": "Reservación confirmada",
     "checkInSuccess": "Llegada registrada",
+    "checkInOrderNotOpened": "Su llegada quedó registrada, pero no se abrió su cuenta",
+    "checkInOrderNotOpenedHint": "Para abrirla, toca «Deshacer llegada» y vuelve a marcarla",
     "completeSuccess": "Reservación completada",
     "alreadyChanged": "La reserva ya está en «{{status}}». Te la enseñamos actualizada.",
     "noShowSuccess": "Marcada como «No se presentó»",

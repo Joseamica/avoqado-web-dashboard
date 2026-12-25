@@ -2,6 +2,8 @@ import i18next from 'i18next'
 import { describe, expect, it } from 'vitest'
 import es from '@/locales/es/organization.json'
 import en from '@/locales/en/organization.json'
+import reservationsEs from '@/locales/es/reservations.json'
+import reservationsEn from '@/locales/en/reservations.json'
 import { actionTone, detailValueKey, detailValueOf, toDetailRows } from '../formatActivity'
 
 type Bitacora = {
@@ -133,4 +135,34 @@ describe('bitácora: lo que el dueño debe revisar (descuento sobre el tope, mes
   ]) {
     it(`${a} → atención`, () => expect(actionTone(a)).toBe('attention'))
   }
+})
+
+// hz:0e9fdf20:D1: el panel contesta «¿Qué pasó en la caja?» y la bitácora decía `answer · CHARGED_ALL`, `cancelledOrderId · cmh…`.
+describe('bitácora: lo que se contestó de un anticipo se lee en llano', () => {
+  it.each([
+    ['es', es, reservationsEs, ['Respuesta', 'Su cuenta', 'No se pudo abrir', 'Cuenta cancelada']],
+    ['en', en, reservationsEn, ['Answer', 'Their check', 'Could not be opened', 'Cancelled check']],
+  ] as const)('%s', (_idioma, bundle, reservas, [respuesta, suCuenta, noSeAbrio, cancelada]) => {
+    const { notCharged, remainder, all, noShow } = reservas.detail.depositQuestion
+    const leidas = Object.entries({
+      NOT_CHARGED: notCharged.label,
+      CHARGED_REMAINDER: remainder.label,
+      CHARGED_ALL: all.label,
+      NO_SHOW: noShow.label,
+    })
+    for (const [answer, boton] of leidas) expect(filas(bundle, { answer })).toEqual([{ key: 'answer', label: respuesta, value: boton }])
+
+    const rows = filas(bundle, { orderError: 'ORDER_CREATION_FAILED', cancelledOrderId: ID_1, cancelledOrderNumber: 'A-15' })
+    expect(rows.map(r => [r.label, r.value])).toEqual([
+      [suCuenta, noSeAbrio],
+      [cancelada, 'A-15'],
+    ])
+  })
+
+  it('un id sólo se calla si su folio va al lado', () => {
+    const valores = (data: Record<string, unknown>) => filas({ activityLog: { detailKeys: {}, detailValues: {} } }, data).map(r => r.value)
+    expect(valores({ cancelledOrderId: ID_1 })).toEqual([ID_1])
+    expect(valores({ cancelledOrderId: ID_1, cancelledOrderNumber: null })).toEqual([ID_1, '—'])
+    expect(valores({ orderId: 'A-15', orderNumber: 'A-15' })).toEqual(['A-15', 'A-15'])
+  })
 })

@@ -314,6 +314,18 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
       setDescargando(false)
     }
   }
+  /** En otra pestaña: aquí puede haber cambios de la clase sin guardar. */
+  const ligaASuReserva = (id: string, nombre: string) => (
+    <Link
+      to={`${fullBasePath}/reservations/${id}`}
+      target="_blank"
+      rel="noopener"
+      className="block truncate font-medium underline-offset-4 hover:underline"
+      data-tour="class-attendee-open"
+    >
+      {nombre}
+    </Link>
+  )
   /** Con qué entró (hz:99e19f75:D14): nada si el servidor es anterior y no lo manda. */
   const conQueEntro = (p: ClassSessionPerson) =>
     p.access && (
@@ -545,13 +557,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                         return (
                           <div key={a.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-muted/50 text-sm">
                             <div className="min-w-0">
-                              <Link
-                                to={`${fullBasePath}/reservations/${a.id}`}
-                                className="block truncate font-medium underline-offset-4 hover:underline"
-                                data-tour="class-attendee-open"
-                              >
-                                {nombre}
-                              </Link>
+                              {ligaASuReserva(a.id, nombre)}
                               {conQueEntro(a)}
                               {(a.guestPhone || a.customer?.phone) && (
                                 <span className="text-xs text-muted-foreground">{a.guestPhone || a.customer?.phone}</span>
@@ -610,7 +616,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                         return (
                           <div key={n.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm">
                             <div className="min-w-0">
-                              <span className="block truncate font-medium">{nombre}</span>
+                              {ligaASuReserva(n.id, nombre)}
                               {n.access?.kind !== 'NONE' && conQueEntro(n)}
                               {(n.guestPhone || n.customer?.phone) && (
                                 <span className="text-xs text-muted-foreground">{n.guestPhone || n.customer?.phone}</span>

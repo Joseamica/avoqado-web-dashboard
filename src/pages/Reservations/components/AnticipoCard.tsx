@@ -180,6 +180,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
         )}
 
         <Ventana
+          tour="reservation-prepayment-remove"
           abierta={ventana === 'quitar'}
           onCerrar={() => setVentana(null)}
           titulo={t('detail.prepayment.remove')}
@@ -190,6 +191,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
           onAceptar={quitar}
         />
         <Ventana
+          tour="reservation-prepayment-refund"
           abierta={ventana === 'devolver'}
           onCerrar={() => setVentana(null)}
           titulo={t('detail.prepayment.refund')}
@@ -235,6 +237,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
       )}
 
       <Ventana
+        tour="reservation-prepayment-request"
         abierta={ventana === 'pedir'}
         onCerrar={() => setVentana(null)}
         titulo={t('detail.prepayment.request')}
@@ -267,6 +270,8 @@ function Tarjeta({ titulo, children }: { titulo: string; children: ReactNode }) 
 }
 
 interface VentanaProps {
+  /** `data-tour` del botón que la abre; el de aceptar lleva `-confirm`. */
+  tour: string
   abierta: boolean
   onCerrar: () => void
   titulo: string
@@ -279,7 +284,7 @@ interface VentanaProps {
 }
 
 /** Como las otras confirmaciones de la ficha: mientras el SERVIDOR no contesta, se queda abierta con su botón apagado. */
-export function Ventana({ abierta, onCerrar, titulo, descripcion, boton, esperando, ocupado, onAceptar, children }: VentanaProps) {
+export function Ventana({ tour, abierta, onCerrar, titulo, descripcion, boton, esperando, ocupado, onAceptar, children }: VentanaProps) {
   const { t: tCommon } = useTranslation()
   return (
     <AlertDialog open={abierta} onOpenChange={open => !open && !ocupado && onCerrar()}>
@@ -297,6 +302,7 @@ export function Ventana({ abierta, onCerrar, titulo, descripcion, boton, esperan
               onAceptar()
             }}
             disabled={ocupado}
+            data-tour={`${tour}-confirm`}
           >
             {ocupado && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {ocupado ? esperando : boton}

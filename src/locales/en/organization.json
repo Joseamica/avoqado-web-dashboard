@@ -1405,6 +1405,9 @@
       "oldCostPerServing": "Cost per serving before",
       "newCostPerServing": "Cost per serving now",
       "orderNumber": "Order number",
+      "answer": "Answer",
+      "orderError": "Their check",
+      "cancelledOrderNumber": "Cancelled check",
       "serviceChargeId": "Service charge",
       "localOrderId": "Local check reference",
       "intentId": "Device submission",
@@ -3043,6 +3046,15 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
+      "answer": {
+        "NOT_CHARGED": "We haven't charged them yet",
+        "CHARGED_REMAINDER": "We only charged what was left",
+        "CHARGED_ALL": "We charged the full amount",
+        "NO_SHOW": "They didn't come"
+      },
+      "orderError": {
+        "ORDER_CREATION_FAILED": "Could not be opened"
+      },
       "reason_HybridPurchase": {
         "RENEWAL_CANCELLED": "Its renewal was cancelled"
       },

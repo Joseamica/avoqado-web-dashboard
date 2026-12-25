@@ -17,6 +17,9 @@ export interface PropsDelAnticipo {
   onDudosa: (id: string) => void
 }
 
+/** Con ella la ficha sabe que hay una respuesta en camino. */
+export const claveDelAnticipo = (venueId: string, id?: string) => ['anticipo', venueId, id]
+
 /** hz:0e9fdf20:D1: lo que se toca de un anticipo sale una vez por toque, y sin respuesta no se afirma nada. */
 export function useAccionDelAnticipo({ venueId, reservation: { id }, onCambio, onDudosa }: PropsDelAnticipo, cerrar: () => void) {
   const { t } = useTranslation('reservations')
@@ -25,6 +28,7 @@ export function useAccionDelAnticipo({ venueId, reservation: { id }, onCambio, o
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
 
   const mutation = useMutation({
+    mutationKey: claveDelAnticipo(venueId, id),
     mutationFn: (hacer: () => Promise<Aviso>) => hacer(),
     networkMode: 'always',
     onSuccess: aviso => {
