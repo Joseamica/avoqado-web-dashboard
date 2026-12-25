@@ -496,7 +496,6 @@
       }
     },
     "drawer": {
-      "close": "Cerrar",
       "identity": "Información",
       "identityFields": {
         "serial": "Número de serie",

@@ -31,7 +31,6 @@ import {
   Unlock,
   UserPlus,
   Wrench,
-  X,
   Zap,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -150,7 +149,8 @@ export function OrgTerminalDrawer({
     <Sheet open={open} onOpenChange={o => !o && onClose()}>
       <SheetContent side="right" className="w-full sm:max-w-xl p-0 flex flex-col">
         {/* Header */}
-        <div className="flex items-start gap-3 border-b border-input bg-muted/30 px-5 py-4">
+        {/* pr-12: deja libre la «X» que SheetContent pinta arriba a la derecha */}
+        <div className="flex items-start gap-3 border-b border-input bg-muted/30 py-4 pl-5 pr-12">
           {info && <StatusPulse status={info.pulseStatus} size="md" className="mt-1.5" />}
           <div className="flex-1 min-w-0">
             {terminal ? (
@@ -182,9 +182,6 @@ export function OrgTerminalDrawer({
               </>
             )}
           </div>
-          <Button variant="ghost" size="icon" className="h-8 w-8 cursor-pointer" onClick={onClose} aria-label={t('terminals.drawer.close')}>
-            <X className="h-4 w-4" />
-          </Button>
         </div>
 
         {/* Actions row */}
