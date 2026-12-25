@@ -27,6 +27,7 @@ import { MONTO_VALIDO } from '@/pages/StaffPay/rangos'
 import reservationService from '@/services/reservation.service'
 import type { Reservation } from '@/types/reservation'
 import { Currency } from '@/utils/currency'
+import { useVenueDateTime } from '@/utils/datetime'
 
 /** El anticipo más chico que acepta el SERVIDOR (él lo vuelve a revisar). */
 const MINIMO = 10
@@ -48,14 +49,18 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
   const { toast } = useToast()
   const { can } = useAccess()
   const { fullBasePath } = useCurrentVenue()
+  const { formatDate, formatTime } = useVenueDateTime()
   const queryClient = useQueryClient()
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
-  const [ventana, setVentana] = useState<'pedir' | null>(null)
+  const [ventana, setVentana] = useState<'pedir' | 'quitar' | null>(null)
   const [importe, setImporte] = useState('')
   const [revisado, setRevisado] = useState(false)
   const [porWhatsApp, setPorWhatsApp] = useState(true)
+  const [ligaEscrita, setLigaEscrita] = useState(false)
 
-  const { id, status, depositRequestedAt, depositRequestable, depositStatus } = reservation
+  const { id, status, depositRequestedAt, depositRequestable, depositStatus, depositPayUrl, depositLinkSentAt } = reservation
+  const puedeModificar = can('reservations:update')
+  const porVenir = status === 'PENDING' || status === 'CONFIRMED'
 
   const mutation = useMutation({
     mutationFn: (hacer: () => Promise<Aviso>) => hacer(),
@@ -95,16 +100,85 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
     })
   }
 
+  const mandarLiga = () =>
+    correr(async () =>
+      (await reservationService.sendDepositLink(venueId, id)).whatsapp === 'SENT'
+        ? { title: t('detail.prepayment.sent') }
+        : { title: t('detail.prepayment.notSent'), variant: 'destructive' },
+    )
+  const copiarLiga = async (liga: string) => {
+    try {
+      await navigator.clipboard.writeText(liga)
+      toast({ title: t('detail.prepayment.copied') })
+    } catch {
+      setLigaEscrita(true)
+    }
+  }
+  const quitar = () =>
+    correr(async () => {
+      pintar((await reservationService.removeDepositRequest(venueId, id)).reservation)
+      return { title: t('detail.prepayment.removed') }
+    })
+
   if (depositRequestedAt) {
+    const sinPagar = depositStatus === 'PENDING'
+    // Cancelada, terminada (D681) o si ya llegó, esa liga ya no se puede pagar: nadie espera el pago.
+    const esperandoPago = sinPagar && porVenir
     return (
       <Tarjeta titulo={t('detail.prepayment.titleAmount', { amount: Currency(reservation.depositAmount) })}>
-        <p>{t(`depositStatus.${depositStatus}`)}</p>
+        <p>{esperandoPago ? t('detail.prepayment.unpaid') : t(`depositStatus.${depositStatus}`)}</p>
+        {esperandoPago && (
+          <>
+            <p className="text-muted-foreground">{t('detail.prepayment.notCancelled')}</p>
+            <p className="text-muted-foreground">
+              {depositLinkSentAt
+                ? t('detail.prepayment.linkSentAt', { date: formatDate(depositLinkSentAt), time: formatTime(depositLinkSentAt) })
+                : t('detail.prepayment.linkNotSent')}
+            </p>
+          </>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {esperandoPago && puedeModificar && (
+            <Button size="sm" onClick={mandarLiga} disabled={ocupado} data-tour="reservation-prepayment-send">
+              {ocupado && !ventana && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {ocupado && !ventana
+                ? t('detail.prepayment.sending')
+                : t(depositLinkSentAt ? 'detail.prepayment.resend' : 'detail.prepayment.send')}
+            </Button>
+          )}
+          {depositPayUrl && (
+            <Button size="sm" variant="outline" onClick={() => void copiarLiga(depositPayUrl)}>
+              {t('detail.prepayment.copy')}
+            </Button>
+          )}
+          {sinPagar && puedeModificar && (porVenir || status === 'CHECKED_IN') && (
+            <Button size="sm" variant="outline" onClick={() => setVentana('quitar')} disabled={ocupado}>
+              {t('detail.prepayment.remove')}
+            </Button>
+          )}
+        </div>
+        {ligaEscrita && depositPayUrl && (
+          <div className="space-y-1">
+            <Label htmlFor="anticipo-liga">{t('detail.prepayment.copyFailed')}</Label>
+            <Input id="anticipo-liga" readOnly value={depositPayUrl} onFocus={e => e.currentTarget.select()} />
+          </div>
+        )}
+
+        <Ventana
+          abierta={ventana === 'quitar'}
+          onCerrar={() => setVentana(null)}
+          titulo={t('detail.prepayment.remove')}
+          descripcion={t('detail.prepayment.removeDescription')}
+          boton={t('detail.prepayment.remove')}
+          esperando={t('detail.prepayment.removing')}
+          ocupado={ocupado}
+          onAceptar={quitar}
+        />
       </Tarjeta>
     )
   }
 
-  const sePuedeOfrecer = !!depositRequestable && !reservation.depositAmount && (status === 'PENDING' || status === 'CONFIRMED')
-  if (!sePuedeOfrecer || !can('reservations:update')) return null
+  if (!depositRequestable || reservation.depositAmount || !porVenir || !puedeModificar) return null
 
   return (
     <Tarjeta titulo={t('detail.prepayment.title')}>

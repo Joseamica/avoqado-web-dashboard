@@ -3,7 +3,7 @@
  * Textos reales de `src/locales`; sólo se fingen el servicio, los permisos y los avisos.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import i18next from 'i18next'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,8 @@ const toast = vi.hoisted(() => vi.fn())
 const svc = vi.hoisted(() => ({
   getReservation: vi.fn(),
   requestDeposit: vi.fn(),
+  sendDepositLink: vi.fn(),
+  removeDepositRequest: vi.fn(),
 }))
 
 vi.mock('@/services/reservation.service', () => ({ default: svc, reservationService: svc }))
@@ -250,5 +252,177 @@ describe('Anticipo — pedirlo', () => {
     await waitFor(() => expect(avisos()).toEqual([message]))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('Anticipo — pedido y sin pagar', () => {
+  it('dice cuánto, que falta que lo pague, que no se cancela sola y si ya se mandó', async () => {
+    await abrirFicha(cita(PEDIDO))
+    expect(screen.getByRole('heading', { name: 'Anticipo de $300.00' })).toBeTruthy()
+    expect(screen.getByText('Falta que lo pague')).toBeTruthy()
+    expect(screen.getByText('No se cancela sola si no paga')).toBeTruthy()
+    expect(screen.getByText('Sin enviar')).toBeTruthy()
+    expect(boton('Mandar por WhatsApp')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Depósito' })).toBeNull()
+  })
+
+  it('ya enviada: cuándo, y «Volver a mandar»', async () => {
+    await abrirFicha(cita({ ...PEDIDO, depositLinkSentAt: '2027-03-02T18:30:00.000Z' }))
+    expect(screen.getByText('Enviada por WhatsApp el 2027-03-02, 18:30')).toBeTruthy()
+    expect(boton('Volver a mandar')).toBeTruthy()
+    expect(boton('Mandar por WhatsApp')).toBeNull()
+  })
+
+  it('sin permiso de modificar reservas: se ve y se copia, pero no se manda ni se quita', async () => {
+    red.permisos = ['reservations:read']
+    await abrirFicha(cita(PEDIDO))
+    expect(screen.getByText('Falta que lo pague')).toBeTruthy()
+    expect(boton('Copiar liga')).toBeTruthy()
+    expect(boton('Mandar por WhatsApp')).toBeNull()
+    expect(boton('Quitar anticipo')).toBeNull()
+  })
+
+  it.each(['CANCELLED', 'NO_SHOW', 'COMPLETED'] as const)('cita %s: nadie espera ese pago y no hay nada que tocar', async status => {
+    await abrirFicha(cita({ ...PEDIDO, status, depositPayUrl: null }))
+    expect(screen.getByText('Pendiente')).toBeTruthy()
+    expect(screen.queryByText('Falta que lo pague')).toBeNull()
+    for (const nombre of ['Mandar por WhatsApp', 'Copiar liga', 'Quitar anticipo']) expect(boton(nombre)).toBeNull()
+  })
+
+  it('ya llegó sin pagarlo: sólo se puede quitar', async () => {
+    await abrirFicha(cita({ ...PEDIDO, status: 'CHECKED_IN', depositPayUrl: null }))
+    expect(boton('Quitar anticipo')).toBeTruthy()
+    expect(boton('Mandar por WhatsApp')).toBeNull()
+    expect(boton('Copiar liga')).toBeNull()
+  })
+
+  it('depósito en línea sin pagar: ni se manda, ni se copia, ni se quita desde aquí', async () => {
+    await abrirFicha(cita({ ...PEDIDO, depositRequestedAt: null }))
+    expect(screen.getByRole('heading', { name: 'Depósito' })).toBeTruthy()
+    for (const nombre of ['Mandar por WhatsApp', 'Copiar liga', 'Quitar anticipo']) expect(boton(nombre)).toBeNull()
+  })
+})
+
+describe('Anticipo — mandar la liga', () => {
+  it('doble toque: un solo mensaje; dice «Mandando…», avisa y relee la hora de «Enviada»', async () => {
+    let contestar = (_: unknown) => {}
+    svc.sendDepositLink.mockReturnValue(new Promise(resolve => (contestar = resolve)))
+    await abrirFicha(cita(PEDIDO))
+    const mandar = screen.getByRole('button', { name: 'Mandar por WhatsApp' })
+    fireEvent.click(mandar)
+    fireEvent.click(mandar)
+    await waitFor(() => expect(boton('Mandando…')?.disabled).toBe(true))
+    expect(boton('Quitar anticipo')?.disabled).toBe(true)
+
+    red.reserva = cita({ ...PEDIDO, depositLinkSentAt: '2027-03-02T18:30:00.000Z' })
+    contestar({ whatsapp: 'SENT' })
+    expect(await screen.findByText('Enviada por WhatsApp el 2027-03-02, 18:30')).toBeTruthy()
+    // El segundo clic de un doble clic llega justo después de la respuesta: tampoco manda otro.
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Volver a mandar' })))
+    expect(svc.sendDepositLink).toHaveBeenCalledTimes(1)
+    expect(svc.sendDepositLink).toHaveBeenCalledWith('v1', 'r1')
+    expect(avisos()).toEqual(['Liga enviada por WhatsApp'])
+  })
+
+  it.each(['FAILED', 'NO_PHONE'])('contesta %s: dice que no se pudo, nunca «enviada»', async whatsapp => {
+    svc.sendDepositLink.mockResolvedValue({ whatsapp })
+    await abrirFicha(cita(PEDIDO))
+    tocar('Mandar por WhatsApp')
+    await waitFor(() => expect(avisos()).toEqual(['No se pudo mandar por WhatsApp: copia la liga y mándasela tú']))
+    expect(toast.mock.calls[0][0].variant).toBe('destructive')
+    expect(screen.queryByText(/enviada/i)).toBeNull()
+  })
+
+  it('sin respuesta: no dice que se mandó; sale el aviso de duda y se relee', async () => {
+    svc.sendDepositLink.mockRejectedValue({ response: { status: 502 } })
+    await abrirFicha(cita(PEDIDO))
+    tocar('Mandar por WhatsApp')
+    expect(await screen.findByText(reservationsEs.detail.unknownOutcome)).toBeTruthy()
+    expect(toast).not.toHaveBeenCalled()
+    await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
+  })
+
+  it('al contestar el siguiente toque, el aviso de duda se va', async () => {
+    svc.sendDepositLink.mockRejectedValueOnce(new Error('timeout')).mockResolvedValue({ whatsapp: 'SENT' })
+    await abrirFicha(cita(PEDIDO))
+    tocar('Mandar por WhatsApp')
+    await screen.findByText(reservationsEs.detail.unknownOutcome)
+    fireEvent.click(await screen.findByRole('button', { name: 'Mandar por WhatsApp' }))
+    await waitFor(() => expect(screen.queryByText(reservationsEs.detail.unknownOutcome)).toBeNull())
+    expect(avisos()).toEqual(['Liga enviada por WhatsApp'])
+  })
+})
+
+describe('Anticipo — copiar la liga', () => {
+  const writeText = vi.fn()
+  beforeEach(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  })
+
+  it('copia la liga de pago y lo dice', async () => {
+    writeText.mockResolvedValue(undefined)
+    await abrirFicha(cita(PEDIDO))
+    tocar('Copiar liga')
+    await waitFor(() => expect(avisos()).toEqual(['Liga copiada']))
+    expect(writeText).toHaveBeenCalledWith(PEDIDO.depositPayUrl)
+  })
+
+  it('si el portapapeles falla, la liga queda escrita para copiarla a mano', async () => {
+    writeText.mockRejectedValue(new Error('NotAllowedError'))
+    await abrirFicha(cita(PEDIDO))
+    tocar('Copiar liga')
+    const escrita = (await screen.findByLabelText('No se pudo copiar sola. Cópiala de aquí')) as HTMLInputElement
+    expect(escrita.value).toBe(PEDIDO.depositPayUrl)
+    expect(toast).not.toHaveBeenCalled()
+  })
+})
+
+describe('Anticipo — quitarlo', () => {
+  const abrirQuitar = async () => {
+    await abrirFicha(cita(PEDIDO))
+    tocar('Quitar anticipo')
+    const ventana = within(await screen.findByRole('alertdialog'))
+    expect(ventana.getByText('La liga deja de servir. La cita no cambia.')).toBeTruthy()
+    expect(svc.removeDepositRequest).not.toHaveBeenCalled()
+    return { ventana, quitar: () => fireEvent.click(ventana.getByRole('button', { name: 'Quitar anticipo' })) }
+  }
+
+  it('pide confirmar, dice «Quitando…» sin cerrarse y al terminar se puede pedir otro', async () => {
+    let contestar = (_: unknown) => {}
+    svc.removeDepositRequest.mockReturnValue(new Promise(resolve => (contestar = resolve)))
+    const { ventana, quitar } = await abrirQuitar()
+    quitar()
+    const esperando = (await ventana.findByRole('button', { name: 'Quitando…' })) as HTMLButtonElement
+    expect(esperando.disabled).toBe(true)
+    fireEvent.keyDown(esperando, { key: 'Escape' })
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
+
+    red.reserva = cita({ ...sePuedePedir, depositRequestedAt: null, depositPayUrl: null })
+    contestar({ reservation: red.reserva })
+    await waitFor(() => expect(boton('Pedir anticipo')?.disabled).toBe(false))
+    expect(avisos()).toEqual(['Anticipo quitado'])
+    expect(svc.removeDepositRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('el cliente lo pagó en ese momento: lo dice, cierra la ventana y la tarjeta pasa a pagado', async () => {
+    svc.removeDepositRequest.mockImplementation(async () => {
+      red.reserva = cita({ ...PEDIDO, depositStatus: 'PAID', depositPaidAt: '2027-03-03T12:00:00.000Z', depositPayUrl: null })
+      throw { response: { status: 409, data: { code: 'DEPOSIT_ALREADY_PAID', message: 'El cliente ya lo pagó.' } } }
+    })
+    const { quitar } = await abrirQuitar()
+    quitar()
+    await waitFor(() => expect(avisos()).toEqual(['El cliente ya lo pagó.']))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(await screen.findByText(/^Pagado/)).toBeTruthy()
+    expect(boton('Quitar anticipo')).toBeNull()
+  })
+
+  it('sin respuesta: cierra la ventana, avisa la duda y no dice que se quitó', async () => {
+    svc.removeDepositRequest.mockRejectedValue(new Error('timeout'))
+    const { quitar } = await abrirQuitar()
+    quitar()
+    expect(await screen.findByText(reservationsEs.detail.unknownOutcome)).toBeTruthy()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(toast).not.toHaveBeenCalled()
   })
 })
