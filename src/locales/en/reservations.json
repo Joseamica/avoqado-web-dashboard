@@ -215,6 +215,12 @@
       "requestedCopy": "Advance payment requested. Copy the link and send it to the customer",
       "unpaid": "Not paid yet",
       "notCancelled": "It isn't cancelled automatically if they don't pay",
+      "notPayable": {
+        "ENDED": "It can no longer be paid: the reservation has ended",
+        "ABOVE_TOTAL": "It can't be paid: it's more than the reservation charges. Remove it and request another",
+        "HAS_BILL": "It can't be paid online: the reservation already has its bill and it's charged there",
+        "ONLINE_CHARGES_OFF": "It can't be paid: your online payments are turned off"
+      },
       "linkSentAt": "Sent by WhatsApp on {{date}}, {{time}}",
       "linkNotSent": "Not sent",
       "send": "Send by WhatsApp",
@@ -226,7 +232,7 @@
       "copied": "Link copied",
       "copyFailed": "It couldn't be copied. Copy it from here",
       "remove": "Remove advance payment",
-      "removeDescription": "The link stops working. The appointment doesn't change.",
+      "removeDescription": "The link stops working. The reservation doesn't change.",
       "removing": "Removing…",
       "removed": "Advance payment removed",
       "paid": "Paid on {{date}}",

@@ -215,6 +215,12 @@
       "requestedCopy": "Anticipo pedido. Copia la liga y mándasela al cliente",
       "unpaid": "Falta que lo pague",
       "notCancelled": "No se cancela sola si no paga",
+      "notPayable": {
+        "ENDED": "Ya no se puede pagar: la reserva ya terminó",
+        "ABOVE_TOTAL": "No se puede pagar: es más de lo que cobra la reserva. Quítalo y pide otro",
+        "HAS_BILL": "No se puede pagar en línea: la reserva ya tiene su cuenta y se cobra ahí",
+        "ONLINE_CHARGES_OFF": "No se puede pagar: tus cobros en línea están apagados"
+      },
       "linkSentAt": "Enviada por WhatsApp el {{date}}, {{time}}",
       "linkNotSent": "Sin enviar",
       "send": "Mandar por WhatsApp",
@@ -226,7 +232,7 @@
       "copied": "Liga copiada",
       "copyFailed": "No se pudo copiar sola. Cópiala de aquí",
       "remove": "Quitar anticipo",
-      "removeDescription": "La liga deja de servir. La cita no cambia.",
+      "removeDescription": "La liga deja de servir. La reserva no cambia.",
       "removing": "Quitando…",
       "removed": "Anticipo quitado",
       "paid": "Pagado el {{date}}",

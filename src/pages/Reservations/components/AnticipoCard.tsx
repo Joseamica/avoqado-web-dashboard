@@ -31,9 +31,10 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
 import { avisoDeDevolucion } from '../avisoDeDevolucion'
+import { useMesaDelGiro } from '../mesa-del-giro'
 
-/** El anticipo más chico que acepta el SERVIDOR (él lo vuelve a revisar). */
-const MINIMO = 10
+/** Sin tope, una relectura que nunca contesta dejaría el botón en «Mandando…» para siempre. */
+const TOPE_DE_RELECTURA_MS = 10_000
 
 type Aviso = { title: string; variant?: 'destructive' }
 
@@ -52,6 +53,7 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
   const { toast } = useToast()
   const { can } = useAccess()
   const { fullBasePath } = useCurrentVenue()
+  const { esComida } = useMesaDelGiro()
   const { formatDate, formatTime } = useVenueDateTime()
   const queryClient = useQueryClient()
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
@@ -62,7 +64,7 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
   const [ligaEscrita, setLigaEscrita] = useState(false)
 
   const { id, status, depositRequestedAt, depositRequestable, depositStatus, depositPayUrl, depositLinkSentAt } = reservation
-  const { depositPaidAt, depositSettledAt, refundStatus } = reservation
+  const { depositPaidAt, depositPayable, depositSettledAt, refundStatus } = reservation
   const puedeModificar = can('reservations:update')
   const porVenir = status === 'PENDING' || status === 'CONFIRMED'
 
@@ -89,8 +91,9 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
 
   const telefono = reservation.customer?.phone || reservation.guestPhone
   const mandar = porWhatsApp && !!telefono
+  const minimo = Number(depositRequestable?.min)
   const maximo = Number(depositRequestable?.max)
-  const valido = MONTO_VALIDO.test(importe) && Number(importe) >= MINIMO && Number(importe) <= maximo
+  const valido = MONTO_VALIDO.test(importe) && Number(importe) >= minimo && Number(importe) <= maximo
   const pedir = () => {
     if (!valido) return setRevisado(true)
     correr(async () => {
@@ -105,11 +108,16 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
   }
 
   const mandarLiga = () =>
-    correr(async () =>
-      (await reservationService.sendDepositLink(venueId, id)).whatsapp === 'SENT'
-        ? { title: t('detail.prepayment.sent') }
-        : { title: t('detail.prepayment.notSent'), variant: 'destructive' },
-    )
+    correr(async () => {
+      const { whatsapp } = await reservationService.sendDepositLink(venueId, id)
+      // No contesta la hora de «Enviada»: el botón se suelta ya con ella, para que nadie mande otra creyendo que no salió.
+      await Promise.race([
+        queryClient.invalidateQueries({ queryKey: ['reservation', venueId, id] }),
+        new Promise(fin => setTimeout(fin, TOPE_DE_RELECTURA_MS)),
+      ])
+      if (whatsapp === 'SENT') return { title: t('detail.prepayment.sent') }
+      return { title: t('detail.prepayment.notSent'), variant: 'destructive' }
+    })
   const copiarLiga = async (liga: string) => {
     try {
       await navigator.clipboard.writeText(liga)
@@ -133,12 +141,16 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
   if (depositRequestedAt) {
     const sinPagar = depositStatus === 'PENDING'
     // Cancelada, terminada (D681) o si ya llegó, esa liga ya no se puede pagar: nadie espera el pago.
-    const esperandoPago = sinPagar && porVenir
+    const esperandoPago = sinPagar && porVenir && depositPayable?.ok !== false
+    // Si ya llegó, el SERVIDOR contesta ARRIVED aunque también haya terminado; y terminada ya no deja quitarlo.
+    const yaTermino =
+      depositPayable?.motivo === 'ENDED' || (depositPayable?.motivo === 'ARRIVED' && new Date(reservation.endsAt) <= new Date())
     const pagadoSinUsar = depositStatus === 'PAID' && !refundStatus && !depositSettledAt
     const seDevuelve = pagadoSinUsar && !reservation.depositQuestion && status !== 'CANCELLED' && can('reservations:cancel')
     const cuanto = { amount: Currency(reservation.depositAmount) }
     const estado = () => {
       if (esperandoPago) return t('detail.prepayment.unpaid')
+      if (sinPagar && porVenir) return t(`detail.prepayment.notPayable.${depositPayable?.motivo}`, t('depositStatus.PENDING'))
       // Antes que «Ya se descontó en la caja»: si ahí le cobraron todo, trae las dos cosas y lo que importa es su devolución.
       if (refundStatus) return avisoDeDevolucion(t, refundStatus).title
       if (depositSettledAt) return t('detail.prepayment.settled')
@@ -169,17 +181,29 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
             </Button>
           )}
           {depositPayUrl && (
-            <Button size="sm" variant="outline" onClick={() => void copiarLiga(depositPayUrl)}>
+            <Button size="sm" variant="outline" onClick={() => void copiarLiga(depositPayUrl)} data-tour="reservation-prepayment-copy">
               {t('detail.prepayment.copy')}
             </Button>
           )}
-          {sinPagar && puedeModificar && (porVenir || status === 'CHECKED_IN') && (
-            <Button size="sm" variant="outline" onClick={() => setVentana('quitar')} disabled={ocupado}>
+          {sinPagar && puedeModificar && (porVenir || status === 'CHECKED_IN') && !yaTermino && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setVentana('quitar')}
+              disabled={ocupado}
+              data-tour="reservation-prepayment-remove"
+            >
               {t('detail.prepayment.remove')}
             </Button>
           )}
           {seDevuelve && (
-            <Button size="sm" variant="outline" onClick={() => setVentana('devolver')} disabled={ocupado}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setVentana('devolver')}
+              disabled={ocupado}
+              data-tour="reservation-prepayment-refund"
+            >
               {t('detail.prepayment.refund')}
             </Button>
           )}
@@ -219,6 +243,8 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
   }
 
   if (!depositRequestable || reservation.depositAmount || !porVenir || !puedeModificar) return null
+  // En comida, una reserva sin servicio es una mesa: no tiene de dónde descontar el anticipo.
+  if (esComida && !reservation.product && !reservation.services?.length && !reservation.classSessionId) return null
 
   return (
     <Tarjeta titulo={t('detail.prepayment.title')}>
@@ -236,8 +262,7 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
         {t('detail.prepayment.request')}
       </Button>
       {!depositRequestable.ok && <p className="text-muted-foreground">{depositRequestable.motivo}</p>}
-      {/* ponytail: el SERVIDOR sólo manda el texto del motivo; con su código esto dejaría de depender de cómo lo escribe. */}
-      {!depositRequestable.ok && /cobros en línea/i.test(depositRequestable.motivo ?? '') && (
+      {depositRequestable.code === 'DEPOSIT_ONLINE_CHARGES_REQUIRED' && (
         <Link
           to={`${fullBasePath}/settings/integrations`}
           className="inline-block font-medium text-primary underline-offset-4 hover:underline"
@@ -277,7 +302,7 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
           <div id="anticipo-importe-ayuda" className="text-xs">
             {revisado && !valido ? (
               <p role="alert" className="text-destructive">
-                {t('detail.prepayment.invalidAmount', { min: Currency(MINIMO), max: Currency(maximo) })}
+                {t('detail.prepayment.invalidAmount', { min: Currency(minimo), max: Currency(maximo) })}
               </p>
             ) : (
               <p className="text-muted-foreground">{t('detail.prepayment.max', { amount: Currency(maximo) })}</p>
@@ -287,7 +312,13 @@ export function AnticipoCard({ venueId, reservation, onCambio, onDudosa }: Props
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="anticipo-whatsapp">{t('detail.prepayment.sendWhatsApp')}</Label>
-            <Switch id="anticipo-whatsapp" checked={mandar} onCheckedChange={setPorWhatsApp} disabled={!telefono || ocupado} />
+            <Switch
+              id="anticipo-whatsapp"
+              checked={mandar}
+              onCheckedChange={setPorWhatsApp}
+              disabled={!telefono || ocupado}
+              data-tour="reservation-prepayment-whatsapp"
+            />
           </div>
           {!telefono && <p className="text-xs text-muted-foreground">{t('detail.prepayment.noPhone')}</p>}
         </div>

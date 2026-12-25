@@ -13,7 +13,12 @@ import commonEs from '@/locales/es/common.json'
 import reservationsEs from '@/locales/es/reservations.json'
 import type { Reservation } from '@/types/reservation'
 
-const red = vi.hoisted(() => ({ t: {} as Record<string, unknown>, permisos: [] as string[], reserva: {} as Record<string, unknown> }))
+const red = vi.hoisted(() => ({
+  t: {} as Record<string, unknown>,
+  permisos: [] as string[],
+  reserva: {} as Record<string, unknown>,
+  giro: '',
+}))
 const toast = vi.hoisted(() => vi.fn())
 const svc = vi.hoisted(() => ({
   getReservation: vi.fn(),
@@ -27,7 +32,9 @@ vi.mock('@/services/reservation.service', () => ({ default: svc, reservationServ
 vi.mock('@/services/classSession.service', () => ({ default: {} }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => red.permisos.includes(p) }) }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio' }) }))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio', venue: { type: red.giro } }),
+}))
 vi.mock('@/utils/datetime', () => ({
   useVenueDateTime: () => ({
     formatDate: (d: string) => d.slice(0, 10),
@@ -70,7 +77,7 @@ const cita = (extra: Partial<Reservation> = {}): Partial<Reservation> => ({
   statusLog: [],
   ...extra,
 })
-const sePuedePedir = { depositRequestable: { ok: true, motivo: null, max: '800' } }
+const sePuedePedir = { depositRequestable: { ok: true, motivo: null, code: null, min: '10', max: '800' } }
 const PEDIDO: Partial<Reservation> = {
   depositRequestedAt: '2027-03-01T16:00:00.000Z',
   depositAmount: 300,
@@ -94,6 +101,7 @@ const abrirFicha = async (reserva: Partial<Reservation>) => {
   )
   await screen.findByRole('heading', { name: 'Cliente' })
 }
+const guia = (nombre: string) => document.querySelector(`[data-tour="reservation-prepayment-${nombre}"]`)
 const boton = (nombre: string) => screen.queryByRole('button', { name: nombre }) as HTMLButtonElement | null
 const tocar = (nombre: string) => fireEvent.click(screen.getByRole('button', { name: nombre }))
 const avisos = () => toast.mock.calls.map(([aviso]) => aviso.title)
@@ -101,6 +109,7 @@ const avisos = () => toast.mock.calls.map(([aviso]) => aviso.title)
 beforeEach(() => {
   vi.clearAllMocks()
   red.permisos = ['reservations:read', 'reservations:update', 'reservations:cancel']
+  red.giro = 'SALON'
   svc.getReservation.mockImplementation(async () => red.reserva)
 })
 
@@ -113,8 +122,8 @@ describe('Anticipo — antes de pedirlo', () => {
   it.each(['PENDING', 'CONFIRMED'] as const)(
     'cita %s sin cobros en línea: botón apagado, el motivo y la liga para conectarlos',
     async status => {
-      const motivo = 'Para pedir anticipos conecta tus cobros en línea.'
-      await abrirFicha(cita({ status, depositRequestable: { ok: false, motivo, max: null } }))
+      const motivo = 'Este negocio todavía no recibe pagos por internet.'
+      await abrirFicha(cita({ status, depositRequestable: { ok: false, motivo, code: 'DEPOSIT_ONLINE_CHARGES_REQUIRED', max: null } }))
       expect(boton('Pedir anticipo')?.disabled).toBe(true)
       expect(screen.getByText(motivo)).toBeTruthy()
       expect(screen.getByRole('link', { name: 'Conectar cobros en línea' }).getAttribute('href')).toBe(
@@ -124,8 +133,8 @@ describe('Anticipo — antes de pedirlo', () => {
   )
 
   it('otro motivo: se enseña tal cual, sin la liga a los cobros', async () => {
-    const motivo = 'Agrega un servicio con precio a la cita para poder descontarle el anticipo.'
-    await abrirFicha(cita({ depositRequestable: { ok: false, motivo, max: null } }))
+    const motivo = 'Agrega un servicio con precio: esto no tiene que ver con tus cobros en línea.'
+    await abrirFicha(cita({ depositRequestable: { ok: false, motivo, code: 'DEPOSIT_NOT_DEDUCTIBLE', max: null } }))
     expect(screen.getByText(motivo)).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Conectar cobros en línea' })).toBeNull()
   })
@@ -139,6 +148,40 @@ describe('Anticipo — antes de pedirlo', () => {
     red.permisos = ['reservations:read']
     await abrirFicha(cita(sePuedePedir))
     expect(boton('Pedir anticipo')).toBeNull()
+  })
+
+  describe('según el giro', () => {
+    const motivo = 'Agrega un servicio con precio a la cita para poder descontarle el anticipo.'
+    const enGris = { depositRequestable: { ok: false, motivo, code: 'DEPOSIT_NOT_DEDUCTIBLE', min: null, max: null } }
+    const servicio = { id: 'p1', name: 'Servicio', price: 800, duration: 60 }
+
+    it('restaurante: una mesa sin servicio no enseña la tarjeta', async () => {
+      red.giro = 'RESTAURANT'
+      await abrirFicha(cita(enGris))
+      expect(screen.queryByText(/anticipo/i)).toBeNull()
+    })
+
+    it.each([
+      ['un servicio', { product: servicio }],
+      ['varios servicios', { services: [servicio] }],
+      ['una clase', { classSessionId: 'clase-1' }],
+    ] as [string, Partial<Reservation>][])('restaurante: si reservaron %s, sí se puede pedir', async (_que, extra) => {
+      red.giro = 'RESTAURANT'
+      await abrirFicha(cita({ ...sePuedePedir, ...extra }))
+      expect(boton('Pedir anticipo')?.disabled).toBe(false)
+    })
+
+    it('restaurante: si ya trae un anticipo, la tarjeta sale aunque no tenga servicio', async () => {
+      red.giro = 'RESTAURANT'
+      await abrirFicha(cita(PEDIDO))
+      expect(screen.getByRole('heading', { name: 'Anticipo de $300.00' })).toBeTruthy()
+    })
+
+    it('estética: una cita sin servicio la enseña en gris, con su motivo', async () => {
+      await abrirFicha(cita(enGris))
+      expect(boton('Pedir anticipo')?.disabled).toBe(true)
+      expect(screen.getByText(motivo)).toBeTruthy()
+    })
   })
 
   it('depósito en línea: sale la tarjeta «Depósito» de hoy, no la de anticipo', async () => {
@@ -176,6 +219,7 @@ describe('Anticipo — pedirlo', () => {
     expect(importe.getAttribute('inputmode')).toBe('decimal')
     expect(ventana.getByText('Máximo $800.00')).toBeTruthy()
     expect(porWhatsApp.getAttribute('aria-checked')).toBe('true')
+    expect(guia('whatsapp')).toBe(porWhatsApp)
   })
 
   it('cita sin teléfono: WhatsApp apagado, y dice qué hacer', async () => {
@@ -197,6 +241,21 @@ describe('Anticipo — pedirlo', () => {
     expect(ventana.getByRole('alert').textContent).toBe('Escribe un importe de $10.00 a $800.00, con hasta 2 decimales')
     expect(importe.getAttribute('aria-invalid')).toBe('true')
     expect(svc.requestDeposit).not.toHaveBeenCalled()
+  })
+
+  it('el mínimo es el que manda el SERVIDOR', async () => {
+    const { ventana, importe, pedir } = await abrirVentana({
+      depositRequestable: { ok: true, motivo: null, code: null, min: '20', max: '800' },
+    })
+    fireEvent.change(importe, { target: { value: '19.99' } })
+    pedir()
+    expect(ventana.getByRole('alert').textContent).toBe('Escribe un importe de $20.00 a $800.00, con hasta 2 decimales')
+    expect(svc.requestDeposit).not.toHaveBeenCalled()
+
+    svc.requestDeposit.mockReturnValue(new Promise(() => {}))
+    fireEvent.change(importe, { target: { value: '20' } })
+    pedir()
+    await waitFor(() => expect(svc.requestDeposit).toHaveBeenCalledTimes(1))
   })
 
   it.each([
@@ -264,6 +323,8 @@ describe('Anticipo — pedido y sin pagar', () => {
     expect(screen.getByText('No se cancela sola si no paga')).toBeTruthy()
     expect(screen.getByText('Sin enviar')).toBeTruthy()
     expect(boton('Mandar por WhatsApp')).toBeTruthy()
+    expect(guia('copy')).toBe(boton('Copiar liga'))
+    expect(guia('remove')).toBe(boton('Quitar anticipo'))
     expect(screen.queryByRole('heading', { name: 'Depósito' })).toBeNull()
   })
 
@@ -288,6 +349,39 @@ describe('Anticipo — pedido y sin pagar', () => {
     expect(screen.getByText('Pendiente')).toBeTruthy()
     expect(screen.queryByText('Falta que lo pague')).toBeNull()
     for (const nombre of ['Mandar por WhatsApp', 'Copiar liga', 'Quitar anticipo']) expect(boton(nombre)).toBeNull()
+  })
+
+  it.each([
+    ['ENDED', 'Ya no se puede pagar: la reserva ya terminó'],
+    ['ABOVE_TOTAL', 'No se puede pagar: es más de lo que cobra la reserva. Quítalo y pide otro'],
+    ['HAS_BILL', 'No se puede pagar en línea: la reserva ya tiene su cuenta y se cobra ahí'],
+    ['ONLINE_CHARGES_OFF', 'No se puede pagar: tus cobros en línea están apagados'],
+  ])('ya no se puede pagar (%s): dice por qué y no se manda', async (motivo, texto) => {
+    await abrirFicha(cita({ ...PEDIDO, depositPayUrl: null, depositPayable: { ok: false, motivo } }))
+    expect(screen.getByText(texto)).toBeTruthy()
+    for (const otro of ['Falta que lo pague', 'No se cancela sola si no paga', 'Sin enviar']) expect(screen.queryByText(otro)).toBeNull()
+    expect(boton('Mandar por WhatsApp')).toBeNull()
+    expect(!!boton('Quitar anticipo')).toBe(motivo !== 'ENDED')
+  })
+
+  it('se puede pagar: todo como siempre', async () => {
+    await abrirFicha(cita({ ...PEDIDO, depositPayable: { ok: true, motivo: null } }))
+    expect(screen.getByText('Falta que lo pague')).toBeTruthy()
+    for (const nombre of ['Mandar por WhatsApp', 'Copiar liga', 'Quitar anticipo']) expect(boton(nombre)).toBeTruthy()
+  })
+
+  it('llegó sin pagarlo y ya terminó: tampoco se puede quitar', async () => {
+    await abrirFicha(
+      cita({
+        ...PEDIDO,
+        status: 'CHECKED_IN',
+        depositPayUrl: null,
+        endsAt: '2020-03-15T15:00:00.000Z',
+        depositPayable: { ok: false, motivo: 'ARRIVED' },
+      }),
+    )
+    expect(screen.getByText('Pendiente')).toBeTruthy()
+    expect(boton('Quitar anticipo')).toBeNull()
   })
 
   it('ya llegó sin pagarlo: sólo se puede quitar', async () => {
@@ -323,6 +417,42 @@ describe('Anticipo — mandar la liga', () => {
     expect(svc.sendDepositLink).toHaveBeenCalledTimes(1)
     expect(svc.sendDepositLink).toHaveBeenCalledWith('v1', 'r1')
     expect(avisos()).toEqual(['Liga enviada por WhatsApp'])
+  })
+
+  it('relectura lenta: sigue «Mandando…» y otro toque no manda otro mensaje', async () => {
+    svc.sendDepositLink.mockResolvedValue({ whatsapp: 'SENT' })
+    await abrirFicha(cita(PEDIDO))
+    let releer = (_: unknown) => {}
+    svc.getReservation.mockImplementation(() => new Promise(resolve => (releer = resolve)))
+    tocar('Mandar por WhatsApp')
+    await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
+    // Ya pasó el candado del doble clic: aquí sólo lo detiene el botón.
+    await act(() => new Promise(fin => setTimeout(fin, 700)))
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Mand/ })))
+    expect(svc.sendDepositLink).toHaveBeenCalledTimes(1)
+    expect(boton('Mandando…')?.disabled).toBe(true)
+
+    releer(cita({ ...PEDIDO, depositLinkSentAt: '2027-03-02T18:30:00.000Z' }))
+    expect(await screen.findByText('Enviada por WhatsApp el 2027-03-02, 18:30')).toBeTruthy()
+    await waitFor(() => expect(avisos()).toEqual(['Liga enviada por WhatsApp']))
+    expect(boton('Volver a mandar')?.disabled).toBe(false)
+  })
+
+  it('si la relectura no contesta, a los 10 s avisa que se mandó y suelta el botón', async () => {
+    svc.sendDepositLink.mockResolvedValue({ whatsapp: 'SENT' })
+    await abrirFicha(cita(PEDIDO))
+    svc.getReservation.mockReturnValue(new Promise(() => {}))
+    vi.useFakeTimers()
+    try {
+      tocar('Mandar por WhatsApp')
+      await act(() => vi.advanceTimersByTimeAsync(9_000))
+      expect(boton('Mandando…')).toBeTruthy()
+      await act(() => vi.advanceTimersByTimeAsync(2_000))
+      expect(avisos()).toEqual(['Liga enviada por WhatsApp'])
+      expect(boton('Mandar por WhatsApp')?.disabled).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it.each(['FAILED', 'NO_PHONE'])('contesta %s: dice que no se pudo, nunca «enviada»', async whatsapp => {
@@ -383,7 +513,7 @@ describe('Anticipo — quitarlo', () => {
     await abrirFicha(cita(PEDIDO))
     tocar('Quitar anticipo')
     const ventana = within(await screen.findByRole('alertdialog'))
-    expect(ventana.getByText('La liga deja de servir. La cita no cambia.')).toBeTruthy()
+    expect(ventana.getByText('La liga deja de servir. La reserva no cambia.')).toBeTruthy()
     expect(svc.removeDepositRequest).not.toHaveBeenCalled()
     return { ventana, quitar: () => fireEvent.click(ventana.getByRole('button', { name: 'Quitar anticipo' })) }
   }
@@ -449,6 +579,7 @@ describe('Anticipo — pagado y devolverlo', () => {
     expect(screen.getByRole('heading', { name: 'Anticipo de $300.00' })).toBeTruthy()
     expect(screen.getByText('Pagado el 2027-03-03 · Se descuenta de su cuenta al marcar la llegada')).toBeTruthy()
     expect(boton('Devolver anticipo')).toBeTruthy()
+    expect(guia('refund')).toBe(boton('Devolver anticipo'))
     expect(boton('Quitar anticipo')).toBeNull()
   })
 

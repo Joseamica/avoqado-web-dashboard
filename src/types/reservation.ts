@@ -100,8 +100,16 @@ export interface Reservation {
   depositSettledAt?: string | null
   /** La liga para pagarlo; null si ya no se puede pagar. */
   depositPayUrl?: string | null
-  /** Si se puede pedir un anticipo, por qué no (texto del SERVIDOR) y hasta cuánto. */
-  depositRequestable?: { ok: boolean; motivo: string | null; max: number | string | null }
+  /** Si el pedido todavía se puede pagar y, si no, por qué (código del SERVIDOR). */
+  depositPayable?: { ok: boolean; motivo: string | null }
+  /** Si se puede pedir un anticipo, por qué no (texto y código del SERVIDOR) y de cuánto a cuánto. */
+  depositRequestable?: {
+    ok: boolean
+    motivo: string | null
+    code?: string | null
+    min?: number | string | null
+    max: number | string | null
+  }
   /** «¿Qué pasó en la caja?»: pagado y nadie lo ha usado. */
   depositQuestion?: { amount: string; since: string; orderWithoutDeposit: { id: string; orderNumber: string } | null } | null
   confirmedAt: string | null

@@ -1,5 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { AxiosError } from 'axios'
 import { http, HttpResponse } from 'msw'
+import api from '@/api'
 import { reservationService } from '@/services/reservation.service'
 import { server } from '@/test/setup'
 import { mockStore, createMockReservation, createMockWaitlistEntry } from '@/test/mocks/handlers'
@@ -402,7 +404,7 @@ describe('Reservation Service', () => {
       server.use(http.post(`${base}/*`, anotar), http.delete(`${base}/*`, anotar))
     })
 
-    it.each([
+    const OPERACIONES = [
       [
         'pedir',
         () => reservationService.requestDeposit(venueId, 'res-1', { amount: 300, sendWhatsApp: true }),
@@ -426,7 +428,9 @@ describe('Reservation Service', () => {
         'POST /no-show',
         '{"answersDepositQuestion":true}',
       ],
-    ] as const)('%s: cada toque lleva su propia llave', async (_que, tocar, ruta, cuerpo) => {
+    ] as const
+
+    it.each(OPERACIONES)('%s: cada toque lleva su propia llave', async (_que, tocar, ruta, cuerpo) => {
       await tocar()
       await tocar()
 
@@ -437,6 +441,23 @@ describe('Reservation Service', () => {
       expect(pedidos[0].llave).toBeTruthy()
       expect(pedidos[1].llave).toBeTruthy()
       expect(pedidos[0].llave).not.toBe(pedidos[1].llave)
+    })
+
+    describe('se corta la red', () => {
+      const adaptador = api.defaults.adapter
+      afterEach(() => {
+        api.defaults.adapter = adaptador
+      })
+
+      it.each(OPERACIONES)('%s: sale una sola vez, con su plazo', async (que, tocar) => {
+        const plazos: unknown[] = []
+        api.defaults.adapter = async config => {
+          plazos.push(config.timeout)
+          throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config)
+        }
+        await expect(tocar()).rejects.toThrow('Network Error')
+        expect(plazos).toEqual([que === 'quitar' ? 25_000 : 15_000])
+      })
     })
 
     it('«Llegó» y «No asistió» sueltos mandan lo mismo que hoy: sin cuerpo y sin llave', async () => {
