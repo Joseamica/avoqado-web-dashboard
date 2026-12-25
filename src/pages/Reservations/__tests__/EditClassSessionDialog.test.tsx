@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EditClassSessionDialog } from '../components/EditClassSessionDialog'
 
@@ -14,7 +15,7 @@ vi.mock('react-i18next', () => ({
     i18n: { language: 'es' },
   }),
 }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => access.allowed.includes(p) }) }))
 vi.mock('@/utils/datetime', () => ({
@@ -85,6 +86,7 @@ const pintar = () => {
       <QueryClientProvider client={qc}>
         <EditClassSessionDialog open onOpenChange={cerrar} sessionId="s1" />
       </QueryClientProvider>,
+      { wrapper: MemoryRouter },
     ),
   }
 }
@@ -360,6 +362,21 @@ describe('EditClassSessionDialog — quitar a alguien con la lista vieja', () =>
     await waitFor(() => expect(m.remove).toHaveBeenCalledWith('v1', 's1', 'r0'))
     await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-session', 'v1', 's1'] }))
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-sessions', 'v1'] })
+  })
+})
+
+// hz:0e9fdf20:D1 — con la clase empezada, quitarla devolvería un anticipo que quizá ya le descontaron en la caja.
+describe('EditClassSessionDialog — quitar a alguien con su anticipo sin usar', () => {
+  it('409 DEPOSIT_NEEDS_ANSWER → enseña lo que dice el SERVIDOR, y su nombre abre su reserva, que es donde se contesta', async () => {
+    const message = 'Cliente 0 trae $300.00 de anticipo y su cita ya empezó. Primero di qué pasó en la caja'
+    m.remove.mockRejectedValue({ response: { status: 409, data: { code: 'DEPOSIT_NEEDS_ANSWER', message } } })
+    pintar()
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Quitar de la clase' }))[0])
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'classSession.removeConfirm' }))
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: message, variant: 'destructive' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.getByRole('link', { name: 'Cliente 0' }).getAttribute('href')).toBe('/venues/mi-negocio/reservations/r0')
   })
 })
 

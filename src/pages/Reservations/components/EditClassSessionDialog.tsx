@@ -4,6 +4,7 @@ import { AlertTriangle, Download, Loader2, Trash2, Users, X } from 'lucide-react
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 
@@ -67,7 +68,7 @@ interface EditClassSessionDialogProps {
 export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditClassSessionDialogProps) {
   const { t } = useTranslation('reservations')
   const { t: tCommon } = useTranslation()
-  const { venueId } = useCurrentVenue()
+  const { venueId, fullBasePath } = useCurrentVenue()
   const { venueTimezone, formatDate, formatTime } = useVenueDateTime()
   const queryClient = useQueryClient()
   const { toast } = useToast()
@@ -544,7 +545,13 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                         return (
                           <div key={a.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-muted/50 text-sm">
                             <div className="min-w-0">
-                              <span className="font-medium truncate block">{nombre}</span>
+                              <Link
+                                to={`${fullBasePath}/reservations/${a.id}`}
+                                className="block truncate font-medium underline-offset-4 hover:underline"
+                                data-tour="class-attendee-open"
+                              >
+                                {nombre}
+                              </Link>
                               {conQueEntro(a)}
                               {(a.guestPhone || a.customer?.phone) && (
                                 <span className="text-xs text-muted-foreground">{a.guestPhone || a.customer?.phone}</span>
