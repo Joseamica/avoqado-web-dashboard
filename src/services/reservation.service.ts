@@ -147,10 +147,11 @@ export const reservationService = {
     return response.data
   },
 
-  async markNoShow(venueId: string, id: string, answersDepositQuestion?: true): Promise<Reservation> {
+  /** `deposit`: qué se hace con lo que ya pagó (hz:0e9fdf20:D4). Sobre una que ya está en «No se presentó», contesta sólo eso. */
+  async markNoShow(venueId: string, id: string, answersDepositQuestion?: true, deposit?: 'REFUND' | 'KEEP'): Promise<Reservation> {
     const url = `/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show`
-    const response = await (answersDepositQuestion
-      ? api.post(url, { answersDepositQuestion }, conLlave())
+    const response = await (answersDepositQuestion || deposit
+      ? api.post(url, { answersDepositQuestion, deposit }, conLlave())
       : api.post(url, undefined, PLAZO_DE_UN_CAMBIO))
     return response.data
   },
@@ -193,6 +194,12 @@ export const reservationService = {
 
   async settleDepositRequest(venueId: string, id: string): Promise<{ reservation: Reservation }> {
     const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/deposit-request/settled`, undefined, conLlave())
+    return response.data
+  },
+
+  /** hz:0e9fdf20:D4: el negocio se queda con lo que pagó quien no vino o canceló. */
+  async keepDeposit(venueId: string, id: string): Promise<{ reservation: Reservation }> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/deposit-request/keep`, undefined, conLlave())
     return response.data
   },
 

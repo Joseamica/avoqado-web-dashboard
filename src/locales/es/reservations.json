@@ -264,16 +264,20 @@
       "settled": {
         "label": "Sí vino: ya se los descontamos",
         "hint": "No se devuelve nada ni se le escribe. No se puede cambiar"
-      }
+      },
+      "save": "Guardar respuesta",
+      "came": "Sí vino",
+      "back": "Regresar"
     },
     "depositQuestion": {
-      "title": "Anticipo sin usar: {{amount}} · ¿Qué pasó en la caja?",
+      "title": "{{Word}} sin usar: {{amount}} · ¿Qué pasó en la caja?",
+      "discountFirst": "Descuéntale los {{amount}} en la caja y contesta aquí",
       "askManager": "Pide a un gerente que conteste",
       "askManagerIfAll": "Si ya le cobraron todo, pide a un gerente que conteste.",
       "registering": "Registrando…",
       "notCharged": {
         "label": "Todavía no le cobramos",
-        "hint": "Se marca su llegada y su cuenta sale con el anticipo descontado"
+        "hint": "Se marca su llegada y su cuenta sale con el {{word}} descontado"
       },
       "remainder": {
         "label": "Le cobramos sólo lo que faltaba",
@@ -292,7 +296,7 @@
       "confirmEarly": "Se marca su llegada ahora y se abre su cuenta. Su cita es a las {{time}}",
       "cannotUndo": "Su llegada ya no se podrá deshacer.",
       "cannotChange": "Esta respuesta ya no se podrá cambiar.",
-      "orderWithoutDeposit": "Su cuenta {{folio}} se abrió sin descontar el anticipo.",
+      "orderWithoutDeposit": "Su cuenta {{folio}} se abrió sin descontar el {{word}}.",
       "undoCheckIn": "Si todavía no le cobras, toca «Deshacer llegada» y vuelve a marcarla",
       "orderNotOpened": "Su llegada quedó marcada, pero no se abrió su cuenta. Vuelve a tocar «Todavía no le cobramos»"
     },
@@ -1003,7 +1007,7 @@
     "title": "¿Deshacer la llegada de {{name}}?",
     "markedAt": "Se marcó a las {{time}} del {{date}}.",
     "description": "La reserva regresa a como estaba antes de marcarla. Si al llegar se abrió su cuenta y sigue sin cobrar, también se cancela.",
-    "depositKept": "El anticipo pagado en línea se conserva en la reserva.",
+    "depositKept": "El {{word}} pagado en línea se conserva en la reserva.",
     "success": "Llegada deshecha",
     "alreadyUndone": "Esta llegada ya estaba deshecha",
     "anotherArrival": "Esa llegada ya se deshizo. La de ahora es otra, más nueva: revísala.",

@@ -6,12 +6,15 @@ import { Button } from '@/components/ui/button'
 import { useAccess } from '@/hooks/use-access'
 import { cn } from '@/lib/utils'
 import reservationService from '@/services/reservation.service'
+import type { DepositAnswer, DepositDecision, Reservation } from '@/types/reservation'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
 import { avisoDeDevolucion } from '../avisoDeDevolucion'
+import { palabraDelDeposito } from '../destinoDelDeposito'
 import { useAccionDelAnticipo, type Aviso, type PropsDelAnticipo } from '../useAccionDelAnticipo'
 import { Ventana } from './AnticipoCard'
+import { DestinoDelDeposito } from './DestinoDelDeposito'
 import { AMBER_PANEL } from './UndoNoShow'
 
 /** Con más que esto por delante, «Todavía no le cobramos» puede ser cierto sin que el cliente haya llegado. */
@@ -28,7 +31,11 @@ interface Respuesta {
   contestar: () => Promise<Aviso>
 }
 
-/** hz:0e9fdf20:D1: el anticipo quedó pagado y nadie sabe si en la caja se descontó. El sistema no decide sobre ese dinero: pregunta. */
+/**
+ * hz:0e9fdf20:D1: el anticipo quedó pagado y nadie sabe si en la caja se descontó. El sistema no decide sobre ese dinero: pregunta.
+ * hz:0e9fdf20:D4: también lo pagado al reservar. Si el SERVIDOR manda `depositDecision`, sólo se ofrece lo que trae. En una cancelada o
+ * en «No se presentó», primero qué se hace con el dinero; lo de la caja, detrás de «Sí vino».
+ */
 export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAnticipo & { canUndoCheckIn: boolean }) {
   const { venueId, reservation } = props
   const { t } = useTranslation('reservations')
@@ -37,14 +44,22 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   const [elegida, setElegida] = useState<Respuesta['cual'] | null>(null)
   /** Lo que dice la ventana abierta, guardado al tocar: si la ficha se repinta, no se cierra ni cambia. */
   const [porConfirmar, setPorConfirmar] = useState('')
-  const { ocupado, apagado, correr, pintar } = useAccionDelAnticipo(props, () => setElegida(null))
+  const [destino, setDestino] = useState<DepositAnswer | null>(null)
+  const [siVino, setSiVino] = useState(false)
+  const { ocupado, apagado, correr, pintar, contestada } = useAccionDelAnticipo(props, () => {
+    setElegida(null)
+    setDestino(null)
+    setSiVino(false)
+  })
 
-  const { id, status, startsAt, depositQuestion: pregunta } = reservation
+  const { id, status, startsAt, depositQuestion, depositDecision: decision } = reservation
+  const pregunta = decision === undefined ? depositQuestion : decision?.options.length && decision
   if (!pregunta) return null
 
-  const cuanto = { amount: Currency(Number(pregunta.amount)) }
-  const titulo = t('detail.depositQuestion.title', cuanto)
-  const cuentaSinAnticipo = pregunta.orderWithoutDeposit
+  const cuanto = { amount: Currency(Number(pregunta.amount)), ...palabraDelDeposito(t, reservation) }
+  const cuentaSinAnticipo = depositQuestion?.orderWithoutDeposit
+  /** Un SERVIDOR anterior no lo dice: se decide como en D1. */
+  const sePuede = (opcion: DepositDecision['options'][number], sinDecision = true) => decision?.options.includes(opcion) ?? sinDecision
   // La llegada que corrige un «No se presentó» ya no se deshace; en una Completada tampoco hay cómo cambiar la respuesta.
   const porque = status === 'NO_SHOW' ? 'cannotUndo' : status === 'COMPLETED' ? 'cannotChange' : null
   const sinRegreso = porque ? ` ${t(`detail.depositQuestion.${porque}`)}` : ''
@@ -55,7 +70,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   const todas: Respuesta[] = [
     {
       cual: 'notCharged',
-      sale: status !== 'COMPLETED' && !cuentaSinAnticipo,
+      sale: sePuede('NOT_CHARGED', status !== 'COMPLETED' && !cuentaSinAnticipo),
       confirma: () =>
         !yaLlego && new Date(startsAt).getTime() - Date.now() > UNA_HORA_MS
           ? t('detail.depositQuestion.confirmEarly', { time: formatTime(startsAt) })
@@ -67,51 +82,110 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
           pintar({ status: llegada.status })
           return { title: t('detail.depositQuestion.orderNotOpened'), variant: 'destructive' }
         }
-        pintar({ status: llegada.status, depositQuestion: null })
+        pintar({ ...contestada, status: llegada.status })
         return { title: t('toasts.checkInSuccess') }
       },
     },
     {
       cual: 'remainder',
-      sale: true,
+      sale: sePuede('CHARGED_REMAINDER'),
       renglon: sinDevolver,
       confirma: () => sinRegreso && `${sinDevolver}.${sinRegreso}`,
       contestar: async () => {
         const { reservation: nueva } = await reservationService.settleDepositRequest(venueId, id)
-        pintar({ depositQuestion: null, ...nueva })
+        pintar({ ...contestada, ...nueva })
         return { title: t('detail.prepayment.settled') }
       },
     },
     {
       cual: 'all',
-      sale: can('reservations:cancel'),
+      sale: sePuede('CHARGED_ALL') && can('reservations:cancel'),
       confirma: () => t('detail.depositQuestion.confirmAll', cuanto) + sinRegreso,
       esperando: t('detail.prepayment.refundSending'),
       contestar: async () => {
         const { reservation: nueva } = await reservationService.refundDepositRequest(venueId, id, true)
-        pintar({ depositQuestion: null, ...nueva })
+        pintar({ ...contestada, ...nueva })
         return avisoDeDevolucion(t, nueva.refundStatus)
       },
     },
     {
       cual: 'noShow',
-      sale: !yaLlego,
+      sale: sePuede('NO_SHOW') && !yaLlego,
       confirma: () => t('detail.noShow.description'),
       esperando: t('detail.noShow.marking'),
       contestar: async () => {
         const marcada = await reservationService.markNoShow(venueId, id, true)
-        pintar({ status: marcada.status, depositQuestion: null })
+        pintar({ ...contestada, status: marcada.status })
         return { title: t('toasts.noShowSuccess') }
       },
     },
   ]
 
+  const deLaCaja = todas.filter(respuesta => respuesta.sale)
+
+  const destinos = (['REFUND', 'KEEP', 'SETTLED'] as const).filter(opcion => sePuede(opcion, false))
+  if (destinos.length && !(siVino && deLaCaja.length)) {
+    const contestado = destinos.find(opcion => opcion === destino)
+    const enviar: Record<DepositAnswer, () => Promise<Reservation>> = {
+      // Si a quien no vino la marcaron «Sí llegó» en ese rato, esto contesta error; la otra ruta le cancelaría su cuenta.
+      REFUND: async () =>
+        status === 'NO_SHOW'
+          ? reservationService.markNoShow(venueId, id, undefined, 'REFUND')
+          : (await reservationService.refundDepositRequest(venueId, id)).reservation,
+      KEEP: async () => (await reservationService.keepDeposit(venueId, id)).reservation,
+      SETTLED: async () => (await reservationService.settleDepositRequest(venueId, id)).reservation,
+    }
+    const guardar = (cual: DepositAnswer) =>
+      correr(async () => {
+        const { depositStatus, refundStatus, refundFailedReason, depositSettledAt } = await enviar[cual]()
+        pintar({ ...contestada, depositStatus, refundStatus, refundFailedReason, depositSettledAt })
+        // Cómo quedó, no qué se pidió: si otra persona acababa de contestar que se los queda, no hay ninguna devolución.
+        if (refundStatus) return avisoDeDevolucion(t, refundStatus)
+        return { title: t(depositSettledAt ? 'detail.prepayment.settled' : `depositStatus.${depositStatus}`) }
+      })
+    const queHacemos = t('detail.depositDecision.title', cuanto)
+    return (
+      <section aria-label={queHacemos} className={cn(AMBER_PANEL, 'mb-4 space-y-3')}>
+        {can('reservations:cancel') ? (
+          <>
+            <DestinoDelDeposito reservation={reservation} opciones={destinos} valor={destino} onCambio={setDestino} disabled={apagado} />
+            <Button
+              size="sm"
+              disabled={apagado || !contestado}
+              onClick={() => contestado && guardar(contestado)}
+              data-tour="reservation-deposit-save"
+            >
+              {ocupado && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {ocupado ? t('detail.depositQuestion.registering') : t('detail.depositDecision.save')}
+            </Button>
+          </>
+        ) : (
+          <>
+            <p className="font-medium">{queHacemos}</p>
+            <p>{t('detail.depositQuestion.askManager')}</p>
+          </>
+        )}
+        {deLaCaja.length > 0 && can('reservations:update') && (
+          <div>
+            <Button size="sm" variant="outline" disabled={apagado} onClick={() => setSiVino(true)} data-tour="reservation-deposit-came">
+              {t('detail.depositDecision.came')}
+            </Button>
+          </div>
+        )}
+      </section>
+    )
+  }
+
+  const titulo = t('detail.depositQuestion.title', cuanto)
+  // En una mesa no hay cuenta que abrir con él descontado: lo descuenta quien cobra.
+  const loDescuentaLaCaja =
+    decision && ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(status) && !sePuede('NOT_CHARGED') && !cuentaSinAnticipo
   return (
     <section aria-label={titulo} className={cn(AMBER_PANEL, 'mb-4 space-y-3')}>
       <p className="font-medium">{titulo}</p>
       {cuentaSinAnticipo && (
         <p>
-          {t('detail.depositQuestion.orderWithoutDeposit', { folio: cuentaSinAnticipo.orderNumber })}
+          {t('detail.depositQuestion.orderWithoutDeposit', { ...cuanto, folio: cuentaSinAnticipo.orderNumber })}
           {canUndoCheckIn && ` ${t('detail.depositQuestion.undoCheckIn')}`}
         </p>
       )}
@@ -119,47 +193,51 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
         <p>{t('detail.depositQuestion.askManager')}</p>
       ) : (
         <div className="space-y-2">
-          {todas
-            .filter(respuesta => respuesta.sale)
-            .map(({ cual, renglon, confirma, esperando = t('detail.depositQuestion.registering'), contestar }) => {
-              const texto = t(`detail.depositQuestion.${cual}.label`)
-              return (
-                <Fragment key={cual}>
-                  <Button
-                    variant="outline"
-                    className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 text-left"
-                    disabled={apagado}
-                    onClick={() => {
-                      const antes = confirma()
-                      setElegida(cual)
-                      setPorConfirmar(antes)
-                      if (!antes) correr(contestar)
-                    }}
-                    data-tour={`reservation-prepayment-answer-${cual}`}
-                  >
-                    <span className="flex items-center font-medium">
-                      {ocupado && elegida === cual && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      {ocupado && elegida === cual ? esperando : texto}
-                    </span>
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {renglon ?? t(`detail.depositQuestion.${cual}.hint`, cuanto)}
-                    </span>
-                  </Button>
-                  <Ventana
-                    tour={`reservation-prepayment-answer-${cual}`}
-                    abierta={elegida === cual && !!porConfirmar}
-                    onCerrar={() => setElegida(null)}
-                    titulo={texto}
-                    descripcion={porConfirmar}
-                    boton={texto}
-                    esperando={esperando}
-                    ocupado={ocupado}
-                    onAceptar={() => correr(contestar)}
-                  />
-                </Fragment>
-              )
-            })}
-          {!can('reservations:cancel') && <p>{t('detail.depositQuestion.askManagerIfAll')}</p>}
+          {loDescuentaLaCaja && <p>{t('detail.depositQuestion.discountFirst', cuanto)}</p>}
+          {deLaCaja.map(({ cual, renglon, confirma, esperando = t('detail.depositQuestion.registering'), contestar }) => {
+            const texto = t(`detail.depositQuestion.${cual}.label`)
+            return (
+              <Fragment key={cual}>
+                <Button
+                  variant="outline"
+                  className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 text-left"
+                  disabled={apagado}
+                  onClick={() => {
+                    const antes = confirma()
+                    setElegida(cual)
+                    setPorConfirmar(antes)
+                    if (!antes) correr(contestar)
+                  }}
+                  data-tour={`reservation-prepayment-answer-${cual}`}
+                >
+                  <span className="flex items-center font-medium">
+                    {ocupado && elegida === cual && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {ocupado && elegida === cual ? esperando : texto}
+                  </span>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {renglon ?? t(`detail.depositQuestion.${cual}.hint`, cuanto)}
+                  </span>
+                </Button>
+                <Ventana
+                  tour={`reservation-prepayment-answer-${cual}`}
+                  abierta={elegida === cual && !!porConfirmar}
+                  onCerrar={() => setElegida(null)}
+                  titulo={texto}
+                  descripcion={porConfirmar}
+                  boton={texto}
+                  esperando={esperando}
+                  ocupado={ocupado}
+                  onAceptar={() => correr(contestar)}
+                />
+              </Fragment>
+            )
+          })}
+          {!can('reservations:cancel') && sePuede('CHARGED_ALL') && <p>{t('detail.depositQuestion.askManagerIfAll')}</p>}
+          {destinos.length > 0 && (
+            <Button size="sm" variant="ghost" disabled={apagado} onClick={() => setSiVino(false)} data-tour="reservation-deposit-back">
+              {t('detail.depositDecision.back')}
+            </Button>
+          )}
         </div>
       )}
     </section>

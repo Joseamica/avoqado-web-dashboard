@@ -264,16 +264,20 @@
       "settled": {
         "label": "They came: it was already taken off",
         "hint": "Nothing is refunded and we don't write to them. This can't be changed"
-      }
+      },
+      "save": "Save answer",
+      "came": "They came",
+      "back": "Back"
     },
     "depositQuestion": {
-      "title": "Unused advance payment: {{amount}} · What happened at the register?",
+      "title": "Unused {{word}}: {{amount}} · What happened at the register?",
+      "discountFirst": "Take {{amount}} off at the register and answer here",
       "askManager": "Ask a manager to answer",
       "askManagerIfAll": "If they already paid in full, ask a manager to answer.",
       "registering": "Saving…",
       "notCharged": {
         "label": "We haven't charged them yet",
-        "hint": "Checks them in and their bill opens with the advance payment taken off"
+        "hint": "Checks them in and their bill opens with the {{word}} taken off"
       },
       "remainder": {
         "label": "We only charged what was left",
@@ -292,7 +296,7 @@
       "confirmEarly": "This marks them as arrived now and opens their bill. Their appointment is at {{time}}",
       "cannotUndo": "You won't be able to undo their arrival.",
       "cannotChange": "This answer can't be changed later.",
-      "orderWithoutDeposit": "Their bill {{folio}} was opened without taking off the advance payment.",
+      "orderWithoutDeposit": "Their bill {{folio}} was opened without taking off the {{word}}.",
       "undoCheckIn": "If you haven't charged them yet, tap “Undo arrival” and check them in again",
       "orderNotOpened": "They're checked in, but their bill wasn't opened. Tap “We haven't charged them yet” again"
     },

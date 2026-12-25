@@ -54,7 +54,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
   const puedeModificar = can('reservations:update')
   const porVenir = status === 'PENDING' || status === 'CONFIRMED'
 
-  const { ocupado, apagado, correr, pintar } = useAccionDelAnticipo(props, () => setVentana(null))
+  const { ocupado, apagado, correr, pintar, contestada } = useAccionDelAnticipo(props, () => setVentana(null))
 
   const telefono = reservation.customer?.phone || reservation.guestPhone
   const minimo = Number(depositRequestable?.min)
@@ -99,7 +99,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
   const devolver = () =>
     correr(async () => {
       const { reservation: nueva } = await reservationService.refundDepositRequest(venueId, id)
-      pintar({ depositQuestion: null, ...nueva })
+      pintar({ ...contestada, ...nueva })
       return avisoDeDevolucion(t, nueva.refundStatus)
     })
 

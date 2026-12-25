@@ -6,6 +6,8 @@ import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import type { Reservation } from '@/types/reservation'
 
+import { yaContestada } from './destinoDelDeposito'
+
 export type Aviso = { title: string; variant?: 'destructive' }
 
 export interface PropsDelAnticipo {
@@ -23,7 +25,8 @@ export const claveDeCambio = (venueId: string, id?: string) => ['cambio-de-reser
 export const claveDelAnticipo = (venueId: string, id?: string) => [...claveDeCambio(venueId, id), 'anticipo']
 
 /** hz:0e9fdf20:D1: lo que se toca de un anticipo sale una vez por toque, y sin respuesta no se afirma nada. */
-export function useAccionDelAnticipo({ venueId, reservation: { id }, onCambio, onDudosa }: PropsDelAnticipo, cerrar: () => void) {
+export function useAccionDelAnticipo({ venueId, reservation, onCambio, onDudosa }: PropsDelAnticipo, cerrar: () => void) {
+  const { id } = reservation
   const { t } = useTranslation('reservations')
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -55,5 +58,7 @@ export function useAccionDelAnticipo({ venueId, reservation: { id }, onCambio, o
     /** Lo que contestó el SERVIDOR se ve ya, sin esperar a la relectura. Si no dijo si se puede pagar, lo de antes ya no vale. */
     pintar: (nueva: Partial<Reservation>) =>
       queryClient.setQueryData<Reservation>(['reservation', venueId, id], prev => prev && { ...prev, depositPayable: undefined, ...nueva }),
+    /** Lo que se pinta con la respuesta: ya no hay nada que preguntar, salvo lo que ella diga. */
+    contestada: yaContestada(reservation),
   }
 }

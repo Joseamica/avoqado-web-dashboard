@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next'
+
 import type { DepositAnswer, Reservation } from '@/types/reservation'
 
 /**
@@ -11,6 +13,15 @@ export function depositoAlCancelar(
   if (d?.onCancel === 'REFUND') return { deposit: 'REFUND', falta: false }
   if (d?.onCancel !== 'ASK') return { falta: false }
   return valor && d.cancelOptions.includes(valor) ? { deposit: valor, falta: false } : { falta: true }
+}
+
+/** Lo que pide el personal es un «anticipo»; lo que se paga al reservar en línea, un «depósito». */
+export function palabraDelDeposito(
+  t: TFunction<'reservations'>,
+  r: Pick<Reservation, 'depositRequestedAt'>,
+): { Word: string; word: string } {
+  const Word = t(r.depositRequestedAt ? 'detail.prepayment.title' : 'detail.deposit.title')
+  return { Word, word: Word.toLowerCase() }
 }
 
 /** La cita cuando ya se contestó por su dinero, mientras se relee. Lo que el SERVIDOR no manda sigue sin venir. */

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import api from '@/api'
 import { BreadcrumbProvider } from '@/context/BreadcrumbContext'
+import reservationsEn from '@/locales/en/reservations.json'
 import commonEs from '@/locales/es/common.json'
 import reservationsEs from '@/locales/es/reservations.json'
 import type { DepositDecision, Reservation } from '@/types/reservation'
@@ -50,10 +51,11 @@ void textos.init({
   lng: 'es',
   initAsync: false,
   interpolation: { escapeValue: false },
-  resources: { es: { common: commonEs, reservations: reservationsEs } },
+  resources: { es: { common: commonEs, reservations: reservationsEs }, en: { reservations: reservationsEn } },
 })
 for (const ns of ['common', 'reservations']) red.t[ns] = textos.getFixedT('es', ns)
 
+import { palabraDelDeposito } from '../../destinoDelDeposito'
 import ReservationDetail from '../../ReservationDetail'
 
 const QUE_HACEMOS = '¿Qué hacemos con sus $300.00?'
@@ -114,6 +116,7 @@ const boton = (name: string | RegExp) => screen.queryByRole('button', { name }) 
 /** El nombre de una opción trae también su renglón: se busca por la respuesta, que va primero. */
 const opcion = (texto: string) => screen.queryByRole('radio', { name: new RegExp(`^${texto}`) })
 const opciones = () => screen.queryAllByRole('radio').map(r => (r.closest('label') ?? r).textContent)
+const avisos = () => toast.mock.calls.map(([aviso]) => aviso.title)
 const marcadas = () => screen.queryAllByRole('radio', { checked: true })
 /** Ya no vuelve a contestar: lo que se ve sale de lo que dejó la acción, no de releer. */
 const relecturaDetenida = () => svc.getReservation.mockReturnValue(new Promise(() => {}))
@@ -286,6 +289,254 @@ describe('Cancelar una cita que el cliente ya pagó en línea', () => {
   })
 })
 
+describe('La ficha pregunta por lo que ya pagó', () => {
+  const TODAVIA = 'Todavía no le cobramos'
+  const FALTABA = 'Le cobramos sólo lo que faltaba'
+  const TODO = 'Le cobramos todo'
+  const NO_VINO = 'No vino'
+  const EN_CAJA = 'Depósito sin usar: $300.00 · ¿Qué pasó en la caja?'
+  const DESCUENTALE = 'Descuéntale los $300.00 en la caja y contesta aquí'
+  const GUARDAR = 'Guardar respuesta'
+  const PIDE = 'Pide a un gerente que conteste'
+  const DE_LA_CAJA = ['NOT_CHARGED', 'CHARGED_REMAINDER', 'CHARGED_ALL'] as const
+
+  const pide = (options: DepositDecision['options'], extra: Partial<Reservation> = {}) =>
+    cita({ ...decision({ options, onCancel: extra.status === 'CONFIRMED' || !extra.status ? 'REFUND' : null }), ...extra })
+  const panel = () => screen.queryByRole('region', { name: EN_CAJA }) ?? screen.queryByRole('region', { name: QUE_HACEMOS })
+  const botones = () =>
+    within(panel()!)
+      .queryAllByRole('button')
+      .map(b => b.textContent)
+  const tocar = (texto: string) => fireEvent.click(within(panel()!).getByRole('button', { name: new RegExp(`^${texto}`) }))
+  const guardar = () => boton(GUARDAR)!
+  /** El SERVIDOR ya lo guardó, pero la relectura no llega. */
+  const queda =
+    (extra: Partial<Reservation>, conSobre = true) =>
+    async () => {
+      relecturaDetenida()
+      const { depositDecision: _d, depositRefundable: _r, ...nueva } = cita(extra)
+      return conSobre ? { reservation: nueva } : nueva
+    }
+
+  it('antes de su día no se pregunta nada, aunque venga la pregunta de antes', async () => {
+    const depositQuestion = { amount: '300', since: '2027-03-15T06:00:00.000Z', orderWithoutDeposit: null }
+    await abrirFicha(pide([], { depositQuestion }))
+    expect(screen.queryByText(/¿Qué pasó en la caja\?/)).toBeNull()
+    expect(screen.queryByText(QUE_HACEMOS)).toBeNull()
+  })
+
+  it('su día: la pregunta de la caja con sus cuatro respuestas, y dice «depósito»', async () => {
+    await abrirFicha(pide([...DE_LA_CAJA, 'NO_SHOW']))
+    expect(within(panel()!).getByText(EN_CAJA)).toBeTruthy()
+    expect(botones()).toEqual([
+      `${TODAVIA}Se marca su llegada y su cuenta sale con el depósito descontado`,
+      `${FALTABA}Se marca su llegada. No se cobra ni se devuelve nada`,
+      `${TODO}Se le regresan $300.00 a su tarjeta`,
+      `${NO_VINO}Se marca «No se presentó»`,
+    ])
+    expect(screen.queryByText(DESCUENTALE)).toBeNull()
+    expect(opciones()).toEqual([])
+  })
+
+  it.each(['CONFIRMED', 'CHECKED_IN'] as const)('una mesa (%s): no hay cuenta que abrir, así que dice dónde descontarlo', async status => {
+    const vivas = status === 'CONFIRMED' ? (['NO_SHOW'] as const) : []
+    await abrirFicha(pide(['CHARGED_REMAINDER', 'CHARGED_ALL', ...vivas], { status }))
+    expect(within(panel()!).getByText(DESCUENTALE)).toBeTruthy()
+    expect(panel()!.textContent).not.toContain(TODAVIA)
+    expect(botones().map(b => b!.startsWith(FALTABA) || b!.startsWith(TODO) || b!.startsWith(NO_VINO))).toEqual(
+      Array(2 + vivas.length).fill(true),
+    )
+  })
+
+  it('su cuenta ya se abrió sin descontarlo: dice cuál, no que se lo descuente en la caja', async () => {
+    const depositQuestion = { amount: '300', since: '2027-03-15T06:00:00.000Z', orderWithoutDeposit: { id: 'o1', orderNumber: 'A-15' } }
+    await abrirFicha(pide(['CHARGED_REMAINDER', 'CHARGED_ALL'], { status: 'CHECKED_IN', depositQuestion }))
+    expect(within(panel()!).getByText(/^Su cuenta A-15 se abrió sin descontar el depósito\./)).toBeTruthy()
+    expect(screen.queryByText(DESCUENTALE)).toBeNull()
+  })
+
+  it('Completada: sólo lo que el SERVIDOR deja contestar', async () => {
+    await abrirFicha(pide(['CHARGED_REMAINDER', 'CHARGED_ALL'], { status: 'COMPLETED' }))
+    expect(botones()).toEqual([`${FALTABA}No se cobra ni se devuelve nada`, `${TODO}Se le regresan $300.00 a su tarjeta`])
+    expect(screen.queryByText(DESCUENTALE)).toBeNull()
+  })
+
+  it('sin permiso de cancelar no sale «Le cobramos todo»; a quién pedírselo se dice sólo si se puede contestar', async () => {
+    const PIDE_SI_TODO = 'Si ya le cobraron todo, pide a un gerente que conteste.'
+    red.permisos = ['reservations:read', 'reservations:update']
+    const cerrar = await abrirFicha(pide([...DE_LA_CAJA, 'NO_SHOW']))
+    expect(botones().some(b => b!.startsWith(TODO))).toBe(false)
+    expect(screen.getByText(PIDE_SI_TODO)).toBeTruthy()
+    cerrar()
+    await abrirFicha(pide(['NOT_CHARGED', 'CHARGED_REMAINDER', 'NO_SHOW']))
+    expect(screen.queryByText(PIDE_SI_TODO)).toBeNull()
+  })
+
+  it.each([
+    [TODAVIA, svc.checkIn, { status: 'CHECKED_IN' }, false],
+    [FALTABA, svc.settleDepositRequest, { status: 'CHECKED_IN', depositSettledAt: '2027-03-15T16:00:00.000Z' }, true],
+    [TODO, svc.refundDepositRequest, { status: 'CHECKED_IN', refundStatus: 'PENDING' }, true],
+    [NO_VINO, svc.markNoShow, { status: 'NO_SHOW' }, false],
+  ] as const)('contestar «%s»: la pregunta se va aunque la relectura tarde', async (texto, llamada, extra, conSobre) => {
+    await abrirFicha(pide([...DE_LA_CAJA, 'NO_SHOW'], { startsAt: '2026-03-15T14:00:00.000Z', endsAt: '2026-03-15T15:00:00.000Z' }))
+    llamada.mockImplementation(queda(extra, conSobre))
+    tocar(texto)
+    if (texto === TODO || texto === NO_VINO)
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: texto }))
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+    expect(llamada.mock.calls).toEqual([texto === FALTABA ? ['v1', 'r1'] : ['v1', 'r1', true]])
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(panel()).toBeNull()
+  })
+
+  describe('cancelada o «No se presentó»', () => {
+    it.each([
+      ['CANCELLED', DEVOLVER, svc.refundDepositRequest, ['v1', 'r1'], { refundStatus: 'PENDING' }, 'Devolución en proceso'],
+      ['CANCELLED', QUEDAR, svc.keepDeposit, ['v1', 'r1'], { depositStatus: 'FORFEITED' }, 'Retenido'],
+      [
+        'CANCELLED',
+        SI_VINO_DESCONTADO,
+        svc.settleDepositRequest,
+        ['v1', 'r1'],
+        { depositSettledAt: '2027-03-15T16:00:00.000Z' },
+        'Ya se descontó en la caja',
+      ],
+      ['NO_SHOW', DEVOLVER, svc.markNoShow, ['v1', 'r1', undefined, 'REFUND'], { refundStatus: 'SUCCEEDED' }, 'Devuelto'],
+      ['NO_SHOW', QUEDAR, svc.keepDeposit, ['v1', 'r1'], { depositStatus: 'FORFEITED' }, 'Retenido'],
+      // Otra persona acababa de contestar que se los queda: el SERVIDOR contesta 200 sin devolver nada.
+      ['NO_SHOW', DEVOLVER, svc.markNoShow, ['v1', 'r1', undefined, 'REFUND'], { depositStatus: 'FORFEITED' }, 'Retenido'],
+    ] as const)(
+      '%s, «%s»: se guarda una vez, dice cómo quedó y la pregunta se va aunque la relectura tarde',
+      async (status, texto, llamada, enviado, extra, aviso) => {
+        const suyas: DepositDecision['options'] = status === 'CANCELLED' ? ['REFUND', 'KEEP', 'SETTLED'] : ['REFUND', 'KEEP']
+        await abrirFicha(pide(suyas, { status }))
+        expect(within(panel()!).getByRole('radiogroup', { name: QUE_HACEMOS })).toBeTruthy()
+        expect(marcadas()).toEqual([])
+        expect(guardar().disabled).toBe(true)
+        expect(screen.queryByText(/¿Qué pasó en la caja\?/)).toBeNull()
+
+        llamada.mockImplementation(queda({ status, ...extra }, llamada !== svc.markNoShow))
+        fireEvent.click(opcion(texto)!)
+        const aceptar = guardar()
+        expect(aceptar.disabled).toBe(false)
+        fireEvent.click(aceptar)
+        fireEvent.click(aceptar)
+        await waitFor(() => expect(avisos()).toEqual([aviso]))
+        expect(llamada.mock.calls).toEqual([enviado])
+        await waitFor(() => expect(panel()).toBeNull())
+        expect(opciones()).toEqual([])
+      },
+    )
+
+    it('no vino, o sí vino y nadie lo marcó: «Sí vino» enseña lo de la caja ahí mismo y «Regresar» vuelve', async () => {
+      await abrirFicha(pide(['REFUND', 'KEEP', ...DE_LA_CAJA], { status: 'NO_SHOW' }))
+      expect(opciones()).toHaveLength(2)
+      expect(botones()).toEqual([GUARDAR, 'Sí vino'])
+      fireEvent.click(opcion(QUEDAR)!)
+
+      tocar('Sí vino')
+      expect(within(panel()!).getByText(EN_CAJA)).toBeTruthy()
+      expect(opciones()).toEqual([])
+      expect(botones()).toEqual([
+        `${TODAVIA}Se marca su llegada y su cuenta sale con el depósito descontado`,
+        `${FALTABA}Se marca su llegada. No se cobra ni se devuelve nada`,
+        `${TODO}Se le regresan $300.00 a su tarjeta`,
+        'Regresar',
+      ])
+
+      tocar('Regresar')
+      expect(opciones()).toHaveLength(2)
+      expect(botones()).toEqual([GUARDAR, 'Sí vino'])
+    })
+
+    it('contestar «Sí vino» manda lo de la caja', async () => {
+      await abrirFicha(pide(['REFUND', 'KEEP', ...DE_LA_CAJA], { status: 'NO_SHOW' }))
+      svc.settleDepositRequest.mockImplementation(queda({ status: 'CHECKED_IN', depositSettledAt: '2027-03-15T16:00:00.000Z' }))
+      tocar('Sí vino')
+      tocar(FALTABA)
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: FALTABA }))
+      await waitFor(() => expect(svc.settleDepositRequest.mock.calls).toEqual([['v1', 'r1']]))
+      await waitFor(() => expect(panel()).toBeNull())
+    })
+
+    it('su clase se canceló: no hay respuestas de la caja, y «Sí vino» no sale', async () => {
+      await abrirFicha(pide(['REFUND', 'KEEP'], { status: 'NO_SHOW' }))
+      expect(botones()).toEqual([GUARDAR])
+    })
+
+    it('sin permiso de cancelar: se lo pide a un gerente, y puede decir que sí vino', async () => {
+      red.permisos = ['reservations:read', 'reservations:update']
+      const cerrar = await abrirFicha(pide(['REFUND', 'KEEP', ...DE_LA_CAJA], { status: 'NO_SHOW' }))
+      expect(within(panel()!).getByText(QUE_HACEMOS)).toBeTruthy()
+      expect(within(panel()!).getByText(PIDE)).toBeTruthy()
+      expect(opciones()).toEqual([])
+      expect(botones()).toEqual(['Sí vino'])
+      cerrar()
+
+      red.permisos = ['reservations:read']
+      await abrirFicha(pide(['REFUND', 'KEEP', ...DE_LA_CAJA], { status: 'NO_SHOW' }))
+      expect(within(panel()!).getByText(PIDE)).toBeTruthy()
+      expect(botones()).toEqual([])
+    })
+
+    it('alguien contestó antes: dice qué contestó, relee y no deja nada marcado', async () => {
+      await abrirFicha(pide(['REFUND', 'KEEP'], { status: 'CANCELLED' }))
+      const message = 'Ya se pidió devolver su depósito.'
+      svc.keepDeposit.mockRejectedValue({ response: { status: 409, data: { code: 'DEPOSIT_ALREADY_ANSWERED', message } } })
+      fireEvent.click(opcion(QUEDAR)!)
+      fireEvent.click(guardar())
+      await waitFor(() => expect(avisos()).toEqual([message]))
+      await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
+      expect(marcadas()).toEqual([])
+      expect(guardar().disabled).toBe(true)
+    })
+
+    it('sin respuesta del SERVIDOR: avisa la duda y no se manda otra vez', async () => {
+      await abrirFicha(pide(['REFUND', 'KEEP'], { status: 'CANCELLED' }))
+      svc.keepDeposit.mockRejectedValue({ message: 'Network Error' })
+      fireEvent.click(opcion(QUEDAR)!)
+      fireEvent.click(guardar())
+      expect(await screen.findByText(reservationsEs.detail.unknownOutcome)).toBeTruthy()
+      expect(toast).not.toHaveBeenCalled()
+      expect(svc.keepDeposit).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it.each([
+    [null, 'El depósito pagado en línea se conserva en la reserva.'],
+    ['2027-03-01T16:00:00.000Z', 'El anticipo pagado en línea se conserva en la reserva.'],
+  ])('«Deshacer llegada» dice qué se conserva, con su palabra (pedido: %s)', async (depositRequestedAt, texto) => {
+    await abrirFicha(cita({ status: 'CHECKED_IN', depositDecision: null, depositRequestedAt }))
+    fireEvent.click(boton('Deshacer llegada')!)
+    expect((await screen.findByRole('alertdialog')).textContent).toContain(texto)
+  })
+})
+
+it('en inglés también: con anticipo se lee como antes, y con depósito dice «deposit»', () => {
+  const en = textos.getFixedT('en', 'reservations')
+  const leer = (depositRequestedAt: string | null) => {
+    const palabra = palabraDelDeposito(en, { depositRequestedAt })
+    return [
+      en('detail.depositQuestion.title', { ...palabra, amount: '$300.00' }),
+      en('detail.depositQuestion.notCharged.hint', palabra),
+      en('detail.depositQuestion.orderWithoutDeposit', { ...palabra, folio: 'A-15' }),
+      en('undoCheckIn.depositKept', palabra),
+    ]
+  }
+  expect(leer('2027-03-01T16:00:00.000Z')).toEqual([
+    'Unused advance payment: $300.00 · What happened at the register?',
+    'Checks them in and their bill opens with the advance payment taken off',
+    'Their bill A-15 was opened without taking off the advance payment.',
+    'The deposit paid online stays on the reservation.',
+  ])
+  expect(leer(null)).toEqual([
+    'Unused deposit: $300.00 · What happened at the register?',
+    'Checks them in and their bill opens with the deposit taken off',
+    'Their bill A-15 was opened without taking off the deposit.',
+    'The deposit paid online stays on the reservation.',
+  ])
+})
+
 /** El servicio de verdad: la ruta, el cuerpo y la llave que salen a la red. */
 describe('lo que sale a la red', () => {
   const adaptador = api.defaults.adapter
@@ -321,10 +572,23 @@ describe('lo que sale a la red', () => {
       'DELETE /reservations/r1',
       { reason: 'Se equivocó', deposit: 'REFUND' },
     ],
+    ['el negocio se los queda', s => s.keepDeposit('v1', 'r1'), 'POST /reservations/r1/deposit-request/keep', null],
+    [
+      'devolver a quien no vino',
+      s => s.markNoShow('v1', 'r1', undefined, 'REFUND'),
+      'POST /reservations/r1/no-show',
+      { deposit: 'REFUND' },
+    ],
+    [
+      '«No vino» diciendo qué se hace',
+      s => s.markNoShow('v1', 'r1', true, 'KEEP'),
+      'POST /reservations/r1/no-show',
+      { answersDepositQuestion: true, deposit: 'KEEP' },
+    ],
   ] as [string, Parameters<typeof enviado>[0], string, unknown][])('%s: con su llave y su plazo', async (_caso, tocar, ruta, cuerpo) => {
     const salio = await enviado(tocar)
     expect(salio).toMatchObject({ ruta, plazo: 15_000 })
-    expect(JSON.parse(salio.cuerpo)).toEqual(cuerpo)
+    expect(JSON.parse(salio.cuerpo || 'null')).toEqual(cuerpo)
     expect(salio.llave).toBeTruthy()
     expect((await enviado(tocar)).llave).not.toBe(salio.llave)
   })
