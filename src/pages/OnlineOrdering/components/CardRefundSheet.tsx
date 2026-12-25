@@ -563,6 +563,8 @@ export function CardRefundSheet({
   // Qué le pasa al pedido: ya reembolsado no se dice (el SERVIDOR contesta ENTREGADO, «se queda como está», también del que se acaba de
   // cerrar). Uno que este panel no conoce no pinta nada.
   const efectoVisto = enDuda ? enDuda.body.efecto : seen?.efecto
+  // hz:24d26862:D8: lo pagado con un paquete no es dinero de la tarjeta; se dice antes de confirmar si vuelve solo.
+  const creditoTexto = list.data?.credito && formulario ? t(`cardRefund.credito.${list.data.credito}`, { defaultValue: '' }) : ''
   const efectoTexto = efectoVisto && formulario ? t(`cardRefund.efecto.${efectoVisto}`, { defaultValue: '' }) : ''
   // Avisar a cocina: con el efecto que se sabe; sin él (servidor viejo), por el estado, y sólo cuando la lectura ya dijo que no viene.
   const efectoLeido = enDuda?.body.efecto ?? efecto
@@ -591,6 +593,7 @@ export function CardRefundSheet({
             {formulario ? t(nadie ? 'cardRefund.nadie.description' : 'cardRefund.description') : sinFormulario}
             {/* hz:be9ff982:D1: qué le pasa al pedido, dicho por el SERVIDOR (`efecto`). */}
             {efectoTexto && <span className="block font-medium">{efectoTexto}</span>}
+            {creditoTexto && <span className="block font-medium">{creditoTexto}</span>}
             {/* D661: «Cancelar y devolver» no avisa a nadie; quien devuelve le avisa a cocina (límite declarado de la promesa). */}
             {avisarACocina && <span className="block">{t('cardRefund.nadie.kitchen')}</span>}
           </DialogDescription>

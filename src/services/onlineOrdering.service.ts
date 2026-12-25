@@ -11,6 +11,7 @@ import type {
   CardRefundReason,
   CardRefundResolveMethod,
   CardRefundResult,
+  CreditoAlDevolver,
   EfectoDeDevolucion,
   Inbox,
   GuardadoCancelOutcome,
@@ -137,13 +138,14 @@ export const getOnlineOrder = async (venueId: string, orderId: string): Promise<
   }
 }
 
-/** hz:be9ff982:D1 · `efecto` va junto a `data`: qué le pasa al pedido si se reembolsa ahora. No viene en «Mi equipo» ni en un servidor viejo. */
+/** hz:be9ff982:D1 · `efecto` va junto a `data`: qué le pasa al pedido si se reembolsa ahora. No viene en «Mi equipo» ni en un servidor viejo.
+ * hz:24d26862:D8 · `credito`: qué pasa con lo que pagó con un paquete; no viene si no usó ninguno. */
 export const listCardRefunds = async (
   venueId: string,
   orderId: string,
-): Promise<{ refunds: CardRefund[]; efecto?: EfectoDeDevolucion }> => {
-  const { data, efecto } = (await api.get(`${base(venueId)}/orders/${orderId}/card-refunds`)).data
-  return { refunds: data, efecto }
+): Promise<{ refunds: CardRefund[]; efecto?: EfectoDeDevolucion; credito?: CreditoAlDevolver }> => {
+  const { data, efecto, credito } = (await api.get(`${base(venueId)}/orders/${orderId}/card-refunds`)).data
+  return { refunds: data, efecto, credito }
 }
 
 /**
