@@ -336,19 +336,20 @@ export default function OrganizationTerminals() {
     },
   })
 
+  const avisaElRechazo = (err: any) =>
+    toast({
+      variant: 'destructive',
+      title: t('terminals.actions.error'),
+      description: err.response?.data?.message ?? err.message,
+    })
+
   const deleteMutation = useMutation({
     mutationFn: (terminalId: string) => deleteOrgTerminal(orgId!, terminalId),
     onSuccess: () => {
       invalidateTerminals()
       toast({ title: t('terminals.toast.deleted') })
     },
-    onError: (err: any) => {
-      toast({
-        variant: 'destructive',
-        title: t('terminals.actions.error'),
-        description: err.response?.data?.message ?? err.message,
-      })
-    },
+    onError: avisaElRechazo,
   })
 
   const activationCodeMutation = useMutation({
@@ -357,6 +358,7 @@ export default function OrganizationTerminals() {
       invalidateTerminals()
       toast({ title: t('terminals.toast.activationCodeGenerated'), description: data.activationCode })
     },
+    onError: avisaElRechazo,
   })
 
   const revokeSessionsMutation = useMutation({
@@ -384,6 +386,7 @@ export default function OrganizationTerminals() {
       invalidateTerminals()
       toast({ title: t('terminals.toast.remoteActivationSent') })
     },
+    onError: avisaElRechazo,
   })
 
   const commandMutation = useMutation({
