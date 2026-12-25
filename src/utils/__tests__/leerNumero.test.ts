@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decimalesDe, leerImporte, leerNumero, normalizarNumero } from '../leerNumero'
+import { decimalesDe, importeIlegible, leerImporte, leerNumero, normalizarNumero } from '../leerNumero'
 
 // D43 (hz:77bc0e80:D43): parseFloat cortaba en la coma («12,50» → 12) y la orden de compra se guardaba sin aviso.
 describe('leerNumero', () => {
@@ -71,7 +71,7 @@ describe('leerImporte', () => {
       ['12,50', 12.5],
       ['0,500', 0.5],
       ['1200.5', 1200.5],
-      ['1234,125', 1234.125],
+      ['1200.500', 1200.5],
     ] as const)
       expect(leerImporte(texto), texto).toBe(n)
   })
@@ -79,5 +79,14 @@ describe('leerImporte', () => {
   it('lo que no se puede leer da null', () => {
     for (const malo of ['', '   ', 'abc', '1,2,0', '12.50 2', '1 200', '1200abc', '-1,200', '1,', '$'])
       expect(leerImporte(malo), malo).toBeNull()
+  })
+
+  it('🔴 no hay centavos de tres cifras: «1,2345» o «1234,567» no se recortan a otra cantidad', () => {
+    for (const malo of ['1,2345', '1234,567', '1200.555']) expect(leerImporte(malo), malo).toBeNull()
+  })
+
+  it('se avisa que no se puede leer, pero no mientras se escribe', () => {
+    for (const texto of ['1 200', '1,2,0', '1200abc', '1.2.3']) expect(importeIlegible(texto), texto).toBe(true)
+    for (const texto of ['', ' ', '$', '1,', '1,200.', '1200', '1,200.50']) expect(importeIlegible(texto), texto).toBe(false)
   })
 })

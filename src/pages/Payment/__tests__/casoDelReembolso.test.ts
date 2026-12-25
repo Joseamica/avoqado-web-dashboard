@@ -33,6 +33,27 @@ describe('casoDelReembolso', () => {
     expect(casoDelReembolso(enLinea('STRIPE_CONNECT', { idempotencyKey: 'pi_123' }))).toBe('STRIPE')
   })
 
+  it('🔴 la tarjeta que cobró OTRA terminal y se anotó en el POS llega como «Otro»: también lleva aviso', () => {
+    const otra = { method: 'OTHER', source: 'POS' }
+    expect(casoDelReembolso({ ...otra, externalSource: 'Tarjeta (terminal externa)' })).toBe('OTRA_TERMINAL')
+    for (const tenderSatFormaPago of ['04', '28'])
+      expect(casoDelReembolso({ ...otra, externalSource: 'Terminal del banco', tenderSatFormaPago })).toBe('OTRA_TERMINAL')
+    // Aunque se anotara desde nuestra terminal: no la cobró ella.
+    expect(casoDelReembolso({ ...otra, source: 'TPV', tenderSatFormaPago: '04' })).toBe('OTRA_TERMINAL')
+  })
+
+  it('no son esa tarjeta: el pedido de una app de reparto, los medios de sistema, una tarjeta de regalo ni otra forma del SAT', () => {
+    const otro = { method: 'OTHER', source: 'POS', tenderSatFormaPago: '04' }
+    expect(casoDelReembolso({ ...otro, source: 'DELIVERY_PLATFORM' })).toBeUndefined()
+    expect(casoDelReembolso({ ...otro, tenderSystemKind: 'GIFT_CARD' })).toBeUndefined()
+    expect(casoDelReembolso({ method: 'OTHER', source: 'POS', externalSource: 'Tarjeta de regalo' })).toBeUndefined()
+    expect(casoDelReembolso({ ...otro, tenderSatFormaPago: '03', externalSource: 'Transferencia' })).toBeUndefined()
+  })
+
+  it('el efectivo sale de la caja, venga de donde venga', () => {
+    expect(casoDelReembolso({ method: 'CASH', source: 'WEB', ecommerceMerchant: null })).toBeUndefined()
+  })
+
   it('lo demás queda como siempre', () => {
     for (const method of ['CASH', 'BANK_TRANSFER', 'DIGITAL_WALLET', 'CRYPTOCURRENCY', 'OTHER', null, undefined])
       expect(casoDelReembolso({ method, source: 'TPV' }), String(method)).toBeUndefined()

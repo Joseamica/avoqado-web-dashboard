@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/hooks/use-toast'
 import { Currency } from '@/utils/currency'
-import { leerImporte } from '@/utils/leerNumero'
+import { importeIlegible, leerImporte } from '@/utils/leerNumero'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Minus, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -173,8 +173,7 @@ export function IssueRefundSheet({
   }, [open, lineas.length])
 
   // «Por importe»: UNA cantidad, ya en centavos cerrados, para el máximo, el botón y lo que se manda. Ilegible o vacío = 0 (botón apagado).
-  const importeLeido = leerImporte(amountStr)
-  const parsedAmount = Math.round((importeLeido ?? 0) * 100) / 100
+  const parsedAmount = Math.round((leerImporte(amountStr) ?? 0) * 100) / 100
 
   // Items tab computed
   const selectedItems = useMemo(
@@ -522,8 +521,7 @@ export function IssueRefundSheet({
               onReasonChange={setReason}
               reasons={reasons}
               overLimit={!cabeEnCentavos(parsedAmount, maxPorImporte)}
-              // A media escritura («1,») todavía no: el texto rojo parpadearía en cada importe con coma.
-              ilegible={/[^\s$.,]\s*$/.test(amountStr) && importeLeido === null}
+              ilegible={importeIlegible(amountStr)}
               paymentTipAmount={paymentTipAmount}
               includeTip={includeTip}
               onIncludeTipChange={setIncludeTip}

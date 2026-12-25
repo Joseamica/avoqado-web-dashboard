@@ -26,9 +26,15 @@ export const leerNumero = (texto: string): number | null => {
 /**
  * Un importe en pesos (reembolso, SPEI). Igual que `leerNumero`, salvo la única lectura dudosa: «1,500» o «$12,500» son MILES, como ya
  * lo lee el POS (hz:bbceb700:D14). Con `parseFloat`, «1,200» se anotaba como un reembolso de $1.20 (hz:866db0a4:D3).
+ * Más de dos decimales («1234,567») no es un importe: `null`, en vez de recortarlo a otra cantidad.
  */
-export const leerImporte = (texto: string): number | null =>
-  leerNumero(/^\s*(\$\s*)?[1-9]\d{0,2},\d{3}\s*$/.test(texto) ? texto.replace(',', '') : texto)
+export const leerImporte = (texto: string): number | null => {
+  const t = normalizarNumero(/^\s*(\$\s*)?[1-9]\d{0,2},\d{3}\s*$/.test(texto) ? texto.replace(',', '') : texto)
+  return t === null || decimalesDe(t) > 2 ? null : Number(t)
+}
+
+/** ¿Se le avisa que ese importe no se puede leer? A media escritura («1,», «$») todavía no: el aviso parpadearía. */
+export const importeIlegible = (texto: string) => /[^\s$.,]\s*$/.test(texto) && leerImporte(texto) === null
 
 /** Cuántos decimales trae lo escrito, sin contar ceros al final («12.500» → 1). */
 export const decimalesDe = (canonico: string) => (canonico.split('.')[1] ?? '').replace(/0+$/, '').length

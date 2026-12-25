@@ -932,8 +932,8 @@
         "STRIPE": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde tu cuenta de Stripe.",
         "MERCADO_PAGO": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde tu cuenta de Mercado Pago.",
         "EN_LINEA": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde la cuenta con la que cobras en línea.",
-        "TERMINAL_AVOQADO": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Para devolvérselo, haz el reembolso en la terminal; ahí se anota solo, no lo anotes también aquí.",
-        "OTRA_TERMINAL": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Devuélveselo en la terminal donde pagó."
+        "TERMINAL_AVOQADO": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Para devolvérselo, haz el reembolso en la terminal; ahí se anota solo, no lo anotes también aquí. Si la terminal no te deja, pídelo a soporte y, cuando lo devuelvan, anótalo aquí.",
+        "OTRA_TERMINAL": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo en la terminal o la app donde pagó."
       },
       "paidWith": "Se cobró con",
       "confirm": "Anotar reembolso",

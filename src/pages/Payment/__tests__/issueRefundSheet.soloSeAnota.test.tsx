@@ -28,8 +28,8 @@ const AVISOS = {
   STRIPE: `${SOLO} Si todavía no se lo devuelves, hazlo desde tu cuenta de Stripe.`,
   MERCADO_PAGO: `${SOLO} Si todavía no se lo devuelves, hazlo desde tu cuenta de Mercado Pago.`,
   EN_LINEA: `${SOLO} Si todavía no se lo devuelves, hazlo desde la cuenta con la que cobras en línea.`,
-  TERMINAL_AVOQADO: `${SOLO} Para devolvérselo, haz el reembolso en la terminal; ahí se anota solo, no lo anotes también aquí.`,
-  OTRA_TERMINAL: `${SOLO} Devuélveselo en la terminal donde pagó.`,
+  TERMINAL_AVOQADO: `${SOLO} Para devolvérselo, haz el reembolso en la terminal; ahí se anota solo, no lo anotes también aquí. Si la terminal no te deja, pídelo a soporte y, cuando lo devuelvan, anótalo aquí.`,
+  OTRA_TERMINAL: `${SOLO} Si todavía no se lo devuelves, hazlo en la terminal o la app donde pagó.`,
 } as const
 const CASOS = Object.entries(AVISOS) as [keyof typeof AVISOS, string][]
 

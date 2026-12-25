@@ -128,7 +128,6 @@ describe('BancosSpei (flujo real)', () => {
     ['$1,200', 1200, '$1,200.00'],
     ['1,200.50', 1200.5, '$1,200.50'],
     ['150,50', 150.5, '$150.50'],
-    ['99.999', 100, '$100.00'],
   ])('🔴 el monto «%s» se revisa y se envía como %d', async (escrito, enviado, enPantalla) => {
     const { financialConnectionAPI } = await import('@/services/financialConnection.service')
     renderPage()
@@ -145,7 +144,15 @@ describe('BancosSpei (flujo real)', () => {
     expect(vi.mocked(financialConnectionAPI.sendSpeiOut).mock.calls[0][2]).toMatchObject({ amount: enviado })
   })
 
-  it.each(['1,2,0', '12.50 2', '1.2.3', '$', '0', '0.001'])('🔴 con el monto «%s» no se puede revisar el envío', async escrito => {
+  it('🔴 un monto que no se puede leer lo dice, no sólo apaga el botón', async () => {
+    renderPage()
+    await fillValidForm()
+    expect(screen.queryByText('hub.spei.amountUnreadable')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('hub.spei.fields.amount'), { target: { value: '1 200' } })
+    expect(screen.getByText('hub.spei.amountUnreadable')).toBeInTheDocument()
+  })
+
+  it.each(['1,2,0', '12.50 2', '1.2.3', '$', '0', '0.001', '99.999'])('🔴 con el monto «%s» no se puede revisar el envío', async escrito => {
     renderPage()
     await fillValidForm()
     fireEvent.change(screen.getByLabelText('hub.spei.fields.amount'), { target: { value: escrito } })

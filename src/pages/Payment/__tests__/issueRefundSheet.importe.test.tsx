@@ -53,8 +53,6 @@ describe('IssueRefundSheet — el importe escrito', () => {
     ['1,200.50', 120050, 'Reembolsar $1,200.50'],
     ['12,50', 1250, 'Reembolsar $12.50'],
     ['1200', 120000, 'Reembolsar $1,200.00'],
-    // Más de dos decimales: lo que dice el botón es lo que se manda.
-    ['10.006', 1001, 'Reembolsar $10.01'],
   ])('🔴 «%s» manda %d centavos y el botón dice «%s»', async (escrito, centavos, boton) => {
     const user = montar()
     await escribir(user, escrito)

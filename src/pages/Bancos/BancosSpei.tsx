@@ -21,7 +21,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Currency } from '@/utils/currency'
-import { leerImporte } from '@/utils/leerNumero'
+import { importeIlegible, leerImporte } from '@/utils/leerNumero'
 import { isValidClabe } from '@/utils/clabe'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
@@ -234,7 +234,14 @@ function SpeiForm({ venueId, accounts }: { venueId: string; accounts: BancosData
                   value={amount}
                   // El espacio se queda para que dos celdas pegadas («12.50 2») no se junten en otra cantidad: `leerImporte` las rechaza.
                   onChange={e => setAmount(e.target.value.replace(/[^\d.,$\s]/g, ''))}
+                  aria-invalid={importeIlegible(amount)}
+                  aria-describedby={importeIlegible(amount) ? 'spei-amount-unreadable' : undefined}
                 />
+                {importeIlegible(amount) && (
+                  <p id="spei-amount-unreadable" role="status" className="text-xs text-destructive">
+                    {t('hub.spei.amountUnreadable')}
+                  </p>
+                )}
               </div>
             </div>
 
