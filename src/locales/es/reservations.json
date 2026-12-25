@@ -938,7 +938,7 @@
       "minHoursBefore": "Horas mínimas antes",
       "minHoursBeforeHelp": "Horas antes del inicio para poder cancelar",
       "forfeitDeposit": "Perder depósito al cancelar",
-      "forfeitDepositTooltip": "Cuando un cliente cancela dentro de la ventana mínima, el depósito no se reembolsa.",
+      "forfeitDepositTooltip": "Si cancelas una reservación con menos horas que la ventana mínima, te preguntamos si te quedas con el depósito. Apagado, se devuelve siempre que canceles antes de la hora.",
       "noShowFee": "Cargo por no presentarse",
       "noShowFeeHelp": "Porcentaje del depósito que se cobra",
       "allowReschedule": "Permitir cambio de horario",

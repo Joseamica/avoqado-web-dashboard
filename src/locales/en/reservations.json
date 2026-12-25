@@ -938,7 +938,7 @@
       "minHoursBefore": "Minimum hours before",
       "minHoursBeforeHelp": "Hours before start to allow cancellation",
       "forfeitDeposit": "Forfeit deposit on cancel",
-      "forfeitDepositTooltip": "When a customer cancels inside the minimum window, the deposit is not refunded.",
+      "forfeitDepositTooltip": "If you cancel a booking inside the minimum window, we ask whether you keep the deposit. When it's off, it's always refunded if you cancel before the start time.",
       "noShowFee": "No Show fee",
       "noShowFeeHelp": "Percentage of deposit charged",
       "allowReschedule": "Allow rescheduling",
