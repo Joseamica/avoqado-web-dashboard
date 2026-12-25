@@ -161,7 +161,10 @@ export function UndoNoShowButton({
       // Con un pendiente abierto el aviso lo lleva: desde la lista de la clase la fila desaparece y, si no, nadie lo vería.
       const abiertos = result.correction.resolvedAt ? [] : result.correction.pending
       toast({
-        title: result.outcome === 'ALREADY_UNDONE' ? t('undoNoShow.alreadyUndone') : t('undoNoShow.success'),
+        // hz:0e9fdf20:D1: con el anticipo pagado, el SERVIDOR abre su cuenta al corregir; si no pudo, nadie más lo diría.
+        ...(result.orderError
+          ? { title: t('undoNoShow.orderNotOpened'), variant: 'destructive' as const }
+          : { title: result.outcome === 'ALREADY_UNDONE' ? t('undoNoShow.alreadyUndone') : t('undoNoShow.success') }),
         // Si otra persona ya tenía su lugar, se dice: la corrección no se lo regresa (hz:ea4f509b:D2, Codex r2 #5).
         description:
           [

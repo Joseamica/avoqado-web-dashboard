@@ -116,8 +116,12 @@ function FichaDeReserva() {
     enabled: !!reservationId,
     // hz:ea4f509b:D2 (Codex r8 A#7): «En proceso: se termina sola» la termina el SERVIDOR; mientras siga así, la ficha se relee sola.
     // Con un 403 (le quitaron el permiso) deja de consultar; el aviso de carga dice que no tiene permiso (Codex r9 #3).
-    refetchInterval: query =>
-      !esSinPermiso(query.state.error) && query.state.data?.refundStatus === 'PENDING' ? 30_000 : false,
+    // hz:0e9fdf20:D1: igual con el anticipo pedido, mientras el cliente no lo paga.
+    refetchInterval: ({ state: { data, error } }) => {
+      const faltaPagarlo =
+        data?.depositRequestedAt && data.depositStatus === 'PENDING' && (data.status === 'PENDING' || data.status === 'CONFIRMED')
+      return !esSinPermiso(error) && (data?.refundStatus === 'PENDING' || faltaPagarlo) ? 30_000 : false
+    },
   })
   const { data: reservation, isLoading } = reservationQuery
 
@@ -136,7 +140,8 @@ function FichaDeReserva() {
   // tanto (otra pestaña, la clienta desde su liga, el MCP), el SERVIDOR contesta 409 RESERVATION_CHANGED sin tocar nada: se avisa
   // con su texto («La reserva cambió: ahora es …»), se vuelve a leer y el panel se va a la reserva vigente.
   // Lo mismo si otra persona ya la confirmó, completó o canceló: el SERVIDOR dice en qué estado quedó (no es un error de quien toca).
-  // hz:0e9fdf20:D1: y si no hubo respuesta, no se sabe si quedó: no es un error.
+  // hz:0e9fdf20:D1: y si no hubo respuesta, no se sabe si quedó: no es un error. Si falta contestar «¿Qué pasó en la caja?», al releer
+  // aparece la pregunta.
   const alFallar = (error: any) => {
     if (esRespuestaDudosa(error)) return quedoEnDuda(reservationId!)
     const data = error?.response?.data
@@ -146,7 +151,7 @@ function FichaDeReserva() {
         ? { title: t('toasts.alreadyChanged', { status: t(`status.${yaEsta}`) }) }
         : { title: tCommon('error'), description: data?.message || t('toasts.error'), variant: 'destructive' },
     )
-    if (!yaEsta && data?.code !== 'RESERVATION_CHANGED') return
+    if (!yaEsta && data?.code !== 'RESERVATION_CHANGED' && data?.code !== 'DEPOSIT_NEEDS_ANSWER') return
     setShowCancelDialog(false)
     setShowNoShowDialog(false)
     queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
@@ -970,7 +975,9 @@ function FichaDeReserva() {
                   date: formatDate(deshacerLlegadaDe.checkedInAt),
                 })} `}
               {t('undoCheckIn.description')}
-              {(deshacerLlegadaDe ?? reservation).depositStatus === 'PAID' && ` ${t('undoCheckIn.depositKept')}`}
+              {(deshacerLlegadaDe ?? reservation).depositStatus === 'PAID' &&
+                !(deshacerLlegadaDe ?? reservation).refundStatus &&
+                ` ${t('undoCheckIn.depositKept')}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

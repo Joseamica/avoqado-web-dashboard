@@ -223,6 +223,52 @@ describe('ReservationDetail — devolución del depósito', () => {
     }
   })
 
+  // hz:0e9fdf20:D1: RECEPCIÓN pide el anticipo por teléfono y espera en la ficha; seguía en «Falta que lo pague» con el cliente ya pagado.
+  const conAnticipo = (extra: Partial<Reservation> = {}): Reservation => ({
+    ...createTestReservation('CONFIRMED'),
+    depositAmount: 300,
+    depositRequestedAt: '2026-03-10T10:00:00.000Z',
+    depositStatus: 'PENDING',
+    ...extra,
+  })
+
+  it.each(['PENDING', 'CONFIRMED'] as const)(
+    '🔴 anticipo pedido, cita %s: la ficha se entera sola del pago y deja de releer',
+    async status => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        mockReservation = conAnticipo({ status })
+        await renderDetail()
+        expect(screen.getByText('detail.prepayment.unpaid')).toBeDefined()
+
+        mockReservation = conAnticipo({ status, depositStatus: 'PAID', depositPaidAt: '2026-03-10T10:05:00.000Z' })
+        await act(() => vi.advanceTimersByTimeAsync(31_000))
+        await waitFor(() => expect(screen.getByText(/detail\.prepayment\.paidUpcoming/)).toBeDefined())
+        const lecturas = svc.getReservation.mock.calls.length
+        await act(() => vi.advanceTimersByTimeAsync(120_000))
+        expect(svc.getReservation).toHaveBeenCalledTimes(lecturas)
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it.each([
+    ['ya nadie lo puede pagar (cancelada)', { status: 'CANCELLED' }],
+    ['es el depósito de una reserva en línea', { depositRequestedAt: null }],
+  ] as [string, Partial<Reservation>][])('sin pagar, pero %s: no se relee sola', async (_caso, extra) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      mockReservation = conAnticipo(extra)
+      await renderDetail()
+      const lecturas = svc.getReservation.mock.calls.length
+      await act(() => vi.advanceTimersByTimeAsync(120_000))
+      expect(svc.getReservation).toHaveBeenCalledTimes(lecturas)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   // Codex r9 #3 (A#7): la cancelación ya trae «en proceso». Aunque la relectura de después falle (red mala), la ficha enseña lo que
   // contestó «Cancelar» y se sigue releyendo cada 30 s hasta que la devolución termina (antes se quedaba en «Pagado» sin consultar).
   it('🔴 cancelar con depósito: arranca la consulta con la respuesta de cancelar, aunque falle la relectura', async () => {
@@ -276,10 +322,13 @@ describe('ReservationDetail — devolución del depósito', () => {
     expect(within(historial).getByText('status.CANCELLED')).toBeDefined()
   })
 
-  it('🔴 en proceso y la consulta contesta 403: deja de consultar y lo dice', async () => {
+  it.each([
+    ['en proceso', () => cancelada({ refundStatus: 'PENDING' }), 'detail.deposit.refundInProgress'],
+    ['anticipo sin pagar', () => conAnticipo(), 'detail.prepayment.unpaid'],
+  ])('🔴 %s y la consulta contesta 403: deja de consultar y lo dice', async (_caso, reserva, loUltimo) => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
-      mockReservation = cancelada({ refundStatus: 'PENDING' })
+      mockReservation = reserva()
       await renderDetail()
       svc.getReservation.mockReset()
       svc.getReservation.mockRejectedValue({ response: { status: 403, data: { message: 'Sin permiso' } } })
@@ -290,7 +339,7 @@ describe('ReservationDetail — devolución del depósito', () => {
       await act(() => vi.advanceTimersByTimeAsync(120_000))
       expect(svc.getReservation).toHaveBeenCalledTimes(llamadas)
       // Lo último que se supo sigue a la vista.
-      expect(screen.getByText('detail.deposit.refundInProgress')).toBeDefined()
+      expect(screen.getByText(loUltimo)).toBeDefined()
     } finally {
       vi.useRealTimers()
     }
@@ -1768,12 +1817,15 @@ describe('ReservationDetail — Deshacer llegada', () => {
   })
 
   it('con anticipo pagado en línea, la pregunta dice que se conserva; sin él, no lo menciona', async () => {
-    for (const [depositStatus, sale] of [
-      ['PAID', true],
-      ['PENDING', false],
-      [null, false],
+    for (const [depositStatus, sale, refundStatus] of [
+      ['PAID', true, null],
+      // hz:0e9fdf20:D1: su devolución ya se pidió (en proceso o rechazada por el banco): ya no se conserva.
+      ['PAID', false, 'PENDING'],
+      ['PAID', false, 'FAILED'],
+      ['PENDING', false, null],
+      [null, false, null],
     ] as const) {
-      mockReservation = { ...createTestReservation('CHECKED_IN'), depositAmount: 100, depositStatus }
+      mockReservation = { ...createTestReservation('CHECKED_IN'), depositAmount: 100, depositStatus, refundStatus }
       const { unmount } = await renderDetail()
       fireEvent.click(screen.getByRole('button', { name: 'undoCheckIn.button' }))
       const dialogo = await screen.findByRole('alertdialog')

@@ -110,7 +110,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
     const yaTermino =
       depositPayable?.motivo === 'ENDED' || (depositPayable?.motivo === 'ARRIVED' && new Date(reservation.endsAt) <= new Date())
     const pagadoSinUsar = depositStatus === 'PAID' && !refundStatus && !depositSettledAt
-    const seDevuelve = pagadoSinUsar && !reservation.depositQuestion && status !== 'CANCELLED' && can('reservations:cancel')
+    const seDevuelve = pagadoSinUsar && status !== 'CANCELLED' && can('reservations:cancel')
     const cuanto = { amount: Currency(reservation.depositAmount) }
     const estado = () => {
       if (esperandoPago) return t('detail.prepayment.unpaid')
@@ -197,7 +197,10 @@ export function AnticipoCard(props: PropsDelAnticipo) {
           titulo={t('detail.prepayment.refund')}
           descripcion={
             t('detail.prepayment.refundDescription', cuanto) +
-            (status === 'CHECKED_IN' || status === 'COMPLETED' ? ` ${t('detail.prepayment.refundCancelsBill')}` : '')
+            // Con «¿Qué pasó en la caja?» abierta, ninguna cuenta trae el anticipo.
+            ((status === 'CHECKED_IN' || status === 'COMPLETED') && !reservation.depositQuestion
+              ? ` ${t('detail.prepayment.refundCancelsBill')}`
+              : '')
           }
           boton={t('detail.prepayment.refund')}
           esperando={t('detail.prepayment.refundSending')}

@@ -252,6 +252,7 @@
     "depositQuestion": {
       "title": "Unused advance payment: {{amount}} · What happened at the register?",
       "askManager": "Ask a manager to answer",
+      "askManagerIfAll": "If they already paid in full, ask a manager to answer.",
       "registering": "Saving…",
       "notCharged": {
         "label": "We haven't charged them yet",
@@ -270,7 +271,9 @@
         "hint": "Marks them as “No Show”"
       },
       "confirmAll": "Only if they already paid in full. {{amount}} goes back to their card.",
+      "confirmEarly": "Their appointment is at {{time}}. This marks them as arrived now and opens their bill.",
       "cannotUndo": "You won't be able to undo their arrival.",
+      "cannotChange": "This answer can't be changed later.",
       "orderWithoutDeposit": "Their bill {{folio}} was opened without taking off the advance payment.",
       "undoCheckIn": "If you haven't charged them yet, tap “Undo arrival” and check them in again",
       "orderNotOpened": "They're checked in, but their bill wasn't opened. Tap “We haven't charged them yet” again"
@@ -1017,6 +1020,7 @@
     "confirm": "Yes, they showed up",
     "success": "Arrival corrected",
     "alreadyUndone": "It was already corrected",
+    "orderNotOpened": "Arrival corrected, but their bill wasn't opened. Open it from the appointment page.",
     "spotsTaken_one": "Someone else already had their spot: it is no longer assigned.",
     "spotsTaken_other": "Someone else already had {{count}} of their spots: they are no longer assigned.",
     "passTitle": "Fix it from the pass app",

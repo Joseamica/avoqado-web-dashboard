@@ -2619,6 +2619,7 @@
       "RESERVATION_NO_SHOW": "Reservación: no se presentó",
       "RESERVATION_NO_SHOW_CORRECTION_RESOLVED": "Corrección de un «No se presentó» resuelta",
       "RESERVATION_NO_SHOW_SUMMARY_SENT": "Resumen de inasistencias enviado",
+      "RESERVATION_DEPOSIT_QUESTION_SENT": "Aviso de anticipo sin usar enviado",
       "RESERVATION_NO_SHOW_UNDONE": "Se quitó el «No se presentó»",
       "RESERVATION_RESCHEDULED": "Reservación reprogramada",
       "RESERVATION_SETTINGS_UPDATED": "Ajustes de reservación actualizados",

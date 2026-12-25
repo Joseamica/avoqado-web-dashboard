@@ -90,8 +90,9 @@ const cita = (extra: Partial<Reservation> = {}): Partial<Reservation> => ({
   confirmationCode: 'RES-1',
   status: 'CONFIRMED',
   channel: 'DASHBOARD',
-  startsAt: '2027-03-15T14:00:00.000Z',
-  endsAt: '2027-03-15T15:00:00.000Z',
+  // Ya empezó: horas antes, «Todavía no le cobramos» pide confirmar.
+  startsAt: '2026-03-15T14:00:00.000Z',
+  endsAt: '2026-03-15T15:00:00.000Z',
   duration: 60,
   guestName: 'Cliente',
   guestPhone: '5550000000',
@@ -208,16 +209,24 @@ describe('¿Qué pasó en la caja? — qué se enseña', () => {
     },
   )
 
-  it('sin permiso de cancelar reservas no sale «Le cobramos todo»', async () => {
+  // Sin decirlo, tocaba la más parecida, «sólo lo que faltaba», y el cliente había pagado de más.
+  it('sin permiso de cancelar reservas no sale «Le cobramos todo», y dice a quién pedírselo', async () => {
+    const PIDE = 'Si ya le cobraron todo, pide a un gerente que conteste.'
+    const cerrar = await abrirFicha(cita())
+    expect(screen.queryByText(PIDE)).toBeNull()
+    cerrar()
+
     red.permisos = ['reservations:read', 'reservations:update']
     await abrirFicha(cita())
     expect(visibles()).toEqual([TODAVIA, FALTABA, NO_VINO])
+    expect(within(panel()!).getByText(PIDE)).toBeTruthy()
   })
 
   it('sin permiso de modificar reservas: la pregunta se ve, sin botones', async () => {
     red.permisos = ['reservations:read', 'reservations:cancel']
     await abrirFicha(cita())
     expect(within(panel()!).getByText('Pide a un gerente que conteste')).toBeTruthy()
+    expect(screen.queryByText(/Si ya le cobraron todo/)).toBeNull()
     expect(within(panel()!).queryAllByRole('button')).toHaveLength(0)
   })
 })
@@ -299,9 +308,72 @@ describe('¿Qué pasó en la caja? — contestar', () => {
     await confirmar(texto)
     await waitFor(() => expect(llamada).toHaveBeenCalledTimes(1))
   })
+
+  it.each([
+    [FALTABA, svc.settleDepositRequest, 'Se marca su llegada. No se cobra ni se devuelve nada.'],
+    [TODO, svc.refundDepositRequest, 'Sólo si ya pagó completo. Se le regresan $300.00 a su tarjeta.'],
+  ] as const)('en una cita Completada, «%s» confirma: esa respuesta ya no se puede cambiar', async (texto, llamada, queHace) => {
+    await abrirFicha(cita({ status: 'COMPLETED' }))
+    contestar(texto)
+    expect((await ventana()).getByText(`${queHace} Esta respuesta ya no se podrá cambiar.`)).toBeTruthy()
+    expect(llamada).not.toHaveBeenCalled()
+    llamada.mockReturnValue(new Promise(() => {}))
+    await confirmar(texto)
+    await waitFor(() => expect(llamada).toHaveBeenCalledTimes(1))
+  })
+
+  // A las 10, «Todavía no le cobramos» es cierto para una cita de las 4: un toque le marcaba la llegada y le abría la cuenta.
+  const en = (minutos: number) => new Date(Date.now() + minutos * 60_000).toISOString()
+
+  it('más de 60 minutos antes, «Todavía no le cobramos» confirma con la hora de su cita', async () => {
+    const startsAt = en(61)
+    await abrirFicha(cita({ startsAt }))
+    svc.checkIn.mockImplementation(queda({ status: 'CHECKED_IN' }))
+    contestar(TODAVIA)
+    expect(
+      (await ventana()).getByText(`Su cita es a las ${startsAt.slice(11, 16)}. Se marca su llegada ahora y se abre su cuenta.`),
+    ).toBeTruthy()
+    expect(svc.checkIn).not.toHaveBeenCalled()
+    await confirmar(TODAVIA)
+    await waitFor(() => expect(avisos()).toEqual(['Llegada registrada']))
+    expect(svc.checkIn.mock.calls).toEqual([['v1', 'r1', true]])
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it.each([
+    ['a 60 minutos o menos', { startsAt: en(60) }],
+    ['si ya llegó y sólo falta abrir su cuenta', { startsAt: en(240), status: 'CHECKED_IN' }],
+  ] as [string, Partial<Reservation>][])('%s, un solo toque', async (_caso, extra) => {
+    await abrirFicha(cita(extra))
+    svc.checkIn.mockImplementation(queda({ status: 'CHECKED_IN' }))
+    contestar(TODAVIA)
+    await waitFor(() => expect(svc.checkIn).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
 })
 
 describe('¿Qué pasó en la caja? — cuando algo no sale', () => {
+  // La cita empezó con la ficha abierta: el SERVIDOR pedía contestar algo que no estaba en pantalla.
+  it.each([
+    ['Cancelar', 'Confirmar Cancelación', svc.cancelReservation],
+    ['No se presentó', 'No se presentó', svc.markNoShow],
+  ] as const)(
+    '«%s» y falta contestar: enseña el texto del SERVIDOR, cierra la ventana y aparece la pregunta',
+    async (boton, seguro, llamada) => {
+      const message = 'Cliente trae $300.00 de anticipo y su cita ya empezó. Primero di qué pasó en la caja'
+      await abrirFicha(cita({ depositQuestion: null }))
+      llamada.mockImplementation(async () => {
+        red.reserva = cita()
+        throw { response: { status: 409, data: { code: 'DEPOSIT_NEEDS_ANSWER', message } } }
+      })
+      fireEvent.click(screen.getByRole('button', { name: boton }))
+      await confirmar(seguro)
+      await waitFor(() => expect(toast.mock.calls).toEqual([[expect.objectContaining({ description: message, variant: 'destructive' })]]))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+      await waitFor(() => expect(visibles()).toEqual(TODAS))
+    },
+  )
+
   it('otra persona ya contestó: enseña lo que contestó y vuelve a leer', async () => {
     const message = 'Ya contestaron que no vino.'
     await abrirFicha(cita())
@@ -620,5 +692,30 @@ describe('«Marcar llegada» suelto', () => {
       ]),
     )
     expect(await screen.findByRole('button', { name: 'Deshacer llegada' })).toBeTruthy()
+  })
+})
+
+describe('«Sí llegó» con un anticipo pagado', () => {
+  it('se corrigió, pero su cuenta no se abrió: aviso rojo que dice dónde abrirla, sin perder los pendientes', async () => {
+    svc.previewUndoNoShow.mockResolvedValue({ plan: { creditToReconsume: 0, clearFee: false, restoreDeposit: false, pending: [] } })
+    svc.undoNoShow.mockResolvedValue({
+      outcome: 'UNDONE',
+      correction: { id: 'nc1', pending: ['FEE_CAPTURED'], resolvedAt: null },
+      orderError: 'ORDER_CREATION_FAILED',
+    })
+    await abrirFicha(cita({ status: 'NO_SHOW', depositStatus: 'FORFEITED', depositQuestion: null }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí llegó' }))
+    await confirmar('Sí, llegó')
+    await waitFor(() =>
+      expect(toast.mock.calls).toEqual([
+        [
+          {
+            title: 'Llegada corregida, pero no se abrió su cuenta. Ábrela desde la ficha de su cita.',
+            description: reservationsEs.undoNoShow.pending.FEE_CAPTURED,
+            variant: 'destructive',
+          },
+        ],
+      ]),
+    )
   })
 })

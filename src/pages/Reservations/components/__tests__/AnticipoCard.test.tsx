@@ -622,10 +622,17 @@ describe('Anticipo — pagado y devolverlo', () => {
     expect(boton('Devolver anticipo')).toBeNull()
   })
 
-  it('con «¿Qué pasó en la caja?» abierta, se contesta ahí: este botón no sale', async () => {
-    await abrirFicha(cita({ ...PAGADO, depositQuestion: { amount: '300', since: '2027-03-15T06:00:00.000Z', orderWithoutDeposit: null } }))
-    expect(boton('Devolver anticipo')).toBeNull()
-  })
+  // El cliente avisa ese día que ya no viene y quiere su dinero: ninguna de las cuatro respuestas es esa.
+  it.each(['CONFIRMED', 'CHECKED_IN'] as const)(
+    'con «¿Qué pasó en la caja?» abierta (%s) también se puede devolver, sin prometer que se cancela una cuenta que no trae el anticipo',
+    async status => {
+      const { ventana } = await abrirDevolver({
+        status,
+        depositQuestion: { amount: '300', since: '2027-03-15T06:00:00.000Z', orderWithoutDeposit: null },
+      })
+      expect(ventana.getByText('Se le regresan $300.00 a su tarjeta. No se puede deshacer.')).toBeTruthy()
+    },
+  )
 
   it('sin permiso de cancelar reservas, el botón no sale', async () => {
     red.permisos = ['reservations:read', 'reservations:update']

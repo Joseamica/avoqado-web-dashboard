@@ -252,6 +252,7 @@
     "depositQuestion": {
       "title": "Anticipo sin usar: {{amount}} · ¿Qué pasó en la caja?",
       "askManager": "Pide a un gerente que conteste",
+      "askManagerIfAll": "Si ya le cobraron todo, pide a un gerente que conteste.",
       "registering": "Registrando…",
       "notCharged": {
         "label": "Todavía no le cobramos",
@@ -270,7 +271,9 @@
         "hint": "Se marca «No se presentó»"
       },
       "confirmAll": "Sólo si ya pagó completo. Se le regresan {{amount}} a su tarjeta.",
+      "confirmEarly": "Su cita es a las {{time}}. Se marca su llegada ahora y se abre su cuenta.",
       "cannotUndo": "Su llegada ya no se podrá deshacer.",
+      "cannotChange": "Esta respuesta ya no se podrá cambiar.",
       "orderWithoutDeposit": "Su cuenta {{folio}} se abrió sin descontar el anticipo.",
       "undoCheckIn": "Si todavía no le cobras, toca «Deshacer llegada» y vuelve a marcarla",
       "orderNotOpened": "Su llegada quedó marcada, pero no se abrió su cuenta. Vuelve a tocar «Todavía no le cobramos»"
@@ -1017,6 +1020,7 @@
     "confirm": "Sí, llegó",
     "success": "Llegada corregida",
     "alreadyUndone": "Ya estaba corregida",
+    "orderNotOpened": "Llegada corregida, pero no se abrió su cuenta. Ábrela desde la ficha de su cita.",
     "spotsTaken_one": "Su lugar ya lo tenía otra persona: quedó sin lugar asignado.",
     "spotsTaken_other": "{{count}} de sus lugares ya los tenía otra persona: quedó sin esos lugares.",
     "passTitle": "Se corrige desde la app del pase",

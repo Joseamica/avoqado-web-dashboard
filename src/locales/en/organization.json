@@ -2619,6 +2619,7 @@
       "RESERVATION_NO_SHOW": "Reservation: no-show",
       "RESERVATION_NO_SHOW_CORRECTION_RESOLVED": "No-show correction resolved",
       "RESERVATION_NO_SHOW_SUMMARY_SENT": "No-show summary sent",
+      "RESERVATION_DEPOSIT_QUESTION_SENT": "Unused prepayment notice sent",
       "RESERVATION_NO_SHOW_UNDONE": "No-show undone",
       "RESERVATION_RESCHEDULED": "Reservation rescheduled",
       "RESERVATION_SETTINGS_UPDATED": "Reservation settings updated",

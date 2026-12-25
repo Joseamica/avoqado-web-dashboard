@@ -7,11 +7,15 @@ import { useAccess } from '@/hooks/use-access'
 import { cn } from '@/lib/utils'
 import reservationService from '@/services/reservation.service'
 import { Currency } from '@/utils/currency'
+import { useVenueDateTime } from '@/utils/datetime'
 
 import { avisoDeDevolucion } from '../avisoDeDevolucion'
 import { useAccionDelAnticipo, type Aviso, type PropsDelAnticipo } from '../useAccionDelAnticipo'
 import { Ventana } from './AnticipoCard'
 import { AMBER_PANEL } from './UndoNoShow'
+
+/** Con más que esto por delante, «Todavía no le cobramos» puede ser cierto sin que el cliente haya llegado. */
+const UNA_HORA_MS = 60 * 60_000
 
 interface Respuesta {
   cual: 'notCharged' | 'remainder' | 'all' | 'noShow'
@@ -27,22 +31,26 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   const { venueId, reservation } = props
   const { t } = useTranslation('reservations')
   const { can } = useAccess()
+  const { formatTime } = useVenueDateTime()
   const [elegida, setElegida] = useState<Respuesta['cual'] | null>(null)
   const { ocupado, apagado, correr, pintar } = useAccionDelAnticipo(props, () => setElegida(null))
 
-  const { id, status, depositQuestion: pregunta } = reservation
+  const { id, status, startsAt, depositQuestion: pregunta } = reservation
   if (!pregunta) return null
 
   const cuanto = { amount: Currency(Number(pregunta.amount)) }
   const titulo = t('detail.depositQuestion.title', cuanto)
   const cuentaSinAnticipo = pregunta.orderWithoutDeposit
-  // La llegada que corrige un «No se presentó» ya no se deshace.
-  const sinRegreso = status === 'NO_SHOW' ? ` ${t('detail.depositQuestion.cannotUndo')}` : ''
+  // La llegada que corrige un «No se presentó» ya no se deshace; en una Completada tampoco hay cómo cambiar la respuesta.
+  const porque = status === 'NO_SHOW' ? 'cannotUndo' : status === 'COMPLETED' ? 'cannotChange' : null
+  const sinRegreso = porque ? ` ${t(`detail.depositQuestion.${porque}`)}` : ''
+  const faltaMucho = status !== 'CHECKED_IN' && new Date(startsAt).getTime() - Date.now() > UNA_HORA_MS
 
   const todas: Respuesta[] = [
     {
       cual: 'notCharged',
       sale: status !== 'COMPLETED' && !cuentaSinAnticipo,
+      confirma: faltaMucho ? t('detail.depositQuestion.confirmEarly', { time: formatTime(startsAt) }) : undefined,
       contestar: async () => {
         const llegada = await reservationService.checkIn(venueId, id, true)
         // Llegó, pero sin cuenta: la pregunta sigue abierta para que lo intente otra vez.
@@ -139,6 +147,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
                 </Fragment>
               )
             })}
+          {!can('reservations:cancel') && <p>{t('detail.depositQuestion.askManagerIfAll')}</p>}
         </div>
       )}
     </section>

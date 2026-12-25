@@ -181,6 +181,8 @@ export interface UndoNoShowResult {
   correction: { id: string; pending: string[]; resolvedAt: string | null }
   /** Lugares que tenía y ya ocupa otra reserva: no se le regresan (hz:ea4f509b:D2). */
   lugaresQuitados?: string[]
+  /** Con el anticipo pagado, la corrección abre su cuenta; aquí dice que no se pudo. Es una clave, no un texto. */
+  orderError?: string
 }
 
 /** Respuesta de «Deshacer llegada». `cancelledOrder`: la cuenta sin cobrar que abrió la llegada y se canceló con ella. */
