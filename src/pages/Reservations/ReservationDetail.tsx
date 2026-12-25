@@ -136,7 +136,9 @@ function FichaDeReserva() {
   // tanto (otra pestaña, la clienta desde su liga, el MCP), el SERVIDOR contesta 409 RESERVATION_CHANGED sin tocar nada: se avisa
   // con su texto («La reserva cambió: ahora es …»), se vuelve a leer y el panel se va a la reserva vigente.
   // Lo mismo si otra persona ya la confirmó, completó o canceló: el SERVIDOR dice en qué estado quedó (no es un error de quien toca).
+  // hz:0e9fdf20:D1: y si no hubo respuesta, no se sabe si quedó: no es un error.
   const alFallar = (error: any) => {
+    if (esRespuestaDudosa(error)) return quedoEnDuda(reservationId!)
     const data = error?.response?.data
     const yaEsta = data?.code === 'RESERVATION_INVALID_TRANSITION' ? data.details?.status : undefined
     toast(
@@ -165,6 +167,7 @@ function FichaDeReserva() {
   // Mutations
   const confirmMutation = useMutation({
     mutationKey,
+    networkMode: 'always',
     mutationFn: () => reservationService.confirmReservation(venueId, reservationId!),
     onSuccess: () => {
       toast({ title: t('toasts.confirmSuccess') })
@@ -176,6 +179,7 @@ function FichaDeReserva() {
 
   const checkInMutation = useMutation({
     mutationKey,
+    networkMode: 'always',
     mutationFn: () => reservationService.checkIn(venueId, reservationId!),
     onSuccess: llegada => {
       toast(
@@ -191,6 +195,7 @@ function FichaDeReserva() {
 
   const completeMutation = useMutation({
     mutationKey,
+    networkMode: 'always',
     mutationFn: () => reservationService.complete(venueId, reservationId!),
     onSuccess: completada => {
       toast({ title: t('toasts.completeSuccess'), description: textoSinCobrar(completada?.unpaidOrder) })
@@ -202,6 +207,7 @@ function FichaDeReserva() {
 
   const noShowMutation = useMutation({
     mutationKey,
+    networkMode: 'always',
     mutationFn: () => reservationService.markNoShow(venueId, reservationId!),
     onSuccess: () => {
       toast({ title: t('toasts.noShowSuccess') })
@@ -224,6 +230,8 @@ function FichaDeReserva() {
   const quedoEnDuda = (id: string, enviadoEn?: number, duda: boolean | string = true) => {
     setCambiarClaseDe(null)
     setShowCancelDialog(false)
+    setShowNoShowDialog(false)
+    setShowRescheduleDialog(false)
     setDeshacerLlegadaDe(null)
     if (!dudaYaResuelta(queryClient, venueId, id, enviadoEn)) {
       queryClient.setQueryData(claveDeDuda(venueId, id), duda)
@@ -254,7 +262,7 @@ function FichaDeReserva() {
       setCancelReason('')
       releerTodo(cancelada.id)
     },
-    onError: (error: any, { id }) => (esRespuestaDudosa(error) ? quedoEnDuda(id) : alFallar(error)),
+    onError: alFallar,
   })
 
   // hz:nube0000:na59c6c6: lo contrario del Check-in. El SERVIDOR cancela también la cuenta sin cobrar que abrió esa llegada; si ya trae
@@ -304,6 +312,7 @@ function FichaDeReserva() {
   const unaVez = <V,>(m: { mutate: (v: V, o: { onSettled: () => void }) => void }, variables?: V) => {
     if (transicionEnCurso.current) return
     transicionEnCurso.current = true
+    setHuboDuda(false)
     m.mutate(variables as V, {
       onSettled: () => {
         transicionEnCurso.current = false
@@ -326,6 +335,7 @@ function FichaDeReserva() {
 
   const rescheduleMutation = useMutation({
     mutationKey,
+    networkMode: 'always',
     mutationFn: () => {
       // La hora del formulario es la del reloj del negocio: se manda como instante UTC (igual que
       // «Crear cita»). Sin esto el SERVIDOR la leía en UTC y la cita quedaba 6 h antes.
@@ -335,7 +345,7 @@ function FichaDeReserva() {
       }
       const startsAt = horaDelNegocioAUtc(rescheduleStart, venueTimezone)
       const endsAt = horaDelNegocioAUtc(rescheduleEnd, venueTimezone)
-      if (!startsAt || !endsAt) return Promise.reject(new Error(t('toasts.error')))
+      if (!startsAt || !endsAt) return Promise.reject(Object.assign(new Error(t('toasts.error')), { mensajeLocal: true }))
       return reservationService.reschedule(venueId, reservationId!, {
         startsAt,
         endsAt,
@@ -357,6 +367,7 @@ function FichaDeReserva() {
         toast({ title: tCommon('error'), description: error.message, variant: 'destructive' })
         return
       }
+      if (esRespuestaDudosa(error)) return quedoEnDuda(reservationId!)
       const status = error?.response?.status
       const message = error?.response?.data?.message ?? ''
       const code = error?.response?.data?.code ?? error?.response?.data?.errorCode ?? error?.response?.data?.error?.code
@@ -520,9 +531,9 @@ function FichaDeReserva() {
               className="shrink-0"
               disabled={anticipoEnCamino}
               onClick={() => {
+                setHuboDuda(false)
                 // hz:ea4f509b:D2: una reserva de CLASE se cambia a otra clase (no a otra hora: se quedaba en la clase vieja).
                 if (reservation.classSessionId) {
-                  setHuboDuda(false)
                   setCambiarClaseDe(reservation.id)
                   return
                 }
@@ -550,6 +561,7 @@ function FichaDeReserva() {
               startsAt={reservation.startsAt}
               classSessionId={reservation.classSessionId}
               disabled={anticipoEnCamino}
+              onDudosa={quedoEnDuda}
             />
           )}
           {canCancel && (

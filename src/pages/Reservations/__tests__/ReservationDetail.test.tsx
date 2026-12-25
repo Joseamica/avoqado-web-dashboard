@@ -798,7 +798,7 @@ describe('ReservationDetail — «Sí llegó» (deshacer un No Show)', () => {
 
   it('un código que el panel no conoce sí muestra el mensaje del servidor (último recurso)', async () => {
     mockReservation = noShow()
-    svc.undoNoShow.mockRejectedValue({ response: { status: 500, data: { code: 'ALGO_NUEVO', message: 'Mensaje crudo del servidor' } } })
+    svc.undoNoShow.mockRejectedValue({ response: { status: 409, data: { code: 'ALGO_NUEVO', message: 'Mensaje crudo del servidor' } } })
     await renderDetail()
     const dialogo = await tocarSiLlego()
 

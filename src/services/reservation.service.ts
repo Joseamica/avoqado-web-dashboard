@@ -113,9 +113,10 @@ export const reservationService = {
   },
 
   // ==================== STATE TRANSITIONS ====================
+  // hz:0e9fdf20:D1: todas con plazo: mientras una va en camino, los botones del anticipo esperan.
 
   async confirmReservation(venueId: string, id: string): Promise<Reservation> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/confirm`)
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/confirm`, undefined, PLAZO_DE_UN_CAMBIO)
     return response.data
   },
 
@@ -123,7 +124,9 @@ export const reservationService = {
    * `orderError`: la llegada quedó, pero no se abrió su cuenta. Es una clave, no un texto. */
   async checkIn(venueId: string, id: string, answersDepositQuestion?: true): Promise<Reservation & { orderError?: string }> {
     const url = `/api/v1/dashboard/venues/${venueId}/reservations/${id}/check-in`
-    const response = await (answersDepositQuestion ? api.post(url, { answersDepositQuestion }, conLlave()) : api.post(url))
+    const response = await (answersDepositQuestion
+      ? api.post(url, { answersDepositQuestion }, conLlave())
+      : api.post(url, undefined, PLAZO_DE_UN_CAMBIO))
     return response.data
   },
 
@@ -138,13 +141,15 @@ export const reservationService = {
   },
 
   async complete(venueId: string, id: string): Promise<Reservation> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/complete`)
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/complete`, undefined, PLAZO_DE_UN_CAMBIO)
     return response.data
   },
 
   async markNoShow(venueId: string, id: string, answersDepositQuestion?: true): Promise<Reservation> {
     const url = `/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show`
-    const response = await (answersDepositQuestion ? api.post(url, { answersDepositQuestion }, conLlave()) : api.post(url))
+    const response = await (answersDepositQuestion
+      ? api.post(url, { answersDepositQuestion }, conLlave())
+      : api.post(url, undefined, PLAZO_DE_UN_CAMBIO))
     return response.data
   },
 
@@ -191,12 +196,18 @@ export const reservationService = {
 
   // D4 «Sí llegó»: vista previa (no escribe), deshacer y «Marcar resuelto». Permiso `reservations:update`.
   async previewUndoNoShow(venueId: string, id: string): Promise<{ plan: UndoNoShowPlan }> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show/undo`)
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show/undo`, {
+      timeout: PLAZO_DE_UN_CAMBIO.timeout,
+    })
     return response.data
   },
 
   async undoNoShow(venueId: string, id: string, reason?: string): Promise<UndoNoShowResult> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show/undo`, reason ? { reason } : {})
+    const response = await api.post(
+      `/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show/undo`,
+      reason ? { reason } : {},
+      PLAZO_DE_UN_CAMBIO,
+    )
     return response.data
   },
 
@@ -220,7 +231,7 @@ export const reservationService = {
   },
 
   async reschedule(venueId: string, id: string, data: RescheduleRequest): Promise<Reservation> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/reschedule`, data)
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/reschedule`, data, PLAZO_DE_UN_CAMBIO)
     return response.data
   },
 

@@ -4,10 +4,12 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import i18next from 'i18next'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import api from '@/api'
 import { BreadcrumbProvider } from '@/context/BreadcrumbContext'
 import commonEs from '@/locales/es/common.json'
 import reservationsEs from '@/locales/es/reservations.json'
@@ -26,6 +28,8 @@ const svc = vi.hoisted(() => ({
   cancelReservation: vi.fn(),
   undoCheckIn: vi.fn(),
   previewUndoNoShow: vi.fn(),
+  undoNoShow: vi.fn(),
+  reschedule: vi.fn(),
   checkIn: vi.fn(),
   markNoShow: vi.fn(),
   settleDepositRequest: vi.fn(),
@@ -104,10 +108,11 @@ const cita = (extra: Partial<Reservation> = {}): Partial<Reservation> => ({
   ...extra,
 })
 
-const abrirFicha = async (reserva: Partial<Reservation>) => {
+const cache = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const abrirFicha = async (reserva: Partial<Reservation>, client = cache()) => {
   red.reserva = reserva
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  const { unmount } = render(
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/reservations/r1']}>
         <BreadcrumbProvider>
           <Routes>
@@ -118,6 +123,7 @@ const abrirFicha = async (reserva: Partial<Reservation>) => {
     </QueryClientProvider>,
   )
   await screen.findByRole('heading', { name: 'Cliente' })
+  return unmount
 }
 const panel = () => screen.queryByRole('region', { name: PREGUNTA })
 /** El nombre del botón trae también su renglón: se busca por la respuesta, que va primero. */
@@ -484,6 +490,114 @@ describe('al revés: con algo del encabezado en camino, el anticipo espera', () 
       await waitFor(() => expect(estan()).toEqual(Object.values(botones).map(texto => [texto, true])))
     },
   )
+})
+
+// Con el SERVIDOR mudo, «Marcar llegada» se quedaba en camino para siempre y con ella los botones del anticipo, también al volver a entrar.
+describe('sin respuesta del SERVIDOR: se dice, se vuelve a leer y el anticipo se suelta', () => {
+  const DUDA = /^No supimos si el cambio quedó/
+  const suelta = () => respuesta(FALTABA)?.disabled === false
+  const adaptador = api.defaults.adapter
+  /** El servicio de verdad, con la red que se le pida. */
+  const conRed = async (red: (config: InternalAxiosRequestConfig) => Promise<never>) => {
+    const { reservationService } = await vi.importActual<typeof import('@/services/reservation.service')>('@/services/reservation.service')
+    for (const m of ['confirmReservation', 'checkIn', 'complete', 'markNoShow', 'undoNoShow', 'reschedule'] as const)
+      svc[m].mockImplementation(reservationService[m] as (...args: unknown[]) => unknown)
+    api.defaults.adapter = red
+    return reservationService
+  }
+  /** Nunca contesta: sólo termina si la petición lleva plazo. */
+  const mudo = (config: InternalAxiosRequestConfig) =>
+    new Promise<never>((_, vence) => {
+      if (config.timeout) setTimeout(() => vence(new AxiosError('timeout exceeded', AxiosError.ECONNABORTED, config)), config.timeout)
+    })
+  const tocar = async (boton: string, seguro?: string) => {
+    fireEvent.click(screen.getByRole('button', { name: boton }))
+    if (boton === 'Reagendar') {
+      for (const [i, hora] of ['2027-03-16T10:00', '2027-03-16T11:00'].entries())
+        fireEvent.change(document.querySelectorAll('input[type="datetime-local"]')[i], { target: { value: hora } })
+      fireEvent.click(screen.getByRole('button', { name: seguro }))
+    } else if (seguro) await confirmar(seguro)
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    svc.previewUndoNoShow.mockResolvedValue({ plan: { creditToReconsume: 0, clearFee: false, restoreDeposit: false, pending: [] } })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    api.defaults.adapter = adaptador
+  })
+
+  it.each([
+    ['PENDING', 'Confirmar', undefined, svc.confirmReservation],
+    ['CONFIRMED', 'Marcar llegada', undefined, svc.checkIn],
+    ['CHECKED_IN', 'Completar', undefined, svc.complete],
+    ['CONFIRMED', 'No se presentó', 'No se presentó', svc.markNoShow],
+    ['CONFIRMED', 'Reagendar', 'Confirmar Reagenda', svc.reschedule],
+    ['NO_SHOW', 'Sí llegó', 'Sí, llegó', svc.undoNoShow],
+  ] as const)('cita %s, «%s» nunca contesta: vence a los 15 s', async (status, boton, seguro, llamada) => {
+    await conRed(mudo)
+    await abrirFicha(cita({ status }))
+    await tocar(boton, seguro)
+    await waitFor(() => expect(llamada).toHaveBeenCalledTimes(1))
+    const lecturas = svc.getReservation.mock.calls.length
+
+    await vi.advanceTimersByTimeAsync(13_000)
+    expect(screen.queryByText(DUDA)).toBeNull()
+    await vi.advanceTimersByTimeAsync(2_000)
+
+    expect(await screen.findByText(DUDA)).toBeTruthy()
+    expect(svc.getReservation.mock.calls.length).toBeGreaterThan(lecturas)
+    await waitFor(() => expect(suelta()).toBe(true))
+    expect(avisos()).toEqual([])
+  })
+
+  it('la vista previa de «Sí llegó» nunca contesta: no escribe nada, así que es un error, y suelta la pregunta', async () => {
+    svc.previewUndoNoShow.mockImplementation((await conRed(mudo)).previewUndoNoShow)
+    await abrirFicha(cita({ status: 'NO_SHOW' }))
+    await tocar('Sí llegó')
+    await waitFor(() => expect(suelta()).toBe(false))
+    await vi.advanceTimersByTimeAsync(15_000)
+    await waitFor(() => expect(suelta()).toBe(true))
+    expect(avisos()).toEqual(['Error'])
+    expect(screen.queryByText(DUDA)).toBeNull()
+  })
+
+  it('salir y volver con «Marcar llegada» en camino: al vencer, la ficha nueva lo dice y suelta la pregunta', async () => {
+    await conRed(mudo)
+    const client = cache()
+    const salir = await abrirFicha(cita(), client)
+    await tocar('Marcar llegada')
+    await waitFor(() => expect(suelta()).toBe(false))
+    salir()
+    await abrirFicha(cita(), client)
+    expect(suelta()).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(await screen.findByText(DUDA)).toBeTruthy()
+    await waitFor(() => expect(suelta()).toBe(true))
+    expect(avisos()).toEqual([])
+  })
+
+  it('«Marcar llegada» quedó y se perdió la respuesta: avisa sin decir «error», enseña que llegó y el siguiente toque quita el aviso', async () => {
+    await conRed(async config => {
+      red.reserva = cita({ status: 'CHECKED_IN' })
+      throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config)
+    })
+    await abrirFicha(cita())
+    await tocar('Marcar llegada')
+
+    expect(await screen.findByText(DUDA)).toBeTruthy()
+    const completar = await screen.findByRole('button', { name: 'Completar' })
+    expect(svc.checkIn).toHaveBeenCalledTimes(1)
+    expect(suelta()).toBe(true)
+    expect(avisos()).toEqual([])
+
+    svc.complete.mockImplementation(queda({ status: 'COMPLETED' }))
+    fireEvent.click(completar)
+    await waitFor(() => expect(avisos()).toHaveLength(1))
+    expect(screen.queryByText(DUDA)).toBeNull()
+  })
 })
 
 describe('«Marcar llegada» suelto', () => {

@@ -11,6 +11,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { Toaster } from '@/components/ui/toaster'
 import { BreadcrumbProvider } from '@/context/BreadcrumbContext'
 import commonEn from '@/locales/en/common.json'
 import reservationsEn from '@/locales/en/reservations.json'
@@ -40,6 +41,8 @@ const red = vi.hoisted(() => ({
 vi.mock('@/api', () => {
   const responder = async (url: string) => {
     red.pedidos.push(url)
+    // Se perdió la respuesta: no se sabe si la cita se movió.
+    if (/reservations\/r1\/reschedule$/.test(url)) throw new Error('Network Error')
     if (/reservations\/calendar/.test(url)) {
       const porMesa = /groupBy=table/.test(url)
       const grouped: Record<string, unknown[]> = {}
@@ -352,6 +355,30 @@ describe('Calendario: «Agrupar por»', () => {
     await screen.findByText('Ana')
     await waitFor(() => expect(screen.queryByText('Sin asignar')).toBeNull())
     expect(screen.getByRole('button', { name: /Agrupar por/ })).toHaveTextContent(/^Agrupar por$/)
+  })
+})
+
+// hz:0e9fdf20:D1: «Reagendar» lleva plazo. Aquí por su arnés: el calendario de verdad con la red fingida.
+describe('Calendario: mover una cita y perder la respuesta', () => {
+  it('🔴 dice que no se supo si quedó, no «Ocurrió un error», y vuelve a leer', async () => {
+    pintar(
+      <>
+        <ReservationCalendar />
+        <Toaster />
+      </>,
+    )
+    const cita = (await screen.findByText('Ana')).closest('[data-reservation]')!
+    document.elementsFromPoint = () => [cita.closest('[data-day-key]')!]
+    fireEvent.mouseDown(cita, { button: 0, clientY: 0 })
+    fireEvent.mouseMove(document, { clientY: 300 })
+    fireEvent.mouseUp(document, { clientY: 300 })
+    const ventana = within(await screen.findByRole('alertdialog'))
+    const leidas = red.pedidos.length
+    fireEvent.click(ventana.getByRole('button', { name: reservationsEs.calendar.moveCita.confirm }))
+
+    expect(await screen.findByText(reservationsEs.detail.unknownOutcome)).toBeInTheDocument()
+    expect(screen.queryByText(reservationsEs.toasts.error)).toBeNull()
+    await waitFor(() => expect(red.pedidos.slice(leidas).some(url => /reservations\/calendar/.test(url))).toBe(true))
   })
 })
 

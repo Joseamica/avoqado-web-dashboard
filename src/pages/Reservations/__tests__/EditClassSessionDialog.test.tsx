@@ -338,6 +338,19 @@ describe('EditClassSessionDialog — lista de faltas y «Sí llegó»', () => {
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-sessions', 'v1'] })
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['reservation-calendar', 'v1'] })
   })
+
+  it('🔴 «Sí llegó» sin respuesta: dice que no se supo si quedó, no «error», y relee la clase', async () => {
+    m.session.mockResolvedValue(clase({ noShows: [falta()] }))
+    m.preview.mockResolvedValue({ plan: { creditToReconsume: 0, clearFee: false, restoreDeposit: false, pending: [] } })
+    m.undo.mockRejectedValue({ code: 'ECONNABORTED', message: 'timeout of 15000ms exceeded' })
+    const { qc } = pintar()
+    const invalidar = vi.spyOn(qc, 'invalidateQueries')
+    fireEvent.click(await screen.findByRole('button', { name: 'undoNoShow.button' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'undoNoShow.confirm' }))
+
+    await waitFor(() => expect(toast.mock.calls).toEqual([[{ title: 'detail.unknownOutcome' }]]))
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-session', 'v1', 's1'] })
+  })
 })
 })
 

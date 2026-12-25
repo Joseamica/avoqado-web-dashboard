@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { nombreCompleto } from '@/lib/nombreCompleto'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
@@ -667,7 +668,11 @@ export default function ReservationCalendar() {
         toast({ title: tGcal('reservationBusyError'), variant: 'destructive' })
         return
       }
-      toast({ title: tCommon('error'), description: message || t('toasts.error'), variant: 'destructive' })
+      toast(
+        esRespuestaDudosa(error)
+          ? { title: t('detail.unknownOutcome') }
+          : { title: tCommon('error'), description: message || t('toasts.error'), variant: 'destructive' },
+      )
     },
   })
   // Sólo se ofrece el aviso que de verdad le llega: WhatsApp con teléfono, correo con email.
