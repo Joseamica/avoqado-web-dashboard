@@ -508,7 +508,8 @@ describe('ComprarPlan (D3b)', () => {
       act(() => void window.dispatchEvent(new Event('visibilitychange')))
       expect(await screen.findByText(YA_LO_PAGA)).toBeInTheDocument()
       expect(screen.queryByText(CHOCA)).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: /^Pagar/ })).not.toBeInTheDocument()
+      // Por un instante conviven el aviso y el botón de antes: se espera a que el botón se vaya.
+      await waitFor(() => expect(screen.queryByRole('button', { name: /^Pagar/ })).not.toBeInTheDocument())
     })
 
     it('🔴 con quién se queda ya elegido, al cancelar la que esperaba cotiza con esas personas (no se queda en «Cargando…»)', async () => {

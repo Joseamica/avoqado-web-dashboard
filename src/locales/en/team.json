@@ -31,7 +31,7 @@
       "kitchen": "Kitchen",
       "kitchenDesc": "View and prepare orders from the kitchen",
       "host": "Host",
-      "hostDesc": "Manage table reservations and seating",
+      "hostDesc": "Greet customers and manage bookings",
       "viewer": "Viewer",
       "viewerDesc": "View-only access to analytics and reports"
     },

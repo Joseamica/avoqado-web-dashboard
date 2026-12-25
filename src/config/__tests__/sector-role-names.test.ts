@@ -9,7 +9,7 @@
  * ya tenía la palabra correcta para ese giro. Muerde justo al ICP (retail y servicios).
  */
 import { describe, it, expect } from 'vitest'
-import { getSectorRoleDisplayNames, deriveBusinessCategory } from '@/config/sector-terminology'
+import { getSectorRoleDisplayNames, deriveBusinessCategory, SECTOR_TERMINOLOGY } from '@/config/sector-terminology'
 import { StaffRole } from '@/types'
 
 describe('nombres de rol por giro', () => {
@@ -46,6 +46,18 @@ describe('nombres de rol por giro', () => {
         expect(n[role], `${cat} / ${role}`).not.toBe(role)
       }
     }
+  })
+
+  it('hz:2d212ea6:D6 · en ningún giro dos puestos se llaman igual: al invitar no se sabía cuál cobra', () => {
+    for (const giro of Object.keys(SECTOR_TERMINOLOGY) as Array<keyof typeof SECTOR_TERMINOLOGY>) {
+      for (const idioma of ['es', 'en']) {
+        const nombres = Object.values(getSectorRoleDisplayNames(giro, idioma))
+        expect(nombres.filter((n, i) => nombres.indexOf(n) !== i), `${giro} / ${idioma}`).toEqual([])
+      }
+    }
+    const salon = getSectorRoleDisplayNames('SERVICES', 'es')
+    expect(salon[StaffRole.CASHIER]).toBe('Recepción y caja')
+    expect(salon[StaffRole.HOST]).toBe('Recepcionista')
   })
 
   it('en inglés también sigue al giro', () => {

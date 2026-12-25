@@ -7,12 +7,15 @@
  * - Cost impact analysis
  */
 
+import { FeatureGate } from '@/components/billing/FeatureGate'
 import { ModifierInventoryAnalytics } from './components/ModifierInventoryAnalytics'
 
 export default function ModifierInventory() {
   return (
     <div className="p-4 space-y-6">
-      <ModifierInventoryAnalytics />
+      <FeatureGate feature="INVENTORY_TRACKING">
+        <ModifierInventoryAnalytics />
+      </FeatureGate>
     </div>
   )
 }

@@ -152,7 +152,8 @@ describe('Roles y permisos — niveles', () => {
   it('lo que no es ningún nivel sale «Personalizado» y dice a cuál se parece', async () => {
     h.getAll.mockResolvedValue(puesto([...nivelesDeFabrica('basico'), 'payments:refund', 'payments:read']))
     renderEditor()
-    expect(await screen.findByTestId('nivel-personalizado', {}, ESPERA)).toHaveTextContent(/Personalizado\..*Básico: le sobra 1 casilla\.$/)
+    // Al abrir, por un instante pinta el nivel sin las casillas leídas («le faltan 43 casillas»): se espera el resultado, no el elemento.
+    await waitFor(() => expect(radio('personalizado')).toHaveTextContent(/Personalizado\..*Básico: le sobra 1 casilla\.$/), ESPERA)
   })
 
   it('subir a Ampliado marca las casillas al momento, dice el dinero que se prendió y guarda lo que se ve', async () => {
@@ -172,7 +173,7 @@ describe('Roles y permisos — niveles', () => {
   it('bajar a Básico quita las casillas al momento y manda lo quitado', async () => {
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('ampliado')))
     renderEditor()
-    expect(await screen.findByTestId('nivel-ampliado', {}, ESPERA)).toHaveAttribute('aria-checked', 'true')
+    await waitFor(() => expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true'), ESPERA)
     await userEvent.click(radio('basico'))
     await waitFor(() => expect(radio('basico')).toHaveAttribute('aria-checked', 'true'), ESPERA)
     expect(screen.getByTestId('nota-de-nivel')).not.toHaveTextContent('Dinero que se prendió')
@@ -693,7 +694,7 @@ describe('Roles y permisos — rumbo B', () => {
   it('sin borrador, una lectura nueva se toma entera', async () => {
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
     const qc = renderEditor()
-    expect(await screen.findByTestId('nivel-basico', {}, ESPERA)).toHaveAttribute('aria-checked', 'true')
+    await waitFor(() => expect(radio('basico')).toHaveAttribute('aria-checked', 'true'), ESPERA)
 
     h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true, version: V2 }))
     await act(async () => {
