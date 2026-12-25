@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
+import type { ReactNode } from 'react'
 import en from '@/locales/en/inventory.json'
 import es from '@/locales/es/inventory.json'
 import type { GlobalInventoryMovement } from '@/services/inventory.service'
@@ -26,6 +27,13 @@ vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId:
 vi.mock('@/hooks/use-unit-translation', () => ({ useUnitTranslation: () => ({ formatUnitWithQuantity: () => '' }) }))
 vi.mock('@/hooks/useHistoryReviewTour', () => ({ useHistoryReviewTour: () => ({ start: () => {} }) }))
 vi.mock('@/components/onboarding/TourDiscoveryBanner', () => ({ TourDiscoveryBanner: () => null }))
+vi.mock('@/components/billing/FeatureGate', () => ({
+  FeatureGate: ({ feature, children }: { feature: string; children: ReactNode }) => (
+    <div data-testid={`candado-${feature}`}>{children}</div>
+  ),
+}))
+const plan = { hasAccess: true }
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => plan }))
 vi.mock('@/hooks/useDebounce', () => ({ useDebounce: (v: unknown) => v }))
 const getGlobalMovements = vi.fn()
 vi.mock('@/services/inventory.service', async importOriginal => {
@@ -144,5 +152,41 @@ describe('InventoryHistory — corrección de costo (hz:bda06625:D1)', () => {
     const detalle = within(await screen.findByRole('dialog'))
     expect(detalle.getByText(/−\$2,475\.00/)).toBeInTheDocument()
     expect(detalle.getByText('Ana Ruiz')).toBeInTheDocument()
+  })
+})
+
+// hz:798f5155:D1: sin Premium decía «No tienes permiso para ver esta información.», aunque la abriera el dueño.
+describe('InventoryHistory — candado de plan de Inventario', () => {
+  it('la página va detrás del cartel', async () => {
+    renderPage()
+    await screen.findByText('Aguacate')
+    expect(screen.getByTestId('candado-INVENTORY_TRACKING')).toHaveTextContent('Aguacate')
+  })
+
+  it('sin plan no pide el historial', async () => {
+    getGlobalMovements.mockClear()
+    plan.hasAccess = false
+    renderPage()
+    await new Promise(r => setTimeout(r, 0))
+    expect(getGlobalMovements).not.toHaveBeenCalled()
+    plan.hasAccess = true
+  })
+
+  it('si el rechazo llegó antes que el plan, detrás del cartel no queda «No tienes permiso»', async () => {
+    getGlobalMovements.mockRejectedValue({ isAxiosError: true, response: { status: 403 } })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const pagina = () => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <InventoryHistory />
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(pagina())
+    await screen.findByRole('alert')
+    plan.hasAccess = false
+    rerender(pagina())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    plan.hasAccess = true
   })
 })

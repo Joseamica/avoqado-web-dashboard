@@ -1,4 +1,5 @@
 import DataTable from '@/components/data-table'
+import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -6,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { inventoryHistoryApi, GlobalInventoryMovement } from '@/services/inventory.service'
 import { useQuery } from '@tanstack/react-query'
@@ -36,9 +38,18 @@ const NO_SUPPLIER = '__none__'
 const movementTypeLabel = (t: TFunction, type: string): string => t(`history.types.${type}`, { defaultValue: type })
 
 export default function InventoryHistory() {
+  return (
+    <FeatureGate feature="INVENTORY_TRACKING">
+      <Historial />
+    </FeatureGate>
+  )
+}
+
+function Historial() {
   const { t, i18n } = useTranslation('inventory')
   const dateLocale = i18n.language.startsWith('es') ? es : enUS
   const { venueId, venue } = useCurrentVenue()
+  const { hasAccess } = useTierFeatureAccess('INVENTORY_TRACKING')
   const { formatUnitWithQuantity: _formatUnitWithQuantity } = useUnitTranslation()
   const { start: startHistoryTour } = useHistoryReviewTour()
 
@@ -94,7 +105,7 @@ export default function InventoryHistory() {
       })
       return response.data
     },
-    enabled: !!venueId,
+    enabled: !!venueId && hasAccess,
   })
   const { data, isLoading } = listQuery
 
@@ -762,7 +773,8 @@ export default function InventoryHistory() {
           </div>
         ) : (
           <DataTable
-            query={listQuery}
+            // Sin plan, el aviso del SERVIDOR (403 → «No tienes permiso») se alcanzaba a leer detrás del cartel.
+            query={hasAccess ? listQuery : null}
             columns={filteredColumns}
             data={filteredData}
             rowCount={totalMovements}
