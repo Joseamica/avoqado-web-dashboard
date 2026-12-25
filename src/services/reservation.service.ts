@@ -1,5 +1,5 @@
 import api from '@/api'
-import { llaveNueva } from '@/lib/llaveDeEnvio'
+import { conLlave } from '@/lib/llaveDeEnvio'
 import { PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 import type {
   DepositAnswer,
@@ -50,9 +50,6 @@ export interface AvailabilityQueryParams {
   windowSemantics?: 'base'
   reservationId?: string
 }
-
-/** hz:0e9fdf20:D1: cada toque sobre el anticipo lleva su propia llave: con la misma, un envío fallido se repetiría 24 h. */
-const conLlave = () => ({ ...PLAZO_DE_UN_CAMBIO, headers: { 'Idempotency-Key': llaveNueva() } })
 
 export const reservationService = {
   // ==================== RESERVATIONS ====================

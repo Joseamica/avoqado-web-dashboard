@@ -1,0 +1,294 @@
+/**
+ * hz:0e9fdf20:D4 — lo que el cliente ya pagó en línea, al quitarlo de su clase o al cancelar la clase entera, con los textos reales de
+ * `src/locales`. Que con un SERVIDOR sin D4 nada cambia lo prueba también `EditClassSessionDialog.test.tsx`, que no se edita.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { InternalAxiosRequestConfig } from 'axios'
+import i18next from 'i18next'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import api from '@/api'
+import commonEs from '@/locales/es/common.json'
+import reservationsEs from '@/locales/es/reservations.json'
+import type { ClassSession } from '@/services/classSession.service'
+import type { DepositDecision, Reservation } from '@/types/reservation'
+
+const red = vi.hoisted(() => ({ t: {} as Record<string, unknown> }))
+const toast = vi.hoisted(() => vi.fn())
+const clases = vi.hoisted(() => ({ getClassSession: vi.fn(), removeAttendee: vi.fn(), cancelClassSession: vi.fn() }))
+const citas = vi.hoisted(() => ({ getReservation: vi.fn() }))
+
+vi.mock('@/services/classSession.service', () => ({ default: clases }))
+vi.mock('@/services/reservation.service', () => ({ default: citas }))
+vi.mock('@/services/team.service', () => ({ teamService: { getTeamMembers: async () => ({ data: [] }) } }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio' }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Mexico_City' } }) }))
+vi.mock('../PagoDeClaseCard', () => ({ PagoDeClaseCard: () => null }))
+vi.mock('react-i18next', async original => ({
+  ...(await original<typeof import('react-i18next')>()),
+  useTranslation: (ns?: string) => ({ t: red.t[ns ?? 'common'] ?? ((k: string) => k), i18n: { language: 'es' } }),
+}))
+
+const textos = i18next.createInstance()
+void textos.init({
+  lng: 'es',
+  initAsync: false,
+  interpolation: { escapeValue: false },
+  resources: { es: { common: commonEs, reservations: reservationsEs } },
+})
+for (const ns of ['common', 'reservations']) red.t[ns] = textos.getFixedT('es', ns)
+
+import { EditClassSessionDialog } from '../EditClassSessionDialog'
+
+const AVISA = 'Se cancela su reservación y no se puede deshacer. Le avisamos por correo y WhatsApp, según los datos que tengamos.'
+const SIN_PROMETER = 'Se cancela su reservación y no se puede deshacer.'
+const SE_DEVUELVEN = 'Se le devuelven $300.00 a su tarjeta.'
+const NO_SE_SUPO = 'No pudimos revisar si pagó en línea.'
+
+const conDinero = (count: number, total: string, noShowCount = 0) => ({ cancelRefunds: { count, total, noShowCount } })
+const clase = (extra: Partial<ClassSession> = {}) => ({
+  id: 's1',
+  startsAt: '2027-03-15T14:00:00.000Z',
+  endsAt: '2027-03-15T15:00:00.000Z',
+  capacity: 12,
+  enrolled: 2,
+  status: 'SCHEDULED',
+  assignedStaffId: null,
+  assignedStaff: null,
+  internalNotes: '',
+  product: { name: 'Yoga', duration: 60 },
+  reservations: ['Ana', 'Beto'].map((guestName, i) => ({ id: `r${i}`, guestName, partySize: 1, status: 'CONFIRMED' })),
+  ...extra,
+})
+const cita = (decision: Partial<DepositDecision> | null): Partial<Reservation> => ({
+  id: 'r0',
+  customer: null,
+  depositDecision: decision && { amount: '300', options: [], onCancel: 'REFUND', cancelOptions: [], noShowOptions: [], ...decision },
+})
+const SE_PREGUNTA: Partial<DepositDecision> = { onCancel: 'ASK', cancelOptions: ['REFUND', 'KEEP'] }
+
+const abrirClase = async (cliente = new QueryClient()) => {
+  render(
+    <QueryClientProvider client={cliente}>
+      <EditClassSessionDialog open onOpenChange={() => {}} sessionId="s1" />
+    </QueryClientProvider>,
+    { wrapper: MemoryRouter },
+  )
+  await screen.findByText('Ana')
+  return cliente
+}
+const ventana = async () => within(await screen.findByRole('alertdialog'))
+const boton = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
+const cerrada = () => waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+const marcadas = () => screen.queryAllByRole('radio', { checked: true })
+
+beforeEach(() => {
+  vi.resetAllMocks()
+})
+
+describe('Quitar de la clase a quien ya pagó en línea', () => {
+  const tocarX = async (cual = 0) => {
+    fireEvent.click(screen.getAllByRole('button', { name: 'Quitar de la clase' })[cual])
+    return ventana()
+  }
+  const quitar = () => boton('Sí, quitar')
+
+  beforeEach(() => {
+    clases.getClassSession.mockResolvedValue(clase(conDinero(1, '300')))
+  })
+
+  it.each([
+    ['nadie de la clase tiene dinero que devolver', conDinero(0, '0')],
+    ['el SERVIDOR no trae D4', {}],
+  ])('%s: la ventana y la llamada de siempre, sin leer su ficha', async (_caso, extra) => {
+    clases.getClassSession.mockResolvedValue(clase(extra))
+    await abrirClase()
+    expect((await tocarX()).getByText(AVISA)).toBeTruthy()
+    fireEvent.click(quitar())
+    await cerrada()
+    expect(clases.removeAttendee.mock.calls).toEqual([['v1', 's1', 'r0']])
+    expect(citas.getReservation).not.toHaveBeenCalled()
+  })
+
+  it('mientras se lee su ficha no se puede quitar, ni con lo que ya se había leído antes', async () => {
+    const cliente = await abrirClase()
+    cliente.setQueryData(['reservation', 'v1', 'r0'], cita({}))
+    citas.getReservation.mockReturnValue(new Promise(() => {}))
+    const v = await tocarX()
+    expect(boton('Cargando...').disabled).toBe(true)
+    expect(v.getByText(SIN_PROMETER)).toBeTruthy()
+    expect(v.queryByText(SE_DEVUELVEN)).toBeNull()
+    expect(citas.getReservation.mock.calls).toEqual([['v1', 'r0']])
+  })
+
+  it('se le devuelve: lo dice sin preguntar, y viaja lo que dijo la ventana', async () => {
+    citas.getReservation.mockResolvedValue(cita({}))
+    const cliente = await abrirClase()
+    const v = await tocarX()
+    expect(await v.findByText(SE_DEVUELVEN)).toBeTruthy()
+    expect(v.getByText(AVISA)).toBeTruthy()
+    expect(v.queryAllByRole('radio')).toEqual([])
+    fireEvent.click(quitar())
+    await cerrada()
+    expect(clases.removeAttendee.mock.calls).toEqual([['v1', 's1', 'r0', 'REFUND']])
+    // Su ficha no puede salir con lo de cuando seguía en la clase.
+    expect(cliente.getQueryData(['reservation', 'v1', 'r0'])).toBeUndefined()
+  })
+
+  it('si hay que preguntar: no se puede sin contestar, no promete WhatsApp y manda lo elegido una sola vez', async () => {
+    citas.getReservation.mockResolvedValue(cita(SE_PREGUNTA))
+    clases.removeAttendee.mockReturnValue(new Promise(() => {}))
+    await abrirClase()
+    const v = await tocarX()
+    expect(await v.findByRole('radiogroup', { name: '¿Qué hacemos con sus $300.00?' })).toBeTruthy()
+    expect(v.getByText(SIN_PROMETER)).toBeTruthy()
+    expect(marcadas()).toEqual([])
+    expect(quitar().disabled).toBe(true)
+    fireEvent.click(quitar())
+    expect(clases.removeAttendee).not.toHaveBeenCalled()
+
+    fireEvent.click(v.getByText('El negocio se los queda'))
+    const aceptar = quitar()
+    fireEvent.click(aceptar)
+    fireEvent.click(aceptar)
+    await screen.findByRole('button', { name: 'Quitando…' })
+    expect(clases.removeAttendee.mock.calls).toEqual([['v1', 's1', 'r0', 'KEEP']])
+    expect(screen.getAllByRole('radio').every(r => (r as HTMLButtonElement).disabled)).toBe(true)
+  })
+
+  it.each([
+    ['a la siguiente persona', 1],
+    ['a la siguiente vez, aunque sea la misma', 0],
+  ])('lo elegido no pasa %s', async (_caso, cual) => {
+    citas.getReservation.mockResolvedValue(cita(SE_PREGUNTA))
+    await abrirClase()
+    fireEvent.click(await (await tocarX(0)).findByText('El negocio se los queda'))
+    expect(marcadas()).toHaveLength(1)
+    fireEvent.click(boton('Cancelar'))
+    await cerrada()
+    const v = await tocarX(cual)
+    await v.findByRole('radiogroup')
+    expect(citas.getReservation.mock.calls).toEqual([
+      ['v1', 'r0'],
+      ['v1', `r${cual}`],
+    ])
+    expect(marcadas()).toEqual([])
+    expect(quitar().disabled).toBe(true)
+  })
+
+  it('esa persona no pagó en línea: la llamada de siempre', async () => {
+    citas.getReservation.mockResolvedValue(cita(null))
+    await abrirClase()
+    const v = await tocarX()
+    expect(await v.findByText(AVISA)).toBeTruthy()
+    fireEvent.click(quitar())
+    await cerrada()
+    expect(clases.removeAttendee.mock.calls).toEqual([['v1', 's1', 'r0']])
+  })
+
+  it('si su ficha no se pudo leer, lo dice, no quita a nadie y «Reintentar» la vuelve a leer', async () => {
+    citas.getReservation.mockRejectedValueOnce(new Error('Network Error'))
+    const cliente = await abrirClase()
+    cliente.setQueryData(['reservation', 'v1', 'r0'], cita(null))
+    const v = await tocarX()
+    expect(await v.findByText(NO_SE_SUPO)).toBeTruthy()
+    expect(quitar().disabled).toBe(true)
+    fireEvent.click(quitar())
+    expect(clases.removeAttendee).not.toHaveBeenCalled()
+    expect(citas.getReservation).toHaveBeenCalledTimes(1)
+
+    citas.getReservation.mockResolvedValue(cita({}))
+    fireEvent.click(boton('Reintentar'))
+    expect(await v.findByText(SE_DEVUELVEN)).toBeTruthy()
+    expect(v.queryByText(NO_SE_SUPO)).toBeNull()
+    expect(quitar().disabled).toBe(false)
+  })
+})
+
+describe('Cancelar la clase entera', () => {
+  const HOY =
+    '¿Cancelar esta clase?Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Llegó» y «No se presentó» se quedan como están: ' +
+    'esta cancelación no les devuelve su clase. Esta acción no se puede deshacer.CancelarSí, cancelar'
+  const NO_VINO = 'A quien pagó en línea y no se presentó se le devuelve su pago.'
+  const abrirCancelar = async () => {
+    fireEvent.click(boton('Cancelar clase'))
+    return ventana()
+  }
+
+  it('dice cuánto se devuelve y que también a quien no se presentó', async () => {
+    clases.getClassSession.mockResolvedValue(clase(conDinero(3, '900', 1)))
+    await abrirClase()
+    const v = await abrirCancelar()
+    expect(v.getByText('Se devuelven $900.00 en total de 3 reservaciones pagadas en línea.')).toBeTruthy()
+    expect(v.getByText(NO_VINO)).toBeTruthy()
+  })
+
+  it('si nadie faltó, sólo cuánto se devuelve', async () => {
+    clases.getClassSession.mockResolvedValue(clase(conDinero(1, '300')))
+    await abrirClase()
+    const v = await abrirCancelar()
+    expect(v.getByText('Se devuelven $300.00 de una reservación pagada en línea.')).toBeTruthy()
+    expect(v.queryByText(NO_VINO)).toBeNull()
+  })
+
+  it.each([
+    ['no hay nada que devolver', conDinero(0, '0'), { depositRefunds: { count: 0, total: '0' } }],
+    ['el SERVIDOR no trae D4', {}, {}],
+  ])('%s: la ventana y el aviso de siempre, letra por letra', async (_caso, extra, contesta) => {
+    clases.getClassSession.mockResolvedValue(clase(extra))
+    clases.cancelClassSession.mockResolvedValue(contesta)
+    await abrirClase()
+    await abrirCancelar()
+    expect(screen.getByRole('alertdialog').textContent).toBe(HOY)
+    fireEvent.click(boton('Sí, cancelar'))
+    await waitFor(() => expect(toast.mock.calls).toEqual([[{ title: 'Clase cancelada' }]]))
+  })
+
+  it('al abrirla se relee la clase: alguien pudo pagar mientras tanto', async () => {
+    clases.getClassSession.mockResolvedValueOnce(clase(conDinero(0, '0')))
+    clases.getClassSession.mockResolvedValue(clase(conDinero(2, '600')))
+    await abrirClase()
+    const v = await abrirCancelar()
+    expect(await v.findByText('Se devuelven $600.00 en total de 2 reservaciones pagadas en línea.')).toBeTruthy()
+  })
+
+  it('el aviso final dice lo que contestó el SERVIDOR, no lo que decía la ventana', async () => {
+    clases.getClassSession.mockResolvedValue(clase(conDinero(3, '900', 1)))
+    clases.cancelClassSession.mockResolvedValue({ depositRefunds: { count: 1, total: '300' } })
+    await abrirClase()
+    await abrirCancelar()
+    fireEvent.click(boton('Sí, cancelar'))
+    await waitFor(() =>
+      expect(toast.mock.calls).toEqual([
+        [{ title: 'Clase cancelada', description: 'Se devuelven $300.00 de una reservación pagada en línea.' }],
+      ]),
+    )
+  })
+})
+
+describe('lo que sale a la red al quitar a alguien', () => {
+  const adaptador = api.defaults.adapter
+  afterEach(() => {
+    api.defaults.adapter = adaptador
+  })
+
+  it.each([
+    ['con lo que se decidió', ['KEEP'], JSON.stringify({ deposit: 'KEEP' }), expect.stringMatching(/^[\w-]{8,64}$/)],
+    ['sin nada que decidir, como siempre', [], undefined, undefined],
+  ] as const)('%s', async (_caso, deposit, data, llave) => {
+    const { default: real } = await vi.importActual<typeof import('@/services/classSession.service')>('@/services/classSession.service')
+    const salidas: InternalAxiosRequestConfig[] = []
+    api.defaults.adapter = async config => {
+      salidas.push(config)
+      return { data: '', status: 204, statusText: '', headers: {}, config }
+    }
+    await real.removeAttendee('v1', 's1', 'r0', ...deposit)
+    expect(salidas.map(s => [s.method, s.url, s.data, s.timeout, s.headers.get('Idempotency-Key') ?? undefined])).toEqual([
+      ['delete', '/api/v1/dashboard/venues/v1/class-sessions/s1/attendees/r0', data, 15_000, llave],
+    ])
+  })
+})
