@@ -678,6 +678,23 @@ describe('planes libres D2-3: los planes nuevos en el alta', () => {
     expect(onElegirNuevo).toHaveBeenCalledWith(basico)
   })
 
+  it('con «Anual» puesto, un plan nuevo dice cuánto cuesta su año y dónde se elige; el alta lo empieza por mes', () => {
+    const conAnio = { ...basico, annual: { netCents: 499000, grossCents: 578840 } }
+    const linea = /o \$4,990\.00 \+ IVA = \$5,788\.40 al año, desde «Tu plan»/
+    const props = { orden: ['BASICO_2', 'PRO'], onElegirNuevo: vi.fn(), onPlazo: vi.fn() }
+    const tarjetaBasico = () => within(document.querySelector<HTMLElement>('[data-plan="BASICO_2"]')!)
+    const anual = pinta({ ...props, planesNuevos: [conAnio], plazo: 'annual' })
+    expect(tarjetaBasico().getByText(/Luego \$499\.00 \+ IVA = \$578\.84 al mes/)).toBeInTheDocument()
+    expect(tarjetaBasico().getByText(linea)).toBeInTheDocument()
+    anual.unmount()
+    // En «Mensual», y si el año no sale más barato que doce meses, la tarjeta de siempre.
+    const mensual = pinta({ ...props, planesNuevos: [conAnio], plazo: 'monthly' })
+    expect(tarjetaBasico().queryByText(/al año/)).toBeNull()
+    mensual.unmount()
+    pinta({ ...props, planesNuevos: [{ ...conAnio, annual: { netCents: 598800, grossCents: 694608 } }], plazo: 'annual' })
+    expect(tarjetaBasico().queryByText(/al año/)).toBeNull()
+  })
+
   it('sus viñetas: hasta 4 funciones, primero las destacadas del giro, y «y N funciones más»', () => {
     pinta({
       planesNuevos: [basico],
