@@ -363,6 +363,16 @@ describe('PlanRow', () => {
     expect(screen.getByText(/plan\.row\.discountOnce\|price=\$811\.19\|list=\$1,158\.84/)).toBeInTheDocument()
   })
 
+  it('cupón con el plan ya cancelado: no promete un cobro que no va a haber', () => {
+    const cancelado = {
+      ...CLASSIC,
+      cancelAt: '2027-01-05T17:00:00.000Z',
+      discount: { gross: 811.19, percentOff: 30, duration: 'repeating' as const, endsAt: '2027-02-05T17:00:00.000Z' },
+    }
+    render(<PlanRow {...props({ origin: cancelado, current: 'PRO', selected: 'PRO' })} />)
+    expect(screen.queryByText(/plan\.row\.discount/)).toBeNull()
+  })
+
   it('REGRESIÓN: sin cupón no aparece ninguna línea de descuento', () => {
     render(<PlanRow {...props({ origin: CLASSIC, current: 'PRO', selected: 'PRO' })} />)
     expect(screen.queryByText(/plan\.row\.discount/)).toBeNull()
