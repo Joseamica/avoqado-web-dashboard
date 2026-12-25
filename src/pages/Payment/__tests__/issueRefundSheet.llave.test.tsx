@@ -44,7 +44,7 @@ async function reembolsar(user: ReturnType<typeof userEvent.setup>, monto: strin
   await user.clear(campo)
   await user.type(campo, monto)
   await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
-  await user.click(screen.getByRole('button', { name: 'Reembolsar' }))
+  await user.click(screen.getByRole('button', { name: /^Reembolsar \$/ }))
   await waitFor(() => expect(post).toHaveBeenCalledTimes(veces))
 }
 
@@ -60,7 +60,7 @@ describe('IssueRefundSheet — una ventana = un folio (D1, opción A)', () => {
 
     await reembolsar(user, '50', 1)
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Reembolso sin confirmar' })))
-    await user.click(screen.getByRole('button', { name: 'Reembolsar' }))
+    await user.click(screen.getByRole('button', { name: /^Reembolsar \$/ }))
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
 
     expect(llaveDe(0)).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
@@ -133,7 +133,7 @@ describe('IssueRefundSheet — una ventana = un folio (D1, opción A)', () => {
     const campo = screen.getByRole('textbox')
     await user.type(campo, '50')
     await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
-    const boton = screen.getByRole('button', { name: 'Reembolsar' })
+    const boton = screen.getByRole('button', { name: /^Reembolsar \$/ })
 
     act(() => {
       boton.click()

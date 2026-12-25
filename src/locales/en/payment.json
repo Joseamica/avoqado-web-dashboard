@@ -916,6 +916,7 @@
     "title": "Issue refund",
     "confirmTitle": "Refund of {{amount}}",
     "confirm": "Refund",
+    "confirmAmount": "Refund {{amount}}",
     "confirmHeading": "Select the refund reason",
     "tabs": {
       "items": "Refund items",
@@ -961,6 +962,7 @@
       "includeTipOn": "The refund is split proportionally between the sale and the original payment's tip.",
       "includeTipPack": "Up to {{amount}} comes from the sale; the rest comes from the tip.",
       "includeTipOff": "Only the product is refunded; the tip stays untouched.",
+      "unreadable": "Enter the amount in numbers, for example 1200 or 1,200.50",
       "exceeds": "The amount exceeds the maximum refundable"
     },
     "goToOrder": "Open the order",

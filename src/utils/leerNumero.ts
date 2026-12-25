@@ -23,5 +23,12 @@ export const leerNumero = (texto: string): number | null => {
   return t === null ? null : Number(t)
 }
 
+/**
+ * Un importe en pesos (reembolso, SPEI). Igual que `leerNumero`, salvo la única lectura dudosa: «1,500» o «$12,500» son MILES, como ya
+ * lo lee el POS (hz:bbceb700:D14). Con `parseFloat`, «1,200» se anotaba como un reembolso de $1.20 (hz:866db0a4:D3).
+ */
+export const leerImporte = (texto: string): number | null =>
+  leerNumero(/^\s*(\$\s*)?[1-9]\d{0,2},\d{3}\s*$/.test(texto) ? texto.replace(',', '') : texto)
+
 /** Cuántos decimales trae lo escrito, sin contar ceros al final («12.500» → 1). */
 export const decimalesDe = (canonico: string) => (canonico.split('.')[1] ?? '').replace(/0+$/, '').length

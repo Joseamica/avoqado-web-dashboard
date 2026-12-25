@@ -105,7 +105,7 @@ describe('IssueRefundSheet: el crédito de lo pagado con un paquete', () => {
     }
     const manda = async () => {
       post.mockClear()
-      await user.click(screen.getByRole('button', { name: 'Reembolsar' }))
+      await user.click(screen.getByRole('button', { name: /^Reembolsar \$/ }))
       await waitFor(() => expect(post).toHaveBeenCalled())
       return post.mock.calls[0][1]
     }
@@ -164,7 +164,7 @@ describe('IssueRefundSheet: el crédito de lo pagado con un paquete', () => {
     await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))
     await user.type(screen.getByRole('textbox'), '80')
     await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
-    await user.click(screen.getByRole('button', { name: 'Reembolsar' }))
+    await user.click(screen.getByRole('button', { name: /^Reembolsar \$/ }))
     await waitFor(() => expect(post).toHaveBeenCalled())
     expect(document.body.textContent).not.toMatch(/paquete/)
   })

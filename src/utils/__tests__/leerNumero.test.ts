@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decimalesDe, leerNumero, normalizarNumero } from '../leerNumero'
+import { decimalesDe, leerImporte, leerNumero, normalizarNumero } from '../leerNumero'
 
 // D43 (hz:77bc0e80:D43): parseFloat cortaba en la coma («12,50» → 12) y la orden de compra se guardaba sin aviso.
 describe('leerNumero', () => {
@@ -45,5 +45,39 @@ describe('leerNumero', () => {
   it('🔴 lo que no se puede leer sin adivinar da null (el campo avisa)', () => {
     for (const malo of ['1,500', '12,500', '999,999', '1.250,50', '1.2.3', 'abc', '-1', '1e3', ',5', '12,', '', '.', '1,50,000'])
       expect(leerNumero(malo)).toBeNull()
+  })
+})
+
+// hz:866db0a4:D3: «1,200» se anotaba como un reembolso de $1.20. En un importe la coma con tres cifras son miles, como en el POS (hz:bbceb700:D14).
+describe('leerImporte', () => {
+  it('🔴 «1,200» es mil doscientos, con o sin signo de pesos o espacios', () => {
+    for (const [texto, n] of [
+      ['1200', 1200],
+      ['1,200', 1200],
+      ['$1,200', 1200],
+      ['$ 1,200', 1200],
+      [' 1,200 ', 1200],
+      ['1,500', 1500],
+      ['12,500', 12500],
+      ['999,999', 999999],
+    ] as const)
+      expect(leerImporte(texto), texto).toBe(n)
+  })
+
+  it('todo lo demás lo lee igual que leerNumero', () => {
+    for (const [texto, n] of [
+      ['1,200.50', 1200.5],
+      ['1,234,567', 1234567],
+      ['12,50', 12.5],
+      ['0,500', 0.5],
+      ['1200.5', 1200.5],
+      ['1234,125', 1234.125],
+    ] as const)
+      expect(leerImporte(texto), texto).toBe(n)
+  })
+
+  it('lo que no se puede leer da null', () => {
+    for (const malo of ['', '   ', 'abc', '1,2,0', '12.50 2', '1 200', '1200abc', '-1,200', '1,', '$'])
+      expect(leerImporte(malo), malo).toBeNull()
   })
 })

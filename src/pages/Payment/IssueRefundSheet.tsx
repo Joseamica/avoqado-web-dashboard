@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/hooks/use-toast'
 import { Currency } from '@/utils/currency'
+import { leerImporte } from '@/utils/leerNumero'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Minus, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -167,11 +168,9 @@ export function IssueRefundSheet({
     }
   }, [open, lineas.length])
 
-  // Amount tab parsing
-  const parsedAmount = useMemo(() => {
-    const n = parseFloat(amountStr.replace(',', '.'))
-    return isNaN(n) ? 0 : n
-  }, [amountStr])
+  // «Por importe»: UNA cantidad, ya en centavos cerrados, para el máximo, el botón y lo que se manda. Ilegible o vacío = 0 (botón apagado).
+  const importeLeido = leerImporte(amountStr)
+  const parsedAmount = Math.round((importeLeido ?? 0) * 100) / 100
 
   // Items tab computed
   const selectedItems = useMemo(
@@ -323,11 +322,10 @@ export function IssueRefundSheet({
   // Los artículos se comparan contra la VENTA que queda (sin propina): la propina va aparte, en la casilla.
   const itemsCanProceedSelect =
     selectedItemIds.size > 0 && itemsRefundAmount > 0 && cabeEnCentavos(itemsRefundAmount, remainingSaleAmount)
-  const canFinalConfirm =
-    !!reason &&
-    (tab === 'amount'
-      ? !sinTope && parsedAmount > 0 && cabeEnCentavos(parsedAmount, maxPorImporte)
-      : itemsCanProceedSelect)
+  const importeValido =
+    tab === 'amount' ? !sinTope && parsedAmount > 0 && cabeEnCentavos(parsedAmount, maxPorImporte) : itemsCanProceedSelect
+  const canFinalConfirm = !!reason && importeValido
+  const importeDelBoton = Currency(tab === 'amount' ? parsedAmount : itemsTotal)
 
   const onNextFromSelect = () => {
     if (restockableItems.length > 0) {
@@ -494,6 +492,7 @@ export function IssueRefundSheet({
               onReasonChange={setReason}
               reasons={reasons}
               overLimit={!cabeEnCentavos(parsedAmount, maxPorImporte)}
+              ilegible={amountStr.trim() !== '' && importeLeido === null}
               paymentTipAmount={paymentTipAmount}
               includeTip={includeTip}
               onIncludeTipChange={setIncludeTip}
@@ -559,7 +558,9 @@ export function IssueRefundSheet({
             >
               {refundMutation.isPending
                 ? t('refund.processing', { defaultValue: 'Procesando...' })
-                : t('refund.confirm', { defaultValue: 'Reembolsar' })}
+                : importeValido
+                  ? t('refund.confirmAmount', { defaultValue: `Reembolsar ${importeDelBoton}`, amount: importeDelBoton })
+                  : t('refund.confirm', { defaultValue: 'Reembolsar' })}
             </Button>
           )}
         </div>
@@ -889,6 +890,7 @@ function AmountBody({
   onReasonChange,
   reasons,
   overLimit,
+  ilegible,
   paymentTipAmount,
   includeTip,
   onIncludeTipChange,
@@ -906,6 +908,8 @@ function AmountBody({
   onReasonChange: (r: Reason) => void
   reasons: { value: Reason; label: string }[]
   overLimit: boolean
+  /** Hay algo escrito y no se puede leer como importe. */
+  ilegible: boolean
   paymentTipAmount: number
   includeTip: boolean
   onIncludeTipChange: (v: boolean) => void
@@ -934,19 +938,28 @@ function AmountBody({
           <div className="w-1/3 px-4 py-3 bg-muted/30 text-muted-foreground">
             {t('refund.amount.importe', { defaultValue: 'Importe' })}
           </div>
-          <div className="flex-1 px-4 py-2 flex items-center gap-2">
-            <Input
-              inputMode="decimal"
-              placeholder="$0.00"
-              value={amountStr}
-              onChange={e => onAmountChange(e.target.value)}
-              className="border-0 shadow-none focus-visible:ring-0 text-right"
-              autoFocus
-            />
-            {!sinMaximo && (
-              <span className="text-xs text-muted-foreground whitespace-nowrap">
-                {Currency(maxRefundable)} {t('refund.amount.asMax', { defaultValue: 'como máximo' })}
-              </span>
+          <div className="flex-1 px-4 py-2">
+            <div className="flex items-center gap-2">
+              <Input
+                inputMode="decimal"
+                placeholder="$0.00"
+                value={amountStr}
+                onChange={e => onAmountChange(e.target.value)}
+                className="border-0 shadow-none focus-visible:ring-0 text-right"
+                autoFocus
+                aria-invalid={ilegible}
+                aria-describedby={ilegible ? 'refund-amount-unreadable' : undefined}
+              />
+              {!sinMaximo && (
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  {Currency(maxRefundable)} {t('refund.amount.asMax', { defaultValue: 'como máximo' })}
+                </span>
+              )}
+            </div>
+            {ilegible && (
+              <p id="refund-amount-unreadable" role="status" className="py-1 text-xs text-destructive">
+                {t('refund.amount.unreadable', { defaultValue: 'Escribe el importe con números, por ejemplo 1200 o 1,200.50' })}
+              </p>
             )}
           </div>
         </div>

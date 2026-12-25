@@ -926,6 +926,7 @@
     },
     "processing": "Procesando...",
     "confirm": "Reembolsar",
+    "confirmAmount": "Reembolsar {{amount}}",
     "items": {
       "heading": "Selecciona los productos a reembolsar",
       "note": "El importe del producto incluye impuestos y descuentos, si aplica. Si la venta le dio comisión al empleado, se le descuenta la parte de lo reembolsado.",
@@ -960,6 +961,7 @@
       "includeTipOn": "El reembolso se divide proporcionalmente entre la venta y la propina del pago original.",
       "includeTipPack": "De la venta salen hasta {{amount}}; lo demás sale de la propina.",
       "includeTipOff": "Solo se reembolsa el producto; la propina queda intacta.",
+      "unreadable": "Escribe el importe con números, por ejemplo 1200 o 1,200.50",
       "exceeds": "El importe excede el máximo reembolsable"
     },
     "confirmTitle": "Reembolso de {{amount}}",
