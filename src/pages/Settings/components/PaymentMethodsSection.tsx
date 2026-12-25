@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -123,6 +123,8 @@ export function PaymentMethodsSection({
     },
   })
 
+  // Un segundo toque puede llegar antes de que el botón se pinte apagado.
+  const cambiandoLaPredeterminada = useRef(false)
   // Set default payment method mutation
   const setDefaultPaymentMethodMutation = useMutation({
     mutationFn: (paymentMethodId: string) =>
@@ -141,6 +143,9 @@ export function PaymentMethodsSection({
         description: error.response?.data?.message || error.message,
         variant: 'destructive',
       })
+    },
+    onSettled: () => {
+      cambiandoLaPredeterminada.current = false
     },
   })
 
@@ -271,7 +276,11 @@ export function PaymentMethodsSection({
                               variant="outline"
                               size="sm"
                               className="h-auto min-h-8 flex-1 whitespace-normal py-1"
-                              onClick={() => setDefaultPaymentMethodMutation.mutate(method.id)}
+                              onClick={() => {
+                                if (cambiandoLaPredeterminada.current) return
+                                cambiandoLaPredeterminada.current = true
+                                setDefaultPaymentMethodMutation.mutate(method.id)
+                              }}
                               disabled={setDefaultPaymentMethodMutation.isPending}
                             >
                               <Check className="h-3 w-3 mr-1" />
