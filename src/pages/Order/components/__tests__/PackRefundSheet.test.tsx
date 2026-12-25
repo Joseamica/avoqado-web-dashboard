@@ -246,7 +246,7 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
     montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA] })] }))
     expect(
       screen.getByText(
-        'Este paquete se pagó con tarjeta: devuélvelo en la terminal con la tarjeta de la clienta y luego toca «Retirar el paquete» en el folio',
+        'Este paquete se pagó con tarjeta: devuélvelo en la terminal con la tarjeta del cliente y luego toca «Retirar el paquete» en el folio',
       ),
     ).toBeInTheDocument()
     expect(screen.getByText(/Si la terminal ya no lo deja \(pasó el corte\)/)).toBeInTheDocument()
@@ -416,7 +416,7 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
 
   it.each([
     ['PACK_NEW_REFUND', 409, 'Mientras capturabas se registró otra devolución: revísala.'],
-    ['PACK_CLASSES_CHANGED', 409, 'La clienta acaba de usar el paquete: revisa el importe.'],
+    ['PACK_CLASSES_CHANGED', 409, 'El cliente acaba de usar el paquete: revisa el importe.'],
     ['PACK_OVER_LINE', 400, 'A este paquete sólo le quedan $600.00 por devolver.'],
     [
       'PACK_OTHER_PACK_SHORT',
@@ -649,7 +649,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     toast.mockReset()
     permisos.lista = ['payments:refund', 'payments:refund-to-cash', 'creditPacks:delete', 'payments:read']
   })
-  const TEXTO_TERMINAL = 'Este paquete se pagó con tarjeta: devuélvelo en la terminal con la tarjeta de la clienta'
+  const TEXTO_TERMINAL = 'Este paquete se pagó con tarjeta: devuélvelo en la terminal con la tarjeta del cliente'
   const OTRA_TERMINAL = 'Este cobro con tarjeta no se hizo en una terminal de Avoqado'
 
   it('1 · una tarjeta de OTRA terminal (seDevuelveEnLaTerminal false) no dice «devuélvelo en la terminal» y guía a «Ya se devolvió por fuera»', async () => {
@@ -1078,7 +1078,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
         { destino: 'SALDO_A_FAVOR' as const, permisoRequerido: 'payments:refund' as const },
       ],
     }
-    const cambio = () => rechazo(409, { code: 'PACK_CLASSES_CHANGED', message: 'La clienta acaba de usar el paquete: revisa el importe.' })
+    const cambio = () => rechazo(409, { code: 'PACK_CLASSES_CHANGED', message: 'El cliente acaba de usar el paquete: revisa el importe.' })
 
     it('la tarjeta con «Saldo a favor» que escogió sigue escogida (y no el primer cobro con su destino de fábrica)', async () => {
       api.post.mockRejectedValueOnce(cambio()).mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: retirado() } })
@@ -1087,7 +1087,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       await user.click(screen.getByRole('radio', { name: /Tarjeta ···4242/ }))
       await user.click(screen.getByRole('radio', { name: 'Saldo a favor' }))
       await user.click(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 7 clases' }))
-      expect(await screen.findByText('La clienta acaba de usar el paquete: revisa el importe.')).toBeInTheDocument()
+      expect(await screen.findByText('El cliente acaba de usar el paquete: revisa el importe.')).toBeInTheDocument()
       await waitFor(() => expect(api.get).toHaveBeenCalled())
       expect(await screen.findByRole('radio', { name: /Tarjeta ···4242/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: 'Saldo a favor' })).toBeChecked()
@@ -1116,7 +1116,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [CON_SALDO] })] }))
       await user.click(screen.getByRole('radio', { name: 'Saldo a favor' }))
       await user.click(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 7 clases' }))
-      await screen.findByText('La clienta acaba de usar el paquete: revisa el importe.')
+      await screen.findByText('El cliente acaba de usar el paquete: revisa el importe.')
       await waitFor(() => expect(screen.getByRole('radio', { name: 'Transferencia' })).toBeInTheDocument())
       expect(screen.getByRole('radio', { name: 'Transferencia' })).not.toBeChecked()
       expect(screen.getByRole('radio', { name: 'Por el mismo medio' })).not.toBeChecked()
@@ -1131,7 +1131,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       seDevuelveEnLaTerminal: false,
       destinos: [{ destino: 'SALDO_A_FAVOR' as const, permisoRequerido: 'payments:refund' as const }],
     }
-    const cambio = () => rechazo(409, { code: 'PACK_CLASSES_CHANGED', message: 'La clienta acaba de usar el paquete: revisa el importe.' })
+    const cambio = () => rechazo(409, { code: 'PACK_CLASSES_CHANGED', message: 'El cliente acaba de usar el paquete: revisa el importe.' })
 
     it('si el cobro que escogió ya no está, no se escoge ninguno; el único que queda se escoge a mano y se puede seguir', async () => {
       api.post.mockRejectedValueOnce(cambio()).mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: retirado() } })
@@ -1139,7 +1139,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [EFECTIVO, CON_SALDO2] })] }))
       await user.click(screen.getByRole('radio', { name: /Tarjeta ···4242/ }))
       await user.click(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 7 clases' }))
-      await screen.findByText('La clienta acaba de usar el paquete: revisa el importe.')
+      await screen.findByText('El cliente acaba de usar el paquete: revisa el importe.')
       const efectivo = await screen.findByRole('radio', { name: /^Efectivo · le quedan/ })
       expect(screen.getAllByRole('radio').filter(r => r.getAttribute('data-state') === 'checked')).toHaveLength(0)
       expect(screen.queryByRole('button', { name: /^Devolver \$/ })).not.toBeInTheDocument()
@@ -1160,7 +1160,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       await user.clear(importe)
       await user.type(importe, '123.45')
       await user.click(screen.getByRole('button', { name: 'Devolver $123.45 a saldo a favor y retirar 7 clases' }))
-      await screen.findByText('La clienta acaba de usar el paquete: revisa el importe.')
+      await screen.findByText('El cliente acaba de usar el paquete: revisa el importe.')
       await waitFor(() => expect(api.get).toHaveBeenCalled())
       expect(await screen.findByLabelText('Importe a devolver')).toHaveValue('123.45')
     })
@@ -1174,7 +1174,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       await user.clear(importe)
       await user.type(importe, '500')
       await user.click(screen.getByRole('button', { name: 'Devolver $500.00 a saldo a favor y retirar 7 clases' }))
-      await screen.findByText('La clienta acaba de usar el paquete: revisa el importe.')
+      await screen.findByText('El cliente acaba de usar el paquete: revisa el importe.')
       await waitFor(() => expect(screen.getByText(/le quedan \$100\.00/)).toBeInTheDocument())
       expect(screen.getByLabelText('Importe a devolver')).toHaveValue('')
     })

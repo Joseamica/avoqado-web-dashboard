@@ -987,7 +987,7 @@ describe('Devolver a la tarjeta', () => {
       [
         'STORE_CREDIT_CUSTOMER_REQUIRED',
         400,
-        'Este pedido no tiene una clienta con cuenta: no hay a quién abonarle el saldo a favor. Puedes devolverlo a su tarjeta; no se aplicó nada.',
+        'Este pedido no tiene un cliente con cuenta: no hay a quién abonarle el saldo a favor. Puedes devolverlo a su tarjeta; no se aplicó nada.',
       ],
       [
         'STORE_CREDIT_CUSTOMER_PHONE_REQUIRED',

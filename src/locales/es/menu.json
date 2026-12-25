@@ -981,7 +981,7 @@
     "legendActive": "Activo",
     "legendDisabled": "Desactivado",
     "toggleHint": "Toca una casilla para quitarla y que el mapa quede como tu salón (por ejemplo, 3 × 3 con la casilla de en medio de cada orilla apagada, como un dado).",
-    "previewTitle": "Así lo verá tu clienta",
+    "previewTitle": "Así lo verá tu cliente",
     "previewFront": "Frente · coach",
     "legendInstructor": "Instructor",
     "capacityFromLayout": "Calculado desde el mapa de lugares"

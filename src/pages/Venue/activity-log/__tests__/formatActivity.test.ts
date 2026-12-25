@@ -288,7 +288,7 @@ describe('quién autorizó', () => {
     expect(detailKeys).toMatchObject({ items, items_InventoryProductionRun: insumos, orderNumber, serviceChargeId })
   })
   it.each([
-    ['es', 'Tarjetas de regalo', 'Clave de la operación', 'Lo pidió', 'La clienta', 'El personal'],
+    ['es', 'Tarjetas de regalo', 'Clave de la operación', 'Lo pidió', 'El cliente', 'El personal'],
     ['en', 'Gift cards', 'Operation key', 'Requested by', 'The customer', 'The staff'],
     ['fr', 'Cartes-cadeaux', 'Clé de l\'opération', 'Demandé par'],
   ])('%s: los datos de tarjetas de regalo se leen', async (idioma, tarjetas, clave, pidio, clienta, personal) => {

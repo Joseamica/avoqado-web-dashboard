@@ -194,7 +194,7 @@ describe('OrderCard · D661: un pedido marcado no ofrece «Listo» ni «Entregad
     [
       'regresada por el banco (el pedido sigue cerrado)',
       { ...cerrado, refund: { status: 'REVERSED', medio: 'TARJETA' } },
-      'El banco regresó el reembolso: se le debe a la clienta',
+      'El banco regresó el reembolso: se le debe al cliente',
     ],
     ['pagada en efectivo tras la reversa', { ...cerrado, refund: { status: 'DONE', medio: 'EFECTIVO' } }, 'Reembolsado en efectivo'],
     [
@@ -211,7 +211,7 @@ describe('OrderCard · D661: un pedido marcado no ofrece «Listo» ni «Entregad
       'Reembolsado',
       'Reembolsado en efectivo',
       'Reembolsado por transferencia',
-      'El banco regresó el reembolso: se le debe a la clienta',
+      'El banco regresó el reembolso: se le debe al cliente',
     ]
     for (const otra of marcas) if (otra !== texto) expect(screen.queryByText(otra)).toBeNull()
   })
