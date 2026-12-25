@@ -433,20 +433,18 @@ function FichaDeReserva() {
   const autorDelHistorial = (entry: { by: string | null; byName?: string | null }) =>
     entry.byName || (entry.by === 'service:kiosk' ? t('undoNoShow.kiosk') : null)
 
-  // Which actions are available based on current status
-  const canConfirm = reservation.status === 'PENDING'
-  const canCheckIn = reservation.status === 'CONFIRMED'
-  const canComplete = reservation.status === 'CHECKED_IN'
+  // hz:0e9fdf20:D10: cada acción pide su estado Y el permiso que exige el SERVIDOR; sin él, el botón no sale (antes salía y daba error).
+  const puedeModificar = can('reservations:update')
+  const canConfirm = puedeModificar && reservation.status === 'PENDING'
+  const canCheckIn = puedeModificar && reservation.status === 'CONFIRMED'
+  const canComplete = puedeModificar && reservation.status === 'CHECKED_IN'
   // Sin botón donde el SERVIDOR siempre diría que no: la llegada que corrigió un «No Show» y la de un pase.
   const canUndoCheckIn =
-    reservation.status === 'CHECKED_IN' &&
-    !reservation.noShowCorrection &&
-    reservation.checkInMethod !== 'PASS' &&
-    can('reservations:update')
-  const canNoShow = reservation.status === 'CONFIRMED'
+    reservation.status === 'CHECKED_IN' && !reservation.noShowCorrection && reservation.checkInMethod !== 'PASS' && puedeModificar
+  const canNoShow = puedeModificar && reservation.status === 'CONFIRMED'
   const canUndoNoShow = reservation.status === 'NO_SHOW' // «Sí llegó»: el botón se oculta solo sin reservations:update
-  const canCancel = ['PENDING', 'CONFIRMED'].includes(reservation.status)
-  const canReschedule = ['PENDING', 'CONFIRMED'].includes(reservation.status)
+  const canCancel = can('reservations:cancel') && ['PENDING', 'CONFIRMED'].includes(reservation.status)
+  const canReschedule = puedeModificar && ['PENDING', 'CONFIRMED'].includes(reservation.status)
 
   const delAnticipo = {
     venueId,

@@ -28,6 +28,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 import { avisoDeDevolucion } from '../avisoDeDevolucion'
 import { useMesaDelGiro } from '../mesa-del-giro'
+import { SE_PUEDE_PEDIR_ANTICIPO } from '../pedirAnticipo'
 import { useAccionDelAnticipo, type PropsDelAnticipo } from '../useAccionDelAnticipo'
 import { ANTICIPO_EN_BLANCO, CamposDelAnticipo, importeValido } from './CamposDelAnticipo'
 
@@ -211,7 +212,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
     )
   }
 
-  if (!depositRequestable || reservation.depositAmount || !porVenir || !puedeModificar) return null
+  if (!SE_PUEDE_PEDIR_ANTICIPO || !depositRequestable || reservation.depositAmount || !porVenir || !puedeModificar) return null
   // En comida o en un antro, una reserva sin servicio es una mesa: no tiene de dónde descontar el anticipo.
   const esMesa = esComida || venue?.type === VenueType.NIGHTCLUB
   if (esMesa && !reservation.product && !reservation.services?.length && !reservation.classSessionId) return null

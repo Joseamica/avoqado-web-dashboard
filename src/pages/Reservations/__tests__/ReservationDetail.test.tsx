@@ -146,7 +146,7 @@ const renderDetail = async (extra?: ReactNode) => {
 
 beforeEach(() => {
   svc.getReservation.mockImplementation(async () => mockReservation)
-  access.allowed = ['reservations:read', 'reservations:update']
+  access.allowed = ['reservations:read', 'reservations:update', 'reservations:cancel']
 })
 
 // D681 (sólo texto): el depósito por adelantado sin pagar de una reserva que sigue activa se llama «Esperando pago», sin hora. El
@@ -424,6 +424,24 @@ describe('ReservationDetail — Action Buttons by Status', () => {
     expect(screen.queryByText('actions.reschedule')).toBeNull()
     expect(screen.queryByText('actions.markNoShow')).toBeNull()
     expect(screen.getByRole('button', { name: 'undoNoShow.button' })).toBeInTheDocument()
+  })
+
+  // hz:0e9fdf20:D10: cada botón pide el permiso que el SERVIDOR exige; con «cancelar» quitado, tocarlo sólo daba un error.
+  const BOTONES = ['confirm', 'checkIn', 'complete', 'reschedule', 'markNoShow', 'cancel'].map(a => `actions.${a}`)
+  it.each([
+    ['PENDING', ['reservations:update'], ['actions.confirm', 'actions.reschedule']],
+    ['PENDING', ['reservations:cancel'], ['actions.cancel']],
+    ['PENDING', [], []],
+    ['CONFIRMED', ['reservations:update'], ['actions.checkIn', 'actions.reschedule', 'actions.markNoShow']],
+    ['CONFIRMED', ['reservations:cancel'], ['actions.cancel']],
+    ['CONFIRMED', [], []],
+    ['CHECKED_IN', ['reservations:cancel'], []],
+  ] as const)('🔴 %s con %j sólo enseña %j', async (status, permisos, esperados) => {
+    access.allowed = ['reservations:read', ...permisos]
+    mockReservation = createTestReservation(status)
+    await renderDetail()
+
+    expect(BOTONES.filter(b => screen.queryByText(b))).toEqual(esperados)
   })
 
   it('NO_SHOW sin reservations:update: no hay «Sí llegó»', async () => {

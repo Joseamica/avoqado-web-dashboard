@@ -28,6 +28,7 @@ import { TimePicker } from '@/components/ui/time-picker'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
+import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -72,6 +73,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   const { venueTimezone, formatDate, formatTime } = useVenueDateTime()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const { can } = useAccess()
 
   const {
     control,
@@ -267,7 +269,10 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   const isPending = updateMutation.isPending
   const isCancelled = session?.status === 'CANCELLED'
   const isCompleted = session?.status === 'COMPLETED'
-  const isReadOnly = isCancelled || isCompleted
+  // hz:0e9fdf20:D10: editar la clase, y cancelarla o quitar a alguien, piden permisos distintos en el SERVIDOR.
+  const terminada = isCancelled || isCompleted
+  const isReadOnly = terminada || !can('reservations:update')
+  const puedeCancelar = !terminada && can('reservations:cancel')
 
   // La hora de fin se recalcula con la duración del producto SÓLO cuando la persona cambia la hora de inicio. Antes se
   // recalculaba en cada carga y, como el guardado siempre mandaba el horario, cualquier «Guardar» acortaba o alargaba en
@@ -510,7 +515,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
               {session.passes &&
                 sessionId &&
                 venueId &&
-                (isReadOnly ? (
+                (terminada ? (
                   <p className="text-sm text-muted-foreground">
                     {t('classSession.passes', { taken: session.passes.taken, cap: session.passes.cap })}
                   </p>
@@ -573,7 +578,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                                 {a.status && <ReservationStatusBadge status={a.status} className="pointer-events-none" />}
                                 {a.arrivedAt && <span className="text-xs text-muted-foreground">{formatTime(a.arrivedAt)}</span>}
                               </div>
-                              {!isReadOnly && a.status !== 'COMPLETED' && (
+                              {puedeCancelar && a.status !== 'COMPLETED' && (
                                 <Button
                                   type="button"
                                   variant="ghost"
@@ -681,7 +686,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
 
             <DialogFooter className="pt-2 flex-col sm:flex-row gap-2">
               {/* Cancel session button (destructive, with confirmation) */}
-              {!isReadOnly && (
+              {puedeCancelar && (
                 <AlertDialog open={confirmarCancelar} onOpenChange={open => !cancelMutation.isPending && setConfirmarCancelar(open)}>
                   <AlertDialogTrigger asChild>
                     {/* Codex r11 #3: en gris mientras «Guardar» espera, para no cruzar una edición con una cancelación. */}

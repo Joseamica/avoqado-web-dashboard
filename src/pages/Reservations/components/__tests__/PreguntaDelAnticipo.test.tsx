@@ -36,6 +36,7 @@ const svc = vi.hoisted(() => ({
   refundDepositRequest: vi.fn(),
 }))
 
+vi.mock('../../pedirAnticipo', () => ({ SE_PUEDE_PEDIR_ANTICIPO: true }))
 vi.mock('@/services/reservation.service', () => ({ default: svc, reservationService: svc }))
 vi.mock('@/services/classSession.service', () => ({ default: {} }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
