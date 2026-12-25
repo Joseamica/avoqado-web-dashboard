@@ -1,4 +1,5 @@
 import DataTable from '@/components/data-table'
+import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -36,6 +37,14 @@ const NO_SUPPLIER = '__none__'
 const movementTypeLabel = (t: TFunction, type: string): string => t(`history.types.${type}`, { defaultValue: type })
 
 export default function InventoryHistory() {
+  return (
+    <FeatureGate feature="INVENTORY_TRACKING">
+      <Historial />
+    </FeatureGate>
+  )
+}
+
+function Historial() {
   const { t, i18n } = useTranslation('inventory')
   const dateLocale = i18n.language.startsWith('es') ? es : enUS
   const { venueId, venue } = useCurrentVenue()
