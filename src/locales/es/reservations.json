@@ -562,7 +562,7 @@
     "settingsLinkDescription": "Activa o desactiva las reservaciones online y configura los campos requeridos allí.",
     "goToSettings": "Ir a Configuración",
     "customize": "Personaliza tu widget",
-    "customizeDescription": "Elige idioma, tema y modo de visualización. El código se actualiza automáticamente.",
+    "customizeDescription": "Elige idioma, tema y modo de visualización. El código se actualiza automáticamente. Si tu sitio es oscuro, elige el tema «Oscuro».",
     "fields": {
       "locale": "Idioma",
       "theme": "Tema",

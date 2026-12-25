@@ -562,7 +562,7 @@
     "settingsLinkDescription": "Enable or disable online booking and configure required fields there.",
     "goToSettings": "Go to Settings",
     "customize": "Customize your widget",
-    "customizeDescription": "Choose language, theme, and display mode. The code snippet updates live.",
+    "customizeDescription": "Choose language, theme, and display mode. The code snippet updates live. If your site is dark, choose the “Dark” theme.",
     "fields": {
       "locale": "Language",
       "theme": "Theme",
