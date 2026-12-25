@@ -32,7 +32,7 @@ vi.mock('@/components/billing/FeatureGate', () => ({
     <div data-testid={`candado-${feature}`}>{children}</div>
   ),
 }))
-const plan = { hasAccess: true, isLoading: false }
+const plan = { hasAccess: true }
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => plan }))
 vi.mock('@/hooks/useDebounce', () => ({ useDebounce: (v: unknown) => v }))
 const getGlobalMovements = vi.fn()
@@ -163,15 +163,30 @@ describe('InventoryHistory — candado de plan de Inventario', () => {
     expect(screen.getByTestId('candado-INVENTORY_TRACKING')).toHaveTextContent('Aguacate')
   })
 
-  it.each([
-    ['sin plan', { hasAccess: false, isLoading: false }],
-    ['mientras no se sabe el plan', { hasAccess: true, isLoading: true }],
-  ])('%s no pide el historial', async (_caso, ahora) => {
+  it('sin plan no pide el historial', async () => {
     getGlobalMovements.mockClear()
-    Object.assign(plan, ahora)
+    plan.hasAccess = false
     renderPage()
     await new Promise(r => setTimeout(r, 0))
     expect(getGlobalMovements).not.toHaveBeenCalled()
-    Object.assign(plan, { hasAccess: true, isLoading: false })
+    plan.hasAccess = true
+  })
+
+  it('si el rechazo llegó antes que el plan, detrás del cartel no queda «No tienes permiso»', async () => {
+    getGlobalMovements.mockRejectedValue({ isAxiosError: true, response: { status: 403 } })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const pagina = () => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <InventoryHistory />
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(pagina())
+    await screen.findByRole('alert')
+    plan.hasAccess = false
+    rerender(pagina())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    plan.hasAccess = true
   })
 })

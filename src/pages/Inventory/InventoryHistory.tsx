@@ -49,7 +49,7 @@ function Historial() {
   const { t, i18n } = useTranslation('inventory')
   const dateLocale = i18n.language.startsWith('es') ? es : enUS
   const { venueId, venue } = useCurrentVenue()
-  const { hasAccess, isLoading: isLoadingAccess } = useTierFeatureAccess('INVENTORY_TRACKING')
+  const { hasAccess } = useTierFeatureAccess('INVENTORY_TRACKING')
   const { formatUnitWithQuantity: _formatUnitWithQuantity } = useUnitTranslation()
   const { start: startHistoryTour } = useHistoryReviewTour()
 
@@ -105,11 +105,9 @@ function Historial() {
       })
       return response.data
     },
-    // Sin plan no se pide: el SERVIDOR contesta 403 y detrás del cartel se alcanzaba a leer «No tienes permiso».
-    enabled: !!venueId && !isLoadingAccess && hasAccess,
+    enabled: !!venueId && hasAccess,
   })
-  const { data } = listQuery
-  const isLoading = isLoadingAccess || listQuery.isLoading
+  const { data, isLoading } = listQuery
 
   const movements = useMemo(() => (data as any)?.data || [], [data])
   /** Total REAL del servidor (antes venía el literal 1000). */
@@ -775,7 +773,8 @@ function Historial() {
           </div>
         ) : (
           <DataTable
-            query={listQuery}
+            // Sin plan, el aviso del SERVIDOR (403 → «No tienes permiso») se alcanzaba a leer detrás del cartel.
+            query={hasAccess ? listQuery : null}
             columns={filteredColumns}
             data={filteredData}
             rowCount={totalMovements}
