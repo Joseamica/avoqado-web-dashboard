@@ -369,6 +369,8 @@ function TpvIdContent() {
     },
   })
   const { data: tpv, isLoading, error } = tpvQuery
+  // A una retirada sólo Avoqado le cambia la serie: el SERVIDOR rechaza a los demás (hz:7d798c6d:D7).
+  const serialLocked = tpv?.status === 'RETIRED' && user?.role !== 'SUPERADMIN'
   // Sin internet la consulta se pausa sin marcar error: sin esto diría «sin datos del aparato».
   const isError = falloDeCarga(tpvQuery)
 
@@ -1332,8 +1334,9 @@ function TpvIdContent() {
                                 <FormItem>
                                   <FormLabel>{t('detail.serialNumber')}</FormLabel>
                                   <FormControl>
-                                    <Input {...field} className="h-11 font-mono" />
+                                    <Input {...field} disabled={serialLocked} className="h-11 font-mono" />
                                   </FormControl>
+                                  {serialLocked && <p className="text-xs text-muted-foreground">{t('detail.serialLockedRetired')}</p>}
                                   <FormMessage />
                                 </FormItem>
                               )}

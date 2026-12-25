@@ -661,7 +661,8 @@ export default function OrganizationTerminals() {
             onDelete={terminal =>
               confirmAction(
                 t('terminals.confirm.delete.title'),
-                t('terminals.confirm.delete.description', { name: terminal.name }),
+                t('terminals.confirm.delete.description', { name: terminal.name }) +
+                  (terminal.status === 'RETIRED' ? ` ${t('terminals.confirm.delete.retired')}` : ''),
                 () => deleteMutation.mutate(terminal.id),
                 'destructive',
               )

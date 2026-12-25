@@ -472,7 +472,8 @@
   },
   "delete": {
     "title": "Supprimer le terminal ?",
-    "description": "Cette action supprimera définitivement le terminal « {{name}} ». Elle est irréversible."
+    "description": "Cette action supprimera définitivement le terminal « {{name}} ». Elle est irréversible.",
+    "retired": "Comme il est retiré, son numéro de série reste bloqué : pour le réutiliser, écrivez au support."
   },
   "tabs": {
     "terminals": "Appareils",

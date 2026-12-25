@@ -391,6 +391,7 @@
     "terminalName": "Terminal Name",
     "systemId": "System ID",
     "serialNumber": "Serial Number",
+    "serialLockedRetired": "This terminal is retired and its serial number can't be changed. If you're going to use it again, write to support.",
     "terminalType": "Terminal Type",
     "brand": "Brand",
     "model": "Model",
@@ -918,7 +919,8 @@
   },
   "delete": {
     "title": "Delete terminal?",
-    "description": "This will permanently delete the terminal \"{{name}}\". This action cannot be undone."
+    "description": "This will permanently delete the terminal \"{{name}}\". This action cannot be undone.",
+    "retired": "Because it's retired, its serial number stays blocked: to use it again, write to support."
   },
   "info": "Manage your devices and the actions supported by each model.",
   "messages": {
