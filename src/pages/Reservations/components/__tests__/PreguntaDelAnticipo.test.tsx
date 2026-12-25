@@ -21,6 +21,11 @@ const red = vi.hoisted(() => ({
 const toast = vi.hoisted(() => vi.fn())
 const svc = vi.hoisted(() => ({
   getReservation: vi.fn(),
+  confirmReservation: vi.fn(),
+  complete: vi.fn(),
+  cancelReservation: vi.fn(),
+  undoCheckIn: vi.fn(),
+  previewUndoNoShow: vi.fn(),
   checkIn: vi.fn(),
   markNoShow: vi.fn(),
   settleDepositRequest: vi.fn(),
@@ -414,6 +419,71 @@ describe('¿Qué pasó en la caja? — mientras se contesta, el encabezado esper
     fireEvent.click(llegada)
     expect(svc.checkIn).not.toHaveBeenCalled()
   })
+})
+
+describe('al revés: con algo del encabezado en camino, el anticipo espera', () => {
+  // Con su ventana abierta lo de atrás queda oculto: se busca por su `data-tour`.
+  const guia = (nombre: string) => document.querySelector<HTMLButtonElement>(`[data-tour="reservation-prepayment-${nombre}"]`)
+  const SIN_PAGAR = {
+    depositQuestion: null,
+    depositPaidAt: null,
+    depositStatus: 'PENDING',
+    depositPayable: { ok: true },
+    depositPayUrl: 'https://pay.example/r1',
+    depositLinkSentAt: null,
+  } as unknown as Partial<Reservation>
+  const SIN_PEDIR = {
+    ...SIN_PAGAR,
+    depositRequestedAt: null,
+    depositAmount: null,
+    depositStatus: null,
+    depositPayUrl: null,
+    depositRequestable: { ok: true, min: '10', max: '800' },
+  } as unknown as Partial<Reservation>
+
+  it.each([
+    ['PENDING', 'Confirmar', null, svc.confirmReservation],
+    ['CONFIRMED', 'Marcar llegada', null, svc.checkIn],
+    ['CHECKED_IN', 'Completar', null, svc.complete],
+    ['CONFIRMED', 'No se presentó', 'No se presentó', svc.markNoShow],
+    ['CONFIRMED', 'Cancelar', 'Confirmar Cancelación', svc.cancelReservation],
+    ['CHECKED_IN', 'Deshacer llegada', 'Deshacer llegada', svc.undoCheckIn],
+    ['NO_SHOW', 'Sí llegó', null, svc.previewUndoNoShow],
+  ] as const)(
+    'cita %s, «%s» en camino: «Le cobramos sólo lo que faltaba» se apaga y, al contestar, vuelve',
+    async (status, boton, seguro, llamada) => {
+      let contestaElServidor = (_error: unknown) => {}
+      llamada.mockReturnValue(new Promise((_, rechaza) => (contestaElServidor = rechaza)))
+      await abrirFicha(cita({ status }))
+      expect(guia('answer-remainder')!.disabled).toBe(false)
+
+      fireEvent.click(screen.getByRole('button', { name: boton }))
+      if (seguro) await confirmar(seguro)
+      await waitFor(() => expect(guia('answer-remainder')!.disabled).toBe(true))
+      expect(guia('answer-remainder')!.textContent).toMatch(new RegExp(`^${FALTABA}`))
+      fireEvent.click(guia('answer-remainder')!)
+      expect(svc.settleDepositRequest).not.toHaveBeenCalled()
+
+      contestaElServidor({ response: { status: 409, data: { message: 'Vuelve a intentar' } } })
+      await waitFor(() => expect(guia('answer-remainder')!.disabled).toBe(false))
+    },
+  )
+
+  it.each([
+    ['pedido y sin pagar', SIN_PAGAR, { send: 'Mandar por WhatsApp', remove: 'Quitar anticipo' }],
+    ['sin pedir', SIN_PEDIR, { request: 'Pedir anticipo' }],
+    ['pagado, antes de su cita', { depositQuestion: null }, { refund: 'Devolver anticipo' }],
+  ] as [string, Partial<Reservation>, Record<string, string>][])(
+    'la tarjeta «Anticipo» (%s) también espera, sin decir que ella está haciendo algo',
+    async (_caso, extra, botones) => {
+      svc.checkIn.mockReturnValue(new Promise(() => {}))
+      await abrirFicha(cita(extra))
+      const estan = () => Object.keys(botones).map(b => [guia(b)?.textContent, guia(b)?.disabled])
+      expect(estan()).toEqual(Object.values(botones).map(texto => [texto, false]))
+      fireEvent.click(screen.getByRole('button', { name: 'Marcar llegada' }))
+      await waitFor(() => expect(estan()).toEqual(Object.values(botones).map(texto => [texto, true])))
+    },
+  )
 })
 
 describe('«Marcar llegada» suelto', () => {

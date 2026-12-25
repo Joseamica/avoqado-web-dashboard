@@ -21,6 +21,8 @@ import type { NoShowCorrectionSummary, UndoNoShowPlan } from '@/types/reservatio
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
+import { claveDeCambio } from '../useAccionDelAnticipo'
+
 // D4 «Sí llegó»: deshacer un «No Show». Dos piezas que comparten el detalle de la reserva y la lista de la clase:
 //  - UndoNoShowButton: el botón + su confirmación (qué se revierte, con SÓLO los renglones que aplican) + el aviso de pases.
 //  - NoShowPendingBanner: la franja ámbar con lo que una persona todavía tiene que resolver y «Marcar resuelto».
@@ -119,8 +121,11 @@ export function UndoNoShowButton({
   // `isPending` de React llega después del segundo clic. Se suelta en `onSettled`.
   const enVuelo = useRef(false)
 
+  const mutationKey = claveDeCambio(venueId, reservationId)
+
   // La vista previa no escribe nada: sólo calcula qué se revertiría y qué quedaría pendiente.
   const previewMutation = useMutation({
+    mutationKey,
     mutationFn: () => reservationService.previewUndoNoShow(venueId, reservationId),
     onSettled: () => {
       enVuelo.current = false
@@ -138,6 +143,7 @@ export function UndoNoShowButton({
   })
 
   const undoMutation = useMutation({
+    mutationKey,
     mutationFn: () => reservationService.undoNoShow(venueId, reservationId),
     onSettled: () => {
       enVuelo.current = false

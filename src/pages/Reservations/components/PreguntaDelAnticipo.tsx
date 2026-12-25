@@ -28,7 +28,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   const { t } = useTranslation('reservations')
   const { can } = useAccess()
   const [elegida, setElegida] = useState<Respuesta['cual'] | null>(null)
-  const { ocupado, correr, pintar } = useAccionDelAnticipo(props, () => setElegida(null))
+  const { ocupado, apagado, correr, pintar } = useAccionDelAnticipo(props, () => setElegida(null))
 
   const { id, status, depositQuestion: pregunta } = reservation
   if (!pregunta) return null
@@ -110,7 +110,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
                   <Button
                     variant="outline"
                     className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 text-left"
-                    disabled={ocupado}
+                    disabled={apagado}
                     onClick={() => {
                       setElegida(cual)
                       if (!confirma) correr(contestar)

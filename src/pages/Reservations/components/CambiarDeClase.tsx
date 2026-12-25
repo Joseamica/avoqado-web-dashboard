@@ -18,6 +18,7 @@ import type { Reservation } from '@/types/reservation'
 import { useVenueDateTime } from '@/utils/datetime'
 
 import { claveDeDuda, dudaYaResuelta } from '../reagendar'
+import { claveDeCambio } from '../useAccionDelAnticipo'
 
 /** Lugares ocupados por OTRAS reservas en esa clase. */
 export function lugaresOcupados(session: ClassSession | undefined, reservationId: string): Set<string> {
@@ -125,6 +126,7 @@ export function CambiarDeClase({
 
   type Pedido = { reservationId: string; cuerpo: Parameters<typeof reservationService.rescheduleClass>[2] }
   const mutation = useMutation({
+    mutationKey: claveDeCambio(venueId, reservation.id),
     // El cuerpo se arma una vez al tocar «Cambiar» (`confirmar`): folio, clase, hora, lugares y llave.
     mutationFn: ({ reservationId, cuerpo }: Pedido) => reservationService.rescheduleClass(venueId, reservationId, cuerpo),
     // Sin red no espera a que vuelva: falla y se dice (no «Guardando…» eterno).

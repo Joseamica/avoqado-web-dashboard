@@ -59,7 +59,7 @@ import { CambiarDeClase } from './components/CambiarDeClase'
 import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
-import { claveDelAnticipo } from './useAccionDelAnticipo'
+import { claveDeCambio, claveDelAnticipo } from './useAccionDelAnticipo'
 
 /**
  * hz:ea4f509b:D2 (Codex r12 #4): la ruta `:reservationId` reusa el componente al pasar de una ficha a otra. Con `key` cada reserva es
@@ -158,11 +158,13 @@ function FichaDeReserva() {
     cuenta ? t('detail.unpaidOrder', { amount: Currency(cuenta.amountDueCents, true), folio: cuenta.orderNumber }) : undefined
 
   // hz:0e9fdf20:D1: mientras se registra qué pasó con el anticipo, el encabezado espera: una llegada que entrara antes abriría una
-  // cuenta por lo que ya le cobraron.
+  // cuenta por lo que ya le cobraron. Al revés también: lo del encabezado lleva `mutationKey` y el anticipo espera.
   const anticipoEnCamino = useIsMutating({ mutationKey: claveDelAnticipo(venueId, reservationId) }) > 0
+  const mutationKey = claveDeCambio(venueId, reservationId)
 
   // Mutations
   const confirmMutation = useMutation({
+    mutationKey,
     mutationFn: () => reservationService.confirmReservation(venueId, reservationId!),
     onSuccess: () => {
       toast({ title: t('toasts.confirmSuccess') })
@@ -173,6 +175,7 @@ function FichaDeReserva() {
   })
 
   const checkInMutation = useMutation({
+    mutationKey,
     mutationFn: () => reservationService.checkIn(venueId, reservationId!),
     onSuccess: llegada => {
       toast(
@@ -187,6 +190,7 @@ function FichaDeReserva() {
   })
 
   const completeMutation = useMutation({
+    mutationKey,
     mutationFn: () => reservationService.complete(venueId, reservationId!),
     onSuccess: completada => {
       toast({ title: t('toasts.completeSuccess'), description: textoSinCobrar(completada?.unpaidOrder) })
@@ -197,6 +201,7 @@ function FichaDeReserva() {
   })
 
   const noShowMutation = useMutation({
+    mutationKey,
     mutationFn: () => reservationService.markNoShow(venueId, reservationId!),
     onSuccess: () => {
       toast({ title: t('toasts.noShowSuccess') })
@@ -228,6 +233,7 @@ function FichaDeReserva() {
   }
 
   const cancelMutation = useMutation({
+    mutationKey,
     // El folio y el motivo se fijan al tocar «Confirmar». Un solo envío, con plazo; repetirla sobre una ya cancelada contesta «ya estaba».
     mutationFn: ({ id, motivo }: { id: string; motivo?: string }) => reservationService.cancelReservation(venueId, id, motivo),
     networkMode: 'always',
@@ -254,6 +260,7 @@ function FichaDeReserva() {
   // hz:nube0000:na59c6c6: lo contrario del Check-in. El SERVIDOR cancela también la cuenta sin cobrar que abrió esa llegada; si ya trae
   // un cobro u otra cosa, no deshace nada y el aviso lleva a ella.
   const undoCheckInMutation = useMutation({
+    mutationKey,
     mutationFn: ({ id, checkedInAt }: Pick<Reservation, 'id' | 'checkedInAt'>) => reservationService.undoCheckIn(venueId, id, checkedInAt),
     networkMode: 'always',
     onSuccess: ({ outcome, cancelledOrder }, { id }) => {
@@ -318,6 +325,7 @@ function FichaDeReserva() {
   }
 
   const rescheduleMutation = useMutation({
+    mutationKey,
     mutationFn: () => {
       // La hora del formulario es la del reloj del negocio: se manda como instante UTC (igual que
       // «Crear cita»). Sin esto el SERVIDOR la leía en UTC y la cita quedaba 6 h antes.

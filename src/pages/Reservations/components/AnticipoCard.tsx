@@ -53,7 +53,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
   const puedeModificar = can('reservations:update')
   const porVenir = status === 'PENDING' || status === 'CONFIRMED'
 
-  const { ocupado, correr, pintar } = useAccionDelAnticipo(props, () => setVentana(null))
+  const { ocupado, apagado, correr, pintar } = useAccionDelAnticipo(props, () => setVentana(null))
 
   const telefono = reservation.customer?.phone || reservation.guestPhone
   const minimo = Number(depositRequestable?.min)
@@ -137,7 +137,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
         )}
         <div className="flex flex-wrap gap-2">
           {esperandoPago && puedeModificar && (
-            <Button size="sm" onClick={mandarLiga} disabled={ocupado} data-tour="reservation-prepayment-send">
+            <Button size="sm" onClick={mandarLiga} disabled={apagado} data-tour="reservation-prepayment-send">
               {ocupado && !ventana && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {ocupado && !ventana
                 ? t('detail.prepayment.sending')
@@ -154,7 +154,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
               size="sm"
               variant="outline"
               onClick={() => setVentana('quitar')}
-              disabled={ocupado}
+              disabled={apagado}
               data-tour="reservation-prepayment-remove"
             >
               {t('detail.prepayment.remove')}
@@ -165,7 +165,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
               size="sm"
               variant="outline"
               onClick={() => setVentana('devolver')}
-              disabled={ocupado}
+              disabled={apagado}
               data-tour="reservation-prepayment-refund"
             >
               {t('detail.prepayment.refund')}
@@ -217,7 +217,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
     <Tarjeta titulo={t('detail.prepayment.title')}>
       <Button
         variant="outline"
-        disabled={!depositRequestable.ok}
+        disabled={!depositRequestable.ok || apagado}
         onClick={() => {
           setCapturado(ANTICIPO_EN_BLANCO)
           setVentana('pedir')

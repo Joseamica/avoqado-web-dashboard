@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useToast } from '@/hooks/use-toast'
@@ -17,8 +17,10 @@ export interface PropsDelAnticipo {
   onDudosa: (id: string) => void
 }
 
-/** Con ella la ficha sabe que hay una respuesta en camino. */
-export const claveDelAnticipo = (venueId: string, id?: string) => ['anticipo', venueId, id]
+/** La lleva todo lo que cambia una reserva desde su ficha: con algo en camino, el anticipo espera. */
+export const claveDeCambio = (venueId: string, id?: string) => ['cambio-de-reserva', venueId, id]
+/** Sólo lo del anticipo: con eso en camino, el encabezado espera. */
+export const claveDelAnticipo = (venueId: string, id?: string) => [...claveDeCambio(venueId, id), 'anticipo']
 
 /** hz:0e9fdf20:D1: lo que se toca de un anticipo sale una vez por toque, y sin respuesta no se afirma nada. */
 export function useAccionDelAnticipo({ venueId, reservation: { id }, onCambio, onDudosa }: PropsDelAnticipo, cerrar: () => void) {
@@ -45,7 +47,10 @@ export function useAccionDelAnticipo({ venueId, reservation: { id }, onCambio, o
   })
 
   return {
+    /** Lo suyo va en camino. */
     ocupado: mutation.isPending,
+    /** Lo suyo o cualquier otro cambio de esta reserva. */
+    apagado: useIsMutating({ mutationKey: claveDeCambio(venueId, id) }) > 0,
     correr: (hacer: () => Promise<Aviso>) => void conCandado(() => mutation.mutateAsync(hacer)).catch(() => undefined),
     /** Lo que contestó el SERVIDOR se ve ya, sin esperar a la relectura. Si no dijo si se puede pagar, lo de antes ya no vale. */
     pintar: (nueva: Partial<Reservation>) =>

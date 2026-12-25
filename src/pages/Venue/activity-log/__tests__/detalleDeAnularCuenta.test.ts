@@ -140,9 +140,9 @@ describe('bitácora: lo que el dueño debe revisar (descuento sobre el tope, mes
 // hz:0e9fdf20:D1: el panel contesta «¿Qué pasó en la caja?» y la bitácora decía `answer · CHARGED_ALL`, `cancelledOrderId · cmh…`.
 describe('bitácora: lo que se contestó de un anticipo se lee en llano', () => {
   it.each([
-    ['es', es, reservationsEs, ['Respuesta', 'Su cuenta', 'No se pudo abrir', 'Cuenta cancelada']],
-    ['en', en, reservationsEn, ['Answer', 'Their check', 'Could not be opened', 'Cancelled check']],
-  ] as const)('%s', (_idioma, bundle, reservas, [respuesta, suCuenta, noSeAbrio, cancelada]) => {
+    ['es', es, reservationsEs, ['Respuesta', 'Su cuenta', 'No se pudo abrir', 'Cuenta cancelada', 'Cuenta que se desligó']],
+    ['en', en, reservationsEn, ['Answer', 'Their check', 'Could not be opened', 'Cancelled check', 'Unlinked check']],
+  ] as const)('%s', (_idioma, bundle, reservas, [respuesta, suCuenta, noSeAbrio, cancelada, desligada]) => {
     const { notCharged, remainder, all, noShow } = reservas.detail.depositQuestion
     const leidas = Object.entries({
       NOT_CHARGED: notCharged.label,
@@ -157,6 +157,9 @@ describe('bitácora: lo que se contestó de un anticipo se lee en llano', () => 
       [suCuenta, noSeAbrio],
       [cancelada, 'A-15'],
     ])
+    // «Deshacer llegada» con su venta ya cerrada: la venta se queda y se desliga de la reserva.
+    const suelta = filas(bundle, { releasedOrderId: ID_1, releasedOrderNumber: 'A-16' })
+    expect(suelta).toEqual([{ key: 'releasedOrderNumber', label: desligada, value: 'A-16' }])
   })
 
   it('un id sólo se calla si su folio va al lado', () => {
