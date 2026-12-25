@@ -122,6 +122,9 @@ export interface ConnectionDetail {
 
 const BASE = '/api/v1/google-calendar'
 
+/** La sucursal en pantalla: estas rutas no la llevan en la dirección y la sesión puede ser de otra (hz:99e19f75:D21). */
+const enSucursal = (venueId: string | null | undefined) => ({ headers: venueId ? { 'x-venue-id': venueId } : {} })
+
 const googleCalendarService = {
   /**
    * Step 1 of the connection flow — exchange the user's intent for a Google
@@ -129,8 +132,8 @@ const googleCalendarService = {
    * complete the OAuth dance; Google redirects back to the picker route with
    * `?session=<token>` after consent.
    */
-  initOAuth(intent: OAuthIntent): Promise<{ url: string }> {
-    return api.get<{ url: string }>(`${BASE}/oauth/init`, { params: { intent } }).then(r => r.data)
+  initOAuth(intent: OAuthIntent, venueId: string | null | undefined): Promise<{ url: string }> {
+    return api.get<{ url: string }>(`${BASE}/oauth/init`, { params: { intent }, ...enSucursal(venueId) }).then(r => r.data)
   },
 
   /**
@@ -167,8 +170,8 @@ const googleCalendarService = {
    * cards in Reservation Settings and Mi Cuenta filter this single list rather
    * than maintaining separate queries.
    */
-  listConnections(): Promise<{ connections: GoogleCalendarConnection[] }> {
-    return api.get<{ connections: GoogleCalendarConnection[] }>(`${BASE}/connections`).then(r => r.data)
+  listConnections(venueId: string | null | undefined): Promise<{ connections: GoogleCalendarConnection[] }> {
+    return api.get<{ connections: GoogleCalendarConnection[] }>(`${BASE}/connections`, enSucursal(venueId)).then(r => r.data)
   },
 
   /**
@@ -176,8 +179,8 @@ const googleCalendarService = {
    * ExternalBusyBlock rows, and marks the row DISCONNECTED. The backend does
    * the heavy lifting — the UI just refreshes its query afterward.
    */
-  disconnectConnection(id: string): Promise<void> {
-    return api.delete(`${BASE}/connections/${id}`).then(() => undefined)
+  disconnectConnection(id: string, venueId: string | null | undefined): Promise<void> {
+    return api.delete(`${BASE}/connections/${id}`, enSucursal(venueId)).then(() => undefined)
   },
 
   // --------------------------------------------------------------------------
@@ -241,8 +244,8 @@ const googleCalendarService = {
    * card to show pending/dead-letter counts, channel renewal date, and the
    * structured statusReason banner.
    */
-  getConnectionDetail(id: string): Promise<{ connection: ConnectionDetail }> {
-    return api.get<{ connection: ConnectionDetail }>(`${BASE}/connections/${id}`).then(r => r.data)
+  getConnectionDetail(id: string, venueId: string | null | undefined): Promise<{ connection: ConnectionDetail }> {
+    return api.get<{ connection: ConnectionDetail }>(`${BASE}/connections/${id}`, enSucursal(venueId)).then(r => r.data)
   },
 }
 

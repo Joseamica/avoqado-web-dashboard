@@ -598,8 +598,8 @@ export default function ReservationSettings() {
   // filter client-side so a single query feeds both this card and Mi Cuenta
   // in the same session (TanStack will dedupe).
   const { data: gcalConnectionsData, isLoading: gcalLoading } = useQuery({
-    queryKey: ['google-calendar', 'connections'],
-    queryFn: () => googleCalendarService.listConnections(),
+    queryKey: ['google-calendar', 'connections', venueId],
+    queryFn: () => googleCalendarService.listConnections(venueId),
   })
   // `connections?.` y no `connections.`: si la respuesta llega sin la lista
   // —error transitorio, forma inesperada, respuesta vacía— el `.find()` sobre

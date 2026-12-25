@@ -208,19 +208,22 @@ describe('ComprarPlan (D3b)', () => {
   })
 
   it('lo que el plan nuevo no trae se dice («Dejarás: …») y se cotiza otra vez dejándolo', async () => {
+    const DEJA = ['CUSTOMER_DISPLAY_PROMOS', 'RESERVATIONS']
     vi.mocked(planesLibres.cotizar)
       .mockRejectedValueOnce({
-        response: { status: 400, data: { code: 'HYBRID_PARTIAL_ABSORPTION', message: 'x', details: { featureCodes: ['RESERVATIONS'] } } },
+        response: { status: 400, data: { code: 'HYBRID_PARTIAL_ABSORPTION', message: 'x', details: { featureCodes: DEJA } } },
       })
-      .mockResolvedValueOnce(cotizacion({ dropped: ['RESERVATIONS'] }))
+      .mockResolvedValueOnce(cotizacion({ dropped: DEJA }))
     abrir()
+    // La que todavía sale como «Próximamente» no se nombra: nunca la tuvo. Sí viaja, o el SERVIDOR no deja seguir.
     expect(await screen.findByText('Dejarás: Reservas y citas')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Seguir' }))
     await screen.findByText('Hoy se cobra $578.84')
+    expect(screen.getByText('Dejarás: Reservas y citas')).toBeInTheDocument()
     expect(planesLibres.cotizar).toHaveBeenLastCalledWith('venue', {
       planId: 'BASICO_2',
       intervalo: 'MONTHLY',
-      dropFeatureCodes: ['RESERVATIONS'],
+      dropFeatureCodes: DEJA,
     })
   })
 

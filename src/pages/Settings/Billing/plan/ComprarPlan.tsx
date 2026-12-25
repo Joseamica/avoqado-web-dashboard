@@ -12,6 +12,7 @@ import { HybridTermsSummary } from '@/components/billing/HybridCheckout'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { LoadingButton } from '@/components/ui/loading-button'
+import { FUNCIONES_PROXIMAMENTE } from '@/config/plan-comparison'
 import { clearHybridAttempt, readHybridAttempt, saveHybridAttempt } from '@/lib/hybridIntent'
 import { getDowngradePreview } from '@/services/features.service'
 import { hybridBilling, type HybridPayment } from '@/services/hybridBilling.service'
@@ -83,7 +84,12 @@ function VentanaDeCompra({
     onClose()
   }
   const money = (value: number) => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(value)
-  const nombreDe = (code: string) => t(`hybrid.featureNames.${code}`, { defaultValue: code })
+  // Sin las que todavía salen como «Próximamente»: nadie las tiene, así que no las deja.
+  const lista = (codes: string[]) =>
+    codes
+      .filter(code => !FUNCIONES_PROXIMAMENTE.includes(code))
+      .map(code => t(`hybrid.featureNames.${code}`, { defaultValue: code }))
+      .join(', ')
 
   const quienSeQueda = useQuery({
     queryKey: ['plan-quien-se-queda', venueId, plan?.planId, plan?.intervalo, ligaToken ?? null],
@@ -361,7 +367,7 @@ function VentanaDeCompra({
 
         {porDejar && !pago && (
           <div className="space-y-2 text-sm" data-tour="tu-plan-comprar-dejar">
-            <p>{t('tuPlan.d3b.compra.dejaras', { lista: porDejar.map(nombreDe).join(', ') })}</p>
+            <p>{t('tuPlan.d3b.compra.dejaras', { lista: lista(porDejar) })}</p>
             <p className="text-muted-foreground">{t('tuPlan.d3b.compra.dejarExplica')}</p>
           </div>
         )}
@@ -376,8 +382,8 @@ function VentanaDeCompra({
             ))}
             <p className="text-base font-semibold tabular-nums">{t('tuPlan.d3b.compra.hoySeCobra', { amount: money(hoy) })}</p>
             {credito > 0 && <p className="text-muted-foreground">{t('tuPlan.d3b.compra.credito', { amount: money(credito) })}</p>}
-            {cotizacion.quote.droppedFeatureCodes.length > 0 && (
-              <p>{t('tuPlan.d3b.compra.dejaras', { lista: cotizacion.quote.droppedFeatureCodes.map(nombreDe).join(', ') })}</p>
+            {lista(cotizacion.quote.droppedFeatureCodes) && (
+              <p>{t('tuPlan.d3b.compra.dejaras', { lista: lista(cotizacion.quote.droppedFeatureCodes) })}</p>
             )}
             {cotizacion.aviso && <p className="text-muted-foreground">{cotizacion.aviso}</p>}
             {/* Con $0 hoy, la tarjeta es la de los cobros de después. Sin tarjeta y sin nada que cobrar no se abre Stripe: no se anuncia. */}

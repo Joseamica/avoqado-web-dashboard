@@ -45,7 +45,7 @@ import { SettingsTab } from '../components/SettingsTab'
 
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
-const AVISO = 'Tus clientas todavía no lo ven: actualiza la terminal o el POS y ábrelo una vez con alguien que pueda cobrar.'
+const AVISO = 'Tus clientes todavía no lo ven: actualiza la terminal o el POS y ábrelo una vez con alguien que pueda cobrar.'
 
 const ajustes = (over: Record<string, unknown> = {}) => ({
   enabled: false,

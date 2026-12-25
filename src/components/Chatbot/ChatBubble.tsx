@@ -239,7 +239,7 @@ function ChatInterface({ onClose, initialMessage }: { onClose: () => void; initi
   const { t, i18n } = useTranslation()
   const { t: tCommon } = useTranslation('common')
   const { slug } = useParams<{ slug: string }>()
-  const { fullBasePath } = useCurrentVenue()
+  const { venueId, fullBasePath } = useCurrentVenue()
   const { user } = useAuth()
   const userId = user?.id ?? null
   const venueSlug = slug ?? null
@@ -308,7 +308,7 @@ function ChatInterface({ onClose, initialMessage }: { onClose: () => void; initi
   const queryClient = useQueryClient()
 
   // Fetch real token budget status from API
-  const { data: tokenBudget, isLoading: isTokenBudgetLoading } = useTokenBudget()
+  const { data: tokenBudget, isLoading: isTokenBudgetLoading } = useTokenBudget(venueId)
 
   // Memoize usage stats; function reads external store, not component state
   const usageStats = useMemo(() => getUsageStats(venueSlug, userId), [venueSlug, userId])

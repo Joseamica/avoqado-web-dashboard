@@ -32,7 +32,7 @@ export function TokenBudgetSection({ venueId }: TokenBudgetSectionProps) {
   const queryClient = useQueryClient()
 
   // Fetch token budget status
-  const budgetQuery = useTokenBudget()
+  const budgetQuery = useTokenBudget(venueId)
   const { data: tokenBudget, isLoading } = budgetQuery
 
   // Local state for dialog and settings
@@ -45,7 +45,7 @@ export function TokenBudgetSection({ venueId }: TokenBudgetSectionProps) {
   const [autoRechargeAmount, setAutoRechargeAmount] = useState(10000)
 
   // Fetch payment methods with card details for the dialog
-  const { data: paymentMethods } = useQuery<Array<{ id: string; card: { brand: string; last4: string } }>>({
+  const { data: paymentMethods } = useQuery<Array<{ id: string; card: { brand: string; last4: string }; isDefault?: boolean }>>({
     queryKey: ['paymentMethods', venueId],
     queryFn: async () => {
       const response = await api.get(`/api/v1/dashboard/venues/${venueId}/payment-methods`)
@@ -55,12 +55,13 @@ export function TokenBudgetSection({ venueId }: TokenBudgetSectionProps) {
   })
 
   const hasPaymentMethod = paymentMethods && paymentMethods.length > 0
-  const defaultPaymentMethod = paymentMethods?.[0]
+  // La predeterminada, no la primera de la lista (Stripe pone primero la más nueva).
+  const defaultPaymentMethod = paymentMethods?.find(pm => pm.isDefault) ?? paymentMethods?.[0]
 
   // Purchase mutation
   const purchaseMutation = useMutation({
     mutationFn: ({ tokenAmount, paymentMethodId }: { tokenAmount: number; paymentMethodId: string }) =>
-      purchaseTokens(tokenAmount, paymentMethodId),
+      purchaseTokens(venueId, tokenAmount, paymentMethodId),
     onSuccess: (_, { tokenAmount }) => {
       queryClient.invalidateQueries({ queryKey: ['chat', 'tokenBudget'] })
       setShowAddFundsDialog(false)
@@ -81,7 +82,7 @@ export function TokenBudgetSection({ venueId }: TokenBudgetSectionProps) {
 
   // Auto-recharge settings mutation
   const autoRechargeMutation = useMutation({
-    mutationFn: (settings: AutoRechargeSettings) => updateAutoRecharge(settings),
+    mutationFn: (settings: AutoRechargeSettings) => updateAutoRecharge(venueId, settings),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['chat', 'tokenBudget'] })
       toast({
@@ -165,7 +166,7 @@ export function TokenBudgetSection({ venueId }: TokenBudgetSectionProps) {
     <AvisoDeCarga query={budgetQuery} hayDatos />
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <CardTitle className="flex items-center gap-2">
               <Zap className="h-5 w-5" />

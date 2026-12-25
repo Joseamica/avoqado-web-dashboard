@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { PermissionGate } from '@/components/PermissionGate'
+import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
 import googleCalendarService, {
@@ -107,6 +108,7 @@ export function GoogleCalendarConnectionCard({
 }: GoogleCalendarConnectionCardProps) {
   const { t, i18n } = useTranslation('googleCalendar')
   const { toast } = useToast()
+  const { venueId } = useCurrentVenue()
   const { formatDateTime } = useVenueDateTime()
   const queryClient = useQueryClient()
   const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false)
@@ -119,8 +121,8 @@ export function GoogleCalendarConnectionCard({
   // the settings page.
   // -------------------------------------------------------------------------
   const { data: detailData } = useQuery({
-    queryKey: ['gcal-connection-detail', connection?.id],
-    queryFn: () => googleCalendarService.getConnectionDetail(connection!.id),
+    queryKey: ['gcal-connection-detail', connection?.id, venueId],
+    queryFn: () => googleCalendarService.getConnectionDetail(connection!.id, venueId),
     enabled: !!connection?.id,
     staleTime: 30_000,
   })
@@ -134,7 +136,7 @@ export function GoogleCalendarConnectionCard({
   // cookie/sandbox issues, and the picker page handles the return trip.
   // ---------------------------------------------------------------------------
   const connectMutation = useMutation({
-    mutationFn: () => googleCalendarService.initOAuth(intent),
+    mutationFn: () => googleCalendarService.initOAuth(intent, venueId),
     onSuccess: data => {
       window.location.href = data.url
     },
@@ -150,7 +152,7 @@ export function GoogleCalendarConnectionCard({
   const disconnectMutation = useMutation({
     mutationFn: () => {
       if (!connection) throw new Error('No connection to disconnect')
-      return googleCalendarService.disconnectConnection(connection.id)
+      return googleCalendarService.disconnectConnection(connection.id, venueId)
     },
     onSuccess: () => {
       toast({ title: t('toast.disconnected') })

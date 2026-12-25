@@ -168,7 +168,7 @@ afterEach(() => {
 })
 
 describe('buscador de «Vender un producto»', () => {
-  it('ofrece también las prendas, con la etiqueta «La clienta elige talla»', async () => {
+  it('ofrece también las prendas, con la etiqueta «El cliente elige talla»', async () => {
     render(<Harness />)
     expect(await screen.findByText('Vestido lino|itemForm.sizeChoice')).toBeVisible()
     expect(screen.getByText(/^Playera\|/)).toBeVisible()
@@ -301,7 +301,7 @@ describe('crear la liga por prenda', () => {
 })
 
 describe('lista y detalle', () => {
-  it('la lista dice «Prenda: <nombre> · la clienta elige talla»', async () => {
+  it('la lista dice «Prenda: <nombre> · el cliente elige talla»', async () => {
     render(wrap(<PaymentLinks />))
     expect(await screen.findByText(/list\.garment/)).toHaveTextContent('Vestido lino')
   })

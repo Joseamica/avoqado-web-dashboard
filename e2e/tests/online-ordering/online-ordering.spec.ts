@@ -343,7 +343,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(card).toBeVisible()
     await expect(page.getByRole('radio', { name: /No, entran solos/ })).toBeChecked()
     await expect(page.getByText('Sugerido para tu giro')).toBeVisible()
-    await expect(page.getByText('Si los pedidos entran solos, la clienta paga antes de que se prepare', { exact: false })).toBeVisible()
+    await expect(page.getByText('Si los pedidos entran solos, el cliente paga antes de que se prepare', { exact: false })).toBeVisible()
     const list = page.locator('[data-tour="online-ordering-no-one-checklist"]')
     await expect(list).toContainText('Para que los pedidos entren solos')
     await expect(list).toContainText('Horario de pedidos: lunes a domingo, 07:00–21:00')

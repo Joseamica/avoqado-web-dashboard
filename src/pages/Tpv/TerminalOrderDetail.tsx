@@ -284,14 +284,17 @@ export default function TerminalOrderDetail() {
                     Serial: {tr.serialNumber ?? '—'}
                   </div>
                 </div>
-                <div className="text-right">
-                  <div className="text-xs text-muted-foreground">
-                    {t('orders.detail.activationCode', { defaultValue: 'Código de activación' })}
+                {/* Con serie + código se activa la terminal: sólo para quien puede activarla (hz:7d798c6d:D1). */}
+                <PermissionGate permission="tpv:update">
+                  <div className="text-right">
+                    <div className="text-xs text-muted-foreground">
+                      {t('orders.detail.activationCode', { defaultValue: 'Código de activación' })}
+                    </div>
+                    <div className="font-mono font-bold tracking-wider">
+                      {tr.activationCode ?? '—'}
+                    </div>
                   </div>
-                  <div className="font-mono font-bold tracking-wider">
-                    {tr.activationCode ?? '—'}
-                  </div>
-                </div>
+                </PermissionGate>
               </div>
             ))}
           </CardContent>

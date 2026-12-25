@@ -592,7 +592,7 @@ describe('cajas que todavía no aplican la regla (D1b)', () => {
 describe('la llegada con paquete (fase 3)', () => {
   const NO_SUMAN = 'Las clases con paquete no suman al llegar. Para eso, elige aquí las clases o su categoría.'
   const TAMBIEN_SUMA =
-    'Si una clase o servicio de esta lista lo pagó uno de sus paquetes, la clienta también suma al llegar, con el mismo tope por día.'
+    'Si una clase o servicio de esta lista lo pagó uno de sus paquetes, el cliente también suma al llegar, con el mismo tope por día.'
   const conPaquetes = { ...configBase, stampRewardProductId: CAFE.id, sellsCreditPacks: true }
 
   it('con paquetes y la lista vacía dice que las clases con paquete no suman al llegar', async () => {

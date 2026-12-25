@@ -1356,6 +1356,9 @@ export const clearAllChatStorage = (): void => {
 }
 
 // === TOKEN BUDGET API FUNCTIONS ===
+// Estas rutas no llevan la sucursal en la dirección: va en `x-venue-id`, la que está en pantalla. Sin ella el SERVIDOR usa la de la sesión,
+// que puede ser otra (volver a entrar, dos pestañas), y le cobraba a ésa (hz:99e19f75:D21).
+const enSucursal = (venueId: string) => ({ headers: { 'x-venue-id': venueId } })
 
 export interface TokenBudgetStatus {
   freeTokensRemaining: number
@@ -1385,9 +1388,9 @@ export interface TokenBudgetStatus {
  * Get the current token budget status for the venue
  * @returns Token budget status with remaining tokens, usage percentage, and pricing info
  */
-export const getTokenBudgetStatus = async (): Promise<TokenBudgetStatus> => {
+export const getTokenBudgetStatus = async (venueId: string): Promise<TokenBudgetStatus> => {
   try {
-    const response = await api.get('/api/v1/dashboard/tokens/status')
+    const response = await api.get('/api/v1/dashboard/tokens/status', enSucursal(venueId))
     return response.data.data
   } catch (error) {
     devLog('Error fetching token budget status:', error)
@@ -1411,13 +1414,14 @@ export interface TokenPurchaseResult {
 
 /**
  * Purchase additional tokens for the venue
+ * @param venueId La sucursal en pantalla: a ella se le cobra y se le abona
  * @param tokenAmount Number of tokens to purchase (minimum 20000)
  * @param paymentMethodId Stripe payment method ID to charge
  * @returns Purchase result with payment details
  */
-export const purchaseTokens = async (tokenAmount: number, paymentMethodId: string): Promise<TokenPurchaseResult> => {
+export const purchaseTokens = async (venueId: string, tokenAmount: number, paymentMethodId: string): Promise<TokenPurchaseResult> => {
   try {
-    const response = await api.post('/api/v1/dashboard/tokens/purchase', { tokenAmount, paymentMethodId })
+    const response = await api.post('/api/v1/dashboard/tokens/purchase', { tokenAmount, paymentMethodId }, enSucursal(venueId))
     return response.data.data
   } catch (error) {
     devLog('Error purchasing tokens:', error)
@@ -1427,11 +1431,12 @@ export const purchaseTokens = async (tokenAmount: number, paymentMethodId: strin
 
 /**
  * Update auto-recharge settings for the venue
+ * @param venueId La sucursal en pantalla
  * @param settings Auto-recharge configuration
  */
-export const updateAutoRecharge = async (settings: AutoRechargeSettings): Promise<void> => {
+export const updateAutoRecharge = async (venueId: string, settings: AutoRechargeSettings): Promise<void> => {
   try {
-    await api.put('/api/v1/dashboard/tokens/auto-recharge', settings)
+    await api.put('/api/v1/dashboard/tokens/auto-recharge', settings, enSucursal(venueId))
   } catch (error) {
     devLog('Error updating auto-recharge settings:', error)
     throw error
@@ -1483,10 +1488,11 @@ export interface TokenHistoryResponse {
 
 /**
  * Get token purchase and usage history
+ * @param venueId La sucursal en pantalla
  * @param options Pagination and date filtering options
  * @returns Token history with usage records and purchase records
  */
-export const getTokenHistory = async (options?: {
+export const getTokenHistory = async (venueId: string, options?: {
   page?: number
   limit?: number
   startDate?: string
@@ -1501,7 +1507,7 @@ export const getTokenHistory = async (options?: {
 
     const queryString = params.toString()
     const url = `/api/v1/dashboard/tokens/history${queryString ? `?${queryString}` : ''}`
-    const response = await api.get(url)
+    const response = await api.get(url, enSucursal(venueId))
     return response.data.data
   } catch (error) {
     devLog('Error fetching token history:', error)

@@ -88,7 +88,7 @@
       "label": "Bebidas por salida",
       "help": "Cuántas bebidas o alimentos aceptas para clases que terminan en los mismos 15 minutos.",
       "error": "Escribe un número entero de 1 a 100.",
-      "cajaSinActualizar": "Tus clientas todavía no lo ven: actualiza la terminal o el POS y ábrelo una vez con alguien que pueda cobrar."
+      "cajaSinActualizar": "Tus clientes todavía no lo ven: actualiza la terminal o el POS y ábrelo una vez con alguien que pueda cobrar."
     },
     "manualPause": "Pausar pedidos",
     "manualPauseHelp": "Mientras esté pausada no llegan pedidos nuevos.",
@@ -138,7 +138,7 @@
         "path": "Pide → Paga en caja → Se prepara"
       },
       "suggested": "Sugerido para tu giro",
-      "noOneNote": "Si los pedidos entran solos, la clienta paga antes de que se prepare. Si tus clientes piden y pagan al final, elige «Sí, alguien del personal lo acepta».",
+      "noOneNote": "Si los pedidos entran solos, el cliente paga antes de que se prepare. Si tus clientes piden y pagan al final, elige «Sí, alguien del personal lo acepta».",
       "checklistTitle": "Para que los pedidos entren solos",
       "allWeek": "lunes a domingo",
       "hoursOk": "Horario de pedidos: {{days}}, {{open}}–{{close}}",
@@ -153,8 +153,8 @@
       "enableNoDevice": "Falta un aparato que cobre folios.",
       "payNoOne": "Si los pedidos entran solos, siempre se puede pagar en caja.",
       "cardNoOneLabel": "Pagar en línea",
-      "cardNoOne": "La clienta paga con tarjeta al pedir: su dinero se aparta y se cobra cuando una caja abre su pedido. Si nadie lo abre en 10 minutos, se libera y no se le cobra.",
-      "cardNoOneAlLlegar": "La clienta paga con tarjeta al pedir. Si hay una caja atendiendo, su dinero se aparta y se cobra cuando la caja abre su pedido; si nadie lo abre en 10 minutos, se libera y no se le cobra. Si no hay nadie en caja, se le cobra al pedir.",
+      "cardNoOne": "El cliente paga con tarjeta al pedir: su dinero se aparta y se cobra cuando una caja abre su pedido. Si nadie lo abre en 10 minutos, se libera y no se le cobra.",
+      "cardNoOneAlLlegar": "El cliente paga con tarjeta al pedir. Si hay una caja atendiendo, su dinero se aparta y se cobra cuando la caja abre su pedido; si nadie lo abre en 10 minutos, se libera y no se le cobra. Si no hay nadie en caja, se le cobra al pedir.",
       "cardNoOneOffered": "Ahora tus clientes ven «Pagar ahora».",
       "cardNoOneNotOffered": "Ahora no se ofrece: ninguna caja está avisando los pedidos pagados en línea. Vuelve sola en cuanto una caja actualizada (terminal o POS) esté abierta en la lista de pedidos.",
       "cardNoOneLastAlert": "Una caja avisó por última vez: {{when}}.",
@@ -178,8 +178,8 @@
     },
     "alLlegar": {
       "label": "Recibir pedidos aunque no haya nadie en caja",
-      "help": "La clienta puede pedir con la caja apagada o fuera de horario. Su pedido espera en «Se prepara al llegar», no suena y la cocina no lo recibe hasta que llega y paga en caja. No se cobra nada antes.",
-      "helpConTarjeta": "La clienta puede pedir con la caja apagada o fuera de horario. Su pedido espera en la caja, en «Se prepara al llegar»; si ya lo pagó, en la Bandeja de este panel lo ves en «Pagados en espera». No suena y la cocina no lo recibe hasta que llega. Si paga con tarjeta, se le cobra al pedir; si no, paga en caja al llegar.",
+      "help": "El cliente puede pedir con la caja apagada o fuera de horario. Su pedido espera en «Se prepara al llegar», no suena y la cocina no lo recibe hasta que llega y paga en caja. No se cobra nada antes.",
+      "helpConTarjeta": "El cliente puede pedir con la caja apagada o fuera de horario. Su pedido espera en la caja, en «Se prepara al llegar»; si ya lo pagó, en la Bandeja de este panel lo ves en «Pagados en espera». No suena y la cocina no lo recibe hasta que llega. Si paga con tarjeta, se le cobra al pedir; si no, paga en caja al llegar.",
       "guardadoEnMiEquipo": "\"Recibir pedidos aunque no haya nadie en caja\" sigue guardado como prendido. Sólo aplica con «{{opcion}}».",
       "blocked": "Ninguna caja puede recibir los pedidos al llegar todavía: actualiza la terminal o el POS y ábrelo con alguien que cobre",
       "offNow": "Prendido, pero hoy no se ofrece: ninguna caja actualizada se ha abierto en 7 días.",
@@ -204,7 +204,7 @@
     },
     "cardAlLlegar": {
       "label": "Cobrar con tarjeta aunque no haya nadie en caja",
-      "help": "A la clienta se le cobra al pedir, aunque la caja esté apagada. Su pedido se prepara cuando llega y en la caja tocan «Ya llegó». Si no llega, te queda pendiente para reembolsarle o marcar que ya se entregó. Los reembolsos no regresan la comisión del cobro.",
+      "help": "Al cliente se le cobra al pedir, aunque la caja esté apagada. Su pedido se prepara cuando llega y en la caja tocan «Ya llegó». Si no llega, te queda pendiente para reembolsarle o marcar que ya se entregó. Los reembolsos no regresan la comisión del cobro.",
       "falta": {
         "NADIE": "Falta poner la tienda en «No, entran solos».",
         "AL_LLEGAR": "Falta prender «Recibir pedidos aunque no haya nadie en caja».",
@@ -321,7 +321,7 @@
         "refundedCash": "Reembolsado en efectivo",
         "refundedTransfer": "Reembolsado por transferencia",
         "refunding": "Reembolsando…",
-        "reversed": "El banco regresó el reembolso: se le debe a la clienta",
+        "reversed": "El banco regresó el reembolso: se le debe al cliente",
         "notPickedUp": "No lo recogió",
         "arrivedNotDelivered": "Llegó · nadie marcó Entregado",
         "awaitingArrival": "Pagado · se prepara al llegar",
@@ -361,17 +361,17 @@
     },
     "enEspera": {
       "title": "Pagados en espera",
-      "help": "Ya pagaron con tarjeta. Se preparan cuando la clienta llega y en la caja tocan «Ya llegó».",
+      "help": "Ya pagaron con tarjeta. Se preparan cuando el cliente llega y en la caja tocan «Ya llegó».",
       "validUntil": "Vale hasta {{when}}",
       "expiredOn": "Venció {{when}}",
       "delivered": "Ya se entregó",
       "delivering": "Marcando como entregado…",
-      "notice_one": "{{count}} pedido pagado venció sin llegada registrada. Revísalo en «Pagados en espera»: si la clienta sí se lo llevó, márcalo como entregado; si no, reembólsalo.",
-      "notice_other": "{{count}} pedidos pagados vencieron sin llegada registrada. Revísalos en «Pagados en espera»: si la clienta sí se lo llevó, márcalo como entregado; si no, reembólsalo.",
-      "noticeSinPermiso_one": "{{count}} pedido pagado venció sin llegada registrada. Revísalo en «Pagados en espera»: si la clienta sí se lo llevó, márcalo como entregado. Si no lo recogió, pídele a quien pueda reembolsar que lo haga.",
-      "noticeSinPermiso_other": "{{count}} pedidos pagados vencieron sin llegada registrada. Revísalos en «Pagados en espera»: si la clienta sí se lo llevó, márcalo como entregado. Si no lo recogió, pídele a quien pueda reembolsar que lo haga.",
+      "notice_one": "{{count}} pedido pagado venció sin llegada registrada. Revísalo en «Pagados en espera»: si el cliente sí se lo llevó, márcalo como entregado; si no, reembólsalo.",
+      "notice_other": "{{count}} pedidos pagados vencieron sin llegada registrada. Revísalos en «Pagados en espera»: si el cliente sí se lo llevó, márcalo como entregado; si no, reembólsalo.",
+      "noticeSinPermiso_one": "{{count}} pedido pagado venció sin llegada registrada. Revísalo en «Pagados en espera»: si el cliente sí se lo llevó, márcalo como entregado. Si no lo recogió, pídele a quien pueda reembolsar que lo haga.",
+      "noticeSinPermiso_other": "{{count}} pedidos pagados vencieron sin llegada registrada. Revísalos en «Pagados en espera»: si el cliente sí se lo llevó, márcalo como entregado. Si no lo recogió, pídele a quien pueda reembolsar que lo haga.",
       "confirm": {
-        "title": "¿La clienta sí se llevó su pedido?",
+        "title": "¿El cliente sí se llevó su pedido?",
         "description": "Se descuenta del inventario. No se manda a cocina ni se mueve dinero.",
         "yes": "Sí, ya se entregó",
         "back": "Volver"
@@ -523,20 +523,20 @@
   },
   "alLlegar": {
     "title": "Se prepara al llegar",
-    "help": "Pedidos hechos sin caja prendida o fuera de horario. Se cobran y se preparan cuando la clienta llega a la caja; antes no son venta.",
+    "help": "Pedidos hechos sin caja prendida o fuera de horario. Se cobran y se preparan cuando el cliente llega a la caja; antes no son venta.",
     "helpSalida": "Los pidieron para cuando termine su clase: se cobran cuando pasan por la caja y salen solos a su hora.",
     "valeHasta": "Vale hasta {{time}}",
     "vencio": "Venció",
     "cancelado": "Cancelado",
     "total": "Total estimado {{total}}",
     "cancel": "Cancelar",
-    "cancelConfirm": "¿Cancelar el pedido {{folio}}? La clienta verá «Cancelado». No se ha cobrado nada.",
+    "cancelConfirm": "¿Cancelar el pedido {{folio}}? El cliente verá «Cancelado». No se ha cobrado nada.",
     "cancelBack": "No",
     "cancelYes": "Sí, cancelar",
     "cancelFailed": "No pudimos cancelar el pedido. Vuelve a intentar.",
     "outcome": {
       "CANCELADO": "Pedido cancelado",
-      "CANCELADO_POR_CLIENTA": "La clienta ya lo había cancelado",
+      "CANCELADO_POR_CLIENTA": "El cliente ya lo había cancelado",
       "YA_LLEGO": "Ya llegó: la caja ya lo convirtió en su folio",
       "VENCIDO": "Ya había vencido"
     }
