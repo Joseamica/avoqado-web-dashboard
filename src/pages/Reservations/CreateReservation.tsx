@@ -606,14 +606,12 @@ export function CreateReservationForm({
     if (!createMutation.isSuccess) void conCandado(() => createMutation.mutateAsync(envio)).catch(() => {})
   }
 
-  // Compute subtotal from selected services
-  const subtotal = selectedProduct ? Number(selectedProduct.price) : 0
-
-  // Lo que va a cobrar la cita: el precio es de una persona. Con «Personas» a medio escribir, el de una.
-  const maximoDelAnticipo = (Math.round(subtotal * 100) * Math.max(1, Number(watchPartySize) || 1)) / 100
+  // Lo que va a cobrar la cuenta de la cita: el precio es de una persona. Con «Personas» a medio escribir, el de una.
+  const personas = Math.max(1, Number(watchPartySize) || 1)
+  const precio = selectedProduct ? Number(selectedProduct.price) : 0
+  const total = (Math.round(precio * 100) * personas) / 100
   const cobraEnLinea = reservationSettings?.canChargeOnline
-  const ofreceAnticipo =
-    SE_PUEDE_PEDIR_ANTICIPO && cobraEnLinea !== undefined && maximoDelAnticipo >= ANTICIPO_MINIMO && can('reservations:update')
+  const ofreceAnticipo = SE_PUEDE_PEDIR_ANTICIPO && cobraEnLinea !== undefined && total >= ANTICIPO_MINIMO && can('reservations:update')
   const anticipoPrendido = ofreceAnticipo && cobraEnLinea ? anticipo : null
   // De un cliente de la lista no se sabe aquí si tiene teléfono: si no, el SERVIDOR contesta que no se mandó.
   const conTelefono = guestMode === 'existing' || !!watch('guestPhone')?.trim()
@@ -635,7 +633,7 @@ export function CreateReservationForm({
       })
       return
     }
-    if (anticipoPrendido && !importeValido(anticipoPrendido.importe, ANTICIPO_MINIMO, maximoDelAnticipo)) {
+    if (anticipoPrendido && !importeValido(anticipoPrendido.importe, ANTICIPO_MINIMO, total)) {
       setAnticipo({ ...anticipoPrendido, revisado: true })
       importeDelAnticipo.current?.focus()
       return
@@ -772,7 +770,7 @@ export function CreateReservationForm({
               <span>{selectedProduct.name}</span>
               <div className="flex items-center gap-3 text-muted-foreground">
                 {selectedProduct.duration && <span>{selectedProduct.duration} min.</span>}
-                {Number(selectedProduct.price) > 0 && <span className="text-foreground">${Number(selectedProduct.price).toFixed(2)}</span>}
+                {precio > 0 && <span className="text-foreground">{`$${precio.toFixed(2)}${personas > 1 ? ` × ${personas}` : ''}`}</span>}
               </div>
             </div>
           )}
@@ -781,11 +779,11 @@ export function CreateReservationForm({
           <div className="border-t border-border pt-3 space-y-1.5">
             <div className="flex justify-between text-sm text-muted-foreground">
               <span>Subtotal</span>
-              <span>${subtotal.toFixed(2)}</span>
+              <span>${total.toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-sm font-semibold">
               <span>Total</span>
-              <span>${subtotal.toFixed(2)}</span>
+              <span>${total.toFixed(2)}</span>
             </div>
           </div>
 
@@ -809,7 +807,7 @@ export function CreateReservationForm({
                   capturado={anticipoPrendido}
                   onCambio={setAnticipo}
                   minimo={ANTICIPO_MINIMO}
-                  maximo={maximoDelAnticipo}
+                  maximo={total}
                   conTelefono={conTelefono}
                   ocupado={guardando}
                   importeRef={importeDelAnticipo}
