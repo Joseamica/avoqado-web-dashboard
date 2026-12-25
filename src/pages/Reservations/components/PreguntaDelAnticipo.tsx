@@ -11,10 +11,10 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
 import { avisoDeDevolucion } from '../avisoDeDevolucion'
-import { palabraDelDeposito } from '../destinoDelDeposito'
+import { comoQuedo, depositoAlNoVenir, palabraDelDeposito } from '../destinoDelDeposito'
 import { useAccionDelAnticipo, type Aviso, type PropsDelAnticipo } from '../useAccionDelAnticipo'
 import { Ventana } from './AnticipoCard'
-import { DestinoDelDeposito } from './DestinoDelDeposito'
+import { DepositoAlNoVenir, DestinoDelDeposito } from './DestinoDelDeposito'
 import { AMBER_PANEL } from './UndoNoShow'
 
 /** Con más que esto por delante, «Todavía no le cobramos» puede ser cierto sin que el cliente haya llegado. */
@@ -67,6 +67,9 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   const yaLlego = status === 'CHECKED_IN' || status === 'COMPLETED'
   const sinDevolver = t(`detail.depositQuestion.remainder.${yaLlego ? 'hintArrived' : 'hint'}`)
 
+  const puedeCancelar = can('reservations:cancel')
+  const alNoVenir = depositoAlNoVenir(decision, destino, puedeCancelar)
+
   const todas: Respuesta[] = [
     {
       cual: 'notCharged',
@@ -99,7 +102,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
     },
     {
       cual: 'all',
-      sale: sePuede('CHARGED_ALL') && can('reservations:cancel'),
+      sale: sePuede('CHARGED_ALL') && puedeCancelar,
       confirma: () => t('detail.depositQuestion.confirmAll', cuanto) + sinRegreso,
       esperando: t('detail.prepayment.refundSending'),
       contestar: async () => {
@@ -114,8 +117,11 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
       confirma: () => t('detail.noShow.description'),
       esperando: t('detail.noShow.marking'),
       contestar: async () => {
-        const marcada = await reservationService.markNoShow(venueId, id, true)
-        pintar({ ...contestada, status: marcada.status })
+        const { deposit } = alNoVenir
+        const marcada = await (deposit
+          ? reservationService.markNoShow(venueId, id, true, deposit)
+          : reservationService.markNoShow(venueId, id, true))
+        pintar({ ...contestada, ...comoQuedo(marcada) })
         return { title: t('toasts.noShowSuccess') }
       },
     },
@@ -126,7 +132,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   // Aquí «Sí vino: ya se los descontamos» y devolverle a quien no vino piden también modificar. Sin ese permiso, en «No se presentó»
   // sólo quedaría quedarse con el dinero: mejor que conteste un gerente.
   const puedeModificar = can('reservations:update')
-  const puedeDecidir = can('reservations:cancel') && (puedeModificar || status !== 'NO_SHOW')
+  const puedeDecidir = puedeCancelar && (puedeModificar || status !== 'NO_SHOW')
   const destinos = (['REFUND', 'KEEP', 'SETTLED'] as const).filter(
     opcion => sePuede(opcion, false) && (opcion !== 'SETTLED' || puedeModificar),
   )
@@ -143,11 +149,11 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
     }
     const guardar = (cual: DepositAnswer) =>
       correr(async () => {
-        const { depositStatus, refundStatus, refundFailedReason, depositSettledAt } = await enviar[cual]()
-        pintar({ ...contestada, depositStatus, refundStatus, refundFailedReason, depositSettledAt })
+        const quedo = comoQuedo(await enviar[cual]())
+        pintar({ ...contestada, ...quedo })
         // Cómo quedó, no qué se pidió: si otra persona acababa de contestar que se los queda, no hay ninguna devolución.
-        if (refundStatus) return avisoDeDevolucion(t, refundStatus)
-        return { title: t(depositSettledAt ? 'detail.prepayment.settled' : `depositStatus.${depositStatus}`) }
+        if (quedo.refundStatus) return avisoDeDevolucion(t, quedo.refundStatus)
+        return { title: t(quedo.depositSettledAt ? 'detail.prepayment.settled' : `depositStatus.${quedo.depositStatus}`) }
       })
     const queHacemos = t('detail.depositDecision.title', cuanto)
     return (
@@ -211,6 +217,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
                   onClick={() => {
                     const antes = confirma()
                     setElegida(cual)
+                    setDestino(null)
                     setPorConfirmar(antes)
                     if (!antes) correr(contestar)
                   }}
@@ -233,12 +240,23 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
                   boton={texto}
                   esperando={esperando}
                   ocupado={ocupado}
+                  falta={cual === 'noShow' && alNoVenir.falta}
                   onAceptar={() => correr(contestar)}
-                />
+                >
+                  {cual === 'noShow' && (
+                    <DepositoAlNoVenir
+                      reservation={reservation}
+                      puedeDecidir={puedeCancelar}
+                      valor={destino}
+                      onCambio={setDestino}
+                      disabled={ocupado}
+                    />
+                  )}
+                </Ventana>
               </Fragment>
             )
           })}
-          {!can('reservations:cancel') && sePuede('CHARGED_ALL') && <p>{t('detail.depositQuestion.askManagerIfAll')}</p>}
+          {!puedeCancelar && sePuede('CHARGED_ALL') && <p>{t('detail.depositQuestion.askManagerIfAll')}</p>}
           {destinos.length > 0 && (
             <Button size="sm" variant="ghost" disabled={apagado} onClick={() => setSiVino(false)} data-tour="reservation-deposit-back">
               {t('detail.depositDecision.back')}

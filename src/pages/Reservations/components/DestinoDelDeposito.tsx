@@ -51,6 +51,15 @@ export function DestinoDelDeposito({ reservation, opciones, valor, onCambio, dis
   )
 }
 
+/** Dentro de una ventana que marca «No se presentó»: nada, la pregunta, o que queda sin decidir y quién la contesta. */
+export function DepositoAlNoVenir({ puedeDecidir, ...props }: Omit<DestinoDelDepositoProps, 'opciones'> & { puedeDecidir: boolean }) {
+  const { t } = useTranslation('reservations')
+  const decision = props.reservation.depositDecision
+  if (!decision?.noShowOptions.length) return null
+  if (puedeDecidir) return <DestinoDelDeposito {...props} opciones={decision.noShowOptions} />
+  return <p className="text-sm">{t('detail.depositDecision.leftOpen', { amount: Currency(Number(decision.amount)) })}</p>
+}
+
 /** Dentro de una ventana que cancela: nada, «Se le devuelven $300 a su tarjeta.» o la pregunta. */
 export function DepositoAlCancelar(props: Omit<DestinoDelDepositoProps, 'opciones'>) {
   const { t } = useTranslation('reservations')

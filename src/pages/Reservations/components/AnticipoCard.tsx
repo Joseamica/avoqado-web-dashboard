@@ -283,12 +283,15 @@ interface VentanaProps {
   boton: string
   esperando: string
   ocupado: boolean
+  /** Falta contestar algo: todavía no se puede aceptar. */
+  falta?: boolean
   onAceptar: () => void
   children?: ReactNode
 }
 
 /** Como las otras confirmaciones de la ficha: mientras el SERVIDOR no contesta, se queda abierta con su botón apagado. */
-export function Ventana({ tour, abierta, onCerrar, titulo, descripcion, boton, esperando, ocupado, onAceptar, children }: VentanaProps) {
+export function Ventana(props: VentanaProps) {
+  const { tour, abierta, onCerrar, titulo, descripcion, boton, esperando, ocupado, falta, onAceptar, children } = props
   const { t: tCommon } = useTranslation()
   return (
     <AlertDialog open={abierta} onOpenChange={open => !open && !ocupado && onCerrar()}>
@@ -305,7 +308,7 @@ export function Ventana({ tour, abierta, onCerrar, titulo, descripcion, boton, e
               e.preventDefault()
               onAceptar()
             }}
-            disabled={ocupado}
+            disabled={ocupado || falta}
             data-tour={`${tour}-confirm`}
           >
             {ocupado && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

@@ -51,13 +51,13 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
 import type { DepositAnswer, RescheduleNotificationChannel, Reservation } from '@/types/reservation'
-import { depositoAlCancelar, palabraDelDeposito, yaContestada } from './destinoDelDeposito'
+import { comoQuedo, depositoAlCancelar, depositoAlNoVenir, palabraDelDeposito, yaContestada } from './destinoDelDeposito'
 import { useMesaDelGiro } from './mesa-del-giro'
 import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, dudaYaResuelta, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
 
 import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
-import { DepositoAlCancelar } from './components/DestinoDelDeposito'
+import { DepositoAlCancelar, DepositoAlNoVenir } from './components/DestinoDelDeposito'
 import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
@@ -155,7 +155,7 @@ function FichaDeReserva() {
         ? { title: t('toasts.alreadyChanged', { status: t(`status.${yaEsta}`) }) }
         : { title: tCommon('error'), description: data?.message || t('toasts.error'), variant: 'destructive' },
     )
-    if (!yaEsta && data?.code !== 'RESERVATION_CHANGED' && data?.code !== 'DEPOSIT_NEEDS_ANSWER') return
+    if (!yaEsta && !['RESERVATION_CHANGED', 'DEPOSIT_NEEDS_ANSWER', 'DEPOSIT_ALREADY_ANSWERED'].includes(data?.code)) return
     setShowCancelDialog(false)
     setShowNoShowDialog(false)
     queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
@@ -217,8 +217,12 @@ function FichaDeReserva() {
   const noShowMutation = useMutation({
     mutationKey,
     networkMode: 'always',
-    mutationFn: () => reservationService.markNoShow(venueId, reservationId!),
-    onSuccess: () => {
+    mutationFn: (deposit: 'REFUND' | 'KEEP' | undefined) =>
+      deposit
+        ? reservationService.markNoShow(venueId, reservationId!, undefined, deposit)
+        : reservationService.markNoShow(venueId, reservationId!),
+    onSuccess: marcada => {
+      pintarComoQuedo(marcada)
       toast({ title: t('toasts.noShowSuccess') })
       setShowNoShowDialog(false)
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
@@ -226,6 +230,18 @@ function FichaDeReserva() {
     },
     onError: alFallar,
   })
+
+  // Codex r9 #3: la respuesta de cancelar ya dice cómo quedó el depósito («en proceso»): la ficha la enseña y, con ella, arranca la
+  // consulta cada 30 s aunque la relectura falle. Codex r10 #3: bajo el folio de ESA reserva (no el de la ruta de ahora). Codex r11 #4:
+  // el «Historial» suma lo nuevo que ya trae la respuesta, así nunca dice que sigue confirmada; los nombres los trae la relectura.
+  // hz:0e9fdf20:D4: no trae qué más se pregunta; lo de cuando seguía viva ya no vale. Igual al marcar «No se presentó».
+  const pintarComoQuedo = (nueva: Reservation) =>
+    queryClient.setQueryData<Reservation>(['reservation', venueId, nueva.id], prev => {
+      if (!prev) return prev
+      const antes = prev.statusLog ?? []
+      const statusLog = [...antes, ...(nueva.statusLog ?? []).slice(antes.length)]
+      return { ...prev, ...comoQuedo(nueva), ...yaContestada(prev), statusLog }
+    })
 
   // Lo que cambia al cancelar o al cambiar de clase: la ficha, la lista, el horario de clases y el calendario.
   const releerTodo = (id: string) => {
@@ -258,18 +274,7 @@ function FichaDeReserva() {
         : reservationService.cancelReservation(venueId, id, motivo),
     networkMode: 'always',
     onSuccess: cancelada => {
-      // Codex r9 #3: la respuesta de cancelar ya dice cómo quedó el depósito («en proceso»): la ficha la enseña y, con ella, arranca
-      // la consulta cada 30 s aunque la relectura de abajo falle. Codex r10 #3: bajo el folio de ESA reserva (no el de la ruta de
-      // ahora). Codex r11 #4: el «Historial» suma lo nuevo que ya trae la respuesta (la cancelación), así nunca dice que sigue
-      // confirmada aunque la relectura falle; los nombres los trae la relectura.
-      // hz:0e9fdf20:D4: no trae qué más se pregunta; lo de cuando seguía viva ya no vale.
-      const { status, depositStatus, refundStatus, refundFailedReason, depositSettledAt } = cancelada
-      queryClient.setQueryData<Reservation>(['reservation', venueId, cancelada.id], prev => {
-        if (!prev) return prev
-        const antes = prev.statusLog ?? []
-        const statusLog = [...antes, ...(cancelada.statusLog ?? []).slice(antes.length)]
-        return { ...prev, status, depositStatus, refundStatus, refundFailedReason, depositSettledAt, ...yaContestada(prev), statusLog }
-      })
+      pintarComoQuedo(cancelada)
       toast({ title: t('toasts.cancelSuccess') })
       setShowCancelDialog(false)
       setCancelReason('')
@@ -443,6 +448,7 @@ function FichaDeReserva() {
 
   // hz:0e9fdf20:D10: cada acción pide su estado Y el permiso que exige el SERVIDOR; sin él, el botón no sale (antes salía y daba error).
   const puedeModificar = can('reservations:update')
+  const puedeCancelar = can('reservations:cancel')
   const canConfirm = puedeModificar && reservation.status === 'PENDING'
   const canCheckIn = puedeModificar && reservation.status === 'CONFIRMED'
   const canComplete = puedeModificar && reservation.status === 'CHECKED_IN'
@@ -451,9 +457,10 @@ function FichaDeReserva() {
     reservation.status === 'CHECKED_IN' && !reservation.noShowCorrection && reservation.checkInMethod !== 'PASS' && puedeModificar
   const canNoShow = puedeModificar && reservation.status === 'CONFIRMED'
   const canUndoNoShow = reservation.status === 'NO_SHOW' // «Sí llegó»: el botón se oculta solo sin reservations:update
-  const canCancel = can('reservations:cancel') && ['PENDING', 'CONFIRMED'].includes(reservation.status)
+  const canCancel = puedeCancelar && ['PENDING', 'CONFIRMED'].includes(reservation.status)
   const canReschedule = puedeModificar && ['PENDING', 'CONFIRMED'].includes(reservation.status)
   const alCancelar = depositoAlCancelar(reservation.depositDecision, destino)
+  const alNoVenir = depositoAlNoVenir(reservation.depositDecision, destino, puedeCancelar)
 
   const delAnticipo = {
     venueId,
@@ -559,7 +566,15 @@ function FichaDeReserva() {
             </Button>
           )}
           {canNoShow && (
-            <Button variant="outline" className="shrink-0" disabled={anticipoEnCamino} onClick={() => setShowNoShowDialog(true)}>
+            <Button
+              variant="outline"
+              className="shrink-0"
+              disabled={anticipoEnCamino}
+              onClick={() => {
+                setDestino(null)
+                setShowNoShowDialog(true)
+              }}
+            >
               <AlertTriangle className="mr-2 h-4 w-4" />
               {t('actions.markNoShow')}
             </Button>
@@ -958,14 +973,21 @@ function FichaDeReserva() {
             <AlertDialogTitle>{t('detail.noShow.title')}</AlertDialogTitle>
             <AlertDialogDescription>{t('detail.noShow.description')}</AlertDialogDescription>
           </AlertDialogHeader>
+          <DepositoAlNoVenir
+            reservation={reservation}
+            puedeDecidir={puedeCancelar}
+            valor={destino}
+            onCambio={setDestino}
+            disabled={noShowMutation.isPending}
+          />
           <AlertDialogFooter>
             <AlertDialogCancel disabled={noShowMutation.isPending}>{tCommon('cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={e => {
                 e.preventDefault()
-                unaVez(noShowMutation)
+                unaVez(noShowMutation, alNoVenir.deposit)
               }}
-              disabled={noShowMutation.isPending}
+              disabled={noShowMutation.isPending || alNoVenir.falta}
             >
               {noShowMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {noShowMutation.isPending ? t('detail.noShow.marking') : t('actions.markNoShow')}

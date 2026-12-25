@@ -265,6 +265,7 @@
         "label": "They came: it was already taken off",
         "hint": "Nothing is refunded and we don't write to them. This can't be changed"
       },
+      "leftOpen": "Their {{amount}} stays undecided: ask a manager to answer in the booking.",
       "save": "Save answer",
       "came": "They came",
       "back": "Back"

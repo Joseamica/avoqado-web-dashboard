@@ -378,17 +378,154 @@ describe('La ficha pregunta por lo que ya pagó', () => {
     [TODAVIA, svc.checkIn, { status: 'CHECKED_IN' }, false],
     [FALTABA, svc.settleDepositRequest, { status: 'CHECKED_IN', depositSettledAt: '2027-03-15T16:00:00.000Z' }, true],
     [TODO, svc.refundDepositRequest, { status: 'CHECKED_IN', refundStatus: 'PENDING' }, true],
-    [NO_VINO, svc.markNoShow, { status: 'NO_SHOW' }, false],
   ] as const)('contestar «%s»: la pregunta se va aunque la relectura tarde', async (texto, llamada, extra, conSobre) => {
     await abrirFicha(pide([...DE_LA_CAJA, 'NO_SHOW'], { startsAt: '2026-03-15T14:00:00.000Z', endsAt: '2026-03-15T15:00:00.000Z' }))
     llamada.mockImplementation(queda(extra, conSobre))
     tocar(texto)
-    if (texto === TODO || texto === NO_VINO)
-      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: texto }))
+    if (texto === TODO) fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: texto }))
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
     expect(llamada.mock.calls).toEqual([texto === FALTABA ? ['v1', 'r1'] : ['v1', 'r1', true]])
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(panel()).toBeNull()
+  })
+
+  describe.each([
+    ['el botón «No se presentó»', 'No se presentó', [], undefined],
+    ['«No vino»', NO_VINO, ['CHARGED_REMAINDER', 'NO_SHOW'], true],
+  ] as const)('que no vino, desde %s', (_desde, texto, options, contesta) => {
+    const MARCADA = 'Marcada como «No se presentó»'
+    const QUEDAN_SIN_DECIDIR = 'Sus $300.00 quedan sin decidir: pide a un gerente que conteste en la reservación.'
+    const ventana = () => within(screen.getByRole('alertdialog'))
+    const aceptar = () => ventana().getByRole<HTMLButtonElement>('button', { name: texto })
+    const tocarlo = async () => {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${texto}`) }))
+      await screen.findByRole('alertdialog')
+    }
+    const abrir = async (extra: Partial<DepositDecision> = {}) => {
+      const cerrar = await abrirFicha(cita(decision({ options: [...options], ...extra })))
+      await tocarlo()
+      return cerrar
+    }
+    /** Sin nada que contestar sobre su dinero, sale lo mismo que antes. */
+    const comoHoy = contesta ? ['v1', 'r1', true] : ['v1', 'r1']
+
+    it('pregunta qué se hace con lo que pagó, y no se puede aceptar sin contestar; dos clics, una llamada', async () => {
+      await abrir()
+      expect(ventana().getByRole('radiogroup', { name: QUE_HACEMOS })).toBeTruthy()
+      expect(opciones()).toEqual([`${DEVOLVER}A su tarjeta. No se puede deshacer`, `${QUEDAR}No tiene correo: avísale tú`])
+      expect(marcadas()).toEqual([])
+      expect(ventana().queryByText(QUEDAN_SIN_DECIDIR)).toBeNull()
+      expect(aceptar().disabled).toBe(true)
+      fireEvent.click(aceptar())
+      expect(svc.markNoShow).not.toHaveBeenCalled()
+
+      svc.markNoShow.mockReturnValue(new Promise(() => {}))
+      fireEvent.click(opcion(QUEDAR)!)
+      const si = aceptar()
+      expect(si.disabled).toBe(false)
+      fireEvent.click(si)
+      fireEvent.click(si)
+      await screen.findByRole('button', { name: 'Marcando…' })
+      expect(svc.markNoShow.mock.calls).toEqual([['v1', 'r1', contesta, 'KEEP']])
+      expect(screen.getAllByRole('radio').every(r => (r as HTMLButtonElement).disabled)).toBe(true)
+    })
+
+    it.each([
+      ['se le devuelven', DEVOLVER, 'REFUND', { refundStatus: 'PENDING' }, 'En proceso: se termina sola'],
+      ['se los queda', QUEDAR, 'KEEP', { depositStatus: 'FORFEITED' }, 'Retenido'],
+      // Otra persona acababa de contestar que se los queda: el SERVIDOR contesta 200 sin devolver nada.
+      ['pidió devolver y otra persona ya se los quedó', DEVOLVER, 'REFUND', { depositStatus: 'FORFEITED' }, 'Retenido'],
+    ] as const)('%s: la ficha dice cómo quedó aunque la relectura tarde', async (_caso, respuesta, deposit, extra, seLee) => {
+      await abrir()
+      svc.markNoShow.mockImplementation(queda({ status: 'NO_SHOW', ...extra }, false))
+      fireEvent.click(opcion(respuesta)!)
+      fireEvent.click(aceptar())
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+      expect(svc.markNoShow.mock.calls).toEqual([['v1', 'r1', contesta, deposit]])
+      expect(avisos()).toEqual([MARCADA])
+      expect(screen.getByText(seLee)).toBeTruthy()
+      expect(screen.queryAllByText(/^(Devolución en proceso|En proceso: se termina sola)$/)).toHaveLength('refundStatus' in extra ? 1 : 0)
+      // Se está releyendo, y ya no ofrece lo de cuando seguía viva.
+      expect(svc.getReservation).toHaveBeenCalledTimes(2)
+      expect(panel()).toBeNull()
+      expect(screen.queryByRole('button', { name: 'No se presentó' })).toBeNull()
+    })
+
+    it('sin permiso de cancelar: la marca, y la ventana dice que su dinero queda sin decidir y quién contesta', async () => {
+      red.permisos = ['reservations:read', 'reservations:update']
+      await abrir()
+      expect(ventana().getByText(QUEDAN_SIN_DECIDIR)).toBeTruthy()
+      expect(opciones()).toEqual([])
+      expect(aceptar().disabled).toBe(false)
+      svc.markNoShow.mockImplementation(queda({ status: 'NO_SHOW' }, false))
+      fireEvent.click(aceptar())
+      await waitFor(() => expect(avisos()).toEqual([MARCADA]))
+      expect(svc.markNoShow.mock.calls).toEqual([comoHoy])
+    })
+
+    it('una sola respuesta posible: sale sólo ésa y tampoco viene marcada', async () => {
+      await abrir({ noShowOptions: ['KEEP'] })
+      expect(opciones()).toEqual([`${QUEDAR}No tiene correo: avísale tú`])
+      expect(marcadas()).toEqual([])
+      expect(aceptar().disabled).toBe(true)
+    })
+
+    it.each([
+      ['no hay nada que contestar', decision({ options: [...options], noShowOptions: [] })],
+      // «No vino» no sale si no hay nada que decidir; con un SERVIDOR anterior sí, por la pregunta de antes.
+      ...(contesta ? [] : [['no hay nada que decidir', { depositDecision: null }] as const]),
+      [
+        'el SERVIDOR no manda la decisión',
+        {
+          depositDecision: undefined,
+          depositQuestion: contesta && { amount: '300', since: '2027-03-15T06:00:00.000Z', orderWithoutDeposit: null },
+        },
+      ],
+    ] as const)('%s: la ventana y la llamada de siempre', async (_caso, extra) => {
+      await abrirFicha(cita(extra))
+      await tocarlo()
+      expect(opciones()).toEqual([])
+      expect(ventana().queryByText(QUEDAN_SIN_DECIDIR)).toBeNull()
+      svc.markNoShow.mockImplementation(queda({ status: 'NO_SHOW' }, false))
+      fireEvent.click(aceptar())
+      await waitFor(() => expect(avisos()).toEqual([MARCADA]))
+      expect(svc.markNoShow.mock.calls).toEqual([comoHoy])
+    })
+
+    it('ya habían contestado otra cosa: dice qué, cierra y relee; al abrirla otra vez nada viene marcado', async () => {
+      await abrir()
+      const message = 'Ya se pidió devolver su depósito.'
+      svc.markNoShow.mockRejectedValue({ response: { status: 409, data: { code: 'DEPOSIT_ALREADY_ANSWERED', message } } })
+      fireEvent.click(opcion(QUEDAR)!)
+      fireEvent.click(aceptar())
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+      expect(toast.mock.calls.map(([aviso]) => aviso.description ?? aviso.title)).toEqual([message])
+      await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
+      await tocarlo()
+      expect(marcadas()).toEqual([])
+      expect(aceptar().disabled).toBe(true)
+    })
+
+    it('cerrarla y abrirla otra vez: nada marcado', async () => {
+      await abrir()
+      fireEvent.click(opcion(QUEDAR)!)
+      fireEvent.click(ventana().getByRole('button', { name: 'Cancelar' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+      await tocarlo()
+      expect(marcadas()).toEqual([])
+      expect(aceptar().disabled).toBe(true)
+    })
+
+    it('sin respuesta del SERVIDOR: se cierra, avisa la duda y no se manda otra vez', async () => {
+      await abrir()
+      svc.markNoShow.mockRejectedValue({ message: 'Network Error' })
+      fireEvent.click(opcion(DEVOLVER)!)
+      fireEvent.click(aceptar())
+      expect(await screen.findByText(reservationsEs.detail.unknownOutcome)).toBeTruthy()
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+      expect(toast).not.toHaveBeenCalled()
+      expect(svc.markNoShow).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('cancelada o «No se presentó»', () => {
