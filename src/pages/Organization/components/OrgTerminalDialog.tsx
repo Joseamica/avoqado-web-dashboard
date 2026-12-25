@@ -106,9 +106,7 @@ export const OrgTerminalDialog: React.FC<OrgTerminalDialogProps> = ({
           assignedMerchantIds: formData.assignedMerchantIds,
         } as UpdateOrgTerminalRequest)
       } else {
-        const serialNumber = formData.serialNumber.startsWith('AVQD-')
-          ? formData.serialNumber
-          : `AVQD-${formData.serialNumber}`
+        const serialNumber = `AVQD-${formData.serialNumber.trim().replace(/^AVQD-/i, '')}`
 
         await onSave({
           venueId: formData.venueId,

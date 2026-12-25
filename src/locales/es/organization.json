@@ -732,7 +732,8 @@
       "confirm": "Confirmar",
       "delete": {
         "title": "Eliminar Terminal",
-        "description": "¿Estás seguro de que deseas eliminar la terminal \"{{name}}\"? Esta acción no se puede deshacer."
+        "description": "¿Estás seguro de que deseas eliminar la terminal \"{{name}}\"? Esta acción no se puede deshacer.",
+        "retired": "Como está retirada, su serie queda bloqueada: para volver a usarla, escríbenos a soporte."
       },
       "LOCK": {
         "title": "Bloquear Terminal",
@@ -2826,6 +2827,7 @@
       "TERMINAL_IN_HOUSE_SDK_ENABLED": "Cobro propio de Avoqado prendido en una terminal",
       "TERMINAL_IN_HOUSE_SDK_DISABLED": "Cobro propio de Avoqado apagado en una terminal",
       "TERMINAL_DELETED": "Terminal eliminada",
+      "TERMINAL_SERIAL_UNBLOCKED": "Serie de una terminal retirada, desbloqueada",
       "TERMINAL_DISPLAY_MODE_UPDATED": "Modo de pantalla de la terminal actualizado",
       "TERMINAL_MENUS_UPDATED": "Menús de la terminal actualizados",
       "TERMINAL_MIGRATION_CANCELLED": "Migración de terminal cancelada",

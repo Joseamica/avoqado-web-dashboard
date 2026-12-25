@@ -379,3 +379,58 @@ describe('🔴 «Guardar» no regresa el estado de una terminal que retiraron mi
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: message, variant: 'destructive' })))
   })
 })
+
+describe('la serie de una terminal retirada sólo la cambia Avoqado (hz:7d798c6d:D7)', () => {
+  it.each([
+    ['RETIRED', 'MANAGER', false],
+    ['RETIRED', 'OWNER', false],
+    ['RETIRED', 'SUPERADMIN', true],
+    ['ACTIVE', 'OWNER', true],
+  ])('%s editada por %s: ¿se puede escribir la serie? %s', async (status, role, editable) => {
+    sesion.role = role
+    contexto.venueId = 'venue-1'
+    apiPut.mockReset()
+    apiPut.mockResolvedValue({ data: {} })
+    apiGet.mockImplementation(async (path: string) =>
+      path.includes('/tpv/')
+        ? { data: { id: 'device-1', name: 'Caja 1', serialNumber: 'AVQD-1', type: 'TPV_ANDROID', status, venueId: 'venue-1' } }
+        : { data: { data: [] } },
+    )
+    renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'common:edit' }))
+    const serie = screen.getByLabelText('detail.serialNumber')
+    expect(serie.hasAttribute('disabled')).toBe(!editable)
+    expect(!!screen.queryByText('detail.serialLockedRetired')).toBe(!editable)
+
+    // Lo demás se sigue editando; la serie sólo viaja si se puede cambiar.
+    fireEvent.change(screen.getByDisplayValue('Caja 1'), { target: { value: 'Caja 2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'detail.saveChanges' }))
+    await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(1))
+    expect(apiPut.mock.calls[0][1]).toMatchObject({ name: 'Caja 2' })
+    expect(apiPut.mock.calls[0][1].serialNumber).toBe(editable ? 'AVQD-1' : undefined)
+  })
+
+  it('la retiran con otra serie ya tecleada: se ve la guardada, y el nombre sí se guarda', async () => {
+    sesion.role = 'OWNER'
+    contexto.venueId = 'venue-1'
+    apiPut.mockReset()
+    apiPut.mockResolvedValue({ data: {} })
+    let status = 'ACTIVE'
+    apiGet.mockImplementation(async (path: string) =>
+      path.includes('/tpv/')
+        ? { data: { id: 'device-1', name: 'Caja 1', serialNumber: 'AVQD-1', type: 'TPV_ANDROID', status, venueId: 'venue-1' } }
+        : { data: { data: [] } },
+    )
+    const { queryClient } = renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'common:edit' }))
+    fireEvent.change(screen.getByLabelText('detail.serialNumber'), { target: { value: 'AVQD-2' } })
+    fireEvent.change(screen.getByDisplayValue('Caja 1'), { target: { value: 'Caja 2' } })
+    status = 'RETIRED'
+    await act(() => queryClient.invalidateQueries({ queryKey: ['tpv'] }))
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('detail.serialNumber').value).toBe('AVQD-1'))
+    fireEvent.click(screen.getByRole('button', { name: 'detail.saveChanges' }))
+    await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(1))
+    expect(apiPut.mock.calls[0][1].name).toBe('Caja 2')
+    expect(apiPut.mock.calls[0][1].serialNumber).toBeUndefined()
+  })
+})
