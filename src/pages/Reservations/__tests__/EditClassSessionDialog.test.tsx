@@ -98,7 +98,7 @@ beforeEach(() => {
   m.session.mockResolvedValue(clase())
   m.team.mockResolvedValue({ data: [ANA] })
   m.update.mockResolvedValue(clase())
-  access.allowed = ['reservations:read', 'reservations:update']
+  access.allowed = ['reservations:read', 'reservations:update', 'reservations:cancel']
 })
 
 describe('EditClassSessionDialog', () => {
@@ -266,6 +266,23 @@ describe('EditClassSessionDialog — lista de faltas y «Sí llegó»', () => {
     expect(await screen.findByRole('button', { name: 'undoNoShow.button' })).toBeInTheDocument()
     // Ya no se puede editar la clase…
     expect(screen.queryByRole('button', { name: 'actions.save' })).toBeNull()
+  })
+
+  // hz:0e9fdf20:D10: «Guardar» pide reservations:update; «Cancelar clase» y quitar a alguien, reservations:cancel (como el SERVIDOR).
+  it.each([
+    ['sólo ver', [], false, false],
+    ['editar sin cancelar', ['reservations:update'], true, false],
+    ['cancelar sin editar', ['reservations:cancel'], false, true],
+    ['los dos', ['reservations:update', 'reservations:cancel'], true, true],
+  ] as const)('🔴 con permiso de %s sale sólo lo que el SERVIDOR deja', async (_caso, permisos, edita, cancela) => {
+    access.allowed = ['reservations:read', ...permisos]
+    pintar()
+    await screen.findByText('Cliente 7')
+
+    expect(!!screen.queryByRole('button', { name: 'actions.save' })).toBe(edita)
+    expect((screen.getByLabelText(/form\.fields\.internalNotes/) as HTMLTextAreaElement).disabled).toBe(!edita)
+    expect(!!screen.queryByRole('button', { name: 'Cancelar clase' })).toBe(cancela)
+    expect(screen.queryAllByRole('button', { name: 'Quitar de la clase' })).toHaveLength(cancela ? 8 : 0)
   })
 
   it('una falta de un pase (aggregatorBooking) lleva la etiqueta «Pase» y NO lleva «Sí llegó»', async () => {

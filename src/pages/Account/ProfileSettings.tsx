@@ -143,10 +143,10 @@ export default function ProfileSettings() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center gap-3">
-                <Mail className="h-4 w-4 text-muted-foreground" />
-                <div>
+                <Mail className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0">
                   <p className="text-sm font-medium">{t('accountInfo.email')}</p>
-                  <p className="text-sm text-muted-foreground">{user?.email}</p>
+                  <p className="text-sm text-muted-foreground wrap-anywhere">{user?.email}</p>
                 </div>
               </div>
               <div className="flex items-center gap-3">

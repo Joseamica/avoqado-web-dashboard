@@ -175,6 +175,38 @@ describe('Crear cita: cuántas personas propone (D27)', () => {
   })
 })
 
+/** hz:0e9fdf20:D9: la cuenta que se abre al llegar cobra el precio por cada persona; el recuadro decía el de una sola. */
+describe('Crear cita: el total es el precio por las personas (D9)', () => {
+  const renglon = (nombre: string) => screen.getByText(nombre).parentElement!.textContent
+  const poner = (value: string) => fireEvent.change(personas(), { target: { value } })
+
+  it('sin servicio es $0.00 aunque sean varias', async () => {
+    pintar('RESTAURANT')
+    await waitFor(() => expect(personas().value).toBe('2'))
+    expect(renglon('Total')).toBe('Total$0.00')
+  })
+
+  it('para una persona no cambia nada; para dos cobra las dos y dice de dónde sale', async () => {
+    pintar('BEAUTY_SALON')
+    await elegirServicio()
+    expect(renglon('Subtotal')).toBe('Subtotal$250.00')
+    expect(renglon('Total')).toBe('Total$250.00')
+    expect(screen.queryByText(/×/)).toBeNull()
+    poner('2')
+    expect(renglon('Subtotal')).toBe('Subtotal$500.00')
+    expect(renglon('Total')).toBe('Total$500.00')
+    expect(screen.getByText('$250.00 × 2')).toBeTruthy()
+  })
+
+  it('con «Personas» a medio escribir enseña el de una, nunca $NaN ni $0.00', async () => {
+    pintar('BEAUTY_SALON')
+    await elegirServicio()
+    poner('')
+    expect(renglon('Total')).toBe('Total$250.00')
+    expect(screen.queryByText(/×/)).toBeNull()
+  })
+})
+
 /** hz:0adff0ce:D7: un dato que no pasa detenía «Guardar» sin decir cuál. */
 describe('Crear cita: «Guardar» dice qué falta corregir (D7)', () => {
   const submitRef = { current: null as (() => void) | null }

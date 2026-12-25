@@ -1,3 +1,4 @@
+import { getTerminalStatusInfo } from '@/lib/terminal-status'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -177,6 +178,10 @@ describe('getDeviceListStatus — un solo pill de estado', () => {
     expect(getDeviceListStatus({ status: 'ACTIVE', isLocked: true, lastHeartbeat: recent }, NOW).key).toBe('locked')
     expect(getDeviceListStatus({ status: 'PENDING_ACTIVATION', lastHeartbeat: recent }, NOW).key).toBe('pendingActivation')
     expect(getDeviceListStatus({ status: 'RETIRED', lastHeartbeat: recent }, NOW).key).toBe('retired')
+    // hz:7d798c6d:D8: retirada gana a bloqueada; ya no se le ofrecen comandos y ésta es la razón que se lee.
+    expect(getDeviceListStatus({ status: 'RETIRED', isLocked: true, lastHeartbeat: recent }, NOW).key).toBe('retired')
+    expect(getTerminalStatusInfo({ status: 'RETIRED', isLocked: true, lastHeartbeat: recent }).statusKey).toBe('retired')
+    expect(getTerminalStatusInfo({ status: 'ACTIVE', isLocked: true, lastHeartbeat: recent }).statusKey).toBe('locked')
     expect(getDeviceListStatus({ status: 'MAINTENANCE', lastHeartbeat: recent }, NOW).key).toBe('maintenance')
   })
 })

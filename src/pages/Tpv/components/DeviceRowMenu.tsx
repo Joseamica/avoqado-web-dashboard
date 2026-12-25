@@ -52,16 +52,16 @@ export function DeviceRowMenu({
   const { can } = useAccess()
   const navigate = useNavigate()
 
-  const policy = getDeviceActionPolicy(device.capabilities, device.activatedAt)
+  const policy = getDeviceActionPolicy(device)
   const online = isTerminalOnline(device.lastHeartbeat)
   const inMaintenance = device.status === 'MAINTENANCE'
 
   const canActivate = canOfferActivation(device) && can('tpv:update')
   // Cada acción pide sólo su casilla, igual que su ruta en el SERVIDOR (hz:30cef9bc:D2).
-  const canRestart = can('tpv:command:restart') && canSendCommand(device.capabilities, TpvCommandType.RESTART)
+  const canRestart = can('tpv:command:restart') && canSendCommand(device, TpvCommandType.RESTART)
   const canMaintenance = can('tpv:command:maintenance')
-  const canEnterMaintenance = canMaintenance && !inMaintenance && canSendCommand(device.capabilities, TpvCommandType.MAINTENANCE_MODE)
-  const canExitMaintenance = canMaintenance && inMaintenance && canSendCommand(device.capabilities, TpvCommandType.EXIT_MAINTENANCE)
+  const canEnterMaintenance = canMaintenance && !inMaintenance && canSendCommand(device, TpvCommandType.MAINTENANCE_MODE)
+  const canExitMaintenance = canMaintenance && inMaintenance && canSendCommand(device, TpvCommandType.EXIT_MAINTENANCE)
   const canRename = can('tpv:update')
   const canDelete = policy.activationPending && can('tpv:delete')
   const hasDeviceActions = canActivate || canRestart || canEnterMaintenance || canExitMaintenance

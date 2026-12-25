@@ -37,6 +37,7 @@ import { useSocket } from '@/context/SocketContext'
 import { useToast } from '@/hooks/use-toast'
 import { getTpvs, lockTerminal, unlockTerminal, enterMaintenanceMode, exitMaintenanceMode, restartTerminal, clearCache, exportLogs, factoryReset } from '@/services/tpv.service'
 import { useAccess } from '@/hooks/use-access'
+import { acceptsRemoteCommands } from '@/pages/Tpv/deviceCapabilities'
 import { TerminalStatus, type Terminal } from '@/types'
 
 type ConfirmAction = {
@@ -421,7 +422,7 @@ export function TerminalManagement() {
             const isProcessing = pendingTerminals.has(terminal.id)
 
             // Compute effective status badge
-            const effectiveStatus = locked
+            const effectiveStatus = locked && acceptsRemoteCommands(terminal)
               ? 'LOCKED'
               : maintenance
                 ? 'MAINTENANCE'
@@ -456,8 +457,8 @@ export function TerminalManagement() {
                   </Badge>
                 </div>
 
-                {/* Actions */}
-                <div className="flex items-center gap-1 shrink-0 ml-3">
+                {/* Actions: todas son comandos al aparato */}
+                {acceptsRemoteCommands(terminal) && <div className="flex items-center gap-1 shrink-0 ml-3">
                   {/* Lock / Unlock */}
                   {canLock && (locked ? (
                     <Button
@@ -562,7 +563,7 @@ export function TerminalManagement() {
                       )}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </div>
+                </div>}
               </div>
             )
           })}

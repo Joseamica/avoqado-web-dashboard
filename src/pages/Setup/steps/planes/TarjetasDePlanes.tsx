@@ -290,6 +290,12 @@ export function TarjetasDePlanes({
                     <>
                       <p className="text-2xl font-semibold">{t('plans.trialNoCardPrice', { count: nuevo.trialDays ?? 0 })}</p>
                       <p className="text-sm text-muted-foreground">{t('plans.thenPerMonth', { price: precioMensual })}</p>
+                      {/* Un plan nuevo siempre empieza por mes (L8): con «Anual» puesto sólo se dice su año y dónde se elige. */}
+                      {plazo === 'annual' && nuevo.annual && nuevo.annual.grossCents < mensual.grossCents * 12 && (
+                        <p className="text-sm text-muted-foreground">
+                          {t('plans.yearFromYourPlan', { price: textoDePrecio(t, nuevo.annual.grossCents, nuevo.annual.netCents) })}
+                        </p>
+                      )}
                     </>
                   ) : (
                     <p className="text-2xl font-semibold">{t('offer.pricePerMonth', { price: precioMensual })}</p>

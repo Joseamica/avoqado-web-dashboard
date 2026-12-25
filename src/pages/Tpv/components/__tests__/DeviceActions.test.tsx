@@ -345,6 +345,55 @@ describe('capability-aware device actions', () => {
     expect(screen.queryByText('terminals.actions.syncData')).not.toBeInTheDocument()
   })
 
+  const todos = { ...baseCapabilities, requiresActivation: true, supportedRemoteCommands: Object.values(TpvCommandType) }
+
+  it.each(['ACTIVE', 'RETIRED'] as const)('cajón %s: los comandos sólo si no está retirada; «Cerrar sesiones» siempre (hz:7d798c6d:D8)', async status => {
+    mocks.getOrgAppVersions.mockResolvedValue([{ versionCode: 2, versionName: '2.0.0', isLatest: true }])
+    renderWithClient(
+      <OrgTerminalDrawer
+        orgId="org-1"
+        terminalId="device-1"
+        fromCache={{ ...orgTerminal(todos), status, selfRegistered: false }}
+        onClose={vi.fn()}
+        onCommand={vi.fn()}
+        onUpdateVersion={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onGenerateActivationCode={vi.fn()}
+        onRemoteActivate={vi.fn()}
+        onRevokeSessions={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByText('terminals.drawer.dangerZone'))
+    const comandos = ['restart', 'syncData', 'lock', 'maintenance', 'remoteActivate', 'factoryReset']
+
+    if (status === 'ACTIVE') {
+      for (const accion of comandos) expect(screen.getByText(`terminals.actions.${accion}`)).toBeInTheDocument()
+      expect(await screen.findByText('terminals.drawer.updateApp')).toBeInTheDocument()
+    } else {
+      for (const accion of comandos) expect(screen.queryByText(`terminals.actions.${accion}`)).not.toBeInTheDocument()
+      expect(screen.queryByText('terminals.drawer.updateApp')).not.toBeInTheDocument()
+      expect(mocks.getOrgAppVersions).not.toHaveBeenCalled()
+    }
+    expect(screen.getByText('terminals.actions.edit')).toBeInTheDocument()
+    expect(screen.getByText('terminals.actions.revokeSessions')).toBeInTheDocument()
+    expect(screen.getByText('terminals.actions.delete')).toBeInTheDocument()
+  })
+
+  it('en lote, una retirada en la selección no deja ningún comando (hz:7d798c6d:D8)', () => {
+    renderWithClient(
+      <OrgTerminalsBulkBar
+        orgId="org-1"
+        selected={[orgTerminal(todos), { ...orgTerminal(todos), id: 'device-2', status: 'RETIRED' }]}
+        onClear={vi.fn()}
+        onComplete={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('terminals.bulk.noCommonActions')).toBeInTheDocument()
+    expect(screen.queryByText('terminals.bulk.action.RESTART')).not.toBeInTheDocument()
+  })
+
   it('offers org bulk actions only from the capability intersection of every selected device', () => {
     const first = orgTerminal({
       ...baseCapabilities,
