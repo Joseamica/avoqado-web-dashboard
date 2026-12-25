@@ -573,7 +573,7 @@
       "en": "Inglés"
     },
     "themes": {
-      "auto": "Automático (sistema)",
+      "auto": "Automático",
       "light": "Claro",
       "dark": "Oscuro"
     },
@@ -589,7 +589,7 @@
     "wordpressDescription": "Usa este shortcode en cualquier página, entrada o widget después de instalar el Plugin de Reservaciones Avoqado.",
     "wordpressPluginNote": "Descarga el Plugin de Reservaciones Avoqado desde nuestro portal de desarrolladores para habilitar el shortcode.",
     "iframe": "Snippet con iframe",
-    "iframeDescription": "Para sitios que permiten iframes pero bloquean <script> de terceros. El widget se carga desde nuestro CDN dentro de un marco aislado.",
+    "iframeDescription": "Para sitios que permiten iframes pero bloquean <script> de terceros. Tus clientes eligen el servicio o la clase en tu sitio y terminan en tu página de reservas, que se abre en otra pestaña.",
     "linkButton": "Botón de reserva (sitios restrictivos)",
     "linkButtonDescription": "Para hostings ultra-restringidos (BUQ, GoDaddy Managed, WordPress.com Free) que filtran iframes y scripts. El botón abre el widget en una pestaña nueva.",
     "linkButtonNote": "Úsalo solo si el snippet HTML normal y el iframe no se renderizan al publicar la página.",
@@ -598,13 +598,13 @@
     "flowStep1Title": "Empieza con el HTML normal",
     "flowStep1Description": "Funciona en sitios custom (React, Next.js, HTML), Wix, Squarespace, Shopify y la mayoría de WordPress autoadministrado. Si lo ves en producción, listo.",
     "flowStep2Title": "Si no se ve, prueba el iframe",
-    "flowStep2Description": "Si tu hosting bloquea <script> de terceros pero permite iframes (algunos WordPress gestionados, ciertos page builders), el iframe te da el widget completo embebido.",
+    "flowStep2Description": "Si tu hosting bloquea <script> de terceros pero permite iframes (algunos WordPress gestionados, ciertos page builders), usa el iframe: enseña tus servicios y clases, y al tocar uno abre tu página de reservas en otra pestaña.",
     "flowStep3Title": "Si tampoco — usa el botón de reserva",
     "flowStep3Description": "Algunos hostings restrictivos (BUQ/WDesignKit, GoDaddy Managed, WordPress.com Free) borran iframes, scripts y custom elements al guardar. El botón es un link <a> normal que sí sobrevive y abre el widget en una pestaña.",
     "npm": "Paquete npm",
     "npmDescription": "Para proyectos en React, Vue o Angular — importa como Web Component.",
     "preview": "Vista Previa en Vivo",
-    "previewDescription": "Así es como tus clientes ven tu página de reservaciones. El widget en sitios externos se ve idéntico.",
+    "previewDescription": "Así es como tus clientes ven tu página de reservaciones.",
     "openPreview": "Abrir en nueva pestaña",
     "publicPages": {
       "title": "Páginas de reserva públicas",
