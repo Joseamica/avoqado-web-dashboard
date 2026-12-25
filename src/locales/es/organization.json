@@ -1404,6 +1404,10 @@
       "oldCostPerServing": "Costo por porción antes",
       "newCostPerServing": "Costo por porción ahora",
       "orderNumber": "Folio",
+      "answer": "Respuesta",
+      "orderError": "Su cuenta",
+      "cancelledOrderNumber": "Cuenta cancelada",
+      "releasedOrderNumber": "Cuenta que se desligó",
       "serviceChargeId": "Cargo por servicio",
       "localOrderId": "Folio local de la cuenta",
       "intentId": "Envío del aparato",
@@ -2601,6 +2605,12 @@
       "RESERVATION_DEPOSIT_UNAPPLIED": "Depósito de reservación retirado de una cuenta",
       "RESERVATION_DEPOSIT_REFUNDED": "Depósito de reservación reembolsado",
       "RESERVATION_DEPOSIT_REFUND_FAILED": "No se pudo reembolsar el depósito de una reservación",
+      "RESERVATION_DEPOSIT_REQUESTED": "Anticipo pedido en una reservación",
+      "RESERVATION_DEPOSIT_LINK_SENT": "Liga del anticipo enviada por WhatsApp",
+      "RESERVATION_DEPOSIT_REQUEST_REMOVED": "Anticipo quitado de una reservación",
+      "RESERVATION_DEPOSIT_SETTLED": "Anticipo marcado como ya descontado en la caja",
+      "RESERVATION_DEPOSIT_ANSWERED": "Respuesta sobre un anticipo sin usar",
+      "RESERVATION_DEPOSIT_REFUND_REQUESTED": "Devolución de anticipo pedida",
       "RESERVATION_ORDER_PREPAID_APPLIED": "Cuenta de reservación cubierta con créditos",
       "RESERVATION_PAID_AFTER_SLOT_LOST": "Reservación pagada cuando ya no había lugar",
       "RESERVATION_CREATED": "Reservación creada",
@@ -2608,6 +2618,7 @@
       "RESERVATION_NO_SHOW": "Reservación: no se presentó",
       "RESERVATION_NO_SHOW_CORRECTION_RESOLVED": "Corrección de un «No se presentó» resuelta",
       "RESERVATION_NO_SHOW_SUMMARY_SENT": "Resumen de inasistencias enviado",
+      "RESERVATION_DEPOSIT_QUESTION_SENT": "Aviso de anticipo sin usar enviado",
       "RESERVATION_NO_SHOW_UNDONE": "Se quitó el «No se presentó»",
       "RESERVATION_RESCHEDULED": "Reservación reprogramada",
       "RESERVATION_SETTINGS_UPDATED": "Ajustes de reservación actualizados",
@@ -3036,6 +3047,15 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geovalla borrada"
     },
     "detailValues": {
+      "answer": {
+        "NOT_CHARGED": "Todavía no le cobramos",
+        "CHARGED_REMAINDER": "Le cobramos sólo lo que faltaba",
+        "CHARGED_ALL": "Le cobramos todo",
+        "NO_SHOW": "No vino"
+      },
+      "orderError": {
+        "ORDER_CREATION_FAILED": "No se pudo abrir"
+      },
       "reason_HybridPurchase": {
         "RENEWAL_CANCELLED": "Se canceló su renovación"
       },

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EditClassSessionDialog } from '../components/EditClassSessionDialog'
 
@@ -14,7 +15,7 @@ vi.mock('react-i18next', () => ({
     i18n: { language: 'es' },
   }),
 }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => access.allowed.includes(p) }) }))
 vi.mock('@/utils/datetime', () => ({
@@ -85,6 +86,7 @@ const pintar = () => {
       <QueryClientProvider client={qc}>
         <EditClassSessionDialog open onOpenChange={cerrar} sessionId="s1" />
       </QueryClientProvider>,
+      { wrapper: MemoryRouter },
     ),
   }
 }
@@ -336,6 +338,19 @@ describe('EditClassSessionDialog — lista de faltas y «Sí llegó»', () => {
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-sessions', 'v1'] })
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['reservation-calendar', 'v1'] })
   })
+
+  it('🔴 «Sí llegó» sin respuesta: dice que no se supo si quedó, no «error», y relee la clase', async () => {
+    m.session.mockResolvedValue(clase({ noShows: [falta()] }))
+    m.preview.mockResolvedValue({ plan: { creditToReconsume: 0, clearFee: false, restoreDeposit: false, pending: [] } })
+    m.undo.mockRejectedValue({ code: 'ECONNABORTED', message: 'timeout of 15000ms exceeded' })
+    const { qc } = pintar()
+    const invalidar = vi.spyOn(qc, 'invalidateQueries')
+    fireEvent.click(await screen.findByRole('button', { name: 'undoNoShow.button' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'undoNoShow.confirm' }))
+
+    await waitFor(() => expect(toast.mock.calls).toEqual([[{ title: 'detail.unknownOutcome' }]]))
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-session', 'v1', 's1'] })
+  })
 })
 })
 
@@ -360,6 +375,32 @@ describe('EditClassSessionDialog — quitar a alguien con la lista vieja', () =>
     await waitFor(() => expect(m.remove).toHaveBeenCalledWith('v1', 's1', 'r0'))
     await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-session', 'v1', 's1'] }))
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-sessions', 'v1'] })
+  })
+})
+
+// hz:0e9fdf20:D1 — con la clase empezada, quitarla devolvería un anticipo que quizá ya le descontaron en la caja.
+describe('EditClassSessionDialog — quitar a alguien con su anticipo sin usar', () => {
+  it('409 DEPOSIT_NEEDS_ANSWER → enseña lo que dice el SERVIDOR, y su nombre abre su reserva, que es donde se contesta', async () => {
+    const message = 'Cliente 0 trae $300.00 de anticipo y su cita ya empezó. Primero di qué pasó en la caja'
+    m.remove.mockRejectedValue({ response: { status: 409, data: { code: 'DEPOSIT_NEEDS_ANSWER', message } } })
+    pintar()
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Quitar de la clase' }))[0])
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'classSession.removeConfirm' }))
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: message, variant: 'destructive' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.getByRole('link', { name: 'Cliente 0' }).getAttribute('href')).toBe('/venues/mi-negocio/reservations/r0')
+  })
+
+  it('el nombre abre su reserva en otra pestaña (los cambios sin guardar de la clase se quedan), también el de una falta', async () => {
+    const falta = { id: 'n1', partySize: 1, guestName: 'Karla R.', guestPhone: null, customer: null, status: 'NO_SHOW' }
+    m.session.mockResolvedValue(clase({ noShows: [falta] }))
+    pintar()
+    const ligas = [await screen.findByRole('link', { name: 'Cliente 0' }), screen.getByRole('link', { name: 'Karla R.' })]
+    expect(ligas.map(l => [l.getAttribute('href'), l.getAttribute('target')])).toEqual([
+      ['/venues/mi-negocio/reservations/r0', '_blank'],
+      ['/venues/mi-negocio/reservations/n1', '_blank'],
+    ])
   })
 })
 

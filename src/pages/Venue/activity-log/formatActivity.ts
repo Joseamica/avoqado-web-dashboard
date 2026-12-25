@@ -148,7 +148,10 @@ export function toDetailRows(
   // Sin traducción se muestra el nombre crudo del campo, nunca la clave i18n
   // ("detailKeys.loQueSea"). Quién decide eso es el llamador, que es el único
   // que sabe bajo qué prefijo vive la clave.
-  return Object.entries(safe).map(([key, value]) => ({ key, label: labelOf(key) ?? key, value: textOf(key, value) }))
+  // hz:0e9fdf20:D1: el id de algo cuyo folio va al lado (`cancelledOrderId` y `cancelledOrderNumber`) no se pinta, como en un renglón.
+  return Object.entries(safe)
+    .filter(([key, value]) => !(/Id$/.test(key) && isOpaqueIdString(named(key, value)) && safe[key.replace(/Id$/, 'Number')]))
+    .map(([key, value]) => ({ key, label: labelOf(key) ?? key, value: textOf(key, value) }))
 }
 
 /**

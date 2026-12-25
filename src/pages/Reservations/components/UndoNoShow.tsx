@@ -16,10 +16,14 @@ import {
 import { Button } from '@/components/ui/button'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import reservationService from '@/services/reservation.service'
 import type { NoShowCorrectionSummary, UndoNoShowPlan } from '@/types/reservation'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
+
+import { claveDeDuda } from '../reagendar'
+import { claveDeCambio } from '../useAccionDelAnticipo'
 
 // D4 «Sí llegó»: deshacer un «No Show». Dos piezas que comparten el detalle de la reserva y la lista de la clase:
 //  - UndoNoShowButton: el botón + su confirmación (qué se revierte, con SÓLO los renglones que aplican) + el aviso de pases.
@@ -28,7 +32,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 const PASS_BOOKING = 'NO_SHOW_UNDO_PASS_BOOKING'
 const NOT_APPLICABLE = 'NO_SHOW_UNDO_NOT_APPLICABLE'
-const AMBER_PANEL = 'rounded-md border border-amber-500/40 bg-amber-50 p-3 text-sm dark:border-amber-500/30 dark:bg-amber-950/40'
+export const AMBER_PANEL = 'rounded-md border border-amber-500/40 bg-amber-50 p-3 text-sm dark:border-amber-500/30 dark:bg-amber-950/40'
 
 const errorCode = (error: any): string | undefined => {
   const data = error?.response?.data
@@ -39,6 +43,8 @@ const errorCode = (error: any): string | undefined => {
 function useRefreshAfterCorrection(venueId: string, reservationId: string, classSessionId?: string | null) {
   const queryClient = useQueryClient()
   return () => {
+    // El aviso «No supimos si el cambio quedó» de un intento anterior ya no aplica.
+    queryClient.setQueryData(claveDeDuda(venueId, reservationId), false)
     queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
     queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     // Un No Show que pasa a CHECKED_IN cuenta en `enrolled` de la lista de clases.
@@ -90,6 +96,10 @@ interface UndoNoShowButtonProps {
   classSessionId?: string | null
   size?: 'default' | 'sm'
   variant?: 'default' | 'outline'
+  /** Otra cosa de esta reserva va en camino. */
+  disabled?: boolean
+  /** Sin respuesta, la ficha lo dice y se vuelve a leer. Sin esto (la lista de la clase) sale un aviso. */
+  onDudosa?: (id: string) => void
 }
 
 export function UndoNoShowButton({
@@ -101,6 +111,8 @@ export function UndoNoShowButton({
   classSessionId,
   size = 'default',
   variant = 'default',
+  disabled = false,
+  onDudosa,
 }: UndoNoShowButtonProps) {
   const { t } = useTranslation('reservations')
   const { t: tCommon } = useTranslation()
@@ -116,8 +128,12 @@ export function UndoNoShowButton({
   // `isPending` de React llega después del segundo clic. Se suelta en `onSettled`.
   const enVuelo = useRef(false)
 
+  const mutationKey = claveDeCambio(venueId, reservationId)
+
   // La vista previa no escribe nada: sólo calcula qué se revertiría y qué quedaría pendiente.
   const previewMutation = useMutation({
+    mutationKey,
+    networkMode: 'always',
     mutationFn: () => reservationService.previewUndoNoShow(venueId, reservationId),
     onSettled: () => {
       enVuelo.current = false
@@ -135,6 +151,8 @@ export function UndoNoShowButton({
   })
 
   const undoMutation = useMutation({
+    mutationKey,
+    networkMode: 'always',
     mutationFn: () => reservationService.undoNoShow(venueId, reservationId),
     onSettled: () => {
       enVuelo.current = false
@@ -143,7 +161,10 @@ export function UndoNoShowButton({
       // Con un pendiente abierto el aviso lo lleva: desde la lista de la clase la fila desaparece y, si no, nadie lo vería.
       const abiertos = result.correction.resolvedAt ? [] : result.correction.pending
       toast({
-        title: result.outcome === 'ALREADY_UNDONE' ? t('undoNoShow.alreadyUndone') : t('undoNoShow.success'),
+        // hz:0e9fdf20:D1: con el anticipo pagado, el SERVIDOR abre su cuenta al corregir; si no pudo, nadie más lo diría.
+        ...(result.orderError
+          ? { title: t('undoNoShow.orderNotOpened'), variant: 'destructive' as const }
+          : { title: result.outcome === 'ALREADY_UNDONE' ? t('undoNoShow.alreadyUndone') : t('undoNoShow.success') }),
         // Si otra persona ya tenía su lugar, se dice: la corrección no se lo regresa (hz:ea4f509b:D2, Codex r2 #5).
         description:
           [
@@ -155,8 +176,12 @@ export function UndoNoShowButton({
       refresh()
     },
     onError: (error: any) => {
-      toast({ title: tCommon('error'), description: errorText(error), variant: 'destructive' })
       setPlan(null)
+      const dudosa = esRespuestaDudosa(error)
+      if (dudosa && onDudosa) return onDudosa(reservationId)
+      toast(
+        dudosa ? { title: t('detail.unknownOutcome') } : { title: tCommon('error'), description: errorText(error), variant: 'destructive' },
+      )
       refresh()
     },
   })
@@ -178,7 +203,7 @@ export function UndoNoShowButton({
         size={size}
         className="shrink-0"
         onClick={() => sinDobleClic(() => previewMutation.mutate())}
-        disabled={previewMutation.isPending || undoMutation.isPending}
+        disabled={disabled || previewMutation.isPending || undoMutation.isPending}
       >
         {previewMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Undo2 className="mr-2 h-4 w-4" />}
         {t('undoNoShow.button')}

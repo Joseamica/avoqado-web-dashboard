@@ -4,6 +4,7 @@ import { AlertTriangle, Download, Loader2, Trash2, Users, X } from 'lucide-react
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 
@@ -67,7 +68,7 @@ interface EditClassSessionDialogProps {
 export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditClassSessionDialogProps) {
   const { t } = useTranslation('reservations')
   const { t: tCommon } = useTranslation()
-  const { venueId } = useCurrentVenue()
+  const { venueId, fullBasePath } = useCurrentVenue()
   const { venueTimezone, formatDate, formatTime } = useVenueDateTime()
   const queryClient = useQueryClient()
   const { toast } = useToast()
@@ -313,6 +314,18 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
       setDescargando(false)
     }
   }
+  /** En otra pestaña: aquí puede haber cambios de la clase sin guardar. */
+  const ligaASuReserva = (id: string, nombre: string) => (
+    <Link
+      to={`${fullBasePath}/reservations/${id}`}
+      target="_blank"
+      rel="noopener"
+      className="block truncate font-medium underline-offset-4 hover:underline"
+      data-tour="class-attendee-open"
+    >
+      {nombre}
+    </Link>
+  )
   /** Con qué entró (hz:99e19f75:D14): nada si el servidor es anterior y no lo manda. */
   const conQueEntro = (p: ClassSessionPerson) =>
     p.access && (
@@ -544,7 +557,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                         return (
                           <div key={a.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-muted/50 text-sm">
                             <div className="min-w-0">
-                              <span className="font-medium truncate block">{nombre}</span>
+                              {ligaASuReserva(a.id, nombre)}
                               {conQueEntro(a)}
                               {(a.guestPhone || a.customer?.phone) && (
                                 <span className="text-xs text-muted-foreground">{a.guestPhone || a.customer?.phone}</span>
@@ -603,7 +616,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                         return (
                           <div key={n.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm">
                             <div className="min-w-0">
-                              <span className="block truncate font-medium">{nombre}</span>
+                              {ligaASuReserva(n.id, nombre)}
                               {n.access?.kind !== 'NONE' && conQueEntro(n)}
                               {(n.guestPhone || n.customer?.phone) && (
                                 <span className="text-xs text-muted-foreground">{n.guestPhone || n.customer?.phone}</span>

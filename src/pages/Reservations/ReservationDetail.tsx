@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CalendarDays,
   Check,
@@ -54,9 +54,12 @@ import type { RescheduleNotificationChannel, Reservation } from '@/types/reserva
 import { useMesaDelGiro } from './mesa-del-giro'
 import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, dudaYaResuelta, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
 
+import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
+import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
+import { claveDeCambio, claveDelAnticipo } from './useAccionDelAnticipo'
 
 /**
  * hz:ea4f509b:D2 (Codex r12 #4): la ruta `:reservationId` reusa el componente al pasar de una ficha a otra. Con `key` cada reserva es
@@ -113,8 +116,12 @@ function FichaDeReserva() {
     enabled: !!reservationId,
     // hz:ea4f509b:D2 (Codex r8 A#7): «En proceso: se termina sola» la termina el SERVIDOR; mientras siga así, la ficha se relee sola.
     // Con un 403 (le quitaron el permiso) deja de consultar; el aviso de carga dice que no tiene permiso (Codex r9 #3).
-    refetchInterval: query =>
-      !esSinPermiso(query.state.error) && query.state.data?.refundStatus === 'PENDING' ? 30_000 : false,
+    // hz:0e9fdf20:D1: igual con el anticipo pedido, mientras el cliente no lo paga.
+    refetchInterval: ({ state: { data, error } }) => {
+      const faltaPagarlo =
+        data?.depositRequestedAt && data.depositStatus === 'PENDING' && (data.status === 'PENDING' || data.status === 'CONFIRMED')
+      return !esSinPermiso(error) && (data?.refundStatus === 'PENDING' || faltaPagarlo) ? 30_000 : false
+    },
   })
   const { data: reservation, isLoading } = reservationQuery
 
@@ -133,7 +140,10 @@ function FichaDeReserva() {
   // tanto (otra pestaña, la clienta desde su liga, el MCP), el SERVIDOR contesta 409 RESERVATION_CHANGED sin tocar nada: se avisa
   // con su texto («La reserva cambió: ahora es …»), se vuelve a leer y el panel se va a la reserva vigente.
   // Lo mismo si otra persona ya la confirmó, completó o canceló: el SERVIDOR dice en qué estado quedó (no es un error de quien toca).
+  // hz:0e9fdf20:D1: y si no hubo respuesta, no se sabe si quedó: no es un error. Si falta contestar «¿Qué pasó en la caja?», al releer
+  // aparece la pregunta.
   const alFallar = (error: any) => {
+    if (esRespuestaDudosa(error)) return quedoEnDuda(reservationId!)
     const data = error?.response?.data
     const yaEsta = data?.code === 'RESERVATION_INVALID_TRANSITION' ? data.details?.status : undefined
     toast(
@@ -141,7 +151,7 @@ function FichaDeReserva() {
         ? { title: t('toasts.alreadyChanged', { status: t(`status.${yaEsta}`) }) }
         : { title: tCommon('error'), description: data?.message || t('toasts.error'), variant: 'destructive' },
     )
-    if (!yaEsta && data?.code !== 'RESERVATION_CHANGED') return
+    if (!yaEsta && data?.code !== 'RESERVATION_CHANGED' && data?.code !== 'DEPOSIT_NEEDS_ANSWER') return
     setShowCancelDialog(false)
     setShowNoShowDialog(false)
     queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
@@ -154,8 +164,15 @@ function FichaDeReserva() {
   const textoSinCobrar = (cuenta: Reservation['unpaidOrder']) =>
     cuenta ? t('detail.unpaidOrder', { amount: Currency(cuenta.amountDueCents, true), folio: cuenta.orderNumber }) : undefined
 
+  // hz:0e9fdf20:D1: mientras se registra qué pasó con el anticipo, el encabezado espera: una llegada que entrara antes abriría una
+  // cuenta por lo que ya le cobraron. Al revés también: lo del encabezado lleva `mutationKey` y el anticipo espera.
+  const anticipoEnCamino = useIsMutating({ mutationKey: claveDelAnticipo(venueId, reservationId) }) > 0
+  const mutationKey = claveDeCambio(venueId, reservationId)
+
   // Mutations
   const confirmMutation = useMutation({
+    mutationKey,
+    networkMode: 'always',
     mutationFn: () => reservationService.confirmReservation(venueId, reservationId!),
     onSuccess: () => {
       toast({ title: t('toasts.confirmSuccess') })
@@ -166,9 +183,15 @@ function FichaDeReserva() {
   })
 
   const checkInMutation = useMutation({
+    mutationKey,
+    networkMode: 'always',
     mutationFn: () => reservationService.checkIn(venueId, reservationId!),
-    onSuccess: () => {
-      toast({ title: t('toasts.checkInSuccess') })
+    onSuccess: llegada => {
+      toast(
+        llegada?.orderError
+          ? { title: t('toasts.checkInOrderNotOpened'), description: t('toasts.checkInOrderNotOpenedHint'), variant: 'destructive' }
+          : { title: t('toasts.checkInSuccess') },
+      )
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
@@ -176,6 +199,8 @@ function FichaDeReserva() {
   })
 
   const completeMutation = useMutation({
+    mutationKey,
+    networkMode: 'always',
     mutationFn: () => reservationService.complete(venueId, reservationId!),
     onSuccess: completada => {
       toast({ title: t('toasts.completeSuccess'), description: textoSinCobrar(completada?.unpaidOrder) })
@@ -186,6 +211,8 @@ function FichaDeReserva() {
   })
 
   const noShowMutation = useMutation({
+    mutationKey,
+    networkMode: 'always',
     mutationFn: () => reservationService.markNoShow(venueId, reservationId!),
     onSuccess: () => {
       toast({ title: t('toasts.noShowSuccess') })
@@ -208,6 +235,8 @@ function FichaDeReserva() {
   const quedoEnDuda = (id: string, enviadoEn?: number, duda: boolean | string = true) => {
     setCambiarClaseDe(null)
     setShowCancelDialog(false)
+    setShowNoShowDialog(false)
+    setShowRescheduleDialog(false)
     setDeshacerLlegadaDe(null)
     if (!dudaYaResuelta(queryClient, venueId, id, enviadoEn)) {
       queryClient.setQueryData(claveDeDuda(venueId, id), duda)
@@ -217,6 +246,7 @@ function FichaDeReserva() {
   }
 
   const cancelMutation = useMutation({
+    mutationKey,
     // El folio y el motivo se fijan al tocar «Confirmar». Un solo envío, con plazo; repetirla sobre una ya cancelada contesta «ya estaba».
     mutationFn: ({ id, motivo }: { id: string; motivo?: string }) => reservationService.cancelReservation(venueId, id, motivo),
     networkMode: 'always',
@@ -237,12 +267,13 @@ function FichaDeReserva() {
       setCancelReason('')
       releerTodo(cancelada.id)
     },
-    onError: (error: any, { id }) => (esRespuestaDudosa(error) ? quedoEnDuda(id) : alFallar(error)),
+    onError: alFallar,
   })
 
   // hz:nube0000:na59c6c6: lo contrario del Check-in. El SERVIDOR cancela también la cuenta sin cobrar que abrió esa llegada; si ya trae
   // un cobro u otra cosa, no deshace nada y el aviso lleva a ella.
   const undoCheckInMutation = useMutation({
+    mutationKey,
     mutationFn: ({ id, checkedInAt }: Pick<Reservation, 'id' | 'checkedInAt'>) => reservationService.undoCheckIn(venueId, id, checkedInAt),
     networkMode: 'always',
     onSuccess: ({ outcome, cancelledOrder }, { id }) => {
@@ -286,6 +317,7 @@ function FichaDeReserva() {
   const unaVez = <V,>(m: { mutate: (v: V, o: { onSettled: () => void }) => void }, variables?: V) => {
     if (transicionEnCurso.current) return
     transicionEnCurso.current = true
+    setHuboDuda(false)
     m.mutate(variables as V, {
       onSettled: () => {
         transicionEnCurso.current = false
@@ -307,6 +339,8 @@ function FichaDeReserva() {
   }
 
   const rescheduleMutation = useMutation({
+    mutationKey,
+    networkMode: 'always',
     mutationFn: () => {
       // La hora del formulario es la del reloj del negocio: se manda como instante UTC (igual que
       // «Crear cita»). Sin esto el SERVIDOR la leía en UTC y la cita quedaba 6 h antes.
@@ -316,7 +350,7 @@ function FichaDeReserva() {
       }
       const startsAt = horaDelNegocioAUtc(rescheduleStart, venueTimezone)
       const endsAt = horaDelNegocioAUtc(rescheduleEnd, venueTimezone)
-      if (!startsAt || !endsAt) return Promise.reject(new Error(t('toasts.error')))
+      if (!startsAt || !endsAt) return Promise.reject(Object.assign(new Error(t('toasts.error')), { mensajeLocal: true }))
       return reservationService.reschedule(venueId, reservationId!, {
         startsAt,
         endsAt,
@@ -338,6 +372,7 @@ function FichaDeReserva() {
         toast({ title: tCommon('error'), description: error.message, variant: 'destructive' })
         return
       }
+      if (esRespuestaDudosa(error)) return quedoEnDuda(reservationId!)
       const status = error?.response?.status
       const message = error?.response?.data?.message ?? ''
       const code = error?.response?.data?.code ?? error?.response?.data?.errorCode ?? error?.response?.data?.error?.code
@@ -413,6 +448,16 @@ function FichaDeReserva() {
   const canCancel = ['PENDING', 'CONFIRMED'].includes(reservation.status)
   const canReschedule = ['PENDING', 'CONFIRMED'].includes(reservation.status)
 
+  const delAnticipo = {
+    venueId,
+    reservation,
+    onCambio: () => {
+      setHuboDuda(false)
+      releerTodo(reservation.id)
+    },
+    onDudosa: quedoEnDuda,
+  }
+
   return (
     <div className="p-4 bg-background text-foreground">
       <AvisoDeCarga query={reservationQuery} hayDatos />
@@ -454,19 +499,19 @@ function FichaDeReserva() {
         {/* so the last button doesn't look clipped mid-label ("Cancela..."). */}
         <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:justify-end md:overflow-visible md:px-0 md:pb-0">
           {canConfirm && (
-            <Button className="shrink-0" onClick={() => unaVez(confirmMutation)} disabled={confirmMutation.isPending}>
+            <Button className="shrink-0" onClick={() => unaVez(confirmMutation)} disabled={anticipoEnCamino || confirmMutation.isPending}>
               {confirmMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
               {t('actions.confirm')}
             </Button>
           )}
           {canCheckIn && (
-            <Button className="shrink-0" onClick={() => unaVez(checkInMutation)} disabled={checkInMutation.isPending}>
+            <Button className="shrink-0" onClick={() => unaVez(checkInMutation)} disabled={anticipoEnCamino || checkInMutation.isPending}>
               {checkInMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogIn className="mr-2 h-4 w-4" />}
               {t('actions.checkIn')}
             </Button>
           )}
           {canComplete && (
-            <Button className="shrink-0" onClick={() => unaVez(completeMutation)} disabled={completeMutation.isPending}>
+            <Button className="shrink-0" onClick={() => unaVez(completeMutation)} disabled={anticipoEnCamino || completeMutation.isPending}>
               {completeMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
               {t('actions.complete')}
             </Button>
@@ -475,6 +520,7 @@ function FichaDeReserva() {
             <Button
               variant="outline"
               className="shrink-0"
+              disabled={anticipoEnCamino}
               onClick={() => {
                 setHuboDuda(false)
                 setDeshacerLlegadaDe(reservation)
@@ -488,10 +534,11 @@ function FichaDeReserva() {
             <Button
               variant="outline"
               className="shrink-0"
+              disabled={anticipoEnCamino}
               onClick={() => {
+                setHuboDuda(false)
                 // hz:ea4f509b:D2: una reserva de CLASE se cambia a otra clase (no a otra hora: se quedaba en la clase vieja).
                 if (reservation.classSessionId) {
-                  setHuboDuda(false)
                   setCambiarClaseDe(reservation.id)
                   return
                 }
@@ -505,7 +552,7 @@ function FichaDeReserva() {
             </Button>
           )}
           {canNoShow && (
-            <Button variant="outline" className="shrink-0" onClick={() => setShowNoShowDialog(true)}>
+            <Button variant="outline" className="shrink-0" disabled={anticipoEnCamino} onClick={() => setShowNoShowDialog(true)}>
               <AlertTriangle className="mr-2 h-4 w-4" />
               {t('actions.markNoShow')}
             </Button>
@@ -518,12 +565,15 @@ function FichaDeReserva() {
               serviceName={reservation.product?.name}
               startsAt={reservation.startsAt}
               classSessionId={reservation.classSessionId}
+              disabled={anticipoEnCamino}
+              onDudosa={quedoEnDuda}
             />
           )}
           {canCancel && (
             <Button
               variant="destructive"
               className="shrink-0"
+              disabled={anticipoEnCamino}
               onClick={() => {
                 setHuboDuda(false)
                 setShowCancelDialog(true)
@@ -569,6 +619,8 @@ function FichaDeReserva() {
           )}
         </div>
       )}
+
+      <PreguntaDelAnticipo {...delAnticipo} canUndoCheckIn={canUndoCheckIn} />
 
       <NoShowPendingBanner
         venueId={venueId}
@@ -810,8 +862,10 @@ function FichaDeReserva() {
             </div>
           </div>
 
+          <AnticipoCard {...delAnticipo} />
+
           {/* Deposit info */}
-          {reservation.depositAmount != null && reservation.depositAmount > 0 && (
+          {reservation.depositAmount != null && reservation.depositAmount > 0 && !reservation.depositRequestedAt && (
             <div className="rounded-2xl border border-border/50 bg-card p-4 sm:p-6">
               <h3 className="font-semibold mb-4">{t('detail.deposit.title')}</h3>
               <div className="space-y-2">
@@ -921,7 +975,9 @@ function FichaDeReserva() {
                   date: formatDate(deshacerLlegadaDe.checkedInAt),
                 })} `}
               {t('undoCheckIn.description')}
-              {(deshacerLlegadaDe ?? reservation).depositStatus === 'PAID' && ` ${t('undoCheckIn.depositKept')}`}
+              {(deshacerLlegadaDe ?? reservation).depositStatus === 'PAID' &&
+                !(deshacerLlegadaDe ?? reservation).refundStatus &&
+                ` ${t('undoCheckIn.depositKept')}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

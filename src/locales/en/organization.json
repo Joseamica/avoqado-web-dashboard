@@ -1404,6 +1404,10 @@
       "oldCostPerServing": "Cost per serving before",
       "newCostPerServing": "Cost per serving now",
       "orderNumber": "Order number",
+      "answer": "Answer",
+      "orderError": "Their check",
+      "cancelledOrderNumber": "Cancelled check",
+      "releasedOrderNumber": "Unlinked check",
       "serviceChargeId": "Service charge",
       "localOrderId": "Local check reference",
       "intentId": "Device submission",
@@ -2601,6 +2605,12 @@
       "RESERVATION_DEPOSIT_UNAPPLIED": "Reservation deposit removed from a check",
       "RESERVATION_DEPOSIT_REFUNDED": "Reservation deposit refunded",
       "RESERVATION_DEPOSIT_REFUND_FAILED": "Reservation deposit refund failed",
+      "RESERVATION_DEPOSIT_REQUESTED": "Advance payment requested on a reservation",
+      "RESERVATION_DEPOSIT_LINK_SENT": "Advance payment link sent by WhatsApp",
+      "RESERVATION_DEPOSIT_REQUEST_REMOVED": "Advance payment removed from a reservation",
+      "RESERVATION_DEPOSIT_SETTLED": "Advance payment marked as already taken off at the register",
+      "RESERVATION_DEPOSIT_ANSWERED": "Answer about an unused advance payment",
+      "RESERVATION_DEPOSIT_REFUND_REQUESTED": "Advance payment refund requested",
       "RESERVATION_ORDER_PREPAID_APPLIED": "Reservation check covered with credits",
       "RESERVATION_PAID_AFTER_SLOT_LOST": "Reservation paid after the slot was gone",
       "RESERVATION_CREATED": "Reservation created",
@@ -2608,6 +2618,7 @@
       "RESERVATION_NO_SHOW": "Reservation: no-show",
       "RESERVATION_NO_SHOW_CORRECTION_RESOLVED": "No-show correction resolved",
       "RESERVATION_NO_SHOW_SUMMARY_SENT": "No-show summary sent",
+      "RESERVATION_DEPOSIT_QUESTION_SENT": "Unused prepayment notice sent",
       "RESERVATION_NO_SHOW_UNDONE": "No-show undone",
       "RESERVATION_RESCHEDULED": "Reservation rescheduled",
       "RESERVATION_SETTINGS_UPDATED": "Reservation settings updated",
@@ -3036,6 +3047,15 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
+      "answer": {
+        "NOT_CHARGED": "We haven't charged them yet",
+        "CHARGED_REMAINDER": "We only charged what was left",
+        "CHARGED_ALL": "We charged the full amount",
+        "NO_SHOW": "They didn't come"
+      },
+      "orderError": {
+        "ORDER_CREATION_FAILED": "Could not be opened"
+      },
       "reason_HybridPurchase": {
         "RENEWAL_CANCELLED": "Its renewal was cancelled"
       },
