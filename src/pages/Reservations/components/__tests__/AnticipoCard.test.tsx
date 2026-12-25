@@ -634,6 +634,20 @@ describe('Anticipo — pagado y devolverlo', () => {
     },
   )
 
+  it('devuelto con la pregunta abierta: se cierra aunque el SERVIDOR no la mencione y falle la relectura', async () => {
+    const depositQuestion = { amount: '300', since: '2027-03-15T06:00:00.000Z', orderWithoutDeposit: null }
+    const { devolver } = await abrirDevolver({ depositQuestion })
+    svc.refundDepositRequest.mockImplementation(async () => {
+      svc.getReservation.mockRejectedValue(new Error('sin red'))
+      const { depositQuestion: _sinPregunta, ...guardada } = cita({ ...PAGADO, refundStatus: 'PENDING' })
+      return { reservation: guardada }
+    })
+    devolver()
+    expect(await screen.findByText('Devolución en proceso')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.queryByText(/¿Qué pasó en la caja\?/)).toBeNull()
+  })
+
   it('sin permiso de cancelar reservas, el botón no sale', async () => {
     red.permisos = ['reservations:read', 'reservations:update']
     await abrirFicha(cita(PAGADO))

@@ -43,13 +43,8 @@ vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => r
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio', venue: { type: 'SALON' } }),
 }))
-vi.mock('@/utils/datetime', () => ({
-  useVenueDateTime: () => ({
-    formatDate: (d: string) => d.slice(0, 10),
-    formatTime: (d: string) => d.slice(11, 16),
-    venueTimezone: 'America/Mexico_City',
-  }),
-}))
+// La hora, con el `formatTime` de verdad: en español ya termina en punto («4:00 p.m.»).
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Mexico_City' } }) }))
 vi.mock('react-i18next', async original => ({
   ...(await original<typeof import('react-i18next')>()),
   useTranslation: (ns?: string) => ({ t: red.t[ns ?? 'common'] ?? ((k: string) => k), i18n: { language: 'es' } }),
@@ -181,6 +176,17 @@ describe('¿Qué pasó en la caja? — qué se enseña', () => {
     expect(visibles()).toEqual(esperadas)
   })
 
+  it.each([
+    ['CONFIRMED', 'Se marca su llegada. No se cobra ni se devuelve nada'],
+    ['NO_SHOW', 'Se marca su llegada. No se cobra ni se devuelve nada'],
+    ['CHECKED_IN', 'No se cobra ni se devuelve nada'],
+    ['COMPLETED', 'No se cobra ni se devuelve nada'],
+  ] as const)('cita %s: «Le cobramos sólo lo que faltaba» sólo promete la llegada si falta marcarla', async (status, renglon) => {
+    await abrirFicha(cita({ status }))
+    expect(respuesta(FALTABA)!.textContent).toBe(FALTABA + renglon)
+    expect(respuesta(TODO)!.textContent).toBe(`${TODO}Se le regresan $300.00 a su tarjeta`)
+  })
+
   it('su cuenta ya se abrió sin el anticipo: lo dice y no ofrece volver a abrirla', async () => {
     await abrirFicha(cita({ status: 'CHECKED_IN', ...pregunta({ id: 'o1', orderNumber: 'A-15' }) }))
     expect(visibles()).toEqual([FALTABA, TODO])
@@ -310,17 +316,10 @@ describe('¿Qué pasó en la caja? — contestar', () => {
   })
 
   it.each([
-    // El SERVIDOR ahí no marca la llegada: no se promete.
-    [FALTABA, svc.settleDepositRequest, 'No se cobra ni se devuelve nada.', 'No se cobra ni se devuelve nada'],
-    [
-      TODO,
-      svc.refundDepositRequest,
-      'Sólo si ya pagó completo. Se le regresan $300.00 a su tarjeta.',
-      'Se le regresan $300.00 a su tarjeta',
-    ],
-  ] as const)('en una cita Completada, «%s» confirma: esa respuesta ya no se puede cambiar', async (texto, llamada, queHace, renglon) => {
+    [FALTABA, svc.settleDepositRequest, 'No se cobra ni se devuelve nada.'],
+    [TODO, svc.refundDepositRequest, 'Sólo si ya pagó completo. Se le regresan $300.00 a su tarjeta.'],
+  ] as const)('en una cita Completada, «%s» confirma: esa respuesta ya no se puede cambiar', async (texto, llamada, queHace) => {
     await abrirFicha(cita({ status: 'COMPLETED' }))
-    expect(respuesta(texto)!.textContent).toBe(texto + renglon)
     contestar(texto)
     expect((await ventana()).getByText(`${queHace} Esta respuesta ya no se podrá cambiar.`)).toBeTruthy()
     expect(llamada).not.toHaveBeenCalled()
@@ -328,18 +327,24 @@ describe('¿Qué pasó en la caja? — contestar', () => {
     await confirmar(texto)
     await waitFor(() => expect(llamada).toHaveBeenCalledTimes(1))
   })
+})
 
-  // A las 10, «Todavía no le cobramos» es cierto para una cita de las 4: un toque le marcaba la llegada y le abría la cuenta.
-  const en = (minutos: number) => new Date(Date.now() + minutos * 60_000).toISOString()
-
-  it('más de 60 minutos antes, «Todavía no le cobramos» confirma con la hora de su cita', async () => {
-    const startsAt = en(61)
-    await abrirFicha(cita({ startsAt }))
+// A las 10, «Todavía no le cobramos» es cierto para una cita de las 4: un toque le marcaba la llegada y le abría la cuenta.
+describe('¿Qué pasó en la caja? — «Todavía no le cobramos» horas antes de su cita', () => {
+  const A_LAS_4 = '2027-03-15T22:00:00.000Z'
+  const faltan = (minutos: number) => vi.setSystemTime(Date.parse(A_LAS_4) - minutos * 60_000)
+  const abrir = async (extra: Partial<Reservation> = {}, client = cache()) => {
+    await abrirFicha(cita({ startsAt: A_LAS_4, endsAt: '2027-03-15T23:00:00.000Z', ...extra }), client)
     svc.checkIn.mockImplementation(queda({ status: 'CHECKED_IN' }))
+  }
+  const AVISO = 'Su cita es a las 4:00 p.m. Se marca su llegada ahora y se abre su cuenta.'
+  afterEach(() => void vi.useRealTimers())
+
+  it('a más de 60 minutos confirma con la hora de su cita', async () => {
+    faltan(61)
+    await abrir()
     contestar(TODAVIA)
-    expect(
-      (await ventana()).getByText(`Su cita es a las ${startsAt.slice(11, 16)}. Se marca su llegada ahora y se abre su cuenta.`),
-    ).toBeTruthy()
+    expect((await ventana()).getByText(AVISO)).toBeTruthy()
     expect(svc.checkIn).not.toHaveBeenCalled()
     await confirmar(TODAVIA)
     await waitFor(() => expect(avisos()).toEqual(['Llegada registrada']))
@@ -348,14 +353,44 @@ describe('¿Qué pasó en la caja? — contestar', () => {
   })
 
   it.each([
-    ['a 60 minutos o menos', { startsAt: en(60) }],
-    ['si ya llegó y sólo falta abrir su cuenta', { startsAt: en(240), status: 'CHECKED_IN' }],
-  ] as [string, Partial<Reservation>][])('%s, un solo toque', async (_caso, extra) => {
-    await abrirFicha(cita(extra))
-    svc.checkIn.mockImplementation(queda({ status: 'CHECKED_IN' }))
+    ['a 60 minutos', 60, {}],
+    ['si ya llegó y sólo falta abrir su cuenta', 240, { status: 'CHECKED_IN' }],
+  ] as [string, number, Partial<Reservation>][])('%s, un solo toque', async (_caso, minutos, extra) => {
+    faltan(minutos)
+    await abrir(extra)
     contestar(TODAVIA)
     await waitFor(() => expect(svc.checkIn).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  // Con lo decidido al pintar, el primer toque pedía una ventana que ya no se montaba: no pasaba nada.
+  it('abierta a 61 minutos y tocada 2 después: contesta al primer toque', async () => {
+    faltan(61)
+    await abrir()
+    faltan(59)
+    contestar(TODAVIA)
+    await waitFor(() => expect(svc.checkIn).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await waitFor(() => expect(avisos()).toEqual(['Llegada registrada']))
+  })
+
+  it('con la ventana abierta pasa el tiempo y la ficha se repinta: sigue ahí, y al aceptar manda una sola vez', async () => {
+    const client = cache()
+    faltan(61)
+    await abrir({}, client)
+    contestar(TODAVIA)
+    await ventana()
+    faltan(59)
+    red.reserva = { ...red.reserva, internalNotes: 'Llega con su mamá' }
+    void client.invalidateQueries()
+    await screen.findByText('Llega con su mamá')
+    expect((await ventana()).getByText(AVISO)).toBeTruthy()
+
+    const aceptar = (await ventana()).getByRole('button', { name: TODAVIA })
+    fireEvent.click(aceptar)
+    fireEvent.click(aceptar)
+    await waitFor(() => expect(avisos()).toEqual(['Llegada registrada']))
+    expect(svc.checkIn).toHaveBeenCalledTimes(1)
   })
 })
 

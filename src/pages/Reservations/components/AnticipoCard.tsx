@@ -98,7 +98,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
   const devolver = () =>
     correr(async () => {
       const { reservation: nueva } = await reservationService.refundDepositRequest(venueId, id)
-      pintar(nueva)
+      pintar({ depositQuestion: null, ...nueva })
       return avisoDeDevolucion(t, nueva.refundStatus)
     })
 

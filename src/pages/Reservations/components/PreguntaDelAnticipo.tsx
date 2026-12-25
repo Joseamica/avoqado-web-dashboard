@@ -22,8 +22,8 @@ interface Respuesta {
   sale: boolean
   /** Su renglón chico, si no es el de siempre. */
   renglon?: string
-  /** Lo que se le pregunta antes; sin esto, el toque ya contesta. */
-  confirma?: string
+  /** Lo que se le pregunta antes; vacío, el toque ya contesta. Se decide al TOCAR: con la ficha abierta, la hora de pintar ya pasó. */
+  confirma: () => string
   esperando?: string
   contestar: () => Promise<Aviso>
 }
@@ -35,6 +35,8 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   const { can } = useAccess()
   const { formatTime } = useVenueDateTime()
   const [elegida, setElegida] = useState<Respuesta['cual'] | null>(null)
+  /** Lo que dice la ventana abierta, guardado al tocar: si la ficha se repinta, no se cierra ni cambia. */
+  const [porConfirmar, setPorConfirmar] = useState('')
   const { ocupado, apagado, correr, pintar } = useAccionDelAnticipo(props, () => setElegida(null))
 
   const { id, status, startsAt, depositQuestion: pregunta } = reservation
@@ -46,15 +48,18 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   // La llegada que corrige un «No se presentó» ya no se deshace; en una Completada tampoco hay cómo cambiar la respuesta.
   const porque = status === 'NO_SHOW' ? 'cannotUndo' : status === 'COMPLETED' ? 'cannotChange' : null
   const sinRegreso = porque ? ` ${t(`detail.depositQuestion.${porque}`)}` : ''
-  // En una Completada el SERVIDOR ya no marca la llegada.
-  const sinDevolver = t(`detail.depositQuestion.remainder.${status === 'COMPLETED' ? 'hintCompleted' : 'hint'}`)
-  const faltaMucho = status !== 'CHECKED_IN' && new Date(startsAt).getTime() - Date.now() > UNA_HORA_MS
+  // Si ya llegó, el SERVIDOR no marca la llegada otra vez.
+  const yaLlego = status === 'CHECKED_IN' || status === 'COMPLETED'
+  const sinDevolver = t(`detail.depositQuestion.remainder.${yaLlego ? 'hintArrived' : 'hint'}`)
 
   const todas: Respuesta[] = [
     {
       cual: 'notCharged',
       sale: status !== 'COMPLETED' && !cuentaSinAnticipo,
-      confirma: faltaMucho ? t('detail.depositQuestion.confirmEarly', { time: formatTime(startsAt) }) : undefined,
+      confirma: () =>
+        !yaLlego && new Date(startsAt).getTime() - Date.now() > UNA_HORA_MS
+          ? t('detail.depositQuestion.confirmEarly', { time: formatTime(startsAt) })
+          : '',
       contestar: async () => {
         const llegada = await reservationService.checkIn(venueId, id, true)
         // Llegó, pero sin cuenta: la pregunta sigue abierta para que lo intente otra vez.
@@ -70,7 +75,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
       cual: 'remainder',
       sale: true,
       renglon: sinDevolver,
-      confirma: sinRegreso && `${sinDevolver}.${sinRegreso}`,
+      confirma: () => sinRegreso && `${sinDevolver}.${sinRegreso}`,
       contestar: async () => {
         const { reservation: nueva } = await reservationService.settleDepositRequest(venueId, id)
         pintar({ depositQuestion: null, ...nueva })
@@ -80,7 +85,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
     {
       cual: 'all',
       sale: can('reservations:cancel'),
-      confirma: t('detail.depositQuestion.confirmAll', cuanto) + sinRegreso,
+      confirma: () => t('detail.depositQuestion.confirmAll', cuanto) + sinRegreso,
       esperando: t('detail.prepayment.refundSending'),
       contestar: async () => {
         const { reservation: nueva } = await reservationService.refundDepositRequest(venueId, id, true)
@@ -90,8 +95,8 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
     },
     {
       cual: 'noShow',
-      sale: status !== 'CHECKED_IN' && status !== 'COMPLETED',
-      confirma: t('detail.noShow.description'),
+      sale: !yaLlego,
+      confirma: () => t('detail.noShow.description'),
       esperando: t('detail.noShow.marking'),
       contestar: async () => {
         const marcada = await reservationService.markNoShow(venueId, id, true)
@@ -125,8 +130,10 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
                     className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 text-left"
                     disabled={apagado}
                     onClick={() => {
+                      const antes = confirma()
                       setElegida(cual)
-                      if (!confirma) correr(contestar)
+                      setPorConfirmar(antes)
+                      if (!antes) correr(contestar)
                     }}
                     data-tour={`reservation-prepayment-answer-${cual}`}
                   >
@@ -138,19 +145,17 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
                       {renglon ?? t(`detail.depositQuestion.${cual}.hint`, cuanto)}
                     </span>
                   </Button>
-                  {confirma && (
-                    <Ventana
-                      tour={`reservation-prepayment-answer-${cual}`}
-                      abierta={elegida === cual}
-                      onCerrar={() => setElegida(null)}
-                      titulo={texto}
-                      descripcion={confirma}
-                      boton={texto}
-                      esperando={esperando}
-                      ocupado={ocupado}
-                      onAceptar={() => correr(contestar)}
-                    />
-                  )}
+                  <Ventana
+                    tour={`reservation-prepayment-answer-${cual}`}
+                    abierta={elegida === cual && !!porConfirmar}
+                    onCerrar={() => setElegida(null)}
+                    titulo={texto}
+                    descripcion={porConfirmar}
+                    boton={texto}
+                    esperando={esperando}
+                    ocupado={ocupado}
+                    onAceptar={() => correr(contestar)}
+                  />
                 </Fragment>
               )
             })}
