@@ -418,34 +418,35 @@ export default function History() {
                   </AlertDescription>
                 </Alert>
               ) : (
-                <Table>
-                  <TableHeader>
+                // `@container`: en una caja angosta (celular) cada factura va en renglones, con su monto, su estado y sus botones a la vista.
+                <Table containerClassName="@container" className="@max-xl:block">
+                  <TableHeader className="@max-xl:hidden">
                     <TableRow>
                       <TableHead>{t('billingHistory.columns.date')}</TableHead>
-                      <TableHead>{t('billingHistory.columns.type')}</TableHead>
+                      <TableHead className="@max-3xl:hidden">{t('billingHistory.columns.type')}</TableHead>
                       <TableHead>{t('billingHistory.columns.description')}</TableHead>
                       <TableHead>{t('billingHistory.columns.amount')}</TableHead>
                       <TableHead>{t('billingHistory.columns.status')}</TableHead>
                       <TableHead className="text-right">{t('billingHistory.columns.actions')}</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody>
+                  <TableBody className="@max-xl:block">
                     {filteredBillingItems.map(item => (
-                      <TableRow key={item.id}>
-                        <TableCell>{formatDate(item.date)}</TableCell>
-                        <TableCell>
+                      <TableRow key={item.id} className="@max-xl:flex @max-xl:flex-wrap @max-xl:py-2">
+                        <TableCell className="@max-xl:w-2/5">{formatDate(item.date)}</TableCell>
+                        <TableCell className="@max-3xl:hidden">
                           <Badge variant="outline" className="gap-1">
                             {item.type === 'invoice' ? <CreditCard className="h-3 w-3" /> : <Zap className="h-3 w-3 text-yellow-500" />}
                             {getConceptTypeLabel(item)}
                           </Badge>
                         </TableCell>
-                        <TableCell>{item.concept}</TableCell>
-                        <TableCell>{formatCurrency(item.amount, item.currency)}</TableCell>
-                        <TableCell>
+                        <TableCell className="@max-xl:w-3/5">{item.concept}</TableCell>
+                        <TableCell className="@max-xl:w-2/5 @max-xl:font-medium">{formatCurrency(item.amount, item.currency)}</TableCell>
+                        <TableCell className="@max-xl:w-3/5">
                           <Badge variant={getStatusVariant(item)}>{getStatusLabel(item)}</Badge>
                         </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-2">
+                        <TableCell className="@max-xl:w-full @xl:text-right">
+                          <div className="flex flex-wrap items-center gap-2 @xl:justify-end">
                             {/* Invoice-specific actions */}
                             {item.type === 'invoice' && item.invoice && (
                               <>
