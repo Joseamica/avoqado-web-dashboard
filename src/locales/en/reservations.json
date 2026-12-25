@@ -228,7 +228,17 @@
       "remove": "Remove advance payment",
       "removeDescription": "The link stops working. The appointment doesn't change.",
       "removing": "Removing…",
-      "removed": "Advance payment removed"
+      "removed": "Advance payment removed",
+      "paid": "Paid on {{date}}",
+      "paidUpcoming": "Paid on {{date}} · It's taken off their bill when you check them in",
+      "settled": "Already taken off at the register",
+      "refund": "Refund advance payment",
+      "refundDescription": "{{amount}} goes back to their card. This can't be undone.",
+      "refundCancelsBill": "Their bill is cancelled.",
+      "refundSending": "Refunding…",
+      "refunding": "Refund in progress",
+      "refunded": "Refunded",
+      "refundRejected": "The bank declined the refund. Avoqado is already looking into it: don't tell them they have it yet"
     },
     "unknownOutcome": "We couldn't tell if the change went through; it may take a few seconds to show. Check the reservation before trying again.",
     "changeClass": {

@@ -228,7 +228,17 @@
       "remove": "Quitar anticipo",
       "removeDescription": "La liga deja de servir. La cita no cambia.",
       "removing": "Quitando…",
-      "removed": "Anticipo quitado"
+      "removed": "Anticipo quitado",
+      "paid": "Pagado el {{date}}",
+      "paidUpcoming": "Pagado el {{date}} · Se descuenta de su cuenta al marcar la llegada",
+      "settled": "Ya se descontó en la caja",
+      "refund": "Devolver anticipo",
+      "refundDescription": "Se le regresan {{amount}} a su tarjeta. No se puede deshacer.",
+      "refundCancelsBill": "Su cuenta se cancela.",
+      "refundSending": "Devolviendo…",
+      "refunding": "Devolución en proceso",
+      "refunded": "Devuelto",
+      "refundRejected": "El banco rechazó la devolución. Avoqado ya lo está revisando: no le digas que ya la tiene"
     },
     "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.",
     "changeClass": {

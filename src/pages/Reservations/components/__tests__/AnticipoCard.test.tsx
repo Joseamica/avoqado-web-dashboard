@@ -20,6 +20,7 @@ const svc = vi.hoisted(() => ({
   requestDeposit: vi.fn(),
   sendDepositLink: vi.fn(),
   removeDepositRequest: vi.fn(),
+  refundDepositRequest: vi.fn(),
 }))
 
 vi.mock('@/services/reservation.service', () => ({ default: svc, reservationService: svc }))
@@ -424,5 +425,133 @@ describe('Anticipo — quitarlo', () => {
     expect(await screen.findByText(reservationsEs.detail.unknownOutcome)).toBeTruthy()
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(toast).not.toHaveBeenCalled()
+  })
+})
+
+describe('Anticipo — pagado y devolverlo', () => {
+  const PAGADO: Partial<Reservation> = {
+    ...PEDIDO,
+    depositStatus: 'PAID',
+    depositPaidAt: '2027-03-03T12:00:00.000Z',
+    depositPayUrl: null,
+    refundStatus: null,
+  }
+  const RECHAZADA = 'El banco rechazó la devolución. Avoqado ya lo está revisando: no le digas que ya la tiene'
+  const abrirDevolver = async (extra: Partial<Reservation> = {}) => {
+    await abrirFicha(cita({ ...PAGADO, ...extra }))
+    tocar('Devolver anticipo')
+    const ventana = within(await screen.findByRole('alertdialog'))
+    return { ventana, devolver: () => fireEvent.click(ventana.getByRole('button', { name: 'Devolver anticipo' })) }
+  }
+
+  it('dice cuándo lo pagó y qué va a pasar con ese dinero', async () => {
+    await abrirFicha(cita(PAGADO))
+    expect(screen.getByRole('heading', { name: 'Anticipo de $300.00' })).toBeTruthy()
+    expect(screen.getByText('Pagado el 2027-03-03 · Se descuenta de su cuenta al marcar la llegada')).toBeTruthy()
+    expect(boton('Devolver anticipo')).toBeTruthy()
+    expect(boton('Quitar anticipo')).toBeNull()
+  })
+
+  it('ya llegó: no promete descontarlo otra vez', async () => {
+    await abrirFicha(cita({ ...PAGADO, status: 'CHECKED_IN' }))
+    expect(screen.getByText('Pagado el 2027-03-03')).toBeTruthy()
+    expect(screen.queryByText(/Se descuenta/)).toBeNull()
+  })
+
+  it.each([
+    ['ya se descontó en la caja', { depositSettledAt: '2027-03-15T16:00:00.000Z' }, 'Ya se descontó en la caja'],
+    ['se lo quedó el negocio', { depositStatus: 'FORFEITED', status: 'NO_SHOW' }, 'Retenido'],
+    ['devolución en proceso', { refundStatus: 'PENDING' }, 'Devolución en proceso'],
+    ['devuelto', { depositStatus: 'REFUNDED', refundStatus: 'SUCCEEDED' }, 'Devuelto'],
+    ['devolución rechazada', { refundStatus: 'FAILED' }, RECHAZADA],
+    ['cobrado completo en la caja y devuelto', { depositSettledAt: '2027-03-15T16:00:00.000Z', refundStatus: 'SUCCEEDED' }, 'Devuelto'],
+  ] as [string, Partial<Reservation>, string][])('%s: lo dice y no ofrece devolverlo', async (_caso, extra, texto) => {
+    await abrirFicha(cita({ ...PAGADO, ...extra }))
+    expect(screen.getByText(texto)).toBeTruthy()
+    expect(boton('Devolver anticipo')).toBeNull()
+  })
+
+  it('con «¿Qué pasó en la caja?» abierta, se contesta ahí: este botón no sale', async () => {
+    await abrirFicha(cita({ ...PAGADO, depositQuestion: { amount: '300', since: '2027-03-15T06:00:00.000Z', orderWithoutDeposit: null } }))
+    expect(boton('Devolver anticipo')).toBeNull()
+  })
+
+  it('sin permiso de cancelar reservas, el botón no sale', async () => {
+    red.permisos = ['reservations:read', 'reservations:update']
+    await abrirFicha(cita(PAGADO))
+    expect(boton('Devolver anticipo')).toBeNull()
+  })
+
+  it('depósito en línea pagado: sigue en su tarjeta, sin «Devolver anticipo»', async () => {
+    await abrirFicha(cita({ ...PAGADO, depositRequestedAt: null }))
+    expect(screen.getByRole('heading', { name: 'Depósito' })).toBeTruthy()
+    expect(screen.getByText('Pagado')).toBeTruthy()
+    expect(boton('Devolver anticipo')).toBeNull()
+  })
+
+  it('la confirmación dice a dónde va el dinero y que no se puede deshacer', async () => {
+    const { ventana } = await abrirDevolver()
+    expect(ventana.getByText('Se le regresan $300.00 a su tarjeta. No se puede deshacer.')).toBeTruthy()
+    expect(svc.refundDepositRequest).not.toHaveBeenCalled()
+  })
+
+  it('ya llegó: la confirmación agrega que su cuenta se cancela', async () => {
+    const { ventana } = await abrirDevolver({ status: 'CHECKED_IN' })
+    expect(ventana.getByText('Se le regresan $300.00 a su tarjeta. No se puede deshacer. Su cuenta se cancela.')).toBeTruthy()
+  })
+
+  it.each([
+    ['PENDING', 'Devolución en proceso', undefined],
+    ['SUCCEEDED', 'Devuelto', undefined],
+    ['FAILED', RECHAZADA, 'destructive'],
+  ] as const)(
+    'contesta 200 con %s: «%s», y no se ofrece devolverlo otra vez aunque falle la relectura',
+    async (refundStatus, texto, variant) => {
+      const { devolver } = await abrirDevolver()
+      svc.refundDepositRequest.mockImplementation(async () => {
+        svc.getReservation.mockRejectedValue(new Error('sin red'))
+        return { reservation: cita({ ...PAGADO, refundStatus, depositStatus: refundStatus === 'SUCCEEDED' ? 'REFUNDED' : 'PAID' }) }
+      })
+      devolver()
+      devolver()
+      await waitFor(() => expect(avisos()).toEqual([texto]))
+      expect(toast.mock.calls[0][0].variant).toBe(variant)
+      expect(await screen.findByText(texto)).toBeTruthy()
+      if (refundStatus !== 'SUCCEEDED') expect(screen.queryByText('Devuelto')).toBeNull()
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+      expect(boton('Devolver anticipo')).toBeNull()
+      expect(svc.refundDepositRequest).toHaveBeenCalledTimes(1)
+      // El botón suelto no contesta «¿Qué pasó en la caja?».
+      expect(svc.refundDepositRequest).toHaveBeenCalledWith('v1', 'r1')
+    },
+  )
+
+  it('mientras espera dice «Devolviendo…» y la ventana no se cierra', async () => {
+    svc.refundDepositRequest.mockReturnValue(new Promise(() => {}))
+    const { ventana, devolver } = await abrirDevolver()
+    devolver()
+    const esperando = (await ventana.findByRole('button', { name: 'Devolviendo…' })) as HTMLButtonElement
+    expect(esperando.disabled).toBe(true)
+    fireEvent.keyDown(esperando, { key: 'Escape' })
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
+  })
+
+  it('409: enseña el texto del SERVIDOR y relee', async () => {
+    const message = 'La cuenta de esta cita ya tiene otro cobro.'
+    svc.refundDepositRequest.mockRejectedValue({ response: { status: 409, data: { code: 'DEPOSIT_ORDER_HAS_PAYMENT', message } } })
+    const { devolver } = await abrirDevolver()
+    devolver()
+    await waitFor(() => expect(avisos()).toEqual([message]))
+    await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText('Devuelto')).toBeNull()
+  })
+
+  it('sin respuesta: no afirma nada, avisa la duda y relee', async () => {
+    svc.refundDepositRequest.mockRejectedValue(new Error('timeout'))
+    const { devolver } = await abrirDevolver()
+    devolver()
+    expect(await screen.findByText(reservationsEs.detail.unknownOutcome)).toBeTruthy()
+    expect(toast).not.toHaveBeenCalled()
+    await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
   })
 })
