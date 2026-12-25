@@ -312,3 +312,70 @@ describe('el refresco de la ficha no borra lo que se está editando (hz:a5fa2439
     expect(campoNombre().value).toBe('Caja de la barra')
   })
 })
+
+// hz:7d798c6d:D3 — RETIRED es la marca de robo. El formulario reenviaba el estado que leyó al abrirse: si Avoqado retiraba la terminal
+// mientras alguien editaba el nombre, al guardar la regresaba a «Activo» sin que nadie lo pidiera.
+describe('🔴 «Guardar» no regresa el estado de una terminal que retiraron mientras se editaba', () => {
+  beforeEach(() => {
+    contexto.venueId = 'venue-1'
+    toast.mockReset()
+    apiPut.mockReset()
+    apiPut.mockResolvedValue({ data: {} })
+    apiGet.mockImplementation(async (path: string) =>
+      path.includes('/tpv/')
+        ? { data: { id: 'device-1', name: 'Caja 1', serialNumber: 'AVQD-1', type: 'TPV_ANDROID', status: 'ACTIVE', venueId: 'venue-1' } }
+        : { data: { data: [] } },
+    )
+  })
+
+  const guardarConOtroNombre = async () => {
+    renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'common:edit' }))
+    fireEvent.change(await screen.findByDisplayValue('Caja 1'), { target: { value: 'Caja 2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'detail.saveChanges' }))
+    await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(1))
+  }
+
+  it.each(['MANAGER', 'SUPERADMIN'])('%s cambia el nombre: no manda el estado, que no tocó', async role => {
+    sesion.role = role
+    await guardarConOtroNombre()
+    expect(apiPut.mock.calls[0][1]).toMatchObject({ name: 'Caja 2' })
+    expect(apiPut.mock.calls[0][1]).not.toHaveProperty('status')
+  })
+
+  it('un superadmin que sí cambia el estado lo manda', async () => {
+    sesion.role = 'SUPERADMIN'
+    renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'common:edit' }))
+    fireEvent.click(screen.getByRole('combobox', { name: /detail.terminalStatus/ }))
+    fireEvent.click(await screen.findByRole('option', { name: 'detail.statusOptions.retired' }))
+    fireEvent.click(screen.getByRole('button', { name: 'detail.saveChanges' }))
+    await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(1))
+    expect(apiPut.mock.calls[0][1]).toMatchObject({ status: 'RETIRED' })
+  })
+
+  it('si se arrepiente y lo regresa antes de que la ficha se refresque, también lo manda', async () => {
+    sesion.role = 'SUPERADMIN'
+    renderDetail()
+    const guardarEstado = async (opcion: string, veces: number) => {
+      fireEvent.click(await screen.findByRole('button', { name: 'common:edit' }))
+      fireEvent.click(screen.getByRole('combobox', { name: /detail.terminalStatus/ }))
+      fireEvent.click(await screen.findByRole('option', { name: opcion }))
+      fireEvent.click(screen.getByRole('button', { name: 'detail.saveChanges' }))
+      await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(veces))
+    }
+    await screen.findByRole('button', { name: 'common:edit' })
+    apiGet.mockImplementation(() => new Promise(() => {})) // la ficha tarda en refrescarse
+    await guardarEstado('detail.statusOptions.retired', 1)
+    await guardarEstado('detail.statusOptions.active', 2)
+    expect(apiPut.mock.calls[1][1]).toMatchObject({ status: 'ACTIVE' })
+  })
+
+  it('si el SERVIDOR rechaza el cambio, el aviso dice su motivo', async () => {
+    sesion.role = 'MANAGER'
+    const message = 'Esta terminal está retirada y ya no se puede activar.'
+    apiPut.mockRejectedValue({ response: { status: 400, data: { message } } })
+    await guardarConOtroNombre()
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: message, variant: 'destructive' })))
+  })
+})
