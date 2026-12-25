@@ -460,7 +460,7 @@ export default function Tpvs() {
 
   const sendTpvCommand = useCallback(
     (terminal: TpvListDevice, command: TpvCommandType) => {
-      if (!canSendCommand(terminal.capabilities, command)) return
+      if (!canSendCommand(terminal, command)) return
       const payload =
         command === TpvCommandType.MAINTENANCE_MODE
           ? { message: tTpv('commands.maintenancePayload', { defaultValue: 'Activado desde dashboard' }), duration: 0 }

@@ -9,13 +9,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { TerminalManagement } from '../TerminalManagement'
 
 // `mockReset: true` borra los vi.fn() entre pruebas: el estado vive en variables y las fábricas son funciones planas.
 let rol = 'ADMIN'
 let permisos = new Set<string>()
+let estado = 'ACTIVE'
+let bloqueada = false
 
 vi.mock('@/hooks/use-access', () => ({
   useAccess: () => ({
@@ -42,7 +44,7 @@ vi.mock('@/services/tpv.service', async importOriginal => ({
   ...(await importOriginal<typeof import('@/services/tpv.service')>()),
   getTpvs: () =>
     Promise.resolve({
-      data: [{ id: 'terminal-1', name: 'Caja 1', serialNumber: 'AVQD-1', status: 'ACTIVE', isLocked: false, lastHeartbeat: null }],
+      data: [{ id: 'terminal-1', name: 'Caja 1', serialNumber: 'AVQD-1', status: estado, isLocked: bloqueada, lastHeartbeat: null }],
       meta: { totalCount: 1 },
     }),
 }))
@@ -152,5 +154,29 @@ describe('TerminalManagement · cada botón pide su casilla', () => {
     expect(screen.getByText('playtelecom:tpvConfig.terminals.lock')).toBeInTheDocument()
     expect(screen.getByText('playtelecom:tpvConfig.terminals.enterMaintenance')).toBeInTheDocument()
     expect(screen.getByText('playtelecom:tpvConfig.terminals.restart')).toBeInTheDocument()
+  })
+})
+
+/** Una retirada no obedece ningún comando: se ve en la lista, sin botones (hz:7d798c6d:D8). */
+describe('TerminalManagement · terminal retirada', () => {
+  afterEach(() => {
+    estado = 'ACTIVE'
+    bloqueada = false
+  })
+
+  it('🔴 con todas las casillas no ofrece ningún comando', async () => {
+    permisos = new Set(['tpv:command', 'tpv:command:lock', 'tpv:command:maintenance', 'tpv:command:restart', 'tpv-factory-reset:execute'])
+    estado = 'RETIRED'
+    bloqueada = true // aun bloqueada dice «Retirado»
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <TerminalManagement />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('Caja 1')).toBeInTheDocument()
+    expect(screen.getByText('Retirado')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })

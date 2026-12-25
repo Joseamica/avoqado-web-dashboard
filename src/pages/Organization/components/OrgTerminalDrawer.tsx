@@ -96,8 +96,8 @@ export function OrgTerminalDrawer({
   })
 
   const terminal: OrgTerminal | null = fromCache ?? fetched ?? null
-  const actionPolicy = getDeviceActionPolicy(terminal?.capabilities, terminal?.activatedAt)
-  const supportsCommand = (command: TpvCommandType) => canSendCommand(terminal?.capabilities, command)
+  const actionPolicy = getDeviceActionPolicy(terminal)
+  const supportsCommand = (command: TpvCommandType) => canSendCommand(terminal, command)
   // Borrar de fábrica y cambiar el comercio son del DUEÑO DE LA ORGANIZACIÓN: el servidor los rechaza a
   // cualquier otro (requireOrgOwner). La página deja entrar también al OWNER de una sucursal, así que aquí se
   // pregunta lo mismo que el servidor.

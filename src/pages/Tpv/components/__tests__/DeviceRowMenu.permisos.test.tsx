@@ -78,6 +78,25 @@ describe('menú «⋯» de la lista de aparatos: cada opción pide su casilla', 
     expect(screen.getByText('list.menu.delete')).toBeInTheDocument()
   })
 
+  it.each(['ACTIVE', 'MAINTENANCE'])(
+    '🔴 una retirada no ofrece Reiniciar ni Mantenimiento, ni deja separador; %s sí (hz:7d798c6d:D8)',
+    async status => {
+      const lista = ['tpv:read', 'tpv:update', 'tpv:command:restart', 'tpv:command:maintenance']
+      const todos = { capabilities: { ...aparato.capabilities, supportedRemoteCommands: Object.values(TpvCommandType) } }
+      await abrirMenu(lista, { ...todos, status })
+      expect(screen.getByText('list.menu.restart')).toBeInTheDocument()
+      expect(screen.getByText(status === 'ACTIVE' ? 'list.menu.maintenance' : 'list.menu.exitMaintenance')).toBeInTheDocument()
+      cleanup()
+
+      await abrirMenu(lista, { ...todos, status: 'RETIRED' })
+      expect(screen.queryByText('list.menu.restart')).not.toBeInTheDocument()
+      expect(screen.queryByText('list.menu.maintenance')).not.toBeInTheDocument()
+      expect(screen.queryByText('list.menu.exitMaintenance')).not.toBeInTheDocument()
+      expect(screen.queryByRole('separator')).not.toBeInTheDocument()
+      expect(screen.getByText('device.menu.rename')).toBeInTheDocument()
+    },
+  )
+
   it('🔴 la casilla basta sola: con «Reiniciar» ofrece Reiniciar y no Mantenimiento', async () => {
     await abrirMenu(['tpv:read', 'tpv:command:restart'])
 

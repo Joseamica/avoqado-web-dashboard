@@ -35,7 +35,8 @@ export function isTerminalOnline(lastHeartbeat?: string | null, thresholdMs: num
 export function getTerminalStatusInfo(input: TerminalStatusInput): TerminalStatusInfo {
   const online = isTerminalOnline(input.lastHeartbeat)
 
-  if (input.isLocked) {
+  // Retirada gana a bloqueada: ya no se puede desbloquear ni recibe comandos (hz:7d798c6d:D8).
+  if (input.isLocked && input.status !== 'RETIRED') {
     return { statusKey: 'locked', pulseStatus: 'error', isOnline: online }
   }
 

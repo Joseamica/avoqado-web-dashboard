@@ -197,6 +197,7 @@
     "remoteCommands": "Comandos Remotos",
     "remoteCommandsDesc": "Envía solo las acciones remotas que admite este dispositivo",
     "noSupportedActions": "Este dispositivo no admite acciones remotas desde Avoqado. Sus funciones locales siguen disponibles.",
+    "retired": "Esta terminal está retirada: ya no recibe comandos.",
     "unsupportedForDevice": "Esta acción no es compatible con este dispositivo",
     "sendingCommand": "Enviando comando...",
     "confirmCommand": "Confirmar Comando",

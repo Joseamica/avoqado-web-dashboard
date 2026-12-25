@@ -103,7 +103,7 @@ import { CustomerDisplaySection } from './customer-display/CustomerDisplaySectio
 import { DeviceSetupBlock, type DeviceMenusDeLaFicha } from './components/DeviceSetupBlock'
 import { useIrALaSeccion } from './components/useIrALaSeccion'
 import { papelDelAparato, type AreaDeLaFicha } from './papelDelAparato'
-import { canActivate, canConfigurePayments, canOfferActivation, canSendCommand, getDeviceActionPolicy } from './deviceCapabilities'
+import { acceptsRemoteCommands, canActivate, canConfigurePayments, canOfferActivation, canSendCommand, getDeviceActionPolicy } from './deviceCapabilities'
 import { DeviceBatteryCell, DeviceIcon, DeviceIdCell, DeviceStatusPill, DeviceSystemCell } from './components/DeviceListCells'
 import { RenameDeviceDialog } from './components/RenameDeviceDialog'
 import { ScreenLockSection } from './components/ScreenLockSection'
@@ -372,7 +372,7 @@ function TpvIdContent() {
   // Sin internet la consulta se pausa sin marcar error: sin esto diría «sin datos del aparato».
   const isError = falloDeCarga(tpvQuery)
 
-  const actionPolicy = getDeviceActionPolicy(tpv?.capabilities, tpv?.activatedAt, tpv?.type)
+  const actionPolicy = getDeviceActionPolicy(tpv)
   const papel = tpv ? papelDelAparato(tpv) : null
   // «Seguridad» (bloqueo de pantalla con PIN): pestaña propia del POS de ANDROID y de WINDOWS, no de iOS ni de la TPV.
   const showScreenLock = muestraBloqueoDePantalla(tpv?.type)
@@ -650,7 +650,7 @@ function TpvIdContent() {
   // Mutation for sending commands to TPV
   const commandMutation = useMutation({
     mutationFn: async ({ terminalId: targetTerminalId, command, payload }: TpvCommandMutationVariables) => {
-      if (!canSendCommand(tpv?.capabilities, command)) throw new Error(t('commands.unsupportedForDevice'))
+      if (!canSendCommand(tpv, command)) throw new Error(t('commands.unsupportedForDevice'))
       const response = await api.post(`/api/v1/dashboard/tpv/${targetTerminalId}/command`, { command, payload })
       return response.data
     },
@@ -672,7 +672,7 @@ function TpvIdContent() {
   })
 
   const sendTpvCommand = (command: TpvCommandType) => {
-    if (!tpvId || !venueId || !canSendCommand(tpv?.capabilities, command)) return
+    if (!tpvId || !venueId || !canSendCommand(tpv, command)) return
     setPendingCommand(command)
     const payload = command === TpvCommandType.MAINTENANCE_MODE ? { message: t('commands.maintenancePayload'), duration: 0 } : undefined
 
@@ -772,7 +772,7 @@ function TpvIdContent() {
   const [showDeactivateDialog, setShowDeactivateDialog] = useState(false)
 
   const handleDeactivate = () => {
-    if (!getDeviceActionPolicy(tpv?.capabilities, tpv?.activatedAt).canDeactivate) return
+    if (!getDeviceActionPolicy(tpv).canDeactivate) return
     deactivateTpvMutation.mutate()
     setShowDeactivateDialog(false)
   }
@@ -881,7 +881,7 @@ function TpvIdContent() {
   const isInMaintenance = tpv?.status === 'MAINTENANCE'
   const maintenanceTransition = isInMaintenance ? TpvCommandType.EXIT_MAINTENANCE : TpvCommandType.MAINTENANCE_MODE
   const lockTransition = tpv.isLocked ? TpvCommandType.UNLOCK : TpvCommandType.LOCK
-  const canRestart = canSendCommand(tpv.capabilities, TpvCommandType.RESTART)
+  const canRestart = canSendCommand(tpv, TpvCommandType.RESTART)
   // La columna derecha de Información sólo tiene el bloque de SUPERADMIN: sin él, la principal ocupa todo el ancho (un
   // tercio vacío a ≥1280 px se veía roto desde que la pantalla del cliente subió a la columna principal).
   const conColumnaDerecha =
@@ -890,8 +890,8 @@ function TpvIdContent() {
   // Lo que el menú «Acciones» ofrece: mismos permisos y capacidades que los botones y switches de antes.
   // Cada acción pide sólo su casilla, igual que su ruta en el SERVIDOR (hz:30cef9bc:D2).
   const menuCanRestart = can('tpv:command:restart') && canRestart
-  const menuCanMaintenance = can('tpv:command:maintenance') && canSendCommand(tpv.capabilities, maintenanceTransition)
-  const menuCanLock = can('tpv:command:lock') && canSendCommand(tpv.capabilities, lockTransition)
+  const menuCanMaintenance = can('tpv:command:maintenance') && canSendCommand(tpv, maintenanceTransition)
+  const menuCanLock = can('tpv:command:lock') && canSendCommand(tpv, lockTransition)
   const menuCanGenerateCode = canUpdate && canOfferActivation(tpv)
   const hasMenuActions = menuCanRestart || menuCanMaintenance || menuCanLock || menuCanGenerateCode || canUpdate
 
@@ -1083,7 +1083,8 @@ function TpvIdContent() {
                 )}
               </div>
             )}
-            {tpv.isLocked && (
+            {/* A una retirada ya no le llega «Desbloquear»: el aviso prometería una salida que no existe. */}
+            {tpv.isLocked && acceptsRemoteCommands(tpv) && (
               <div className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
                 <Lock className="h-4 w-4 shrink-0 text-destructive" />
                 <span className="flex-1">{t('device.banner.locked')}</span>
@@ -1696,7 +1697,17 @@ function TpvIdContent() {
             {/* Commands Tab */}
             {actionPolicy.showRemoteCommands && (
               <TabsContent value="commands" className="space-y-6">
-                {actionPolicy.supportedRemoteCommands.length > 0 ? (
+                {!acceptsRemoteCommands(tpv) ? (
+                <>
+                  <Alert>
+                    <Info className="h-4 w-4" />
+                    <AlertDescription>{t('commands.retired')}</AlertDescription>
+                  </Alert>
+                  <PermissionGate permission="tpv:command">
+                    <CommandHistoryTable terminalId={tpvId!} venueId={venueId!} />
+                  </PermissionGate>
+                </>
+                ) : actionPolicy.supportedRemoteCommands.length > 0 ? (
                 <PermissionGate permissions={PERMISOS_DEL_PANEL_DE_COMANDOS}>
                   <RemoteCommandPanel
                     key={`${venueId}:${tpvId}`}
