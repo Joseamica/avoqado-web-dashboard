@@ -422,7 +422,7 @@ export function TerminalManagement() {
             const isProcessing = pendingTerminals.has(terminal.id)
 
             // Compute effective status badge
-            const effectiveStatus = locked
+            const effectiveStatus = locked && acceptsRemoteCommands(terminal)
               ? 'LOCKED'
               : maintenance
                 ? 'MAINTENANCE'

@@ -361,7 +361,8 @@ export function getLastSeen(lastHeartbeat: string | null | undefined, now: numbe
  * actualizan en cada request.
  */
 export function getDeviceListStatus(device: DeviceListInput, now: number = Date.now()): DeviceListStatus {
-  if (device.isLocked) return { key: 'locked', tone: 'danger', lastSeen: null }
+  // Retirada gana a bloqueada: ya no se puede desbloquear ni recibe comandos (hz:7d798c6d:D8).
+  if (device.isLocked && device.status !== 'RETIRED') return { key: 'locked', tone: 'danger', lastSeen: null }
 
   switch (device.status) {
     case 'PENDING_ACTIVATION':

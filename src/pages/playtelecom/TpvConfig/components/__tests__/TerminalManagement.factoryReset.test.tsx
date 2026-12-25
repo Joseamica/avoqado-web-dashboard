@@ -17,6 +17,7 @@ import { TerminalManagement } from '../TerminalManagement'
 let rol = 'ADMIN'
 let permisos = new Set<string>()
 let estado = 'ACTIVE'
+let bloqueada = false
 
 vi.mock('@/hooks/use-access', () => ({
   useAccess: () => ({
@@ -43,7 +44,7 @@ vi.mock('@/services/tpv.service', async importOriginal => ({
   ...(await importOriginal<typeof import('@/services/tpv.service')>()),
   getTpvs: () =>
     Promise.resolve({
-      data: [{ id: 'terminal-1', name: 'Caja 1', serialNumber: 'AVQD-1', status: estado, isLocked: false, lastHeartbeat: null }],
+      data: [{ id: 'terminal-1', name: 'Caja 1', serialNumber: 'AVQD-1', status: estado, isLocked: bloqueada, lastHeartbeat: null }],
       meta: { totalCount: 1 },
     }),
 }))
@@ -160,11 +161,13 @@ describe('TerminalManagement · cada botón pide su casilla', () => {
 describe('TerminalManagement · terminal retirada', () => {
   afterEach(() => {
     estado = 'ACTIVE'
+    bloqueada = false
   })
 
   it('🔴 con todas las casillas no ofrece ningún comando', async () => {
     permisos = new Set(['tpv:command', 'tpv:command:lock', 'tpv:command:maintenance', 'tpv:command:restart', 'tpv-factory-reset:execute'])
     estado = 'RETIRED'
+    bloqueada = true // aun bloqueada dice «Retirado»
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={client}>
