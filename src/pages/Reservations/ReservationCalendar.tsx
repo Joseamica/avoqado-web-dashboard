@@ -799,8 +799,10 @@ export default function ReservationCalendar() {
     const endHour = end.hasSame(start, 'day') ? end.hour + end.minute / 60 : 24 // lo que pasa de medianoche llega al fondo
     const top = (startHour - firstHour) * 64 + GRID_TOP_PAD
     const height = Math.max((endHour - startHour) * 64, 24)
-    const isFull = session.enrolled >= session.capacity
-    const spotsLeft = session.capacity - session.enrolled
+    // Con las «Completada»: si no, una clase que sí se dio dice «0/40» al terminar (hz:2d212ea6:D4).
+    const inscritos = session.enrolled + (session.completedSeats ?? 0)
+    const isFull = inscritos >= session.capacity
+    const spotsLeft = session.capacity - inscritos
     const canDrag = session.status !== 'CANCELLED' && session.status !== 'COMPLETED'
 
     return (
@@ -839,7 +841,7 @@ export default function ReservationCalendar() {
           <div className="flex items-center gap-1 whitespace-nowrap overflow-hidden opacity-70">
             <Users className="h-3 w-3 shrink-0" />
             <span className="shrink-0">
-              {session.enrolled}/{session.capacity}
+              {inscritos}/{session.capacity}
             </span>
             <ClassSessionPassesLine passes={session.passes} />
             {isFull && (
