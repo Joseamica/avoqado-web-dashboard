@@ -5,6 +5,7 @@
  *  1. Con una hora borrada, «Aplicar» se apaga y dice por qué: el SERVIDOR no filtra con una hora vacía y salía el día entero.
  *  2. Un horario que pasa de medianoche (22:00 a 06:00) sí se aplica, avisa que termina al día siguiente y viaja tal cual.
  *  3. Con ese horario, la leyenda junto a la fecha dice el día que de verdad se lee: ya no va de 4:00 a. m. a 4:00 a. m.
+ *  4. Lo mismo si el corte de las 4:00 le cae dentro (hz:08222a89:D3): 03:00 a 11:00 es esa mañana; 01:00 a 05:00, la madrugada siguiente.
  */
 import i18n from '@/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -41,6 +42,7 @@ vi.mock('../components/SalesByItemChart', () => ({ SalesByItemChart: () => null 
 
 import SalesByCategory from '../SalesByCategory'
 import SalesByItem from '../SalesByItem'
+import { LeyendaDelDia } from '../components/AvisoDeHoras'
 
 const FALTA = 'Escribe la hora de inicio y la de fin.'
 const SIGUIENTE = 'Termina al día siguiente.'
@@ -113,12 +115,38 @@ describe.each([
     expect(await screen.findByText(DEL_CORTE)).toBeInTheDocument()
   })
 
-  it('un horario que no pasa de medianoche deja la leyenda del corte', async () => {
+  it.each([
+    ['03:00', '11:00', 'Días de 03:00 a 11:00'],
+    ['01:00', '05:00', 'Días de 01:00 a 05:00 de la madrugada siguiente'],
+    ['06:00', '14:18', DEL_CORTE],
+  ])('un horario que no pasa de medianoche, de %s a %s: «%s»', async (desde, hasta, leyenda) => {
     await abrirPersonalizado(Pantalla)
-    escribir(inicio(), '06:00')
-    escribir(fin(), '14:18')
+    escribir(inicio(), desde)
+    escribir(fin(), hasta)
+    expect(screen.queryByText(SIGUIENTE)).toBeNull()
     fireEvent.click(aplicar())
-    await waitFor(() => expect(pedir).toHaveBeenLastCalledWith(expect.objectContaining({ startHour: '06:00', endHour: '14:18' })))
-    expect(screen.getByText(DEL_CORTE)).toBeInTheDocument()
+    await waitFor(() => expect(pedir).toHaveBeenLastCalledWith(expect.objectContaining({ startHour: desde, endHour: hasta })))
+    expect(screen.getByText(leyenda)).toBeInTheDocument()
+  })
+})
+
+// Los mismos bordes que `recorridoDelHorario` del SERVIDOR (`sales-by-item.horaReal.test.ts`).
+describe('LeyendaDelDia: el día que lee el SERVIDOR', () => {
+  it.each([
+    ['es', '02:00', '06:00', 'Días de 02:00 a 06:00'],
+    ['es', '03:00', '04:59', 'Días de 03:00 a 04:59'],
+    ['es', '03:00', '04:58', 'Días de 03:00 a 04:58 de la madrugada siguiente'],
+    ['es', '03:59', '04:00', 'Días de 03:59 a 04:00'],
+    ['es', '00:01', '03:59', DEL_CORTE],
+    ['es', '04:00', '11:00', DEL_CORTE],
+    ['es', '00:00', '14:18', DEL_CORTE],
+    ['es', '00:00', '23:59', DEL_CORTE],
+    ['es', '22:00', '06:00', DEL_HORARIO],
+    ['en', '03:00', '11:00', 'Days run from 03:00 to 11:00'],
+    ['en', '01:00', '05:00', 'Days run from 01:00 to 05:00 early the next morning'],
+  ])('[%s] de %s a %s: «%s»', async (idioma, desde, hasta, leyenda) => {
+    await i18n.changeLanguage(idioma)
+    render(<LeyendaDelDia inicio={desde} fin={hasta} />)
+    expect(screen.getByText(leyenda)).toBeInTheDocument()
   })
 })
