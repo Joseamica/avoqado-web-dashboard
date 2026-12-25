@@ -29,7 +29,10 @@ const AVISOS = {
   MERCADO_PAGO: `${SOLO} Si todavía no se lo devuelves, hazlo desde tu cuenta de Mercado Pago.`,
   EN_LINEA: `${SOLO} Si todavía no se lo devuelves, hazlo desde la cuenta con la que cobras en línea.`,
   TERMINAL_AVOQADO: `${SOLO} Para devolvérselo, haz el reembolso en la terminal; ahí se anota solo, no lo anotes también aquí. Si la terminal no te deja, pídelo a soporte y, cuando lo devuelvan, anótalo aquí.`,
-  OTRA_TERMINAL: `${SOLO} Si todavía no se lo devuelves, hazlo en la terminal o la app donde pagó.`,
+  APP_DE_REPARTO: `${SOLO} Devuélveselo desde la app y, antes de anotarlo aquí, revisa que no se haya anotado solo.`,
+  CREDITO_DE_CAMBIO:
+    'Aquí sólo se anota el reembolso. Se pagó con el crédito de un cambio: devuélvele el dinero a tu cliente como pagó la compra original. Si fue en efectivo, sale de tu caja.',
+  POR_FUERA: `${SOLO} Si todavía no se lo devuelves, hazlo por donde pagó: la terminal, la app o el banco.`,
 } as const
 const CASOS = Object.entries(AVISOS) as [keyof typeof AVISOS, string][]
 
@@ -75,21 +78,24 @@ describe('IssueRefundSheet — un cobro con tarjeta sólo se anota', () => {
     toast.mockReset()
   })
 
-  it.each(CASOS)('🔴 %s, por importe: aviso, «Se cobró con», «Anotar reembolso de $1,200.00» y «Reembolso anotado»', async (caso, aviso) => {
-    const user = montar({ caso })
-    expect(screen.getByRole('note')).toHaveTextContent(aviso)
-    expect(screen.getByText('Se cobró con')).toBeInTheDocument()
-    expect(screen.queryByText('Reembolsar a')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Anotar reembolso' })).toBeDisabled()
+  it.each(CASOS)(
+    '🔴 %s, por importe: aviso, «Se cobró con», «Anotar reembolso de $1,200.00» y «Reembolso anotado»',
+    async (caso, aviso) => {
+      const user = montar({ caso })
+      expect(screen.getByRole('note')).toHaveTextContent(aviso)
+      expect(screen.getByText('Se cobró con')).toBeInTheDocument()
+      expect(screen.queryByText('Reembolsar a')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Anotar reembolso' })).toBeDisabled()
 
-    await user.type(screen.getByRole('textbox'), '1,200')
-    await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
-    await user.click(screen.getByRole('button', { name: 'Anotar reembolso de $1,200.00' }))
+      await user.type(screen.getByRole('textbox'), '1,200')
+      await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
+      await user.click(screen.getByRole('button', { name: 'Anotar reembolso de $1,200.00' }))
 
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Reembolso anotado' }))
-    // Sólo cambian los textos: al SERVIDOR le llega lo mismo que siempre.
-    expect(post.mock.calls[0][1]).toEqual({ amount: 120000, reason: 'OTHER', idempotencyKey: expect.any(String) })
-  })
+      await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Reembolso anotado' }))
+      // Sólo cambian los textos: al SERVIDOR le llega lo mismo que siempre.
+      expect(post.mock.calls[0][1]).toEqual({ amount: 120000, reason: 'OTHER', idempotencyKey: expect.any(String) })
+    },
+  )
 
   it('🔴 por productos: el aviso está al elegir y en el último paso, con su fila y su botón', async () => {
     const user = montar({ ...conProductos, caso: 'STRIPE' })
@@ -105,7 +111,7 @@ describe('IssueRefundSheet — un cobro con tarjeta sólo se anota', () => {
 
   it('🔴 si falla, dice que no se pudo anotar', async () => {
     post.mockReset().mockRejectedValue(Object.assign(new Error('400'), { response: { status: 400, data: { message: 'No cabe' } } }))
-    const user = montar({ caso: 'OTRA_TERMINAL' })
+    const user = montar({ caso: 'POR_FUERA' })
     await user.type(screen.getByRole('textbox'), '50')
     await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
     await user.click(screen.getByRole('button', { name: 'Anotar reembolso de $50.00' }))

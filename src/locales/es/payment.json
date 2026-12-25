@@ -933,7 +933,9 @@
         "MERCADO_PAGO": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde tu cuenta de Mercado Pago.",
         "EN_LINEA": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde la cuenta con la que cobras en línea.",
         "TERMINAL_AVOQADO": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Para devolvérselo, haz el reembolso en la terminal; ahí se anota solo, no lo anotes también aquí. Si la terminal no te deja, pídelo a soporte y, cuando lo devuelvan, anótalo aquí.",
-        "OTRA_TERMINAL": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo en la terminal o la app donde pagó."
+        "APP_DE_REPARTO": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Devuélveselo desde la app y, antes de anotarlo aquí, revisa que no se haya anotado solo.",
+        "CREDITO_DE_CAMBIO": "Aquí sólo se anota el reembolso. Se pagó con el crédito de un cambio: devuélvele el dinero a tu cliente como pagó la compra original. Si fue en efectivo, sale de tu caja.",
+        "POR_FUERA": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo por donde pagó: la terminal, la app o el banco."
       },
       "paidWith": "Se cobró con",
       "confirm": "Anotar reembolso",
