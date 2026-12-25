@@ -3,7 +3,7 @@
  * con ella se cobra, con ella no (`null`) o no se pudo saber (sin el campo); sólo en el primer caso la pantalla afirma algo.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import es from '@/locales/es/billing.json'
@@ -161,6 +161,23 @@ describe('PaymentMethodsSection · la tarjeta con la que se cobra el plan', () =
     await waitFor(() =>
       expect(red.predeterminar).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/payment-methods/set-default', { paymentMethodId: 'pm2' }),
     )
+  })
+
+  it('dos toques en «Usar ésta para mi plan» mandan una sola petición; si falla, se puede volver a tocar', async () => {
+    let falla!: (e: Error) => void
+    red.predeterminar.mockReturnValueOnce(new Promise((_, no) => (falla = no))).mockResolvedValue({})
+    await pintar(tarjeta('pm1', { cobroDelPlan: cobro(OTRA) }), tarjeta('pm2', { isDefault: true, cobroDelPlan: null }))
+    const boton = screen.getByRole('button', { name: USAR_ESTA })
+    act(() => {
+      boton.click()
+      boton.click()
+    })
+    await waitFor(() => expect(red.predeterminar).toHaveBeenCalledTimes(1))
+    await act(async () => falla(new Error('sin red')))
+    await waitFor(() => expect(boton).toBeEnabled())
+    expect(red.predeterminar).toHaveBeenCalledTimes(1)
+    fireEvent.click(boton)
+    await waitFor(() => expect(red.predeterminar).toHaveBeenCalledTimes(2))
   })
 
   it.each([

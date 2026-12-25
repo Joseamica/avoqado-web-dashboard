@@ -44,7 +44,8 @@ export function EstadoDelPlanDeHoy(props: EstadoDelPlanDeHoyProps) {
   const sinTarjeta = prueba?.estado === 'SIN_TARJETA'
   const ponerTarjeta = sinTarjeta && textoDeLaPrueba ? props.onPonerTarjeta : undefined
   // D5: con un cupón vigente, lo que paga, hasta cuándo y el precio después — nunca sólo el precio de lista.
-  const descuento = origin.kind === 'CLASSIC' ? origin.discount : null
+  // Con el plan ya cancelado no hay otro cobro: el descuento no se nombra.
+  const descuento = origin.kind === 'CLASSIC' && !origin.cancelAt ? origin.discount : null
   const discountText =
     descuento && origin.price
       ? descuento.duration === 'repeating' && descuento.endsAt

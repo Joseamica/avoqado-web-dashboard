@@ -666,7 +666,10 @@ export function HybridCheckout({
                 <article key={line.publicationId} className="space-y-2 border-b border-input pb-4">
                   <h3 className="font-semibold">{line.name}</h3>
                   <HybridTermsSummary terms={line.terms} />
-                  <p className="text-sm text-muted-foreground">{line.featureCodes.map(feature).join(' · ')}</p>
+                  {/* Una función suelta se llama igual que lo que trae: su nombre no se repite. */}
+                  {line.featureCodes.map(feature).join(' · ') !== line.name && (
+                    <p className="text-sm text-muted-foreground">{line.featureCodes.map(feature).join(' · ')}</p>
+                  )}
                 </article>
               ))}
               {/* Spec §4.5: a function a replaced contract paid alone moves to today's price; say it before paying. */}
