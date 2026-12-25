@@ -254,9 +254,9 @@ const Terminals: React.FC = () => {
     setDialogOpen(true)
   }, [])
 
-  const handleDelete = useCallback(async (id: string) => {
-    if (confirm(t('confirm.delete'))) {
-      await deleteMutation.mutateAsync(id)
+  const handleDelete = useCallback(async (terminal: Terminal) => {
+    if (confirm(t('confirm.delete') + (terminal.status === 'RETIRED' ? ` ${t('confirm.deleteRetired')}` : ''))) {
+      await deleteMutation.mutateAsync(terminal.id)
     }
   }, [t, deleteMutation])
 
@@ -411,7 +411,7 @@ const Terminals: React.FC = () => {
               )}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button variant="ghost" size="sm" className="cursor-pointer" onClick={() => handleDelete(terminal.id)}>
+                  <Button variant="ghost" size="sm" className="cursor-pointer" onClick={() => handleDelete(terminal)}>
                     <Trash2 className="w-4 h-4 text-destructive" />
                   </Button>
                 </TooltipTrigger>

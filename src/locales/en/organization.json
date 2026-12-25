@@ -732,7 +732,8 @@
       "confirm": "Confirm",
       "delete": {
         "title": "Delete Terminal",
-        "description": "Are you sure you want to delete the terminal \"{{name}}\"? This action cannot be undone."
+        "description": "Are you sure you want to delete the terminal \"{{name}}\"? This action cannot be undone.",
+        "retired": "Because it's retired, its serial number stays blocked: to use it again, write to support."
       },
       "LOCK": {
         "title": "Lock Terminal",
@@ -2826,6 +2827,7 @@
       "TERMINAL_IN_HOUSE_SDK_ENABLED": "Avoqado's own card processing turned on for a terminal",
       "TERMINAL_IN_HOUSE_SDK_DISABLED": "Avoqado's own card processing turned off for a terminal",
       "TERMINAL_DELETED": "Terminal deleted",
+      "TERMINAL_SERIAL_UNBLOCKED": "Serial number of a retired terminal unblocked",
       "TERMINAL_DISPLAY_MODE_UPDATED": "Terminal display mode updated",
       "TERMINAL_MENUS_UPDATED": "Terminal menus updated",
       "TERMINAL_MIGRATION_CANCELLED": "Terminal migration cancelled",

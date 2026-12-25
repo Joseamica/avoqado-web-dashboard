@@ -154,7 +154,7 @@ export default function Tpvs() {
   }, [searchParams])
   const [superadminDialogOpen, setSuperadminDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [terminalToDelete, setTerminalToDelete] = useState<{ id: string; name: string } | null>(null)
+  const [terminalToDelete, setTerminalToDelete] = useState<Pick<TpvListDevice, 'id' | 'name' | 'status'> | null>(null)
   const [terminalToRename, setTerminalToRename] = useState<{ id: string; name: string } | null>(null)
   const [terminalToRestart, setTerminalToRestart] = useState<TpvListDevice | null>(null)
   const [connectionFilter, setConnectionFilter] = useState<string[]>([])
@@ -793,7 +793,7 @@ export default function Tpvs() {
           onCommand={sendTpvCommand}
           onRename={device => setTerminalToRename({ id: device.id, name: device.name })}
           onDelete={device => {
-            setTerminalToDelete({ id: device.id, name: device.name })
+            setTerminalToDelete(device)
             setDeleteDialogOpen(true)
           }}
         />
@@ -1194,6 +1194,7 @@ export default function Tpvs() {
                   name: terminalToDelete?.name,
                   defaultValue: `Esta acción eliminará permanentemente la terminal "${terminalToDelete?.name}". Esta acción no se puede deshacer.`,
                 })}
+                {terminalToDelete?.status === 'RETIRED' && ` ${tTpv('delete.retired')}`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

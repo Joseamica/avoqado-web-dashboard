@@ -57,6 +57,7 @@
   },
   "confirm": {
     "delete": "¿Estás seguro de que deseas eliminar esta terminal?",
+    "deleteRetired": "Como está retirada, su serie queda bloqueada: para volver a usarla, regístrala en el SUPERADMIN.",
     "remoteActivate": "¿Activar remotamente esta terminal? La terminal debe estar encendida y conectada para recibir el comando."
   },
   "remoteActivate": {

@@ -407,6 +407,7 @@
     "terminalName": "Nombre del Terminal",
     "systemId": "ID del Sistema",
     "serialNumber": "Número de Serie",
+    "serialLockedRetired": "Esta terminal está retirada y no se le puede cambiar la serie. Si la vas a volver a usar, escríbenos a soporte.",
     "terminalType": "Tipo de Terminal",
     "brand": "Marca",
     "model": "Modelo",
@@ -942,7 +943,8 @@
   },
   "delete": {
     "title": "¿Eliminar terminal?",
-    "description": "Esta acción eliminará permanentemente la terminal \"{{name}}\". Esta acción no se puede deshacer."
+    "description": "Esta acción eliminará permanentemente la terminal \"{{name}}\". Esta acción no se puede deshacer.",
+    "retired": "Como está retirada, su serie queda bloqueada: para volver a usarla, escríbenos a soporte."
   },
   "info": "Administra tus dispositivos y las acciones que cada modelo admite.",
   "messages": {
