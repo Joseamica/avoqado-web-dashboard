@@ -198,10 +198,6 @@ export const CustomerDetail = lazyWithRetry(() => import('@/pages/Customers/Cust
 export const CustomerGroups = lazyWithRetry(() => import('@/pages/Customers/CustomerGroups'))
 export const Campaigns = lazyWithRetry(() => import('@/pages/Customers/Campaigns'))
 
-// Public Booking
-export const PublicBookingPage = lazyWithRetry(() => import('@/pages/Booking/PublicBookingPage'))
-export const BookingManagePage = lazyWithRetry(() => import('@/pages/Booking/BookingManagePage'))
-
 // Reservations
 export const ReservationsPage = lazyWithRetry(() => import('@/pages/Reservations/Reservations'))
 export const ReservationDetail = lazyWithRetry(() => import('@/pages/Reservations/ReservationDetail'))
