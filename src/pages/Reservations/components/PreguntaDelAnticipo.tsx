@@ -20,6 +20,8 @@ const UNA_HORA_MS = 60 * 60_000
 interface Respuesta {
   cual: 'notCharged' | 'remainder' | 'all' | 'noShow'
   sale: boolean
+  /** Su renglón chico, si no es el de siempre. */
+  renglon?: string
   /** Lo que se le pregunta antes; sin esto, el toque ya contesta. */
   confirma?: string
   esperando?: string
@@ -44,6 +46,8 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   // La llegada que corrige un «No se presentó» ya no se deshace; en una Completada tampoco hay cómo cambiar la respuesta.
   const porque = status === 'NO_SHOW' ? 'cannotUndo' : status === 'COMPLETED' ? 'cannotChange' : null
   const sinRegreso = porque ? ` ${t(`detail.depositQuestion.${porque}`)}` : ''
+  // En una Completada el SERVIDOR ya no marca la llegada.
+  const sinDevolver = t(`detail.depositQuestion.remainder.${status === 'COMPLETED' ? 'hintCompleted' : 'hint'}`)
   const faltaMucho = status !== 'CHECKED_IN' && new Date(startsAt).getTime() - Date.now() > UNA_HORA_MS
 
   const todas: Respuesta[] = [
@@ -65,7 +69,8 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
     {
       cual: 'remainder',
       sale: true,
-      confirma: sinRegreso && `${t('detail.depositQuestion.remainder.hint')}.${sinRegreso}`,
+      renglon: sinDevolver,
+      confirma: sinRegreso && `${sinDevolver}.${sinRegreso}`,
       contestar: async () => {
         const { reservation: nueva } = await reservationService.settleDepositRequest(venueId, id)
         pintar({ depositQuestion: null, ...nueva })
@@ -111,7 +116,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
         <div className="space-y-2">
           {todas
             .filter(respuesta => respuesta.sale)
-            .map(({ cual, confirma, esperando = t('detail.depositQuestion.registering'), contestar }) => {
+            .map(({ cual, renglon, confirma, esperando = t('detail.depositQuestion.registering'), contestar }) => {
               const texto = t(`detail.depositQuestion.${cual}.label`)
               return (
                 <Fragment key={cual}>
@@ -129,7 +134,9 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
                       {ocupado && elegida === cual && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {ocupado && elegida === cual ? esperando : texto}
                     </span>
-                    <span className="text-xs font-normal text-muted-foreground">{t(`detail.depositQuestion.${cual}.hint`, cuanto)}</span>
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {renglon ?? t(`detail.depositQuestion.${cual}.hint`, cuanto)}
+                    </span>
                   </Button>
                   {confirma && (
                     <Ventana

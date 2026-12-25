@@ -310,10 +310,17 @@ describe('¿Qué pasó en la caja? — contestar', () => {
   })
 
   it.each([
-    [FALTABA, svc.settleDepositRequest, 'Se marca su llegada. No se cobra ni se devuelve nada.'],
-    [TODO, svc.refundDepositRequest, 'Sólo si ya pagó completo. Se le regresan $300.00 a su tarjeta.'],
-  ] as const)('en una cita Completada, «%s» confirma: esa respuesta ya no se puede cambiar', async (texto, llamada, queHace) => {
+    // El SERVIDOR ahí no marca la llegada: no se promete.
+    [FALTABA, svc.settleDepositRequest, 'No se cobra ni se devuelve nada.', 'No se cobra ni se devuelve nada'],
+    [
+      TODO,
+      svc.refundDepositRequest,
+      'Sólo si ya pagó completo. Se le regresan $300.00 a su tarjeta.',
+      'Se le regresan $300.00 a su tarjeta',
+    ],
+  ] as const)('en una cita Completada, «%s» confirma: esa respuesta ya no se puede cambiar', async (texto, llamada, queHace, renglon) => {
     await abrirFicha(cita({ status: 'COMPLETED' }))
+    expect(respuesta(texto)!.textContent).toBe(texto + renglon)
     contestar(texto)
     expect((await ventana()).getByText(`${queHace} Esta respuesta ya no se podrá cambiar.`)).toBeTruthy()
     expect(llamada).not.toHaveBeenCalled()

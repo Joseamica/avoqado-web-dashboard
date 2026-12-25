@@ -260,7 +260,8 @@
       },
       "remainder": {
         "label": "We only charged what was left",
-        "hint": "Checks them in. Nothing is charged or refunded"
+        "hint": "Checks them in. Nothing is charged or refunded",
+        "hintCompleted": "Nothing is charged or refunded"
       },
       "all": {
         "label": "We charged the full amount",

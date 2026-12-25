@@ -260,7 +260,8 @@
       },
       "remainder": {
         "label": "Le cobramos sólo lo que faltaba",
-        "hint": "Se marca su llegada. No se cobra ni se devuelve nada"
+        "hint": "Se marca su llegada. No se cobra ni se devuelve nada",
+        "hintCompleted": "No se cobra ni se devuelve nada"
       },
       "all": {
         "label": "Le cobramos todo",
