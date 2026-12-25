@@ -14,14 +14,21 @@ const ETIQUETAS: Record<PaymentLink['status'], string> = {
   ARCHIVED: 'status.archived',
 }
 
-export const etiquetaDelEstado = (link: Pick<PaymentLink, 'status' | 'isReusable' | 'paymentCount'>) =>
-  estaPagada(link) ? 'status.used' : ETIQUETAS[link.status] || link.status
+/** `canalApagado` (hz:5889992b:D1): el dueño desactivó el canal de la liga; sigue ACTIVE en la base, pero su página ya no cobra. */
+export const etiquetaDelEstado = (link: Pick<PaymentLink, 'status' | 'isReusable' | 'paymentCount'>, canalApagado = false) =>
+  estaPagada(link)
+    ? 'status.used'
+    : canalApagado && link.status === 'ACTIVE'
+      ? 'status.channelInactive'
+      : ETIQUETAS[link.status] || link.status
 
-export const varianteDelEstado = (link: Pick<PaymentLink, 'status' | 'isReusable' | 'paymentCount'>) =>
+export const varianteDelEstado = (link: Pick<PaymentLink, 'status' | 'isReusable' | 'paymentCount'>, canalApagado = false) =>
   estaPagada(link)
     ? ('outline' as const)
     : link.status === 'ACTIVE'
-      ? ('default' as const)
+      ? canalApagado
+        ? ('secondary' as const)
+        : ('default' as const)
       : link.status === 'PAUSED'
         ? ('secondary' as const)
         : ('outline' as const)
