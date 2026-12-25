@@ -2,6 +2,7 @@ import api from '@/api'
 import { llaveNueva } from '@/lib/llaveDeEnvio'
 import { PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 import type {
+  DepositAnswer,
   EnvioPorWhatsApp,
   PaginatedReservationsResponse,
   Reservation,
@@ -104,10 +105,11 @@ export const reservationService = {
 
   // hz:ea4f509b:D2 (r13): con plazo y sin el reenvío automático de `api.ts`. Una respuesta dudosa la enseña la ficha
   // (`esRespuestaDudosa`); si RECEPCIÓN la repite, el SERVIDOR contesta «ya estaba cancelada».
-  async cancelReservation(venueId: string, id: string, reason?: string): Promise<Reservation> {
+  // hz:0e9fdf20:D4: con `deposit` (qué se hace con lo que ya pagó) lleva además su llave.
+  async cancelReservation(venueId: string, id: string, reason?: string, deposit?: DepositAnswer): Promise<Reservation> {
     const response = await api.delete(`/api/v1/dashboard/venues/${venueId}/reservations/${id}`, {
-      data: reason ? { reason } : undefined,
-      ...PLAZO_DE_UN_CAMBIO,
+      data: reason || deposit ? { reason, deposit } : undefined,
+      ...(deposit ? conLlave() : PLAZO_DE_UN_CAMBIO),
     })
     return response.data
   },

@@ -249,6 +249,23 @@
       "refunded": "Devuelto",
       "refundRejected": "El banco rechazó la devolución. Avoqado ya lo está revisando: no le digas que ya la tiene"
     },
+    "depositDecision": {
+      "title": "¿Qué hacemos con sus {{amount}}?",
+      "willRefund": "Se le devuelven {{amount}} a su tarjeta.",
+      "refund": {
+        "label": "Se le devuelven",
+        "hint": "A su tarjeta. No se puede deshacer"
+      },
+      "keep": {
+        "label": "El negocio se los queda",
+        "email": "Se le avisa por correo",
+        "noEmail": "No tiene correo: avísale tú"
+      },
+      "settled": {
+        "label": "Sí vino: ya se los descontamos",
+        "hint": "No se devuelve nada ni se le escribe. No se puede cambiar"
+      }
+    },
     "depositQuestion": {
       "title": "Anticipo sin usar: {{amount}} · ¿Qué pasó en la caja?",
       "askManager": "Pide a un gerente que conteste",
