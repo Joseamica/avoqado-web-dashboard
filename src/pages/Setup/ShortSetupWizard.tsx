@@ -149,14 +149,19 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
     if (pantalla === 'offer' && (estadoDelCobro === 'ACTIVE' || altaTerminada)) setPantalla('done')
   }, [pantalla, estadoDelCobro, altaTerminada])
 
+  // La confirmación también llega por progreso si se perdió la respuesta de activate-plan.
+  const planFinal = modalidadDirecta?.tier ?? planGuardado?.tier
+  const pruebaSinTarjeta = modalidadDirecta?.sinTarjeta ?? planActivation?.sinTarjeta ?? undefined
   useEffect(() => {
     if (!pantalla) return
     track('setup_step_viewed', {
       step_id: pantalla,
+      ...(pantalla === 'offer' && { offer_version: 'pro_direct_v1' }),
+      ...(pantalla === 'done' && { tier: planFinal, sin_tarjeta: pruebaSinTarjeta }),
       flow: 'short',
       launch_offer_code: launchOffer && launchOffer.available ? launchOffer.code : undefined,
     })
-  }, [pantalla, launchOffer])
+  }, [pantalla, launchOffer, planFinal, pruebaSinTarjeta])
 
   const avisarFallo = useCallback(
     (error: unknown) => {
@@ -321,10 +326,10 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
             trialModality={modalidadDirecta?.trialModality ?? progress?.planActivation?.trialModality ?? undefined}
             trialEndsAt={modalidadDirecta?.trialEndsAt ?? progress?.planActivation?.trialEndsAt ?? undefined}
             // Planes editables (b2-r8 #9, b2-r9 #7): de la respuesta del cobro o, tras recargar o perder el 200, de `progress`.
-            sinTarjeta={modalidadDirecta?.sinTarjeta ?? planActivation?.sinTarjeta ?? undefined}
+            sinTarjeta={pruebaSinTarjeta}
             tarjetaQueCobrara={modalidadDirecta?.tarjeta ? modalidadDirecta.tarjeta.valor : planActivation?.tarjetaQueCobrara}
             noHabraCobro={modalidadDirecta?.noHabraCobro ?? planActivation?.noHabraCobro ?? undefined}
-            planName={nombreDelPlan(modalidadDirecta?.tier ?? planGuardado?.tier)}
+            planName={nombreDelPlan(planFinal)}
             // Planes libres D2 (r2 #2): la prueba local que concedió el SERVIDOR, también tras recargar.
             pruebaLocal={
               (progress?.pruebaLocal as { planName: string; endsAt: string; cobraEl?: string | null; conTarjeta?: boolean } | undefined) ??

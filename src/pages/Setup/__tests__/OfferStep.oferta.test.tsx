@@ -10,6 +10,7 @@
  *  - «Confirmar mi pago» retoma el reto del banco sin depender de una opción cotizada;
  *  - la prueba que terminó sin tarjeta (con cualquiera de sus dos 409) saca del asistente con el alta en Gratis.
  */
+import { track } from '@/lib/posthog'
 import { ConQueryClient } from '@/test/conQueryClient'
 import { useEffect, useState } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -777,6 +778,256 @@ function pintarAsistente() {
     </QueryClientProvider>,
   )
 }
+
+describe('alta corta · Pro en un toque', () => {
+  const fin = new Date(Date.now() + 30 * 86_400_000)
+  const pro = {
+    ...PRO_SIN_TARJETA,
+    trialDays: 30,
+    monthly: opcion('tok-pro-mes', 92684, 79900, fin.toISOString()),
+    annual: opcion('tok-pro-anual', 926840, 799000, fin.toISOString()),
+  }
+  const cotizacion = quoteCon(ofertaCon({ PRO: pro }))
+  const empezar = { name: 'Empezar mis 30 días gratis' }
+  const precios = { name: 'Ver todos los planes y precios' }
+
+  beforeEach(() => {
+    vi.mocked(track).mockClear()
+  })
+
+  it('respeta el año de entrada y el total anual con IVA', async () => {
+    pintar(cotizacion)
+    const boton = await screen.findByRole('button', empezar)
+    expect(screen.getByText(/9,268.40/)).toHaveTextContent(/por un año completo/)
+    activatePlan.mockResolvedValue(exito({ interval: 'annual', sinTarjeta: true }))
+    await userEvent.click(boton)
+    expect(activatePlan).toHaveBeenCalledWith('org_1', CUERPO_PRO_SIN_TARJETA)
+  })
+
+  const props = {
+    organizationId: 'org_1',
+    venueId: 'venue_1',
+    launchOffer: null,
+    planQuote: cotizacion,
+    onActivated,
+    onFinish,
+    onRefreshProgress,
+    onFreePlan,
+  }
+
+  it('mantiene la lista al cerrar Premium aunque se resuelva la activación que estaba pendiente al recargar', async () => {
+    const { rerender } = pintar(cotizacion, { activacionEnCurso: true })
+    const user = await abrir('Premium', userEvent.setup(), true)
+    rerender(<OfferStep {...props} activacionEnCurso={false} />)
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Elegir Premium' })).toBeVisible()
+    expect(screen.queryByRole('button', empezar)).toBeNull()
+    expect(tarjetaDeLaPrueba).not.toHaveBeenCalled()
+    expect(activatePlan).not.toHaveBeenCalled()
+  })
+
+  it('conserva el botón apagado durante el envío aunque al volver a la pestaña el progreso diga IN_PROGRESS', async () => {
+    let rechazar!: (error: unknown) => void
+    activatePlan.mockReturnValue(
+      new Promise((_, reject) => {
+        rechazar = reject
+      }),
+    )
+    const { rerender } = pintar(cotizacion)
+    await userEvent.click(await screen.findByRole('button', empezar))
+    rerender(<OfferStep {...props} activacionEnCurso />)
+    expect(screen.getByRole('button', { name: 'Activando tu prueba…' })).toBeDisabled()
+    expect(activatePlan).toHaveBeenCalledTimes(1)
+    await act(async () => rechazar(errorHttp(400, 'PLAN_NOT_CONFIGURED')))
+    expect(await screen.findByRole('alert')).toHaveTextContent('mensaje-PLAN_NOT_CONFIGURED')
+    expect(onRefreshProgress).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId('offer-pending-locked')).toBeNull()
+  })
+
+  it('un carrito vacío no quita la prueba, uno con una selección se conserva', async () => {
+    const lines: { id: string; slug: string; codes: string[] }[] = []
+    vi.mocked(localStorage.getItem).mockImplementation(key =>
+      key === 'avq_hybrid_draft_v1:venue_1' ? JSON.stringify({ lines, replace: [], drop: [], savedAt: Date.now() }) : null,
+    )
+    const { unmount } = pintar(cotizacion)
+    expect(await screen.findByRole('button', empezar)).toBeVisible()
+    unmount()
+    lines.push({ id: 'uno', slug: 'uno', codes: [] })
+    pintar(cotizacion)
+    expect(await screen.findByRole('button', { name: 'Elegir Pro' })).toBeVisible()
+    expect(activatePlan).not.toHaveBeenCalled()
+    vi.mocked(localStorage.getItem).mockReset()
+  })
+
+  it('tras recargar con una activación en curso no presupone que se pagó ni pide tarjeta', async () => {
+    pintar(cotizacion, { activacionEnCurso: true })
+    const aviso = within(screen.getByTestId('offer-pending-locked'))
+    expect(aviso.queryByText(/tarjeta|pago/i)).toBeNull()
+    await userEvent.click(aviso.getByRole('button', { name: 'Comprobar estado' }))
+    expect(onRefreshProgress).toHaveBeenCalledOnce()
+    expect(activatePlan).not.toHaveBeenCalled()
+  })
+
+  it('al recuperar la prueba por progreso mide el cierre confirmado incluso sin respuesta del botón', async () => {
+    getProgress.mockResolvedValue(
+      progresoDe({
+        planQuote: cotizacion,
+        planActivation: { status: 'ACTIVE', sinTarjeta: true, tarjetaQueCobrara: null, trialEndsAt: fin.toISOString() },
+        v2SetupData: { step2: { businessName: 'Local' }, step3: { businessType: 'CAFE' }, plan: { tier: 'PRO' } },
+      }),
+    )
+    pintarAsistente()
+    await screen.findByRole('button', { name: 'Entrar a Avoqado' })
+    expect(track).toHaveBeenCalledWith('setup_step_viewed', expect.objectContaining({ step_id: 'done', tier: 'PRO', sin_tarjeta: true }))
+    expect(track).not.toHaveBeenCalledWith('plan_activated', expect.anything())
+    expect(activatePlan).not.toHaveBeenCalled()
+  })
+
+  it('muestra el precio firmado y la fecha, espera el toque y mide el éxito sólo al confirmar', async () => {
+    plazoDeLaLanding.valor = 'monthly'
+    const user = userEvent.setup()
+    getProgress.mockResolvedValue(progresoDe({ planQuote: cotizacion }))
+    let confirmar!: () => void
+    activatePlan.mockImplementation(
+      () =>
+        new Promise(resolve => {
+          confirmar = () => resolve(exito({ sinTarjeta: true, tarjetaQueCobrara: null, trialEndsAt: fin.toISOString() }))
+        }),
+    )
+    pintarAsistente()
+    const boton = await screen.findByRole('button', empezar)
+    await waitFor(() => expect(boton).toBeEnabled())
+    const fecha = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' }).format(fin)
+    expect(screen.getByText(/926.84/)).toHaveTextContent(fecha)
+    expect(screen.queryByRole('button', { name: 'Elegir Pro' })).toBeNull()
+    expect(activatePlan).not.toHaveBeenCalled()
+    expect(track).toHaveBeenCalledWith('setup_step_viewed', expect.objectContaining({ step_id: 'offer', offer_version: 'pro_direct_v1' }))
+    expect(track).toHaveBeenCalledWith('setup_pro_trial_viewed', expect.objectContaining({ flow: 'short' }))
+    await user.dblClick(boton)
+    expect(activatePlan).toHaveBeenCalledTimes(1)
+    expect(activatePlan).toHaveBeenCalledWith('org_1', {
+      ...CUERPO_PRO_SIN_TARJETA,
+      interval: 'monthly',
+      offer: { kind: 'STANDARD_SIN_TARJETA', expectedFirstChargeCents: 0, quoteToken: 'tok-pro-mes' },
+    })
+    expect(planSetupIntent).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(track).toHaveBeenCalledWith('setup_pro_trial_clicked', expect.anything())
+    expect(track).not.toHaveBeenCalledWith('plan_card_opened', expect.anything())
+    expect(track).not.toHaveBeenCalledWith('plan_activated', expect.anything())
+    await act(async () => confirmar())
+    expect(track).toHaveBeenCalledWith(
+      'plan_activated',
+      expect.objectContaining({
+        tier: 'PRO',
+        activation_path: 'direct',
+        sin_tarjeta: true,
+        already_active: false,
+      }),
+    )
+    await user.click(await screen.findByRole('button', { name: 'Entrar a Avoqado' }))
+    await waitFor(() => expect(track).toHaveBeenCalledWith('setup_completed', expect.objectContaining({ flow: 'short' })))
+  })
+
+  it('permite comparar, volver y elegir Premium sin activar Pro', async () => {
+    const user = userEvent.setup()
+    pintar(cotizacion)
+    await user.click(await screen.findByRole('button', precios))
+    expect(track).toHaveBeenCalledWith('setup_plans_viewed', expect.anything())
+    await user.click(screen.getByRole('button', { name: 'Volver a la prueba gratis' }))
+    await user.click(await screen.findByRole('button', precios))
+    await abrir('Premium', user, true)
+    expect(activatePlan).not.toHaveBeenCalled()
+  })
+
+  it('no promete una prueba sin cobro con una tarjeta guardada', async () => {
+    tarjetaDeLaPrueba.mockResolvedValue({ tarjeta: { id: 'pm_guardada', brand: 'visa', last4: '4242' } })
+    pintar(cotizacion)
+    const user = await abrir('Pro')
+    expect(within(ventana()).getByText(/4242/)).toBeVisible()
+    tarjetaDeLaPrueba.mockRejectedValueOnce(new Error('red'))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Elegir Pro' })).toBeVisible()
+    expect(tarjetaDeLaPrueba).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('button', { name: 'Volver a la prueba gratis' })).toBeNull()
+    expect(activatePlan).not.toHaveBeenCalled()
+    expect(track).not.toHaveBeenCalledWith('setup_pro_trial_viewed', expect.anything())
+  })
+
+  it('si no se puede leer la tarjeta permite reintentar pero no activa', async () => {
+    tarjetaDeLaPrueba.mockRejectedValueOnce(new Error('red'))
+    const user = userEvent.setup()
+    pintar(cotizacion)
+    await user.click(await screen.findByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(screen.getByRole('button', empezar)).toBeEnabled())
+    expect(activatePlan).not.toHaveBeenCalled()
+  })
+
+  it('ante un rechazo permite reintentar y no atribuye a Pro una recuperación de Premium', async () => {
+    activatePlan
+      .mockRejectedValueOnce(errorHttp(400, 'PLAN_NOT_CONFIGURED'))
+      .mockResolvedValue(exito({ tier: 'PREMIUM', alreadyActive: true }))
+    const user = userEvent.setup()
+    pintar(cotizacion)
+    await user.click(await screen.findByRole('button', empezar))
+    expect(await screen.findByRole('alert')).toHaveTextContent('mensaje-PLAN_NOT_CONFIGURED')
+    expect(track).not.toHaveBeenCalledWith('plan_activated', expect.anything())
+    await user.click(screen.getByRole('button', empezar))
+    await waitFor(() =>
+      expect(track).toHaveBeenCalledWith('plan_activated', expect.objectContaining({ tier: 'PREMIUM', already_active: true })),
+    )
+  })
+
+  it('si cambió la oferta exige revisar las nuevas condiciones, sin activar ni contar éxito', async () => {
+    activatePlan.mockRejectedValueOnce(errorHttp(409, 'OFFER_CHANGED'))
+    pintar(cotizacion)
+    await userEvent.click(await screen.findByRole('button', empezar))
+    expect(await screen.findByText(/La oferta cambió/)).toBeVisible()
+    expect(screen.queryByRole('button', empezar)).toBeNull()
+    expect(onRefreshProgress).toHaveBeenCalledOnce()
+    expect(track).not.toHaveBeenCalledWith('plan_activated', expect.anything())
+  })
+
+  it('si se pierde la confirmación, comprueba el mismo intento sin duplicar clic ni contar un éxito prematuro', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      activatePlan.mockResolvedValueOnce({ data: {} }).mockRejectedValue(errorHttp(503, 'PLAN_ACTIVATION_PENDING'))
+      pintar(cotizacion)
+      await user.click(await screen.findByRole('button', empezar))
+      expect(onActivated).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', precios)).toBeDisabled()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_100)
+      })
+      expect(track).not.toHaveBeenCalledWith('plan_activated', expect.anything())
+      activatePlan.mockResolvedValueOnce(exito({ sinTarjeta: true, tarjetaQueCobrara: null }))
+      await user.click(screen.getByRole('button', { name: 'Comprobar mi prueba' }))
+      expect(onActivated).toHaveBeenCalledOnce()
+      expect(activatePlan).toHaveBeenCalledTimes(5)
+      for (const llamada of activatePlan.mock.calls) expect(llamada).toEqual(activatePlan.mock.calls[0])
+      expect(vi.mocked(track).mock.calls.filter(([name]) => name === 'setup_pro_trial_clicked')).toHaveLength(1)
+      expect(track).toHaveBeenCalledWith('plan_activated', expect.objectContaining({ activation_path: 'direct' }))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('no ofrece un mes gratis con una fecha de fin vencida', async () => {
+    pintar(quoteCon(ofertaCon({ PRO: { ...pro, annual: null, monthly: opcion('anterior', 92684, 79900, '2000-01-01T12:00:00Z') } })))
+    expect(await screen.findByRole('button', { name: 'Elegir Pro' })).toBeVisible()
+    expect(tarjetaDeLaPrueba).not.toHaveBeenCalled()
+  })
+
+  it('sin cotización válida o con activación pendiente conserva las opciones y la recuperación', () => {
+    const { unmount } = pintar(quoteCon(ofertaCon({ PRO: { ...pro, annual: null, monthly: opcion('', 999, 900, null) } })))
+    expect(screen.getByRole('button', { name: 'Elegir Premium' })).toBeVisible()
+    unmount()
+    pintar(cotizacion, { activacionEnCurso: true })
+    expect(screen.getByTestId('offer-pending-locked')).toBeVisible()
+    expect(tarjetaDeLaPrueba).not.toHaveBeenCalled()
+  })
+})
 
 describe('la pantalla final y la salida del asistente', () => {
   it('🔴 b2-r8 #9: tras recargar, la pantalla final dice la tarjetaQueCobrara de progress (••••4242), no «pon tu tarjeta»', async () => {
