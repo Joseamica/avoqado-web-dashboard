@@ -1,11 +1,12 @@
 // src/pages/Settings/Billing/__tests__/Subscriptions.plan.test.tsx
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Subscriptions from '../Subscriptions'
 import {
+  applyRetentionOffer,
   createPlanCheckoutSession,
   downgradeVenueToFree,
   getBillingPortalUrl,
@@ -709,6 +710,23 @@ describe('what the page keeps honest when something fails or changes mid-way', (
     await screen.findByRole('heading', { name: 'Elige quién se queda' })
     return document.querySelector('[data-tour="downgrade-confirm"]') as HTMLButtonElement
   }
+
+  it('doble toque en «Aceptar y quedarme»: una sola petición y un solo aviso (ensayo E-2: salían dos y dos renglones de Bitácora)', async () => {
+    vi.mocked(applyRetentionOffer).mockResolvedValue({} as never)
+    vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO, { retentionOfferEligible: true }) as never)
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar plan' }))
+    await userEvent.click(await screen.findByRole('radio', { name: esBilling.plan.cancel.reason.options.tooExpensive }))
+    const boton = screen.getByRole('button', { name: 'Aceptar y quedarme' })
+    // Los dos en el mismo instante: llegan antes de que se pinte apagado.
+    act(() => {
+      fireEvent.click(boton)
+      fireEvent.click(boton)
+    })
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ title: '¡Listo! 30% de descuento aplicado.' }))
+    expect(applyRetentionOffer).toHaveBeenCalledTimes(1)
+    expect(toastSpy).toHaveBeenCalledTimes(1)
+  })
 
   it('"who stays" quotes what was reviewed, even if the selection changes while the preview loads', async () => {
     vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO) as never)

@@ -53,7 +53,7 @@ const PLAN = { planId: 'BASICO_2', planName: 'Básico', intervalo: 'MONTHLY' as 
 const LIBRE = { required: false, cap: 3, currentActive: 2, keepMax: 3, staff: [] }
 const conflicto = (code: string, message: string) => ({ response: { status: 409, data: { code, message } } })
 const EN_REVISION = ['HYBRID_DELIVERY_UNVERIFIED', 'HYBRID_PAYMENT_REVERSED', 'HYBRID_TRANSFER_REVERSED']
-const cotizacion = (over: Partial<{ id: string; dueNow: string; credit: string; dropped: string[] }> = {}) => ({
+const cotizacion = (over: Partial<{ id: string; dueNow: string; credit: string; saldo: string; dropped: string[] }> = {}) => ({
   id: over.id ?? 'compra1',
   status: 'QUOTED',
   quoteHash: 'a'.repeat(64),
@@ -83,7 +83,7 @@ const cotizacion = (over: Partial<{ id: string; dueNow: string; credit: string; 
     credit: over.credit ?? '0.00',
     dueNow: over.dueNow ?? '578.84',
     creditBalanceAfter: '0.00',
-    existingBalance: '0.00',
+    existingBalance: over.saldo ?? '0.00',
     replaces: [],
     droppedFeatureCodes: over.dropped ?? [],
     featureCodes: [],
@@ -132,6 +132,24 @@ describe('ComprarPlan (D3b)', () => {
   const HOY = 'Se cobra a tu tarjeta ••4242.'
   const DESPUES = 'Tus siguientes cobros van a tu tarjeta ••4242.'
   const paymentCard = { last4: '4242', brand: 'visa' }
+
+  it('nombra el saldo que ya tenía, para que la resta cuadre (ensayo E-2: sólo salía el descuento)', async () => {
+    vi.mocked(planesLibres.cotizar).mockResolvedValue(cotizacion({ dueNow: '11.20', credit: '298.78', saldo: '-268.86' }))
+    abrir()
+    expect(await screen.findByText('Ya se descuentan $298.78 de lo que no usaste.')).toBeInTheDocument()
+    expect(screen.getByText('Saldo a favor que ya tenías: $268.86')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['0.00', null],
+    ['50.00', 'Saldo pendiente: $50.00'],
+  ])('con saldo %s: %s', async (saldo, texto) => {
+    vi.mocked(planesLibres.cotizar).mockResolvedValue(cotizacion({ saldo }))
+    abrir()
+    await screen.findByText('Hoy se cobra $578.84')
+    if (texto) expect(screen.getByText(texto)).toBeInTheDocument()
+    else expect(screen.queryByText(/^Saldo/)).toBeNull()
+  })
 
   it('con $0 por cobrar y sin tarjeta no dice que te lleva a Stripe ni nombra una tarjeta: no hay nada que pagar', async () => {
     vi.mocked(planesLibres.cotizar).mockResolvedValue({ ...cotizacion({ dueNow: '0.00' }), aviso: 'Lo que ya pagaste lo cubre.' })

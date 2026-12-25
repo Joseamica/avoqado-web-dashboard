@@ -511,6 +511,12 @@ export default function Subscriptions() {
       cancelling.current = false
     }
   }
+  // El mismo candado: dos toques en «Aceptar y quedarme» daban dos avisos y dos renglones de Bitácora.
+  const acceptOffer = () => {
+    if (cancelling.current) return
+    cancelling.current = true
+    ops.offer.mutate(undefined, { onSuccess: () => setCancelOpen(false), onSettled: () => void (cancelling.current = false) })
+  }
   const runCancel = async (input: CancellationInput) => {
     if (origin.kind === 'CONTRACT' && origin.contractId && origin.contractRevision != null)
       return ops.cancelContract
@@ -795,7 +801,7 @@ export default function Subscriptions() {
         seatNotice={seatRule}
         pending={ops.preview.isPending || ops.downgrade.isPending || ops.cancelContract.isPending}
         onConfirm={input => void confirmCancel(input)}
-        onAcceptOffer={() => ops.offer.mutate(undefined, { onSuccess: () => setCancelOpen(false) })}
+        onAcceptOffer={acceptOffer}
         offerPending={ops.offer.isPending}
       />
       {reconcile && !sinLeer && (

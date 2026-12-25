@@ -348,6 +348,7 @@ function VentanaDeCompra({
     : (error ?? (quienSeQueda.isError ? serverMessage(quienSeQueda.error, t('tuPlan.d3b.errorGeneral')) : null))
   const hoy = cotizacion ? Number(cotizacion.quote.dueNow) : 0
   const credito = cotizacion ? Number(cotizacion.quote.credit) : 0
+  const saldo = cotizacion ? Number(cotizacion.quote.existingBalance) : 0 // Como en Stripe: negativo = a favor.
 
   return (
     <Dialog open onOpenChange={open => !open && cerrar()}>
@@ -382,6 +383,9 @@ function VentanaDeCompra({
             ))}
             <p className="text-base font-semibold tabular-nums">{t('tuPlan.d3b.compra.hoySeCobra', { amount: money(hoy) })}</p>
             {credito > 0 && <p className="text-muted-foreground">{t('tuPlan.d3b.compra.credito', { amount: money(credito) })}</p>}
+            {saldo !== 0 && (
+              <p className="text-muted-foreground">{`${t(saldo < 0 ? 'hybrid.balance' : 'hybrid.balanceDue')}: ${money(Math.abs(saldo))}`}</p>
+            )}
             {lista(cotizacion.quote.droppedFeatureCodes) && (
               <p>{t('tuPlan.d3b.compra.dejaras', { lista: lista(cotizacion.quote.droppedFeatureCodes) })}</p>
             )}
