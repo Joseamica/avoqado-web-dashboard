@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/hooks/use-toast'
 import { Currency } from '@/utils/currency'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Minus, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +27,7 @@ import { textoDelServidorEnIdioma } from '@/pages/GiftCards/giftCardText'
 import { quedoEnDuda } from '@/pages/Commissions/envioUnico'
 import { esFolioDeOtraOperacion, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { paqueteDelFolioKey } from '@/services/creditPackFolio.service'
+import type { CreditoAlDevolver } from '@/types/onlineOrdering'
 import { lineRefundAmount, lineRefundServiceCharge, type RefundableItem } from './refundAmount'
 import { cabeEnCentavos, propinaMarcadaPorDefecto, propinaQueCabe } from './refundTip'
 
@@ -113,6 +114,15 @@ export function IssueRefundSheet({
   // hz:433063d4:D18: el renglón de un paquete no se devuelve por renglones; su dinero está apartado y sale con «Devolver paquete».
   const lineas = useMemo(() => orderItems.filter(i => !i.creditPackId), [orderItems])
   const conPaquete = lineas.length !== orderItems.length
+  // hz:f240839f:D1: en un pedido en línea pagado en la caja, si lo que pagó con su paquete vuelve solo. Se lee al abrir (el pedido pudo salir
+  // a la barra con el pago en pantalla). Mientras llega, si falla o con un servidor anterior, no se dice nada y se reembolsa igual.
+  const { data: credito } = useQuery({
+    queryKey: ['refunds', paymentId, 'credito'],
+    queryFn: async (): Promise<CreditoAlDevolver | null> =>
+      (await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`)).data.credito ?? null,
+    enabled: open,
+  })
+  const creditoTexto = credito ? t(`refund.credito.${credito}`, { defaultValue: '' }) : ''
 
   const [tab, setTab] = useState<Tab>('amount')
   const [itemStep, setItemStep] = useState<ItemStep>('select')
@@ -403,6 +413,7 @@ export function IssueRefundSheet({
 
         {/* Body */}
         <div className="px-6 py-6 space-y-5 max-h-[60vh] overflow-y-auto">
+          {creditoTexto && <p className="text-sm font-medium">{creditoTexto}</p>}
           {conPaquete && (tab === 'amount' || itemStep === 'select') && (
             <p className="text-sm text-muted-foreground">
               {t('refund.items.packNote', { defaultValue: 'Lo del paquete se devuelve en la venta, con «Devolver paquete»' })}

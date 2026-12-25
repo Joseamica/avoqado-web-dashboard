@@ -896,6 +896,10 @@
       "forbidden": "You don't have permission to issue refunds. Ask whoever manages the business.",
       "packMoneyReserved": "The pack is refunded on the order, with «Refund pack»."
     },
+    "credito": {
+      "REGRESA": "If you refund the whole sale (not counting the tip) before it's prepared, what they paid with their pack goes back to the pack on its own. If you refund only part of it, it doesn't.",
+      "NO_REGRESA": "What they paid with their pack doesn't go back on its own. To give it back, use “Adjust Balance” in Credit Packs."
+    },
     "packCap": {
       "loading": "Reading how much can be refunded without touching the pack…",
       "failed": "Couldn't read how much can be refunded without touching the pack.",
