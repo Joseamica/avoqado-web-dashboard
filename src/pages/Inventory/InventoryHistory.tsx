@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { inventoryHistoryApi, GlobalInventoryMovement } from '@/services/inventory.service'
 import { useQuery } from '@tanstack/react-query'
@@ -48,6 +49,7 @@ function Historial() {
   const { t, i18n } = useTranslation('inventory')
   const dateLocale = i18n.language.startsWith('es') ? es : enUS
   const { venueId, venue } = useCurrentVenue()
+  const { hasAccess, isLoading: isLoadingAccess } = useTierFeatureAccess('INVENTORY_TRACKING')
   const { formatUnitWithQuantity: _formatUnitWithQuantity } = useUnitTranslation()
   const { start: startHistoryTour } = useHistoryReviewTour()
 
@@ -103,9 +105,11 @@ function Historial() {
       })
       return response.data
     },
-    enabled: !!venueId,
+    // Sin plan no se pide: el SERVIDOR contesta 403 y detrás del cartel se alcanzaba a leer «No tienes permiso».
+    enabled: !!venueId && !isLoadingAccess && hasAccess,
   })
-  const { data, isLoading } = listQuery
+  const { data } = listQuery
+  const isLoading = isLoadingAccess || listQuery.isLoading
 
   const movements = useMemo(() => (data as any)?.data || [], [data])
   /** Total REAL del servidor (antes venía el literal 1000). */

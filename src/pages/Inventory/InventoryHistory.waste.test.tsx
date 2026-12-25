@@ -32,6 +32,8 @@ vi.mock('@/components/billing/FeatureGate', () => ({
     <div data-testid={`candado-${feature}`}>{children}</div>
   ),
 }))
+const plan = { hasAccess: true, isLoading: false }
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => plan }))
 vi.mock('@/hooks/useDebounce', () => ({ useDebounce: (v: unknown) => v }))
 const getGlobalMovements = vi.fn()
 vi.mock('@/services/inventory.service', async importOriginal => {
@@ -154,8 +156,22 @@ describe('InventoryHistory — corrección de costo (hz:bda06625:D1)', () => {
 })
 
 // hz:798f5155:D1: sin Premium decía «No tienes permiso para ver esta información.», aunque la abriera el dueño.
-it('la página va detrás del candado de plan de Inventario', async () => {
-  renderPage()
-  await screen.findByText('Aguacate')
-  expect(screen.getByTestId('candado-INVENTORY_TRACKING')).toHaveTextContent('Aguacate')
+describe('InventoryHistory — candado de plan de Inventario', () => {
+  it('la página va detrás del cartel', async () => {
+    renderPage()
+    await screen.findByText('Aguacate')
+    expect(screen.getByTestId('candado-INVENTORY_TRACKING')).toHaveTextContent('Aguacate')
+  })
+
+  it.each([
+    ['sin plan', { hasAccess: false, isLoading: false }],
+    ['mientras no se sabe el plan', { hasAccess: true, isLoading: true }],
+  ])('%s no pide el historial', async (_caso, ahora) => {
+    getGlobalMovements.mockClear()
+    Object.assign(plan, ahora)
+    renderPage()
+    await new Promise(r => setTimeout(r, 0))
+    expect(getGlobalMovements).not.toHaveBeenCalled()
+    Object.assign(plan, { hasAccess: true, isLoading: false })
+  })
 })
