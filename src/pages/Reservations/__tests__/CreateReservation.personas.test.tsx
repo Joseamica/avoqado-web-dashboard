@@ -5,7 +5,7 @@
  * La pantalla y TanStack son de verdad; sólo se finge la red (`@/api`) y quién mira (arnés de parte3C.test.tsx).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -25,10 +25,26 @@ const red = vi.hoisted(() => {
   }
   return {
     venue,
+    /** Lo que se mandó al guardar. */
+    citas: [] as any[],
     rutas: [
       [
         /venues\/v1\/products/,
-        [{ id: 'p1', name: 'Corte de cabello', active: true, type: 'APPOINTMENTS_SERVICE', duration: 30, price: '250.00' }],
+        [
+          { id: 'p1', name: 'Corte de cabello', active: true, type: 'APPOINTMENTS_SERVICE', duration: 30, price: '250.00' },
+          { id: 'p2', name: 'Retoque de ceja', active: true, type: 'APPOINTMENTS_SERVICE', duration: 10, price: '80.00' },
+        ],
+      ],
+      [
+        /reservations\/availability/,
+        { slots: [{ startsAt: '2030-01-15T16:00:00.000Z', endsAt: '2030-01-15T17:00:00.000Z', availableTables: [], availableStaff: [] }] },
+      ],
+      [
+        /\/customers/,
+        {
+          data: [{ id: 'c1', firstName: 'Lupita', lastName: 'Ramos' }],
+          meta: { totalCount: 1, pageSize: 20, currentPage: 1, totalPages: 1 },
+        },
       ],
       [/reservations\/settings/, { scheduling: { capacityMode: 'pacing' }, publicBooking: { showStaffPicker: false } }],
     ] as Array<[RegExp, unknown]>,
@@ -43,7 +59,10 @@ vi.mock('@/api', () => {
   }
   const cliente = {
     get: responder,
-    post: responder,
+    post: async (url: string, cuerpo: unknown) => {
+      if (/reservations$/.test(url)) red.citas.push(cuerpo)
+      return responder(url)
+    },
     put: responder,
     patch: responder,
     delete: responder,
@@ -153,5 +172,77 @@ describe('Crear cita: cuántas personas propone (D27)', () => {
     fireEvent.change(personas(), { target: { value: '4' } })
     await elegirServicio()
     expect(personas().value).toBe('4')
+  })
+})
+
+/** hz:0adff0ce:D7: un dato que no pasa detenía «Guardar» sin decir cuál. */
+describe('Crear cita: «Guardar» dice qué falta corregir (D7)', () => {
+  const submitRef = { current: null as (() => void) | null }
+  const abrir = () => {
+    red.citas.length = 0
+    red.venue.type = 'BEAUTY_SALON'
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+        <MemoryRouter>
+          <CreateReservationForm defaultDate="2030-01-15" defaultStartTime="10:00" submitRef={submitRef} onSuccess={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    return screen.findByRole('button', { name: '10:00' })
+  }
+  const escribir = (campo: string, value: string) => fireEvent.change(screen.getByPlaceholderText(campo), { target: { value } })
+  const guardar = () => act(async () => submitRef.current?.())
+
+  it('con un correo mal escrito lo dice bajo el campo, y al corregirlo guarda', async () => {
+    await abrir()
+    escribir('Nombre del invitado', 'Ana')
+    escribir('correo@ejemplo.com', 'ana@gmail')
+    await guardar()
+    expect(await screen.findByText('form.validation.emailInvalid')).toBeTruthy()
+    expect(red.citas).toHaveLength(0)
+    escribir('correo@ejemplo.com', 'ana@gmail.com')
+    await waitFor(() => expect(screen.queryByText('form.validation.emailInvalid')).toBeNull())
+    await guardar()
+    await waitFor(() => expect(red.citas).toHaveLength(1))
+    expect(red.citas[0]).toMatchObject({ guestName: 'Ana', guestEmail: 'ana@gmail.com' })
+  })
+
+  it('si faltan el nombre y el correo está mal, dice las dos cosas', async () => {
+    await abrir()
+    escribir('correo@ejemplo.com', 'ana@gmail')
+    await guardar()
+    expect(await screen.findByText('form.validation.guestNameRequired')).toBeTruthy()
+    expect(screen.getByText('form.validation.emailInvalid')).toBeTruthy()
+  })
+
+  it('con un cliente de la lista ya no cuenta el correo que se había escrito', async () => {
+    await abrir()
+    escribir('correo@ejemplo.com', 'ana@gmail')
+    fireEvent.click(screen.getByPlaceholderText('Buscar cliente por nombre, teléfono o email...'))
+    fireEvent.click(await screen.findByRole('option', { name: /Lupita/ }))
+    await guardar()
+    await waitFor(() => expect(red.citas).toHaveLength(1))
+    expect(red.citas[0].customerId).toBe('c1')
+    expect(red.citas[0].guestEmail).toBeUndefined()
+  })
+
+  it('sin número de personas lo dice', async () => {
+    await abrir()
+    escribir('Nombre del invitado', 'Ana')
+    fireEvent.change(personas(), { target: { value: '' } })
+    await guardar()
+    expect(await screen.findByText('form.validation.partySizeMin')).toBeTruthy()
+    expect(red.citas).toHaveLength(0)
+  })
+
+  it('un servicio de 10 minutos se puede agendar, y su duración se lee', async () => {
+    await abrir()
+    escribir('Nombre del invitado', 'Ana')
+    fireEvent.click(await screen.findByPlaceholderText('Buscar servicio por nombre...'))
+    fireEvent.click(await screen.findByRole('option', { name: /Retoque de ceja/ }))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Duración' }).textContent).toBe('10 min'))
+    await guardar()
+    await waitFor(() => expect(red.citas).toHaveLength(1))
+    expect(red.citas[0]).toMatchObject({ productId: 'p2', duration: 10 })
   })
 })

@@ -54,8 +54,10 @@ describe('hybrid billing parsers', () => {
         droppedFeatureCodes: [],
         featureCodes: ['CFDI'],
         paymentMethodId: 'pm_saved',
+        seSumaAlSiguiente: '3.20',
       },
     })
+    expect(purchase.quote.seSumaAlSiguiente).toBe('3.20')
     expect(purchase.paymentCard).toEqual({ last4: '4242', brand: 'visa' })
     expect(purchase.quote.paymentMethodId).toBe('pm_saved')
   })
@@ -99,6 +101,18 @@ const compra = (line: Record<string, unknown>) => ({
     featureCodes: ['CFDI'],
   },
 })
+describe('hz:126035cb:D19: la renovación sin cobrar', () => {
+  const deHoy = contrato({ schemaVersion: 1, kind: 'PLAN', planTier: 'PRO', terms })
+  it('se lee con quiénes se cancela; un SERVIDOR anterior no la manda', () => {
+    const cancelsWith = [{ id: 'hc_2', name: 'Lealtad' }]
+    expect(parseHybridContract({ ...deHoy, unpaidRenewal: { cancelsWith } }).unpaidRenewal).toEqual({ cancelsWith })
+    const kept = { cancelsWith, accessUntil: '2026-12-27T18:00:00.000Z' }
+    expect(parseHybridContract({ ...deHoy, unpaidRenewal: kept }).unpaidRenewal).toEqual(kept)
+    expect(parseHybridContract({ ...deHoy, unpaidRenewal: null }).unpaidRenewal).toBeNull()
+    expect(parseHybridContract(deHoy).unpaidRenewal).toBeNull()
+  })
+})
+
 describe('planes libres: contratos y compras de un plan por su id', () => {
   it('acepta un contrato de un plan por su id, con su tope de usuarios y pagado por año', () => {
     const leido = parseHybridContract(contrato({ schemaVersion: 1, kind: 'PLAN', planId: 'BASICO_2', usuarios: 3, terms: anual }))

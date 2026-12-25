@@ -52,13 +52,11 @@ import { StaffRole } from '@/types'
 import { TpvCommandType } from '@/types/tpv-commands'
 import { useTranslation } from 'react-i18next'
 import { ActivationCodeDialog } from './ActivationCodeDialog'
-import { ActivateTerminalModal } from './components/ActivateTerminalModal'
 import {
   asignadasQueBloquean,
   cuentasAlQuitar,
   cuentasAlVincular,
   cuentasQueHeredaDelNegocio,
-  getActivationRoute,
   sePuedeVincular,
 } from './deviceListPresentation'
 import {
@@ -155,8 +153,6 @@ export default function Tpvs() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to URL changes
   }, [searchParams])
   const [superadminDialogOpen, setSuperadminDialogOpen] = useState(false)
-  const [activationModalOpen, setActivationModalOpen] = useState(false)
-  const [selectedTerminalForActivation, setSelectedTerminalForActivation] = useState<string | null>(null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [terminalToDelete, setTerminalToDelete] = useState<{ id: string; name: string } | null>(null)
   const [terminalToRename, setTerminalToRename] = useState<{ id: string; name: string } | null>(null)
@@ -476,8 +472,7 @@ export default function Tpvs() {
   )
 
   // Delete mutation
-  // «Activar» de una terminal que ya tiene serie (la crea el superadmin, nace INACTIVE): código de
-  // activación. La serie sólo se pide a las compradas (PENDING_ACTIVATION). Ver getActivationRoute.
+  // «Activar» enseña el código que se teclea en la terminal, nunca pide la serie: la terminal la manda sola (hz:710814b0:D7).
   const [activationCodeData, setActivationCodeData] = useState<ComponentProps<typeof ActivationCodeDialog>['activationData']>(null)
   const activationCodeMutation = useMutation({
     mutationFn: (device: TpvListDevice) => generateActivationCode(venueId, device.id),
@@ -792,14 +787,8 @@ export default function Tpvs() {
           device={row.original}
           detailTo={row.original.id}
           detailState={rowLinkState}
-          onActivate={device => {
-            if (getActivationRoute(device) === 'bindSerial') {
-              setSelectedTerminalForActivation(device.id)
-              setActivationModalOpen(true)
-            } else {
-              activationCodeMutation.mutate(device)
-            }
-          }}
+          onActivate={activationCodeMutation.mutate}
+          activating={activationCodeMutation.isPending && activationCodeMutation.variables?.id === row.original.id}
           onRestart={setTerminalToRestart}
           onCommand={sendTpvCommand}
           onRename={device => setTerminalToRename({ id: device.id, name: device.name })}
@@ -1159,16 +1148,6 @@ export default function Tpvs() {
           open={!!activationCodeData}
           onOpenChange={open => !open && setActivationCodeData(null)}
           activationData={activationCodeData}
-        />
-
-        <ActivateTerminalModal
-          open={activationModalOpen}
-          onOpenChange={setActivationModalOpen}
-          terminalId={selectedTerminalForActivation}
-          onSuccess={() => {
-            // Refresh the list
-            queryClient.invalidateQueries({ queryKey: ['tpvs', venueId] })
-          }}
         />
 
         {/* SUPERADMIN: Direct terminal creation dialog */}

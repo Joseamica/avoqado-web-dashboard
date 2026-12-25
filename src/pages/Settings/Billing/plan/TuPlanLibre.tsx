@@ -12,7 +12,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useNombresDelPlan } from '@/hooks/usePlanOffer'
 import { esPrecioDeLista, sinIva } from '@/lib/sinIva'
 import { cn } from '@/lib/utils'
-import type { PlanState } from '@/services/features.service'
+import type { PasarAGratisConNombres, PlanState } from '@/services/features.service'
 import type { FeatureGrid, FeatureGridOffer } from '@/services/hybridBilling.service'
 import type { PlanPublico } from '@/services/planOffer.service'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -35,6 +35,7 @@ export type AccionDeTuPlan =
   | { tipo: 'TARJETA'; plan: PlanDeLaTarjeta }
   | { tipo: 'CAMBIO'; cambio: CambioDeLaTarjeta }
   | { tipo: 'PAGAR_AHORA'; deuda: DeudaDelPlan }
+  | { tipo: 'PASAR_A_GRATIS' }
 
 /** Un texto del SERVIDOR sólo cuenta si es texto con algo: un valor que no cuadra no se pinta. */
 const texto = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value : null)
@@ -45,6 +46,7 @@ export function TuPlanLibre({
   escalera,
   planesPublicos,
   nombresDeFunciones,
+  pasarAGratis,
   can,
   onAccion,
   ...deHoy
@@ -55,6 +57,8 @@ export function TuPlanLibre({
   planesPublicos: PlanPublico[]
   /** Los nombres de la oferta pública (`featureNames`), para lo que la cuadrícula no nombra. */
   nombresDeFunciones?: Record<string, { es?: string; en?: string; fr?: string }>
+  /** «Pasar a Gratis y conservar funciones», con los nombres de los dos planes; sin él, no hay botón. */
+  pasarAGratis?: PasarAGratisConNombres | null
   can: (permiso: string) => boolean
   onAccion: (accion: AccionDeTuPlan) => void
 } & Pick<
@@ -62,7 +66,7 @@ export function TuPlanLibre({
   'canCard' | 'busy' | 'onCancel' | 'onReactivate' | 'onUpdatePayment' | 'onPonerTarjeta' | 'abriendoTarjeta'
 >) {
   const { t, i18n } = useTranslation('billing')
-  const { formatDate } = useVenueDateTime()
+  const { formatDate, formatDateTime } = useVenueDateTime()
   const { toast } = useToast()
   const nombreDelTier = useNombresDelPlan(plan.cotizacion)
   const [intervalo, setIntervalo] = useState<Intervalo>('MONTHLY')
@@ -280,6 +284,27 @@ export function TuPlanLibre({
     </div>
   )
 
+  // Lo decide el SERVIDOR: aquí sólo se dice por qué hoy no se puede, qué hacer antes y hasta cuándo.
+  const conservar = grid.purchasesEnabled ? pasarAGratis : null
+  const porQueNo =
+    conservar &&
+    (!can(MANAGE)
+      ? t('hybrid.permission')
+      : conservar.como === 'ESPERAR'
+        ? t(`tuPlan.conservar.espera.${conservar.motivo}`, {
+            context:
+              conservar.motivo === 'CUANDO_TERMINE' && conservar.eligeHasta
+                ? 'hasta'
+                : conservar.motivo === 'SE_VA_A_COBRAR' && conservar.prueba
+                  ? 'prueba'
+                  : undefined,
+            plan: conservar.plan,
+            termina: conservar.termina && formatDateTime(conservar.termina),
+            hasta: conservar.eligeHasta && formatDateTime(conservar.eligeHasta),
+            quitar: t('tuPlan.d3b.botones.QUITAR_TARJETA'),
+          })
+        : null)
+
   return (
     <div className="space-y-6">
       <section className="space-y-2 rounded-2xl border border-input p-5 sm:p-6" data-tour="tu-plan-encabezado">
@@ -430,6 +455,7 @@ export function TuPlanLibre({
               <article
                 key={peldano.id}
                 id={`tu-plan-${peldano.id}`}
+                tabIndex={-1}
                 className={cn(
                   'flex flex-col gap-3 rounded-2xl border border-input bg-card p-5',
                   cinco && 'xl:p-3 xl:[&_h3]:text-base xl:[&_li]:flex-wrap xl:[&_ul]:text-xs',
@@ -452,6 +478,21 @@ export function TuPlanLibre({
                       <p className="text-sm text-muted-foreground">
                         {t('tuPlan.tabla.pasarAGratis', { date: pasaAGratisEl, plan: peldano.nombre })}
                       </p>
+                    )}
+                    {/* hz:e5b93316:D6: conservar funciones sueltas sí es una compra; su ventana es la de las funciones. */}
+                    {conservar && (
+                      <>
+                        <Button
+                          variant="outline"
+                          className="h-auto w-full whitespace-normal"
+                          disabled={!!porQueNo}
+                          onClick={() => onAccion({ tipo: 'PASAR_A_GRATIS' })}
+                          data-tour="tu-plan-conservar"
+                        >
+                          {t('tuPlan.conservar.boton', { gratis: conservar.gratis })}
+                        </Button>
+                        {porQueNo && <p className="text-sm text-muted-foreground">{porQueNo}</p>}
+                      </>
                     )}
                   </>
                 ) : !oferta ? (

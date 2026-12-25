@@ -38,7 +38,7 @@ vi.mock('./hooks/useHomeChecklistAutoMark', () => ({ useHomeChecklistAutoMark: (
 vi.mock('./hooks/useTourProgressSync', () => ({ useTourProgressSync: () => {} }))
 vi.mock('./hooks/useDemoTour', () => ({ useDemoTour: () => {} }))
 vi.mock('./hooks/useAtomicTourListener', () => ({ consumeAtomicTourReturnPath: () => null, usePeekAtomicTourCompletion: () => {} }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es' } }) }))
 vi.mock('./api', () => ({ default: {} }))
 
 const MANDA = { permisos: ['venues:manage'] }

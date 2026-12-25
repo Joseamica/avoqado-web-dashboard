@@ -16,6 +16,7 @@ const day = (enabled: boolean): DaySchedule => ({ enabled, ranges: enabled ? [{ 
 export function savedSettings(
   overrides: {
     defaultDurationMin?: number
+    deposits?: Partial<ReservationSettingsData['deposits']>
     waitlist?: Partial<ReservationSettingsData['waitlist']>
     reminders?: Partial<ReservationSettingsData['reminders']>
     canChargeOnline?: boolean
@@ -41,6 +42,7 @@ export function savedSettings(
       percentageOfTotal: null,
       requiredForPartySizeGte: 4,
       paymentWindowHrs: null,
+      ...overrides.deposits,
     },
     payments: { appointmentUpfrontDefault: 'optional', classUpfrontDefault: 'at_venue' },
     publicBooking: {

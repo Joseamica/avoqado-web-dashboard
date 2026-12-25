@@ -75,7 +75,7 @@ export function useReservationsTour() {
             title: t('tour.create.title', { defaultValue: 'Crear reservación manual' }),
             description: t('tour.create.description', {
               defaultValue:
-                'Cuando un cliente llama por teléfono o llega sin reserva, regístralo aquí. Define hora, comensales, mesa y deposit (si aplica).',
+                'Cuando un cliente llama por teléfono o llega sin reserva, regístralo aquí. Define la hora y cuántas personas vienen.',
             }),
             side: 'bottom',
             align: 'end',

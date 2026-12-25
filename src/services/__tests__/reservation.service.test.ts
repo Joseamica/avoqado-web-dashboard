@@ -86,13 +86,17 @@ describe('Reservation Service', () => {
 
   describe('createReservation()', () => {
     it('should create a reservation with generated confirmationCode', async () => {
-      const response = await reservationService.createReservation(venueId, {
-        startsAt: '2026-03-01T14:00:00.000Z',
-        endsAt: '2026-03-01T15:00:00.000Z',
-        duration: 60,
-        partySize: 4,
-        guestName: 'New Guest',
-      })
+      const response = await reservationService.createReservation(
+        venueId,
+        {
+          startsAt: '2026-03-01T14:00:00.000Z',
+          endsAt: '2026-03-01T15:00:00.000Z',
+          duration: 60,
+          partySize: 4,
+          guestName: 'New Guest',
+        },
+        'llave-de-prueba-1',
+      )
 
       expect(response.id).toBeDefined()
       expect(response.confirmationCode).toMatch(/^RES-/)
@@ -351,7 +355,12 @@ describe('Reservation Service', () => {
       server.use(
         http.post(base, async ({ request }) => {
           body = await request.json()
-          return HttpResponse.json({ outcome: 'ALREADY_UNDONE', reservation: {}, plan, correction: { id: 'c', pending: [], resolvedAt: null } })
+          return HttpResponse.json({
+            outcome: 'ALREADY_UNDONE',
+            reservation: {},
+            plan,
+            correction: { id: 'c', pending: [], resolvedAt: null },
+          })
         }),
       )
 

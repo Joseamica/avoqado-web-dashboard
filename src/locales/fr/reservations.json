@@ -65,6 +65,7 @@
     "edit": "Edit",
     "viewDetails": "View Details",
     "save": "Save",
+    "saving": "Saving…",
     "saveChanges": "Save Changes",
     "goBack": "Go Back"
   },
@@ -78,8 +79,28 @@
     "overCapacityDescription": "La limite globale est atteinte. Le serveur vérifiera de nouveau l'éligibilité et la disponibilité avant de créer le rendez-vous.",
     "overCapacityCancel": "Choisir une autre heure",
     "overCapacityConfirm": "Confirmer la surréservation",
+    "saveUnknownTitle": "Nous ne savons pas si la réservation a été enregistrée",
+    "saveUnknownDescription": "La connexion a été coupée. Touchez de nouveau « Save » sans rien changer : si elle était déjà enregistrée, aucune autre ne sera créée.",
+    "saveAlreadySentTitle": "Votre réservation précédente est peut-être déjà enregistrée",
+    "saveAlreadySentDescription": "Vous avez modifié quelque chose après l'envoi. Cherchez-la dans la liste des réservations ; si elle n'y est pas, fermez cette fenêtre et créez-la de nouveau.",
     "windowChangedTitle": "La durée du service a changé",
-    "windowChangedDescription": "Le service et les disponibilités ont été actualisés. Sélectionnez de nouveau une heure."
+    "windowChangedDescription": "Nous avons actualisé le service et les horaires. Vérifiez l'heure avant d'enregistrer.",
+    "loadingSlots": "Recherche des horaires…",
+    "timeNotListed": "{{time}} ne fait pas partie des horaires disponibles.",
+    "timePast": "{{time}} est déjà passé.",
+    "timePastNotListed": "{{time}} est déjà passé et ne figure pas parmi les horaires disponibles.",
+    "slotsNotLoaded": "Impossible de charger les horaires.",
+    "tableNotFree": "{{table}} n'est pas libre à cette heure pour ce nombre de personnes.",
+    "staffClearedTitle": "{{name}} ne fait pas ce service",
+    "staffClearedDescription": "Choisissez une autre personne ou laissez sans affectation.",
+    "savedWithoutTable": "Elle sera enregistrée sans {{table}}.",
+    "saveAnywayTitle": "Enregistrer ainsi ?",
+    "saveAnywayCancel": "Modifier",
+    "saveAnywayConfirm": "Enregistrer ainsi",
+    "pickServiceFirst": "Choisissez un service pour voir les horaires disponibles.",
+    "durationFromService": "Définie par le service",
+    "durationFromSettings": "Vient de vos paramètres",
+    "loadingService": "Chargement du nouveau service. Touchez « Enregistrer » dans quelques secondes."
   },
   "toasts": {
     "createSuccess": "Reservation created successfully",
@@ -185,6 +206,10 @@
     }
   },
   "settings": {
+    "reminders": {
+      "channelRequired": "Choisissez au moins un canal. Sans cela, aucun rappel n'est envoyé.",
+      "timeRequired": "Choisissez au moins un moment d'envoi. Sans cela, aucun rappel n'est envoyé."
+    },
     "sections": {
       "staffing": "Professionnels et horaires"
     },

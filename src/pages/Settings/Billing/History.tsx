@@ -22,6 +22,7 @@ import { AlertCircle, Download, ExternalLink, Filter, Search, X, Zap, CreditCard
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVenueDateTime } from '@/utils/datetime'
+import { getIntlLocale } from '@/utils/i18n-locale'
 import { includesNormalized } from '@/lib/utils'
 import { motivoDelError } from '@/lib/motivoDelError'
 
@@ -103,7 +104,7 @@ export default function History() {
           id: invoice.id,
           date: new Date(invoice.created * 1000),
           type: 'invoice',
-          concept: invoice.description || `Invoice #${invoice.number}`,
+          concept: invoice.description || t('billingHistory.invoiceNumber', { number: invoice.number }),
           amount: invoice.amount_due,
           currency: invoice.currency.toUpperCase(),
           status: invoice.status,
@@ -127,7 +128,7 @@ export default function History() {
     })
 
     return items
-  }, [invoices, tokenPurchases, venueCurrency])
+  }, [invoices, tokenPurchases, venueCurrency, t])
 
   // Filter and sort billing items
   const filteredBillingItems = useMemo(() => {
@@ -223,7 +224,7 @@ export default function History() {
   }
 
   const formatCurrency = (amount: number, currency: string = 'MXN') => {
-    return new Intl.NumberFormat(i18n.language, {
+    return new Intl.NumberFormat(getIntlLocale(i18n.language), {
       style: 'currency',
       currency,
     }).format(amount / 100)
@@ -281,16 +282,16 @@ export default function History() {
     <div className="px-8 pt-6">
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle className="flex items-center gap-2">
               <Download className="h-5 w-5" />
               {t('billingHistory.title')}
             </CardTitle>
             {allBillingItems.length > 0 && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {/* Sort dropdown */}
                 <Select value={invoiceSort} onValueChange={setInvoiceSort}>
-                  <SelectTrigger className="w-[180px]">
+                  <SelectTrigger className="w-[200px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

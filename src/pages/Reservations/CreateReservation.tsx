@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useIsFetching, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -9,6 +9,8 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
+import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { cn, includesNormalized } from '@/lib/utils'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
@@ -58,8 +60,8 @@ const createSchema = z
   .object({
     date: z.string().min(1, 'Selecciona una fecha'),
     startTime: z.string().min(1, 'Selecciona una hora'),
-    endTime: z.string().min(1, 'Selecciona una hora'),
-    duration: z.coerce.number().min(15),
+    // Un servicio puede durar menos de 15 min: el mínimo lo pone el SERVIDOR, que contesta con su motivo (hz:0adff0ce:D7).
+    duration: z.coerce.number().min(1),
     partySize: z.coerce.number().min(1),
     // Service
     productId: z.string().optional(),
@@ -68,9 +70,8 @@ const createSchema = z
     customerId: z.string().optional(),
     guestName: z.string().optional(),
     guestPhone: z.string().optional(),
-    guestEmail: z.string().email().optional().or(z.literal('')),
+    guestEmail: z.string().optional(),
     // Assignment
-    tableId: z.string().optional(),
     assignedStaffId: z.string().optional(),
     // Additional
     specialRequests: z.string().optional(),
@@ -83,8 +84,49 @@ const createSchema = z
     },
     { message: 'El nombre del invitado es requerido', path: ['guestName'] },
   )
+  // Sólo el del invitado nuevo: con un cliente de la lista ese campo no se ve ni se manda (hz:0adff0ce:D7).
+  .refine(data => data.guestMode !== 'new' || !data.guestEmail || z.string().email().safeParse(data.guestEmail).success, {
+    message: 'El correo del invitado no es válido',
+    path: ['guestEmail'],
+  })
 
 type CreateFormData = z.infer<typeof createSchema>
+const SIN_PRODUCTOS: Awaited<ReturnType<typeof getProducts>> = []
+
+type Envio = { data: CreateFormData; mesa: TableOption | null; allowOverCapacity?: boolean }
+
+const FECHA_INVALIDA = 'Invalid reservation datetime'
+const guardadoDeReserva = (venueId: string | null | undefined) => ['crear-reserva', venueId]
+
+/** ¿Se está mandando una cita? Mientras tanto no se cierra la ventana: con otra llave, el reintento crearía otra. */
+export const useGuardandoReserva = () => {
+  const { venueId } = useCurrentVenue()
+  return useIsMutating({ mutationKey: guardadoDeReserva(venueId) }) > 0
+}
+
+/** ¿Se están buscando los horarios? «Guardar» espera: ellos dicen si la hora está libre y qué mesa le toca. */
+const useBuscandoHorarios = () => {
+  const { venueId } = useCurrentVenue()
+  return (
+    useIsFetching({
+      predicate: ({ queryKey }) =>
+        ['reservation-availability', 'reservation-product-staff', 'reservation-settings'].includes(String(queryKey[0])) &&
+        queryKey[1] === venueId,
+    }) > 0
+  )
+}
+
+/** hz:0ce0cab8:D11: el «Guardar» de crear cita (página, lista y calendario): apagado mientras se manda o se buscan los horarios. */
+export function BotonGuardarReserva({ submitRef }: { submitRef: MutableRefObject<(() => void) | null> }) {
+  const { t } = useTranslation('reservations')
+  const guardando = useGuardandoReserva()
+  const buscando = useBuscandoHorarios()
+  return (
+    <Button onClick={() => submitRef.current?.()} disabled={guardando || buscando} data-testid="guardar-reserva">
+      {guardando ? t('actions.saving') : buscando ? t('form.loadingSlots') : t('actions.save')}
+    </Button>
+  )
+}
 
 // --- Reusable form (used in both standalone page and modal) ---
 
@@ -120,9 +162,23 @@ export function CreateReservationForm({
   const [showServiceTypeSelector, setShowServiceTypeSelector] = useState(false)
   const [showServiceForm, setShowServiceForm] = useState(false)
   const [newServiceType, setNewServiceType] = useState<ServiceProductType | null>(null)
-  const [pendingOverCapacity, setPendingOverCapacity] = useState<CreateFormData | null>(null)
+  /** Lo que pregunta antes de guardarse: `aviso` es lo que no cuadra; sin él, el horario está lleno (lo dice el SERVIDOR). */
+  const [porConfirmar, setPorConfirmar] = useState<{ envio: Envio; aviso?: string; abierta: boolean } | null>(null)
+  // Lo que la persona escogió: una mesa, «Sin mesa» o nada todavía. Nunca se cambia solo; la que se guarda es `mesaElegida`.
+  const [mesaPedida, setMesaPedida] = useState<TableOption | 'ninguna' | null>(null)
+  // Lo que se mandó sin saber si entró. Mientras no se cambie nada, la pantalla enseña eso mismo y el reintento lo repite, aunque
+  // la lista ya traiga ocupada su propia mesa.
+  const [sinRespuesta, setSinRespuesta] = useState<{ huella: string; envio: Envio } | null>(null)
+  const huellaMandada = useRef('')
+  // Sin tocarla, `watchDuration` se calcula; la que puso la persona manda hasta que elija un servicio que trae la suya.
+  const [duracionAMano, setDuracionAMano] = useState(false)
+  const guardando = useGuardandoReserva()
+  const buscandoHorarios = useBuscandoHorarios()
   const mesa = useMesaDelGiro()
   const partySizeEdited = useRef(false)
+  // Una llave por formulario abierto: el SERVIDOR reconoce el reintento tras perder la respuesta y devuelve la misma reserva.
+  const { llave } = useLlaveDeLaVentana(true)
+  const conCandado = useCandado()
 
   const {
     register,
@@ -135,7 +191,6 @@ export function CreateReservationForm({
     defaultValues: {
       date: defaultDate || formatDateISO(new Date()),
       startTime: defaultStartTime || '',
-      endTime: '',
       duration: 60,
       partySize: suggestedPartySize(venue?.type, false),
       productId: '',
@@ -143,7 +198,6 @@ export function CreateReservationForm({
       guestName: '',
       guestPhone: '',
       guestEmail: '',
-      tableId: '',
       assignedStaffId: '',
       specialRequests: '',
       internalNotes: '',
@@ -152,9 +206,7 @@ export function CreateReservationForm({
 
   const watchDate = watch('date')
   const watchPartySize = watch('partySize')
-  const watchDuration = watch('duration')
   const watchProductId = watch('productId')
-  const watchTableId = watch('tableId')
   const watchAssignedStaffId = watch('assignedStaffId')
   const watchStartTime = watch('startTime')
 
@@ -165,12 +217,18 @@ export function CreateReservationForm({
   }, [suggestedSize, setValue])
 
   // Fetch APPOINTMENTS_SERVICE products for the service selector
-  const { data: allProducts = [], isLoading: productsLoading } = useQuery({
+  const productsQuery = useQuery({
     queryKey: ['products', venueId, 'all'],
     queryFn: () => getProducts(venueId!),
     enabled: !!venueId,
     staleTime: 60_000,
   })
+  const {
+    data: allProducts = SIN_PRODUCTOS,
+    isLoading: productsLoading,
+    isFetching: productsFetching,
+    isError: productsFailed,
+  } = productsQuery
 
   // All bookable products
   const bookableProducts = useMemo(
@@ -201,38 +259,36 @@ export function CreateReservationForm({
     staleTime: 60_000,
   })
 
-  // Auto-fill duration when a service with duration is selected
   const selectedProduct = useMemo(() => bookableProducts.find(p => p.id === watchProductId), [bookableProducts, watchProductId])
   const isAppointmentProduct = selectedProduct?.type === ProductType.APPOINTMENTS_SERVICE
 
-  const { data: reservationSettings } = useQuery({
+  const settingsQuery = useQuery({
     queryKey: ['reservation-settings', venueId],
     queryFn: () => reservationService.getSettings(venueId),
     enabled: !!venueId,
     staleTime: 60_000,
+    retry: 1,
   })
+  const { data: reservationSettings } = settingsQuery
+  // La falla que dejó otra pantalla no cuenta: aquí se están pidiendo otra vez.
+  const modoSabido = reservationSettings !== undefined || settingsQuery.isFetchedAfterMount
   const staffAware = isStaffAwareSettings({
     capacityMode: reservationSettings?.scheduling.capacityMode,
     showStaffPicker: reservationSettings?.publicBooking.showStaffPicker,
   })
 
-  useEffect(() => {
-    if (selectedProduct?.duration) {
-      setValue('duration', selectedProduct.duration)
-    }
-  }, [selectedProduct, setValue])
+  // Por personal, el SERVIDOR sólo acepta ésta (`resolveCanonicalAppointmentDuration`): se enseña fija (hz:0adff0ce:D8).
+  const duracionPropia = selectedProduct?.duration ?? selectedProduct?.durationMinutes
+  const duracionFija =
+    staffAware && isAppointmentProduct ? (duracionPropia ?? reservationSettings?.scheduling.defaultDurationMin) : undefined
 
-  // Auto-calculate endTime from startTime + duration
-  useEffect(() => {
-    if (!watchStartTime || !watchDuration) return
-    const [h, m] = watchStartTime.split(':').map(Number)
-    if (isNaN(h) || isNaN(m)) return
-    const totalMinutes = h * 60 + m + watchDuration
-    const endH = Math.floor(totalMinutes / 60) % 24
-    const endM = totalMinutes % 60
-    const endTimeStr = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`
-    setValue('endTime', endTimeStr, { shouldValidate: true })
-  }, [watchStartTime, watchDuration, setValue])
+  const huella = JSON.stringify([watch(), mesaPedida, duracionAMano])
+  const enDuda = sinRespuesta?.huella === huella ? sinRespuesta.envio : null
+  // Por cupo, sin servicio o con uno sin duración, la de los Ajustes (hz:0adff0ce:D11). Una clase o un evento no la usan.
+  const esClase = selectedProduct?.type === ProductType.CLASS || selectedProduct?.type === ProductType.EVENT
+  const deLosAjustes = staffAware || esClase ? undefined : reservationSettings?.scheduling.defaultDurationMin
+  const watchDuration =
+    enDuda?.data.duration ?? duracionFija ?? (duracionAMano ? watch('duration') : (duracionPropia ?? deLosAjustes ?? 60))
 
   // Fetch staff members
   const staffQuery = useQuery({
@@ -249,6 +305,7 @@ export function CreateReservationForm({
     queryFn: () => reservationService.getProductStaff(venueId, watchProductId!),
     enabled: !!venueId && !!watchProductId && isAppointmentProduct && staffAware,
     staleTime: 60_000,
+    retry: 1,
   })
 
   // Fetch customers with search + infinite scroll (alphabetical)
@@ -287,7 +344,10 @@ export function CreateReservationForm({
   }, [customersPages])
 
   // Fetch availability for selected date
-  const { data: availabilityData } = useQuery({
+  const horaDe = (slot: AvailableSlot) => DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone).toFormat('HH:mm')
+  // Por personal, los horarios dependen del servicio: sin uno de cita el SERVIDOR no contesta.
+  const faltaServicio = staffAware && !isAppointmentProduct
+  const availabilityQuery = useQuery({
     queryKey: [
       'reservation-availability',
       venueId,
@@ -295,7 +355,6 @@ export function CreateReservationForm({
       watchPartySize,
       watchDuration,
       watchProductId,
-      watchTableId,
       watchAssignedStaffId,
       staffAware,
     ],
@@ -306,18 +365,61 @@ export function CreateReservationForm({
         duration: watchDuration || undefined,
         productId: watchProductId || undefined,
         productIds: staffAware && isAppointmentProduct && watchProductId ? [watchProductId] : undefined,
-        tableId: watchTableId || undefined,
+        // Sin la mesa elegida: cada horario ya trae las suyas, y preguntar otra vez borraba la hora recién tocada (hz:0ce0cab8:D9).
         staffId: watchAssignedStaffId || undefined,
         includeFull: staffAware && isAppointmentProduct ? true : undefined,
+        // El SERVIDOR sí deja guardar una hora que ya empezó: que diga sus mesas y su personal.
+        includePast: true,
         windowSemantics: staffAware && isAppointmentProduct ? 'base' : undefined,
       }),
-    enabled: !!watchDate,
+    enabled: !!watchDate && modoSabido && !faltaServicio,
+    retry: 1,
+    // Con la ventana abierta un rato, otra persona pudo ocupar la hora.
+    refetchInterval: guardando ? false : 60_000,
   })
+  const availabilityData = availabilityQuery.data
 
   const availableSlots = useMemo(() => availabilityData?.slots ?? [], [availabilityData?.slots])
 
-  // When a slot is selected, update start/end time and available tables
-  const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null)
+  // La hora, la mesa y la persona son lo que se escogió y nada las borra (como Square; founder, 24-dic: hz:0ce0cab8:D9). El
+  // horario y la mesa que se guarda se calculan de ahí con la lista de este momento.
+  const selectedSlot = (watchStartTime && availableSlots.find(slot => horaDe(slot) === watchStartTime)) || null
+  const inicio = DateTime.fromISO(`${watchDate}T${watchStartTime}:00`, { zone: venueTimezone })
+  const yaPaso = inicio < DateTime.now()
+  // Se ofrecen las que faltan; una que ya pasó se elige en «Hora» (quien llegó sin cita).
+  const horariosPorTocar = availableSlots.filter(slot => slot === selectedSlot || DateTime.fromISO(slot.startsAt) > DateTime.now())
+  const mesasDeLaHora = (selectedSlot?.availableTables ?? []).filter(table => table.capacity >= Number(watchPartySize || 1))
+  // Sin escoger, la primera libre. La escogida que ya no está libre no se cambia por otra: se dice.
+  const mesaElegida = enDuda
+    ? enDuda.mesa
+    : mesaPedida === 'ninguna'
+      ? null
+      : ((mesaPedida ? mesasDeLaHora.find(table => table.id === mesaPedida.id) : mesasDeLaHora[0]) ?? null)
+  // La mandada se enseña aunque la lista ya no la traiga.
+  const mesasAElegir =
+    mesaElegida && !mesasDeLaHora.some(table => table.id === mesaElegida.id) ? [mesaElegida, ...mesasDeLaHora] : mesasDeLaHora
+  // La lista guardada en memoria puede ser vieja: sólo la recién traída dice que algo ya no está libre.
+  const listaAlDia = !!availabilityData && availabilityQuery.isFetchedAfterMount && !availabilityQuery.isError && !enDuda && !guardando
+  // Sin los Ajustes no se piden horarios: si ésos son los que no llegan, también se dice.
+  const noCargaron = falloDeCarga(modoSabido ? availabilityQuery : settingsQuery)
+  const reintentarHorarios = async () => {
+    if (!settingsQuery.data) await settingsQuery.refetch()
+    await queryClient.invalidateQueries({ queryKey: ['reservation-availability', venueId] })
+  }
+  const mesaPerdida = mesaPedida && mesaPedida !== 'ninguna' && !mesaElegida ? mesaPedida : null
+  const sinMesa = mesaElegida
+    ? ''
+    : mesaPerdida || (availableSlots.length === 0 ? mesa.esComida : availableSlots.some(slot => slot.availableTables.length > 0))
+      ? ` ${t('form.savedWithoutTable', { table: mesa.palabra.toLowerCase() })}`
+      : ''
+  const avisoDeMesa =
+    selectedSlot && listaAlDia && mesaPerdida ? t('form.tableNotFree', { table: mesa.nombre(mesaPerdida.number) }) + sinMesa : ''
+  const avisoDeHora =
+    inicio.isValid && listaAlDia && (yaPaso || !selectedSlot)
+      ? t(!yaPaso ? 'form.timeNotListed' : selectedSlot ? 'form.timePast' : 'form.timePastNotListed', { time: watchStartTime }) +
+        (avisoDeMesa ? '' : sinMesa)
+      : ''
+  const avisoDeCarga = noCargaron ? t('form.slotsNotLoaded') + (mesaPerdida ? sinMesa : '') : ''
   const requiresProductStaffMapping = staffAware && isAppointmentProduct
 
   const staffSelectionOptions = useMemo(() => {
@@ -331,53 +433,38 @@ export function CreateReservationForm({
       availableStaffIds: selectedSlot ? new Set(selectedSlot.availableStaff.map(staff => staff.id)) : undefined,
     })
   }, [staffMembers, requiresProductStaffMapping, productStaffQuery.data, selectedSlot])
-  const productStaffUnavailable =
-    requiresProductStaffMapping && (!productStaffQuery.data || productStaffQuery.data.staff.length === 0)
+  const productStaffUnavailable = requiresProductStaffMapping && (!productStaffQuery.data || productStaffQuery.data.staff.length === 0)
 
   useEffect(() => {
-    if (!watchAssignedStaffId) return
+    // Sin opciones todavía no se sabe si la persona hace el servicio.
+    if (!watchAssignedStaffId || staffSelectionOptions.length === 0) return
     const selectedStaff = staffSelectionOptions.find(option => option.staffId === watchAssignedStaffId)
-    if (!selectedStaff || selectedStaff.disabled) {
+    if (!selectedStaff || selectedStaff.reason === 'NOT_ELIGIBLE') {
       setValue('assignedStaffId', '')
+      toast({
+        title: t('form.staffClearedTitle', { name: [selectedStaff?.firstName, selectedStaff?.lastName].filter(Boolean).join(' ') }),
+        description: t('form.staffClearedDescription'),
+      })
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `t` y `toast` cambian en cada pintada; no deciden nada
   }, [staffSelectionOptions, watchAssignedStaffId, setValue])
-
-  useEffect(() => {
-    if (!selectedSlot) return
-    const slotStillAvailable = availableSlots.some(slot => slot.startsAt === selectedSlot.startsAt && slot.endsAt === selectedSlot.endsAt)
-    if (!slotStillAvailable) {
-      setSelectedSlot(null)
-      setValue('tableId', '')
-      setValue('assignedStaffId', '')
-    }
-  }, [availableSlots, selectedSlot, setValue])
-
-  const handleSlotSelect = (slot: AvailableSlot) => {
-    setSelectedSlot(slot)
-    const start = DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone)
-    const end = DateTime.fromISO(slot.endsAt, { zone: 'utc' }).setZone(venueTimezone)
-    setValue('startTime', `${String(start.hour).padStart(2, '0')}:${String(start.minute).padStart(2, '0')}`)
-    setValue('endTime', `${String(end.hour).padStart(2, '0')}:${String(end.minute).padStart(2, '0')}`)
-    if (slot.availableTables.length > 0) {
-      setValue('tableId', slot.availableTables[0].id)
-    }
-  }
 
   // Create mutation
   const createMutation = useMutation({
-    mutationFn: ({ data, allowOverCapacity = false }: { data: CreateFormData; allowOverCapacity?: boolean }) => {
+    mutationKey: guardadoDeReserva(venueId),
+    mutationFn: ({ data, mesa: mesaDelEnvio, allowOverCapacity = false }: Envio) => {
       const startsAtDt = DateTime.fromISO(`${data.date}T${data.startTime}:00`, { zone: venueTimezone })
-      const endsAtDt = DateTime.fromISO(`${data.date}T${data.endTime}:00`, { zone: venueTimezone })
+      const endsAtDt = startsAtDt.plus({ minutes: data.duration })
 
-      if (!startsAtDt.isValid || !endsAtDt.isValid) {
-        throw new Error('Invalid reservation datetime')
+      if (!startsAtDt.isValid) {
+        throw new Error(FECHA_INVALIDA)
       }
 
       const startsAt = startsAtDt.toUTC().toISO()
       const endsAt = endsAtDt.toUTC().toISO()
 
       if (!startsAt || !endsAt) {
-        throw new Error('Invalid reservation datetime')
+        throw new Error(FECHA_INVALIDA)
       }
 
       const appointmentProductId = allProducts.some(
@@ -386,30 +473,34 @@ export function CreateReservationForm({
         ? data.productId
         : undefined
 
-      return reservationService.createReservation(venueId, {
-        startsAt,
-        endsAt,
-        duration: data.duration,
-        partySize: data.partySize,
-        channel: 'DASHBOARD',
-        productId: data.productId || undefined,
-        ...buildAppointmentCreateContract({
-          staffAware,
-          appointmentProductId,
-          allowOverCapacity,
-        }),
-        customerId: data.guestMode === 'existing' && data.customerId ? data.customerId : undefined,
-        guestName: data.guestMode === 'new' ? data.guestName : undefined,
-        guestPhone: data.guestPhone || undefined,
-        guestEmail: data.guestEmail || undefined,
-        tableId: data.tableId || undefined,
-        assignedStaffId: data.assignedStaffId || undefined,
-        specialRequests: data.specialRequests || undefined,
-        internalNotes: data.internalNotes || undefined,
-      })
+      return reservationService.createReservation(
+        venueId,
+        {
+          startsAt,
+          endsAt,
+          duration: data.duration,
+          partySize: data.partySize,
+          channel: 'DASHBOARD',
+          productId: data.productId || undefined,
+          ...buildAppointmentCreateContract({
+            staffAware,
+            appointmentProductId,
+            allowOverCapacity,
+          }),
+          customerId: data.guestMode === 'existing' && data.customerId ? data.customerId : undefined,
+          guestName: data.guestMode === 'new' ? data.guestName : undefined,
+          // Con un cliente de la lista esos campos no se ven: lo que se haya escrito antes era de otra persona.
+          guestPhone: (data.guestMode === 'new' && data.guestPhone) || undefined,
+          guestEmail: (data.guestMode === 'new' && data.guestEmail) || undefined,
+          tableId: mesaDelEnvio?.id,
+          assignedStaffId: data.assignedStaffId || undefined,
+          specialRequests: data.specialRequests || undefined,
+          internalNotes: data.internalNotes || undefined,
+        },
+        llave,
+      )
     },
     onSuccess: reservation => {
-      setPendingOverCapacity(null)
       toast({ title: t('toasts.createSuccess') })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
       if (onSuccess) {
@@ -424,25 +515,38 @@ export function CreateReservationForm({
       // structured code (see avoqado-server `dashboard/reservation.dashboard.service.ts`).
       // Defensive: also accept a future `code` field so we can stop pattern
       // matching once the backend adds one without redeploying the dashboard.
+      const yaSeMando = error?.response?.data?.error === 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_BODY'
+      const sinSaber = error?.response ? sinRespuestaClara(error) : error?.message !== FECHA_INVALIDA
+      if (sinSaber) setSinRespuesta({ huella: huellaMandada.current, envio: variables })
+      else if (!yaSeMando) setSinRespuesta(null)
       const status = error?.response?.status
       const message = error?.response?.data?.message ?? ''
+      // Algo se ocupó mientras tanto: la lista se vuelve a pedir para que la mesa y la hora digan lo de ahora.
       const code = getReservationConflictCode(error)
+      if (status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['reservation-availability', venueId] })
+      }
       if (status === 409 && code === 'OVER_CAPACITY_CONFIRMATION_REQUIRED') {
-        setPendingOverCapacity(variables.data)
+        setPorConfirmar({ envio: variables, abierta: true })
         return
       }
       if (status === 409 && code === 'APPOINTMENT_WINDOW_CHANGED') {
-        setSelectedSlot(null)
-        setValue('startTime', '')
-        setValue('endTime', '')
-        setValue('tableId', '')
-        void Promise.all([
-          queryClient.invalidateQueries({ queryKey: ['products', venueId, 'all'] }),
-          queryClient.invalidateQueries({ queryKey: ['reservation-availability', venueId] }),
-        ])
+        void queryClient.invalidateQueries({ queryKey: ['products', venueId, 'all'] })
+        // La de un servicio sin duración propia sale de los Ajustes.
+        void queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] })
         toast({
           title: t('form.windowChangedTitle'),
           description: t('form.windowChangedDescription'),
+          variant: 'destructive',
+        })
+        return
+      }
+      if (yaSeMando || sinSaber) {
+        queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
+        queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
+        toast({
+          title: t(yaSeMando ? 'form.saveAlreadySentTitle' : 'form.saveUnknownTitle'),
+          description: t(yaSeMando ? 'form.saveAlreadySentDescription' : 'form.saveUnknownDescription'),
           variant: 'destructive',
         })
         return
@@ -463,17 +567,38 @@ export function CreateReservationForm({
     },
   })
 
+  // El error ya lo enseña `onError`.
+  const guardar = (envio: Envio) => void conCandado(() => createMutation.mutateAsync(envio)).catch(() => {})
+
   // Expose submit to parent via ref
   const onSubmit = handleSubmit(data => {
+    if (buscandoHorarios) return
+    // Un servicio recién creado aquí: hasta que llegue no se ve ni se sabe cuánto dura.
+    if (watchProductId && !selectedProduct && (productsFetching || productsFailed)) {
+      if (!productsFetching) void productsQuery.refetch()
+      toast({ title: t('form.loadingService') })
+      return
+    }
     if (productStaffUnavailable) {
       toast({
         title: tCommon('error'),
-        description: t('form.staffMappingRequired'),
+        description: t(productStaffQuery.data ? 'form.staffMappingRequired' : 'form.staffMappingLoadError'),
         variant: 'destructive',
       })
       return
     }
-    createMutation.mutate({ data })
+    huellaMandada.current = huella
+    if (enDuda) return guardar(enDuda)
+    const envio = { data: { ...data, duration: watchDuration }, mesa: mesaElegida }
+    // Una hora que ya pasó es quien llegó sin cita: no se pregunta. Lo demás que no cuadra, sí (como Toast y Cal.com).
+    if ((avisoDeHora && !yaPaso) || mesaPerdida) {
+      return setPorConfirmar({
+        envio,
+        abierta: true,
+        aviso: ([avisoDeHora || avisoDeCarga, avisoDeMesa].filter(Boolean).join(' ') || sinMesa).trim(),
+      })
+    }
+    guardar(envio)
   })
   if (submitRef) {
     submitRef.current = onSubmit
@@ -481,13 +606,6 @@ export function CreateReservationForm({
 
   // Compute subtotal from selected services
   const subtotal = selectedProduct ? Number(selectedProduct.price) : 0
-  const clearAppointmentWindow = (clearStaff = false) => {
-    setSelectedSlot(null)
-    setValue('startTime', '')
-    setValue('endTime', '')
-    setValue('tableId', '')
-    if (clearStaff) setValue('assignedStaffId', '')
-  }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8">
@@ -547,6 +665,8 @@ export function CreateReservationForm({
               <Loader2 className="h-4 w-4 animate-spin" />
               {tCommon('loading')}
             </div>
+          ) : bookableProducts.length === 0 && falloDeCarga(productsQuery) ? (
+            <AvisoDeCarga query={productsQuery} hayDatos={false} />
           ) : bookableProducts.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border p-4 text-center space-y-2">
               <p className="text-sm text-muted-foreground">
@@ -568,7 +688,6 @@ export function CreateReservationForm({
                 onClick={() => {
                   setValue('productId', '')
                   setProductSearch('')
-                  clearAppointmentWindow(true)
                 }}
               >
                 {t('form.changeService', { defaultValue: 'Cambiar' })}
@@ -583,8 +702,9 @@ export function CreateReservationForm({
               onChange={setProductSearch}
               onSelect={item => {
                 setValue('productId', item.id)
+                const elegido = bookableProducts.find(p => p.id === item.id)
+                if (elegido?.duration ?? elegido?.durationMinutes) setDuracionAMano(false)
                 setProductSearch('')
-                clearAppointmentWindow(true)
               }}
               onCreateNew={() => setShowServiceTypeSelector(true)}
               createNewLabel={() => t('form.createService', { defaultValue: 'Crear servicio' })}
@@ -629,7 +749,6 @@ export function CreateReservationForm({
                   const mm = String(date.getMonth() + 1).padStart(2, '0')
                   const dd = String(date.getDate()).padStart(2, '0')
                   setValue('date', `${yyyy}-${mm}-${dd}`, { shouldValidate: true })
-                  clearAppointmentWindow()
                 }
               }}
             />
@@ -637,45 +756,55 @@ export function CreateReservationForm({
               value={watchStartTime || undefined}
               onChange={time => {
                 setValue('startTime', time, { shouldValidate: true })
-                // Find matching slot for manually selected time → keep table data
-                const matchingSlot = availableSlots.find(slot => {
-                  const start = DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone)
-                  const slotTime = `${String(start.hour).padStart(2, '0')}:${String(start.minute).padStart(2, '0')}`
-                  return slotTime === time
-                })
-                setSelectedSlot(matchingSlot || null)
-                if (matchingSlot?.availableTables?.length) {
-                  setValue('tableId', matchingSlot.availableTables[0].id)
-                }
               }}
               error={!!errors.startTime}
             />
           </div>
           {/* D111: la hora se pintaba en rojo sin decir qué faltaba. */}
           {errors.startTime && <p className="-mt-2 text-xs text-destructive">{t('form.validation.startTimeRequired')}</p>}
+          {avisoDeHora && (
+            <p role="status" className="-mt-2 text-xs text-amber-700 dark:text-amber-400">
+              {avisoDeHora}
+            </p>
+          )}
+          {avisoDeCarga && (
+            <div role="status" className="flex flex-wrap items-center gap-2">
+              <p className="text-xs text-destructive">{avisoDeCarga}</p>
+              <BotonReintentar query={{ ...(modoSabido ? availabilityQuery : settingsQuery), refetch: reintentarHorarios }} />
+            </div>
+          )}
 
           {/* Duration + Party size + End time info */}
           <div className="flex items-center gap-3 flex-wrap">
             <div className="flex items-center gap-2">
               <Label className="text-xs text-muted-foreground">{t('form.fields.duration', { defaultValue: 'Duración' })}</Label>
               <Select
-                value={String(watch('duration'))}
+                disabled={!!duracionFija}
+                value={String(watchDuration)}
                 onValueChange={v => {
                   setValue('duration', Number(v))
-                  clearAppointmentWindow()
+                  setDuracionAMano(true)
                 }}
               >
-                <SelectTrigger className="w-[88px] h-8 text-xs">
+                <SelectTrigger aria-label={t('form.fields.duration', { defaultValue: 'Duración' })} className="w-[88px] h-8 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {[15, 30, 45, 60, 90, 120, 150, 180].map(min => (
-                    <SelectItem key={min} value={String(min)}>
-                      {min} min
-                    </SelectItem>
-                  ))}
+                  {/* La que se ve, la del servicio y la de los Ajustes también, aunque no sean de las de siempre. */}
+                  {[...new Set([15, 30, 45, 60, 90, 120, 150, 180, Number(watchDuration), duracionPropia ?? deLosAjustes ?? 60])]
+                    .sort((a, b) => a - b)
+                    .map(min => (
+                      <SelectItem key={min} value={String(min)}>
+                        {min} min
+                      </SelectItem>
+                    ))}
                 </SelectContent>
               </Select>
+              {duracionFija && (
+                <span className="text-xs text-muted-foreground">
+                  {t(duracionPropia ? 'form.durationFromService' : 'form.durationFromSettings')}
+                </span>
+              )}
             </div>
             <div className="w-px h-4 bg-border" />
             <div className="flex items-center gap-2">
@@ -691,48 +820,47 @@ export function CreateReservationForm({
                 })}
               />
             </div>
-            {watchStartTime && watch('endTime') && (
+            {inicio.isValid && (
               <>
                 <div className="w-px h-4 bg-border" />
                 <span className="text-xs text-muted-foreground">
-                  {watchStartTime} — {watch('endTime')}
+                  {watchStartTime} — {inicio.plus({ minutes: watchDuration }).toFormat('HH:mm')}
                 </span>
               </>
             )}
           </div>
+          {errors.partySize && <p className="-mt-2 text-xs text-destructive">{t('form.validation.partySizeMin')}</p>}
+
+          {faltaServicio && !watchProductId && modoSabido && <p className="text-xs text-muted-foreground">{t('form.pickServiceFirst')}</p>}
 
           {/* Availability slots — shown as selectable time grid */}
-          {availableSlots.length > 0 && (
+          {horariosPorTocar.length > 0 && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                   {t('form.availableSlots', { defaultValue: 'Horarios disponibles' })}
                 </p>
                 <span className="text-[11px] text-muted-foreground tabular-nums">
-                  {availableSlots.length} {availableSlots.length === 1 ? 'horario' : 'horarios'}
+                  {horariosPorTocar.length} {horariosPorTocar.length === 1 ? 'horario' : 'horarios'}
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto rounded-lg border border-border/50 p-3 bg-muted/20">
-                {availableSlots.map(slot => {
-                  const start = DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone)
-                  const timeStr = `${String(start.hour).padStart(2, '0')}:${String(start.minute).padStart(2, '0')}`
+                {horariosPorTocar.map(slot => {
+                  const timeStr = horaDe(slot)
                   const isSelected = selectedSlot?.startsAt === slot.startsAt
-                  const isCurrentTime = !isSelected && watchStartTime === timeStr
                   const isFull = slot.available === false && slot.reason === 'FULL'
                   return (
                     <button
                       key={slot.startsAt}
                       type="button"
-                      onClick={() => handleSlotSelect(slot)}
+                      onClick={() => setValue('startTime', timeStr, { shouldValidate: true })}
                       className={cn(
                         'inline-flex items-center h-8 px-3 rounded-md text-xs font-medium tabular-nums transition-all duration-150 cursor-pointer',
                         isSelected
                           ? 'bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/30'
                           : isFull
                             ? 'border border-destructive/40 bg-destructive/5 text-destructive hover:bg-destructive/10'
-                            : isCurrentTime
-                              ? 'bg-accent text-accent-foreground ring-1 ring-border'
-                              : 'bg-background text-foreground hover:bg-accent/60 border border-border/60',
+                            : 'bg-background text-foreground hover:bg-accent/60 border border-border/60',
                       )}
                     >
                       {timeStr}
@@ -748,13 +876,13 @@ export function CreateReservationForm({
         {/* Assignment — Mesa (sólo si el negocio tiene; el horario elegido ya trae una puesta y se guarda) + Personal.
             Una debajo de otra: lado a lado, «Sin mesa» no dejaba leer el nombre. */}
         <div className="grid gap-3">
-          {selectedSlot && selectedSlot.availableTables.length > 0 && (
+          {mesasAElegir.length > 0 && (
             <div className="space-y-1.5">
               <Label className="text-xs text-muted-foreground">{mesa.palabra}</Label>
               <TablePicker
-                tables={selectedSlot.availableTables}
-                value={watch('tableId') || ''}
-                onChange={v => setValue('tableId', v)}
+                tables={mesasAElegir}
+                value={mesaElegida?.id ?? ''}
+                onChange={v => setMesaPedida(mesasAElegir.find(table => table.id === v) ?? 'ninguna')}
                 placeholder={t('form.selectTable', { table: mesa.palabra.toLowerCase() })}
                 noneLabel={t('noTable', { table: mesa.palabra.toLowerCase() })}
                 formatLabel={table =>
@@ -768,15 +896,18 @@ export function CreateReservationForm({
             </div>
           )}
 
+          {avisoDeMesa && (
+            <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
+              {avisoDeMesa}
+            </p>
+          )}
+
           <div className="space-y-1.5" data-tour="reservation-staff-picker">
             <Label className="text-xs text-muted-foreground">{t('form.fields.staff', { defaultValue: 'Personal asignado' })}</Label>
             <StaffPicker
               staff={staffSelectionOptions}
               value={watch('assignedStaffId') || ''}
-              onChange={v => {
-                clearAppointmentWindow()
-                setValue('assignedStaffId', v)
-              }}
+              onChange={v => setValue('assignedStaffId', v)}
               placeholder={t('form.selectStaff', { defaultValue: 'Buscar personal…' })}
               noneLabel={t('noStaff', { defaultValue: 'Sin asignar' })}
               isLoading={staffQuery.isLoading || (requiresProductStaffMapping && productStaffQuery.isLoading)}
@@ -878,6 +1009,7 @@ export function CreateReservationForm({
                       {...register('guestEmail')}
                       placeholder={t('form.placeholders.guestEmail', { defaultValue: 'correo@ejemplo.com' })}
                     />
+                    {errors.guestEmail && <p className="text-xs text-destructive">{t('form.validation.emailInvalid')}</p>}
                   </div>
 
                   {/* Special requests */}
@@ -932,37 +1064,34 @@ export function CreateReservationForm({
         onOpenChange={setShowServiceForm}
         mode="create"
         serviceType={newServiceType}
-        onSuccess={productId => {
+        onSuccess={(productId, duracion) => {
           setShowServiceForm(false)
           setValue('productId', productId)
+          if (duracion) setDuracionAMano(false)
           setProductSearch('')
-          clearAppointmentWindow(true)
           queryClient.invalidateQueries({ queryKey: ['products', venueId] })
         }}
       />
 
       <AlertDialog
-        open={pendingOverCapacity !== null}
-        onOpenChange={open => {
-          if (!open) setPendingOverCapacity(null)
-        }}
+        open={!!porConfirmar?.abierta}
+        // El texto se queda mientras la ventana se desvanece.
+        onOpenChange={abierta => setPorConfirmar(actual => actual && { ...actual, abierta })}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t('form.overCapacityTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('form.overCapacityDescription')}</AlertDialogDescription>
+            <AlertDialogTitle>{t(porConfirmar?.aviso ? 'form.saveAnywayTitle' : 'form.overCapacityTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{porConfirmar?.aviso ?? t('form.overCapacityDescription')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t('form.overCapacityCancel')}</AlertDialogCancel>
+            <AlertDialogCancel>{t(porConfirmar?.aviso ? 'form.saveAnywayCancel' : 'form.overCapacityCancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (!pendingOverCapacity) return
-                const pendingData = pendingOverCapacity
-                setPendingOverCapacity(null)
-                createMutation.mutate({ data: pendingData, allowOverCapacity: true })
+                if (!porConfirmar?.abierta) return
+                guardar(porConfirmar.aviso ? porConfirmar.envio : { ...porConfirmar.envio, allowOverCapacity: true })
               }}
             >
-              {t('form.overCapacityConfirm')}
+              {t(porConfirmar?.aviso ? 'form.saveAnywayConfirm' : 'form.overCapacityConfirm')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -989,7 +1118,7 @@ export default function CreateReservation() {
         <div className="flex-1">
           <h1 className="text-2xl font-bold">{t('form.createTitle', { defaultValue: 'Crear cita' })}</h1>
         </div>
-        <Button onClick={() => submitRef.current?.()}>{t('actions.save', { defaultValue: 'Guardar' })}</Button>
+        <BotonGuardarReserva submitRef={submitRef} />
       </div>
 
       <CreateReservationForm submitRef={submitRef} />

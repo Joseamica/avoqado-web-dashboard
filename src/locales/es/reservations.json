@@ -80,6 +80,7 @@
     "edit": "Editar",
     "viewDetails": "Ver Detalles",
     "save": "Guardar",
+    "saving": "Guardando…",
     "saveChanges": "Guardar Cambios",
     "goBack": "Volver"
   },
@@ -157,8 +158,28 @@
     "overCapacityDescription": "El límite de ritmo del negocio ya está lleno. El servidor volverá a validar elegibilidad y disponibilidad del profesionista antes de crear la cita.",
     "overCapacityCancel": "Elegir otro horario",
     "overCapacityConfirm": "Confirmar sobre-agendado",
+    "saveUnknownTitle": "No sabemos si la reserva se guardó",
+    "saveUnknownDescription": "Se cortó la conexión. Vuelve a tocar «Guardar» sin cambiar nada: si ya se había guardado, no se crea otra.",
+    "saveAlreadySentTitle": "Tu reserva anterior quizá ya se guardó",
+    "saveAlreadySentDescription": "Cambiaste algo después de mandarla. Búscala en la lista de reservaciones; si no está, cierra esta ventana y créala de nuevo.",
     "windowChangedTitle": "Cambió la duración del servicio",
-    "windowChangedDescription": "Actualizamos el servicio y la disponibilidad. Selecciona nuevamente un horario antes de guardar."
+    "windowChangedDescription": "Actualizamos el servicio y los horarios. Revisa la hora antes de guardar.",
+    "loadingSlots": "Buscando horarios…",
+    "timeNotListed": "Las {{time}} no están entre los horarios disponibles.",
+    "timePast": "Las {{time}} ya pasaron.",
+    "timePastNotListed": "Las {{time}} ya pasaron y no están entre los horarios disponibles.",
+    "slotsNotLoaded": "No pudimos cargar los horarios.",
+    "tableNotFree": "{{table}} no está libre a esa hora para esas personas.",
+    "staffClearedTitle": "{{name}} no hace este servicio",
+    "staffClearedDescription": "Elige a otra persona o déjala sin asignar.",
+    "savedWithoutTable": "Se guardará sin {{table}}.",
+    "saveAnywayTitle": "¿Guardar así?",
+    "saveAnywayCancel": "Cambiar",
+    "saveAnywayConfirm": "Guardar así",
+    "pickServiceFirst": "Elige un servicio para ver los horarios disponibles.",
+    "durationFromService": "La pone el servicio",
+    "durationFromSettings": "Viene de tus Ajustes",
+    "loadingService": "Estamos cargando el servicio nuevo. Toca «Guardar» en unos segundos."
   },
   "detail": {
     "unpaidOrder": "Falta cobrar {{amount}} de su cuenta {{folio}}.",
@@ -717,7 +738,7 @@
       },
       "deposits": {
         "title": "Depósitos",
-        "description": "Decide si pides depósito al reservar y cómo: retención de tarjeta, monto fijo, porcentaje del total, o solo para grupos grandes. Aplica a ambos tipos."
+        "description": "Decide si pides depósito al reservar y cómo: monto fijo, porcentaje del total, o solo para grupos grandes. Sólo se pide cuando el cliente reserva en línea: lo que agenda tu equipo no lo pide, y las clases se cobran aparte, en su pestaña."
       },
       "publicBooking": {
         "title": "Reservaciones Online",
@@ -733,11 +754,11 @@
       },
       "waitlist": {
         "title": "Lista de espera",
-        "description": "Si una clase o cita se llena, los clientes pueden anotarse a la lista y se les notifica cuando se libera un lugar. Tú defines el orden de prioridad y cuánto tiempo tienen para responder."
+        "description": "Una lista para cuando no hay lugar. Tu equipo apunta a la persona y le avisa cuando se libera uno; tú defines cuántas caben y en qué orden salen."
       },
       "reminders": {
         "title": "Recordatorios",
-        "description": "Envía recordatorios automáticos antes de la reserva (email, SMS o WhatsApp) para reducir las faltas. Elige los canales y cuándo se mandan."
+        "description": "Envía recordatorios automáticos antes de la reserva (email o WhatsApp) para reducir las faltas. Elige los canales y cuándo se mandan."
       },
       "paymentsClasses": {
         "title": "Cobro de las clases",
@@ -767,7 +788,7 @@
     "deposits": {
       "enabled": "Requerir depósito",
       "mode": "Modo de depósito",
-      "modeTooltip": "Define si pides depósito al reservar y de qué tipo: sin depósito, retención de tarjeta, depósito parcial o prepago total.",
+      "modeTooltip": "Define si pides depósito al reservar y de qué tipo: sin depósito, depósito parcial o prepago total. Se pide en las reservas que hace el cliente en línea; las que agenda tu equipo no lo piden, y las clases se cobran aparte, en su pestaña. La retención de tarjeta llega pronto.",
       "modes": {
         "none": "Sin depósito",
         "card_hold": "Retención de tarjeta (próximamente)",
@@ -777,11 +798,12 @@
       "fixedAmount": "Monto fijo",
       "fixedAmountTooltip": "Cantidad fija que el cliente paga como depósito al reservar.",
       "percentage": "Porcentaje",
-      "percentageTooltip": "Porcentaje del total de la reserva que se cobra como depósito.",
+      "percentageTooltip": "Porcentaje del precio del servicio que se cobra como depósito (100 % cobra el total). Una reserva sin servicio no tiene precio: para ésas usa un monto fijo.",
       "partySizeGte": "Para grupos de",
       "partySizeGteHelp": "Solo se exige depósito a partir de este tamaño de grupo. Útil para no fricciones en reservas pequeñas.",
       "paymentWindow": "Ventana de pago",
-      "paymentWindowHelp": "Horas para completar el pago"
+      "paymentWindowHelp": "Horas para completar el pago",
+      "amountRequired": "Elige un monto fijo o un porcentaje (100 % cobra el total). Sin eso no se cobra nada al reservar."
     },
     "publicBooking": {
       "enabled": "Habilitar reservaciones online",
@@ -826,18 +848,16 @@
     },
     "waitlist": {
       "enabled": "Habilitar lista de espera",
-      "enabledTooltip": "Cuando una clase o servicio se llena, los clientes pueden anotarse a la lista de espera y serán notificados si se libera un lugar.",
+      "enabledTooltip": "Una lista para cuando no hay lugar. La lleva tu equipo: apunta a la persona en Reservaciones › Lista de espera y, cuando se libera un lugar, tu equipo le avisa. Avoqado todavía no manda ese aviso solo.",
       "maxSize": "Tamaño máximo",
-      "maxSizeTooltip": "Número máximo de personas que pueden estar simultáneamente en la lista de espera de una misma clase.",
+      "maxSizeTooltip": "Cuántas personas pueden estar esperando al mismo tiempo en tu negocio.",
       "priorityMode": "Modo de prioridad",
-      "priorityModeTooltip": "Orden en que se notifica a la lista cuando se libera un lugar: primero en llegar, por tamaño del grupo o notificación masiva.",
-      "notifyWindow": "Ventana de notificación",
-      "notifyWindowHelp": "Minutos que tiene el cliente para responder"
+      "priorityModeTooltip": "En qué orden sale la lista para que tu equipo sepa a quién avisarle primero: quien llegó primero, los grupos más chicos o sin orden."
     },
     "reminders": {
       "enabled": "Enviar recordatorios",
-      "enabledTooltip": "Envía recordatorios automáticos antes del inicio de la reserva por email, SMS o WhatsApp (según los canales activos).",
-      "channelsTooltip": "Los canales por los que se mandan los recordatorios. Puedes elegir uno o varios. Si dejas todo desactivado, no se envía nada.",
+      "enabledTooltip": "Envía recordatorios automáticos antes del inicio de la reserva por email o WhatsApp (según los canales activos).",
+      "channelsTooltip": "Los canales por los que se mandan los recordatorios. Puedes elegir uno o varios. Para no mandar ninguno, apaga «Enviar recordatorios».",
       "whenToSend": "Cuándo enviar",
       "whenToSendTooltip": "El tiempo de anticipación con el que se envía cada recordatorio. Puedes configurar varios — por ejemplo 24h antes y 2h antes para reforzar.",
       "channels": "Canales",
@@ -847,7 +867,10 @@
         "WHATSAPP": "WhatsApp"
       },
       "minutesBefore": "Enviar antes de",
-      "minutesBeforeHelp": "Minutos antes de la reservación"
+      "minutesBeforeHelp": "Minutos antes de la reservación",
+      "smsNotSent": "Los SMS todavía no se mandan: elige Email o WhatsApp para que el recordatorio salga.",
+      "channelRequired": "Elige al menos un canal. Sin eso no sale ningún recordatorio.",
+      "timeRequired": "Elige al menos un momento de envío. Sin eso no sale ningún recordatorio."
     },
     "saved": "Configuración guardada exitosamente",
     "onlineCharge": {

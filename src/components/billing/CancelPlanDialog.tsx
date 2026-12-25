@@ -36,7 +36,13 @@ export type CancelTarget =
       /** Tiene un cobro sin pagar: su periodo no está pagado y Stripe deja de intentarlo. */
       owes?: boolean
     }
-  | { kind: 'CONTRACT'; name: string; until: string | null }
+  | {
+      kind: 'CONTRACT'
+      name: string
+      until: string | null
+      /** Su renovación no se cobró: se quita hoy. `names`, con las que se cancelan juntas. */
+      unpaid?: { names: string; together: boolean }
+    }
 
 export interface CancelPlanDialogProps {
   open: boolean
@@ -84,9 +90,11 @@ export function CancelPlanDialog({
           tier: target.tierName,
           ...(target.until ? { date: target.until } : {}),
         })
-      : target.until
-        ? t('plan.cancel.reason.subtitleContract', { name: target.name, date: target.until })
-        : t('plan.cancel.reason.subtitleContractNoDate', { name: target.name })
+      : target.unpaid
+        ? t(`plan.cancel.reason.subtitleContractUnpaid${target.unpaid.together ? 'Together' : ''}`, { names: target.unpaid.names })
+        : target.until
+          ? t('plan.cancel.reason.subtitleContract', { name: target.name, date: target.until })
+          : t('plan.cancel.reason.subtitleContractNoDate', { name: target.name })
   const offersDiscount =
     target.kind === 'PLAN' && target.classic && !!onAcceptOffer && reason === 'TOO_EXPENSIVE' && target.retentionOfferEligible
   const confirm = () => {

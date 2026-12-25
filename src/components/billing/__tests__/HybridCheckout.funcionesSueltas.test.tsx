@@ -417,6 +417,7 @@ describe('un plan ya trae lo que lleva', () => {
     await userEvent.click(await casilla(NOMBRE.cfdi))
     await userEvent.click(screen.getByRole('button', { name: 'Ver Plan Pro' }))
     expect(cerrar).toHaveBeenCalledTimes(1)
+    expect(cerrar).toHaveBeenCalledWith('PRO') // en el celular, quien abrió la ventana baja a ESE plan
     unmount()
     montar()
     await userEvent.click(await casilla(NOMBRE.cfdi))
