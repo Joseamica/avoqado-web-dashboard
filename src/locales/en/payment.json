@@ -897,7 +897,8 @@
       "packMoneyReserved": "The pack is refunded on the order, with «Refund pack»."
     },
     "credito": {
-      "REGRESA": "If you refund the whole sale (not counting the tip) before it's prepared, what they paid with their pack goes back to the pack on its own. If you refund only part of it, it doesn't.",
+      "REGRESA": "Once the whole sale is refunded (not counting the tip) before it's prepared, what they paid with their pack goes back to the pack on its own. If any part is left, it doesn't.",
+      "REGRESA_CON_PROPINA": "Once the whole sale is refunded, tip included, before it's prepared, what they paid with their pack goes back to the pack on its own. If any part is left, it doesn't.",
       "NO_REGRESA": "What they paid with their pack doesn't go back on its own. To give it back, use “Adjust Balance” in Credit Packs."
     },
     "packCap": {

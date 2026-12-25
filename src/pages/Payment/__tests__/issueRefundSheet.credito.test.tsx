@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
+import type { ComponentProps } from 'react'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import paymentEn from '@/locales/en/payment.json'
 import paymentEs from '@/locales/es/payment.json'
@@ -24,10 +25,13 @@ import { IssueRefundSheet } from '../IssueRefundSheet'
 
 const NO_REGRESA = 'Lo que pagó con su paquete no regresa solo. Si quieres devolvérselo, usa «Ajustar Balance» en Paquetes de Créditos.'
 const REGRESA =
-  'Si reembolsas toda la venta (sin contar la propina) antes de que se prepare, lo que pagó con su paquete regresa solo a su paquete. Si reembolsas sólo una parte, no regresa.'
+  'Cuando toda la venta quede reembolsada (sin contar la propina) antes de que se prepare, lo que pagó con su paquete regresa solo a su paquete. Si falta una parte, no regresa.'
+const REGRESA_CON_PROPINA =
+  'Cuando toda la venta quede reembolsada, con la propina, antes de que se prepare, lo que pagó con su paquete regresa solo a su paquete. Si falta una parte, no regresa.'
 
 const conCredito = (credito?: string) => get.mockResolvedValue({ data: { success: true, data: [], ...(credito ? { credito } : {}) } })
-const hoja = (qc: QueryClient, open: boolean) => (
+type Extra = Partial<ComponentProps<typeof IssueRefundSheet>>
+const hoja = (qc: QueryClient, open: boolean, extra: Extra) => (
   <QueryClientProvider client={qc}>
     <IssueRefundSheet
       venueId="v1"
@@ -39,13 +43,14 @@ const hoja = (qc: QueryClient, open: boolean) => (
       open={open}
       onOpenChange={() => {}}
       onRefunded={() => {}}
+      {...extra}
     />
   </QueryClientProvider>
 )
-const abrir = (open = true) => {
+const abrir = (open = true, extra: Extra = {}) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const { rerender } = render(hoja(qc, open))
-  return (abierta: boolean) => rerender(hoja(qc, abierta))
+  const { rerender } = render(hoja(qc, open, extra))
+  return (abierta: boolean) => rerender(hoja(qc, abierta, extra))
 }
 
 describe('IssueRefundSheet: el crédito de lo pagado con un paquete', () => {
@@ -89,11 +94,54 @@ describe('IssueRefundSheet: el crédito de lo pagado con un paquete', () => {
     expect(await screen.findByText(REGRESA)).toBeInTheDocument()
   })
 
+  // Por importe y con la casilla marcada, el SERVIDOR reparte: escribir sólo lo de la venta deja una parte sin devolver.
+  it('🔴 por importe con «Incluir propina» marcada pide también la propina; desmarcada, por productos o sin propina, no', async () => {
+    conCredito('REGRESA')
+    abrir(true, { maxRefundable: 85, paymentTipAmount: 5, remainingTipAmount: 5 })
+    const user = userEvent.setup()
+    const dice = (texto: string) => {
+      expect(screen.getByText(texto)).toBeInTheDocument()
+      expect(screen.queryByText(texto === REGRESA ? REGRESA_CON_PROPINA : REGRESA)).not.toBeInTheDocument()
+    }
+    const manda = async () => {
+      post.mockClear()
+      await user.click(screen.getByRole('button', { name: 'Reembolsar' }))
+      await waitFor(() => expect(post).toHaveBeenCalled())
+      return post.mock.calls[0][1]
+    }
+    await screen.findByText(REGRESA)
+    dice(REGRESA)
+
+    await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))
+    dice(REGRESA_CON_PROPINA)
+    await user.type(screen.getByRole('textbox'), '80')
+    await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
+    expect(await manda()).not.toHaveProperty('tipRefundCents')
+
+    await user.click(screen.getByRole('checkbox', { name: /Incluir propina/ }))
+    dice(REGRESA)
+    expect(await manda()).toMatchObject({ amount: 8000, tipRefundCents: 0 })
+
+    await user.click(screen.getByRole('checkbox', { name: /Incluir propina/ }))
+    dice(REGRESA_CON_PROPINA)
+    await user.click(screen.getByRole('button', { name: 'Reembolsar productos' }))
+    dice(REGRESA)
+  })
+
+  it('por importe sin propina: la venta, a secas', async () => {
+    conCredito('REGRESA')
+    abrir()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reembolsos por importe' }))
+    expect(await screen.findByText(REGRESA)).toBeInTheDocument()
+  })
+
   it('en inglés también', async () => {
     await i18next.changeLanguage('en')
     conCredito('REGRESA')
-    abrir()
-    expect(await screen.findByText(/^If you refund the whole sale \(not counting the tip\) before it's prepared/)).toBeInTheDocument()
+    abrir(true, { orderItems: [], paymentTipAmount: 5 })
+    expect(await screen.findByText(/^Once the whole sale is refunded, tip included, before it's prepared/)).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: /Include tip/ }))
+    expect(screen.getByText(/^Once the whole sale is refunded \(not counting the tip\) before it's prepared/)).toBeInTheDocument()
   })
 
   it('sin el campo (nada de paquete, o un servidor anterior), o con un valor que no conoce, no dice nada', async () => {

@@ -122,7 +122,6 @@ export function IssueRefundSheet({
       (await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`)).data.credito ?? null,
     enabled: open,
   })
-  const creditoTexto = credito ? t(`refund.credito.${credito}`, { defaultValue: '' }) : ''
 
   const [tab, setTab] = useState<Tab>('amount')
   const [itemStep, setItemStep] = useState<ItemStep>('select')
@@ -136,13 +135,19 @@ export function IssueRefundSheet({
   // tip. ON → backend default (proportional split). OFF → send tipRefundCents=0
   // so the refund pulls 100% from the sale portion and the staff tip stays.
   const [includeTip, setIncludeTip] = useState(true)
+  /** Por importe y con la casilla marcada, el SERVIDOR reparte el importe entre la venta y la propina. */
+  const repartePropina = tab === 'amount' && paymentTipAmount > 0 && includeTip
+  // Repartido, reembolsar sólo lo que vale la venta la deja incompleta: ahí la condición pide también la propina.
+  const creditoTexto = credito
+    ? t(`refund.credito.${credito === 'REGRESA' && repartePropina ? 'REGRESA_CON_PROPINA' : credito}`, { defaultValue: '' })
+    : ''
   // «Por importe» topa en lo que sale SIN tocar el dinero del paquete: la venta que queda (hasta el tope del paquete) más, con la casilla
   // marcada, la propina que queda (el servidor manda a la propina lo que pase de la venta). El tope del folio es sólo de venta.
   const ventaSinPaquete = conPaquete && topeSinPaquete != null ? Math.min(remainingSaleAmount, Math.max(0, topeSinPaquete)) : undefined
   const maxPorImporte =
     ventaSinPaquete === undefined
       ? maxRefundable
-      : Math.min(maxRefundable, ventaSinPaquete + (includeTip && paymentTipAmount > 0 ? remainingTipAmount : 0))
+      : Math.min(maxRefundable, ventaSinPaquete + (repartePropina ? remainingTipAmount : 0))
   const sinTope = conPaquete && topeSinLeer !== undefined
   // Casilla «Incluir propina» del reembolso POR ARTÍCULOS. null = el cajero aún no la tocó (manda el
   // valor por defecto); true/false = su elección, que se respeta hasta cerrar la hoja.
@@ -211,7 +216,7 @@ export function IssueRefundSheet({
         body.amount = Math.round(parsedAmount * 100)
         // When the user unchecks "Incluir propina" on a payment that had tip,
         // force the backend split to pull 100% from sale (staff tip untouched).
-        if (paymentTipAmount > 0 && !includeTip) {
+        if (paymentTipAmount > 0 && !repartePropina) {
           body.tipRefundCents = 0
         }
       } else {
