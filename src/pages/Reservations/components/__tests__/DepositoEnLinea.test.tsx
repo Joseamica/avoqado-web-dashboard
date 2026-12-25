@@ -14,6 +14,7 @@ import { BreadcrumbProvider } from '@/context/BreadcrumbContext'
 import reservationsEn from '@/locales/en/reservations.json'
 import commonEs from '@/locales/es/common.json'
 import reservationsEs from '@/locales/es/reservations.json'
+import { RATO_DEL_DOBLE_CLIC_MS } from '@/lib/llaveDeEnvio'
 import type { DepositDecision, Reservation } from '@/types/reservation'
 
 const red = vi.hoisted(() => ({
@@ -63,6 +64,7 @@ const DEVOLVER = 'Se le devuelven'
 const QUEDAR = 'El negocio se los queda'
 const SI_VINO_DESCONTADO = 'Sí vino: ya se los descontamos'
 const CONFIRMAR = 'Confirmar Cancelación'
+const NO_SE_GUARDO = 'No se guardó qué hacer con su dinero. Revisa la reservación.'
 
 const decision = (extra: Partial<DepositDecision> = {}): Pick<Reservation, 'depositDecision'> => ({
   depositDecision: { amount: '300', options: [], onCancel: 'REFUND', cancelOptions: [], noShowOptions: ['REFUND', 'KEEP'], ...extra },
@@ -222,6 +224,50 @@ describe('Cancelar una cita que el cliente ya pagó en línea', () => {
     fireEvent.click(confirmar())
     expect(svc.cancelReservation).not.toHaveBeenCalled()
     expect(svc.getReservation).toHaveBeenCalledTimes(2)
+  })
+
+  it('eligió que se los queda y al releer sólo queda devolverle: no se devuelve hasta que lo diga', async () => {
+    await abrirFicha(cita(pregunta(['REFUND', 'KEEP'])))
+    let contestar: (r: unknown) => void = () => {}
+    svc.getReservation.mockReturnValueOnce(new Promise(listo => (contestar = listo)))
+    svc.cancelReservation.mockReturnValue(new Promise(() => {}))
+    const ventana = await abrirCancelar()
+    fireEvent.click(opcion(QUEDAR)!)
+    expect(confirmar().disabled).toBe(false)
+
+    contestar(cita())
+    await waitFor(() => expect(opcion(QUEDAR)).toBeNull())
+    expect(confirmar().disabled).toBe(true)
+    fireEvent.click(confirmar())
+    expect(svc.cancelReservation).not.toHaveBeenCalled()
+
+    // La salida está ahí mismo: contestar otra vez.
+    expect(ventana.getByRole('radiogroup', { name: QUE_HACEMOS })).toBeTruthy()
+    expect(marcadas()).toEqual([])
+    fireEvent.click(opcion(DEVOLVER)!)
+    fireEvent.click(confirmar())
+    await waitFor(() => expect(svc.cancelReservation.mock.calls).toEqual([['v1', 'r1', undefined, 'REFUND']]))
+  })
+
+  it('otra persona la cancela con la ventana abierta: se cierra, y lo que falta contestar se ve en la ficha', async () => {
+    await abrirFicha(cita(pregunta(['REFUND', 'KEEP'])))
+    let contestar: (r: unknown) => void = () => {}
+    svc.getReservation.mockReturnValueOnce(new Promise(listo => (contestar = listo)))
+    await abrirCancelar()
+    contestar(cita({ status: 'CANCELLED', ...decision({ options: ['REFUND', 'KEEP'], onCancel: null, noShowOptions: [] }) }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.getByRole('region', { name: QUE_HACEMOS })).toBeTruthy()
+    expect(svc.cancelReservation).not.toHaveBeenCalled()
+  })
+
+  it('se canceló, pero su dinero sigue sin decidir: lo dice', async () => {
+    await abrirFicha(cita(pregunta(['REFUND', 'KEEP'])))
+    svc.cancelReservation.mockImplementation(cancelada())
+    await abrirCancelar()
+    fireEvent.click(opcion(QUEDAR)!)
+    fireEvent.click(confirmar())
+    await waitFor(() => expect(avisos()).toEqual([NO_SE_GUARDO]))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('cerrarla y abrirla otra vez: nada marcado', async () => {
@@ -451,6 +497,16 @@ describe('La ficha pregunta por lo que ya pagó', () => {
       expect(screen.queryByRole('button', { name: 'No se presentó' })).toBeNull()
     })
 
+    it('la marcó, pero lo de su dinero no se guardó (perdió el permiso en ese rato): lo dice y relee', async () => {
+      await abrir()
+      svc.markNoShow.mockImplementation(queda({ status: 'NO_SHOW' }, false))
+      fireEvent.click(opcion(DEVOLVER)!)
+      fireEvent.click(aceptar())
+      await waitFor(() => expect(avisos()).toEqual([NO_SE_GUARDO]))
+      await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+
     it('sin permiso de cancelar: la marca, y la ventana dice que su dinero queda sin decidir y quién contesta', async () => {
       red.permisos = ['reservations:read', 'reservations:update']
       await abrir()
@@ -635,6 +691,41 @@ describe('La ficha pregunta por lo que ya pagó', () => {
       expect(botones()).toEqual([GUARDAR])
       expect(screen.queryByText(PIDE)).toBeNull()
     })
+
+    it('«Sí vino», llegó y su cuenta no se abrió: se puede intentar otra vez, y ya no se ofrece devolverle ni quedárselos', async () => {
+      const fue = { startsAt: '2026-03-15T14:00:00.000Z', endsAt: '2026-03-15T15:00:00.000Z' }
+      await abrirFicha(pide(['REFUND', 'KEEP', ...DE_LA_CAJA], { status: 'NO_SHOW', ...fue }))
+      svc.checkIn.mockImplementation(async () => {
+        relecturaDetenida()
+        return { ...cita({ status: 'CHECKED_IN', ...fue }), orderError: 'No se abrió' }
+      })
+      tocar('Sí vino')
+      tocar(TODAVIA)
+      await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(within(panel()!).getByText(EN_CAJA)).toBeTruthy())
+      expect(opciones()).toEqual([])
+      expect(botones().map(b => b!.split('Se ')[0])).toEqual([TODAVIA, `${FALTABA}No se cobra ni se devuelve nada`, TODO])
+
+      // `useCandado` descarta el doble clic durante un rato.
+      await new Promise(listo => setTimeout(listo, RATO_DEL_DOBLE_CLIC_MS))
+      tocar(TODAVIA)
+      await waitFor(() => expect(svc.checkIn).toHaveBeenCalledTimes(2))
+    })
+
+    it.each(['CANCELLED', 'NO_SHOW'] as const)(
+      '%s: contestó que se le devuelva y sigue pagado: dice que no se guardó, relee y sigue preguntando',
+      async status => {
+        await abrirFicha(pide(['REFUND', 'KEEP'], { status }))
+        const llamada = status === 'NO_SHOW' ? svc.markNoShow : svc.refundDepositRequest
+        llamada.mockImplementation(queda({ status }, status === 'CANCELLED'))
+        fireEvent.click(opcion(DEVOLVER)!)
+        fireEvent.click(guardar())
+        await waitFor(() => expect(avisos()).toEqual([NO_SE_GUARDO]))
+        await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
+        expect(opciones()).toHaveLength(2)
+        expect(marcadas()).toEqual([])
+      },
+    )
 
     it('alguien contestó antes: dice qué contestó, relee y no deja nada marcado', async () => {
       await abrirFicha(pide(['REFUND', 'KEEP'], { status: 'CANCELLED' }))

@@ -51,6 +51,7 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
 import type { DepositAnswer, RescheduleNotificationChannel, Reservation } from '@/types/reservation'
+import { avisoSinGuardar } from './avisoDeDevolucion'
 import { comoQuedo, depositoAlCancelar, depositoAlNoVenir, palabraDelDeposito, yaContestada } from './destinoDelDeposito'
 import { useMesaDelGiro } from './mesa-del-giro'
 import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, dudaYaResuelta, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
@@ -221,9 +222,9 @@ function FichaDeReserva() {
       deposit
         ? reservationService.markNoShow(venueId, reservationId!, undefined, deposit)
         : reservationService.markNoShow(venueId, reservationId!),
-    onSuccess: marcada => {
+    onSuccess: (marcada, deposit) => {
       pintarComoQuedo(marcada)
-      toast({ title: t('toasts.noShowSuccess') })
+      toast((deposit && avisoSinGuardar(t, marcada)) || { title: t('toasts.noShowSuccess') })
       setShowNoShowDialog(false)
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
@@ -273,9 +274,9 @@ function FichaDeReserva() {
         ? reservationService.cancelReservation(venueId, id, motivo, deposit)
         : reservationService.cancelReservation(venueId, id, motivo),
     networkMode: 'always',
-    onSuccess: cancelada => {
+    onSuccess: (cancelada, { deposit }) => {
       pintarComoQuedo(cancelada)
-      toast({ title: t('toasts.cancelSuccess') })
+      toast((deposit && avisoSinGuardar(t, cancelada)) || { title: t('toasts.cancelSuccess') })
       setShowCancelDialog(false)
       setCancelReason('')
       releerTodo(cancelada.id)
@@ -933,7 +934,8 @@ function FichaDeReserva() {
 
       {/* Cancel Dialog */}
       {/* QA r9 (red lenta): la confirmación no se cierra al tocar; se queda en gris con «Cancelando…» hasta que el SERVIDOR contesta. */}
-      <AlertDialog open={showCancelDialog} onOpenChange={open => !cancelMutation.isPending && setShowCancelDialog(open)}>
+      {/* hz:0e9fdf20:D4: si otra persona la cancela con esto abierto, ya no hay nada que cancelar: lo que falte contestar está en la ficha. */}
+      <AlertDialog open={showCancelDialog && canCancel} onOpenChange={open => !cancelMutation.isPending && setShowCancelDialog(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('detail.cancel.title')}</AlertDialogTitle>

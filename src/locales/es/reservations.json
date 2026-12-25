@@ -266,6 +266,7 @@
         "hint": "No se devuelve nada ni se le escribe. No se puede cambiar"
       },
       "leftOpen": "Sus {{amount}} quedan sin decidir: pide a un gerente que conteste en la reservación.",
+      "notSaved": "No se guardó qué hacer con su dinero. Revisa la reservación.",
       "save": "Guardar respuesta",
       "came": "Sí vino",
       "back": "Regresar"

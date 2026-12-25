@@ -6,6 +6,8 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import type { DepositAnswer, Reservation } from '@/types/reservation'
 import { Currency } from '@/utils/currency'
 
+import { depositoAlCancelar } from '../destinoDelDeposito'
+
 interface DestinoDelDepositoProps {
   reservation: Reservation
   opciones: DepositAnswer[]
@@ -65,6 +67,7 @@ export function DepositoAlCancelar(props: Omit<DestinoDelDepositoProps, 'opcione
   const { t } = useTranslation('reservations')
   const decision = props.reservation.depositDecision
   if (!decision?.onCancel) return null
-  if (decision.onCancel === 'ASK') return <DestinoDelDeposito {...props} opciones={decision.cancelOptions} />
+  const { opciones } = depositoAlCancelar(decision, props.valor)
+  if (opciones.length) return <DestinoDelDeposito {...props} opciones={opciones} />
   return <p className="text-sm">{t('detail.depositDecision.willRefund', { amount: Currency(Number(decision.amount)) })}</p>
 }

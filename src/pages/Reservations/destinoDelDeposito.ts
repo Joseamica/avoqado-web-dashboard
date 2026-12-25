@@ -4,15 +4,18 @@ import type { DepositAnswer, DepositDecision, Reservation } from '@/types/reserv
 
 /**
  * hz:0e9fdf20:D4: qué viaja al cancelar, según lo que está pintado: si la ventana dijo «Se le devuelven», eso se manda, aunque el
- * SERVIDOR ya fuera a preguntar. `falta`: se pregunta y nadie ha contestado algo que todavía se pueda.
+ * SERVIDOR ya fuera a preguntar. `falta`: se pregunta (`opciones`) y nadie ha contestado algo que todavía se pueda. Si ya había contestado
+ * y al releer sólo queda devolverle, se le vuelve a preguntar: pudo elegir otra cosa.
  */
 export function depositoAlCancelar(
   d: Reservation['depositDecision'],
   valor: DepositAnswer | null,
-): { deposit?: DepositAnswer; falta: boolean } {
-  if (d?.onCancel === 'REFUND') return { deposit: 'REFUND', falta: false }
-  if (d?.onCancel !== 'ASK') return { falta: false }
-  return valor && d.cancelOptions.includes(valor) ? { deposit: valor, falta: false } : { falta: true }
+): { deposit?: DepositAnswer; falta: boolean; opciones: DepositAnswer[] } {
+  if (!d?.onCancel) return { falta: false, opciones: [] }
+  if (d.onCancel === 'REFUND' && !valor) return { deposit: 'REFUND', falta: false, opciones: [] }
+  const opciones: DepositAnswer[] = d.onCancel === 'ASK' ? d.cancelOptions : ['REFUND']
+  const deposit = opciones.find(opcion => opcion === valor)
+  return { deposit, falta: !deposit, opciones }
 }
 
 /**

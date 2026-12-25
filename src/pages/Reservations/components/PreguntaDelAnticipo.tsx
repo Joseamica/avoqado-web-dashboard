@@ -10,7 +10,7 @@ import type { DepositAnswer, DepositDecision, Reservation } from '@/types/reserv
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
-import { avisoDeDevolucion } from '../avisoDeDevolucion'
+import { avisoDeDevolucion, avisoSinGuardar } from '../avisoDeDevolucion'
 import { comoQuedo, depositoAlNoVenir, palabraDelDeposito } from '../destinoDelDeposito'
 import { useAccionDelAnticipo, type Aviso, type PropsDelAnticipo } from '../useAccionDelAnticipo'
 import { Ventana } from './AnticipoCard'
@@ -122,7 +122,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
           ? reservationService.markNoShow(venueId, id, true, deposit)
           : reservationService.markNoShow(venueId, id, true))
         pintar({ ...contestada, ...comoQuedo(marcada) })
-        return { title: t('toasts.noShowSuccess') }
+        return (deposit && avisoSinGuardar(t, marcada)) || { title: t('toasts.noShowSuccess') }
       },
     },
   ]
@@ -133,8 +133,9 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   // sólo quedaría quedarse con el dinero: mejor que conteste un gerente.
   const puedeModificar = can('reservations:update')
   const puedeDecidir = puedeCancelar && (puedeModificar || status !== 'NO_SHOW')
+  // Si ya llegó, lo que queda es la caja: lo de su dinero era de cuando no había venido.
   const destinos = (['REFUND', 'KEEP', 'SETTLED'] as const).filter(
-    opcion => sePuede(opcion, false) && (opcion !== 'SETTLED' || puedeModificar),
+    opcion => !yaLlego && sePuede(opcion, false) && (opcion !== 'SETTLED' || puedeModificar),
   )
   if (destinos.length && !(siVino && deLaCaja.length)) {
     const contestado = destinos.find(opcion => opcion === destino)
@@ -149,8 +150,10 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
     }
     const guardar = (cual: DepositAnswer) =>
       correr(async () => {
-        const quedo = comoQuedo(await enviar[cual]())
-        pintar({ ...contestada, ...quedo })
+        const quedo = await enviar[cual]()
+        const sinGuardar = avisoSinGuardar(t, quedo)
+        if (sinGuardar) return sinGuardar
+        pintar({ ...contestada, ...comoQuedo(quedo) })
         // Cómo quedó, no qué se pidió: si otra persona acababa de contestar que se los queda, no hay ninguna devolución.
         if (quedo.refundStatus) return avisoDeDevolucion(t, quedo.refundStatus)
         return { title: t(quedo.depositSettledAt ? 'detail.prepayment.settled' : `depositStatus.${quedo.depositStatus}`) }
