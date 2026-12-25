@@ -120,7 +120,7 @@ describe('Crear', () => {
     llenarLoDemas()
     cantidad(8)
     expect(selector).toHaveTextContent('Hatha')
-    expect(screen.queryByText(/en total|La clienta recibe/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/en total|El cliente recibe/)).not.toBeInTheDocument()
     guardar()
     expect(await renglonesQueManda(paquetes.createCreditPack)).toStrictEqual([
       { productId: 'hatha', alsoProductIds: [], quantity: 8, unlimited: false },
@@ -145,16 +145,16 @@ describe('Crear', () => {
     ])
   })
 
-  it('dice «8 en total, en cualquiera de estas 6.» y «La clienta recibe: 8 en Ashtanga, Hatha y 4 más.»; en Ilimitado, «Sin límite…»', async () => {
+  it('dice «8 en total, en cualquiera de estas 6.» y «El cliente recibe: 8 en Ashtanga, Hatha y 4 más.»; en Ilimitado, «Sin límite…»', async () => {
     pintar()
     await marcar(0, ...SEIS)
     cantidad(8)
     expect(screen.getByText('8 en total, en cualquiera de estas 6.')).toBeInTheDocument()
-    expect(screen.getByText('La clienta recibe: 8 en Ashtanga, Hatha y 4 más.')).toBeInTheDocument()
+    expect(screen.getByText('El cliente recibe: 8 en Ashtanga, Hatha y 4 más.')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('switch', { name: 'Ilimitado' }))
     expect(screen.getByText('Sin límite, en cualquiera de estas 6.')).toBeInTheDocument()
-    expect(screen.getByText('La clienta recibe: sin límite en Ashtanga, Hatha y 4 más.')).toBeInTheDocument()
+    expect(screen.getByText('El cliente recibe: sin límite en Ashtanga, Hatha y 4 más.')).toBeInTheDocument()
     expect(screen.queryByText(/8 en total/)).not.toBeInTheDocument()
 
     llenarLoDemas()
@@ -178,7 +178,7 @@ describe('Crear', () => {
     pintar()
     await marcar(0, HATHA, YIN)
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '' } })
-    expect(screen.queryByText(/en total|La clienta recibe/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/en total|El cliente recibe/)).not.toBeInTheDocument()
   })
 
   it('con algo que no es clase dice «estos», y avisa que ese crédito también empieza la vigencia', async () => {
@@ -213,17 +213,17 @@ describe('Crear', () => {
 })
 
 describe('Editar', () => {
-  it('seis renglones de 8: «La clienta recibe: 8 de Hatha, 8 de Yin, 8 de Vinyasa… (48)»', async () => {
+  it('seis renglones de 8: «El cliente recibe: 8 de Hatha, 8 de Yin, 8 de Vinyasa… (48)»', async () => {
     paquetes.getCreditPack.mockResolvedValue(paquete(SEIS.map(c => renglon(c))))
     pintar('pk1')
-    expect(await screen.findByText('La clienta recibe: 8 de Hatha, 8 de Yin, 8 de Vinyasa… (48)')).toBeInTheDocument()
+    expect(await screen.findByText('El cliente recibe: 8 de Hatha, 8 de Yin, 8 de Vinyasa… (48)')).toBeInTheDocument()
   })
 
   it('más de tres renglones y uno Ilimitado: no suma un total, y la frase no acaba en «….»', async () => {
     const ilimitado = { ...renglon(ASHTANGA, 99_999), unlimited: true }
     paquetes.getCreditPack.mockResolvedValue(paquete([...[HATHA, YIN, VINYASA].map(c => renglon(c)), ilimitado], { validityDays: 30 }))
     pintar('pk1')
-    expect(await screen.findByText(/La clienta recibe/)).toHaveTextContent(/^La clienta recibe: 8 de Hatha, 8 de Yin, 8 de Vinyasa…$/)
+    expect(await screen.findByText(/El cliente recibe/)).toHaveTextContent(/^El cliente recibe: 8 de Hatha, 8 de Yin, 8 de Vinyasa…$/)
   })
 
   it('pinta las seis, también la que no viene entre los primeros 200 productos, y se pueden quitar', async () => {
@@ -267,7 +267,7 @@ describe('Editar', () => {
     pintar('pk1')
     const [selector] = await selectores()
     expect(selector).toHaveTextContent(/^Hatha$/)
-    expect(screen.queryByText(/en total|La clienta recibe/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/en total|El cliente recibe/)).not.toBeInTheDocument()
     cantidad(10)
     guardar()
     expect(await renglonesQueManda(paquetes.updateCreditPack)).toStrictEqual([

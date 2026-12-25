@@ -48,7 +48,7 @@ import { SettingsTab } from '../components/SettingsTab'
 const CASILLA = 'Cobrar con tarjeta aunque no haya nadie en caja'
 const AL_LLEGAR = 'Recibir pedidos aunque no haya nadie en caja'
 const NO_COBRA_ANTES = /No se cobra nada antes\./
-const SOLO_APARTA = /^La clienta paga con tarjeta al pedir: su dinero se aparta/
+const SOLO_APARTA = /^El cliente paga con tarjeta al pedir: su dinero se aparta/
 const COMISION = /Los reembolsos no regresan la comisión del cobro\./
 
 /** Todo listo para prenderla: «No, entran solos», «al llegar» y «Pagar en línea» prendidas, con una caja capaz. */
@@ -256,7 +256,7 @@ describe('SettingsTab · Cobrar con tarjeta aunque no haya nadie en caja (hz:be9
     expect(screen.queryByText(SOLO_APARTA)).toBeNull()
     expect(
       screen.getByText(
-        'La clienta paga con tarjeta al pedir. Si hay una caja atendiendo, su dinero se aparta y se cobra cuando la caja abre su pedido; si nadie lo abre en 10 minutos, se libera y no se le cobra. Si no hay nadie en caja, se le cobra al pedir.',
+        'El cliente paga con tarjeta al pedir. Si hay una caja atendiendo, su dinero se aparta y se cobra cuando la caja abre su pedido; si nadie lo abre en 10 minutos, se libera y no se le cobra. Si no hay nadie en caja, se le cobra al pedir.',
       ),
     ).toBeInTheDocument()
   })
@@ -298,16 +298,19 @@ describe('SettingsTab · Cobrar con tarjeta aunque no haya nadie en caja (hz:be9
   describe('«Estado de la tienda» sin caja conectada (N1)', () => {
     const SIGUE = 'Sin caja conectada: la tienda sigue recibiendo pedidos y se preparan cuando el cliente llega.'
     const DE_SIEMPRE = 'Sin aparato conectado: deja la Bandeja abierta y visible en una computadora o tableta para recibir pedidos'
+    // hz:24d26862:D3: con «No, entran solos» la Bandeja no la mantiene abierta: esta pantalla ya lo decía más abajo y arriba decía lo contrario.
+    const SOLOS =
+      'Sin aparato conectado: la tienda recibe pedidos mientras una terminal o un POS con «Pedidos por pagar» esté conectado y con la caja abierta'
     const estado = () => document.querySelector('[data-tour="online-ordering-store-status"]')!.textContent!.replace(/^[^:]*: /, '')
 
     it.each([
       ['prendido «al llegar»', ajustes(), SIGUE],
       ['y se cobra al pedir', prendida({}, { offeredNow: true }), `${SIGUE} Si paga con tarjeta, se le cobra al pedir.`],
       ['la tarjeta prendida que ahora no se ofrece', prendida(), SIGUE],
-      ['apagado «al llegar»', prendida({ prepareOnArrival: false }), DE_SIEMPRE],
-      ['ninguna caja puede recibirlos', ajustes({ alLlegarBloqueo: 'NO_AL_LLEGAR_DEVICE' }), DE_SIEMPRE],
+      ['apagado «al llegar»', prendida({ prepareOnArrival: false }), SOLOS],
+      ['ninguna caja puede recibirlos', ajustes({ alLlegarBloqueo: 'NO_AL_LLEGAR_DEVICE' }), SOLOS],
       ['«Mi equipo» con la casilla guardada', ajustes({ requiresAcceptance: true }), DE_SIEMPRE],
-      ['servidor viejo', ajustes({ prepareOnArrival: undefined, cardAlLlegar: undefined, cardLlegada: undefined }), DE_SIEMPRE],
+      ['servidor viejo', ajustes({ prepareOnArrival: undefined, cardAlLlegar: undefined, cardLlegada: undefined }), SOLOS],
     ])('dice si sigue recibiendo · %s', async (_caso, s, texto) => {
       await abrir(s)
       expect(estado()).toBe(texto)

@@ -10,7 +10,7 @@ export function ClassLayoutPreview({ layout }: { layout: LayoutConfig }) {
 
   return (
     <div className="space-y-2 border-t border-input bg-muted/20 px-4 py-3">
-      <p className="text-xs font-medium text-muted-foreground">{t('layout.previewTitle', { defaultValue: 'Así lo verá tu clienta' })}</p>
+      <p className="text-xs font-medium text-muted-foreground">{t('layout.previewTitle', { defaultValue: 'Así lo verá tu cliente' })}</p>
       <div className="mx-auto w-full max-w-xs space-y-2">
         {layout.showInstructor && (
           <div className="rounded-md bg-primary/10 py-1 text-center text-[11px] font-medium text-primary">

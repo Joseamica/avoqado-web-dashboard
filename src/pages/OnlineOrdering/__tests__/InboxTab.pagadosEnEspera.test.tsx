@@ -285,7 +285,7 @@ describe('InboxTab · pagados con la caja apagada (hz:be9ff982:D1)', () => {
     getInbox.mockResolvedValue(inbox([sinLlegada()], { sinLlegada: 1 }))
     const { releer } = renderTab()
     const uno = await screen.findByTestId('aviso-sin-llegada')
-    expect(uno).toHaveTextContent('si la clienta sí se lo llevó, márcalo como entregado')
+    expect(uno).toHaveTextContent('si el cliente sí se lo llevó, márcalo como entregado')
     expect(uno).toHaveTextContent(dice)
     expect(uno).not.toHaveTextContent(noDice)
     getInbox.mockResolvedValue(inbox([sinLlegada()], { sinLlegada: 3 }))
@@ -375,7 +375,7 @@ describe('InboxTab · pagados con la caja apagada (hz:be9ff982:D1)', () => {
       renderTab()
       await abrirEntrega()
       const dialogo = screen.getByRole('alertdialog')
-      expect(dialogo).toHaveTextContent('¿La clienta sí se llevó su pedido?')
+      expect(dialogo).toHaveTextContent('¿El cliente sí se llevó su pedido?')
       expect(dialogo).toHaveTextContent('Se descuenta del inventario. No se manda a cocina ni se mueve dinero.')
       expect(dialogo).toHaveTextContent(/W\s?7\s?K\s?Q\s?2/)
       await userEvent.click(within(dialogo).getByRole('button', { name: 'Volver' }))
@@ -731,6 +731,21 @@ describe('InboxTab · pagados con la caja apagada (hz:be9ff982:D1)', () => {
       renderTab()
       expect(await screen.findByText(DE_SIEMPRE)).toBeInTheDocument()
       expect(screen.getByText(LA_MANTIENE_LA_CAJA)).toBeInTheDocument()
+    })
+
+    it('hz:24d26862:D3: sin caja, si otra persona prende la casilla el texto se corrige solo', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        con(tienda('OFFLINE'))
+        getSettings.mockResolvedValue(ajustes({ prepareOnArrival: false }))
+        renderTab()
+        expect(await screen.findByText(DE_SIEMPRE)).toBeInTheDocument()
+        getSettings.mockResolvedValue(ajustes())
+        await act(() => vi.advanceTimersByTimeAsync(31_000))
+        expect(await screen.findByText(SIGUE)).toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('🔴 mientras los ajustes no cargan no afirma ninguna de las dos cosas', async () => {

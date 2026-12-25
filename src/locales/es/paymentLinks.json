@@ -13,7 +13,7 @@
     "setupStripe": "Conectar Stripe ahora"
   },
   "list": {
-    "garment": "Prenda: {{name}} · la clienta elige talla",
+    "garment": "Prenda: {{name}} · el cliente elige talla",
     "columns": {
       "title": "Título",
       "amount": "Monto",
@@ -191,15 +191,15 @@
     "selectProduct": "Selecciona o crea un producto nuevo",
     "searchProducts": "Buscar productos...",
     "noProducts": "No se encontraron productos",
-    "sizeChoice": "La clienta elige talla",
-    "groupNote": "En una liga por prenda la clienta escoge la talla; no lleva descuento ni extras",
+    "sizeChoice": "El cliente elige talla",
+    "groupNote": "En una liga por prenda el cliente escoge la talla; no lleva descuento ni extras",
     "groupReusable": "Reutilizable",
     "groupReusableHint": "Una liga por prenda se puede pagar varias veces",
     "groupRemove": "Quitar prenda",
     "groupLocked": "Liga por prenda · plan {{plan}}",
     "groupLockedFuera": "Liga por prenda · fuera de los planes",
-    "groupLockedHint": "La clienta elige la talla al pagar. Sube a {{plan}} para usarla.",
-    "groupLockedHintFuera": "La clienta elige la talla al pagar. Ya no se incluye en los planes: escríbenos.",
+    "groupLockedHint": "El cliente elige la talla al pagar. Sube a {{plan}} para usarla.",
+    "groupLockedHintFuera": "El cliente elige la talla al pagar. Ya no se incluye en los planes: escríbenos.",
     "groupNeedsStripe": "Las ligas por prenda sólo funcionan con Stripe",
     "paymentProcess": "Proceso de pago",
     "customFields": "Campos personalizados",

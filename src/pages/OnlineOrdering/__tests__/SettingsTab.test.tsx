@@ -1583,6 +1583,10 @@ describe('SettingsTab', () => {
       fireEvent.change(screen.getByLabelText('settings.minOrder'), { target: { value: '80' } })
       await userEvent.click(screen.getByRole('button', { name: 'settings.save' }))
       expect(await screen.findByText('settings.saveNotSaved')).toBeInTheDocument()
+      // hz:24d26862:D3: pegado a «Guardar», que se queda a la vista: quien guarda desde abajo lo lee.
+      expect(screen.getByText('settings.saveNotSaved').closest('.sticky')).toContainElement(
+        screen.getByRole('button', { name: 'settings.save' }),
+      )
       expect(getSettings).toHaveBeenCalledTimes(2)
       expect(screen.queryByText('settings.saveUnconfirmed')).toBeNull()
       expect(pagarEnLinea()).toBeChecked()
