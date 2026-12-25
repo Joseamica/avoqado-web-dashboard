@@ -967,7 +967,7 @@ function AmountBody({
           <div className="w-1/3 px-4 py-3 bg-muted/30 text-muted-foreground">
             {t('refund.amount.importe', { defaultValue: 'Importe' })}
           </div>
-          <div className="flex-1 px-4 py-2">
+          <div className="min-w-0 flex-1 px-4 py-2">
             {/* En un teléfono el máximo baja de renglón: si no, tapa lo que se está escribiendo. */}
             <div className="flex flex-wrap items-center justify-end gap-x-2">
               <Input
@@ -975,7 +975,7 @@ function AmountBody({
                 placeholder="$0.00"
                 value={amountStr}
                 onChange={e => onAmountChange(e.target.value)}
-                className="w-auto min-w-32 flex-1 border-0 shadow-none focus-visible:ring-0 text-right"
+                className="w-0 min-w-24 flex-1 border-0 shadow-none focus-visible:ring-0 text-right"
                 autoFocus
                 aria-invalid={ilegible}
                 aria-describedby={ilegible ? 'refund-amount-unreadable' : undefined}
