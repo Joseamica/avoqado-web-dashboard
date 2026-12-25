@@ -117,6 +117,8 @@
       "completeButton": "Completar en Stripe",
       "completedTitle": "Tu cuenta está activa",
       "completedDesc": "Puedes recibir pagos. Edita info local aquí, o ve a Stripe para cambios fiscales y bancarios.",
+      "inactiveTitle": "Este canal está desactivado",
+      "inactiveDesc": "Tus clientes no pueden pagar con él ni con sus ligas de pago. Para volver a cobrar, reactívalo en la lista de canales.",
       "stripeDashboardButton": "Ir a Stripe Dashboard",
       "pendingVerificationTitle": "Stripe está revisando tu información",
       "pendingVerificationDesc": "Ya enviaste todo lo que Stripe necesita. Su equipo está revisando los documentos — normalmente toma 1 a 5 días hábiles. Te avisaremos cuando tu cuenta esté lista. No necesitas hacer nada por ahora.",
