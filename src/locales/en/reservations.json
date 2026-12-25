@@ -198,6 +198,22 @@
       "refundInProgress": "In progress: it finishes on its own",
       "refundFailed": "Could not refund"
     },
+    "prepayment": {
+      "title": "Advance payment",
+      "titleAmount": "Advance payment of {{amount}}",
+      "request": "Request advance payment",
+      "requesting": "Requesting…",
+      "requestDescription": "The customer pays it online and it's taken off their bill when you check them in.",
+      "connect": "Connect online payments",
+      "amount": "Amount",
+      "max": "Maximum {{amount}}",
+      "invalidAmount": "Enter an amount from {{min}} to {{max}}, with up to 2 decimals",
+      "sendWhatsApp": "Send the link by WhatsApp",
+      "noPhone": "No phone number: copy the link and send it yourself",
+      "requestedSent": "Advance payment requested and sent by WhatsApp",
+      "requestedNotSent": "Advance payment requested. It couldn't be sent by WhatsApp: copy the link and send it yourself",
+      "requestedCopy": "Advance payment requested. Copy the link and send it to the customer"
+    },
     "unknownOutcome": "We couldn't tell if the change went through; it may take a few seconds to show. Check the reservation before trying again.",
     "changeClass": {
       "title": "Move to another class",

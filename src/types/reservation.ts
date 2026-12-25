@@ -6,6 +6,9 @@ export type ReservationChannel = 'DASHBOARD' | 'WEB' | 'PHONE' | 'WHATSAPP' | 'A
 export type DepositStatus = 'PENDING' | 'CARD_HOLD' | 'PAID' | 'REFUNDED' | 'FORFEITED' | 'EXPIRED' | 'DISPUTED'
 export type WaitlistStatus = 'WAITING' | 'NOTIFIED' | 'PROMOTED' | 'CANCELLED' | 'EXPIRED'
 
+/** hz:0e9fdf20:D1: qué pasó con el WhatsApp de la liga del anticipo. */
+export type EnvioPorWhatsApp = 'SENT' | 'FAILED' | 'NO_PHONE' | 'NOT_SENT'
+
 export interface Reservation {
   id: string
   venueId: string
@@ -90,6 +93,17 @@ export interface Reservation {
   /** hz:ea4f509b:D2: la devolución del depósito al cancelar. Opcionales: un server previo no los manda. */
   refundStatus?: 'PENDING' | 'SUCCEEDED' | 'FAILED' | null
   refundFailedReason?: string | null
+  /** hz:0e9fdf20:D1: el anticipo que pidió el personal (con fecha aquí; un depósito en línea va en null). Opcionales: un server previo no los manda. */
+  depositRequestedAt?: string | null
+  depositPaidAt?: string | null
+  depositLinkSentAt?: string | null
+  depositSettledAt?: string | null
+  /** La liga para pagarlo; null si ya no se puede pagar. */
+  depositPayUrl?: string | null
+  /** Si se puede pedir un anticipo, por qué no (texto del SERVIDOR) y hasta cuánto. */
+  depositRequestable?: { ok: boolean; motivo: string | null; max: number | string | null }
+  /** «¿Qué pasó en la caja?»: pagado y nadie lo ha usado. */
+  depositQuestion?: { amount: string; since: string; orderWithoutDeposit: { id: string; orderNumber: string } | null } | null
   confirmedAt: string | null
   checkedInAt: string | null
   completedAt: string | null

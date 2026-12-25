@@ -54,6 +54,7 @@ import type { RescheduleNotificationChannel, Reservation } from '@/types/reserva
 import { useMesaDelGiro } from './mesa-del-giro'
 import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, dudaYaResuelta, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
 
+import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
@@ -810,8 +811,18 @@ function FichaDeReserva() {
             </div>
           </div>
 
+          <AnticipoCard
+            venueId={venueId}
+            reservation={reservation}
+            onCambio={() => {
+              setHuboDuda(false)
+              releerTodo(reservation.id)
+            }}
+            onDudosa={quedoEnDuda}
+          />
+
           {/* Deposit info */}
-          {reservation.depositAmount != null && reservation.depositAmount > 0 && (
+          {reservation.depositAmount != null && reservation.depositAmount > 0 && !reservation.depositRequestedAt && (
             <div className="rounded-2xl border border-border/50 bg-card p-4 sm:p-6">
               <h3 className="font-semibold mb-4">{t('detail.deposit.title')}</h3>
               <div className="space-y-2">

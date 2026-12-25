@@ -198,6 +198,22 @@
       "refundInProgress": "En proceso: se termina sola",
       "refundFailed": "No se pudo reembolsar"
     },
+    "prepayment": {
+      "title": "Anticipo",
+      "titleAmount": "Anticipo de {{amount}}",
+      "request": "Pedir anticipo",
+      "requesting": "Pidiendo…",
+      "requestDescription": "El cliente lo paga en línea y se descuenta de su cuenta al marcar la llegada.",
+      "connect": "Conectar cobros en línea",
+      "amount": "Importe",
+      "max": "Máximo {{amount}}",
+      "invalidAmount": "Escribe un importe de {{min}} a {{max}}, con hasta 2 decimales",
+      "sendWhatsApp": "Mandar la liga por WhatsApp",
+      "noPhone": "Sin teléfono: copia la liga y mándasela tú",
+      "requestedSent": "Anticipo pedido y enviado por WhatsApp",
+      "requestedNotSent": "Anticipo pedido. No se pudo mandar por WhatsApp: copia la liga y mándasela tú",
+      "requestedCopy": "Anticipo pedido. Copia la liga y mándasela al cliente"
+    },
     "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.",
     "changeClass": {
       "title": "Cambiar a otra clase",

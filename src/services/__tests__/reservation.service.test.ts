@@ -385,4 +385,68 @@ describe('Reservation Service', () => {
       expect(response.resolvedAt).toBe('2026-10-28T16:00:00.000Z')
     })
   })
+
+  // ==================== ANTICIPO QUE PIDE EL PERSONAL (hz:0e9fdf20:D1) ====================
+
+  describe('anticipo que pide el personal', () => {
+    const base = `*/api/v1/dashboard/venues/${venueId}/reservations/res-1`
+    const pedidos: { ruta: string; llave: string | null; cuerpo: string }[] = []
+    const anotar = async ({ request }: { request: Request }) => {
+      const ruta = `${request.method} ${new URL(request.url).pathname.split('/res-1')[1]}`
+      pedidos.push({ ruta, llave: request.headers.get('Idempotency-Key'), cuerpo: await request.text() })
+      return HttpResponse.json({ reservation: { id: 'res-1' }, whatsapp: 'SENT', payUrl: null })
+    }
+
+    beforeEach(() => {
+      pedidos.length = 0
+      server.use(http.post(`${base}/*`, anotar), http.delete(`${base}/*`, anotar))
+    })
+
+    it.each([
+      [
+        'pedir',
+        () => reservationService.requestDeposit(venueId, 'res-1', { amount: 300, sendWhatsApp: true }),
+        'POST /deposit-request',
+        '{"amount":300,"sendWhatsApp":true}',
+      ],
+      ['mandar', () => reservationService.sendDepositLink(venueId, 'res-1'), 'POST /deposit-request/send', ''],
+      ['quitar', () => reservationService.removeDepositRequest(venueId, 'res-1'), 'DELETE /deposit-request', ''],
+      ['devolver', () => reservationService.refundDepositRequest(venueId, 'res-1'), 'POST /deposit-request/refund', ''],
+      [
+        'devolver contestando',
+        () => reservationService.refundDepositRequest(venueId, 'res-1', true),
+        'POST /deposit-request/refund',
+        '{"answersDepositQuestion":true}',
+      ],
+      ['cobrado sólo lo que faltaba', () => reservationService.settleDepositRequest(venueId, 'res-1'), 'POST /deposit-request/settled', ''],
+      ['llegó contestando', () => reservationService.checkIn(venueId, 'res-1', true), 'POST /check-in', '{"answersDepositQuestion":true}'],
+      [
+        'no vino contestando',
+        () => reservationService.markNoShow(venueId, 'res-1', true),
+        'POST /no-show',
+        '{"answersDepositQuestion":true}',
+      ],
+    ] as const)('%s: cada toque lleva su propia llave', async (_que, tocar, ruta, cuerpo) => {
+      await tocar()
+      await tocar()
+
+      expect(pedidos.map(p => [p.ruta, p.cuerpo])).toEqual([
+        [ruta, cuerpo],
+        [ruta, cuerpo],
+      ])
+      expect(pedidos[0].llave).toBeTruthy()
+      expect(pedidos[1].llave).toBeTruthy()
+      expect(pedidos[0].llave).not.toBe(pedidos[1].llave)
+    })
+
+    it('«Llegó» y «No asistió» sueltos mandan lo mismo que hoy: sin cuerpo y sin llave', async () => {
+      await reservationService.checkIn(venueId, 'res-1')
+      await reservationService.markNoShow(venueId, 'res-1')
+
+      expect(pedidos).toEqual([
+        { ruta: 'POST /check-in', llave: null, cuerpo: '' },
+        { ruta: 'POST /no-show', llave: null, cuerpo: '' },
+      ])
+    })
+  })
 })

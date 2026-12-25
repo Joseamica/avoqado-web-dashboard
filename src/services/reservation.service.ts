@@ -1,6 +1,8 @@
 import api from '@/api'
+import { llaveNueva } from '@/lib/llaveDeEnvio'
 import { PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 import type {
+  EnvioPorWhatsApp,
   PaginatedReservationsResponse,
   Reservation,
   ReservationStats,
@@ -47,6 +49,9 @@ export interface AvailabilityQueryParams {
   windowSemantics?: 'base'
   reservationId?: string
 }
+
+/** hz:0e9fdf20:D1: cada toque sobre el anticipo lleva su propia llave: con la misma, un envío fallido se repetiría 24 h. */
+const conLlave = () => ({ ...PLAZO_DE_UN_CAMBIO, headers: { 'Idempotency-Key': llaveNueva() } })
 
 export const reservationService = {
   // ==================== RESERVATIONS ====================
@@ -114,8 +119,10 @@ export const reservationService = {
     return response.data
   },
 
-  async checkIn(venueId: string, id: string): Promise<Reservation> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/check-in`)
+  /** `answersDepositQuestion`: contesta «¿Qué pasó en la caja?» («Todavía no le cobramos»). El botón suelto no lo manda. */
+  async checkIn(venueId: string, id: string, answersDepositQuestion?: true): Promise<Reservation> {
+    const url = `/api/v1/dashboard/venues/${venueId}/reservations/${id}/check-in`
+    const response = await (answersDepositQuestion ? api.post(url, { answersDepositQuestion }, conLlave()) : api.post(url))
     return response.data
   },
 
@@ -134,8 +141,50 @@ export const reservationService = {
     return response.data
   },
 
-  async markNoShow(venueId: string, id: string): Promise<Reservation> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show`)
+  async markNoShow(venueId: string, id: string, answersDepositQuestion?: true): Promise<Reservation> {
+    const url = `/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show`
+    const response = await (answersDepositQuestion ? api.post(url, { answersDepositQuestion }, conLlave()) : api.post(url))
+    return response.data
+  },
+
+  // ==================== ANTICIPO QUE PIDE EL PERSONAL (hz:0e9fdf20:D1) ====================
+
+  async requestDeposit(
+    venueId: string,
+    id: string,
+    body: { amount: number; sendWhatsApp: boolean },
+  ): Promise<{ reservation: Reservation; payUrl: string | null; whatsapp: EnvioPorWhatsApp }> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/deposit-request`, body, conLlave())
+    return response.data
+  },
+
+  /** No devuelve la reserva: hay que volver a leerla para ver la hora de «Enviada». */
+  async sendDepositLink(venueId: string, id: string): Promise<{ whatsapp: EnvioPorWhatsApp }> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/deposit-request/send`, undefined, conLlave())
+    return response.data
+  },
+
+  /** El SERVIDOR vence la liga antes de contestar (hasta 15 s): su plazo es más largo. */
+  async removeDepositRequest(venueId: string, id: string): Promise<{ reservation: Reservation }> {
+    const response = await api.delete(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/deposit-request`, {
+      ...conLlave(),
+      timeout: 25_000,
+    })
+    return response.data
+  },
+
+  /** Contesta 200 también si el banco la rechazó: manda `reservation.refundStatus`. */
+  async refundDepositRequest(venueId: string, id: string, answersDepositQuestion?: true): Promise<{ reservation: Reservation }> {
+    const response = await api.post(
+      `/api/v1/dashboard/venues/${venueId}/reservations/${id}/deposit-request/refund`,
+      answersDepositQuestion && { answersDepositQuestion },
+      conLlave(),
+    )
+    return response.data
+  },
+
+  async settleDepositRequest(venueId: string, id: string): Promise<{ reservation: Reservation }> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/deposit-request/settled`, undefined, conLlave())
     return response.data
   },
 
