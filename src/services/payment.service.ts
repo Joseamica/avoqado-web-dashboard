@@ -2,6 +2,7 @@ import api from '@/api'
 import type { AmountFilter } from '@/components/filters'
 import type { PaymentsSummaryData } from '@/pages/Payment/paymentSummary'
 import type { Payment } from '@/types'
+import type { CardRefund, CardRefundResolveMethod, CardRefundResult } from '@/types/onlineOrdering'
 
 /**
  * Filtros del listado de pagos (los que viajan al servidor desde siempre).
@@ -106,3 +107,23 @@ export const getPaymentFilterOptions = async (venueId: string) => {
   )
   return response.data.data
 }
+
+// ── Reembolsar a la tarjeta un cobro de liga de pago con Stripe (hz:866db0a4:D5) ──
+
+/** Lo que el detalle del cobro dice de su tarjeta. Un SERVIDOR anterior, o un cobro que no es de Stripe, no lo manda. */
+export interface PaymentCardRefund {
+  /** ¿Se ofrece «A su tarjeta»? Lo decide el SERVIDOR. */
+  available: boolean
+  last4: string | null
+  /** La más reciente primero. */
+  refunds: CardRefund[]
+}
+/** «Ya se lo devolví en…», cuando el banco regresó el reembolso. */
+export type MedioDelRebote = CardRefundResolveMethod | 'STRIPE'
+
+/** `body`: lo mismo que «sólo anotar», con su `idempotencyKey` y `devolucionesVistas` (los reembolsos que se veían al abrir la ventana). */
+export const refundPaymentToCard = async (venueId: string, paymentId: string, body: Record<string, unknown>): Promise<CardRefundResult> =>
+  (await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/card-refund`, body)).data.data
+
+export const resolvePaymentCardRefund = async (venueId: string, paymentId: string, cardRefundId: string, method: MedioDelRebote) =>
+  (await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/card-refunds/${cardRefundId}/resolve`, { method })).data

@@ -982,6 +982,78 @@
     "goToOrder": "Ver la cuenta",
     "alreadyIssuedTitle": "Ya se había emitido un reembolso",
     "alreadyIssued": "Desde esta ventana ya se emitió un reembolso con otros datos (el que no se pudo confirmar sí entró). Revisa los reembolsos de este pago; si necesitas otro, cierra y vuelve a abrir esta ventana.",
+    "card": {
+      "question": "¿Cómo se lo devuelves?",
+      "toCard": "A su tarjeta",
+      "toCardLast4": "A su tarjeta •••• {{last4}}",
+      "arrives": "Le llega en 5 a 10 días hábiles, según su banco",
+      "justRecord": "Sólo anotarlo: ya se lo devolví de otra forma",
+      "justRecordShort": "Sólo anotarlo",
+      "noAnswer": "Todavía no sabemos si quedó el último reembolso que mandaste desde aquí. Si lo mandas otra vez igual, no se duplica.",
+      "replay": "Ese reembolso ya se había mandado; no se mandó otro.",
+      "outcome": {
+        "enCamino": {
+          "title": "Reembolso en camino",
+          "description": "Stripe lo está procesando. Aquí mismo verás cuando termine."
+        },
+        "hecho": {
+          "title": "Reembolsado a la tarjeta",
+          "description": "Le llega en 5 a 10 días hábiles, según su banco"
+        },
+        "fallo": {
+          "title": "No se hizo el reembolso",
+          "description": "El dinero no salió y no se anotó nada. Puedes intentarlo otra vez o devolvérselo de otra forma y elegir «Sólo anotarlo»."
+        },
+        "rebotado": {
+          "title": "El banco regresó el reembolso",
+          "description": "A tu cliente no le llegó el dinero. Revisa este pago: ahí dices cómo se lo devolviste."
+        },
+        "cerrado": {
+          "title": "El banco regresó el reembolso",
+          "description": "Ya está anotado cómo se lo devolviste. No se lo des otra vez."
+        }
+      },
+      "notice": {
+        "onItsWay": "Reembolso en camino: {{amount}}",
+        "onItsWayHint": "Stripe lo está procesando. Si a tu cuenta de Stripe le falta saldo, sale solo cuando entren más ventas. No se lo des por otro lado: le llegaría dos veces. Si no sale, te avisamos y podrás devolverlo de otra forma.",
+        "returned": "El banco regresó el reembolso de {{amount}}",
+        "returnedHint": "A tu cliente no le llegó el dinero. Devuélveselo de otra forma y dinos cómo.",
+        "failed": "No se hizo el reembolso de {{amount}} a su tarjeta: el dinero no salió y no se anotó nada.",
+        "closed": {
+          "CASH": "El banco regresó el reembolso de {{amount}} y se lo devolviste en efectivo.",
+          "BANK_TRANSFER": "El banco regresó el reembolso de {{amount}} y se lo devolviste por transferencia.",
+          "STRIPE": "El banco regresó el reembolso de {{amount}} y se lo devolviste desde tu cuenta de Stripe.",
+          "OTHER": "El banco regresó el reembolso de {{amount}} y ya se lo devolviste de otra forma."
+        }
+      },
+      "other": {
+        "question": "Ya se lo devolví en:",
+        "method": {
+          "CASH": "Efectivo",
+          "BANK_TRANSFER": "Transferencia",
+          "STRIPE": "Directo en mi Stripe"
+        },
+        "confirm": {
+          "CASH": "¿Ya le diste {{amount}} en efectivo? Queda anotado y no se puede deshacer.",
+          "BANK_TRANSFER": "¿Ya le transferiste {{amount}}? Queda anotado y no se puede deshacer.",
+          "STRIPE": "¿Ya le reembolsaste {{amount}} desde tu cuenta de Stripe? Queda anotado y no se puede deshacer."
+        },
+        "yes": "Sí, anotarlo",
+        "notYet": "Todavía no",
+        "done": "Quedó anotado cómo se lo devolviste",
+        "error": "No se pudo anotar",
+        "retry": "Revisa tu internet. Si el aviso sigue aquí, inténtalo otra vez."
+      },
+      "errors": {
+        "CARD_REFUND_IN_PROGRESS": "Ya hay un reembolso en camino a su tarjeta. No se lo des por otro lado: le llegaría dos veces.",
+        "PACK_NEW_REFUND": "Hay un reembolso nuevo en este pago. Revísalo antes de reembolsar.",
+        "EXTERNAL_REFUND_DETECTED": "Ya se lo reembolsaste desde tu Stripe. Sólo falta anotarlo.",
+        "CHARGED_WITH_OTHER_STRIPE_ACCOUNT": "Se cobró con otra cuenta de Stripe: devuélvelo allá y aquí sólo anótalo.",
+        "NOT_REFUNDABLE_TO_CARD": "Este cobro no se puede devolver a la tarjeta desde aquí.",
+        "STRIPE_UNAVAILABLE": "Stripe no contestó y no se movió dinero. Inténtalo otra vez en un momento.",
+        "NOT_FOUND_IN_STRIPE": "En tu Stripe no aparece ese reembolso. Hazlo allá primero o elige cómo se lo devolviste."
+      }
+    },
     "nothingLeft": "Este pago ya fue reembolsado por completo",
     "refunded": "reembolsado"
   },
