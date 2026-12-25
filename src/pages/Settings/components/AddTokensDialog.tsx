@@ -13,7 +13,7 @@ import { Separator } from '@/components/ui/separator'
 import { formatTokenCount } from '@/hooks/use-token-budget'
 import { type TokenBudgetStatus } from '@/services/chatService'
 import { CreditCard, Loader2, Pencil } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 interface AddTokensDialogProps {
@@ -60,8 +60,16 @@ export function AddTokensDialog({
 
   const presetAmounts = [20000, 50000, 100000, 200000]
 
+  // Dos toques seguidos llegan antes de que `isPurchasing` apague el botón: se cobraba dos veces (hz:99e19f75:D21).
+  const enVuelo = useRef(false)
+  useEffect(() => {
+    if (!isPurchasing) enVuelo.current = false
+  }, [isPurchasing])
+
   const handlePurchase = () => {
+    if (enVuelo.current) return
     if (safeAmount >= 20000 && defaultPaymentMethod?.id) {
+      enVuelo.current = true
       onPurchase(safeAmount, defaultPaymentMethod.id)
     }
   }

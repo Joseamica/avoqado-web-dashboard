@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 // 🔴 hz:99e19f75:D21: «Tokens IA» enseña y cobra lo de la sucursal en pantalla, con la tarjeta predeterminada (no la primera de la lista).
@@ -60,4 +60,21 @@ it('🔴 la compra va a esa sucursal, con la tarjeta predeterminada, que es la q
   expect(await screen.findByText(/•••• 4444/)).toBeInTheDocument()
   fireEvent.click(screen.getByText('tokenBudget.addFunds.buyButton'))
   await waitFor(() => expect(h.compra).toHaveBeenCalledWith('sur', expect.any(Number), 'pm_predeterminada'))
+})
+
+it('🔴 dos toques seguidos en «Comprar» cobran una sola vez, y tras un error se puede volver a intentar', async () => {
+  h.compra.mockReset().mockRejectedValueOnce(new Error('rechazada')).mockResolvedValue({})
+  render(pinta('sur'))
+  await waitFor(() => expect(screen.getByText('tokenBudget.addFundsButton')).toBeEnabled())
+  fireEvent.click(screen.getByText('tokenBudget.addFundsButton'))
+  const comprar = await screen.findByText('tokenBudget.addFunds.buyButton')
+  act(() => {
+    comprar.click()
+    comprar.click()
+  })
+  await waitFor(() => expect(h.compra).toHaveBeenCalled())
+  await act(() => new Promise(r => setTimeout(r, 50)))
+  expect(h.compra).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByText('tokenBudget.addFunds.buyButton'))
+  await waitFor(() => expect(h.compra).toHaveBeenCalledTimes(2))
 })
