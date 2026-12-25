@@ -29,6 +29,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AddCustomerSheet, Customer, CustomerFormSheet } from './CustomerSheets'
+import { casoDelReembolso } from './casoDelReembolso'
 import { IssueRefundSheet } from './IssueRefundSheet'
 import { RefundCreditNotePanel } from './RefundCreditNotePanel'
 import { refundableItemsFromOrder } from './refundAmount'
@@ -682,6 +683,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         paymentId={paymentId}
         maxRefundable={remainingRefundable}
         methodLabel={methodLabel}
+        caso={casoDelReembolso(payment)}
         paymentTipAmount={tip}
         remainingSaleAmount={saldos.venta}
         remainingTipAmount={saldos.propina}

@@ -917,6 +917,20 @@
     "confirmTitle": "Refund of {{amount}}",
     "confirm": "Refund",
     "confirmAmount": "Refund {{amount}}",
+    "recordOnly": {
+      "notice": {
+        "STRIPE": "This only records the refund: no money goes back to your customer's card. If you haven't refunded them yet, do it from your Stripe account.",
+        "MERCADO_PAGO": "This only records the refund: no money goes back to your customer's card. If you haven't refunded them yet, do it from your Mercado Pago account.",
+        "EN_LINEA": "This only records the refund: no money goes back to your customer's card. If you haven't refunded them yet, do it from the account you use to take online payments.",
+        "TERMINAL_AVOQADO": "This only records the refund: no money goes back to your customer's card. To give it back, make the refund on the terminal; it's recorded automatically there, so don't record it here too.",
+        "OTRA_TERMINAL": "This only records the refund: no money goes back to your customer's card. Refund them on the terminal where they paid."
+      },
+      "paidWith": "Paid with",
+      "confirm": "Record refund",
+      "confirmAmount": "Record refund of {{amount}}",
+      "success": "Refund recorded",
+      "error": "Couldn't record the refund"
+    },
     "confirmHeading": "Select the refund reason",
     "tabs": {
       "items": "Refund items",
