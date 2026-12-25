@@ -1,6 +1,6 @@
 // hz:e5b93316:D6 · «Pasar a Gratis y conservar funciones»: la misma ventana de compra, abierta desde la columna Gratis. Reemplaza el plan
 // (CAMBIAR) o elige en sus 3 días (ELEGIR); lo que se cobra, se descuenta y se deja sale de la cotización del SERVIDOR.
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createInstance } from 'i18next'
@@ -305,6 +305,15 @@ describe('la cotización', () => {
   it('si sólo deja ésa, no sale el renglón', async () => {
     await abrir({ droppedFeatureCodes: ['CUSTOMER_DISPLAY_PROMOS'] })
     expect(screen.queryByText(/^Funciones que dejarás/)).toBeNull()
+  })
+
+  it('una función suelta sale una sola vez en la cotización; con otro nombre, dice qué trae', async () => {
+    const [linea] = cotizacion().quote.lines
+    await abrir({ lines: [{ ...linea, name: NOMBRE.RESERVATIONS }] })
+    expect(screen.getAllByText(NOMBRE.RESERVATIONS)).toHaveLength(1)
+    cleanup()
+    await abrir({ lines: [{ ...linea, name: 'Paquete de citas' }] })
+    expect(screen.getByText(NOMBRE.RESERVATIONS)).toBeInTheDocument()
   })
 
   it('una cotización que SÍ trae un plan sigue diciendo que hable con nosotros', async () => {
