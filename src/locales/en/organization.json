@@ -496,7 +496,6 @@
       }
     },
     "drawer": {
-      "close": "Close",
       "identity": "Identity",
       "identityFields": {
         "serial": "Serial number",
