@@ -608,6 +608,10 @@ function TpvIdContent() {
     }
   }, [tpv, form])
 
+  // El estado va sólo si se cambió aquí: el que se leyó al abrir «Editar» puede ser viejo, y reenviarlo regresaba a «Activo» una
+  // terminal que Avoqado retiró mientras tanto (hz:7d798c6d:D3).
+  const cambioElEstado = !!form.formState.dirtyFields.status
+
   // Mutation for updating the TPV
   const updateTpvMutation = useMutation({
     mutationFn: async (updatedData: TpvFormValues) => {
@@ -615,8 +619,8 @@ function TpvIdContent() {
         throw new Error(t('detail.errors.venueOrTpvUndefined'))
       }
       // Sin `config` (el formulario ya no lo edita) y sin serie vacía: el SERVIDOR lo toma como «sin cambio».
-      const { serialNumber, ...rest } = updatedData
-      const body = serialNumber?.trim() ? { ...rest, serialNumber } : rest
+      const { serialNumber, status, ...rest } = updatedData
+      const body = { ...rest, ...(serialNumber?.trim() && { serialNumber }), ...(cambioElEstado && { status }) }
       const response = await api.put(`/api/v1/dashboard/venues/${venueId}/tpv/${tpvId}`, body)
       return response.data
     },
@@ -631,10 +635,10 @@ function TpvIdContent() {
         description: t('detail.toast.updateSuccessDesc'),
       })
     },
-    onError: error => {
+    onError: (error: any) => {
       toast({
         title: t('common:error'),
-        description: t('detail.errors.updateFailed'),
+        description: error.response?.data?.message || t('detail.errors.updateFailed'),
         variant: 'destructive',
       })
       console.error('Error updating TPV:', error)
