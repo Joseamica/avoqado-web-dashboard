@@ -59,6 +59,7 @@ import {
 import { ANTICIPO_EN_BLANCO, CamposDelAnticipo, importeValido, type AnticipoCapturado } from './components/CamposDelAnticipo'
 import { useMesaDelGiro } from './mesa-del-giro'
 import { suggestedPartySize } from './party-size'
+import { SE_PUEDE_PEDIR_ANTICIPO } from './pedirAnticipo'
 import { claveDeDuda } from './reagendar'
 
 const createSchema = z
@@ -610,7 +611,7 @@ export function CreateReservationForm({
   const precio = selectedProduct ? Number(selectedProduct.price) : 0
   const total = (Math.round(precio * 100) * personas) / 100
   const cobraEnLinea = reservationSettings?.canChargeOnline
-  const ofreceAnticipo = cobraEnLinea !== undefined && total >= ANTICIPO_MINIMO && can('reservations:update')
+  const ofreceAnticipo = SE_PUEDE_PEDIR_ANTICIPO && cobraEnLinea !== undefined && total >= ANTICIPO_MINIMO && can('reservations:update')
   const anticipoPrendido = ofreceAnticipo && cobraEnLinea ? anticipo : null
   // De un cliente de la lista no se sabe aquí si tiene teléfono: si no, el SERVIDOR contesta que no se mandó.
   const conTelefono = guestMode === 'existing' || !!watch('guestPhone')?.trim()

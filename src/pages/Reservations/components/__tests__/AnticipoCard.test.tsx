@@ -3,7 +3,7 @@
  * Textos reales de `src/locales`; sólo se fingen el servicio, los permisos y los avisos.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import i18next from 'i18next'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,7 @@ const red = vi.hoisted(() => ({
   permisos: [] as string[],
   reserva: {} as Record<string, unknown>,
   giro: '',
+  abierto: true,
 }))
 const toast = vi.hoisted(() => vi.fn())
 const svc = vi.hoisted(() => ({
@@ -29,6 +30,11 @@ const svc = vi.hoisted(() => ({
 }))
 
 vi.mock('@/services/reservation.service', () => ({ default: svc, reservationService: svc }))
+vi.mock('../../pedirAnticipo', () => ({
+  get SE_PUEDE_PEDIR_ANTICIPO() {
+    return red.abierto
+  },
+}))
 vi.mock('@/services/classSession.service', () => ({ default: {} }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => red.permisos.includes(p) }) }))
@@ -110,10 +116,21 @@ beforeEach(() => {
   vi.clearAllMocks()
   red.permisos = ['reservations:read', 'reservations:update', 'reservations:cancel']
   red.giro = 'SALON'
+  red.abierto = true
   svc.getReservation.mockImplementation(async () => red.reserva)
 })
 
 describe('Anticipo — antes de pedirlo', () => {
+  it('mientras no se pueda pedir: la ficha no lo ofrece, y uno ya pedido se ve igual', async () => {
+    red.abierto = false
+    await abrirFicha(cita(sePuedePedir as Partial<Reservation>))
+    expect(screen.queryByText(/anticipo/i)).toBeNull()
+    cleanup()
+    await abrirFicha(cita(PEDIDO))
+    expect(await screen.findByText('Anticipo de $300.00')).toBeTruthy()
+    expect(boton('Quitar anticipo')).toBeTruthy()
+  })
+
   it('SERVIDOR anterior, sin los campos nuevos: la ficha no pinta nada de anticipos', async () => {
     await abrirFicha(cita())
     expect(screen.queryByText(/anticipo/i)).toBeNull()
