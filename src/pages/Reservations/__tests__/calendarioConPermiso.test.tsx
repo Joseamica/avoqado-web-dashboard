@@ -74,6 +74,8 @@ describe('ReservationCalendar con permisos (D10)', () => {
     expect(!!screen.queryByRole('button', { name: 'Crear' })).toBe(crea)
     expect(clase.className.includes('cursor-grab')).toBe(mueve)
     expect(clase.querySelectorAll('.cursor-n-resize, .cursor-s-resize')).toHaveLength(mueve ? 2 : 0)
+    // El reloj cambia el horario del negocio: también pide editar.
+    expect(!!screen.queryByRole('button', { name: 'Editar disponibilidad' })).toBe(mueve)
 
     // El clic en una hora vacía abre el menú de crear (Cita · Clase) sólo a quien puede crear.
     fireEvent.click(clase.parentElement as HTMLElement, { clientX: 10, clientY: 100 })

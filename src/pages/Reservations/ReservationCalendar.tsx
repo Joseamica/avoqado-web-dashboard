@@ -1446,16 +1446,18 @@ export default function ReservationCalendar() {
             </Button>
 
             {/* Edit availability — clock icon like Square */}
-            <Button
-              variant="outline"
-              size="icon"
-              className="h-8 w-8"
-              onClick={() => setAvailabilityOpen(true)}
-              title={t('availability.title', { defaultValue: 'Editar disponibilidad' })}
-              aria-label={t('availability.title', { defaultValue: 'Editar disponibilidad' })}
-            >
-              <Clock className="h-4 w-4" />
-            </Button>
+            {puedeMover && (
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                onClick={() => setAvailabilityOpen(true)}
+                title={t('availability.title', { defaultValue: 'Editar disponibilidad' })}
+                aria-label={t('availability.title', { defaultValue: 'Editar disponibilidad' })}
+              >
+                <Clock className="h-4 w-4" />
+              </Button>
+            )}
 
             {/* Crear dropdown — estilo Square */}
             {puedeCrear && (
