@@ -297,6 +297,16 @@ describe('la cotización', () => {
     document.querySelectorAll('[data-tour="hybrid-quote"] dd').forEach(dd => expect(dd).toHaveClass('whitespace-nowrap'))
   })
 
+  it('«Funciones que dejarás» no nombra una que todavía sale como «Próximamente»: nunca la tuvo', async () => {
+    await abrir({ droppedFeatureCodes: ['CUSTOMER_DISPLAY_PROMOS', 'LOYALTY_PROGRAM'] })
+    expect(screen.getByText(/^Funciones que dejarás/)).toHaveTextContent(`Funciones que dejarás: ${NOMBRE.LOYALTY_PROGRAM}`)
+  })
+
+  it('si sólo deja ésa, no sale el renglón', async () => {
+    await abrir({ droppedFeatureCodes: ['CUSTOMER_DISPLAY_PROMOS'] })
+    expect(screen.queryByText(/^Funciones que dejarás/)).toBeNull()
+  })
+
   it('una cotización que SÍ trae un plan sigue diciendo que hable con nosotros', async () => {
     const [linea] = cotizacion().quote.lines
     await abrir({ lines: [{ ...linea, kind: 'PLAN' }] })

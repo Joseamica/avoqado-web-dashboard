@@ -687,9 +687,9 @@ export function HybridCheckout({
                   </div>
                 ))}
               </dl>
-              {purchase.quote.droppedFeatureCodes.length > 0 && (
+              {lista(purchase.quote.droppedFeatureCodes) && (
                 <p>
-                  {t('hybrid.dropped')}: {purchase.quote.droppedFeatureCodes.map(feature).join(' · ')}
+                  {t('hybrid.dropped')}: {lista(purchase.quote.droppedFeatureCodes)}
                 </p>
               )}
               <p className="text-sm text-muted-foreground">{t('hybrid.expiry', { date: date(purchase.quoteExpiresAt) })}</p>
