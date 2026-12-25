@@ -250,7 +250,7 @@ function PaymentScreen({ modules, t }: { modules: ModuleToggleState; t: (key: st
       {/* Payment method tabs at bottom */}
       <div className="px-3 pb-3">
         <p className="text-[8px] text-muted-foreground text-center mb-1.5">
-          {t('tpvConfig.preview.paymentMethod', { defaultValue: 'Metodo de pago' })}
+          {t('tpvConfig.preview.paymentMethod', { defaultValue: 'Método de pago' })}
         </p>
         <div className="flex gap-1">
           {methods.map((m, i) => (
@@ -316,7 +316,7 @@ export function PhonePreview({ modules, className }: PhonePreviewProps) {
       )}
 
       <p className="text-[10px] text-muted-foreground mt-4 text-center max-w-[220px]">
-        {t('tpvConfig.preview.syncNote', { defaultValue: 'Los cambios se reflejaran en las TPVs activas al guardar.' })}
+        {t('tpvConfig.preview.syncNote', { defaultValue: 'Los cambios se reflejarán en las TPVs activas al guardar.' })}
       </p>
     </div>
   )

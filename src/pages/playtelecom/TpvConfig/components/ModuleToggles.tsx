@@ -51,7 +51,7 @@ const MODULES = [
     labelKey: 'tpvConfig.modules.cash',
     labelDefault: 'Cobros en Efectivo',
     descKey: 'tpvConfig.modules.cashDesc',
-    descDefault: 'Permitir recibir dinero fisico',
+    descDefault: 'Permitir recibir dinero físico',
     colorClass: 'from-green-500/20 to-green-500/5 text-green-600 dark:text-green-400',
   },
   {
@@ -60,16 +60,16 @@ const MODULES = [
     labelKey: 'tpvConfig.modules.card',
     labelDefault: 'Cobros con Tarjeta',
     descKey: 'tpvConfig.modules.cardDesc',
-    descDefault: 'Integracion con terminal bancaria',
+    descDefault: 'Integración con terminal bancaria',
     colorClass: 'from-purple-500/20 to-purple-500/5 text-purple-600 dark:text-purple-400',
   },
   {
     key: 'enableBarcodeScanner' as const,
     icon: ScanBarcode,
     labelKey: 'tpvConfig.modules.scanner',
-    labelDefault: 'Escaner de Codigo',
+    labelDefault: 'Escáner de Código',
     descKey: 'tpvConfig.modules.scannerDesc',
-    descDefault: 'Uso de camara para leer ICCID',
+    descDefault: 'Uso de cámara para leer ICCID',
     colorClass: 'from-amber-500/20 to-amber-500/5 text-amber-600 dark:text-amber-400',
   },
   {
@@ -89,7 +89,7 @@ export function ModuleToggles({ values, onChange }: ModuleTogglesProps) {
   return (
     <GlassCard className="p-6">
       <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground mb-6 flex items-center gap-2">
-        {t('tpvConfig.modules.title', { defaultValue: 'Modulos Principales' })}
+        {t('tpvConfig.modules.title', { defaultValue: 'Módulos Principales' })}
       </h3>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {MODULES.map(mod => {
@@ -130,7 +130,7 @@ export function ModuleToggles({ values, onChange }: ModuleTogglesProps) {
                           {t('tpvConfig.modules.facadePhoto', { defaultValue: 'Foto de Fachada/Tienda' })}
                         </p>
                         <p className="text-[10px] text-muted-foreground">
-                          {t('tpvConfig.modules.facadePhotoDesc', { defaultValue: 'Foto panoramica de la tienda al iniciar turno' })}
+                          {t('tpvConfig.modules.facadePhotoDesc', { defaultValue: 'Foto panorámica de la tienda al iniciar turno' })}
                         </p>
                       </div>
                     </div>
@@ -156,7 +156,7 @@ export function ModuleToggles({ values, onChange }: ModuleTogglesProps) {
                         </p>
                         <p className="text-[10px] text-muted-foreground">
                           {t('tpvConfig.modules.depositPhotoDesc', {
-                            defaultValue: 'Foto del comprobante de deposito al registrar salida',
+                            defaultValue: 'Foto del comprobante de depósito al registrar salida',
                           })}
                         </p>
                       </div>

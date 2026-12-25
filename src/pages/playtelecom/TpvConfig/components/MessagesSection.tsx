@@ -34,7 +34,7 @@ export function MessagesSection() {
                 {t('playtelecom:tpvConfig.messages.title', { defaultValue: 'Mensajes a terminales' })}
               </h3>
               <p className="text-xs text-muted-foreground">
-                {t('playtelecom:tpvConfig.messages.subtitle', { defaultValue: 'Envia anuncios, encuestas y acciones a las terminales TPV' })}
+                {t('playtelecom:tpvConfig.messages.subtitle', { defaultValue: 'Envía anuncios, encuestas y acciones a las terminales TPV' })}
               </p>
             </div>
           </div>

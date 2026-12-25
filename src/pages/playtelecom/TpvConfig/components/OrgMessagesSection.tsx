@@ -37,7 +37,7 @@ type MessagePriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
 const TYPE_OPTIONS: { value: MessageType; label: string; description: string; icon: React.ElementType }[] = [
   { value: 'ANNOUNCEMENT', label: 'Anuncio', description: 'Mensaje informativo para el staff', icon: Megaphone },
   { value: 'SURVEY', label: 'Encuesta', description: 'Pregunta con opciones de respuesta', icon: BarChart3 },
-  { value: 'ACTION', label: 'Accion', description: 'Mensaje con un boton de accion', icon: MousePointerClick },
+  { value: 'ACTION', label: 'Acción', description: 'Mensaje con un botón de acción', icon: MousePointerClick },
 ]
 
 export function OrgMessagesSection() {
@@ -94,7 +94,7 @@ export function OrgMessagesSection() {
       return broadcastOrgMessage(orgId, data)
     },
     onSuccess: () => {
-      toast({ title: 'Mensaje organizacional enviado', description: 'El mensaje se ha enviado a todas las terminales de la organizacion' })
+      toast({ title: 'Mensaje organizacional enviado', description: 'El mensaje se ha enviado a todas las terminales de la organización' })
       queryClient.invalidateQueries({ queryKey: ['tpv-messages'] })
       resetForm()
       setShowCreateDialog(false)
@@ -132,7 +132,7 @@ export function OrgMessagesSection() {
     }
 
     if (type === 'ACTION' && !actionLabel.trim()) {
-      toast({ variant: 'destructive', title: 'Error', description: 'El boton de accion necesita un texto' })
+      toast({ variant: 'destructive', title: 'Error', description: 'El botón de acción necesita un texto' })
       return
     }
 
@@ -181,7 +181,7 @@ export function OrgMessagesSection() {
             <div>
               <h3 className="text-sm font-semibold">Mensajes Organizacionales</h3>
               <p className="text-xs text-muted-foreground">
-                Envia mensajes a TODAS las terminales de la organizacion
+                Envía mensajes a TODAS las terminales de la organización
               </p>
             </div>
           </div>
@@ -194,10 +194,10 @@ export function OrgMessagesSection() {
         <div className="rounded-lg border border-border/50 bg-muted/30 p-4 text-center">
           <Megaphone className="w-8 h-8 mx-auto mb-2 text-muted-foreground/40" />
           <p className="text-sm text-muted-foreground">
-            Los mensajes organizacionales se envian a todas las terminales de todas las sucursales.
+            Los mensajes organizacionales se envían a todas las terminales de todas las sucursales.
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            Usa esta herramienta para comunicados importantes que apliquen a toda la organizacion.
+            Usa esta herramienta para comunicados importantes que apliquen a toda la organización.
           </p>
         </div>
       </GlassCard>
@@ -221,7 +221,7 @@ export function OrgMessagesSection() {
             ) : (
               <>
                 <Send className="w-4 h-4 mr-2" />
-                Enviar a toda la organizacion
+                Enviar a toda la organización
               </>
             )}
           </Button>
@@ -236,7 +236,7 @@ export function OrgMessagesSection() {
                 Mensaje organizacional
               </p>
               <p className="text-xs text-purple-600/80 dark:text-purple-400/80 mt-0.5">
-                Este mensaje se enviara a todas las terminales de todas las sucursales de la organizacion.
+                Este mensaje se enviará a todas las terminales de todas las sucursales de la organización.
               </p>
             </div>
           </div>
@@ -291,7 +291,7 @@ export function OrgMessagesSection() {
             <div className="space-y-5">
               {/* Title */}
               <div className="space-y-2">
-                <Label className="text-sm font-medium">Titulo</Label>
+                <Label className="text-sm font-medium">Título</Label>
                 <Input
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
@@ -335,7 +335,7 @@ export function OrgMessagesSection() {
                       <Input
                         value={option}
                         onChange={(e) => updateSurveyOption(index, e.target.value)}
-                        placeholder={`Opcion ${index + 1}`}
+                        placeholder={`Opción ${index + 1}`}
                         maxLength={100}
                         className="h-12 text-base"
                       />
@@ -353,8 +353,8 @@ export function OrgMessagesSection() {
                   ))}
                   <div className="flex items-center justify-between p-4 rounded-xl bg-muted/50">
                     <div>
-                      <p className="text-sm font-medium">Seleccion multiple</p>
-                      <p className="text-xs text-muted-foreground">Permitir seleccionar mas de una opcion</p>
+                      <p className="text-sm font-medium">Selección múltiple</p>
+                      <p className="text-xs text-muted-foreground">Permitir seleccionar más de una opción</p>
                     </div>
                     <Switch checked={surveyMultiSelect} onCheckedChange={setSurveyMultiSelect} />
                   </div>
@@ -364,7 +364,7 @@ export function OrgMessagesSection() {
               {/* Action Label */}
               {type === 'ACTION' && (
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium">Texto del boton de accion</Label>
+                  <Label className="text-sm font-medium">Texto del botón de acción</Label>
                   <Input
                     value={actionLabel}
                     onChange={(e) => setActionLabel(e.target.value)}
@@ -381,7 +381,7 @@ export function OrgMessagesSection() {
           <section className="rounded-2xl border border-border/50 bg-card p-6">
             <div className="flex items-center gap-2 mb-4">
               <BarChart3 className="w-5 h-5 text-muted-foreground" />
-              <h3 className="text-base font-semibold">Configuracion</h3>
+              <h3 className="text-base font-semibold">Configuración</h3>
             </div>
 
             <div className="space-y-5">
@@ -404,25 +404,25 @@ export function OrgMessagesSection() {
               {/* Requires Acknowledgment */}
               <div className="flex items-center justify-between p-4 rounded-xl bg-muted/50">
                 <div>
-                  <p className="text-sm font-medium">Requiere confirmacion</p>
-                  <p className="text-xs text-muted-foreground">El staff no podra cerrar el mensaje sin confirmar</p>
+                  <p className="text-sm font-medium">Requiere confirmación</p>
+                  <p className="text-xs text-muted-foreground">El staff no podrá cerrar el mensaje sin confirmar</p>
                 </div>
                 <Switch checked={requiresAck} onCheckedChange={setRequiresAck} />
               </div>
 
               {/* Expiration */}
               <div className="space-y-2">
-                <Label className="text-sm font-medium">Expiracion (opcional)</Label>
+                <Label className="text-sm font-medium">Expiración (opcional)</Label>
                 <Select value={expiresIn} onValueChange={setExpiresIn}>
                   <SelectTrigger className="h-12 text-base">
-                    <SelectValue placeholder="Sin expiracion" />
+                    <SelectValue placeholder="Sin expiración" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="1">1 hora</SelectItem>
                     <SelectItem value="4">4 horas</SelectItem>
                     <SelectItem value="8">8 horas</SelectItem>
                     <SelectItem value="24">24 horas</SelectItem>
-                    <SelectItem value="72">3 dias</SelectItem>
+                    <SelectItem value="72">3 días</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

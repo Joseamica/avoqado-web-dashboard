@@ -268,11 +268,11 @@ export function TerminalManagement() {
     onSuccess: (_, terminalId) => {
       setPendingTerminals(prev => new Set(prev).add(terminalId))
       toast({
-        title: t('playtelecom:tpvConfig.terminals.clearCacheSuccess', { defaultValue: 'Comando enviado: limpiar cache' }),
+        title: t('playtelecom:tpvConfig.terminals.clearCacheSuccess', { defaultValue: 'Comando enviado: limpiar caché' }),
       })
     },
     onError: (error: any) => {
-      const msg = error?.response?.data?.message || t('playtelecom:tpvConfig.terminals.clearCacheError', { defaultValue: 'Error al limpiar cache' })
+      const msg = error?.response?.data?.message || t('playtelecom:tpvConfig.terminals.clearCacheError', { defaultValue: 'Error al limpiar caché' })
       toast({ title: msg, variant: 'destructive' })
     },
   })
@@ -296,7 +296,7 @@ export function TerminalManagement() {
     onSuccess: (_, terminalId) => {
       setPendingTerminals(prev => new Set(prev).add(terminalId))
       toast({
-        title: t('playtelecom:tpvConfig.terminals.factoryResetSuccess', { defaultValue: 'Comando enviado: borrar almacenamiento y cache' }),
+        title: t('playtelecom:tpvConfig.terminals.factoryResetSuccess', { defaultValue: 'Comando enviado: borrar almacenamiento y caché' }),
       })
     },
     onError: (error: any) => {
@@ -343,28 +343,28 @@ export function TerminalManagement() {
     if (!confirmAction) return ''
     const name = confirmAction.terminal.name
     switch (confirmAction.type) {
-      case 'lock': return t('playtelecom:tpvConfig.terminals.confirmLock', { name, defaultValue: `Bloquear "${name}"?` })
-      case 'unlock': return t('playtelecom:tpvConfig.terminals.confirmUnlock', { name, defaultValue: `Desbloquear "${name}"?` })
-      case 'maintenance_on': return t('playtelecom:tpvConfig.terminals.confirmMaintenanceOn', { name, defaultValue: `Activar mantenimiento en "${name}"?` })
-      case 'maintenance_off': return t('playtelecom:tpvConfig.terminals.confirmMaintenanceOff', { name, defaultValue: `Desactivar mantenimiento en "${name}"?` })
-      case 'restart': return t('playtelecom:tpvConfig.terminals.confirmRestart', { name, defaultValue: `Reiniciar "${name}"?` })
-      case 'clear_cache': return t('playtelecom:tpvConfig.terminals.confirmClearCache', { name, defaultValue: `Limpiar cache de "${name}"?` })
-      case 'export_logs': return t('playtelecom:tpvConfig.terminals.confirmExportLogs', { name, defaultValue: `Exportar datos de "${name}"?` })
-      case 'factory_reset': return t('playtelecom:tpvConfig.terminals.confirmFactoryReset', { name, defaultValue: `Borrar almacenamiento y cache de "${name}"?` })
+      case 'lock': return t('playtelecom:tpvConfig.terminals.confirmLock', { name, defaultValue: `¿Bloquear "${name}"?` })
+      case 'unlock': return t('playtelecom:tpvConfig.terminals.confirmUnlock', { name, defaultValue: `¿Desbloquear "${name}"?` })
+      case 'maintenance_on': return t('playtelecom:tpvConfig.terminals.confirmMaintenanceOn', { name, defaultValue: `¿Activar mantenimiento en "${name}"?` })
+      case 'maintenance_off': return t('playtelecom:tpvConfig.terminals.confirmMaintenanceOff', { name, defaultValue: `¿Desactivar mantenimiento en "${name}"?` })
+      case 'restart': return t('playtelecom:tpvConfig.terminals.confirmRestart', { name, defaultValue: `¿Reiniciar "${name}"?` })
+      case 'clear_cache': return t('playtelecom:tpvConfig.terminals.confirmClearCache', { name, defaultValue: `¿Limpiar caché de "${name}"?` })
+      case 'export_logs': return t('playtelecom:tpvConfig.terminals.confirmExportLogs', { name, defaultValue: `¿Exportar datos de "${name}"?` })
+      case 'factory_reset': return t('playtelecom:tpvConfig.terminals.confirmFactoryReset', { name, defaultValue: `¿Borrar almacenamiento y caché de "${name}"?` })
     }
   }, [confirmAction, t])
 
   const confirmDescription = useMemo(() => {
     if (!confirmAction) return ''
     switch (confirmAction.type) {
-      case 'lock': return t('playtelecom:tpvConfig.terminals.confirmLockDesc', { defaultValue: 'La terminal quedara bloqueada hasta que se desbloquee manualmente.' })
-      case 'unlock': return t('playtelecom:tpvConfig.terminals.confirmUnlockDesc', { defaultValue: 'La terminal volvera a estar operativa.' })
-      case 'maintenance_on': return t('playtelecom:tpvConfig.terminals.confirmMaintenanceOnDesc', { defaultValue: 'La terminal entrara en modo mantenimiento y no podra procesar operaciones.' })
-      case 'maintenance_off': return t('playtelecom:tpvConfig.terminals.confirmMaintenanceOffDesc', { defaultValue: 'La terminal saldra del modo mantenimiento y volvera a operar.' })
-      case 'restart': return t('playtelecom:tpvConfig.terminals.confirmRestartDesc', { defaultValue: 'La terminal se reiniciara. Esto puede tomar unos segundos.' })
-      case 'clear_cache': return t('playtelecom:tpvConfig.terminals.confirmClearCacheDesc', { defaultValue: 'Se limpiara toda la cache de la terminal. Los datos se volveran a sincronizar automaticamente.' })
-      case 'export_logs': return t('playtelecom:tpvConfig.terminals.confirmExportLogsDesc', { defaultValue: 'Se exportaran los logs y datos de la terminal para diagnostico.' })
-      case 'factory_reset': return t('playtelecom:tpvConfig.terminals.confirmFactoryResetDesc', { defaultValue: 'Se borraran TODOS los datos de la app (sesion, cache, SDK). El dispositivo no se afecta.' })
+      case 'lock': return t('playtelecom:tpvConfig.terminals.confirmLockDesc', { defaultValue: 'La terminal quedará bloqueada hasta que se desbloquee manualmente.' })
+      case 'unlock': return t('playtelecom:tpvConfig.terminals.confirmUnlockDesc', { defaultValue: 'La terminal volverá a estar operativa.' })
+      case 'maintenance_on': return t('playtelecom:tpvConfig.terminals.confirmMaintenanceOnDesc', { defaultValue: 'La terminal entrará en modo mantenimiento y no podrá procesar operaciones.' })
+      case 'maintenance_off': return t('playtelecom:tpvConfig.terminals.confirmMaintenanceOffDesc', { defaultValue: 'La terminal saldrá del modo mantenimiento y volverá a operar.' })
+      case 'restart': return t('playtelecom:tpvConfig.terminals.confirmRestartDesc', { defaultValue: 'La terminal se reiniciará. Esto puede tomar unos segundos.' })
+      case 'clear_cache': return t('playtelecom:tpvConfig.terminals.confirmClearCacheDesc', { defaultValue: 'Se limpiará toda la caché de la terminal. Los datos se volverán a sincronizar automáticamente.' })
+      case 'export_logs': return t('playtelecom:tpvConfig.terminals.confirmExportLogsDesc', { defaultValue: 'Se exportarán los logs y datos de la terminal para diagnóstico.' })
+      case 'factory_reset': return t('playtelecom:tpvConfig.terminals.confirmFactoryResetDesc', { defaultValue: 'Se borrarán TODOS los datos de la app (sesión, caché, SDK). El dispositivo no se afecta.' })
     }
   }, [confirmAction, t])
 
@@ -442,7 +442,7 @@ export function TerminalManagement() {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium truncate">{terminal.name}</p>
                     <p className="text-xs text-muted-foreground truncate">
-                      {terminal.serialNumber || t('playtelecom:tpvConfig.terminals.noSerial', { defaultValue: 'Sin numero de serie' })}
+                      {terminal.serialNumber || t('playtelecom:tpvConfig.terminals.noSerial', { defaultValue: 'Sin número de serie' })}
                     </p>
                   </div>
                   <Badge variant={badge.variant} className="shrink-0 text-xs">
@@ -540,7 +540,7 @@ export function TerminalManagement() {
                         <>
                           <DropdownMenuItem onClick={() => setConfirmAction({ type: 'clear_cache', terminal })}>
                             <Trash2 className="w-4 h-4 mr-2" />
-                            {t('playtelecom:tpvConfig.terminals.clearCache', { defaultValue: 'Limpiar Cache' })}
+                            {t('playtelecom:tpvConfig.terminals.clearCache', { defaultValue: 'Limpiar Caché' })}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onClick={() => setConfirmAction({ type: 'export_logs', terminal })}>
@@ -557,7 +557,7 @@ export function TerminalManagement() {
                             className="text-destructive focus:text-destructive"
                           >
                             <AlertTriangle className="w-4 h-4 mr-2" />
-                            {t('playtelecom:tpvConfig.terminals.factoryReset', { defaultValue: 'Borrar Almacenamiento y Cache' })}
+                            {t('playtelecom:tpvConfig.terminals.factoryReset', { defaultValue: 'Borrar Almacenamiento y Caché' })}
                           </DropdownMenuItem>
                         </>
                       )}

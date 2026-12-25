@@ -144,7 +144,7 @@ export function CategoryEditor({ onCategoriesChange }: CategoryEditorProps) {
     mutationFn: (data: CreateItemCategoryDto) => createItemCategory(venueId!, data),
     onSuccess: () => {
       invalidateCategories()
-      toast({ title: t('playtelecom:categories.createSuccess', { defaultValue: 'Categoria creada correctamente' }) })
+      toast({ title: t('playtelecom:categories.createSuccess', { defaultValue: 'Categoría creada correctamente' }) })
       handleCloseDialog()
     },
     onError: (error: any) => {
@@ -158,7 +158,7 @@ export function CategoryEditor({ onCategoriesChange }: CategoryEditorProps) {
       updateItemCategory(venueId!, categoryId, data),
     onSuccess: () => {
       invalidateCategories()
-      toast({ title: t('playtelecom:categories.updateSuccess', { defaultValue: 'Categoria actualizada correctamente' }) })
+      toast({ title: t('playtelecom:categories.updateSuccess', { defaultValue: 'Categoría actualizada correctamente' }) })
       handleCloseDialog()
     },
     onError: (error: any) => {
@@ -248,11 +248,11 @@ export function CategoryEditor({ onCategoriesChange }: CategoryEditorProps) {
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2">
             <Tag className="w-4 h-4" />
-            {t('playtelecom:categories.title', { defaultValue: 'Categorias de Inventario' })}
+            {t('playtelecom:categories.title', { defaultValue: 'Categorías de Inventario' })}
           </h3>
           <Button variant="ghost" size="sm" onClick={handleOpenCreate} className="text-primary gap-1">
             <Plus className="w-4 h-4" />
-            {t('playtelecom:categories.create', { defaultValue: 'Nueva Categoria' })}
+            {t('playtelecom:categories.create', { defaultValue: 'Nueva Categoría' })}
           </Button>
         </div>
 
@@ -379,11 +379,11 @@ export function CategoryEditor({ onCategoriesChange }: CategoryEditorProps) {
           <div className="text-center py-12">
             <Tag className="w-12 h-12 mx-auto mb-3 text-muted-foreground opacity-50" />
             <p className="text-muted-foreground mb-4">
-              {t('playtelecom:categories.empty', { defaultValue: 'No hay categorias configuradas' })}
+              {t('playtelecom:categories.empty', { defaultValue: 'No hay categorías configuradas' })}
             </p>
             <Button onClick={handleOpenCreate}>
               <Plus className="w-4 h-4 mr-1" />
-              {t('playtelecom:categories.createFirst', { defaultValue: 'Crear primera categoria' })}
+              {t('playtelecom:categories.createFirst', { defaultValue: 'Crear primera categoría' })}
             </Button>
           </div>
         )}
@@ -395,12 +395,12 @@ export function CategoryEditor({ onCategoriesChange }: CategoryEditorProps) {
           <DialogHeader>
             <DialogTitle>
               {editingCategory
-                ? t('playtelecom:categories.edit', { defaultValue: 'Editar Categoria' })
-                : t('playtelecom:categories.create', { defaultValue: 'Nueva Categoria' })}
+                ? t('playtelecom:categories.edit', { defaultValue: 'Editar Categoría' })
+                : t('playtelecom:categories.create', { defaultValue: 'Nueva Categoría' })}
             </DialogTitle>
             <DialogDescription>
               {t('playtelecom:categories.dialogDescription', {
-                defaultValue: 'Configura los detalles de la categoria de inventario.',
+                defaultValue: 'Configura los detalles de la categoría de inventario.',
               })}
             </DialogDescription>
           </DialogHeader>
@@ -422,13 +422,13 @@ export function CategoryEditor({ onCategoriesChange }: CategoryEditorProps) {
             {/* Description */}
             <div className="grid gap-2">
               <Label htmlFor="cat-description">
-                {t('playtelecom:categories.description', { defaultValue: 'Descripcion' })}
+                {t('playtelecom:categories.description', { defaultValue: 'Descripción' })}
               </Label>
               <Input
                 id="cat-description"
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder={t('playtelecom:categories.descriptionPlaceholder', { defaultValue: 'Descripcion opcional' })}
+                placeholder={t('playtelecom:categories.descriptionPlaceholder', { defaultValue: 'Descripción opcional' })}
               />
             </div>
 
@@ -473,7 +473,7 @@ export function CategoryEditor({ onCategoriesChange }: CategoryEditorProps) {
             {/* Barcode Pattern */}
             <div className="grid gap-2">
               <Label htmlFor="cat-barcode">
-                {t('playtelecom:categories.barcodePattern', { defaultValue: 'Patron de Codigo de Barras (Regex)' })}
+                {t('playtelecom:categories.barcodePattern', { defaultValue: 'Patrón de Código de Barras (Regex)' })}
               </Label>
               <Input
                 id="cat-barcode"
@@ -484,7 +484,7 @@ export function CategoryEditor({ onCategoriesChange }: CategoryEditorProps) {
               />
               <p className="text-xs text-muted-foreground">
                 {t('playtelecom:categories.barcodePatternHelp', {
-                  defaultValue: 'Expresion regular para auto-categorizar codigos de barras',
+                  defaultValue: 'Expresión regular para auto-categorizar códigos de barras',
                 })}
               </p>
             </div>
@@ -537,16 +537,16 @@ export function CategoryEditor({ onCategoriesChange }: CategoryEditorProps) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t('playtelecom:categories.deleteTitle', { defaultValue: 'Eliminar categoria?' })}
+              {t('playtelecom:categories.deleteTitle', { defaultValue: '¿Eliminar categoría?' })}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {deletingCategory?.totalItems && deletingCategory.totalItems > 0
                 ? t('playtelecom:categories.deleteWithItems', {
-                    defaultValue: `Esta categoria tiene ${deletingCategory.totalItems} items. Se desactivara pero los items se conservaran.`,
+                    defaultValue: `Esta categoría tiene ${deletingCategory.totalItems} items. Se desactivará pero los items se conservarán.`,
                     count: deletingCategory.totalItems,
                   })
                 : t('playtelecom:categories.deleteEmpty', {
-                    defaultValue: 'Esta categoria se eliminara permanentemente.',
+                    defaultValue: 'Esta categoría se eliminará permanentemente.',
                   })
               }
             </AlertDialogDescription>
