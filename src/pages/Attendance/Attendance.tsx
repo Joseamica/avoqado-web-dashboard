@@ -12,6 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { attendanceService, type TimeEntry } from '@/services/attendance.service'
 import { useVenueDateTime } from '@/utils/datetime'
+import { AgregarChecada, QuitarChecada } from './AgregarChecada'
 import { rangeToDates, type RangeKey } from './attendanceRange'
 import { FotoDeEntrada } from './FotoDeEntrada'
 import { PayrollReport } from './PayrollReport'
@@ -22,7 +23,8 @@ import { notaDeLaSalidaOlvidada } from './salidaOlvidadaNota'
 import { useAccess } from '@/hooks/use-access'
 
 /**
- * Asistencia: sólo LECTURA. No hay «Aprobar»/«Rechazar» a propósito: Square no aprueba
+ * Asistencia: se lee, se corrige una «Salida olvidada» y se agrega la jornada que la persona no marcó (hz:47a60776:D3).
+ * No hay «Aprobar»/«Rechazar» a propósito: Square no aprueba
  * checadas (aprueba solicitudes de corrección que manda el empleado), y validar cada
  * checada es el flujo de PlayTelecom — su supervisor valida foto y GPS porque de eso
  * depende que les paguen. Para una estética o una tienda, ese trámite es ruido. La
@@ -205,6 +207,7 @@ export default function Attendance() {
         </Tabs>
 
         <div className="flex items-center gap-2">
+          {view === 'log' && can('attendance:manage') && <AgregarChecada venueId={venueId!} venueTimezone={venueTimezone} />}
           {totalPorRevisar > 0 && view === 'log' && (
             <button
               type="button"
@@ -239,7 +242,7 @@ export default function Attendance() {
       ) : view === 'payroll' ? (
         <PayrollReport venueId={venueId!} startDate={startDate} endDate={endDate} />
       ) : view === 'punctuality' ? (
-        <PunctualityReport venueId={venueId!} startDate={startDate} endDate={endDate} />
+        <PunctualityReport venueId={venueId!} startDate={startDate} endDate={endDate} puedeAgregar={can('attendance:manage')} />
       ) : loadingEntries ? (
         <p className="text-sm text-muted-foreground">{t('loading')}</p>
       ) : errorEntries ? (
@@ -263,7 +266,7 @@ export default function Attendance() {
                 <div className="flex min-w-0 items-start gap-3">
                   <FotoDeEntrada
                     url={entry.checkInPhotoViewUrl}
-                    pedida={fotoPedida}
+                    pedida={fotoPedida && !entry.agregadaAMano}
                     nombre={staffName(entry)}
                     hora={formatTime(entry.clockInTime)}
                     // Varias fotos vencidas comparten UNA recarga: sin `cancelRefetch: false`, cada una cancelaba la
@@ -282,7 +285,7 @@ export default function Attendance() {
                       <span>{t('worked', { value: hoursLabel(entry) })}</span>
                       {!!entry.breakMinutes && <span>· {t('breakMinutes', { count: entry.breakMinutes })}</span>}
                       {entry.autoClockOut && !entry.salidaOlvidada && <span>· {t('autoClosed')}</span>}
-                      {fotoPedida && !entry.checkInPhotoViewUrl && <span>· {t('photo.missing')}</span>}
+                      {fotoPedida && !entry.checkInPhotoViewUrl && !entry.agregadaAMano && <span>· {t('photo.missing')}</span>}
                     </div>
                     {entry.salidaOlvidada && (
                       <div className="space-y-1 pt-1">
@@ -292,12 +295,17 @@ export default function Attendance() {
                         </p>
                       </div>
                     )}
+                    {/* Quién la agregó, cuándo y por qué: la persona no la marcó en ningún aparato. */}
+                    {entry.agregadaAMano && <p className="text-xs text-muted-foreground">{entry.notes ?? t('add.badge')}</p>}
                     {/* La salida real que llegó tarde se ve aunque ya se haya corregido (Codex r2 #4). */}
                     {notaDeLaSalidaOlvidada(entry) && <p className="text-xs text-muted-foreground">{notaDeLaSalidaOlvidada(entry)}</p>}
                   </div>
                 </div>
                 {entry.salidaOlvidada && can('attendance:manage') && (
                   <CorregirSalidaOlvidada entry={entry} venueId={venueId!} venueTimezone={venueTimezone} staffName={staffName(entry)} />
+                )}
+                {entry.agregadaAMano && can('attendance:manage') && (
+                  <QuitarChecada entry={entry} venueId={venueId!} staffName={staffName(entry)} />
                 )}
               </CardContent>
             </Card>

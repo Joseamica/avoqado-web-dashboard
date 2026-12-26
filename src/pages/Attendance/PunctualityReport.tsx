@@ -9,9 +9,10 @@ import { Card, CardContent } from '@/components/ui/card'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { attendanceService, type AttendanceReportRow, type AttendanceStatus } from '@/services/attendance.service'
 import { useVenueDateTime } from '@/utils/datetime'
+import { AgregarChecada } from './AgregarChecada'
 
 /**
- * Reporte de puntualidad: el cuadrante contra lo que pasó. Sólo lectura.
+ * Reporte de puntualidad: el cuadrante contra lo que pasó. Desde una «Falta» se agrega la checada que no se marcó.
  *
  * Los días sin novedad no llegan (el servidor ya los omite). Quien no tiene cuadrante sale
  * como «Sin horario» en gris, nunca en rojo: la prueba viva de que nadie está obligado a
@@ -22,11 +23,12 @@ interface Props {
   venueId: string
   startDate: string
   endDate: string
+  puedeAgregar?: boolean
 }
 
-export function PunctualityReport({ venueId, startDate, endDate }: Props) {
+export function PunctualityReport({ venueId, startDate, endDate, puedeAgregar }: Props) {
   const { t } = useTranslation('attendance')
-  const { formatCalendarDate, formatTime } = useVenueDateTime()
+  const { formatCalendarDate, formatTime, venueTimezone } = useVenueDateTime()
 
   const query = useQuery({
     queryKey: ['attendance', 'report', venueId, startDate, endDate],
@@ -107,7 +109,16 @@ export function PunctualityReport({ venueId, startDate, endDate }: Props) {
                     {row.clockOutTime ? formatTime(row.clockOutTime) : row.clockInTime ? t('stillIn') : '—'}
                   </td>
                   <td className="px-4 py-3">
-                    <StatusBadge row={row} t={t} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge row={row} t={t} />
+                      {puedeAgregar && row.status === 'ABSENT' && (
+                        <AgregarChecada
+                          venueId={venueId}
+                          venueTimezone={venueTimezone}
+                          falta={{ staffId: row.staffId, name: row.name, date: row.date, start: row.expectedStart, end: row.expectedEnd }}
+                        />
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

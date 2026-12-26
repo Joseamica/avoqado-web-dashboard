@@ -1,6 +1,6 @@
 {
   "title": "Asistencia",
-  "subtitle": "Entradas y salidas del personal. Se registran desde la terminal o la app del negocio; aquí las revisas.",
+  "subtitle": "Entradas y salidas del personal. Se registran desde la terminal o la app del negocio; aquí las revisas y agregas la que faltó.",
   "loading": "Cargando...",
   "unknownStaff": "Sin nombre",
   "stillIn": "sigue dentro",
@@ -212,5 +212,32 @@
     "prev": "Anteriores",
     "next": "Siguientes",
     "page": "Página {{page}} de {{pages}}"
+  },
+  "add": {
+    "button": "Agregar checada",
+    "title": "Agregar una checada",
+    "titleFor": "Agregar la checada de {{name}}",
+    "description": "Para cuando la persona trabajó y no marcó. Cuenta en Puntualidad y Nómina, y queda escrito que la agregaste tú. Horas del negocio.",
+    "person": "Persona",
+    "searchPerson": "Buscar por nombre",
+    "changePerson": "Cambiar",
+    "teamError": "No se pudo cargar tu equipo.",
+    "day": "Día de la entrada",
+    "in": "Entrada",
+    "out": "Salida",
+    "overnight": "La salida es del día siguiente.",
+    "reason": "Motivo",
+    "reasonPlaceholder": "Ej. se le olvidó marcar",
+    "cancel": "Cancelar",
+    "save": "Agregar",
+    "saved": "Checada de {{name}} agregada el {{date}}",
+    "error": "No se pudo agregar la checada",
+    "noAnswer": "No hubo respuesta. Vuelve a tocar el botón: si ya se había guardado, no se repite.",
+    "badge": "Agregada a mano",
+    "remove": "Quitar",
+    "removeTitle": "¿Quitar la checada de {{name}}?",
+    "removeDescription": "Se agregó a mano. Al quitarla, sus horas dejan de contar en Puntualidad y Nómina.",
+    "removeConfirm": "Quitar checada",
+    "removed": "Checada de {{name}} quitada"
   }
 }

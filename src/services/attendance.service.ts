@@ -4,7 +4,8 @@ import api from '@/api'
  * Asistencia (checador).
  *
  * Marcar entrada y salida NO vive aquí: eso pasa en la TPV, en Android y en iOS, donde
- * la foto y el GPS se toman en el lugar de trabajo. El dashboard sólo lee y aprueba.
+ * la foto y el GPS se toman en el lugar de trabajo. El dashboard lee, corrige la «Salida olvidada» y agrega la jornada
+ * que la persona no marcó (hz:47a60776:D3).
  */
 
 export type TimeEntryStatus = 'CLOCKED_IN' | 'ON_BREAK' | 'CLOCKED_OUT'
@@ -39,6 +40,8 @@ export interface TimeEntry {
   autoClockOutNote: string | null
   /** «Salida olvidada · revisar»: el sistema la cerró al terminar el día. `undefined` con un servidor viejo. */
   salidaOlvidada?: boolean
+  /** La agregó un gerente desde aquí; quién y por qué, en `notes`. `undefined` con un servidor viejo. */
+  agregadaAMano?: boolean
   validationStatus: TimeEntryValidation
   validatedBy: string | null
   validatedAt: string | null
@@ -228,6 +231,14 @@ export const attendanceService = {
   async corregirSalidaOlvidada(venueId: string, timeEntryId: string, clockOutTime: string) {
     const response = await api.put(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}/salida-olvidada`, { clockOutTime })
     return response.data as { timeEntryId: string; clockOutTime: string; totalHours: number }
+  },
+  /** `repetida`: ya estaba agregada igual (doble toque, o se había perdido la respuesta). */
+  async agregarChecada(venueId: string, checada: { staffId: string; clockInTime: string; clockOutTime: string; motivo: string }) {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/time-entries`, checada)
+    return response.data as { timeEntryId: string; clockInTime: string; clockOutTime: string; totalHours: number; repetida: boolean }
+  },
+  async quitarChecadaAgregada(venueId: string, timeEntryId: string) {
+    await api.delete(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}`)
   },
   async getTimeEntries(venueId: string, filters: TimeEntryFilters = {}): Promise<{ entries: TimeEntry[]; total: number }> {
     const response = await api.get(`/api/v1/dashboard/venues/${venueId}/time-entries${buildQuery(filters)}`)

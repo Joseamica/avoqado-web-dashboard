@@ -3,7 +3,7 @@
  * Auditoría Codex de la fase 2 del checador (2026-08-26), hallazgo 2.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PunctualityReport } from '@/pages/Attendance/PunctualityReport'
@@ -17,11 +17,11 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }
 
 const getReport = vi.mocked(attendanceService.getReport)
 
-function renderReport() {
+function renderReport(puedeAgregar?: boolean) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <PunctualityReport venueId="venue-1" startDate="2026-08-26" endDate="2026-08-26" />
+      <PunctualityReport venueId="venue-1" startDate="2026-08-26" endDate="2026-08-26" puedeAgregar={puedeAgregar} />
     </QueryClientProvider>,
   )
 }
@@ -63,5 +63,22 @@ describe('PunctualityReport', () => {
     } as any)
     renderReport()
     expect(await screen.findByText('cal:2026-08-26')).toBeInTheDocument()
+  })
+
+  it('«Agregar checada» sale sólo en las «Falta» y sólo con permiso', async () => {
+    const fila = (staffId: string, status: string) => ({
+      staffId,
+      staffVenueId: `sv-${staffId}`,
+      name: staffId,
+      date: '2026-08-26',
+      status,
+    })
+    getReport.mockResolvedValue({ rows: [fila('ana', 'ABSENT'), fila('luis', 'LATE')], graceMinutes: 10, timezone: 'x' } as any)
+    renderReport()
+    expect(await screen.findByText('ana')).toBeInTheDocument()
+    expect(screen.queryByText('add.button')).toBeNull()
+
+    renderReport(true)
+    await waitFor(() => expect(screen.getAllByText('add.button')).toHaveLength(1))
   })
 })

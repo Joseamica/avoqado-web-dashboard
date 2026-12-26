@@ -1,0 +1,149 @@
+/** «Agregar checada» (hz:47a60776:D3), RENDERIZADA: las horas son las del NEGOCIO, se mandan en UTC y un doble toque manda una. */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { AgregarChecada, QuitarChecada } from '@/pages/Attendance/AgregarChecada'
+import { attendanceService } from '@/services/attendance.service'
+import { teamService } from '@/services/team.service'
+
+vi.mock('@/services/attendance.service', () => ({ attendanceService: { agregarChecada: vi.fn(), quitarChecadaAgregada: vi.fn() } }))
+vi.mock('@/services/team.service', () => ({ teamService: { getTeamMembers: vi.fn() } }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
+const toast = vi.fn()
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+
+const agregar = vi.mocked(attendanceService.agregarChecada)
+const quitar = vi.mocked(attendanceService.quitarChecadaAgregada)
+const TZ = 'America/Mexico_City'
+const FALTA = { staffId: 's1', name: 'Ana', date: '2026-12-18', start: '09:00', end: '18:00' }
+
+function montar(ui: ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const invalidar = vi.spyOn(qc, 'invalidateQueries')
+  render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>)
+  return invalidar
+}
+const escribe = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const valor = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  agregar.mockResolvedValue({ timeEntryId: 'te1', clockInTime: '', clockOutTime: '', totalHours: 9, repetida: false })
+})
+
+describe('AgregarChecada', () => {
+  it('desde una «Falta» ya trae el día y su horario: sólo falta el motivo, y manda las horas en UTC', async () => {
+    const invalidar = montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={FALTA} />)
+    fireEvent.click(screen.getByText('add.button'))
+    expect([valor('add.day'), valor('add.in'), valor('add.out')]).toEqual(['2026-12-18', '09:00', '18:00'])
+    expect(screen.getByText('add.save')).toBeDisabled()
+
+    escribe('add.reason', ' Se le olvidó ')
+    fireEvent.click(screen.getByText('add.save'))
+    await waitFor(() =>
+      expect(agregar).toHaveBeenCalledWith('v1', {
+        staffId: 's1',
+        clockInTime: '2026-12-18T15:00:00.000Z',
+        clockOutTime: '2026-12-19T00:00:00.000Z',
+        motivo: 'Se le olvidó',
+      }),
+    )
+    await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['attendance'] }))
+    expect(toast).toHaveBeenCalledWith({ title: 'add.saved' })
+  })
+
+  it('un turno de noche: avisa que la salida es del día siguiente y así la manda', async () => {
+    montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={{ ...FALTA, start: '22:00', end: '06:00' }} />)
+    fireEvent.click(screen.getByText('add.button'))
+    expect(screen.getByText('add.overnight')).toBeInTheDocument()
+    escribe('add.reason', 'Terminal descompuesta')
+    fireEvent.click(screen.getByText('add.save'))
+    await waitFor(() =>
+      expect(agregar).toHaveBeenCalledWith(
+        'v1',
+        expect.objectContaining({ clockInTime: '2026-12-19T04:00:00.000Z', clockOutTime: '2026-12-19T12:00:00.000Z' }),
+      ),
+    )
+  })
+
+  it('sin «Falta» se elige a la persona de todo el equipo, sin importar acentos; quien ya no está activo no sale', async () => {
+    const persona = (staffId: string, firstName: string, active = true) => ({
+      id: `sv-${staffId}`,
+      staffId,
+      firstName,
+      lastName: '',
+      active,
+    })
+    vi.mocked(teamService.getTeamMembers).mockImplementation(
+      async (_v, page) =>
+        ({
+          data: page === 1 ? [persona('s1', 'Ana')] : [persona('s2', 'José'), persona('s3', 'Joselín', false)],
+          meta: { totalPages: 2 },
+        }) as any,
+    )
+    montar(<AgregarChecada venueId="v1" venueTimezone={TZ} />)
+    fireEvent.click(screen.getByText('add.button'))
+    const buscador = screen.getByLabelText('add.person')
+    fireEvent.focus(buscador)
+    fireEvent.change(buscador, { target: { value: 'jose' } })
+    fireEvent.click(await screen.findByText('José'))
+    expect(screen.queryByText('Joselín')).toBeNull()
+
+    escribe('add.day', '2026-12-18')
+    escribe('add.in', '09:00')
+    escribe('add.out', '10:00')
+    escribe('add.reason', 'Olvido')
+    fireEvent.click(screen.getByText('add.save'))
+    await waitFor(() => expect(agregar).toHaveBeenCalledWith('v1', expect.objectContaining({ staffId: 's2' })))
+  })
+
+  it('🔴 dos toques en el mismo instante mandan una sola', () => {
+    agregar.mockReturnValue(new Promise(() => undefined))
+    montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={FALTA} />)
+    fireEvent.click(screen.getByText('add.button'))
+    escribe('add.reason', 'Olvido')
+    fireEvent.click(screen.getByText('add.save'))
+    fireEvent.click(screen.getByText('add.save'))
+    return waitFor(() => expect(agregar).toHaveBeenCalledTimes(1))
+  })
+
+  it.each([
+    [
+      'el servidor la rechaza: enseña su mensaje',
+      { response: { data: { message: 'Ana ya tiene una checada de 09:00 a 13:00.' } } },
+      'Ana ya tiene una checada de 09:00 a 13:00.',
+    ],
+    ['no hubo respuesta: dice que volver a tocar no la repite', new Error('Network Error'), 'add.noAnswer'],
+  ])('%s y no se cierra ni borra lo escrito', async (_caso, error, title) => {
+    agregar.mockRejectedValue(error)
+    montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={FALTA} />)
+    fireEvent.click(screen.getByText('add.button'))
+    escribe('add.reason', 'Olvido')
+    fireEvent.click(screen.getByText('add.save'))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title, variant: 'destructive' }))
+    expect(valor('add.reason')).toBe('Olvido')
+  })
+})
+
+describe('QuitarChecada', () => {
+  const abre = () => {
+    montar(<QuitarChecada entry={{ id: 'te1' }} venueId="v1" staffName="Ana" />)
+    fireEvent.click(screen.getByText('add.remove'))
+  }
+  it('pide confirmar antes de quitarla', async () => {
+    quitar.mockResolvedValue(undefined)
+    abre()
+    expect(quitar).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('add.removeConfirm'))
+    await waitFor(() => expect(quitar).toHaveBeenCalledWith('v1', 'te1'))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'add.removed' }))
+  })
+  it('si ya no estaba (se perdió la respuesta del primer intento), no lo cuenta como error', async () => {
+    quitar.mockRejectedValue({ response: { data: { code: 'ENTRADA_NO_ENCONTRADA', message: 'Esa checada ya no está.' } } })
+    abre()
+    fireEvent.click(screen.getByText('add.removeConfirm'))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'add.removed' }))
+  })
+})

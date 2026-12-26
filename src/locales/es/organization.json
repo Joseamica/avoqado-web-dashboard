@@ -2901,6 +2901,8 @@
       "TERMINAL_PENDING_WIPE_DISCARDED": "Borrado pendiente de la terminal descartado",
       "TERMINAL_SCREEN_LOCK_UPDATED": "Bloqueo de pantalla de la terminal actualizado",
       "TERMINAL_UPDATED": "Terminal actualizada",
+      "TIME_ENTRY_ADDED_BY_MANAGER": "Checada agregada a mano",
+      "TIME_ENTRY_ADDED_REMOVED": "Checada agregada a mano, quitada",
       "TIME_ENTRY_APPROVED": "Checada aprobada",
       "TIME_ENTRY_FORGOTTEN_CLOCKOUT": "Salida olvidada: la checada se cerró sola",
       "TIME_ENTRY_FORGOTTEN_CLOCKOUT_CORRECTED": "Salida olvidada corregida",

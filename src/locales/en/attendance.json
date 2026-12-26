@@ -1,6 +1,6 @@
 {
   "title": "Attendance",
-  "subtitle": "Staff clock-ins and clock-outs. They are recorded on the venue terminal or app; here you review them.",
+  "subtitle": "Staff clock-ins and clock-outs. They are recorded on the venue terminal or app; here you review them and add the one that was missed.",
   "loading": "Loading...",
   "unknownStaff": "Unnamed",
   "stillIn": "still in",
@@ -212,5 +212,32 @@
     "prev": "Previous",
     "next": "Next",
     "page": "Page {{page}} of {{pages}}"
+  },
+  "add": {
+    "button": "Add time entry",
+    "title": "Add a time entry",
+    "titleFor": "Add {{name}}'s time entry",
+    "description": "For when someone worked and didn't clock in. It counts in Punctuality and Payroll, and it is recorded that you added it. Business time.",
+    "person": "Person",
+    "searchPerson": "Search by name",
+    "changePerson": "Change",
+    "teamError": "Couldn't load your team.",
+    "day": "Clock-in day",
+    "in": "Clock-in",
+    "out": "Clock-out",
+    "overnight": "The clock-out is on the next day.",
+    "reason": "Reason",
+    "reasonPlaceholder": "E.g. forgot to clock in",
+    "cancel": "Cancel",
+    "save": "Add",
+    "saved": "{{name}}'s time entry added on {{date}}",
+    "error": "Couldn't add the time entry",
+    "noAnswer": "There was no answer. Press the button again: if it was already saved, it won't be repeated.",
+    "badge": "Added by hand",
+    "remove": "Remove",
+    "removeTitle": "Remove {{name}}'s time entry?",
+    "removeDescription": "It was added by hand. Once removed, its hours stop counting in Punctuality and Payroll.",
+    "removeConfirm": "Remove time entry",
+    "removed": "{{name}}'s time entry removed"
   }
 }
