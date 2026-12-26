@@ -223,10 +223,12 @@
     "changePerson": "Cambiar",
     "own": "No puedes agregar tu propia checada: tiene que hacerlo otra persona.",
     "teamError": "No se pudo cargar tu equipo.",
+    "teamForbidden": "Tu puesto no puede ver al equipo. Pide el permiso «Ver miembros del equipo» o agrégala desde su «Falta» en Puntualidad.",
     "day": "Día de la entrada",
     "in": "Entrada",
     "out": "Salida",
     "overnight": "La salida es del día siguiente.",
+    "noSuchTime": "Las {{time}} no existieron esa noche: el reloj se adelantó una hora. Escribe la hora que marcaba el reloj.",
     "reason": "Motivo",
     "reasonPlaceholder": "Ej. se le olvidó marcar",
     "cancel": "Cancelar",
@@ -237,6 +239,7 @@
     "remove": "Quitar",
     "removeTitle": "¿Quitar la checada de {{name}}?",
     "removeDescription": "Se agregó a mano. Al quitarla, sus horas dejan de contar en Puntualidad y Nómina.",
+    "removeRejected": "Está rechazada: sus horas ya no cuentan en Puntualidad ni en Nómina.",
     "removeConfirm": "Quitar checada",
     "removed": "Checada de {{name}} quitada"
   }

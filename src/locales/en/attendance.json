@@ -223,10 +223,12 @@
     "changePerson": "Change",
     "own": "You can't add your own time entry: someone else has to do it.",
     "teamError": "Couldn't load your team.",
+    "teamForbidden": "Your role can't see the team. Ask for the “View team members” permission, or add it from their absence in Punctuality.",
     "day": "Clock-in day",
     "in": "Clock-in",
     "out": "Clock-out",
     "overnight": "The clock-out is on the next day.",
+    "noSuchTime": "{{time}} didn't exist that night: clocks went forward one hour. Enter the time the clock showed.",
     "reason": "Reason",
     "reasonPlaceholder": "E.g. forgot to clock in",
     "cancel": "Cancel",
@@ -237,6 +239,7 @@
     "remove": "Remove",
     "removeTitle": "Remove {{name}}'s time entry?",
     "removeDescription": "It was added by hand. Once removed, its hours stop counting in Punctuality and Payroll.",
+    "removeRejected": "It was rejected: its hours no longer count in Punctuality or Payroll.",
     "removeConfirm": "Remove time entry",
     "removed": "{{name}}'s time entry removed"
   }

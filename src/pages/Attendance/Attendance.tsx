@@ -307,6 +307,12 @@ export default function Attendance() {
                         </p>
                       </div>
                     )}
+                    {/* Rechazada en la bitácora de la organización: no cuenta, y puede ser igual a la que sí. */}
+                    {entry.validationStatus === 'REJECTED' && (
+                      <Badge variant="outline" className="rounded-full">
+                        {t('validation.rejected')}
+                      </Badge>
+                    )}
                     {/* Quién la agregó, cuándo y por qué: la persona no la marcó en ningún aparato. */}
                     {entry.agregadaAMano && <p className="text-xs text-muted-foreground">{entry.notes ?? t('add.badge')}</p>}
                     {/* La salida real que llegó tarde se ve aunque ya se haya corregido (Codex r2 #4). */}

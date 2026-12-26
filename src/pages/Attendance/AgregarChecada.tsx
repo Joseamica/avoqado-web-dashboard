@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { attendanceService, type TimeEntry } from '@/services/attendance.service'
 import { rangeToDates } from './attendanceRange'
 import { equipoCompleto } from './equipo'
@@ -89,6 +90,9 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
     const a = DateTime.fromISO(`${diaDeSalida.toISODate()}T${salida}`, { zone: venueTimezone })
     return { de, a }
   }
+  // Luxon cambia por otra la hora que no pasó la noche en que se adelanta el reloj: se dice y no se manda.
+  const { de, a } = horas()
+  const noExiste = de.isValid && de.toFormat('HH:mm') !== entrada ? entrada : a.isValid && a.toFormat('HH:mm') !== salida ? salida : null
 
   const abrir = () => {
     setPersona(falta ? { id: falta.staffId, name: falta.name } : null)
@@ -126,7 +130,7 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
   })
   // Nadie agrega las suyas (el servidor lo niega): se dice aquí, antes de llenar todo.
   const esMia = !!persona && persona.id === user?.id
-  const completo = !!persona && !esMia && !!dia && !!entrada && !!salida && motivo.trim().length >= 3
+  const completo = !!persona && !esMia && !!dia && !!entrada && !!salida && !noExiste && motivo.trim().length >= 3
   const mandar = () => {
     if (enviando.current || !completo) return
     enviando.current = true
@@ -185,10 +189,16 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
                   )}
                   {equipo.data === undefined && falloDeCarga(equipo) && (
                     <p className="text-sm text-destructive" role="alert">
-                      {t('add.teamError')}{' '}
-                      <button type="button" className="cursor-pointer underline underline-offset-4" onClick={() => equipo.refetch()}>
-                        {t('loadError.retry')}
-                      </button>
+                      {esSinPermiso(equipo.error) ? (
+                        t('add.teamForbidden')
+                      ) : (
+                        <>
+                          {t('add.teamError')}{' '}
+                          <button type="button" className="cursor-pointer underline underline-offset-4" onClick={() => equipo.refetch()}>
+                            {t('loadError.retry')}
+                          </button>
+                        </>
+                      )}
                     </p>
                   )}
                 </div>
@@ -232,6 +242,11 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
                   {t('add.own')}
                 </p>
               )}
+              {noExiste && (
+                <p className="text-sm text-destructive" role="alert">
+                  {t('add.noSuchTime', { time: noExiste })}
+                </p>
+              )}
               {cruza && <p className="text-xs text-muted-foreground">{t('add.overnight')}</p>}
               <div className="space-y-2">
                 <Label htmlFor="agregar-motivo">{t('add.reason')}</Label>
@@ -262,7 +277,7 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
 }
 
 interface QuitarProps {
-  entry: Pick<TimeEntry, 'id'>
+  entry: Pick<TimeEntry, 'id' | 'validationStatus'>
   venueId: string
   staffName: string
   /** Su día y sus horas, como las dice el renglón: una persona puede tener varias agregadas. */
@@ -295,7 +310,7 @@ export function QuitarChecada({ entry, venueId, staffName, cuando }: QuitarProps
             <AlertDialogTitle>{t('add.removeTitle', { name: staffName })}</AlertDialogTitle>
             <AlertDialogDescription>
               <span className="block font-medium text-foreground">{cuando}</span>
-              {t('add.removeDescription')}
+              {t(entry.validationStatus === 'REJECTED' ? 'add.removeRejected' : 'add.removeDescription')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

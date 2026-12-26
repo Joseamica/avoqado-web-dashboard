@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AgregarChecada, QuitarChecada } from '@/pages/Attendance/AgregarChecada'
-import { attendanceService } from '@/services/attendance.service'
+import { attendanceService, type TimeEntry } from '@/services/attendance.service'
 import { teamService } from '@/services/team.service'
 
 vi.mock('@/services/attendance.service', () => ({ attendanceService: { agregarChecada: vi.fn(), quitarChecadaAgregada: vi.fn() } }))
@@ -133,6 +133,29 @@ describe('AgregarChecada', () => {
     )
   })
 
+  it('🔴 una hora que esa noche no existió no se cambia callada por otra: se dice y no deja mandar', () => {
+    const falta = { ...FALTA, date: '2026-03-07', start: '22:00', end: '02:30' }
+    montar(<AgregarChecada venueId="v1" venueTimezone="America/Tijuana" falta={falta} />)
+    fireEvent.click(screen.getByText('add.button'))
+    escribe('add.reason', 'Olvido')
+    expect(screen.getByText('add.noSuchTime')).toBeInTheDocument()
+    expect(screen.getByText('add.save')).toBeDisabled()
+    fireEvent.submit(screen.getByLabelText('add.reason').closest('form')!)
+    expect(agregar).not.toHaveBeenCalled()
+
+    escribe('add.out', '03:30')
+    expect(screen.queryByText('add.noSuchTime')).toBeNull()
+    expect(screen.getByText('add.save')).toBeEnabled()
+  })
+
+  it('🔴 un puesto que no puede ver al equipo lee qué permiso le falta, no «no se pudo cargar»', async () => {
+    vi.mocked(teamService.getTeamMembers).mockRejectedValue({ response: { status: 403 } })
+    montar(<AgregarChecada venueId="v1" venueTimezone={TZ} />)
+    fireEvent.click(screen.getByText('add.button'))
+    expect(await screen.findByText(/add.teamForbidden/)).toBeInTheDocument()
+    expect(screen.queryByText('loadError.retry')).toBeNull()
+  })
+
   it('🔴 mientras guarda no se puede cambiar el día, las horas ni el motivo', async () => {
     agregar.mockReturnValue(new Promise(() => undefined))
     montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={FALTA} />)
@@ -169,8 +192,8 @@ describe('AgregarChecada', () => {
 })
 
 describe('QuitarChecada', () => {
-  const abre = () => {
-    montar(<QuitarChecada entry={{ id: 'te1' }} venueId="v1" staffName="Ana" cuando="18 dic · 9:00 → 18:00" />)
+  const abre = (validationStatus: TimeEntry['validationStatus'] = 'PENDING') => {
+    montar(<QuitarChecada entry={{ id: 'te1', validationStatus }} venueId="v1" staffName="Ana" cuando="18 dic · 9:00 → 18:00" />)
     fireEvent.click(screen.getByText('add.remove'))
   }
   it('pide confirmar antes de quitarla', async () => {
@@ -181,6 +204,12 @@ describe('QuitarChecada', () => {
     fireEvent.click(screen.getByText('add.removeConfirm'))
     await waitFor(() => expect(quitar).toHaveBeenCalledWith('v1', 'te1'))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'add.removed' }))
+  })
+  // Dos agregadas iguales, una rechazada y otra que sí cuenta: quitar la equivocada borraba las 8 h de la nómina (Codex r2 #8).
+  it('🔴 de una rechazada dice que está rechazada, no que sus horas dejan de contar', () => {
+    abre('REJECTED')
+    expect(screen.getByText('add.removeRejected')).toBeInTheDocument()
+    expect(screen.queryByText('add.removeDescription')).toBeNull()
   })
   it('si ya no estaba (se perdió la respuesta del primer intento), no lo cuenta como error', async () => {
     quitar.mockRejectedValue({ response: { data: { code: 'ENTRADA_NO_ENCONTRADA', message: 'Esa checada ya no está.' } } })

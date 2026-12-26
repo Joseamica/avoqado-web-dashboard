@@ -21,7 +21,7 @@ vi.mock('@/utils/datetime', () => ({
 
 const leer = vi.mocked(attendanceService.getTimeEntries)
 let total = 201
-const checada = (id: string) =>
+const checada = (id: string, mas = {}) =>
   ({
     id,
     clockInTime: '2026-12-18T15:00:00Z',
@@ -30,6 +30,7 @@ const checada = (id: string) =>
     agregadaAMano: true,
     notes: `nota ${id}`,
     staff: { firstName: 'Ana', lastName: '' },
+    ...mas,
   }) as never
 
 beforeEach(() => {
@@ -40,7 +41,7 @@ beforeEach(() => {
   )
 })
 
-it('🔴 «Siguientes» llega a la checada 201 y a su «Quitar»; si se vacía esa página, regresa a la anterior', async () => {
+const abre = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
@@ -49,6 +50,22 @@ it('🔴 «Siguientes» llega a la checada 201 y a su «Quitar»; si se vacía e
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return qc
+}
+
+it('🔴 dos agregadas iguales, una rechazada: la lista dice cuál es la que no cuenta', async () => {
+  leer.mockImplementation(async (_v, f) =>
+    f?.salidaOlvidada
+      ? { entries: [], total: 0 }
+      : { entries: [checada('a', { validationStatus: 'REJECTED' }), checada('b', { validationStatus: 'PENDING' })], total: 2 },
+  )
+  abre()
+  await screen.findByText('nota a')
+  expect(screen.getAllByText('validation.rejected')).toHaveLength(1)
+})
+
+it('🔴 «Siguientes» llega a la checada 201 y a su «Quitar»; si se vacía esa página, regresa a la anterior', async () => {
+  const qc = abre()
   await screen.findByText('nota a')
   expect(screen.getByText('forgotten.page 1/2')).toBeInTheDocument()
   fireEvent.click(screen.getByText('forgotten.next'))
