@@ -59,7 +59,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Banknote, Bitcoin, Download, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -69,9 +69,17 @@ import { PaymentSourceBadge } from '@/components/PaymentSourceBadge'
 import { ChannelBadge } from '@/components/delivery/ChannelBadge'
 import { useAccess } from '@/hooks/use-access'
 import { useTerminology } from '@/hooks/use-terminology'
-import { getPaymentFilterOptions, getPayments, getPaymentsSummary, SIN_APARATO } from '@/services/payment.service'
+import {
+  clientFilterParams,
+  getPaymentFilterOptions,
+  getPayments,
+  getPaymentsSummary,
+  SIN_APARATO,
+  statusTabParams,
+  type PaymentClientFilters,
+} from '@/services/payment.service'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
-import { paymentCardsForTab, paymentRowMatchesTab, paymentTabCounts } from './paymentSummary'
+import { paymentCardsForTab, paymentTabCounts, type PaymentStatusTab } from './paymentSummary'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 
 // processorData.isInternational may arrive as boolean or as the string "true"/"false"
@@ -79,13 +87,6 @@ import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 const isInternationalPayment = (payment: PaymentType): boolean => {
   const raw = (payment as any)?.processorData?.isInternational
   return raw === true || raw === 'true'
-}
-
-// Card brand can live on the top-level column or fall back to processorData
-// for legacy/imported rows. Always uppercase so filtering is case-insensitive.
-const getPaymentCardBrand = (payment: PaymentType): string => {
-  const raw = payment.cardBrand || (payment as any)?.processorData?.cardBrand || ''
-  return String(raw).toUpperCase()
 }
 
 // Friendly label for the few brands we actually receive. Unknowns render as
@@ -153,7 +154,7 @@ export default function Payments() {
   }>({ amount: 0, tipAmount: 0, method: PaymentMethod.CASH, status: PaymentStatus.PAID })
 
   // Status tab filter
-  const [activeStatusTab, setActiveStatusTab] = useState('all')
+  const [activeStatusTab, setActiveStatusTab] = useState<PaymentStatusTab>('all')
 
   // Filter states (arrays for multi-select Stripe-style filters)
   const [merchantAccountFilter, setMerchantAccountFilter] = useState<string[]>([])
@@ -170,10 +171,21 @@ export default function Payments() {
   const [subtotalFilter, setSubtotalFilter] = useState<AmountFilter | null>(null)
   const [tipFilter, setTipFilter] = useState<AmountFilter | null>(null)
   const [totalFilter, setTotalFilter] = useState<AmountFilter | null>(null)
-  // International filter — client-side. Values: 'yes' | 'no'.
+  // International filter. Values: 'yes' | 'no'.
   const [internationalFilter, setInternationalFilter] = useState<string[]>([])
-  // Card brand filter — client-side. Values: e.g. 'VISA', 'MASTERCARD', 'AMERICAN_EXPRESS'.
+  // Card brand filter. Values: e.g. 'VISA', 'MASTERCARD', 'AMERICAN_EXPRESS'.
   const [cardBrandFilter, setCardBrandFilter] = useState<string[]>([])
+  // Los mismos para el resumen, la lista y el archivo.
+  const clientFilters = useMemo<PaymentClientFilters>(
+    () => ({
+      subtotal: subtotalFilter,
+      tip: tipFilter,
+      total: totalFilter,
+      international: internationalFilter,
+      cardBrands: cardBrandFilter,
+    }),
+    [subtotalFilter, tipFilter, totalFilter, internationalFilter, cardBrandFilter],
+  )
   const [searchTerm, setSearchTerm] = useState('')
   const debouncedSearchTerm = useDebounce(searchTerm, 300)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
@@ -205,10 +217,9 @@ export default function Payments() {
     }
   }, [dateRange])
 
-  // Fetch payments — multi-select filters, search and date range are sent to backend.
+  // TODOS los filtros (también importes, internacional, marca y pestaña: hz:fe08a09c:D1) los aplica el SERVIDOR, para que la
+  // tabla, su total y el archivo exportado traigan los mismos pagos que cuentan las tarjetas.
   // Infinite query: page 1 → 2 → 3 ... each backend page returns PAGE_SIZE rows.
-  // Amount filters (subtotal/tip/total) and status tab remain client-side because the
-  // backend does not support them yet.
   const listQuery = useInfiniteQuery({
     queryKey: [
       'payments-infinite',
@@ -220,18 +231,30 @@ export default function Payments() {
       waiterFilter,
       deviceFilter,
       debouncedSearchTerm,
+      clientFilters,
+      activeStatusTab,
     ],
-    initialPageParam: 1,
+    // La página se pide por posición: las siguientes se cortan en el cobro más nuevo de la primera. Si no, uno que entra al bajar
+    // recorre la lista y el último sale dos veces. 🔴 Sirve porque esta lista va por `createdAt`; la de ventas va por `updatedAt`.
+    initialPageParam: { page: 1, hasta: undefined as string | undefined },
     queryFn: async ({ pageParam }) => {
-      return getPayments(venueId, pageParam as number, PAGE_SIZE, {
-        ...dateParams,
-        merchantAccountIds: merchantAccountFilter,
-        methods: methodFilter,
-        sources: sourceFilter,
-        staffIds: waiterFilter,
-        deviceIds: deviceFilter,
-        search: debouncedSearchTerm || undefined,
-      })
+      return getPayments(
+        venueId,
+        pageParam.page,
+        PAGE_SIZE,
+        {
+          ...dateParams,
+          ...(pageParam.hasta && { endDate: pageParam.hasta }),
+          merchantAccountIds: merchantAccountFilter,
+          methods: methodFilter,
+          sources: sourceFilter,
+          staffIds: waiterFilter,
+          deviceIds: deviceFilter,
+          search: debouncedSearchTerm || undefined,
+        },
+        clientFilters,
+        activeStatusTab,
+      )
     },
     getNextPageParam: (lastPage, allPages) => {
       const loadedSoFar = allPages.reduce((sum, p) => sum + (p.data?.length || 0), 0)
@@ -240,7 +263,7 @@ export default function Payments() {
       if (loadedSoFar >= HARD_CAP) return undefined
       if (total !== undefined && loadedSoFar >= total) return undefined
       if (!lastPage.data || lastPage.data.length < PAGE_SIZE) return undefined
-      return allPages.length + 1
+      return { page: allPages.length + 1, hasta: allPages[0]?.data?.[0]?.createdAt }
     },
     refetchOnWindowFocus: true,
   })
@@ -251,7 +274,7 @@ export default function Payments() {
     return (data?.pages?.flatMap(p => p.data || []) as PaymentType[]) ?? []
   }, [data])
 
-  const totalPayments = data?.pages?.[0]?.meta?.total || 0
+  const totalPayments = data?.pages?.slice(-1)[0]?.meta?.total || 0
 
   // --- SIN CAMBIOS EN useSocketEvents ---
   // La lógica de refetch al recibir un evento sigue siendo correcta.
@@ -361,10 +384,8 @@ export default function Payments() {
   const { data: filterOptionsData } = filterOptionsQuery
 
   // Resumen para las pestañas y las tarjetas (2026-09-01): el servidor agrega por estado×tipo
-  // con TODOS los filtros — los del listado (fechas, cuentas, métodos, orígenes, personal,
-  // búsqueda) y los que antes se aplicaban aquí sobre 10,000 filas (subtotal, propina, total,
-  // internacional, marca). `groups` trae sólo los del listado (pestañas); `filteredGroups`
-  // también los del navegador (tarjetas). La pestaña activa se aplica sobre los grupos.
+  // con TODOS los filtros menos la pestaña. `groups` va sin `clientFilters` (pestañas); `filteredGroups`, con ellos
+  // (tarjetas). La pestaña activa se aplica sobre los grupos.
   const summaryQuery = useQuery({
     queryKey: [
       'payments-summary',
@@ -376,11 +397,7 @@ export default function Payments() {
       waiterFilter,
       deviceFilter,
       debouncedSearchTerm,
-      subtotalFilter,
-      tipFilter,
-      totalFilter,
-      internationalFilter,
-      cardBrandFilter,
+      clientFilters,
     ],
     queryFn: () =>
       getPaymentsSummary(
@@ -394,7 +411,7 @@ export default function Payments() {
           deviceIds: deviceFilter,
           search: debouncedSearchTerm || undefined,
         },
-        { subtotal: subtotalFilter, tip: tipFilter, total: totalFilter, international: internationalFilter, cardBrands: cardBrandFilter },
+        clientFilters,
       ),
     staleTime: 30 * 1000,
     // Consulta pesada (agrega todo el rango): un solo reintento y sin refetch por foco —
@@ -403,6 +420,16 @@ export default function Payments() {
     refetchOnWindowFocus: false,
   })
   const { data: paymentsSummary, refetch: refetchSummary } = summaryQuery
+  // La lista se relee sola (al cambiar de pestaña, al volver a la ventana) y las tarjetas no: si trae datos más nuevos que ellas, se
+  // releen también, o la pestaña diría un número y la tabla otro (misma regla que Orders.tsx, hz:0dc01bdd:D7).
+  useEffect(() => {
+    const leido = summaryQuery.dataUpdatedAt
+    // Pedidos a la vez llegan casi juntos: menos de un segundo no es «más nueva».
+    if (leido > 0 && listQuery.dataUpdatedAt - leido > 1_000) void refetchSummary()
+    // Sólo al cambiar la primera página: las demás se piden hasta su hora, no traen nada más nuevo. Con el resumen aquí, uno que falla se
+    // volvería a pedir sin parar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.pages[0], activeStatusTab])
   // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin datos.
   const isSummaryLoading = paymentsSummary === undefined && !falloDeCarga(summaryQuery)
   const isSummaryError = paymentsSummary === undefined && falloDeCarga(summaryQuery)
@@ -473,100 +500,7 @@ export default function Payments() {
     }
   }
 
-  // Apply client-side multi-select filtering
-  const filteredPayments = useMemo(() => {
-    let payments: PaymentType[] = paymentsLoaded
-
-    // Status tab filter — la MISMA regla que usan los conteos de las pestañas (paymentSummary.ts),
-    // para que la tabla y la pestaña nunca se contradigan.
-    if (activeStatusTab !== 'all') {
-      payments = payments.filter((p: PaymentType) => paymentRowMatchesTab(p, activeStatusTab))
-    }
-
-    // NOTE: merchant/method/source/waiter/search filters are applied server-side (query params).
-    // We no longer filter them client-side, otherwise we'd only be filtering within the
-    // current paginated page, which misses records on other pages.
-    // Amount filters (subtotal/tip/total) remain client-side because the backend does not
-    // yet support them.
-    // Subtotal amount filter
-    if (subtotalFilter) {
-      payments = payments.filter((p: PaymentType) => {
-        const subtotal = Number(p.amount) || 0
-        switch (subtotalFilter.operator) {
-          case 'gt':
-            return subtotal > (subtotalFilter.value || 0)
-          case 'lt':
-            return subtotal < (subtotalFilter.value || 0)
-          case 'eq':
-            return subtotal === (subtotalFilter.value || 0)
-          case 'between':
-            return subtotal >= (subtotalFilter.value || 0) && subtotal <= (subtotalFilter.value2 || 0)
-          default:
-            return true
-        }
-      })
-    }
-    // Tip amount filter
-    if (tipFilter) {
-      payments = payments.filter((p: PaymentType) => {
-        const tip = Number(p.tipAmount) || 0
-        switch (tipFilter.operator) {
-          case 'gt':
-            return tip > (tipFilter.value || 0)
-          case 'lt':
-            return tip < (tipFilter.value || 0)
-          case 'eq':
-            return tip === (tipFilter.value || 0)
-          case 'between':
-            return tip >= (tipFilter.value || 0) && tip <= (tipFilter.value2 || 0)
-          default:
-            return true
-        }
-      })
-    }
-    // Total amount filter
-    if (totalFilter) {
-      payments = payments.filter((p: PaymentType) => {
-        const total = (Number(p.amount) || 0) + (Number(p.tipAmount) || 0)
-        switch (totalFilter.operator) {
-          case 'gt':
-            return total > (totalFilter.value || 0)
-          case 'lt':
-            return total < (totalFilter.value || 0)
-          case 'eq':
-            return total === (totalFilter.value || 0)
-          case 'between':
-            return total >= (totalFilter.value || 0) && total <= (totalFilter.value2 || 0)
-          default:
-            return true
-        }
-      })
-    }
-    // International filter (client-side, like the amount filters). Backend
-    // does not expose processorData.isInternational as a query parameter yet.
-    if (internationalFilter.length > 0) {
-      const wantYes = internationalFilter.includes('yes')
-      const wantNo = internationalFilter.includes('no')
-      if (!(wantYes && wantNo)) {
-        payments = payments.filter((p: PaymentType) => {
-          const intl = isInternationalPayment(p)
-          return wantYes ? intl : !intl
-        })
-      }
-    }
-    // Card brand filter (client-side). Brand is independent from method
-    // (e.g. AMEX can be CREDIT or DEBIT), so we keep it as its own pill.
-    if (cardBrandFilter.length > 0) {
-      payments = payments.filter((p: PaymentType) => cardBrandFilter.includes(getPaymentCardBrand(p)))
-    }
-
-    return payments
-    // NOTE: multi-select filters and search are applied server-side, so they no longer
-    // belong in the dep array. Only amount filters (subtotal/tip/total), the
-    // international filter, card brand filter, and status tab still affect this memo's output.
-  }, [paymentsLoaded, activeStatusTab, subtotalFilter, tipFilter, totalFilter, internationalFilter, cardBrandFilter])
-
-  // Status tab counts — sobre TODOS los pagos filtrados por el servidor (no sólo la página
+  // Status tab counts — sobre TODOS los pagos del rango y los filtros del listado (no sólo la página
   // cargada): "Completados 450" significa 450 en todo el rango. Vienen agregados.
   const statusTabCounts = useMemo(() => paymentTabCounts(paymentsSummary?.groups), [paymentsSummary])
 
@@ -580,8 +514,8 @@ export default function Payments() {
     [t, statusTabCounts],
   )
 
-  // Summary cards — sobre TODOS los pagos filtrados (no sólo la página), con los filtros del
-  // navegador ya aplicados por el servidor (`filteredGroups`) y la pestaña activa aplicada aquí.
+  // Summary cards — sobre TODOS los pagos filtrados (no sólo la página): `filteredGroups` del
+  // servidor, con la pestaña activa aplicada aquí.
   // Los reembolsos llevan monto NEGATIVO, así que se restan solos de "Total cobrado" y de
   // "Ventas netas" — lo que espera quien mira una ventana filtrada por reembolsos.
   const summaryCards = useMemo<SummaryCardItem[]>(() => {
@@ -593,10 +527,10 @@ export default function Payments() {
     ]
   }, [paymentsSummary, activeStatusTab, t])
 
-  // Get unique payment IDs from filtered payments to fetch their commissions
+  // Get unique payment IDs from the loaded payments to fetch their commissions
   const paymentIds = useMemo(() => {
-    return filteredPayments.map((p: PaymentType) => p.id)
-  }, [filteredPayments])
+    return paymentsLoaded.map((p: PaymentType) => p.id)
+  }, [paymentsLoaded])
 
   // Fetch commissions for all payments in a single batch request
   const { data: commissionsData } = useQuery({
@@ -1143,8 +1077,10 @@ export default function Payments() {
       ...(waiterFilter.length > 0 && { staffIds: waiterFilter.join(',') }),
       ...(deviceFilter.length > 0 && { deviceIds: deviceFilter.join(',') }),
       ...(debouncedSearchTerm && { search: debouncedSearchTerm }),
+      ...clientFilterParams(clientFilters),
+      ...statusTabParams(activeStatusTab),
     }
-  }, [merchantAccountFilter, methodFilter, sourceFilter, waiterFilter, deviceFilter, debouncedSearchTerm])
+  }, [merchantAccountFilter, methodFilter, sourceFilter, waiterFilter, deviceFilter, debouncedSearchTerm, clientFilters, activeStatusTab])
 
   // Read-only summary of active filters surfaced in the dialog.
   const exportFilterSummary = useMemo<Array<{ label: string; value: string }>>(() => {
@@ -1160,8 +1096,39 @@ export default function Payments() {
       })
     }
     if (debouncedSearchTerm) out.push({ label: t('search', { defaultValue: 'Búsqueda' }), value: debouncedSearchTerm })
+    if (activeStatusTab !== 'all') out.push({ label: t('columns.status'), value: t(`statusTabs.${activeStatusTab}`) })
+    if (internationalFilter.length > 0) {
+      out.push({
+        label: t('columns.international', { defaultValue: 'Internacional' }),
+        value: internationalFilter
+          .map(v => (v === 'yes' ? t('international.yes', { defaultValue: 'Sí' }) : t('international.no', { defaultValue: 'No' })))
+          .join(', '),
+      })
+    }
+    if (cardBrandFilter.length > 0) {
+      out.push({ label: t('columns.cardBrand', { defaultValue: 'Marca' }), value: cardBrandFilter.map(formatCardBrandLabel).join(', ') })
+    }
+    if (subtotalFilter) out.push({ label: t('columns.subtotal'), value: getAmountFilterLabel(subtotalFilter)! })
+    if (tipFilter) out.push({ label: t('columns.tip'), value: getAmountFilterLabel(tipFilter)! })
+    if (totalFilter) out.push({ label: t('columns.total'), value: getAmountFilterLabel(totalFilter)! })
     return out
-  }, [merchantAccountFilter, methodFilter, sourceFilter, waiterFilter, deviceFilter, deviceOptions, debouncedSearchTerm, t, term])
+  }, [
+    merchantAccountFilter,
+    methodFilter,
+    sourceFilter,
+    waiterFilter,
+    deviceFilter,
+    deviceOptions,
+    debouncedSearchTerm,
+    activeStatusTab,
+    internationalFilter,
+    cardBrandFilter,
+    subtotalFilter,
+    tipFilter,
+    totalFilter,
+    t,
+    term,
+  ])
 
   return (
     <div className={`p-4 bg-background text-foreground`}>
@@ -1176,7 +1143,7 @@ export default function Payments() {
             })}
           />
           <p className="text-sm text-muted-foreground">
-            {data !== undefined && `${t('filters.showing')} ${filteredPayments.length} ${t('filters.of')} ${totalPayments} ${t('filters.payments')}`}
+            {data !== undefined && `${t('filters.showing')} ${paymentsLoaded.length} ${t('filters.of')} ${totalPayments} ${t('filters.payments')}`}
           </p>
         </div>
         {canCreateManualPayment && (
@@ -1203,7 +1170,12 @@ export default function Payments() {
         retryLabel={tCommon('retry')}
         onRetry={() => void refetchSummary()}
       >
-        <StatusFilterTabs tabs={statusTabs} activeTab={activeStatusTab} onTabChange={setActiveStatusTab} className="mb-4" />
+        <StatusFilterTabs
+          tabs={statusTabs}
+          activeTab={activeStatusTab}
+          onTabChange={tab => setActiveStatusTab(tab as PaymentStatusTab)}
+          className="mb-4"
+        />
         <SummaryCards cards={summaryCards} className="mb-4" />
       </SummaryQueryBoundary>
 
@@ -1211,7 +1183,7 @@ export default function Payments() {
       <div data-tour="payments-table">
         <DataTable
           query={listQuery}
-          data={filteredPayments}
+          data={paymentsLoaded}
           rowCount={totalPayments}
           columns={filteredColumns}
           isLoading={isLoading}
@@ -1543,15 +1515,14 @@ export default function Payments() {
           }
           footer={
             <InfiniteScrollFooter
-              loadedCount={filteredPayments.length}
-              fetchedCount={paymentsLoaded.length}
+              loadedCount={paymentsLoaded.length}
               totalCount={totalPayments || undefined}
               hasMore={!!hasNextPage}
               isFetching={isFetchingNextPage}
               onLoadMore={() => fetchNextPage()}
               softCap={SOFT_CAP}
               hardCap={HARD_CAP}
-              hidden={isLoading || filteredPayments.length === 0}
+              hidden={isLoading || paymentsLoaded.length === 0}
             />
           }
           getRowClassName={row =>
@@ -1750,7 +1721,7 @@ export default function Payments() {
         columns={exportColumns}
         initialDateFrom={dateRange.from}
         initialDateTo={dateRange.to}
-        estimatedCount={conteoParaExportar(filteredPayments.length, totalPayments)}
+        estimatedCount={conteoParaExportar(paymentsLoaded.length, totalPayments)}
         filenameStem="payments"
         segundoPlano={venueId ? { venueId, kind: 'cobros' } : undefined}
         activeFilterSummary={exportFilterSummary}

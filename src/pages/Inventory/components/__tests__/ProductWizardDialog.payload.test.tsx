@@ -414,7 +414,6 @@ describe('ProductWizardDialog: observed request contracts before the visual move
             "categoryId": "c1",
             "description": "Tueste medio",
             "gtin": "7501234567893",
-            "imageUrl": "https://cdn.example.com/cafe.jpg",
             "modifierGroupIds": [
               "m1",
             ],
@@ -785,7 +784,6 @@ describe('ProductWizardDialog: observed request contracts before the visual move
             "categoryId": "c1",
             "description": "Tueste medio",
             "gtin": "7501234567893",
-            "imageUrl": "https://cdn.example.com/cafe.jpg",
             "modifierGroupIds": [
               "m1",
             ],

@@ -641,6 +641,7 @@
       "bonusRate": "Rate when exceeded",
       "attendanceLinked": "Attendance affects commission",
       "attendanceLinkedHint": "A day with a late arrival (beyond the venue grace) loses a percentage of its commissions. With no schedule assigned or the time clock off, nothing happens.",
+      "attendanceLawNotice": "Mexico's Federal Labor Law forbids fining workers (art. 107) and counts commissions as part of their salary (art. 84). Before using this with employees, check with your accountant or lawyer.",
       "attendancePenalty": "Late-arrival penalty"
     },
     "step3": {

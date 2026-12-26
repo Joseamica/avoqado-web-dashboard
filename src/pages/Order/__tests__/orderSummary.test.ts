@@ -64,11 +64,18 @@ describe('orderCardsForTab', () => {
 // hz:e9a77248:D4 (2-dic): el SERVIDOR deja fuera CANCELLED si no se le piden estados (buildOrdersWhereClause, 4-feb), y la
 // pestaña «Cancelados» (17-mar) filtraba en el navegador lo que ya llegó: siempre 0 y vacía. Ahora la pestaña las pide.
 describe('pestaña «Cancelados»', () => {
-  it('el listado pide CANCELLED al servidor en la pestaña «Cancelados»; en las demás, nada (manda la regla del servidor)', () => {
+  it('el listado pide CANCELLED al servidor en la pestaña «Cancelados»; en «Todos», nada (manda la regla del servidor)', () => {
     expect(statusesDelListado('cancelled', [])).toEqual(['CANCELLED'])
     expect(statusesDelListado('all', [])).toBeUndefined()
-    expect(statusesDelListado('active', [])).toBeUndefined()
-    expect(statusesDelListado('completed', [])).toBeUndefined()
+  })
+
+  // hz:0dc01bdd:D7: la pestaña sólo filtraba en el navegador; el archivo de «Activos» traía también las completadas.
+  it('«Activos» y «Completados» piden sus estados; las abiertas (PENDING), sólo con «Con productos anulados»', () => {
+    expect(statusesDelListado('active', [])).toEqual(['CONFIRMED', 'PREPARING', 'READY'])
+    expect(statusesDelListado('active', [], true)).toEqual(['PENDING', 'CONFIRMED', 'PREPARING', 'READY'])
+    expect(statusesDelListado('completed', [])).toEqual(['COMPLETED'])
+    expect(statusesDelListado('active', ['READY', 'COMPLETED'])).toEqual(['READY'])
+    expect(statusesDelListado('active', ['COMPLETED'])).toEqual([]) // ninguna venta, no «todas»
   })
 
   it('con un filtro de estado elegido manda el filtro, salvo en «Cancelados», donde manda la pestaña (Codex D4 r1 #1)', () => {

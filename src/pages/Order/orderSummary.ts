@@ -70,10 +70,16 @@ export function orderCardsForTab(groups: OrderSummaryGroup[] | undefined, tab: s
 
 /** Los estados que el listado (y el exporte) le piden al SERVIDOR. En «Cancelados» manda la pestaña: siempre CANCELLED, aunque
  *  haya un filtro de estado (sus opciones nunca traen CANCELLED; si no, la tabla, el número y el exporte dirían cosas distintas,
- *  Codex D4 r1 #1). En las demás pestañas, el filtro elegido o nada (la regla del SERVIDOR). */
-export function statusesDelListado(tab: string, statusFilter: string[]): string[] | undefined {
+ *  Codex D4 r1 #1). En «Todos», el filtro elegido o nada (la regla del SERVIDOR). En «Activos» y «Completados», los de la pestaña que
+ *  también estén en el filtro (hz:0dc01bdd:D7: antes sólo se quitaban en el navegador y el archivo los traía todos).
+ *  🔴 Una lista VACÍA es «ninguna venta» (p. ej. «Activos» con el filtro «Completado»): no se manda, el SERVIDOR la leería como «todas». */
+export function statusesDelListado(tab: string, statusFilter: string[], conAnulados = false): string[] | undefined {
   if (tab === 'cancelled') return [...ORDER_TAB_STATUSES.cancelled]
-  return statusFilter.length > 0 ? statusFilter : undefined
+  const deLaPestana = (ORDER_TAB_STATUSES as Record<string, readonly string[] | undefined>)[tab]
+  if (!deLaPestana) return statusFilter.length > 0 ? statusFilter : undefined
+  if (statusFilter.length > 0) return statusFilter.filter(s => deLaPestana.includes(s))
+  // Sin filtro, las abiertas (PENDING) sólo salen con «Con productos anulados», como en la regla del SERVIDOR.
+  return deLaPestana.filter(s => conAnulados || s !== 'PENDING')
 }
 
 /** Los conteos de las pestañas; «Cancelados» sale del resumen aparte (los `groups` normales nunca la traen). */

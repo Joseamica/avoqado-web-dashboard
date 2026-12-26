@@ -6,6 +6,7 @@
  * truena aquí: el servidor responde 400 «El motivo de la merma no es válido». La prueba de este
  * archivo fija la lista literal.
  */
+import { aMilesimas } from './existencia'
 import { sinRespuestaClara } from './sinRespuestaClara'
 
 export const WASTE_REASON_CODES = [
@@ -53,8 +54,6 @@ export const SUMMARY_LOSS_ACTION_REASON = {
   LOSS: 'MISSING',
 } as const satisfies Record<'DAMAGE' | 'THEFT' | 'LOSS', SelectableWasteReasonCode>
 
-const round3 = (n: number) => Math.round(n * 1000) / 1000
-
 /**
  * Lo que el SERVIDOR hará con una merma (spec D4): descuenta lo que haya y el resto queda
  * «sin existencia»; una existencia en 0 o negativa NO se toca. Es una vista previa: la cifra que
@@ -65,9 +64,9 @@ export function previewAfterWaste(currentStock: number, declared: number): { new
   const wanted = Number.isFinite(declared) && declared > 0 ? declared : 0
   const deducted = Math.min(wanted, Math.max(0, stock))
   return {
-    newStock: round3(stock > 0 ? stock - deducted : stock),
-    deducted: round3(deducted),
-    unrecorded: round3(wanted - deducted),
+    newStock: aMilesimas(stock > 0 ? stock - deducted : stock),
+    deducted: aMilesimas(deducted),
+    unrecorded: aMilesimas(wanted - deducted),
   }
 }
 
