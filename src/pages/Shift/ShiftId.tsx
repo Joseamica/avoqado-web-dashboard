@@ -69,6 +69,7 @@ import { CorrectCashCountDialog } from './components/CorrectCashCountDialog'
 import { ShiftCashDrawerCard } from './components/ShiftCashDrawerCard'
 import { recargarTrasAviso } from './recargarTrasAviso'
 import { UnifiedPaymentSection } from './components/UnifiedPaymentSection'
+import { nombreDeMarca } from './nombreDeMarca'
 
 // ========== TYPES & INTERFACES ==========
 interface SectionState {
@@ -301,7 +302,7 @@ const OrdersSection = ({
                   ) : (
                     <CreditCard className="h-2.5 w-2.5" />
                   )}
-                  {order.cardBrand && <span>{order.cardBrand}</span>}
+                  {order.cardBrand && <span>{nombreDeMarca(order.cardBrand, t)}</span>}
                   {order.cardLast4 && <span>•••• {order.cardLast4}</span>}
                 </div>
               )}
@@ -400,7 +401,7 @@ const PaymentsList = ({
                 <span className="text-xs font-medium">{t(`methods.${payment.method}`)}</span>
                 {payment.cardBrand && (
                   <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                    {payment.cardBrand}
+                    {nombreDeMarca(payment.cardBrand, t)}
                     {payment.cardLast4 && ` •••• ${payment.cardLast4}`}
                   </Badge>
                 )}
