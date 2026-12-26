@@ -1,0 +1,523 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '@/i18n'
+import en from '@/locales/en/businesses.json'
+import es from '@/locales/es/businesses.json'
+import type { Cifras, PanelAlert, PanelDeNegocios, PanelScope, RenglonDeSucursal } from '@/services/businessPanel.service'
+import { BusinessPanel } from '../BusinessPanel'
+
+const m = vi.hoisted(() => ({ get: vi.fn() }))
+vi.mock('@/api', async original => ({ ...(await original<object>()), default: { get: (...a: unknown[]) => m.get(...a) } }))
+// «jardin» es de marca blanca: su enlace lleva /wl.
+vi.mock('@/context/AuthContext', () => ({
+  useAuth: () => ({
+    getVenueBySlug: (slug: string) => ({ slug, marca: slug === 'jardin' }),
+    getVenueBasePath: (v: { slug: string; marca?: boolean }) => (v.marca ? `/wl/venues/${v.slug}` : `/venues/${v.slug}`),
+  }),
+}))
+
+const TODOS: PanelScope = { kind: 'ALL' }
+const NORTE: PanelScope = { kind: 'ORGANIZATION', organizationId: 'a' }
+
+const cifras = (netSales: number, o: Partial<Cifras> = {}): Cifras => ({
+  netSales,
+  grossSales: netSales + 1_000,
+  discounts: 0,
+  refunds: 0,
+  unpaid: 0,
+  transactions: 10,
+  averageSale: 100,
+  ...o,
+})
+
+const sucursal = (name: string, o: Partial<RenglonDeSucursal> = {}): RenglonDeSucursal => {
+  const slug = name
+    .normalize('NFD')
+    .replace(/[^a-z]/gi, '')
+    .toLowerCase()
+  return {
+    venueId: `id-${slug}`,
+    slug,
+    name,
+    organizationId: 'a',
+    currency: 'MXN',
+    timezone: 'America/Mexico_City',
+    state: 'open',
+    current: cifras(100),
+    compare: cifras(100),
+    lastSaleAt: '2027-01-15T21:58:00Z',
+    ...o,
+  }
+}
+
+const CENTRO = sucursal('Centro', { current: cifras(20_000, { unpaid: 6_240 }), compare: cifras(18_000) })
+const JARDIN = sucursal('Jardín', { current: cifras(10_000), compare: cifras(12_000), lastSaleAt: '2027-01-15T17:40:00Z' })
+const PUERTO = sucursal('Puerto', { organizationId: 'b', current: cifras(18_250), compare: cifras(15_562) })
+
+// Viernes 15 de enero de 2027, 4:02 p. m. en Ciudad de México.
+const panel = (o: Partial<PanelDeNegocios> = {}): PanelDeNegocios => ({
+  asOf: '2027-01-15T22:02:00Z',
+  period: {
+    kind: 'today',
+    from: '2027-01-15',
+    to: '2027-01-15',
+    untilSameTime: true,
+    compareFrom: '2027-01-08',
+    compareTo: '2027-01-08',
+    compareMode: 'same_weekday',
+  },
+  totals: [{ currency: 'MXN', current: cifras(48_250, { unpaid: 6_240 }), compare: cifras(45_562) }],
+  series: [
+    {
+      unit: 'hour',
+      currency: 'MXN',
+      points: [
+        { key: '04', current: 0, compare: 0 },
+        { key: '13', current: 30_250, compare: 25_562 },
+        { key: '14', current: -500, compare: 20_000 },
+        { key: '15', current: 18_500, compare: null },
+        { key: '16', current: 0, compare: 0 },
+      ],
+    },
+  ],
+  organizations: [
+    { id: 'a', name: 'Negocio Norte' },
+    { id: 'b', name: 'Negocio Sur' },
+  ],
+  venues: [CENTRO, JARDIN, PUERTO],
+  venuesTotal: 3,
+  truncated: false,
+  incomplete: [],
+  alerts: { items: [], total: 0 },
+  topProducts: [{ organizationId: 'a', name: 'Paleta de limón', venues: 2, quantity: 61, revenue: 2_440, currency: 'MXN' }],
+  ...o,
+})
+
+const responde = (p: PanelDeNegocios) => m.get.mockResolvedValue({ data: { success: true, data: p } })
+
+function montar(scope: PanelScope = TODOS, onOpenVenue?: (slug: string, destino: string) => void) {
+  const cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+  const pagina = (s: PanelScope) => (
+    <QueryClientProvider client={cliente}>
+      <MemoryRouter>
+        <BusinessPanel scope={s} onOpenVenue={onOpenVenue} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  const { rerender } = render(pagina(scope))
+  return { cliente, cambiarDe: (s: PanelScope) => rerender(pagina(s)) }
+}
+
+async function abrir(p: Partial<PanelDeNegocios> = {}, scope: PanelScope = TODOS, onOpenVenue?: (slug: string, destino: string) => void) {
+  responde(panel(p))
+  const montado = montar(scope, onOpenVenue)
+  await screen.findByRole('region', { name: 'Rendimiento' })
+  return montado
+}
+
+const rendimiento = () => within(screen.getByRole('region', { name: 'Rendimiento' }))
+const avisos = () => within(screen.getByRole('region', { name: 'Necesita tu atención' }))
+const tabla = () => within(screen.getByRole('region', { name: /^Tus (negocios|sucursales)$/ }))
+/** El renglón de la tabla que trae ese nombre. */
+const renglon = (nombre: string) => tabla().getByText(nombre).closest('tr')!
+const enLista = () => userEvent.click(tabla().getByRole('tab', { name: 'Todas en una lista' }))
+const nombresEnOrden = (...nombres: string[]) => {
+  const filas = tabla()
+    .getAllByRole('row')
+    .map(f => f.textContent ?? '')
+  return nombres.map(n => filas.findIndex(f => f.startsWith(n)))
+}
+
+const sinVentas = (venueId = 'id-jardin'): PanelAlert => ({ type: 'NO_SALES', venueId, since: '2027-01-15T17:40:00Z', expected: 9 })
+
+beforeAll(() => {
+  // Radix Select los pide y jsdom no los trae.
+  Element.prototype.hasPointerCapture = () => false
+  Element.prototype.setPointerCapture = () => {}
+  Element.prototype.releasePointerCapture = () => {}
+})
+beforeEach(async () => {
+  await i18n.changeLanguage('es')
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('BusinessPanel', () => {
+  it('enseña ventas netas, «▲ 5.9 %», «contra el viernes pasado, hasta las 4:02 p. m.» y «$6,240 sin cobrar»', async () => {
+    await abrir()
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Todos mis negocios' })).toBeInTheDocument()
+    expect(rendimiento().getByText('$48,250')).toBeInTheDocument()
+    expect(rendimiento().getAllByText('▲ 5.9 %')[0]).toBeInTheDocument()
+    expect(rendimiento().getByText('$6,240 sin cobrar')).toBeInTheDocument()
+    expect(screen.getByText('contra el viernes pasado, hasta las 4:02 p. m.')).toBeInTheDocument()
+    expect(screen.getByText(/Actualizado a las 4:02 p\. m\./)).toBeInTheDocument()
+    expect(m.get.mock.calls[0].slice(0, 2)).toMatchObject(['/api/v1/dashboard/my-businesses/overview', { params: { period: 'today' } }])
+  })
+
+  it('con sucursales en dos zonas dice «hasta la misma hora de cada sucursal»', async () => {
+    await abrir({ venues: [CENTRO, PUERTO, { ...JARDIN, timezone: 'America/Tijuana' }] })
+
+    expect(screen.getByText('contra el viernes pasado, hasta la misma hora de cada sucursal')).toBeInTheDocument()
+    // La hora de las cifras dice de dónde es: la de la mayoría.
+    expect(screen.getByText(/Actualizado a las 4:02 p\. m\., hora de Ciudad de México/)).toBeInTheDocument()
+    // Y la última venta de Jardín va en SU hora (17:40 UTC = 9:40 a. m. en Tijuana).
+    await enLista()
+    expect(within(renglon('Jardín')).getAllByText(/9:40 a\. m\./)[0]).toBeInTheDocument()
+  })
+
+  it('sin periodo anterior dice «Nuevo», nunca «+100 %»', async () => {
+    await abrir({ totals: [{ currency: 'MXN', current: cifras(48_250), compare: cifras(0, { transactions: 0, averageSale: 0 }) }] })
+
+    expect(rendimiento().getAllByText('Nuevo').length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(/100 ?%/)
+  })
+
+  it('alerts null: «No se pudo cargar» y «Reintentar»; alerts vacío: «Todo en orden»', async () => {
+    await abrir({ alerts: null })
+    expect(avisos().getByText('No se pudo cargar')).toBeInTheDocument()
+    expect(screen.queryByText('Todo en orden')).not.toBeInTheDocument()
+
+    responde(panel())
+    await userEvent.click(avisos().getByRole('button', { name: 'Reintentar' }))
+    expect(await avisos().findByText('Todo en orden')).toBeInTheDocument()
+    expect(avisos().queryByText('No se pudo cargar')).not.toBeInTheDocument()
+  })
+
+  it('con 9 avisos enseña 5 y «Ver los 9»', async () => {
+    const nueve = Array.from({ length: 9 }, (_, i) => sucursal(`Aviso ${'abcdefghi'[i]}`))
+    await abrir({ venues: nueve, alerts: { items: nueve.map(v => sinVentas(v.venueId)), total: 9 } })
+
+    expect(avisos().getAllByRole('listitem')).toHaveLength(5)
+    await userEvent.click(avisos().getByRole('button', { name: 'Ver los 9' }))
+    expect(avisos().getAllByRole('listitem')).toHaveLength(9)
+  })
+
+  it('una sucursal en incomplete: su renglón dice «N/D» y el total «Falta Centro», sin flecha', async () => {
+    await abrir({
+      venues: [{ ...CENTRO, current: null, compare: null }, JARDIN, PUERTO],
+      incomplete: ['id-centro'],
+      totals: [{ currency: 'MXN', current: cifras(28_250), compare: cifras(27_562) }],
+    })
+
+    expect(rendimiento().getByText('$28,250')).toBeInTheDocument()
+    expect(rendimiento().getByText('Falta Centro')).toBeInTheDocument()
+    expect(rendimiento().queryByText(/[▲▼]/)).not.toBeInTheDocument()
+    expect(renglon('Total').textContent).toContain('Falta Centro')
+    expect(renglon('Total').textContent).not.toMatch(/[▲▼]/)
+    // Con una sin leer, los avisos vacíos no alcanzan para decir que todo está en orden.
+    expect(screen.queryByText('Todo en orden')).not.toBeInTheDocument()
+
+    // Su negocio tampoco tiene suma: N/D, nunca una suma corta.
+    expect(within(renglon('Negocio Norte')).getByText('N/D')).toBeInTheDocument()
+    await enLista()
+    expect(within(renglon('Centro')).getByText('N/D')).toBeInTheDocument()
+    expect(renglon('Centro').textContent).not.toMatch(/\$|[▲▼]/)
+    expect(within(renglon('Jardín')).getByText('▼ 16.7 %')).toBeInTheDocument()
+  })
+
+  it('si no se leyó ninguna sucursal, el total dice «N/D», nunca $0', async () => {
+    await abrir({
+      venues: [{ ...CENTRO, current: null, compare: null }],
+      incomplete: ['id-centro'],
+      totals: [{ currency: 'MXN', current: null, compare: null }],
+      series: [],
+      topProducts: null,
+    })
+
+    expect(rendimiento().getAllByText('N/D').length).toBeGreaterThan(0)
+    expect(within(renglon('Total')).getByText('N/D')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('$')
+  })
+
+  it('abre un negocio y enseña sus sucursales; «Todas en una lista» y buscar conserva el foco', async () => {
+    await abrir()
+    expect(tabla().queryByText('Centro')).not.toBeInTheDocument()
+
+    const norte = tabla().getByRole('button', { name: /Negocio Norte/ })
+    expect(norte).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(norte)
+    expect(norte).toHaveAttribute('aria-expanded', 'true')
+    expect(tabla().getByRole('link', { name: 'Centro' })).toHaveAttribute('href', '/venues/centro/home')
+    expect(tabla().queryByText('Puerto')).not.toBeInTheDocument()
+
+    await enLista()
+    const buscador = tabla().getByRole('searchbox', { name: 'Buscar sucursal' })
+    await userEvent.type(buscador, 'jardin')
+    expect(buscador).toHaveFocus()
+    expect(buscador).toHaveValue('jardin')
+    expect(tabla().getByRole('link', { name: 'Jardín' })).toBeInTheDocument()
+    expect(tabla().queryByText('Centro')).not.toBeInTheDocument()
+
+    await userEvent.type(buscador, 'zzz')
+    expect(tabla().getByText('Ninguna sucursal se llama así')).toBeInTheDocument()
+  })
+
+  it('la lectura caída no enseña $0 en ningún lado', async () => {
+    m.get.mockRejectedValue({ response: { status: 503 } })
+    montar()
+
+    expect(await screen.findByText('No se pudo cargar')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('$')
+    expect(screen.queryByText('Todo en orden')).not.toBeInTheDocument()
+
+    responde(panel())
+    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await screen.findByRole('region', { name: 'Rendimiento' })
+    expect(rendimiento().getByText('$48,250')).toBeInTheDocument()
+  })
+
+  it('dos monedas: dos números, cada uno con su moneda', async () => {
+    const frontera = sucursal('Frontera', { currency: 'USD', current: cifras(1_200), compare: cifras(1_000) })
+    await abrir({
+      venues: [CENTRO, JARDIN, PUERTO, frontera],
+      totals: [
+        { currency: 'MXN', current: cifras(48_250), compare: cifras(45_562) },
+        { currency: 'USD', current: cifras(1_200), compare: cifras(1_000) },
+      ],
+    })
+
+    expect(rendimiento().getAllByText('$48,250 MXN')[0]).toBeInTheDocument()
+    expect(rendimiento().getAllByText('$1,200 USD')[0]).toBeInTheDocument()
+    // El mismo negocio sale dos veces, una por moneda, y nada suma pesos con dólares.
+    expect(tabla().getAllByRole('button', { name: /Negocio Norte/ })).toHaveLength(2)
+    expect(document.body.textContent).not.toContain('49,450')
+  })
+
+  it('fuera de hoy, el bloque de avisos no se pinta (nunca «Todo en orden»)', async () => {
+    const { alerts: _alerts, ...ayer } = panel()
+    responde({ ...ayer, period: { ...ayer.period, kind: 'yesterday', from: '2027-01-14', to: '2027-01-14', untilSameTime: false } })
+    montar()
+
+    await screen.findByRole('region', { name: 'Rendimiento' })
+    expect(rendimiento().getByText('$48,250')).toBeInTheDocument()
+    expect(screen.queryByText('Necesita tu atención')).not.toBeInTheDocument()
+    expect(screen.queryByText('Todo en orden')).not.toBeInTheDocument()
+    expect(screen.queryByText(/hasta las/)).not.toBeInTheDocument()
+  })
+
+  it('una cerrada sale con su etiqueta y sin enlace', async () => {
+    await abrir({
+      venues: [CENTRO, { ...JARDIN, state: 'closed' }, { ...PUERTO, state: 'suspended' }],
+      alerts: { items: [sinVentas()], total: 1 },
+    })
+    await enLista()
+
+    expect(within(renglon('Jardín')).getByText('Cerrada')).toBeInTheDocument()
+    expect(within(renglon('Jardín')).queryByRole('link')).not.toBeInTheDocument()
+    expect(avisos().queryByRole('link')).not.toBeInTheDocument()
+    expect(within(renglon('Puerto')).getByText('Suspendida')).toBeInTheDocument()
+    expect(within(renglon('Puerto')).getByRole('link', { name: 'Puerto' })).toBeInTheDocument()
+  })
+
+  it('«Sucursales: Todas» acota a las elegidas; vacío no se puede aplicar', async () => {
+    await abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'Sucursales Todas' }))
+    const aplicar = screen.getByRole('button', { name: 'Aplicar' })
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /Seleccionar todos/ }))
+    expect(aplicar).toBeDisabled()
+    expect(screen.getByText('Elige al menos una')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /Centro/ }))
+    responde(panel({ venues: [CENTRO], series: [], totals: [{ currency: 'MXN', current: cifras(20_000), compare: cifras(18_000) }] }))
+    await userEvent.click(aplicar)
+
+    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2))
+    expect(m.get.mock.calls[1][1]).toMatchObject({ params: { period: 'today', venueIds: 'id-centro' } })
+    expect(await rendimiento().findByText('$20,000')).toBeInTheDocument()
+    // La respuesta sólo trae a Centro, pero el filtro sigue ofreciendo todas.
+    await userEvent.click(screen.getByRole('button', { name: 'Sucursales Centro' }))
+    expect(screen.getByRole('checkbox', { name: /Puerto/ })).not.toBeChecked()
+
+    // Todas elegidas es «Todas»: no viaja la lista.
+    await userEvent.click(screen.getByRole('checkbox', { name: /Seleccionar todos/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+    expect(await screen.findByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
+  })
+
+  it('tocar el aviso agrupado abre «Todas en una lista» ordenada por última venta', async () => {
+    await abrir({ alerts: { items: [{ type: 'MANY_NO_SALES', count: 2, of: 3 }], total: 1 } })
+    expect(avisos().getByText('2 de 3 sucursales llevan 2 horas o más sin vender')).toBeInTheDocument()
+
+    await userEvent.click(avisos().getByRole('button', { name: /Ver cuáles/ }))
+    expect(tabla().getByRole('tab', { name: 'Todas en una lista' })).toHaveAttribute('aria-selected', 'true')
+    expect(tabla().getByRole('combobox', { name: 'Ordenar' })).toHaveTextContent('Más tiempo sin vender')
+    const [jardin, centro] = nombresEnOrden('Jardín', 'Centro')
+    expect(jardin).toBeGreaterThan(0)
+    expect(jardin).toBeLessThan(centro)
+  })
+
+  it('truncated: dice «Se muestran 500 de 501» y pide elegir un negocio', async () => {
+    const muchas = Array.from({ length: 500 }, (_, i) => sucursal('Local', { venueId: `v${i}`, slug: `v${i}` }))
+    await abrir({ venues: muchas, venuesTotal: 501, truncated: true })
+
+    expect(screen.getByText(/Se muestran 500 de 501/)).toHaveTextContent(/[Ee]lige un negocio/)
+  })
+
+  it('si falla el refresco, las cifras se quedan y junto a su hora dice «No se pudo cargar · Reintentar»', async () => {
+    const { cliente } = await abrir()
+    m.get.mockRejectedValue(new Error('caído'))
+    await act(() => cliente.refetchQueries())
+
+    const hora = (await screen.findByText(/Actualizado a las 4:02 p\. m\./)).parentElement!
+    expect(await within(hora).findByText('No se pudo cargar')).toBeInTheDocument()
+    expect(rendimiento().getByText('$48,250')).toBeInTheDocument()
+
+    responde(panel({ asOf: '2027-01-15T22:07:00Z' }))
+    await userEvent.click(within(hora).getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByText(/Actualizado a las 4:07 p\. m\./)).toBeInTheDocument()
+    expect(screen.queryByText('No se pudo cargar')).not.toBeInTheDocument()
+  })
+
+  it('al cambiar de fecha, lo de antes se ve atenuado hasta que llega lo nuevo', async () => {
+    await abrir()
+    const cuerpo = screen.getByTestId('panel-cuerpo')
+    expect(cuerpo).toHaveAttribute('aria-busy', 'false')
+
+    let llega: (v: unknown) => void = () => {}
+    m.get.mockReturnValue(new Promise(resolve => (llega = resolve)))
+    await userEvent.click(screen.getByRole('button', { name: /^Fecha/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Ayer' }))
+
+    await waitFor(() => expect(cuerpo).toHaveAttribute('aria-busy', 'true'))
+    expect(cuerpo).toHaveClass('opacity-50')
+    expect(m.get.mock.calls[1][1]).toMatchObject({ params: { period: 'yesterday' } })
+
+    const { alerts: _alerts, ...ayer } = panel()
+    await act(async () => llega({ data: { success: true, data: { ...ayer, period: { ...ayer.period, kind: 'yesterday' } } } }))
+    await waitFor(() => expect(cuerpo).not.toHaveClass('opacity-50'))
+  })
+
+  it('unas fechas de más de 366 días, o que todavía no llegan, no se piden: se dicen', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-15T22:02:00Z') })
+    await abrir()
+    const enElCalendario = (mes: 'previous' | 'next', veces: number, dia: string) => {
+      fireEvent.click(screen.getByText('Fecha'))
+      // Sin `getByRole`: recorrer el calendario entero por rol en cada mes tarda segundos.
+      for (let i = 0; i < veces; i++) fireEvent.click(screen.getByLabelText(`Go to ${mes} month`))
+      const dias = [...document.querySelectorAll<HTMLElement>('button[name="day"]:not(.day-outside)')]
+      fireEvent.click(dias.find(d => d.textContent === dia)!)
+    }
+
+    enElCalendario('previous', 13, '10') // 10 dic 2025 – 15 ene 2027
+    expect(screen.getByRole('alert')).toHaveTextContent('Elige un año como máximo (366 días).')
+    expect(m.get).toHaveBeenCalledTimes(1)
+
+    enElCalendario('next', 1, '10') // 15 ene – 10 feb: ya empezó, sí se pide
+    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2))
+    expect(m.get.mock.calls[1][1]).toMatchObject({ params: { period: 'custom', from: '2027-01-15', to: '2027-02-10' } })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    enElCalendario('next', 1, '10') // sólo el 10 de febrero
+    expect(screen.getByRole('alert')).toHaveTextContent('Ese día todavía no llega.')
+    expect(m.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('la última venta que no se pudo leer dice «N/D»; la que nunca ha vendido, «Sin ventas»', async () => {
+    const { lastSaleAt: _leida, ...sinLeer } = PUERTO
+    await abrir({ venues: [CENTRO, sinLeer, { ...JARDIN, lastSaleAt: null }] })
+    expect(within(renglon('Negocio Sur')).getAllByText(/N\/D/).length).toBeGreaterThan(0)
+    // La de un negocio es la más reciente de las suyas.
+    expect(within(renglon('Negocio Norte')).getAllByText(/hace 4 min/).length).toBeGreaterThan(0)
+
+    await enLista()
+    expect(within(renglon('Puerto')).getAllByText(/N\/D/).length).toBeGreaterThan(0)
+    expect(within(renglon('Jardín')).getAllByText(/Sin ventas/).length).toBeGreaterThan(0)
+    expect(renglon('Jardín').textContent).not.toContain('N/D')
+  })
+
+  it('más reembolsos que ventas sale en negativo, también en las barras', async () => {
+    await abrir({ totals: [{ currency: 'MXN', current: cifras(-250), compare: cifras(100) }] })
+
+    expect(rendimiento().getByText('-$250')).toBeInTheDocument()
+    const barras = within(rendimiento().getByRole('table'))
+    expect(barras.getByRole('row', { name: /2 p\. m\. -\$500 \$20,000/ })).toBeInTheDocument()
+    expect(barras.getByRole('row', { name: /3 p\. m\. \$18,500 N\/D/ })).toBeInTheDocument()
+    // Las horas sin nada de las orillas no se dibujan.
+    expect(barras.queryByText('4 a. m.')).not.toBeInTheDocument()
+  })
+
+  it('los avisos y renglones enlazan a su sucursal; abrirla pasa por un solo lugar', async () => {
+    const onOpenVenue = vi.fn()
+    const caja: PanelAlert = { type: 'TERMINAL_OFFLINE', venueId: 'id-centro', terminalName: 'Caja 2', since: '2027-01-15T18:10:00Z' }
+    await abrir({ alerts: { items: [sinVentas(), caja], total: 2 } }, TODOS, onOpenVenue)
+
+    expect(
+      avisos().getByText('No nos ha llegado ninguna venta desde las 11:40 a. m. El viernes pasado, en ese rato, llevaba 9.'),
+    ).toBeInTheDocument()
+    expect(
+      avisos().getByText('La terminal «Caja 2» no se conecta desde las 12:10 p. m., y la sucursal sigue cobrando.'),
+    ).toBeInTheDocument()
+    const verSucursal = avisos().getByRole('link', { name: /Ver sucursal.*Jardín/ })
+    expect(verSucursal).toHaveAttribute('href', '/wl/venues/jardin/home')
+    const verTerminal = avisos().getByRole('link', { name: /Ver terminal.*Centro/ })
+    expect(verTerminal).toHaveAttribute('href', '/venues/centro/devices')
+
+    fireEvent.click(verSucursal, { metaKey: true }) // otra pestaña: la abre el navegador
+    expect(onOpenVenue).not.toHaveBeenCalled()
+    await userEvent.click(verSucursal)
+    await userEvent.click(verTerminal)
+    await enLista()
+    await userEvent.click(tabla().getByRole('link', { name: 'Puerto' }))
+    expect(onOpenVenue.mock.calls).toEqual([
+      ['jardin', 'inicio'],
+      ['centro', 'dispositivos'],
+      ['puerto', 'inicio'],
+    ])
+    expect(within(renglon('Jardín')).getByText('Sin ventas desde las 11:40 a. m.')).toBeInTheDocument()
+  })
+
+  it('un solo negocio: «Todas mis sucursales», directo a su lista, con las que faltan por abrir al final', async () => {
+    const nueva = sucursal('Nueva', { state: 'never_sold', lastSaleAt: null, current: cifras(0), compare: cifras(0) })
+    await abrir({ venues: [CENTRO, JARDIN, nueva], organizations: [{ id: 'a', name: 'Negocio Norte' }] }, NORTE)
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Todas mis sucursales' })).toBeInTheDocument()
+    expect(m.get.mock.calls[0][0]).toBe('/api/v1/dashboard/organizations/a/panel')
+    expect(tabla().queryByRole('tab')).not.toBeInTheDocument()
+    expect(tabla().getByRole('link', { name: 'Centro' })).toBeInTheDocument()
+    expect(tabla().queryByText('Nueva')).not.toBeInTheDocument()
+    expect(tabla().getByText('1 sucursal por abrir')).toBeInTheDocument()
+  })
+
+  it('al pasar de un negocio a otro no arrastra las sucursales elegidas del primero', async () => {
+    const { cambiarDe } = await abrir({}, NORTE)
+    await userEvent.click(screen.getByRole('button', { name: 'Sucursales Todas' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Centro/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2))
+
+    cambiarDe({ kind: 'ORGANIZATION', organizationId: 'b' })
+    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(3))
+    expect(m.get.mock.calls[2][0]).toBe('/api/v1/dashboard/organizations/b/panel')
+    expect(m.get.mock.calls[2][1].params).toEqual({ period: 'today' })
+  })
+
+  it('lo que más se vende: null lo dice y no sale vacío', async () => {
+    await abrir({ topProducts: null })
+    const vendido = () => within(screen.getByRole('region', { name: 'Lo que más se vende hoy' }))
+    expect(vendido().getByText('No se pudo cargar')).toBeInTheDocument()
+
+    responde(panel())
+    await userEvent.click(vendido().getByRole('button', { name: 'Reintentar' }))
+    expect(await vendido().findByText('Paleta de limón')).toBeInTheDocument()
+    expect(vendido().getByText('Negocio Norte · 2 sucursales · 61 pzas')).toBeInTheDocument()
+    expect(vendido().getByText('$2,440')).toBeInTheDocument()
+  })
+
+  it('en inglés salen las mismas llaves y no se cuela el español', async () => {
+    const llaves = (o: object, antes = ''): string[] =>
+      Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' ? llaves(v, `${antes}${k}.`) : `${antes}${k}`))
+    expect(llaves(en).sort()).toEqual(llaves(es).sort())
+
+    await i18n.changeLanguage('en')
+    responde(panel())
+    montar()
+    expect(await screen.findByText('vs. last Friday, through 4:02 PM')).toBeInTheDocument()
+    expect(screen.getByText('$6,240 unpaid', { selector: '[data-testid="sin-cobrar"] *' })).toBeInTheDocument()
+  })
+})

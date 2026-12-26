@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
+import { getDateFnsLocale } from '@/utils/i18n-locale'
 import { diaDelNegocio, diasEnteros, fechaDelNegocio, instantesDelNegocio } from '@/components/fechasDelSelector'
 
 interface DateRange {
@@ -119,8 +120,9 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto rounded-2xl p-0">
-        <div className="flex">
-          <ul className="flex w-44 flex-col gap-1 border-r border-input p-3">
+        {/* En el teléfono, los atajos arriba: al lado, el calendario se salía de la pantalla. */}
+        <div className="flex flex-col sm:flex-row">
+          <ul className="grid grid-cols-2 gap-1 border-b border-input p-3 sm:flex sm:w-44 sm:flex-col sm:border-b-0 sm:border-r">
             {presets.map(preset => {
               const isActive = preset.id === activePreset
               return (
@@ -129,7 +131,7 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
                     type="button"
                     onClick={() => applyPreset(preset)}
                     className={cn(
-                      'flex w-full cursor-pointer items-center rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors',
+                      'flex min-h-10 w-full cursor-pointer items-center rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors sm:min-h-0',
                       isActive ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
                     )}
                   >
@@ -139,13 +141,14 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
               )
             })}
           </ul>
-          <div className="p-3">
+          <div className="p-3 max-sm:[&_button]:size-10 max-sm:[&_th]:w-10">
             <Calendar
               mode="range"
               selected={calendarSelected}
               onSelect={handleCalendarSelect}
               defaultMonth={defaultMonth}
               numberOfMonths={1}
+              locale={getDateFnsLocale(locale)}
             />
           </div>
         </div>

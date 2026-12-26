@@ -141,3 +141,8 @@ describe('lo que avisa al elegir', () => {
     expect(onChange.mock.calls[0][1]).toBe('custom')
   })
 })
+
+it('el calendario habla el idioma del panel', () => {
+  abrir()
+  expect(screen.getByText('noviembre 2026')).toBeInTheDocument()
+})

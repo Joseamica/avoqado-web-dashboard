@@ -1,0 +1,112 @@
+{
+  "title": {
+    "all": "All my businesses",
+    "one": "All my locations"
+  },
+  "loadFailed": "Couldn't load",
+  "retry": "Retry",
+  "nd": "N/A",
+  "header": {
+    "open_one": "{{count}} open location",
+    "open_other": "{{count}} open locations",
+    "andToOpen": "{{abiertas}} and {{count}} not open yet",
+    "updated": "Updated at {{hora}}"
+  },
+  "truncated": "Showing {{mostradas}} of {{total}} locations. Choose a business to see its complete figures.",
+  "empty": "There are no locations to show for these dates.",
+  "period": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "lastWeekday": "vs. last {{dia}}",
+    "weekdayBefore": "vs. the previous {{dia}}",
+    "previous": "vs. the previous period ({{dias}})",
+    "until": "through {{hora}}",
+    "untilEachVenue": "through the same time at each location",
+    "dayAt": "{{dia}} at {{hora}}",
+    "timeIn": "{{hora}}, {{lugar}} time",
+    "tooLong": "Choose one year at most (366 days).",
+    "notYet": "That day hasn't come yet. Choose today or an earlier date."
+  },
+  "venues": {
+    "label": "Locations",
+    "all": "All",
+    "title": "Locations you want to see",
+    "search": "Search locations",
+    "atLeastOne": "Choose at least one"
+  },
+  "performance": {
+    "title": "Performance",
+    "netSales": "Net sales",
+    "grossSales": "Gross sales",
+    "transactions": "Transactions",
+    "averageSale": "Average sale",
+    "refunds": "Refunds",
+    "unpaid": "{{monto}} unpaid",
+    "unpaidHelp": "These are open checks that haven't been paid yet. A check opened before this time and paid later already counts in the compared period; today's starts counting when it is paid.",
+    "missing_one": "{{nombres}} is missing",
+    "missing_other": "{{nombres}} are missing",
+    "missingMany": "{{count}} locations are missing",
+    "chart": "Net sales by hour, day or month",
+    "when": "When",
+    "noSales": "No sales in this period"
+  },
+  "change": {
+    "up": "up",
+    "down": "down",
+    "new": "New",
+    "same": "No change",
+    "noCompare": "Nothing to compare with"
+  },
+  "alerts": {
+    "title": "Needs your attention",
+    "allGood": "All good",
+    "allGoodRead": "No alerts at the locations we could read.",
+    "seeAll": "See all {{count}}",
+    "shown": "Showing {{mostrados}} of {{total}} alerts.",
+    "noSales": "We haven't received any sales since {{desde}}. Last {{dia}}, over the same stretch, it had {{esperadas}}.",
+    "terminalOffline": "Terminal “{{terminal}}” hasn't connected since {{desde}}, and the location keeps taking payments.",
+    "manyNoSales": "{{cuantas}} of {{total}} locations have gone 2 hours or more without a sale",
+    "seeVenue": "See location",
+    "seeTerminal": "See terminal",
+    "seeWhich": "See which",
+    "unknownVenue": "Another of your locations"
+  },
+  "table": {
+    "titleAll": "Your businesses",
+    "titleOne": "Your locations",
+    "byBusiness": "By business",
+    "flat": "All in one list",
+    "search": "Search locations",
+    "sort": "Sort",
+    "sortBy": {
+      "sales": "Highest sales",
+      "change": "Biggest drops",
+      "lastSale": "Longest without a sale"
+    },
+    "business": "Business",
+    "venue": "Location",
+    "change": "Change",
+    "lastSale": "Last sale",
+    "venues_one": "{{count}} location",
+    "venues_other": "{{count}} locations",
+    "transactions_one": "{{count}} transaction",
+    "transactions_other": "{{count}} transactions",
+    "toOpen": "{{count}} not open yet",
+    "venuesToOpen_one": "{{count}} location not open yet",
+    "venuesToOpen_other": "{{count}} locations not open yet",
+    "closed": "Closed",
+    "suspended": "Suspended",
+    "noSales": "No sales",
+    "noSalesSince": "No sales since {{desde}}",
+    "minutesAgo": "{{count}} min ago",
+    "noMatch": "No location has that name",
+    "total": "Total"
+  },
+  "topProducts": {
+    "titleToday": "Best sellers today",
+    "title": "Best sellers",
+    "pieces_one": "{{piezas}} pc",
+    "pieces_other": "{{piezas}} pcs",
+    "empty": "No products sold yet."
+  }
+}

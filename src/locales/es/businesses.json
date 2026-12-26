@@ -1,0 +1,112 @@
+{
+  "title": {
+    "all": "Todos mis negocios",
+    "one": "Todas mis sucursales"
+  },
+  "loadFailed": "No se pudo cargar",
+  "retry": "Reintentar",
+  "nd": "N/D",
+  "header": {
+    "open_one": "{{count}} sucursal abierta",
+    "open_other": "{{count}} sucursales abiertas",
+    "andToOpen": "{{abiertas}} y {{count}} por abrir",
+    "updated": "Actualizado a {{hora}}"
+  },
+  "truncated": "Se muestran {{mostradas}} de {{total}} sucursales. Elige un negocio para ver sus cifras completas.",
+  "empty": "No hay sucursales que mostrar en estas fechas.",
+  "period": {
+    "today": "Hoy",
+    "yesterday": "Ayer",
+    "lastWeekday": "contra el {{dia}} pasado",
+    "weekdayBefore": "contra el {{dia}} anterior",
+    "previous": "contra el periodo anterior ({{dias}})",
+    "until": "hasta {{hora}}",
+    "untilEachVenue": "hasta la misma hora de cada sucursal",
+    "dayAt": "el {{dia}} a {{hora}}",
+    "timeIn": "{{hora}}, hora de {{lugar}}",
+    "tooLong": "Elige un año como máximo (366 días).",
+    "notYet": "Ese día todavía no llega. Elige hoy o una fecha anterior."
+  },
+  "venues": {
+    "label": "Sucursales",
+    "all": "Todas",
+    "title": "Sucursales que quieres ver",
+    "search": "Buscar sucursal",
+    "atLeastOne": "Elige al menos una"
+  },
+  "performance": {
+    "title": "Rendimiento",
+    "netSales": "Ventas netas",
+    "grossSales": "Ventas brutas",
+    "transactions": "Transacciones",
+    "averageSale": "Venta media",
+    "refunds": "Reembolsos",
+    "unpaid": "{{monto}} sin cobrar",
+    "unpaidHelp": "Son cuentas abiertas que todavía no se pagan. Una cuenta abierta antes de esta hora y pagada después ya cuenta en el periodo comparado; la de hoy empieza a contar cuando se pague.",
+    "missing_one": "Falta {{nombres}}",
+    "missing_other": "Faltan {{nombres}}",
+    "missingMany": "Faltan {{count}} sucursales",
+    "chart": "Ventas netas por hora, día o mes",
+    "when": "Cuándo",
+    "noSales": "Sin ventas en este periodo"
+  },
+  "change": {
+    "up": "subió",
+    "down": "bajó",
+    "new": "Nuevo",
+    "same": "Sin cambios",
+    "noCompare": "No hay con qué comparar"
+  },
+  "alerts": {
+    "title": "Necesita tu atención",
+    "allGood": "Todo en orden",
+    "allGoodRead": "Sin avisos en las sucursales que sí se pudieron leer.",
+    "seeAll": "Ver los {{count}}",
+    "shown": "Se muestran {{mostrados}} de {{total}} avisos.",
+    "noSales": "No nos ha llegado ninguna venta desde {{desde}} El {{dia}} pasado, en ese rato, llevaba {{esperadas}}.",
+    "terminalOffline": "La terminal «{{terminal}}» no se conecta desde {{desde}}, y la sucursal sigue cobrando.",
+    "manyNoSales": "{{cuantas}} de {{total}} sucursales llevan 2 horas o más sin vender",
+    "seeVenue": "Ver sucursal",
+    "seeTerminal": "Ver terminal",
+    "seeWhich": "Ver cuáles",
+    "unknownVenue": "Otra de tus sucursales"
+  },
+  "table": {
+    "titleAll": "Tus negocios",
+    "titleOne": "Tus sucursales",
+    "byBusiness": "Por negocio",
+    "flat": "Todas en una lista",
+    "search": "Buscar sucursal",
+    "sort": "Ordenar",
+    "sortBy": {
+      "sales": "Más ventas",
+      "change": "Las que más bajan",
+      "lastSale": "Más tiempo sin vender"
+    },
+    "business": "Negocio",
+    "venue": "Sucursal",
+    "change": "Cambio",
+    "lastSale": "Última venta",
+    "venues_one": "{{count}} sucursal",
+    "venues_other": "{{count}} sucursales",
+    "transactions_one": "{{count}} transacción",
+    "transactions_other": "{{count}} transacciones",
+    "toOpen": "{{count}} por abrir",
+    "venuesToOpen_one": "{{count}} sucursal por abrir",
+    "venuesToOpen_other": "{{count}} sucursales por abrir",
+    "closed": "Cerrada",
+    "suspended": "Suspendida",
+    "noSales": "Sin ventas",
+    "noSalesSince": "Sin ventas desde {{desde}}",
+    "minutesAgo": "hace {{count}} min",
+    "noMatch": "Ninguna sucursal se llama así",
+    "total": "Total"
+  },
+  "topProducts": {
+    "titleToday": "Lo que más se vende hoy",
+    "title": "Lo que más se vendió",
+    "pieces_one": "{{piezas}} pza",
+    "pieces_other": "{{piezas}} pzas",
+    "empty": "Todavía no hay productos vendidos."
+  }
+}
