@@ -73,7 +73,7 @@ const filasDeDatos = () => screen.getAllByRole('row').filter(r => r.closest('the
 const editores = (dentro: ParentNode = document) => dentro.querySelectorAll('[data-tour="stock-edit-trigger"]')
 
 beforeEach(() => {
-  mocks.adjust.mockResolvedValue({ data: { message: 'ok', data: {} } })
+  mocks.adjust.mockResolvedValue({ data: { message: 'ok', data: { currentStock: 12 } } })
   mocks.materials.mockResolvedValue({ data: [harina] })
   // M: 10, S: 1 (bajo su mínimo de 2). La suma, 11, no está baja: la familia igual debe avisar.
   mocks.products.mockResolvedValue([producto('a', 'Agua', 10), variante('v2', 'M', 1, 10), variante('v1', 'S', 0, 1)])
