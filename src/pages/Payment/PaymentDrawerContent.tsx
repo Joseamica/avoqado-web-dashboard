@@ -347,18 +347,22 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              disabled={reembolsosSinLeer || isFullyRefunded || remainingRefundable <= 0}
-              onClick={() => {
-                if (remainingRefundable <= 0) {
-                  toast({ title: t('refund.nothingLeft', { defaultValue: 'Este pago ya fue reembolsado por completo' }) })
-                  return
-                }
-                setRefundOpen(true)
-              }}
-            >
-              {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
-            </DropdownMenuItem>
+            {/* Lo mismo que pide la ruta del SERVIDOR (una venta de la máquina de efectivo se devuelve con billetes de la caja): sin ese
+                permiso, la ventana se llenaba para acabar en un 403 (hz:866db0a4:D7). */}
+            {can(payment.cashMachineRef ? 'payments:refund-to-cash' : 'payments:refund') && (
+              <DropdownMenuItem
+                disabled={reembolsosSinLeer || isFullyRefunded || remainingRefundable <= 0}
+                onClick={() => {
+                  if (remainingRefundable <= 0) {
+                    toast({ title: t('refund.nothingLeft', { defaultValue: 'Este pago ya fue reembolsado por completo' }) })
+                    return
+                  }
+                  setRefundOpen(true)
+                }}
+              >
+                {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
+              </DropdownMenuItem>
+            )}
             {linkedCustomer ? (
               <DropdownMenuItem onClick={() => abrirFichaDelCliente(linkedCustomer)}>
                 {t('detail.actions.editCustomer', { defaultValue: 'Editar cliente' })}
