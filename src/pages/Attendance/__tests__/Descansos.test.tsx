@@ -176,6 +176,7 @@ describe('corregir', () => {
     elige('forgot')
     expect(screen.getByText('break.own')).toBeInTheDocument()
     expect(guardar()).toBeDisabled()
+    expect(screen.getByText('break.remove')).toBeDisabled()
   })
 })
 

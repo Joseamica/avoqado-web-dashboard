@@ -241,7 +241,13 @@ function CorregirDescanso({
             )}
             <DialogFooter className="gap-2">
               {!quitando && (
-                <Button type="button" variant="ghost" className="text-destructive sm:mr-auto" onClick={() => setQuitando(true)}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-destructive sm:mr-auto"
+                  disabled={esMia}
+                  onClick={() => setQuitando(true)}
+                >
                   {t('break.remove')}
                 </Button>
               )}
