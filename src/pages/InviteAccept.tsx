@@ -55,6 +55,9 @@ type AcceptInvitationFormData = {
   pin?: string
 }
 
+/** A dónde entró, como lo dice la respuesta de aceptar. */
+type EntroA = { venueId?: string; organizationId?: string | null }
+
 interface InvitationDetails {
   id: string
   email: string
@@ -108,11 +111,14 @@ export default function InviteAccept() {
   }
 
   // Va directo a la que invitó: «/» abre el panel de quien ya es dueño de varias, la última sucursal usada o la de mayor puesto, y con
-  // un alta propia a medias ganaba la vacía (hz:99e19f75:D5). La organización viene en la respuesta de aceptar; el nombre solo no
-  // basta, las dos pueden llamarse igual.
+  // un alta propia a medias ganaba la vacía (hz:99e19f75:D5). Cuál es lo dice la respuesta de aceptar; el nombre solo no basta, dos
+  // pueden llamarse igual.
   const sucursalesDeLaSesion = () => queryClient.getQueryData<AuthStatusResponse>(['status'])?.user?.venues ?? []
-  const irALaSucursalQueInvito = async (organizationId?: string | null) => {
-    const venue = sucursalesDeLaSesion().find(v => v.organizationId === organizationId && v.name === invitationDetails?.venueName)
+  const irALaSucursalQueInvito = async ({ venueId, organizationId }: EntroA = {}) => {
+    // El SERVIDOR de antes sólo dice el negocio.
+    const venue = sucursalesDeLaSesion().find(v =>
+      venueId ? v.id === venueId : v.organizationId === organizationId && v.name === invitationDetails?.venueName,
+    )
     if (venue) {
       localStorage.setItem('avoqado_current_venue_slug', venue.slug)
       // Aceptar no cambia la sesión abierta: seguía en el otro negocio, o en ninguno, y «Menú», Google Calendar y los avisos en vivo
@@ -245,7 +251,7 @@ export default function InviteAccept() {
 
   // La invitación YA quedó aceptada: sólo falta abrir la sesión. Si no se puede (se cayó la red, cuenta bloqueada) lo dice y deja
   // reintentar SÓLO la entrada: aceptar otra vez contestaría «ya se usó» (hz:99e19f75:D7).
-  const entrarTrasAceptar = async (password: string, organizationId?: string | null) => {
+  const entrarTrasAceptar = async (password: string, entroA?: EntroA) => {
     // Set flag to prevent showing DirectAcceptInvitation during auto-login
     setIsProcessingAutoLogin(true)
     setEntradaPendiente(null)
@@ -269,13 +275,13 @@ export default function InviteAccept() {
         title: t(yaTenia ? 'directAccept.successTitle' : 'success.title'),
         description: t(yaTenia ? 'directAccept.successDescription' : 'success.description'),
       })
-      await irALaSucursalQueInvito(organizationId)
+      await irALaSucursalQueInvito(entroA)
     } catch (loginError: any) {
       console.error('Auto-login failed:', loginError.message) // el error completo lleva la contraseña
       const { status, data } = loginError.response ?? {}
       setEntradaPendiente({
         motivo: (status < 500 && data?.message) || t('errors.loadError'),
-        reintentar: () => entrarTrasAceptar(password, organizationId),
+        reintentar: () => entrarTrasAceptar(password, entroA),
       })
     }
   }
@@ -287,7 +293,7 @@ export default function InviteAccept() {
       const response = await api.post(`/api/v1/invitations/${token}/accept`, datos, { conCredencial: true })
       return response.data
     },
-    onSuccess: (accepted, formData) => entrarTrasAceptar(formData.password, accepted?.user?.organizationId),
+    onSuccess: (accepted, formData) => entrarTrasAceptar(formData.password, accepted?.user),
     onError: (error: any) => {
       setIsProcessingAutoLogin(false)
       const status = error.response?.status
@@ -390,7 +396,7 @@ export default function InviteAccept() {
       // Refresh auth status to get updated venue/role info
       await queryClient.refetchQueries({ queryKey: ['status'] })
 
-      await irALaSucursalQueInvito(response.data?.user?.organizationId)
+      await irALaSucursalQueInvito(response.data?.user)
     } catch (error: any) {
       // Sin respuesta (o «ya utilizada» al volver a tocar) la invitación pudo quedar aceptada: lo dice la sesión, no el error.
       const status = error.response?.status
@@ -404,7 +410,7 @@ export default function InviteAccept() {
             title: t('directAccept.successTitle'),
             description: t('directAccept.successDescription'),
           })
-          await irALaSucursalQueInvito(nueva.organizationId)
+          await irALaSucursalQueInvito({ venueId: nueva.id })
           return
         }
       }
@@ -818,7 +824,7 @@ const RequirementItem = ({ met, text }: RequirementItemProps) => {
 interface ExistingUserPasswordVerificationProps {
   invitationDetails: InvitationDetails
   token: string
-  onSuccess: (password: string, organizationId?: string | null) => Promise<void>
+  onSuccess: (password: string, entroA?: EntroA) => Promise<void>
   /** Con la sesión abierta: dejar la invitación pendiente y seguir a lo suyo (hz:99e19f75:D15). */
   onSkip?: () => void
   t: any
@@ -863,7 +869,7 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
 
     try {
       const response = await api.post(`/api/v1/invitations/${token}/accept`, { password, pin: pin || null }, { conCredencial: true })
-      await onSuccess(password, response.data?.user?.organizationId)
+      await onSuccess(password, response.data?.user)
     } catch (err: any) {
       const status = err.response?.status
       const errorMessage = err.response?.data?.message || err.response?.data?.error || 'Error al aceptar la invitación'
