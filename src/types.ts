@@ -1202,6 +1202,8 @@ export interface Payment {
   tenderSystemKind?: string | null
   /** Aparato que hizo el cobro (terminal o POS); null = sin aparato; `name` null = terminal trasladada. Opcional: servidor viejo. */
   device?: { id: string; name: string | null } | null
+  /** Folio de la máquina de efectivo que recibió los billetes; null = no se cobró ahí. Opcional: servidor viejo. */
+  cashMachineRef?: string | null
   id: string
   venueId: string
   venue?: Venue

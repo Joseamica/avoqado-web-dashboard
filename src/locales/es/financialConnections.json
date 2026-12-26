@@ -255,6 +255,7 @@
         "concept": "Concepto"
       },
       "clabeInvalid": "Esa CLABE no es válida. Revisa los 18 dígitos.",
+      "amountUnreadable": "Escribe el monto con números, por ejemplo 1200 o 1,200.50",
       "multiAccountUnavailable": "Por ahora el envío SPEI solo está disponible para conexiones con una sola cuenta.",
       "banksLoading": "Cargando bancos…",
       "banksLoadError": "No se pudo cargar la lista de bancos.",
