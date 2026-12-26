@@ -680,7 +680,7 @@ export default function ShiftId() {
         <div className="border-b border-border bg-background">
           <div className="max-w-[1400px] mx-auto px-4 py-3">
             {/* Title + Actions */}
-            <div className="flex items-start justify-between">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-2xl font-semibold text-foreground">{Currency(totalAmount + totalTips)}</h1>
