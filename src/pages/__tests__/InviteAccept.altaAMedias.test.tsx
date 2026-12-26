@@ -299,15 +299,11 @@ describe('Ya trabaja en otra sucursal del mismo negocio que se llama igual', () 
     await caeEn('/venues/la-que-invita/home')
   })
 
-  it.each([LA_QUE_INVITA.name, 'Norte'])(
-    '🔴 la invitan desde la suya a todas y la respuesta se pierde: gana «%s» y entra a la suya',
-    async name => {
-      const invitacion = { ...INVITACION, venueId: HOMONIMA.id }
-      abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion, laQueInvita: { ...LA_QUE_INVITA, name }, seCorta: 'aceptar' })
-      await userEvent.click(await botonDeAceptar())
-      await caeEn('/venues/homonima/home')
-    },
-  )
+  it('🔴 la invitan desde la suya a todas y la respuesta se pierde: gana la otra y entra a la suya', async () => {
+    abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion: { ...INVITACION, venueId: HOMONIMA.id }, seCorta: 'aceptar' })
+    await userEvent.click(await botonDeAceptar())
+    await caeEn('/venues/homonima/home')
+  })
 })
 
 describe('Con la red mala', () => {
@@ -337,6 +333,18 @@ describe('Con la red mala', () => {
     await act(() => queryClient.refetchQueries({ queryKey: ['status'] }))
     await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('🔴 ganar otra sucursal mientras tanto no prueba que ésta se aceptó: sin respuesta y con 404 sale el error', async () => {
+    avisos.length = 0
+    const NORTE = { ...LA_QUE_INVITA, id: 'v-norte', slug: 'norte', name: 'Norte' }
+    abrir('/invite/tok-1', { ...SIN_PIN, laQueInvita: NORTE, seCorta: 'aceptar' })
+    for (const veces of [1, 2]) {
+      await userEvent.click(await botonDeAceptar())
+      await waitFor(() => expect(avisos.map(a => a.title)).toEqual(Array(veces).fill('common:error')))
+    }
+    expect(avisos[1].description).toBe('Invitación no encontrada o ya utilizada')
+    expect(ruta()).toBe('/invite/tok-1')
   })
 })
 

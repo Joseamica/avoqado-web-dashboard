@@ -400,8 +400,10 @@ export default function InviteAccept() {
       const status = error.response?.status
       if (!status || status === 404 || status >= 500) {
         await queryClient.refetchQueries({ queryKey: ['status'] })
-        // Sólo prueba que se aceptó: si la invitaron a todas, puede ser otra.
-        const nueva = sucursalesDeLaSesion().find(v => !sucursalesAntesDeAceptar.current?.includes(v.id))
+        // Prueba que se aceptó una nueva con el nombre de la invitación: otra pudo llegar por otro lado mientras tanto.
+        const nueva = sucursalesDeLaSesion().find(
+          v => v.name === invitationDetails.venueName && !sucursalesAntesDeAceptar.current?.includes(v.id),
+        )
         if (nueva) {
           toast({
             title: t('directAccept.successTitle'),
