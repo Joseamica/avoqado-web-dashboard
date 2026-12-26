@@ -226,16 +226,18 @@ test.describe('Panel de todos mis negocios', () => {
   test('con la red lenta, el selector ya busca y abre una sucursal aunque las cifras no hayan llegado', async ({ page }) => {
     await duenoDeCuatro(page)
     let llega = () => {}
-    const lasCifras = new Promise<void>(suelta => (llega = suelta))
-    // Cada respuesta tarda 3 s; la de las cifras, hasta que la prueba lo dice.
+    const espera = new Promise<void>(suelta => (llega = suelta))
+    // Cada respuesta tarda 3 s; las cifras y el cambio de sesión, hasta que la prueba lo dice: ninguno de los dos la detiene.
     await page.route('**/api/v1/**', async route => {
       await new Promise(sigue => setTimeout(sigue, 3_000))
       await route.fallback()
     })
-    await page.route(CIFRAS, async route => {
-      await lasCifras
-      await route.fallback()
-    })
+    for (const lenta of [CIFRAS, '**/api/v1/dashboard/auth/switch-venue']) {
+      await page.route(lenta, async route => {
+        await espera
+        await route.fallback()
+      })
+    }
     await page.goto('/my-businesses')
 
     await expect(titulo(page)).toBeVisible()
