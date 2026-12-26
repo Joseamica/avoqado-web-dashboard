@@ -348,6 +348,18 @@ describe('AdjustStockDialog: se guarda una sola vez', () => {
 })
 
 describe('AdjustStockDialog: un «Conteo» deja lo que se contó (hz:5b427945:D4)', () => {
+  it('🔴 se ven y se escriben los gramos: 10.004 no se lee 10.00 (Codex código r1 #3)', () => {
+    renderDialog(10.004)
+    cantidad('-3.004')
+    expect(screen.getByText(/^10\.004/)).toBeInTheDocument()
+    expect(screen.getByText(/^7\.00(?!\d)/)).toBeInTheDocument()
+    const campo = screen.getByPlaceholderText<HTMLInputElement>('0')
+    expect(campo.value).toBe('-3.004')
+    expect(campo).toHaveAttribute('step', '0.001')
+    fireEvent.click(screen.getByRole('button', { name: '+' }))
+    expect(campo.value).toBe('-2.004')
+  })
+
   it('🔴 la existencia cambió mientras contaba: pregunta y manda la diferencia contra lo de ahora', async () => {
     adjustStock.mockReset()
     adjustStock

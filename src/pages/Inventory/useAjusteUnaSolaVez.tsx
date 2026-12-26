@@ -140,6 +140,8 @@ export function useAjusteUnaSolaVez() {
     contado: number,
     enseñaba: number,
   ): Promise<R | undefined> => {
+    // Una sola vez: si el botón dice «Dejar en 7.001», eso es lo que se manda, no la diferencia de 7.0005 redondeada aparte.
+    contado = aMilesimas(contado)
     for (let hay = enseñaba; ; ) {
       const recuento = { quantity: aMilesimas(contado - hay), expectedStock: hay }
       try {
@@ -147,7 +149,7 @@ export function useAjusteUnaSolaVez() {
       } catch (error) {
         const { code, details } = (error as any).response?.data ?? {}
         if (code !== 'STOCK_CHANGED_SINCE_SEEN') throw error
-        const cambio = { item: nombre, before: hay, now: details.currentStock, counted: aMilesimas(contado) }
+        const cambio = { item: nombre, before: hay, now: details.currentStock, counted: contado }
         if (!(await preguntar({ cambio }))) {
           toast({ title: t('adjustOnce.recountNotSavedTitle'), description: t('adjustOnce.recountNotSaved', { ...cambio }) })
           return undefined

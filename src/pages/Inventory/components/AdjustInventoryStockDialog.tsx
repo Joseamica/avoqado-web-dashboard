@@ -19,6 +19,7 @@ import { previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/invento
 import type { Product } from '@/types'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { useRecentMovements } from '@/hooks/useRecentMovements'
+import { existencia } from '@/lib/existencia'
 import { RecentMovementsSection } from '@/components/inventory/RecentMovementsSection'
 import { WasteReasonSelect } from './WasteReasonSelect'
 import { useAjusteUnaSolaVez } from '../useAjusteUnaSolaVez'
@@ -197,13 +198,13 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
               <div>
                 <p className="text-sm text-muted-foreground">{t('rawMaterials.fields.currentStock')}</p>
                 <p className="text-2xl font-bold text-foreground">
-                  {currentStock.toFixed(2)} {formatUnitWithQuantity(currentStock, unitKey)}
+                  {existencia(currentStock)} {formatUnitWithQuantity(currentStock, unitKey)}
                 </p>
               </div>
               <div className="text-right">
                 <p className="text-sm text-muted-foreground">{t('rawMaterials.movements.newStock')}</p>
                 <p className={`text-2xl font-bold ${isNegativeStock ? 'text-destructive' : 'text-foreground'}`}>
-                  {newStock.toFixed(2)} {formatUnitWithQuantity(newStock, unitKey)}
+                  {existencia(newStock)} {formatUnitWithQuantity(newStock, unitKey)}
                 </p>
               </div>
             </div>
@@ -251,7 +252,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
                 variant="outline"
                 size="icon"
                 onClick={() => {
-                  setValue('quantity', Number(((quantity || 0) - 1).toFixed(2)))
+                  setValue('quantity', Number(((quantity || 0) - 1).toFixed(3)))
                   setShowLargeAdjustmentConfirm(false)
                 }}
               >
@@ -260,7 +261,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
               <Input
                 id="quantity"
                 type="number"
-                step="0.01"
+                step="0.001"
                 placeholder="0"
                 data-tour="product-adjust-quantity"
                 {...register('quantity', {
@@ -275,7 +276,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
                 variant="outline"
                 size="icon"
                 onClick={() => {
-                  setValue('quantity', Number(((quantity || 0) + 1).toFixed(2)))
+                  setValue('quantity', Number(((quantity || 0) + 1).toFixed(3)))
                   setShowLargeAdjustmentConfirm(false)
                 }}
               >
@@ -284,8 +285,8 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
             </div>
             <p className="text-xs text-muted-foreground">
               {isLoss
-                ? `${tCommon('subtract')} ${Math.abs(quantity || 0).toFixed(2)} ${formatUnitWithQuantity(Math.abs(quantity || 0), unitKey)}`
-                : `${quantity > 0 ? tCommon('add') : quantity < 0 ? tCommon('subtract') : ''} ${Math.abs(quantity || 0).toFixed(2)} ${formatUnitWithQuantity(quantity || 0, unitKey)}`}
+                ? `${tCommon('subtract')} ${existencia(Math.abs(quantity || 0))} ${formatUnitWithQuantity(Math.abs(quantity || 0), unitKey)}`
+                : `${quantity > 0 ? tCommon('add') : quantity < 0 ? tCommon('subtract') : ''} ${existencia(Math.abs(quantity || 0))} ${formatUnitWithQuantity(quantity || 0, unitKey)}`}
             </p>
             {errors.quantity && <p className="text-xs text-destructive">{t('validation.required')}</p>}
             {lossQuantityIsZero && <p className="text-xs text-destructive">{t('waste.quantityMinimum')}</p>}
@@ -296,9 +297,9 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
                 {t('validation.cannotReduceBelowZero', {
-                  amount: currentStock.toFixed(2),
+                  amount: existencia(currentStock),
                   unit: formatUnitWithQuantity(currentStock, unitKey),
-                  minimum: (-currentStock).toFixed(2),
+                  minimum: existencia(-currentStock),
                 })}
               </AlertDescription>
             </Alert>
@@ -333,7 +334,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
                   <>
                     <strong>{t('validation.confirmLargeAdjustment')}</strong>{' '}
                     {t('validation.confirmLargeAdjustmentMessage', {
-                      amount: Math.abs(quantity || 0).toFixed(2),
+                      amount: existencia(Math.abs(quantity || 0)),
                       unit: formatUnitWithQuantity(quantity || 0, unitKey),
                       percentage: ((Math.abs(quantity || 0) / currentStock) * 100).toFixed(0),
                     })}

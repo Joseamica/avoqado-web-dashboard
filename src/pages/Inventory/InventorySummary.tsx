@@ -179,8 +179,8 @@ export default function InventorySummary() {
   const disponibleFilterOptions = useMemo(
     () => [
       { value: 'sin_stock', label: tInventory('stockOverview.filters.outOfStock') },
-      { value: '1_10', label: '1 - 10' },
-      { value: '11_50', label: '11 - 50' },
+      { value: '1_10', label: tInventory('stockOverview.filters.upTo10') },
+      { value: '11_50', label: tInventory('stockOverview.filters.from10To50') },
       { value: '50_plus', label: '50+' },
     ],
     [tInventory],
@@ -261,8 +261,8 @@ export default function InventorySummary() {
         const stock = row.stock
         matchesDisponibleFilter = disponibleFilter.some(filter => {
           if (filter === 'sin_stock') return stock === 0
-          if (filter === '1_10') return stock >= 1 && stock <= 10
-          if (filter === '11_50') return stock >= 11 && stock <= 50
+          if (filter === '1_10') return stock > 0 && stock <= 10
+          if (filter === '11_50') return stock > 10 && stock <= 50
           if (filter === '50_plus') return stock > 50
           return true
         })
@@ -431,13 +431,13 @@ export default function InventorySummary() {
                   productId={product.id}
                   currentStock={item.stock}
                   defaultUnitCost={item.cost ?? undefined}
-                  onSave={(action, quantity, unitCost, supplier) =>
+                  onSave={(action, quantity, vio, unitCost, supplier) =>
                     ajustarExistencias({
                       productId: product.id,
                       nombre: product.name,
                       payload: buildSummaryAdjustment(action, quantity, { unitCost, supplier }),
                       llave: llaveNueva(),
-                      enseñaba: action === 'COUNT' ? item.stock : undefined,
+                      enseñaba: action === 'COUNT' ? vio : undefined,
                     })
                   }
                 />
@@ -886,17 +886,19 @@ interface AjusteDelResumen {
 
 function StockEditPopover({
   productId,
-  currentStock,
+  currentStock: existenciaDeAhora,
   defaultUnitCost,
   onSave,
 }: {
   productId: string
   currentStock: number
   defaultUnitCost?: number
-  onSave: (action: SummaryStockAction, qty: number, unitCost?: number, supplier?: string) => Promise<unknown>
+  onSave: (action: SummaryStockAction, qty: number, vio: number, unitCost?: number, supplier?: string) => Promise<unknown>
 }) {
   const { t } = useTranslation('inventory')
   const { venueId } = useCurrentVenue()
+  // Lo que había al abrir: si la lista se relee con la ventanita abierta, lo que la persona está contando sigue siendo contra esto (hz:5b427945:D4).
+  const [currentStock, setCurrentStock] = useState(existenciaDeAhora)
   const [open, setOpen] = useState(false)
   const [guardando, setGuardando] = useState(false)
   const [action, setAction] = useState<SummaryStockAction>('RECEIVE')
@@ -927,6 +929,7 @@ function StockEditPopover({
   // Reset to defaults when opening
   const handleOpenChange = (isOpen: boolean) => {
     if (isOpen) {
+      setCurrentStock(existenciaDeAhora)
       setAmount('')
       setUnitCost(defaultUnitCost?.toString() || '')
       setSupplierId('')
@@ -980,7 +983,7 @@ function StockEditPopover({
     const supplierName = selectedSupplier?.name || undefined
 
     setGuardando(true)
-    onSave(action, qty, parsedUnitCost, supplierName)
+    onSave(action, qty, currentStock, parsedUnitCost, supplierName)
       .catch(() => {}) // El error ya lo dijo `onError`.
       .finally(() => setGuardando(false))
     handleOpenChange(false)
@@ -998,7 +1001,7 @@ function StockEditPopover({
           disabled={guardando}
           aria-busy={guardando}
         >
-          {currentStock}
+          {existenciaDeAhora}
           {guardando ? <Loader2 className="h-3 w-3 animate-spin" /> : <ChevronDown className="h-3 w-3 opacity-50" />}
         </Button>
       </PopoverTrigger>

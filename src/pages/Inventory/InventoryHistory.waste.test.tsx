@@ -96,6 +96,20 @@ describe('InventoryHistory — mermas con folio', () => {
 })
 
 describe('InventoryHistory — regresos al inventario en inglés', () => {
+  it('🔴 lo que entró regalado dice $0.00, no el costo de la ficha; lo que no trae costo sigue en «-» (Codex hz:5b427945:D3 r1 #6)', async () => {
+    const entrada = { ...base, category: 'PRODUCT', type: 'PURCHASE', quantity: 2, previousStock: 0, newStock: 2, reason: '' }
+    renderPage([
+      { ...entrada, id: 'e1', itemName: 'Muestra', cost: 0, unitCost: 0, totalCost: 0 },
+      { ...entrada, id: 'e2', itemName: 'Sin costo', cost: 0, unitCost: null, totalCost: 0 },
+      { ...entrada, id: 'e3', itemName: 'Pagada', cost: 20, unitCost: 20, totalCost: 40 },
+    ] as unknown as GlobalInventoryMovement[])
+    expect((await fila('Muestra')).getByText('$0.00')).toBeInTheDocument()
+    expect((await fila('Sin costo')).queryByText('$0.00')).not.toBeInTheDocument()
+    expect((await fila('Pagada')).getByText('$40.00')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Muestra'))
+    expect(within(await screen.findByRole('dialog')).getByText('$0.00')).toBeInTheDocument()
+  })
+
   it('traduce el motivo del servidor, con y sin el producto en medio', async () => {
     idioma = en
     const regreso = (itemName: string, reason: string) =>

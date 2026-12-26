@@ -22,7 +22,7 @@
     "recount": "Volver a contar",
     "keepCounted": "Dejar en {{counted}}",
     "recountNotSavedTitle": "No se guardó el recuento",
-    "recountNotSaved": "{{item}} sigue en {{now}}. Cuenta otra vez y guarda el total."
+    "recountNotSaved": "{{item}} sigue en {{now}}. Cuenta otra vez y, antes de guardar, revisa que el total nuevo sea lo que contaste."
   },
   "productTypes": {
     "recommended": "Recomendado",
@@ -2291,6 +2291,8 @@
       "available": "Disponible",
       "availableTitle": "Filtrar por: cantidad disponible",
       "outOfStock": "Sin stock (0)",
+      "upTo10": "Hasta 10",
+      "from10To50": "Más de 10, hasta 50",
       "price": "Precio",
       "priceTitle": "Filtrar por: precio",
       "selected": "{{count}} seleccionados"

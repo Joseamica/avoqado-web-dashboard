@@ -87,10 +87,12 @@ const contestar = async (boton: string) => {
   fireEvent.click(b)
 }
 
+let qc: QueryClient
 const abrir = async (productos = agua(10)) => {
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   mocks.products.mockResolvedValue(productos)
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={qc}>
       <MemoryRouter>
         <InventorySummary />
       </MemoryRouter>
@@ -201,6 +203,30 @@ describe('InventorySummary — un recuento deja lo que se contó (hz:5b427945:D4
     await waitFor(() => expect(avisos()).toEqual(['adjustOnce.recountNotSavedTitle']))
     expect(recuentos()).toHaveLength(1)
     await waitFor(() => expect(mocks.products.mock.calls.length).toBeGreaterThan(lecturas))
+  })
+
+  it('🔴 la lista se relee con la ventanita abierta: sigue contando contra lo que había al abrirla (Codex código r1 #1)', async () => {
+    await abrir()
+    fireEvent.click(renglon())
+    await waitFor(() => expect(ventana()).not.toBeNull())
+    fireEvent.change(within(ventana()!).getAllByRole('combobox')[0], { target: { value: 'COUNT' } })
+    fireEvent.change(within(ventana()!).getAllByPlaceholderText('0')[0], { target: { value: '9' } })
+    mocks.products.mockResolvedValue(agua(7)) // vendieron 3 y volvió el internet
+    await act(() => qc.invalidateQueries())
+    await waitFor(() => expect(renglon()).toHaveTextContent('7'))
+    expect(ventana()).toHaveTextContent('stockOverview.adjust.onHand10')
+    mocks.adjust.mockResolvedValue(LISTO)
+    fireEvent.click(screen.getByRole('button', { name: 'stockOverview.adjust.save' }))
+    await waitFor(() => expect(cuerpos()[0]).toMatchObject({ quantity: -1, expectedStock: 10 }))
+  })
+
+  it('🔴 «Dejar en 7.001» deja 7.001, aunque haya escrito 7.0005 (Codex código r1 #2)', async () => {
+    await abrir()
+    mocks.adjust.mockRejectedValueOnce(cambiaron(7)).mockResolvedValue(LISTO)
+    await guardar('COUNT', '7.0005')
+    await contestar('adjustOnce.keepCounted')
+    await waitFor(() => expect(cuerpos()).toHaveLength(2))
+    expect(cuerpos()[1]).toMatchObject({ quantity: 0.001, expectedStock: 7 })
   })
 
   it('🔴 con 7.5 en existencia enseña 7.5 (no 7) y el recuento parte de ahí', async () => {

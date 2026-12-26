@@ -18,6 +18,7 @@ import { MOVEMENT_TYPE_OPTIONS } from '@/lib/inventory-constants'
 import { invalidateStockOverviewQueries } from '@/lib/queryKeys/inventory'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/inventoryWaste'
+import { existencia } from '@/lib/existencia'
 import { WasteReasonSelect } from './WasteReasonSelect'
 import { useAjusteUnaSolaVez } from '../useAjusteUnaSolaVez'
 import { useWasteSubmission } from './useWasteSubmission'
@@ -174,13 +175,13 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
               <div>
                 <p className="text-sm text-muted-foreground">{t('rawMaterials.fields.currentStock')}</p>
                 <p className="text-2xl font-bold text-foreground">
-                  {currentStock.toFixed(2)} {formatUnitWithQuantity(currentStock, unit)}
+                  {existencia(currentStock)} {formatUnitWithQuantity(currentStock, unit)}
                 </p>
               </div>
               <div className="text-right">
                 <p className="text-sm text-muted-foreground">{t('rawMaterials.movements.newStock')}</p>
                 <p className={`text-2xl font-bold ${isNegativeStock ? 'text-destructive' : 'text-foreground'}`}>
-                  {newStock.toFixed(2)} {formatUnitWithQuantity(newStock, unit)}
+                  {existencia(newStock)} {formatUnitWithQuantity(newStock, unit)}
                 </p>
               </div>
             </div>
@@ -220,14 +221,14 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
                 type="button"
                 variant="outline"
                 size="icon"
-                onClick={() => setValue('quantity', Number(((quantity || 0) - 1).toFixed(2)))}
+                onClick={() => setValue('quantity', Number(((quantity || 0) - 1).toFixed(3)))}
               >
                 -
               </Button>
               <Input
                 id="quantity"
                 type="number"
-                step="0.01"
+                step="0.001"
                 placeholder="0"
                 data-tour="ingredient-adjust-quantity"
                 {...register('quantity', { required: true, valueAsNumber: true })}
@@ -237,14 +238,14 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
                 type="button"
                 variant="outline"
                 size="icon"
-                onClick={() => setValue('quantity', Number(((quantity || 0) + 1).toFixed(2)))}
+                onClick={() => setValue('quantity', Number(((quantity || 0) + 1).toFixed(3)))}
               >
                 +
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
               {isWaste ? tCommon('subtract') : quantity > 0 ? tCommon('add') : quantity < 0 ? tCommon('subtract') : ''}{' '}
-              {Math.abs(quantity || 0).toFixed(2)} {formatUnitWithQuantity(Math.abs(quantity || 0), unit)}
+              {existencia(Math.abs(quantity || 0))} {formatUnitWithQuantity(Math.abs(quantity || 0), unit)}
             </p>
             {errors.quantity && <p className="text-xs text-destructive">{t('validation.required')}</p>}
             {wasteQuantityIsZero && <p className="text-xs text-destructive">{t('waste.quantityMinimum')}</p>}
