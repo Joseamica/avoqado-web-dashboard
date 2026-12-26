@@ -114,14 +114,16 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
             >
               {t('drawer.actions.viewTransaction')}
             </Button>
-            <Button
-              variant="secondary"
-              className="w-full justify-center h-12 rounded-full"
-              onClick={handleSendReceipt}
-              disabled={payments.length === 0}
-            >
-              {t('drawer.actions.sendReceipt')}
-            </Button>
+            {can('payments:read') && (
+              <Button
+                variant="secondary"
+                className="w-full justify-center h-12 rounded-full"
+                onClick={handleSendReceipt}
+                disabled={payments.length === 0}
+              >
+                {t('drawer.actions.sendReceipt')}
+              </Button>
+            )}
             {canIssueCfdi && (
               <Button
                 variant="secondary"
