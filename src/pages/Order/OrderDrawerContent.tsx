@@ -20,6 +20,7 @@ import { DetailsSection } from './components/sections/DetailsSection'
 import { ItemsSection } from './components/sections/ItemsSection'
 import { StampRewardsSection } from './components/StampRewardsSection'
 import { PaymentsSection, type EstadoDevolucion } from './components/sections/PaymentsSection'
+import { useAccionesDeLaVenta } from './components/useAccionesDeLaVenta'
 
 interface Props {
   orderId: string
@@ -33,6 +34,7 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
   const venueTimezone = venue?.timezone || 'America/Mexico_City'
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
   const [actionsOpen, setActionsOpen] = useState(false)
+  const { hayAlguna: hayAcciones } = useAccionesDeLaVenta()
 
   const { data: order, isLoading } = useQuery({
     queryKey: ['order', venueId, orderId],
@@ -112,15 +114,17 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
           <Button variant="ghost" size="icon" onClick={() => window.print()} className="rounded-full" title={t('drawer.actions.print')}>
             <Printer className="w-5 h-5" />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setActionsOpen(true)}
-            className="rounded-full"
-            title={t('drawer.actions.more')}
-          >
-            <MoreHorizontal className="w-5 h-5" />
-          </Button>
+          {hayAcciones && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setActionsOpen(true)}
+              className="rounded-full"
+              title={t('drawer.actions.more')}
+            >
+              <MoreHorizontal className="w-5 h-5" />
+            </Button>
+          )}
         </div>
       </div>
 
