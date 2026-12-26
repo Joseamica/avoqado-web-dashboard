@@ -104,19 +104,22 @@ function CorregirDescanso({
   const [quitando, setQuitando] = useState(false)
 
   // Sólo se escribe la hora; el día sale del turno (uno de noche cruza la medianoche). Se guarda al minuto, como se ve.
-  const enElDia = (d: DateTime, h: string) => DateTime.fromISO(`${d.toISODate()}T${h}`, { zone }).getPossibleOffsets()[0]
+  // La noche en que se atrasa el reloj una hora pasa dos veces: se consideran las dos y gana la más cercana.
+  const enElDia = (d: DateTime, h: string) => DateTime.fromISO(`${d.toISODate()}T${h}`, { zone }).getPossibleOffsets()
   const lejos = (d: DateTime) => (d < entrada.minus({ minutes: 1 }) || d > salida ? 1e12 : 0) + Math.abs(+d - +antesDe)
   const de = !inicio
     ? null
     : inicio === hhmm(antesDe)
       ? antesDe
-      : [-1, 0, 1].map(n => enElDia(antesDe.plus({ days: n }), inicio)).sort((a, b) => lejos(a) - lejos(b))[0]
+      : [-1, 0, 1].flatMap(n => enElDia(antesDe.plus({ days: n }), inicio)).sort((a, b) => lejos(a) - lejos(b))[0]
   const a =
     !de || !fin
       ? null
       : antesA && fin === hhmm(antesA) && antesA > de
         ? antesA
-        : [0, 1].map(n => enElDia(de.plus({ days: n }), fin)).find(d => d > de)!
+        : [0, 1].flatMap(n => enElDia(de.plus({ days: n }), fin)).find(d => d > de)!
+  // Y la noche en que se adelanta, una hora no existe: Luxon la cambia por otra. Se dice y no se manda.
+  const noExiste = de && hhmm(de) !== inicio ? inicio : a && hhmm(a) !== fin ? fin : null
   const fuera = !!de && !!a && (de < entrada.minus({ minutes: 1 }) || a > salida)
 
   const minutos = (x: DateTime, y: DateTime) => Math.max(0, (Math.min(+y, +salida) - Math.max(+x, +entrada)) / 60_000)
@@ -125,13 +128,17 @@ function CorregirDescanso({
   // La misma cuenta que hace el servidor al guardar, con sus dos decimales: lo que aquí se promete es lo que queda.
   const deOtros = (entry.breaks ?? [])
     .filter(b => b.id !== descanso.id)
-    .reduce((total, b) => total + minutos(local(b.startTime), b.endTime ? local(b.endTime) : salida), 0)
+    .reduce((total, b) => {
+      const [x, y] = [local(b.startTime), b.endTime ? local(b.endTime) : salida]
+      // Lo que comparten por los segundos que no se ven cuenta una vez: el servidor los deja pegados, no encimados.
+      return total + minutos(x, y) - (quitando || !de || !a ? 0 : minutos(DateTime.max(x, de), DateTime.min(y, a)))
+    }, 0)
   const trabajadas = entry.clockOutTime ? Number(((minutos(entrada, salida) - deOtros - nuevos) / 60).toFixed(2)) * 60 : null
 
   const esMia = entry.staffId === user?.id
   const porque = motivo === 'other' ? otro.trim() : motivo && t(`break.reasons.${motivo}`)
   const cambio = !!de && !!a && (+de !== +antesDe || +a !== +(antesA ?? 0))
-  const completo = !esMia && (quitando || (cambio && !fuera && porque.length >= 3))
+  const completo = !esMia && (quitando || (cambio && !fuera && !noExiste && porque.length >= 3))
 
   const guardar = useMutation({
     mutationFn: () =>
@@ -197,9 +204,11 @@ function CorregirDescanso({
                     <Input id="descanso-fin" type="time" className="h-12 text-base" value={fin} onChange={e => setFin(e.target.value)} />
                   </div>
                 </div>
-                {fuera && (
+                {(noExiste || fuera) && (
                   <p className="text-sm text-destructive" role="alert">
-                    {t(entry.clockOutTime ? 'break.outside' : 'break.outsideOpen', { in: hhmm(entrada), out: hhmm(salida) })}
+                    {noExiste
+                      ? t('add.noSuchTime', { time: noExiste })
+                      : t(entry.clockOutTime ? 'break.outside' : 'break.outsideOpen', { in: hhmm(entrada), out: hhmm(salida) })}
                   </p>
                 )}
                 <div className="space-y-2">
@@ -232,7 +241,7 @@ function CorregirDescanso({
                 {t('break.own')}
               </p>
             )}
-            {(quitando || (a && !fuera)) && (
+            {(quitando || (a && !fuera && !noExiste)) && (
               <p className="text-sm text-muted-foreground" aria-live="polite">
                 {!quitando && t('break.result', { value: texto(nuevos) })}{' '}
                 {trabajadas !== null && t('break.worked', { value: texto(trabajadas), before: texto(Number(entry.totalHours) * 60) })}

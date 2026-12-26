@@ -48,12 +48,12 @@ const checada = (mas: Partial<TimeEntry> = {}) =>
     ...mas,
   }) as TimeEntry
 
-function montar(entry: TimeEntry, puedeCorregir = true) {
+function montar(entry: TimeEntry, puedeCorregir = true, zona = TZ) {
   const client = new QueryClient()
   const invalidar = vi.spyOn(client, 'invalidateQueries')
   const ui = (e: TimeEntry) => (
     <QueryClientProvider client={client}>
-      <Descansos entry={e} venueId="v1" venueTimezone={TZ} staffName="Raúl" puedeCorregir={puedeCorregir} />
+      <Descansos entry={e} venueId="v1" venueTimezone={zona} staffName="Raúl" puedeCorregir={puedeCorregir} />
     </QueryClientProvider>
   )
   const { rerender } = render(ui(entry))
@@ -177,6 +177,46 @@ describe('corregir', () => {
     expect(screen.getByText('break.own')).toBeInTheDocument()
     expect(guardar()).toBeDisabled()
     expect(screen.getByText('break.remove')).toBeDisabled()
+  })
+})
+
+describe('la vista previa y las horas raras', () => {
+  it('🔴 con otro descanso que acaba en el mismo minuto, promete lo que el servidor guarda: 8 h 15 min', () => {
+    montar(checada({ totalHours: 4.74, breaks: [descanso('14:00:20', '18:00'), descanso('13:45', '14:00:45', { id: 'b2' })] }))
+    fireEvent.click(screen.getAllByText('break.fix')[0])
+    escribe('break.end', '14:30')
+    expect(screen.getByText(/break\.worked/)).toHaveTextContent('\\"hours\\":8,\\"minutes\\":15')
+  })
+
+  // Tijuana: el 8-mar-2026 a las 2:00 el reloj se adelanta a las 3:00; el 1-nov-2026 a las 2:00 regresa a la 1:00.
+  const TIJUANA = 'America/Tijuana'
+  const nocturno = (de: string, a: string, entra: string, sale: string) =>
+    montar(
+      checada({ clockInTime: entra, clockOutTime: sale, breaks: [{ id: 'b1', startTime: de, endTime: a, updatedAt: VISTO }] }),
+      true,
+      TIJUANA,
+    )
+
+  it('🔴 una hora que no existió esa noche se dice y no se manda otra en su lugar', () => {
+    nocturno('2026-03-08T09:30:00.000Z', '2026-03-08T11:00:00.000Z', '2026-03-08T06:00:00.000Z', '2026-03-08T14:00:00.000Z') // 1:30 a 4:00
+    fireEvent.click(screen.getByText('break.fix'))
+    escribe('break.end', '02:30')
+    elige('late')
+    expect(screen.getByRole('alert')).toHaveTextContent('add.noSuchTime')
+    expect(guardar()).toBeDisabled()
+    escribe('break.end', '03:10')
+    expect(guardar()).toBeEnabled()
+  })
+
+  it('🔴 una hora que pasó dos veces es la del descanso, no siempre la primera', async () => {
+    nocturno('2026-11-01T09:10:00.000Z', '2026-11-01T12:00:00.000Z', '2026-11-01T05:00:00.000Z', '2026-11-01T14:00:00.000Z') // la 2.ª 1:10 a 4:00
+    fireEvent.click(screen.getByText('break.fix'))
+    escribe('break.start', '01:05')
+    escribe('break.end', '01:30')
+    elige('late')
+    fireEvent.click(guardar())
+    await waitFor(() => expect(corregir).toHaveBeenCalled())
+    expect(corregir.mock.calls[0][3].despues).toEqual({ startTime: '2026-11-01T09:05:00.000Z', endTime: '2026-11-01T09:30:00.000Z' })
   })
 })
 
