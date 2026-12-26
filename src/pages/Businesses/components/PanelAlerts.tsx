@@ -76,7 +76,7 @@ export function PanelAlerts({
   }
 
   return (
-    <Card role="region" aria-labelledby="panel-avisos" data-tour="panel-avisos" className="rounded-2xl border-input p-4 md:p-5 xl:h-full">
+    <Card role="region" aria-labelledby="panel-avisos" data-tour="panel-avisos" className="rounded-2xl border-input p-4 md:p-5">
       <div className="mb-3 flex items-center gap-2">
         <h2 id="panel-avisos" className="font-semibold">
           {t('alerts.title')}

@@ -263,15 +263,13 @@ function Cuerpo({
         </p>
       )}
       {/*
-        El orden del HTML (teclado, lector de pantalla) es el del teléfono: número, avisos, tabla y productos. En la computadora son dos
-        columnas: la primera fila mide sólo lo que Rendimiento, y lo que los avisos midan de más corre junto a la tabla.
+        En la computadora son dos columnas y cada una acomoda lo suyo: la primera fila mide lo que Rendimiento, y lo que la derecha mida de
+        más corre junto a la tabla. En el teléfono, uno abajo del otro: los avisos antes que la tabla (también en el HTML) y los productos al final.
       */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.95fr)_minmax(0,1fr)] xl:grid-rows-[minmax(min-content,0px)_auto_1fr] xl:items-start xl:gap-y-0">
-        <div className="xl:row-start-1">
-          <PanelPerformance panel={panel} f={f} />
-        </div>
-        {conAvisos && (
-          <div className="xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-stretch">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.95fr)_minmax(0,1fr)] xl:grid-rows-[auto_1fr] xl:items-start">
+        <PanelPerformance panel={panel} f={f} />
+        <div className="contents xl:row-span-2 xl:flex xl:flex-col xl:gap-4">
+          {conAvisos && (
             <PanelAlerts
               panel={panel}
               f={f}
@@ -280,22 +278,20 @@ function Cuerpo({
               onOpenVenue={onOpenVenue}
               onVerSinVentas={verSinVentas}
             />
+          )}
+          <div className="max-xl:order-last">
+            <PanelTopProducts panel={panel} f={f} onRetry={onRetry} reintentando={reintentando} />
           </div>
-        )}
-        <div className="xl:row-span-2 xl:row-start-2 xl:mt-4">
-          <PanelTable
-            panel={panel}
-            f={f}
-            porNegocio={porNegocio}
-            lista={{ ...vista, texto }}
-            onLista={cambiarLista}
-            onOpenVenue={onOpenVenue}
-            innerRef={tabla}
-          />
         </div>
-        <div className={cn('xl:col-start-2', conAvisos ? 'xl:row-start-3 xl:mt-4' : 'xl:row-span-3 xl:row-start-1')}>
-          <PanelTopProducts panel={panel} f={f} onRetry={onRetry} reintentando={reintentando} />
-        </div>
+        <PanelTable
+          panel={panel}
+          f={f}
+          porNegocio={porNegocio}
+          lista={{ ...vista, texto }}
+          onLista={cambiarLista}
+          onOpenVenue={onOpenVenue}
+          innerRef={tabla}
+        />
       </div>
     </>
   )
