@@ -334,10 +334,11 @@ describe('BusinessPanel', () => {
     expect(m.graficaPintada).not.toHaveBeenCalled()
   })
 
-  it('con teclado y lector de pantalla los avisos van antes de la tabla, y los productos al final, como se ven en el teléfono', async () => {
+  // Los productos van con los avisos: en la computadora son la misma columna, y así se ven. En el teléfono salen al final (Playwright).
+  it('con teclado y lector de pantalla los avisos van antes de la tabla', async () => {
     await abrir()
     const orden = screen.getAllByRole('region').map(r => within(r).getAllByRole('heading')[0].textContent)
-    expect(orden).toEqual(['Rendimiento', 'Necesita tu atención', 'Tus negocios', 'Productos y servicios más vendidos hoy'])
+    expect(orden).toEqual(['Rendimiento', 'Necesita tu atención', 'Productos y servicios más vendidos hoy', 'Tus negocios'])
   })
 
   it('la lectura caída no enseña $0 en ningún lado', async () => {
