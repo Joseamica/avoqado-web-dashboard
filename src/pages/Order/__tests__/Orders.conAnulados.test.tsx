@@ -739,6 +739,31 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
         expect(pendientes()).toHaveLength(102)
       })
 
+      it('un toque en el instante en que empieza la relectura, antes de que la pantalla lo sepa, tampoco la pierde (Codex r7 · H1)', async () => {
+        await abrirCien()
+        const primeras = () => lista().filter(p => p.params.statuses?.includes('PENDING') && String(p.params.page) === '1').length
+        const antes = primeras()
+        m.listaColgada = true
+        void client.invalidateQueries({ queryKey: ['orders-infinite'] })
+        m.listaColgada = false
+        fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }))
+        await waitFor(() => expect(pendientes()).toHaveLength(102))
+        await waitFor(() => expect(primeras()).toBe(antes + 2))
+      })
+
+      it('si el total cambió mientras se bajaba, la pestaña y las tarjetas cambian con las filas, sin releer lo de arriba (Codex r7 · H2)', async () => {
+        await abrirCien()
+        const primeras = () => lista().filter(p => p.params.statuses?.includes('PENDING') && String(p.params.page) === '1').length
+        const antes = primeras()
+        // Entra una más vieja que las que ya se ven: sale en la página que sigue.
+        m.alPedirOtraPagina = () => (m.pendientes = 103)
+        llegarAlPie()
+        await waitFor(() => expect(pendientes()).toHaveLength(103))
+        expect(pestana('active').textContent).toBe('statusTabs.active103')
+        expect(total('$10,300.00')).toHaveLength(1)
+        expect(primeras()).toBe(antes)
+      })
+
       it('sin internet y con una relectura en pausa, tampoco: ese toque se perdería (Codex r6 · H6)', async () => {
         await abrirCien()
         onlineManager.setOnline(false)
@@ -825,18 +850,17 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
       expect(vigias.size).toBe(1)
     })
 
-    it('si el SERVIDOR deja de entender el filtro mientras se baja, la página que sigue tampoco se junta: se quita el filtro (Codex r6 · H2)', async () => {
-      vigilarElPie()
-      m.pendientes = 102
+    it('ya confirmado, «Exportar» no se apaga cada vez que la lista se pone al día (Codex r7 · H5)', async () => {
+      m.pendientes = 2
       pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
       fireEvent.click(pestana('active'))
-      await waitFor(() => expect(pendientes()).toHaveLength(100))
-      await waitFor(() => expect(vigias.size).toBe(1))
-      m.resumenConFiltro = 'viejo'
-      llegarAlPie()
-      await waitFor(() => expect(direccion().get('withVoids')).toBeNull())
-      await waitFor(() => expect(lista().slice(-1)[0]!.params.withVoids).toBeUndefined())
-      await waitFor(() => expect(client.isFetching({ queryKey: ['orders-infinite'] })).toBe(0))
+      await waitFor(() => expect(pendientes()).toHaveLength(2))
+      await waitFor(() => expect(exportar()).toBeEnabled())
+      m.listaColgada = true
+      volverALaVentana()
+      await waitFor(() => expect(client.isFetching({ queryKey: ['orders-infinite'] })).toBe(1))
+      await act(() => new Promise(r => setTimeout(r, 50)))
+      expect(exportar()).toBeEnabled()
     })
 
     it('si «Activos» no se pudo confirmar, no enseña esas filas: dice que no cargó, con «Reintentar» (Codex r4 · H4)', async () => {
@@ -973,56 +997,26 @@ describe('Pedidos · las pestañas nunca dependen del resumen general (Codex A r
   })
 })
 
-describe('Pedidos · «Exportar» con el filtro no se usa mientras la confirmación se vuelve a leer (Codex A r2 · R2)', () => {
-  it('el botón se apaga mientras la lectura que confirma va en vuelo, y vuelve con la respuesta que confirma', async () => {
+// Hasta el 26-dic «Exportar» se apagaba en cada relectura, por si el SERVIDOR regresaba a una versión sin el filtro (Codex A r2 · R2). Esa
+// versión es de antes del 2-dic-2026, y con la lista en vivo el botón no volvía a prenderse mientras el negocio vendía (Codex D2 r7 · H5).
+describe('Pedidos · «Exportar» con el filtro ya confirmado', () => {
+  it('sigue prendido mientras se vuelve a leer, también en el diálogo; si la respuesta ya no confirma, se quita el filtro', async () => {
     pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
     await waitFor(() => expect(exportar()).toBeEnabled())
+    fireEvent.click(exportar())
+    const enviar = await screen.findByRole('button', { name: 'Exportar' })
 
     let soltar = () => {}
     m.compuerta = new Promise<void>(r => (soltar = r))
-    // Un aviso del SERVIDOR (o cualquier mutación) vuelve a leer el resumen: mientras tanto la confirmación de antes no vale.
     void client.invalidateQueries({ queryKey: ['orders-summary'] })
-    await waitFor(() => expect(exportar()).toBeDisabled())
+    void client.invalidateQueries({ queryKey: ['orders-infinite'] })
+    await waitFor(() => expect(client.isFetching()).toBeGreaterThan(0))
+    await act(() => new Promise(r => setTimeout(r, 50)))
+    expect(enviar).toBeEnabled()
 
+    m.resumenConFiltro = 'viejo'
     soltar()
-    await waitFor(() => expect(exportar()).toBeEnabled())
-  })
-
-  it('con el diálogo ya abierto, su «Exportar» tampoco envía mientras la confirmación se vuelve a leer', async () => {
-    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
-    await waitFor(() => expect(exportar()).toBeEnabled())
-    fireEvent.click(exportar())
-    const enviar = await screen.findByRole('button', { name: 'Exportar' })
-    expect(enviar).toBeEnabled()
-
-    m.compuerta = new Promise<void>(() => {})
-    void client.invalidateQueries({ queryKey: ['orders-summary'] })
-    await waitFor(() => expect(enviar).toBeDisabled())
-    fireEvent.click(enviar)
-    expect(m.envios).toEqual([])
-    expect(m.pedidas.filter(p => p.url.endsWith('/orders/export'))).toEqual([])
-    expect(screen.getByText('exportDialog.waitingConfirmation')).toBeInTheDocument()
-  })
-
-  it('si esa relectura se queda en pausa (sin internet), el botón y el envío del diálogo siguen apagados (Codex A r3 · R2)', async () => {
-    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
-    await waitFor(() => expect(exportar()).toBeEnabled())
-    fireEvent.click(exportar())
-    const enviar = await screen.findByRole('button', { name: 'Exportar' })
-    expect(enviar).toBeEnabled()
-
-    onlineManager.setOnline(false)
-    try {
-      // Sin red la relectura queda en `paused`: `isFetching` es falso y la respuesta vieja sigue «success».
-      void client.invalidateQueries({ queryKey: ['orders-summary'] })
-      await waitFor(() => expect(enviar).toBeDisabled())
-      // El de la página, detrás del diálogo (Radix lo marca `aria-hidden`).
-      expect(screen.getByRole('button', { name: 'export.button', hidden: true })).toBeDisabled()
-      fireEvent.click(enviar)
-      expect(m.envios).toEqual([])
-    } finally {
-      onlineManager.setOnline(true)
-    }
+    await waitFor(() => expect(direccion().get('withVoids')).toBeNull())
   })
 })
 

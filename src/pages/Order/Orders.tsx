@@ -93,13 +93,15 @@ interface Table {
   }
 }
 
-/** Una página del listado. La primera trae el resumen leído junto con sus filas; sin él, ese resumen falló. */
+/** Una página del listado. La primera —y la que llega con otro total— trae el resumen leído junto con sus filas; vacío, ese resumen falló. */
 type PaginaDePedidos = {
   data: Order[]
   /** `nextCursor`: hasta dónde llegó la página, para pedir lo que sigue; null si ya no hay más. Un SERVIDOR anterior no lo manda. */
   meta?: { total?: number; totalPages?: number; page?: number; nextCursor?: string | null }
   resumen?: OrdersSummaryData
 }
+/** La página de donde salen los números que se enseñan: la última que los trajo. */
+const laDeLosNumeros = (paginas: PaginaDePedidos[] | undefined) => paginas?.filter(p => 'resumen' in p).slice(-1)[0]
 
 /** Lo que se relee solo con cada venta (`useSocketEvents`): la tabla con los números de su pestaña, los de las demás pestañas y la franja
  *  «Por cobrar». */
@@ -368,7 +370,7 @@ export default function Orders() {
       totalFilter,
       tipFilter,
     ],
-    initialPageParam: { page: 1 } as { page: number; despuesDe?: string },
+    initialPageParam: { page: 1 } as { page: number; despuesDe?: string; total?: number },
     queryFn: async ({ pageParam, signal, client, queryKey }): Promise<PaginaDePedidos> => {
       const filas: Promise<PaginaDePedidos> = ningunaVenta
         ? Promise.resolve({ data: [], meta: { total: 0 } })
@@ -389,8 +391,12 @@ export default function Orders() {
             },
             false,
           )
-      // Con «Con productos anulados» se confirma cada página: una sin filtrar se vería igual que las demás (Codex D2 r6 · H2).
-      if (pageParam.page > 1 && !conAnulados) return filas
+      // Al bajar basta con las filas, salvo que el total haya cambiado: entonces traen también sus números, o la lista diría «502 de 501»
+      // (Codex D2 r7 · H2).
+      if (pageParam.page > 1) {
+        const siguiente = await filas
+        if (siguiente.meta?.total === pageParam.total) return siguiente
+      }
       // 🔴 Las filas y sus números son UNA lectura: si falla una de las dos se repiten las dos, y al salir de la pestaña (`signal`) se
       // abandona entera. Repetir o cambiar sólo una juntaba filas de antes con números de después (Codex D2 r4 · H1 y H2).
       const leerResumen = opcionesDeLaPestana.queryFn as QueryFunction<OrdersSummaryData>
@@ -421,13 +427,13 @@ export default function Orders() {
       if (loadedSoFar >= HARD_CAP || nextCursor === null) return undefined
       // Un SERVIDOR anterior no dice hasta dónde llegó: con él se sigue por número de página, como antes.
       if (nextCursor === undefined && ((lastPage.data?.length ?? 0) < PAGE_SIZE || loadedSoFar >= (total ?? Infinity))) return undefined
-      return { page: allPages.length + 1, despuesDe: nextCursor }
+      return { page: allPages.length + 1, despuesDe: nextCursor, total }
     },
     retry: 3,
     refetchOnWindowFocus: true,
     enabled: !esperandoAnulados,
   })
-  const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isRefetching } = listQuery
+  const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
 
   /** Las tarjetas de un resumen, sólo con los estados que pide la lista. */
   const tarjetasDe = useCallback(
@@ -444,16 +450,18 @@ export default function Orders() {
     data !== undefined &&
     guardadoDeLaPestana !== undefined &&
     (!listQuery.isFetchedAfterMount || listQuery.isError) &&
-    data.pages[0]?.meta?.total !== tarjetasDe(guardadoDeLaPestana).count
+    laDeLosNumeros(data.pages)?.meta?.total !== tarjetasDe(guardadoDeLaPestana).count
   const paginas = esperandoAnulados || listaVieja ? undefined : data?.pages
-  const primeraPagina = paginas?.[0]
+  const conNumeros = laDeLosNumeros(paginas)
   // Bajar va primero: con un negocio vendiendo sin parar la lista se relee a cada rato, y esperar a que acabe no dejaba avanzar. La
-  // relectura que se interrumpe se vuelve a pedir al llegar las filas.
+  // relectura que se interrumpe se vuelve a pedir al llegar las filas. Se le pregunta al cliente y no a `isRefetching`: recién empezada, la
+  // pantalla todavía no lo sabe (Codex D2 r7 · H1).
   const cargarMas = useCallback(() => {
+    const relectura = queryClient.isFetching({ queryKey: ['orders-infinite', venueId] }) > 0
     void fetchNextPage().then(() => {
-      if (isRefetching) void refetch({ cancelRefetch: false })
+      if (relectura) void refetch({ cancelRefetch: false })
     })
-  }, [fetchNextPage, isRefetching, refetch])
+  }, [fetchNextPage, queryClient, refetch, venueId])
 
   // Flat list of loaded orders across all pages — fed to DataTable. Por id: con un SERVIDOR anterior una página puede repetir una venta.
   const ordersLoaded = useMemo<Order[]>(
@@ -461,18 +469,12 @@ export default function Orders() {
     [paginas],
   )
 
-  // «Exportar» con «Con productos anulados»: sólo con la confirmación de ESTA lista en su última lectura, y sin otra en camino, que puede
-  // quitarla (Codex A r2 · R2, D2 r4 · H4). `fetchStatus` y no `isFetching`: sin red la relectura queda en `paused` (Codex A r3 · R2).
+  // «Exportar» con «Con productos anulados»: sólo con la confirmación de ESTA lista (Codex A r2 · R2, D2 r4 · H4). Ya confirmada, no se apaga
+  // mientras se relee: con la lista en vivo y el negocio vendiendo, el botón no volvía a prenderse (Codex D2 r7 · H5).
   const exportarBloqueado =
-    ningunaVenta ||
-    esperandoAnulados ||
-    (conAnulados &&
-      (summaryQuery.fetchStatus !== 'idle' ||
-        listQuery.fetchStatus !== 'idle' ||
-        listQuery.isError ||
-        primeraPagina?.resumen?.withVoids !== true))
+    ningunaVenta || esperandoAnulados || (conAnulados && (listQuery.isError || conNumeros?.resumen?.withVoids !== true))
 
-  const totalDeLaLista = primeraPagina?.meta?.total
+  const totalDeLaLista = conNumeros?.meta?.total
   const totalOrders = totalDeLaLista || 0
 
   // Query for tables (SUPERADMIN edit dropdown)
@@ -1113,14 +1115,14 @@ export default function Orders() {
 
   // Summary cards — sobre TODAS las órdenes filtradas (no sólo la página), con los filtros de monto ya aplicados por el servidor
   // (`filteredGroups`): el resumen que llegó con las filas que se ven o, mientras no hay filas, el guardado.
-  const resumenDeLasTarjetas = primeraPagina ? primeraPagina.resumen : guardadoDeLaPestana
+  const resumenDeLasTarjetas = conNumeros ? conNumeros.resumen : guardadoDeLaPestana
   // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin datos.
   const consultaDeLaTabla = esperandoAnulados ? summaryQuery : listQuery
   // Sin filas que enseñar (una lista vieja que no se pudo releer, o el filtro sin confirmar), si falla dice que no cargó, no «sin
   // resultados»; y mientras se confirma el filtro, la que falla es esa consulta (Codex D2 r6 · H5).
   const consultaDelAviso = esperandoAnulados || listaVieja ? { ...consultaDeLaTabla, data: undefined } : consultaDeLaTabla
   const tarjetasSinLeer =
-    resumenDeLasTarjetas === undefined && (primeraPagina ? !listQuery.isFetching || isFetchingNextPage : falloDeCarga(consultaDeLaTabla))
+    resumenDeLasTarjetas === undefined && (conNumeros ? !listQuery.isFetching || isFetchingNextPage : falloDeCarga(consultaDeLaTabla))
   const orderSummaryCards = useMemo<SummaryCardItem[]>(() => {
     const { count, total, avgTicket } = tarjetasDe(resumenDeLasTarjetas)
     return [
