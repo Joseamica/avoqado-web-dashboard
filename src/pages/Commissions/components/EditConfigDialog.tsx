@@ -11,7 +11,7 @@ import { aCentavos, calcTypeAGuardar, MONTO_FIJO_MAXIMO, montoFijoValido, ofrece
 import { useUpdateCommissionConfig } from '@/hooks/useCommissions'
 import { cn } from '@/lib/utils'
 import type { CommissionCalcType, CommissionConfig, TierPeriod } from '@/types/commission'
-import { ArrowUpNarrowWide, Clock, DollarSign, Lock, Percent } from 'lucide-react'
+import { AlertTriangle, ArrowUpNarrowWide, Clock, DollarSign, Lock, Percent } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import CommissionAdvancedConfig from './wizard/CommissionAdvancedConfig'
@@ -419,6 +419,16 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
                 onCheckedChange={checked => updateData({ attendanceLinked: checked })}
               />
             </div>
+            {/* Sólo avisa lo que dice la ley, nunca bloquea: lo decide el dueño (founder, 26-dic-2026): docs/decisiones-de-producto/precedentes.md */}
+            {data.attendanceLinked && (
+              <div
+                role="note"
+                className="flex gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <p>{t('wizard.step2.attendanceLawNotice')}</p>
+              </div>
+            )}
             {data.attendanceLinked && (
               <div className="flex items-center justify-between gap-4 pl-4">
                 <Label htmlFor="edit-attendancePenalty" className="text-sm text-muted-foreground">
