@@ -1474,7 +1474,7 @@ export default function ReservationCalendar() {
                     onClick={() => setCreateModal({ open: true, date: fechaDelDia(currentDate), startTime: '' })}
                   >
                     <CalendarDays className="h-4 w-4 text-muted-foreground" />
-                    {t('calendar.createCita', { defaultValue: 'Cita' })}
+                    {t('actions.newAppointment', { context: mesa.contexto })}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -1610,7 +1610,7 @@ export default function ReservationCalendar() {
                 onClick={() => handleGridMenuSelect('reservation')}
               >
                 <CalendarDays className="h-4 w-4 text-muted-foreground" />
-                {t('calendar.createCita', { defaultValue: 'Cita' })}
+                {t('actions.newAppointment', { context: mesa.contexto })}
               </button>
               <div className="mx-2 my-0.5 h-px bg-border" />
               <button
@@ -1630,7 +1630,7 @@ export default function ReservationCalendar() {
           open={createModal.open}
           onClose={() => !guardandoCita && closeCreateModal()}
           closeDisabled={guardandoCita}
-          title={t('form.createTitle')}
+          title={t('form.createTitle', { context: mesa.contexto })}
           actions={<BotonGuardarReserva submitRef={createFormSubmitRef} />}
         >
           <div className="max-w-4xl mx-auto p-6">
