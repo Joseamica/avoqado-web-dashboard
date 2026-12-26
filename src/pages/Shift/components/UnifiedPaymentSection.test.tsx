@@ -4,6 +4,7 @@ import type { CardBrandBreakdown, PaymentMethodBreakdown } from '@/types'
 
 vi.mock('@/utils/currency', () => ({ Currency: (n: number) => `$${n}` }))
 
+import es from '@/locales/es/shifts.json'
 import { UnifiedPaymentSection } from './UnifiedPaymentSection'
 
 const t = (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key
@@ -106,11 +107,13 @@ describe('UnifiedPaymentSection', () => {
   })
 
   it('una marca se lee en español y sin guiones de código', () => {
-    const cardBrands = ['OTHER', 'AMERICAN_EXPRESS'].map(brand => ({ brand, total: 40, count: 1, percentage: 50 }))
-    render(<UnifiedPaymentSection paymentMethods={[{ ...credito, cardBrands }]} cardBrands={marcas} t={t} />)
+    const cardBrands = ['OTHER', 'AMERICAN_EXPRESS', 'UNION_PAY'].map(brand => ({ brand, total: 40, count: 1, percentage: 50 }))
+    const enEspanol = (key: string, o?: { defaultValue?: string }) =>
+      (key.startsWith('cardBrands.') && (es.cardBrands as Record<string, string>)[key.slice(11)]) || t(key, o)
+    render(<UnifiedPaymentSection paymentMethods={[{ ...credito, cardBrands }]} cardBrands={marcas} t={enEspanol} />)
 
-    expect(screen.getByText('detail.paymentBreakdown.otherBrand')).toBeInTheDocument()
-    expect(screen.getByText('AMERICAN EXPRESS')).toBeInTheDocument()
-    expect(screen.queryByText('OTHER')).toBeNull()
+    expect(screen.getByText('Otra')).toBeInTheDocument()
+    expect(screen.getByText('American Express')).toBeInTheDocument()
+    expect(screen.getByText('UNION PAY')).toBeInTheDocument()
   })
 })

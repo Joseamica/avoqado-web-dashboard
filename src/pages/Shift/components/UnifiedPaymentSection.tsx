@@ -3,6 +3,7 @@ import { Progress } from '@/components/ui/progress'
 import { CardBrandBreakdown, PaymentMethodBreakdown } from '@/types'
 import { Currency } from '@/utils/currency'
 import { Banknote, CreditCard, Wallet } from 'lucide-react'
+import { nombreDeMarca } from '../nombreDeMarca'
 
 // Card brand icons/colors
 const getCardBrandColor = (brand: string): string => {
@@ -102,9 +103,7 @@ export const UnifiedPaymentSection = ({
                   >
                     <div className="flex items-center gap-1.5">
                       <div className={`w-2 h-5 rounded-full ${getCardBrandColor(brand.brand)}`} />
-                      <span className="text-xs font-medium">
-                        {brand.brand === 'OTHER' ? t('detail.paymentBreakdown.otherBrand') : brand.brand.replace(/_/g, ' ')}
-                      </span>
+                      <span className="text-xs font-medium">{nombreDeMarca(brand.brand, t)}</span>
                       <span className="text-[10px] text-muted-foreground">({brand.count})</span>
                     </div>
                     <div className="flex items-center gap-2">
