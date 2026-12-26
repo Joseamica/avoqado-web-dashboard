@@ -65,6 +65,7 @@ vi.mock('@/context/AuthContext', () => ({
     checkFeatureAccess: () => true,
     checkModuleAccess: () => true,
     getVenueBySlug: () => red.venue,
+    getVenueBasePath: () => `/venues/${red.venue.slug}`,
   }),
 }))
 vi.mock('@/hooks/use-current-venue', async original => ({

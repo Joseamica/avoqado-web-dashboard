@@ -225,6 +225,18 @@ describe('abrir una sucursal desde ahí', () => {
     expect(router.state.location.pathname).toBe(panel)
   })
 
+  it('al regresar, el panel queda a la altura donde lo dejó; entrando de nuevo, arriba', async () => {
+    const router = await desdeCentro()
+    screen.getByRole('main').scrollTop = 700
+    await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
+    await screen.findByText(/activa: puerto/)
+    await act(() => router.navigate(-1))
+    expect(screen.getByRole('main').scrollTop).toBe(700)
+    await act(() => router.navigate('/venues/centro/home'))
+    await act(() => router.navigate('/my-businesses'))
+    expect(screen.getByRole('main').scrollTop).toBe(0)
+  })
+
   it('un aviso de terminal abre los dispositivos de su sucursal', async () => {
     const router = await desdeCentro()
     await userEvent.click(screen.getByRole('link', { name: 'terminal de Puerto' }))

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Navigate, NavLink } from 'react-router-dom'
 import { Home, Layers, Store } from 'lucide-react'
 import LanguageSwitcher from '@/components/language-switcher'
+import { KeepScroll } from '@/components/KeepScroll'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { BusinessSwitcher, SwitcherPlace } from '@/components/Sidebar/BusinessSwitcher'
 import { NavUser } from '@/components/Sidebar/nav-user'
@@ -62,7 +63,7 @@ export default function MyBusinessesLayout() {
               <SidebarMenu>
                 {menu.map(({ to, name, icon: Icon }) => (
                   <SidebarMenuItem key={to}>
-                    <SidebarMenuButton asChild isActive={to === '/my-businesses'}>
+                    <SidebarMenuButton asChild tooltip={name} isActive={to === '/my-businesses'}>
                       <NavLink to={to}>
                         <Icon aria-hidden />
                         <span>{name}</span>
@@ -91,6 +92,7 @@ export default function MyBusinessesLayout() {
             <ThemeToggle />
           </div>
         </header>
+        <KeepScroll />
         <BusinessPanel scope={{ kind: 'ALL' }} onOpenVenue={abrirSucursal} />
       </SidebarInset>
     </SidebarProvider>
