@@ -5,6 +5,7 @@ import { Bell } from 'lucide-react'
 import { useNotificationBadge, useNotifications } from '@/context/NotificationContext'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useDefaultVenue } from '@/hooks/useDefaultVenue'
 import { destinoDelAviso, formatNotificationTime, type Notification } from '@/services/notification.service'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -22,7 +23,13 @@ export function NotificationBell({ className }: NotificationBellProps) {
   // fullBasePath returns /venues/:slug in normal mode, /wl/venues/:slug in white-label mode
   // venueSlug is used to verify we're in a valid venue context
   const { fullBasePath, venueBasePath, venueSlug } = useCurrentVenue()
-  const { allVenues } = useAuth()
+  const { allVenues, getVenueBasePath } = useAuth()
+  const porOmision = useDefaultVenue()
+  // Desde el panel de varios negocios no hay sucursal abierta, y «/venues/notifications» se lee como una llamada «notifications».
+  const actual =
+    venueSlug || !porOmision
+      ? { venueBasePath, fullBasePath, venueSlug }
+      : { venueBasePath, fullBasePath: getVenueBasePath(porOmision), venueSlug: porOmision.slug }
 
   const [isOpen, setIsOpen] = useState(false)
   const [anuncioAbierto, setAnuncioAbierto] = useState<string | null>(null)
@@ -41,12 +48,7 @@ export function NotificationBell({ className }: NotificationBellProps) {
     }
 
     if (actionUrl) {
-      window.location.href = destinoDelAviso(
-        actionUrl,
-        notification,
-        { venueBasePath, fullBasePath, venueSlug },
-        id => allVenues.find(v => v.id === id)?.slug ?? null,
-      )
+      window.location.href = destinoDelAviso(actionUrl, notification, actual, id => allVenues.find(v => v.id === id)?.slug ?? null)
     }
   }
 
@@ -150,7 +152,7 @@ export function NotificationBell({ className }: NotificationBellProps) {
             onClick={() => {
               setIsOpen(false)
               // Navigate to full notifications page using fullBasePath (white-label compatible)
-              window.location.href = fullBasePath ? `${fullBasePath}/notifications` : '/notifications'
+              window.location.href = actual.fullBasePath ? `${actual.fullBasePath}/notifications` : '/notifications'
             }}
           >
             {t('view_all')}

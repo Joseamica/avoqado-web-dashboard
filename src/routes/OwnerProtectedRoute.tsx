@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
 import { AlertCircle } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { negociosPropios } from '@/lib/permissions/organizationOwner'
 import { StaffRole } from '@/types'
 import { useTranslation } from 'react-i18next'
 
@@ -10,12 +11,12 @@ import { useTranslation } from 'react-i18next'
  *
  * Only allows access to:
  * - SUPERADMIN (can access any organization)
- * - OWNER (can only access organizations where they have a venue with OWNER role)
+ * - OWNER (can only access the organizations in `negociosPropios`)
  *
  * Validates that:
  * 1. User is authenticated
  * 2. User has OWNER or SUPERADMIN role
- * 3. For OWNER: user has a venue with OWNER role in the requested organization
+ * 3. For OWNER: the requested organization is one of theirs
  */
 export const OwnerProtectedRoute = () => {
   const { user, isAuthenticated, allVenues, isLoading } = useAuth()
@@ -96,7 +97,8 @@ export const OwnerProtectedRoute = () => {
     return orgWithSlug?.slug === orgIdentifier
   }
 
-  const ownerVenue = allVenues.find(v => v.role === StaffRole.OWNER)
+  const propios = negociosPropios(user, allVenues)
+  const ownerVenue = allVenues.find(v => propios.has(v.organizationId))
   const ownerOrgSlug = ownerVenue
     ? ((ownerVenue.organization as (typeof ownerVenue.organization & { slug?: string }) | undefined)?.slug ?? null)
     : null
@@ -111,10 +113,11 @@ export const OwnerProtectedRoute = () => {
       : `/organizations/${fallbackOrgIdentifier}`
     : '/'
 
-  // Check if user has a venue with OWNER role in the requested organization
-  const isOwnerInRequestedOrg = allVenues.some(
-    venue => venue.role === StaffRole.OWNER && !!requestedOrgIdentifier && matchesRequestedOrganization(venue, requestedOrgIdentifier),
-  )
+  // El identificador de la ruta puede ser el id o el slug
+  const isOwnerInRequestedOrg =
+    !!requestedOrgIdentifier &&
+    (propios.has(requestedOrgIdentifier) ||
+      allVenues.some(venue => propios.has(venue.organizationId) && matchesRequestedOrganization(venue, requestedOrgIdentifier)))
 
   if (requestedOrgIdentifier && !isOwnerInRequestedOrg) {
     return (
