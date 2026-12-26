@@ -202,7 +202,7 @@ export default function ProductId() {
         // IVA por producto (6b): sólo si el dueño lo cambió (reenviar el mismo IVA no es un cambio)
         ...(iva && iva !== data?.ivaTratamiento ? { ivaTratamiento: iva } : {}),
         // Foto: sólo la recién subida; reenviar la de antes desharía la que otro le puso.
-        ...(imageUrl ? { imageUrl } : {}),
+        ...(formValues.fotoPorGuardar ? { imageUrl: formValues.fotoPorGuardar } : {}),
         // Marca (hz:5fad4f26:D18): sólo si cambió; quien no usa marcas manda lo mismo que antes. `null` = quitarla.
         ...(limpiarMarca(formValues.brand) !== (data?.brand ?? null) ? { brand: limpiarMarca(formValues.brand) } : {}),
       }
@@ -232,7 +232,9 @@ export default function ProductId() {
         title: t('products.detail.toasts.saved'),
         description: t('products.detail.toasts.savedDesc'),
       })
-      queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
+      // Ya guardada, la foto deja de estar pendiente (si no, taparía la que otro ponga después); tras releer, para no enseñar la vieja un rato.
+      const releido = queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] })
+      if (formValues.fotoPorGuardar) void releido.then(() => setImageUrl(actual => (actual === formValues.fotoPorGuardar ? null : actual)))
       // hz:3a184f5b:D5: «No se vende» al día. reset descarta también una lectura que arrancó antes de guardar, aunque sea la
       // primera y todavía no traiga datos (Codex r6 #3, r7 #1, r8 #1).
       queryClient.resetQueries({ queryKey: ['credit-packs', venueId] })
@@ -342,6 +344,7 @@ export default function ProductId() {
     handleFileUpload,
     handleCropConfirm,
     handleFileRemove,
+    setImageUrl,
     setImageForCrop,
     setCrop,
     setZoom,
@@ -351,10 +354,8 @@ export default function ProductId() {
     { minWidth: 320, minHeight: 320 }, // Aquí pasas tu configuración
   )
 
-  // `imageUrl` = foto subida que falta guardar. Cuando el SERVIDOR ya la trae deja de estar pendiente: si no, taparía un cambio posterior.
-  useEffect(() => {
-    if (imageUrl && imageUrl === data?.imageUrl) handleFileRemove()
-  }, [imageUrl, data?.imageUrl, handleFileRemove])
+  // La foto ya subida que falta guardar. Si mientras tanto agruparon el producto, la foto es de la familia: aquí ya no se guarda.
+  const fotoPorGuardar = esVariante ? null : imageUrl
 
   // Reset image error when product data changes
   useEffect(() => {
@@ -490,8 +491,8 @@ export default function ProductId() {
       form.setError('costPerUnit', { type: 'required', message: t('products.detail.inventory.costChanged') })
       return
     }
-    // `venderEn` no va en el cuerpo del producto (el payload se arma campo por campo): lo lee el onSuccess de este guardado.
-    const conCanales = venderEn.cambio ? { ...formValues, venderEn: venderEn.envio() } : formValues
+    // Ni `venderEn` ni `fotoPorGuardar` son campos del formulario: viajan con ESTE guardado y su onSuccess los lee.
+    const conCanales = { ...formValues, fotoPorGuardar, ...(venderEn.cambio ? { venderEn: venderEn.envio() } : {}) }
     if (pideAvisoIva) {
       setPorConfirmarIva(conCanales) // el guardado espera el «Continuar» del aviso del primer encendido
       return
@@ -500,7 +501,7 @@ export default function ProductId() {
   }
 
   // Sólo cambió «Vender en»: el producto no se toca (ni se valida), sólo sus canales.
-  const soloCanales = venderEn.cambio && !form.formState.isDirty && !ivaCambio && !imageUrl
+  const soloCanales = venderEn.cambio && !form.formState.isDirty && !ivaCambio && !fotoPorGuardar
   async function guardarSoloCanales() {
     setGuardandoCanales(true)
     const quedo = await venderEn.aplicar(productId!, { ...venderEn.envio(), alta: false, soloCanales: true })
@@ -526,7 +527,7 @@ export default function ProductId() {
     return <AvisoDeCarga query={categoriesQuery} hayDatos={false} />
   }
 
-  const displayedImageUrl = imageUrl || data.imageUrl
+  const displayedImageUrl = fotoPorGuardar || data.imageUrl
 
   // Get current tab from URL or default to "details"
   const currentTab = location.hash.replace('#', '') || 'details'
@@ -568,7 +569,7 @@ export default function ProductId() {
             variant="default"
             size="sm"
             disabled={
-              !(form.formState.isDirty || ivaCambio || venderEn.cambio || imageUrl) ||
+              !(form.formState.isDirty || ivaCambio || venderEn.cambio || fotoPorGuardar) ||
               saveProduct.isPending ||
               guardandoCanales ||
               !modificadoresListos ||

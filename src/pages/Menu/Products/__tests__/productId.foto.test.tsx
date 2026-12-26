@@ -190,6 +190,32 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     expect(await guardado(2)).not.toHaveProperty('imageUrl')
   })
 
+  it('si otro cambia la foto justo después de guardar, se ve la suya y el siguiente guardado no la deshace', async () => {
+    renderFicha()
+    await waitFor(() => expect(foto()).toBeInTheDocument())
+    await subirFoto()
+    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await act(() => nube.subidas[0].complete())
+    const deOtro = 'https://cdn.example.com/de-otro.jpg'
+    svc.getProduct.mockResolvedValue(producto({ imageUrl: deOtro })) // la relectura ya trae la del otro
+    await guardado(1)
+    await waitFor(() => expect(foto()).toHaveAttribute('src', deOtro))
+    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '275' } })
+    expect(await guardado(2)).not.toHaveProperty('imageUrl')
+  })
+
+  it('si mientras tanto lo agrupan, la foto es de la familia: se ve la guardada y no ofrece guardar la otra', async () => {
+    const qc = renderFicha()
+    await waitFor(() => expect(foto()).toBeInTheDocument())
+    await subirFoto()
+    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await act(() => nube.subidas[0].complete())
+    svc.getProduct.mockResolvedValue(producto({ imageUrl: A, productGroupId: 'g1', variantLabel: 'S' }))
+    await act(() => qc.invalidateQueries({ queryKey: ['product', 'v1', 'p1'] }))
+    await waitFor(() => expect(foto()).toHaveAttribute('src', A))
+    expect(guardar()).toBeDisabled()
+  })
+
   it('si los modificadores llegan después de subir la foto, no se pierde', async () => {
     let llegan: (v: unknown[]) => void = () => undefined
     svc.getModifierGroups.mockImplementation(() => new Promise(r => (llegan = r)))

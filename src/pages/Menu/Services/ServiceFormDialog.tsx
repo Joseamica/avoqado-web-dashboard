@@ -247,10 +247,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
         price: Number(data.price),
         categoryId: data.categoryId,
         active: data.active,
+        imageUrl: uploadedImageUrl || null,
       }
-      // Sólo si cambió (`null` = quitarla): reenviar la de antes desharía la que otro le puso con esta ventana abierta.
-      const foto = uploadedImageUrl || null
-      if (foto !== (existingProduct?.imageUrl || null)) payload.imageUrl = foto
       if (isAppointment) {
         payload.duration = data.duration ? Number(data.duration) : null
         payload.bufferAfterMin = data.bufferAfterMin ? Number(data.bufferAfterMin) : null
