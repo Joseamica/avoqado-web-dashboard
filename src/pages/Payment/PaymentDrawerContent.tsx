@@ -37,6 +37,7 @@ import { useEstadoDelPaquete } from '@/pages/Order/paqueteDelFolio'
 import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { totalesDelPedido } from '@/lib/pedidoDeApp'
 import { fechaEnSuIdioma } from '@/utils/i18n-locale'
@@ -138,6 +139,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     },
   })
 
+  // Doble toque o doble Enter: `isPending` llega tarde y al cliente le llegaban dos correos iguales (hz:828283a6:D5).
+  const enviarUnaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const sendReceiptMutation = useMutation({
     mutationFn: async ({ recipientEmail }: { recipientEmail: string }) => {
       const res = await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, {
@@ -317,9 +320,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
               className="space-y-3"
               onSubmit={e => {
                 e.preventDefault()
-                if (email && !sendReceiptMutation.isPending) {
-                  sendReceiptMutation.mutate({ recipientEmail: email })
-                }
+                // El error ya lo avisa `onError`.
+                if (email) enviarUnaVez(() => sendReceiptMutation.mutateAsync({ recipientEmail: email })).catch(() => undefined)
               }}
             >
               <Label htmlFor="email">{t('detail.fields.email', { defaultValue: 'Correo electrónico' })}</Label>
