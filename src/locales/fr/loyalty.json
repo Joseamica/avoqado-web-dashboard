@@ -8,8 +8,6 @@
     "offHint": "Désactivé : plus acceptés, mais pas supprimés.",
     "loadError": "Impossible de charger ce que vos clients ont déjà gagné.",
     "retry": "Réessayer",
-    "planBack": "Votre forfait inclut désormais la fidélité. Rechargez la page pour voir le résultat et le modifier dans les réglages du programme.",
-    "reload": "Recharger",
     "points": {
       "label": "Utiliser les points",
       "count_one": "{{count}} client avec des points.",

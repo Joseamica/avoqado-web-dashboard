@@ -8,8 +8,6 @@
     "offHint": "Apagado: ya no se aceptan, pero no se borran.",
     "loadError": "No pudimos leer lo que tus clientes ya ganaron.",
     "retry": "Reintentar",
-    "planBack": "Tu plan ya incluye la lealtad. Recarga la página para ver cómo quedó y cambiarlo en los ajustes del programa.",
-    "reload": "Recargar",
     "points": {
       "label": "Usar puntos",
       "count_one": "{{count}} cliente con puntos.",

@@ -1,4 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Gift } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -25,19 +26,26 @@ export function LoGanadoCard() {
   const { can } = useAccess()
   const { toast } = useToast()
   const conCandado = useCandado()
+  const queryClient = useQueryClient()
 
   // La tarjeta sólo enseña lo último que dijo el servidor. Se vuelve a leer sola: lo que cambie en otra parte (otra persona, el plan, un
   // guardado que terminó tarde) se ve aquí en menos de medio minuto.
-  const { data, isError, isFetching, refetch } = useQuery({
+  const { data, dataUpdatedAt, isError, isFetching, refetch } = useQuery({
     queryKey: ['loyalty-config', venueId, 'lo-ganado'],
     queryFn: () => loyaltyService.getLoGanado(venueId!),
     enabled: !!venueId && !hasAccess,
     retry: false,
     refetchInterval: 30_000,
   })
+  // El plan volvió con la pantalla abierta: el panel lo tiene en memoria hasta 5 minutos, así que se vuelve a leer y esta tarjeta le deja su
+  // lugar a los ajustes. Sin recargar la página, que borraría lo que se estuviera escribiendo (auditoría r9 #2).
+  const planVolvio = !hasAccess && !!data?.planIncludesLoyalty
+  useEffect(() => {
+    if (planVolvio) void queryClient.invalidateQueries({ queryKey: ['venueFeatures', venueId] })
+  }, [planVolvio, dataUpdatedAt, queryClient, venueId])
   // Conteste lo que conteste, se vuelve a leer y se habla de ESA lectura: es la única que se pidió después, así que ni la respuesta tardía de
   // un guardado ni una lectura de antes pueden decir cómo está (auditorías r6 #3 y r7 #2). Si no se puede leer no se afirma nada: abajo sale
-  // «No pudimos leer…». Si el plan volvió tampoco hay aviso: lo dice la tarjeta.
+  // «No pudimos leer…». Si el plan volvió tampoco hay aviso: lo dicen los ajustes.
   const alContestar = async (error: any, { campo, valor }: { campo: Interruptor; valor: boolean }) => {
     const { data: real, isError: sinLeer } = await refetch()
     if (sinLeer || !real || real.planIncludesLoyalty) return
@@ -66,19 +74,7 @@ export function LoGanadoCard() {
       </GlassCard>
     )
   }
-  if (!data) return null
-  if (data.planIncludesLoyalty) {
-    return (
-      <GlassCard className="mb-6 flex items-center justify-between gap-4 p-5" data-testid="lo-ganado-con-plan">
-        <p className="text-sm text-muted-foreground" role="status">
-          {t('earned.planBack')}
-        </p>
-        <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
-          {t('earned.reload')}
-        </Button>
-      </GlassCard>
-    )
-  }
+  if (!data || planVolvio) return null
   const filas = [
     { campo: 'pointsActive' as Interruptor, texto: 'points', cuantos: data.customersWithPoints },
     { campo: 'stampsActive' as Interruptor, texto: 'rewards', cuantos: data.pendingRewards },

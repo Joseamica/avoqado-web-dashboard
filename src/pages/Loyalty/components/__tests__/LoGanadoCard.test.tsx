@@ -117,28 +117,26 @@ describe('Lo que tus clientes ya ganaron', () => {
     expect(m.toast).toHaveBeenCalledTimes(1)
   })
 
-  // Auditorías r4 #2, r5 y r6 #1: el plan volvió con la pestaña abierta (409), al perderse la respuesta (502) o mientras se guardaba (200).
-  it.each([200, 409, 502])('el plan volvió a media acción (%s): lo dice la tarjeta y pide recargar, sin afirmar si quedó', async status => {
-    const conPlan = { ...GANADO, stampsActive: false, planIncludesLoyalty: true }
-    if (status === 200) m.guardar.mockResolvedValue(conPlan)
-    else m.guardar.mockRejectedValue({ response: { status, data: { message: 'x' } } })
-    await pintar()
-    const premios = await screen.findByRole('switch', { name: 'Usar premios de la tarjeta de sellos' })
-    m.leer.mockResolvedValue(conPlan)
-    fireEvent.click(premios)
+  // Auditorías r4 #2, r5, r6 #1 y r9 #2: el plan volvió con la pestaña abierta (409), al perderse la respuesta (502) o mientras se guardaba (200).
+  // Sin pedir recargar, que borraba lo que estuviera escribiendo en los ajustes.
+  it.each([200, 409, 502])(
+    'el plan volvió a media acción (%s): el panel vuelve a leer el plan solo, sin afirmar si quedó',
+    async status => {
+      const conPlan = { ...GANADO, stampsActive: false, planIncludesLoyalty: true }
+      if (status === 200) m.guardar.mockResolvedValue(conPlan)
+      else m.guardar.mockRejectedValue({ response: { status, data: { message: 'Tu plan ya incluye la lealtad' } } })
+      const cliente = await pintar()
+      const releer = vi.spyOn(cliente, 'invalidateQueries')
+      const premios = await screen.findByRole('switch', { name: 'Usar premios de la tarjeta de sellos' })
+      expect(releer).not.toHaveBeenCalled()
+      m.leer.mockResolvedValue(conPlan)
+      fireEvent.click(premios)
 
-    expect(await screen.findByText(/^Tu plan ya incluye la lealtad. Recarga la página/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Recargar' })).toBeEnabled()
-    expect(screen.queryByRole('switch')).toBeNull()
-    expect(m.toast).not.toHaveBeenCalled()
-  })
-
-  it('el plan volvió y se descubre al «Reintentar»: lo mismo', async () => {
-    m.leer.mockRejectedValueOnce(new AxiosError('Network Error')).mockResolvedValue({ ...GANADO, planIncludesLoyalty: true })
-    await pintar()
-    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
-    expect(await screen.findByRole('button', { name: 'Recargar' })).toBeInTheDocument()
-  })
+      await waitFor(() => expect(releer).toHaveBeenCalledWith({ queryKey: ['venueFeatures', 'v1'] }))
+      expect(screen.queryByTestId('lo-ganado')).toBeNull()
+      expect(m.toast).not.toHaveBeenCalled()
+    },
+  )
 
   it('una lectura de antes de guardar que llega tarde no regresa el interruptor (auditoría r6 #3)', async () => {
     let llegarTarde = (_: unknown) => {}
