@@ -59,7 +59,10 @@ function montar(correoAlProveedor: Info | undefined = info(), orden: Partial<Pur
 }
 const contesta = (data: object) => ({ data: { success: true, data } }) as never
 const rechaza = (status: number, code: string, message: string) => ({ isAxiosError: true, response: { status, data: { code, message } } })
-const abrir = () => fireEvent.click(screen.getByRole('button', { name: 'Mandar por correo' }))
+const abrir = async () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Mandar por correo' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Mandar' })).toBeEnabled())
+}
 const boton = (name: string) => screen.queryByRole('button', { name })
 
 afterEach(() => {
@@ -74,7 +77,7 @@ it('pregunta con el proveedor y su dirección; «Mandar» lo pide una vez con lo
   let responder: (r: never) => void = () => undefined
   const post = vi.spyOn(api, 'post').mockReturnValue(new Promise(r => (responder = r)) as never)
   const { client, releer } = montar()
-  abrir()
+  await abrir()
   expect(screen.getByText('¿Mandar el pedido a La Central por correo?')).toBeInTheDocument()
   expect(screen.getByText(PIDE)).toBeInTheDocument()
   expect(post).not.toHaveBeenCalled()
@@ -104,7 +107,7 @@ it('pregunta con el proveedor y su dirección; «Mandar» lo pide una vez con lo
 it('respuesta perdida: no dice que falló, y «Reintentar» repite la MISMA confirmación', async () => {
   const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new Error('Network Error'))
   montar()
-  abrir()
+  await abrir()
   fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
   expect(
     await screen.findByText('No pudimos confirmar si el correo salió. Toca «Reintentar»: si ya le llegó, no se le manda otro.'),
@@ -120,7 +123,7 @@ it('respuesta perdida: no dice que falló, y «Reintentar» repite la MISMA conf
 it('el SERVIDOR dice «en duda»: también se reintenta', async () => {
   vi.spyOn(api, 'post').mockResolvedValue(contesta({ estado: 'EN_DUDA', correo: CORREO, mensaje: 'x', correoAlProveedor: info() }))
   montar()
-  abrir()
+  await abrir()
   fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
   expect(await screen.findByText(/No pudimos confirmar si el correo salió/)).toBeInTheDocument()
   expect(boton('common:retry')).toBeEnabled()
@@ -132,32 +135,85 @@ it('sin internet: lo dice, no sale nada, no se queda guardado para después y se
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   onlineManager.setOnline(false)
   const { releer } = montar()
-  abrir()
+  await abrir()
   fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
   expect(await screen.findByText('Sin internet: el correo no se mandó. Toca «Reintentar» cuando vuelva.')).toBeInTheDocument()
   expect(boton('common:retry')).toBeEnabled()
   await act(async () => onlineManager.setOnline(true))
   expect(post).not.toHaveBeenCalled()
-  expect(releer).not.toHaveBeenCalled()
+  expect(releer).toHaveBeenCalledTimes(1) // sólo la de abrir la ventana
 })
 
 it('se pierde la respuesta y luego el internet: la duda del primer intento no se borra', async () => {
   vi.spyOn(api, 'post').mockRejectedValueOnce(new Error('Network Error'))
   montar()
-  abrir()
+  await abrir()
   fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
   const reintentar = await screen.findByRole('button', { name: 'common:retry' })
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   fireEvent.click(reintentar)
-  expect(await screen.findByText(/Sin internet/)).toBeInTheDocument()
-  expect(screen.getByText(/No pudimos confirmar si el correo salió/)).toBeInTheDocument()
+  expect(await screen.findByText(/^Sin internet para confirmarlo. El correo pudo haber salido/)).toBeInTheDocument()
+  expect(screen.getByText('El correo no se confirmó')).toBeInTheDocument()
+  expect(screen.queryByText(/no se mandó|No se pudo mandar/)).not.toBeInTheDocument()
+})
+
+it('ya no se puede repetir y sigue en duda: el título tampoco dice que no salió', async () => {
+  vi.spyOn(api, 'post').mockRejectedValue(
+    rechaza(409, 'PURCHASE_ORDER_EMAIL_UNCONFIRMED', 'No sabemos si salió el correo de tu primer intento.'),
+  )
+  montar()
+  await abrir()
+  fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
+  expect(await screen.findByText('No sabemos si salió el correo de tu primer intento.')).toBeInTheDocument()
+  expect(screen.getByText('El correo no se confirmó')).toBeInTheDocument()
+  expect(boton('common:retry')).not.toBeInTheDocument()
+})
+
+// Codex r1 #1: lo mandó desde otra pestaña y aquí la ficha se puso al día con la ventana ya abierta. Con la revisión vieja el SERVIDOR
+// contestaría «enviado» por AQUÉL y éste no saldría.
+it('manda con la revisión más nueva que trae la ficha, y «Reintentar» conserva la de su primer toque', async () => {
+  const post = vi.spyOn(api, 'post').mockRejectedValue(new Error('Network Error'))
+  const { releer, releida } = montar()
+  await abrir()
+  expect(releer).toHaveBeenCalledTimes(1)
+  releida(info({ revision: 5, ultimo: intento('ENVIADO') }))
+  fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
+  const reintentar = await screen.findByRole('button', { name: 'common:retry' })
+  releida(info({ revision: 7 }))
+  fireEvent.click(reintentar)
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+  expect(post.mock.calls.map(c => (c[1] as { revision: number }).revision)).toEqual([5, 5])
+})
+
+it('mientras se relee al abrir la ventana, «Mandar» espera', async () => {
+  const { client } = montar()
+  let leida: (d: unknown) => void = () => undefined
+  void client.fetchQuery({ queryKey: ['purchase-order', 'venue', 'po'], queryFn: () => new Promise(r => (leida = r)) })
+  fireEvent.click(screen.getByRole('button', { name: 'Mandar por correo' }))
+  expect(await screen.findByRole('button', { name: 'Mandar' })).toBeDisabled()
+  await act(async () => leida(client.getQueryData(['purchase-order', 'venue', 'po'])))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Mandar' })).toBeEnabled())
+})
+
+// Codex r1 #4: la respuesta de un envío viejo llega después de que la ficha ya sabe de uno más nuevo.
+it('una respuesta vieja no pisa lo que la ficha ya sabe', async () => {
+  let responder: (r: never) => void = () => undefined
+  vi.spyOn(api, 'post').mockReturnValue(new Promise(r => (responder = r)) as never)
+  const { client } = montar()
+  await abrir()
+  fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
+  const nueva = info({ revision: 9, ultimo: intento('NO_SALIO') })
+  client.setQueryData<any>(['purchase-order', 'venue', 'po'], (o: any) => ({ ...o, data: { ...o.data, correoAlProveedor: nueva } }))
+  await act(async () => responder(contesta({ estado: 'ENVIADO', correo: CORREO, correoAlProveedor: info({ revision: 4 }) })))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  expect(client.getQueryData<any>(['purchase-order', 'venue', 'po']).data.correoAlProveedor).toEqual(nueva)
 })
 
 it('no salió: dice por qué y sólo queda cerrar (otro intento es otra confirmación)', async () => {
   const mensaje = 'El correo del proveedor no es válido.'
   vi.spyOn(api, 'post').mockResolvedValue(contesta({ estado: 'NO_SALIO', correo: CORREO, mensaje, correoAlProveedor: info() }))
   montar()
-  abrir()
+  await abrir()
   fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
   expect(await screen.findByText(mensaje)).toBeInTheDocument()
   expect(boton('Mandar')).not.toBeInTheDocument()
@@ -173,7 +229,7 @@ it.each([
 ])('rechazado (%s): lo dice, relee la orden y no ofrece repetir lo mismo', async (code, texto) => {
   vi.spyOn(api, 'post').mockRejectedValue(rechaza(409, code, 'lo que dijo el SERVIDOR'))
   const { releer } = montar()
-  abrir()
+  await abrir()
   fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
   expect(await screen.findByText(texto)).toBeInTheDocument()
   expect(boton('common:retry')).not.toBeInTheDocument()
@@ -183,7 +239,7 @@ it.each([
 it('la cancelaron mientras se mandaba: al releerla, la ventana con el porqué sigue ahí hasta cerrarla', async () => {
   vi.spyOn(api, 'post').mockRejectedValue(rechaza(409, 'PURCHASE_ORDER_CHANGED', 'x'))
   const { releida } = montar()
-  abrir()
+  await abrir()
   fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
   await screen.findByText(/cambiaron. Revísala/)
   releida(info({ puedeMandar: false, motivo: 'x', motivoClave: 'CANCELADA' }))

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { isAxiosError } from 'axios'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsFetching, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Mail } from 'lucide-react'
 import {
@@ -27,7 +27,8 @@ interface PorMandar {
   revision: number
   /** Algún intento de esta confirmación pudo salir. Eso ya no lo borra que el siguiente falle. */
   enDuda?: boolean
-  error?: string
+  /** Cómo terminó el último intento. Sin esto, la ventana todavía pregunta. */
+  mensajes?: string[]
   reintentar?: boolean
 }
 
@@ -47,6 +48,7 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
 
   const { id, venueId, correoAlProveedor: info } = purchaseOrder
   const queryKey = ['purchase-order', venueId, id]
+  const leyendo = useIsFetching({ queryKey }) > 0
 
   const mandar = useMutation({
     networkMode: 'always',
@@ -56,36 +58,45 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
     onSuccess: (resultado, confirmado) => {
       queryClient.setQueryData<{ data: PurchaseOrder }>(
         queryKey,
-        vieja => vieja && { ...vieja, data: { ...vieja.data, correoAlProveedor: resultado.correoAlProveedor } },
+        // La ficha pudo enterarse antes de un envío más nuevo: la revisión mayor manda.
+        vieja =>
+          vieja && (vieja.data.correoAlProveedor?.revision ?? 0) <= resultado.correoAlProveedor.revision
+            ? { ...vieja, data: { ...vieja.data, correoAlProveedor: resultado.correoAlProveedor } }
+            : vieja,
       )
       void queryClient.invalidateQueries({ queryKey })
       if (resultado.estado === 'ENVIADO') {
         setPorMandar(null)
         toast({ description: t('correo.enviado', { correo: resultado.correo }) })
       } else if (resultado.estado === 'EN_DUDA') {
-        setPorMandar({ ...confirmado, enDuda: true, error: undefined, reintentar: true })
+        setPorMandar({ ...confirmado, enDuda: true, mensajes: [t('correo.sinConfirmar')], reintentar: true })
       } else {
         // Repetir esta misma confirmación contestaría lo mismo: otro intento es «Mandar por correo» otra vez.
-        setPorMandar({ ...confirmado, enDuda: false, error: resultado.mensaje ?? t('correo.noSePudo'), reintentar: false })
+        setPorMandar({ ...confirmado, enDuda: false, mensajes: [resultado.mensaje ?? t('correo.noSePudo')], reintentar: false })
       }
     },
     onError: (error, confirmado) => {
       if ((error as { code?: string }).code === 'ERR_INTERNET_DISCONNECTED') {
-        return setPorMandar({ ...confirmado, error: t('correo.sinInternet'), reintentar: true })
+        const texto = t(confirmado.enDuda ? 'correo.sinInternetEnDuda' : 'correo.sinInternet')
+        return setPorMandar({ ...confirmado, mensajes: [texto], reintentar: true })
       }
       void queryClient.invalidateQueries({ queryKey })
-      if (esRespuestaDudosa(error)) return setPorMandar({ ...confirmado, enDuda: true, error: undefined, reintentar: true })
+      if (esRespuestaDudosa(error)) {
+        return setPorMandar({ ...confirmado, enDuda: true, mensajes: [t('correo.sinConfirmar')], reintentar: true })
+      }
       const { code, message } = (isAxiosError<{ code?: string; message?: string }>(error) && error.response?.data) || {}
+      const texto =
+        code === 'PURCHASE_ORDER_CHANGED'
+          ? t('correo.cambio')
+          : code === 'PURCHASE_ORDER_EMAIL_SIN_CORREO' || code === 'PURCHASE_ORDER_EMAIL_PROVEEDOR_INACTIVO'
+            ? t(`correo.${code.replace('PURCHASE_ORDER_EMAIL_', '')}`)
+            : message || t('correo.noSePudo')
+      // El texto de esta clave ya explica la duda del primer intento.
+      const yaLoExplica = code === 'PURCHASE_ORDER_EMAIL_UNCONFIRMED'
       setPorMandar({
         ...confirmado,
-        // El texto de esta clave ya explica la duda del primer intento.
-        enDuda: confirmado.enDuda && code !== 'PURCHASE_ORDER_EMAIL_UNCONFIRMED',
-        error:
-          code === 'PURCHASE_ORDER_CHANGED'
-            ? t('correo.cambio')
-            : code === 'PURCHASE_ORDER_EMAIL_SIN_CORREO' || code === 'PURCHASE_ORDER_EMAIL_PROVEEDOR_INACTIVO'
-              ? t(`correo.${code.replace('PURCHASE_ORDER_EMAIL_', '')}`)
-              : message || t('correo.noSePudo'),
+        enDuda: confirmado.enDuda || yaLoExplica,
+        mensajes: confirmado.enDuda && !yaLoExplica ? [t('correo.primeroEnDuda'), texto] : [texto],
         reintentar: false,
       })
     },
@@ -102,7 +113,7 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
   const linea = (clave: string, { correo, fecha }: IntentoDeCorreo) => `${t(clave, { correo })} · ${formatDateTime(fecha)}`
   // Lo que pudo llegarle antes sólo hace falta decirlo si el último no salió.
   const antes = ultimo && pudoLlegar && ultimo.estado !== 'ENVIADO' && pudoLlegar.fecha !== ultimo.fecha ? pudoLlegar : null
-  const sinTerminar = !porMandar?.error && !porMandar?.enDuda
+  const sinTerminar = !porMandar?.mensajes
   const enviando = mandar.isPending
 
   return (
@@ -129,7 +140,10 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
           size="sm"
           data-tour="po-mandar-por-correo"
           disabled={info.enCamino}
-          onClick={() => setPorMandar({ correo: info.correo!, updatedAt: purchaseOrder.updatedAt, revision: info.revision })}
+          onClick={() => {
+            setPorMandar({ correo: info.correo!, updatedAt: purchaseOrder.updatedAt, revision: info.revision })
+            void queryClient.invalidateQueries({ queryKey })
+          }}
         >
           <Mail className="mr-2 h-4 w-4" aria-hidden="true" />
           {t('correo.mandarPorCorreo')}
@@ -147,8 +161,9 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
               <AlertDialogDescription asChild>
                 <div className="space-y-1" role={sinTerminar ? undefined : 'alert'}>
                   {sinTerminar && <p>{t('correo.detalle', { correo: porMandar.correo })}</p>}
-                  {porMandar.enDuda && <p>{t(porMandar.reintentar ? 'correo.sinConfirmar' : 'correo.primeroEnDuda')}</p>}
-                  {porMandar.error && <p>{porMandar.error}</p>}
+                  {porMandar.mensajes?.map(mensaje => (
+                    <p key={mensaje}>{mensaje}</p>
+                  ))}
                 </div>
               </AlertDialogDescription>
             </AlertDialogHeader>
@@ -156,11 +171,17 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
               <AlertDialogCancel disabled={enviando}>{sinTerminar ? t('correo.ahoraNo') : t('common:close')}</AlertDialogCancel>
               {(sinTerminar || porMandar.reintentar) && (
                 <Button
-                  disabled={enviando}
+                  // El primer toque lleva la revisión recién leída: con una vieja (lo mandó desde otra pestaña) el SERVIDOR contestaría
+                  // «enviado» por aquel correo y éste no saldría. «Reintentar» conserva la suya: es el mismo envío.
+                  disabled={enviando || (sinTerminar && leyendo)}
                   data-tour="po-confirmar-correo"
-                  onClick={() => void candado(() => mandar.mutateAsync(porMandar)).catch(() => undefined)}
+                  onClick={() =>
+                    void candado(() => mandar.mutateAsync(sinTerminar ? { ...porMandar, revision: info.revision } : porMandar)).catch(
+                      () => undefined,
+                    )
+                  }
                 >
-                  {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                  {(enviando || (sinTerminar && leyendo)) && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                   {sinTerminar ? t('correo.mandar') : t('common:retry')}
                 </Button>
               )}

@@ -147,13 +147,17 @@ it('el correo que va en camino se pone al día solo y ya no se vuelve a pregunta
   expect(await screen.findByText(/correo.enCamino/)).toBeInTheDocument()
   const leer = vi.mocked(purchaseOrderService.getPurchaseOrder)
   const lecturas = leer.mock.calls.length
+  // Una lectura que falla no la deja diciendo «Mandando…» para siempre (Codex r1 #3).
+  leer.mockRejectedValueOnce(new Error('503'))
   leer.mockResolvedValue({
     data: { ...orden, correoAlProveedor: { ...correo, ultimo: { ...ultimo, estado: 'ENVIADO' as const }, enCamino: false } },
   } as any)
   await act(() => vi.advanceTimersByTimeAsync(3_000))
+  expect(leer).toHaveBeenCalledTimes(lecturas + 1)
+  await act(() => vi.advanceTimersByTimeAsync(10_000))
   expect(await screen.findByText(/correo.enviado/)).toBeInTheDocument()
   await act(() => vi.advanceTimersByTimeAsync(30_000))
-  expect(leer).toHaveBeenCalledTimes(lecturas + 1)
+  expect(leer).toHaveBeenCalledTimes(lecturas + 2)
 })
 
 it.each(['FAILED', 'SENT'] as const)('b17: refreshes an open order when the email becomes %s and stops polling', async state => {
