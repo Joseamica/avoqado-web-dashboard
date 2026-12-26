@@ -90,7 +90,10 @@ function CorregirDescanso({
   // Hora de pared del NEGOCIO, no la del navegador.
   const local = (iso: string) => DateTime.fromISO(iso, { zone })
   const hhmm = (d: DateTime) => d.toFormat('HH:mm')
-  const [antesDe, antesA] = [local(descanso.startTime), descanso.endTime ? local(descanso.endTime) : null]
+  const [antesDe, antesA] = [descanso.startTime, descanso.endTime].map(h => (h ? local(h).startOf('minute') : null)) as [
+    DateTime,
+    DateTime | null,
+  ]
   const entrada = local(entry.clockInTime)
   const salida = entry.clockOutTime ? local(entry.clockOutTime) : DateTime.now().setZone(zone)
 
@@ -100,7 +103,7 @@ function CorregirDescanso({
   const [otro, setOtro] = useState('')
   const [quitando, setQuitando] = useState(false)
 
-  // Sólo se escribe la hora; el día sale del turno (uno de noche cruza la medianoche). La que no se tocó conserva sus segundos.
+  // Sólo se escribe la hora; el día sale del turno (uno de noche cruza la medianoche). Se guarda al minuto, como se ve.
   const enElDia = (d: DateTime, h: string) => DateTime.fromISO(`${d.toISODate()}T${h}`, { zone }).getPossibleOffsets()[0]
   const lejos = (d: DateTime) => (d < entrada.minus({ minutes: 1 }) || d > salida ? 1e12 : 0) + Math.abs(+d - +antesDe)
   const de = !inicio
@@ -124,7 +127,7 @@ function CorregirDescanso({
 
   const esMia = entry.staffId === user?.id
   const porque = motivo === 'other' ? otro.trim() : motivo && t(`break.reasons.${motivo}`)
-  const cambio = !!de && !!a && (+de !== +antesDe || +a !== (antesA ? +antesA : NaN))
+  const cambio = !!de && !!a && (+de !== +antesDe || +a !== +(antesA ?? 0))
   const completo = !esMia && (quitando || (cambio && !fuera && porque.length >= 3))
 
   const guardar = useMutation({
@@ -161,7 +164,8 @@ function CorregirDescanso({
             <span className="block font-medium text-foreground">
               {formatDate(entry.clockInTime)} · {comoEstaba}
             </span>
-            {t(quitando ? 'break.removeDescription' : 'break.description', { in: hhmm(entrada), out: hhmm(salida) })}
+            {!quitando && t(entry.clockOutTime ? 'break.shift' : 'break.shiftOpen', { in: hhmm(entrada), out: hhmm(salida) })}{' '}
+            {t(quitando ? 'break.removeDescription' : 'break.description')}
           </DialogDescription>
         </DialogHeader>
         <form

@@ -92,18 +92,19 @@ describe('la lista', () => {
 })
 
 describe('corregir', () => {
-  it('🔴 olvidó terminarlo: manda el fin nuevo, el inicio con sus segundos, el motivo y la versión que se vio; y refresca la lista', async () => {
+  it('🔴 olvidó terminarlo: manda las horas como se ven (al minuto), el motivo y la versión que se vio; y refresca la lista', async () => {
     const { invalidar } = montar(checada())
     fireEvent.click(screen.getByText('break.fix'))
     expect(guardar()).toBeDisabled() // sin cambiar nada
     escribe('break.end', '14:30')
+    expect(screen.getByText(/break\.result.*\\"minutes\\":30/)).toBeInTheDocument()
     expect(guardar()).toBeDisabled() // falta el motivo
     elige('forgot')
     fireEvent.click(guardar())
     await waitFor(() =>
       expect(corregir).toHaveBeenCalledWith('v1', 'te1', 'b1', {
         visto: VISTO,
-        despues: { startTime: iso('14:00:20'), endTime: iso('14:30') },
+        despues: { startTime: iso('14:00'), endTime: iso('14:30') },
         motivo: 'break.reasons.forgot',
       }),
     )
