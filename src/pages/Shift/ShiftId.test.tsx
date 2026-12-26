@@ -121,6 +121,25 @@ describe('ShiftId · barra de arriba', () => {
   })
 })
 
+describe('ShiftId · con qué se nombra el corte', () => {
+  it('🔴 el API no manda número de corte: se nombra por su apertura, nunca «#» vacío ni «#undefined»', async () => {
+    m.turno = {
+      id: 's1',
+      status: 'CLOSED',
+      startTime: '2026-12-02T14:00:00.000Z',
+      totalSales: 0,
+      totalTips: 0,
+      orders: [],
+      payments: [],
+    }
+    const { container } = pintar()
+    await screen.findByText('detail.stats.orders')
+    expect(container.textContent).not.toMatch(/#(undefined)?/)
+    // Encabezado y pie.
+    expect(screen.getAllByText(/detail\.turnId: 2 dic|detail\.turnId: Dec 2/).length).toBe(2)
+  })
+})
+
 describe('ShiftId · «Corregir conteo»', () => {
   it('🔴 la ventana recibe el número de correcciones del SERVIDOR, no el largo de la lista (que omite filas mal formadas)', async () => {
     m.dialogo = null
