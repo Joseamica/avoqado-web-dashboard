@@ -303,17 +303,32 @@ describe('Cancelar la clase entera', () => {
     expect(await v.findByText('Se devuelven $600.00 en total de 2 reservas pagadas en línea.')).toBeTruthy()
   })
 
-  it('el aviso final dice lo que contestó el SERVIDOR, no lo que decía la ventana', async () => {
+  it.each([
+    [{ count: 1, total: '300' }, 'Devolución en proceso: $300.00 de una reserva pagada en línea.'],
+    [{ count: 2, total: '600' }, 'Devolución en proceso: $600.00 en total de 2 reservas pagadas en línea.'],
+    [{ count: 0, total: '0' }, 'No se devolvió nada en línea: revisa cómo quedó cada reserva.'],
+  ])('el aviso final dice lo que contestó el SERVIDOR, no lo que decía la ventana: %o', async (depositRefunds, description) => {
     clases.getClassSession.mockResolvedValue(clase(conDinero(3, '900', 1)))
-    clases.cancelClassSession.mockResolvedValue({ depositRefunds: { count: 1, total: '300' } })
+    clases.cancelClassSession.mockImplementation(async () => {
+      // Con la clase ya cancelada, releerla no trae nada que devolver: cuenta lo que se leyó al tocar.
+      clases.getClassSession.mockResolvedValue(clase({ ...conDinero(0, '0'), status: 'CANCELLED' }))
+      fireEvent(window, new Event('visibilitychange'))
+      await new Promise(listo => setTimeout(listo, 50))
+      return { depositRefunds }
+    })
     await abrirClase()
     await abrirCancelar()
     fireEvent.click(boton('Sí, cancelar'))
-    await waitFor(() =>
-      expect(toast.mock.calls).toEqual([
-        [{ title: 'Clase cancelada', description: 'Se devuelven $300.00 de una reserva pagada en línea.' }],
-      ]),
-    )
+    await waitFor(() => expect(toast.mock.calls).toEqual([[{ title: 'Clase cancelada', description }]]))
+  })
+
+  it('la ventana anunció dinero y un SERVIDOR anterior no contesta cuánto: sólo que se canceló', async () => {
+    clases.getClassSession.mockResolvedValue(clase(conDinero(3, '900')))
+    clases.cancelClassSession.mockResolvedValue({})
+    await abrirClase()
+    await abrirCancelar()
+    fireEvent.click(boton('Sí, cancelar'))
+    await waitFor(() => expect(toast.mock.calls).toEqual([[{ title: 'Clase cancelada' }]]))
   })
 })
 

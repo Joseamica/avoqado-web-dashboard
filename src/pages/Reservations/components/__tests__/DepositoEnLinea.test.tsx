@@ -755,7 +755,9 @@ describe('La ficha pregunta por lo que ya pagó', () => {
       fireEvent.click(aceptar())
       await cerrada()
       expect(svc.markNoShow.mock.calls).toEqual([['v1', 'r1', contesta, 'KEEP', HORA]])
-      expect(toast.mock.calls.map(([aviso]) => [aviso.description ?? aviso.title, aviso.variant])).toEqual([[CAMBIO_DE_HORA, 'destructive']])
+      expect(toast.mock.calls.map(([aviso]) => [aviso.description ?? aviso.title, aviso.variant])).toEqual([
+        [CAMBIO_DE_HORA, 'destructive'],
+      ])
       await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(leidas + 1))
 
       // Ya la vio: ahora sí viaja la nueva.

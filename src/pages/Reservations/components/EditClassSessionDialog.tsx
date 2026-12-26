@@ -197,9 +197,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
     setPreguntandoQuitar(false)
   }, [open, sessionId])
 
-  /** hz:0e9fdf20:D4: «Se devuelven $900 en total de 3 reservaciones…». Nada si no hay, o si el SERVIDOR es anterior. */
-  const loQueSeDevuelve = (r?: { count: number; total: string }) =>
-    r?.count ? t('classSession.cancelRefunds', { count: r.count, amount: Currency(Number(r.total)) }) : undefined
+  const cuanto = (r: { count: number; total: string }) => ({ count: r.count, amount: Currency(Number(r.total)) })
 
   // Cancel mutation
   const cancelMutation = useMutation({
@@ -207,8 +205,15 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
     mutationFn: (id: string) => classSessionService.cancelClassSession(venueId!, id),
     // Codex r13 #1: sin red no se queda en pausa antes de mandar (el plazo nunca arrancaría): manda, falla y se dice.
     networkMode: 'always',
-    onSuccess: ({ depositRefunds }) => {
-      const description = loQueSeDevuelve(depositRefunds)
+    // hz:0e9fdf20:D4: cuántas devoluciones anunciaba la ventana al tocar; releída ya cancelada, la clase no dice ninguna.
+    onMutate: () => session?.cancelRefunds?.count,
+    onSuccess: ({ depositRefunds }, _id, anunciadas) => {
+      // Pedidas, no hechas: el banco todavía puede rechazar alguna.
+      const description = depositRefunds?.count
+        ? t('classSession.cancelRefunding', cuanto(depositRefunds))
+        : depositRefunds && anunciadas
+          ? t('classSession.cancelRefundedNone')
+          : undefined
       toast({ title: t('classSession.cancelSuccess', { defaultValue: 'Clase cancelada' }), ...(description && { description }) })
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId] })
       queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
@@ -728,7 +733,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                     </AlertDialogHeader>
                     {!!session.cancelRefunds?.count && (
                       <div className="space-y-2 text-sm">
-                        <p>{loQueSeDevuelve(session.cancelRefunds)}</p>
+                        <p>{t('classSession.cancelRefunds', cuanto(session.cancelRefunds))}</p>
                         {session.cancelRefunds.noShowCount > 0 && <p>{t('classSession.cancelRefundsNoShow')}</p>}
                       </div>
                     )}
