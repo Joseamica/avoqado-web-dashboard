@@ -79,6 +79,8 @@ const PERMISOS_EXCLUIDOS = new Set([
   // Tokens del asistente viejo del panel (legacy): sus rutas piden dueño o administrador, no este permiso (hz:1e91f553:D1).
   'billing:tokens:read',
   'billing:tokens:purchase',
+  // Nadie lo revisa: apagarlo no quitaba los tickets. Los manda quien puede ver el pago, `payments:read` (founder, 25-dic, hz:828283a6:D2 y D3).
+  'tpv-payments:send-receipt',
 ])
 
 /**
