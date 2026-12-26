@@ -24,7 +24,6 @@ import {
 import { useAuth } from '@/context/AuthContext'
 import { useMyBusinesses } from '@/hooks/useMyBusinesses'
 import { useOpenVenue } from '@/hooks/useOpenVenue'
-import { cn } from '@/lib/utils'
 import { BusinessPanel } from './BusinessPanel'
 
 /** «Todos mis negocios»: su menú y su panel, para quien tiene sucursales en dos negocios o más. */
@@ -63,11 +62,8 @@ export default function MyBusinessesLayout() {
               <SidebarMenu>
                 {menu.map(({ to, name, icon: Icon }) => (
                   <SidebarMenuItem key={to}>
-                    <SidebarMenuButton asChild>
-                      <NavLink
-                        to={to}
-                        className={({ isActive }) => cn(isActive && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground')}
-                      >
+                    <SidebarMenuButton asChild isActive={to === '/my-businesses'}>
+                      <NavLink to={to}>
                         <Icon aria-hidden />
                         <span>{name}</span>
                       </NavLink>

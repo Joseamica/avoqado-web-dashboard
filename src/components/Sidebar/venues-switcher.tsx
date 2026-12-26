@@ -235,7 +235,7 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
   if (user?.businessPanel?.entry) {
     return (
       <BusinessSwitcher
-        className="rounded-none h-auto! px-4! py-6!"
+        className="rounded-none px-4! py-6!"
         orgId={currentVenue?.organizationId}
         venueSlug={currentVenue?.slug}
         onVenue={handleVenueChange}

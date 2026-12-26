@@ -117,6 +117,15 @@ describe('selector de quien tiene varias sucursales', () => {
     expect(lista.queryByRole('option', { name: /^N?Negocio Ajeno/ })).toBeNull()
   })
 
+  it('abre marcando donde está, no el primer renglón', async () => {
+    montar(ALL)
+    const lista = await abrir()
+    expect(lista.getByRole('option', { selected: true })).toHaveTextContent(/^Centro$/)
+    // Al buscar, Intro abre lo primero que encontró.
+    await userEvent.type(lista.getByPlaceholderText('Buscar negocio o sucursal…'), 'negocio sur{Enter}')
+    expect(ruta()).toBe('/organizations/b')
+  })
+
   it('los otros negocios salen cerrados y se despliegan sin salir de donde está', async () => {
     montar(ALL)
     const lista = await abrir()

@@ -86,12 +86,12 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
     return (
       <CommandItem
         key={venue.id}
-        value={`sucursal-${venue.id}`}
+        value={`sucursal-${venue.slug}`}
         keywords={[venue.name, venue.city ?? '', negocio ?? '']}
         onSelect={() => elegir(venue)}
         disabled={isLoading || venue.status === VenueStatus.CLOSED} // el SERVIDOR no deja entrar a una cerrada
         aria-current={actual ? 'page' : undefined}
-        className={cn('min-h-10 cursor-pointer', !sinRenglon && 'pl-12', actual && 'font-medium')}
+        className={cn('min-h-10 cursor-pointer', !sinRenglon && !otras.includes(venue) && 'pl-12', actual && 'font-medium')}
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate">{venue.name}</span>
@@ -112,7 +112,7 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
               disabled={isLoading}
               data-tour="business-switcher"
               className={cn(
-                'cursor-pointer data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground',
+                'h-auto! cursor-pointer data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground',
                 className,
               )}
             >
@@ -125,7 +125,10 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
             side={isMobile ? 'bottom' : 'right'}
             sideOffset={8}
           >
-            <Command filter={(_, busca, palabras) => (includesNormalized((palabras ?? []).join(' '), busca.trim()) ? 1 : 0)}>
+            <Command
+              defaultValue={venueSlug ? `sucursal-${venueSlug}` : pathname === todo?.to ? 'todo' : `negocio-${orgId}`}
+              filter={(_, busca, palabras) => (includesNormalized((palabras ?? []).join(' '), busca.trim()) ? 1 : 0)}
+            >
               <CommandInput placeholder={t('businessSwitcher.search')} value={texto} onValueChange={setTexto} />
               <CommandList className="max-h-[min(70vh,600px)]">
                 <CommandEmpty>{t('businessSwitcher.noResults')}</CommandEmpty>
@@ -237,6 +240,6 @@ const Cuadro = ({ icon: Icon }: { icon: LucideIcon }) => (
 const DosRenglones = ({ titulo, detalle }: { titulo: string; detalle: string }) => (
   <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
     <span className="truncate font-semibold">{titulo}</span>
-    <span className="truncate text-xs text-muted-foreground">{detalle}</span>
+    <span className="text-xs whitespace-normal text-muted-foreground">{detalle}</span>
   </span>
 )

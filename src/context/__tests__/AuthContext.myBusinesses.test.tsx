@@ -175,6 +175,7 @@ describe('/my-businesses', () => {
       ['Negocio Norte', '/organizations/a'],
       ['Negocio Sur', '/organizations/b'],
     ])
+    expect(menu.getAllByRole('link').map(l => l.dataset.active)).toEqual(['true', 'false', 'false']) // se ve dónde está
     await userEvent.click(menu.getByRole('link', { name: 'Negocio Sur' }))
     expect(router.state.location.pathname).toBe('/organizations/b')
     expect(screen.getByText('PANEL ORGANIZATION b')).toBeInTheDocument()
