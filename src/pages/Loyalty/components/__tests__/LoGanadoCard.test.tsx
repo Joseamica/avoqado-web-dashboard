@@ -9,7 +9,10 @@ import { LoGanadoCard } from '../LoGanadoCard'
 
 const m = vi.hoisted(() => ({ conPlan: false, puede: true, leer: vi.fn(), guardar: vi.fn(), toast: vi.fn() }))
 vi.mock('@/services/loyalty.service', () => ({ default: { getLoGanado: m.leer, updateLoGanado: m.guardar } }))
-vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: m.conPlan }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({
+  planTierQueryKey: (v: string) => ['venueFeatures', v, 'planTier'],
+  useTierFeatureAccess: () => ({ hasAccess: m.conPlan }),
+}))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => m.puede }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
@@ -103,13 +106,25 @@ describe('Lo que tus clientes ya ganaron', () => {
   })
 
   it('lo rechazó el servidor: dice por qué aunque lo guardado coincida con lo pedido', async () => {
-    m.guardar.mockRejectedValue({ response: { status: 409, data: { message: 'Tu plan ya incluye la lealtad' } } })
+    m.guardar.mockRejectedValue({ response: { status: 400, data: { message: 'Nadie tiene premios' } } })
     await pintar()
     const premios = await screen.findByRole('switch', { name: 'Usar premios de la tarjeta de sellos' })
     m.leer.mockResolvedValue({ ...GANADO, stampsActive: false })
     fireEvent.click(premios)
-    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Tu plan ya incluye la lealtad' })))
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Nadie tiene premios' })))
     expect(m.toast).toHaveBeenCalledTimes(1)
+  })
+
+  // Auditoría r4 #2: el plan volvió con la pestaña abierta (409), o mientras se perdía la respuesta (502).
+  it.each([409, 502])('el plan ya volvió (%s): avisa que no se guardó y quita la tarjeta, sin decir «Apagado»', async status => {
+    m.guardar.mockRejectedValue({ response: { status, data: {} } })
+    await pintar()
+    const premios = await screen.findByRole('switch', { name: 'Usar premios de la tarjeta de sellos' })
+    m.leer.mockResolvedValue({ ...GANADO, stampsActive: false, planIncludesLoyalty: true })
+    fireEvent.click(premios)
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se pudo guardar' })))
+    expect(m.toast).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByTestId('lo-ganado')).toBeNull())
   })
 
   it('si no se pudo leer, lo dice y deja reintentar', async () => {

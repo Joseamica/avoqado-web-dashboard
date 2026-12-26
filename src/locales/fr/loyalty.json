@@ -21,7 +21,8 @@
     "toasts": {
       "on": "Terminé : vos clients peuvent les utiliser",
       "off": "Terminé : plus acceptés",
-      "error": "Impossible d'enregistrer"
+      "error": "Impossible d'enregistrer",
+      "planBack": "Votre forfait inclut désormais la fidélité : modifiez-le dans les réglages du programme."
     }
   },
   "settings": {

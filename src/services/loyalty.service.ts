@@ -24,6 +24,8 @@ export interface LoyaltyTransactionQueryParams {
 
 /** Lo que los clientes ya ganaron y si se les deja usar (hz:39ee10e9:D2). El SERVIDOR lo contesta también sin el plan. */
 export interface LoGanado {
+	/** El plan ya trae la lealtad: los interruptores de aquí no dicen lo que hace la caja. */
+	planIncludesLoyalty?: boolean
 	pointsActive: boolean
 	stampsActive: boolean
 	customersWithPoints: number

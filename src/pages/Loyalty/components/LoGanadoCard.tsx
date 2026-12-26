@@ -7,7 +7,7 @@ import { GlassCard } from '@/components/ui/glass-card'
 import { Switch } from '@/components/ui/switch'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { planTierQueryKey, useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
 import { useCandado } from '@/lib/llaveDeEnvio'
 import loyaltyService, { type LoGanado } from '@/services/loyalty.service'
@@ -47,7 +47,13 @@ export function LoGanadoCard() {
     onError: async (error: any, cambio) => {
       const { data: real, isError: sinLeer } = await refetch()
       if (sinLeer || !real) return
-      // Un 4xx es un «no» del servidor (p. ej. el plan ya volvió): nunca se cuenta como guardado aunque lo leído coincida.
+      // El plan volvió: aquí ya no se decide nada. La tarjeta se quita y el candado de la página se vuelve a preguntar.
+      if (real.planIncludesLoyalty) {
+        void queryClient.invalidateQueries({ queryKey: planTierQueryKey(venueId) })
+        toast({ title: t('earned.toasts.error'), description: t('earned.toasts.planBack'), variant: 'destructive' })
+        return
+      }
+      // Un 4xx es un «no» del servidor: nunca se cuenta como guardado aunque lo leído coincida.
       const rechazado = error.response?.status >= 400 && error.response.status < 500
       if (!rechazado && (Object.keys(cambio) as Interruptor[]).every(k => real[k] === cambio[k])) return avisarListo(cambio)
       toast({ title: t('earned.toasts.error'), description: error.response?.data?.message, variant: 'destructive' })
@@ -67,7 +73,7 @@ export function LoGanadoCard() {
       </GlassCard>
     )
   }
-  if (!data) return null
+  if (!data || data.planIncludesLoyalty) return null
   const filas = [
     { campo: 'pointsActive' as Interruptor, texto: 'points', cuantos: data.customersWithPoints },
     { campo: 'stampsActive' as Interruptor, texto: 'rewards', cuantos: data.pendingRewards },

@@ -21,7 +21,8 @@
     "toasts": {
       "on": "Listo: tus clientes ya los pueden usar",
       "off": "Listo: ya no se aceptan",
-      "error": "No se pudo guardar"
+      "error": "No se pudo guardar",
+      "planBack": "Tu plan ya incluye la lealtad: cámbialo en los ajustes del programa."
     }
   },
   "settings": {

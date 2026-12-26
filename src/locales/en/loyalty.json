@@ -21,7 +21,8 @@
     "toasts": {
       "on": "Done: your customers can use them",
       "off": "Done: no longer accepted",
-      "error": "Couldn't save"
+      "error": "Couldn't save",
+      "planBack": "Your plan now includes loyalty: change it in the program settings."
     }
   },
   "settings": {
