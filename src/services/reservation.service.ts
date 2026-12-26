@@ -102,10 +102,17 @@ export const reservationService = {
 
   // hz:ea4f509b:D2 (r13): con plazo y sin el reenvío automático de `api.ts`. Una respuesta dudosa la enseña la ficha
   // (`esRespuestaDudosa`); si RECEPCIÓN la repite, el SERVIDOR contesta «ya estaba cancelada».
-  // hz:0e9fdf20:D4: con `deposit` (qué se hace con lo que ya pagó) lleva además su llave.
-  async cancelReservation(venueId: string, id: string, reason?: string, deposit?: DepositAnswer): Promise<Reservation> {
+  // hz:0e9fdf20:D4: con `deposit` (qué se hace con lo que ya pagó) lleva además su llave y la hora que enseñaba la pantalla
+  // (`expectedStartsAt`): si a la cita la reagendaron, 409 APPOINTMENT_TIME_CHANGED y no cambia nada.
+  async cancelReservation(
+    venueId: string,
+    id: string,
+    reason?: string,
+    deposit?: DepositAnswer,
+    expectedStartsAt?: string,
+  ): Promise<Reservation> {
     const response = await api.delete(`/api/v1/dashboard/venues/${venueId}/reservations/${id}`, {
-      data: reason || deposit ? { reason, deposit } : undefined,
+      data: reason || deposit ? { reason, deposit, expectedStartsAt } : undefined,
       ...(deposit ? conLlave() : PLAZO_DE_UN_CAMBIO),
     })
     return response.data
@@ -144,11 +151,18 @@ export const reservationService = {
     return response.data
   },
 
-  /** `deposit`: qué se hace con lo que ya pagó (hz:0e9fdf20:D4). Sobre una que ya está en «No se presentó», contesta sólo eso. */
-  async markNoShow(venueId: string, id: string, answersDepositQuestion?: true, deposit?: 'REFUND' | 'KEEP'): Promise<Reservation> {
+  /** `deposit`: qué se hace con lo que ya pagó (hz:0e9fdf20:D4). Sobre una que ya está en «No se presentó», contesta sólo eso; esa ya no
+   * cambia de hora. Al marcarla lleva `expectedStartsAt`, como al cancelar. */
+  async markNoShow(
+    venueId: string,
+    id: string,
+    answersDepositQuestion?: true,
+    deposit?: 'REFUND' | 'KEEP',
+    expectedStartsAt?: string,
+  ): Promise<Reservation> {
     const url = `/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show`
     const response = await (answersDepositQuestion || deposit
-      ? api.post(url, { answersDepositQuestion, deposit }, conLlave())
+      ? api.post(url, { answersDepositQuestion, deposit, expectedStartsAt }, conLlave())
       : api.post(url, undefined, PLAZO_DE_UN_CAMBIO))
     return response.data
   },

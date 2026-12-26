@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import { useState } from 'react'
 
 import type { DepositAnswer, DepositDecision, Reservation } from '@/types/reservation'
 
@@ -30,6 +31,25 @@ export function depositoAlNoVenir(
   if (!puedeDecidir || !d?.noShowOptions.length) return { falta: false }
   const deposit = d.noShowOptions.find(opcion => opcion === valor)
   return { deposit, falta: !deposit }
+}
+
+/**
+ * hz:0e9fdf20:D4: lo marcado en la ventana abierta, y la hora de la cita cuando se abrió. Esa hora viaja con la respuesta: si la reagendaron
+ * mientras tanto, el SERVIDOR no hace nada y lo dice. Si la ficha ya enseña otra, lo marcado se borra: era para la de antes.
+ */
+export function useDestino(startsAt?: string) {
+  const [destino, setDestino] = useState<DepositAnswer | null>(null)
+  const [horaVista, setHoraVista] = useState(startsAt)
+  const [horaPintada, setHoraPintada] = useState(startsAt)
+  if (startsAt !== horaPintada) {
+    setHoraPintada(startsAt)
+    setDestino(null)
+  }
+  const alAbrir = () => {
+    setDestino(null)
+    setHoraVista(startsAt)
+  }
+  return { destino, setDestino, horaVista, alAbrir }
 }
 
 /** «Devolver» se ofrece aparte. Un SERVIDOR anterior no lo dice: ahí, como en D1, sólo lo que pidió el personal. */

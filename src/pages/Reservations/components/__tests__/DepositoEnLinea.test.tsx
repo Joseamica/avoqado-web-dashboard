@@ -65,6 +65,10 @@ const QUEDAR = 'El negocio se los queda'
 const SI_VINO_DESCONTADO = 'Sí vino: ya se los descontamos'
 const CONFIRMAR = 'Confirmar Cancelación'
 const NO_SE_GUARDO = 'No se guardó qué hacer con su dinero. Revisa la reservación.'
+/** La hora de la cita al abrir la ventana, y la que le pone otra persona mientras tanto. */
+const HORA = '2027-03-15T14:00:00.000Z'
+const REAGENDADA = { startsAt: '2027-03-15T16:00:00.000Z', endsAt: '2027-03-15T17:00:00.000Z' }
+const CAMBIO_DE_HORA = 'La cita cambió de hora. Revísala antes de decir qué hacemos con su dinero.'
 
 const decision = (extra: Partial<DepositDecision> = {}): Pick<Reservation, 'depositDecision'> => ({
   depositDecision: { amount: '300', options: [], onCancel: 'REFUND', cancelOptions: [], noShowOptions: ['REFUND', 'KEEP'], ...extra },
@@ -77,7 +81,7 @@ const cita = (extra: Partial<Reservation> = {}): Partial<Reservation> => ({
   confirmationCode: 'RES-1',
   status: 'CONFIRMED',
   channel: 'WEB',
-  startsAt: '2027-03-15T14:00:00.000Z',
+  startsAt: HORA,
   endsAt: '2027-03-15T15:00:00.000Z',
   duration: 60,
   guestName: 'Cliente',
@@ -157,6 +161,12 @@ const otraPersona = async (reserva: Partial<Reservation>) => {
   await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(leidas))
   await waitFor(() => expect(screen.getAllByText(reservationsEs.status[reserva.status!]).length).toBeGreaterThan(0))
 }
+/** Otra persona la reagendó; la ficha lo ve y el SERVIDOR rechaza lo que traiga la hora de antes. */
+const reagendada = (llamada: typeof svc.markNoShow, suya: Partial<Reservation>) =>
+  llamada.mockImplementation(async () => {
+    red.reserva = { ...suya, ...REAGENDADA }
+    throw { response: { status: 409, data: { code: 'APPOINTMENT_TIME_CHANGED', message: CAMBIO_DE_HORA } } }
+  })
 /** Llegó: ya no se cancela ni se marca «No se presentó». */
 const llego = () =>
   cita({ status: 'CHECKED_IN', ...decision({ options: ['CHARGED_REMAINDER', 'CHARGED_ALL'], onCancel: null, noShowOptions: [] }) })
@@ -188,7 +198,7 @@ describe('Cancelar una cita que el cliente ya pagó en línea', () => {
     expect(ventana.getByText('Se le devuelven $300.00 a su tarjeta.')).toBeTruthy()
     expect(opciones()).toEqual([])
     fireEvent.click(confirmar())
-    await waitFor(() => expect(svc.cancelReservation.mock.calls).toEqual([['v1', 'r1', undefined, 'REFUND']]))
+    await waitFor(() => expect(svc.cancelReservation.mock.calls).toEqual([['v1', 'r1', undefined, 'REFUND', HORA]]))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
 
@@ -212,7 +222,7 @@ describe('Cancelar una cita que el cliente ya pagó en línea', () => {
     fireEvent.click(aceptar)
     fireEvent.click(aceptar)
     await screen.findByRole('button', { name: 'Cancelando…' })
-    expect(svc.cancelReservation.mock.calls).toEqual([['v1', 'r1', undefined, 'KEEP']])
+    expect(svc.cancelReservation.mock.calls).toEqual([['v1', 'r1', undefined, 'KEEP', HORA]])
     expect(screen.getAllByRole('radio').every(r => (r as HTMLButtonElement).disabled)).toBe(true)
   })
 
@@ -226,7 +236,7 @@ describe('Cancelar una cita que el cliente ya pagó en línea', () => {
     fireEvent.click(opcion(SI_VINO_DESCONTADO)!)
     fireEvent.change(ventana.getByRole('textbox'), { target: { value: 'Se equivocó de día' } })
     fireEvent.click(confirmar())
-    await waitFor(() => expect(svc.cancelReservation.mock.calls).toEqual([['v1', 'r1', 'Se equivocó de día', 'SETTLED']]))
+    await waitFor(() => expect(svc.cancelReservation.mock.calls).toEqual([['v1', 'r1', 'Se equivocó de día', 'SETTLED', HORA]]))
   })
 
   it('una sola respuesta posible: sale sólo ésa y tampoco viene marcada', async () => {
@@ -285,8 +295,56 @@ describe('Cancelar una cita que el cliente ya pagó en línea', () => {
     expect(marcadas()).toEqual([])
     fireEvent.click(opcion(DEVOLVER)!)
     fireEvent.click(confirmar())
-    await waitFor(() => expect(svc.cancelReservation.mock.calls).toEqual([['v1', 'r1', undefined, 'REFUND']]))
+    await waitFor(() => expect(svc.cancelReservation.mock.calls).toEqual([['v1', 'r1', undefined, 'REFUND', HORA]]))
   })
+
+  it('le cambiaron la hora con la ventana abierta y la ficha no lo sabía: no se cancela, lo dice, y al abrirla otra vez es otra cita', async () => {
+    const suya = cita(pregunta(['REFUND', 'KEEP']))
+    await abrirFicha(suya)
+    reagendada(svc.cancelReservation, suya)
+    await abrirCancelar()
+    fireEvent.click(opcion(QUEDAR)!)
+    fireEvent.click(confirmar())
+    await cerrada()
+    expect(toast.mock.calls).toEqual([[{ title: commonEs.error, description: CAMBIO_DE_HORA, variant: 'destructive' }]])
+    await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(3))
+
+    await abrirCancelar()
+    expect(marcadas()).toEqual([])
+    expect(confirmar().disabled).toBe(true)
+    fireEvent.click(opcion(QUEDAR)!)
+    await new Promise(listo => setTimeout(listo, RATO_DEL_DOBLE_CLIC_MS))
+    fireEvent.click(confirmar())
+    await waitFor(() =>
+      expect(svc.cancelReservation.mock.calls).toEqual([
+        ['v1', 'r1', undefined, 'KEEP', HORA],
+        ['v1', 'r1', undefined, 'KEEP', REAGENDADA.startsAt],
+      ]),
+    )
+  })
+
+  it.each([
+    ['se borra lo marcado', pregunta(['REFUND', 'KEEP']), QUEDAR, 'KEEP'],
+    // Lo que diga la ventana ahora («Se le devuelven») tampoco sale sin que ella vea la hora nueva.
+    ['y ahora sólo toca devolverle', decision(), null, 'REFUND'],
+  ] as const)(
+    'le cambian la hora con la ventana abierta y la ficha lo ve: %s, y viaja la de cuando la abrió para que el SERVIDOR lo diga',
+    async (_caso, ahora, otraVez, deposit) => {
+      await abrirFicha(cita(pregunta(['REFUND', 'KEEP'])))
+      await abrirCancelar()
+      fireEvent.click(opcion(QUEDAR)!)
+      const nueva = cita({ ...ahora, ...REAGENDADA })
+      await otraPersona(nueva)
+      await waitFor(() => expect(marcadas()).toEqual([]))
+      expect(confirmar().disabled).toBe(!!otraVez)
+
+      reagendada(svc.cancelReservation, nueva)
+      if (otraVez) fireEvent.click(opcion(otraVez)!)
+      fireEvent.click(confirmar())
+      await cerrada()
+      expect(svc.cancelReservation.mock.calls).toEqual([['v1', 'r1', undefined, deposit, HORA]])
+    },
+  )
 
   it('otra persona la cancela con la ventana abierta: se cierra, y lo que falta contestar se ve en la ficha', async () => {
     await abrirFicha(cita(pregunta(['REFUND', 'KEEP'])))
@@ -557,7 +615,7 @@ describe('La ficha pregunta por lo que ya pagó', () => {
       fireEvent.click(si)
       fireEvent.click(si)
       await screen.findByRole('button', { name: 'Marcando…' })
-      expect(svc.markNoShow.mock.calls).toEqual([['v1', 'r1', contesta, 'KEEP']])
+      expect(svc.markNoShow.mock.calls).toEqual([['v1', 'r1', contesta, 'KEEP', HORA]])
       expect(screen.getAllByRole('radio').every(r => (r as HTMLButtonElement).disabled)).toBe(true)
     })
 
@@ -572,7 +630,7 @@ describe('La ficha pregunta por lo que ya pagó', () => {
       fireEvent.click(opcion(respuesta)!)
       fireEvent.click(aceptar())
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-      expect(svc.markNoShow.mock.calls).toEqual([['v1', 'r1', contesta, deposit]])
+      expect(svc.markNoShow.mock.calls).toEqual([['v1', 'r1', contesta, deposit, HORA]])
       expect(avisos()).toEqual([MARCADA])
       expect(screen.getByText(seLee)).toBeTruthy()
       expect(screen.queryAllByText(/^(Devolución en proceso|En proceso: se termina sola)$/)).toHaveLength('refundStatus' in extra ? 1 : 0)
@@ -681,6 +739,32 @@ describe('La ficha pregunta por lo que ya pagó', () => {
       await tocarlo()
       expect(marcadas()).toEqual([])
       expect(aceptar().disabled).toBe(true)
+    })
+
+    it('le cambiaron la hora con la ventana abierta: se borra lo marcado y, si la contesta igual, el SERVIDOR no la marca y lo dice', async () => {
+      await abrir()
+      fireEvent.click(opcion(QUEDAR)!)
+      const nueva = { ...(red.reserva as Partial<Reservation>), ...REAGENDADA }
+      await otraPersona(nueva)
+      await waitFor(() => expect(marcadas()).toEqual([]))
+      expect(aceptar().disabled).toBe(true)
+
+      reagendada(svc.markNoShow, nueva)
+      const leidas = svc.getReservation.mock.calls.length
+      fireEvent.click(opcion(QUEDAR)!)
+      fireEvent.click(aceptar())
+      await cerrada()
+      expect(svc.markNoShow.mock.calls).toEqual([['v1', 'r1', contesta, 'KEEP', HORA]])
+      expect(toast.mock.calls.map(([aviso]) => [aviso.description ?? aviso.title, aviso.variant])).toEqual([[CAMBIO_DE_HORA, 'destructive']])
+      await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(leidas + 1))
+
+      // Ya la vio: ahora sí viaja la nueva.
+      await tocarlo()
+      expect(marcadas()).toEqual([])
+      await new Promise(listo => setTimeout(listo, RATO_DEL_DOBLE_CLIC_MS))
+      fireEvent.click(opcion(QUEDAR)!)
+      fireEvent.click(aceptar())
+      await waitFor(() => expect(svc.markNoShow.mock.lastCall).toEqual(['v1', 'r1', contesta, 'KEEP', REAGENDADA.startsAt]))
     })
 
     it('cerrarla y abrirla otra vez: nada marcado', async () => {
@@ -1068,9 +1152,9 @@ describe('lo que sale a la red', () => {
   it.each([
     [
       'cancelar diciendo qué se hace',
-      s => s.cancelReservation('v1', 'r1', undefined, 'KEEP'),
+      s => s.cancelReservation('v1', 'r1', undefined, 'KEEP', HORA),
       'DELETE /reservations/r1',
-      { deposit: 'KEEP' },
+      { deposit: 'KEEP', expectedStartsAt: HORA },
     ],
     [
       'cancelar con su motivo',
@@ -1087,9 +1171,9 @@ describe('lo que sale a la red', () => {
     ],
     [
       '«No vino» diciendo qué se hace',
-      s => s.markNoShow('v1', 'r1', true, 'KEEP'),
+      s => s.markNoShow('v1', 'r1', true, 'KEEP', HORA),
       'POST /reservations/r1/no-show',
-      { answersDepositQuestion: true, deposit: 'KEEP' },
+      { answersDepositQuestion: true, deposit: 'KEEP', expectedStartsAt: HORA },
     ],
   ] as [string, Parameters<typeof enviado>[0], string, unknown][])('%s: con su llave y su plazo', async (_caso, tocar, ruta, cuerpo) => {
     const salio = await enviado(tocar)

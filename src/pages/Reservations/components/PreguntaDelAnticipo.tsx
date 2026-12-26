@@ -11,7 +11,7 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
 import { avisoDeDevolucion, avisoSinGuardar } from '../avisoDeDevolucion'
-import { comoQuedo, depositoAlNoVenir, palabraDelDeposito } from '../destinoDelDeposito'
+import { comoQuedo, depositoAlNoVenir, palabraDelDeposito, useDestino } from '../destinoDelDeposito'
 import { useAccionDelAnticipo, type Aviso, type PropsDelAnticipo } from '../useAccionDelAnticipo'
 import { DepositoAlNoVenir, DestinoDelDeposito } from './DestinoDelDeposito'
 import { AMBER_PANEL } from './UndoNoShow'
@@ -44,7 +44,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   const [elegida, setElegida] = useState<Respuesta['cual'] | null>(null)
   /** Lo que dice la ventana abierta, guardado al tocar: si la ficha se repinta en el mismo estado, no se cierra ni cambia. */
   const [porConfirmar, setPorConfirmar] = useState('')
-  const [destino, setDestino] = useState<DepositAnswer | null>(null)
+  const { destino, setDestino, horaVista, alAbrir } = useDestino(reservation.startsAt)
   const [siVino, setSiVino] = useState(false)
   const empezarDeNuevo = () => {
     setElegida(null)
@@ -126,7 +126,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
       contestar: async () => {
         const { deposit } = alNoVenir
         const marcada = await (deposit
-          ? reservationService.markNoShow(venueId, id, true, deposit)
+          ? reservationService.markNoShow(venueId, id, true, deposit, horaVista)
           : reservationService.markNoShow(venueId, id, true))
         pintar({ ...contestada, ...comoQuedo(marcada) })
         const title = t('toasts.noShowSuccess')
@@ -228,7 +228,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
                   onClick={() => {
                     const antes = confirma()
                     setElegida(cual)
-                    setDestino(null)
+                    alAbrir()
                     setPorConfirmar(antes)
                     if (!antes) correr(contestar)
                   }}

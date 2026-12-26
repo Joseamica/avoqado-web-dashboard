@@ -52,7 +52,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
 import type { DepositAnswer, RescheduleNotificationChannel, Reservation } from '@/types/reservation'
 import { avisoSinGuardar } from './avisoDeDevolucion'
-import { comoQuedo, depositoAlCancelar, depositoAlNoVenir, palabraDelDeposito, yaContestada } from './destinoDelDeposito'
+import { comoQuedo, depositoAlCancelar, depositoAlNoVenir, palabraDelDeposito, useDestino, yaContestada } from './destinoDelDeposito'
 import { useMesaDelGiro } from './mesa-del-giro'
 import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, dudaYaResuelta, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
 
@@ -108,8 +108,6 @@ function FichaDeReserva() {
   })
   const setHuboDuda = (valor: boolean) => queryClient.setQueryData(claveDeDuda(venueId, reservationId), valor)
   const [cancelReason, setCancelReason] = useState('')
-  // hz:0e9fdf20:D4: lo que se contestó en la ventana de cancelar sobre lo que ya pagó.
-  const [destino, setDestino] = useState<DepositAnswer | null>(null)
   const [rescheduleStart, setRescheduleStart] = useState('')
   const [rescheduleEnd, setRescheduleEnd] = useState('')
   const [rescheduleChannel, setRescheduleChannel] = useState<RescheduleNotificationChannel>('none')
@@ -130,6 +128,7 @@ function FichaDeReserva() {
     },
   })
   const { data: reservation, isLoading } = reservationQuery
+  const { destino, setDestino, horaVista, alAbrir } = useDestino(reservation?.startsAt)
 
   // Sin esto la miga de pan muestra el id crudo de la reserva
   // ("Reservaciones > Cmtcc2l1q0O09c9d2mc6uy4rt"): el fallback solo sabe humanizar el slug
@@ -157,7 +156,8 @@ function FichaDeReserva() {
         ? { title: t('toasts.alreadyChanged', { status: t(`status.${yaEsta}`) }) }
         : { title: tCommon('error'), description: data?.message || t('toasts.error'), variant: 'destructive' },
     )
-    if (!yaEsta && !['RESERVATION_CHANGED', 'DEPOSIT_NEEDS_ANSWER', 'DEPOSIT_ALREADY_ANSWERED'].includes(data?.code)) return
+    const yaNoEsLaQueVio = ['RESERVATION_CHANGED', 'APPOINTMENT_TIME_CHANGED', 'DEPOSIT_NEEDS_ANSWER', 'DEPOSIT_ALREADY_ANSWERED']
+    if (!yaEsta && !yaNoEsLaQueVio.includes(data?.code)) return
     setShowCancelDialog(false)
     setShowNoShowDialog(false)
     queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
@@ -221,7 +221,7 @@ function FichaDeReserva() {
     networkMode: 'always',
     mutationFn: (deposit: 'REFUND' | 'KEEP' | undefined) =>
       deposit
-        ? reservationService.markNoShow(venueId, reservationId!, undefined, deposit)
+        ? reservationService.markNoShow(venueId, reservationId!, undefined, deposit, horaVista)
         : reservationService.markNoShow(venueId, reservationId!),
     onSuccess: (marcada, deposit) => {
       pintarComoQuedo(marcada)
@@ -273,7 +273,7 @@ function FichaDeReserva() {
     // El folio y el motivo se fijan al tocar «Confirmar». Un solo envío, con plazo; repetirla sobre una ya cancelada contesta «ya estaba».
     mutationFn: ({ id, motivo, deposit }: { id: string; motivo?: string; deposit?: DepositAnswer }) =>
       deposit
-        ? reservationService.cancelReservation(venueId, id, motivo, deposit)
+        ? reservationService.cancelReservation(venueId, id, motivo, deposit, horaVista)
         : reservationService.cancelReservation(venueId, id, motivo),
     networkMode: 'always',
     onSuccess: (cancelada, { deposit }) => {
@@ -579,7 +579,7 @@ function FichaDeReserva() {
               className="shrink-0"
               disabled={anticipoEnCamino}
               onClick={() => {
-                setDestino(null)
+                alAbrir()
                 setShowNoShowDialog(true)
               }}
             >
@@ -606,7 +606,7 @@ function FichaDeReserva() {
               disabled={anticipoEnCamino}
               onClick={() => {
                 setHuboDuda(false)
-                setDestino(null)
+                alAbrir()
                 // La ficha pudo quedarse abierta: qué se puede contestar depende de la hora, y pudo pagar en ese rato.
                 queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservation.id] })
                 setShowCancelDialog(true)
