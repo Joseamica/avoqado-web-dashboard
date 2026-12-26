@@ -54,7 +54,7 @@ const agua = (stock: number, extra: object = {}) => [
     ...extra,
   },
 ]
-const LISTO = { data: { message: 'ok', data: {} } }
+const LISTO = { data: { message: 'ok', data: { currentStock: 12 } } }
 const SIN_RED = new Error('Network Error')
 const rechazo = (status: number, data: object) => Object.assign(new Error('x'), { response: { status, data } })
 const repetido = (quantity: number) =>

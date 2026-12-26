@@ -120,7 +120,7 @@ afterEach(() => {
 beforeEach(() => {
   ofertaActual.valor = OFERTA_V1_CON_LISTAS
   acceso.negados.clear()
-  ajustar.adjustStock.mockResolvedValue({ data: { message: 'ok' } })
+  ajustar.adjustStock.mockResolvedValue({ data: { message: 'ok', data: { currentStock: 12 } } })
   avisos.toast.mockReset()
   ajuste.props = []
   menu.getProducts.mockResolvedValue([conPiezas('a', 'Libreta')])
