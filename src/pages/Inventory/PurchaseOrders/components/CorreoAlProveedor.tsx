@@ -27,8 +27,8 @@ interface PorMandar {
   revision: number
   /** Algún intento de esta confirmación pudo salir. Eso ya no lo borra que el siguiente falle. */
   enDuda?: boolean
-  /** No salió otro: el de esta misma confirmación ya había salido. */
-  yaSalio?: boolean
+  /** No se mandó otro: esta misma confirmación ya se había usado. */
+  yaEstaba?: boolean
   /** Cómo terminó el último intento. Sin esto, la ventana todavía pregunta. */
   mensajes?: string[]
   reintentar?: boolean
@@ -76,9 +76,9 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
             : vieja,
       )
       void queryClient.invalidateQueries({ queryKey })
-      if (resultado.estado === 'ENVIADO' && resultado.yaEstaba && !confirmado.enDuda) {
-        // La ventana quedó abierta mientras la mandaba en otra pestaña: no salió otro. No se deduce si la orden cambió después.
-        setPorMandar({ ...confirmado, yaSalio: true, mensajes: [t('correo.yaSalio')], reintentar: false })
+      if (resultado.yaEstaba && !confirmado.enDuda) {
+        // La ventana quedó abierta mientras la mandaba en otra pestaña. Cómo terminó el último lo dice la ficha: aquí no se deduce nada.
+        setPorMandar({ ...confirmado, yaEstaba: true, mensajes: [t('correo.yaEstaba')], reintentar: false })
       } else if (resultado.estado === 'ENVIADO') {
         setPorMandar(null)
         toast({ description: t('correo.enviado', { correo: resultado.correo }) })
@@ -168,7 +168,7 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
               <AlertDialogTitle>
                 {sinTerminar
                   ? t('correo.pregunta', { proveedor: purchaseOrder.supplier?.name })
-                  : t(porMandar.yaSalio ? 'correo.tituloYaSalio' : porMandar.enDuda ? 'correo.tituloEnDuda' : 'correo.tituloNoSalio')}
+                  : t(porMandar.yaEstaba ? 'correo.tituloYaEstaba' : porMandar.enDuda ? 'correo.tituloEnDuda' : 'correo.tituloNoSalio')}
               </AlertDialogTitle>
               <AlertDialogDescription asChild>
                 <div className="space-y-1" role={sinTerminar ? undefined : 'alert'}>

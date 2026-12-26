@@ -270,19 +270,29 @@ it('sin permiso de editar: se lee cómo terminó, sin botón', () => {
   expect(boton('Mandar por correo')).not.toBeInTheDocument()
 })
 
-// Codex r4 a r6: la ventana quedó abierta mientras la mandaba desde otra pestaña, y quizá la cambió después.
-it('si esa confirmación ya había salido, dice que no se mandó otro; no «Correo enviado» ni que falló', async () => {
-  vi.spyOn(api, 'post').mockResolvedValue(
-    contesta({ estado: 'ENVIADO', correo: CORREO, yaEstaba: true, correoAlProveedor: info({ revision: 3, ultimo: intento('ENVIADO') }) }),
-  )
-  montar()
-  abrir()
-  fireEvent.click(boton('Mandar')!)
-  expect(await screen.findByText('No se mandó otro correo')).toBeTruthy()
-  expect(screen.getByText(/ya había salido/)).toBeTruthy()
-  expect(boton('common:retry')).toBeNull()
-  expect(toast).not.toHaveBeenCalled()
-})
+// Codex r4 a r7: la ventana quedó abierta mientras la mandaba desde otra pestaña, y quizá la cambió o la corrigió después.
+it.each(['ENVIADO', 'NO_SALIO'] as const)(
+  'si esa confirmación ya se había usado (%s) dice que no se mandó otro, sin repetir cómo terminó',
+  async estado => {
+    vi.spyOn(api, 'post').mockResolvedValue(
+      contesta({
+        estado,
+        correo: CORREO,
+        mensaje: 'El correo del proveedor no es válido.',
+        yaEstaba: true,
+        correoAlProveedor: info({ revision: 3 }),
+      }),
+    )
+    montar()
+    abrir()
+    fireEvent.click(boton('Mandar')!)
+    expect(await screen.findByText('No se mandó otro correo')).toBeTruthy()
+    expect(screen.getByText('Revisa cómo terminó el último, junto al proveedor.')).toBeTruthy()
+    expect(screen.queryByText(/no es válido/)).toBeNull()
+    expect(boton('common:retry')).toBeNull()
+    expect(toast).not.toHaveBeenCalled()
+  },
+)
 
 it('«Reintentar» tras una respuesta perdida sí confirma: ése es el que mandó', async () => {
   vi.spyOn(api, 'post')
