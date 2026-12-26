@@ -6,7 +6,7 @@
  * montándolo de verdad.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { OvertimeApprovalDialog } from '@/pages/Attendance/OvertimeApprovalDialog'
@@ -160,6 +160,90 @@ describe('OvertimeApprovalDialog', () => {
     )
     expect(await screen.findByRole('alert')).toHaveTextContent('loadError.title')
     expect(screen.queryByText('payroll.overtime.approve.empty')).toBeNull()
+  })
+
+  // hz:0e225ce4:D3 · el aviso de un error se quedaba pegado: salía al reabrir y también a la siguiente persona.
+  describe('el aviso de un error es de ESE intento', () => {
+    const MARCADO = 'payroll.overtime.approve.action'
+    const CONFLICTO = 'payroll.overtime.approve.conflict'
+    const FALLO = 'payroll.overtime.approve.failed'
+    const BETO = { staffVenueId: 'sv2', name: 'Beto' } as any
+    const deBeto = diaDelReporte({ staffVenueId: 'sv2', name: 'Beto', date: '2026-08-25' })
+    const error409 = Object.assign(new Error('409'), { response: { status: 409 } })
+
+    function abrir(dias: any[]) {
+      getReport.mockResolvedValue({ rows: dias, graceMinutes: 10, timezone: 'America/Mexico_City' } as any)
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const ventana = (persona: any) => (
+        <QueryClientProvider client={client}>
+          <OvertimeApprovalDialog venueId="venue-1" startDate="2026-08-24" endDate="2026-08-30" persona={persona} onClose={() => {}} />
+        </QueryClientProvider>
+      )
+      const { rerender } = render(ventana(PERSONA))
+      return (persona: any) => rerender(ventana(persona))
+    }
+
+    it('🔴 no le sale a la siguiente persona ni al volver a abrir a la misma', async () => {
+      approveOvertime.mockRejectedValue(error409)
+      const cambiarA = abrir([diaDelReporte(), deBeto])
+      fireEvent.click(await screen.findByText(MARCADO))
+      expect(await screen.findByText(CONFLICTO)).toBeInTheDocument()
+
+      cambiarA(null)
+      cambiarA(BETO)
+      expect(await screen.findByText('cal:2026-08-25')).toBeInTheDocument()
+      expect(screen.queryByText(CONFLICTO)).toBeNull()
+
+      cambiarA(null)
+      cambiarA(PERSONA)
+      expect(await screen.findByText('cal:2026-08-24')).toBeInTheDocument()
+      expect(screen.queryByText(CONFLICTO)).toBeNull()
+    })
+
+    it('🔴 un error que llega cuando ya se abrió a otra persona no le sale a ella', async () => {
+      let fallar!: (e: unknown) => void
+      approveOvertime.mockReturnValue(new Promise((_, no) => (fallar = no)) as any)
+      const cambiarA = abrir([diaDelReporte(), deBeto])
+      fireEvent.click(await screen.findByText(MARCADO))
+      cambiarA(null)
+      cambiarA(BETO)
+      expect(await screen.findByText('cal:2026-08-25')).toBeInTheDocument()
+      await act(async () => {
+        fallar(error409)
+        await new Promise(r => setTimeout(r, 30))
+      })
+      expect(screen.queryByText(CONFLICTO)).toBeNull()
+    })
+
+    it('🔴 si se perdió la respuesta pero SÍ quedó, enseña lo autorizado y no el error', async () => {
+      abrir([diaDelReporte({ overtimeApprovedUpdatedAt: null })])
+      approveOvertime.mockImplementation(async () => {
+        getReport.mockResolvedValue({
+          rows: [diaDelReporte({ overtimeApprovedMinutes: 120, overtimeApprovedUpdatedAt: '2026-08-31T10:00:00.000Z' })],
+        } as any)
+        throw new Error('Network Error')
+      })
+      fireEvent.click(await screen.findByText(MARCADO))
+      expect(await screen.findByText(/payroll.overtime.approve.current/)).toBeInTheDocument()
+      expect(screen.queryByText(FALLO)).toBeNull()
+    })
+
+    it('si de verdad no quedó, el error sigue a la vista', async () => {
+      approveOvertime.mockRejectedValue(new Error('Network Error'))
+      abrir([diaDelReporte({ overtimeApprovedUpdatedAt: null })])
+      fireEvent.click(await screen.findByText(MARCADO))
+      expect(await screen.findByText(FALLO)).toBeInTheDocument()
+      await waitFor(() => expect(getReport).toHaveBeenCalledTimes(2))
+      expect(screen.getByText(FALLO)).toBeInTheDocument()
+    })
+
+    it('🔴 si alguien cambió la jornada NO se refresca sola: hay que cerrar y abrir, para no firmar horas que nadie miró', async () => {
+      approveOvertime.mockRejectedValue(error409)
+      abrir([diaDelReporte()])
+      fireEvent.click(await screen.findByText(MARCADO))
+      expect(await screen.findByText(CONFLICTO)).toBeInTheDocument()
+      expect(getReport).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('sin persona no se pide nada', () => {

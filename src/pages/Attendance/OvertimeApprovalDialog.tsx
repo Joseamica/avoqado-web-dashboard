@@ -37,6 +37,8 @@ function hm(minutos: number): string {
   return m ? `${h}h ${m}m` : `${h}h`
 }
 
+const esConflicto = (error: unknown) => (error as any)?.response?.status === 409
+
 export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, onClose }: Props) {
   const { t } = useTranslation('attendance')
   const { formatCalendarDate } = useVenueDateTime()
@@ -53,13 +55,6 @@ export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, o
     enabled: !!persona,
   })
   const { data } = reporte
-
-  // Al cambiar de persona se limpia el borrador: si no, los minutos tecleados para uno
-  // aparecerían prellenados en el siguiente.
-  useEffect(() => {
-    setBorrador({})
-    setErrorDe({})
-  }, [persona?.staffVenueId])
 
   const dias = (data?.rows ?? [])
     .filter(r => r.staffVenueId === persona?.staffVenueId && r.overtimeMinutes > 0)
@@ -89,13 +84,34 @@ export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, o
         // horas nuevas y nacía «vigente» sin que nadie las hubiera mirado.
         ...(huella ? { expectedSourceFingerprint: huella } : {}),
       }),
-    onSuccess: () => {
+    onSettled: (_datos, error) => {
+      // 🔴 Con 409 NO se refresca aquí: se cierra y se vuelve a abrir, para que un segundo toque
+      // no firme horas que nadie miró.
+      if (esConflicto(error)) return
       // El reporte y la nómina leen lo mismo: los dos tienen que refrescarse, o la tabla de
-      // atrás seguiría mostrando el total viejo.
+      // atrás seguiría mostrando el total viejo. También tras un error: si se perdió la
+      // respuesta, pudo haber quedado autorizado.
       queryClient.invalidateQueries({ queryKey: ['attendance', 'report', venueId, startDate, endDate] })
       queryClient.invalidateQueries({ queryKey: ['attendance', 'payroll', venueId, startDate, endDate] })
     },
   })
+
+  // Al cambiar de persona, o al cerrar, se limpian el borrador y el error: si no, los minutos
+  // tecleados para uno, o su aviso en rojo, le saldrían al siguiente.
+  const { reset: olvidarIntento, variables: enviado } = autorizar
+  useEffect(() => {
+    setBorrador({})
+    setErrorDe({})
+    olvidarIntento()
+  }, [persona?.staffVenueId, olvidarIntento])
+
+  // Falló la respuesta, no el guardado: el día ya trae los minutos que se mandaron.
+  const siQuedo = dias.some(
+    d =>
+      d.date === enviado?.date &&
+      d.overtimeApprovedMinutes === enviado.minutes &&
+      d.overtimeApprovedUpdatedAt !== enviado.revision,
+  )
 
   function guardar(date: string, medidos: number, revision: string | null, huella: string | null) {
     const crudo = borrador[date]
@@ -195,11 +211,11 @@ export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, o
           </div>
         )}
 
-        {autorizar.isError && (
+        {autorizar.isError && !siQuedo && (
           <p role="alert" className="text-sm text-destructive">
             {/* 🔴 Un 409 no es "falló, reintenta": es "alguien más lo cambió y tu pantalla está
                 vieja". Decir lo genérico invitaría a apretar otra vez y volver a perder. */}
-            {(autorizar.error as any)?.response?.status === 409
+            {esConflicto(autorizar.error)
               ? t('payroll.overtime.approve.conflict')
               : t('payroll.overtime.approve.failed')}
           </p>
