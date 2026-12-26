@@ -305,7 +305,12 @@ export default function Attendance() {
                   <CorregirSalidaOlvidada entry={entry} venueId={venueId!} venueTimezone={venueTimezone} staffName={staffName(entry)} />
                 )}
                 {entry.agregadaAMano && can('attendance:manage') && (
-                  <QuitarChecada entry={entry} venueId={venueId!} staffName={staffName(entry)} />
+                  <QuitarChecada
+                    entry={entry}
+                    venueId={venueId!}
+                    staffName={staffName(entry)}
+                    cuando={`${formatDate(entry.clockInTime)} · ${formatTime(entry.clockInTime)} → ${formatTime(entry.clockOutTime!)}`}
+                  />
                 )}
               </CardContent>
             </Card>

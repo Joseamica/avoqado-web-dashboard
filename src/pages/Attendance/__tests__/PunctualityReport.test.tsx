@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PunctualityReport } from '@/pages/Attendance/PunctualityReport'
 import { attendanceService } from '@/services/attendance.service'
 
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'yo' } }) }))
 vi.mock('@/services/attendance.service', () => ({ attendanceService: { getReport: vi.fn() } }))
 vi.mock('@/utils/datetime', () => ({
   useVenueDateTime: () => ({ formatCalendarDate: (d: string) => `cal:${d}`, formatTime: () => '9:00 AM' }),

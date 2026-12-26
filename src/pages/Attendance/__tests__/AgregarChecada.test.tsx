@@ -11,6 +11,7 @@ import { teamService } from '@/services/team.service'
 vi.mock('@/services/attendance.service', () => ({ attendanceService: { agregarChecada: vi.fn(), quitarChecadaAgregada: vi.fn() } }))
 vi.mock('@/services/team.service', () => ({ teamService: { getTeamMembers: vi.fn() } }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'yo' } }) }))
 const toast = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 
@@ -52,6 +53,14 @@ describe('AgregarChecada', () => {
     )
     await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['attendance'] }))
     expect(toast).toHaveBeenCalledWith({ title: 'add.saved' })
+  })
+
+  it('la propia no se puede: lo dice antes de llenar todo y no deja mandar', () => {
+    montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={{ ...FALTA, staffId: 'yo' }} />)
+    fireEvent.click(screen.getByText('add.button'))
+    escribe('add.reason', 'Se me olvidó')
+    expect(screen.getByText('add.own')).toBeInTheDocument()
+    expect(screen.getByText('add.save')).toBeDisabled()
   })
 
   it('un turno de noche: avisa que la salida es del día siguiente y así la manda', async () => {
@@ -129,13 +138,14 @@ describe('AgregarChecada', () => {
 
 describe('QuitarChecada', () => {
   const abre = () => {
-    montar(<QuitarChecada entry={{ id: 'te1' }} venueId="v1" staffName="Ana" />)
+    montar(<QuitarChecada entry={{ id: 'te1' }} venueId="v1" staffName="Ana" cuando="18 dic · 9:00 → 18:00" />)
     fireEvent.click(screen.getByText('add.remove'))
   }
   it('pide confirmar antes de quitarla', async () => {
     quitar.mockResolvedValue(undefined)
     abre()
     expect(quitar).not.toHaveBeenCalled()
+    expect(screen.getByText('18 dic · 9:00 → 18:00')).toBeInTheDocument()
     fireEvent.click(screen.getByText('add.removeConfirm'))
     await waitFor(() => expect(quitar).toHaveBeenCalledWith('v1', 'te1'))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'add.removed' }))

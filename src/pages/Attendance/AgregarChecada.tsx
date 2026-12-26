@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { attendanceService, type TimeEntry } from '@/services/attendance.service'
@@ -48,13 +49,14 @@ const useGuardado = (setAbierto: (v: boolean) => void) => {
       setAbierto(false)
       releer()
     },
-    fallo: (error: any) =>
-      toast({ title: error?.response?.data?.message ?? (error?.response ? t('add.error') : t('add.noAnswer')), variant: 'destructive' }),
+    // Sin un motivo del servidor (se cortó, o un 502 del camino) no se sabe si se guardó: repetir es seguro y se dice.
+    fallo: (error: any) => toast({ title: error?.response?.data?.message ?? t('add.noAnswer'), variant: 'destructive' }),
   }
 }
 
 export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) {
   const { t, i18n } = useTranslation('attendance')
+  const { user } = useAuth()
   const [abierto, setAbierto] = useState(false)
   const [persona, setPersona] = useState<{ id: string; name: string } | null>(null)
   const [busca, setBusca] = useState('')
@@ -117,7 +119,9 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
       enviando.current = false
     },
   })
-  const completo = !!persona && !!dia && !!entrada && !!salida && motivo.trim().length >= 3
+  // Nadie agrega las suyas (el servidor lo niega): se dice aquí, antes de llenar todo.
+  const esMia = !!persona && persona.id === user?.id
+  const completo = !!persona && !esMia && !!dia && !!entrada && !!salida && motivo.trim().length >= 3
   const mandar = () => {
     if (enviando.current || !completo) return
     enviando.current = true
@@ -216,6 +220,11 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
                 />
               </div>
             </div>
+            {esMia && (
+              <p className="text-sm text-destructive" role="alert">
+                {t('add.own')}
+              </p>
+            )}
             {cruza && <p className="text-xs text-muted-foreground">{t('add.overnight')}</p>}
             <div className="space-y-2">
               <Label htmlFor="agregar-motivo">{t('add.reason')}</Label>
@@ -244,7 +253,15 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
   )
 }
 
-export function QuitarChecada({ entry, venueId, staffName }: { entry: Pick<TimeEntry, 'id'>; venueId: string; staffName: string }) {
+interface QuitarProps {
+  entry: Pick<TimeEntry, 'id'>
+  venueId: string
+  staffName: string
+  /** Su día y sus horas, como las dice el renglón: una persona puede tener varias agregadas. */
+  cuando: string
+}
+
+export function QuitarChecada({ entry, venueId, staffName, cuando }: QuitarProps) {
   const { t } = useTranslation('attendance')
   const [abierto, setAbierto] = useState(false)
   const enviando = useRef(false)
@@ -268,7 +285,10 @@ export function QuitarChecada({ entry, venueId, staffName }: { entry: Pick<TimeE
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('add.removeTitle', { name: staffName })}</AlertDialogTitle>
-            <AlertDialogDescription>{t('add.removeDescription')}</AlertDialogDescription>
+            <AlertDialogDescription>
+              <span className="block font-medium text-foreground">{cuando}</span>
+              {t('add.removeDescription')}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={quitar.isPending}>{t('add.cancel')}</AlertDialogCancel>
