@@ -32,7 +32,10 @@ describe('aBancos (hz:15ec4b14:D5): la misma regla que «Llega a tu banco» del 
     ['tarjeta de otra terminal: sin afiliación ni sello', { fundsFlow: null, merchantAccountId: null, ...sinCosto }, 0],
     ['QR viejo', { fundsFlow: undefined, merchantAccountId: null, source: 'QR_LEGACY', feeAmount: '0', ...sinCosto }, 0],
     ['tarjeta que no se cobró', { status: 'FAILED', ...sinCosto }, 0],
+    // Como `feesCents` del SERVIDOR: sin esto, dos cobros de $35 decían $68.25 aquí y $68.24 en el Resumen.
+    ['la comisión se redondea al centavo en cada cobro', { transactionCost: { venueChargeAmount: '0.875', venueFixedFee: '0' } }, 109.12],
+    ['y la que se devuelve, igual', { amount: '-100', tipAmount: '-10', transactionCost: { venueChargeAmount: '-0.875', venueFixedFee: '0' } }, -109.12],
   ])('%s', (_caso, extra, esperado) => {
-    expect(aBancos(cobro(extra))).toBeCloseTo(esperado, 2)
+    expect(aBancos(cobro(extra))).toBeCloseTo(esperado, 6)
   })
 })
