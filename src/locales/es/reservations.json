@@ -334,7 +334,6 @@
       "newDate": "Nueva fecha",
       "newStartTime": "Nueva hora de inicio",
       "newEndTime": "Nueva hora de fin",
-      "sameDuration": "Hora de fin: {{time}} (dura lo mismo que antes: {{min}} min)",
       "confirm": "Confirmar Reagenda",
       "notificationLabel": "Notificar al cliente",
       "channels": {

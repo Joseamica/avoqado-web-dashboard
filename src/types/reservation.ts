@@ -443,6 +443,8 @@ export interface RescheduleRequest {
   endsAt: string
   notificationChannel?: RescheduleNotificationChannel
   customMessage?: string
+  /** hz:4088e050:D3: los minutos que eligió la persona. Sin ella, donde se agenda por profesionista el SERVIDOR conserva los de la cita. */
+  duration?: number
   /**
    * hz:4088e050:D6: el horario del que se partió, tal cual lo mandó el SERVIDOR. Si alguien ya se lo cambió, no guarda y contesta 409
    * `APPOINTMENT_TIME_CHANGED` con el de hoy en su texto. Un SERVIDOR anterior lo ignora.

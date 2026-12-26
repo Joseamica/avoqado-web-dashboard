@@ -29,10 +29,14 @@ export function horaQueNoExiste(local: string, venueTimezone: string): boolean {
   return dt.toFormat("yyyy-MM-dd'T'HH:mm") !== local.slice(0, 16)
 }
 
-/** A qué hora termina, como instante UTC, si empieza a esa hora del negocio y dura lo mismo. `null` si el inicio falta o no existe. */
-export function finConLaMismaDuracion(inicio: string, minutos: number, venueTimezone: string): string | null {
-  const empieza = horaDelNegocioAUtc(inicio, venueTimezone)
-  return empieza && DateTime.fromISO(empieza, { zone: 'utc' }).plus({ minutes: minutos }).toISO()
+/** Un instante (y, si se piden, esos minutos después), en la hora del reloj del negocio, para el `<input type="datetime-local">`. */
+export function horaDelNegocio(instante: string, venueTimezone: string, minutosDespues = 0): string {
+  return DateTime.fromISO(instante, { zone: venueTimezone }).plus({ minutes: minutosDespues }).toFormat("yyyy-MM-dd'T'HH:mm")
+}
+
+/** Los minutos de un instante a otro; 0 si falta alguno. */
+export function minutosEntre(desde: string | null, hasta: string | null): number {
+  return desde && hasta ? Math.round((Date.parse(hasta) - Date.parse(desde)) / 60_000) : 0
 }
 
 /** «push» no le llega al cliente (no tiene app con avisos): no se ofrece. */

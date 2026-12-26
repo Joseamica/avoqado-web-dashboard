@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createInstance } from 'i18next'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -29,8 +29,7 @@ vi.mock('react-i18next', () => ({
         if (typeof p.code === 'string') return `${key}:${p.code}`
         // Los textos de «Sí llegó» llevan variables (nombre, clase, hora, cuántas): se ven en la salida para poder afirmarlas.
         const vars = Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'defaultValue'))
-        if (/^(undo(NoShow|CheckIn)|detail\.unpaidOrder|detail\.reschedule\.sameDuration)/.test(key) && Object.keys(vars).length > 0)
-          return `${key}:${JSON.stringify(vars)}`
+        if (/^(undo(NoShow|CheckIn)|detail\.unpaidOrder)/.test(key) && Object.keys(vars).length > 0) return `${key}:${JSON.stringify(vars)}`
       }
       return key
     },
@@ -46,11 +45,12 @@ vi.mock('@/hooks/use-current-venue', () => ({
   }),
 }))
 
+const zona = vi.hoisted(() => ({ valor: 'America/Mexico_City' }))
 vi.mock('@/utils/datetime', () => ({
   useVenueDateTime: () => ({
     formatDate: (d: string) => d?.split('T')[0] || d,
     formatTime: (d: string) => d?.split('T')[1]?.substring(0, 5) || d,
-    venueTimezone: 'America/Mexico_City',
+    venueTimezone: zona.valor,
   }),
 }))
 
@@ -76,7 +76,6 @@ const svc = vi.hoisted(() => ({
   complete: vi.fn(),
   cancelReservation: vi.fn(),
   markNoShow: vi.fn(),
-  getSettings: vi.fn(),
 }))
 vi.mock('@/services/reservation.service', () => ({ default: svc, reservationService: svc }))
 const clases = vi.hoisted(() => ({ getClassSessions: vi.fn() }))
@@ -148,7 +147,6 @@ const renderDetail = async (extra?: ReactNode) => {
 
 beforeEach(() => {
   svc.getReservation.mockImplementation(async () => mockReservation)
-  svc.getSettings.mockResolvedValue({ scheduling: { capacityMode: 'pacing' }, publicBooking: { showStaffPicker: false } })
   access.allowed = ['reservations:read', 'reservations:update', 'reservations:cancel']
 })
 
@@ -1103,6 +1101,7 @@ describe('ReservationDetail — Reagendar', () => {
     vi.clearAllMocks()
     svc.getReservation.mockImplementation(async () => mockReservation)
     svc.reschedule.mockResolvedValue({})
+    zona.valor = 'America/Mexico_City'
   })
 
   async function abrirReagendar() {
@@ -1180,46 +1179,65 @@ describe('ReservationDetail — Reagendar', () => {
     expect(svc.reschedule.mock.calls[0][2]).toMatchObject({ expectedStartsAt: alAbrir.startsAt, expectedEndsAt: alAbrir.endsAt })
     await waitFor(() => expect(screen.queryByText('detail.reschedule.confirm')).toBeNull())
     await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(leidas))
+  })
 
-  // hz:4088e050:D2: en una cita de un servicio donde se agenda por profesionista el SERVIDOR conserva la duración e ignora el fin.
-  describe('la cita que dura lo mismo', () => {
-    const cita = () => ({ ...createTestReservation('CONFIRMED'), productId: 'corte', duration: 90 })
+  // hz:4088e050:D3: alargar o acortar UNA cita. La ventana abría en blanco y había que volver a escribir las dos horas.
+  describe('la duración de una cita', () => {
+    const cita = { ...createTestReservation('CONFIRMED'), startsAt: '2026-11-12T16:00:00.000Z', endsAt: '2026-11-12T17:00:00.000Z' }
     const campos = () => document.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]')
-    const porProfesionista = { scheduling: { capacityMode: 'per_staff' }, publicBooking: { showStaffPicker: false } }
+    const horas = () => [...campos()].map(c => c.value)
+    const confirmar = () => screen.getByText('detail.reschedule.confirm').closest('button')!
 
-    it.each([
-      ['un lugar por profesionista', () => svc.getSettings.mockResolvedValue(porProfesionista)],
-      ['la clienta elige con quién', () => svc.getSettings.mockResolvedValue({ scheduling: {}, publicBooking: { showStaffPicker: true } })],
-      ['los Ajustes no se pudieron leer', () => svc.getSettings.mockRejectedValue(new Error('sin red'))],
-      ['los Ajustes siguen en camino', () => svc.getSettings.mockReturnValue(new Promise(() => {}))],
-    ])('no ofrece el fin y dice a qué hora termina: %s', async (_caso, ajustes) => {
-      ajustes()
-      mockReservation = cita()
+    it('abre con el horario que ya tiene; sin cambiarlo no se puede confirmar', async () => {
+      mockReservation = cita
       await abrirReagendar()
-      await waitFor(() => expect(campos()).toHaveLength(1))
-      expect(screen.getByText('detail.reschedule.confirm').closest('button')).toHaveProperty('disabled', true)
+      expect(horas()).toEqual(['2026-11-12T10:00', '2026-11-12T11:00'])
+      expect(confirmar().disabled).toBe(true)
+    })
 
-      fireEvent.change(campos()[0], { target: { value: '2026-11-12T15:00' } })
-      expect(screen.getByText('detail.reschedule.sameDuration:{"min":90,"time":"22:30"}')).toBeDefined()
-      fireEvent.click(screen.getByText('detail.reschedule.confirm'))
+    it('🔴 cambiar sólo el fin manda cuánto va a durar', async () => {
+      mockReservation = cita
+      await abrirReagendar()
+      fireEvent.change(campos()[1], { target: { value: '2026-11-12T11:30' } })
+      fireEvent.click(confirmar())
       await waitFor(() => expect(svc.reschedule).toHaveBeenCalledTimes(1))
       expect(svc.reschedule.mock.calls[0][2]).toMatchObject({
-        startsAt: '2026-11-12T21:00:00.000Z',
-        endsAt: '2026-11-12T22:30:00.000Z',
+        startsAt: '2026-11-12T16:00:00.000Z',
+        endsAt: '2026-11-12T17:30:00.000Z',
+        duration: 90,
       })
     })
 
-    it('sin servicio, o donde no se agenda por profesionista, el fin se sigue eligiendo', async () => {
-      mockReservation = cita()
+    it('al mover el inicio el fin se mueve igual, también si el campo quedó vacío mientras se escribía', async () => {
+      mockReservation = cita
       await abrirReagendar()
-      await waitFor(() => expect(campos()).toHaveLength(2))
-      cleanup()
+      fireEvent.change(campos()[1], { target: { value: '2026-11-12T11:30' } })
+      fireEvent.change(campos()[0], { target: { value: '' } })
+      fireEvent.change(campos()[0], { target: { value: '2026-11-13T23:00' } })
+      expect(horas()).toEqual(['2026-11-13T23:00', '2026-11-14T00:30'])
+    })
 
-      svc.getSettings.mockResolvedValue(porProfesionista)
-      mockReservation = { ...cita(), productId: null }
+    it('un fin antes del inicio lo dice y no deja confirmar', async () => {
+      mockReservation = cita
       await abrirReagendar()
-      await waitFor(() => expect(svc.getSettings).toHaveBeenCalled())
-      expect(campos()).toHaveLength(2)
+      fireEvent.change(campos()[1], { target: { value: '2026-11-12T09:00' } })
+      expect(screen.getByText('form.validation.endAfterStart')).toBeDefined()
+      expect(confirmar().disabled).toBe(true)
+      // Mover el inicio lo deja otra vez con lo que duraba.
+      fireEvent.change(campos()[0], { target: { value: '2026-11-12T12:00' } })
+      expect(horas()).toEqual(['2026-11-12T12:00', '2026-11-12T13:00'])
+      expect(screen.queryByText('form.validation.endAfterStart')).toBeNull()
+    })
+
+    it('la noche que se atrasa el reloj en la frontera, cambiar el fin no mueve el inicio', async () => {
+      zona.valor = 'America/Tijuana'
+      // La segunda 1:30 de esa noche.
+      mockReservation = { ...cita, startsAt: '2027-11-07T09:30:00.000Z', endsAt: '2027-11-07T10:30:00.000Z' }
+      await abrirReagendar()
+      fireEvent.change(campos()[1], { target: { value: '2027-11-07T03:30' } })
+      fireEvent.click(confirmar())
+      await waitFor(() => expect(svc.reschedule).toHaveBeenCalledTimes(1))
+      expect(svc.reschedule.mock.calls[0][2]).toMatchObject({ startsAt: '2027-11-07T09:30:00.000Z', endsAt: '2027-11-07T11:30:00.000Z' })
     })
   })
 

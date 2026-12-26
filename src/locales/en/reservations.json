@@ -334,7 +334,6 @@
       "newDate": "New date",
       "newStartTime": "New start time",
       "newEndTime": "New end time",
-      "sameDuration": "End time: {{time}} (same length as before: {{min}} min)",
       "confirm": "Confirm Reschedule",
       "notificationLabel": "Notify customer",
       "channels": {
