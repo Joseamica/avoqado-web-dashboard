@@ -30,7 +30,6 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'reports:export': 'completo',
   // Liquidaciones
   'settlements:read': 'ampliado',
-  'settlements:simulate': 'ampliado',
   // Contabilidad
   'accounting:read': 'ampliado',
   'accounting:reconcile': 'completo',
@@ -49,11 +48,6 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'menu:update': 'ampliado',
   'menu:delete': 'ampliado',
   'menu:import': 'completo',
-  // Productos
-  'products:read': 'basico',
-  'products:create': 'completo',
-  'products:update': 'completo',
-  'products:delete': 'completo',
   // Órdenes
   'orders:read': 'basico',
   'orders:read-all': 'basico',
@@ -202,7 +196,6 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'calendar:view_status': 'ampliado',
   // Gestión de Equipo
   'teams:read': 'basico',
-  'teams:create': 'ampliado',
   'teams:update': 'ampliado',
   'teams:delete': 'ampliado',
   'teams:invite': 'ampliado',
@@ -239,7 +232,6 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'venues:edit-info': 'completo',
   // Módulos y funciones
   'features:read': 'ampliado',
-  'features:update': 'ampliado',
   // Notificaciones
   'notifications:send': 'ampliado',
   // Facturación y Suscripciones
@@ -269,9 +261,7 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'customer-groups:delete': 'ampliado',
   // Programa de Lealtad
   'loyalty:read': 'basico',
-  'loyalty:create': 'ampliado',
   'loyalty:update': 'ampliado',
-  'loyalty:delete': 'ampliado',
   'loyalty:redeem': 'ampliado',
   'loyalty:adjust': 'ampliado',
   'loyalty:expire': 'ampliado',
@@ -313,8 +303,6 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'marketing:send': 'completo',
   // Configuración de Terminal
   'tpv-terminal:settings': 'completo',
-  // Dispositivos TPV
-  'tpv-devices:manage': 'completo',
   // Turnos TPV
   'tpv-shifts:create': 'basico',
   'tpv-shifts:close': 'basico',
@@ -323,27 +311,22 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   // Restablecer de Fábrica (CRÍTICO)
   'tpv-factory-reset:execute': 'completo',
   // Órdenes TPV (Avanzado)
-  'tpv-orders:void': 'ampliado',
   'tpv-orders:discount': 'ampliado',
   // Pagos TPV (Avanzado)
   'tpv-payments:pay-later': 'basico',
   // Mesas TPV
-  'tpv-tables:assign': 'basico',
   'tpv-tables:write': 'ampliado',
   'tpv-tables:delete': 'ampliado',
   // Elementos del Piso
-  'tpv-floor-elements:read': 'ampliado',
   'tpv-floor-elements:write': 'ampliado',
   'tpv-floor-elements:delete': 'ampliado',
   // Productos TPV (Scan & Go)
-  'tpv-products:read': 'ampliado',
   'tpv-products:write': 'ampliado',
   // Control de Tiempo
   'tpv-time-entries:read': 'ampliado',
   'tpv-time-entries:write': 'basico',
   // Reportes TPV
   'tpv-reports:read': 'ampliado',
-  'tpv-reports:export': 'completo',
   'tpv-reports:pay-later-aging': 'ampliado',
   // Mensajes TPV
   'tpv-messages:read': 'ampliado',
@@ -371,7 +354,6 @@ export const CASILLAS_DE_DINERO: readonly string[] = [
   'payments:refund-to-cash',
   'orders:comp',
   'orders:void',
-  'tpv-orders:void',
   'tpv-orders:discount',
   'discounts:apply',
   'area-tickets:confirm-external',
@@ -394,7 +376,6 @@ export const CASILLAS_DE_DINERO: readonly string[] = [
   'referral:void-manual',
   'referral:fulfill-courtesy',
   'accounting:reconcile',
-  'settlements:simulate',
   'creditPacks:delete',
   'giftCards:manage',
   'loyalty:adjust',
