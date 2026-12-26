@@ -65,6 +65,7 @@ import { MapPin } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { nombreDeMarca } from '@/lib/nombreDeMarca'
+import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { ReceiptUrls } from '@/constants/receipt'
 import { useAccess } from '@/hooks/use-access'
 import { useCommissionByPayment } from '@/hooks/useCommissions'
@@ -816,7 +817,7 @@ export default function PaymentId() {
                         ? t('methods.cash')
                         : payment?.method === 'DIGITAL_WALLET'
                         ? t('methods.digitalWallet')
-                        : payment?.method || 'N/A'}
+                        : payment?.method ? etiquetaDeMetodo(payment.method, t) : 'N/A'}
                     </span>
                   </span>
                 </div>
@@ -941,7 +942,7 @@ export default function PaymentId() {
                     ? t('methods.cash')
                     : payment?.method === 'DIGITAL_WALLET'
                     ? t('methods.digitalWallet')
-                    : payment?.method || 'N/A'}
+                    : payment?.method ? etiquetaDeMetodo(payment.method, t) : 'N/A'}
                 </span>
               </div>
               {getTableInfo(payment) && (
