@@ -384,8 +384,9 @@ function FichaDeCategoria() {
   const noSeQuita = (id: string) => idsDeVariantes.has(id) || (sinCategoria && enElServidor.has(id))
 
   return (
-    <div className="p-4">
-      <div className="flex flex-row justify-between">
+    <div className="px-4 pb-4">
+      {/* Pegado debajo de las pestañas del menú (h-14), como en la página del producto (hz:0f92f3e4:D4). */}
+      <div className="md:sticky top-14 z-10 -mx-4 flex flex-wrap justify-between gap-2 border-b border-border bg-background px-4 pt-4 pb-2">
         <div className="space-x-4 flex-row-center">
           <Link to={from}>
             <ArrowLeft />
@@ -423,7 +424,6 @@ function FichaDeCategoria() {
               })
             }}
           />
-          <Button variant="outline">{t('categoryDetail.buttons.duplicate')}</Button>
           <LoadingButton
             disabled={!form.formState.isDirty || saveCategory.isPending}
             loading={saveCategory.isPending}
@@ -434,8 +434,7 @@ function FichaDeCategoria() {
           </LoadingButton>
         </div>
       </div>
-      <Separator marginBottom="4" marginTop="2" />
-      <div className="mt-4">
+      <div className="mt-8">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
             {/* Print station default — self-hides (incl. its own card) when the venue has no active stations */}

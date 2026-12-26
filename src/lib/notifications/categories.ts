@@ -275,7 +275,7 @@ export const notificationCategories: NotificationCategory[] = [
   {
     id: 'reservations',
     icon: 'CalendarDays',
-    description: 'No-show summaries and arrivals that need review',
+    description: 'Online table bookings, no-show summaries and arrivals that need review',
     types: [
       {
         type: NotificationType.RESERVATION_NO_SHOW_SUMMARY,
@@ -296,6 +296,16 @@ export const notificationCategories: NotificationCategory[] = [
         canDisable: false,
         availableChannels: [NotificationChannel.EMAIL],
         description: 'An arrival was corrected and something is left for a person to check',
+      },
+      {
+        // Se puede apagar entero. Prendido, la campanita siempre llega: sólo se elige el correo.
+        type: NotificationType.RESERVATION_ONLINE_TABLE,
+        defaultEnabled: true,
+        defaultChannels: [NotificationChannel.IN_APP, NotificationChannel.EMAIL],
+        defaultPriority: NotificationPriority.NORMAL,
+        canDisable: true,
+        availableChannels: [NotificationChannel.EMAIL],
+        description: 'A guest booked, changed or cancelled a table online',
       },
     ],
   },

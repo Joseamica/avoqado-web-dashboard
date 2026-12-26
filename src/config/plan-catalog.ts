@@ -48,7 +48,7 @@ export const PLAN_TIERS: PlanTierDef[] = [
     priceMonthly: 0,
     priceAnnual: 0,
     checkout: 'current',
-    featureKeys: ['pos', 'menuOrders', 'inventoryBasic', 'dailyReports', 'chatbotBeta', 'seats2'],
+    featureKeys: ['pos', 'menuOrders', 'inventoryBasic', 'dailyReports', 'chatbotBeta', 'seats2', 'multiVenueView'],
     includes: ['CHATBOT'], // AVAILABLE_BALANCE moved to PRO (founder: available balance = PRO)
   },
   {

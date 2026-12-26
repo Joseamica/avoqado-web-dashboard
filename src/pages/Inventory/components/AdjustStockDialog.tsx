@@ -16,8 +16,10 @@ import { Loader2, AlertCircle, AlertTriangle, Info } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { MOVEMENT_TYPE_OPTIONS } from '@/lib/inventory-constants'
 import { invalidateStockOverviewQueries } from '@/lib/queryKeys/inventory'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/inventoryWaste'
 import { WasteReasonSelect } from './WasteReasonSelect'
+import { useAjusteUnaSolaVez } from '../useAjusteUnaSolaVez'
 import { useWasteSubmission } from './useWasteSubmission'
 
 interface AdjustStockDialogProps {
@@ -49,12 +51,13 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
     () => (rawMaterial ? { kind: 'ingredient' as const, id: rawMaterial.id, unit: rawMaterial.unit } : null),
     [rawMaterial],
   )
+  const { ajustar, dialogo } = useAjusteUnaSolaVez()
   // «Desperdicio» (SPOILAGE) es MERMA: folio estable y sin bloqueo por existencia (D4).
   const waste = useWasteSubmission({
     venueId,
     target,
     type: 'SPOILAGE',
-    send: payload => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, payload),
+    send: payload => ajustar(lastSeenMovementId => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, { ...payload, lastSeenMovementId })),
     onSuccess: () => onOpenChange(false),
   })
   const { restart } = waste
@@ -80,33 +83,48 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
     }
   }, [open, reset, restart])
 
-  // Todo lo que NO es merma sigue exactamente como antes.
+  // Lo que NO es merma: cada ventana es UN ajuste, con su llave (hz:5b427945:D1, `useAjusteUnaSolaVez`).
+  const { llave } = useLlaveDeLaVentana(open)
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const adjustStockMutation = useMutation({
-    mutationFn: (data: AdjustStockDto) => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, data),
-    onSuccess: () => {
+    mutationFn: (data: AdjustStockDto) =>
+      ajustar(lastSeenMovementId => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, { ...data, lastSeenMovementId }, llave), {
+        nombre: rawMaterial!.name,
+        cantidad: data.quantity,
+      }),
+    // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
+    networkMode: 'always',
+    // También si no se guardó o no se supo: lo que la ventana enseñaba pudo cambiar.
+    onSettled: () => {
       if (venueId && rawMaterial?.id) {
         invalidateStockOverviewQueries(queryClient, venueId, {
           kind: 'ingredient',
           id: rawMaterial.id,
         })
       }
-      toast({
-        title: t('rawMaterials.messages.stockAdjusted'),
-        variant: 'default',
-      })
+    },
+    onSuccess: respuesta => {
+      if (respuesta) {
+        toast({
+          title: t('rawMaterials.messages.stockAdjusted'),
+          variant: 'default',
+        })
+      }
       onOpenChange(false)
       reset(EMPTY_FORM)
     },
     onError: (error: any) => {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Failed to adjust stock',
+        description: error.response?.data?.message || t('adjustOnce.failed'),
         variant: 'destructive',
       })
     },
   })
 
   const onSubmit = (values: AdjustFormValues) => {
+    // Mientras la ventana se va de la pantalla, su formulario todavía recibe un Enter.
+    if (!open) return
     if (values.type === 'SPOILAGE') {
       if (!values.wasteReason || !hasWasteQuantity(values.quantity)) return
       waste.submit({
@@ -118,10 +136,10 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
       return
     }
     const { wasteReason: _wasteReason, ...data } = values
-    adjustStockMutation.mutate(data)
+    void conCandado(() => adjustStockMutation.mutateAsync(data)).catch(() => {}) // El error ya lo dijo `onError`.
   }
 
-  if (!rawMaterial) return null
+  if (!rawMaterial) return dialogo
 
   const unit = rawMaterial.unit
   const currentStock = Number(rawMaterial.currentStock)
@@ -138,7 +156,8 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
   const wasteQuantityIsZero = isWaste && quantity === 0
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    // Mientras se guarda no se cierra: lo que conteste es de ESTE ajuste.
+    <Dialog open={open} onOpenChange={abierta => (abierta || !isPending) && onOpenChange(abierta)}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{t('rawMaterials.adjustStock')}</DialogTitle>
@@ -287,6 +306,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
           </DialogFooter>
         </form>
       </DialogContent>
+      {dialogo}
     </Dialog>
   )
 }

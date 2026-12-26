@@ -1,0 +1,114 @@
+// El panel de varios negocios: una sola respuesta con las cifras de todas las sucursales del dueño. Los tipos son los que contesta
+// el SERVIDOR, con sus mismos nombres.
+import api from '@/api'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
+
+export interface PanelQuery {
+  period: 'today' | 'yesterday' | 'custom'
+  /** 'YYYY-MM-DD', días de negocio; sólo viajan con `custom`. */
+  from?: string
+  to?: string
+  venueIds?: string[]
+}
+
+export type PanelScope = { kind: 'ALL' } | { kind: 'ORGANIZATION'; organizationId: string }
+
+export interface Cifras {
+  netSales: number
+  grossSales: number
+  discounts: number
+  refunds: number
+  unpaid: number
+  transactions: number
+  averageSale: number
+  /** Lo cobrado con lo que se calcula `averageSale`: la de varias sucursales sale de sumar esto, no de sus medias. */
+  collected: number
+}
+
+export interface RenglonDeSucursal {
+  venueId: string
+  slug: string
+  name: string
+  organizationId: string
+  currency: string
+  timezone: string
+  state: 'open' | 'suspended' | 'closed' | 'never_sold'
+  /** `null` = no se pudo leer; nunca es 0. */
+  current: Cifras | null
+  compare: Cifras | null
+  /** No viaja si no se pudo leer; `null` = nunca ha vendido. */
+  lastSaleAt?: string | null
+}
+
+export type Cubeta = 'hour' | 'day' | 'month'
+
+export interface TopProduct {
+  organizationId: string
+  name: string
+  venues: number
+  quantity: number
+  revenue: number
+  currency: string
+}
+
+export type PanelAlert =
+  | { type: 'NO_SALES'; venueId: string; since: string; expected: number }
+  /** `venues`: cuáles son, de la que lleva más tiempo sin vender a la que menos. */
+  | { type: 'MANY_NO_SALES'; count: number; of: number; venues: { venueId: string; since: string }[] }
+  | { type: 'TERMINAL_OFFLINE'; venueId: string; terminalName: string; since: string }
+
+export interface PanelAlerts {
+  /** Hasta 100. */
+  items: PanelAlert[]
+  total: number
+}
+
+export interface PanelDeNegocios {
+  asOf: string
+  period: {
+    kind: 'today' | 'yesterday' | 'custom'
+    from: string
+    to: string
+    untilSameTime: boolean
+    compareFrom: string
+    compareTo: string
+    compareMode: 'same_weekday' | 'previous_period'
+    /** La zona de estas fechas: la de más sucursales suyas, contando las cerradas que no se ven. */
+    timezone: string
+  }
+  /** `null` si no se leyó ninguna sucursal de esa moneda. */
+  totals: { currency: string; current: Cifras | null; compare: Cifras | null }[]
+  series: { unit: Cubeta; currency: string; points: { key: string; current: number; compare: number | null }[] }[]
+  organizations: { id: string; name: string }[]
+  venues: RenglonDeSucursal[]
+  /** Todas las suyas, también las cerradas: no cambian con las fechas ni con las que se pidan. */
+  venueOptions: { venueId: string; name: string; organizationName: string; closed: boolean }[]
+  venuesTotal: number
+  truncated: boolean
+  /** venueIds cuya cifra no se pudo leer. */
+  incomplete: string[]
+  /** No viaja si el periodo no es hoy. */
+  alerts?: PanelAlerts | null
+  topProducts: TopProduct[] | null
+}
+
+export async function getBusinessPanel(
+  scope: PanelScope,
+  { period, from, to, venueIds }: PanelQuery,
+  lectura?: ConfigDeLectura,
+): Promise<PanelDeNegocios> {
+  const config = {
+    ...lectura,
+    params: {
+      period,
+      ...(period === 'custom' && { from, to }),
+      ...(venueIds?.length && { venueIds: venueIds.join(',') }),
+    },
+  }
+  // Cada ruta va escrita en su llamada: así `check:endpoints` las ve.
+  const response =
+    scope.kind === 'ORGANIZATION'
+      ? await api.get<{ data: PanelDeNegocios }>(`/api/v1/dashboard/organizations/${scope.organizationId}/panel`, config)
+      : await api.get<{ data: PanelDeNegocios }>('/api/v1/dashboard/my-businesses/overview', config)
+  return response.data.data
+}

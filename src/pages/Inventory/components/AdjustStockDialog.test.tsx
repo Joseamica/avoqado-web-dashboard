@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import es from '@/locales/es/inventory.json'
 import esCommon from '@/locales/es/common.json'
 import type { RawMaterial } from '@/services/inventory.service'
+import { RATO_DEL_DOBLE_CLIC_MS } from '@/lib/llaveDeEnvio'
 import { AdjustStockDialog } from './AdjustStockDialog'
 
 /**
@@ -24,7 +25,9 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+const toast = vi.fn()
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (...a: unknown[]) => toast(...a) }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: () => '9:55' }) }))
 vi.mock('@/hooks/use-unit-translation', () => ({
   useUnitTranslation: () => ({ formatUnitWithQuantity: (_q: number, unit: string) => unit.toLowerCase() }),
 }))
@@ -41,9 +44,10 @@ const harina = (currentStock: number) =>
 function renderDialog(stock = 1) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const rawMaterial = harina(stock)
+  const onOpenChange = vi.fn()
   const ui = (open: boolean) => (
     <QueryClientProvider client={qc}>
-      <AdjustStockDialog open={open} onOpenChange={() => {}} rawMaterial={rawMaterial} />
+      <AdjustStockDialog open={open} onOpenChange={onOpenChange} rawMaterial={rawMaterial} />
     </QueryClientProvider>
   )
   const utils = render(ui(true))
@@ -54,13 +58,13 @@ function renderDialog(stock = 1) {
     utils.rerender(ui(false))
     utils.rerender(ui(true))
   }
-  return { guardar, reabrir, formulario: () => guardar().closest('form') as HTMLFormElement }
+  return { guardar, reabrir, cerrar: () => utils.rerender(ui(false)), onOpenChange, formulario: () => guardar().closest('form') as HTMLFormElement }
 }
 const cantidad = (value: string) => fireEvent.change(screen.getByRole('spinbutton'), { target: { value } })
 
 describe('AdjustStockDialog (ingredientes)', () => {
   it('D4: «Desperdicio» mayor que la existencia NO bloquea y viaja con código, folio y cantidad negativa', async () => {
-    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: { currentStock: 12 } } })
     const user = userEvent.setup()
     const { guardar } = renderDialog()
     await user.selectOptions(screen.getByRole('combobox', { name: 'adjustmentType' }), 'SPOILAGE')
@@ -74,6 +78,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
       quantity: -3,
       reasonCode: 'EXPIRED',
       idempotencyKey: expect.stringMatching(UUID),
+      lastSeenMovementId: null,
     })
   })
 
@@ -92,14 +97,14 @@ describe('AdjustStockDialog (ingredientes)', () => {
   })
 
   it('un uso (USAGE) viaja exactamente como hoy', async () => {
-    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: { currentStock: 12 } } })
     const user = userEvent.setup()
     const { guardar } = renderDialog()
     await user.selectOptions(screen.getByRole('combobox', { name: 'adjustmentType' }), 'USAGE')
     cantidad('-1')
     await user.click(guardar())
     await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(1))
-    expect(adjustStock.mock.calls[0][2]).toEqual({ type: 'USAGE', quantity: -1, reason: '', reference: '' })
+    expect(adjustStock.mock.calls[0][2]).toEqual({ type: 'USAGE', quantity: -1, reason: '', reference: '', lastSeenMovementId: null })
   })
 
   // Un «Uso» es costo de ventas: sumando existencia lo borraría (hz:77bc0e80:D41). El SERVIDOR también lo rechaza.
@@ -155,7 +160,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
   // Dos clics en el MISMO tick (nunca `user.dblClick`: React deshabilita el botón entre clics y el
   // sabotaje del candado no se cazaría).
   it('dos clics seguidos mandan UNA sola merma', async () => {
-    adjustStock.mockImplementation(() => new Promise(r => setTimeout(() => r({ data: { success: true, data: {} } }), 30)))
+    adjustStock.mockImplementation(() => new Promise(r => setTimeout(() => r({ data: { success: true, data: { currentStock: 12 } } }), 30)))
     const user = userEvent.setup()
     const { guardar } = renderDialog()
     await user.selectOptions(screen.getByRole('combobox', { name: 'adjustmentType' }), 'SPOILAGE')
@@ -199,7 +204,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
   // negativa (hueco legacy). Con D4 la merma se registra igual — el servidor no toca la existencia y
   // todo queda «sin existencia» —, mientras que un AJUSTE sí se sigue bloqueando.
   it('D4: con la existencia en NEGATIVO la merma se puede guardar; un ajuste no', async () => {
-    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: { currentStock: 12 } } })
     const user = userEvent.setup()
     const { guardar } = renderDialog(-2)
     // Un AJUSTE que hunde más la existencia sigue bloqueado (−2 − 1 = −3).
@@ -212,5 +217,132 @@ describe('AdjustStockDialog (ingredientes)', () => {
     await user.click(guardar())
     await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(1))
     expect(adjustStock.mock.calls[0][2]).toMatchObject({ type: 'SPOILAGE', quantity: -3, reasonCode: 'EXPIRED' })
+  })
+})
+
+/** hz:5b427945:D1 · El mismo ajuste no entra dos veces, aunque se pierda la respuesta o se capture otra vez. */
+describe('AdjustStockDialog: se guarda una sola vez', () => {
+  const LISTO = { data: { success: true, message: 'ok', data: { currentStock: 12 } } }
+  const rechazo = (status: number, data: object) => Object.assign(new Error('x'), { response: { status, data } })
+  const REPETIDO = rechazo(409, {
+    message: 'x',
+    code: 'STOCK_ADJUST_LOOKS_REPEATED',
+    details: { lastMovementId: 'm1', itemName: 'Harina', quantity: 5, count: 1, createdAt: '2026-12-26T15:55:00Z', createdByName: 'Ana Ruiz' },
+  })
+  const llaves = () => adjustStock.mock.calls.map(c => c[3])
+  const cuerpos = () => adjustStock.mock.calls.map(c => c[2])
+  /** La pregunta no se contesta en su primer medio segundo (el segundo clic de un doble clic). */
+  const contestar = async (boton: string) => {
+    const b = await screen.findByRole('button', { name: boton })
+    await new Promise(r => setTimeout(r, RATO_DEL_DOBLE_CLIC_MS + 50))
+    fireEvent.click(b)
+  }
+  const guardarCinco = (v: ReturnType<typeof renderDialog>) => {
+    cantidad('5')
+    fireEvent.click(v.guardar())
+  }
+
+  it('lleva la llave de la ventana, dice que no ha visto otro y cierra al guardar', async () => {
+    adjustStock.mockResolvedValue(LISTO)
+    const v = renderDialog()
+    guardarCinco(v)
+    await waitFor(() => expect(v.onOpenChange).toHaveBeenCalledWith(false))
+    expect(adjustStock.mock.calls).toEqual([['v1', 'rm9', { type: 'ADJUSTMENT', quantity: 5, reason: '', reference: '', lastSeenMovementId: null }, expect.stringMatching(UUID)]])
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: es.rawMaterials.messages.stockAdjusted }))
+  })
+
+  it('se pierde la respuesta: «Reintentar» manda la misma llave y el mismo cuerpo', async () => {
+    adjustStock.mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue(LISTO)
+    const v = renderDialog()
+    guardarCinco(v)
+    await contestar(es.adjustOnce.retry)
+    await waitFor(() => expect(v.onOpenChange).toHaveBeenCalledWith(false))
+    expect(adjustStock).toHaveBeenCalledTimes(2)
+    expect(llaves()[1]).toBe(llaves()[0])
+    expect(cuerpos()[1]).toEqual(cuerpos()[0])
+  })
+
+  it('se pierde la respuesta y cierra: no dice «guardado»; abrirla otra vez es otra llave y el SERVIDOR pregunta', async () => {
+    adjustStock.mockRejectedValueOnce(new Error('Network Error')).mockRejectedValueOnce(REPETIDO)
+    const v = renderDialog()
+    guardarCinco(v)
+    await contestar(es.adjustOnce.close)
+    await waitFor(() => expect(v.onOpenChange).toHaveBeenCalledWith(false))
+    expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: es.rawMaterials.messages.stockAdjusted }))
+    v.reabrir()
+    await new Promise(r => setTimeout(r, RATO_DEL_DOBLE_CLIC_MS + 50)) // Nadie reabre y teclea en medio segundo: es el candado del doble clic.
+    guardarCinco(v)
+    expect(await screen.findByText(/Ana Ruiz ya guardó un ajuste igual de Harina/)).toBeInTheDocument()
+    expect(llaves()[1]).not.toBe(llaves()[0])
+    await contestar(es.adjustOnce.no)
+    await waitFor(() => expect(v.onOpenChange).toHaveBeenCalledTimes(2))
+    expect(adjustStock).toHaveBeenCalledTimes(2)
+  })
+
+  it('«Sí, guardar otro» lo manda diciendo cuál vio', async () => {
+    adjustStock.mockRejectedValueOnce(REPETIDO).mockResolvedValue(LISTO)
+    const v = renderDialog()
+    guardarCinco(v)
+    await contestar(es.adjustOnce.yes)
+    await waitFor(() => expect(v.onOpenChange).toHaveBeenCalledWith(false))
+    expect(cuerpos().map(c => c.lastSeenMovementId)).toEqual([null, 'm1'])
+  })
+
+  it('un «no» claro deja la ventana abierta para corregir, con la misma llave', async () => {
+    adjustStock.mockRejectedValueOnce(rechazo(400, { message: 'No alcanza' })).mockResolvedValue(LISTO)
+    const v = renderDialog()
+    guardarCinco(v)
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'No alcanza' })))
+    expect(v.onOpenChange).not.toHaveBeenCalled()
+    cantidad('4')
+    fireEvent.click(v.guardar())
+    await waitFor(() => expect(v.onOpenChange).toHaveBeenCalledWith(false))
+    expect(llaves()).toEqual([expect.stringMatching(UUID), llaves()[0]])
+  })
+
+  it('mientras se guarda no se cierra con Escape, y dos clics mandan uno', async () => {
+    adjustStock.mockReturnValue(new Promise(() => {}))
+    const v = renderDialog()
+    cantidad('5')
+    const b = v.guardar()
+    fireEvent.click(b)
+    fireEvent.click(b)
+    await waitFor(() => expect(b).toBeDisabled())
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(v.onOpenChange).not.toHaveBeenCalled()
+    expect(adjustStock).toHaveBeenCalledTimes(1)
+  })
+
+  it('ya cerrada (mientras se va de la pantalla) un Enter no guarda nada', async () => {
+    // jsdom no anima: sin esto la ventana se quita al instante y no habría dónde dar Enter.
+    const estilo = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((nodo, pseudo) => {
+      const animationName = (nodo as HTMLElement).dataset?.state === 'closed' ? 'salir' : 'entrar'
+      return new Proxy(estilo(nodo, pseudo), { get: (o, k) => (k === 'animationName' ? animationName : Reflect.get(o, k, o)) })
+    })
+    const v = renderDialog()
+    cantidad('5')
+    const formulario = v.formulario()
+    v.cerrar()
+    expect(formulario).toBeInTheDocument()
+    await act(async () => {
+      fireEvent.submit(formulario)
+      await new Promise(r => setTimeout(r, 50))
+    })
+    expect(adjustStock).not.toHaveBeenCalled()
+  })
+
+  it('una merma igual a otra reciente también pregunta, y «No» cierra sin decir que se registró', async () => {
+    adjustStock.mockRejectedValue(REPETIDO)
+    const user = userEvent.setup()
+    const v = renderDialog()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'adjustmentType' }), 'SPOILAGE')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'ingredientWasteReason' }), 'EXPIRED')
+    cantidad('5')
+    await user.click(v.guardar())
+    await contestar(es.adjustOnce.no)
+    await waitFor(() => expect(v.onOpenChange).toHaveBeenCalledWith(false))
+    expect(adjustStock).toHaveBeenCalledTimes(1)
+    expect(toast.mock.calls.map(c => c[0].title)).toEqual([es.adjustOnce.notAddedTitle])
   })
 })

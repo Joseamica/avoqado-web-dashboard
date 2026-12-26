@@ -8,7 +8,6 @@ import {
   buildWasteAdjustment,
   formatWasteQuantity,
   initialWasteKeyState,
-  isAmbiguousWasteFailure,
   isWasteReasonCode,
   keyForSubmission,
   newWasteKey,
@@ -171,11 +170,10 @@ describe('readWasteSummary — el `waste` de la respuesta', () => {
 })
 
 describe('errores', () => {
-  it('sin respuesta o 5xx es ambiguo (pudo haberse aplicado); 4xx no', () => {
-    expect(isAmbiguousWasteFailure({ message: 'Network Error' })).toBe(true)
-    expect(isAmbiguousWasteFailure({ response: { status: 503 } })).toBe(true)
-    expect(isAmbiguousWasteFailure({ response: { status: 409 } })).toBe(false)
-    expect(isAmbiguousWasteFailure({ response: { status: 400 } })).toBe(false)
+  it('sin respuesta, 5xx, 408 o 429 es ambiguo (pudo haberse aplicado); los demás 4xx del servidor no', () => {
+    expect(wasteErrorKey({ message: 'Network Error' })).toBe('waste.errors.ambiguous')
+    for (const status of [503, 408, 429]) expect(wasteErrorKey({ response: { status, data: { message: 'x' } } })).toBe('waste.errors.ambiguous')
+    for (const status of [409, 400]) expect(wasteErrorKey({ response: { status, data: { message: 'x' } } })).toBeNull()
   })
   it('los códigos del servidor tienen texto propio; lo demás usa el mensaje del servidor', () => {
     const conCodigo = (code: string, status = 409) => ({ response: { status, data: { code } } })

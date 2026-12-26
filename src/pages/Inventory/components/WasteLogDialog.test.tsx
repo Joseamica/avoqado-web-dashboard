@@ -4,6 +4,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { describe, expect, it, vi } from 'vitest'
 import es from '@/locales/es/inventory.json'
 import type { RawMaterial } from '@/services/inventory.service'
+import { RATO_DEL_DOBLE_CLIC_MS } from '@/lib/llaveDeEnvio'
 import { WasteLogDialog } from './WasteLogDialog'
 
 /**
@@ -27,6 +28,7 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (...a: unknown[]
 vi.mock('@/hooks/use-unit-translation', () => ({
   useUnitTranslation: () => ({ formatUnitWithQuantity: (_q: number, unit: string) => unit.toLowerCase() }),
 }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: () => '9:55' }) }))
 const adjustStock = vi.fn()
 vi.mock('@/services/inventory.service', async importOriginal => {
   const mod = await importOriginal<typeof import('@/services/inventory.service')>()
@@ -35,7 +37,7 @@ vi.mock('@/services/inventory.service', async importOriginal => {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const aguacate = { id: 'rm1', name: 'Aguacate', sku: 'AGU-1', currentStock: 2, unit: 'KILOGRAM' } as unknown as RawMaterial
-const ok = (waste?: object) => ({ data: { success: true, message: 'Stock adjusted successfully', data: {}, ...(waste ? { waste } : {}) } })
+const ok = (waste?: object) => ({ data: { success: true, message: 'Stock adjusted successfully', data: { currentStock: 12 }, ...(waste ? { waste } : {}) } })
 
 const leche = { id: 'rm2', name: 'Leche', sku: 'LEC-1', currentStock: 10, unit: 'LITER' } as unknown as RawMaterial
 
@@ -53,7 +55,8 @@ function renderDialog() {
     rerender(ui(false, rawMaterial))
     rerender(ui(true, rawMaterial))
   }
-  return { onOpenChange, reabrir, qc }
+  const cerrar = () => rerender(ui(false, aguacate))
+  return { onOpenChange, reabrir, cerrar, qc }
 }
 
 const folio = (i: number) => adjustStock.mock.calls[i][2].idempotencyKey
@@ -79,6 +82,13 @@ async function capturar(user: ReturnType<typeof userEvent.setup>, o: { motivo?: 
   if (o.motivo) await user.selectOptions(screen.getByRole('combobox', { name: 'wasteReason' }), o.motivo)
   fireEvent.change(screen.getByRole('spinbutton'), { target: { value: o.cantidad } })
   if (o.nota) await user.type(screen.getByRole('textbox'), o.nota)
+}
+
+/** La pregunta no se contesta en su primer medio segundo (el segundo clic de un doble clic). */
+const contestar = async (boton: string) => {
+  const b = await screen.findByRole('button', { name: boton })
+  await new Promise(r => setTimeout(r, RATO_DEL_DOBLE_CLIC_MS + 50))
+  fireEvent.click(b)
 }
 
 const boton = () => screen.getByRole('button', { name: /Registrar merma/ })
@@ -115,8 +125,24 @@ describe('WasteLogDialog', () => {
       reasonCode: 'EXPIRED',
       idempotencyKey: expect.stringMatching(UUID),
       reason: 'caja golpeada',
+      lastSeenMovementId: null,
     })
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+
+  // hz:5b427945:D1: otra persona (u otra ventana) ya registró la misma merma: el SERVIDOR lo sabe y pregunta.
+  it('si ya hay una merma igual reciente pregunta, y «Sí» manda la misma diciendo cuál vio', async () => {
+    const details = { lastMovementId: 'w1', itemName: 'Aguacate', quantity: -1, count: 1, createdAt: '2026-12-26T15:55:00Z', createdByName: 'Ana Ruiz' }
+    adjustStock.mockRejectedValueOnce({ response: { status: 409, data: { message: 'x', code: 'STOCK_ADJUST_LOOKS_REPEATED', details } } }).mockResolvedValueOnce(ok())
+    const user = userEvent.setup()
+    const { onOpenChange } = renderDialog()
+    await capturar(user, { motivo: 'EXPIRED', cantidad: '1' })
+    await user.click(boton())
+    expect(await screen.findByText(/Ana Ruiz ya guardó un ajuste igual de Aguacate \(−1\)/)).toBeInTheDocument()
+    await contestar(es.adjustOnce.yes)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(adjustStock.mock.calls.map(c => c[2].lastSeenMovementId)).toEqual([null, 'w1'])
+    expect(folio(1)).toBe(folio(0))
   })
 
   it('reintentar LO MISMO tras un error de red reusa el folio', async () => {
@@ -159,6 +185,29 @@ describe('WasteLogDialog', () => {
     await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(1))
     // Y sigue en una: el segundo envío no llega tarde.
     await new Promise(r => setTimeout(r, 50))
+    expect(adjustStock).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 ya cerrada (mientras se va de la pantalla) el segundo clic no registra otra (código r5 #7)', async () => {
+    // jsdom no anima: sin esto la ventana se quita al instante y no habría dónde dar el clic.
+    const estilo = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((nodo, pseudo) => {
+      const animationName = (nodo as HTMLElement).dataset?.state === 'closed' ? 'salir' : 'entrar'
+      return new Proxy(estilo(nodo, pseudo), { get: (o, k) => (k === 'animationName' ? animationName : Reflect.get(o, k, o)) })
+    })
+    adjustStock.mockResolvedValue(ok())
+    const user = userEvent.setup()
+    const { cerrar, onOpenChange } = renderDialog()
+    await capturar(user, { motivo: 'EXPIRED', cantidad: '1' })
+    const b = boton()
+    await user.click(b)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    cerrar()
+    expect(b).toBeInTheDocument()
+    await act(async () => {
+      fireEvent.click(b)
+      await new Promise(r => setTimeout(r, 50))
+    })
     expect(adjustStock).toHaveBeenCalledTimes(1)
   })
 

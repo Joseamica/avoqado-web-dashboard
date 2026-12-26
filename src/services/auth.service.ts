@@ -50,6 +50,15 @@ export interface AuthResponse {
   businessCreated?: boolean
 }
 
+/**
+ * A dónde entra el dueño de varias sucursales y qué negocios tiene; lo decide el SERVIDOR. Va en `user.businessPanel`: sin el
+ * campo = no le toca (o SERVIDOR viejo); `null` = no se pudo leer; objeto = leído.
+ */
+export interface BusinessPanel {
+  entry: { kind: 'ALL' } | { kind: 'ORGANIZATION'; organizationId: string } | null
+  organizations: { id: string; name: string }[]
+}
+
 export interface AuthStatusResponse {
   authenticated: boolean
   user: User | null

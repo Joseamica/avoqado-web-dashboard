@@ -59,6 +59,7 @@ vi.mock('@/hooks/use-image-uploader', () => ({
     setImageForCrop: () => undefined,
     setCrop: () => undefined,
     setZoom: () => undefined,
+    resetImage: () => undefined,
   }),
 }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => `fecha:${d}` }) }))

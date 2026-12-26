@@ -60,7 +60,7 @@
       "subtotal": "Subtotal",
       "tips": "Propinas",
       "payments": "Pagos",
-      "orders": "Ordenes",
+      "orders": "Cuentas",
       "products": "Productos",
       "avgOrder": "Ticket Promedio",
       "avgTip": "Propina Promedio"
@@ -82,8 +82,8 @@
       "shiftInfoDesc": "Detalles y tiempos del corte",
       "staff": "Ventas por Empleado",
       "staffDesc": "Rendimiento del equipo durante el corte",
-      "orders": "Ordenes",
-      "ordersDesc": "{{count}} orden(es) en este corte",
+      "orders": "Cuentas",
+      "ordersDesc": "{{count}} cuenta(s) en este corte",
       "products": "Productos Vendidos",
       "productsDesc": "Top productos del corte",
       "viewAll": "Ver todo"
@@ -93,20 +93,22 @@
       "card": "Tarjeta",
       "cardTypes": "Tipos de Tarjeta",
       "byCardBrand": "Por marca de tarjeta",
-      "payments": "pagos",
+      "payments_one": "pago",
+      "payments_other": "pagos",
       "noPayments": "Sin pagos registrados"
     },
     "staffBreakdown": {
       "sales": "Ventas",
       "tips": "Propinas",
-      "orders": "ordenes",
+      "orders_one": "cuenta",
+      "orders_other": "cuentas",
       "noStaff": "Sin datos de empleados"
     },
     "ordersList": {
       "table": "Mesa",
       "items": "productos",
-      "noOrders": "Sin ordenes registradas",
-      "viewOrder": "Ver orden"
+      "noOrders": "Sin cuentas registradas",
+      "viewOrder": "Ver cuenta"
     },
     "productsList": {
       "sold": "vendidos",
@@ -145,14 +147,13 @@
       "endTime": "Hora de Fin",
       "venueId": "ID de la sucursal",
       "createdAt": "Creado",
-      "updatedAt": "Ultima Actualizacion"
+      "updatedAt": "Última actualización"
     },
     "sidebar": {
       "status": "Estado",
-      "lastUpdate": "Ultima actualizacion",
+      "lastUpdate": "Última actualización",
       "financialSummary": "Resumen Financiero",
       "shiftInfo": "Info del corte",
-      "turnId": "ID del corte",
       "payments": "Pagos",
       "duration": "Duración",
       "additionalInfo": "Info Adicional"

@@ -93,7 +93,6 @@ import CampaignDetail from '@/pages/Superadmin/Marketing/CampaignDetail'
 import CustomerDetail from '@/pages/Customers/CustomerDetail'
 import InterVenueTransferDetailPage from '@/pages/Inventory/InterVenueTransfers/InterVenueTransferDetailPage'
 import InterVenueTransfersPage from '@/pages/Inventory/InterVenueTransfers/InterVenueTransfersPage'
-import OrganizationDashboard from '@/pages/Organization/OrganizationDashboard'
 import PurchaseOrderDetailPage from '@/pages/Inventory/PurchaseOrders/PurchaseOrderDetailPage'
 import BankReconciliation from '@/pages/Reports/BankReconciliation'
 import CashBasisVat from '@/pages/Reports/CashBasisVat'
@@ -222,18 +221,6 @@ const casos: Caso[] = [
   },
 
   // ─── Organización ───
-  {
-    nombre: 'Productos más vendidos de la organización',
-    pantalla: () => <OrganizationDashboard />,
-    params: ORG,
-    caida: /analytics\/top-items/,
-    rutas: [
-      [/analytics\/top-items/, []],
-      [/analytics\/enhanced-overview/, { name: 'Mi organización', venueCount: 0, topVenues: [], venues: [], changes: {} }],
-      [/analytics\/revenue-trends/, { currentPeriod: { dataPoints: [] }, previousPeriod: { dataPoints: [] } }],
-    ],
-    vacio: 'dashboard.noItems',
-  },
   {
     nombre: 'Tiendas de la organización',
     pantalla: () => <TiendasList />,

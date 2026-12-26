@@ -92,13 +92,15 @@
       "card": "Carte",
       "cardTypes": "Types de Carte",
       "byCardBrand": "Par marque de carte",
-      "payments": "paiements",
+      "payments_one": "paiement",
+      "payments_other": "paiements",
       "noPayments": "Aucun paiement enregistre"
     },
     "staffBreakdown": {
       "sales": "Ventes",
       "tips": "Pourboires",
-      "orders": "commandes",
+      "orders_one": "commande",
+      "orders_other": "commandes",
       "noStaff": "Aucune donnee d'employe"
     },
     "ordersList": {
@@ -151,7 +153,6 @@
       "lastUpdate": "Derniere mise a jour",
       "financialSummary": "Resume Financier",
       "shiftInfo": "Info du Shift",
-      "turnId": "ID de Tour",
       "payments": "Paiements",
       "duration": "Duree",
       "additionalInfo": "Info Supplementaire"

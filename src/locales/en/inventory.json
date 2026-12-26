@@ -1,4 +1,23 @@
 {
+  "adjustOnce": {
+    "repeatedTitle": "Is this another adjustment?",
+    "someone": "someone",
+    "repeated": "At {{time}}, {{who}} already saved the same adjustment for {{item}} ({{quantity}}).",
+    "repeatedMany": "That makes {{count}} equal ones in the last few hours.",
+    "repeatedHint": "If it's the same one, there's no need to save it again.",
+    "no": "No, it was already there",
+    "yes": "Yes, save another",
+    "notAddedTitle": "It wasn't saved again",
+    "notAdded": "There was already an equal adjustment for {{item}} ({{quantity}}).",
+    "unsureTitle": "We couldn't confirm the adjustment was saved",
+    "unsure": "We didn't get the confirmation for {{item}} ({{quantity}}). Tap \"Retry\": if it was already saved, it won't be saved twice.",
+    "retry": "Retry",
+    "close": "Close",
+    "unsureClosed": "Check the stock of {{item}} before adjusting it again.",
+    "failed": "The stock couldn't be adjusted. Try again.",
+    "alreadySavedTitle": "The previous adjustment had been saved",
+    "alreadySaved": "What you just changed wasn't saved. Check the stock of {{item}} and, if something is missing, adjust it again."
+  },
   "productTypes": {
     "recommended": "Recommended",
     "recommendedHint": "Recommended for your business type",
@@ -189,8 +208,6 @@
       "activated": "Raw material activated successfully",
       "deactivated": "Raw material deactivated successfully",
       "stockAdjusted": "Stock adjusted successfully",
-      "stockAdjustEnDudaTitle": "We couldn't confirm the adjustment was saved",
-      "stockAdjustEnDuda": "We couldn't confirm it was saved. Tap Save again: it won't be added twice. If you close the window, check the stock before adjusting again.",
       "skuGenerationFailed": "Could not generate unique SKU. Please try again or enter manually.",
       "supplierPriceNotSaved": "The ingredient was saved, but not the price of: {{suppliers}}",
       "supplierPriceRetry": "Open it again and save that price again.",

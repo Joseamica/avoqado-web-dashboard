@@ -62,6 +62,7 @@ interface InvitationDetails {
   roleDisplayName?: string // Custom role name from venue settings (if configured)
   organizationName: string
   venueName: string
+  venueId?: string | null // Sin él, el SERVIDOR es de antes o la invitación es de todo el negocio
   inviterName: string
   expiresAt: string
   status: string
@@ -80,7 +81,7 @@ export default function InviteAccept() {
   const { toast } = useToast()
   const { reconectar } = useSocket()
   const queryClient = useQueryClient()
-  const { isAuthenticated, user, loginWithGoogle } = useAuth()
+  const { isAuthenticated, user, loginWithGoogle, getVenueBasePath, getVenueDefaultPage } = useAuth()
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
@@ -107,18 +108,23 @@ export default function InviteAccept() {
     })
   }
 
-  // «/» abre la última sucursal usada o la de mayor puesto: con un alta propia a medias ganaba la vacía, no la que invitó
-  // (hz:99e19f75:D5). La organización viene en la respuesta de aceptar; el nombre solo no basta, las dos pueden llamarse igual.
+  // Va directo a la que invitó: «/» abre el panel de quien ya es dueño de varias, la última sucursal usada o la de mayor puesto, y con
+  // un alta propia a medias ganaba la vacía (hz:99e19f75:D5). Cuál es lo dice la invitación, y así se sabe aunque se pierda la respuesta
+  // de aceptar. El SERVIDOR de antes no lo dice: se busca por su negocio, que viene en esa respuesta, y su nombre.
   const sucursalesDeLaSesion = () => queryClient.getQueryData<AuthStatusResponse>(['status'])?.user?.venues ?? []
   const irALaSucursalQueInvito = async (organizationId?: string | null) => {
-    const venue = sucursalesDeLaSesion().find(v => v.organizationId === organizationId && v.name === invitationDetails?.venueName)
+    const { venueId, venueName } = invitationDetails ?? {}
+    const venue = sucursalesDeLaSesion().find(v =>
+      venueId ? v.id === venueId : v.organizationId === organizationId && v.name === venueName,
+    )
     if (venue) {
       localStorage.setItem('avoqado_current_venue_slug', venue.slug)
       // Aceptar no cambia la sesión abierta: seguía en el otro negocio, o en ninguno, y «Menú», Google Calendar y los avisos en vivo
       // fallaban hasta volver a entrar. Si no se puede, entra igual: la invitación ya quedó aceptada (hz:99e19f75:D15).
       await authService.switchVenue(venue.id, { timeout: 20_000 }).then(reconectar, () => {})
     }
-    setTimeout(() => navigate('/', { replace: true }), 1000)
+    const destino = venue ? `${getVenueBasePath(venue)}/${getVenueDefaultPage(venue)}` : '/'
+    setTimeout(() => navigate(destino, { replace: true }), 1000)
   }
 
   const pinRequired = invitationDetails?.requirePin === true
@@ -394,6 +400,7 @@ export default function InviteAccept() {
       const status = error.response?.status
       if (!status || status === 404 || status >= 500) {
         await queryClient.refetchQueries({ queryKey: ['status'] })
+        // Prueba que se aceptó una nueva con el nombre de la invitación: otra pudo llegar por otro lado mientras tanto.
         const nueva = sucursalesDeLaSesion().find(
           v => v.name === invitationDetails.venueName && !sucursalesAntesDeAceptar.current?.includes(v.id),
         )

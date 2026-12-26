@@ -14,7 +14,7 @@ vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
 }))
 vi.mock('@/hooks/use-image-uploader', () => ({
-  useImageUploader: () => ({ uploading: false, imageUrl: null, imageForCrop: null, crop: { x: 0, y: 0 }, zoom: 1, setImageUrl: m.nada, initializeWithExistingUrl: m.nada }),
+  useImageUploader: () => ({ uploading: false, imageUrl: null, imageForCrop: null, crop: { x: 0, y: 0 }, zoom: 1, setImageUrl: m.nada, resetImage: m.nada, initializeWithExistingUrl: m.nada }),
 }))
 vi.mock('@/pages/CreditPacks/PaquetesQueDejanDeVenderse', () => ({ PaquetesQueDejanDeVenderse: () => null }))
 vi.mock('../ClassLayoutEditor', () => ({ ClassLayoutEditor: () => null }))

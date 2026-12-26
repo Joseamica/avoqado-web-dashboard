@@ -1554,6 +1554,8 @@ export interface PaymentMethodBreakdown {
    * Opcional: el servidor sólo lo manda cuando algún cobro del método trae etiqueta.
    */
   children?: Array<{ label: string; total: number; tips: number; count: number }>
+  /** Sólo tarjeta: las marcas de ESTE método, con su % de este total. Un servidor anterior no lo manda (hz:801a9cf9:D10). */
+  cardBrands?: CardBrandBreakdown[]
 }
 
 export interface CardBrandBreakdown {
@@ -1894,6 +1896,8 @@ export interface User {
   role: StaffRole
   // Optional during the staged rollout so older auth servers fail closed.
   organizationMemberships?: OrganizationMembership[]
+  // Tres casos distintos (sin el campo, `null` y leído): ver `BusinessPanel`.
+  businessPanel?: import('@/services/auth.service').BusinessPanel | null
   wizardVersion?: number | null
   onboardingCompleted?: boolean
   createdAt: string
