@@ -360,6 +360,15 @@ describe('Pedidos · el archivo lleva lo mismo que filtra la pantalla', () => {
     await waitFor(() => expect(m.cuerpos).toHaveLength(1))
     expect((m.cuerpos[0] as { filters: Params }).filters).toMatchObject({ statuses: 'COMPLETED', ...filtro })
   })
+
+  it('al cambiar de pestaña se vuelve a pedir el resumen: su número y la lista son de la misma hora (Codex r1 #3)', async () => {
+    pintar(`from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+    const antes = resumenes().length
+    fireEvent.click(pestana('completed'))
+    await waitFor(() => expect(lista().slice(-1)[0]!.params).toMatchObject({ statuses: 'COMPLETED' }))
+    await waitFor(() => expect(resumenes().length).toBeGreaterThan(antes))
+  })
 })
 
 describe('Pedidos · con el filtro, un resumen sin la marca no se pinta (Codex A r3 · R1)', () => {

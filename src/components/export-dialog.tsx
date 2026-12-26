@@ -96,6 +96,12 @@ export function ExportDialog({
   const { toast } = useToast()
 
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({ from: initialDateFrom, to: initialDateTo })
+  // La página lo deja montado y cerrado: al abrirse toma las fechas que ella tiene ahora, no las de cuando cargó (hz:0dc01bdd:D7).
+  const [estabaAbierto, setEstabaAbierto] = useState(open)
+  if (open !== estabaAbierto) {
+    setEstabaAbierto(open)
+    if (open) setDateRange({ from: initialDateFrom, to: initialDateTo })
+  }
   const [selectedColumns, setSelectedColumns] = useState<Set<string>>(
     () => new Set(columns.filter(c => c.defaultSelected ?? true).map(c => c.id)),
   )

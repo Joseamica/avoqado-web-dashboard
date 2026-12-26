@@ -190,6 +190,7 @@ export default function Orders() {
   )
   const setActiveStatusTab = (valor: string) => {
     if (valor === 'cancelled') return escribirDireccion({ soloCanceladas: true })
+    void refetchSummary() // la lista de la pestaña se pide ahora: su número y sus tarjetas también (hz:0dc01bdd:D7)
     setOtraPestana(valor as 'all' | 'active' | 'completed')
     if (desdeLaDireccion.tab) escribirDireccion({ soloCanceladas: false })
   }
