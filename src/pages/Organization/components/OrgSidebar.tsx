@@ -75,7 +75,6 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
                   name: t('masterCatalog.navigation.items', { defaultValue: 'Productos' }),
                   href: `/organizations/${orgId}/master-catalog/items`,
                   icon: Package,
-                  end: true,
                 },
                 {
                   name: t('masterCatalog.navigation.imports', { defaultValue: 'Importar' }),

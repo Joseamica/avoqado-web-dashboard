@@ -217,7 +217,7 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
           keywords={[membership.organizationName, t('venuesSwitcher.masterCatalog')]}
           onSelect={() => {
             setPopoverOpen(false)
-            navigate(`/organizations/${membership.organizationId}/master-catalog`)
+            navigate(`/organizations/${membership.organizationId}/master-catalog/items`)
           }}
           className="gap-2.5 py-2.5 cursor-pointer"
         >

@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -26,7 +27,9 @@ const sesion = {
   getVenueBasePath: (v: { slug: string }) => `/venues/${v.slug}`,
 }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => sesion }))
-vi.mock('@/components/Sidebar/nav-user', () => ({ NavUser: () => null }))
+vi.mock('@/components/Sidebar/nav-user', () => ({
+  NavUser: ({ outsideVenue }: { outsideVenue?: boolean }) => <output data-testid="fuera">{String(!!outsideVenue)}</output>,
+}))
 
 const Donde = () => <output data-testid="ruta">{useLocation().pathname}</output>
 const ruta = () => screen.getByTestId('ruta').textContent
@@ -35,7 +38,7 @@ const abrir = () => fireEvent.click(document.querySelector('[data-sidebar="trigg
 const tocar = (name: string) => fireEvent.click(screen.getByRole('link', { name }))
 const marcados = () => [...document.querySelectorAll('[data-active="true"]')].map(r => r.textContent)
 
-function montar(Menu: typeof OrgSidebar, base: string, en = '') {
+function montar(Menu: ComponentType, base: string, en = '') {
   m.base = base
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -86,4 +89,14 @@ describe.each([
     expect(marcados()).toEqual([renglon])
     expect(screen.getAllByRole('link', { current: 'page' }).map(r => r.textContent)).toEqual([renglon])
   })
+
+  it('el menú de la persona sabe que no está en una sucursal', () => {
+    montar(Menu, base)
+    expect(screen.getByTestId('fuera')).toHaveTextContent('true')
+  })
+})
+
+it.each(['/items', '/items/new', '/items/abc'])('en el catálogo maestro, «%s» marca «Productos»', en => {
+  montar(() => <OrgSidebar catalogOnly />, '/organizations/a/master-catalog', en)
+  expect(marcados()).toEqual(['Productos'])
 })

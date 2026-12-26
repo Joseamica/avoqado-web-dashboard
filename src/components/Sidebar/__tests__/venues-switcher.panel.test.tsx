@@ -42,9 +42,9 @@ const SOLO_A = { entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizat
 const Donde = () => <output data-testid="ruta">{useLocation().pathname}</output>
 const ruta = () => screen.getByTestId('ruta').textContent
 
-function montar(businessPanel: BusinessPanel | null | undefined, venues = TODAS, role = 'OWNER') {
+function montar(businessPanel: BusinessPanel | null | undefined, venues = TODAS, role = 'OWNER', suyo = {}) {
   m.auth = {
-    user: { role, venues, ...(businessPanel !== undefined && { businessPanel }) },
+    user: { role, venues, ...(businessPanel !== undefined && { businessPanel }), ...suyo },
     allVenues: venues,
     activeVenue: venues[0],
     isAuthenticated: true,
@@ -79,6 +79,13 @@ beforeEach(() => {
 })
 
 describe('selector de quien tiene varias sucursales', () => {
+  it('el catálogo maestro abre sus productos, el primer renglón de su menú', async () => {
+    const membresia = { organizationId: 'a', organizationName: 'Negocio Norte', role: 'OWNER', masterCatalogVisible: true }
+    montar(ALL, TODAS, 'OWNER', { organizationMemberships: [membresia] })
+    await userEvent.click((await abrir()).getByRole('option', { name: /Catálogo maestro/ }))
+    expect(ruta()).toBe('/organizations/a/master-catalog/items')
+  })
+
   it('entry ALL: primer renglón «Todos mis negocios»; ORGANIZATION: «Todas mis sucursales»; null o sin campo: no sale', async () => {
     const casos: [BusinessPanel | null | undefined, string | null, string | null, typeof TODAS?][] = [
       [ALL, 'Todos mis negocios', '/my-businesses'],

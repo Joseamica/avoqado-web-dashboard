@@ -261,7 +261,7 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
       </SidebarContent>
 
       <SidebarFooter>
-        <NavUser user={navUser} />
+        <NavUser user={navUser} outsideVenue />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
