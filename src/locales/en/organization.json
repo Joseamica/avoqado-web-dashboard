@@ -2425,6 +2425,7 @@
       "PAYMENT_DELETED": "Payment deleted",
       "PAYMENT_LINK_ARCHIVED": "Payment link archived",
       "PAYMENT_LINK_BRANDING_UPDATED": "Payment link branding updated",
+      "PAYMENT_LINK_CARD_REFUND_RESOLVED_VIA_MCP": "The assistant recorded how a payment link refund returned by the bank was given back",
       "PAYMENT_LINK_CARD_REFUND_VIA_MCP": "Payment link card refund requested by the assistant",
       "PAYMENT_LINK_CREATED": "Payment link created",
       "PAYMENT_LINK_CUSTOMER_ADDED": "Customer added to a payment link",

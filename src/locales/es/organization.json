@@ -2425,6 +2425,7 @@
       "PAYMENT_DELETED": "Pago eliminado",
       "PAYMENT_LINK_ARCHIVED": "Liga de pago archivada",
       "PAYMENT_LINK_BRANDING_UPDATED": "Marca de la liga de pago actualizada",
+      "PAYMENT_LINK_CARD_REFUND_RESOLVED_VIA_MCP": "Se registró, por el asistente, cómo se devolvió una liga de pago que el banco regresó",
       "PAYMENT_LINK_CARD_REFUND_VIA_MCP": "Reembolso de una liga de pago a la tarjeta pedido por el asistente",
       "PAYMENT_LINK_CREATED": "Liga de pago creada",
       "PAYMENT_LINK_CUSTOMER_ADDED": "Cliente agregado a una liga de pago",
