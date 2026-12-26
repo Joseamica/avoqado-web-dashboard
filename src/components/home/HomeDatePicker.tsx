@@ -72,6 +72,8 @@ interface HomeDatePickerProps {
 export function HomeDatePicker({ range, venueTimezone, locale, onChange, className, horaDeCorte = 0 }: HomeDatePickerProps) {
   const { t } = useTranslation('home')
   const [open, setOpen] = useState(false)
+  // El primer toque en el calendario ya es una selección, de ese solo día; aquí espera al segundo, que arma las fechas y cierra.
+  const [primerDia, setPrimerDia] = useState<Date>()
 
   const activePreset = useMemo(() => detectActivePreset(range, venueTimezone, horaDeCorte), [range, venueTimezone, horaDeCorte])
 
@@ -92,22 +94,28 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
   )
   const defaultMonth = calendarSelected.from
 
+  const alternar = (abre: boolean) => {
+    setOpen(abre)
+    setPrimerDia(undefined)
+  }
+
   const applyPreset = (preset: Preset) => {
     const built = preset.build(venueTimezone, horaDeCorte)
     if (!built) return // 'custom' has no built range; user uses calendar directly
     onChange(built, preset.id)
-    setOpen(false)
+    alternar(false)
   }
 
-  const handleCalendarSelect = (value: { from?: Date; to?: Date } | undefined) => {
-    if (!value?.from) return
-    // Año, mes y día que marcó el calendario, construidos en la zona del negocio (un solo día = ese día entero).
-    onChange(instantesDelNegocio({ from: value.from, to: value.to }, venueTimezone, horaDeCorte), 'custom')
-    if (value.to) setOpen(false)
+  const tocarDia = (dia: Date) => {
+    const [from, to] = [primerDia ?? dia, dia].sort((a, b) => +a - +b)
+    // Año, mes y día que marcó el calendario, construidos en la zona del negocio.
+    onChange(instantesDelNegocio({ from, to }, venueTimezone, horaDeCorte), 'custom')
+    if (primerDia) alternar(false)
+    else setPrimerDia(dia)
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen} modal={false}>
+    <Popover open={open} onOpenChange={alternar} modal={false}>
       <PopoverTrigger asChild>
         <Button
           variant="outline"
@@ -144,8 +152,8 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
           <div className="p-3 max-sm:[&_button]:size-10 max-sm:[&_th]:w-10">
             <Calendar
               mode="range"
-              selected={calendarSelected}
-              onSelect={handleCalendarSelect}
+              selected={primerDia ? { from: primerDia, to: primerDia } : calendarSelected}
+              onDayClick={tocarDia}
               defaultMonth={defaultMonth}
               numberOfMonths={1}
               locale={getDateFnsLocale(locale)}

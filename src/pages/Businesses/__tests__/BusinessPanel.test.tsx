@@ -578,26 +578,36 @@ describe('BusinessPanel', () => {
 
   it('unas fechas de más de 366 días, o que todavía no llegan, no se piden: se dicen', async () => {
     await abrir()
-    const enElCalendario = (mes: 'previous' | 'next', veces: number, dia: string) => {
-      fireEvent.click(screen.getByText('Fecha'))
+    const abrirFechas = () => fireEvent.click(screen.getByText('Fecha'))
+    const tocar = (meses: number, dia: string) => {
       // Sin `getByRole`: recorrer el calendario entero por rol en cada mes tarda segundos.
-      for (let i = 0; i < veces; i++) fireEvent.click(screen.getByLabelText(`Go to ${mes} month`))
+      for (let i = 0; i < Math.abs(meses); i++) fireEvent.click(screen.getByLabelText(`Go to ${meses < 0 ? 'previous' : 'next'} month`))
       const dias = [...document.querySelectorAll<HTMLElement>('button[name="day"]:not(.day-outside)')]
       fireEvent.click(dias.find(d => d.textContent === dia)!)
     }
+    const alServidor = async (veces: number, from: string, to: string) => {
+      await waitFor(() => expect(m.get).toHaveBeenCalledTimes(veces))
+      expect(m.get.mock.calls[veces - 1][1]).toMatchObject({ params: { period: 'custom', from, to } })
+    }
 
-    enElCalendario('previous', 13, '10') // 10 dic 2025 – 15 ene 2027
+    abrirFechas()
+    tocar(-13, '10') // el primer toque ya es ese día
+    await alServidor(2, '2025-12-10', '2025-12-10')
+    tocar(13, '15') // 10 dic 2025 – 15 ene 2027
     expect(screen.getByRole('alert')).toHaveTextContent('Elige un año como máximo (366 días).')
-    expect(m.get).toHaveBeenCalledTimes(1)
+    expect(m.get).toHaveBeenCalledTimes(2)
 
-    enElCalendario('next', 1, '10') // 15 ene – 10 feb: ya empezó, sí se pide
-    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2))
-    expect(m.get.mock.calls[1][1]).toMatchObject({ params: { period: 'custom', from: '2027-01-15', to: '2027-02-10' } })
+    abrirFechas() // sigue en diciembre de 2025
+    tocar(13, '15')
+    await alServidor(3, '2027-01-15', '2027-01-15')
+    tocar(1, '10') // 15 ene – 10 feb: ya empezó, sí se pide
+    await alServidor(4, '2027-01-15', '2027-02-10')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
-    enElCalendario('next', 1, '10') // sólo el 10 de febrero
+    abrirFechas()
+    tocar(1, '10') // sólo el 10 de febrero
     expect(screen.getByRole('alert')).toHaveTextContent('Ese día todavía no llega.')
-    expect(m.get).toHaveBeenCalledTimes(2)
+    expect(m.get).toHaveBeenCalledTimes(4)
   })
 
   it('la última venta que no se pudo leer dice «N/D»; la que nunca ha vendido, «Sin ventas»', async () => {
