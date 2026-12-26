@@ -161,7 +161,6 @@
     },
     "buttons": {
       "delete": "Delete",
-      "duplicate": "Duplicate",
       "save": "Save",
       "saving": "Saving..."
     },
@@ -629,7 +628,6 @@
       "deleteTitle": "Delete product",
       "deleteMessage": "Are you sure you want to delete this product?",
       "deleteConfirm": "Delete",
-      "duplicate": "Duplicate",
       "configureInventory": "Configure Inventory",
       "configureInventoryDesc": "Set up inventory tracking and recipe management for this product.",
       "inventoryConfigured": "Inventory configuration has been updated successfully.",
@@ -928,7 +926,16 @@
       "bufferAfterMin": "Cleanup time cannot be negative",
       "bufferAfterMax": "Cleanup time cannot exceed 240 minutes",
       "bufferAfterInteger": "Cleanup time must be a whole number of minutes",
-      "bufferAfterHelp": "Optional. Blocks this much time after the appointment for cleanup or setup, and nobody can book it. The customer still sees when their service ends, not this."
+      "bufferAfterHelp": "Optional. Blocks this much time after the appointment for cleanup or setup, and nobody can book it. The customer still sees when their service ends, not this.",
+      "creditConfig": "Credit packs",
+      "upfrontPolicyLabel": "Upfront payment policy",
+      "upfrontPolicyHelp": "“Use the venue’s setting” follows the venue’s default (classes require payment, appointments are paid at the venue).",
+      "upfrontPolicy": {
+        "inherit": "Use the venue’s setting",
+        "required": "Payment required when booking",
+        "at_venue": "Pay at the venue",
+        "optional": "Optional (no longer available)"
+      }
     },
     "toasts": {
       "created": "Service created",

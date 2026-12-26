@@ -542,14 +542,14 @@ export default function ProductId() {
   return (
     <div className="flex flex-col min-h-screen bg-background">
       {/* Sticky Header */}
-      <div className="sticky top-0 z-10 flex flex-row justify-between w-full px-4 py-3 bg-background/95 border-b shadow-md backdrop-blur-sm">
+      <div className="xl:sticky top-0 z-10 flex flex-wrap xl:flex-nowrap justify-between gap-y-2 w-full px-4 py-3 bg-background/95 border-b shadow-md backdrop-blur-sm">
         <div className="space-x-3 flex items-center">
           <Button variant="ghost" size="icon" onClick={() => navigate(from)}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <h1 className="text-xl font-semibold text-foreground">{form.watch('name') || data.name}</h1>
         </div>
-        <div className="space-x-2 flex items-center">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2">
           <AlertDialogWrapper
             triggerTitle={t('products.detail.delete')}
             title={t('products.detail.deleteTitle')}
@@ -558,9 +558,6 @@ export default function ProductId() {
             rightButtonVariant="default"
             onRightButtonClick={() => deleteProduct.mutate()}
           />
-          <Button variant="outline" size="sm">
-            {t('products.detail.duplicate')}
-          </Button>
           <Button
             variant="outline"
             size="sm"
