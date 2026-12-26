@@ -991,6 +991,7 @@
       "arrives": "Le llega en 5 a 10 días hábiles, según su banco",
       "justRecord": "Sólo anotarlo: ya se lo devolví de otra forma",
       "justRecordShort": "Sólo anotarlo",
+      "recordWhatIsMissing": "Anotar {{amount}}",
       "noAnswer": "Todavía no sabemos si quedó el último reembolso que mandaste desde aquí. Si lo mandas otra vez igual, no se duplica.",
       "replay": "Ese reembolso ya se había mandado; no se mandó otro.",
       "outcome": {

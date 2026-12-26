@@ -37,8 +37,8 @@ const contesta = (cardRefundStatus = 'RECORDED', extra = {}) => ({
     data: { status: cardRefundStatus, cardRefundStatus, cardRefundId: 'cr1', refundId: null, replay: false, ...extra },
   },
 })
-const rechaza = (status: number, code: string, message: string) =>
-  Object.assign(new Error(String(status)), { response: { status, data: { success: false, code, message } } })
+const rechaza = (status: number, code: string, message: string, details?: unknown) =>
+  Object.assign(new Error(String(status)), { response: { status, data: { success: false, code, message, details } } })
 const sinRespuesta = () => Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
 const cuerpo = (n: number) => post.mock.calls[n][1] as Record<string, any>
 const ruta = (n: number) => post.mock.calls[n][0] as string
@@ -400,6 +400,42 @@ describe('IssueRefundSheet — «A su tarjeta» o «Sólo anotarlo»', () => {
       await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Reembolso anotado' }))
       expect(ruta(1)).toBe(SOLO_ANOTAR)
       expect(cuerpo(1)).toMatchObject({ amount: 120000, reason: 'OTHER' })
+    })
+
+    // Devolvió $400 en su Stripe y la ventana tenía $1,200: anotar los $1,200 le quitaría de más a sus reportes.
+    describe.each([
+      ['el botón', (u: User) => tocar(u, 'Anotar $400.00')],
+      ['la opción de arriba', (u: User) => u.click(screen.getByRole('radio', { name: ANOTAR }))],
+    ])('🔴 ya devolvió una parte en su Stripe, con %s', (_, pasar) => {
+      const faltan400 = () =>
+        rechaza(409, 'EXTERNAL_REFUND_DETECTED', 'Ya reembolsaste $400.00 desde tu Stripe. Sólo falta anotarlo.', { sinAnotarCents: 40000 })
+
+      it('por importe: anota sólo lo que falta', async () => {
+        post.mockRejectedValueOnce(faltan400()).mockResolvedValueOnce({ data: { success: true } })
+        const { user } = montar()
+        await llenar(user)
+        await tocar(user, 'Reembolsar $1,200.00')
+        await screen.findByRole('alert')
+        await pasar(user)
+        await tocar(user, 'Anotar reembolso de $400.00')
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+        expect(ruta(1)).toBe(SOLO_ANOTAR)
+        expect(cuerpo(1)).toMatchObject({ amount: 40000, reason: 'OTHER' })
+      })
+
+      it('por productos: pasa a importe, no anota la playera completa', async () => {
+        post.mockRejectedValueOnce(faltan400()).mockResolvedValueOnce({ data: { success: true } })
+        const { user } = montar(conProductos)
+        await hastaConfirmarProductos(user)
+        await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
+        await tocar(user, 'Reembolsar $1,200.00')
+        await screen.findByRole('alert')
+        await pasar(user)
+        await tocar(user, 'Anotar reembolso de $400.00')
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+        expect(cuerpo(1)).toMatchObject({ amount: 40000, reason: 'OTHER' })
+        expect(cuerpo(1)).not.toHaveProperty('items')
+      })
     })
 
     it('🔴 si la respuesta llega con el detalle ya cerrado, sale en un aviso', async () => {

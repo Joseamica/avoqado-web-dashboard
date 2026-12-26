@@ -24,6 +24,12 @@ export const codigoDelError = (err: unknown): string | undefined => {
   return typeof code === 'string' ? code : undefined
 }
 
+/** `EXTERNAL_REFUND_DETECTED` · en pesos, lo que ya regresó por su Stripe y aquí no está anotado. */
+export const faltaAnotar = (err: unknown): number | undefined => {
+  const cents = (err as { response?: { data?: { details?: { sinAnotarCents?: unknown } } } } | null)?.response?.data?.details?.sinAnotarCents
+  return typeof cents === 'number' && cents > 0 ? cents / 100 : undefined
+}
+
 type T = (clave: string) => string
 /** El texto de un rechazo: en español el del SERVIDOR (trae el importe); en otro idioma, el del panel por su `code`. */
 export function textoDelRechazo(err: unknown, t: T, tGiftCards: T): string | undefined {

@@ -41,7 +41,7 @@ import { paqueteDelFolioKey } from '@/services/creditPackFolio.service'
 import { refundPaymentToCard, type PaymentCardRefund } from '@/services/payment.service'
 import type { CreditoAlDevolver } from '@/types/onlineOrdering'
 import type { CasoDelReembolso } from './casoDelReembolso'
-import { codigoDelError, desenlace, releerElCobro, textoDelRechazo } from './reembolsoALaTarjeta'
+import { codigoDelError, desenlace, faltaAnotar, releerElCobro, textoDelRechazo } from './reembolsoALaTarjeta'
 import { lineRefundAmount, lineRefundServiceCharge, type RefundableItem } from './refundAmount'
 import { cabeEnCentavos, propinaMarcadaPorDefecto, propinaQueCabe } from './refundTip'
 
@@ -187,7 +187,14 @@ export function IssueRefundSheet({
   const aSuTarjeta = !!cardRefund?.available && destino === 'CARD'
   const caso = aSuTarjeta ? undefined : comoSeCobro
   /** Por qué a la tarjeta no se puede (texto del SERVIDOR), con su botón para pasar a «Sólo anotarlo». */
-  const [noSePuede, setNoSePuede] = useState<string | null>(null)
+  const [noSePuede, setNoSePuede] = useState<{ texto: string; faltaAnotar?: number } | null>(null)
+  /** Si el SERVIDOR dijo cuánto regresó ya por su Stripe, se anota eso: con lo que había en la ventana se anotaría de más. */
+  const pasarASoloAnotar = () => {
+    setDestino('RECORD')
+    if (!noSePuede?.faltaAnotar) return
+    setTab('amount')
+    setAmountStr(noSePuede.faltaAnotar.toFixed(2))
+  }
 
   useEffect(() => {
     if (open) {
@@ -345,7 +352,7 @@ export function IssueRefundSheet({
         return
       }
       if (aSuTarjeta && delServidor && SOLO_QUEDA_ANOTAR.has(codigo ?? '') && abierta.current) {
-        setNoSePuede(delServidor)
+        setNoSePuede({ texto: delServidor, faltaAnotar: faltaAnotar(err) })
         return
       }
       const irAlPedido: string | undefined = codigo === 'ONLINE_ORDER_REFUND_VIA_ONLINE_ORDERS' || codigo === 'PACK_MONEY_RESERVED' ? orderHref : undefined
@@ -517,7 +524,7 @@ export function IssueRefundSheet({
           {cardRefund?.available && (tab === 'amount' || itemStep === 'confirm') && (
             <RadioGroup
               value={destino}
-              onValueChange={v => setDestino(v as typeof destino)}
+              onValueChange={v => (v === 'RECORD' ? pasarASoloAnotar() : setDestino('CARD'))}
               aria-label={t('refund.card.question')}
               data-tour="payment-refund-destination"
             >
@@ -539,9 +546,11 @@ export function IssueRefundSheet({
           {/* En el cuerpo, que se recorre: en el pie, a 360 px empujaba el título y los botones fuera de la pantalla. */}
           {aSuTarjeta && noSePuede && (
             <div role="alert" ref={aLaVista} className="space-y-2 text-sm">
-              <p className="text-destructive">{noSePuede}</p>
-              <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={() => setDestino('RECORD')}>
-                {t('refund.card.justRecordShort')}
+              <p className="text-destructive">{noSePuede.texto}</p>
+              <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={pasarASoloAnotar}>
+                {noSePuede.faltaAnotar
+                  ? t('refund.card.recordWhatIsMissing', { amount: Currency(noSePuede.faltaAnotar) })
+                  : t('refund.card.justRecordShort')}
               </Button>
             </div>
           )}

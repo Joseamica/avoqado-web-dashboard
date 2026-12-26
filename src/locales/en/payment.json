@@ -991,6 +991,7 @@
       "arrives": "It arrives in 5 to 10 business days, depending on their bank",
       "justRecord": "Just record it: I already refunded them another way",
       "justRecordShort": "Just record it",
+      "recordWhatIsMissing": "Record {{amount}}",
       "noAnswer": "We still don't know if the last refund you sent from here went through. If you send the same one again, it won't be duplicated.",
       "replay": "That refund had already been sent; no other one was sent.",
       "outcome": {
