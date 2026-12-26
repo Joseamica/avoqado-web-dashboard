@@ -16,6 +16,9 @@ import { VenueStatus } from '@/types/superadmin'
 /** Las que enseña un negocio desplegado antes de «y N más»: así los otros negocios quedan a la mano. */
 const PRIMERAS = 5
 
+/** Lo que encuentra el buscador en una sucursal. */
+const palabras = ({ name, city, organization }: Venue) => [name, city ?? '', organization?.name ?? '']
+
 /** Por qué una sucursal no opera, con las palabras del panel. */
 const NO_OPERA: Partial<Record<string, string>> = {
   [VenueStatus.SUSPENDED]: 'businesses:table.suspended',
@@ -95,7 +98,7 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
       <CommandItem
         key={venue.id}
         value={`sucursal-${venue.slug}`}
-        keywords={[venue.name, venue.city ?? '', negocio ?? '']}
+        keywords={palabras(venue)}
         onSelect={() => elegir(venue)}
         disabled={isLoading || venue.status === VenueStatus.CLOSED} // el SERVIDOR no deja entrar a una cerrada
         aria-current={actual ? 'page' : undefined}
@@ -136,7 +139,7 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
             <Command
               defaultValue={venueSlug ? `sucursal-${venueSlug}` : pathname === todo?.to ? 'todo' : `negocio-${orgId}`}
               onKeyDown={conFlechas}
-              filter={(_, busca, palabras) => (includesNormalized((palabras ?? []).join(' '), busca.trim()) ? 1 : 0)}
+              filter={(_, busca, suyas) => (includesNormalized((suyas ?? []).join(' '), busca.trim()) ? 1 : 0)}
             >
               <CommandInput placeholder={t('businessSwitcher.search')} value={texto} onValueChange={setTexto} />
               <CommandList className="max-h-[min(70vh,600px)]">
@@ -168,7 +171,8 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
                     buscando || cuantas === 'todas' || venues.length <= PRIMERAS + 1
                       ? venues
                       : venues.filter((v, i) => i < PRIMERAS || v.slug === venueSlug)
-                  const siguiente = venues.find(v => !seVen.includes(v))
+                  const escondidas = venues.filter(v => !seVen.includes(v))
+                  const siguiente = escondidas.find(v => v.status !== VenueStatus.CLOSED) ?? escondidas[0]
                   const aqui = pathname.startsWith(`/organizations/${id}`)
                   return (
                     <CommandGroup key={id}>
@@ -206,15 +210,17 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
                       )}
                       {(buscando || cuantas) && [
                         ...seVen.map(sucursal),
-                        // Es el renglón de la siguiente sucursal (misma `key` y `value`): al desplegar sigue marcado, ya con su nombre.
+                        // Es el renglón de la siguiente sucursal que se puede abrir (misma `key` y `value`): al desplegar sigue marcado, ya
+                        // con su nombre. Y con sus `keywords`: cmdk sólo las vuelve a leer si cambia `value`, y sin ellas no la encuentra.
                         siguiente && (
                           <CommandItem
                             key={siguiente.id}
                             value={`sucursal-${siguiente.slug}`}
+                            keywords={palabras(siguiente)}
                             onSelect={() => setDesplegados(antes => ({ ...antes, [id]: 'todas' }))}
                             className="min-h-10 cursor-pointer pl-12 text-muted-foreground"
                           >
-                            {t('businessSwitcher.more', { count: venues.length - seVen.length })}
+                            {t('businessSwitcher.more', { count: escondidas.length })}
                           </CommandItem>
                         ),
                       ]}

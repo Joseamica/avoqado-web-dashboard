@@ -180,10 +180,17 @@ describe('selector de quien tiene varias sucursales', () => {
     expect(lista.getByText('No encontramos ese negocio o sucursal.')).toBeInTheDocument()
   })
 
+  /** Nueve en Negocio Norte: se ven las cinco primeras por nombre y la de ahora; quedan escondidas Siete, Tres y Uno. */
+  const muchas = (siete = {}) => [
+    sucursal('Zona Centro'),
+    ...['Centro', 'Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis'].map(n => sucursal(n)),
+    sucursal('Siete', 'a', siete),
+    sucursal('Puerto', 'b'),
+  ]
+
   it('un negocio con muchas enseña las primeras, la de ahora y «y N más»', async () => {
-    const muchas = ['Centro', 'Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete'].map(n => sucursal(n))
     // La de ahora es la última por nombre: se ve aunque no esté entre las primeras.
-    montar(ALL, [sucursal('Zona Centro'), ...muchas, sucursal('Puerto', 'b')])
+    montar(ALL, muchas())
     const lista = await abrir()
     const zona = lista.getByRole('option', { name: 'Zona Centro' })
     expect(zona).toHaveAttribute('aria-current', 'page')
@@ -196,6 +203,42 @@ describe('selector de quien tiene varias sucursales', () => {
     expect(lista.queryByRole('option', { name: /^y \d+ más/ })).toBeNull()
     await userEvent.keyboard('{Enter}')
     expect(m.switchVenue).toHaveBeenCalledWith('siete')
+  })
+
+  it('si la primera escondida está cerrada, «y N más» deja marcada la siguiente que sí se abre', async () => {
+    montar(ALL, muchas({ status: 'CLOSED' }))
+    const lista = await abrir()
+    await userEvent.click(lista.getByRole('option', { name: 'y 3 más' }))
+    expect(lista.getByRole('option', { selected: true })).toHaveTextContent(/^Tres$/)
+    await userEvent.keyboard('{Enter}')
+    expect(m.switchVenue).toHaveBeenCalledWith('tres')
+  })
+
+  it('si todas las escondidas están cerradas, «y N más» sigue ahí', async () => {
+    const cerradas = ['Y', 'Z'].map(n => sucursal(n, 'a', { status: 'CLOSED' }))
+    montar(ALL, [CENTRO, ...['A', 'B', 'D', 'E'].map(n => sucursal(n)), ...cerradas, sucursal('Puerto', 'b')])
+    const lista = await abrir()
+    await userEvent.click(lista.getByRole('option', { name: 'y 2 más' }))
+    expect(lista.getByRole('option', { name: /^Z/ })).toHaveTextContent('Cerrada')
+  })
+
+  it.each([
+    ['sin tocar «y 3 más»', false],
+    ['después de tocarlo', true],
+  ])('el buscador encuentra la primera escondida (%s)', async (_, tocar) => {
+    montar(ALL, muchas())
+    const lista = await abrir()
+    if (tocar) await userEvent.click(lista.getByRole('option', { name: 'y 3 más' }))
+    const antes = renglones(lista)
+    const buscador = lista.getByPlaceholderText('Buscar negocio o sucursal…')
+    await userEvent.type(buscador, 'siete')
+    expect(renglones(lista)).toEqual(['SieteNegocio Norte'])
+    await userEvent.clear(buscador)
+    expect(renglones(lista)).toEqual(antes)
+    // Buscando salen todas: «y N más» no es un resultado.
+    await userEvent.type(buscador, 'negocio norte')
+    expect(renglones(lista)).toHaveLength(10)
+    expect(lista.queryByRole('option', { name: /^y \d+ más/ })).toBeNull()
   })
 
   it('la suspendida lo dice y la cerrada no se puede abrir (el SERVIDOR no deja entrar)', async () => {

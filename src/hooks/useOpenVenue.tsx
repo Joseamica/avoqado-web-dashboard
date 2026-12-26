@@ -5,7 +5,7 @@ import { UNSAFE_DataRouterContext as DataRouterContext, useNavigate } from 'reac
 import { ToastAction } from '@/components/ui/toast'
 import { useAuth } from '@/context/AuthContext'
 import { useSocket } from '@/context/SocketContext'
-import { useImpersonation } from '@/hooks/use-impersonation'
+import { impersonationStatusQuery } from '@/hooks/use-impersonation'
 import { useToast } from '@/hooks/use-toast'
 import * as authService from '@/services/auth.service'
 import type { Venue } from '@/types'
@@ -28,17 +28,30 @@ export function useOpenVenue() {
   const queryClient = useQueryClient()
   const { getVenueBySlug, getVenueBasePath } = useAuth()
   const { reconectar } = useSocket()
-  const { isImpersonating } = useImpersonation()
   // El router y no `useLocation`: cuando falla el cambio, la pantalla que lo pidió ya no está montada.
   const router = useContext(DataRouterContext)?.router
+
+  /**
+   * «Ver como» es de sólo lectura: el SERVIDOR rechaza el cambio de sesión. Es la misma lectura que hace la sucursal al abrirse, no
+   * una más. Si falla o en 5 s no contesta, se intenta el cambio: así no detiene a las que siguen.
+   */
+  const enVerComo = () =>
+    Promise.race([
+      queryClient.fetchQuery(impersonationStatusQuery).then(
+        estado => estado.isImpersonating,
+        () => false,
+      ),
+      new Promise<boolean>(sigue => setTimeout(sigue, 5_000, false)),
+    ])
 
   const cambiarSesion = (venue: Venue) => {
     const { id, name } = venue
     const esta = ++ultima
     const sigueEnElla = () => esta === ultima && !!router && `${router.state.location.pathname}/`.startsWith(`${getVenueBasePath(venue)}/`)
     cambioEnCurso = cambioEnCurso
-      .then(() => authService.switchVenue(id, { timeout: 20_000 }))
-      .then(reconectar, () => {
+      .then(enVerComo)
+      .then(soloVer => soloVer || authService.switchVenue(id, { timeout: 20_000 }).then(reconectar))
+      .catch(() => {
         if (!sigueEnElla()) return
         const reintentar = t('businesses:retry')
         const { dismiss } = toast({
@@ -67,6 +80,6 @@ export function useOpenVenue() {
       return
     }
     navigate(`${getVenueBasePath(venue)}/${destino === 'dispositivos' ? 'devices' : 'home'}`)
-    if (!isImpersonating) cambiarSesion(venue) // «Ver como» es de sólo lectura: el SERVIDOR lo rechaza
+    cambiarSesion(venue)
   }
 }

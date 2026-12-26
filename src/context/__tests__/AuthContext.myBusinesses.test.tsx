@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   toast: vi.fn(),
   quitar: vi.fn(),
   verComo: vi.fn(),
+  pintadas: 0,
 }))
 vi.mock('@/services/auth.service', async () => ({
   ...(await vi.importActual<object>('@/services/auth.service')),
@@ -38,7 +39,7 @@ vi.mock('@/pages/Businesses/BusinessPanel', async () => {
   )
   return {
     BusinessPanel: ({ scope, onOpenVenue }: { scope: { kind: string; organizationId?: string }; onOpenVenue: never }) => (
-      <section aria-label="panel">
+      <section aria-label="panel" data-pintada={++h.pintadas}>
         PANEL {scope.kind} {scope.organizationId}
         <VenueLink venue={{ slug: 'puerto', state: 'open' }} destino="inicio" onOpenVenue={onOpenVenue}>
           abrir Puerto
@@ -375,6 +376,62 @@ describe('abrir una sucursal desde ahí', () => {
     await reposa()
     expect(h.switchVenue).not.toHaveBeenCalled()
     expect(h.toast).not.toHaveBeenCalled()
+  })
+
+  it('en «Ver como», tocar antes de saber que está en ese modo tampoco intenta el cambio', async () => {
+    let contesta!: (estado: object) => void
+    h.verComo.mockImplementation(() => new Promise(si => (contesta = si)))
+    await desdeCentro()
+    await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
+    expect(await screen.findByText('INICIO DE puerto · activa: puerto')).toBeInTheDocument()
+    await reposa()
+    await act(async () => contesta({ isImpersonating: true }))
+    await reposa()
+    expect(h.switchVenue).not.toHaveBeenCalled()
+    expect(h.toast).not.toHaveBeenCalled()
+  })
+
+  it('en «Ver como», la cuenta regresiva no repinta el panel cada segundo', async () => {
+    h.verComo.mockResolvedValue({ isImpersonating: true, expiresAt: Date.now() / 1000 + 600 })
+    await desdeCentro()
+    await reposa()
+    const antes = h.pintadas
+    await act(() => new Promise(r => setTimeout(r, 1_200)))
+    expect(h.pintadas).toBe(antes)
+  })
+
+  it('el modo se lee al abrir una sucursal, no al ver el panel; dos seguidas lo leen una vez', async () => {
+    const router = await desdeCentro()
+    await reposa()
+    expect(h.verComo).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
+    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
+    await act(() => router.navigate(-1))
+    await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
+    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(2))
+    expect(h.verComo).toHaveBeenCalledTimes(1)
+  })
+
+  it('si no se pudo saber el modo, cambia la sesión de todas formas', async () => {
+    h.verComo.mockRejectedValue(new Error('500'))
+    await desdeCentro()
+    await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
+    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
+  })
+
+  it('si esa lectura se queda colgada, a los 5 s cambia la sesión: no detiene a las que siguen', async () => {
+    h.verComo.mockImplementation(() => new Promise(() => {}))
+    await desdeCentro()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    try {
+      act(() => screen.getByRole('link', { name: 'abrir Puerto' }).click())
+      await act(() => vi.advanceTimersByTimeAsync(4_000))
+      expect(h.switchVenue).not.toHaveBeenCalled()
+      await act(() => vi.advanceTimersByTimeAsync(1_500))
+      expect(h.reconectar).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('dos seguidas con la red lenta: la sesión se queda en la última que tocó', async () => {
