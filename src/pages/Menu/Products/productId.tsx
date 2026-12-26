@@ -124,7 +124,7 @@ export default function ProductId() {
     queryFn: () => getProduct(venueId!, productId!),
     enabled: !!venueId && !!productId,
   })
-  const { data, isLoading } = productQuery
+  const { data, isLoading, dataUpdatedAt } = productQuery
   // Una variante (talla/color): nombre, descripción, categoría, tipo, foto, IVA y extras son del padre — se ven, no se editan ni se mandan.
   const esVariante = !!data?.productGroupId
 
@@ -188,7 +188,6 @@ export default function ProductId() {
         description: formValues.description || null,
         price: Number(formValues.price),
         type: formValues.type,
-        imageUrl: imageUrl || formValues.imageUrl || data?.imageUrl || undefined,
         sku: formValues.sku,
         gtin: formValues.gtin || null,
         categoryId: formValues.categoryId,
@@ -202,6 +201,8 @@ export default function ProductId() {
         inventoryMethod: trackInventory ? inventoryMethod : null,
         // IVA por producto (6b): sólo si el dueño lo cambió (reenviar el mismo IVA no es un cambio)
         ...(iva && iva !== data?.ivaTratamiento ? { ivaTratamiento: iva } : {}),
+        // Foto: sólo la recién subida; reenviar la de antes desharía la que otro le puso.
+        ...(formValues.fotoPorGuardar ? { imageUrl: formValues.fotoPorGuardar } : {}),
         // Marca (hz:5fad4f26:D18): sólo si cambió; quien no usa marcas manda lo mismo que antes. `null` = quitarla.
         ...(limpiarMarca(formValues.brand) !== (data?.brand ?? null) ? { brand: limpiarMarca(formValues.brand) } : {}),
       }
@@ -231,6 +232,11 @@ export default function ProductId() {
         title: t('products.detail.toasts.saved'),
         description: t('products.detail.toasts.savedDesc'),
       })
+      // Ya guardada, la foto deja de estar pendiente. No se toca la ficha en memoria: rellenaría el formulario y borraría lo tecleado mientras.
+      if (formValues.fotoPorGuardar) {
+        confirmarFoto(formValues.fotoPorGuardar)
+        quitarPendiente(formValues.fotoPorGuardar)
+      }
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
       // hz:3a184f5b:D5: «No se vende» al día. reset descarta también una lectura que arrancó antes de guardar, aunque sea la
       // primera y todavía no traiga datos (Codex r6 #3, r7 #1, r8 #1).
@@ -270,10 +276,13 @@ export default function ProductId() {
   })
 
   const deleteImage = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (_pendiente: string | null) => {
       await api.patch(`/api/v1/dashboard/venues/${venueId}/products/${productId}/image`)
     },
-    onSuccess: () => {
+    onSuccess: (_data, pendiente) => {
+      // Hasta que el SERVIDOR confirma: si falla, la foto sigue ahí y se ve. Y sólo la que había al tocar «Eliminar», no otra subida después.
+      quitarPendiente(pendiente)
+      confirmarFoto(null)
       toast({
         title: t('products.detail.toasts.imageDeleted'),
         description: t('products.detail.toasts.imageDeletedDesc'),
@@ -331,14 +340,14 @@ export default function ProductId() {
 
   const {
     uploading,
-    imageUrl, // Aquí se guarda la URL de la imagen nueva si se sube correctamente
+    imageUrl, // la foto nueva, ya subida y sin guardar
     imageForCrop, // Aquí se guarda la imagen que se seleccionó pero no se recortó
     crop,
     zoom,
     onCropComplete,
     handleFileUpload,
     handleCropConfirm,
-    handleFileRemove,
+    setImageUrl,
     setImageForCrop,
     setCrop,
     setZoom,
@@ -347,6 +356,19 @@ export default function ProductId() {
     form.watch('name') || '',
     { minWidth: 320, minHeight: 320 }, // Aquí pasas tu configuración
   )
+
+  // La foto ya subida que falta guardar. Si mientras tanto agruparon el producto, la foto es de la familia: aquí ya no se guarda.
+  const fotoPorGuardar = esVariante ? null : imageUrl
+  // Lo último que el SERVIDOR confirmó sobre la foto. Vale hasta la siguiente lectura de la ficha, que puede tardar o fallar.
+  const [fotoEnServidor, setFotoEnServidor] = useState<{ url: string | null; sobre: number } | null>(null)
+  // La hora se toma del almacén y no de lo ya pintado: una lectura anterior puede haber llegado un instante antes de esta confirmación.
+  const confirmarFoto = (url: string | null) =>
+    setFotoEnServidor({ url, sobre: queryClient.getQueryState(['product', venueId, productId])?.dataUpdatedAt ?? 0 })
+  const quitarPendiente = (url: string | null) => setImageUrl(actual => (actual === url ? null : actual))
+  // Se guardó pero se perdió la respuesta: al releer, el SERVIDOR ya la trae.
+  useEffect(() => {
+    if (imageUrl && imageUrl === data?.imageUrl) setImageUrl(null)
+  }, [imageUrl, data?.imageUrl, setImageUrl])
 
   // Reset image error when product data changes
   useEffect(() => {
@@ -469,21 +491,6 @@ export default function ProductId() {
     }
   }, [data, categories, modifierGroups, form, productId, setCustomSegment])
 
-  // Esta función podría ser para borrar la imagen en el servidor.
-  // Por simplicidad, aquí solo se hace el "remove" localmente.
-  const handleDeleteImage = async () => {
-    try {
-      // Descomenta si requieres borrar la imagen del servidor:
-      // await api.delete(`v1/dashboard/${venueId}/products/${productId}/image`)
-      deleteImage.mutate() // Lanzamos la mutación
-      // Luego removemos cualquier referencia local:
-      handleFileRemove()
-      form.setValue('imageUrl', '') // Seteamos en el form a vacío
-    } catch (error) {
-      console.error('Error al borrar la imagen:', error)
-    }
-  }
-
   // hz:7dc9092c:D19: cada venta guarda el costo del producto por unidad de venta (pieza o kilo). Si cambió la forma de venta, el costo
   // guardado ya no vale: el interruptor lo vacía y no se guarda hasta escribir el nuevo.
   const costoPorConfirmar = Number(data?.cost) > 0 && !!form.watch('soldByWeight') !== !!data?.soldByWeight
@@ -497,8 +504,8 @@ export default function ProductId() {
       form.setError('costPerUnit', { type: 'required', message: t('products.detail.inventory.costChanged') })
       return
     }
-    // `venderEn` no va en el cuerpo del producto (el payload se arma campo por campo): lo lee el onSuccess de este guardado.
-    const conCanales = venderEn.cambio ? { ...formValues, venderEn: venderEn.envio() } : formValues
+    // Ni `venderEn` ni `fotoPorGuardar` son campos del formulario: viajan con ESTE guardado y su onSuccess los lee.
+    const conCanales = { ...formValues, fotoPorGuardar, ...(venderEn.cambio ? { venderEn: venderEn.envio() } : {}) }
     if (pideAvisoIva) {
       setPorConfirmarIva(conCanales) // el guardado espera el «Continuar» del aviso del primer encendido
       return
@@ -507,7 +514,7 @@ export default function ProductId() {
   }
 
   // Sólo cambió «Vender en»: el producto no se toca (ni se valida), sólo sus canales.
-  const soloCanales = venderEn.cambio && !form.formState.isDirty && !ivaCambio
+  const soloCanales = venderEn.cambio && !form.formState.isDirty && !ivaCambio && !fotoPorGuardar
   async function guardarSoloCanales() {
     setGuardandoCanales(true)
     const quedo = await venderEn.aplicar(productId!, { ...venderEn.envio(), alta: false, soloCanales: true })
@@ -517,7 +524,6 @@ export default function ProductId() {
     toast({ title: t('products.detail.toasts.saved'), description: t('products.detail.toasts.savedDesc') })
   }
 
-  // Imagen a mostrar: si hay una nueva (subida) úsala, si no usa la de la BD
   if (!venueId || !productId || isLoading || categoriesQuery.isLoading) {
     return <div>{t('forms.messages.loading')}</div>
   }
@@ -534,7 +540,7 @@ export default function ProductId() {
     return <AvisoDeCarga query={categoriesQuery} hayDatos={false} />
   }
 
-  const displayedImageUrl = imageUrl || data.imageUrl
+  const displayedImageUrl = fotoPorGuardar || (fotoEnServidor?.sobre === dataUpdatedAt ? fotoEnServidor.url : data.imageUrl)
 
   // Get current tab from URL or default to "details"
   const currentTab = location.hash.replace('#', '') || 'details'
@@ -576,7 +582,13 @@ export default function ProductId() {
             variant="default"
             size="sm"
             disabled={
-              !(form.formState.isDirty || ivaCambio || venderEn.cambio) || saveProduct.isPending || guardandoCanales || !modificadoresListos
+              !(form.formState.isDirty || ivaCambio || venderEn.cambio || fotoPorGuardar) ||
+              saveProduct.isPending ||
+              deleteImage.isPending || // una a la vez: si las respuestas se cruzan, la pantalla enseñaría otra foto
+              guardandoCanales ||
+              !modificadoresListos ||
+              uploading ||
+              (!!imageForCrop && !esVariante) // una foto que aún no sube se perdería al guardar
             }
           >
             {saveProduct.isPending || guardandoCanales ? t('products.detail.saving') : t('modifiers.forms.save')}
@@ -833,14 +845,7 @@ export default function ProductId() {
                                 >
                                   {t('forms.buttons.cancel')}
                                 </Button>
-                                <Button
-                                  type="button"
-                                  onClick={() => {
-                                    handleCropConfirm()
-                                    form.setValue('imageUrl', imageUrl, { shouldDirty: true })
-                                  }}
-                                  disabled={uploading || esVariante}
-                                >
+                                <Button type="button" onClick={() => void handleCropConfirm()} disabled={uploading || esVariante}>
                                   {t('products.create.confirm')}
                                 </Button>
                               </div>
@@ -895,8 +900,8 @@ export default function ProductId() {
                                   <Button
                                     variant="destructive"
                                     type="button"
-                                    disabled={uploading || esVariante}
-                                    onClick={handleDeleteImage}
+                                    disabled={uploading || esVariante || saveProduct.isPending || deleteImage.isPending}
+                                    onClick={() => deleteImage.mutate(imageUrl)}
                                   >
                                     {t('products.create.delete')}
                                   </Button>
@@ -950,8 +955,8 @@ export default function ProductId() {
                                   <Button
                                     variant="destructive"
                                     type="button"
-                                    disabled={uploading || esVariante}
-                                    onClick={handleDeleteImage}
+                                    disabled={uploading || esVariante || saveProduct.isPending || deleteImage.isPending}
+                                    onClick={() => deleteImage.mutate(imageUrl)}
                                   >
                                     {t('products.create.delete')}
                                   </Button>
@@ -1077,7 +1082,8 @@ export default function ProductId() {
                           checked={field.value}
                           onCheckedChange={checked => {
                             field.onChange(checked)
-                            if (Number(data.cost) > 0) form.setValue('costPerUnit', checked === !!data.soldByWeight ? String(data.cost) : '')
+                            if (Number(data.cost) > 0)
+                              form.setValue('costPerUnit', checked === !!data.soldByWeight ? String(data.cost) : '')
                           }}
                         />
                       </FormControl>
@@ -1259,7 +1265,11 @@ export default function ProductId() {
                           render={({ field }) => (
                             <FormItem>
                               <FormLabel>
-                                {t(form.watch('soldByWeight') ? 'products.detail.inventory.costPerKg' : 'products.detail.inventory.costPerUnit')}
+                                {t(
+                                  form.watch('soldByWeight')
+                                    ? 'products.detail.inventory.costPerKg'
+                                    : 'products.detail.inventory.costPerUnit',
+                                )}
                               </FormLabel>
                               <FormControl>
                                 <Input
@@ -1270,7 +1280,11 @@ export default function ProductId() {
                                 />
                               </FormControl>
                               <FormDescription className="text-xs">
-                                {t(form.watch('soldByWeight') ? 'products.detail.inventory.costPerKgHelp' : 'products.detail.inventory.costPerUnitHelp')}
+                                {t(
+                                  form.watch('soldByWeight')
+                                    ? 'products.detail.inventory.costPerKgHelp'
+                                    : 'products.detail.inventory.costPerUnitHelp',
+                                )}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>

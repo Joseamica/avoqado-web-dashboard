@@ -519,7 +519,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                         {t('products.create.confirm')}
                       </Button>
-                      <Button type="button" variant="outline" size="sm" onClick={() => setImageForCrop(null)}>
+                      <Button type="button" variant="outline" size="sm" onClick={() => setImageForCrop(null)} disabled={uploading}>
                         {tCommon('cancel')}
                       </Button>
                     </div>

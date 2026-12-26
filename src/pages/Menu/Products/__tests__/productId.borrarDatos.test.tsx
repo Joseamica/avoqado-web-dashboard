@@ -35,9 +35,10 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }))
 // Funciones ESTABLES, como las del contexto real: el efecto que llena el formulario depende de ellas.
 const migas = vi.hoisted(() => ({ setCustomSegment: () => undefined, clearCustomSegment: () => undefined }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => migas }))
+const foto = vi.hoisted(() => ({ subiendo: false }))
 vi.mock('@/hooks/use-image-uploader', () => ({
   useImageUploader: () => ({
-    uploading: false,
+    uploading: foto.subiendo,
     imageUrl: null,
     imageForCrop: null,
     crop: { x: 0, y: 0 },
@@ -104,6 +105,7 @@ function renderFicha() {
 }
 
 beforeEach(() => {
+  foto.subiendo = false
   svc.getMenuCategories.mockResolvedValue([{ id: 'c1', name: 'Botanas' }])
   svc.getModifierGroups.mockResolvedValue([])
   svc.getIvaPorProducto.mockResolvedValue(estado())
@@ -132,5 +134,12 @@ describe('ficha de producto: borrar descripción y código de barras', () => {
     await userEvent.clear(descripcion)
     await userEvent.type(descripcion, 'Tueste oscuro')
     expect(await guardar()).toMatchObject({ description: 'Tueste oscuro', gtin: '7501000000001' })
+  })
+
+  it('mientras sube una foto no deja guardar: se guardaría sin ella (hz:15ec4b14:D1)', async () => {
+    foto.subiendo = true
+    renderFicha()
+    await userEvent.type(await screen.findByDisplayValue('Tueste medio'), ' oscuro')
+    expect(screen.getByRole('button', { name: /save|guardar/i })).toBeDisabled()
   })
 })

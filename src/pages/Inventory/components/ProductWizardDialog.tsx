@@ -295,6 +295,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // marca sólo viaja si la tocó y quedó distinta de la que se cargó: si otra persona la cambió mientras tanto (la ficha se vuelve a
   // leer, el formulario no), guardar otro campo no la regresa.
   const marcaCargada = useRef<string | null>(null)
+  const fotoCargada = useRef<string | null | undefined>(null) // la guardada, hasta donde sabe esta ventana (`undefined` = no se sabe)
   const marcaTocada = useRef(false)
   const sesionGuardando = useRef<number | null>(null) // de qué apertura es el guardado en camino (ver pedirCerrar)
   const inventarioLeido = useRef<Step3SimpleStockFormData | null>(null) // lo que el formulario enseñó al abrir: tocar = distinto de esto
@@ -404,8 +405,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // Handle image delete
   const handleDeleteImage = () => {
     handleFileRemove()
-    step1Form.setValue('imageUrl', '')
+    step1Form.setValue('imageUrl', '', { shouldDirty: true })
   }
+  // La foto pasa al formulario cuando ya subió, no al tocar «Confirmar»: si la subida falla, se conserva la que tenía.
+  useEffect(() => {
+    if (imageUrl) step1Form.setValue('imageUrl', imageUrl, { shouldDirty: true })
+  }, [imageUrl, step1Form])
 
   // Fetch recommendations for inventory usage
   const recomendacionesQuery = useQuery({
@@ -900,6 +905,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     step3SimpleForm.reset()
     step3RecipeForm.reset()
     marcaCargada.current = null
+    fotoCargada.current = null
     marcaTocada.current = false
   }, [productId, step1Form, step2Form, step3SimpleForm, step3RecipeForm, resetImage, reiniciarVenderEn])
 
@@ -924,6 +930,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       step1Form.setValue('price', Number(existingProduct.price) || 0)
       step1Form.setValue('soldByWeight', (existingProduct as any).soldByWeight ?? false)
       step1Form.setValue('categoryId', existingProduct.categoryId || '')
+      fotoCargada.current = existingProduct.imageUrl || null
       step1Form.setValue('imageUrl', existingProduct.imageUrl || '')
       step1Form.setValue('sku', (existingProduct as any).sku || '')
       step1Form.setValue('gtin', (existingProduct as any).gtin || '')
@@ -1126,8 +1133,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     // Encargo 27fd34 (Codex r13 #1): el botón ya está en gris mientras se vuelve a preguntar; esto cubre el envío con Enter.
     if (revisandoAccesoDeInventario) return
     const sesionDelEnvio = sesion.current
-    // Use imageUrl from uploader hook if available, otherwise use form value
-    const finalImageUrl = imageUrl || data.imageUrl
+    const foto = data.imageUrl?.trim() || null
 
     // Extract modifier group IDs from the form
     const modifierGroupIds = Array.isArray(data.modifierGroups) ? data.modifierGroups.map(m => m.value) : []
@@ -1171,7 +1177,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         categoryId: data.categoryId,
         type: String(effectiveProductType),
         ...(data.description?.trim() ? { description: data.description.trim() } : {}),
-        ...(finalImageUrl?.trim() ? { imageUrl: finalImageUrl } : {}),
+        ...(foto ? { imageUrl: foto } : {}),
         printStationId: data.printStationId ?? null,
         ...(hasCfdi ? { satProductKey: data.satProductKey || null, satUnitKey: data.satUnitKey || null } : {}),
         modifierGroupIds,
@@ -1224,10 +1230,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       ...(data.printStationId !== undefined ? { printStationId: data.printStationId } : {}),
     }
 
-    // Only add imageUrl if it's a non-empty string (backend requires valid URL or field omitted)
-    if (finalImageUrl && finalImageUrl.trim() !== '') {
-      productData.imageUrl = finalImageUrl
-    }
+    // Sólo si cambió (`null` = quitarla): reenviar la de antes desharía la que otro le puso con esta ventana abierta.
+    if (foto !== fotoCargada.current) productData.imageUrl = foto
     if (esVariante) productData = sinCamposDelPadre(productData)
 
     // Un solo PUT a la vez, también con doble clic. El candado es de ESTA apertura: una anterior que termina no suelta el de la actual.
@@ -1239,12 +1243,17 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         ultimoGuardado.set(productId, esteGuardado)
         setCadenas(actuales => ({ ...actuales, [sesionDelEnvio]: productId }))
       }
+      // Mientras no conteste no se sabe cuál foto quedó: si falla, el siguiente guardado manda la que se ve.
+      if ('imageUrl' in cuerpo) fotoCargada.current = undefined
       try {
         const respuesta = await api.put(`/api/v1/dashboard/venues/${venueId}/products/${productId}`, cuerpo)
         // La marca que acaba de guardarse es la nueva base de esta apertura (Codex D18 r2): si el paso siguiente falla y la persona
         // regresa a la marca de antes, ese segundo guardado sí la manda.
         if (sesionDelEnvio === sesion.current && 'brand' in cuerpo) {
           marcaCargada.current = (cuerpo as { brand: string | null }).brand
+        }
+        if (sesionDelEnvio === sesion.current && 'imageUrl' in cuerpo) {
+          fotoCargada.current = (cuerpo as { imageUrl: string | null }).imageUrl
         }
         return respuesta
       } finally {
@@ -1681,7 +1690,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
             releyendoTrasAnterior ||
             revisandoAccesoDeInventario ||
             lecturasDeEdicion.some(q => q.data === undefined) ||
-            (mode === 'create' && (uploading || !!imageForCrop))
+            uploading ||
+            (!!imageForCrop && !esVariante)
           }
         >
           {(isLoading || isInitialLoadingEdit || revisandoAccesoDeInventario) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -1981,10 +1991,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                           </Button>
                           <Button
                             type="button"
-                            onClick={() => {
-                              handleCropConfirm()
-                              step1Form.setValue('imageUrl', imageUrl, { shouldDirty: true })
-                            }}
+                            onClick={() => void handleCropConfirm()}
                             disabled={uploading || esVariante}
                           >
                             {uploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -1992,11 +1999,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                           </Button>
                         </div>
                       </div>
-                    ) : imageUrl || step1Form.watch('imageUrl') ? (
+                    ) : step1Form.watch('imageUrl') ? (
                       /* Image Preview Mode - Modern hover overlay design */
                       <div className="group relative w-full max-w-xs aspect-[4/3] rounded-xl overflow-hidden bg-muted border border-border/50">
                         <img
-                          src={imageUrl || step1Form.watch('imageUrl')}
+                          src={step1Form.watch('imageUrl')}
                           alt={t('wizard.step1.imageUrl')}
                           className="object-cover w-full h-full"
                         />
