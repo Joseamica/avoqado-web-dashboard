@@ -641,6 +641,7 @@
       "bonusRate": "Tasa al superar",
       "attendanceLinked": "La asistencia afecta la comisión",
       "attendanceLinkedHint": "Un día con retardo (fuera de la tolerancia del negocio) pierde un porcentaje de sus comisiones. Sin horario asignado o con el checador apagado, no pasa nada.",
+      "attendanceLawNotice": "La Ley Federal del Trabajo prohíbe multar a los trabajadores (art. 107) y cuenta la comisión como parte de su salario (art. 84). Antes de usarlo con empleados, revísalo con tu contador o abogado.",
       "attendancePenalty": "Castigo por retardo"
     },
     "step3": {
