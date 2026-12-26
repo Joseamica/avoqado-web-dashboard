@@ -23,10 +23,12 @@ interface Props {
   refunds: CardRefund[]
   /** `payments:refund`: sin él se ve qué pasó, sin los botones (el SERVIDOR lo vuelve a exigir). */
   puedeReembolsar: boolean
+  /** `payments:refund-to-cash`: sin él no sale «Efectivo», igual que en Pedidos en línea. */
+  puedeEnEfectivo: boolean
   venueTimezone: string
 }
 
-export function CardRefundNotices({ venueId, paymentId, refunds, puedeReembolsar, venueTimezone }: Props) {
+export function CardRefundNotices({ venueId, paymentId, refunds, puedeReembolsar, puedeEnEfectivo, venueTimezone }: Props) {
   const { t, i18n } = useTranslation('payment')
   const fecha = (iso: string) =>
     fechaEnSuIdioma(
@@ -47,7 +49,7 @@ export function CardRefundNotices({ venueId, paymentId, refunds, puedeReembolsar
         </div>
       )
     if (quedo === 'rebotado' && !r.reversal?.resolvedAt)
-      return <Rebote key={r.id} {...{ venueId, paymentId, amount, puedeReembolsar }} id={r.id} />
+      return <Rebote key={r.id} {...{ venueId, paymentId, amount, puedeReembolsar, puedeEnEfectivo }} id={r.id} />
     if (quedo === 'hecho') return null
     const medio = r.reversal?.resolvedMethod
     return (
@@ -66,6 +68,7 @@ function Rebote({
   id,
   amount,
   puedeReembolsar,
+  puedeEnEfectivo,
 }: Omit<Props, 'refunds' | 'venueTimezone'> & { id: string; amount: string }) {
   const { t } = useTranslation('payment')
   const { t: tGiftCards } = useTranslation('giftCards')
@@ -117,7 +120,7 @@ function Rebote({
           <div role="group" aria-label={t('refund.card.other.question')} className="space-y-2">
             <p className="font-medium">{t('refund.card.other.question')}</p>
             <div className="flex flex-wrap gap-2">
-              {MEDIOS.map(m => (
+              {MEDIOS.filter(m => m !== 'CASH' || puedeEnEfectivo).map(m => (
                 <Button key={m} type="button" size="sm" variant="outline" onClick={() => setMedio(m)}>
                   {t(`refund.card.other.method.${m}`)}
                 </Button>

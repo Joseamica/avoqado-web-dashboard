@@ -17,6 +17,7 @@ const toast = vi.hoisted(() => vi.fn())
 const s = vi.hoisted(() => ({
   cardRefund: true,
   puede: true,
+  enEfectivo: true,
   refunds: [] as any[],
   tarjeta: [] as any[],
   llaves: new Map<string, { sig: string; data: any }>(),
@@ -110,7 +111,7 @@ vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Estética' }, fullBasePath: '/venues/estetica' }),
 }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => p !== 'payments:refund' || s.puede, isLoading: false }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => (p === 'payments:refund' ? s.puede : p !== 'payments:refund-to-cash' || s.enEfectivo), isLoading: false }) }))
 vi.mock('../RefundCreditNotePanel', () => ({ RefundCreditNotePanel: () => null }))
 vi.mock('../CustomerSheets', () => ({ AddCustomerSheet: () => null, CustomerFormSheet: () => null }))
 vi.mock('react-i18next', async () => {
@@ -196,6 +197,7 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
     Object.assign(s, {
       cardRefund: true,
       puede: true,
+      enEfectivo: true,
       refunds: [],
       tarjeta: [],
       siguiente: 'RECORDED',
@@ -374,6 +376,15 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
         ),
       )
       expect(await screen.findByRole('button', { name: 'Efectivo' })).toBeInTheDocument()
+    })
+
+    it('🔴 sin permiso para devolver en efectivo no sale «Efectivo»; los otros dos sí', async () => {
+      s.enEfectivo = false
+      s.tarjeta = [fila('cr1', 'REVERSED', '500.00', {})]
+      montar()
+      expect(await screen.findByRole('button', { name: 'Transferencia' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Directo en mi Stripe' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Efectivo' })).not.toBeInTheDocument()
     })
 
     it('sin permiso para reembolsar ve qué pasó, sin los botones', async () => {

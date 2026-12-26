@@ -417,6 +417,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             paymentId={paymentId}
             refunds={cardRefund.refunds}
             puedeReembolsar={can('payments:refund')}
+            puedeEnEfectivo={can('payments:refund-to-cash')}
             venueTimezone={venueTimezone}
           />
         )}
