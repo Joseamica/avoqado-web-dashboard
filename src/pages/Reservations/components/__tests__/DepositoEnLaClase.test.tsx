@@ -304,8 +304,8 @@ describe('Cancelar la clase entera', () => {
   })
 
   it.each([
-    [{ count: 1, total: '300' }, 'Devolución en proceso: $300.00 de una reserva pagada en línea.'],
-    [{ count: 2, total: '600' }, 'Devolución en proceso: $600.00 en total de 2 reservas pagadas en línea.'],
+    [{ count: 1, total: '300' }, 'Se pidió devolver $300.00 de una reserva pagada en línea.'],
+    [{ count: 2, total: '600' }, 'Se pidió devolver $600.00 en total de 2 reservas pagadas en línea.'],
     [{ count: 0, total: '0' }, 'En esta cancelación no se pidió ninguna devolución: revisa cómo quedó cada reserva.'],
   ])('el aviso final dice lo que contestó el SERVIDOR, no lo que decía la ventana: %o', async (depositRefunds, description) => {
     clases.getClassSession.mockResolvedValue(clase(conDinero(3, '900', 1)))
