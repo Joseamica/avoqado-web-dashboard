@@ -2267,3 +2267,13 @@ it('renglón con lo que falta cerrado: junto a lo pedido dice «pediste 10 (1 ce
   expect(within(harina).getByText('details.closedNote {"original":10,"cerrado":1}')).toBeInTheDocument()
   expect(within(screen.getByText('Azucar').closest('tr')!).queryByText(/details\.closedNote/)).toBeNull()
 })
+
+it('hz:77bc0e80:D45 · un borrador se puede recibir, pero no ofrece «Dañado» ni «No se tramitará»: sacaban la orden de borrador sin avisarle al proveedor', async () => {
+  mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+  const renglonDeHarina = (await screen.findByText('Harina')).closest('tr')!
+  expect(
+    within(renglonDeHarina)
+      .getAllByRole('button')
+      .map(b => b.textContent),
+  ).toEqual(['actions.receive'])
+})

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
-import { purchaseOrderService, PurchaseOrderStatus, puedeCerrarLoQueFalta } from '@/services/purchaseOrder.service'
+import { guardadoSinConfirmar, purchaseOrderService, PurchaseOrderStatus, puedeCerrarLoQueFalta } from '@/services/purchaseOrder.service'
 import type { PurchaseOrder } from '@/services/purchaseOrder.service'
 import { Button } from '@/components/ui/button'
 import {
@@ -118,18 +118,23 @@ export function POActions({
     const sinInternet = error.code === 'ERR_INTERNET_DISCONNECTED'
     if (!sinInternet) void releerLaOrden()
     toast({
-      description:
-        error.response?.data?.message || t(sinInternet ? 'common:errors.offline' : error.response ? texto : 'actions.statusUnconfirmed'),
+      description: sinInternet
+        ? t('common:errors.offline')
+        : guardadoSinConfirmar(error)
+          ? t('actions.statusUnconfirmed')
+          : error.response.data?.message || t(texto),
       variant: 'destructive',
     })
   }
 
+  // El SERVIDOR no le manda el correo a un proveedor sin correo o dado de baja: ahí el aviso no puede decir que le llegó.
+  const leLlegaCorreo = !!purchaseOrder.supplier?.email?.trim() && purchaseOrder.supplier.active !== false
   // Send mutation (APPROVED → SENT)
   const sendMutation = useMutation({
     networkMode: 'always',
     retry: false,
     mutationFn: () => cambiarEstado(PurchaseOrderStatus.SENT),
-    onSuccess: () => toast({ description: t('actions.sendSuccess') }),
+    onSuccess: () => toast({ description: t(leLlegaCorreo ? 'actions.sendSuccess' : 'actions.sendWithoutEmail') }),
     onError: noCambio('actions.sendError'),
   })
 
@@ -474,10 +479,14 @@ export function POActions({
             </Button>
           )}
           {puedeEditar && (
-            <Button onClick={() => confirmar('messages.createSuccess')} disabled={isLoading || recargando}>
+            // Con algo capturado sin guardar, primero «Guardar»: el correo no lo llevaría.
+            <Button onClick={() => confirmar('messages.createSuccess')} disabled={isLoading || recargando || hasUnsavedChanges}>
               {confirmMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('wizard.submit')}
             </Button>
+          )}
+          {puedeEditar && hasUnsavedChanges && (
+            <span className="text-xs text-muted-foreground">{t('actions.closeRemainingSaveFirst')}</span>
           )}
           {guardarButton}
           <MoreActionsDropdown />
@@ -537,7 +546,9 @@ export function POActions({
     case PurchaseOrderStatus.APPROVED:
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
-          {puedeEditar && (
+          {/* La compra hecha desde un CFDI (folio `XML-…`) ya la surtió el proveedor: no sale correo, y «Enviada» impedía recibirla
+              desde su factura. */}
+          {puedeEditar && !purchaseOrder.orderNumber?.startsWith('XML-') && (
             <Button onClick={enviar} disabled={isLoading}>
               {sendMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('actions.sendToSupplier')}

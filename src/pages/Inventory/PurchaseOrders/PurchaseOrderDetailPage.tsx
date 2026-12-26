@@ -1078,36 +1078,40 @@ export default function PurchaseOrderDetailPage() {
                               <Button variant="ghost" size="sm" className="underline" onClick={() => openReceiveDialog(item)}>
                                 {t('actions.receive')}
                               </Button>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-8 w-8">
-                                    <MoreHorizontal className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  {/* Cada uno guarda el «Ya recibidos» que se veía al marcarlo (hz:b269897f:D1). */}
-                                  <DropdownMenuItem
-                                    onClick={() =>
-                                      setCambiosDeEstado(prev => ({
-                                        ...prev,
-                                        [item.id]: { estado: 'damaged', vi: Number(item.quantityReceived || 0) },
-                                      }))
-                                    }
-                                  >
-                                    {t('actions.markAsDamaged')}
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    onClick={() =>
-                                      setCambiosDeEstado(prev => ({
-                                        ...prev,
-                                        [item.id]: { estado: 'not_processed', vi: Number(item.quantityReceived || 0) },
-                                      }))
-                                    }
-                                  >
-                                    {t('actions.markAsNotProcessed')}
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                              {/* Un borrador todavía no se le pide a nadie: el renglón que no se quiere se quita con «Editar». Con «No se
+                                  tramitará» la orden pasaba a «Recibida Parcialmente» y el proveedor nunca se enteraba. */}
+                              {purchaseOrder.status !== PurchaseOrderStatus.DRAFT && (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                                      <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    {/* Cada uno guarda el «Ya recibidos» que se veía al marcarlo (hz:b269897f:D1). */}
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        setCambiosDeEstado(prev => ({
+                                          ...prev,
+                                          [item.id]: { estado: 'damaged', vi: Number(item.quantityReceived || 0) },
+                                        }))
+                                      }
+                                    >
+                                      {t('actions.markAsDamaged')}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        setCambiosDeEstado(prev => ({
+                                          ...prev,
+                                          [item.id]: { estado: 'not_processed', vi: Number(item.quantityReceived || 0) },
+                                        }))
+                                      }
+                                    >
+                                      {t('actions.markAsNotProcessed')}
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              )}
                             </div>
                           ) : (
                             <span className="text-sm text-muted-foreground">-</span>

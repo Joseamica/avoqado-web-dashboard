@@ -290,6 +290,7 @@
     "cancelError": "Error cancelling order",
     "approveError": "Error approving order",
     "sendSuccess": "Order sent to supplier successfully",
+    "sendWithoutEmail": "Order marked as sent. No email went out: the supplier has no email on file or is inactive. Let them know yourself.",
     "sendError": "Error sending order",
     "confirmSuccess": "Order confirmed successfully",
     "statusUnconfirmed": "We couldn’t confirm the change. Check your connection: you’ll see here how the order ended up.",

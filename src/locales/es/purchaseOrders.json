@@ -290,6 +290,7 @@
     "cancelError": "Error al cancelar la orden",
     "approveError": "Error al aprobar la orden",
     "sendSuccess": "Orden enviada al proveedor exitosamente",
+    "sendWithoutEmail": "Orden marcada como enviada. No salió correo: el proveedor no tiene correo en su ficha o está dado de baja. Avísale tú.",
     "sendError": "Error al enviar la orden",
     "confirmSuccess": "Orden confirmada exitosamente",
     "statusUnconfirmed": "No pudimos confirmar el cambio. Revisa tu conexión: aquí verás cómo quedó la orden.",

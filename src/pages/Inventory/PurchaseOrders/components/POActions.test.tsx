@@ -169,12 +169,26 @@ it('con capturas sin guardar, «Cerrar lo que falta» sale apagado y pide guarda
 
 // hz:77bc0e80:D45 · Un borrador no tenía cómo volverse orden: sólo «Editar». Estos dos botones son los que le mandan el correo al proveedor.
 const VISTA = '2026-12-25T18:00:00.000Z'
-function montarOrden(orden: Partial<PurchaseOrder>, client = new QueryClient()) {
+function montarOrden(orden: Partial<PurchaseOrder>, conCambios = false) {
+  const client = new QueryClient()
   const releer = vi.spyOn(client, 'invalidateQueries')
   render(
     <MemoryRouter>
       <QueryClientProvider client={client}>
-        <POActions purchaseOrder={{ id: 'po', items: [], updatedAt: VISTA, ...orden } as unknown as PurchaseOrder} />
+        <POActions
+          purchaseOrder={
+            {
+              id: 'po',
+              orderNumber: 'PO-1',
+              items: [],
+              updatedAt: VISTA,
+              supplier: { email: 'compras@proveedor.mx', active: true },
+              ...orden,
+            } as unknown as PurchaseOrder
+          }
+          onSave={() => undefined}
+          hasUnsavedChanges={conCambios}
+        />
       </QueryClientProvider>
     </MemoryRouter>,
   )
@@ -218,10 +232,35 @@ it('sin internet no salió nada: lo dice y no vuelve a leer la orden (esa lectur
   expect(releer).not.toHaveBeenCalled()
 })
 
-it('si se perdió la respuesta, no dice «Error»: pudo quedar, y vuelve a leer la orden', async () => {
-  updateMock.mockRejectedValue({ code: 'ERR_NETWORK' })
+it.each([
+  ['se cortó la red', { code: 'ERR_NETWORK' }],
+  ['el SERVIDOR se estaba reiniciando', { response: { status: 502, data: { message: 'Bad gateway' } } }],
+])('si no hubo respuesta clara (%s), no dice «Error»: pudo quedar, y vuelve a leer la orden', async (_caso, error) => {
+  updateMock.mockRejectedValue(error)
   const releer = montarOrden({ status: PurchaseOrderStatus.DRAFT })
   fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
   await waitFor(() => expect(toastMock).toHaveBeenCalledWith({ description: 'actions.statusUnconfirmed', variant: 'destructive' }))
   expect(releer).toHaveBeenCalledWith({ queryKey: ['purchase-order', 'venue', 'po'] })
+})
+
+it('con algo capturado sin guardar, «Crear Orden» espera a que se guarde: el correo no lo llevaría', () => {
+  montarOrden({ status: PurchaseOrderStatus.DRAFT }, true)
+  expect(screen.getByRole('button', { name: 'wizard.submit' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'actions.save' })).toBeEnabled()
+})
+
+it.each([
+  ['sin correo en su ficha', { email: null, active: true }],
+  ['dado de baja', { email: 'compras@proveedor.mx', active: false }],
+])('«Enviar a Proveedor» con un proveedor %s: no afirma que le llegó', async (_caso, supplier) => {
+  updateMock.mockResolvedValue({ success: true, data: { id: 'po' } })
+  montarOrden({ status: PurchaseOrderStatus.APPROVED, supplier })
+  fireEvent.click(screen.getByRole('button', { name: 'actions.sendToSupplier' }))
+  await waitFor(() => expect(toastMock).toHaveBeenCalledWith({ description: 'actions.sendWithoutEmail' }))
+})
+
+it('la compra hecha desde la factura del proveedor no ofrece «Enviar a Proveedor»: ya la surtió, no sale correo y ya no se recibía desde la factura', () => {
+  montarOrden({ status: PurchaseOrderStatus.APPROVED, orderNumber: 'XML-cfactura' })
+  expect(screen.queryByRole('button', { name: 'actions.sendToSupplier' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'actions.save' })).toBeInTheDocument()
 })
