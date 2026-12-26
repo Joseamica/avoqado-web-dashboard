@@ -5,11 +5,13 @@ import { Label } from '@/components/ui/label'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
+import { nombreDeMarca } from '@/lib/nombreDeMarca'
 import { FaltaParaFacturarDialog } from '@/pages/Cfdi/components/FaltaParaFacturarDialog'
 import { useFaltaParaFacturar } from '@/pages/Cfdi/components/faltaParaFacturar'
 import { IssueCfdiDialog } from '@/pages/Cfdi/components/IssueCfdiDialog'
 import { correoValido } from '@/pages/GiftCards/giftCardText'
 import { CorreoDelTicket } from '@/pages/Payment/components/CorreoDelTicket'
+import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
 import type { Order } from '@/types'
 import { Currency } from '@/utils/currency'
 import { useMutation } from '@tanstack/react-query'
@@ -29,6 +31,7 @@ type View = 'menu' | 'select-for-view' | 'select-for-receipt' | 'send-receipt'
 
 export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: Props) {
   const { t } = useTranslation('orders')
+  const { t: tPayment } = useTranslation('payment')
   const { t: tCfdi } = useTranslation('cfdi')
   const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
@@ -160,7 +163,7 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
                   }
                 }}
               >
-                <span>{(p as any).cardBrand || (p as any).method}</span>
+                <span>{nombreDeMarca(p.cardBrand, t) || etiquetaDeMetodo(p.method, tPayment, p.tenderSystemKind)}</span>
                 <span>{Currency(Number((p as any).amount) + Number((p as any).tipAmount))}</span>
               </Button>
             ))}
