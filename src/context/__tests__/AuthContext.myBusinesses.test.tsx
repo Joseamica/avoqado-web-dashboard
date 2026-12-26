@@ -1,0 +1,275 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, Outlet, RouterProvider, useParams } from 'react-router-dom'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '@/i18n'
+import { resolveRouteDocumentTitle } from '@/lib/document-title'
+
+/**
+ * «Todos mis negocios» con el `AuthProvider` de verdad: su efecto de rutas también decide quién se queda en /my-businesses, y es
+ * él quien pone la sucursal de la dirección. Nombres inventados.
+ */
+const h = vi.hoisted(() => ({ getAuthStatus: vi.fn(), switchVenue: vi.fn(), reconectar: vi.fn(), toast: vi.fn() }))
+vi.mock('@/services/auth.service', async () => ({
+  ...(await vi.importActual<object>('@/services/auth.service')),
+  getAuthStatus: () => h.getAuthStatus(),
+  switchVenue: (...a: unknown[]) => h.switchVenue(...a),
+}))
+vi.mock('@/lib/posthog', () => ({ track: vi.fn(), identifyUser: vi.fn(), resetUser: vi.fn() }))
+vi.mock('@/services/liveDemo.service', () => ({ isLiveDemoEnvironment: () => false }))
+vi.mock('@/context/SocketContext', () => ({ useSocket: () => ({ reconectar: h.reconectar }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }), toast: h.toast }))
+vi.mock('@/components/notifications/NotificationBell', () => ({ NotificationBell: () => null }))
+vi.mock('@/components/language-switcher', () => ({ default: () => null }))
+vi.mock('@/components/theme-toggle', () => ({ ThemeToggle: () => null }))
+// El panel ya tiene sus pruebas: aquí sólo importa su enlace de verdad.
+vi.mock('@/pages/Businesses/BusinessPanel', async () => {
+  const { VenueLink } = await vi.importActual<typeof import('@/pages/Businesses/components/VenueLink')>(
+    '@/pages/Businesses/components/VenueLink',
+  )
+  return {
+    BusinessPanel: ({ scope, onOpenVenue }: { scope: { kind: string; organizationId?: string }; onOpenVenue: never }) => (
+      <section aria-label="panel">
+        PANEL {scope.kind} {scope.organizationId}
+        <VenueLink venue={{ slug: 'puerto', state: 'open' }} destino="inicio" onOpenVenue={onOpenVenue}>
+          abrir Puerto
+        </VenueLink>
+        <VenueLink venue={{ slug: 'puerto', state: 'open' }} destino="dispositivos" onOpenVenue={onOpenVenue}>
+          terminal de Puerto
+        </VenueLink>
+        <VenueLink venue={{ slug: 'recien-creada', state: 'open' }} destino="inicio" onOpenVenue={onOpenVenue}>
+          abrir la recién creada
+        </VenueLink>
+      </section>
+    ),
+  }
+})
+
+import { AuthProvider, useAuth } from '../AuthContext'
+import MyBusinessesLayout from '@/pages/Businesses/MyBusinessesLayout'
+import OrganizationPanel from '@/pages/Businesses/OrganizationPanel'
+
+const sucursal = (name: string, organizationId: string, negocio: string) => ({
+  id: `id-${name.toLowerCase()}`,
+  name,
+  slug: name.toLowerCase(),
+  organizationId,
+  organization: { id: organizationId, name: negocio },
+  role: 'OWNER',
+  status: 'ACTIVE',
+})
+const VENUES = [sucursal('Centro', 'a', 'Negocio Norte'), sucursal('Lago', 'a', 'Negocio Norte'), sucursal('Puerto', 'b', 'Negocio Sur')]
+const sesion = (panel: object, role = 'OWNER') => ({
+  authenticated: true,
+  user: { id: 'u1', role, email: 'a@b.c', emailVerified: true, onboardingCompleted: true, venues: VENUES, ...panel },
+})
+const ALL = { businessPanel: { entry: { kind: 'ALL' }, organizations: [] } }
+
+const Sucursal = () => {
+  const { slug } = useParams()
+  return (
+    <div>
+      INICIO DE {slug} · activa: {useAuth().activeVenue?.slug}
+    </div>
+  )
+}
+const pintar = (entradas: string[]) => {
+  const router = createMemoryRouter(
+    [
+      {
+        element: (
+          <AuthProvider>
+            <Outlet />
+          </AuthProvider>
+        ),
+        children: [
+          { path: '/', element: <div>RAÍZ</div> },
+          { path: '/my-businesses', element: <MyBusinessesLayout /> },
+          { path: '/organizations/:orgId', element: <OrganizationPanel /> },
+          { path: '/venues/:slug/home', element: <Sucursal /> },
+          { path: '/venues/:slug/devices', element: <div>DISPOSITIVOS</div> },
+        ],
+      },
+    ],
+    { initialEntries: entradas },
+  )
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return router
+}
+/** Entra por la sucursal activa y de ahí va a «Todos mis negocios»: así el rebote sí tendría a dónde mandarla. */
+const desdeCentro = async () => {
+  const router = pintar(['/venues/centro/home'])
+  await screen.findByText(/activa: centro/)
+  await act(() => router.navigate('/my-businesses'))
+  return router
+}
+const reposa = () => act(() => new Promise(r => setTimeout(r, 200)))
+
+beforeAll(async () => void (await i18n.changeLanguage('es')))
+beforeEach(() => {
+  h.getAuthStatus.mockReset().mockResolvedValue(sesion(ALL))
+  h.switchVenue.mockReset().mockResolvedValue({})
+  h.reconectar.mockReset()
+  h.toast.mockReset()
+  localStorage.clear()
+})
+afterEach(() => vi.useRealTimers())
+
+describe('/my-businesses', () => {
+  it('en /my-businesses, AuthContext no rebota a la sucursal activa', async () => {
+    const router = await desdeCentro()
+    await reposa()
+    expect(router.state.location.pathname).toBe('/my-businesses')
+    expect(screen.getByText(/PANEL ALL/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['el campo no viaja', {}],
+    ['entra a un solo negocio', { businessPanel: { entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations: [] } }],
+    ['entra a donde entraba', { businessPanel: { entry: null, organizations: [] } }],
+  ])('/my-businesses regresa a "/" si no le toca: %s', async (_, panel) => {
+    h.getAuthStatus.mockResolvedValue(sesion(panel))
+    const router = pintar(['/my-businesses'])
+    // En «/» el AuthContext la lleva a donde entra hoy.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/venues/centro/home'))
+    expect(screen.queryByText(/PANEL/)).toBeNull()
+  })
+
+  it('si el campo llegó null, se queda y lo vuelve a pedir', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    h.getAuthStatus.mockResolvedValue(sesion({ businessPanel: null }))
+    const router = await desdeCentro()
+    await reposa()
+    expect(router.state.location.pathname).toBe('/my-businesses')
+    expect(screen.getByText(/PANEL ALL/)).toBeInTheDocument()
+
+    const antes = h.getAuthStatus.mock.calls.length
+    h.getAuthStatus.mockResolvedValue(sesion(ALL))
+    await act(() => vi.advanceTimersByTimeAsync(31_000))
+    expect(h.getAuthStatus.mock.calls.length).toBe(antes + 1)
+    // Ya se sabe: se deja de pedir.
+    await act(() => vi.advanceTimersByTimeAsync(120_000))
+    expect(h.getAuthStatus.mock.calls.length).toBe(antes + 1)
+  })
+
+  it('el selector tiene buscador, y en /my-businesses su botón dice «Todos mis negocios»', async () => {
+    await desdeCentro()
+    const boton = screen.getByRole('button', { name: /Todos mis negocios/ })
+    expect(boton).toHaveTextContent('2 negocios · 3 sucursales')
+    await userEvent.click(boton)
+    const lista = within(await screen.findByRole('dialog'))
+    expect(lista.getByPlaceholderText('Buscar negocio o sucursal…')).toHaveFocus()
+    expect(lista.getByRole('option', { name: /Todos mis negocios/ })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('el menú trae Inicio y un renglón por negocio', async () => {
+    const router = await desdeCentro()
+    const menu = within(screen.getByRole('navigation', { name: 'Todos mis negocios' }))
+    expect(menu.getAllByRole('link').map(l => [l.textContent, l.getAttribute('href')])).toEqual([
+      ['Inicio', '/my-businesses'],
+      ['Negocio Norte', '/organizations/a'],
+      ['Negocio Sur', '/organizations/b'],
+    ])
+    await userEvent.click(menu.getByRole('link', { name: 'Negocio Sur' }))
+    expect(router.state.location.pathname).toBe('/organizations/b')
+    expect(screen.getByText('PANEL ORGANIZATION b')).toBeInTheDocument()
+  })
+
+  it('la configuración y los avisos de su cuenta se abren en su sucursal: aquí esas páginas no existen', async () => {
+    await desdeCentro()
+    await userEvent.click(screen.getByRole('button', { name: /a@b\.c/ }))
+    const menu = within(await screen.findByRole('menu'))
+    expect(menu.getAllByRole('menuitem').flatMap(m => m.getAttribute('href') ?? [])).toEqual([
+      '/venues/centro/settings/profile',
+      '/venues/centro/notifications',
+    ])
+  })
+
+  it('la pestaña del navegador dice «Todos mis negocios»', () => {
+    const t = (llave: string) => i18n.t(llave)
+    const titulo = resolveRouteDocumentTitle('/my-businesses', { sidebarT: t, organizationT: t, commonT: t, menuT: t } as never)
+    expect(titulo).toBe('Todos mis negocios')
+  })
+})
+
+describe('abrir una sucursal desde ahí', () => {
+  it('desde /my-businesses, tocar la sucursal activa navega a su Inicio', async () => {
+    const router = await desdeCentro()
+    await userEvent.click(screen.getByRole('button', { name: /Todos mis negocios/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver sucursales de Negocio Norte' }))
+    await userEvent.click(screen.getByRole('option', { name: 'Centro' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/venues/centro/home'))
+  })
+
+  it.each([
+    ['desde todos', '/my-businesses'],
+    ['desde un negocio', '/organizations/b'],
+  ])('abrir una sucursal desde el panel deja la sesión en ella y «atrás» regresa al panel (%s)', async (_, panel) => {
+    const router = await desdeCentro()
+    await act(() => router.navigate(panel))
+    await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
+    expect(await screen.findByText('INICIO DE puerto · activa: puerto')).toBeInTheDocument()
+    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
+    expect(h.switchVenue).toHaveBeenCalledWith('id-puerto', { timeout: 20_000 })
+    // La conexión nueva se abre con las cookies ya cambiadas, nunca antes.
+    expect(h.switchVenue.mock.invocationCallOrder[0]).toBeLessThan(h.reconectar.mock.invocationCallOrder[0])
+
+    await act(() => router.navigate(-1))
+    await reposa()
+    expect(router.state.location.pathname).toBe(panel)
+  })
+
+  it('un aviso de terminal abre los dispositivos de su sucursal', async () => {
+    const router = await desdeCentro()
+    await userEvent.click(screen.getByRole('link', { name: 'terminal de Puerto' }))
+    expect(router.state.location.pathname).toBe('/venues/puerto/devices')
+  })
+
+  it('no espera a la red, y si la sesión no cambia se queda en la que tocó, lo dice y se puede reintentar', async () => {
+    let falla!: (e: Error) => void
+    h.switchVenue.mockImplementationOnce(() => new Promise((_, no) => (falla = no)))
+    await desdeCentro()
+    await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
+    expect(await screen.findByText('INICIO DE puerto · activa: puerto')).toBeInTheDocument()
+    expect(h.toast).not.toHaveBeenCalled()
+
+    await act(async () => falla(new Error('sin red')))
+    expect(screen.getByText('INICIO DE puerto · activa: puerto')).toBeInTheDocument()
+    expect(h.reconectar).not.toHaveBeenCalled()
+    const aviso = h.toast.mock.calls[0][0]
+    expect(aviso.description).toBe('Las cifras que ves sí son de Puerto, pero sus avisos en vivo pueden no llegar.')
+    act(() => aviso.action.props.onClick())
+    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
+  })
+
+  it('dos seguidas con la red lenta: la sesión se queda en la última que tocó', async () => {
+    const orden: string[] = []
+    let termina!: () => void
+    h.switchVenue.mockImplementationOnce((id: string) => new Promise(si => (termina = () => (orden.push(id), si({})))))
+    h.switchVenue.mockImplementation(async (id: string) => void orden.push(id))
+    const router = await desdeCentro()
+    await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
+    await act(() => router.navigate('/my-businesses'))
+    await userEvent.click(screen.getByRole('button', { name: /Todos mis negocios/ }))
+    await userEvent.type(await screen.findByPlaceholderText('Buscar negocio o sucursal…'), 'lago')
+    await userEvent.click(screen.getByRole('option', { name: /Lago/ }))
+    await reposa()
+    await act(async () => termina())
+    await waitFor(() => expect(orden).toEqual(['id-puerto', 'id-lago']))
+  })
+
+  it('una sucursal que la sesión todavía no conoce no manda a otra: lo dice y vuelve a pedir la sesión', async () => {
+    const router = await desdeCentro()
+    const antes = h.getAuthStatus.mock.calls.length
+    await userEvent.click(screen.getByRole('link', { name: 'abrir la recién creada' }))
+    await reposa()
+    expect(router.state.location.pathname).toBe('/my-businesses')
+    expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Todavía no podemos abrir esa sucursal' }))
+    expect(h.getAuthStatus.mock.calls.length).toBe(antes + 1)
+  })
+})

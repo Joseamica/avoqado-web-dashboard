@@ -219,8 +219,7 @@
   },
   "sidebar": {
     "overview": "Overview",
-    "dashboard": "Dashboard",
-    "analytics": "Analytics",
+    "dashboard": "Home",
     "management": "Management",
     "venues": "Venues",
     "team": "Team",
@@ -252,7 +251,7 @@
     "backToVenue": "Back to Venue"
   },
   "breadcrumb": {
-    "dashboard": "Dashboard",
+    "dashboard": "Home",
     "venues": "Venues",
     "team": "Team",
     "settings": "Settings",

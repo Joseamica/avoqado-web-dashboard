@@ -1,0 +1,198 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SidebarProvider } from '@/components/ui/sidebar'
+import i18n from '@/i18n'
+import type { BusinessPanel } from '@/services/auth.service'
+import { VenuesSwitcher } from '../venues-switcher'
+
+// El selector de sucursal para quien tiene varias: primer renglón fijo, un renglón por negocio y buscador. Todo inventado.
+const m = vi.hoisted(() => ({ auth: {} as Record<string, unknown>, switchVenue: vi.fn(), sesion: vi.fn() }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => m.auth }))
+vi.mock('@/services/auth.service', async real => ({ ...(await real<object>()), switchVenue: (...a: unknown[]) => m.sesion(...a) }))
+vi.mock('@/services/chatService', () => ({ notifyVenueChange: vi.fn() }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useVenuePlanTier: () => ({ tier: null, basic: false, nombre: null }) }))
+vi.mock('@/hooks/use-current-organization', () => ({
+  useCurrentOrganization: () => ({ organization: null, orgId: 'a', isOwner: (m.auth.user as { role: string }).role === 'OWNER' }),
+}))
+vi.mock('@/hooks/usePlanOffer', () => ({ usePlanOffer: () => ({ estado: 'cargando' }) }))
+vi.mock('../add-venue-dialog', () => ({ AddVenueDialog: () => null }))
+
+const sucursal = (name: string, organizationId = 'a', o: Record<string, unknown> = {}) => ({
+  id: `id-${name}`,
+  name,
+  slug: name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[^a-z0-9]/g, ''),
+  organizationId,
+  organization: { id: organizationId, name: { a: 'Negocio Norte', b: 'Negocio Sur', c: 'Negocio Ajeno' }[organizationId] },
+  role: 'OWNER',
+  status: 'ACTIVE',
+  ...o,
+})
+const CENTRO = sucursal('Centro')
+const TODAS = [CENTRO, sucursal('Jardín'), sucursal('Almacén'), sucursal('Puerto', 'b'), sucursal('Esquina', 'c', { role: 'WAITER' })]
+const ALL = { entry: { kind: 'ALL' }, organizations: [] } as BusinessPanel
+
+const Donde = () => <output data-testid="ruta">{useLocation().pathname}</output>
+const ruta = () => screen.getByTestId('ruta').textContent
+
+function montar(businessPanel: BusinessPanel | null | undefined, venues = TODAS, role = 'OWNER') {
+  m.auth = {
+    user: { role, venues, ...(businessPanel !== undefined && { businessPanel }) },
+    allVenues: venues,
+    activeVenue: venues[0],
+    isAuthenticated: true,
+    isLoading: false,
+    checkVenueAccess: () => true,
+    switchVenue: m.switchVenue,
+    getVenueBySlug: (slug: string) => venues.find(v => v.slug === slug) ?? null,
+    getVenueBasePath: (v: { slug: string }) => `/venues/${v.slug}`,
+  }
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/venues/${venues[0].slug}/orders`]}>
+        <SidebarProvider>
+          <VenuesSwitcher venues={venues as never} defaultVenue={venues[0] as never} />
+        </SidebarProvider>
+        <Donde />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+const abrir = async () => {
+  await userEvent.click(screen.getByRole('button', { name: /Centro/ }))
+  return within(await screen.findByRole('dialog'))
+}
+const renglones = (lista: ReturnType<typeof within>) => lista.getAllByRole('option').map(r => r.textContent)
+
+beforeAll(async () => void (await i18n.changeLanguage('es')))
+beforeEach(() => {
+  localStorage.clear()
+  m.switchVenue.mockReset().mockResolvedValue(undefined)
+  m.sesion.mockReset().mockResolvedValue({})
+})
+
+describe('selector de quien tiene varias sucursales', () => {
+  it('entry ALL: primer renglón «Todos mis negocios»; ORGANIZATION: «Todas mis sucursales»; null o sin campo: no sale', async () => {
+    const casos: [BusinessPanel | null | undefined, string | null, string | null][] = [
+      [ALL, 'Todos mis negocios', '/my-businesses'],
+      [{ entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations: [] }, 'Todas mis sucursales', '/organizations/a'],
+      [{ entry: null, organizations: [] }, null, null],
+      [null, null, null],
+      [undefined, null, null],
+    ]
+    for (const [campo, nombre, destino] of casos) {
+      const { unmount } = montar(campo)
+      const lista = await abrir()
+      if (nombre) {
+        expect(renglones(lista)[0]).toContain(nombre)
+        await userEvent.click(lista.getByRole('option', { name: new RegExp(nombre) }))
+        expect(ruta()).toBe(destino)
+      } else {
+        expect(lista.queryByText(/^Tod[oa]s mis/)).toBeNull()
+      }
+      unmount()
+    }
+  })
+
+  it('el renglón de cada negocio se toca completo y abre /organizations/:id', async () => {
+    montar(ALL)
+    const lista = await abrir()
+    expect(lista.queryByText('Ir a org')).toBeNull()
+    await userEvent.click(lista.getByRole('option', { name: /Negocio Sur/ }))
+    expect(ruta()).toBe('/organizations/b')
+  })
+
+  it('el almacén y la sucursal donde es mesera siguen en el selector', async () => {
+    montar(ALL)
+    const lista = await abrir()
+    expect(lista.getByRole('option', { name: 'Almacén' })).toBeInTheDocument()
+    expect(lista.getByText('Otras sucursales')).toBeInTheDocument()
+    expect(lista.getByRole('option', { name: /^Esquina/ })).toBeInTheDocument()
+    // No es dueña ahí: su negocio no es un renglón.
+    expect(lista.queryByRole('option', { name: /^N?Negocio Ajeno/ })).toBeNull()
+  })
+
+  it('los otros negocios salen cerrados y se despliegan sin salir de donde está', async () => {
+    montar(ALL)
+    const lista = await abrir()
+    expect(lista.queryByRole('option', { name: 'Puerto' })).toBeNull()
+    await userEvent.click(lista.getByRole('button', { name: 'Ver sucursales de Negocio Sur' }))
+    expect(ruta()).toBe('/venues/centro/orders')
+    await userEvent.click(lista.getByRole('option', { name: 'Puerto' }))
+    // Estando ya en una sucursal se cambia como siempre: se queda en la misma página.
+    expect(m.switchVenue).toHaveBeenCalledWith('puerto')
+  })
+
+  it('busca negocios y sucursales sin acentos, dice de qué negocio es cada una y no pierde el foco', async () => {
+    montar(ALL)
+    const lista = await abrir()
+    const buscador = lista.getByPlaceholderText('Buscar negocio o sucursal…')
+    await userEvent.type(buscador, 'jardin')
+    expect(buscador).toHaveFocus()
+    expect(buscador).toHaveValue('jardin')
+    expect(renglones(lista)).toEqual(['JardínNegocio Norte'])
+    await userEvent.clear(buscador)
+    await userEvent.type(buscador, 'puerto') // su negocio está cerrado
+    expect(renglones(lista)).toEqual(['PuertoNegocio Sur'])
+    await userEvent.clear(buscador)
+    await userEvent.type(buscador, 'negocio sur')
+    expect(lista.getByRole('option', { name: /1 sucursal/ })).toHaveTextContent('Negocio Sur')
+    await userEvent.clear(buscador)
+    await userEvent.type(buscador, 'zzz')
+    expect(lista.getByText('No encontramos ese negocio o sucursal.')).toBeInTheDocument()
+  })
+
+  it('un negocio con muchas enseña las primeras, la de ahora y «y N más»', async () => {
+    const muchas = ['Centro', 'Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete'].map(n => sucursal(n))
+    // La de ahora es la última por nombre: se ve aunque no esté entre las primeras.
+    montar(ALL, [sucursal('Zona Centro'), ...muchas, sucursal('Puerto', 'b')])
+    const lista = await abrir()
+    const zona = lista.getByRole('option', { name: 'Zona Centro' })
+    expect(zona).toHaveAttribute('aria-current', 'page')
+    await userEvent.click(lista.getByRole('option', { name: 'y 3 más' }))
+    expect(lista.getByRole('option', { name: 'Uno' })).toBeInTheDocument()
+    expect(lista.queryByRole('option', { name: /^y \d+ más/ })).toBeNull()
+  })
+
+  it('la suspendida lo dice y la cerrada no se puede abrir (el SERVIDOR no deja entrar)', async () => {
+    montar(ALL, [
+      CENTRO,
+      sucursal('Lago', 'a', { status: 'SUSPENDED' }),
+      sucursal('Vieja', 'a', { status: 'CLOSED' }),
+      sucursal('Puerto', 'b'),
+    ])
+    const lista = await abrir()
+    expect(lista.getByRole('option', { name: /Lago/ })).toHaveTextContent('Suspendido')
+    const vieja = lista.getByRole('option', { name: /Vieja/ })
+    expect(vieja).toHaveTextContent('Cerrado')
+    expect(vieja).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('con un solo negocio no se repite su renglón: «Todas mis sucursales» y sus sucursales', async () => {
+    montar({ entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations: [] }, TODAS.slice(0, 3))
+    expect(renglones(await abrir())).toEqual(['Todas mis sucursales3 sucursales', 'Almacén', 'Centro', 'Jardín'])
+  })
+})
+
+describe('para los demás no cambia nada', () => {
+  it.each([
+    ['una sola sucursal', [CENTRO], 'WAITER', undefined],
+    ['SERVIDOR anterior, dueña de varias', TODAS, 'OWNER', undefined],
+    ['no se pudo leer el panel', TODAS, 'OWNER', null],
+  ] as const)('%s: el selector de siempre', async (_, venues, role, campo) => {
+    montar(campo, venues as never, role)
+    const lista = await abrir()
+    expect(lista.getByPlaceholderText('Buscar sucursales...')).toBeInTheDocument()
+    expect(renglones(lista)).toHaveLength(venues.length)
+    if (venues.length > 1) expect(lista.getByText('Ir a org')).toBeInTheDocument()
+    // Tocar la de ahora sólo cierra.
+    await userEvent.click(lista.getByRole('option', { name: /Centro/ }))
+    expect(ruta()).toBe('/venues/centro/orders')
+    expect(m.switchVenue).not.toHaveBeenCalled()
+  })
+})

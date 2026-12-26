@@ -219,11 +219,10 @@
   },
   "sidebar": {
     "overview": "Resumen",
-    "dashboard": "Dashboard",
-    "analytics": "Analíticas",
+    "dashboard": "Inicio",
     "management": "Gestión",
     "venues": "Sucursales",
-    "team": "Equipo",
+    "team": "Personal",
     "configuration": "Configuración",
     "settings": "Ajustes",
     "terminals": "Dispositivos",
@@ -252,9 +251,9 @@
     "backToVenue": "Volver a la sucursal"
   },
   "breadcrumb": {
-    "dashboard": "Dashboard",
+    "dashboard": "Inicio",
     "venues": "Sucursales",
-    "team": "Equipo",
+    "team": "Personal",
     "settings": "Ajustes",
     "analytics": "Analíticas",
     "terminals": "Dispositivos",

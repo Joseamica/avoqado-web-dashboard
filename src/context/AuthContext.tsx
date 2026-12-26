@@ -130,6 +130,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // montar ni por foco/reconexión), porque una respuesta tardía con la cookie vieja (401) borraría la nueva.
     // La página pide su propio status tras el canje y lo guarda con setQueryData.
     enabled: location.pathname !== '/auth/entrar',
+    // `null`: el SERVIDOR no pudo leer sus negocios («Todos mis negocios»). Se vuelve a pedir hasta saberlo.
+    refetchInterval: query => (query.state.data?.user?.businessPanel === null ? 30_000 : false),
   })
 
   const isAuthenticated = !!statusData?.authenticated
@@ -434,6 +436,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const isOnOrgRoute = currentPath.startsWith('/organizations')
         const isOnWhiteLabelRoute = currentPath.startsWith('/wl/')
         const isOnDashboardResolverRoute = currentPath === '/go' || currentPath.startsWith('/go/')
+        const isOnMyBusinessesRoute = currentPath.startsWith('/my-businesses')
         // Don't redirect away from the setup wizard. A user mid-onboarding can
         // now have a PROVISIONAL venue (status=ONBOARDING, created lazily so
         // Steps 8/9 — payment providers + buy TPV — have a real venueId). That
@@ -450,6 +453,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           !isOnOrgRoute &&
           !isOnWhiteLabelRoute &&
           !isOnDashboardResolverRoute &&
+          !isOnMyBusinessesRoute &&
           !isOnSetupRoute
         ) {
           const basePath = getVenueBasePath(activeVenue)

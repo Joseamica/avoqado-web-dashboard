@@ -30,15 +30,20 @@ import { useTranslation } from 'react-i18next'
 
 export function NavUser({
   user,
+  outsideVenue = false,
 }: {
   user: {
     name: string
     email: string
     image: string
   }
+  /** Fuera de una sucursal (varios negocios, un negocio) sus páginas no existen: se abren en la sucursal de ahora. */
+  outsideVenue?: boolean
 }) {
   const { isMobile } = useSidebar()
-  const { logout } = useAuth()
+  const { logout, activeVenue, allVenues, getVenueBasePath } = useAuth()
+  const venue = outsideVenue ? (activeVenue ?? allVenues[0]) : undefined
+  const base = venue ? `${getVenueBasePath(venue)}/` : ''
   const { t } = useTranslation()
   // Cerrar en TODOS los aparatos es irreversible desde aquí (hay que volver a
   // entrar con contraseña en cada uno), así que pasa por confirmación.
@@ -96,13 +101,13 @@ export function NavUser({
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem asChild className="cursor-pointer">
-                <Link to="settings/profile" data-tour="user-menu-settings">
+                <Link to={`${base}settings/profile`} data-tour="user-menu-settings">
                   <Settings />
                   {t('common:userMenu.settings')}
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild className="cursor-pointer">
-                <Link to="notifications">
+                <Link to={`${base}notifications`}>
                   <Bell />
                   {t('common:userMenu.notifications')}
                 </Link>
