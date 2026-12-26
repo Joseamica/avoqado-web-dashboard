@@ -1,7 +1,7 @@
 import api from '@/api'
 import { PLAZO_DE_CANCELAR_CLASE, PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 import type { SessionPasses } from '@/types/passes'
-import type { ReservationStatus } from '@/types/reservation'
+import type { DepositAnswer, ReservationStatus } from '@/types/reservation'
 
 export type ClassSessionStatus = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED'
 
@@ -49,6 +49,11 @@ export interface ClassSession {
   completedTotal?: number
   /** Sólo en la lista del Calendario: lugares «Completada» de la clase (hz:2d212ea6:D4). Ausente = server anterior. */
   completedSeats?: number
+  /**
+   * hz:0e9fdf20:D4: qué se devuelve si se cancela la clase: cuántas reservaciones pagadas en línea (no personas), cuánto en total y cuántas
+   * son de quien no se presentó. Sólo en el detalle; ausente = server anterior.
+   */
+  cancelRefunds?: { count: number; total: string; noShowCount: number }
 }
 
 /**
@@ -168,7 +173,11 @@ const classSessionService = {
   },
 
   // hz:ea4f509b:D2 (Codex r12 #6): con plazo y sin reenvío automático; repetirla sobre una clase ya cancelada contesta la clase.
-  async cancelClassSession(venueId: string, sessionId: string): Promise<ClassSession> {
+  // hz:0e9fdf20:D4: `depositRefunds` dice qué devoluciones quedaron pedidas.
+  async cancelClassSession(
+    venueId: string,
+    sessionId: string,
+  ): Promise<ClassSession & { depositRefunds?: { count: number; total: string } }> {
     const response = await api.post(
       `/api/v1/dashboard/venues/${venueId}/class-sessions/${sessionId}/cancel`,
       undefined,
@@ -186,8 +195,12 @@ const classSessionService = {
     return response.data
   },
 
-  async removeAttendee(venueId: string, sessionId: string, reservationId: string): Promise<void> {
-    await api.delete(`/api/v1/dashboard/venues/${venueId}/class-sessions/${sessionId}/attendees/${reservationId}`, PLAZO_DE_UN_CAMBIO)
+  // hz:0e9fdf20:D4: `deposit` es qué se hace con lo que ya pagó. Contesta 204: no dice cómo quedó su dinero.
+  async removeAttendee(venueId: string, sessionId: string, reservationId: string, deposit?: DepositAnswer): Promise<void> {
+    await api.delete(
+      `/api/v1/dashboard/venues/${venueId}/class-sessions/${sessionId}/attendees/${reservationId}`,
+      deposit ? { data: { deposit }, ...PLAZO_DE_UN_CAMBIO } : PLAZO_DE_UN_CAMBIO,
+    )
   },
 }
 
