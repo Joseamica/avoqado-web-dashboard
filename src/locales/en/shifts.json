@@ -93,13 +93,15 @@
       "card": "Card",
       "cardTypes": "Card Types",
       "byCardBrand": "By card brand",
-      "payments": "payments",
+      "payments_one": "payment",
+      "payments_other": "payments",
       "noPayments": "No payments recorded"
     },
     "staffBreakdown": {
       "sales": "Sales",
       "tips": "Tips",
-      "orders": "orders",
+      "orders_one": "order",
+      "orders_other": "orders",
       "noStaff": "No employee data"
     },
     "ordersList": {
