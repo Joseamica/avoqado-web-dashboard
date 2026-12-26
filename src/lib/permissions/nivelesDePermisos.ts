@@ -326,7 +326,6 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'tpv-orders:void': 'ampliado',
   'tpv-orders:discount': 'ampliado',
   // Pagos TPV (Avanzado)
-  'tpv-payments:send-receipt': 'ampliado',
   'tpv-payments:pay-later': 'basico',
   // Mesas TPV
   'tpv-tables:assign': 'basico',
