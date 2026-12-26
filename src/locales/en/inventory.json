@@ -1422,11 +1422,11 @@
     },
     "step3": {
       "title": "Enter the amount",
-      "description": "For <b>Stock received</b> or <b>Return</b>: the amount is added. For <b>Damage</b>, <b>Theft</b> or <b>Loss</b>: it is subtracted.<br/>For <b>Inventory count</b>: enter the new total after the physical count — the system calculates the delta.<br/><br/>The <b>New total</b> shows automatically below."
+      "description": "For <b>Stock received</b> or <b>Return</b>: the amount is added. For <b>Damage</b>, <b>Theft</b> or <b>Loss</b>: it is subtracted.<br/>For <b>Inventory count</b>: enter the new total after the physical count — the system calculates the delta.<br/><br/>Below you see the result: the <b>New total</b> or, for a count, the <b>Difference</b>."
     },
     "step4": {
       "title": "Save the adjustment",
-      "description": "When you save, stock updates and a <b>permanent record</b> appears in <b>History</b> with who, when and why. Audit trail is immutable."
+      "description": "When you save, stock updates and a <b>permanent record</b> appears in <b>History</b> with who, when and why. Audit trail is immutable.<br/><br/>Damage, Theft and Loss also appear in <b>Waste</b>, even if there was no stock to subtract."
     },
     "complete": {
       "title": "🎉 That's it!",

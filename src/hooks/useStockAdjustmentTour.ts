@@ -177,7 +177,7 @@ export function useStockAdjustmentTour() {
             }),
             description: t('tourStockAdjustment.step3.description', {
               defaultValue:
-                'Para <b>Existencias recibidas</b> o <b>Devolución</b>: la cantidad se suma. Para <b>Daño</b>, <b>Robo</b> o <b>Pérdida</b>: se resta.<br/>Para <b>Recuento de inventario</b>: escribes el nuevo total después del conteo físico — el sistema calcula la diferencia.<br/><br/>El <b>Nuevo total</b> se calcula automáticamente debajo.',
+                'Para <b>Existencias recibidas</b> o <b>Devolución</b>: la cantidad se suma. Para <b>Daño</b>, <b>Robo</b> o <b>Pérdida</b>: se resta.<br/>Para <b>Recuento de inventario</b>: escribes el nuevo total después del conteo físico — el sistema calcula la diferencia.<br/><br/>Debajo ves cómo queda: el <b>Nuevo total</b> o, en un recuento, la <b>Diferencia</b>.',
             }),
             side: 'left',
             align: 'start',
@@ -196,7 +196,7 @@ export function useStockAdjustmentTour() {
             }),
             description: t('tourStockAdjustment.step4.description', {
               defaultValue:
-                'Al guardar, el stock se actualiza y queda un <b>registro permanente</b> en <b>Historial</b> con quién hizo el cambio, cuándo y por qué. Este historial es auditable y no se puede borrar.',
+                'Al guardar, el stock se actualiza y queda un <b>registro permanente</b> en <b>Historial</b> con quién hizo el cambio, cuándo y por qué. Este historial es auditable y no se puede borrar.<br/><br/>Daño, Robo y Pérdida también quedan en <b>Mermas</b>, aunque no hubiera existencias que descontar.',
             }),
             side: 'left',
             align: 'end',
