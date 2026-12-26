@@ -301,6 +301,7 @@ export default function Orders() {
     tipFilter,
   ]
   const enPausa = estaEnPausa(queryClient.getQueryState(llaveDeLaLista))
+  const marcando = selectedOrders.length > 0
   // La pestaña y el filtro de estado no comparten ninguno («Activos» + «Completado»): no hay ventas que pedir ni que exportar.
   const ningunaVenta = listStatuses?.length === 0
 
@@ -349,29 +350,28 @@ export default function Orders() {
           return undefined
         }
       }
-      const general = leer(opcionesDe.all)
-      // «Con productos anulados» sólo se aplica si el SERVIDOR lo confirma (`withVoids: true`) en ESTA lectura: uno anterior lo ignora y
-      // mandaría todas las cuentas. Hasta entonces no se le piden las filas; si no lo confirma, abajo se quita el filtro (hz:e9a77248:A).
-      if (conAnulados) {
-        const respuesta = await general
-        signal.throwIfAborted()
-        if (!respuesta) throw new Error('withVoids sin leer')
-        if (respuesta.withVoids !== true) return { data: [], resumenes: { all: respuesta } }
-      }
       // 🔴 Las filas y todos sus números son UNA lectura: si falla la lista o el resumen de la pestaña abierta se repite todo, y al salir de la
       // pestaña (`signal`) se abandona entera. Repetir o cambiar sólo uno juntaba filas de antes con números de después (Codex D2 r4 · H1 y H2).
       const [pagina, all, active, cancelled] = await Promise.all([
         pedirFilas(),
-        general,
+        leer(opcionesDe.all),
         leer(opcionesDe.active),
         leer(opcionesDe.cancelled),
       ])
       signal.throwIfAborted()
+      // «Con productos anulados» sólo se aplica si el SERVIDOR lo confirma (`withVoids: true`) en ESTA lectura: uno anterior lo ignora y
+      // manda todas las cuentas. Ésas no se enseñan, y abajo se quita el filtro (hz:e9a77248:A).
+      if (conAnulados) {
+        if (!all) throw new Error('withVoids sin leer')
+        if (all.withVoids !== true) return { data: [], resumenes: { all } }
+      }
       const resumenes: Resumenes = { all, active, cancelled }
       const propio = resumenes[resumenDeLaPestana]
       if (conAnulados && propio?.withVoids !== true) throw new Error('withVoids sin confirmar')
       // Si vuelve a fallar, las filas se ven igual y las tarjetas dicen «Reintentar». El de otra pestaña no detiene nada: va sin número.
-      if (!propio && !client.getQueryState(queryKey)?.fetchFailureCount) throw new Error('resumen sin leer')
+      // Igual si entró una venta entre las filas y su resumen (con internet malo llega segundos después): la pestaña decía 41 y la tarjeta 42.
+      const parejos = !!propio && tarjetasDe(propio).count === pagina.meta?.total
+      if (!parejos && !client.getQueryState(queryKey)?.fetchFailureCount) throw new Error('resumen sin leer')
       for (const cual of ['all', 'active', 'cancelled'] as const) {
         const resumen = resumenes[cual]
         if (!resumen) continue
@@ -385,7 +385,7 @@ export default function Orders() {
     retry: 3,
     refetchOnWindowFocus: true,
     // También con casillas marcadas: quien suma ventas no las pierde porque entren otras; al desmarcar, sigue en vivo (Codex D2 r10 · H8).
-    enabled: query => query.state.data === undefined || (!estaEnPausa(query.state) && selectedOrders.length === 0),
+    enabled: query => query.state.data === undefined || (!estaEnPausa(query.state) && !marcando),
     // Al volver a una pestaña o a un filtro se empieza por su primera página, recién leída: una lista guardada de antes regresaba «Activos 1»
     // a 0 (Codex D2 r3 · H3) o la dejaba en pausa con lo de hace rato.
     gcTime: 0,
@@ -393,6 +393,10 @@ export default function Orders() {
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
   // En pausa lo único que falta es la página que sigue: «Reintentar» pide ésa, y no vuelve a leer las que ya se ven (Codex D2 r9 · H4).
   const listaConReintento = enPausa ? { ...listQuery, refetch: fetchNextPage } : listQuery
+  // Una relectura que ya venía en camino movería la tabla con las casillas marcadas: se deja, y al desmarcar se vuelve a pedir.
+  useEffect(() => {
+    if (marcando) void queryClient.cancelQueries({ queryKey: ['orders-infinite', venueId], predicate: q => !estaEnPausa(q.state) })
+  }, [marcando, queryClient, venueId])
   const cargarMas = () => (listQuery.isError ? reintentarCarga(listaConReintento) : void fetchNextPage())
 
   const primera = data?.pages[0]
@@ -402,6 +406,7 @@ export default function Orders() {
     if (confirmado === undefined) return
     setAnuladosNoDisponible(!confirmado)
     if (confirmado) return
+    setExportOpen(false)
     escribirDireccion({ withVoids: false })
     toast({ title: t('filters.withVoidsUnavailable') })
     // Sólo cuando se confirma o deja de confirmarse: `escribirDireccion` y `toast` cambian de identidad en cada lectura.
@@ -483,7 +488,8 @@ export default function Orders() {
       return response.data.data.summary
     },
     staleTime: 60000, // Cache for 1 minute
-    enabled: puedeVerPorCobrar,
+    // Como la lista: en pausa no cambia. Si aparece o se quita, recorre la tabla que se está leyendo o marcando.
+    enabled: puedeVerPorCobrar && !enPausa && !marcando,
   })
 
   // Opciones de las píldoras de filtro: valores DISTINTOS del venue, calculados en el servidor

@@ -60,6 +60,8 @@ const m = vi.hoisted(() => ({
   cobradas: 3,
   /** Si el listado falla. */
   listaFalla: false,
+  /** Cuántas cuentas por cobrar dice el aviso rojo. */
+  porCobrar: 0,
   /** Cuántas cuentas canceladas tiene el SERVIDOR ahora. */
   canceladas: 2,
   /** Lo que recibió el selector de fechas: su hora del corte y su `onUpdate` (hz:117e7d39:D6). */
@@ -117,6 +119,9 @@ const resumen = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 
+/** De la más nueva a la más vieja, sin las que ya se cobraron: las cuentan igual la lista y su resumen. */
+const pendientesDeAhora = () => Array.from({ length: m.pendientes }, (_, i) => i + 1 - m.nuevasArriba).filter(i => !m.seCobraron.includes(i))
+
 vi.mock('@/api', () => {
   const get = async (url: string, config?: { params?: Params; timeout?: number }) => {
     const params = config?.params ?? {}
@@ -127,7 +132,7 @@ vi.mock('@/api', () => {
           m.alFallar?.()
           throw new Error('500')
         }
-        const n = m.pendientes
+        const n = pendientesDeAhora().length
         const g = n > 0 ? [grupo('PENDING', n)] : []
         const marca = params.withVoids === '1' && m.resumenConFiltro === 'confirma' ? { withVoids: true } : {}
         if (m.activosEnCamino) await m.activosEnCamino
@@ -158,8 +163,8 @@ vi.mock('@/api', () => {
       if (params.statuses === 'CANCELLED') return listado(Array.from({ length: m.canceladas }, (_, i) => cuenta(i + 1, 'CANCELLED')))
       if (params.statuses?.split(',').includes('PENDING')) {
         if (Number(params.page) > 1) m.alPedirOtraPagina?.()
-        // De la más nueva a la más vieja, sin las que ya se cobraron. Lo que sigue: después de esa fecha e id, como el SERVIDOR.
-        const todas = Array.from({ length: m.pendientes }, (_, i) => i + 1 - m.nuevasArriba).filter(i => !m.seCobraron.includes(i))
+        // Lo que sigue: después de esa fecha e id, como el SERVIDOR.
+        const todas = pendientesDeAhora()
         const ultima = Number(params.despuesDe?.split('_pending-')[1])
         const desde = params.despuesDe && !m.servidorAnterior ? todas.findIndex(i => i > ultima) : (Number(params.page ?? 1) - 1) * 100
         const pagina = desde < 0 ? [] : todas.slice(desde, desde + 100).map(i => cuenta(i, 'PENDING'))
@@ -171,7 +176,7 @@ vi.mock('@/api', () => {
       if (params.statuses && !params.statuses.split(',').includes('COMPLETED')) return listado([])
       return listado(Array.from({ length: m.cobradas }, (_, i) => cuenta(i + 1, 'COMPLETED')))
     }
-    if (url.includes('pay-later-aging')) return { data: { data: { summary: { total_balance: 0, total_count: 0 } } } }
+    if (url.includes('pay-later-aging')) return { data: { data: { summary: { total_balance: 0, total_count: m.porCobrar } } } }
     return new Promise(() => {})
   }
   const post = (url: string, cuerpo?: unknown) => {
@@ -255,6 +260,8 @@ const lista = () => m.pedidas.filter(p => p.url.endsWith('/orders'))
 const resumenes = () => m.pedidas.filter(p => p.url.endsWith('/orders/summary'))
 const direccion = () => new URLSearchParams(screen.getByTestId('direccion').textContent ?? '')
 const exportar = () => screen.getByRole('button', { name: 'export.button' })
+/** Las cobradas que se ven en la tabla. */
+const cuentas = () => screen.queryAllByText(/^#D-100\d$/)
 /** El pie de la tabla pide más filas solo cuando se ve. Aquí lo avisa la prueba, y sólo a los que siguen vigilando. */
 const vigias = new Set<() => void>()
 const vigilarElPie = () => {
@@ -298,6 +305,7 @@ beforeEach(() => {
   m.activosEnCamino = null
   m.generalEnCamino = null
   m.cobradas = 3
+  m.porCobrar = 0
   m.listaColgada = false
   m.listaEnCamino = null
   m.estados = []
@@ -313,7 +321,7 @@ describe('Pedidos · la confirmación de «Con productos anulados» sale de la r
   /** La llave del resumen general con el filtro (sin otros filtros), como la arma la pantalla. */
   const llaveConFiltro = ['orders-summary', 'v1', [], [], [], [], { from: new Date(DESDE), to: new Date(HASTA) }, '', null, null, true]
 
-  it('con una confirmación guardada de antes y el SERVIDOR que ya no la da: no pide la lista filtrada, no deja exportar y apaga el filtro', async () => {
+  it('con una confirmación guardada de antes y el SERVIDOR que ya no la da: no enseña sus cuentas, no deja exportar y apaga el filtro', async () => {
     let soltar = () => {}
     m.compuerta = new Promise<void>(r => (soltar = r))
     m.resumenConFiltro = 'viejo'
@@ -323,14 +331,15 @@ describe('Pedidos · la confirmación de «Con productos anulados» sale de la r
     // Mientras no llega la respuesta de ahora, lo guardado no confirma nada.
     await waitFor(() => expect(resumenes().some(p => p.params.withVoids === '1')).toBe(true))
     expect(exportar()).toBeDisabled()
-    expect(lista().filter(p => p.params.withVoids)).toEqual([])
+    await act(() => new Promise(r => setTimeout(r, 50)))
+    expect(cuentas()).toHaveLength(0)
 
     soltar()
-    // La respuesta de ahora no trae la marca: el filtro se apaga (conserva las fechas) y nunca se pidió la lista con él.
+    // La respuesta de ahora no trae la marca: el filtro se apaga (conserva las fechas) y las cuentas que se ven son las de sin él.
     await waitFor(() => expect(direccion().get('withVoids')).toBeNull())
     expect(direccion().get('from')).toBe(DESDE)
-    await waitFor(() => expect(lista().length).toBeGreaterThan(0))
-    expect(lista().filter(p => p.params.withVoids)).toEqual([])
+    await waitFor(() => expect(cuentas()).toHaveLength(3))
+    expect(lista().slice(-1)[0]!.params.withVoids).toBeUndefined()
   })
 
   it('con una confirmación guardada y el SERVIDOR que la sigue dando: vuelve a preguntar, y con la respuesta de ahora pide la lista y deja exportar', async () => {
@@ -339,6 +348,29 @@ describe('Pedidos · la confirmación de «Con productos anulados» sale de la r
     expect(resumenes().some(p => p.params.withVoids === '1')).toBe(true)
     await waitFor(() => expect(exportar()).toBeEnabled())
     expect(direccion().get('withVoids')).toBe('1')
+  })
+
+  it('🔴 las filas no esperan a la confirmación: con internet malo, una venta entre las dos dejaba números de antes (Codex r6 · 2)', async () => {
+    let soltar = () => {}
+    m.compuerta = new Promise<void>(r => (soltar = r))
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(lista().some(p => p.params.withVoids === '1')).toBe(true))
+    expect(cuentas()).toHaveLength(0)
+    m.cobradas = 4
+    soltar()
+    await waitFor(() => expect(cuentas()).toHaveLength(4))
+    expect(screen.getByRole('button', { name: /^statusTabs\.all/ }).textContent).toBe('statusTabs.all4')
+  })
+
+  it('🔴 si el SERVIDOR deja de confirmarla con «Exportar» abierto, la ventana se cierra: iba a exportar sin el filtro (Codex r6 · 7)', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    fireEvent.click(exportar())
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    m.resumenConFiltro = 'viejo'
+    act(() => void window.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(direccion().get('withVoids')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('sin nada guardado y el SERVIDOR que confirma: lista filtrada y «Exportar» habilitado', async () => {
@@ -586,6 +618,25 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
       expect(pestana('completed').textContent).toBe('statusTabs.completed4')
     })
 
+    it('🔴 entra una venta entre las filas y su resumen: la pestaña y la tarjeta no se quedan con números distintos', async () => {
+      await abrir(0)
+      await waitFor(() => expect(total('$300.00')).toHaveLength(1))
+      let soltar = () => {}
+      m.listaEnCamino = new Promise<void>(r => (soltar = r))
+      const antes = lista().length
+      volverALaVentana()
+      await waitFor(() => expect(lista()).toHaveLength(antes + 1))
+      m.cobradas = 4
+      m.listaEnCamino = null
+      await act(async () => {
+        soltar()
+        await new Promise(r => setTimeout(r, 50))
+      })
+      expect(pestana('all').textContent).toBe('statusTabs.all4')
+      expect(total('$400.00')).toHaveLength(1)
+      expect(lista()).toHaveLength(antes + 2)
+    })
+
     it('y desde una tercera pestaña también dicen lo mismo (Codex r6 · H3)', async () => {
       await abrir(1)
       fireEvent.click(screen.getAllByRole('button', { name: /columns\.status/ })[0]!)
@@ -679,6 +730,22 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
         await waitFor(() => expect(pendientes()).toHaveLength(100))
         await waitFor(() => expect(vigias.size).toBe(1))
       }
+
+      it('🔴 en pausa tampoco cambia el aviso de cuentas por cobrar: al salir o quitarse recorría la tabla (Codex r6 · 4)', async () => {
+        m.porCobrar = 1
+        await abrirCien()
+        const aviso = () => screen.queryByText(/pendientes? de pago|pendiente de pago/)
+        await waitFor(() => expect(aviso()).toBeInTheDocument())
+        llegarAlPie()
+        await waitFor(() => expect(pendientes()).toHaveLength(102))
+        m.porCobrar = 0
+        await act(() => client.invalidateQueries({ queryKey: ['pay-later-summary'] }))
+        volverALaVentana()
+        await act(() => new Promise(r => setTimeout(r, 50)))
+        expect(aviso()).toBeInTheDocument()
+        fireEvent.click(actualizar()!)
+        await waitFor(() => expect(aviso()).not.toBeInTheDocument())
+      })
 
       it('no vuelve a pedir los números', async () => {
         await abrirCien()
