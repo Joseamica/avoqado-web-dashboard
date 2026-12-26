@@ -354,7 +354,8 @@
     },
     "unknownVenue": "Restaurante",
     "review": {
-      "title": "¿Cómo estuvo tu experiencia?",
+      "title": "¿Cómo te atendimos?",
+      "improve": "¿Qué podemos mejorar?",
       "commentPlaceholder": "Cuéntanos más (opcional)",
       "namePlaceholder": "Tu nombre (opcional)",
       "submit": "Enviar calificación",
@@ -365,8 +366,7 @@
       "googleBody": "¿Nos ayudas con una reseña en Google? Toma 10 segundos.",
       "googleCta": "Califícanos en Google",
       "alreadyRated": "Ya calificaste este ticket",
-      "error": "No se pudo enviar tu calificación. Inténtalo de nuevo.",
-      "ratingRequired": "Selecciona una calificación"
+      "error": "No se pudo enviar tu calificación. Inténtalo de nuevo."
     }
   },
   "editDialog": {
@@ -957,7 +957,7 @@
       "each": "c/u",
       "tipUntouched": "Sin tocar la propina",
       "includeTip": "Incluir propina en el reembolso",
-      "includeTipOn": "Se reembolsa también la propina del cobro.",
+      "includeTipOn": "Se reembolsa también la propina.",
       "includeTipOff": "Solo se reembolsan los productos; la propina queda intacta.",
       "partialRefunded": "{{refunded}} de {{total}} ya se reembolsó",
       "tipIncluded": "Incluye {{amount}} de propina",
@@ -965,6 +965,26 @@
       "exceeds": "Lo elegido suma {{selected}} y de la venta de este cobro quedan {{remaining}} por devolver. Quita productos o usa «Reembolsos por importe».",
       "packNote": "Lo del paquete se devuelve en la venta, con «Devolver paquete»",
       "packNoteLink": "Ir a la venta"
+    },
+    "split": {
+      "loading": "Calculando de qué cobro sale…",
+      "failed": "No se pudo calcular de qué cobro sale cada parte. Se intenta otra vez solo.",
+      "needsTerminal": "Lo elegido suma {{selected}} y {{missing}} se pagaron con tarjeta en la terminal: esa parte se devuelve en la terminal, desde el cobro de la tarjeta. Quita productos o usa «Reembolsos por importe».",
+      "notEnough": "Lo elegido suma {{selected}} y así sólo se pueden devolver {{remaining}} de esta cuenta. Quita productos o usa «Reembolsos por importe».",
+      "heading": "Sale de {{count}} cobros de esta cuenta",
+      "headingOther": "Sale de otro cobro de esta cuenta",
+      "cash": "Sale de la caja.",
+      "transfer": "Tú le haces la transferencia.",
+      "giftCard": "Regresa a su tarjeta de regalo.",
+      "other": "Devuélveselo tú por ese mismo medio.",
+      "partOf": "Es parte de un reembolso de {{total}} de esta cuenta.",
+      "seeOther": "Ver el otro cobro ({{amount}} reembolsados)",
+      "cameFromOther": "Salió de otro cobro de esta cuenta.",
+      "seeThat": "Ver ese cobro",
+      "allReturned": "Ya se reembolsó toda la venta. Revisa que lo que lleva inventario haya regresado.",
+      "returnedOnTerminal": "Ya se reembolsaron {{amount}} de la tarjeta{{card}} ({{when}}).",
+      "notAgain": "Si fue por estos productos, ese dinero ya quedó registrado: no lo reembolses ni lo anotes otra vez.",
+      "finishOnPos": "Si fue por estos productos, no lo reembolses aquí completo: termina en el punto de venta (Transacciones), que sólo saca lo que falta."
     },
     "confirmHeading": "Selecciona el motivo del reembolso",
     "amount": {

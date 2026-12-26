@@ -223,6 +223,8 @@ describe('ModernReceiptDesign · el tipo congelado manda en todo el visor', () =
     render(<ModernReceiptDesign receipt={recibo({ amount: 116, tipAmount: 10 }, cobro)} showActions={false} {...paneles} />)
     expect(screen.getByText('Facturar')).toBeInTheDocument()
     expect(screen.getByText('¿Cómo te atendimos?')).toBeInTheDocument()
+    // La pregunta va arriba: al final del ticket casi nadie la veía (founder, 25-dic-2026).
+    expect(enOrden(screen.getByText('¿Cómo te atendimos?'), screen.getByText('receipt.labels.date'), screen.getByText('Facturar'))).toBe(true)
   })
 
   it('control — recibo viejo sin tipo: ?refund=true sigue decidiendo como hoy', () => {
