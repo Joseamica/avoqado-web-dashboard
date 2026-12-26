@@ -564,7 +564,7 @@
       "leavePending": "Dejar pendiente y cerrar",
       "executeError": "No se pudo iniciar la migración",
       "confirmTitle": "¿Migrar esta terminal?",
-      "confirmBody": "Se re-asignará {{name}} a la sucursal {{venue}} y se enviará un FACTORY RESET. La terminal se reiniciará, borrará su memoria y aparecerá sola en la sucursal nueva. Esta acción no se puede deshacer.",
+      "confirmBody": "Se re-asignará {{name}} a la sucursal {{venue}} y se enviará un borrado de fábrica. La terminal se reiniciará, borrará su memoria y aparecerá sola en la sucursal nueva. Esta acción no se puede deshacer.",
       "confirmCancel": "Cancelar",
       "confirmAction": "Migrar y borrar",
       "cancelConfirmTitle": "¿Cancelar la migración?",
@@ -680,6 +680,7 @@
     "actions": {
       "create": "Crear Terminal",
       "edit": "Editar",
+      "factoryReset": "Borrar de fábrica",
       "delete": "Eliminar",
       "generateCode": "Generar Código de Activación",
       "remoteActivate": "Activación Remota",
@@ -746,6 +747,14 @@
       "CLEAR_CACHE": {
         "title": "Limpiar Caché",
         "description": "¿Estás seguro de que deseas limpiar el caché de la terminal \"{{name}}\"? Puede tardar unos minutos en reconstruirse."
+      },
+      "FACTORY_RESET": {
+        "title": "Borrar de fábrica",
+        "description": "¿Estás seguro de que deseas borrar de fábrica la terminal \"{{name}}\"? Se borrarán todos los datos de la app en ese aparato, incluida la sesión. Esta acción no se puede deshacer."
+      },
+      "SYNC_DATA": {
+        "title": "Sincronizar datos",
+        "description": "¿Sincronizar todos los datos de la terminal \"{{name}}\" con el servidor?"
       }
     },
     "toast": {
@@ -957,6 +966,7 @@
       "SalesRetention": "Retención de ventas",
       "ScaleProfile": "Perfil de báscula",
       "SerializedItem": "Producto serializado",
+      "ServiceCharge": "Cobro por servicio",
       "Session": "Sesión",
       "SettlementConfiguration": "Config. de liquidación",
       "SettlementIncident": "Incidente de liquidación",
@@ -1045,6 +1055,7 @@
       "VenueIvaPorProducto": "IVA por producto"
     },
     "detailKeys": {
+      "autoApplyMinCovers": "Se agrega solo desde (personas)",
       "coupon": "Cupón",
       "provider": "Proveedor",
       "externalBookingId": "Folio en la app de pases",
@@ -1053,10 +1064,12 @@
       "forced": "Desconexión forzada",
       "leftPublished": "Clases que quedaron publicadas allá",
       "futureBookings": "Reservas próximas",
+      "taxable": "Causa IVA",
       "teardown": "Aviso a la app de pases al desconectar",
       "late_AggregatorBooking": "Cancelada tarde",
       "late_Reservation": "Cancelada tarde",
       "maxSpots": "Lugares para pases",
+      "value": "Valor",
       "weekday_AggregatorCapacityRule": "Día de la semana (0 = domingo)",
       "startMinute_AggregatorCapacityRule": "Hora (minutos desde la medianoche)",
       "scope_AggregatorCapacityRule": "Se aplica a",
@@ -1743,6 +1756,9 @@
       "ACCOUNTING_PERIOD_CLOSED": "Periodo contable cerrado",
       "ACCOUNTING_PERIOD_REOPENED": "Periodo contable reabierto",
       "ISR_PROFIT_COEFFICIENT_SET": "Coeficiente de utilidad para el ISR guardado",
+      "ONLINE_ORDER_DELIVERED_LATE": "Pedido en línea vencido, marcado como entregado",
+      "ONLINE_ORDER_DELIVERED_LATE_VIA_MCP": "Pedido en línea vencido, marcado como entregado por el asistente",
+      "ONLINE_ORDER_NO_ARRIVAL": "Pedido en línea pagado venció sin llegada registrada",
       "RECON_PENDING_LINES_DECIDED": "Conciliación bancaria: pendientes resueltos solos",
       "ACCOUNT_LOCKED": "Cuenta bloqueada por intentos fallidos",
       "MONEY_CASE_CLOSED": "Caso de dinero cerrado",
@@ -2230,6 +2246,8 @@
       "LOYALTY_POINTS_ADJUSTED": "Puntos de lealtad ajustados",
       "LOYALTY_EXPIRATION_CLOCK_STARTED": "Empezó a contar el vencimiento de puntos",
       "LOYALTY_POINTS_EXPIRED": "Puntos de lealtad vencidos",
+      "SERVICE_CHARGE_CREATED": "Cobro por servicio creado",
+      "SERVICE_CHARGE_UPDATED": "Cobro por servicio actualizado",
       "STAMP_COMBO_SALE_RELEASED": "Venta con premio de sellos cancelada por no cobrarse",
       "LOYALTY_POINTS_REDEEMED": "Puntos de lealtad canjeados",
       "LOYALTY_POINTS_REVERSED_BY_REFUND": "Puntos de lealtad quitados por un reembolso",
@@ -2797,6 +2815,7 @@
       "SUPPLIER_UPDATED": "Proveedor actualizado",
       "TABLE_AUTO_RELEASED": "Mesa liberada automáticamente",
       "TABLE_CHECKS_MERGED": "Cuentas de mesa fusionadas",
+      "TABLE_CHECK_SPLIT_UNDONE": "Separación de cuenta de mesa deshecha",
       "TABLE_TIME_COLORS_UPDATED": "Colores de las mesas por tiempo actualizados",
       "TABLE_CHECK_ASSIGNED": "Cuenta de mesa asignada",
       "TABLE_CHECK_ITEM_VOIDED": "Producto cancelado de una cuenta de mesa",
