@@ -215,9 +215,27 @@ describe('InventorySummary — un recuento deja lo que se contó (hz:5b427945:D4
     await act(() => qc.invalidateQueries())
     await waitFor(() => expect(renglon()).toHaveTextContent('7'))
     expect(ventana()).toHaveTextContent('stockOverview.adjust.onHand10')
+    // Lo que entra o sale sí es contra lo de ahora (Codex código r2 #1).
+    fireEvent.change(within(ventana()!).getAllByRole('combobox')[0], { target: { value: 'RETURN' } })
+    expect(ventana()).toHaveTextContent('stockOverview.adjust.newTotal16')
+    fireEvent.change(within(ventana()!).getAllByRole('combobox')[0], { target: { value: 'LOSS' } })
+    expect(ventana()).toHaveTextContent('waste.unrecordedPreviewShort')
+    fireEvent.change(within(ventana()!).getAllByRole('combobox')[0], { target: { value: 'COUNT' } })
     mocks.adjust.mockResolvedValue(LISTO)
     fireEvent.click(screen.getByRole('button', { name: 'stockOverview.adjust.save' }))
     await waitFor(() => expect(cuerpos()[0]).toMatchObject({ quantity: -1, expectedStock: 10 }))
+  })
+
+  it('🔴 la diferencia que enseña es la que manda: 7.0005 con 7 es +0.001 (Codex código r2 #2)', async () => {
+    await abrir(agua(7))
+    mocks.adjust.mockResolvedValue(LISTO)
+    fireEvent.click(renglon())
+    await waitFor(() => expect(ventana()).not.toBeNull())
+    fireEvent.change(within(ventana()!).getAllByRole('combobox')[0], { target: { value: 'COUNT' } })
+    fireEvent.change(within(ventana()!).getAllByPlaceholderText('0')[0], { target: { value: '7.0005' } })
+    expect(ventana()).toHaveTextContent('stockOverview.adjust.difference+0.001')
+    fireEvent.click(screen.getByRole('button', { name: 'stockOverview.adjust.save' }))
+    await waitFor(() => expect(recuentos()).toEqual([['COUNT', 0.001, 7]]))
   })
 
   it('🔴 «Dejar en 7.001» deja 7.001, aunque haya escrito 7.0005 (Codex código r1 #2)', async () => {

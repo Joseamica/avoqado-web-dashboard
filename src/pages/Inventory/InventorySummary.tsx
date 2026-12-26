@@ -33,6 +33,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { InventoryLabelModal } from './components/InventoryLabelModal'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
+import { aMilesimas } from '@/lib/existencia'
 import { includesNormalized } from '@/lib/utils'
 import { esSinPermiso, reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { inventoryKeys, invalidateStockOverviewQueries, invalidateWasteQueries } from '@/lib/queryKeys/inventory'
@@ -897,11 +898,13 @@ function StockEditPopover({
 }) {
   const { t } = useTranslation('inventory')
   const { venueId } = useCurrentVenue()
-  // Lo que había al abrir: si la lista se relee con la ventanita abierta, lo que la persona está contando sigue siendo contra esto (hz:5b427945:D4).
-  const [currentStock, setCurrentStock] = useState(existenciaDeAhora)
+  // Un recuento es contra lo que había al abrir, aunque la lista se relea con la ventanita abierta (hz:5b427945:D4). Lo que entra o sale se suma a
+  // lo que hay ahora.
+  const [alAbrir, setAlAbrir] = useState(existenciaDeAhora)
   const [open, setOpen] = useState(false)
   const [guardando, setGuardando] = useState(false)
   const [action, setAction] = useState<SummaryStockAction>('RECEIVE')
+  const currentStock = action === 'COUNT' ? alAbrir : existenciaDeAhora
   const [amount, setAmount] = useState<string>('')
   const [unitCost, setUnitCost] = useState(defaultUnitCost?.toString() || '')
   const [supplierId, setSupplierId] = useState('')
@@ -929,7 +932,7 @@ function StockEditPopover({
   // Reset to defaults when opening
   const handleOpenChange = (isOpen: boolean) => {
     if (isOpen) {
-      setCurrentStock(existenciaDeAhora)
+      setAlAbrir(existenciaDeAhora)
       setAmount('')
       setUnitCost(defaultUnitCost?.toString() || '')
       setSupplierId('')
@@ -947,7 +950,7 @@ function StockEditPopover({
 
   // Add logic
   if (['RECEIVE', 'RETURN'].includes(action)) {
-    newTotal += numAmount
+    newTotal = aMilesimas(newTotal + numAmount)
   }
   // Subtract logic — merma (D4): nunca baja de 0 y una existencia negativa no se toca.
   const isLossAction = isSummaryLossAction(action)
@@ -959,6 +962,9 @@ function StockEditPopover({
   if (action === 'COUNT') {
     newTotal = numAmount
   }
+
+  // La misma cuenta que manda `recontar`: 7.0005 con 7 en existencia es +0.001, no +0.
+  const diferencia = aMilesimas(aMilesimas(numAmount) - currentStock)
 
   // Check if unitCost is required for this action
   const requiresCost = ['RECEIVE', 'RETURN'].includes(action)
@@ -1059,8 +1065,8 @@ function StockEditPopover({
           {action === 'COUNT' ? (
             <div className="flex justify-between text-sm pt-2 border-t">
               <span className="font-medium">{t('stockOverview.adjust.difference')}</span>
-              <span className={`font-bold ${numAmount - currentStock >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                {numAmount - currentStock >= 0 ? '+' : ''}{Number((numAmount - currentStock).toFixed(3))}
+              <span className={`font-bold ${diferencia >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                {diferencia >= 0 ? '+' : ''}{diferencia}
               </span>
             </div>
           ) : (

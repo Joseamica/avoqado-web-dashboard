@@ -199,6 +199,17 @@ describe('useAjusteUnaSolaVez', () => {
     await waitFor(() => expect(fin.estado).toBe('listo'))
   })
 
+  it('🔴 contó −3 cuando había −5 y ya entró mercancía: no ofrece «Dejar en −3», que el SERVIDOR rechaza (hz:5b427945:D4, Codex código r2 #4)', async () => {
+    montar()
+    const enviar = vi.fn().mockRejectedValue(error(409, { message: 'x', code: 'STOCK_CHANGED_SINCE_SEEN', details: { itemName: 'Harina', currentStock: 0 } }))
+    let fin: unknown = 'pendiente'
+    await act(async () => void hook.recontar(enviar as never, 'Harina', -3, -5).then(v => (fin = v)))
+    await waitFor(() => expect(fin).toBeUndefined())
+    expect(enviar.mock.calls).toEqual([[{ quantity: 2, expectedStock: -5 }]])
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(mocks.toast.mock.calls.map(c => c[0].title)).toEqual([t.recountNotSavedTitle])
+  })
+
   it('dos ajustes preguntan a la vez: una pregunta después de la otra, cada quien con su respuesta', async () => {
     montar()
     const harina = vi.fn().mockRejectedValueOnce(repetido()).mockResolvedValue(LISTO)

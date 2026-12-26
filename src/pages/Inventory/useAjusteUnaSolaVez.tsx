@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
+import { aMilesimas } from '@/lib/existencia'
 import { RATO_DEL_DOBLE_CLIC_MS } from '@/lib/llaveDeEnvio'
 import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -38,8 +39,6 @@ interface Cambio {
 type Que = { repetido: Repetido } | { duda: Ajuste } | { cambio: Cambio }
 type Pregunta = { id: number; responder: (si: boolean) => void } & Que
 
-/** La existencia guarda 3 decimales; sin esto 7.3 − 10.1 viaja como −2.8000000000000007. */
-const aMilesimas = (n: number) => Math.round(n * 1000) / 1000
 const conSigno = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}`
 
 /**
@@ -150,8 +149,10 @@ export function useAjusteUnaSolaVez() {
         const { code, details } = (error as any).response?.data ?? {}
         if (code !== 'STOCK_CHANGED_SINCE_SEEN') throw error
         const cambio = { item: nombre, before: hay, now: details.currentStock, counted: contado }
-        if (!(await preguntar({ cambio }))) {
-          toast({ title: t('adjustOnce.recountNotSavedTitle'), description: t('adjustOnce.recountNotSaved', { ...cambio }) })
+        // Con −5 de antes se puede «contar» −3; si ya hay 0 o más, el SERVIDOR no deja bajar de cero: no se ofrece.
+        const sePuedeDejar = contado >= 0 || cambio.now < 0
+        if (!sePuedeDejar || !(await preguntar({ cambio }))) {
+          toast({ title: t('adjustOnce.recountNotSavedTitle'), description: t('adjustOnce.recountNotSaved', { item: nombre }) })
           return undefined
         }
         hay = cambio.now

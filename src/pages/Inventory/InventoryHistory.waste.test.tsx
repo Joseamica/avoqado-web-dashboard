@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -23,6 +23,7 @@ const t = (key: string | string[], opts?: Record<string, unknown>) => {
   return raw.replace(/\{\{(\w+)\}\}/g, (_, k) => String(opts?.[k] ?? ''))
 }
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t, i18n: { language: 'es' } }) }))
+vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Café' } }) }))
 vi.mock('@/hooks/use-unit-translation', () => ({ useUnitTranslation: () => ({ formatUnitWithQuantity: () => '' }) }))
 vi.mock('@/hooks/useHistoryReviewTour', () => ({ useHistoryReviewTour: () => ({ start: () => {} }) }))
@@ -108,6 +109,23 @@ describe('InventoryHistory — regresos al inventario en inglés', () => {
     expect((await fila('Pagada')).getByText('$40.00')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Muestra'))
     expect(within(await screen.findByRole('dialog')).getByText('$0.00')).toBeInTheDocument()
+  })
+
+  it('🔴 el filtro de costo encuentra lo que se lee: $7.503 dice «$7.50» (Codex hz:5b427945:D3 r2 #3)', async () => {
+    const compra = { ...base, category: 'PRODUCT', type: 'PURCHASE', previousStock: 0, reason: '' }
+    renderPage([
+      { ...compra, id: 'c1', itemName: 'Queso', quantity: 0.3, newStock: 0.3, cost: 25.01, unitCost: 25.01, totalCost: 7.503 },
+      { ...compra, id: 'c2', itemName: 'Crema', quantity: 1, newStock: 1, cost: 9, unitCost: 9, totalCost: 9 },
+    ] as unknown as GlobalInventoryMovement[])
+    expect((await fila('Queso')).getByText('$7.50')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: /Costo total/ })[0])
+    const monto = await screen.findByPlaceholderText('0.00')
+    const ventana = within(monto.closest<HTMLElement>('[role=dialog]')!)
+    fireEvent.change(ventana.getByRole('combobox'), { target: { value: 'eq' } })
+    fireEvent.change(monto, { target: { value: '7.5' } })
+    fireEvent.click(screen.getByRole('button', { name: /Aplicar/ }))
+    await waitFor(() => expect(screen.queryByText('Crema')).not.toBeInTheDocument())
+    expect(screen.getByText('Queso')).toBeInTheDocument()
   })
 
   it('traduce el motivo del servidor, con y sin el producto en medio', async () => {
