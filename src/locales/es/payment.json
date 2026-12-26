@@ -992,6 +992,7 @@
       "justRecord": "Sólo anotarlo: ya se lo devolví de otra forma",
       "justRecordShort": "Sólo anotarlo",
       "recordWhatIsMissing": "Anotar {{amount}}",
+      "appeared": "Ya aparece un reembolso nuevo en este pago: puede ser el que mandaste desde aquí. Cierra esta ventana y revísalo antes de mandar otro.",
       "noAnswer": "Todavía no sabemos si quedó el último reembolso que mandaste desde aquí. Si lo mandas otra vez igual, no se duplica.",
       "replay": "Ese reembolso ya se había mandado; no se mandó otro.",
       "alreadySentTitle": "Ya se había mandado otro reembolso",

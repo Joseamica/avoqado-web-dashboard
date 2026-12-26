@@ -295,6 +295,17 @@ describe('IssueRefundSheet — «A su tarjeta» o «Sólo anotarlo»', () => {
       expect(cuerpo(1)).toEqual(cuerpo(0))
     })
 
+    it('🔴 respuesta perdida y el reembolso ya aparece en el pago: no invita a mandarlo otra vez con el botón apagado', async () => {
+      post.mockRejectedValueOnce(sinRespuesta())
+      const { user, pintar } = montar({ maxRefundable: 1200 })
+      await llenar(user)
+      await tocar(user, 'Reembolsar $1,200.00')
+      expect(await screen.findByRole('status')).toHaveTextContent('Todavía no sabemos si quedó')
+      pintar({ maxRefundable: 0, reembolsosVistos: ['r1'] })
+      expect(screen.getByRole('status')).toHaveTextContent('Ya aparece un reembolso nuevo en este pago')
+      expect(screen.getByRole('status')).not.toHaveTextContent('Si lo mandas otra vez')
+    })
+
     it('🔴 respuesta perdida, cerrar y reabrir (también el detalle): la misma llave y la misma lista, y lo dice', async () => {
       post.mockRejectedValueOnce(sinRespuesta())
       const primera = montar({ reembolsosVistos: ['r1'] })
@@ -304,7 +315,7 @@ describe('IssueRefundSheet — «A su tarjeta» o «Sólo anotarlo»', () => {
       primera.desmontar()
 
       const { user } = montar({ reembolsosVistos: ['r1', 'r2'] })
-      expect(screen.getByText(/Todavía no sabemos si quedó el último reembolso que mandaste desde aquí/)).toBeInTheDocument()
+      expect(screen.getByText(/Ya aparece un reembolso nuevo en este pago: puede ser el que mandaste desde aquí/)).toBeInTheDocument()
       await llenar(user)
       await tocar(user, 'Reembolsar $1,200.00')
       await waitFor(() => expect(post).toHaveBeenCalledTimes(2))

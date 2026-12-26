@@ -992,6 +992,7 @@
       "justRecord": "Just record it: I already refunded them another way",
       "justRecordShort": "Just record it",
       "recordWhatIsMissing": "Record {{amount}}",
+      "appeared": "A new refund now shows on this payment: it may be the one you sent from here. Close this window and check it before sending another.",
       "noAnswer": "We still don't know if the last refund you sent from here went through. If you send the same one again, it won't be duplicated.",
       "replay": "That refund had already been sent; no other one was sent.",
       "alreadySentTitle": "Another refund was already sent",

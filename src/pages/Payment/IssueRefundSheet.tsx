@@ -261,6 +261,8 @@ export function IssueRefundSheet({
   const [vistos, setVistos] = useState({ open, ids: reembolsosVistos ?? [] })
   if (open !== vistos.open) setVistos({ open, ids: reembolsosVistos ?? [] })
   const enDuda = useDuda<EnDuda>(venueId, paymentId)
+  /** Tras releer el pago ya hay uno que no estaba: casi siempre es el que perdió su respuesta. Se revisa, no se manda otra vez. */
+  const yaAparecioOtro = !!enDuda && (reembolsosVistos ?? []).some(id => !enDuda.vistas.includes(id))
   // La respuesta puede llegar con la ventana ya cerrada: lo que sólo se pinta en ella va en un aviso.
   const abierta = useRef(open)
   useEffect(() => {
@@ -563,7 +565,7 @@ export function IssueRefundSheet({
           )}
           {enDuda && !refundMutation.isPending && (
             <p role="status" className="text-sm">
-              {t('refund.card.noAnswer')}
+              {yaAparecioOtro ? t('refund.card.appeared') : t('refund.card.noAnswer')}
             </p>
           )}
           {caso && (
