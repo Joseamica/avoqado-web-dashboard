@@ -42,19 +42,20 @@ export const getOrderStatusConfig = (status: string) => {
   }
 }
 
+/** Sólo el color: cómo se llama lo dice `useNombreDelTipo`. */
 export const getOrderTypeConfig = (type: string) => {
   const t = type?.toUpperCase()
   switch (t) {
     case 'DINE_IN':
-      return { label: 'Dine In', bg: 'bg-blue-100 dark:bg-blue-900/30', color: 'text-blue-800 dark:text-blue-400' }
+      return { bg: 'bg-blue-100 dark:bg-blue-900/30', color: 'text-blue-800 dark:text-blue-400' }
     case 'TAKEOUT':
-      return { label: 'Takeout', bg: 'bg-purple-100 dark:bg-purple-900/30', color: 'text-purple-800 dark:text-purple-400' }
+      return { bg: 'bg-purple-100 dark:bg-purple-900/30', color: 'text-purple-800 dark:text-purple-400' }
     case 'DELIVERY':
-      return { label: 'Delivery', bg: 'bg-orange-100 dark:bg-orange-900/30', color: 'text-orange-800 dark:text-orange-400' }
+      return { bg: 'bg-orange-100 dark:bg-orange-900/30', color: 'text-orange-800 dark:text-orange-400' }
     case 'PICKUP':
-      return { label: 'Pickup', bg: 'bg-cyan-100 dark:bg-cyan-900/30', color: 'text-cyan-800 dark:text-cyan-400' }
+      return { bg: 'bg-cyan-100 dark:bg-cyan-900/30', color: 'text-cyan-800 dark:text-cyan-400' }
     default:
-      return { label: type || 'Unknown', bg: 'bg-muted', color: 'text-muted-foreground' }
+      return { bg: 'bg-muted', color: 'text-muted-foreground' }
   }
 }
 

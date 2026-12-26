@@ -50,7 +50,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import * as orderService from '@/services/order.service'
 import { teamService, type TeamMember } from '@/services/team.service'
 import { Order, OrderStatus, OrderType as OrderTypeEnum, StaffRole } from '@/types'
-import { tiposQueSeFiltran, tiposQueSeOfrecen } from './tiposDeVenta'
+import { tiposQueSeFiltran, tiposQueSeOfrecen, useNombreDelTipo } from './tiposDeVenta'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
@@ -109,23 +109,7 @@ export default function Orders() {
   const hasChatbot = checkFeatureAccess('CHATBOT')
   const isNonFoodService = category !== 'FOOD_SERVICE'
 
-  const getOrderTypeDisplayLabel = (type?: string | null, orderNumber?: string | null) => {
-    const normalizedType = (type || '').toUpperCase()
-    const isFastSale = (orderNumber || '').startsWith('FAST-')
-
-    if (isFastSale) {
-      return t('types.FAST', { defaultValue: 'Venta sin productos' })
-    }
-
-    // Non-restaurant sectors: DINE_IN/TAKEOUT lose meaning → use sector-aware term
-    // (RETAIL → "Venta", SERVICES → "Cita/Orden", HOSPITALITY → "Reservacion", ENTERTAINMENT → "Entrada")
-    if (isNonFoodService && (normalizedType === 'DINE_IN' || normalizedType === 'TAKEOUT')) {
-      return term('order')
-    }
-
-    if (!normalizedType) return '-'
-    return t(`types.${normalizedType}` as any, { defaultValue: normalizedType })
-  }
+  const getOrderTypeDisplayLabel = useNombreDelTipo()
 
   // Infinite-scroll pagination config — backend page size is fixed, frontend stitches pages.
   // Soft cap: stops auto-fetch on scroll; user clicks "Cargar más" to keep going.
@@ -916,7 +900,19 @@ export default function Orders() {
     ],
     // formatDate/formatTime/venueTimezoneShort/sortField/sortOrder are captured transitively
     // through renderSortableHeader, so they are not direct deps of this useMemo.
-    [t, term, tCommon, isSuperAdmin, hasChatbot, renderSortableHeader, canCreateManualPayment, puedeVerClientes, navigate, fullBasePath],
+    [
+      t,
+      term,
+      tCommon,
+      isSuperAdmin,
+      hasChatbot,
+      renderSortableHeader,
+      canCreateManualPayment,
+      puedeVerClientes,
+      navigate,
+      fullBasePath,
+      getOrderTypeDisplayLabel,
+    ],
   )
 
   // Filter columns based on visibility settings

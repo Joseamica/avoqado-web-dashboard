@@ -6,6 +6,7 @@ import { DateTime } from 'luxon'
 import { useTranslation } from 'react-i18next'
 import { fechaEnSuIdioma } from '@/utils/i18n-locale'
 import { clienteDeLaVenta, nombreDelClienteDeLaVenta } from '../../clienteDeLaVenta'
+import { useNombreDelTipo } from '../../tiposDeVenta'
 
 interface Props {
   order: Order
@@ -21,8 +22,7 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
 
 export function DetailsSection({ order, venueTimezone }: Props) {
   const { t, i18n } = useTranslation('orders')
-  const { category, term } = useTerminology()
-  const isNonFoodService = category !== 'FOOD_SERVICE'
+  const { term } = useTerminology()
 
   const cliente = clienteDeLaVenta(order)
   const email = order.customerEmail || cliente?.email
@@ -40,11 +40,7 @@ export function DetailsSection({ order, venueTimezone }: Props) {
     'LLL d, yyyy, HH:mm',
   )
   const typeCfg = getOrderTypeConfig(order.type)
-  const normalizedType = (order.type || '').toUpperCase()
-  const typeLabel =
-    isNonFoodService && (normalizedType === 'DINE_IN' || normalizedType === 'TAKEOUT')
-      ? term('order')
-      : t(`types.${order.type}`, { defaultValue: typeCfg.label })
+  const typeLabel = useNombreDelTipo()(order.type, order.orderNumber)
 
   return (
     <section>
