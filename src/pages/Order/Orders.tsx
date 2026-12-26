@@ -56,7 +56,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
 import { formatOrderNumber } from '@/utils/orderStatus'
 import { ItemsSection } from './components/sections/ItemsSection'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryFunction } from '@tanstack/react-query'
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, ArrowUpDown, Clock, Download, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
@@ -414,9 +414,9 @@ export default function Orders() {
       if (pageParam !== 1) return filas
       // 🔴 Las filas y sus números son UNA lectura: si falla una de las dos se repiten las dos, y al salir de la pestaña (`signal`) se
       // abandona entera. Repetir o cambiar sólo una juntaba filas de antes con números de después (Codex D2 r4 · H1 y H2).
-      const leerResumen = opcionesDeLaPestana.queryFn as (c: { meta: { repetible: boolean } }) => Promise<OrdersSummaryData>
-      const resumenDeAhora = leerResumen({ meta: { repetible: false } })
-      const [pagina, resumen] = await Promise.all([filas, resumenDeAhora.catch(() => undefined)])
+      const leerResumen = opcionesDeLaPestana.queryFn as QueryFunction<OrdersSummaryData>
+      const contexto = { client, signal, queryKey: opcionesDeLaPestana.queryKey, meta: { repetible: false } }
+      const [pagina, resumen] = await Promise.all([filas, Promise.resolve(leerResumen(contexto)).catch(() => undefined)])
       signal.throwIfAborted()
       if (resumen) {
         // Es también el número que leen las demás pestañas y el Resumen de ventas; uno que ya iba en camino contó antes: se deja.
