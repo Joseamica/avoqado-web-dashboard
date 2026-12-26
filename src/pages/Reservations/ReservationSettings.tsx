@@ -490,12 +490,12 @@ function horarioEnTexto(semana: OperatingHours, idioma: string, t: TFunction<'re
   DAY_KEYS.forEach((dia, i) => {
     const { enabled, ranges } = semana[dia]
     const horas = enabled && ranges.length > 0 ? ranges.map(r => `${r.open}–${r.close}`).join(', ') : t('settings.tables.closed')
-    if (grupos.at(-1)?.horas !== horas) grupos.push({ dias: [], horas })
-    grupos.at(-1)!.dias.push(nombre.format(Date.UTC(2024, 0, 1 + i))) // el 1 de enero de 2024 fue lunes
+    if (grupos[grupos.length - 1]?.horas !== horas) grupos.push({ dias: [], horas })
+    grupos[grupos.length - 1].dias.push(nombre.format(Date.UTC(2024, 0, 1 + i))) // el 1 de enero de 2024 fue lunes
   })
   return grupos
     .map(({ dias, horas }) => {
-      const [from, to] = [dias[0], dias.at(-1)]
+      const [from, to] = [dias[0], dias[dias.length - 1]]
       const cuales = dias.length === 1 ? from : t(dias.length === 2 ? 'settings.tables.twoDays' : 'settings.tables.manyDays', { from, to })
       return `${cuales} ${horas}`
     })
