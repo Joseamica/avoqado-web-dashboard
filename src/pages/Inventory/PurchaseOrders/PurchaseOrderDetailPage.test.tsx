@@ -41,7 +41,7 @@ vi.mock('./components/InvoiceSection', () => ({ InvoiceSection: () => null }))
 // Sólo se finge la hora; lo demás del módulo queda de verdad (otros componentes de la página lo usan).
 vi.mock('@/utils/datetime', async importOriginal => ({
   ...(await importOriginal<typeof import('@/utils/datetime')>()),
-  useVenueDateTime: () => ({ formatTime: () => '10:32' }),
+  useVenueDateTime: () => ({ formatTime: () => '10:32', formatDateTime: () => '26 dic, 10:32' }),
 }))
 
 const order: PurchaseOrder = {
@@ -136,6 +136,25 @@ function mount(value: PurchaseOrder | Error = order) {
   )
   return client
 }
+
+// hz:bac16d16:D1 · «Crear Orden» manda el correo por detrás: la ficha lo dice sola, sin recargar, y deja de preguntar.
+it('el correo que va en camino se pone al día solo y ya no se vuelve a preguntar', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const correo = { correo: 'a@b.mx', puedeMandar: true, motivo: null, motivoClave: null, revision: 1, pudoLlegar: null }
+  const ultimo = { estado: 'EN_DUDA' as const, correo: 'a@b.mx', fecha: '2026-12-26T20:30:00.000Z' }
+  const orden = { ...order, status: PurchaseOrderStatus.CONFIRMED, correoAlProveedor: { ...correo, ultimo, enCamino: true } }
+  mount(orden)
+  expect(await screen.findByText(/correo.enCamino/)).toBeInTheDocument()
+  const leer = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  const lecturas = leer.mock.calls.length
+  leer.mockResolvedValue({
+    data: { ...orden, correoAlProveedor: { ...correo, ultimo: { ...ultimo, estado: 'ENVIADO' as const }, enCamino: false } },
+  } as any)
+  await act(() => vi.advanceTimersByTimeAsync(3_000))
+  expect(await screen.findByText(/correo.enviado/)).toBeInTheDocument()
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  expect(leer).toHaveBeenCalledTimes(lecturas + 1)
+})
 
 it.each(['FAILED', 'SENT'] as const)('b17: refreshes an open order when the email becomes %s and stops polling', async state => {
   vi.useFakeTimers()
