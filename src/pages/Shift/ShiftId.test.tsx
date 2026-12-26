@@ -19,7 +19,7 @@ const m = vi.hoisted(() => ({
 }))
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }),
+  useTranslation: () => ({ t: (k: string, o?: { item?: string }) => (o?.item ? `${k} ${o.item}` : k), i18n: { language: 'es' } }),
 }))
 vi.mock('@/api', () => ({
   default: {
@@ -118,6 +118,28 @@ describe('ShiftId · barra de arriba', () => {
     }
     pintar()
     expect(await ordenesDeLaBarra()).toBe('1')
+  })
+})
+
+describe('ShiftId · con qué se nombra el corte', () => {
+  it('🔴 el API no manda número de corte: se nombra por su apertura, nunca «#» vacío ni «#undefined»', async () => {
+    m.turno = {
+      id: 's1',
+      status: 'CLOSED',
+      startTime: '2026-12-02T14:00:00.000Z',
+      totalSales: 0,
+      totalTips: 0,
+      orders: [],
+      payments: [],
+    }
+    m.permisos = ['shifts:delete']
+    const { container } = pintar()
+    await screen.findByText('detail.stats.orders')
+    expect(container.textContent).not.toMatch(/#(undefined)?/)
+    // Encabezado y pie, a la hora del negocio (14:00 UTC = 08:00 en México).
+    expect(screen.getAllByText(/^detail\.turnId: 2 dic.*08:00/)).toHaveLength(2)
+    fireEvent.click(container.querySelector('button.text-destructive')!)
+    expect(await screen.findByText(/^superadmin\.delete\.description detail\.turnId 2 dic.*08:00/)).toBeInTheDocument()
   })
 })
 

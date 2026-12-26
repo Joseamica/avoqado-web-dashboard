@@ -661,6 +661,9 @@ export default function ShiftId() {
     )
   }
 
+  // El corte no tiene número (el API nunca lo manda): se nombra por su apertura.
+  const nombreDelCorte = formatDateShort(shift.startTime, i18n.language, venueTimezone)
+
   // Calculate totals
   const totalAmount = Number(shift?.totalSales || 0)
   const totalTips = Number(shift?.totalTips || 0)
@@ -681,7 +684,7 @@ export default function ShiftId() {
         <div className="border-b border-border bg-background">
           <div className="max-w-[1400px] mx-auto px-4 py-3">
             {/* Title + Actions */}
-            <div className="flex items-start justify-between">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-2xl font-semibold text-foreground">{Currency(totalAmount + totalTips)}</h1>
@@ -695,7 +698,7 @@ export default function ShiftId() {
                 </div>
                 <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
                   <span>
-                    {t('detail.turnId')}: <span className="font-mono text-xs">#{shift.turnId}</span>
+                    {t('detail.turnId')}: {nombreDelCorte}
                   </span>
                 </div>
               </div>
@@ -713,7 +716,7 @@ export default function ShiftId() {
                         const url = URL.createObjectURL(blob)
                         const a = document.createElement('a')
                         a.href = url
-                        a.download = `shift-${shift.turnId}.json`
+                        a.download = `shift-${shift.id}.json`
                         a.click()
                         URL.revokeObjectURL(url)
                       }}
@@ -777,7 +780,7 @@ export default function ShiftId() {
                       <AlertDialogHeader>
                         <AlertDialogTitle>{tCommon('superadmin.delete.title')}</AlertDialogTitle>
                         <AlertDialogDescription>
-                          {tCommon('superadmin.delete.description', { item: `Corte #${shift.turnId}` })}
+                          {tCommon('superadmin.delete.description', { item: `${t('detail.turnId')} ${nombreDelCorte}` })}
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
@@ -1076,8 +1079,8 @@ export default function ShiftId() {
                 </CardHeader>
                 <CardContent className="px-3 pb-3 pt-0 space-y-1.5 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">{t('detail.sidebar.turnId')}:</span>
-                    <span className="font-mono text-xs">#{shift.turnId}</span>
+                    <span className="text-muted-foreground">{t('detail.turnId')}:</span>
+                    <span>{nombreDelCorte}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('detail.sidebar.payments')}:</span>
@@ -1149,7 +1152,7 @@ export default function ShiftId() {
           <div className="max-w-[1400px] mx-auto px-6 py-4">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>
-                {t('detail.turnId')}: #{shift.turnId}
+                {t('detail.turnId')}: {nombreDelCorte}
               </span>
               <span>
                 {t('detail.footer.generated', {
