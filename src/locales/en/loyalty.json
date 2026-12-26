@@ -7,6 +7,7 @@
     "onHint": "They can use them.",
     "offHint": "Off: no longer accepted, but not deleted.",
     "loadError": "We couldn't load what your customers already earned.",
+    "planBack": "Your plan now includes loyalty. Your settings will open on their own in a moment.",
     "retry": "Try again",
     "points": {
       "label": "Use points",

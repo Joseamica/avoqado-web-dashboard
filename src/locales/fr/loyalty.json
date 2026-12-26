@@ -7,6 +7,7 @@
     "onHint": "Ils peuvent les utiliser.",
     "offHint": "Désactivé : plus acceptés, mais pas supprimés.",
     "loadError": "Impossible de charger ce que vos clients ont déjà gagné.",
+    "planBack": "Votre forfait inclut désormais la fidélité. Vos réglages s’ouvriront tout seuls dans un instant.",
     "retry": "Réessayer",
     "points": {
       "label": "Utiliser les points",

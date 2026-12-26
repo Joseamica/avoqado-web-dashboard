@@ -7,6 +7,7 @@
     "onHint": "Los pueden usar.",
     "offHint": "Apagado: ya no se aceptan, pero no se borran.",
     "loadError": "No pudimos leer lo que tus clientes ya ganaron.",
+    "planBack": "Tu plan ya incluye la lealtad. Tus ajustes se abren solos en un momento.",
     "retry": "Reintentar",
     "points": {
       "label": "Usar puntos",

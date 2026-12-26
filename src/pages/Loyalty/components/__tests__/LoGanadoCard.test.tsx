@@ -132,8 +132,10 @@ describe('Lo que tus clientes ya ganaron', () => {
       m.leer.mockResolvedValue(conPlan)
       fireEvent.click(premios)
 
-      await waitFor(() => expect(releer).toHaveBeenCalledWith({ queryKey: ['venueFeatures', 'v1'] }))
-      expect(screen.queryByTestId('lo-ganado')).toBeNull()
+      await waitFor(() => expect(releer).toHaveBeenCalledWith({ queryKey: ['venueFeatures', 'v1'] }, { cancelRefetch: false }))
+      // Mientras el panel se entera, abajo sigue el cartel de contratar: aquí se dice que ya lo tiene (auditoría r10 #2).
+      expect(screen.getByText(/^Tu plan ya incluye la lealtad\./)).toBeInTheDocument()
+      expect(screen.queryByRole('switch')).toBeNull()
       expect(m.toast).not.toHaveBeenCalled()
     },
   )

@@ -38,14 +38,15 @@ export function LoGanadoCard() {
     refetchInterval: 30_000,
   })
   // El plan volvió con la pantalla abierta: el panel lo tiene en memoria hasta 5 minutos, así que se vuelve a leer y esta tarjeta le deja su
-  // lugar a los ajustes. Sin recargar la página, que borraría lo que se estuviera escribiendo (auditoría r9 #2).
+  // lugar a los ajustes. Sin recargar la página, que borraría lo que se estuviera escribiendo (auditoría r9 #2); y sin cortar la lectura que
+  // ya va en camino, o con internet muy lento nunca acabaría (r10 #1).
   const planVolvio = !hasAccess && !!data?.planIncludesLoyalty
   useEffect(() => {
-    if (planVolvio) void queryClient.invalidateQueries({ queryKey: ['venueFeatures', venueId] })
+    if (planVolvio) void queryClient.invalidateQueries({ queryKey: ['venueFeatures', venueId] }, { cancelRefetch: false })
   }, [planVolvio, dataUpdatedAt, queryClient, venueId])
   // Conteste lo que conteste, se vuelve a leer y se habla de ESA lectura: es la única que se pidió después, así que ni la respuesta tardía de
   // un guardado ni una lectura de antes pueden decir cómo está (auditorías r6 #3 y r7 #2). Si no se puede leer no se afirma nada: abajo sale
-  // «No pudimos leer…». Si el plan volvió tampoco hay aviso: lo dicen los ajustes.
+  // «No pudimos leer…». Si el plan volvió tampoco hay aviso: lo dice la tarjeta y luego los ajustes.
   const alContestar = async (error: any, { campo, valor }: { campo: Interruptor; valor: boolean }) => {
     const { data: real, isError: sinLeer } = await refetch()
     if (sinLeer || !real || real.planIncludesLoyalty) return
@@ -74,7 +75,16 @@ export function LoGanadoCard() {
       </GlassCard>
     )
   }
-  if (!data || planVolvio) return null
+  if (!data) return null
+  if (planVolvio) {
+    return (
+      <GlassCard className="mb-6 p-5">
+        <p className="text-sm text-muted-foreground" role="status">
+          {t('earned.planBack')}
+        </p>
+      </GlassCard>
+    )
+  }
   const filas = [
     { campo: 'pointsActive' as Interruptor, texto: 'points', cuantos: data.customersWithPoints },
     { campo: 'stampsActive' as Interruptor, texto: 'rewards', cuantos: data.pendingRewards },
