@@ -394,6 +394,7 @@
     "showTipScreenDesc": "Afficher les options de pourboire au client avant le paiement",
     "showReviewScreen": "Demander une note",
     "showReviewScreenDesc": "Une fois payé, à côté du reçu, le client touche de 1 à 5 étoiles. Cela ne bloque jamais l'encaissement suivant.",
+    "showReviewScreenOrgNote": "Les nouveaux appareils des boutiques, cafés et autres commerces de comptoir démarrent sans demander : activez-le sur chacun.",
     "showReceiptScreen": "Afficher les options de reçu",
     "showReceiptScreenDesc": "Afficher les options d'envoi ou d'impression du reçu après le paiement",
     "showCheckout": "Afficher Encaissement",

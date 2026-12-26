@@ -495,6 +495,7 @@
     "showTipScreenDesc": "Muestra opciones de propina al cliente antes de procesar el pago",
     "showReviewScreen": "Pedir calificación",
     "showReviewScreenDesc": "Ya pagado, junto al ticket, el cliente toca de 1 a 5 estrellas. No detiene el siguiente cobro.",
+    "showReviewScreenOrgNote": "Los aparatos nuevos de tiendas, cafeterías y otros giros de mostrador nacen sin preguntar: ahí se prende en cada uno.",
     "showReceiptScreen": "Mostrar opciones de ticket",
     "showReceiptScreenDesc": "Muestra opciones para enviar o imprimir el ticket después del pago",
     "requirePinLogin": "Requerir PIN para login",
