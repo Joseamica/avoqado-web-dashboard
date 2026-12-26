@@ -28,7 +28,7 @@ const dia = (valor: string | null) => {
 /** «Hoy» en la sucursal que va más adelante: en Cancún empieza una hora antes que en Ciudad de México. */
 function ultimoHoy(zonas: string[]): string {
   const hoy = (zona: string) => fechaDelNegocio(new Date(), zona, HORA_DE_CORTE).toISODate()
-  return [...new Set(zonas)].map(hoy).filter(Boolean).sort().at(-1) ?? hoy(DEFAULT_TIMEZONE)!
+  return [...new Set(zonas)].map(hoy).filter(Boolean).sort().pop() ?? hoy(DEFAULT_TIMEZONE)!
 }
 
 /** La dirección la puede escribir cualquiera: lo que no se entiende se ignora, y nunca llega al SERVIDOR. */
