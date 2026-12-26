@@ -53,7 +53,8 @@
     "missingMany": "{{count}} locations are missing",
     "chart": "Net sales by hour, day or month",
     "when": "When",
-    "noSales": "No sales in this period"
+    "noSales": "No sales in this period",
+    "netZero": "Net sales came to zero"
   },
   "change": {
     "up": "up",

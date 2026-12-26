@@ -47,11 +47,9 @@ function porVentas<T extends { name: string; currency: string; current: Cifras |
 /** Suma en centavos. Con una sola sin leer no hay total: una suma corta mentiría. */
 function sumar(lista: (Cifras | null)[]): Cifras | null {
   if (lista.some(c => !c)) return null
-  const pesos = (cifra: (c: Cifras) => number) => lista.reduce((total, c) => total + Math.round(cifra(c) * 100), 0) / 100
+  const centavos = (cifra: (c: Cifras) => number) => lista.reduce((total, c) => total + Math.round(cifra(c) * 100), 0)
+  const pesos = (cifra: (c: Cifras) => number) => centavos(cifra) / 100
   const transactions = lista.reduce((total, c) => total + c.transactions, 0)
-  // Aproximada: `Cifras` no trae lo cobrado, así que se rearma con medias ya redondeadas (Σ(media × cobros) / Σ cobros); puede
-  // diferir un centavo de la del total.
-  const cobrado = lista.reduce((total, c) => total + Math.round(c.averageSale * 100) * c.transactions, 0)
   return {
     netSales: pesos(c => c.netSales),
     grossSales: pesos(c => c.grossSales),
@@ -59,7 +57,9 @@ function sumar(lista: (Cifras | null)[]): Cifras | null {
     refunds: pesos(c => c.refunds),
     unpaid: pesos(c => c.unpaid),
     transactions,
-    averageSale: transactions ? Math.round(cobrado / transactions) / 100 : 0,
+    collected: pesos(c => c.collected),
+    // Se divide una sola vez, como el SERVIDOR: con las medias ya redondeadas, la del negocio no cuadraba con la del total.
+    averageSale: transactions ? Math.round(centavos(c => c.collected) / transactions) / 100 : 0,
   }
 }
 

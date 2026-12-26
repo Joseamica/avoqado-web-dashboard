@@ -10,7 +10,7 @@ import { DEFAULT_TIMEZONE, findTimezone } from '@/lib/timezones'
 import type { Cubeta, PanelDeNegocios, RenglonDeSucursal } from '@/services/businessPanel.service'
 import { fechaEnSuIdioma, getIntlLocale } from '@/utils/i18n-locale'
 
-/** La zona con más sucursales; si empatan, la primera. */
+/** La zona con más sucursales; si empatan, la primera. Sólo mientras el SERVIDOR no ha dicho con cuál calcula (`period.timezone`). */
 export function zonaDeLaMayoria(venues: { timezone: string }[]): string {
   const cuantas = new Map<string, number>()
   for (const v of venues) cuantas.set(v.timezone, (cuantas.get(v.timezone) ?? 0) + 1)
@@ -20,8 +20,8 @@ export function zonaDeLaMayoria(venues: { timezone: string }[]): string {
 /** `deOtroDia`: las cifras son de un día de negocio que ya terminó, y tienen que decirlo. */
 function formatosDelPanel(panel: PanelDeNegocios, deOtroDia: boolean, t: TFunction<'businesses'>, idioma: string) {
   const enEspanol = !idioma?.startsWith('en')
-  const zona = zonaDeLaMayoria(panel.venues)
-  const variasZonas = new Set(panel.venues.map(v => v.timezone)).size > 1
+  const zona = panel.period.timezone
+  const variasZonas = panel.venues.some(v => v.timezone !== zona)
   const conMoneda = panel.totals.length > 1 || panel.totals.some(total => total.currency !== 'MXN')
   const { period } = panel
   const deHoy = period.kind === 'today' && !deOtroDia

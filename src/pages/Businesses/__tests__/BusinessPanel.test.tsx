@@ -49,6 +49,7 @@ const cifras = (netSales: number, o: Partial<Cifras> = {}): Cifras => ({
   unpaid: 0,
   transactions: 10,
   averageSale: 100,
+  collected: 1_000,
   ...o,
 })
 
@@ -87,6 +88,7 @@ const panel = (o: Partial<PanelDeNegocios> = {}): PanelDeNegocios => ({
     compareFrom: '2027-01-08',
     compareTo: '2027-01-08',
     compareMode: 'same_weekday',
+    timezone,
   },
   totals: [{ currency: 'MXN', current: cifras(48_250, { unpaid: 6_240 }), compare: cifras(45_562) }],
   series: [
@@ -125,11 +127,11 @@ const enCamino = () => {
   return (p: PanelDeNegocios) => act(async () => resolver({ data: { success: true, data: p } }))
 }
 
-function montar(scope: PanelScope = TODOS, onOpenVenue?: (slug: string, destino: string) => void) {
+function montar(scope: PanelScope = TODOS, onOpenVenue?: (slug: string, destino: string) => void, en = '/') {
   const cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
   const pagina = (s: PanelScope) => (
     <QueryClientProvider client={cliente}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[en]}>
         <BusinessPanel scope={s} onOpenVenue={onOpenVenue} />
       </MemoryRouter>
     </QueryClientProvider>
@@ -158,6 +160,13 @@ const nombresEnOrden = (...nombres: string[]) => {
   return nombres.map(n => filas.findIndex(f => f.startsWith(n)))
 }
 
+/** El aviso que junta las sucursales sin vender, en el orden en que las manda el SERVIDOR. */
+const muchasSinVentas = (count: number, of: number, venues: string[] = ['id-jardin', 'id-centro']): PanelAlert => ({
+  type: 'MANY_NO_SALES',
+  count,
+  of,
+  venues: venues.map(venueId => ({ venueId, since: '2027-01-15T17:40:00Z' })),
+})
 const sinVentas = (venueId = 'id-jardin'): PanelAlert => ({ type: 'NO_SALES', venueId, since: '2027-01-15T17:40:00Z', expected: 9 })
 
 beforeAll(() => {
@@ -427,7 +436,7 @@ describe('BusinessPanel', () => {
   })
 
   it('tocar el aviso agrupado abre «Todas en una lista» ordenada por última venta', async () => {
-    await abrir({ alerts: { items: [{ type: 'MANY_NO_SALES', count: 2, of: 3 }], total: 1 } })
+    await abrir({ alerts: { items: [muchasSinVentas(2, 3)], total: 1 } })
     expect(avisos().getByText('2 de 3 sucursales llevan 2 horas o más sin vender')).toBeInTheDocument()
 
     await userEvent.click(avisos().getByRole('button', { name: /Ver cuáles/ }))
@@ -436,6 +445,37 @@ describe('BusinessPanel', () => {
     const [jardin, centro] = nombresEnOrden('Jardín', 'Centro')
     expect(jardin).toBeGreaterThan(0)
     expect(jardin).toBeLessThan(centro)
+  })
+
+  it('«Ver cuáles» pone arriba las del aviso, con su hora; al cambiar el orden o la fecha, ya no', async () => {
+    // Muelle cobró antes que nadie, pero acaba de abrir una cuenta: el SERVIDOR no la avisa.
+    const MUELLE = sucursal('Muelle', { lastSaleAt: '2027-01-15T15:00:00Z', current: cifras(500) })
+    await abrir({
+      venues: [CENTRO, JARDIN, PUERTO, MUELLE],
+      alerts: { items: [muchasSinVentas(3, 4, ['id-puerto', 'id-centro', 'id-jardin'])], total: 1 },
+    })
+    const enOrden = () => nombresEnOrden('Puerto', 'Centro', 'Jardín', 'Muelle')
+    const verCuales = () => userEvent.click(avisos().getByRole('button', { name: /Ver cuáles/ }))
+    const conHora = () => tabla().queryAllByText('Sin ventas desde las 11:40 a. m.')
+
+    await verCuales()
+    expect(enOrden()).toEqual([1, 2, 3, 4])
+    expect(conHora()).toHaveLength(3)
+    expect(renglon('Muelle').textContent).not.toContain('Sin ventas desde')
+
+    await userEvent.click(tabla().getByRole('combobox', { name: 'Ordenar' }))
+    await userEvent.click(screen.getByRole('option', { name: 'Más ventas' }))
+    expect(enOrden()).toEqual([2, 1, 3, 4])
+    expect(conHora()).toHaveLength(0)
+
+    await verCuales()
+    expect(conHora()).toHaveLength(3)
+    for (const dia of ['Ayer', 'Hoy']) {
+      await userEvent.click(screen.getByRole('button', { name: /^Fecha/ }))
+      await userEvent.click(screen.getByRole('button', { name: dia }))
+    }
+    expect(enOrden()[3]).toBe(1)
+    expect(conHora()).toHaveLength(0)
   })
 
   it('truncated: dice «Se muestran 500 de 501» y pide elegir un negocio', async () => {
@@ -526,7 +566,7 @@ describe('BusinessPanel', () => {
   it.each<[string, Partial<PanelDeNegocios>, string]>([
     [
       'el aviso agrupado',
-      { alerts: { items: [{ type: 'MANY_NO_SALES', count: 3, of: 5 }], total: 1 } },
+      { alerts: { items: [muchasSinVentas(3, 5)], total: 1 } },
       'El vie 15 ene, 3 de 5 sucursales llevaban 2 horas o más sin vender',
     ],
     ['«Todo en orden»', {}, 'El vie 15 ene todo estaba en orden.'],
@@ -557,6 +597,33 @@ describe('BusinessPanel', () => {
     expect(screen.getByText(/Actualizado el vie 15 ene a las 11:50 p\.\sm\./)).toBeInTheDocument()
     expect(screen.getByTestId('panel-cuerpo')).toHaveClass('opacity-50')
     expect(rendimiento().getByText('$48,250')).toBeInTheDocument()
+  })
+
+  it.each<[string, Partial<PanelDeNegocios['period']>, string, boolean]>([
+    ['lo de «Hoy»', {}, '', true],
+    ['unas fechas que ahí iban a la mitad', { kind: 'custom', from: '2027-01-10' }, '?from=2027-01-10&to=2027-01-14', true],
+    ['unas fechas ya cerradas en las dos zonas', { kind: 'custom', to: '2027-01-13' }, '?from=2027-01-10&to=2027-01-13', false],
+  ])('si el día ya cambió sólo en una de las zonas, %s ¿ya cambió?', async (_, period, busqueda, yaCambio) => {
+    // Ciudad de México, 3:58 a. m.; en Tijuana, donde están las más, 1:58.
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2027-01-15T09:58:00Z') })
+    const enTijuana = { timezone: 'America/Tijuana' }
+    responde(
+      panel({
+        asOf: '2027-01-15T09:58:00Z',
+        venues: [CENTRO, { ...JARDIN, ...enTijuana }, { ...PUERTO, ...enTijuana }],
+        period: { ...panel().period, from: '2027-01-14', to: '2027-01-14', ...enTijuana, ...period },
+      }),
+    )
+    montar(TODOS, undefined, `/${busqueda}`)
+    await screen.findByRole('region', { name: 'Rendimiento' })
+    act(() => onlineManager.setOnline(false))
+    expect(screen.getByTestId('panel-cuerpo')).not.toHaveClass('opacity-50')
+    if (!busqueda) expect(avisos().getByText('Todo en orden')).toBeInTheDocument()
+
+    act(() => vi.advanceTimersByTime(180_000)) // 4:01 a. m. en Ciudad de México
+    expect(screen.getByTestId('panel-cuerpo').classList.contains('opacity-50')).toBe(yaCambio)
+    expect(screen.queryByText('Todo en orden')).not.toBeInTheDocument()
+    expect(rendimiento().queryByText('Hoy')).not.toBeInTheDocument()
   })
 
   it('al cambiar de fecha, lo de antes se ve atenuado hasta que llega lo nuevo', async () => {
@@ -666,6 +733,22 @@ describe('BusinessPanel', () => {
     expect(barras.queryByText('4 a. m.')).not.toBeInTheDocument()
   })
 
+  it.each<[string, string, Partial<Cifras>, Partial<Cifras>]>([
+    ['nada en ninguno de los dos periodos', 'Sin ventas en este periodo', {}, {}],
+    ['una venta y su reembolso', 'Ventas netas en cero', { grossSales: 100, refunds: 100 }, {}],
+    ['una venta y su reembolso en el periodo comparado', 'Ventas netas en cero', {}, { grossSales: 100, refunds: 100 }],
+    ['sólo un reembolso, que otra venta de antes compensa', 'Ventas netas en cero', { refunds: 100 }, {}],
+  ])('barras en cero con %s: «%s»', async (_, texto, actual, anterior) => {
+    const nada = { grossSales: 0, transactions: 0, averageSale: 0, collected: 0 }
+    await abrir({
+      totals: [{ currency: 'MXN', current: cifras(0, { ...nada, ...actual }), compare: cifras(0, { ...nada, ...anterior }) }],
+      series: [{ unit: 'hour', currency: 'MXN', points: [{ key: '13', current: 0, compare: 0 }] }],
+    })
+    for (const t of ['Sin ventas en este periodo', 'Ventas netas en cero']) {
+      expect(rendimiento().queryAllByText(t)).toHaveLength(t === texto ? 1 : 0)
+    }
+  })
+
   it('por mes, si el periodo comparado no se alinea, la gráfica no lo nombra; si sólo falta un mes, sí', async () => {
     const porMes = (compare: (number | null)[]): Partial<PanelDeNegocios> => ({
       period: {
@@ -676,6 +759,7 @@ describe('BusinessPanel', () => {
         compareFrom: '2026-07-04',
         compareTo: '2026-10-09',
         compareMode: 'previous_period',
+        timezone,
       },
       series: [
         {
@@ -926,6 +1010,24 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
     expect(pedidos()).toEqual([['my-businesses/overview', { period: 'yesterday' }]])
   })
 
+  it('antes de la primera respuesta, el día sale de la zona de sus sucursales', async () => {
+    vi.setSystemTime(new Date('2027-01-16T09:30:00Z')) // 4:30 a. m. en Cancún; en Ciudad de México todavía es viernes 15
+    m.sesion = DE_LA_SESION.map(v => ({ ...v, timezone: 'America/Cancun' }))
+    enCamino()
+    montar()
+    expect(screen.getByRole('button', { name: /^Fecha/ })).toHaveTextContent('16 ene')
+  })
+
+  it('las fechas salen de la zona con que las calculó el SERVIDOR, no de la de las que se ven', async () => {
+    vi.setSystemTime(new Date('2027-01-15T11:00:00Z')) // 5:00 a. m. en Ciudad de México; en Tijuana, 3:00: todavía es jueves 14
+    const suya = { timezone: 'America/Tijuana', from: '2027-01-13', to: '2027-01-13' }
+    responde(panel({ asOf: '2027-01-15T11:00:00Z', period: { ...panel().period, kind: 'yesterday', ...suya } }))
+    await entrar('/my-businesses?period=yesterday')
+    expect(screen.getByRole('button', { name: /^Fecha/ })).toHaveTextContent('13 ene')
+    // Las tres que se ven son de Ciudad de México: la hora dice que es de otro lado.
+    expect(screen.getByText(/Actualizado a las 3:00 a\.\sm\., hora de Tijuana/)).toBeInTheDocument()
+  })
+
   it('«atrás» sale del panel: no va deshaciendo filtros', async () => {
     responde(panel())
     const { router, direccion } = await entrar('/venues/centro/home', '/my-businesses')
@@ -936,7 +1038,7 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
   })
 
   it('la lista y su orden también; al volver a lo de siempre, la dirección queda limpia', async () => {
-    responde(panel({ alerts: { items: [{ type: 'MANY_NO_SALES', count: 2, of: 3 }], total: 1 } }))
+    responde(panel({ alerts: { items: [muchasSinVentas(2, 3)], total: 1 } }))
     const { direccion } = await entrar('/my-businesses?utm_source=correo')
     await userEvent.click(avisos().getByRole('button', { name: /Ver cuáles/ }))
     expect(direccion()).toBe('/my-businesses?utm_source=correo&view=list&sort=lastSale')
@@ -1072,6 +1174,108 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
     expect(direccion()).toBe('/my-businesses')
     expect(await screen.findByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
+  })
+
+  describe('el filtro con unas elegidas y otras fechas', () => {
+    // Bodega ya cerró: hoy no viaja, ayer sí.
+    const BODEGA = sucursal('Bodega', { state: 'closed' })
+    const deHoy = [CENTRO, JARDIN]
+    const deAyer = [CENTRO, JARDIN, BODEGA]
+    /** Como contesta el SERVIDOR; `lista`, lo que pasa con la de todas de ayer. */
+    const comoElServidor = (lista: (p: PanelDeNegocios) => Promise<PanelDeNegocios> = async p => p) =>
+      m.get.mockImplementation(async (_, { params }) => {
+        const ayer = params.period === 'yesterday'
+        const venues = (ayer ? deAyer : deHoy).filter(v => !params.venueIds || params.venueIds.split(',').includes(v.venueId))
+        const p = panel({ venues })
+        return { data: { data: ayer && !params.venueIds ? await lista(p) : p } }
+      })
+    const abrirFiltro = () => userEvent.click(screen.getByRole('button', { name: /^Sucursales/ }))
+    const marcar = async (...nombres: string[]) => {
+      for (const n of nombres) await userEvent.click(await screen.findByRole('checkbox', { name: new RegExp(n) }))
+      await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+    }
+    const deTodas = () => pedidos().filter(([, p]) => p.period === 'yesterday' && !p.venueIds)
+
+    it('al abrirlo pide la lista de las fechas que se ven y no suma la que nadie marcó', async () => {
+      let llega = () => {}
+      comoElServidor(p => new Promise(resolve => (llega = () => resolve(p))))
+      const { direccion } = await entrar('/my-businesses')
+      await abrirFiltro()
+      await marcar('Jardín')
+      await elegirAyer()
+      expect(deTodas()).toHaveLength(0) // sólo se pide al abrirlo
+
+      await abrirFiltro()
+      expect(await screen.findByText('Cargando…')).toBeInTheDocument()
+      expect(screen.queryByRole('checkbox', { name: /Jardín/ })).not.toBeInTheDocument()
+      await act(async () => llega())
+      expect(await screen.findByRole('checkbox', { name: /Bodega/ })).not.toBeChecked()
+      await marcar('Jardín')
+      expect(direccion()).toBe('/my-businesses?venues=id-centro,id-jardin&period=yesterday')
+      expect(deTodas()).toHaveLength(1)
+
+      // Con la lista al día, todas marcadas sí es «Todas».
+      await abrirFiltro()
+      await marcar('Bodega')
+      expect(direccion()).toBe('/my-businesses?period=yesterday')
+    })
+
+    it('si esa lista falla, ofrece la de antes, y todas marcadas son sólo ésas', async () => {
+      comoElServidor(() => Promise.reject(PLAZO_VENCIDO))
+      const { direccion } = await entrar('/my-businesses')
+      await abrirFiltro()
+      await marcar('Jardín')
+      await elegirAyer()
+      await abrirFiltro()
+      await waitFor(() => expect(deTodas()).toHaveLength(1))
+      await waitFor(() => expect(screen.queryByText('Cargando…')).not.toBeInTheDocument())
+      await marcar('Jardín')
+      expect(direccion()).toBe('/my-businesses?venues=id-centro,id-jardin&period=yesterday')
+    })
+
+    it('la elegida que en otras fechas no viene sigue elegida: no se vuelve «Todas»', async () => {
+      comoElServidor()
+      const { direccion } = await entrar('/my-businesses')
+      await elegirAyer()
+      await abrirFiltro()
+      await marcar('Centro', 'Jardín')
+      expect(await screen.findByRole('button', { name: 'Sucursales Bodega' })).toBeInTheDocument()
+      m.get.mockClear()
+      await userEvent.click(screen.getByRole('button', { name: /^Fecha/ }))
+      await userEvent.click(screen.getByRole('button', { name: 'Hoy' }))
+      expect(direccion()).toBe('/my-businesses?venues=id-bodega')
+      await waitFor(() => expect(pedidos()).toContainEqual(['my-businesses/overview', { period: 'today', venueIds: 'id-bodega' }]))
+
+      // Hoy no se ofrece, así que ninguna está marcada; lo que se aplica es lo que se ve marcado.
+      await userEvent.click(screen.getByRole('button', { name: 'Sucursales Bodega' }))
+      expect(await screen.findByText('Elige al menos una')).toBeInTheDocument()
+      expect(screen.queryByRole('checkbox', { name: /Bodega/ })).not.toBeInTheDocument()
+      await marcar('Centro')
+      expect(direccion()).toBe('/my-businesses?venues=id-centro')
+    })
+  })
+
+  it.each([
+    ['sin `businessPanel` (el SERVIDOR de antes)', '/', { id: 'ana', role: 'OWNER' }],
+    ['con `businessPanel`', '/organizations/a', { id: 'ana', role: 'OWNER', businessPanel: null }],
+  ])('si el panel de un negocio contesta 404, una sesión %s termina en «%s»', async (_, destino, user) => {
+    m.user = user
+    m.get.mockRejectedValue({ response: { status: 404 } })
+    const router = createMemoryRouter(
+      [
+        { path: '/', element: <p>Su sucursal</p> },
+        { path: '/organizations/:orgId', element: <DeUnNegocio /> },
+      ],
+      { initialEntries: ['/organizations/a'] },
+    )
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+    // Los reintentos de la lectura tardan 1.5 s.
+    expect(await screen.findByText(destino === '/' ? 'Su sucursal' : 'No se pudo cargar', {}, { timeout: 5_000 })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(destino)
   })
 
   it('«atrás» tras un buen rato en la sucursal: sus cifras siguen ahí, sin pasar por «cargando», y conserva la altura', async () => {

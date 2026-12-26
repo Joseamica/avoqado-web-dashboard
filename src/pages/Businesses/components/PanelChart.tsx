@@ -16,11 +16,14 @@ export function PanelChart({
   serie,
   f,
   comparada,
+  enCero,
 }: {
   serie: PanelDeNegocios['series'][number]
   f: FormatosDelPanel
   /** `false`: ningún punto trae su par del periodo comparado; la gráfica no lo menciona. */
   comparada: boolean
+  /** Lo que se dice si todas las barras miden cero. */
+  enCero: string
 }) {
   const { t } = useTranslation('businesses')
 
@@ -29,8 +32,7 @@ export function PanelChart({
   const puntos = (serie.unit === 'hour' ? serie.points.slice(conAlgo.indexOf(true), conAlgo.lastIndexOf(true) + 1) : serie.points).map(
     p => ({ ...p, cuando: f.barra(p.key, serie.unit) }),
   )
-  if (!conAlgo.includes(true))
-    return <p className="flex h-full items-center justify-center text-sm text-muted-foreground">{t('performance.noSales')}</p>
+  if (!conAlgo.includes(true)) return <p className="flex h-full items-center justify-center text-sm text-muted-foreground">{enCero}</p>
 
   const nombres = { current: f.periodo, compare: f.comparado }
   return (

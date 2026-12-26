@@ -21,6 +21,8 @@ export interface Cifras {
   unpaid: number
   transactions: number
   averageSale: number
+  /** Lo cobrado con lo que se calcula `averageSale`: la de varias sucursales sale de sumar esto, no de sus medias. */
+  collected: number
 }
 
 export interface RenglonDeSucursal {
@@ -51,7 +53,8 @@ export interface TopProduct {
 
 export type PanelAlert =
   | { type: 'NO_SALES'; venueId: string; since: string; expected: number }
-  | { type: 'MANY_NO_SALES'; count: number; of: number }
+  /** `venues`: cuáles son, de la que lleva más tiempo sin vender a la que menos. */
+  | { type: 'MANY_NO_SALES'; count: number; of: number; venues: { venueId: string; since: string }[] }
   | { type: 'TERMINAL_OFFLINE'; venueId: string; terminalName: string; since: string }
 
 export interface PanelAlerts {
@@ -70,6 +73,8 @@ export interface PanelDeNegocios {
     compareFrom: string
     compareTo: string
     compareMode: 'same_weekday' | 'previous_period'
+    /** La zona de estas fechas: la de más sucursales suyas, contando las cerradas que no se ven. */
+    timezone: string
   }
   /** `null` si no se leyó ninguna sucursal de esa moneda. */
   totals: { currency: string; current: Cifras | null; compare: Cifras | null }[]

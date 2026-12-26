@@ -10,6 +10,7 @@ const cifras = (netSales: number, o: Partial<Cifras> = {}): Cifras => ({
   unpaid: 0,
   transactions: 1,
   averageSale: netSales,
+  collected: netSales,
   ...o,
 })
 
@@ -64,6 +65,7 @@ describe('renglonesPorNegocio', () => {
       unpaid: 0.3,
       transactions: 2,
       averageSale: 0.15,
+      collected: 0.3,
     })
     expect(filas[0].compare.netSales).toBe(40)
     // La venta media no se suma: ésa no entra en la comparación.
@@ -78,11 +80,20 @@ describe('renglonesPorNegocio', () => {
   it('la venta media de un negocio es lo cobrado entre los cobros, no el promedio de las medias', () => {
     const [fila] = renglonesPorNegocio(
       panel([
-        sucursal('Uno', { current: cifras(200, { transactions: 2, averageSale: 100 }) }),
-        sucursal('Dos', { current: cifras(80, { transactions: 8, averageSale: 10 }) }),
+        sucursal('Uno', { current: cifras(200, { transactions: 2, averageSale: 100, collected: 200 }) }),
+        sucursal('Dos', { current: cifras(80, { transactions: 8, averageSale: 10, collected: 80 }) }),
       ]),
     )
     expect(fila.current.averageSale).toBe(28)
+
+    // $20.01 en dos cobros da una media de $10.01: rearmar lo cobrado con ella ($20.02) subía un centavo la del negocio.
+    const [conCentavos] = renglonesPorNegocio(
+      panel([
+        sucursal('Uno', { current: cifras(20.01, { transactions: 2, averageSale: 10.01 }) }),
+        sucursal('Dos', { current: cifras(10) }),
+      ]),
+    )
+    expect(conCentavos.current).toMatchObject({ collected: 30.01, averageSale: 10 })
 
     const [sinCobros] = renglonesPorNegocio(panel([sucursal('Uno', { current: cifras(0, { transactions: 0, averageSale: 0 }) })]))
     expect(sinCobros.current.averageSale).toBe(0)

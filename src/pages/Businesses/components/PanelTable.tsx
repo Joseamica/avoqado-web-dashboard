@@ -39,6 +39,7 @@ const Renglones = memo(function Renglones({
   f,
   agrupada,
   orden,
+  avisadasArriba,
   buscado,
   abiertos,
   onLista,
@@ -48,6 +49,7 @@ const Renglones = memo(function Renglones({
   f: FormatosDelPanel
   agrupada: boolean
   orden: OrdenDeSucursales
+  avisadasArriba: boolean
   buscado: string
   abiertos: string[]
   onLista: (cambio: Partial<ListaDelPanel>) => void
@@ -55,9 +57,14 @@ const Renglones = memo(function Renglones({
 }) {
   const { t } = useTranslation('businesses')
   const negocios = agrupada ? renglonesPorNegocio(panel) : []
-  const sueltas = agrupada ? [] : ordenarYBuscar(panel.venues, orden, buscado)
+  const avisos = panel.alerts?.items ?? []
+  // Las del aviso agrupado, en su orden: el SERVIDOR sabe cuáles son, y no siempre son las de la última venta más vieja.
+  const avisadas = avisadasArriba ? avisos.flatMap(a => (a.type === 'MANY_NO_SALES' ? a.venues : [])) : []
+  const lugar = new Map(avisadas.map((v, i) => [v.venueId, i]))
+  const lugarDe = (v: RenglonDeSucursal) => lugar.get(v.venueId) ?? avisadas.length
+  const sueltas = agrupada ? [] : ordenarYBuscar(panel.venues, orden, buscado).sort((a, b) => lugarDe(a) - lugarDe(b))
   const porAbrir = agrupada ? [] : porAbrirLlamadas(panel.venues, buscado)
-  const sinVentasDesde = new Map(panel.alerts?.items.flatMap(a => (a.type === 'NO_SALES' ? [[a.venueId, a.since] as const] : [])))
+  const sinVentasDesde = new Map([...avisos.filter(a => a.type === 'NO_SALES'), ...avisadas].map(v => [v.venueId, v.since]))
 
   // Cada moneda tiene su escala.
   const topes = new Map<string, number>()
@@ -204,6 +211,7 @@ export function PanelTable({
   f,
   porNegocio,
   lista,
+  avisadasArriba,
   onLista,
   onOpenVenue,
   innerRef,
@@ -213,6 +221,8 @@ export function PanelTable({
   /** Con un solo negocio no hay qué agrupar: directo a sus sucursales. */
   porNegocio: boolean
   lista: ListaDelPanel
+  /** Las del aviso «N sucursales sin vender», arriba y con su hora. */
+  avisadasArriba: boolean
   onLista: (cambio: Partial<ListaDelPanel>) => void
   onOpenVenue?: AbrirSucursal
   innerRef?: RefObject<HTMLDivElement>
@@ -257,6 +267,7 @@ export function PanelTable({
           f={f}
           agrupada={agrupada}
           orden={lista.orden}
+          avisadasArriba={avisadasArriba}
           buscado={buscado}
           abiertos={lista.abiertos}
           onLista={onLista}

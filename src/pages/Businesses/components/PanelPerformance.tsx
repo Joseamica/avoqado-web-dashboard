@@ -23,6 +23,8 @@ function DeUnaMoneda({ total, panel, f }: { total: PanelDeNegocios['totals'][num
   const serie = panel.series.find(s => s.currency === currency)
   // Por mes, dos periodos que no se alinean llegan sin par en ningún punto (el total comparado sí llega).
   const comparada = !serie || serie.points.some(p => p.compare !== null)
+  // Con ventas y reembolsos que se anulan las barras también miden cero, y sí hubo ventas.
+  const sinVentas = [current, compare].every(c => !c?.grossSales && !c?.refunds)
   const falta = faltanDe(panel, currency).length > 0
   const cifra = (de: (c: Cifras) => string) => (current ? de(current) : t('nd'))
   const cambio = (de: (c: Cifras) => number, neutral = false) => (
@@ -80,7 +82,7 @@ function DeUnaMoneda({ total, panel, f }: { total: PanelDeNegocios['totals'][num
         </div>
         {serie && !enTelefono && (
           <div className="min-w-0">
-            <PanelChart serie={serie} f={f} comparada={comparada} />
+            <PanelChart serie={serie} f={f} comparada={comparada} enCero={t(sinVentas ? 'performance.noSales' : 'performance.netZero')} />
           </div>
         )}
       </div>

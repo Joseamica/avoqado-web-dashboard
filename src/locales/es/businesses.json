@@ -53,7 +53,8 @@
     "missingMany": "Faltan {{count}} sucursales",
     "chart": "Ventas netas por hora, día o mes",
     "when": "Cuándo",
-    "noSales": "Sin ventas en este periodo"
+    "noSales": "Sin ventas en este periodo",
+    "netZero": "Ventas netas en cero"
   },
   "change": {
     "up": "subió",

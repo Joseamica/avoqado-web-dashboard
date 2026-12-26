@@ -38,6 +38,7 @@ const cifras = (netSales: number) => ({
   unpaid: 0,
   transactions: 10,
   averageSale: netSales / 10,
+  collected: netSales,
 })
 
 /** Lo que contesta el SERVIDOR. Ayer se vendió el doble: así se nota de qué día son las cifras que se ven. */
@@ -57,6 +58,7 @@ function panel(venues: MockSessionVenue[], url: string) {
       compareFrom: comparado,
       compareTo: comparado,
       compareMode: 'same_weekday',
+      timezone: 'America/Mexico_City',
     },
     totals: [{ currency: 'MXN', current: cifras(total), compare: cifras(40_000) }],
     series: [{ unit: 'hour', currency: 'MXN', points: [{ key: '13', current: total, compare: 40_000 }] }],

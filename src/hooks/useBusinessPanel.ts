@@ -21,8 +21,7 @@ export function useBusinessPanel(scope: PanelScope, query: PanelQuery, enabled =
         return null
       }),
     // Como `keepPreviousData` (al cambiar fechas o sucursales se ve lo anterior), pero nunca las cifras de OTRO negocio.
-    placeholderData: (anterior: PanelDeNegocios | null | undefined, consulta) =>
-      consulta?.queryKey[1] === alcance ? anterior : undefined,
+    placeholderData: (anterior: PanelDeNegocios | null | undefined, consulta) => (consulta?.queryKey[1] === alcance ? anterior : undefined),
     enabled,
     staleTime: 30_000,
     // «Atrás» después de un buen rato en una sucursal: con las cifras leídas la página ya tiene su altura y no pasa por «cargando».
@@ -44,6 +43,8 @@ export function useBusinessPanel(scope: PanelScope, query: PanelQuery, enabled =
     /** Lo que se ve es de otras fechas o sucursales, mientras llega lo pedido. */
     actualizando: estado === 'listo' && q.isPlaceholderData,
     noSeActualizo: q.isRefetchError,
+    /** El SERVIDOR no conoce esta ruta (404). */
+    sinRuta: (q.error as { response?: { status?: number } } | null)?.response?.status === 404,
     /** Otro toque no cancela la que va en camino: con una respuesta lenta, nunca llegaría. */
     reintentar: () => void q.refetch({ cancelRefetch: false }),
     /** Ya se está pidiendo otra vez: «Reintentar» se apaga. */
