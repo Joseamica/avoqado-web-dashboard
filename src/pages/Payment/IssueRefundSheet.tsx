@@ -186,8 +186,9 @@ export function IssueRefundSheet({
   const [destino, setDestino] = useState<'CARD' | 'RECORD'>('CARD')
   const aSuTarjeta = !!cardRefund?.available && destino === 'CARD'
   const caso = aSuTarjeta ? undefined : comoSeCobro
-  /** Uno que el banco regresó y nadie ha dicho cómo se lo devolvieron: hasta entonces no sale otro a la tarjeta. */
-  const reboteAbierto = !!cardRefund && !cardRefund.available && cardRefund.refunds.some(r => r.status === 'REVERSED')
+  /** El banco ya regresó uno: Stripe no deja mandar otro a esa tarjeta. Si nadie ha dicho cómo se lo devolvieron, eso va primero. */
+  const hayRebote = (status: 'REVERSED' | 'RESOLVED') => !!cardRefund && !cardRefund.available && cardRefund.refunds.some(r => r.status === status)
+  const avisoDeRebote = hayRebote('REVERSED') ? 'refund.card.reversalOpen' : hayRebote('RESOLVED') ? 'refund.card.reversalClosed' : undefined
   /** Por qué a la tarjeta no se puede (texto del SERVIDOR), con su botón para pasar a «Sólo anotarlo». */
   const [noSePuede, setNoSePuede] = useState<{ texto: string; faltaAnotar?: number } | null>(null)
   /** Si el SERVIDOR dijo cuánto regresó ya por su Stripe, se anota eso: con lo que había en la ventana se anotaría de más. */
@@ -573,7 +574,7 @@ export function IssueRefundSheet({
               role="note"
               className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-200"
             >
-              {reboteAbierto ? t('refund.card.reversalOpen') : t(`refund.recordOnly.notice.${caso}`, { defaultValue: '' })}
+              {avisoDeRebote ? t(avisoDeRebote) : t(`refund.recordOnly.notice.${caso}`, { defaultValue: '' })}
             </p>
           )}
           {creditoTexto && <p className="text-sm font-medium">{creditoTexto}</p>}

@@ -997,7 +997,8 @@
       "replay": "That refund had already been sent; no other one was sent.",
       "alreadySentTitle": "Another refund was already sent",
       "alreadySent": "This window already sent one with different details. Check on this payment how it ended before making another.",
-      "reversalOpen": "The bank returned a refund on this payment. First say how you refunded them, in the red notice on the payment; then you can refund to their card. This only records it.",
+      "reversalClosed": "The bank already returned a refund on this payment, and Stripe won't send another one to that card. Refund them another way: this only records it.",
+      "reversalOpen": "The bank returned a refund on this payment. First say how you refunded them, in the red notice on the payment. Stripe won't send another one to that card: this only records it.",
       "outcome": {
         "enCamino": {
           "title": "Refund on its way",
@@ -1062,7 +1063,7 @@
         "STRIPE_UNAVAILABLE": "Stripe didn't answer and no money moved. Try again in a moment.",
         "CARD_REFUND_REVERSAL_OPEN": "The bank returned a refund on this payment. First say, on the payment, how you refunded them.",
         "REVERSAL_ALREADY_IN_STRIPE": "Your Stripe already shows a refund on this payment: don't give them the money again. If it's this one, choose “Directly in my Stripe”; if only part of it went out, send the rest there first.",
-        "NOT_FOUND_IN_STRIPE": "That refund doesn't show up in your Stripe. Make it there first, or choose how you refunded them."
+        "NOT_FOUND_IN_STRIPE": "That refund doesn't show up in your Stripe. Choose how you refunded them."
       }
     },
     "nothingLeft": "This payment has already been fully refunded",

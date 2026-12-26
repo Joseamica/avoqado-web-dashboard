@@ -500,9 +500,16 @@ describe('IssueRefundSheet — «A su tarjeta» o «Sólo anotarlo»', () => {
       })
       expect(screen.queryByRole('radio')).not.toBeInTheDocument()
       expect(screen.getByRole('note')).toHaveTextContent('El banco regresó un reembolso de este pago. Di primero cómo se lo devolviste')
+      expect(screen.getByRole('note')).not.toHaveTextContent('podrás reembolsar a su tarjeta')
       await llenar(user)
       await tocar(user, 'Anotar reembolso de $1,200.00')
       expect(ruta(0)).toBe(SOLO_ANOTAR)
+    })
+
+    it('🔴 con uno regresado y ya cerrado tampoco se ofrece la tarjeta (Stripe no la deja), y dice por qué', () => {
+      montar({ cardRefund: { ...cardRefund, available: false, refunds: [{ id: 'cr1', status: 'RESOLVED', amount: '500.00' } as never] } })
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+      expect(screen.getByRole('note')).toHaveTextContent('Stripe no deja mandar otro a esa tarjeta')
     })
 
     it('🔴 la llave ya era de otro con otros datos: no dice que «sí entró», manda a ver en qué quedó', async () => {
