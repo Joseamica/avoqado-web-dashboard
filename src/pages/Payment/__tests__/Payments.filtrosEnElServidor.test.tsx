@@ -102,7 +102,9 @@ configure({ asyncUtilTimeout: 10_000 })
 
 const pedidasA = (fin: string) => m.pedidas.filter(p => p.url.endsWith(fin)).map(p => p.params)
 const ultima = (fin: string) => pedidasA(fin).slice(-1)[0]
-const pastilla = (texto: string) => screen.getAllByRole('button').find(b => b.textContent === texto)!
+/** La pastilla a la vista, no su copia escondida para medir. (Por selector: `getAllByRole` tarda segundos con la tabla pintada.) */
+const pastilla = (texto: string) =>
+  [...document.querySelectorAll('button')].find(b => b.textContent === texto && !b.closest('[aria-hidden="true"]'))!
 
 /** Aplica y espera a que la ventanita se cierre: al cerrarse devuelve el foco, y eso cerraría la siguiente. */
 async function aplicar() {
@@ -173,4 +175,21 @@ it('importes, internacional, marca y pestaña llegan iguales a la lista y al arc
   fireEvent.click(enviar)
   await waitFor(() => expect(m.cuerpos).toHaveLength(1))
   expect(m.cuerpos[0].filters).toMatchObject({ ...filtros, statusTab: 'completed' })
+})
+
+it('si la pestaña trae una lista más nueva que las tarjetas, éstas se releen también, una sola vez', async () => {
+  await waitFor(() => expect(document.body.textContent).toMatch(/filters\.showing 3 filters\.of 7/))
+  await waitFor(() => expect(screen.getByRole('button', { name: /^statusTabs\.all/ }).textContent).toBe('statusTabs.all3'))
+  const antes = pedidasA('/payments/summary').length
+  const ahora = Date.now.bind(Date)
+  const reloj = vi.spyOn(Date, 'now').mockImplementation(() => ahora() + 5_000)
+  try {
+    fireEvent.click(screen.getByRole('button', { name: /^statusTabs\.completed/ }))
+    await waitFor(() => expect(ultima('/payments')).toMatchObject({ statusTab: 'completed' }))
+    await waitFor(() => expect(pedidasA('/payments/summary')).toHaveLength(antes + 1))
+    await act(() => new Promise<void>(listo => setTimeout(listo, 300)))
+    expect(pedidasA('/payments/summary')).toHaveLength(antes + 1)
+  } finally {
+    reloj.mockRestore()
+  }
 })

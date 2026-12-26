@@ -59,7 +59,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Banknote, Bitcoin, Download, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -417,6 +417,15 @@ export default function Payments() {
     refetchOnWindowFocus: false,
   })
   const { data: paymentsSummary, refetch: refetchSummary } = summaryQuery
+  // La lista se relee sola (al cambiar de pestaña, al volver a la ventana) y las tarjetas no: si trae datos más nuevos que ellas, se
+  // releen también, o la pestaña diría un número y la tabla otro (misma regla que Orders.tsx, hz:0dc01bdd:D7).
+  useEffect(() => {
+    const leido = summaryQuery.dataUpdatedAt
+    // Pedidos a la vez llegan casi juntos: menos de un segundo no es «más nueva».
+    if (leido > 0 && listQuery.dataUpdatedAt - leido > 1_000) void refetchSummary()
+    // Sólo al llegar la lista. Con el resumen aquí, uno que falla se volvería a pedir sin parar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listQuery.dataUpdatedAt, activeStatusTab])
   // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin datos.
   const isSummaryLoading = paymentsSummary === undefined && !falloDeCarga(summaryQuery)
   const isSummaryError = paymentsSummary === undefined && falloDeCarga(summaryQuery)
