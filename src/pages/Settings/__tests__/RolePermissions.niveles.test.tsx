@@ -10,7 +10,6 @@ import { casillasDelNivel, aplicarNivel, CASILLAS_DE_DINERO } from '@/lib/permis
 import { cambiosDelRol } from '@/lib/permissions/cambiosDelRol'
 import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
-import { resolvePermissions } from '@/lib/permissions/permissionDependencies'
 import { expandirComodines } from '@/lib/permissions/comodines'
 
 /**
@@ -495,7 +494,7 @@ describe('Roles y permisos — «Todos los permisos» se llama igual en la tabla
  * ese toque, «Guardar» manda cambiosDelRol(puesto al abrir, borrador).
  */
 describe('Roles y permisos — tocar un nivel marca el borrador y «Guardar» manda lo que se ve (tabla)', () => {
-  const cajero = expandirComodines(resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.CASHIER] || []), [...TODAS]).filter(p =>
+  const cajero = expandirComodines(DEFAULT_PERMISSIONS[StaffRole.CASHIER] || [], [...TODAS]).filter(p =>
     TODAS.includes(p),
   )
   const puestos: Array<[string, string[]]> = [
