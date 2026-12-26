@@ -84,8 +84,13 @@ export interface PanelDeNegocios {
   topProducts: TopProduct[] | null
 }
 
-export async function getBusinessPanel(scope: PanelScope, { period, from, to, venueIds }: PanelQuery): Promise<PanelDeNegocios> {
+export async function getBusinessPanel(
+  scope: PanelScope,
+  { period, from, to, venueIds }: PanelQuery,
+  signal?: AbortSignal,
+): Promise<PanelDeNegocios> {
   const config = {
+    signal,
     params: {
       period,
       ...(period === 'custom' && { from, to }),

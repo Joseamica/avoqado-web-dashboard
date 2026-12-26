@@ -14,10 +14,13 @@ const AYER: PanelQuery = { period: 'yesterday' }
 // La forma del SERVIDOR: el panel viene dentro de `{ success, data }`.
 const respuesta = (asOf: string) => ({ data: { success: true, data: { asOf } } })
 const enCamino = () => {
-  let llega: (v: unknown) => void
-  m.get.mockReturnValueOnce(new Promise(resolve => (llega = resolve)))
-  return (v: unknown) => act(async () => llega(v))
+  let resolver: (v: unknown) => void
+  let rechazar: (e: unknown) => void
+  m.get.mockReturnValueOnce(new Promise((resolve, reject) => ((resolver = resolve), (rechazar = reject))))
+  return { llega: (v: unknown) => act(async () => resolver(v)), falla: (e: unknown) => act(async () => rechazar(e)) }
 }
+const pasan = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+const SIN_PERMISO = Object.assign(new Error('403'), { response: { status: 403 } })
 
 function montar(scope: PanelScope = TODOS, query: PanelQuery = HOY) {
   const cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
@@ -42,16 +45,16 @@ describe('useBusinessPanel', () => {
 
     await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2))
     expect(m.get.mock.calls).toEqual([
-      ['/api/v1/dashboard/my-businesses/overview', { params: { period: 'today' } }],
+      ['/api/v1/dashboard/my-businesses/overview', { params: { period: 'today' }, signal: expect.any(AbortSignal) }],
       [
         '/api/v1/dashboard/organizations/org-1/panel',
-        { params: { period: 'custom', from: '2026-12-01', to: '2026-12-02', venueIds: 'v1,v2' } },
+        { params: { period: 'custom', from: '2026-12-01', to: '2026-12-02', venueIds: 'v1,v2' }, signal: expect.any(AbortSignal) },
       ],
     ])
   })
 
   it('primera lectura: cargando; luego listo, sin «actualizando»', async () => {
-    const llega = enCamino()
+    const { llega } = enCamino()
     const { result } = montar()
     expect(result.current).toMatchObject({ panel: null, estado: 'cargando', actualizando: false })
 
@@ -65,7 +68,7 @@ describe('useBusinessPanel', () => {
     const { result, rerender } = montar()
     await waitFor(() => expect(result.current.estado).toBe('listo'))
 
-    const llega = enCamino()
+    const { llega } = enCamino()
     rerender({ scope: TODOS, query: AYER })
     expect(result.current).toMatchObject({ panel: { asOf: 'hoy' }, estado: 'listo', actualizando: true })
 
@@ -122,60 +125,109 @@ describe('useBusinessPanel', () => {
   })
 
   it('un refresco que falla conserva las cifras y avisa; cuando sale bien se quita el aviso', async () => {
+    vi.useFakeTimers()
+    focusManager.setFocused(true)
     m.get.mockResolvedValueOnce(respuesta('a'))
     const { result } = montar()
-    await waitFor(() => expect(result.current.estado).toBe('listo'))
-    expect(result.current.noSeActualizo).toBe(false)
+    await pasan(1)
+    expect(result.current).toMatchObject({ estado: 'listo', noSeActualizo: false })
 
-    // Se va a otra pestaña y vuelve: el refresco falla.
     m.get.mockRejectedValue(new Error('503'))
-    act(() => focusManager.setFocused(false))
-    act(() => focusManager.setFocused(true))
-    await waitFor(() => expect(result.current.noSeActualizo).toBe(true))
-    expect(result.current).toMatchObject({ panel: { asOf: 'a' }, estado: 'listo', actualizando: false })
+    await pasan(300_000)
+    await pasan(10)
+    expect(result.current).toMatchObject({ panel: { asOf: 'a' }, estado: 'listo', actualizando: false, noSeActualizo: true })
 
     m.get.mockResolvedValue(respuesta('b'))
     act(() => result.current.reintentar())
-    await waitFor(() => expect(result.current.panel).toEqual({ asOf: 'b' }))
-    expect(result.current).toMatchObject({ estado: 'listo', noSeActualizo: false })
+    await pasan(10)
+    expect(result.current).toMatchObject({ panel: { asOf: 'b' }, estado: 'listo', noSeActualizo: false })
   })
 
-  it('si falla la lectura de otra fecha: caido, sin las cifras de la fecha anterior', async () => {
-    m.get.mockResolvedValueOnce(respuesta('hoy'))
+  it.each<[string, PanelQuery]>([
+    ['otra fecha', AYER],
+    ['otras sucursales', { period: 'today', venueIds: ['v1'] }],
+  ])('si falla la lectura de %s: caido, y ni «reintentar» ni el refresco repintan las cifras anteriores', async (_, otra) => {
+    vi.useFakeTimers()
+    focusManager.setFocused(true)
+    m.get.mockResolvedValueOnce(respuesta('anterior'))
+    const { result, rerender } = montar()
+    await pasan(1)
+    expect(result.current.estado).toBe('listo')
+
+    m.get.mockRejectedValue(new Error('503'))
+    rerender({ scope: TODOS, query: otra })
+    await pasan(10)
+    expect(result.current).toMatchObject({ panel: null, estado: 'caido', actualizando: false, noSeActualizo: false })
+
+    for (const pedirOtraVez of [() => act(() => result.current.reintentar()), () => pasan(300_000)]) {
+      const { falla } = enCamino()
+      await pedirOtraVez()
+      await pasan(10)
+      expect(result.current).toMatchObject({ panel: null, estado: 'cargando', actualizando: false }) // mientras llega, tampoco
+      await falla(new Error('503'))
+      await pasan(10)
+      expect(result.current).toMatchObject({ panel: null, estado: 'caido' })
+    }
+  })
+
+  it('un 403 en el refresco quita las cifras, y tampoco vuelven al cambiar de fecha', async () => {
+    m.get.mockResolvedValueOnce(respuesta('a'))
     const { result, rerender } = montar()
     await waitFor(() => expect(result.current.estado).toBe('listo'))
 
-    m.get.mockRejectedValue(new Error('503'))
-    rerender({ scope: TODOS, query: AYER })
+    m.get.mockRejectedValue(SIN_PERMISO)
+    act(() => result.current.reintentar())
     await waitFor(() => expect(result.current.estado).toBe('caido'))
     expect(result.current).toMatchObject({ panel: null, actualizando: false, noSeActualizo: false })
+
+    enCamino()
+    rerender({ scope: TODOS, query: AYER })
+    expect(result.current).toMatchObject({ panel: null, estado: 'cargando', actualizando: false })
   })
 
-  it('se vuelve a pedir a los 5 minutos sólo con la pestaña a la vista, y al volver a ella', async () => {
+  it('al cambiar de fecha antes de que llegue la respuesta, la petición descartada se cancela', async () => {
+    enCamino()
+    const { rerender } = montar()
+    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(1))
+    const { signal } = m.get.mock.calls[0][1]
+    expect(signal.aborted).toBe(false)
+
+    enCamino()
+    rerender({ scope: TODOS, query: AYER })
+    expect(signal.aborted).toBe(true)
+  })
+
+  it('se vuelve a pedir a los 5 minutos sólo con la pestaña a la vista, y al volver a ella si pasaron 30 s', async () => {
     vi.useFakeTimers()
     focusManager.setFocused(true)
     m.get.mockResolvedValue(respuesta('a'))
     const { result } = montar()
-    const pasan = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    const irse = () => act(() => focusManager.setFocused(false))
+    const volver = () => act(() => focusManager.setFocused(true))
 
     await pasan(1)
     expect(m.get).toHaveBeenCalledTimes(1)
-    await pasan(299_000)
+    await pasan(20_000)
+    irse()
+    volver()
+    await pasan(1)
+    expect(m.get).toHaveBeenCalledTimes(1) // ir y volver enseguida no repite la petición
+    await pasan(279_000)
     expect(m.get).toHaveBeenCalledTimes(1)
     await pasan(1_000)
     expect(m.get).toHaveBeenCalledTimes(2)
 
-    act(() => focusManager.setFocused(false))
+    irse()
     await pasan(900_000)
     expect(m.get).toHaveBeenCalledTimes(2)
 
-    const llega = enCamino()
-    act(() => focusManager.setFocused(true))
+    const { llega } = enCamino()
+    volver()
     await pasan(1)
     expect(m.get).toHaveBeenCalledTimes(3)
-    expect(result.current).toMatchObject({ estado: 'listo', actualizando: true }) // las mismas fechas, puestas al día
+    expect(result.current).toMatchObject({ estado: 'listo', actualizando: false }) // refrescar las mismas cifras no prende nada
     await llega(respuesta('b'))
     await pasan(1)
-    expect(result.current).toMatchObject({ panel: { asOf: 'b' }, actualizando: false })
+    expect(result.current).toMatchObject({ panel: { asOf: 'b' } })
   })
 })

@@ -40,7 +40,8 @@ function sumar(lista: (Cifras | null)[]): Cifras | null {
   if (lista.some(c => !c)) return null
   const pesos = (cifra: (c: Cifras) => number) => lista.reduce((total, c) => total + Math.round(cifra(c) * 100), 0) / 100
   const transactions = lista.reduce((total, c) => total + c.transactions, 0)
-  // `Cifras` no trae lo cobrado: la venta media es Σ(media × cobros) / Σ cobros, no el promedio de las medias.
+  // Aproximada: `Cifras` no trae lo cobrado, así que se rearma con medias ya redondeadas (Σ(media × cobros) / Σ cobros); puede
+  // diferir un centavo de la del total.
   const cobrado = lista.reduce((total, c) => total + Math.round(c.averageSale * 100) * c.transactions, 0)
   return {
     netSales: pesos(c => c.netSales),
@@ -87,5 +88,8 @@ const CIFRA_DEL_ORDEN: Record<OrdenDeSucursales, (v: RenglonDeSucursal) => numbe
 export function ordenarYBuscar(venues: RenglonDeSucursal[], orden: OrdenDeSucursales, texto: string): RenglonDeSucursal[] {
   const buscado = texto.trim()
   const filas = venues.filter(v => seLista(v) && includesNormalized(v.name, buscado))
-  return mayorPrimero(filas, CIFRA_DEL_ORDEN[orden])
+  const ordenadas = mayorPrimero(filas, CIFRA_DEL_ORDEN[orden])
+  if (orden === 'sales') return ordenadas
+  // En «cambio» y «última venta» arriba va el problema de hoy: una suspendida o cerrada va al final.
+  return [...ordenadas.filter(v => v.state === 'open'), ...ordenadas.filter(v => v.state !== 'open')]
 }

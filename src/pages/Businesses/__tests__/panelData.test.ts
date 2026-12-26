@@ -40,13 +40,19 @@ const nombres = (filas: { name: string }[]) => filas.map(f => f.name)
 describe('renglonesPorNegocio', () => {
   it('la suma de los negocios es el total', () => {
     // 0.1 + 0.2 en pesos sueltos no da 0.3: se suma en centavos.
-    const filas = renglonesPorNegocio(
-      panel([
-        sucursal('Uno', { current: cifras(0.1, { grossSales: 0.1, discounts: 0.1, refunds: 0.1, unpaid: 0.1 }) }),
-        sucursal('Dos', { current: cifras(0.2, { grossSales: 0.2, discounts: 0.2, refunds: 0.2, unpaid: 0.2 }) }),
-        sucursal('Tres', { organizationId: 'b', current: cifras(50), compare: cifras(40) }),
-      ]),
-    )
+    const leido = panel([
+      sucursal('Uno', { current: cifras(0.1, { grossSales: 0.1, discounts: 0.1, refunds: 0.1, unpaid: 0.1 }) }),
+      sucursal('Dos', { current: cifras(0.2, { grossSales: 0.2, discounts: 0.2, refunds: 0.2, unpaid: 0.2 }) }),
+      sucursal('Tres', { organizationId: 'b', current: cifras(50), compare: cifras(40) }),
+    ])
+    // Lo que contestaría el SERVIDOR para esas tres sucursales.
+    const total = {
+      currency: 'MXN',
+      current: cifras(50.3, { discounts: 0.3, refunds: 0.3, unpaid: 0.3, transactions: 3, averageSale: 16.77 }),
+      compare: cifras(240, { transactions: 3, averageSale: 80 }),
+    }
+    leido.totals = [total]
+    const filas = renglonesPorNegocio(leido)
 
     expect(nombres(filas)).toEqual(['Negocio B', 'Negocio A']) // por ventas netas
     expect(filas[1]).toMatchObject({ organizationId: 'a', currency: 'MXN', porAbrir: 0 })
@@ -60,7 +66,13 @@ describe('renglonesPorNegocio', () => {
       averageSale: 0.15,
     })
     expect(filas[0].compare.netSales).toBe(40)
-    expect(filas[0].current.netSales + filas[1].current.netSales).toBe(50.3)
+    // La venta media no se suma: ésa no entra en la comparación.
+    for (const periodo of ['current', 'compare'] as const) {
+      for (const campo of ['netSales', 'grossSales', 'discounts', 'refunds', 'unpaid', 'transactions'] as const) {
+        const suma = filas.reduce((s, f) => s + Math.round(f[periodo][campo] * 100), 0) / 100
+        expect([periodo, campo, suma]).toEqual([periodo, campo, leido.totals[0][periodo][campo]])
+      }
+    }
   })
 
   it('la venta media de un negocio es lo cobrado entre los cobros, no el promedio de las medias', () => {
@@ -152,6 +164,19 @@ describe('ordenarYBuscar', () => {
     ]
 
     expect(nombres(ordenarYBuscar(venues, 'change', ''))).toEqual(['Baja', 'Igual', 'Sube', 'Nueva', 'Sin comparar', 'Sin leer'])
+  })
+
+  it('por cambio y por última venta, las suspendidas y cerradas van al final; por ventas, donde les toca', () => {
+    const venues = [
+      sucursal('Cerrada', { state: 'closed', current: cifras(0), compare: cifras(100), lastSaleAt: '2026-01-01T12:00:00.000Z' }),
+      sucursal('Sin dato', { current: cifras(5), compare: null }),
+      sucursal('Suspendida', { state: 'suspended', current: cifras(200), compare: cifras(400), lastSaleAt: '2026-02-01T12:00:00.000Z' }),
+      sucursal('Abierta', { current: cifras(100), compare: cifras(120), lastSaleAt: '2026-12-25T12:00:00.000Z' }),
+    ]
+
+    expect(nombres(ordenarYBuscar(venues, 'change', ''))).toEqual(['Abierta', 'Sin dato', 'Cerrada', 'Suspendida'])
+    expect(nombres(ordenarYBuscar(venues, 'lastSale', ''))).toEqual(['Abierta', 'Sin dato', 'Cerrada', 'Suspendida'])
+    expect(nombres(ordenarYBuscar(venues, 'sales', ''))).toEqual(['Suspendida', 'Abierta', 'Sin dato', 'Cerrada'])
   })
 
   it('por última venta: primero la que lleva más sin vender; sin dato, al final', () => {
