@@ -105,8 +105,8 @@
     "disclosureInvoiced": "“Invoiced” is an approximation from the period's stamped CFDIs; it may not match each sale to the cent.",
     "disclosureResult": "“Revenue − fees” is not profit: it still excludes cost of goods, payroll and other expenses.",
     "cogs": "Cost of goods sold",
-    "cogsTip": "Cost of the inventory consumed by what you sold (recipes and products, FIFO). What goes back to inventory through a refund with «Restock» is subtracted in the period it returns.",
-    "cogsReturned": "Negative: more went back to inventory than went out (refunds with «Restock» from earlier sales).",
+    "cogsTip": "Cost of the inventory consumed by what you sold (recipes and products, FIFO). What goes back to inventory through a refund with «Restock» is subtracted in the period it returns. If something was sold without stock and cost a different amount when it came in, the difference counts in the period it came in.",
+    "cogsReturned": "Negative: more went back to inventory than went out (refunds with «Restock» from earlier sales), or what had been sold without stock cost less when it came in.",
     "grossProfit": "Gross profit",
     "grossProfitTip": "Net revenue minus cost of goods sold. Does not subtract expenses, payroll or taxes."
   },

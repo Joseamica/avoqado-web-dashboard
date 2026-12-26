@@ -115,6 +115,10 @@ const PATTERNS: [string, RegExp][] = [
 export const isCostCorrection = (m: { quantity: number; reason?: string | null }): boolean =>
   Number(m.quantity) === 0 && !!m.reason?.startsWith('Corrección de costo:')
 
+/** La de lo que se vendió sin existencia: no cambia lo que hay, cambia el costo de ventas (hz:77bc0e80:D41). */
+export const isShortfallCorrection = (m: { quantity: number; reason?: string | null }): boolean =>
+  isCostCorrection(m) && !!m.reason?.startsWith('Corrección de costo: lo que salió sin existencia')
+
 /**
  * El motivo de un movimiento en el idioma del panel. Lo que escribió una persona se muestra tal cual.
  * `conProducto`: la venta dice de qué fue («Venta: 4 × Tacos al Pastor»), para los movimientos de UN ingrediente.
