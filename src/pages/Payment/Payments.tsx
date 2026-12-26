@@ -272,7 +272,7 @@ export default function Payments() {
     return filasCargadas<PaymentType>(data?.pages)
   }, [data])
 
-  const totalPayments = data?.pages?.[0]?.meta?.total || 0
+  const totalPayments = data?.pages?.slice(-1)[0]?.meta?.total || 0
 
   // --- SIN CAMBIOS EN useSocketEvents ---
   // La lógica de refetch al recibir un evento sigue siendo correcta.

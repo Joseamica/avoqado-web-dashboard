@@ -379,7 +379,7 @@ export default function Orders() {
     return filasCargadas<Order>(data?.pages)
   }, [data])
 
-  const totalDeLaLista = data?.pages?.[0]?.meta?.total
+  const totalDeLaLista = data?.pages?.slice(-1)[0]?.meta?.total
   const totalOrders = totalDeLaLista || 0
 
   // Query for tables (SUPERADMIN edit dropdown)
