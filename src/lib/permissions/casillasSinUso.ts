@@ -18,6 +18,9 @@ const CASILLAS_SIN_USO: ReadonlySet<string> = new Set([
   'tpv-products:read',
   'tpv-reports:export',
   'tpv-tables:assign',
+  // hz:125405d5:D1: desde ahí la IA conectada pide `menu:create` y `menu:update`, como el panel
+  'products:create',
+  'products:update',
   // hz:828283a6:D3 y hz:1e91f553:D1
   'tpv-payments:send-receipt',
   'tpv-customers:read',
