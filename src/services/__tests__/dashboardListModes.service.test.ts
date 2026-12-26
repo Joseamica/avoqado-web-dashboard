@@ -19,6 +19,9 @@ describe('dashboard list services opt into bounded pagination', () => {
     await getPayments('venue-1', 3, 100, { methods: ['CASH'] })
 
     expect(getMock).toHaveBeenCalledWith('/api/v1/dashboard/venues/venue-1/payments', {
+      // La repite la pantalla, junto con sus números, y con tiempo máximo (hz:15ec4b14:D3).
+      repetible: false,
+      timeout: 30_000,
       params: { page: 3, pageSize: 100, responseMode: 'paginated-v1', methods: 'CASH' },
     })
   })

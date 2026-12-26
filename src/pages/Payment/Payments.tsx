@@ -37,9 +37,8 @@ import { SelectionSummaryBar } from '@/components/selection-summary-bar'
 import { StatusFilterTabs, type StatusTab } from '@/components/StatusFilterTabs'
 import { SummaryCards, type SummaryCardItem } from '@/components/SummaryCards'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { AvisoCobrosQrIncompletos } from '@/components/AvisoCobrosQrIncompletos'
-import { falloDeCarga } from '@/lib/falloDeCarga'
+import { falloDeCarga, reintentarCarga } from '@/lib/falloDeCarga'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { estaEnPausa, releerVentasYPagos, useSocketEvents } from '@/hooks/use-socket-events'
@@ -60,7 +59,7 @@ import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { ListaEnPausa } from '@/components/lista-en-pausa'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Banknote, Bitcoin, Download, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -78,9 +77,10 @@ import {
   SIN_APARATO,
   statusTabParams,
   type PaymentClientFilters,
+  type PaymentListFilters,
 } from '@/services/payment.service'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
-import { paymentCardsForTab, paymentTabCounts, type PaymentStatusTab } from './paymentSummary'
+import { paymentCardsForTab, paymentTabCounts, type PaymentsSummaryData, type PaymentStatusTab } from './paymentSummary'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 
 // processorData.isInternational may arrive as boolean or as the string "true"/"false"
@@ -115,8 +115,13 @@ const formatCardBrandLabel = (brand: string): string => {
   }
 }
 
-/** Lo que se relee solo con cada cobro (`useSocketEvents`): la tabla, los números de arriba y las comisiones. */
-const LECTURAS_EN_VIVO = ['payments-infinite', 'payments-summary', 'commissions-batch']
+type PaginaDePagos = Awaited<ReturnType<typeof getPayments>> & {
+  /** Los números de las pestañas y las tarjetas: sólo en la primera página. Sin ellos ahí, no se pudieron leer. */
+  resumen?: PaymentsSummaryData
+}
+
+/** Lo que se relee solo con cada cobro (`useSocketEvents`): la tabla, con los números de arriba, y las comisiones. */
+const LECTURAS_EN_VIVO = ['payments-infinite', 'commissions-batch']
 
 export default function Payments() {
   const { t } = useTranslation('payment')
@@ -224,41 +229,53 @@ export default function Payments() {
   // TODOS los filtros (también importes, internacional, marca y pestaña: hz:fe08a09c:D1) los aplica el SERVIDOR, para que la
   // tabla, su total y el archivo exportado traigan los mismos pagos que cuentan las tarjetas.
   // Infinite query: page 1 → 2 → 3 ... each backend page returns PAGE_SIZE rows.
+  const filtrosDelServidor: PaymentListFilters = {
+    ...dateParams,
+    merchantAccountIds: merchantAccountFilter,
+    methods: methodFilter,
+    sources: sourceFilter,
+    staffIds: waiterFilter,
+    deviceIds: deviceFilter,
+    search: debouncedSearchTerm || undefined,
+  }
+  const filtrosDeLaLlave = [
+    dateParams,
+    merchantAccountFilter,
+    methodFilter,
+    sourceFilter,
+    waiterFilter,
+    deviceFilter,
+    debouncedSearchTerm,
+    clientFilters,
+  ]
+  const llaveDelResumen = ['payments-summary', venueId, ...filtrosDeLaLlave]
   const listQuery = useInfiniteQuery({
-    queryKey: [
-      'payments-infinite',
-      venueId,
-      dateParams,
-      merchantAccountFilter,
-      methodFilter,
-      sourceFilter,
-      waiterFilter,
-      deviceFilter,
-      debouncedSearchTerm,
-      clientFilters,
-      activeStatusTab,
-    ],
+    queryKey: ['payments-infinite', venueId, ...filtrosDeLaLlave, activeStatusTab],
     // La página se pide por posición: las siguientes se cortan en el cobro más nuevo de la primera. Si no, uno que entra al bajar
     // recorre la lista y el último sale dos veces. 🔴 Sirve porque esta lista va por `createdAt`; la de ventas va por `updatedAt`.
     initialPageParam: { page: 1, hasta: undefined as string | undefined },
-    queryFn: async ({ pageParam }) => {
-      return getPayments(
+    queryFn: async ({ pageParam, signal, client, queryKey }): Promise<PaginaDePagos> => {
+      const filas = getPayments(
         venueId,
         pageParam.page,
         PAGE_SIZE,
-        {
-          ...dateParams,
-          ...(pageParam.hasta && { endDate: pageParam.hasta }),
-          merchantAccountIds: merchantAccountFilter,
-          methods: methodFilter,
-          sources: sourceFilter,
-          staffIds: waiterFilter,
-          deviceIds: deviceFilter,
-          search: debouncedSearchTerm || undefined,
-        },
+        { ...filtrosDelServidor, ...(pageParam.hasta && { endDate: pageParam.hasta }) },
         clientFilters,
         activeStatusTab,
       )
+      // Al bajar, sólo filas: los números son los de la primera página y se quedan con ella (la lista está en pausa).
+      if (pageParam.page > 1) return filas
+      // 🔴 Las filas y los números de arriba son UNA lectura (founder, 26-dic, en Historial de ventas: «A: pedirlos juntos», hz:15ec4b14:D2):
+      // pedidos por separado, con el negocio vendiendo, la tabla y las tarjetas eran de momentos distintos (Codex r5 · 1 a 3).
+      const [pagina, resumen] = await Promise.all([
+        filas,
+        getPaymentsSummary(venueId, filtrosDelServidor, clientFilters).catch(() => undefined),
+      ])
+      signal.throwIfAborted()
+      // Si sólo fallan los números, se repiten los dos una vez; si vuelven a fallar, las filas se ven igual y arriba dice «Reintentar».
+      if (!resumen && !client.getQueryState(queryKey)?.fetchFailureCount) throw new Error('resumen sin leer')
+      if (resumen) client.setQueryData(llaveDelResumen, resumen)
+      return { ...pagina, resumen }
     },
     getNextPageParam: (lastPage, allPages) => {
       const loadedSoFar = allPages.reduce((sum, p) => sum + (p.data?.length || 0), 0)
@@ -269,11 +286,20 @@ export default function Payments() {
       if (!lastPage.data || lastPage.data.length < PAGE_SIZE) return undefined
       return { page: allPages.length + 1, hasta: allPages[0]?.data?.[0]?.createdAt }
     },
+    // Sin esto, una falla sólo de los números (arriba) tiraría también la tabla.
+    retry: 3,
     refetchOnWindowFocus: true,
-    enabled: query => !estaEnPausa(query.state),
+    // También con casillas marcadas: quien suma pagos no los pierde porque entren otros (al desmarcar, sigue en vivo).
+    enabled: query => !estaEnPausa(query.state) && !(selectedPayments.length > 0 && query.state.data !== undefined),
+    // Al volver a una pestaña o a un filtro se empieza por su primera página, recién leída: una guardada regresaba en pausa con lo de hace
+    // rato. El detalle de un pago abre encima, así que cerrarlo no la suelta.
+    gcTime: 0,
   })
   const enPausa = !listQuery.isEnabled
-  const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
+  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
+  // En pausa lo único que falta es la página que sigue: «Reintentar» pide ésa, y no vuelve a leer las que ya se ven.
+  const listaConReintento = enPausa ? { ...listQuery, refetch: fetchNextPage } : listQuery
+  const actualizar = () => releerVentasYPagos(queryClient, venueId)
 
   // Flat list of loaded payments across all pages — fed to DataTable.
   const paymentsLoaded = useMemo<PaymentType[]>(() => {
@@ -293,8 +319,7 @@ export default function Payments() {
         title: tCommon('superadmin.delete.success'),
       })
       queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['payments-infinite', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['payments-summary', venueId] })
+      actualizar()
       setDeleteDialogOpen(false)
       setPaymentToDelete(null)
     },
@@ -322,8 +347,7 @@ export default function Payments() {
         title: tCommon('superadmin.edit.success'),
       })
       queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['payments-infinite', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['payments-summary', venueId] })
+      actualizar()
       setEditDialogOpen(false)
       setPaymentToEdit(null)
     },
@@ -386,55 +410,12 @@ export default function Payments() {
   // Resumen para las pestañas y las tarjetas (2026-09-01): el servidor agrega por estado×tipo
   // con TODOS los filtros menos la pestaña. `groups` va sin `clientFilters` (pestañas); `filteredGroups`, con ellos
   // (tarjetas). La pestaña activa se aplica sobre los grupos.
-  const summaryQuery = useQuery({
-    queryKey: [
-      'payments-summary',
-      venueId,
-      dateParams,
-      merchantAccountFilter,
-      methodFilter,
-      sourceFilter,
-      waiterFilter,
-      deviceFilter,
-      debouncedSearchTerm,
-      clientFilters,
-    ],
-    queryFn: () =>
-      getPaymentsSummary(
-        venueId,
-        {
-          ...dateParams,
-          merchantAccountIds: merchantAccountFilter,
-          methods: methodFilter,
-          sources: sourceFilter,
-          staffIds: waiterFilter,
-          deviceIds: deviceFilter,
-          search: debouncedSearchTerm || undefined,
-        },
-        clientFilters,
-      ),
-    staleTime: 30 * 1000,
-    // Consulta pesada (agrega todo el rango): un solo reintento y sin refetch por foco —
-    // el socket y las mutaciones ya la invalidan cuando algo cambia.
-    retry: 1,
-    refetchOnWindowFocus: false,
-    // Con la lista en pausa sus números se quedan con ella; si todavía no hay ninguno, sí se pide.
-    enabled: query => !enPausa || query.state.data === undefined,
-  })
-  const { data: paymentsSummary, refetch: refetchSummary } = summaryQuery
-  // La lista se relee sola (al cambiar de pestaña, al volver a la ventana) y las tarjetas no: si trae datos más nuevos que ellas, se
-  // releen también, o la pestaña diría un número y la tabla otro (misma regla que Orders.tsx, hz:0dc01bdd:D7).
-  useEffect(() => {
-    const leido = summaryQuery.dataUpdatedAt
-    // Pedidos a la vez llegan casi juntos: menos de un segundo no es «más nueva».
-    if (leido > 0 && listQuery.dataUpdatedAt - leido > 1_000) void refetchSummary()
-    // Sólo al cambiar la primera página: las demás se piden hasta su hora, no traen nada más nuevo. Con el resumen aquí, uno que falla se
-    // volvería a pedir sin parar.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data?.pages[0], activeStatusTab])
+  // Vienen dentro de la primera página de la tabla (arriba, `listQuery`). Mientras llega la de otra pestaña se ven los que ya había con
+  // estos mismos filtros.
+  const paymentsSummary = data ? data.pages[0]?.resumen : queryClient.getQueryData<PaymentsSummaryData>(llaveDelResumen)
   // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin datos.
-  const isSummaryLoading = paymentsSummary === undefined && !falloDeCarga(summaryQuery)
-  const isSummaryError = paymentsSummary === undefined && falloDeCarga(summaryQuery)
+  const isSummaryError = paymentsSummary === undefined && (data !== undefined || falloDeCarga(listQuery))
+  const isSummaryLoading = paymentsSummary === undefined && !isSummaryError
 
   const { merchantAccounts, methods, sources, waiters, cardBrands } = useMemo(
     () => ({
@@ -538,7 +519,8 @@ export default function Payments() {
   const { data: commissionsData } = useQuery({
     queryKey: ['commissions-batch', venueId, paymentIds],
     queryFn: () => commissionService.getCommissionsByPaymentIds(venueId!, paymentIds),
-    enabled: !!venueId && paymentIds.length > 0,
+    // En pausa tampoco se mueven; las de una página recién cargada sí se piden.
+    enabled: query => !!venueId && paymentIds.length > 0 && (!enPausa || query.state.data === undefined),
     // Con cada cobro nuevo cambia la llave: mientras llega su comisión, las de los demás siguen a la vista (van por id de pago).
     placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000,
@@ -799,7 +781,9 @@ export default function Payments() {
                 <Badge
                   variant="soft"
                   // De quién es: puede ser de otra persona que la de la columna, o de varias.
-                  title={(commission?.breakdown ?? [commission]).map(c => `${c?.staffName} (${c?.configName}): ${Currency(c?.netCommission ?? 0)}`).join(' · ')}
+                  title={(commission?.breakdown ?? [commission])
+                    .map(c => `${c?.staffName} (${c?.configName}): ${Currency(c?.netCommission ?? 0)}`)
+                    .join(' · ')}
                   className="bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400 border-transparent text-xs px-2 py-0.5 mt-0.5"
                 >
                   {Currency(commissionAmount)}
@@ -1147,7 +1131,8 @@ export default function Payments() {
             })}
           />
           <p className="text-sm text-muted-foreground">
-            {data !== undefined && `${t('filters.showing')} ${paymentsLoaded.length} ${t('filters.of')} ${totalPayments} ${t('filters.payments')}`}
+            {data !== undefined &&
+              `${t('filters.showing')} ${paymentsLoaded.length} ${t('filters.of')} ${totalPayments} ${t('filters.payments')}`}
           </p>
         </div>
         {canCreateManualPayment && (
@@ -1158,21 +1143,17 @@ export default function Payments() {
         )}
       </div>
 
-      {paymentsSummary !== undefined && <AvisoDeCarga query={summaryQuery} hayDatos />}
       {/* D15: al resumen o a la lista le pueden faltar cobros del sistema anterior de QR; un solo aviso para los dos. */}
       <AvisoCobrosQrIncompletos
         incompleto={paymentsSummary?.legacyUnavailable || data?.pages?.some(pagina => pagina.meta?.legacyUnavailable)}
-        onRetry={() => {
-          void refetchSummary()
-          void refetch()
-        }}
+        onRetry={actualizar}
       />
       <SummaryQueryBoundary
         isLoading={isSummaryLoading}
         isError={isSummaryError}
         message={t('summaryUnavailable')}
         retryLabel={tCommon('retry')}
-        onRetry={() => void refetchSummary()}
+        onRetry={actualizar}
       >
         <StatusFilterTabs
           tabs={statusTabs}
@@ -1183,12 +1164,12 @@ export default function Payments() {
         <SummaryCards cards={summaryCards} className="mb-4" />
       </SummaryQueryBoundary>
 
-      {enPausa && <ListaEnPausa onRefresh={() => releerVentasYPagos(queryClient, venueId)} />}
+      {enPausa && <ListaEnPausa onRefresh={actualizar} />}
 
       {/* Data Table — wrapper kept only for the tour anchor (live-demo venta-tpv tour, useDemoTour) */}
       <div data-tour="payments-table">
         <DataTable
-          query={listQuery}
+          query={listaConReintento}
           data={paymentsLoaded}
           rowCount={totalPayments}
           columns={filteredColumns}
@@ -1523,10 +1504,12 @@ export default function Payments() {
             <InfiniteScrollFooter
               loadedCount={paymentsLoaded.length}
               totalCount={enPausa ? undefined : totalPayments || undefined}
-              hasMore={!!hasNextPage}
+              // Con una lectura detenida (sin internet) no se ofrece: ella sigue sola al volver.
+              hasMore={!listQuery.isPaused && !!hasNextPage}
               isFetching={isFetchingNextPage}
-              onLoadMore={() => fetchNextPage()}
-              softCap={SOFT_CAP}
+              // Con la última lectura fallida «Cargar más» es a mano: solo, la pedía sin parar mientras el SERVIDOR fallaba.
+              onLoadMore={() => (listQuery.isError ? reintentarCarga(listaConReintento) : void fetchNextPage())}
+              softCap={listQuery.isError ? 0 : SOFT_CAP}
               hardCap={HARD_CAP}
               hidden={isLoading || paymentsLoaded.length === 0}
             />

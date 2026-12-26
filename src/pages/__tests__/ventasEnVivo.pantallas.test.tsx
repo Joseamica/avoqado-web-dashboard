@@ -86,14 +86,15 @@ vi.mock('@/api', () => {
   }
   const get = async (url: string, config?: { params?: Params }) => {
     m.pedidas.push({ url, params: config?.params ?? {} })
+    const ventas = m.ventas // lo que había al salir la petición, aunque la respuesta tarde
     if (/\/summary$/.test(url) && m.resumen) await m.resumen
     if (/\/orders\/summary$/.test(url)) {
-      const n = config?.params?.statuses === 'CANCELLED' ? 0 : m.ventas
+      const n = config?.params?.statuses === 'CANCELLED' ? 0 : ventas
       const groups = n ? [{ status: 'COMPLETED', count: n, total: 100 * n, tipAmount: 0 }] : []
       return { data: { data: { groups, filteredGroups: groups, total: n, filteredTotal: n } } }
     }
     if (/\/payments\/summary$/.test(url)) {
-      const groups = [{ status: 'COMPLETED', type: 'REGULAR', count: m.ventas, amount: 100 * m.ventas, tipAmount: 0 }]
+      const groups = [{ status: 'COMPLETED', type: 'REGULAR', count: ventas, amount: 100 * ventas, tipAmount: 0 }]
       return { data: { data: { groups, filteredGroups: groups }, groups, filteredGroups: groups } }
     }
     if (/\/orders\/filter-options$/.test(url))
@@ -197,7 +198,7 @@ configure({ asyncUtilTimeout: 8_000 })
 let client: QueryClient
 function pintar(pantalla: ReactElement) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>{pantalla}</MemoryRouter>
     </QueryClientProvider>,
@@ -372,6 +373,100 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     await waitFor(() => expect(casillas()).toHaveLength(151))
   })
 
+  /** El número de la primera pestaña («Todos» / «Todas»). */
+  // Por selector: `getByRole` tarda segundos con 200 renglones pintados.
+  const numeroDeArriba = () =>
+    Number(/\d+$/.exec([...document.querySelectorAll('button')].find(b => b.textContent!.startsWith('statusTabs.all'))!.textContent!)![0])
+  const lento = (ms: number) => ({ then: (listo: () => void) => void setTimeout(listo, ms) }) as unknown as Promise<void>
+
+  it('🔴 vendiendo sin parar y con los números lentos, la tabla y los números van siempre iguales y avanzan (Codex r5 · 1)', async () => {
+    await abrir()
+    m.resumen = lento(3_000)
+    for (let i = 0; i < 20; i++) {
+      m.ventas++
+      avisar('payment_completed')
+      await pasar(2_100)
+      expect(numeroDeArriba()).toBe(casillas().length)
+    }
+    expect(casillas().length).toBeGreaterThan(12)
+  })
+
+  it('🔴 bajar con una relectura en camino: los números no se mueven después (Codex r5 · 2 y 3)', async () => {
+    m.ventas = 250
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    await waitFor(() => expect(numeroDeArriba()).toBe(250))
+    m.ventas = 251
+    m.resumen = lento(3_000)
+    avisar('payment_completed')
+    await pasar(2_100)
+    bajar()
+    // «Más de»: al entrar una venta, este SERVIDOR fingido repite una en la segunda página, y la tabla la quita.
+    await waitFor(() => expect(document.querySelectorAll('tbody tr').length).toBeGreaterThan(150))
+    await pasar(65_000)
+    bajar()
+    await waitFor(() => expect(document.querySelectorAll('tbody tr').length).toBeGreaterThan(200))
+    await pasar(5_000)
+    expect(numeroDeArriba()).toBe(250)
+  })
+
+  it('🔴 si la segunda página no llega, la primera sigue en vivo (Codex r5 · 4)', async () => {
+    m.ventas = 150
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    m.lista = Promise.reject(new Error('503'))
+    m.lista.catch(() => {})
+    bajar()
+    await pasar(20_000)
+    expect(seVeEnPausa()).toBe(false)
+    // Y no se pide sola sin parar mientras el SERVIDOR falla.
+    const trasFallar = pedidas(lista).length
+    bajar()
+    await pasar(20_000)
+    expect(pedidas(lista)).toHaveLength(trasFallar)
+    m.lista = null
+    m.ventas = 151
+    avisar('payment_completed')
+    await pasar(2_100)
+    await waitFor(() => expect(primera()).toContain('$15,100.00'))
+    expect(numeroDeArriba()).toBe(151)
+  })
+
+  it('🔴 sin internet, «Reintentar» no olvida la página que se pidió (Codex r5 · 5)', async () => {
+    m.ventas = 250
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    bajar()
+    await waitFor(() => expect(casillas()).toHaveLength(200))
+    act(() => onlineManager.setOnline(false))
+    bajar()
+    await pasar(50)
+    fireEvent.click(screen.getAllByRole('button', { name: /retry/ })[0])
+    m.ventas = 251
+    avisar('payment_completed')
+    await pasar(3_000)
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(document.querySelectorAll('tbody tr').length).toBeGreaterThan(200))
+  })
+
+  it('al volver a entrar empieza por la primera página, al día y sin franja (Codex r5 · 2 y 6)', async () => {
+    m.ventas = 150
+    const { unmount } = pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    bajar()
+    await waitFor(() => expect(casillas()).toHaveLength(150))
+    unmount()
+    m.ventas = 151
+    await pasar(4_000)
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>{pantalla()}</MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(primera()).toContain('$15,100.00'))
+    expect([casillas().length, numeroDeArriba(), seVeEnPausa()]).toEqual([100, 151, false])
+  })
+
   it('muchos avisos durante una lectura lenta dejan UNA relectura pendiente, no una por aviso', async () => {
     await abrir()
     let soltar = () => {}
@@ -416,20 +511,24 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     expect(pedidas(resumen).length).toBe(antes + 2 * porAviso)
   })
 
-  it('las casillas marcadas se quedan en SUS renglones cuando entra una venta', async () => {
+  it('con una casilla marcada la lista se queda quieta; al desmarcarla sigue en vivo', async () => {
     m.ventas = 2
     pintar(pantalla())
     await waitFor(() => expect(casillas()).toHaveLength(2))
-    // Se marca la más vieja (la de $100): queda en el segundo renglón.
-    fireEvent.mouseDown(casillas()[1].parentElement!)
-    fireEvent.mouseUp(window)
-    expect(casillas().map(c => c.getAttribute('aria-checked'))).toEqual(['false', 'true'])
+    const tocar = () => {
+      fireEvent.mouseDown(casillas()[1].parentElement!)
+      fireEvent.mouseUp(window)
+    }
+    tocar()
+    expect(seVeEnPausa()).toBe(true)
     m.ventas = 3
     avisar('payment_completed')
-    await pasar(2_100)
+    await pasar(65_000)
+    expect(casillas().map(c => c.getAttribute('aria-checked'))).toEqual(['false', 'true'])
+    expect(numeroDeArriba()).toBe(2)
+    tocar()
     await waitFor(() => expect(casillas()).toHaveLength(3))
-    await pasar(50)
-    expect(casillas().map(c => c.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true'])
+    expect([numeroDeArriba(), seVeEnPausa()]).toEqual([3, false])
   })
 
   it('abierta desde ayer: al empezar el día de negocio (4:00) el periodo llega hasta hoy', async () => {

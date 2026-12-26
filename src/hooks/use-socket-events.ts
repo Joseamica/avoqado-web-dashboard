@@ -17,8 +17,10 @@ const RELECTURA_DE_RESPALDO_MS = 60_000
  * toque «Actualizar» (como X, Google Cloud Logs y Square; hz:15ec4b14:D2 y D3). Releer varias páginas mientras el negocio vende juntaba
  * renglones y números de momentos distintos. Va en el `enabled` de la lista: apagada no la relee nadie, y «Cargar más» sí funciona.
  */
-export const estaEnPausa = (lista: Pick<QueryState, 'data' | 'fetchMeta'> | undefined) =>
-  ((lista?.data as { pages?: unknown[] } | undefined)?.pages?.length ?? 0) > 1 || lista?.fetchMeta?.fetchMore !== undefined
+export const estaEnPausa = (lista: Pick<QueryState, 'data' | 'fetchMeta' | 'fetchStatus'> | undefined) =>
+  ((lista?.data as { pages?: unknown[] } | undefined)?.pages?.length ?? 0) > 1 ||
+  // También mientras llega la segunda; si no llegó, sigue siendo la primera sola y en vivo (TanStack guarda `fetchMeta` tras el fallo).
+  (lista?.fetchMeta?.fetchMore !== undefined && lista.fetchStatus !== 'idle')
 
 /** Lecturas a las que ya les quedó otra vuelta: muchos avisos durante una lectura lenta dejan UNA, no una por aviso. */
 const conOtraVuelta = new WeakSet<Query>()
