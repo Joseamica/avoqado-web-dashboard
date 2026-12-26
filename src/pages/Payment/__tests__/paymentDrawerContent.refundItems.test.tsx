@@ -8,7 +8,7 @@ import { render, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { refundableItemsFromOrder } from '../refundAmount'
 
-const m = vi.hoisted(() => ({ sheetProps: null as any }))
+const m = vi.hoisted(() => ({ sheetProps: null as any, cobro: {} as Record<string, unknown> }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -64,7 +64,7 @@ const payment = {
 vi.mock('@/api', () => ({
   default: {
     get: async (url: string) => {
-      if (url.endsWith('/payments/p1')) return { data: payment }
+      if (url.endsWith('/payments/p1')) return { data: { ...payment, ...m.cobro } }
       if (url.endsWith('/payments/p1/refunds')) return { data: { success: true, data: refunds } }
       if (url.endsWith('/payments/p1/receipts')) return { data: [] }
       throw new Error(`GET inesperado: ${url}`)
@@ -91,5 +91,17 @@ describe('PaymentDrawerContent → IssueRefundSheet', () => {
     expect(recibidos).toEqual(refundableItemsFromOrder(items, refunds))
     expect(recibidos[0]).toMatchObject({ id: 'oi1', total: 100, chargedTotal: 90, priorRefundedQty: 1, priorRefundedAmount: 45 })
     expect(recibidos[1]).toMatchObject({ id: 'oi2', total: 35, chargedTotal: null, priorRefundedQty: 0 })
+    // En efectivo, la ventana queda como siempre.
+    expect(m.sheetProps.caso).toBeUndefined()
+  })
+
+  it('🔴 hz:866db0a4:D2: con lo que trae el cobro, la hoja recibe que sólo se anota y dónde se devuelve', async () => {
+    m.cobro = { method: 'CREDIT_CARD', source: 'WEB', ecommerceMerchant: { id: 'em1', channelName: 'Web', provider: { code: 'STRIPE_CONNECT' } } }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PaymentDrawerContent paymentId="p1" onClose={() => {}} venueTimezone="America/Mexico_City" />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(m.sheetProps?.caso).toBe('STRIPE'))
   })
 })

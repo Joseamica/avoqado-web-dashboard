@@ -926,6 +926,23 @@
     },
     "processing": "Procesando...",
     "confirm": "Reembolsar",
+    "confirmAmount": "Reembolsar {{amount}}",
+    "recordOnly": {
+      "notice": {
+        "STRIPE": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde tu cuenta de Stripe.",
+        "MERCADO_PAGO": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde tu cuenta de Mercado Pago.",
+        "EN_LINEA": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo desde la cuenta con la que cobras en línea.",
+        "TERMINAL_AVOQADO": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Para devolvérselo, haz el reembolso en la terminal; ahí se anota solo, no lo anotes también aquí. Si la terminal no te deja, pídelo a soporte y, cuando lo devuelvan, anótalo aquí.",
+        "APP_DE_REPARTO": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Devuélveselo desde la app y, antes de anotarlo aquí, revisa que no se haya anotado solo.",
+        "CREDITO_DE_CAMBIO": "Aquí sólo se anota el reembolso. Se pagó con el crédito de un cambio: devuélvele el dinero a tu cliente como pagó la compra original. Si fue en efectivo, sale de tu caja.",
+        "POR_FUERA": "Aquí sólo se anota el reembolso: a tu cliente no le llega dinero. Si todavía no se lo devuelves, hazlo por donde pagó: la terminal, la app o el banco."
+      },
+      "paidWith": "Se cobró con",
+      "confirm": "Anotar reembolso",
+      "confirmAmount": "Anotar reembolso de {{amount}}",
+      "success": "Reembolso anotado",
+      "error": "No se pudo anotar el reembolso"
+    },
     "items": {
       "heading": "Selecciona los productos a reembolsar",
       "note": "El importe del producto incluye impuestos y descuentos, si aplica. Si la venta le dio comisión al empleado, se le descuenta la parte de lo reembolsado.",
@@ -960,6 +977,7 @@
       "includeTipOn": "El reembolso se divide proporcionalmente entre la venta y la propina del pago original.",
       "includeTipPack": "De la venta salen hasta {{amount}}; lo demás sale de la propina.",
       "includeTipOff": "Solo se reembolsa el producto; la propina queda intacta.",
+      "unreadable": "Escribe el importe con números, por ejemplo 1200 o 1,200.50",
       "exceeds": "El importe excede el máximo reembolsable"
     },
     "confirmTitle": "Reembolso de {{amount}}",

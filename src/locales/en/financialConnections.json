@@ -255,6 +255,7 @@
         "concept": "Concept"
       },
       "clabeInvalid": "That CLABE isn't valid. Check the 18 digits.",
+      "amountUnreadable": "Enter the amount in numbers, for example 1200 or 1,200.50",
       "multiAccountUnavailable": "For now, SPEI transfers are only available for connections with a single account.",
       "banksLoading": "Loading banks…",
       "banksLoadError": "The bank list could not be loaded.",

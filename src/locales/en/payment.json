@@ -916,6 +916,23 @@
     "title": "Issue refund",
     "confirmTitle": "Refund of {{amount}}",
     "confirm": "Refund",
+    "confirmAmount": "Refund {{amount}}",
+    "recordOnly": {
+      "notice": {
+        "STRIPE": "This only records the refund: no money goes back to your customer. If you haven't refunded them yet, do it from your Stripe account.",
+        "MERCADO_PAGO": "This only records the refund: no money goes back to your customer. If you haven't refunded them yet, do it from your Mercado Pago account.",
+        "EN_LINEA": "This only records the refund: no money goes back to your customer. If you haven't refunded them yet, do it from the account you use to take online payments.",
+        "TERMINAL_AVOQADO": "This only records the refund: no money goes back to your customer. To give it back, make the refund on the terminal; it's recorded automatically there, so don't record it here too. If the terminal won't let you, ask support and record it here once it's been refunded.",
+        "APP_DE_REPARTO": "This only records the refund: no money goes back to your customer. Refund them from the delivery app and, before recording it here, check that it wasn't recorded automatically.",
+        "CREDITO_DE_CAMBIO": "This only records the refund. It was paid with credit from an exchange: give your customer the money back the way they paid for the original purchase. If that was cash, it comes out of your register.",
+        "POR_FUERA": "This only records the refund: no money goes back to your customer. If you haven't refunded them yet, do it the way they paid: the terminal, the app or the bank."
+      },
+      "paidWith": "Paid with",
+      "confirm": "Record refund",
+      "confirmAmount": "Record refund of {{amount}}",
+      "success": "Refund recorded",
+      "error": "Couldn't record the refund"
+    },
     "confirmHeading": "Select the refund reason",
     "tabs": {
       "items": "Refund items",
@@ -961,6 +978,7 @@
       "includeTipOn": "The refund is split proportionally between the sale and the original payment's tip.",
       "includeTipPack": "Up to {{amount}} comes from the sale; the rest comes from the tip.",
       "includeTipOff": "Only the product is refunded; the tip stays untouched.",
+      "unreadable": "Enter the amount in numbers, for example 1200 or 1,200.50",
       "exceeds": "The amount exceeds the maximum refundable"
     },
     "goToOrder": "Open the order",
