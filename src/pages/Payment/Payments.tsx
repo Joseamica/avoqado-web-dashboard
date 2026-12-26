@@ -235,7 +235,7 @@ export default function Payments() {
       activeStatusTab,
     ],
     // La página se pide por posición: las siguientes se cortan en el cobro más nuevo de la primera. Si no, uno que entra al bajar
-    // recorre la lista y el último sale dos veces.
+    // recorre la lista y el último sale dos veces. 🔴 Sirve porque esta lista va por `createdAt`; la de ventas va por `updatedAt`.
     initialPageParam: { page: 1, hasta: undefined as string | undefined },
     queryFn: async ({ pageParam }) => {
       return getPayments(

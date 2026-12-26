@@ -339,13 +339,12 @@ export default function Orders() {
       totalFilter,
       tipFilter,
     ],
-    // Las siguientes se cortan en la venta más nueva de la primera, como en Pagos: si no, una que entra al bajar repite la última.
-    initialPageParam: { page: 1, hasta: undefined as string | undefined },
+    initialPageParam: 1,
     queryFn: async ({ pageParam }): Promise<{ data: Order[]; meta?: { total?: number; totalPages?: number; page?: number } }> => {
       if (ningunaVenta) return { data: [], meta: { total: 0 } }
       const response = await orderService.getOrders(
         venueId,
-        { pageIndex: pageParam.page - 1, pageSize: PAGE_SIZE },
+        { pageIndex: (pageParam as number) - 1, pageSize: PAGE_SIZE },
         {
           statuses: listStatuses,
           types: typeFilter.length > 0 ? typeFilter : undefined,
@@ -353,7 +352,7 @@ export default function Orders() {
           staffIds: waiterFilter.length > 0 ? waiterFilter : undefined,
           search: debouncedSearchTerm || undefined,
           startDate: dateRange.from.toISOString(),
-          endDate: pageParam.hasta ?? dateRange.to.toISOString(),
+          endDate: dateRange.to.toISOString(),
           withVoids: conAnulados || undefined,
           total: totalFilter,
           tip: tipFilter,
@@ -367,7 +366,7 @@ export default function Orders() {
       if (loadedSoFar >= HARD_CAP) return undefined
       if (total !== undefined && loadedSoFar >= total) return undefined
       if (!lastPage.data || lastPage.data.length < PAGE_SIZE) return undefined
-      return { page: allPages.length + 1, hasta: allPages[0]?.data?.[0]?.createdAt }
+      return allPages.length + 1
     },
     refetchOnWindowFocus: true,
     enabled: !esperandoAnulados,
@@ -379,7 +378,7 @@ export default function Orders() {
     return (data?.pages?.flatMap(p => p.data || []) as Order[]) ?? []
   }, [data])
 
-  const totalDeLaLista = data?.pages?.slice(-1)[0]?.meta?.total
+  const totalDeLaLista = data?.pages?.[0]?.meta?.total
   const totalOrders = totalDeLaLista || 0
 
   // Query for tables (SUPERADMIN edit dropdown)
