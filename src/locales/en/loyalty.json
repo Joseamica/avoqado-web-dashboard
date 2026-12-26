@@ -6,6 +6,8 @@
     "description": "Your plan doesn't include the loyalty program: nobody earns new points or stamps. What they already earned can be used at the register and in your online store until it runs out, or until you turn it off here.",
     "onHint": "They can use them.",
     "offHint": "Off: no longer accepted, but not deleted.",
+    "loadError": "We couldn't load what your customers already earned.",
+    "retry": "Try again",
     "points": {
       "label": "Use points",
       "count_one": "{{count}} customer with points.",

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Gift } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { Button } from '@/components/ui/button'
 import { GlassCard } from '@/components/ui/glass-card'
 import { Switch } from '@/components/ui/switch'
 import { useAccess } from '@/hooks/use-access'
@@ -27,23 +28,42 @@ export function LoGanadoCard() {
   const conCandado = useCandado()
   const clave = ['loyalty-config', venueId, 'lo-ganado']
 
-  const { data } = useQuery({
+  const { data, isError, isFetching, refetch } = useQuery({
     queryKey: clave,
     queryFn: () => loyaltyService.getLoGanado(venueId!),
     enabled: !!venueId && !hasAccess,
     retry: false,
   })
+  const avisarListo = (cambio: Partial<Pick<LoGanado, Interruptor>>) =>
+    toast({ title: t((cambio.pointsActive ?? cambio.stampsActive) ? 'earned.toasts.on' : 'earned.toasts.off') })
   const guardar = useMutation({
     mutationFn: (cambio: Partial<Pick<LoGanado, Interruptor>>) => loyaltyService.updateLoGanado(venueId!, cambio),
     onSuccess: (guardado, cambio) => {
       queryClient.setQueryData(clave, guardado)
-      const prendido = cambio.pointsActive ?? cambio.stampsActive
-      toast({ title: t(prendido ? 'earned.toasts.on' : 'earned.toasts.off') })
+      avisarListo(cambio)
     },
-    onError: (error: any) => toast({ title: t('earned.toasts.error'), description: error.response?.data?.message, variant: 'destructive' }),
+    // Pudo guardarse y perderse sólo la respuesta: se vuelve a leer y se dice cómo quedó de verdad.
+    onError: async (error: any, cambio) => {
+      const { data: real } = await refetch()
+      if (!error.response && real && (Object.keys(cambio) as Interruptor[]).every(k => real[k] === cambio[k])) return avisarListo(cambio)
+      toast({ title: t('earned.toasts.error'), description: error.response?.data?.message, variant: 'destructive' })
+    },
   })
 
-  if (hasAccess || !data) return null
+  if (hasAccess) return null
+  if (!data) {
+    if (!isError) return null
+    return (
+      <GlassCard className="mb-6 flex items-center justify-between gap-4 p-5" data-testid="lo-ganado-error">
+        <p className="text-sm text-muted-foreground" role="alert">
+          {t('earned.loadError')}
+        </p>
+        <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+          {t('earned.retry')}
+        </Button>
+      </GlassCard>
+    )
+  }
   const filas = [
     { campo: 'pointsActive' as Interruptor, texto: 'points', cuantos: data.customersWithPoints },
     { campo: 'stampsActive' as Interruptor, texto: 'rewards', cuantos: data.pendingRewards },

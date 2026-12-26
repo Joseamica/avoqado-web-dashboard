@@ -69,6 +69,26 @@ describe('Lo que tus clientes ya ganaron', () => {
     await waitFor(() => expect(premios).toBeChecked())
   })
 
+  it('se guardó pero se perdió la respuesta: vuelve a leer y dice cómo quedó, sin decir que falló', async () => {
+    m.guardar.mockRejectedValue(new Error('Network Error'))
+    await pintar()
+    const puntos = await screen.findByRole('switch', { name: 'Usar puntos' })
+    m.leer.mockResolvedValue({ ...GANADO, pointsActive: false })
+    fireEvent.click(puntos)
+
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith({ title: 'Listo: ya no se aceptan' }))
+    expect(m.toast).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(puntos).not.toBeChecked())
+  })
+
+  it('si no se pudo leer, lo dice y deja reintentar', async () => {
+    m.leer.mockRejectedValueOnce(new Error('Network Error'))
+    await pintar()
+    expect(await screen.findByText('No pudimos leer lo que tus clientes ya ganaron.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('switch', { name: 'Usar puntos' })).toBeChecked()
+  })
+
   it('quien no puede cambiar la lealtad lo ve, sin moverlo', async () => {
     m.puede = false
     await pintar()

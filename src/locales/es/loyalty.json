@@ -6,6 +6,8 @@
     "description": "Tu plan no incluye el programa de lealtad: nadie gana puntos ni sellos nuevos. Lo que ya ganaron lo pueden usar en la caja y en tu tienda en línea hasta que se les acabe, o hasta que lo apagues aquí.",
     "onHint": "Los pueden usar.",
     "offHint": "Apagado: ya no se aceptan, pero no se borran.",
+    "loadError": "No pudimos leer lo que tus clientes ya ganaron.",
+    "retry": "Reintentar",
     "points": {
       "label": "Usar puntos",
       "count_one": "{{count}} cliente con puntos.",

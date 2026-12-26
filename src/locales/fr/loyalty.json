@@ -6,6 +6,8 @@
     "description": "Votre forfait n'inclut pas le programme de fidélité : personne ne gagne de nouveaux points ni tampons. Ce qui est déjà gagné peut être utilisé en caisse et dans votre boutique en ligne jusqu'à épuisement, ou jusqu'à ce que vous le désactiviez ici.",
     "onHint": "Ils peuvent les utiliser.",
     "offHint": "Désactivé : plus acceptés, mais pas supprimés.",
+    "loadError": "Impossible de charger ce que vos clients ont déjà gagné.",
+    "retry": "Réessayer",
     "points": {
       "label": "Utiliser les points",
       "count_one": "{{count}} client avec des points.",
