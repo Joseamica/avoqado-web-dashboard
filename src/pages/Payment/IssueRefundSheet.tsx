@@ -87,6 +87,8 @@ interface VistaDelReparto {
   terminalCards?: TarjetaDevuelta[]
   tipAvailableCents: number
   tipDefault: boolean
+  /** Los reembolsos que ya tenía la cuenta. Se regresan al confirmar: si otra caja hizo uno mientras tanto, 409. Un SERVIDOR anterior no lo manda. */
+  devolucionesDelFolio?: string[]
 }
 
 /** hz:866db0a4:D5 · Hay otro reembolso de este cobro que la ventana no enseña: se cierra para revisarlo en el detalle y decidir otra vez. */
@@ -390,6 +392,7 @@ export function IssueRefundSheet({
         }
       } else {
         body.items = articulos
+        if (vista) body.devolucionesDelFolioVistas = vista.devolucionesDelFolio
         // Con la casilla marcada se devuelve también la propina que queda, encima de los artículos.
         if (partes)
           body.parts = partes.map(p => ({ paymentId: p.paymentId, saleCents: p.saleCents, tipCents: itemsTipChecked ? p.tipCents : 0 }))
@@ -487,7 +490,13 @@ export function IssueRefundSheet({
         setNoSePuede({ texto: delServidor, faltaAnotar: faltaAnotar(err) })
         return
       }
-      const irAlPedido: string | undefined = codigo === 'ONLINE_ORDER_REFUND_VIA_ONLINE_ORDERS' || codigo === 'PACK_MONEY_RESERVED' ? orderHref : undefined
+      const irAlPedido: string | undefined =
+        codigo === 'ONLINE_ORDER_REFUND_VIA_ONLINE_ORDERS' ||
+        codigo === 'PACK_MONEY_RESERVED' ||
+        // hz:801a9cf9:D2: el otro reembolso pudo salir de otro cobro: se revisa en la cuenta.
+        (codigo === 'PACK_NEW_REFUND' && !cardRefund)
+          ? orderHref
+          : undefined
       const irAlPedidoTexto = t('refund.goToOrder', { defaultValue: 'Ver la cuenta' })
       toast({
         title: sinConfirmar
@@ -513,7 +522,7 @@ export function IssueRefundSheet({
         ) : undefined,
       })
       // Un «no» del SERVIDOR (lo que queda cambió, o ya se devolvió): se calcula otra vez. En duda, no: las mismas partes.
-      if (body.parts && rechazoDelServidor(err)) void reparto.refetch()
+      if (vista && rechazoDelServidor(err)) void reparto.refetch()
       if (codigo === 'PACK_MONEY_RESERVED' || (body.items && rechazoDelServidor(err))) {
         // Los números de la pantalla (el tope del folio y los saldos del pago) ya no valen: se vuelven a leer y la hoja enseña «Leyendo…»
         // hasta tener el máximo de ahora. Por productos, igual: otra caja pudo devolver este cobro y lo marcado sale de los demás.

@@ -208,6 +208,30 @@ describe('Reembolsar un producto pagado en varios cobros', () => {
     expect(llamadas('/refund')[1].parts.map((p: any) => p.saleCents)).toEqual([10000, 70000])
   })
 
+  // La otra caja pudo reembolsar por importe sin que cambie de qué cobro sale cada peso: sólo lo delata la lista que vio esta ventana.
+  it.each([
+    ['repartido', vista().parts, 800],
+    ['de un solo cobro', [vista().parts[0]], 300],
+  ])('%s: dice qué reembolsos vio y, si otra caja hizo uno, avisa, vuelve a preguntar y manda la lista nueva', async (_caso, parts, precio) => {
+    const conLista = (devolucionesDelFolio: string[]) => async () => ({ data: { data: { ...vista(), parts, devolucionesDelFolio } } })
+    previa = conLista(['r1'])
+    const mensaje = 'Mientras capturabas se registró otra devolución: revísala.'
+    reembolso = async () => Promise.reject(rechazo(409, mensaje, 'PACK_NEW_REFUND'))
+    const user = userEvent.setup()
+    mount({ orderItems: [{ ...chamarra, unitPrice: precio, total: precio }], orderHref: '/orders/o1' })
+    await hastaConfirmar(user)
+    previa = conLista(['r1', 'r2'])
+    await user.click(reembolsar())
+    await waitFor(() => expect(llamadas('/preview')).toHaveLength(2))
+    expect(llamadas('/refund')[0].devolucionesDelFolioVistas).toEqual(['r1'])
+    expect(toast.mock.calls[0][0]).toMatchObject({ description: mensaje, action: { props: { altText: 'Ver la cuenta' } } })
+    reembolso = async () => ({ data: {} })
+    await waitFor(() => expect(reembolsar()).toBeEnabled())
+    await user.click(reembolsar())
+    await waitFor(() => expect(llamadas('/refund')).toHaveLength(2))
+    expect(llamadas('/refund')[1].devolucionesDelFolioVistas).toEqual(['r1', 'r2'])
+  })
+
   it('si falta una tarjeta de la terminal, lo dice y no deja avanzar', async () => {
     previa = async () => ({
       data: { data: { parts: null, reason: 'NEEDS_TERMINAL', missingCents: 50000, tipAvailableCents: 0, tipDefault: false } },
