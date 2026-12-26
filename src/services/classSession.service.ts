@@ -1,5 +1,4 @@
 import api from '@/api'
-import { conLlave } from '@/lib/llaveDeEnvio'
 import { PLAZO_DE_CANCELAR_CLASE, PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 import type { SessionPasses } from '@/types/passes'
 import type { DepositAnswer, ReservationStatus } from '@/types/reservation'
@@ -196,11 +195,11 @@ const classSessionService = {
     return response.data
   },
 
-  // hz:0e9fdf20:D4: con `deposit` (qué se hace con lo que ya pagó) lleva además su llave. Contesta 204: no dice cómo quedó su dinero.
+  // hz:0e9fdf20:D4: `deposit` es qué se hace con lo que ya pagó. Contesta 204: no dice cómo quedó su dinero.
   async removeAttendee(venueId: string, sessionId: string, reservationId: string, deposit?: DepositAnswer): Promise<void> {
     await api.delete(
       `/api/v1/dashboard/venues/${venueId}/class-sessions/${sessionId}/attendees/${reservationId}`,
-      deposit ? { data: { deposit }, ...conLlave() } : PLAZO_DE_UN_CAMBIO,
+      deposit ? { data: { deposit }, ...PLAZO_DE_UN_CAMBIO } : PLAZO_DE_UN_CAMBIO,
     )
   },
 }

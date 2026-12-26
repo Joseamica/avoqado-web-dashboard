@@ -22,8 +22,11 @@ export interface PorQuitar {
   id: string
   name: string
   conPase: boolean
-  /** hz:0e9fdf20:D4: en su clase hay dinero que devolver; si es el suyo lo dice su ficha, no la lista. */
-  leer: boolean
+  /**
+   * hz:0e9fdf20:D4: cuántos de su clase tienen dinero que devolver, según la lista. Si es el suyo lo dice su ficha, y se lee aunque sean
+   * cero: pudo pagar con la clase abierta. `undefined`: el SERVIDOR no trae D4 y no se lee nada.
+   */
+  pagaron?: number
 }
 
 interface QuitarDeLaClaseProps {
@@ -38,7 +41,8 @@ export function QuitarDeLaClase({ venueId, persona, quitando, onQuitar }: Quitar
   const { t } = useTranslation('reservations')
   const { t: tCommon } = useTranslation()
   const queryClient = useQueryClient()
-  const { id, name, conPase, leer } = persona
+  const { id, name, conPase, pagaron } = persona
+  const leer = pagaron !== undefined
   const [valor, setValor] = useState<DepositAnswer | null>(null)
   const lectura = useQuery({
     queryKey: ['reservation', venueId, id],
@@ -52,10 +56,12 @@ export function QuitarDeLaClase({ venueId, persona, quitando, onQuitar }: Quitar
   const { data, isFetching, isError, isFetchedAfterMount } = lectura
   const cita = leer && isFetchedAfterMount && !isError ? data : undefined
   const sinLeer = leer && !cita
+  // Donde nadie había pagado no se espera a la lectura: sin red o con ella caída, se sigue pudiendo quitar como siempre.
+  const espera = sinLeer && !!pagaron
   const { deposit, falta, opciones } = depositoAlCancelar(cita?.depositDecision, valor)
   // Lo que el negocio se queda sólo se avisa por correo, y «Sí vino» no avisa nada: con la pregunta no se promete el aviso.
   const descripcion =
-    sinLeer || opciones.length ? 'removeConfirmDescriptionAsk' : conPase ? 'removeConfirmDescriptionPass' : 'removeConfirmDescription'
+    espera || opciones.length ? 'removeConfirmDescriptionAsk' : conPase ? 'removeConfirmDescriptionPass' : 'removeConfirmDescription'
   return (
     <>
       <AlertDialogHeader>
@@ -76,11 +82,11 @@ export function QuitarDeLaClase({ venueId, persona, quitando, onQuitar }: Quitar
             e.preventDefault()
             onQuitar(deposit)
           }}
-          disabled={quitando || sinLeer || falta}
+          disabled={quitando || espera || falta}
           className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
         >
-          {(quitando || (sinLeer && isFetching)) && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-          {quitando ? t('classSession.removing') : sinLeer && isFetching ? tCommon('loading') : t('classSession.removeConfirm')}
+          {(quitando || (espera && isFetching)) && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+          {quitando ? t('classSession.removing') : espera && isFetching ? tCommon('loading') : t('classSession.removeConfirm')}
         </AlertDialogAction>
       </AlertDialogFooter>
     </>

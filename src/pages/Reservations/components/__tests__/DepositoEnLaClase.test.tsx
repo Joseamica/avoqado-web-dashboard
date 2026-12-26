@@ -2,7 +2,7 @@
  * hz:0e9fdf20:D4 — lo que el cliente ya pagó en línea, al quitarlo de su clase o al cancelar la clase entera, con los textos reales de
  * `src/locales`. Que con un SERVIDOR sin D4 nada cambia lo prueba también `EditClassSessionDialog.test.tsx`, que no se edita.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { InternalAxiosRequestConfig } from 'axios'
 import i18next from 'i18next'
@@ -71,7 +71,8 @@ const cita = (decision: Partial<DepositDecision> | null): Partial<Reservation> =
 })
 const SE_PREGUNTA: Partial<DepositDecision> = { onCancel: 'ASK', cancelOptions: ['REFUND', 'KEEP'] }
 
-const abrirClase = async (cliente = new QueryClient()) => {
+/** Los cambios salen aunque no haya red, como en `src/lib/queryClient.ts`. */
+const abrirClase = async (cliente = new QueryClient({ defaultOptions: { mutations: { networkMode: 'always' } } })) => {
   render(
     <QueryClientProvider client={cliente}>
       <EditClassSessionDialog open onOpenChange={() => {}} sessionId="s1" />
@@ -89,6 +90,7 @@ const marcadas = () => screen.queryAllByRole('radio', { checked: true })
 beforeEach(() => {
   vi.resetAllMocks()
 })
+afterEach(() => onlineManager.setOnline(true))
 
 describe('Quitar de la clase a quien ya pagó en línea', () => {
   const tocarX = async (cual = 0) => {
@@ -101,17 +103,45 @@ describe('Quitar de la clase a quien ya pagó en línea', () => {
     clases.getClassSession.mockResolvedValue(clase(conDinero(1, '300')))
   })
 
-  it.each([
-    ['nadie de la clase tiene dinero que devolver', conDinero(0, '0')],
-    ['el SERVIDOR no trae D4', {}],
-  ])('%s: la ventana y la llamada de siempre, sin leer su ficha', async (_caso, extra) => {
-    clases.getClassSession.mockResolvedValue(clase(extra))
+  it('el SERVIDOR no trae D4: la ventana y la llamada de siempre, sin leer su ficha', async () => {
+    clases.getClassSession.mockResolvedValue(clase())
     await abrirClase()
     expect((await tocarX()).getByText(AVISA)).toBeTruthy()
     fireEvent.click(quitar())
     await cerrada()
     expect(clases.removeAttendee.mock.calls).toEqual([['v1', 's1', 'r0']])
     expect(citas.getReservation).not.toHaveBeenCalled()
+  })
+
+  describe('nadie de la clase había pagado en línea', () => {
+    beforeEach(() => {
+      clases.getClassSession.mockResolvedValue(clase(conDinero(0, '0')))
+    })
+
+    it('y pagó con la clase abierta: su ficha lo dice, y viaja', async () => {
+      citas.getReservation.mockResolvedValue(cita({}))
+      await abrirClase()
+      expect(await (await tocarX()).findByText(SE_DEVUELVEN)).toBeTruthy()
+      fireEvent.click(quitar())
+      await cerrada()
+      expect(clases.removeAttendee.mock.calls).toEqual([['v1', 's1', 'r0', 'REFUND']])
+    })
+
+    it.each([
+      ['su ficha lo confirma', () => citas.getReservation.mockResolvedValue(cita(null)), false],
+      ['su ficha tarda', () => citas.getReservation.mockReturnValue(new Promise(() => {})), false],
+      ['su ficha no se pudo leer', () => citas.getReservation.mockRejectedValue(new Error('Network Error')), true],
+      ['no hay internet', () => onlineManager.setOnline(false), true],
+    ])('%s: se puede quitar, con la ventana y la llamada de siempre', async (_caso, pasa, avisa) => {
+      await abrirClase()
+      pasa()
+      const v = await tocarX()
+      if (avisa) await v.findByText(NO_SE_SUPO)
+      expect(v.getByText(AVISA)).toBeTruthy()
+      expect(quitar().disabled).toBe(false)
+      fireEvent.click(quitar())
+      await waitFor(() => expect(clases.removeAttendee.mock.calls).toEqual([['v1', 's1', 'r0']]))
+    })
   })
 
   it('mientras se lee su ficha no se puede quitar, ni con lo que ya se había leído antes', async () => {
@@ -277,9 +307,9 @@ describe('lo que sale a la red al quitar a alguien', () => {
   })
 
   it.each([
-    ['con lo que se decidió', ['KEEP'], JSON.stringify({ deposit: 'KEEP' }), expect.stringMatching(/^[\w-]{8,64}$/)],
-    ['sin nada que decidir, como siempre', [], undefined, undefined],
-  ] as const)('%s', async (_caso, deposit, data, llave) => {
+    ['con lo que se decidió', ['KEEP'], JSON.stringify({ deposit: 'KEEP' })],
+    ['sin nada que decidir, como siempre', [], undefined],
+  ] as const)('%s', async (_caso, deposit, data) => {
     const { default: real } = await vi.importActual<typeof import('@/services/classSession.service')>('@/services/classSession.service')
     const salidas: InternalAxiosRequestConfig[] = []
     api.defaults.adapter = async config => {
@@ -287,8 +317,9 @@ describe('lo que sale a la red al quitar a alguien', () => {
       return { data: '', status: 204, statusText: '', headers: {}, config }
     }
     await real.removeAttendee('v1', 's1', 'r0', ...deposit)
-    expect(salidas.map(s => [s.method, s.url, s.data, s.timeout, s.headers.get('Idempotency-Key') ?? undefined])).toEqual([
-      ['delete', '/api/v1/dashboard/venues/v1/class-sessions/s1/attendees/r0', data, 15_000, llave],
+    // Sin llave: el SERVIDOR no la mira aquí, y repetirlo no quita ni devuelve dos veces.
+    expect(salidas.map(s => [s.method, s.url, s.data, s.timeout, s.headers.has('Idempotency-Key')])).toEqual([
+      ['delete', '/api/v1/dashboard/venues/v1/class-sessions/s1/attendees/r0', data, 15_000, false],
     ])
   })
 })

@@ -607,7 +607,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                                       id: a.id,
                                       name: nombre,
                                       conPase: !!a.aggregatorBooking,
-                                      leer: !!session.cancelRefunds?.count,
+                                      pagaron: session.cancelRefunds?.count,
                                     })
                                     setPreguntandoQuitar(true)
                                   }}
