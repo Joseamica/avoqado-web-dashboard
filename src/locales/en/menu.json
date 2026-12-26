@@ -631,7 +631,6 @@
       "deleteTitle": "Delete product",
       "deleteMessage": "Are you sure you want to delete this product?",
       "deleteConfirm": "Delete",
-      "duplicate": "Duplicate",
       "configureInventory": "Configure Inventory",
       "configureInventoryDesc": "Set up inventory tracking and recipe management for this product.",
       "inventoryConfigured": "Inventory configuration has been updated successfully.",

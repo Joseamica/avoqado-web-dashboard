@@ -2062,6 +2062,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                           }
                           fileInput.click()
                         }}
+                        onDragOver={e => e.preventDefault()}
+                        onDrop={e => {
+                          e.preventDefault()
+                          const file = e.dataTransfer.files[0]
+                          if (!esVariante && file?.type.startsWith('image/')) handleFileUpload(file)
+                        }}
                       >
                         <ImagePlus className="h-8 w-8 text-muted-foreground mb-2" />
                         <p className="text-sm text-muted-foreground">{t('wizard.step1.dropImage')}</p>

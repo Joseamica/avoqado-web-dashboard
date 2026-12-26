@@ -558,9 +558,6 @@ export default function ProductId() {
             rightButtonVariant="default"
             onRightButtonClick={() => deleteProduct.mutate()}
           />
-          <Button variant="outline" size="sm">
-            {t('products.detail.duplicate')}
-          </Button>
           <Button
             variant="outline"
             size="sm"

@@ -116,7 +116,13 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     setZoom,
     setImageUrl: setUploaderImageUrl,
     initializeWithExistingUrl,
+    resetImage,
   } = useImageUploader(`venues/${venueId}/services`, 'service')
+
+  // Al cerrar se suelta la foto que siga subiendo: terminaba después y caía en el siguiente servicio que se abriera (hz:01fda15a:D5).
+  useEffect(() => {
+    if (!open) resetImage()
+  }, [open, resetImage])
 
   // Form
   const form = useForm<ServiceFormData>({

@@ -626,7 +626,6 @@
       "deleteTitle": "Eliminar producto",
       "deleteMessage": "¿Estás seguro de que deseas eliminar este producto?",
       "deleteConfirm": "Eliminar",
-      "duplicate": "Duplicar",
       "configureInventory": "Configurar Inventario",
       "configureInventoryDesc": "Configura el seguimiento de inventario y la gestión de recetas para este producto.",
       "inventoryConfigured": "La configuración de inventario se ha actualizado correctamente.",

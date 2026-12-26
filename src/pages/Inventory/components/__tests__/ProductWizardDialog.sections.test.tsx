@@ -67,6 +67,7 @@ vi.mock('@/hooks/use-print-stations', () => ({
   usePrintStations: () => ({ data: access.stations ? [{ id: 'station1', name: 'Empaque', active: true }] : [], isLoading: false }),
 }))
 vi.mock('@/hooks/use-terminology', () => ({ useTerminology: () => ({ term: (key: string) => key }) }))
+const cargador = vi.hoisted(() => ({ handleFileUpload: vi.fn() }))
 // Stable functions mirror the uploader's setters; vi.fn implementations are reset by Vitest.
 vi.mock('@/hooks/use-image-uploader', () => {
   const uploader = {
@@ -76,7 +77,7 @@ vi.mock('@/hooks/use-image-uploader', () => {
     crop: { x: 0, y: 0 },
     zoom: 1,
     onCropComplete: () => undefined,
-    handleFileUpload: () => undefined,
+    handleFileUpload: cargador.handleFileUpload,
     handleCropConfirm: () => undefined,
     handleFileRemove: () => undefined,
     resetImage: () => undefined,
@@ -204,6 +205,16 @@ describe('simple product sections', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     await saveCreate()
     expect(inventory.productWizardApi.createProductWithInventory.mock.calls[0][1].product.categoryId).toBe('c1')
+  })
+  it('«Suelta la imagen aquí» acepta la foto arrastrada, y sólo una imagen (hz:01fda15a:D4)', async () => {
+    mount()
+    const zona = await screen.findByText('wizard.step1.dropImage')
+    expect(fireEvent.dragOver(zona)).toBe(false) // sin esto el navegador no la suelta aquí: la abre y saca del panel
+    fireEvent.drop(zona, { dataTransfer: { files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] } })
+    expect(cargador.handleFileUpload).not.toHaveBeenCalled()
+    const foto = new File(['x'], 'a.jpg', { type: 'image/jpeg' })
+    fireEvent.drop(zona, { dataTransfer: { files: [foto] } })
+    expect(cargador.handleFileUpload).toHaveBeenCalledWith(foto)
   })
   it('starts with only the four core fields and no sidebar preview', async () => {
     mount()
