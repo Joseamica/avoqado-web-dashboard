@@ -30,7 +30,7 @@
     "TAKEOUT": "Para llevar",
     "RETAIL_SALE": "Venta",
     "FAST": "Venta sin productos",
-    "DELIVERY": "Entrega a Domicilio",
+    "DELIVERY": "Entrega",
     "PICKUP": "Recoger",
     "MANUAL_ENTRY": "Registro directo"
   },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import esHome from '@/locales/es/home.json'
 import esOrders from '@/locales/es/orders.json'
 import esReports from '@/locales/es/reports.json'
 import { tiposQueSeFiltran, tiposQueSeOfrecen } from '@/pages/Order/tiposDeVenta'
@@ -29,9 +30,11 @@ describe('tipos de venta fuera de los giros de comida', () => {
   })
 })
 
-// hz:0dc01bdd:D2: Pedidos llamaba «Venta con productos» a una venta para llevar y «Servicio de mesa» a una de mostrador sin mesa.
-it('Pedidos llama igual que el Resumen de ventas a «En el local» y «Para llevar»', () => {
-  const palabras = { DINE_IN: 'En el local', TAKEOUT: 'Para llevar' }
-  expect(esOrders.types).toMatchObject(palabras)
-  expect(esReports.salesSummary.channels.orderTypes).toMatchObject(palabras)
+// hz:0dc01bdd:D2: Pedidos, Inicio y el Resumen de ventas le decían distinto a lo mismo («Venta con productos», «En sitio», «A domicilio»…).
+it.each([
+  ['Pedidos', esOrders.types],
+  ['la gráfica de Inicio', esHome.channels],
+  ['el Resumen de ventas', esReports.salesSummary.channels.orderTypes],
+])('%s usa las cuatro palabras del glosario para el tipo de venta', (_pantalla, textos) => {
+  expect(textos).toMatchObject({ DINE_IN: 'En el local', TAKEOUT: 'Para llevar', DELIVERY: 'Entrega', PICKUP: 'Recoger' })
 })

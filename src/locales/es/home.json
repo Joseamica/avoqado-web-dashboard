@@ -169,9 +169,9 @@
     "sun": "Domingo"
   },
   "channels": {
-    "DINE_IN": "En sitio",
+    "DINE_IN": "En el local",
     "TAKEOUT": "Para llevar",
-    "DELIVERY": "Delivery",
+    "DELIVERY": "Entrega",
     "PICKUP": "Recoger"
   },
   "reservationStatus": {
