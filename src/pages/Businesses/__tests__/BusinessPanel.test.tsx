@@ -10,7 +10,7 @@ import es from '@/locales/es/businesses.json'
 import type { Cifras, PanelAlert, PanelDeNegocios, PanelScope, RenglonDeSucursal } from '@/services/businessPanel.service'
 import { BusinessPanel } from '../BusinessPanel'
 
-const m = vi.hoisted(() => ({ get: vi.fn(), user: null as object | null, graficaPintada: vi.fn() }))
+const m = vi.hoisted(() => ({ get: vi.fn(), user: null as object | null, sesion: [] as object[], graficaPintada: vi.fn() }))
 vi.mock('@/api', async original => ({ ...(await original<object>()), default: { get: (...a: unknown[]) => m.get(...a) } }))
 vi.mock('../components/PanelChart', async original => {
   const { PanelChart } = await original<typeof import('../components/PanelChart')>()
@@ -22,16 +22,17 @@ vi.mock('../components/PanelChart', async original => {
   }
 })
 // «jardin» es de marca blanca: su enlace lleva /wl. En «ajena» sólo trabaja.
-const DE_LA_SESION = [
-  { id: 'id-centro', organizationId: 'a', role: 'OWNER' },
-  { id: 'id-jardin', organizationId: 'a', role: 'OWNER' },
-  { id: 'id-puerto', organizationId: 'b', role: 'OWNER' },
-  { id: 'id-ajena', organizationId: 'c', role: 'MANAGER' },
+const timezone = 'America/Mexico_City'
+const DE_LA_SESION: { id: string; organizationId: string; timezone: string; role?: string }[] = [
+  { id: 'id-centro', organizationId: 'a', timezone, role: 'OWNER' },
+  { id: 'id-jardin', organizationId: 'a', timezone, role: 'OWNER' },
+  { id: 'id-puerto', organizationId: 'b', timezone, role: 'OWNER' },
+  { id: 'id-ajena', organizationId: 'c', timezone, role: 'MANAGER' },
 ]
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
     user: m.user,
-    allVenues: DE_LA_SESION,
+    allVenues: m.sesion,
     getVenueBySlug: (slug: string) => ({ slug, marca: slug === 'jardin' }),
     getVenueBasePath: (v: { slug: string; marca?: boolean }) => (v.marca ? `/wl/venues/${v.slug}` : `/venues/${v.slug}`),
   }),
@@ -167,6 +168,7 @@ beforeEach(async () => {
   // El día de las cifras es «hoy»: si no, el panel las da por viejas.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-15T22:02:00Z') })
   m.user = null
+  m.sesion = DE_LA_SESION
   await i18n.changeLanguage('es')
 })
 afterEach(() => {
@@ -518,7 +520,28 @@ describe('BusinessPanel', () => {
     expect(within(renglon('Puerto')).getByText('15 ene')).toBeInTheDocument() // no «3:58 p. m.»
   })
 
-  it('unas fechas elegidas no envejecen a las 4:00: no se atenúan, y la hora de sus cifras lleva su día', async () => {
+  it.each<[string, Partial<PanelDeNegocios>, string]>([
+    [
+      'el aviso agrupado',
+      { alerts: { items: [{ type: 'MANY_NO_SALES', count: 3, of: 5 }], total: 1 } },
+      'El vie 15 ene, 3 de 5 sucursales llevaban 2 horas o más sin vender',
+    ],
+    ['«Todo en orden»', {}, 'El vie 15 ene todo estaba en orden.'],
+    ['«Sin avisos», con una sin leer', { incomplete: ['id-centro'] }, 'El vie 15 ene no había avisos en las sucursales que sí se leyeron.'],
+  ])('cifras de anoche vistas hoy: %s dice de qué día habla, y en pasado', async (_, o, texto) => {
+    vi.setSystemTime(new Date('2027-01-16T15:00:00Z')) // sáb 16, 9:00 a. m.
+    await abrir({ asOf: '2027-01-16T05:50:00Z', ...o })
+    expect(avisos().getByText(texto)).toBeInTheDocument()
+  })
+
+  it('«Este mes» visto ayer en la noche iba a la mitad: al día siguiente se atenúa hasta que llega lo nuevo', async () => {
+    vi.setSystemTime(new Date('2027-01-16T15:00:00Z'))
+    const period = { ...panel().period, kind: 'custom', from: '2027-01-01', to: '2027-01-15' } as const
+    await abrir({ asOf: '2027-01-16T05:50:00Z', period })
+    expect(screen.getByTestId('panel-cuerpo')).toHaveClass('opacity-50')
+  })
+
+  it('unas fechas ya cerradas no envejecen a las 4:00: no se atenúan, y la hora de sus cifras lleva su día', async () => {
     vi.setSystemTime(new Date('2027-01-16T15:00:00Z'))
     const period = { ...panel().period, kind: 'custom', from: '2027-01-01', to: '2027-01-07', untilSameTime: false } as const
     await abrir({ asOf: '2027-01-16T05:50:00Z', period })
@@ -745,11 +768,11 @@ describe('BusinessPanel', () => {
 
     responde(panel({ topProducts: [] }))
     cambiarDe(NORTE)
-    expect(await screen.findByText('Todavía no hay productos vendidos.')).toBeInTheDocument()
+    expect(await screen.findByText('Todavía no hay ventas.')).toBeInTheDocument()
 
     responde(panel({ topProducts: [], period: { ...panel().period, kind: 'yesterday' } }))
     cambiarDe({ kind: 'ORGANIZATION', organizationId: 'b' })
-    expect(await screen.findByText('No hubo productos vendidos.')).toBeInTheDocument()
+    expect(await screen.findByText('No hubo ventas.')).toBeInTheDocument()
   })
 
   it.each([
@@ -783,6 +806,20 @@ describe('BusinessPanel', () => {
     montar()
     expect(await screen.findByText('vs. last Friday, through 4:02 PM')).toBeInTheDocument()
     expect(screen.getByText('$6,240 unpaid', { selector: '[data-testid="sin-cobrar"] *' })).toBeInTheDocument()
+  })
+})
+
+describe('otra persona en la misma pestaña', () => {
+  it('no ve las cifras ni las sucursales de la anterior mientras llegan las suyas', async () => {
+    m.user = { id: 'ana' }
+    const { cambiarDe } = await abrir()
+    expect(screen.getAllByText('$48,250').length).toBeGreaterThan(0)
+
+    enCamino()
+    m.user = { id: 'beto' }
+    cambiarDe(TODOS)
+    expect(screen.queryByText('$48,250')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Sucursales/ })).not.toBeInTheDocument()
   })
 })
 
@@ -886,12 +923,21 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
     'from=2027-01-07&to=2027-01-01',
     'from=2025-01-01&to=2027-01-01', // más de 366 días
     'from=2099-01-01&to=2099-01-02', // todavía no llega
+    'from=2027-01-16&to=2027-01-16', // mañana
     'venues=,&open=,&view=otra&sort=nombre',
   ])('una dirección mal escrita no llega al SERVIDOR: «%s»', async busqueda => {
     responde(panel())
     await entrar(`/my-businesses?${busqueda}`)
     expect(pedidos()).toEqual([['my-businesses/overview', { period: 'today' }]])
     expect(negocio('Negocio Norte')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('si en una de sus sucursales ya es el día siguiente, ese día sí se pide', async () => {
+    vi.setSystemTime(new Date('2027-01-16T09:30:00Z')) // 4:30 a. m. en Cancún; en Ciudad de México, 3:30: todavía es viernes 15
+    m.sesion = [...DE_LA_SESION, { id: 'id-playa', organizationId: 'b', timezone: 'America/Cancun', role: 'OWNER' }]
+    responde(panel())
+    await entrar('/my-businesses?from=2027-01-16&to=2027-01-16')
+    expect(pedidos()).toEqual([['my-businesses/overview', { period: 'custom', from: '2027-01-16', to: '2027-01-16' }]])
   })
 
   it('cambiar de negocio empieza limpio', async () => {
@@ -923,6 +969,25 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
     m.get.mockClear()
     await entrar('/organizations/a?venues=id-puerto')
     expect(pedidos()).toEqual([['a/panel', { period: 'today' }]])
+  })
+
+  it('el SUPERADMIN abre la liga con sus sucursales elegidas, aunque su sesión no traiga puesto en cada una', async () => {
+    m.user = { role: 'SUPERADMIN' }
+    m.sesion = DE_LA_SESION.map(({ role: _role, ...v }) => v)
+    responde(panel({ venues: [CENTRO] }))
+    await entrar('/organizations/a?venues=id-centro,id-puerto')
+    expect(pedidos()[0]).toEqual(['a/panel', { period: 'today', venueIds: 'id-centro' }])
+  })
+
+  it('mientras llega la lista completa, el filtro espera: no enseña las elegidas como si fueran todas', async () => {
+    let llegan: (v: unknown) => void = () => {}
+    m.get.mockImplementation((_, { params }) =>
+      params.venueIds ? Promise.resolve({ data: { data: panel({ venues: [CENTRO] }) } }) : new Promise(resolve => (llegan = resolve)),
+    )
+    await entrar('/my-businesses?venues=id-centro')
+    expect(screen.getByRole('button', { name: 'Sucursales Centro' })).toBeDisabled()
+    await act(async () => llegan({ data: { data: panel() } }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sucursales Centro' })).toBeEnabled())
   })
 
   it('al recargar con una sucursal elegida, el filtro sigue ofreciendo todas', async () => {

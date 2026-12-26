@@ -65,13 +65,16 @@
   "alerts": {
     "title": "Necesita tu atención",
     "allGood": "Todo en orden",
+    "allGoodPast": "El {{dia}} todo estaba en orden.",
     "allGoodRead": "Sin avisos en las sucursales que sí se leyeron.",
+    "allGoodReadPast": "El {{dia}} no había avisos en las sucursales que sí se leyeron.",
     "seeAll": "Ver los {{count}}",
     "shown": "Se muestran {{mostrados}} de {{total}} avisos.",
     "noSales": "No nos ha llegado ninguna venta hecha después de {{desde}} El {{dia}} pasado, en ese rato, llevaba {{esperadas}}.",
     "noSalesPast": "No nos ha llegado ninguna venta hecha después de {{desde}} El {{dia}} anterior, en ese rato, llevaba {{esperadas}}.",
     "terminalOffline": "La terminal «{{terminal}}» no se conecta desde {{desde}}, y la sucursal siguió cobrando.",
     "manyNoSales": "{{cuantas}} de {{total}} sucursales llevan 2 horas o más sin vender",
+    "manyNoSalesPast": "El {{dia}}, {{cuantas}} de {{total}} sucursales llevaban 2 horas o más sin vender",
     "seeVenue": "Ver sucursal",
     "seeTerminal": "Ver terminal",
     "seeWhich": "Ver cuáles",
@@ -115,7 +118,7 @@
     "title": "Productos y servicios más vendidos",
     "sold_one": "{{cantidad}} vendido",
     "sold_other": "{{cantidad}} vendidos",
-    "empty": "Todavía no hay productos vendidos.",
-    "emptyPast": "No hubo productos vendidos."
+    "empty": "Todavía no hay ventas.",
+    "emptyPast": "No hubo ventas."
   }
 }

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useAuth } from '@/context/AuthContext'
 import { estadoDeLectura } from '@/hooks/useDashboardData'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { getBusinessPanel, type PanelDeNegocios, type PanelQuery, type PanelScope } from '@/services/businessPanel.service'
@@ -6,15 +7,18 @@ import { getBusinessPanel, type PanelDeNegocios, type PanelQuery, type PanelScop
 export type { PanelQuery, PanelScope }
 
 export function useBusinessPanel(scope: PanelScope, query: PanelQuery, enabled = true) {
-  const alcance = scope.kind === 'ORGANIZATION' ? scope.organizationId : 'ALL'
+  const { user } = useAuth()
+  // Con la persona: si en esta pestaña entra otra, las cifras de la anterior no son suyas.
+  const alcance = `${user?.id}:${scope.kind === 'ORGANIZATION' ? scope.organizationId : 'ALL'}`
   const q = useQuery({
     queryKey: ['business-panel', alcance, query.period, query.from ?? null, query.to ?? null, query.venueIds ?? null],
-    // Quien dejó de ser dueño (403) se queda sin cifras: es una respuesta vacía y no una falla, para que las de antes no vuelvan tras
-    // otra falla ni al cambiar de fecha.
-    queryFn: ({ signal }) =>
+    // Quien dejó de ser dueño (403) se queda sin cifras. Aquí es una respuesta vacía y no una falla, para que las de antes no vuelvan
+    // tras otra falla; y se borran las otras fechas y sucursales ya leídas, que si no volverían al elegirlas.
+    queryFn: ({ signal, client }) =>
       getBusinessPanel(scope, query, signal).catch((error): null => {
-        if (esSinPermiso(error)) return null
-        throw error
+        if (!esSinPermiso(error)) throw error
+        client.removeQueries({ queryKey: ['business-panel', alcance], type: 'inactive' })
+        return null
       }),
     // Como `keepPreviousData` (al cambiar fechas o sucursales se ve lo anterior), pero nunca las cifras de OTRO negocio.
     placeholderData: (anterior: PanelDeNegocios | null | undefined, consulta) =>

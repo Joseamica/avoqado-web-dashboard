@@ -44,7 +44,7 @@ export function PanelAlerts({
   const aviso = (a: PanelAlert) => {
     if (a.type === 'MANY_NO_SALES') {
       return {
-        titulo: t('alerts.manyNoSales', { cuantas: a.count, total: a.of }),
+        titulo: t(f.deHoy ? 'alerts.manyNoSales' : 'alerts.manyNoSalesPast', { cuantas: a.count, total: a.of, dia: f.periodo }),
         accion: (
           <button type="button" className={ENLACE} onClick={onVerSinVentas}>
             {t('alerts.seeWhich')} <ArrowRight aria-hidden className="h-3.5 w-3.5" />
@@ -97,7 +97,9 @@ export function PanelAlerts({
         {visibles?.length === 0 && (
           <p className="flex items-center gap-2 text-sm">
             <CircleCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            {t(panel.incomplete.length || panel.truncated ? 'alerts.allGoodRead' : 'alerts.allGood')}
+            {panel.incomplete.length || panel.truncated
+              ? t(f.deHoy ? 'alerts.allGoodRead' : 'alerts.allGoodReadPast', { dia: f.periodo })
+              : t(f.deHoy ? 'alerts.allGood' : 'alerts.allGoodPast', { dia: f.periodo })}
           </p>
         )}
         {!!visibles?.length && (

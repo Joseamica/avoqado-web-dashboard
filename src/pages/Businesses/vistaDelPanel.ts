@@ -1,6 +1,9 @@
 import { useCallback, useMemo } from 'react'
 import { DateTime } from 'luxon'
 import { useSearchParams } from 'react-router-dom'
+import { fechaDelNegocio } from '@/components/fechasDelSelector'
+import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
+import { DEFAULT_TIMEZONE } from '@/lib/timezones'
 import type { PanelQuery } from '@/services/businessPanel.service'
 import type { OrdenDeSucursales } from './panelData'
 
@@ -22,11 +25,16 @@ const dia = (valor: string | null) => {
   return fecha?.isValid ? fecha : null
 }
 
+/** «Hoy» en la sucursal que va más adelante: en Cancún empieza una hora antes que en Ciudad de México. */
+function ultimoHoy(zonas: string[]): string {
+  const hoy = (zona: string) => fechaDelNegocio(new Date(), zona, HORA_DE_CORTE).toISODate()
+  return [...new Set(zonas)].map(hoy).filter(Boolean).sort().at(-1) ?? hoy(DEFAULT_TIMEZONE)!
+}
+
 /** La dirección la puede escribir cualquiera: lo que no se entiende se ignora, y nunca llega al SERVIDOR. */
-function leer(params: URLSearchParams): VistaDelPanel {
+function leer(params: URLSearchParams, hoy: string): VistaDelPanel {
   const [desde, hasta] = [dia(params.get('from')), dia(params.get('to'))]
-  // Ya es ese día en algún lugar del mundo: la zona del negocio todavía no se sabe.
-  const yaLlego = desde && desde <= DateTime.utc().plus({ hours: 14 })
+  const yaLlego = desde && desde.toISODate()! <= hoy
   const fechas = yaLlego && hasta && desde <= hasta && hasta.diff(desde, 'days').days < MAX_DIAS
   const venueIds = lista(params.get('venues'))
   const orden = params.get('sort')
@@ -57,9 +65,11 @@ function escribir(antes: URLSearchParams, cambio: Partial<VistaDelPanel>): URLSe
   return params
 }
 
-export function useVistaDelPanel(): [VistaDelPanel, (cambio: Partial<VistaDelPanel>) => void] {
+/** `zonas`: las de sus sucursales, para saber qué día todavía no llega. */
+export function useVistaDelPanel(zonas: string[]): [VistaDelPanel, (cambio: Partial<VistaDelPanel>) => void] {
   const [params, setParams] = useSearchParams()
-  const vista = useMemo(() => leer(params), [params])
+  const hoy = ultimoHoy(zonas)
+  const vista = useMemo(() => leer(params, hoy), [params, hoy])
   const cambiar = useCallback(
     // `replace`: «atrás» sale del panel, no deshace filtros. Y la página no se mueve por cambiar uno.
     (cambio: Partial<VistaDelPanel>) => setParams(antes => escribir(antes, cambio), { replace: true, preventScrollReset: true }),

@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown } from 'lucide-react'
 import { DateTime } from 'luxon'
 import { diasEnteros, fechaDelNegocio } from '@/components/fechasDelSelector'
-import { CheckboxFilterContent } from '@/components/filters/CheckboxFilterContent'
 import { HomeDatePicker, type PresetId } from '@/components/home/HomeDatePicker'
 import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAuth } from '@/context/AuthContext'
 import { useBusinessPanel, type PanelScope } from '@/hooks/useBusinessPanel'
@@ -21,9 +18,9 @@ import { PanelAlerts } from './components/PanelAlerts'
 import { PanelPerformance } from './components/PanelPerformance'
 import { PanelTable, type ListaDelPanel } from './components/PanelTable'
 import { PanelTopProducts } from './components/PanelTopProducts'
+import { PanelVenueFilter } from './components/PanelVenueFilter'
 import type { AbrirSucursal } from './components/VenueLink'
 import { useFormatosDelPanel, zonaDeLaMayoria } from './formatosDelPanel'
-import { negocioDe } from './panelData'
 import { MAX_DIAS, useVistaDelPanel, type VistaDelPanel } from './vistaDelPanel'
 
 interface Props {
@@ -34,27 +31,25 @@ interface Props {
 
 /** Cómo van todos mis negocios (o uno solo), qué está mal y qué sucursal lo explica. */
 export function BusinessPanel(props: Props) {
-  // Otro negocio es otra pantalla: sin la llave, le quedarían el filtro y la búsqueda del anterior.
-  return <Panel key={props.scope.kind === 'ORGANIZATION' ? props.scope.organizationId : 'ALL'} {...props} />
+  const { user } = useAuth()
+  // Otro negocio, u otra persona, es otra pantalla: sin la llave, le quedarían el filtro y la búsqueda del anterior.
+  return <Panel key={`${user?.id}:${props.scope.kind === 'ORGANIZATION' ? props.scope.organizationId : 'ALL'}`} {...props} />
 }
 
 function Panel({ scope, onOpenVenue }: Props) {
   const { t, i18n } = useTranslation('businesses')
   const { user, allVenues } = useAuth()
-  const [vista, cambiarVista] = useVistaDelPanel()
+  // Donde es dueño, según la sesión; la del SUPERADMIN no trae puesto en cada sucursal.
+  const enSesion = allVenues
+    .filter(v => user?.role === StaffRole.SUPERADMIN || v.role === StaffRole.OWNER)
+    .filter(v => scope.kind === 'ALL' || v.organizationId === scope.organizationId)
+  const [vista, cambiarVista] = useVistaDelPanel(enSesion.map(v => v.timezone))
   const [fechaInvalida, setFechaInvalida] = useState<'tooLong' | 'notYet' | null>(null)
 
   // Con unas sucursales elegidas la respuesta sólo trae ésas: el filtro ofrece las de la última lectura completa.
   const [completo, setCompleto] = useState<PanelDeNegocios | null>(null)
   // La dirección puede traer sucursales que no son suyas, y con una sola el SERVIDOR no contesta nada.
-  const suyas = new Set(
-    completo
-      ? completo.venues.map(v => v.venueId)
-      : allVenues
-          .filter(v => v.role === StaffRole.OWNER || v.role === StaffRole.SUPERADMIN)
-          .filter(v => scope.kind === 'ALL' || v.organizationId === scope.organizationId)
-          .map(v => v.id),
-  )
+  const suyas = new Set(completo ? completo.venues.map(v => v.venueId) : enSesion.map(v => v.id))
   const elegidas = vista.venueIds?.filter(id => suyas.has(id))
   const venueIds = elegidas?.length ? elegidas : undefined
   const { period, from, to } = vista
@@ -78,7 +73,10 @@ function Panel({ scope, onOpenVenue }: Props) {
     return () => clearInterval(reloj)
   }, [zona])
   // El panel se quedó abierto de un día para otro y lo nuevo no ha llegado.
-  const deOtroDia = !!panel && diaDe(new Date(panel.asOf)) < hoy
+  const diaDeLasCifras = panel && diaDe(new Date(panel.asOf))
+  const deOtroDia = !!diaDeLasCifras && diaDeLasCifras < hoy
+  // Unas fechas que ya habían terminado cuando se leyeron siguen siendo ésas; «hoy», «ayer» o un mes a la mitad ya cambiaron.
+  const yaCambio = deOtroDia && !(panel.period.kind === 'custom' && panel.period.to < diaDeLasCifras.toISODate()!)
   const suelto = period === 'yesterday' ? hoy.minus({ days: 1 }) : hoy
   const [desde, hasta] = period === 'custom' ? [from!, to!].map(d => DateTime.fromISO(d, { zone: zona })) : [suelto, suelto]
 
@@ -129,7 +127,12 @@ function Panel({ scope, onOpenVenue }: Props) {
             />
           </div>
           {opciones && (opciones.venues.length > 1 || venueIds) && (
-            <Sucursales panel={opciones} elegidas={venueIds} onElegir={venueIds => cambiarVista({ venueIds })} />
+            <PanelVenueFilter
+              panel={opciones}
+              elegidas={venueIds}
+              esperando={!completo && todas.estado === 'cargando'}
+              onElegir={venueIds => cambiarVista({ venueIds })}
+            />
           )}
           <LeyendaDelCorte />
           {fechaInvalida && (
@@ -150,8 +153,7 @@ function Panel({ scope, onOpenVenue }: Props) {
             <div
               data-testid="panel-cuerpo"
               aria-busy={actualizando}
-              // Lo que se ve es de otras fechas o sucursales, o de un «hoy» o «ayer» que ya cambió; unas fechas elegidas no cambian.
-              className={cn('transition-opacity', (actualizando || (deOtroDia && panel.period.kind !== 'custom')) && 'opacity-50')}
+              className={cn('transition-opacity', (actualizando || yaCambio) && 'opacity-50')}
             >
               <Cuerpo
                 panel={panel}
@@ -212,54 +214,6 @@ function Encabezado({
       </div>
       <p>{f.contra}</p>
     </div>
-  )
-}
-
-/** «Sucursales: Todas». Sin ninguna elegida no hay nada que enseñar: no se puede aplicar. */
-function Sucursales({
-  panel,
-  elegidas,
-  onElegir,
-}: {
-  panel: PanelDeNegocios
-  elegidas?: string[]
-  onElegir: (venueIds: string[] | undefined) => void
-}) {
-  const { t } = useTranslation('businesses')
-  const [abierto, setAbierto] = useState(false)
-  const opciones = panel.venues.map(v => ({
-    value: v.venueId,
-    label: [v.name, negocioDe(panel, v.organizationId)].filter(Boolean).join(' · '),
-  }))
-  const cuales = !elegidas
-    ? t('venues.all')
-    : elegidas.length === 1
-      ? panel.venues.find(v => v.venueId === elegidas[0])?.name
-      : String(elegidas.length)
-  return (
-    <Popover open={abierto} onOpenChange={setAbierto}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" className="h-10 max-w-full gap-2 rounded-full border-input px-4 font-normal md:h-9">
-          <span className="text-muted-foreground">{t('venues.label')}</span> <span className="truncate font-semibold">{cuales}</span>
-          <ChevronDown aria-hidden className="h-3.5 w-3.5 opacity-60" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="w-72 p-0 max-md:[&_button:not([role=checkbox])]:h-10 max-md:[&_label]:min-h-10 max-md:[&_input]:h-10"
-      >
-        <CheckboxFilterContent
-          title={t('venues.title')}
-          options={opciones}
-          selectedValues={elegidas ?? opciones.map(o => o.value)}
-          onApply={valores => onElegir(valores.length === opciones.length ? undefined : valores)}
-          onClose={() => setAbierto(false)}
-          searchable={opciones.length > 8}
-          searchPlaceholder={t('venues.search')}
-          alMenosUna={t('venues.atLeastOne')}
-        />
-      </PopoverContent>
-    </Popover>
   )
 }
 

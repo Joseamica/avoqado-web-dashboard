@@ -4,7 +4,8 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useBusinessPanel, type PanelQuery, type PanelScope } from '../useBusinessPanel'
 
-const m = vi.hoisted(() => ({ get: vi.fn() }))
+const m = vi.hoisted(() => ({ get: vi.fn(), user: { id: 'ana' } }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: m.user }) }))
 vi.mock('@/api', async original => ({ ...(await original<object>()), default: { get: (...a: unknown[]) => m.get(...a) } }))
 
 const TODOS: PanelScope = { kind: 'ALL' }
@@ -183,6 +184,23 @@ describe('useBusinessPanel', () => {
     enCamino()
     rerender({ scope: TODOS, query: AYER })
     expect(result.current).toMatchObject({ panel: null, estado: 'cargando', actualizando: false })
+  })
+
+  it('un 403 borra también las fechas ya vistas de ese negocio, y no las de otro', async () => {
+    const NEGOCIO: PanelScope = { kind: 'ORGANIZATION', organizationId: 'org-1' }
+    m.get.mockResolvedValueOnce(respuesta('otro')).mockResolvedValueOnce(respuesta('hoy')).mockRejectedValue(SIN_PERMISO)
+    const { result, rerender } = montar(NEGOCIO)
+    await waitFor(() => expect(result.current.panel).toEqual({ asOf: 'otro' }))
+    rerender({ scope: TODOS, query: HOY })
+    await waitFor(() => expect(result.current.panel).toEqual({ asOf: 'hoy' }))
+    rerender({ scope: TODOS, query: AYER })
+    await waitFor(() => expect(result.current.estado).toBe('caido'))
+
+    enCamino()
+    rerender({ scope: TODOS, query: HOY })
+    expect(result.current).toMatchObject({ panel: null, estado: 'cargando' })
+    rerender({ scope: NEGOCIO, query: HOY })
+    expect(result.current.panel).toEqual({ asOf: 'otro' })
   })
 
   it('después de un 403, las cifras no vuelven tras otra falla ni al cambiar de fecha', async () => {

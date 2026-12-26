@@ -65,13 +65,16 @@
   "alerts": {
     "title": "Needs your attention",
     "allGood": "All good",
+    "allGoodPast": "Everything was fine on {{dia}}.",
     "allGoodRead": "No alerts at the locations we could read.",
+    "allGoodReadPast": "On {{dia}} there were no alerts at the locations we could read.",
     "seeAll": "See all {{count}}",
     "shown": "Showing {{mostrados}} of {{total}} alerts.",
     "noSales": "No sales made after {{desde}} have reached us. Last {{dia}}, over the same stretch, it had {{esperadas}}.",
     "noSalesPast": "No sales made after {{desde}} have reached us. The previous {{dia}}, over the same stretch, it had {{esperadas}}.",
     "terminalOffline": "Terminal “{{terminal}}” hasn't connected since {{desde}}, and the location kept charging customers.",
     "manyNoSales": "{{cuantas}} of {{total}} locations have gone 2 hours or more without a sale",
+    "manyNoSalesPast": "On {{dia}}, {{cuantas}} of {{total}} locations had gone 2 hours or more without a sale",
     "seeVenue": "See location",
     "seeTerminal": "See terminal",
     "seeWhich": "See which",
@@ -115,7 +118,7 @@
     "title": "Top-selling products and services",
     "sold_one": "{{cantidad}} sold",
     "sold_other": "{{cantidad}} sold",
-    "empty": "No products sold yet.",
-    "emptyPast": "No products were sold."
+    "empty": "No sales yet.",
+    "emptyPast": "There were no sales."
   }
 }
