@@ -741,6 +741,19 @@ describe('BusinessPanel', () => {
     await waitFor(() => expect(titulo()).toHaveTextContent('Negocio Sur'))
   })
 
+  it('con otro negocio que todavía no vende, el SERVIDOR lo manda al que sí: cada panel lleva su nombre', async () => {
+    const titulo = () => screen.getByRole('heading', { level: 1 })
+    const organizations = [
+      { id: 'a', name: 'Negocio Norte' },
+      { id: 'b', name: 'Negocio Sur' },
+    ]
+    m.user = { businessPanel: { entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations } }
+    const { cambiarDe } = await abrir({}, NORTE)
+    expect(titulo()).toHaveTextContent('Negocio Norte')
+    cambiarDe({ kind: 'ORGANIZATION', organizationId: 'b' })
+    expect(titulo()).toHaveTextContent('Negocio Sur')
+  })
+
   it('lo más vendido: null lo dice y no sale vacío', async () => {
     await abrir({ topProducts: null })
     const vendido = () => within(screen.getByRole('region', { name: 'Productos y servicios más vendidos hoy' }))

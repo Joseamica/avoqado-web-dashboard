@@ -53,15 +53,16 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
   const [desplegados, setDesplegados] = useState<Record<string, 'primeras' | 'todas' | undefined>>({})
 
   const entry = user?.businessPanel?.entry
-  const todo = !entry
-    ? null
-    : entry.kind === 'ALL'
-      ? { to: '/my-businesses', name: t('businesses:title.all') }
-      : { to: `/organizations/${entry.organizationId}`, name: t('businesses:title.one') }
-  const buscando = texto.trim() !== ''
-  const enOrden = [...negocios].sort((a, b) => Number(b.id === orgId) - Number(a.id === orgId))
   // Con un solo negocio, «Todas mis sucursales» ya es su renglón.
   const sinRenglon = negocios.length === 1 && entry?.kind === 'ORGANIZATION'
+  const todo =
+    entry?.kind === 'ALL'
+      ? { to: '/my-businesses', name: t('businesses:title.all') }
+      : sinRenglon
+        ? { to: `/organizations/${entry.organizationId}`, name: t('businesses:title.one') }
+        : null // con otro negocio que todavía no vende, contaría las de los dos y abriría sólo uno
+  const buscando = texto.trim() !== ''
+  const enOrden = [...negocios].sort((a, b) => Number(b.id === orgId) - Number(a.id === orgId))
   const sePliegan = !buscando && negocios.length > 1
 
   const alternar = (abre: boolean) => {

@@ -37,6 +37,7 @@ const sucursal = (name: string, organizationId = 'a', o: Record<string, unknown>
 const CENTRO = sucursal('Centro')
 const TODAS = [CENTRO, sucursal('Jardín'), sucursal('Almacén'), sucursal('Puerto', 'b'), sucursal('Esquina', 'c', { role: 'WAITER' })]
 const ALL = { entry: { kind: 'ALL' }, organizations: [] } as BusinessPanel
+const SOLO_A = { entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations: [] } as BusinessPanel
 
 const Donde = () => <output data-testid="ruta">{useLocation().pathname}</output>
 const ruta = () => screen.getByTestId('ruta').textContent
@@ -79,15 +80,15 @@ beforeEach(() => {
 
 describe('selector de quien tiene varias sucursales', () => {
   it('entry ALL: primer renglón «Todos mis negocios»; ORGANIZATION: «Todas mis sucursales»; null o sin campo: no sale', async () => {
-    const casos: [BusinessPanel | null | undefined, string | null, string | null][] = [
+    const casos: [BusinessPanel | null | undefined, string | null, string | null, typeof TODAS?][] = [
       [ALL, 'Todos mis negocios', '/my-businesses'],
-      [{ entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations: [] }, 'Todas mis sucursales', '/organizations/a'],
+      [SOLO_A, 'Todas mis sucursales', '/organizations/a', TODAS.slice(0, 3)],
       [{ entry: null, organizations: [] }, null, null],
       [null, null, null],
       [undefined, null, null],
     ]
-    for (const [campo, nombre, destino] of casos) {
-      const { unmount } = montar(campo)
+    for (const [campo, nombre, destino, suyas] of casos) {
+      const { unmount } = montar(campo, suyas)
       const lista = await abrir()
       if (nombre) {
         expect(renglones(lista)[0]).toContain(nombre)
@@ -256,8 +257,18 @@ describe('selector de quien tiene varias sucursales', () => {
   })
 
   it('con un solo negocio no se repite su renglón: «Todas mis sucursales» y sus sucursales', async () => {
-    montar({ entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations: [] }, TODAS.slice(0, 3))
+    montar(SOLO_A, TODAS.slice(0, 3))
     expect(renglones(await abrir())).toEqual(['Todas mis sucursales3 sucursales', 'Almacén', 'Centro', 'Jardín'])
+  })
+
+  // Aquel renglón contaba las sucursales de los dos y abría sólo el que ya vende.
+  it('con otro negocio que todavía no vende no sale «Todas mis sucursales»: un renglón por negocio, y cada uno abre el suyo', async () => {
+    montar(SOLO_A, TODAS.slice(0, 4))
+    const lista = await abrir()
+    expect(lista.queryByText(/^Tod[oa]s mis/)).toBeNull()
+    expect(lista.getByRole('option', { name: /Negocio Norte/ })).toHaveTextContent('3 sucursales')
+    await userEvent.click(lista.getByRole('option', { name: /Negocio Sur/ }))
+    expect(ruta()).toBe('/organizations/b')
   })
 })
 

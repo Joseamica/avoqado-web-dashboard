@@ -96,7 +96,8 @@ function Panel({ scope, onOpenVenue }: Props) {
   const titulo = () => {
     if (scope.kind === 'ALL') return t('title.all')
     const suyos = user?.businessPanel
-    if (suyos?.entry?.kind === 'ORGANIZATION') return t('title.one') // sólo tiene ése: no hay de cuál distinguirlo
+    // Sólo tiene ése: no hay de cuál distinguirlo. Con otro que todavía no vende, la entrada también es de uno solo.
+    if (suyos?.entry?.kind === 'ORGANIZATION' && suyos.organizations.length < 2) return t('title.one')
     const conocidos = [...(suyos?.organizations ?? []), ...((panel ?? completo)?.organizations ?? [])]
     return conocidos.find(o => o.id === scope.organizationId)?.name ?? t('venues.label')
   }
