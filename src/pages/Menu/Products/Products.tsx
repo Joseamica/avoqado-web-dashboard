@@ -672,7 +672,7 @@ export default function Products() {
       if (!respuesta) return
       toast({
         title: t('products.toasts.saved'),
-        description: 'Stock adjusted successfully',
+        description: t('inventory:rawMaterials.messages.stockAdjusted'),
       })
     },
     onError: (error: any) => {
@@ -687,7 +687,7 @@ export default function Products() {
       const planDelInventario = planQueTrae('INVENTORY_TRACKING')
       toast({
         title: rechazoDePlan ? (planDelInventario ? t('products.toasts.adjustStockPremiumTitle', { plan: planDelInventario.plan }) : t('billing:featureGate.notInPlans')) : tCommon('error'),
-        description: rechazoDePlan ? t('products.toasts.adjustStockPremium') : error.response?.data?.message || 'Failed to adjust stock',
+        description: rechazoDePlan ? t('products.toasts.adjustStockPremium') : error.response?.data?.message || t('inventory:adjustOnce.failed'),
         variant: 'destructive',
       })
     },

@@ -158,7 +158,7 @@ describe('AdjustInventoryStockDialog', () => {
     await new Promise(r => setTimeout(r, RATO_DEL_DOBLE_CLIC_MS + 50)) // el candado del doble clic
     cantidad('2')
     await user.click(guardar())
-    expect(await screen.findByText(/Alguien ya guardó un ajuste igual de Coca 600 \(\+2\)/)).toBeInTheDocument()
+    expect(await screen.findByText(/alguien ya guardó un ajuste igual de Coca 600 \(\+2\)/)).toBeInTheDocument()
     await contestar(es.adjustOnce.no)
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledTimes(2))
     const llaves = adjustStock.mock.calls.map(c => c[3])

@@ -1,8 +1,8 @@
 {
   "adjustOnce": {
     "repeatedTitle": "Is this another adjustment?",
-    "someone": "Someone",
-    "repeated": "{{who}} already saved the same adjustment for {{item}} ({{quantity}}) at {{time}}.",
+    "someone": "someone",
+    "repeated": "At {{time}}, {{who}} already saved the same adjustment for {{item}} ({{quantity}}).",
     "repeatedMany": "That makes {{count}} equal ones in the last few hours.",
     "repeatedHint": "If it's the same one, there's no need to save it again.",
     "no": "No, it was already there",
@@ -14,6 +14,7 @@
     "retry": "Retry",
     "close": "Close",
     "unsureClosed": "Check the stock of {{item}} before adjusting it again.",
+    "failed": "The stock couldn't be adjusted. Try again.",
     "alreadySavedTitle": "The previous adjustment had been saved",
     "alreadySaved": "What you just changed wasn't saved. Check the stock of {{item}} and, if something is missing, adjust it again."
   },

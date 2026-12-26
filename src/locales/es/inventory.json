@@ -1,8 +1,8 @@
 {
   "adjustOnce": {
     "repeatedTitle": "¿Es otro ajuste?",
-    "someone": "Alguien",
-    "repeated": "{{who}} ya guardó un ajuste igual de {{item}} ({{quantity}}) a las {{time}}.",
+    "someone": "alguien",
+    "repeated": "A las {{time}}, {{who}} ya guardó un ajuste igual de {{item}} ({{quantity}}).",
     "repeatedMany": "Van {{count}} iguales en las últimas horas.",
     "repeatedHint": "Si es el mismo, no hace falta guardarlo otra vez.",
     "no": "No, ya estaba",
@@ -14,6 +14,7 @@
     "retry": "Reintentar",
     "close": "Cerrar",
     "unsureClosed": "Revisa las existencias de {{item}} antes de volver a ajustar.",
+    "failed": "No se pudo ajustar la existencia. Inténtalo otra vez.",
     "alreadySavedTitle": "El ajuste anterior sí se había guardado",
     "alreadySaved": "Lo que acabas de cambiar no se guardó. Revisa las existencias de {{item}} y, si falta algo, ajústalas otra vez."
   },

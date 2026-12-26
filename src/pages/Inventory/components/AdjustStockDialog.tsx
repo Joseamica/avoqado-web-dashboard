@@ -116,7 +116,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
     onError: (error: any) => {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Failed to adjust stock',
+        description: error.response?.data?.message || t('adjustOnce.failed'),
         variant: 'destructive',
       })
     },
