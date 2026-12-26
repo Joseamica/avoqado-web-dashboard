@@ -1,6 +1,6 @@
 import api from '@/api'
 import type { AmountFilter } from '@/components/filters'
-import type { PaymentsSummaryData } from '@/pages/Payment/paymentSummary'
+import type { PaymentStatusTab, PaymentsSummaryData } from '@/pages/Payment/paymentSummary'
 import type { Payment } from '@/types'
 import type { CardRefund, CardRefundResolveMethod, CardRefundResult } from '@/types/onlineOrdering'
 
@@ -25,8 +25,8 @@ export const SIN_APARATO = 'none'
 export type PaymentDevice = { id: string; name: string | null }
 
 /**
- * Los filtros que la pantalla aplicaba en el navegador sobre 10,000 filas y que ahora
- * viajan al resumen (2026-09-01): rangos de subtotal/propina/total, internacional y marca.
+ * Los filtros que la pantalla aplicaba en el navegador: rangos de subtotal/propina/total, internacional y marca. Viajan al
+ * resumen desde el 2026-09-01, y a la lista y su archivo desde hz:fe08a09c:D1.
  */
 export interface PaymentClientFilters {
   subtotal?: AmountFilter | null
@@ -46,7 +46,14 @@ export interface PaymentFilterOptions {
   devices?: PaymentDevice[]
 }
 
-export const getPayments = async (venueId: string, page: number, pageSize: number, filters: PaymentListFilters = {}) => {
+export const getPayments = async (
+  venueId: string,
+  page: number,
+  pageSize: number,
+  filters: PaymentListFilters = {},
+  client: PaymentClientFilters = {},
+  statusTab: PaymentStatusTab = 'all',
+) => {
   const response = await api.get<{ data: Payment[]; meta?: { total?: number; totalPages?: number; page?: number; legacyUnavailable?: true } }>(
     `/api/v1/dashboard/venues/${venueId}/payments`,
     {
@@ -55,6 +62,8 @@ export const getPayments = async (venueId: string, page: number, pageSize: numbe
         pageSize,
         responseMode: 'paginated-v1',
         ...listFilterParams(filters),
+        ...clientFilterParams(client),
+        ...statusTabParams(statusTab),
       },
     },
   )
@@ -93,6 +102,9 @@ export function clientFilterParams(client: PaymentClientFilters): Record<string,
     ...(client.cardBrands && client.cardBrands.length > 0 && { cardBrands: client.cardBrands.join(',') }),
   }
 }
+
+/** La pestaña, sólo en la lista y su archivo: el resumen cuenta todas. «Todas» no manda nada. */
+export const statusTabParams = (tab: PaymentStatusTab): Record<string, string> => (tab === 'all' ? {} : { statusTab: tab })
 
 export const getPaymentsSummary = async (venueId: string, filters: PaymentListFilters, client: PaymentClientFilters) => {
   const response = await api.get<{ success: boolean; data: PaymentsSummaryData }>(`/api/v1/dashboard/venues/${venueId}/payments/summary`, {

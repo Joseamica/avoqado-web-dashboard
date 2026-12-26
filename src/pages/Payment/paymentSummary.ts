@@ -16,8 +16,8 @@
  *    excluyendo los reembolsos, que ya tienen su pestaña.
  *  - «Pendientes»: antes PENDING|PARTIAL (PARTIAL no existe); ahora PENDING|PROCESSING.
  *    El listado excluye PENDING, así que en la práctica es PROCESSING.
- * `paymentTabOfRow` aplica la MISMA regla a las filas cargadas en la tabla, para que la
- * pestaña y la tabla nunca se contradigan.
+ * La tabla y su archivo piden la pestaña al SERVIDOR (`statusTab`), que tiene la misma regla
+ * (`paymentsClientSqlScope`, hz:fe08a09c:D1): si cambias una, cambia la otra.
  */
 
 export interface PaymentSummaryGroup {
@@ -31,7 +31,7 @@ export interface PaymentSummaryGroup {
 export interface PaymentsSummaryData {
   /** Sólo con los filtros del servidor (fechas, cuentas, métodos, orígenes, personal, búsqueda). */
   groups: PaymentSummaryGroup[]
-  /** Además con los filtros del navegador (subtotal, propina, total, internacional, marca). */
+  /** Además con `PaymentClientFilters` (subtotal, propina, total, internacional, marca). */
   filteredGroups: PaymentSummaryGroup[]
   total: number
   filteredTotal: number
