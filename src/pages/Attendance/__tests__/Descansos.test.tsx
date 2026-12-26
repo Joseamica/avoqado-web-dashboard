@@ -180,6 +180,20 @@ describe('corregir', () => {
 })
 
 describe('quitar', () => {
+  it('🔴 promete las horas que van a quedar: 6:00:12 a 14:00:40 son 8 h 1 min, aunque lo guardado venga redondeado', () => {
+    montar(
+      checada({
+        clockInTime: iso('06:00:12'),
+        clockOutTime: iso('14:00:40'),
+        totalHours: 6.84,
+        breaks: [descanso('10:00', '10:50'), descanso('12:00', '12:20', { id: 'b2' })],
+      }),
+    )
+    fireEvent.click(screen.getAllByText('break.fix')[0])
+    fireEvent.click(screen.getByText('break.remove'))
+    expect(screen.getByText(/break\.worked/)).toHaveTextContent('\\"hours\\":7,\\"minutes\\":40')
+  })
+
   it('pide confirmarlo aparte y manda null', async () => {
     montar(checada())
     fireEvent.click(screen.getByText('break.fix'))

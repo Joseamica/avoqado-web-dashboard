@@ -122,8 +122,11 @@ function CorregirDescanso({
   const minutos = (x: DateTime, y: DateTime) => Math.max(0, (Math.min(+y, +salida) - Math.max(+x, +entrada)) / 60_000)
   const texto = (min: number) => t('hoursMinutes', { hours: Math.floor(Math.round(min) / 60), minutes: Math.round(min) % 60 })
   const nuevos = quitando || !de || !a ? 0 : minutos(de, a)
-  const trabajadas =
-    entry.clockOutTime && antesA && entry.totalHours != null ? Number(entry.totalHours) * 60 + minutos(antesDe, antesA) - nuevos : null
+  // La misma cuenta que hace el servidor al guardar, con sus dos decimales: lo que aquí se promete es lo que queda.
+  const deOtros = (entry.breaks ?? [])
+    .filter(b => b.id !== descanso.id)
+    .reduce((total, b) => total + minutos(local(b.startTime), b.endTime ? local(b.endTime) : salida), 0)
+  const trabajadas = entry.clockOutTime ? Number(((minutos(entrada, salida) - deOtros - nuevos) / 60).toFixed(2)) * 60 : null
 
   const esMia = entry.staffId === user?.id
   const porque = motivo === 'other' ? otro.trim() : motivo && t(`break.reasons.${motivo}`)
