@@ -2268,12 +2268,25 @@ it('renglón con lo que falta cerrado: junto a lo pedido dice «pediste 10 (1 ce
   expect(within(screen.getByText('Azucar').closest('tr')!).queryByText(/details\.closedNote/)).toBeNull()
 })
 
-it('hz:77bc0e80:D45 · un borrador se puede recibir, pero no ofrece «Dañado» ni «No se tramitará»: sacaban la orden de borrador sin avisarle al proveedor', async () => {
-  mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+// hz:77bc0e80:D45: con «Dañado» o «No se tramitará» la orden pasaba a «Recibida Parcialmente» sin haberle avisado al proveedor.
+it.each([PurchaseOrderStatus.DRAFT, PurchaseOrderStatus.APPROVED])(
+  'en %s nadie le ha pedido la orden al proveedor: se puede recibir, pero no ofrece «Dañado» ni «No se tramitará»',
+  async status => {
+    mount({ ...order, orderNumber: 'PO-1', status })
+    const renglonDeHarina = (await screen.findByText('Harina')).closest('tr')!
+    const botones = within(renglonDeHarina).getAllByRole('button')
+    expect(botones.map(b => b.textContent)).toEqual(['actions.receive'])
+  },
+)
+
+it.each([
+  ['PO-1', PurchaseOrderStatus.SENT],
+  ['PO-1', PurchaseOrderStatus.CONFIRMED],
+  ['PO-1', PurchaseOrderStatus.SHIPPED],
+  ['PO-1', PurchaseOrderStatus.PARTIAL],
+  ['XML-cfactura', PurchaseOrderStatus.APPROVED],
+])('%s en %s: el proveedor ya sabe del pedido, y sí ofrece los tres puntos', async (orderNumber, status) => {
+  mount({ ...order, orderNumber, status })
   const renglonDeHarina = (await screen.findByText('Harina')).closest('tr')!
-  expect(
-    within(renglonDeHarina)
-      .getAllByRole('button')
-      .map(b => b.textContent),
-  ).toEqual(['actions.receive'])
+  expect(within(renglonDeHarina).getAllByRole('button')).toHaveLength(2)
 })

@@ -243,9 +243,9 @@ it.each([
   expect(releer).toHaveBeenCalledWith({ queryKey: ['purchase-order', 'venue', 'po'] })
 })
 
-it('con algo capturado sin guardar, «Crear Orden» espera a que se guarde: el correo no lo llevaría', () => {
+it('con una recepción capturada sin guardar, «Crear Orden» sigue activo: al guardarla primero, la orden saldría de Borrador sin correo', () => {
   montarOrden({ status: PurchaseOrderStatus.DRAFT }, true)
-  expect(screen.getByRole('button', { name: 'wizard.submit' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'wizard.submit' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'actions.save' })).toBeEnabled()
 })
 

@@ -4,7 +4,13 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
-import { guardadoSinConfirmar, purchaseOrderService, PurchaseOrderStatus, puedeCerrarLoQueFalta } from '@/services/purchaseOrder.service'
+import {
+  guardadoSinConfirmar,
+  purchaseOrderService,
+  PurchaseOrderStatus,
+  puedeCerrarLoQueFalta,
+  vieneDeUnaFactura,
+} from '@/services/purchaseOrder.service'
 import type { PurchaseOrder } from '@/services/purchaseOrder.service'
 import { Button } from '@/components/ui/button'
 import {
@@ -479,14 +485,11 @@ export function POActions({
             </Button>
           )}
           {puedeEditar && (
-            // Con algo capturado sin guardar, primero «Guardar»: el correo no lo llevaría.
-            <Button onClick={() => confirmar('messages.createSuccess')} disabled={isLoading || recargando || hasUnsavedChanges}>
+            // También con una recepción capturada sin guardar: el correo lleva lo pedido, y guardarla primero saca la orden de Borrador.
+            <Button onClick={() => confirmar('messages.createSuccess')} disabled={isLoading || recargando}>
               {confirmMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('wizard.submit')}
             </Button>
-          )}
-          {puedeEditar && hasUnsavedChanges && (
-            <span className="text-xs text-muted-foreground">{t('actions.closeRemainingSaveFirst')}</span>
           )}
           {guardarButton}
           <MoreActionsDropdown />
@@ -546,9 +549,8 @@ export function POActions({
     case PurchaseOrderStatus.APPROVED:
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
-          {/* La compra hecha desde un CFDI (folio `XML-…`) ya la surtió el proveedor: no sale correo, y «Enviada» impedía recibirla
-              desde su factura. */}
-          {puedeEditar && !purchaseOrder.orderNumber?.startsWith('XML-') && (
+          {/* En «Enviada» ya no se podía recibir desde su factura. */}
+          {puedeEditar && !vieneDeUnaFactura(purchaseOrder) && (
             <Button onClick={enviar} disabled={isLoading}>
               {sendMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('actions.sendToSupplier')}

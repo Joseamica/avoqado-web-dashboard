@@ -21,6 +21,7 @@ import {
   nombreDelRenglon,
   waitingForPurchaseOrderDelivery,
   cerradoDelRenglon,
+  vieneDeUnaFactura,
 } from '@/services/purchaseOrder.service'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -715,6 +716,11 @@ export default function PurchaseOrderDetailPage() {
   // D56: «Recibir» sólo donde hay «Guardar» (los estados que acepta receive-delivery) y con permiso: en una cancelada, por
   // aprobar o rechazada se capturaba la cantidad y no había cómo guardarla.
   const puedeRecibir = can('inventory:update') && !['PENDING_APPROVAL', 'REJECTED', 'RECEIVED', 'CANCELLED'].includes(purchaseOrder.status)
+  // hz:77bc0e80:D45: todavía no se le pide al proveedor. «Dañado» o «No se tramitará» la pasaban a «Recibida Parcialmente» y él nunca se
+  // enteraba; el renglón que no se quiere se quita con «Editar» en el borrador.
+  const sinPedir =
+    purchaseOrder.status === PurchaseOrderStatus.DRAFT ||
+    (purchaseOrder.status === PurchaseOrderStatus.APPROVED && !vieneDeUnaFactura(purchaseOrder))
   if (autoReview?.state === 'PENDING') {
     return (
       <AutoReorderReviewPanel
@@ -1078,9 +1084,7 @@ export default function PurchaseOrderDetailPage() {
                               <Button variant="ghost" size="sm" className="underline" onClick={() => openReceiveDialog(item)}>
                                 {t('actions.receive')}
                               </Button>
-                              {/* Un borrador todavía no se le pide a nadie: el renglón que no se quiere se quita con «Editar». Con «No se
-                                  tramitará» la orden pasaba a «Recibida Parcialmente» y el proveedor nunca se enteraba. */}
-                              {purchaseOrder.status !== PurchaseOrderStatus.DRAFT && (
+                              {!sinPedir && (
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
                                     <Button variant="ghost" size="icon" className="h-8 w-8">
