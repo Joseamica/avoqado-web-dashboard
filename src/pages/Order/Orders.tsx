@@ -348,7 +348,7 @@ export default function Orders() {
     refetchOnWindowFocus: true,
     enabled: !esperandoAnulados,
   })
-  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
+  const { data, isLoading, fetchNextPage, hasNextPage, isFetching } = listQuery
 
   // Flat list of loaded orders across all pages — fed to DataTable.
   const ordersLoaded = useMemo<Order[]>(() => {
@@ -1474,9 +1474,9 @@ export default function Orders() {
             fetchedCount={ordersLoaded.length}
             totalCount={totalOrders || undefined}
             hasMore={!!hasNextPage}
-            isFetching={isFetchingNextPage}
-            // Sin cancelar la relectura que ya iba: la tabla se quedaba sin la venta nueva y con otra repetida (hz:15ec4b14:D3).
-            onLoadMore={() => fetchNextPage({ cancelRefetch: false })}
+            // También mientras se relee: pedir otra página cancelaría la relectura y se perdería la venta nueva (hz:15ec4b14:D3).
+            isFetching={isFetching}
+            onLoadMore={() => fetchNextPage()}
             // Al tope de filas, las que no caben se ofrecen por «Exportar» (el mismo diálogo), nunca se truncan en silencio.
             onExportClick={exportarBloqueado ? undefined : () => setExportOpen(true)}
             softCap={SOFT_CAP}
@@ -1736,8 +1736,6 @@ export default function Orders() {
 
       {/* Advanced export dialog — date range, columns, format. Backend streams the file. */}
       <ExportDialog
-        // El diálogo toma su periodo al montarse: con otro periodo en la tabla, se estrena.
-        key={`${dateRange.from.getTime()}-${dateRange.to.getTime()}`}
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         title={t('export.title', { defaultValue: 'Exportar ventas' })}

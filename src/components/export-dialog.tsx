@@ -96,6 +96,12 @@ export function ExportDialog({
   const { toast } = useToast()
 
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({ from: initialDateFrom, to: initialDateTo })
+  // Cada vez que se abre propone el periodo de la tabla, que pudo cambiar; las columnas y el formato se quedan como los dejó.
+  const [estabaAbierto, setEstabaAbierto] = useState(open)
+  if (open !== estabaAbierto) {
+    setEstabaAbierto(open)
+    if (open) setDateRange({ from: initialDateFrom, to: initialDateTo })
+  }
   const [selectedColumns, setSelectedColumns] = useState<Set<string>>(
     () => new Set(columns.filter(c => c.defaultSelected ?? true).map(c => c.id)),
   )
