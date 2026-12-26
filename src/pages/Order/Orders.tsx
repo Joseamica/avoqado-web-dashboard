@@ -70,7 +70,6 @@ import {
   filtroDeEstadoAlBorrar,
   numeroDeCancelados,
   orderCardsForTab,
-  orderRowMatchesTab,
   orderTabCountsConCanceladas,
   statusesDelListado,
 } from './orderSummary'
@@ -304,7 +303,13 @@ export default function Orders() {
   // «Exportar» tampoco mientras esa lectura se vuelve a pedir: la respuesta nueva puede quitar la marca, y durante la espera
   // `isFetchedAfterMount` y `status` siguen diciendo lo de antes (Codex A r2 · R2). `fetchStatus` y no `isFetching`: sin red la
   // relectura queda en `paused` y `isFetching` es falso (Codex A r3 · R2). La tabla sí sigue con lo que ya tenía.
-  const exportarBloqueado = esperandoAnulados || (conAnulados && summaryQuery.fetchStatus !== 'idle')
+  const listStatuses = useMemo(
+    () => statusesDelListado(activeStatusTab, statusFilter, conAnulados),
+    [activeStatusTab, statusFilter, conAnulados],
+  )
+  // La pestaña y el filtro de estado no comparten ninguno («Activos» + «Completado»): no hay ventas que pedir ni que exportar.
+  const ningunaVenta = listStatuses?.length === 0
+  const exportarBloqueado = ningunaVenta || esperandoAnulados || (conAnulados && summaryQuery.fetchStatus !== 'idle')
   useEffect(() => {
     if (!conAnulados || resumenVigente === undefined) return
     if (resumenVigente.withVoids === true) {
@@ -318,11 +323,8 @@ export default function Orders() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conAnulados, resumenVigente])
 
-  // Multi-select filters, date range and search are sent to backend so pagination
-  // respects them. Infinite query stitches pages 1, 2, 3... on scroll/load-more.
-  // Amount filters (total/tip) remain client-side — backend does not support them yet.
-  // hz:e9a77248:D4: el SERVIDOR deja fuera CANCELLED si no se le piden estados; en la pestaña «Cancelados» se le piden.
-  const listStatuses = useMemo(() => statusesDelListado(activeStatusTab, statusFilter), [activeStatusTab, statusFilter])
+  // TODOS los filtros (también la pestaña, el importe y la propina: hz:0dc01bdd:D7) los aplica el SERVIDOR, para que la lista, su
+  // total y el archivo exportado traigan las mismas ventas. Infinite query stitches pages 1, 2, 3... on scroll/load-more.
   const listQuery = useInfiniteQuery({
     queryKey: [
       'orders-infinite',
@@ -334,9 +336,12 @@ export default function Orders() {
       dateRange,
       debouncedSearchTerm,
       conAnulados,
+      totalFilter,
+      tipFilter,
     ],
     initialPageParam: 1,
-    queryFn: async ({ pageParam }) => {
+    queryFn: async ({ pageParam }): Promise<{ data: Order[]; meta?: { total?: number; totalPages?: number; page?: number } }> => {
+      if (ningunaVenta) return { data: [], meta: { total: 0 } }
       const response = await orderService.getOrders(
         venueId,
         { pageIndex: (pageParam as number) - 1, pageSize: PAGE_SIZE },
@@ -349,9 +354,11 @@ export default function Orders() {
           startDate: dateRange.from.toISOString(),
           endDate: dateRange.to.toISOString(),
           withVoids: conAnulados || undefined,
+          total: totalFilter,
+          tip: tipFilter,
         },
       )
-      return response as { data: Order[]; meta?: { total?: number; totalPages?: number; page?: number } }
+      return response
     },
     getNextPageParam: (lastPage, allPages) => {
       const loadedSoFar = allPages.reduce((sum, p) => sum + (p.data?.length || 0), 0)
@@ -934,63 +941,11 @@ export default function Orders() {
     })
   }, [columns, visibleColumns])
 
-  // Filter and sort data before displaying
+  // Sólo ordena lo cargado: los filtros los aplica el SERVIDOR (arriba, en `listQuery`).
   const sortedData = useMemo(() => {
-    let orders: Order[] = ordersLoaded
+    if (!sortField) return ordersLoaded
 
-    // Status tab filter — la MISMA regla que usan los conteos de las pestañas (orderSummary.ts).
-    if (activeStatusTab !== 'all') {
-      orders = orders.filter((o: Order) => orderRowMatchesTab(o, activeStatusTab))
-    }
-
-    // NOTE: status/type/table/waiter/search multi-select filters are applied server-side
-    // via query params so pagination respects them. Client-side filtering here would only
-    // filter within the current paginated page — which misses records on other pages.
-    // Amount filters (total/tip) remain client-side because the backend does not yet
-    // support them.
-    // Total amount filter
-    if (totalFilter) {
-      orders = orders.filter((o: Order) => {
-        const total = Number(o.total) || 0
-        switch (totalFilter.operator) {
-          case 'gt':
-            return total > (totalFilter.value || 0)
-          case 'lt':
-            return total < (totalFilter.value || 0)
-          case 'eq':
-            return total === (totalFilter.value || 0)
-          case 'between':
-            return total >= (totalFilter.value || 0) && total <= (totalFilter.value2 || 0)
-          default:
-            return true
-        }
-      })
-    }
-    // Tip amount filter
-    if (tipFilter) {
-      orders = orders.filter((o: Order) => {
-        const tip = o.tipAmount || 0
-        switch (tipFilter.operator) {
-          case 'gt':
-            return tip > (tipFilter.value || 0)
-          case 'lt':
-            return tip < (tipFilter.value || 0)
-          case 'eq':
-            return tip === (tipFilter.value || 0)
-          case 'between':
-            return tip >= (tipFilter.value || 0) && tip <= (tipFilter.value2 || 0)
-          default:
-            return true
-        }
-      })
-    }
-    // Date range is applied server-side; no client-side filter needed.
-    // Search is applied server-side via query param (matches order number / customer name).
-    // Client-side search would only match orders on the current page, missing the rest.
-
-    if (!sortField) return orders
-
-    return [...orders].sort((a: any, b: any) => {
+    return [...ordersLoaded].sort((a: any, b: any) => {
       let aValue: any
       let bValue: any
 
@@ -1011,12 +966,13 @@ export default function Orders() {
           bValue = b.status || ''
           break
         case 'tipAmount':
-          aValue = a.tipAmount || 0
-          bValue = b.tipAmount || 0
+          // Los importes llegan como texto («90» > «100»): se comparan como números.
+          aValue = Number(a.tipAmount) || 0
+          bValue = Number(b.tipAmount) || 0
           break
         case 'total':
-          aValue = a.total || 0
-          bValue = b.total || 0
+          aValue = Number(a.total) || 0
+          bValue = Number(b.total) || 0
           break
         default:
           return 0
@@ -1026,24 +982,20 @@ export default function Orders() {
       if (aValue > bValue) return sortOrder === 'asc' ? 1 : -1
       return 0
     })
-    // NOTE: filter states (status/type/table/waiter/search/dateRange) are applied server-side,
-    // so they don't belong here. Only amount filters (total/tip) and sort/tab still affect
-    // this memo's output.
-  }, [ordersLoaded, activeStatusTab, sortField, sortOrder, totalFilter, tipFilter])
+  }, [ordersLoaded, sortField, sortOrder])
 
   // Status tab counts — sobre TODAS las órdenes filtradas por el servidor (no sólo la página
   // cargada): "Activos 12" significa 12 en todo el rango. Vienen agregadas.
   const statusTabCounts = useMemo(
-    () => orderTabCountsConCanceladas(resumenMostrable?.groups, cancelledSummary?.groups),
+    () => orderTabCountsConCanceladas(resumenMostrable?.filteredGroups, cancelledSummary?.filteredGroups),
     [resumenMostrable, cancelledSummary],
   )
 
   // La pestaña ACTIVA dice el total de la MISMA respuesta que trae sus filas (el del pie) en cuanto llega, si esa petición lleva
   // exactamente sus filtros: «Cancelados» (siempre pide CANCELLED) y «Todos» (los mismos estados que su resumen). «Activos» y
-  // «Completados» filtran sus filas en el navegador desde el listado de «Todos»: no. Mientras no llega (o con «Con productos
+  // «Completados» siguen con el número de su resumen. Mientras no llega (o con «Con productos
   // anulados» sin confirmar, cuando la tabla espera), sigue el número de la caché compartida (Codex A r4 · R1).
-  const totalDeLaPestana =
-    !esperandoAnulados && (activeStatusTab === 'cancelled' || activeStatusTab === 'all') ? totalDeLaLista : undefined
+  const totalDeLaPestana = !esperandoAnulados && (activeStatusTab === 'cancelled' || activeStatusTab === 'all') ? totalDeLaLista : undefined
   const orderStatusTabs = useMemo<StatusTab[]>(
     () => [
       // Sin el resumen general todavía, sin número (las pestañas ya no esperan a que cargue: Codex A r2 · R3).
@@ -1058,7 +1010,11 @@ export default function Orders() {
               : undefined,
       },
       { value: 'active', label: t('statusTabs.active'), count: resumenMostrable !== undefined ? statusTabCounts.active : undefined },
-      { value: 'completed', label: t('statusTabs.completed'), count: resumenMostrable !== undefined ? statusTabCounts.completed : undefined },
+      {
+        value: 'completed',
+        label: t('statusTabs.completed'),
+        count: resumenMostrable !== undefined ? statusTabCounts.completed : undefined,
+      },
       // Sin su resumen todavía, o si su última lectura falló, sin número: un «0» o uno viejo mentirían (hz:e9a77248:D4).
       {
         value: 'cancelled',
@@ -1111,20 +1067,25 @@ export default function Orders() {
       ...(waiterFilter.length > 0 && { staffIds: waiterFilter.join(',') }),
       ...(debouncedSearchTerm && { search: debouncedSearchTerm }),
       ...(conAnulados && { withVoids: '1' }),
+      ...orderService.orderAmountFilterParams('total', totalFilter),
+      ...orderService.orderAmountFilterParams('tip', tipFilter),
     }
-  }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm, conAnulados])
+  }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm, conAnulados, totalFilter, tipFilter])
 
   // Read-only summary of active filters surfaced in the dialog.
   const exportFilterSummary = useMemo<Array<{ label: string; value: string }>>(() => {
     const out: Array<{ label: string; value: string }> = []
-    if (listStatuses) out.push({ label: t('columns.status'), value: listStatuses.join(', ') })
+    if (listStatuses)
+      out.push({ label: t('columns.status'), value: listStatuses.map(s => t(`statuses.${s}`, { defaultValue: s })).join(', ') })
     if (typeFilter.length > 0) out.push({ label: t('columns.type'), value: typeFilter.join(', ') })
     if (tableFilter.length > 0) out.push({ label: term('table'), value: `${tableFilter.length}` })
     if (waiterFilter.length > 0) out.push({ label: term('waiter'), value: `${waiterFilter.length}` })
     if (debouncedSearchTerm) out.push({ label: t('search', { defaultValue: 'Búsqueda' }), value: debouncedSearchTerm })
     if (conAnulados) out.push({ label: t('filters.withVoids'), value: t('filters.withVoidsOn') })
+    if (tipFilter) out.push({ label: t('columns.tip'), value: getAmountFilterLabel(tipFilter)! })
+    if (totalFilter) out.push({ label: t('columns.total'), value: getAmountFilterLabel(totalFilter)! })
     return out
-  }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm, conAnulados, t, term])
+  }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm, conAnulados, tipFilter, totalFilter, t, term])
 
   return (
     <div className={`p-4 bg-background text-foreground`}>
@@ -1481,8 +1442,6 @@ export default function Orders() {
         footer={
           <InfiniteScrollFooter
             loadedCount={sortedData.length}
-            // El tope se mide con lo cargado, no con lo que deja ver el filtro local de montos (Codex A r2 · R4).
-            fetchedCount={ordersLoaded.length}
             totalCount={totalOrders || undefined}
             hasMore={!!hasNextPage}
             isFetching={isFetchingNextPage}
