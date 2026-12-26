@@ -2,7 +2,7 @@
  * hz:dfe25992:D22: en línea ya no se reservan más mesas de las que hay, así que Ajustes dice cuál es el tope o por qué está apagado. Los datos de las mesas
  * vienen del SERVIDOR; el máximo, la capacidad y el profesionista, de lo que el dueño está eligiendo, sin guardar. Textos de verdad.
  */
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,14 +11,14 @@ import reservationService from '@/services/reservation.service'
 import type { ReservationSettings } from '@/types/reservation'
 import { SETTINGS_PATH, renderSettings, savedSettings } from './reservationSettingsHarness'
 
-const red = vi.hoisted(() => ({ t: (k: string) => k, giro: 'RESTAURANT' }))
+const red = vi.hoisted(() => ({ t: (k: string) => k, giro: 'RESTAURANT', venueId: 'v1' }))
 vi.mock('react-i18next', async original => ({
   ...(await original<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: red.t, i18n: { language: 'es' } }),
 }))
 vi.mock('@/components/ui/select', () => import('./reservationSettingsSelectShim'))
 vi.mock('@/hooks/use-current-venue', () => ({
-  useCurrentVenue: () => ({ venueId: 'v1', venue: { type: red.giro, timezone: 'America/Mexico_City' }, fullBasePath: '/venues/x' }),
+  useCurrentVenue: () => ({ venueId: red.venueId, venue: { type: red.giro, timezone: 'America/Mexico_City' }, fullBasePath: '/venues/x' }),
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, canAny: () => true }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
@@ -61,6 +61,7 @@ const liga = () => screen.queryByRole('link', { name: 'Mesas y plano' })
 
 beforeEach(() => {
   red.giro = 'RESTAURANT'
+  red.venueId = 'v1'
 })
 
 it('con mesas: dice cuántas son, cuántos lugares suman y dónde se cambian', async () => {
@@ -201,6 +202,34 @@ describe('Duración de la mesa', () => {
     await user.selectOptions(duracion()!, '90')
     if (conOtro) await user.selectOptions(screen.getByRole('combobox', { name: 'Aviso mínimo' }), '60')
     expect(await guardar(user)).toMatchObject({ tableDurationMin: 90 })
+  })
+  // Después de guardar, los Ajustes se vuelven a leer. Si esa lectura tarda, no pisa lo que el dueño ya está cambiando otra vez.
+  it('guarda 120, elige 90 mientras se vuelve a leer, y llega la lectura: se queda 90, se puede guardar y se manda', async () => {
+    await abrir(TRES_MESAS, { scheduling: { tableDurationMin: 90 } })
+    const antes = await vi.mocked(reservationService.getSettings).mock.results[0].value
+    let llega!: (s: ReservationSettings) => void
+    vi.mocked(reservationService.getSettings).mockReturnValue(new Promise(r => (llega = r)))
+    vi.mocked(reservationService.updateSettings).mockResolvedValue({} as never)
+    const user = userEvent.setup()
+    await user.selectOptions(duracion()!, '120')
+    await guardar(user)
+    await waitFor(() => expect(duracion()).toBeEnabled())
+    await user.selectOptions(duracion()!, '90')
+    // Mientras tanto, otra persona cambió el aviso mínimo: eso sí se ve.
+    await act(async () => llega({ ...antes, scheduling: { ...antes.scheduling, tableDurationMin: 120, minNoticeMin: 60 } }))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Aviso mínimo' })).toHaveValue('60'))
+    expect(duracion()).toHaveValue('90')
+    expect(await guardar(user)).toMatchObject({ tableDurationMin: 90, minNoticeMin: 60 })
+  })
+  it('lo que estaba cambiando en un negocio no se pasa al otro al cambiar de sucursal', async () => {
+    await abrir(TRES_MESAS, { scheduling: { tableDurationMin: 90 } })
+    const user = userEvent.setup()
+    await user.selectOptions(duracion()!, '120')
+    red.venueId = 'v2'
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Aviso mínimo' }), '60') // vuelve a pintar, ya en la otra sucursal
+    await waitFor(() => expect(reservationService.getSettings).toHaveBeenLastCalledWith('v2'))
+    await waitFor(() => expect(duracion()).toHaveValue('90'))
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
   })
   it('… con un SERVIDOR de antes, guardar no manda el campo', async () => {
     await abrir(undefined)

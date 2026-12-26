@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
@@ -769,55 +769,64 @@ export default function ReservationSettings() {
   // Operating hours managed separately in calendar
   const [operatingHours, setOperatingHours] = useState<OperatingHours | null>(null)
 
+  // Los Ajustes se vuelven a leer después de guardar: esa lectura pone lo que cambió otra persona, pero no pisa lo que el dueño ya está
+  // cambiando otra vez. Al abrir, o en otra sucursal, se carga todo.
+  const formularioDe = useRef<string | null>(null)
   useEffect(() => {
     if (settings) {
+      const relectura = formularioDe.current === venueId
+      formularioDe.current = venueId
       const staffAwareSettings = readStaffAwareSettings(settings)
       setOperatingHours(settings.operatingHours)
-      reset({
-        slotIntervalMin: settings.scheduling.slotIntervalMin,
-        defaultDurationMin: settings.scheduling.defaultDurationMin,
-        tableDurationMin: settings.scheduling.tableDurationMin ?? null,
-        autoConfirm: settings.scheduling.autoConfirm,
-        maxAdvanceDays: settings.scheduling.maxAdvanceDays,
-        minNoticeMin: settings.scheduling.minNoticeMin,
-        noShowGraceMin: settings.scheduling.noShowGraceMin,
-        nightlyOutreachEnabled: settings.scheduling.nightlyOutreachEnabled ?? false,
-        capacityMode: staffAwareSettings.capacityMode,
-        pacingMaxPerSlot: settings.scheduling.pacingMaxPerSlot,
-        onlineCapacityPercent: settings.scheduling.onlineCapacityPercent,
-        depositMode: settings.deposits.mode,
-        depositFixedAmount: settings.deposits.fixedAmount,
-        depositPercentage: settings.deposits.percentageOfTotal,
-        depositPartySizeGte: settings.deposits.requiredForPartySizeGte,
-        appointmentUpfrontDefault: cobroPorAdelantado(settings.payments?.appointmentUpfrontDefault ?? 'at_venue'),
-        classUpfrontDefault: cobroPorAdelantado(settings.payments?.classUpfrontDefault ?? 'required'),
-        publicBookingEnabled: settings.publicBooking.enabled,
-        showStaffPicker: staffAwareSettings.showStaffPicker,
-        requirePhone: settings.publicBooking.requirePhone,
-        requireEmail: settings.publicBooking.requireEmail,
-        // Opcionales mientras el backend rueda: un server viejo no manda estos campos.
-        requireAccount: settings.publicBooking.requireAccount ?? false,
-        requireCustomerApproval: settings.publicBooking.requireCustomerApproval ?? false,
-        allowCustomerCancel: settings.cancellation.allowCustomerCancel,
-        minHoursBeforeCancel: settings.cancellation.minHoursBeforeStart,
-        forfeitDeposit: settings.cancellation.forfeitDeposit,
-        noShowFeePercent: settings.cancellation.noShowFeePercent,
-        creditRefundMode: settings.cancellation.creditRefundMode ?? 'TIME_BASED',
-        creditFreeRefundHoursBefore: settings.cancellation.creditFreeRefundHoursBefore ?? 12,
-        creditLateRefundPercent: settings.cancellation.creditLateRefundPercent ?? 0,
-        creditNoShowRefund: settings.cancellation.creditNoShowRefund ?? false,
-        allowCustomerReschedule: settings.cancellation.allowCustomerReschedule ?? true,
-        waitlistEnabled: settings.waitlist.enabled,
-        waitlistMaxSize: settings.waitlist.maxSize,
-        waitlistPriorityMode: settings.waitlist.priorityMode,
-        remindersEnabled: settings.reminders.enabled,
-        // Tal como están guardados, también vacíos: enseñar «Email» y «24h» sin tenerlos hacía creer que sí salían.
-        reminderChannels: settings.reminders.channels as SettingsFormData['reminderChannels'],
-        reminderMinBefore: settings.reminders.minutesBefore,
-        googleCalendarEventDetailLevel: (settings.googleCalendar?.eventDetailLevel as 'MINIMAL' | 'SERVICE' | 'FULL' | undefined) ?? 'FULL',
-      })
+      reset(
+        {
+          slotIntervalMin: settings.scheduling.slotIntervalMin,
+          defaultDurationMin: settings.scheduling.defaultDurationMin,
+          tableDurationMin: settings.scheduling.tableDurationMin ?? null,
+          autoConfirm: settings.scheduling.autoConfirm,
+          maxAdvanceDays: settings.scheduling.maxAdvanceDays,
+          minNoticeMin: settings.scheduling.minNoticeMin,
+          noShowGraceMin: settings.scheduling.noShowGraceMin,
+          nightlyOutreachEnabled: settings.scheduling.nightlyOutreachEnabled ?? false,
+          capacityMode: staffAwareSettings.capacityMode,
+          pacingMaxPerSlot: settings.scheduling.pacingMaxPerSlot,
+          onlineCapacityPercent: settings.scheduling.onlineCapacityPercent,
+          depositMode: settings.deposits.mode,
+          depositFixedAmount: settings.deposits.fixedAmount,
+          depositPercentage: settings.deposits.percentageOfTotal,
+          depositPartySizeGte: settings.deposits.requiredForPartySizeGte,
+          appointmentUpfrontDefault: cobroPorAdelantado(settings.payments?.appointmentUpfrontDefault ?? 'at_venue'),
+          classUpfrontDefault: cobroPorAdelantado(settings.payments?.classUpfrontDefault ?? 'required'),
+          publicBookingEnabled: settings.publicBooking.enabled,
+          showStaffPicker: staffAwareSettings.showStaffPicker,
+          requirePhone: settings.publicBooking.requirePhone,
+          requireEmail: settings.publicBooking.requireEmail,
+          // Opcionales mientras el backend rueda: un server viejo no manda estos campos.
+          requireAccount: settings.publicBooking.requireAccount ?? false,
+          requireCustomerApproval: settings.publicBooking.requireCustomerApproval ?? false,
+          allowCustomerCancel: settings.cancellation.allowCustomerCancel,
+          minHoursBeforeCancel: settings.cancellation.minHoursBeforeStart,
+          forfeitDeposit: settings.cancellation.forfeitDeposit,
+          noShowFeePercent: settings.cancellation.noShowFeePercent,
+          creditRefundMode: settings.cancellation.creditRefundMode ?? 'TIME_BASED',
+          creditFreeRefundHoursBefore: settings.cancellation.creditFreeRefundHoursBefore ?? 12,
+          creditLateRefundPercent: settings.cancellation.creditLateRefundPercent ?? 0,
+          creditNoShowRefund: settings.cancellation.creditNoShowRefund ?? false,
+          allowCustomerReschedule: settings.cancellation.allowCustomerReschedule ?? true,
+          waitlistEnabled: settings.waitlist.enabled,
+          waitlistMaxSize: settings.waitlist.maxSize,
+          waitlistPriorityMode: settings.waitlist.priorityMode,
+          remindersEnabled: settings.reminders.enabled,
+          // Tal como están guardados, también vacíos: enseñar «Email» y «24h» sin tenerlos hacía creer que sí salían.
+          reminderChannels: settings.reminders.channels as SettingsFormData['reminderChannels'],
+          reminderMinBefore: settings.reminders.minutesBefore,
+          googleCalendarEventDetailLevel:
+            (settings.googleCalendar?.eventDetailLevel as 'MINIMAL' | 'SERVICE' | 'FULL' | undefined) ?? 'FULL',
+        },
+        { keepDirtyValues: relectura, keepDirty: relectura, keepTouched: relectura },
+      )
     }
-  }, [settings, reset])
+  }, [settings, reset, venueId])
 
   const updateMutation = useMutation({
     mutationFn: (data: SettingsFormData) => {
