@@ -315,7 +315,8 @@ export interface CardRefund {
   reversal: {
     failureReason: string | null
     detectedAt: string
-    resolvedMethod: CardRefundResolveMethod | null
+    /** `STRIPE` (directo en su Stripe) sólo en una liga de pago (hz:866db0a4:D5). */
+    resolvedMethod: CardRefundResolveMethod | 'STRIPE' | null
     resolvedAt: string | null
     resolvedNote: string | null
   } | null

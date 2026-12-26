@@ -401,6 +401,7 @@
     "loadFailed": "Couldn't load the refunds.",
     "reload": "Reload",
     "changed": "There is a new refund in the list. Check it before refunding.",
+    "reversedFirst": "The bank sent a refund back: the customer is still owed. Record below how you will pay them back.",
     "efectoChanged": "The order changed since you opened this window. Check it and choose again.",
     "efecto": {
       "EN_ESPERA": "It won't be prepared: the order is closed as refunded.",
