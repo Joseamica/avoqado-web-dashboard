@@ -126,3 +126,18 @@ describe.each(['Europe/Madrid', NEGOCIO])('el día de negocio a las 4:00, con la
     expect(to.toISOString()).toBe('2026-12-06T09:59:59.999Z')
   })
 })
+
+// El panel de varios negocios necesita saber CUÁL atajo se tocó («Hoy» no se compara como un rango cualquiera).
+describe('lo que avisa al elegir', () => {
+  it('un atajo manda su nombre', () => {
+    const onChange = abrir()
+    fireEvent.click(screen.getByRole('button', { name: 'newHome.datePicker.yesterday' }))
+    expect(onChange.mock.calls[0][1]).toBe('yesterday')
+  })
+
+  it('elegir en el calendario manda «custom»', () => {
+    const onChange = abrir()
+    fireEvent.click(diaDeNoviembre(27))
+    expect(onChange.mock.calls[0][1]).toBe('custom')
+  })
+})

@@ -1889,6 +1889,8 @@ export interface User {
   role: StaffRole
   // Optional during the staged rollout so older auth servers fail closed.
   organizationMemberships?: OrganizationMembership[]
+  // Tres casos distintos (sin el campo, `null` y leído): ver `BusinessPanel`.
+  businessPanel?: import('@/services/auth.service').BusinessPanel | null
   wizardVersion?: number | null
   onboardingCompleted?: boolean
   createdAt: string

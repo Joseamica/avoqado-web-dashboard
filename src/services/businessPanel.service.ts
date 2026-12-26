@@ -1,0 +1,100 @@
+// El panel de varios negocios: una sola respuesta con las cifras de todas las sucursales del dueño. Los tipos son los que contesta
+// el SERVIDOR, con sus mismos nombres.
+import api from '@/api'
+
+export interface PanelQuery {
+  period: 'today' | 'yesterday' | 'custom'
+  /** 'YYYY-MM-DD', días de negocio; sólo viajan con `custom`. */
+  from?: string
+  to?: string
+  venueIds?: string[]
+}
+
+export type PanelScope = { kind: 'ALL' } | { kind: 'ORGANIZATION'; organizationId: string }
+
+export interface Cifras {
+  netSales: number
+  grossSales: number
+  discounts: number
+  refunds: number
+  unpaid: number
+  transactions: number
+  averageSale: number
+}
+
+export interface RenglonDeSucursal {
+  venueId: string
+  slug: string
+  name: string
+  organizationId: string
+  currency: string
+  timezone: string
+  state: 'open' | 'suspended' | 'closed' | 'never_sold'
+  /** `null` = no se pudo leer; nunca es 0. */
+  current: Cifras | null
+  compare: Cifras | null
+  /** No viaja si no se pudo leer; `null` = nunca ha vendido. */
+  lastSaleAt?: string | null
+}
+
+export type Cubeta = 'hour' | 'day' | 'month'
+
+export interface TopProduct {
+  organizationId: string
+  name: string
+  venues: number
+  quantity: number
+  revenue: number
+  currency: string
+}
+
+export type PanelAlert =
+  | { type: 'NO_SALES'; venueId: string; since: string; expected: number }
+  | { type: 'MANY_NO_SALES'; count: number; of: number }
+  | { type: 'TERMINAL_OFFLINE'; venueId: string; terminalName: string; since: string }
+
+export interface PanelAlerts {
+  /** Hasta 100. */
+  items: PanelAlert[]
+  total: number
+}
+
+export interface PanelDeNegocios {
+  asOf: string
+  period: {
+    kind: 'today' | 'yesterday' | 'custom'
+    from: string
+    to: string
+    untilSameTime: boolean
+    compareFrom: string
+    compareTo: string
+    compareMode: 'same_weekday' | 'previous_period'
+  }
+  /** `null` si no se leyó ninguna sucursal de esa moneda. */
+  totals: { currency: string; current: Cifras | null; compare: Cifras | null }[]
+  series: { unit: Cubeta; currency: string; points: { key: string; current: number; compare: number | null }[] }[]
+  organizations: { id: string; name: string }[]
+  venues: RenglonDeSucursal[]
+  venuesTotal: number
+  truncated: boolean
+  /** venueIds cuya cifra no se pudo leer. */
+  incomplete: string[]
+  /** No viaja si el periodo no es hoy. */
+  alerts?: PanelAlerts | null
+  topProducts: TopProduct[] | null
+}
+
+export async function getBusinessPanel(scope: PanelScope, { period, from, to, venueIds }: PanelQuery): Promise<PanelDeNegocios> {
+  const url =
+    scope.kind === 'ORGANIZATION'
+      ? `/api/v1/dashboard/organizations/${scope.organizationId}/panel`
+      : '/api/v1/dashboard/my-businesses/overview'
+  const response = await api.get<{ success: boolean; data: PanelDeNegocios }>(url, {
+    params: {
+      period,
+      ...(period === 'custom' && { from, to }),
+      ...(venueIds?.length && { venueIds: venueIds.join(',') }),
+    },
+  })
+  return response.data.data
+}

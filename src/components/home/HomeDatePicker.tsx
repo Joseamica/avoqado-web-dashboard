@@ -14,7 +14,7 @@ interface DateRange {
   to: Date
 }
 
-type PresetId = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'thisMonth' | 'lastMonth' | 'thisYear' | 'lastYear' | 'custom'
+export type PresetId = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'thisMonth' | 'lastMonth' | 'thisYear' | 'lastYear' | 'custom'
 
 interface Preset {
   id: PresetId
@@ -60,7 +60,8 @@ interface HomeDatePickerProps {
   range: DateRange
   venueTimezone: string
   locale: string
-  onChange: (range: DateRange) => void
+  /** `presetId`: el atajo que se tocó; `custom` si se eligió en el calendario. */
+  onChange: (range: DateRange, presetId: PresetId) => void
   /** Optional CSS classes for the trigger button */
   className?: string
   /** Hora en que empieza el día de negocio (hz:117e7d39:D6); el Inicio de la fase 1 pasa `HORA_DE_CORTE`. Con 0, el calendario. */
@@ -93,14 +94,14 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
   const applyPreset = (preset: Preset) => {
     const built = preset.build(venueTimezone, horaDeCorte)
     if (!built) return // 'custom' has no built range; user uses calendar directly
-    onChange(built)
+    onChange(built, preset.id)
     setOpen(false)
   }
 
   const handleCalendarSelect = (value: { from?: Date; to?: Date } | undefined) => {
     if (!value?.from) return
     // Año, mes y día que marcó el calendario, construidos en la zona del negocio (un solo día = ese día entero).
-    onChange(instantesDelNegocio({ from: value.from, to: value.to }, venueTimezone, horaDeCorte))
+    onChange(instantesDelNegocio({ from: value.from, to: value.to }, venueTimezone, horaDeCorte), 'custom')
     if (value.to) setOpen(false)
   }
 
