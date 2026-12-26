@@ -184,11 +184,22 @@ export function IssueRefundSheet({
   const [itemsTipManual, setItemsTipManual] = useState<boolean | null>(null)
   // hz:866db0a4:D5: a dónde va el dinero. «Sólo anotarlo» es la ventana de siempre, con sus avisos (`caso`).
   const [destino, setDestino] = useState<'CARD' | 'RECORD'>('CARD')
-  const aSuTarjeta = !!cardRefund?.available && destino === 'CARD'
+  /**
+   * Lo que se decidió AL ABRIR: el detalle se relee solo, y si el banco regresa otro mientras tanto, el botón no puede pasar de «Reembolsar»
+   * a «Anotar» sin que nadie lo toque (el SERVIDOR lo rechaza y dice por qué).
+   */
+  const [vistos, setVistos] = useState({ open, ids: reembolsosVistos ?? [], aLaTarjeta: !!cardRefund?.available })
+  if (open !== vistos.open) setVistos({ open, ids: reembolsosVistos ?? [], aLaTarjeta: !!cardRefund?.available })
+  const seOfreceLaTarjeta = !!cardRefund && vistos.aLaTarjeta
+  const aSuTarjeta = seOfreceLaTarjeta && destino === 'CARD'
   const caso = aSuTarjeta ? undefined : comoSeCobro
-  /** El banco ya regresó uno: Stripe no deja mandar otro a esa tarjeta. Si nadie ha dicho cómo se lo devolvieron, eso va primero. */
-  const hayRebote = (status: 'REVERSED' | 'RESOLVED') => !!cardRefund && !cardRefund.available && cardRefund.refunds.some(r => r.status === status)
-  const avisoDeRebote = hayRebote('REVERSED') ? 'refund.card.reversalOpen' : hayRebote('RESOLVED') ? 'refund.card.reversalClosed' : undefined
+  /** Stripe no completó uno y no deja mandar otro a esa tarjeta. Si el banco lo regresó y falta registrar cómo se lo devuelven, eso va primero. */
+  const hayUno = (...estados: string[]) => !!cardRefund && !cardRefund.available && cardRefund.refunds.some(r => estados.includes(r.status))
+  const avisoDeRebote = hayUno('REVERSED')
+    ? 'refund.card.reversalOpen'
+    : hayUno('RESOLVED', 'FAILED')
+      ? 'refund.card.reversalClosed'
+      : undefined
   /** Por qué a la tarjeta no se puede (texto del SERVIDOR), con su botón para pasar a «Sólo anotarlo». */
   const [noSePuede, setNoSePuede] = useState<{ texto: string; faltaAnotar?: number } | null>(null)
   /** Si el SERVIDOR dijo cuánto regresó ya por su Stripe, se anota eso: con lo que había en la ventana se anotaría de más. */
@@ -255,12 +266,10 @@ export function IssueRefundSheet({
   const { llave: llaveDelReembolso, estrenar: estrenarLlave } = useLlaveDeLaVentana(open)
   const conCandado = useCandado()
   /**
-   * hz:866db0a4:D5 · Nunca dos reembolsos lo decide el SERVIDOR: con los reembolsos que se veían AL ABRIR (el detalle se relee solo, y la
+   * hz:866db0a4:D5 · Nunca dos reembolsos lo decide el SERVIDOR: con los reembolsos que se veían AL ABRIR (`vistos`: el detalle se relee solo, y la
    * lista fresca taparía el que se hizo y perdió su respuesta) y con la llave. Lo mandado sin respuesta se recuerda aunque la ventana se
    * cierre: al reabrirla va con la misma llave y la misma lista, hasta que una respuesta diga en qué quedó.
    */
-  const [vistos, setVistos] = useState({ open, ids: reembolsosVistos ?? [] })
-  if (open !== vistos.open) setVistos({ open, ids: reembolsosVistos ?? [] })
   const enDuda = useDuda<EnDuda>(venueId, paymentId)
   /** Tras releer el pago ya hay uno que no estaba: casi siempre es el que perdió su respuesta. Se revisa, no se manda otra vez. */
   const yaAparecioOtro = !!enDuda && (reembolsosVistos ?? []).some(id => !enDuda.vistas.includes(id))
@@ -531,7 +540,7 @@ export function IssueRefundSheet({
         {/* Body */}
         <div className="px-6 py-6 space-y-5 max-h-[60vh] overflow-y-auto">
           {/* Antes del aviso de «sólo se anota»: así las opciones no se mueven al elegir. */}
-          {cardRefund?.available && (tab === 'amount' || itemStep === 'confirm') && (
+          {seOfreceLaTarjeta && (tab === 'amount' || itemStep === 'confirm') && (
             <RadioGroup
               value={destino}
               onValueChange={v => (v === 'RECORD' ? pasarASoloAnotar() : setDestino('CARD'))}

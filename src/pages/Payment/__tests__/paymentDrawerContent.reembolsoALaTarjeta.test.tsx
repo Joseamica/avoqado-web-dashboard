@@ -328,24 +328,25 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
 
   describe('el banco lo regresó', () => {
     it.each([
-      ['Efectivo', 'CASH', '¿Ya le diste $500.00 en efectivo? Si tu caja está abierta, se anota como salida de esa caja. No se puede deshacer.', 'en efectivo'],
-      ['Transferencia', 'BANK_TRANSFER', '¿Ya le transferiste $500.00? Queda anotado y no se puede deshacer.', 'por transferencia'],
+      ['Efectivo', 'CASH', 'Antes de darle el dinero: ¿registras que le devuelves $500.00 en efectivo? Si tu caja está abierta, sale de esa caja. No se puede deshacer.', 'en efectivo', 'Registrado: ahora sí, dale $500.00 al cliente'],
+      ['Transferencia', 'BANK_TRANSFER', 'Antes de transferirle: ¿registras que le devuelves $500.00 por transferencia? No se puede deshacer.', 'por transferencia', 'Registrado: ahora sí, transfiérele $500.00 al cliente'],
       [
-        'Directo en mi Stripe',
+        'Ya lo hice en mi Stripe',
         'STRIPE',
-        '¿Ya le reembolsaste $500.00 desde tu cuenta de Stripe? Queda anotado y no se puede deshacer.',
+        '¿Ya le reembolsaste $500.00 desde tu cuenta de Stripe? Queda registrado y no se puede deshacer.',
         'desde tu cuenta de Stripe',
+        'Quedó registrado que se lo devolviste en tu Stripe',
       ],
-    ])('🔴 «Ya se lo devolví en: %s» pregunta antes, lo cierra y dice cómo terminó', async (boton, method, pregunta, como) => {
+    ])('🔴 «%s»: se registra antes de darle el dinero, se cierra y dice cómo terminó', async (boton, method, pregunta, como, listo) => {
       s.tarjeta = [fila('cr1', 'REVERSED', '500.00', {})]
       anotar(500, 'r1')
       const { user } = montar()
       const aviso = (await screen.findByText('El banco regresó el reembolso de $500.00')).closest('[role="alert"]') as HTMLElement
-      expect(aviso).toHaveTextContent('A tu cliente no le llegó el dinero. Devuélveselo de otra forma y dinos cómo.')
+      expect(aviso).toHaveTextContent('A tu cliente no le llegó el dinero. Regístralo aquí antes de devolvérselo de otra forma.')
       await user.click(within(aviso).getByRole('button', { name: boton }))
       expect(s.posts).toHaveLength(0)
       expect(aviso).toHaveTextContent(pregunta)
-      const si = within(aviso).getByRole('button', { name: 'Sí, anotarlo' })
+      const si = within(aviso).getByRole('button', { name: 'Sí, registrar' })
       act(() => {
         si.click()
         si.click()
@@ -354,6 +355,7 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
         await screen.findByText(new RegExp(`El banco regresó el reembolso de \\$500.00 y se lo devolviste ${como}`)),
       ).toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(toast).toHaveBeenCalledWith({ title: listo })
       expect(s.posts).toEqual([{ url: '/api/v1/dashboard/venues/v1/payments/p1/card-refunds/cr1/resolve', body: { method } }])
     })
 
@@ -362,10 +364,10 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
       s.yaLoCerroOtra = true
       const { user } = montar()
       await user.click(await screen.findByRole('button', { name: 'Transferencia' }))
-      await tocar(user, 'Sí, anotarlo')
+      await tocar(user, 'Sí, registrar')
       await waitFor(() =>
         expect(toast).toHaveBeenCalledWith({
-          title: 'Ya estaba anotado cómo se lo devolvieron',
+          title: 'Ya estaba registrado cómo se lo devuelven',
           description: 'Revisa aquí cómo quedó. No se lo den otra vez.',
           variant: 'destructive',
         }),
@@ -381,12 +383,12 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
       expect(s.posts).toHaveLength(0)
     })
 
-    it('🔴 «Directo en mi Stripe» y Stripe no lo muestra: lo dice y sigue abierto', async () => {
+    it('🔴 «Ya lo hice en mi Stripe» y Stripe no lo muestra: lo dice y sigue abierto', async () => {
       s.tarjeta = [fila('cr1', 'REVERSED', '500.00', {})]
       s.errorAlResolver = { status: 409, code: 'NOT_FOUND_IN_STRIPE', message: 'En tu Stripe no aparece ese reembolso.' }
       const { user } = montar()
-      await user.click(await screen.findByRole('button', { name: 'Directo en mi Stripe' }))
-      await tocar(user, 'Sí, anotarlo')
+      await user.click(await screen.findByRole('button', { name: 'Ya lo hice en mi Stripe' }))
+      await tocar(user, 'Sí, registrar')
       await waitFor(() =>
         expect(toast).toHaveBeenCalledWith(
           expect.objectContaining({ description: 'En tu Stripe no aparece ese reembolso.', variant: 'destructive' }),
@@ -400,7 +402,7 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
       s.tarjeta = [fila('cr1', 'REVERSED', '500.00', {})]
       montar()
       expect(await screen.findByRole('button', { name: 'Transferencia' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Directo en mi Stripe' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Ya lo hice en mi Stripe' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Efectivo' })).not.toBeInTheDocument()
     })
 

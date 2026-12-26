@@ -477,7 +477,7 @@ describe('IssueRefundSheet — «A su tarjeta» o «Sólo anotarlo»', () => {
     })
 
     it('🔴 el banco acaba de regresar otro y no se ha cerrado: lo dice y cierra la ventana para decir primero cómo se lo devolvió', async () => {
-      const texto = 'El banco regresó un reembolso de $500.00 de este cobro. Di primero, en el pago, cómo se lo devolviste.'
+      const texto = 'El banco regresó un reembolso de $500.00 de este cobro. Registra primero, en el pago, cómo se lo vas a devolver.'
       post.mockRejectedValueOnce(rechaza(409, 'CARD_REFUND_REVERSAL_OPEN', texto))
       const { user, onOpenChange } = montar()
       await llenar(user)
@@ -499,17 +499,35 @@ describe('IssueRefundSheet — «A su tarjeta» o «Sólo anotarlo»', () => {
         cardRefund: { ...cardRefund, available: false, refunds: [{ id: 'cr1', status: 'REVERSED', amount: '500.00', reversal } as never] },
       })
       expect(screen.queryByRole('radio')).not.toBeInTheDocument()
-      expect(screen.getByRole('note')).toHaveTextContent('El banco regresó un reembolso de este pago. Di primero cómo se lo devolviste')
+      expect(screen.getByRole('note')).toHaveTextContent('El banco regresó un reembolso de este pago. Registra primero cómo se lo vas a devolver')
       expect(screen.getByRole('note')).not.toHaveTextContent('podrás reembolsar a su tarjeta')
       await llenar(user)
       await tocar(user, 'Anotar reembolso de $1,200.00')
       expect(ruta(0)).toBe(SOLO_ANOTAR)
     })
 
+    it('🔴 el banco regresa otro mientras la ventana está abierta: no se cambia sola a «Anotar» con el mismo botón', async () => {
+      const { user, pintar } = montar()
+      await llenar(user)
+      const conRebote = { ...cardRefund, available: false, refunds: [{ id: 'cr1', status: 'REVERSED', amount: '500.00' } as never] }
+      pintar({ cardRefund: conRebote })
+      expect(screen.getByRole('button', { name: 'Reembolsar $1,200.00' })).toBeEnabled()
+      expect(screen.queryByRole('button', { name: /^Anotar/ })).not.toBeInTheDocument()
+      // Al volver a abrirla, ya dice lo de ahora.
+      pintar({ open: false, cardRefund: conRebote })
+      pintar({ cardRefund: conRebote })
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    })
+
+    it('🔴 con uno que Stripe no pudo completar tampoco se ofrece la tarjeta', () => {
+      montar({ cardRefund: { ...cardRefund, available: false, refunds: [{ id: 'cr1', status: 'FAILED', amount: '500.00' } as never] } })
+      expect(screen.getByRole('note')).toHaveTextContent('no deja mandar otro a esa tarjeta')
+    })
+
     it('🔴 con uno regresado y ya cerrado tampoco se ofrece la tarjeta (Stripe no la deja), y dice por qué', () => {
       montar({ cardRefund: { ...cardRefund, available: false, refunds: [{ id: 'cr1', status: 'RESOLVED', amount: '500.00' } as never] } })
       expect(screen.queryByRole('radio')).not.toBeInTheDocument()
-      expect(screen.getByRole('note')).toHaveTextContent('Stripe no deja mandar otro a esa tarjeta')
+      expect(screen.getByRole('note')).toHaveTextContent('no deja mandar otro a esa tarjeta')
     })
 
     it('🔴 la llave ya era de otro con otros datos: no dice que «sí entró», manda a ver en qué quedó', async () => {

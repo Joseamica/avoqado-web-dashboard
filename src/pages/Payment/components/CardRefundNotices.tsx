@@ -1,6 +1,6 @@
 /**
- * hz:866db0a4:D5 · En qué va cada reembolso a la tarjeta de este cobro (liga de pago con Stripe): en camino, regresado por el banco (con «Ya se
- * lo devolví en…») y los que no se hicieron. El que salió bien no se repite: lo enseña su tarjeta de reembolso, aquí mismo.
+ * hz:866db0a4:D5 · En qué va cada reembolso a la tarjeta de este cobro (liga de pago con Stripe): en camino, regresado por el banco (con cómo
+ * se lo van a devolver) y los que no se hicieron. El que salió bien no se repite: lo enseña su tarjeta de reembolso, aquí mismo.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
@@ -61,7 +61,7 @@ export function CardRefundNotices({ venueId, paymentId, refunds, puedeReembolsar
   })
 }
 
-/** El dinero volvió a la cuenta del negocio: falta que digan cómo se lo devolvieron al cliente. */
+/** El dinero volvió a la cuenta del negocio. Se registra cómo se lo devuelven ANTES de dárselo: si dos lo hacen a la vez, al segundo le dice que ya está. */
 function Rebote({
   venueId,
   paymentId,
@@ -79,11 +79,11 @@ function Rebote({
 
   const resolver = useMutation({
     mutationFn: (method: MedioDelRebote) => resolvePaymentCardRefund(venueId, paymentId, id, method),
-    onSuccess: r =>
+    onSuccess: (r, method) =>
       toast(
         r.replay
           ? { title: t('refund.card.other.replay'), description: t('refund.card.other.replayHint'), variant: 'destructive' }
-          : { title: t('refund.card.other.done') },
+          : { title: t(`refund.card.other.done.${method}`, { amount }) },
       ),
     onError: err => {
       setMedio(null)
