@@ -570,7 +570,8 @@ export function EcommercePaymentsSection({ venueId }: { venueId: string }) {
   }
 
   const renderStatus = (m: EcommerceMerchant) => {
-    if (m.provider?.code !== 'STRIPE_CONNECT') {
+    // hz:5889992b:D1: desactivado manda sobre el alta de Stripe, que sigue completa.
+    if (!m.active || m.provider?.code !== 'STRIPE_CONNECT') {
       return <Badge variant={m.active ? 'default' : 'secondary'}>{m.active ? 'Activo' : 'Inactivo'}</Badge>
     }
     if (m.chargesEnabled)

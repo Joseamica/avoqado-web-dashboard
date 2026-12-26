@@ -34,6 +34,7 @@
     "expired": "Expirada",
     "archived": "Archivada",
     "used": "Pagada",
+    "channelInactive": "Canal desactivado",
     "label": "Estado"
   },
   "statusTabs": {

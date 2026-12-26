@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/hooks/use-toast'
 import { Currency } from '@/utils/currency'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Minus, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +27,7 @@ import { textoDelServidorEnIdioma } from '@/pages/GiftCards/giftCardText'
 import { quedoEnDuda } from '@/pages/Commissions/envioUnico'
 import { esFolioDeOtraOperacion, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { paqueteDelFolioKey } from '@/services/creditPackFolio.service'
+import type { CreditoAlDevolver } from '@/types/onlineOrdering'
 import { lineRefundAmount, lineRefundServiceCharge, type RefundableItem } from './refundAmount'
 import { cabeEnCentavos, propinaMarcadaPorDefecto, propinaQueCabe } from './refundTip'
 
@@ -113,6 +114,14 @@ export function IssueRefundSheet({
   // hz:433063d4:D18: el renglón de un paquete no se devuelve por renglones; su dinero está apartado y sale con «Devolver paquete».
   const lineas = useMemo(() => orderItems.filter(i => !i.creditPackId), [orderItems])
   const conPaquete = lineas.length !== orderItems.length
+  // hz:f240839f:D1: en un pedido en línea pagado en la caja, si lo que pagó con su paquete vuelve solo. Se lee al abrir (el pedido pudo salir
+  // a la barra con el pago en pantalla). Mientras llega, si falla o con un servidor anterior, no se dice nada y se reembolsa igual.
+  const { data: credito } = useQuery({
+    queryKey: ['refunds', paymentId, 'credito'],
+    queryFn: async (): Promise<CreditoAlDevolver | null> =>
+      (await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`)).data.credito ?? null,
+    enabled: open,
+  })
 
   const [tab, setTab] = useState<Tab>('amount')
   const [itemStep, setItemStep] = useState<ItemStep>('select')
@@ -126,13 +135,19 @@ export function IssueRefundSheet({
   // tip. ON → backend default (proportional split). OFF → send tipRefundCents=0
   // so the refund pulls 100% from the sale portion and the staff tip stays.
   const [includeTip, setIncludeTip] = useState(true)
+  /** Por importe y con la casilla marcada, el SERVIDOR reparte el importe entre la venta y la propina. */
+  const repartePropina = tab === 'amount' && paymentTipAmount > 0 && includeTip
+  // Repartido, reembolsar sólo lo que vale la venta la deja incompleta: ahí la condición pide también la propina.
+  const creditoTexto = credito
+    ? t(`refund.credito.${credito === 'REGRESA' && repartePropina ? 'REGRESA_CON_PROPINA' : credito}`, { defaultValue: '' })
+    : ''
   // «Por importe» topa en lo que sale SIN tocar el dinero del paquete: la venta que queda (hasta el tope del paquete) más, con la casilla
   // marcada, la propina que queda (el servidor manda a la propina lo que pase de la venta). El tope del folio es sólo de venta.
   const ventaSinPaquete = conPaquete && topeSinPaquete != null ? Math.min(remainingSaleAmount, Math.max(0, topeSinPaquete)) : undefined
   const maxPorImporte =
     ventaSinPaquete === undefined
       ? maxRefundable
-      : Math.min(maxRefundable, ventaSinPaquete + (includeTip && paymentTipAmount > 0 ? remainingTipAmount : 0))
+      : Math.min(maxRefundable, ventaSinPaquete + (repartePropina ? remainingTipAmount : 0))
   const sinTope = conPaquete && topeSinLeer !== undefined
   // Casilla «Incluir propina» del reembolso POR ARTÍCULOS. null = el cajero aún no la tocó (manda el
   // valor por defecto); true/false = su elección, que se respeta hasta cerrar la hoja.
@@ -201,7 +216,7 @@ export function IssueRefundSheet({
         body.amount = Math.round(parsedAmount * 100)
         // When the user unchecks "Incluir propina" on a payment that had tip,
         // force the backend split to pull 100% from sale (staff tip untouched).
-        if (paymentTipAmount > 0 && !includeTip) {
+        if (paymentTipAmount > 0 && !repartePropina) {
           body.tipRefundCents = 0
         }
       } else {
@@ -403,6 +418,7 @@ export function IssueRefundSheet({
 
         {/* Body */}
         <div className="px-6 py-6 space-y-5 max-h-[60vh] overflow-y-auto">
+          {creditoTexto && <p className="text-sm font-medium">{creditoTexto}</p>}
           {conPaquete && (tab === 'amount' || itemStep === 'select') && (
             <p className="text-sm text-muted-foreground">
               {t('refund.items.packNote', { defaultValue: 'Lo del paquete se devuelve en la venta, con «Devolver paquete»' })}
