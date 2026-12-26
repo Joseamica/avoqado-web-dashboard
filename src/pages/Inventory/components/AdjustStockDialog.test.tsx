@@ -160,7 +160,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
   // Dos clics en el MISMO tick (nunca `user.dblClick`: React deshabilita el botón entre clics y el
   // sabotaje del candado no se cazaría).
   it('dos clics seguidos mandan UNA sola merma', async () => {
-    adjustStock.mockImplementation(() => new Promise(r => setTimeout(() => r({ data: { success: true, data: {} } }), 30)))
+    adjustStock.mockImplementation(() => new Promise(r => setTimeout(() => r({ data: { success: true, data: { currentStock: 12 } } }), 30)))
     const user = userEvent.setup()
     const { guardar } = renderDialog()
     await user.selectOptions(screen.getByRole('combobox', { name: 'adjustmentType' }), 'SPOILAGE')
