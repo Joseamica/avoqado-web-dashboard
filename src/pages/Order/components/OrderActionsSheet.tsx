@@ -1,7 +1,6 @@
 import api from '@/api'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
@@ -9,6 +8,8 @@ import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { FaltaParaFacturarDialog } from '@/pages/Cfdi/components/FaltaParaFacturarDialog'
 import { useFaltaParaFacturar } from '@/pages/Cfdi/components/faltaParaFacturar'
 import { IssueCfdiDialog } from '@/pages/Cfdi/components/IssueCfdiDialog'
+import { correoValido } from '@/pages/GiftCards/giftCardText'
+import { CorreoDelTicket } from '@/pages/Payment/components/CorreoDelTicket'
 import type { Order } from '@/types'
 import { Currency } from '@/utils/currency'
 import { useMutation } from '@tanstack/react-query'
@@ -36,6 +37,7 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
   const [view, setView] = useState<View>('menu')
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null)
   const [email, setEmail] = useState(order.customerEmail ?? '')
+  const [correoMalo, setCorreoMalo] = useState(false)
   const [issueCfdiOpen, setIssueCfdiOpen] = useState(false)
 
   const faltaParaFacturar = useFaltaParaFacturar({ enabled: facturar && (open || issueCfdiOpen), abierto: issueCfdiOpen })
@@ -46,6 +48,7 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
     setView('menu')
     setSelectedPaymentId(null)
     setEmail(order.customerEmail ?? '')
+    setCorreoMalo(false)
   }
 
   // Doble toque: `isPending` llega tarde y al cliente le llegaban dos correos iguales (hz:828283a6:D5).
@@ -166,20 +169,26 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
         {view === 'send-receipt' && selectedPaymentId && (
           <div className="space-y-3">
             <Label htmlFor="recipient-email">{t('drawer.details.email')}</Label>
-            <Input
+            <CorreoDelTicket
               id="recipient-email"
-              type="email"
               value={email}
-              onChange={e => setEmail(e.target.value)}
+              onChange={e => {
+                setEmail(e.target.value)
+                setCorreoMalo(false)
+              }}
               placeholder="cliente@email.com"
+              malo={correoMalo}
             />
             <Button
               className="w-full"
               disabled={!email || sendMutation.isPending}
-              onClick={() =>
+              onClick={() => {
+                if (!correoValido(email)) return setCorreoMalo(true)
                 // El error ya lo avisa `onError`.
-                enviarUnaVez(() => sendMutation.mutateAsync({ paymentId: selectedPaymentId, recipientEmail: email })).catch(() => undefined)
-              }
+                enviarUnaVez(() => sendMutation.mutateAsync({ paymentId: selectedPaymentId, recipientEmail: email.trim() })).catch(
+                  () => undefined,
+                )
+              }}
             >
               {sendMutation.isPending ? '...' : t('drawer.actions.sendReceipt')}
             </Button>

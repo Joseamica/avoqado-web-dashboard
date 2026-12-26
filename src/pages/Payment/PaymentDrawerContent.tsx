@@ -7,13 +7,13 @@
  */
 
 import api from '@/api'
+import { CorreoDelTicket } from './components/CorreoDelTicket'
 import { ExchangeLinksCard } from './components/ExchangeLinksCard'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo, falloDeCarga } from '@/lib/falloDeCarga'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { RECEIPT_PATHS } from '@/constants/receipt'
@@ -33,6 +33,7 @@ import { casoDelReembolso } from './casoDelReembolso'
 import { IssueRefundSheet } from './IssueRefundSheet'
 import { RefundCreditNotePanel } from './RefundCreditNotePanel'
 import { refundableItemsFromOrder } from './refundAmount'
+import { correoValido } from '@/pages/GiftCards/giftCardText'
 import { useEstadoDelPaquete } from '@/pages/Order/paqueteDelFolio'
 import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
@@ -57,6 +58,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const queryClient = useQueryClient()
 
   const [email, setEmail] = useState('')
+  const [correoMalo, setCorreoMalo] = useState(false)
   const [sendOpen, setSendOpen] = useState(false)
 
   // Customer flow state
@@ -318,19 +320,24 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           <PopoverContent className="w-80" align="start">
             <form
               className="space-y-3"
+              noValidate
               onSubmit={e => {
                 e.preventDefault()
+                if (!correoValido(email)) return setCorreoMalo(true)
                 // El error ya lo avisa `onError`.
-                if (email) enviarUnaVez(() => sendReceiptMutation.mutateAsync({ recipientEmail: email })).catch(() => undefined)
+                enviarUnaVez(() => sendReceiptMutation.mutateAsync({ recipientEmail: email.trim() })).catch(() => undefined)
               }}
             >
               <Label htmlFor="email">{t('detail.fields.email', { defaultValue: 'Correo electrónico' })}</Label>
-              <Input
+              <CorreoDelTicket
                 id="email"
-                type="email"
                 placeholder="cliente@ejemplo.com"
                 value={email}
-                onChange={e => setEmail(e.target.value)}
+                onChange={e => {
+                  setEmail(e.target.value)
+                  setCorreoMalo(false)
+                }}
+                malo={correoMalo}
                 autoFocus
               />
               <Button type="submit" className="w-full" disabled={!email || sendReceiptMutation.isPending}>
