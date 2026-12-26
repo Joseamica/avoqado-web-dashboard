@@ -292,6 +292,7 @@
     "sendSuccess": "Orden enviada al proveedor exitosamente",
     "sendError": "Error al enviar la orden",
     "confirmSuccess": "Orden confirmada exitosamente",
+    "statusUnconfirmed": "No pudimos confirmar el cambio. Revisa tu conexión: aquí verás cómo quedó la orden.",
     "confirmError": "Error al confirmar la orden",
     "shipSuccess": "Orden marcada como enviada exitosamente",
     "shipError": "Error al marcar la orden como enviada",
@@ -410,7 +411,7 @@
     "createDuplicateAnyway": "Sí, crear otra",
     "savedOrderDeleted": "La orden que guardaste se eliminó después. Revisa la lista.",
     "operationConflict": "Esta captura ya se guardó con otros datos. Ábrela de nuevo.",
-    "detailReloadFailed": "No pudimos actualizar la orden. Reintenta para habilitar «Editar» y «Editar tarifas».",
+    "detailReloadFailed": "No pudimos actualizar la orden. Reintenta para poder cambiarla.",
     "loadingOrderForEdit": "Consultando la orden vigente…",
     "couldNotReadCurrentOrder": "No pudimos consultar la orden vigente.",
     "orderCanNoLongerBeEdited": "Esta orden ya no se puede editar",
@@ -470,7 +471,7 @@
     },
     "step6": {
       "title": "Guardar o enviar",
-      "description": "<b>Guardar como borrador</b>: la orden queda lista pero aún no se aprueba.<br/><b>Crear orden</b>: la envía al flujo de aprobación (si aplica) o queda lista para enviar al proveedor.<br/><br/>⚠️ El <b>inventario se actualiza al recibirla</b>, no al crearla."
+      "description": "<b>Guardar como Borrador</b>: la guardas para después y a tu proveedor no le llega nada.<br/><b>Crear Orden</b>: queda confirmada y, si tu proveedor tiene correo, le llega por correo.<br/><br/>⚠️ El <b>inventario se actualiza al recibirla</b>, no al crearla."
     },
     "complete": {
       "title": "🎉 ¡Ya sabes pedir mercancía!",

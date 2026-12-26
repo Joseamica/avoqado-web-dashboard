@@ -20,7 +20,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
-import { useCandado } from '@/lib/llaveDeEnvio'
+import { llaveNueva, useCandado } from '@/lib/llaveDeEnvio'
 import { Loader2, MoreHorizontal, Copy, FileText, FileSpreadsheet, Mail, Tag } from 'lucide-react'
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { CerrarLoQueFaltaDialog } from './CerrarLoQueFaltaDialog'
@@ -61,6 +61,7 @@ export function POActions({
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const candadoDeCancelar = useCandado()
+  const candadoDeEstado = useCandado()
   // D56: no se ofrece lo que el SERVIDOR va a rechazar por permiso.
   const { can } = useAccess()
   const puedeEditar = can('inventory:update')
@@ -96,43 +97,54 @@ export function POActions({
     },
   })
 
+  // hz:77bc0e80:D45: con estos dos cambios el SERVIDOR le manda el correo al proveedor. Va con la versión que se ve (si alguien la cambió,
+  // 409) y nunca se queda en pausa sin red para salir después.
+  const releerLaOrden = () => {
+    void queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
+    return queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
+  }
+  const cambiarEstado = async (status: PurchaseOrderStatus) => {
+    await purchaseOrderService.updatePurchaseOrder(venueId!, purchaseOrder.id, {
+      status,
+      version: purchaseOrder.updatedAt,
+      operationId: llaveNueva(),
+    })
+    // Sigue «en curso» hasta que la pantalla trae la orden: con la red lenta no queda el botón activo otra vez.
+    await releerLaOrden()
+  }
+  // Si se perdió la respuesta, el cambio pudo quedar: al releer, la ficha dice la verdad. Sin internet no salió nada, y releer sólo
+  // fallaría y dejaría los botones apagados.
+  const noCambio = (texto: string) => (error: any) => {
+    const sinInternet = error.code === 'ERR_INTERNET_DISCONNECTED'
+    if (!sinInternet) void releerLaOrden()
+    toast({
+      description:
+        error.response?.data?.message || t(sinInternet ? 'common:errors.offline' : error.response ? texto : 'actions.statusUnconfirmed'),
+      variant: 'destructive',
+    })
+  }
+
   // Send mutation (APPROVED → SENT)
   const sendMutation = useMutation({
-    mutationFn: () =>
-      purchaseOrderService.updatePurchaseOrder(venueId!, purchaseOrder.id, {
-        status: PurchaseOrderStatus.SENT,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
-      queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
-      toast({ description: t('actions.sendSuccess') })
-    },
-    onError: (error: any) => {
-      toast({
-        description: error.response?.data?.message || t('actions.sendError'),
-        variant: 'destructive',
-      })
-    },
+    networkMode: 'always',
+    retry: false,
+    mutationFn: () => cambiarEstado(PurchaseOrderStatus.SENT),
+    onSuccess: () => toast({ description: t('actions.sendSuccess') }),
+    onError: noCambio('actions.sendError'),
   })
 
-  // Confirm mutation (SENT → CONFIRMED)
+  // Confirm mutation (DRAFT → CONFIRMED, el mismo «Crear Orden» del asistente; SENT → CONFIRMED)
   const confirmMutation = useMutation({
-    mutationFn: () =>
-      purchaseOrderService.updatePurchaseOrder(venueId!, purchaseOrder.id, {
-        status: PurchaseOrderStatus.CONFIRMED,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
-      queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
-      toast({ description: t('actions.confirmSuccess') })
-    },
-    onError: (error: any) => {
-      toast({
-        description: error.response?.data?.message || t('actions.confirmError'),
-        variant: 'destructive',
-      })
-    },
+    networkMode: 'always',
+    retry: false,
+    mutationFn: (_aviso: 'messages.createSuccess' | 'actions.confirmSuccess') => cambiarEstado(PurchaseOrderStatus.CONFIRMED),
+    onSuccess: (_orden, aviso) => toast({ description: t(aviso) }),
+    onError: noCambio('actions.confirmError'),
   })
+  // `isPending` llega tarde para un doble clic del mismo instante.
+  const enviar = () => void candadoDeEstado(() => sendMutation.mutateAsync()).catch(() => undefined)
+  const confirmar = (aviso: 'messages.createSuccess' | 'actions.confirmSuccess') =>
+    void candadoDeEstado(() => confirmMutation.mutateAsync(aviso)).catch(() => undefined)
 
   // Ship mutation (CONFIRMED → SHIPPED)
   const shipMutation = useMutation({
@@ -461,6 +473,12 @@ export function POActions({
               {t('actions.edit')}
             </Button>
           )}
+          {puedeEditar && (
+            <Button onClick={() => confirmar('messages.createSuccess')} disabled={isLoading || recargando}>
+              {confirmMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {t('wizard.submit')}
+            </Button>
+          )}
           {guardarButton}
           <MoreActionsDropdown />
         </div>
@@ -520,7 +538,7 @@ export function POActions({
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
           {puedeEditar && (
-            <Button onClick={() => sendMutation.mutate()} disabled={isLoading}>
+            <Button onClick={enviar} disabled={isLoading}>
               {sendMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('actions.sendToSupplier')}
             </Button>
@@ -540,7 +558,7 @@ export function POActions({
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
           {puedeEditar && (
-            <Button onClick={() => confirmMutation.mutate()} disabled={isLoading}>
+            <Button onClick={() => confirmar('actions.confirmSuccess')} disabled={isLoading}>
               {confirmMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('actions.markConfirmed')}
             </Button>

@@ -21,6 +21,7 @@ afterEach(() => {
 })
 
 const DE_EDITAR = [
+  'wizard.submit',
   'actions.edit',
   'actions.save',
   'actions.approve',
