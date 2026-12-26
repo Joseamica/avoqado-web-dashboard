@@ -330,7 +330,7 @@ describe('Pedidos · la pestaña activa dice el total de la misma respuesta que 
     pintar(`from=${DESDE}&to=${HASTA}`)
     await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
     fireEvent.click(pestana('active'))
-    await waitFor(() => expect(lista().at(-1)!.params.statuses).toBe('CONFIRMED,PREPARING,READY'))
+    await waitFor(() => expect(lista().slice(-1)[0]!.params.statuses).toBe('CONFIRMED,PREPARING,READY'))
     await waitFor(() => expect(screen.queryAllByText(/^#D-100\d$/)).toHaveLength(0))
     expect(pestana('active').textContent).toBe('statusTabs.active0')
   })
@@ -349,7 +349,7 @@ describe('Pedidos · el archivo lleva lo mismo que filtra la pantalla', () => {
     fireEvent.click(screen.getByText('Aplicar'))
 
     const filtro = { totalOp: 'gt', totalValue: '99.5' }
-    await waitFor(() => expect(lista().at(-1)!.params).toMatchObject({ statuses: 'COMPLETED', ...filtro }))
+    await waitFor(() => expect(lista().slice(-1)[0]!.params).toMatchObject({ statuses: 'COMPLETED', ...filtro }))
     expect(resumenes().some(p => p.params.totalValue === '99.5')).toBe(true)
 
     await waitFor(() => expect(exportar()).toBeEnabled())
