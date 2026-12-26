@@ -36,6 +36,8 @@ const m = vi.hoisted(() => {
     lista: null as null | Promise<void>,
     /** Mientras no se suelte, los números no contestan. */
     resumen: null as null | Promise<void>,
+    /** Cuentas «Pagar después» sin cobrar. */
+    porCobrar: 0,
     /** Corre justo antes de contar los números: para meter una venta entre ellos y las filas. */
     antesDeContar: null as null | (() => void),
     /** Los avisos de «ya se ve el final de la tabla» que esperan. */
@@ -106,7 +108,11 @@ vi.mock('@/api', () => {
       return { data: { data: { merchantAccounts: [], methods: [], sources: [], waiters: [], cardBrands: [], devices: [] } } }
     if (/\/venues\/v1\/orders$/.test(url)) return { data: await lista(venta, config?.params) }
     if (/\/venues\/v1\/payments$/.test(url)) return { data: await lista(cobro, config?.params) }
-    if (/pay-later-aging/.test(url)) return { data: { data: { summary: { total_balance: 0, total_count: 0 } } } }
+    if (/pay-later-aging/.test(url)) {
+      const n = m.porCobrar
+      if (m.resumen) await m.resumen
+      return { data: { data: { summary: { total_balance: 100 * n, total_count: n } } } }
+    }
     return new Promise(() => {})
   }
   const post = async (url: string, cuerpo?: { paymentIds?: string[] }) => {
@@ -219,6 +225,7 @@ beforeEach(() => {
   m.comisiones = null
   m.lista = null
   m.resumen = null
+  m.porCobrar = 0
   m.antesDeContar = null
   m.alFinal.clear()
   m.sinComision = []
@@ -628,6 +635,31 @@ it('Historial de ventas · 🔴 números que ya venían, con otra vuelta pendien
   await pasar(3_000)
   expect(document.body.textContent).toBe(pantalla)
   expect(pedidas(/\/orders\/summary$/)).toHaveLength(pedidos)
+})
+
+it('Historial de ventas · 🔴 el aviso de cuentas por cobrar que ya venía no aparece con una casilla marcada (Codex r7 · 1)', async () => {
+  m.ventas = 2
+  pintar(<Orders />)
+  await waitFor(() => expect(casillas()).toHaveLength(2))
+  await pasar(50)
+  const tocar = () => {
+    fireEvent.mouseDown(casillas()[1].parentElement!)
+    fireEvent.mouseUp(window)
+  }
+  let soltar = () => {}
+  m.resumen = new Promise<void>(r => (soltar = r))
+  m.porCobrar = 1
+  avisar('order_updated')
+  await pasar(2_100)
+  tocar()
+  const antes = document.body.textContent
+  await act(async () => soltar())
+  m.resumen = null
+  await pasar(3_000)
+  expect(document.body.textContent).toBe(antes)
+  tocar()
+  await pasar(100)
+  expect(document.body.textContent).toMatch(/1 cuenta pendiente/)
 })
 
 it('una lectura atorada no detiene a las demás de su misma familia (los números de «Cancelados» y los de «Todos»)', async () => {

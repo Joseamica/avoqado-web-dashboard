@@ -397,6 +397,11 @@ export default function Orders() {
   useEffect(() => {
     if (marcando) void queryClient.cancelQueries({ queryKey: ['orders-infinite', venueId], predicate: q => !estaEnPausa(q.state) })
   }, [marcando, queryClient, venueId])
+  // Igual el aviso de cuentas por cobrar (arriba de la tabla): si ya venía, aparecía y la recorría.
+  const quieta = marcando || enPausa
+  useEffect(() => {
+    if (quieta) void queryClient.cancelQueries({ queryKey: ['pay-later-summary', venueId] })
+  }, [quieta, queryClient, venueId])
   const cargarMas = () => (listQuery.isError ? reintentarCarga(listaConReintento) : void fetchNextPage())
 
   const primera = data?.pages[0]
@@ -489,7 +494,7 @@ export default function Orders() {
     },
     staleTime: 60000, // Cache for 1 minute
     // Como la lista: en pausa no cambia. Si aparece o se quita, recorre la tabla que se está leyendo o marcando.
-    enabled: puedeVerPorCobrar && !enPausa && !marcando,
+    enabled: puedeVerPorCobrar && !quieta,
   })
 
   // Opciones de las píldoras de filtro: valores DISTINTOS del venue, calculados en el servidor
