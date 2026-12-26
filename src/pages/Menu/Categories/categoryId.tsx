@@ -423,7 +423,6 @@ function FichaDeCategoria() {
               })
             }}
           />
-          <Button variant="outline">{t('categoryDetail.buttons.duplicate')}</Button>
           <LoadingButton
             disabled={!form.formState.isDirty || saveCategory.isPending}
             loading={saveCategory.isPending}

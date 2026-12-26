@@ -161,7 +161,6 @@
     },
     "buttons": {
       "delete": "Eliminar",
-      "duplicate": "Duplicar",
       "save": "Guardar",
       "saving": "Guardando..."
     },
