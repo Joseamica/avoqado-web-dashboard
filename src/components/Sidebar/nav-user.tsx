@@ -24,6 +24,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar'
 import { useAuth } from '@/context/AuthContext'
+import { sucursalPorOmision } from '@/lib/destinoAlEntrar'
+import { VenueStatus } from '@/types/superadmin'
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -37,12 +39,15 @@ export function NavUser({
     email: string
     image: string
   }
-  /** Fuera de una sucursal (varios negocios, un negocio) sus páginas no existen: se abren en la sucursal de ahora. */
+  /** Fuera de una sucursal (varios negocios, un negocio) sus páginas no existen: se abren en la de ahora o en la última que usó. */
   outsideVenue?: boolean
 }) {
   const { isMobile } = useSidebar()
   const { logout, activeVenue, allVenues, getVenueBasePath } = useAuth()
-  const venue = outsideVenue ? (activeVenue ?? allVenues[0]) : undefined
+  const lasQueAbren = allVenues.filter(v => v.status !== VenueStatus.CLOSED)
+  const venue = outsideVenue
+    ? (activeVenue ?? sucursalPorOmision(lasQueAbren, localStorage.getItem('avoqado_current_venue_slug')))
+    : undefined
   const base = venue ? `${getVenueBasePath(venue)}/` : ''
   const { t } = useTranslation()
   // Cerrar en TODOS los aparatos es irreversible desde aquí (hay que volver a

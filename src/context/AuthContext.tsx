@@ -132,8 +132,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // montar ni por foco/reconexión), porque una respuesta tardía con la cookie vieja (401) borraría la nueva.
     // La página pide su propio status tras el canje y lo guarda con setQueryData.
     enabled: location.pathname !== '/auth/entrar',
-    // `null`: el SERVIDOR no pudo leer sus negocios («Todos mis negocios»). Se vuelve a pedir hasta saberlo.
-    refetchInterval: query => (query.state.data?.user?.businessPanel === null ? 30_000 : false),
+    // `null`: el SERVIDOR no pudo leer sus negocios. En «Todos mis negocios» se vuelve a pedir hasta saberlo; afuera nadie lo espera.
+    refetchInterval: query =>
+      location.pathname.startsWith('/my-businesses') && query.state.data?.user?.businessPanel === null ? 30_000 : false,
   })
 
   const isAuthenticated = !!statusData?.authenticated

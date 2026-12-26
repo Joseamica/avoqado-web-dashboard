@@ -161,6 +161,16 @@ describe('/my-businesses', () => {
     expect(h.getAuthStatus.mock.calls.length).toBe(antes + 1)
   })
 
+  it('fuera de ahí no se vuelve a pedir: adentro de su sucursal no cambia nada', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    h.getAuthStatus.mockResolvedValue(sesion({ businessPanel: null }))
+    pintar(['/venues/centro/home'])
+    await screen.findByText(/activa: centro/)
+    const antes = h.getAuthStatus.mock.calls.length
+    await act(() => vi.advanceTimersByTimeAsync(300_000))
+    expect(h.getAuthStatus.mock.calls.length).toBe(antes)
+  })
+
   it('el selector tiene buscador, y en /my-businesses su botón dice «Todos mis negocios»', async () => {
     await desdeCentro()
     const boton = screen.getByRole('button', { name: /Todos mis negocios/ })
@@ -193,6 +203,20 @@ describe('/my-businesses', () => {
       '/venues/centro/settings/profile',
       '/venues/centro/notifications',
     ])
+  })
+
+  it.each([
+    ['la última que usó', 'lago', '/venues/lago/notifications'],
+    ['si no hay última, una donde es dueña: ni donde sólo trabaja ni una cerrada', null, '/venues/centro/notifications'],
+  ])('…y recién entrada, sin ninguna abierta, en %s', async (_, ultima, avisos) => {
+    vi.mocked(localStorage.getItem).mockImplementation(k => (k === 'avoqado_current_venue_slug' ? ultima : null))
+    const ajena = { ...sucursal('Ajena', 'c', 'De otra persona'), role: 'MANAGER' }
+    const cerrada = { ...sucursal('Cerrada', 'a', 'Negocio Norte'), status: 'CLOSED' }
+    h.getAuthStatus.mockResolvedValue(sesion({ ...ALL, venues: [ajena, cerrada, ...VENUES] }))
+    pintar(['/my-businesses'])
+    await userEvent.click(await screen.findByRole('button', { name: /a@b\.c/ }))
+    const menu = within(await screen.findByRole('menu'))
+    expect(menu.getByRole('menuitem', { name: 'Notificaciones' })).toHaveAttribute('href', avisos)
   })
 
   it('la pestaña del navegador dice «Todos mis negocios»', () => {
