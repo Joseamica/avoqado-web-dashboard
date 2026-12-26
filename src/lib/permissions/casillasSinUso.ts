@@ -1,13 +1,12 @@
+import { concedidosPorComodin } from './comodines'
+import { PERMISSION_CATEGORIES } from './defaultPermissions'
+
 /**
  * Nombres que ninguna ruta ni app revisa: su casilla salió del editor (scripts/regenerar-catalogo-permisos.mjs), pero siguen guardados
  * en muchos puestos y conjuntos (el SERVIDOR nunca olvida un nombre). No dan acceso a nada, así que no cuentan como acceso.
  * Lo que sólo no tiene casilla y sí abre algo NO va aquí.
  */
-const CASILLAS_SIN_USO: ReadonlySet<string> = new Set([
-  // Los recursos en que NINGÚN nombre abre algo: su comodín tampoco (auditoría r2 #2).
-  'products:*',
-  'tpv-customers:*',
-  'tpv-devices:*',
+export const CASILLAS_SIN_USO: ReadonlySet<string> = new Set([
   // hz:828283a6:D8
   'features:update',
   'loyalty:create',
@@ -33,5 +32,11 @@ const CASILLAS_SIN_USO: ReadonlySet<string> = new Set([
   'billing:tokens:purchase',
 ])
 
+const CATALOGO = Object.values(PERMISSION_CATEGORIES).flatMap(c => [...c.permissions])
+const concede = (comodin: string, permisos: Iterable<string>) => concedidosPorComodin([comodin], [...permisos]).size > 0
+
+/** Un comodín que sólo alcanza nombres sin uso (`products:*`, `*:simulate`) tampoco abre nada (auditorías r2 #2 y r3 #1). */
+const noAbreNada = (p: string) => CASILLAS_SIN_USO.has(p) || (p.includes('*') && concede(p, CASILLAS_SIN_USO) && !concede(p, CATALOGO))
+
 /** Lo que de verdad da acceso: sin los nombres que ya no tienen casilla porque nada los revisa. */
-export const sinCasillasSinUso = (permisos: readonly string[]) => permisos.filter(p => !CASILLAS_SIN_USO.has(p))
+export const sinCasillasSinUso = (permisos: readonly string[]) => permisos.filter(p => !noAbreNada(p))
