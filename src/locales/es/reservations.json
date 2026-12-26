@@ -799,7 +799,7 @@
       "manyDays": "{{from}} a {{to}}",
       "walkIns": "Abre la cuenta de quien llega sin reservar en cuanto se siente: así tu página sabe que esa mesa está ocupada. Si no lo haces, sube «Aviso mínimo» a 2 horas.",
       "duration": "Duración de la mesa",
-      "durationHelp": "Cuánto tiempo queda ocupada una mesa. «Automática» son 2 horas hasta 4 personas, 2 horas y media hasta 6 y 3 horas de 7 en adelante. En tu página se puede llegar hasta una hora antes de que cierres. Las mesas libres que ve tu equipo se cuentan igual.",
+      "durationHelp": "Cuánto tiempo queda ocupada una mesa. «Automática» son 2 horas hasta 4 personas, 2 horas y media hasta 6 y 3 horas de 7 en adelante. En tu página se puede llegar hasta una hora antes de que cierres, o más tarde si la mesa dura menos. Las mesas libres que ve tu equipo se cuentan igual.",
       "durationAuto": "Automática, según el grupo"
     },
     "staffing": {

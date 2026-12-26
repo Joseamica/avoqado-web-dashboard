@@ -156,6 +156,7 @@ describe('Duración de la mesa', () => {
     const ayuda = reservationsEs.settings.tables.durationHelp
     expect(ayuda).toMatch(/2 horas hasta 4 personas, 2 horas y media hasta 6 y 3 horas de 7 en adelante/)
     expect(ayuda).toMatch(/hasta una hora antes de que cierres/)
+    expect(ayuda).toMatch(/si la mesa dura menos/) // el asistente deja ponerle desde 15 minutos
     expect(ayuda).toMatch(/tu equipo/)
   })
 
@@ -169,6 +170,19 @@ describe('Duración de la mesa', () => {
     const user = userEvent.setup()
     await user.selectOptions(screen.getByRole('combobox', { name: 'Aviso mínimo' }), '60')
     expect(await guardar(user)).not.toHaveProperty('tableDurationMin')
+  })
+  // Los Ajustes se vuelven a leer después de guardar: con esa lectura lenta o fallida, regresar al valor de antes no era «un cambio».
+  it('guarda 120 y, sin que la pantalla se haya vuelto a leer, regresa a 90: también se manda', async () => {
+    await abrir(TRES_MESAS, { scheduling: { tableDurationMin: 90 } })
+    vi.mocked(reservationService.getSettings).mockRejectedValue(new Error('sin red'))
+    vi.mocked(reservationService.updateSettings).mockResolvedValue({} as never)
+    const user = userEvent.setup()
+    await user.selectOptions(duracion()!, '120')
+    expect(await guardar(user)).toMatchObject({ tableDurationMin: 120 })
+    await waitFor(() => expect(duracion()).toBeEnabled())
+    await user.selectOptions(duracion()!, '90')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Aviso mínimo' }), '60')
+    expect(await guardar(user)).toMatchObject({ tableDurationMin: 90, minNoticeMin: 60 })
   })
   it('… con un SERVIDOR de antes, guardar no manda el campo', async () => {
     await abrir(undefined)

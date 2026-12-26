@@ -887,8 +887,9 @@ export default function ReservationSettings() {
         ...(operatingHours ? { operatingHours } : {}),
       })
     },
-    onSuccess: () => {
+    onSuccess: (_, guardado) => {
       toast({ title: t('settings.saved') })
+      reset(guardado) // «sin cambios» es lo recién guardado, aunque la lectura de abajo tarde o falle
       queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] })
     },
     onError: (error: any) => {
