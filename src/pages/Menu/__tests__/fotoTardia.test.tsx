@@ -73,7 +73,9 @@ const archivo = new File(['x'], 'a.jpg', { type: 'image/jpeg' })
 const fotos = () => Array.from(document.querySelectorAll('img')).map(i => i.getAttribute('src'))
 const soltar = (texto: string) => fireEvent.drop(screen.getByText(texto), { dataTransfer: { files: [archivo] } })
 async function confirmar(boton: string) {
-  fireEvent.click(await screen.findByRole('button', { name: boton }))
+  const b = await screen.findByRole('button', { name: boton })
+  await act(async () => {}) // el recorte avisa su medida en un efecto: sin ella, «Confirmar» no sube nada
+  fireEvent.click(b)
   await waitFor(() => expect(nube.subidas).toHaveLength(1))
 }
 const terminaLaSubida = () => act(() => nube.subidas[0]())
@@ -158,6 +160,28 @@ it('Promociones: la foto que subía en una no aparece en la otra', async () => {
   await screen.findByDisplayValue('Combo novia')
   await terminaLaSubida()
   expect(fotos()).toEqual(['https://cdn.example.com/novia.jpg'])
+})
+
+it('Promociones: una foto elegida mientras se cierra una no abre su recorte en la otra', async () => {
+  const promo = (id: string, name: string) =>
+    ({ id, name, imageUrl: null, pricingMode: 'FIXED_TOTAL', price: 100, groups: [], daysOfWeek: [] }) as unknown as Promotion
+  const qc = cliente()
+  const arbol = (open: boolean, p: Promotion) =>
+    conQuery(<BundleEditor open={open} onClose={() => {}} venueId="v1" editPromotion={p} onSaved={() => {}} />, qc)
+  const a = promo('a', 'Martes de facial')
+  const r = render(arbol(true, a))
+  await screen.findByDisplayValue('Martes de facial')
+  // La ventana sigue montada mientras se anima al cerrar: el selector contesta ahí.
+  const input = document.querySelector('input[type="file"]')!
+  const alElegir = Object.entries(input).find(([k]) => k.startsWith('__reactProps'))![1] as { onChange: (e: unknown) => void }
+  r.rerender(arbol(false, a))
+  await act(async () => {
+    alElegir.onChange({ target: { files: [archivo], value: '' } })
+    await new Promise(listo => setTimeout(listo, 100))
+  })
+  r.rerender(arbol(true, promo('b', 'Combo novia')))
+  await screen.findByDisplayValue('Combo novia')
+  expect(screen.queryByRole('button', { name: 'bundles.form.imageConfirm' })).not.toBeInTheDocument()
 })
 
 const familia = {

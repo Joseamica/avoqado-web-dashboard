@@ -79,7 +79,8 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
 
   // Hidratar en modo edición cada vez que abre
   useEffect(() => {
-    if (!open) return resetImage() // suelta la foto que siga subiendo: caía en la siguiente promoción (hz:01fda15a:D5)
+    resetImage() // al cerrar y al abrir: la foto que sigue subiendo, o elegida ya cerrando, caía en la siguiente (hz:01fda15a:D5)
+    if (!open) return
     if (editPromotion) {
       form.reset({
         name: editPromotion.name,
