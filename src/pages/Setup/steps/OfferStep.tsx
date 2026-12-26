@@ -35,6 +35,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { PlanComparison } from '@/components/billing/PlanComparison'
 import { salesWhatsAppLink } from '@/config/plan-catalog'
+import { destacadasDelGiro } from '@/config/destacadasDelGiro'
 import { deriveBusinessCategory } from '@/config/sector-terminology'
 import { setupService } from '@/services/setup.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -121,9 +122,6 @@ function subtituloDeLaVersion(
   if (iguales) return detalle(primero, false)
   return aLaVenta.map(p => detalle(p, true)).join(' · ')
 }
-
-/** Planes libres D2: las funciones destacadas de un plan nuevo según el giro (`destacadasPorGiro` de la oferta pública). */
-const GIRO_DESTACADO: Partial<Record<BusinessCategory, string>> = { FOOD_SERVICE: 'restaurants', RETAIL: 'retail', SERVICES: 'services' }
 
 const BENEFICIOS_POR_CATEGORIA: Partial<Record<BusinessCategory, JuegoDeBeneficios>> = {
   FOOD_SERVICE: 'restaurante',
@@ -258,8 +256,7 @@ export function OfferStep({
     listos: planesLibresListos,
   })
   const servidorGlobal = ofertaGlobal.estado === 'servidor' ? ofertaGlobal : null
-  const categoria = data?.businessType ? deriveBusinessCategory(data.businessType) : null
-  const destacadas = (categoria && servidorGlobal?.destacadasPorGiro?.[GIRO_DESTACADO[categoria] ?? '']) || []
+  const destacadas = destacadasDelGiro(servidorGlobal?.destacadasPorGiro, data?.businessType)
   const [pruebaElegida, setPruebaElegida] = useState<PlanNuevo | null>(null)
   const [compraElegida, setCompraElegida] = useState<PlanAComprar | null>(null)
   // Codex D2 código r1 #5: la liga se fija al ELEGIR el plan; una lectura que falla después no se la quita a la ventana abierta.

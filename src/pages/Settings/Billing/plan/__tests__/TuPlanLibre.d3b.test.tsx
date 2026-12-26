@@ -320,7 +320,8 @@ describe('TuPlanLibre · botones de D3b', () => {
 
   it('sin permiso para gestionar suscripciones, ningún botón de dinero', () => {
     pinta(base({ botones: ['PAGAR_AHORA', 'QUITAR_TARJETA', 'CAMBIAR_TARJETA'] }), () => false)
-    expect(screen.queryByRole('button')).toBeNull()
+    // La comparación de planes no es un botón de dinero.
+    expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Ver todo lo que incluye cada plan'])
   })
 
   // R3-2: debajo de una cortesía mayor sigue pagando Básico; el SERVIDOR no se lo vuelve a vender (`PLAN_YA_CONTRATADO`).
