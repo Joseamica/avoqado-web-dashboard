@@ -49,12 +49,13 @@ function montar(correoAlProveedor: Info | undefined = info(), orden: Partial<Pur
     ...orden,
   } as PurchaseOrder
   client.setQueryData(['purchase-order', 'venue', 'po'], { success: true, data: purchaseOrder })
-  render(
+  const pintar = (orden: PurchaseOrder) => (
     <QueryClientProvider client={client}>
-      <CorreoAlProveedor purchaseOrder={purchaseOrder} />
-    </QueryClientProvider>,
+      <CorreoAlProveedor purchaseOrder={orden} />
+    </QueryClientProvider>
   )
-  return { client, releer }
+  const { rerender } = render(pintar(purchaseOrder))
+  return { client, releer, releida: (nueva: Info) => rerender(pintar({ ...purchaseOrder, correoAlProveedor: nueva })) }
 }
 const contesta = (data: object) => ({ data: { success: true, data } }) as never
 const rechaza = (status: number, code: string, message: string) => ({ isAxiosError: true, response: { status, data: { code, message } } })
@@ -179,6 +180,18 @@ it.each([
   expect(releer).toHaveBeenCalled()
 })
 
+it('la cancelaron mientras se mandaba: al releerla, la ventana con el porqué sigue ahí hasta cerrarla', async () => {
+  vi.spyOn(api, 'post').mockRejectedValue(rechaza(409, 'PURCHASE_ORDER_CHANGED', 'x'))
+  const { releida } = montar()
+  abrir()
+  fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
+  await screen.findByText(/cambiaron. Revísala/)
+  releida(info({ puedeMandar: false, motivo: 'x', motivoClave: 'CANCELADA' }))
+  expect(screen.getByText(/cambiaron. Revísala/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'common:close' }))
+  expect(document.querySelector('[data-tour="po-correo"]')).toBeNull()
+})
+
 it.each([
   [info({ ultimo: intento('ENVIADO') }), `Correo enviado a ${CORREO} · 26 dic, 14:30`],
   [info({ ultimo: intento('NO_SALIO') }), `El correo a ${CORREO} no salió · 26 dic, 14:30`],
@@ -188,6 +201,7 @@ it.each([
 ])('la ficha dice cómo terminó el último', (dato, texto) => {
   montar(dato)
   expect(screen.getByRole('status')).toHaveTextContent(texto)
+  expect((boton('Mandar por correo') as HTMLButtonElement).disabled).toBe(dato.enCamino)
 })
 
 it('si el último no salió pero uno anterior sí, dice los dos', () => {

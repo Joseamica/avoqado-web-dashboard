@@ -96,7 +96,8 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
   const { ultimo, pudoLlegar, motivoClave } = info
   const puedeMandar = info.puedeMandar && !!info.correo && can('inventory:update')
   const motivo = motivoClave === 'SIN_CORREO' || motivoClave === 'PROVEEDOR_INACTIVO' ? t(`correo.${motivoClave}`) : null
-  if (!ultimo && !puedeMandar && !motivo) return null
+  // Con la ventana abierta se queda: si la orden se canceló mientras tanto, falta leer por qué no salió.
+  if (!ultimo && !puedeMandar && !motivo && !porMandar) return null
 
   const linea = (clave: string, { correo, fecha }: IntentoDeCorreo) => `${t(clave, { correo })} · ${formatDateTime(fecha)}`
   // Lo que pudo llegarle antes sólo hace falta decirlo si el último no salió.
@@ -127,6 +128,7 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
           variant="outline"
           size="sm"
           data-tour="po-mandar-por-correo"
+          disabled={info.enCamino}
           onClick={() => setPorMandar({ correo: info.correo!, updatedAt: purchaseOrder.updatedAt, revision: info.revision })}
         >
           <Mail className="mr-2 h-4 w-4" aria-hidden="true" />
