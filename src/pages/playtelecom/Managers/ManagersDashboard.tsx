@@ -184,9 +184,13 @@ export function ManagersDashboard() {
     const dateOpts: Intl.DateTimeFormatOptions = { weekday: 'long', day: '2-digit', month: 'short', timeZone: venueTimezone }
 
     const buildRow = (
-      entry: (typeof attendanceData.staff)[number],
-      te: { id?: string; clockInTime: string | null; clockOutTime: string | null; checkInPhotoUrl?: string | null; facadePhotoUrl?: string | null; checkOutPhotoUrl?: string | null; depositPhotoUrl?: string | null; clockInLocation?: { lat: number; lng: number } | null; clockOutLocation?: { lat: number; lng: number } | null; validationStatus?: string; cashSales?: number; isLate?: boolean; salidaOlvidada?: boolean; notaSalidaOlvidada?: string | null },
+      persona: (typeof attendanceData.staff)[number],
+      te: { agregadaAMano?: boolean; id?: string; clockInTime: string | null; clockOutTime: string | null; checkInPhotoUrl?: string | null; facadePhotoUrl?: string | null; checkOutPhotoUrl?: string | null; depositPhotoUrl?: string | null; clockInLocation?: { lat: number; lng: number } | null; clockOutLocation?: { lat: number; lng: number } | null; validationStatus?: string; cashSales?: number; isLate?: boolean; salidaOlvidada?: boolean; notaSalidaOlvidada?: string | null },
     ): AttendanceEntry => {
+      // La que agregó un gerente no trae foto ni ubicación: no se le presta la de otra checada de esa persona (hz:47a60776:D3).
+      const entry = te.agregadaAMano
+        ? { ...persona, checkInPhotoUrl: null, facadePhotoUrl: null, checkOutPhotoUrl: null, depositPhotoUrl: null, checkInLocation: null, checkOutLocation: null }
+        : persona
       const clockInDate = new Date(te.clockInTime!)
       const isLate = te.isLate ?? false
       const hasGps = !!(te.clockInLocation ?? entry.checkInLocation)
@@ -195,9 +199,12 @@ export function ManagersDashboard() {
       const hasGpsViolation = [...gpsViolationNames].some(desc => desc.includes(entry.name))
       const incidents: AttendanceEntry['incidents'] = []
       if (isLate) incidents.push({ label: 'Retardo', severity: 'critical' })
-      if (hasGpsViolation) incidents.push({ label: 'Fuera de Rango', severity: 'critical' })
-      if (!hasGps) incidents.push({ label: 'Sin GPS', severity: 'warning' })
-      if (!hasPhoto) incidents.push({ label: 'Sin Foto', severity: 'warning' })
+      if (te.agregadaAMano) incidents.push({ label: 'Agregada a mano', severity: 'warning' })
+      else {
+        if (hasGpsViolation) incidents.push({ label: 'Fuera de Rango', severity: 'critical' })
+        if (!hasGps) incidents.push({ label: 'Sin GPS', severity: 'warning' })
+        if (!hasPhoto) incidents.push({ label: 'Sin Foto', severity: 'warning' })
+      }
       if (incidents.length === 0) incidents.push({ label: 'Sin Incidencias', severity: 'ok' })
 
       const teId = te.id || entry.timeEntryId || entry.id
@@ -228,7 +235,7 @@ export function ManagersDashboard() {
         dailyCashSales: (entry as any).cashSales ?? 0,
         incidents,
         isLate,
-        gpsWarning: !hasGps,
+        gpsWarning: !hasGps && !te.agregadaAMano,
         // «Salida olvidada · revisar» y su corrección (hz:0433f0cb:D3): la sucursal de la checada con su zona y la entrada en ISO.
         salidaOlvidada: te.salidaOlvidada ?? false,
         clockInIso: te.clockInTime,
@@ -255,6 +262,7 @@ export function ManagersDashboard() {
           cashSales?: number
           isLate?: boolean
           salidaOlvidada?: boolean
+          agregadaAMano?: boolean
           notaSalidaOlvidada?: string | null
         }> | undefined
 
