@@ -7,6 +7,7 @@ import { useAccess } from '@/hooks/use-access'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { FaltaParaFacturarDialog } from '@/pages/Cfdi/components/FaltaParaFacturarDialog'
 import { useFaltaParaFacturar } from '@/pages/Cfdi/components/faltaParaFacturar'
 import { IssueCfdiDialog } from '@/pages/Cfdi/components/IssueCfdiDialog'
@@ -52,6 +53,8 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
     setEmail(order.customerEmail ?? '')
   }
 
+  // Doble toque: `isPending` llega tarde y al cliente le llegaban dos correos iguales (hz:828283a6:D5).
+  const enviarUnaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const sendMutation = useMutation({
     mutationFn: async ({ paymentId, recipientEmail }: { paymentId: string; recipientEmail: string }) => {
       return api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, { recipientEmail })
@@ -174,7 +177,10 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
             <Button
               className="w-full"
               disabled={!email || sendMutation.isPending}
-              onClick={() => sendMutation.mutate({ paymentId: selectedPaymentId, recipientEmail: email })}
+              onClick={() =>
+                // El error ya lo avisa `onError`.
+                enviarUnaVez(() => sendMutation.mutateAsync({ paymentId: selectedPaymentId, recipientEmail: email })).catch(() => undefined)
+              }
             >
               {sendMutation.isPending ? '...' : t('drawer.actions.sendReceipt')}
             </Button>
