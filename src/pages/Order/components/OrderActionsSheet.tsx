@@ -30,6 +30,7 @@ type View = 'menu' | 'select-for-view' | 'select-for-receipt' | 'send-receipt'
 export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: Props) {
   const { t } = useTranslation('orders')
   const { t: tCfdi } = useTranslation('cfdi')
+  const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
   const { verPagos, facturar } = useAccionesDeLaVenta()
   const { toast } = useToast()
@@ -190,7 +191,7 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
                 )
               }}
             >
-              {sendMutation.isPending ? '...' : t('drawer.actions.sendReceipt')}
+              {sendMutation.isPending ? tCommon('sending') : t('drawer.actions.sendReceipt')}
             </Button>
           </div>
         )}
