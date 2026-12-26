@@ -157,6 +157,26 @@ describe('AdjustStockDialog (ingredientes)', () => {
       expect(new Set(llaves()).size).toBe(1)
     })
 
+    it('🔴 código r2: se pierde la respuesta y el reintento automático recibe un 403: dice las dos cosas y conserva la llave', async () => {
+      adjustStock.mockRejectedValueOnce({ config: { _retry: true }, response: { status: 403, data: { message: 'No tienes permiso' } } })
+      const user = userEvent.setup()
+      const { guardar } = renderDialog()
+      cantidad('5')
+      await user.click(guardar())
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: es.rawMaterials.messages.stockAdjustEnDudaTitle,
+            description: `No tienes permiso. ${es.rawMaterials.messages.stockAdjustEnDuda}`,
+          }),
+        ),
+      )
+      await waitFor(() => expect(guardar()).toBeEnabled())
+      await user.click(guardar())
+      await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(2))
+      expect(llaves()[1]).toBe(llaves()[0])
+    })
+
     it('🔴 código r1 #3: un 200 que no trae el ingrediente no es «ajustado»: queda en duda, con su llave', async () => {
       adjustStock.mockResolvedValueOnce({ data: '<html>Inicia sesión en la red</html>' })
       const user = userEvent.setup()
@@ -204,15 +224,18 @@ describe('AdjustStockDialog (ingredientes)', () => {
     })
 
     // Dos clics en el MISMO tick, como en la merma de abajo: entre clics de `userEvent` React ya apagó el botón.
-    it('dos clics seguidos mandan UN solo ajuste, y se avisa una vez', async () => {
-      adjustStock.mockImplementation(() => new Promise(r => setTimeout(() => r({ data: { success: true, data: { id: 'rm9' } } }), 30)))
+    it('dos clics seguidos mandan UN solo ajuste, «Guardar» sigue apagado mientras va, y se avisa una vez', async () => {
+      let contestar!: (r: unknown) => void
+      adjustStock.mockImplementation(() => new Promise(r => (contestar = r)))
       const { guardar } = renderDialog()
       cantidad('2')
       await act(async () => {
         fireEvent.click(guardar())
         fireEvent.click(guardar())
-        await new Promise(r => setTimeout(r, 60))
+        await new Promise(r => setTimeout(r, 30))
       })
+      expect(guardar()).toBeDisabled()
+      await act(async () => contestar({ data: { success: true, data: { id: 'rm9' } } }))
       expect(adjustStock).toHaveBeenCalledTimes(1)
       expect(toast).toHaveBeenCalledTimes(1)
     })

@@ -29,6 +29,9 @@ export const quedoEnDuda = (err: unknown): boolean => {
   return typeof status !== 'number' || status >= 500 || sigueEnCurso(err)
 }
 
+/** `api.ts` repite solo UNA vez un error de red y marca la petición: si a ésa le contestaron, de la primera nunca se supo. */
+const huboUnaSinRespuesta = (err: unknown) => (err as { config?: { _retry?: unknown } } | null)?.config?._retry === true
+
 const REINTENTOS_EN_CURSO = 3
 const ESPERA_EN_CURSO_MS = 1500
 const esperar = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
@@ -58,6 +61,9 @@ export const olvidarPendientes = () => pendientes.clear()
 export const olvidar = (huella: string) => {
   pendientes.delete(huella)
 }
+
+/** ¿Esa operación conserva alguna clave? Tras un fallo con `laDudaManda` y un solo paso: pudo haberse guardado, y repetirla no la duplica. */
+export const quedoPendiente = (huella: string) => (pendientes.get(huella)?.size ?? 0) > 0
 
 /**
  * Devuelve a la memoria la clave del paso `nombre` de una operación que quedó en duda ANTES de recargar la página (quien la
@@ -94,13 +100,13 @@ export function useEnvioUnico({ laDudaManda = false } = {}) {
         try {
           return await enviarPaso(clave)
         } catch (err) {
+          if (quedoEnDuda(err) || huboUnaSinRespuesta(err)) enDuda.current.add(clave)
           if (sigueEnCurso(err) && intento < REINTENTOS_EN_CURSO) {
             await esperar(ESPERA_EN_CURSO_MS)
             continue
           }
           // Un 4xx es definitivo: ese paso no se guardó y el siguiente intento lleva clave nueva.
-          if (quedoEnDuda(err)) enDuda.current.add(clave)
-          else if (!laDudaManda || !enDuda.current.has(clave)) claves.delete(nombre)
+          if (!quedoEnDuda(err) && !(laDudaManda && enDuda.current.has(clave))) claves.delete(nombre)
           throw err
         }
       }

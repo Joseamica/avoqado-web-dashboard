@@ -21,11 +21,11 @@ import { supplierService, type Supplier } from '@/services/supplier.service'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
-import { AlertTriangle, ChevronDown, Download, HelpCircle, MoreHorizontal, Printer, Search, Star, Upload, X } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Download, HelpCircle, Loader2, MoreHorizontal, Printer, Search, Star, Upload, X } from 'lucide-react'
 import { useStockAdjustmentTour } from '@/hooks/useStockAdjustmentTour'
 import { useInventoryWelcomeTour } from '@/hooks/useInventoryWelcomeTour'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { useToast } from '@/hooks/use-toast'
@@ -39,6 +39,8 @@ import { inventoryKeys, invalidateStockOverviewQueries, invalidateWasteQueries }
 import { formatWasteQuantity, previewAfterWaste, readWasteSummary } from '@/lib/inventoryWaste'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { buildSummaryAdjustment, isSummaryAmountValid, isSummaryLossAction, type SummaryStockAction } from './summaryAdjustment'
+import { avisoEnDuda } from './ajusteEnDuda'
+import { quedoPendiente, useEnvioUnico } from '@/pages/Commissions/envioUnico'
 import { physicalRowsToExport, recipeRowsToExport } from './stockOverviewExport'
 import { NombreDeFamilia, TablaConFamilias } from './components/TablaConFamilias'
 import { familiaDeProducto, filasDeExistencias, sumarExistencias, type FilaConFamilia } from './stockFamilies'
@@ -58,13 +60,12 @@ const estaBaja = (r: FilaFisica) => (r.__familia ? r.__familia.variantes.some(ba
 
 export default function InventorySummary() {
   const { t: _t } = useTranslation() // Prefixed with _ to mark as intentionally unused (will be used for i18n later)
-  const { t: tInventory, i18n } = useTranslation('inventory')
+  const { t: tInventory } = useTranslation('inventory')
   const { t: tCommon } = useTranslation('common')
   const navigate = useNavigate()
   const { venueId, venueSlug, fullBasePath } = useCurrentVenue()
   const { hasAccess, isLoading: isLoadingAccess } = useTierFeatureAccess('INVENTORY_TRACKING')
   const { toast } = useToast()
-  const queryClient = useQueryClient()
   const { getShortLabel } = useUnitTranslation()
 
   // Interactive onboarding tour
@@ -126,32 +127,6 @@ export default function InventorySummary() {
     if (recipesLoadFailed) void refetchProducts()
     if (ingredientsLoadFailed) void refetchRawMaterials()
   }
-
-  // Stock Adjustment Mutation
-  const adjustStockMutation = useMutation({
-    // El cuerpo se arma ANTES de mutar (en el `onSave` de la fila): un reintento reusa el mismo folio.
-    mutationFn: async ({ productId, payload }: { productId: string; payload: AdjustInventoryStockDto }) =>
-      await inventoryApi.adjustStock(venueId!, productId, payload),
-    onSuccess: (response, variables) => {
-      const waste = readWasteSummary(response.data)
-      const unrecorded = waste ? Number(waste.unrecorded) : 0
-      toast({
-        title: tInventory('stockOverview.toast.updated'),
-        ...(waste && unrecorded > 0
-          ? { description: tInventory('waste.unrecordedShort', { quantity: formatWasteQuantity(waste.unrecorded, getIntlLocale(i18n.language)) }) }
-          : {}),
-      })
-      const target = { kind: 'product' as const, id: variables.productId }
-      // Una merma también mueve el Historial y la lista de «Mermas».
-      if (variables.payload.type === 'LOSS') invalidateWasteQueries(queryClient, venueId!, target)
-      else invalidateStockOverviewQueries(queryClient, venueId!, target)
-    },
-    onError: () => {
-      toast({ title: tInventory('stockOverview.toast.updateFailed'), description: tInventory('stockOverview.toast.tryAgain'), variant: 'destructive' })
-    },
-  })
-  // `mutate` es estable; el objeto de useMutation es nuevo en cada render y, en las dependencias de las columnas, remontaría las celdas.
-  const { mutate: ajustarExistencias } = adjustStockMutation
 
   // Stock filter options
   const stockFilterOptions = useMemo(() => [{ value: 'low_stock', label: tInventory('stockOverview.filters.lowStockOption') }], [tInventory])
@@ -408,14 +383,7 @@ export default function InventorySummary() {
                 permission="inventory:adjust"
                 fallback={<span className="text-muted-foreground">{item.stock}</span>}
               >
-                <StockEditPopover
-                  productId={product.id}
-                  currentStock={item.stock}
-                  defaultUnitCost={item.cost ?? undefined}
-                  onSave={(action, quantity, unitCost, supplier) =>
-                    ajustarExistencias({ productId: product.id, payload: buildSummaryAdjustment(action, quantity, { unitCost, supplier }) })
-                  }
-                />
+                <StockEditPopover productId={product.id} currentStock={item.stock} defaultUnitCost={item.cost ?? undefined} />
               </PermissionGate>
             )
           }
@@ -487,7 +455,7 @@ export default function InventorySummary() {
         size: 50,
       },
     ],
-    [ajustarExistencias, getShortLabel, tInventory],
+    [getShortLabel, tInventory],
   )
 
   // Column definitions for recipe items
@@ -854,15 +822,15 @@ function StockEditPopover({
   productId,
   currentStock,
   defaultUnitCost,
-  onSave,
 }: {
   productId: string
   currentStock: number
   defaultUnitCost?: number
-  onSave: (action: SummaryStockAction, qty: number, unitCost?: number, supplier?: string) => void
 }) {
-  const { t } = useTranslation('inventory')
+  const { t, i18n } = useTranslation('inventory')
   const { venueId } = useCurrentVenue()
+  const { toast } = useToast()
+  const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [action, setAction] = useState<SummaryStockAction>('RECEIVE')
   const [amount, setAmount] = useState<string>('')
@@ -889,9 +857,64 @@ function StockEditPopover({
     [suppliers]
   )
 
+  // Una llave por ajuste, como en `AdjustStockDialog` (hz:5b427945:D2): es de ESTA ventana abierta y de lo que se guarda. La ventana se
+  // cierra cuando el SERVIDOR contesta que sí, no al tocar «Guardar»: si la respuesta se pierde, repetir lo mismo no entra dos veces.
+  const { enviar, enviando } = useEnvioUnico({ laDudaManda: true })
+  const apertura = useRef('')
+  // Lo capturado y el cuerpo que salió con eso. Se reusa mientras siga en duda: un recuento manda la DIFERENCIA contra la existencia que se
+  // veía (y ésa se relee), y una merma estrena folio cada vez que se arma.
+  const enviado = useRef<{ capturado: string; payload: AdjustInventoryStockDto } | null>(null)
+  const capturado = JSON.stringify([action, amount, unitCost, supplierId])
+  // Lo capturado que quedó en duda: la existencia releída ya puede traerlo, y volver a sumarlo (o restarlo) en la vista previa sería mentira.
+  const [enDuda, setEnDuda] = useState('')
+  const sinVistaPrevia = enDuda === capturado
+  const ajuste = useMutation({
+    mutationFn: ({ payload, huella }: { payload: AdjustInventoryStockDto; huella: string; apertura: string }) =>
+      enviar(huella, paso =>
+        paso('ajuste', async clave => {
+          const respuesta = await inventoryApi.adjustStock(venueId!, productId, payload, clave)
+          // Un 200 que no trae la existencia no es del SERVIDOR (la página de una red de invitados): sin confirmar, queda en duda.
+          if (typeof respuesta.data?.data?.currentStock !== 'number') throw new Error('Respuesta sin la existencia ajustada')
+          return respuesta
+        }),
+      ),
+    onSuccess: (respuesta, { payload, apertura: laSuya }) => {
+      if (respuesta === undefined) return // otro toque con el primero en vuelo: no es un «guardado»
+      const waste = readWasteSummary(respuesta.data)
+      const unrecorded = waste ? Number(waste.unrecorded) : 0
+      toast({
+        title: t('stockOverview.toast.updated'),
+        ...(waste && unrecorded > 0
+          ? { description: t('waste.unrecordedShort', { quantity: formatWasteQuantity(waste.unrecorded, getIntlLocale(i18n.language)) }) }
+          : {}),
+      })
+      releerExistencias(payload)
+      if (apertura.current === laSuya) setOpen(false)
+    },
+    onError: (error, { payload, huella }) => {
+      if (quedoPendiente(huella)) {
+        releerExistencias(payload)
+        setEnDuda(enviado.current?.capturado ?? '')
+        toast(avisoEnDuda(error, t))
+        return
+      }
+      enviado.current = null
+      toast({ title: t('stockOverview.toast.updateFailed'), description: t('stockOverview.toast.tryAgain'), variant: 'destructive' })
+    },
+  })
+  const releerExistencias = (payload: AdjustInventoryStockDto) => {
+    const target = { kind: 'product' as const, id: productId }
+    // Una merma también mueve el Historial y la lista de «Mermas».
+    if (payload.type === 'LOSS') invalidateWasteQueries(queryClient, venueId!, target)
+    else invalidateStockOverviewQueries(queryClient, venueId!, target)
+  }
+
   // Reset to defaults when opening
   const handleOpenChange = (isOpen: boolean) => {
     if (isOpen) {
+      apertura.current = crypto.randomUUID()
+      enviado.current = null
+      setEnDuda('')
       setAmount('')
       setUnitCost(defaultUnitCost?.toString() || '')
       setSupplierId('')
@@ -899,9 +922,6 @@ function StockEditPopover({
     }
     setOpen(isOpen)
   }
-
-  // Silence unused variable warning - productId is used for identification
-  void productId
 
   // Calculate new total for preview
   const numAmount = parseFloat(amount) || 0
@@ -945,8 +965,15 @@ function StockEditPopover({
     // For other actions: send the quantity as-is (already represents delta)
     const finalQty = action === 'COUNT' ? qty - currentStock : qty
 
-    onSave(action, finalQty, parsedUnitCost, supplierName)
-    handleOpenChange(false)
+    if (enviado.current?.capturado !== capturado) {
+      enviado.current = { capturado, payload: buildSummaryAdjustment(action, finalQty, { unitCost: parsedUnitCost, supplier: supplierName }) }
+    }
+    const { payload } = enviado.current
+    ajuste.mutate({
+      payload,
+      apertura: apertura.current,
+      huella: `ajuste:${apertura.current}:${venueId}:${productId}:${JSON.stringify(payload)}`,
+    })
   }
 
   return (
@@ -1022,15 +1049,17 @@ function StockEditPopover({
               </span>
             </div>
           ) : (
-            <div className="flex justify-between text-sm pt-2 border-t">
-              <span className="font-medium">{t('stockOverview.adjust.newTotal')}</span>
-              <span className="font-bold">{newTotal}</span>
-            </div>
+            !sinVistaPrevia && (
+              <div className="flex justify-between text-sm pt-2 border-t">
+                <span className="font-medium">{t('stockOverview.adjust.newTotal')}</span>
+                <span className="font-bold">{newTotal}</span>
+              </div>
+            )
           )}
 
           {/* Es una vista PREVIA: todavía no se guardó nada. El texto va en futuro — el del
               resultado («quedaron registrados») sólo se usa cuando el servidor ya respondió. */}
-          {isLossAction && lossPreview.unrecorded > 0 && (
+          {isLossAction && !sinVistaPrevia && lossPreview.unrecorded > 0 && (
             <p className="text-xs text-muted-foreground">{t('waste.unrecordedPreviewShort', { quantity: lossPreview.unrecorded })}</p>
           )}
 
@@ -1081,10 +1110,11 @@ function StockEditPopover({
           )}
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" size="sm" onClick={() => handleOpenChange(false)}>
+            <Button variant="ghost" size="sm" onClick={() => handleOpenChange(false)} disabled={enviando}>
               {t('stockOverview.adjust.cancel')}
             </Button>
-            <Button data-tour="stock-edit-save" size="sm" onClick={handleSave} disabled={!canSave}>
+            <Button data-tour="stock-edit-save" size="sm" onClick={handleSave} disabled={!canSave || enviando}>
+              {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('stockOverview.adjust.save')}
             </Button>
           </div>

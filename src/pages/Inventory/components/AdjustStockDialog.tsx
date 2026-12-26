@@ -17,7 +17,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { MOVEMENT_TYPE_OPTIONS } from '@/lib/inventory-constants'
 import { invalidateStockOverviewQueries } from '@/lib/queryKeys/inventory'
 import { previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/inventoryWaste'
-import { quedoEnDuda, useEnvioUnico } from '@/pages/Commissions/envioUnico'
+import { quedoPendiente, useEnvioUnico } from '@/pages/Commissions/envioUnico'
+import { avisoEnDuda } from '../ajusteEnDuda'
 import { WasteReasonSelect } from './WasteReasonSelect'
 import { useWasteSubmission } from './useWasteSubmission'
 
@@ -85,14 +86,14 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
   // Todo lo que NO es merma lleva una llave por ajuste, como el de productos (hz:5b427945:D1): es de ESTA ventana abierta y de lo que
   // se guarda. Si la respuesta se pierde, volver a guardar lo mismo no entra dos veces; otra ventana es otro ajuste. El ingrediente
   // viaja con el envío: uno que quedó en pausa sin red no cae en el que se abrió después.
-  const { enviar: enviarAjuste } = useEnvioUnico({ laDudaManda: true })
+  const { enviar: enviarAjuste, enviando } = useEnvioUnico({ laDudaManda: true })
   const aperturaDelAjuste = useRef('')
   const releerExistencias = (id: string) => {
     if (venueId) invalidateStockOverviewQueries(queryClient, venueId, { kind: 'ingredient', id })
   }
   const adjustStockMutation = useMutation({
-    mutationFn: ({ data, id, apertura }: { data: AdjustStockDto; id: string; apertura: string }) =>
-      enviarAjuste(`ajuste:${apertura}:${venueId}:${id}:${JSON.stringify(data)}`, paso =>
+    mutationFn: ({ data, id, huella }: { data: AdjustStockDto; id: string; huella: string }) =>
+      enviarAjuste(huella, paso =>
         paso('ajuste', async clave => {
           const respuesta = await rawMaterialsApi.adjustStock(venueId, id, data, clave)
           // Un 200 que no trae el ingrediente no es del SERVIDOR (la página de una red de invitados): sin confirmar, queda en duda.
@@ -111,15 +112,11 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
       onOpenChange(false)
       reset(EMPTY_FORM)
     },
-    onError: (error: any, { id }) => {
-      // Sin respuesta (o un 5xx) no se sabe si entró: se dice así, y que repetir lo mismo no lo suma dos veces.
-      if (quedoEnDuda(error)) {
+    onError: (error: any, { id, huella }) => {
+      // Un intento sin respuesta (o con 5xx) pudo entrar: se dice así, y que repetir lo mismo no lo suma dos veces.
+      if (quedoPendiente(huella)) {
         releerExistencias(id)
-        toast({
-          title: t('rawMaterials.messages.stockAdjustEnDudaTitle'),
-          description: t('rawMaterials.messages.stockAdjustEnDuda'),
-          variant: 'destructive',
-        })
+        toast(avisoEnDuda(error, t))
         return
       }
       toast({
@@ -142,7 +139,8 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
       return
     }
     const { wasteReason: _wasteReason, ...data } = values
-    adjustStockMutation.mutate({ data, id: rawMaterial!.id, apertura: aperturaDelAjuste.current })
+    const { id } = rawMaterial!
+    adjustStockMutation.mutate({ data, id, huella: `ajuste:${aperturaDelAjuste.current}:${venueId}:${id}:${JSON.stringify(data)}` })
   }
 
   if (!rawMaterial) return null
@@ -155,7 +153,8 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
   const isNegativeStock = !isWaste && newStock < 0
   // Un «Uso» es costo de ventas: si sumara existencia, lo borraría. El SERVIDOR también lo rechaza (hz:77bc0e80:D41).
   const usageAddsStock = adjustmentType === 'USAGE' && quantity > 0
-  const isPending = adjustStockMutation.isPending || waste.isPending
+  // `enviando` y no `adjustStockMutation.isPending`: un segundo clic que no mandó nada la deja en «terminó» con el primero en camino.
+  const isPending = enviando || waste.isPending
   const available = Math.max(0, currentStock)
   // Merma sin cantidad: el botón no se habilita. Si la persona ESCRIBIÓ 0, se le dice por qué.
   const wasteWithoutQuantity = isWaste && !hasWasteQuantity(quantity)

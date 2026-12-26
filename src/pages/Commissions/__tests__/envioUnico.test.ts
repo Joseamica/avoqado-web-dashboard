@@ -1,7 +1,7 @@
 // ft-graves, D-D1: reglas de la clave de una operación que crea algo. La clave es de la OPERACIÓN, no del clic.
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { olvidarPendientes, quedoEnDuda, recordarClave, useEnvioUnico, type Paso } from '../envioUnico'
+import { olvidarPendientes, quedoEnDuda, quedoPendiente, recordarClave, useEnvioUnico, type Paso } from '../envioUnico'
 
 const sinRespuesta = () => Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
 const conEstado = (status: number) => Object.assign(new Error(`status ${status}`), { response: { status, data: {} } })
@@ -88,6 +88,35 @@ describe('useEnvioUnico', () => {
     const envio = renderHook(() => useEnvioUnico({ laDudaManda: true })).result
     const primero = await correr(envio, 'h', ['ajuste'], () => conEstado(400))
     expect((await correr(envio, 'h', ['ajuste'])).ajuste).not.toBe(primero.ajuste)
+  })
+
+  // Codex código r2: axios repite solo el error de red y esconde el primero; aquí sólo llega el rechazo del segundo.
+  it('con `laDudaManda`, un 4xx que contestó el reintento automático de axios deja la operación en duda', async () => {
+    const envio = renderHook(() => useEnvioUnico({ laDudaManda: true })).result
+    const primero = await correr(envio, 'h', ['ajuste'], () => Object.assign(conEstado(403), { config: { _retry: true } }))
+    expect(quedoPendiente('h')).toBe(true)
+    expect((await correr(envio, 'h', ['ajuste'])).ajuste).toBe(primero.ajuste)
+    expect(quedoPendiente('h')).toBe(false)
+  })
+
+  it('con `laDudaManda`, un 409 «en curso» seguido de un 4xx también queda en duda', async () => {
+    vi.useFakeTimers()
+    try {
+      const envio = renderHook(() => useEnvioUnico({ laDudaManda: true })).result
+      const enCurso = Object.assign(new Error('409'), { response: { status: 409, data: { error: 'IDEMPOTENCY_IN_FLIGHT' } } })
+      const claves: string[] = []
+      await act(async () => {
+        const p = envio.current
+          .enviar('h', paso => paso('ajuste', async clave => Promise.reject(claves.push(clave) === 1 ? enCurso : conEstado(403))))
+          .catch(() => {})
+        await vi.advanceTimersByTimeAsync(5000)
+        await p
+      })
+      vi.useRealTimers()
+      expect((await correr(envio, 'h', ['ajuste'])).ajuste).toBe(claves[0])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('tras un éxito, otro intento con lo mismo es otra operación: clave nueva', async () => {

@@ -127,7 +127,7 @@ describe('InventorySummary — existencias agrupadas por familia', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'stockOverview.adjust.save' }))
     await waitFor(() => expect(mocks.adjust).toHaveBeenCalledTimes(1))
-    expect(mocks.adjust).toHaveBeenCalledWith('v1', 'b', expect.anything())
-    expect(mocks.adjust).not.toHaveBeenCalledWith('v1', 'c', expect.anything())
+    expect(mocks.adjust).toHaveBeenCalledWith('v1', 'b', expect.anything(), expect.any(String))
+    expect(mocks.adjust).not.toHaveBeenCalledWith('v1', 'c', expect.anything(), expect.anything())
   })
 })
