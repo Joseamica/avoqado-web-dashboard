@@ -103,7 +103,7 @@ describe('lista de puestos', () => {
       success: true,
       data: [puesto('VIEWER', ['products:read']), puesto('WAITER', ['products:read', 'venues:manage'])],
     })
-    h.sets.mockResolvedValue({ data: [{ ...conjunto, permissions: ['tpv-devices:manage', 'tpv-orders:void'] }] })
+    h.sets.mockResolvedValue({ data: [{ ...conjunto, permissions: ['tpv-devices:manage', 'tpv-orders:void', 'products:*'] }] })
     pintar()
     const fila = async (nombre: string) => (await screen.findByText(nombre, {}, { timeout: 15000 })).closest('button')
     expect(await fila('VIEWER')).toHaveTextContent('Sin Acceso')

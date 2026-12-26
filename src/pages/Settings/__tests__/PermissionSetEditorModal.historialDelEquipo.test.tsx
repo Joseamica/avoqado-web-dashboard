@@ -117,7 +117,7 @@ describe('Conjuntos de permisos — sólo quedan casillas sin uso', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { unmount } = render(
       <QueryClientProvider client={qc}>
-        <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto(['tpv-devices:manage'])} venueId="v-1" />
+        <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto(['tpv-devices:manage', 'products:*'])} venueId="v-1" />
       </QueryClientProvider>,
     )
     await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA)

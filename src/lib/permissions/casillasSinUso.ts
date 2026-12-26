@@ -4,6 +4,10 @@
  * Lo que sólo no tiene casilla y sí abre algo NO va aquí.
  */
 const CASILLAS_SIN_USO: ReadonlySet<string> = new Set([
+  // Los recursos en que NINGÚN nombre abre algo: su comodín tampoco (auditoría r2 #2).
+  'products:*',
+  'tpv-customers:*',
+  'tpv-devices:*',
   // hz:828283a6:D8
   'features:update',
   'loyalty:create',
