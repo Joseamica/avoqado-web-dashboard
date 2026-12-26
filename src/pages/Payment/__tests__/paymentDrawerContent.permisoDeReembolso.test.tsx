@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const m = vi.hoisted(() => ({ permisos: [] as string[] }))
+const m = vi.hoisted(() => ({ permisos: [] as string[], cashMachineRef: null as string | null }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key, i18n: { language: 'es' } }),
 }))
@@ -29,6 +29,7 @@ vi.mock('@/api', () => ({
           tipAmount: '0',
           method: 'CASH',
           source: 'POS',
+          cashMachineRef: m.cashMachineRef,
           createdAt: '2026-12-25T18:00:00Z',
           order: { id: 'o1', items: [] },
         },
@@ -54,6 +55,7 @@ const opcion = () => screen.queryByRole('menuitem', { name: 'Emitir reembolso' }
 
 beforeEach(() => {
   m.permisos = []
+  m.cashMachineRef = null
 })
 
 describe('hz:866db0a4:D7 · «Emitir reembolso» sólo para quien puede reembolsar', () => {
@@ -69,5 +71,16 @@ describe('hz:866db0a4:D7 · «Emitir reembolso» sólo para quien puede reembols
     await abrirElMenu()
     fireEvent.click(opcion()!)
     expect(await screen.findByText('ventana de reembolso')).toBeInTheDocument()
+  })
+
+  // Una venta de la máquina de efectivo se devuelve con billetes de la caja: el SERVIDOR pide ese otro permiso, no el de siempre.
+  it.each([
+    ['payments:refund', false],
+    ['payments:refund-to-cash', true],
+  ])('venta de la máquina de efectivo con `%s`: sale = %s', async (permiso, sale) => {
+    m.permisos = ['payments:read', permiso]
+    m.cashMachineRef = 'APS-1'
+    await abrirElMenu()
+    expect(!!opcion()).toBe(sale)
   })
 })

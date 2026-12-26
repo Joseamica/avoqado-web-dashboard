@@ -347,8 +347,9 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {/* Lo mismo que pide la ruta del SERVIDOR: sin este permiso, la ventana se llenaba para acabar en un 403 (hz:866db0a4:D7). */}
-            {can('payments:refund') && (
+            {/* Lo mismo que pide la ruta del SERVIDOR (una venta de la máquina de efectivo se devuelve con billetes de la caja): sin ese
+                permiso, la ventana se llenaba para acabar en un 403 (hz:866db0a4:D7). */}
+            {can(payment.cashMachineRef ? 'payments:refund-to-cash' : 'payments:refund') && (
               <DropdownMenuItem
                 disabled={reembolsosSinLeer || isFullyRefunded || remainingRefundable <= 0}
                 onClick={() => {
