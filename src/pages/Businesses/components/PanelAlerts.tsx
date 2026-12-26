@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, CircleCheck, Clock, WifiOff } from 'lucide-react'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import type { PanelAlert, PanelDeNegocios } from '@/services/businessPanel.service'
 import type { FormatosDelPanel } from '../formatosDelPanel'
+import { negocioDe } from '../panelData'
 import { VenueLink, type AbrirSucursal } from './VenueLink'
 
 const DE_ENTRADA = 5
@@ -18,18 +19,25 @@ export function PanelAlerts({
   panel,
   f,
   onRetry,
+  reintentando,
   onOpenVenue,
   onVerSinVentas,
 }: {
   panel: PanelDeNegocios
   f: FormatosDelPanel
   onRetry: () => void
+  reintentando: boolean
   onOpenVenue?: AbrirSucursal
   /** El aviso agrupado abre la lista de sucursales por la que lleva más sin vender. */
   onVerSinVentas: () => void
 }) {
   const { t } = useTranslation('businesses')
   const [todos, setTodos] = useState(false)
+  // «Ver los 9» desaparece al tocarlo: el foco pasa al primer aviso nuevo.
+  const primerNuevo = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (todos) primerNuevo.current?.focus()
+  }, [todos])
   const alerts = panel.alerts ?? null
   const visibles = alerts && (todos ? alerts.items : alerts.items.slice(0, DE_ENTRADA))
 
@@ -50,7 +58,7 @@ export function PanelAlerts({
     const caja = a.type === 'TERMINAL_OFFLINE'
     return {
       titulo,
-      negocio: panel.organizations.length > 1 && panel.organizations.find(o => o.id === venue?.organizationId)?.name,
+      negocio: negocioDe(panel, venue?.organizationId),
       texto: caja
         ? t('alerts.terminalOffline', { terminal: a.terminalName, desde })
         : t('alerts.noSales', { desde, dia: f.diaComparado, esperadas: f.numero(a.expected) }),
@@ -64,7 +72,7 @@ export function PanelAlerts({
   }
 
   return (
-    <Card role="region" aria-labelledby="panel-avisos" data-tour="panel-avisos" className="rounded-2xl border-input p-4 md:p-5">
+    <Card role="region" aria-labelledby="panel-avisos" data-tour="panel-avisos" className="rounded-2xl border-input p-4 md:p-5 xl:h-full">
       <div className="mb-3 flex items-center gap-2">
         <h2 id="panel-avisos" className="font-semibold">
           {t('alerts.title')}
@@ -75,11 +83,17 @@ export function PanelAlerts({
           </span>
         )}
       </div>
-      <SummaryQueryBoundary isError={!alerts} message={t('loadFailed')} retryLabel={t('retry')} onRetry={onRetry}>
+      <SummaryQueryBoundary
+        isError={!alerts}
+        message={t('loadFailed')}
+        retryLabel={t(reintentando ? 'retrying' : 'retry')}
+        onRetry={onRetry}
+        isRetrying={reintentando}
+      >
         {visibles?.length === 0 && (
           <p className="flex items-center gap-2 text-sm">
             <CircleCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            {t(panel.incomplete.length ? 'alerts.allGoodRead' : 'alerts.allGood')}
+            {t(panel.incomplete.length || panel.truncated ? 'alerts.allGoodRead' : 'alerts.allGood')}
           </p>
         )}
         {!!visibles?.length && (
@@ -89,7 +103,12 @@ export function PanelAlerts({
               const caja = a.type === 'TERMINAL_OFFLINE'
               const Icono = caja ? WifiOff : Clock
               return (
-                <li key={i} className="flex gap-3 py-3 first:pt-0 last:pb-0">
+                <li
+                  key={i}
+                  ref={i === DE_ENTRADA ? primerNuevo : undefined}
+                  tabIndex={i === DE_ENTRADA ? -1 : undefined}
+                  className="flex gap-3 py-3 first:pt-0 last:pb-0"
+                >
                   <span
                     className={cn(
                       'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',

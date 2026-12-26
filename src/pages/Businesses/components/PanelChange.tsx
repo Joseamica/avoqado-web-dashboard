@@ -3,6 +3,7 @@ import { TrendBadge } from '@/components/home/TrendBadge'
 import { cambioDeCifra } from '@/lib/cambioDeCifra'
 import type { PanelDeNegocios } from '@/services/businessPanel.service'
 import type { FormatosDelPanel } from '../formatosDelPanel'
+import { faltanDe } from '../panelData'
 
 /** La insignia del cambio contra el otro periodo, igual en todo el panel. Sin cifra de hoy no hay flecha. */
 export function PanelChange({
@@ -34,7 +35,7 @@ export function PanelChange({
 /** Las sucursales de esa moneda que no se leyeron: el total no las trae y tiene que decirlo. */
 export function PanelMissing({ panel, currency, f }: { panel: PanelDeNegocios; currency: string; f: FormatosDelPanel }) {
   const { t } = useTranslation('businesses')
-  const faltan = panel.venues.filter(v => v.currency === currency && panel.incomplete.includes(v.venueId))
+  const faltan = faltanDe(panel, currency)
   if (!faltan.length) return null
   return (
     <span className="text-sm font-medium text-destructive">

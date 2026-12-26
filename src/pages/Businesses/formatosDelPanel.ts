@@ -1,4 +1,6 @@
 // Cómo dice sus cifras y sus horas el panel de varios negocios. Las horas van siempre en la zona de la sucursal, nunca en la del navegador.
+import { useMemo } from 'react'
+import type { TFunction } from 'i18next'
 import { DateTime } from 'luxon'
 import { useTranslation } from 'react-i18next'
 import { fechaDelNegocio } from '@/components/fechasDelSelector'
@@ -15,9 +17,8 @@ export function zonaDeLaMayoria(venues: { timezone: string }[]): string {
   return [...cuantas].sort((a, b) => b[1] - a[1])[0]?.[0] ?? DEFAULT_TIMEZONE
 }
 
-export function useFormatosDelPanel(panel: PanelDeNegocios) {
-  const { t, i18n } = useTranslation('businesses')
-  const idioma = i18n.language
+/** `deOtroDia`: las cifras son de un día de negocio que ya terminó, y tienen que decirlo. */
+function formatosDelPanel(panel: PanelDeNegocios, deOtroDia: boolean, t: TFunction<'businesses'>, idioma: string) {
   const enEspanol = !idioma?.startsWith('en')
   const zona = zonaDeLaMayoria(panel.venues)
   const variasZonas = new Set(panel.venues.map(v => v.timezone)).size > 1
@@ -29,8 +30,16 @@ export function useFormatosDelPanel(panel: PanelDeNegocios) {
   const reloj = (d: DateTime) => fecha(d, 'h:mm a', 'h:mm a')
   /** «las 4:02 p. m.», «la 1:05 p. m.»; en inglés va sola. */
   const laHora = (d: DateTime) => (enEspanol ? `${d.hour % 12 === 1 ? 'la' : 'las'} ${reloj(d)}` : reloj(d))
-  const diaDeNegocio = (d: DateTime) => fechaDelNegocio(d.toJSDate(), d.zoneName!, HORA_DE_CORTE)
-  const esDeHoy = (d: DateTime) => diaDeNegocio(d).hasSame(diaDeNegocio(instante(panel.asOf, d.zoneName!)), 'day')
+  const diaDeNegocio = (d: DateTime) => fechaDelNegocio(d.toJSDate(), d.zoneName!, HORA_DE_CORTE).toISODate()!
+  // Una vez por zona: con 500 sucursales se pregunta en cada renglón.
+  const diaDeLasCifras = new Map<string, string>()
+  const esDeHoy = (d: DateTime) => {
+    const z = d.zoneName!
+    if (!diaDeLasCifras.has(z)) diaDeLasCifras.set(z, diaDeNegocio(instante(panel.asOf, z)))
+    return diaDeNegocio(d) === diaDeLasCifras.get(z)
+  }
+  /** «el vie 15 ene a las 11:50 p. m.» */
+  const conSuDia = (d: DateTime, hora: string) => t('period.dayAt', { dia: fecha(d, 'ccc d LLL', 'ccc, LLL d'), hora })
 
   const anioDeHoy = instante(panel.asOf, zona).year
   /** Un día («vie 8 ene») o un tramo («24 nov – 30 nov») de días de negocio; con el año sólo si no es el de hoy. */
@@ -49,8 +58,8 @@ export function useFormatosDelPanel(panel: PanelDeNegocios) {
   const elAnterior =
     period.compareMode === 'previous_period'
       ? t('period.previous', { dias: dias(period.compareFrom, period.compareTo) })
-      : // «el viernes pasado» sólo se entiende desde hoy o ayer; de un día suelto de antes es «el viernes anterior».
-        t(period.kind === 'custom' ? 'period.weekdayBefore' : 'period.lastWeekday', {
+      : // «el viernes pasado» sólo se entiende desde hoy; desde ayer o un día de antes es «el viernes anterior».
+        t(period.kind === 'today' && !deOtroDia ? 'period.lastWeekday' : 'period.weekdayBefore', {
           dia: fecha(DateTime.fromISO(period.compareFrom), 'cccc', 'cccc'),
         })
 
@@ -61,28 +70,30 @@ export function useFormatosDelPanel(panel: PanelDeNegocios) {
     numero: (n: number) => n.toLocaleString('es-MX'),
     lista: (nombres: string[]) => new Intl.ListFormat(getIntlLocale(idioma), { type: 'conjunction' }).format(nombres),
     diaComparado: fecha(DateTime.fromISO(period.compareFrom), 'cccc', 'cccc'),
-    /** «las 4:02 p. m.»; con varias zonas, de dónde es esa hora. */
+    /** «Actualizado a las 4:02 p. m.», con su día si ya pasó; con varias zonas, de dónde es esa hora. */
     actualizado: () => {
-      const hora = laHora(instante(panel.asOf, zona))
-      if (!variasZonas) return hora
+      const d = instante(panel.asOf, zona)
       // `timeZoneName` no sirve: Chrome dice «hora de Mexico City» en español.
       const lugar = findTimezone(zona)?.label.split(/ [(/]/)[0] ?? zona
-      return t('period.timeIn', { hora, lugar })
+      const hora = variasZonas ? t('period.timeIn', { hora: laHora(d), lugar }) : laHora(d)
+      return deOtroDia ? t('header.updatedOn', { cuando: conSuDia(d, hora) }) : t('header.updated', { hora })
     },
     /** «contra el viernes pasado, hasta las 4:02 p. m.» */
     contra: [elAnterior, hastaCuando].filter(Boolean).join(', '),
-    periodo: period.kind === 'custom' ? dias(period.from, period.to) : t(`period.${period.kind}`),
+    /** «Hoy», «Ayer» o las fechas; unas cifras de anoche ya no son «Hoy». */
+    periodo: period.kind === 'custom' || deOtroDia ? dias(period.from, period.to) : t(`period.${period.kind}`),
     comparado: [dias(period.compareFrom, period.compareTo), hastaCuando].filter(Boolean).join(' · '),
     /** «las 11:40 a. m.», o con su día si no es de hoy. */
     desde: (iso: string, z: string) => {
       const d = instante(iso, z)
-      return esDeHoy(d) ? laHora(d) : t('period.dayAt', { dia: fecha(d, 'ccc d LLL', 'ccc, LLL d'), hora: laHora(d) })
+      return esDeHoy(d) ? laHora(d) : conSuDia(d, laHora(d))
     },
-    ultimaVenta: ({ lastSaleAt, timezone }: Pick<RenglonDeSucursal, 'lastSaleAt' | 'timezone'>) => {
-      if (lastSaleAt === undefined) return t('nd')
+    /** `null`: no se pudo leer. */
+    ultimaVenta: ({ lastSaleAt, timezone }: Pick<RenglonDeSucursal, 'lastSaleAt' | 'timezone'>): string | null => {
+      if (lastSaleAt === undefined) return null
       if (lastSaleAt === null) return t('table.noSales')
       const d = instante(lastSaleAt, timezone)
-      const minutos = Math.max(1, Math.floor(instante(panel.asOf, timezone).diff(d, 'minutes').minutes))
+      const minutos = Math.max(1, Math.floor((Date.parse(panel.asOf) - d.toMillis()) / 60_000))
       if (minutos < 60) return t('table.minutesAgo', { count: minutos })
       if (esDeHoy(d)) return reloj(d)
       return d.year === anioDeHoy ? fecha(d, 'd LLL', 'LLL d') : fecha(d, 'd LLL yyyy', 'LLL d, yyyy')
@@ -95,4 +106,10 @@ export function useFormatosDelPanel(panel: PanelDeNegocios) {
   }
 }
 
-export type FormatosDelPanel = ReturnType<typeof useFormatosDelPanel>
+export type FormatosDelPanel = ReturnType<typeof formatosDelPanel>
+
+/** Los mismos mientras no cambien las cifras: teclear en el buscador no repinta lo demás. */
+export function useFormatosDelPanel(panel: PanelDeNegocios, deOtroDia: boolean): FormatosDelPanel {
+  const { t, i18n } = useTranslation('businesses')
+  return useMemo(() => formatosDelPanel(panel, deOtroDia, t, i18n.language), [panel, deOtroDia, t, i18n.language])
+}

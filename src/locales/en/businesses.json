@@ -5,14 +5,19 @@
   },
   "loadFailed": "Couldn't load",
   "retry": "Retry",
+  "retrying": "Loading…",
   "nd": "N/A",
   "header": {
     "open_one": "{{count}} open location",
     "open_other": "{{count}} open locations",
     "andToOpen": "{{abiertas}} and {{count}} not open yet",
-    "updated": "Updated at {{hora}}"
+    "updated": "Updated at {{hora}}",
+    "updatedOn": "Updated {{cuando}}"
   },
-  "truncated": "Showing {{mostradas}} of {{total}} locations. Choose a business to see its complete figures.",
+  "truncated": {
+    "all": "Showing {{mostradas}} of {{total}} locations. Choose a business to see its complete figures.",
+    "one": "Showing {{mostradas}} of {{total}} locations. The figures only cover those."
+  },
   "empty": "There are no locations to show for these dates.",
   "period": {
     "today": "Today",
@@ -87,13 +92,15 @@
     "venue": "Location",
     "change": "Change",
     "lastSale": "Last sale",
+    "lastSaleUnread": "last sale N/A",
     "venues_one": "{{count}} location",
     "venues_other": "{{count}} locations",
-    "transactions_one": "{{count}} transaction",
-    "transactions_other": "{{count}} transactions",
+    "transactions_one": "{{cuantas}} transaction",
+    "transactions_other": "{{cuantas}} transactions",
     "toOpen": "{{count}} not open yet",
     "venuesToOpen_one": "{{count}} location not open yet",
     "venuesToOpen_other": "{{count}} locations not open yet",
+    "venuesToOpenNamed": "{{nombres}}: not open yet",
     "closed": "Closed",
     "suspended": "Suspended",
     "noSales": "No sales",
@@ -105,8 +112,9 @@
   "topProducts": {
     "titleToday": "Best sellers today",
     "title": "Best sellers",
-    "pieces_one": "{{piezas}} pc",
-    "pieces_other": "{{piezas}} pcs",
-    "empty": "No products sold yet."
+    "sold_one": "{{cantidad}} sold",
+    "sold_other": "{{cantidad}} sold",
+    "empty": "No products sold yet.",
+    "emptyPast": "No products were sold."
   }
 }

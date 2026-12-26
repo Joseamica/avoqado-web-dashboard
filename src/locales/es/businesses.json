@@ -5,14 +5,19 @@
   },
   "loadFailed": "No se pudo cargar",
   "retry": "Reintentar",
+  "retrying": "Cargando…",
   "nd": "N/D",
   "header": {
     "open_one": "{{count}} sucursal abierta",
     "open_other": "{{count}} sucursales abiertas",
     "andToOpen": "{{abiertas}} y {{count}} por abrir",
-    "updated": "Actualizado a {{hora}}"
+    "updated": "Actualizado a {{hora}}",
+    "updatedOn": "Actualizado {{cuando}}"
   },
-  "truncated": "Se muestran {{mostradas}} de {{total}} sucursales. Elige un negocio para ver sus cifras completas.",
+  "truncated": {
+    "all": "Se muestran {{mostradas}} de {{total}} sucursales. Elige un negocio para ver sus cifras completas.",
+    "one": "Se muestran {{mostradas}} de {{total}} sucursales. Las cifras son sólo de ésas."
+  },
   "empty": "No hay sucursales que mostrar en estas fechas.",
   "period": {
     "today": "Hoy",
@@ -60,7 +65,7 @@
   "alerts": {
     "title": "Necesita tu atención",
     "allGood": "Todo en orden",
-    "allGoodRead": "Sin avisos en las sucursales que sí se pudieron leer.",
+    "allGoodRead": "Sin avisos en las sucursales que sí se leyeron.",
     "seeAll": "Ver los {{count}}",
     "shown": "Se muestran {{mostrados}} de {{total}} avisos.",
     "noSales": "No nos ha llegado ninguna venta desde {{desde}} El {{dia}} pasado, en ese rato, llevaba {{esperadas}}.",
@@ -87,13 +92,15 @@
     "venue": "Sucursal",
     "change": "Cambio",
     "lastSale": "Última venta",
+    "lastSaleUnread": "última venta N/D",
     "venues_one": "{{count}} sucursal",
     "venues_other": "{{count}} sucursales",
-    "transactions_one": "{{count}} transacción",
-    "transactions_other": "{{count}} transacciones",
+    "transactions_one": "{{cuantas}} transacción",
+    "transactions_other": "{{cuantas}} transacciones",
     "toOpen": "{{count}} por abrir",
     "venuesToOpen_one": "{{count}} sucursal por abrir",
     "venuesToOpen_other": "{{count}} sucursales por abrir",
+    "venuesToOpenNamed": "{{nombres}}: por abrir",
     "closed": "Cerrada",
     "suspended": "Suspendida",
     "noSales": "Sin ventas",
@@ -105,8 +112,9 @@
   "topProducts": {
     "titleToday": "Lo que más se vende hoy",
     "title": "Lo que más se vendió",
-    "pieces_one": "{{piezas}} pza",
-    "pieces_other": "{{piezas}} pzas",
-    "empty": "Todavía no hay productos vendidos."
+    "sold_one": "{{cantidad}} vendido",
+    "sold_other": "{{cantidad}} vendidos",
+    "empty": "Todavía no hay productos vendidos.",
+    "emptyPast": "No hubo productos vendidos."
   }
 }

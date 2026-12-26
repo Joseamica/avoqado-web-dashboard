@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
 import { DateTime } from 'luxon'
@@ -10,6 +10,7 @@ import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAuth } from '@/context/AuthContext'
 import { useBusinessPanel, type PanelQuery, type PanelScope } from '@/hooks/useBusinessPanel'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { cn } from '@/lib/utils'
@@ -21,6 +22,7 @@ import { PanelTable, type ListaDelPanel } from './components/PanelTable'
 import { PanelTopProducts } from './components/PanelTopProducts'
 import type { AbrirSucursal } from './components/VenueLink'
 import { useFormatosDelPanel, zonaDeLaMayoria } from './formatosDelPanel'
+import { negocioDe } from './panelData'
 
 /** El tope del SERVIDOR por lectura. */
 const MAX_DIAS = 366
@@ -39,9 +41,10 @@ export function BusinessPanel(props: Props) {
 
 function Panel({ scope, onOpenVenue }: Props) {
   const { t, i18n } = useTranslation('businesses')
+  const { user } = useAuth()
   const [query, setQuery] = useState<PanelQuery>({ period: 'today' })
   const [fechaInvalida, setFechaInvalida] = useState<'tooLong' | 'notYet' | null>(null)
-  const { panel, estado, actualizando, noSeActualizo, reintentar } = useBusinessPanel(scope, query)
+  const { panel, estado, actualizando, noSeActualizo, reintentar, reintentando } = useBusinessPanel(scope, query)
 
   // Con unas sucursales elegidas la respuesta sólo trae ésas: el filtro ofrece las de la última lectura completa.
   const [completo, setCompleto] = useState<PanelDeNegocios | null>(null)
@@ -50,6 +53,14 @@ function Panel({ scope, onOpenVenue }: Props) {
   const zona = zonaDeLaMayoria((panel ?? completo)?.venues ?? [])
   const diaDe = (instante: Date) => fechaDelNegocio(instante, zona, HORA_DE_CORTE)
   const hoy = diaDe(new Date())
+  // El día de negocio cambia a las 4:00 aunque nadie toque la pantalla ni haya red.
+  const [, setDiaVisto] = useState('')
+  useEffect(() => {
+    const reloj = setInterval(() => setDiaVisto(fechaDelNegocio(new Date(), zona, HORA_DE_CORTE).toISODate()!), 30_000)
+    return () => clearInterval(reloj)
+  }, [zona])
+  // El panel se quedó abierto de un día para otro y lo nuevo no ha llegado.
+  const deOtroDia = !!panel && diaDe(new Date(panel.asOf)) < hoy
   const suelto = query.period === 'yesterday' ? hoy.minus({ days: 1 }) : hoy
   const [desde, hasta] =
     query.period === 'custom' ? [query.from!, query.to!].map(d => DateTime.fromISO(d, { zone: zona })) : [suelto, suelto]
@@ -67,13 +78,30 @@ function Panel({ scope, onOpenVenue }: Props) {
     if (!problema) setQuery({ period: 'custom', from: primero.toISODate()!, to: ultimo.toISODate()!, venueIds })
   }
 
+  const titulo = () => {
+    if (scope.kind === 'ALL') return t('title.all')
+    const suyos = user?.businessPanel
+    if (suyos?.entry?.kind === 'ORGANIZATION') return t('title.one') // sólo tiene ése: no hay de cuál distinguirlo
+    const conocidos = [...(suyos?.organizations ?? []), ...((panel ?? completo)?.organizations ?? [])]
+    return conocidos.find(o => o.id === scope.organizationId)?.name ?? t('venues.label')
+  }
+
   return (
     <TooltipProvider delayDuration={150}>
       <div className="min-h-screen bg-background px-3 pb-6 pt-2 text-foreground md:px-6 max-md:[&_[role=alert]_button]:h-10">
-        <h1 className="text-2xl font-bold tracking-tight">{t(scope.kind === 'ALL' ? 'title.all' : 'title.one')}</h1>
-        {panel && <Encabezado panel={panel} atenuado={actualizando} noSeActualizo={noSeActualizo} onRetry={reintentar} />}
+        <h1 className="text-xl font-bold tracking-tight wrap-anywhere md:text-2xl">{titulo()}</h1>
+        {panel && (
+          <Encabezado
+            panel={panel}
+            deOtroDia={deOtroDia}
+            atenuado={actualizando}
+            noSeActualizo={noSeActualizo}
+            onRetry={reintentar}
+            reintentando={reintentando}
+          />
+        )}
 
-        <div className="my-4 flex flex-wrap items-center gap-2">
+        <div className="my-3 flex flex-wrap items-center gap-2 max-md:gap-y-1.5 md:my-4">
           <div data-tour="panel-fecha">
             <HomeDatePicker
               range={diasEnteros(desde, hasta, HORA_DE_CORTE)}
@@ -106,9 +134,17 @@ function Panel({ scope, onOpenVenue }: Props) {
             <div
               data-testid="panel-cuerpo"
               aria-busy={actualizando}
-              className={cn('transition-opacity', actualizando && 'opacity-50')} // lo que se ve es de otras fechas o sucursales
+              // Lo que se ve es de otras fechas o sucursales, o de un día que ya terminó.
+              className={cn('transition-opacity', (actualizando || deOtroDia) && 'opacity-50')}
             >
-              <Cuerpo panel={panel} porNegocio={scope.kind === 'ALL'} onRetry={reintentar} onOpenVenue={onOpenVenue} />
+              <Cuerpo
+                panel={panel}
+                deOtroDia={deOtroDia}
+                porNegocio={scope.kind === 'ALL'}
+                onRetry={reintentar}
+                reintentando={reintentando}
+                onOpenVenue={onOpenVenue}
+              />
             </div>
           )}
         </SummaryQueryBoundary>
@@ -120,26 +156,29 @@ function Panel({ scope, onOpenVenue }: Props) {
 /** Cuántas sucursales, de cuándo son las cifras y contra qué se comparan. */
 function Encabezado({
   panel,
+  deOtroDia,
   atenuado,
   noSeActualizo,
   onRetry,
+  reintentando,
 }: {
   panel: PanelDeNegocios
+  deOtroDia: boolean
   atenuado: boolean
   noSeActualizo: boolean
   onRetry: () => void
+  reintentando: boolean
 }) {
   const { t } = useTranslation('businesses')
-  const f = useFormatosDelPanel(panel)
+  const f = useFormatosDelPanel(panel, deOtroDia)
   const abiertas = t('header.open', { count: panel.venues.filter(v => v.state === 'open').length })
   const porAbrir = panel.venues.filter(v => v.state === 'never_sold').length
   return (
     <div className={cn('mt-1 text-sm text-muted-foreground transition-opacity', atenuado && 'opacity-50')}>
       <div className="flex flex-wrap items-center gap-x-1.5">
-        <span>
-          {porAbrir > 0 ? t('header.andToOpen', { abiertas, count: porAbrir }) : abiertas} ·{' '}
-          {t('header.updated', { hora: f.actualizado() })}
-        </span>
+        {/* En el teléfono la cuenta ya sale en cada negocio, y los avisos tienen que caber en la primera pantalla. */}
+        <span className="max-md:hidden">{porAbrir > 0 ? t('header.andToOpen', { abiertas, count: porAbrir }) : abiertas} ·</span>
+        <span>{f.actualizado()}</span>
         {noSeActualizo && (
           <>
             <span aria-hidden>·</span>
@@ -147,8 +186,8 @@ function Encabezado({
               {t('loadFailed')}
             </span>
             <span aria-hidden>·</span>
-            <Button variant="link" className="h-10 p-0 md:h-auto" onClick={onRetry}>
-              {t('retry')}
+            <Button variant="link" className="h-10 p-0 md:h-auto" disabled={reintentando} onClick={onRetry}>
+              {t(reintentando ? 'retrying' : 'retry')}
             </Button>
           </>
         )}
@@ -170,8 +209,10 @@ function Sucursales({
 }) {
   const { t } = useTranslation('businesses')
   const [abierto, setAbierto] = useState(false)
-  const negocio = (id: string) => (panel.organizations.length > 1 ? panel.organizations.find(o => o.id === id)?.name : null)
-  const opciones = panel.venues.map(v => ({ value: v.venueId, label: [v.name, negocio(v.organizationId)].filter(Boolean).join(' · ') }))
+  const opciones = panel.venues.map(v => ({
+    value: v.venueId,
+    label: [v.name, negocioDe(panel, v.organizationId)].filter(Boolean).join(' · '),
+  }))
   const cuales = !elegidas
     ? t('venues.all')
     : elegidas.length === 1
@@ -206,22 +247,27 @@ function Sucursales({
 
 function Cuerpo({
   panel,
+  deOtroDia,
   porNegocio,
   onRetry,
+  reintentando,
   onOpenVenue,
 }: {
   panel: PanelDeNegocios
+  deOtroDia: boolean
   porNegocio: boolean
   onRetry: () => void
+  reintentando: boolean
   onOpenVenue?: AbrirSucursal
 }) {
   const { t } = useTranslation('businesses')
-  const f = useFormatosDelPanel(panel)
+  const f = useFormatosDelPanel(panel, deOtroDia)
   const [lista, setLista] = useState<ListaDelPanel>({ vista: 'negocio', orden: 'sales', texto: '' })
   const tabla = useRef<HTMLDivElement>(null)
 
   if (!panel.venues.length) return <p className="py-10 text-center text-muted-foreground">{t('empty')}</p>
 
+  const conAvisos = panel.period.kind === 'today'
   const verSinVentas = () => {
     setLista({ vista: 'lista', orden: 'lastSale', texto: '' })
     tabla.current?.focus({ preventScroll: true })
@@ -231,36 +277,45 @@ function Cuerpo({
     <>
       {panel.truncated && (
         <p role="status" className="mb-4 rounded-lg border border-warning-border bg-warning-muted p-3 text-sm text-warning-foreground">
-          {t('truncated', { mostradas: f.numero(panel.venues.length), total: f.numero(panel.venuesTotal) })}
+          {t(porNegocio ? 'truncated.all' : 'truncated.one', {
+            mostradas: f.numero(panel.venues.length),
+            total: f.numero(panel.venuesTotal),
+          })}
         </p>
       )}
-      {/* En el teléfono: número, avisos, negocios y productos. En la computadora, dos columnas. */}
-      <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1.95fr)_minmax(0,1fr)] xl:items-start">
-        <div className="contents xl:flex xl:flex-col xl:gap-4">
-          <div className="order-1">
-            <PanelPerformance panel={panel} f={f} />
-          </div>
-          <div className="order-3">
-            <PanelTable
+      {/*
+        El orden del HTML (teclado, lector de pantalla) es el del teléfono: número, avisos, tabla y productos. En la computadora son dos
+        columnas: la primera fila mide sólo lo que Rendimiento, y lo que los avisos midan de más corre junto a la tabla.
+      */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.95fr)_minmax(0,1fr)] xl:grid-rows-[minmax(min-content,0px)_auto_1fr] xl:items-start xl:gap-y-0">
+        <div className="xl:row-start-1">
+          <PanelPerformance panel={panel} f={f} />
+        </div>
+        {conAvisos && (
+          <div className="xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-stretch">
+            <PanelAlerts
               panel={panel}
               f={f}
-              porNegocio={porNegocio}
-              lista={lista}
-              onLista={cambio => setLista(antes => ({ ...antes, ...cambio }))}
+              onRetry={onRetry}
+              reintentando={reintentando}
               onOpenVenue={onOpenVenue}
-              innerRef={tabla}
+              onVerSinVentas={verSinVentas}
             />
           </div>
+        )}
+        <div className="xl:row-span-2 xl:row-start-2 xl:mt-4">
+          <PanelTable
+            panel={panel}
+            f={f}
+            porNegocio={porNegocio}
+            lista={lista}
+            onLista={cambio => setLista(antes => ({ ...antes, ...cambio }))}
+            onOpenVenue={onOpenVenue}
+            innerRef={tabla}
+          />
         </div>
-        <div className="contents xl:flex xl:flex-col xl:gap-4">
-          {panel.period.kind === 'today' && (
-            <div className="order-2">
-              <PanelAlerts panel={panel} f={f} onRetry={onRetry} onOpenVenue={onOpenVenue} onVerSinVentas={verSinVentas} />
-            </div>
-          )}
-          <div className="order-4">
-            <PanelTopProducts panel={panel} f={f} onRetry={onRetry} />
-          </div>
+        <div className={cn('xl:col-start-2', conAvisos ? 'xl:row-start-3 xl:mt-4' : 'xl:row-span-3 xl:row-start-1')}>
+          <PanelTopProducts panel={panel} f={f} onRetry={onRetry} reintentando={reintentando} />
         </div>
       </div>
     </>
