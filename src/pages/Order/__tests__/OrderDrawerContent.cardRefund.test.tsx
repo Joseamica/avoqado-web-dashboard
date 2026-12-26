@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({ get: vi.fn(), order: {} as Record<string, unknown>, permissions: [] as string[] }))
 vi.mock('@/api', () => ({ default: { get: (...a: unknown[]) => m.get(...a) } }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => m.permissions.includes(p) }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: false }) }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Taquería' }, fullBasePath: '/venues/t' }),
 }))
