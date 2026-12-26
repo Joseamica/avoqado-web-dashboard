@@ -45,9 +45,11 @@ function releerFamilias(queryClient: QueryClient, venueId: string | undefined, f
 }
 
 /** «Actualizar», o tras un cambio hecho en este mismo panel: que lo relean Historial de ventas y Transacciones, sin esperar al respaldo.
- *  Una lista en pausa vuelve a empezar por su primera página: lo que uno acaba de hacer sí se ve. */
+ *  Historial de ventas vuelve a empezar por su primera página, esté o no en pausa: si sólo se releyera, quien siguiera bajando a media
+ *  lectura la cancelaba y la venta que acababa de borrar se quedaba a la vista (Codex D2 r9 · H2). Lo que ya iba en camino contó antes. */
 export function releerVentasYPagos(queryClient: QueryClient, venueId: string) {
-  void queryClient.resetQueries({ queryKey: ['orders-infinite', venueId], predicate: q => estaEnPausa(q.state) })
+  void queryClient.cancelQueries({ queryKey: ['orders-summary', venueId] })
+  void queryClient.resetQueries({ queryKey: ['orders-infinite', venueId] })
   releerFamilias(queryClient, venueId, ['orders-infinite', 'orders-summary', 'pay-later-summary', 'payments-infinite', 'payments-summary'])
 }
 

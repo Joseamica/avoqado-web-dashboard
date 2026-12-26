@@ -281,10 +281,13 @@ export default function Orders() {
   // `meta`: con tiempo máximo; sin él, una confirmación que no llega nunca dejaba la tabla cargando para siempre (Codex D2 r6 · H4).
   const meta = { repetible: false }
   const listStatuses = useMemo(() => statusesDelListado(activeStatusTab, statusFilter), [activeStatusTab, statusFilter])
+  // Con `statusFilter` además de `listStatuses`: «Completados» con «Estado: Completado» pide las mismas ventas pero otro resumen general, y
+  // una lista en pausa lo esperaba sin que nadie lo pidiera (Codex D2 r9 · H1).
   const llaveDeLaLista = [
     'orders-infinite',
     venueId,
     listStatuses,
+    statusFilter,
     typeFilter,
     tableFilter,
     waiterFilter,
@@ -390,7 +393,13 @@ export default function Orders() {
             false,
           )
       // Al bajar, sólo filas: los números son los de la primera página, y se quedan (la lista está en pausa).
-      if (pageParam.page > 1) return filas
+      if (pageParam.page > 1) {
+        const pagina = await filas
+        // El SERVIDOR cambió de versión a media lista: una la ordena por su fecha y la otra por su última edición (y una muy vieja no
+        // conoce «Con productos anulados»). Juntas se saltarían ventas: se empieza de nuevo (Codex D2 r9 · H7 y H8).
+        if ((pageParam.despuesDe === undefined) !== (pagina.meta?.nextCursor === undefined)) releerVentasYPagos(client, venueId)
+        return pagina
+      }
       // 🔴 Las filas y sus números son UNA lectura: si falla una de las dos se repiten las dos, y al salir de la pestaña (`signal`) se
       // abandona entera. Repetir o cambiar sólo una juntaba filas de antes con números de después (Codex D2 r4 · H1 y H2).
       const leerResumen = opcionesDeLaPestana.queryFn as QueryFunction<OrdersSummaryData>
@@ -424,6 +433,14 @@ export default function Orders() {
     gcTime: 0,
   })
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
+  // En pausa lo único que falta es la página que sigue: «Reintentar» pide ésa, y no vuelve a leer las que ya se ven (Codex D2 r9 · H4).
+  const listaConReintento = enPausa ? { ...listQuery, refetch: fetchNextPage } : listQuery
+  const cargarMas = () => {
+    if (listQuery.isError) return reintentarCarga(listaConReintento)
+    // Aquí empieza la pausa: un número que ya iba en camino no la mueve después (Codex D2 r9 · H3). El que nunca ha llegado, sí se espera.
+    void queryClient.cancelQueries({ queryKey: ['orders-summary', venueId], predicate: q => q.state.data !== undefined })
+    void fetchNextPage()
+  }
 
   /** Las tarjetas de un resumen, sólo con los estados que pide la lista. */
   const tarjetasDe = useCallback(
@@ -1091,7 +1108,7 @@ export default function Orders() {
   const consultaDeLaTabla = esperandoAnulados ? summaryQuery : listQuery
   // Sin filas que enseñar (el filtro sin confirmar), si falla dice que no cargó, no «sin resultados»; y mientras se confirma el filtro, la
   // que falla es esa consulta (Codex D2 r6 · H5).
-  const consultaDelAviso = esperandoAnulados ? { ...summaryQuery, data: undefined } : listQuery
+  const consultaDelAviso = esperandoAnulados ? { ...summaryQuery, data: undefined } : listaConReintento
   const tarjetasSinLeer =
     resumenDeLasTarjetas === undefined && (conNumeros ? !listQuery.isFetching || isFetchingNextPage : falloDeCarga(consultaDeLaTabla))
   const orderSummaryCards = useMemo<SummaryCardItem[]>(() => {
@@ -1517,7 +1534,7 @@ export default function Orders() {
             hasMore={!listQuery.isPaused && !!hasNextPage}
             isFetching={isFetchingNextPage}
             // Con la última lectura fallida, «Cargar más» es a mano y la repite: una página más no la da por buena (Codex D2 r5 · H3).
-            onLoadMore={() => (listQuery.isError ? reintentarCarga(listQuery) : void fetchNextPage())}
+            onLoadMore={cargarMas}
             // Al tope de filas, las que no caben se ofrecen por «Exportar» (el mismo diálogo), nunca se truncan en silencio.
             onExportClick={exportarBloqueado ? undefined : () => setExportOpen(true)}
             softCap={listQuery.isError ? 0 : SOFT_CAP}

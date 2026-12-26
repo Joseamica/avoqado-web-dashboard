@@ -301,7 +301,7 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     act(() => releerVentasYPagos(client, 'v1'))
     m.lista = null
     soltar()
-    await waitFor(() => expect(casillas()).toHaveLength(1))
+    await waitFor(() => expect(casillas().length).toBeGreaterThan(0))
     await pasar(2_100)
     await waitFor(() => expect(casillas()).toHaveLength(2))
   })

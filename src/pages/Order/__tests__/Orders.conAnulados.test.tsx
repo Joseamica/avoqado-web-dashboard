@@ -35,6 +35,10 @@ const m = vi.hoisted(() => ({
   canceladosColgado: false,
   /** Si el listado deja de contestar. */
   listaColgada: false,
+  /** Lo que tarda en contestar el listado: hasta que se suelte. */
+  listaEnCamino: null as Promise<void> | null,
+  /** Los estados que ofrece el filtro «Estado». */
+  estados: [] as string[],
   /** Cuántas cuentas en «Pendiente» tiene el SERVIDOR (sólo las manda si se le piden) y si su resumen falla. */
   pendientes: 0,
   activosFalla: false,
@@ -146,9 +150,10 @@ vi.mock('@/api', () => {
       return { data: { data: contado } }
     }
     if (url.endsWith('/orders/filter-options'))
-      return { data: { data: { statuses: [], types: [], hasFastSales: false, tables: [], waiters: [] } } }
+      return { data: { data: { statuses: m.estados, types: [], hasFastSales: false, tables: [], waiters: [] } } }
     if (url.endsWith('/orders')) {
       if (m.listaColgada) return new Promise(() => {})
+      if (m.listaEnCamino) await m.listaEnCamino
       if (m.listaFalla) throw new Error('500')
       if (params.statuses === 'CANCELLED') return listado(Array.from({ length: m.canceladas }, (_, i) => cuenta(i + 1, 'CANCELLED')))
       if (params.statuses?.split(',').includes('PENDING')) {
@@ -294,6 +299,8 @@ beforeEach(() => {
   m.generalEnCamino = null
   m.cobradas = 3
   m.listaColgada = false
+  m.listaEnCamino = null
+  m.estados = []
   m.listaFalla = false
   for (const k of Object.keys(m.manejadores)) delete m.manejadores[k]
 })
@@ -485,6 +492,8 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
     const deActivos = () => resumenes().filter(p => p.params.statuses?.includes('PENDING'))
     afterEach(() => {
       focusManager.setFocused(undefined)
+      // La pantalla se va primero: al desmontarla, el pie todavía puede volver a ponerse a vigilar.
+      cleanup()
       vi.unstubAllGlobals()
     })
     /** Abre el historial con esas cuentas pendientes y espera los números de las pestañas. */
@@ -815,6 +824,122 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
           await waitFor(() => expect(pendientes()[0]?.textContent).toBe('#D-2998'))
           expect(pendientes()).toHaveLength(100)
           expect(actualizar()).toBeNull()
+        })
+
+        it('🔴 lo que uno borra no regresa por seguir bajando mientras se relee (Codex r9 · H2)', async () => {
+          await abrirCien()
+          let soltar = () => {}
+          m.listaEnCamino = new Promise<void>(r => (soltar = r))
+          m.seCobraron = [99]
+          act(() => releerVentasYPagos(client, 'v1'))
+          llegarAlPie()
+          m.listaEnCamino = null
+          act(() => soltar())
+          await waitFor(() => expect(pendientes()).toHaveLength(100))
+          llegarAlPie()
+          await waitFor(() => expect(pendientes()).toHaveLength(101))
+          expect(screen.queryByText('#D-3099')).not.toBeInTheDocument()
+        })
+
+        it('un número que ya iba en camino no mueve la pantalla en pausa, ni gana después al de «Actualizar» (Codex r9 · H3)', async () => {
+          await abrirCien()
+          let soltar = () => {}
+          m.generalEnCamino = new Promise<void>(r => (soltar = r))
+          m.cobradas = 4
+          act(() => void client.invalidateQueries({ queryKey: ['orders-summary'] }))
+          llegarAlPie()
+          await waitFor(() => expect(pendientes()).toHaveLength(102))
+          m.generalEnCamino = null
+          m.cobradas = 6
+          await act(async () => {
+            soltar()
+            await new Promise(r => setTimeout(r, 50))
+          })
+          expect(pestana('all').textContent).toBe('statusTabs.all3')
+          fireEvent.click(actualizar()!)
+          await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all6'))
+          await waitFor(() => expect(vigias.size).toBe(1))
+        })
+
+        it('sin internet, «Reintentar» pide la página que falta y no relee las que ya se ven (Codex r9 · H4)', async () => {
+          vigilarElPie()
+          await abrir(202)
+          fireEvent.click(pestana('active'))
+          await waitFor(() => expect(pendientes()).toHaveLength(100))
+          await waitFor(() => expect(vigias.size).toBe(1))
+          llegarAlPie()
+          await waitFor(() => expect(pendientes()).toHaveLength(200))
+          await waitFor(() => expect(vigias.size).toBe(1))
+          const antes = lista().length
+          act(() => onlineManager.setOnline(false))
+          try {
+            llegarAlPie()
+            fireEvent.click((await screen.findAllByRole('button', { name: 'retry' }))[0]!)
+          } finally {
+            act(() => onlineManager.setOnline(true))
+          }
+          await waitFor(() => expect(pendientes()).toHaveLength(202))
+          expect(
+            lista()
+              .slice(antes)
+              .map(p => p.params.page),
+          ).toEqual([3])
+        })
+
+        it('elegir en «Estado» los mismos que ya pide la pestaña empieza la lista de nuevo, no la deja cargando (Codex r9 · H1)', async () => {
+          vigilarElPie()
+          m.pendientes = 102
+          m.estados = ['PENDING', 'CONFIRMED', 'PREPARING', 'READY']
+          pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+          fireEvent.click(pestana('active'))
+          await waitFor(() => expect(pendientes()).toHaveLength(100))
+          await waitFor(() => expect(vigias.size).toBe(1))
+          llegarAlPie()
+          await waitFor(() => expect(pendientes()).toHaveLength(102))
+          fireEvent.click(screen.getByRole('button', { name: /^columns\.status/ }))
+          for (const estado of m.estados) fireEvent.click(await screen.findByRole('checkbox', { name: new RegExp(estado) }))
+          fireEvent.click(screen.getByRole('button', { name: /apply|Aplicar/ }))
+          await waitFor(() => expect(pendientes()).toHaveLength(100))
+          expect(exportar()).toBeEnabled()
+          expect(actualizar()).toBeNull()
+        })
+
+        // El SERVIDOR nuevo la ordena por su fecha; el anterior, por su última edición: juntas se saltan ventas.
+        it.each([true, false])(
+          'si el SERVIDOR cambia de versión a media lista (regresa: %s), empieza de nuevo (Codex r9 · H7)',
+          async regresa => {
+            m.servidorAnterior = !regresa
+            await abrirCien()
+            m.servidorAnterior = regresa
+            const antes = lista().length
+            llegarAlPie()
+            await waitFor(() => expect(lista().length - antes).toBe(2))
+            expect(
+              lista()
+                .slice(antes)
+                .map(p => p.params.page),
+            ).toEqual([2, 1])
+            await waitFor(() => expect(pendientes()).toHaveLength(100))
+            await waitFor(() => expect(actualizar()).toBeNull())
+            await waitFor(() => expect(vigias.size).toBe(1))
+            llegarAlPie()
+            await waitFor(() => expect(pendientes()).toHaveLength(102))
+          },
+        )
+
+        it('y si ya no conoce «Con productos anulados», no junta cuentas sin confirmar: quita el filtro (Codex r9 · H8)', async () => {
+          vigilarElPie()
+          m.pendientes = 102
+          pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+          fireEvent.click(pestana('active'))
+          await waitFor(() => expect(pendientes()).toHaveLength(100))
+          await waitFor(() => expect(vigias.size).toBe(1))
+          m.servidorAnterior = true
+          m.resumenConFiltro = 'viejo'
+          llegarAlPie()
+          await waitFor(() => expect(direccion().get('withVoids')).toBeNull())
+          await waitFor(() => expect(vigias.size).toBe(1))
+          expect(pendientes()).toHaveLength(100)
         })
 
         it('si «Actualizar» falla, dice que no cargó, con «Reintentar»', async () => {
