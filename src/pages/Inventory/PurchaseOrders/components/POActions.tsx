@@ -71,6 +71,8 @@ export function POActions({
   // D56: no se ofrece lo que el SERVIDOR va a rechazar por permiso.
   const { can } = useAccess()
   const puedeEditar = can('inventory:update')
+  // Un borrador se elimina; quien no tiene ese permiso, lo cancela.
+  const puedeEliminar = purchaseOrder.status === PurchaseOrderStatus.DRAFT && can('inventory:delete')
 
   // Dialog states
   const [generandoPdf, setGenerandoPdf] = useState(false)
@@ -433,10 +435,10 @@ export function POActions({
         {/* Only show delete/cancel for non-final statuses */}
         {purchaseOrder.status !== PurchaseOrderStatus.RECEIVED &&
           purchaseOrder.status !== PurchaseOrderStatus.CANCELLED &&
-          can(purchaseOrder.status === PurchaseOrderStatus.DRAFT ? 'inventory:delete' : 'inventory:update') && (
+          (puedeEliminar || puedeEditar) && (
             <>
               <DropdownMenuSeparator />
-              {purchaseOrder.status === PurchaseOrderStatus.DRAFT ? (
+              {puedeEliminar ? (
                 <DropdownMenuItem onClick={() => setShowDeleteDialog(true)} disabled={isLoading} className="text-destructive">
                   {t('actions.delete')}
                 </DropdownMenuItem>
