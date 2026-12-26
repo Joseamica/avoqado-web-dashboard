@@ -1913,6 +1913,7 @@
     "reasons": {
       "costCorrection": "Cost correction: the stock on hand was worth {{before}} and is now worth {{after}}",
       "costCorrectionShortfall": "Cost correction: what went out without stock cost {{real}}, not {{before}}",
+      "costCorrectionUndo": "Cost correction: undoing a production took from another lot what was worth {{real}} and had been recorded at {{before}}",
       "initialStock": "initial stock",
       "received": "received",
       "damaged": "damaged",

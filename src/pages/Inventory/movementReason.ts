@@ -79,6 +79,12 @@ const re = (source: string) => new RegExp(`^${source}$`)
 const PATTERNS: [string, RegExp][] = [
   ['costCorrection', re('Corrección de costo: lo que había valía (?<before>\\S+) y ahora vale (?<after>\\S+)')],
   ['costCorrectionShortfall', re('Corrección de costo: lo que salió sin existencia costó (?<real>\\S+), no (?<before>\\S+)')],
+  [
+    'costCorrectionUndo',
+    re(
+      'Corrección de costo: al deshacer una producción se tomó de otro lote lo que valía (?<real>\\S+) y se había anotado en (?<before>\\S+)',
+    ),
+  ],
   ['refundRestockOf', re('Devolución: (?<product>.+) regresa al inventario')],
   ['refundRestockOf', re('Refund restock for (?<product>.+)')], // renglones viejos, de cuando se escribía en inglés
   ['exchangeRestockOf', re('Cambio de producto: (?<product>.+) regresa al inventario')],
