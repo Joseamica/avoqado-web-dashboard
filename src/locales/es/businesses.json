@@ -38,7 +38,8 @@
     "all": "Todas",
     "title": "Sucursales que quieres ver",
     "search": "Buscar sucursal",
-    "atLeastOne": "Elige al menos una"
+    "atLeastOne": "Elige al menos una",
+    "seeAll": "Ver todas las sucursales"
   },
   "performance": {
     "title": "Rendimiento",

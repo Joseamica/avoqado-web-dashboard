@@ -18,7 +18,8 @@ export interface VistaDelPanel extends PanelQuery {
   abiertos: string[]
 }
 
-const lista = (valor: string | null) => [...new Set(valor?.split(',').filter(Boolean))]
+/** Sin espacios, como los lee el SERVIDOR. */
+const lista = (valor: string | null) => [...new Set(valor?.match(/[^\s,]+/g))]
 
 const dia = (valor: string | null) => {
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(valor ?? '') ? DateTime.fromISO(valor!, { zone: 'utc' }) : null

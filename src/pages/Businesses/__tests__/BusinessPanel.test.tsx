@@ -1208,44 +1208,50 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
       expect(tabla().queryByText('Centro')).not.toBeInTheDocument()
     })
 
-    it('una liga con una ajena: se quita sólo ésa, y mientras no enseña la suma de todas', async () => {
+    it('los espacios de la dirección no cuentan: marca las dos, como las suma el SERVIDOR', async () => {
       comoElServidor()
-      const contesta = m.get.getMockImplementation()!
-      let llega = () => {}
-      m.get.mockImplementation(async (ruta, config) => {
-        if (config.params.venueIds === 'id-centro,id-bodega') await new Promise<void>(resolve => (llega = resolve))
-        return contesta(ruta, config)
-      })
-      const abre = entrar('/my-businesses?venues=id-centro,id-ajena,id-bodega')
-      await waitFor(() => expect(pedidas()).toEqual(['id-centro,id-ajena,id-bodega', undefined, 'id-centro,id-bodega']))
-      expect(screen.queryByText('$48,250')).not.toBeInTheDocument()
-      llega()
-      const { direccion } = await abre
-      expect(rendimiento().getByText('$20,000')).toBeInTheDocument()
+      await entrar('/my-businesses?venues=id-centro,%20id-puerto')
+      expect(pedidas()).toEqual(['id-centro,id-puerto'])
       expect(screen.getByRole('button', { name: 'Sucursales 2' })).toBeInTheDocument()
-      expect(direccion()).toBe('/my-businesses?venues=id-centro,id-bodega')
-      expect(pedidas()).toHaveLength(3)
-
-      // Ya corregida, cambiar de fechas es lo de siempre: se ve lo anterior mientras llega.
-      await elegirAyer()
-      await waitFor(() => expect(pedidas()).toHaveLength(4))
-      expect(rendimiento().getByText('$20,000')).toBeInTheDocument()
     })
 
-    it('si ninguna es de ahí, «Todas»: tampoco las de su otro negocio', async () => {
-      comoElServidor(DE_NORTE)
-      const { direccion } = await entrar('/organizations/a?venues=id-puerto')
+    const VER_TODAS = { name: 'Ver todas las sucursales' }
+    const noSePudo = () => screen.findByText('No se pudo cargar', {}, { timeout: 5_000 })
+
+    // 403: una no es suya. 400: en la zona de las elegidas esas fechas todavía no empiezan.
+    it.each([
+      [403, ['id-centro,id-ajena']],
+      [400, Array(3).fill('id-centro,id-ajena')],
+    ])('lo elegido contesta %s: no se quita nada solo; «Ver todas las sucursales» lo quita', async (status, intentos) => {
+      m.get.mockRejectedValue({ response: { status } })
+      montar(TODOS, undefined, '/my-businesses?venues=id-centro,id-ajena')
+      await noSePudo()
+      expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+      expect(document.body.textContent).not.toContain('$')
+      expect(pedidas()).toEqual(intentos)
+
+      comoElServidor()
+      await userEvent.click(screen.getByRole('button', VER_TODAS))
       expect(await screen.findByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
-      expect(direccion()).toBe('/organizations/a')
-      expect(pedidas()).toEqual(['id-puerto', undefined])
+      expect(pedidas()).toEqual([...intentos, undefined])
     })
 
-    it('si ya no es dueña de nada, lo dice y deja de pedir', async () => {
-      m.get.mockRejectedValue({ response: { status: 403 } })
+    it('si vuelve el acceso, «Reintentar» trae lo elegido', async () => {
+      comoElServidor([JARDIN])
       montar(TODOS, undefined, '/my-businesses?venues=id-centro')
-      expect(await screen.findByText('No se pudo cargar')).toBeInTheDocument()
-      await act(() => new Promise(r => setTimeout(r, 50)))
-      expect(pedidas()).toEqual(['id-centro', undefined])
+      await noSePudo()
+      comoElServidor()
+      await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+      expect(await screen.findByRole('button', { name: 'Sucursales Centro' })).toBeInTheDocument()
+      expect(rendimiento().getByText('$20,000')).toBeInTheDocument()
+      expect(pedidas()).toEqual(['id-centro', 'id-centro'])
+    })
+
+    it('sin nada elegido, el error sólo ofrece «Reintentar»', async () => {
+      m.get.mockRejectedValue({ response: { status: 403 } })
+      montar()
+      await noSePudo()
+      expect(screen.queryByRole('button', VER_TODAS)).not.toBeInTheDocument()
     })
   })
 

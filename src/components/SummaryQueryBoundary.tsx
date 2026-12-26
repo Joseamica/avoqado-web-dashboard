@@ -11,6 +11,8 @@ interface SummaryQueryBoundaryProps {
   onRetry?: () => void
   /** Ya se está pidiendo otra vez: el botón se apaga. */
   isRetrying?: boolean
+  /** Otro botón junto a «Reintentar», para cuando pedir lo mismo no lo arregla. */
+  otraSalida?: ReactNode
 }
 
 /** Evita presentar $0 como dato real cuando la consulta agregada no respondió. */
@@ -22,6 +24,7 @@ export function SummaryQueryBoundary({
   retryLabel,
   onRetry,
   isRetrying = false,
+  otraSalida,
 }: SummaryQueryBoundaryProps) {
   if (isLoading) {
     return (
@@ -38,8 +41,9 @@ export function SummaryQueryBoundary({
 
   if (isError) {
     return (
-      <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4">
-        <p className="text-sm text-destructive">{message}</p>
+      <div role="alert" className="mb-4 flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4">
+        <p className="mr-auto text-sm text-destructive">{message}</p>
+        {otraSalida}
         {onRetry && (
           <Button type="button" variant="outline" size="sm" disabled={isRetrying} onClick={onRetry}>
             {retryLabel}

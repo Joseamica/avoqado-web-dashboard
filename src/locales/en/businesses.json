@@ -38,7 +38,8 @@
     "all": "All",
     "title": "Locations you want to see",
     "search": "Search locations",
-    "atLeastOne": "Choose at least one"
+    "atLeastOne": "Choose at least one",
+    "seeAll": "See all locations"
   },
   "performance": {
     "title": "Performance",

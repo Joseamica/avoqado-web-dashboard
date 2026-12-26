@@ -61,26 +61,8 @@ function Panel({ scope, onOpenVenue }: Props) {
     [escribirVista],
   )
 
-  // La dirección puede traer una que no es suya, y con una sola el SERVIDOR no contesta nada (403): se pide sin elegidas y, con la lista
-  // de las suyas, se quitan sólo las que no están ahí.
-  const [rechazadas, setRechazadas] = useState<string>()
-  const pedidas = vista.venueIds?.join()
-  const rechazada = !!pedidas && pedidas === rechazadas
-  const { period, from, to } = vista
-  const lectura = useBusinessPanel(scope, { period, from, to, venueIds: rechazada ? undefined : vista.venueIds })
-  if (lectura.sinPermiso && pedidas && !rechazada) setRechazadas(pedidas)
-  // Ya llegó lo de las que quedaron: lo que siga es un cambio normal.
-  if (rechazadas && !rechazada && lectura.panel && !lectura.actualizando) setRechazadas(undefined)
-  const suyas = rechazada ? lectura.panel?.venueOptions : undefined
-  const quedan = suyas && vista.venueIds!.filter(id => suyas.some(o => o.venueId === id)).join()
-  useEffect(() => {
-    if (quedan !== undefined) escribirVista({ venueIds: quedan ? quedan.split(',') : undefined })
-  }, [quedan, escribirVista])
-
-  const { noSeActualizo, reintentar, reintentando } = lectura
-  // La suma de todas no es la de las que quedan: no se enseña mientras llega ésa.
-  const quitando = !!rechazadas && lectura.estado === 'listo' && (rechazada || lectura.actualizando)
-  const { panel, estado, actualizando } = quitando ? { panel: null, estado: 'cargando', actualizando: false } : lectura
+  const { period, from, to, venueIds } = vista
+  const { panel, estado, actualizando, noSeActualizo, sinRuta, reintentar, reintentando } = useBusinessPanel(scope, vista)
 
   // La zona con que el SERVIDOR calculó las fechas: cuenta también las cerradas, que no siempre se ven.
   const zona = panel?.period.timezone ?? zonaValida(zonaDeLaMayoria(enSesion))
@@ -104,7 +86,7 @@ function Panel({ scope, onOpenVenue }: Props) {
   const [desde, hasta] = period === 'custom' ? [from!, to!].map(d => DateTime.fromISO(d, { zone: zona })) : [suelto, suelto]
 
   // El SERVIDOR de antes no tiene esta ruta ni manda `businessPanel`, y «/» abre su sucursal. Con el campo, «/» regresaría aquí.
-  if (lectura.sinRuta && scope.kind === 'ORGANIZATION' && user && user.businessPanel === undefined) return <Navigate to="/" replace />
+  if (sinRuta && scope.kind === 'ORGANIZATION' && user && user.businessPanel === undefined) return <Navigate to="/" replace />
 
   const elegirFechas = (rango: { from: Date; to: Date }, atajo: PresetId) => {
     if (atajo === 'today' || atajo === 'yesterday') {
@@ -128,7 +110,7 @@ function Panel({ scope, onOpenVenue }: Props) {
 
   return (
     <TooltipProvider delayDuration={150}>
-      <div className="min-h-screen bg-background px-3 pb-6 pt-2 text-foreground md:px-6 max-md:[&_[role=alert]_button]:h-10">
+      <div className="min-h-screen bg-background px-3 pb-6 pt-2 text-foreground md:px-6 max-md:[&_[role=alert]]:flex-wrap max-md:[&_[role=alert]_button]:h-10">
         <h1 className="text-xl font-bold tracking-tight wrap-anywhere md:text-2xl">{titulo()}</h1>
         {panel && (
           <Encabezado
@@ -153,7 +135,7 @@ function Panel({ scope, onOpenVenue }: Props) {
             />
           </div>
           {panel && panel.venueOptions.length > 1 && (
-            <PanelVenueFilter opciones={panel.venueOptions} elegidas={vista.venueIds} onElegir={venueIds => cambiarVista({ venueIds })} />
+            <PanelVenueFilter opciones={panel.venueOptions} elegidas={venueIds} onElegir={venueIds => cambiarVista({ venueIds })} />
           )}
           <LeyendaDelCorte />
         </div>
@@ -164,6 +146,14 @@ function Panel({ scope, onOpenVenue }: Props) {
           message={t('loadFailed')}
           retryLabel={t('retry')}
           onRetry={reintentar}
+          // Con una que no es suya el SERVIDOR no contesta ninguna. Nada se quita solo: «Todas» es otra suma, y lo decide el dueño.
+          otraSalida={
+            venueIds && (
+              <Button type="button" variant="outline" size="sm" onClick={() => cambiarVista({ venueIds: undefined })}>
+                {t('venues.seeAll')}
+              </Button>
+            )
+          }
         >
           {panel && (
             <div
