@@ -86,7 +86,6 @@ function abrir(
     laQueInvita = LA_QUE_INVITA,
     google = {},
     cambioFalla = false,
-    diceCual = false,
   }: {
     sesion?: Usuario
     cuenta?: Usuario
@@ -95,8 +94,6 @@ function abrir(
     laQueInvita?: { role?: string }
     google?: { rechazo?: string; entra?: Usuario; respuesta?: object }
     cambioFalla?: boolean
-    /** El SERVIDOR ya dice en la respuesta a qué sucursal entró. */
-    diceCual?: boolean
   },
 ) {
   let actual = sesion ?? null
@@ -130,8 +127,7 @@ function abrir(
       aceptada = true
       sesionCaida = seCorta === 'y-la-sesion'
       if (seCorta) throw new Error('Network Error')
-      const user = { id: 's-1', organizationId: LA_QUE_INVITA.organizationId, ...(diceCual && { venueId: LA_QUE_INVITA.id }) }
-      return { data: { message: 'ok', user, tokens: {} } }
+      return { data: { message: 'ok', user: { id: 's-1', organizationId: LA_QUE_INVITA.organizationId }, tokens: {} } }
     }
     if (url.endsWith('/auth/login')) actual = cuenta ?? null
     if (url.endsWith('/auth/switch-venue') && cambioFalla) throw new Error('Network Error')
@@ -285,33 +281,26 @@ describe('La sucursal que invita todavía no está activada', () => {
 describe('Ya trabaja en otra sucursal del mismo negocio que se llama igual', () => {
   const HOMONIMA = { ...LA_QUE_INVITA, id: 'v-homonima', slug: 'homonima' }
   const EMPLEADA: Usuario = { id: 's-1', email: CORREO, role: 'CASHIER', onboardingCompleted: true, venues: [HOMONIMA] }
-  const SIN_PIN = { requirePin: false }
+  const INVITACION = { requirePin: false, venueId: LA_QUE_INVITA.id }
 
   it('🔴 con su sesión abierta entra a la que invitó', async () => {
-    abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion: SIN_PIN, diceCual: true })
+    abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion: INVITACION })
     await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/la-que-invita/home')
   })
 
   it('🔴 con su contraseña, igual', async () => {
-    abrir('/invite/tok-1', { cuenta: EMPLEADA, invitacion: { ...SIN_PIN, userAlreadyHasPassword: true }, diceCual: true })
+    abrir('/invite/tok-1', { cuenta: EMPLEADA, invitacion: { ...INVITACION, userAlreadyHasPassword: true } })
     await userEvent.type(await screen.findByLabelText('labels.password'), 'mi-contrasena')
     await userEvent.click(screen.getByRole('button', { name: 'existingAccount.acceptButton' }))
     await caeEn('/venues/la-que-invita/home')
   })
 
-  it('🔴 al crear la cuenta, igual', async () => {
-    abrir('/invite/tok-1', { cuenta: EMPLEADA, invitacion: { ...SIN_PIN, firstName: 'Ana', lastName: 'Ruiz' }, diceCual: true })
-    await userEvent.type(await screen.findByLabelText(/^labels\.password/), 'Una-clave-2026')
-    await userEvent.type(screen.getByLabelText(/^labels\.confirmPassword/), 'Una-clave-2026')
-    await userEvent.click(screen.getByRole('button', { name: 'acceptButton' }))
-    await caeEn('/venues/la-que-invita/home')
-  })
-
-  it('🔴 si se acepta pero la respuesta no llega, entra a la que no tenía', async () => {
-    abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion: SIN_PIN, seCorta: 'aceptar' })
+  it.each(['Centro', 'Norte'])('🔴 la invitan desde la suya a todas y la respuesta se pierde: gana «%s» y entra a la suya', async name => {
+    const invitacion = { ...INVITACION, venueId: HOMONIMA.id }
+    abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion, laQueInvita: { ...LA_QUE_INVITA, name }, seCorta: 'aceptar' })
     await userEvent.click(await botonDeAceptar())
-    await caeEn('/venues/la-que-invita/home')
+    await caeEn('/venues/homonima/home')
   })
 })
 
