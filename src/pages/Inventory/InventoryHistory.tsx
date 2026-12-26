@@ -27,7 +27,7 @@ import { ColumnCustomizer } from '@/components/filters/ColumnCustomizer'
 import { AmountFilterContent, DateFilterContent, type AmountFilter, type DateFilter } from '@/components/filters'
 import { aCentavos, Currency } from '@/utils/currency'
 import { aMilesimas } from '@/lib/existencia'
-import { entroEnCero, isFolioWaste, wasteCostDisplay, wasteUnrecordedOf } from './historyWaste'
+import { conSigno, entroEnCero, importeDelMovimiento, isFolioWaste, wasteCostDisplay, wasteUnrecordedOf } from './historyWaste'
 import { wasteReasonLabelKey } from '@/lib/inventoryWaste'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
 import { filtrosQueNoLleganAlArchivo, rangoInicialDelExporte } from './historyExport'
@@ -398,26 +398,11 @@ function Historial() {
             return <span className="text-muted-foreground">-</span>
           }
 
-          // Una corrección de costo trae su diferencia en pesos y no tiene precio por unidad.
-          const unitCost = movement.unitCost ?? movement.cost ?? 0
-          if (!unitCost && !isCostCorrection(movement) && !entroEnCero(movement)) {
-            return <span className="text-muted-foreground">-</span>
-          }
-
-          // El costo del backend ya viene CON SIGNO (negativo = salió valor del
-          // inventario). Antes se tomaba en valor absoluto y además se ocultaba
-          // todo lo que no fuera positivo: una merma de $200 se veía igual que
-          // una compra de $200, o directamente como "-".
-          const fallback = (movement.newStock - movement.previousStock) * unitCost
-          const totalCost = typeof movement.totalCost === 'number' ? movement.totalCost : fallback
-          if (!totalCost && !entroEnCero(movement)) {
-            return <span className="text-muted-foreground">-</span>
-          }
-
-          const salida = totalCost < 0
+          const importe = importeDelMovimiento(movement)
+          if (importe === null) return <span className="text-muted-foreground">-</span>
           return (
-            <span className={salida ? 'font-medium whitespace-nowrap text-destructive' : 'font-medium whitespace-nowrap'}>
-              {salida ? `−${Currency(Math.abs(totalCost))}` : Currency(totalCost)}
+            <span className={importe < 0 ? 'font-medium whitespace-nowrap text-destructive' : 'font-medium whitespace-nowrap'}>
+              {conSigno(importe)}
             </span>
           )
         },
@@ -870,15 +855,8 @@ function Historial() {
                     <span className="text-sm font-medium text-muted-foreground">{t('history.totalCost')}</span>
                     <span className="text-sm text-foreground">
                       {(() => {
-                        const movement = selectedMovement as any
-                        if (entroEnCero(movement)) return Currency(0)
-                        const unitCost = movement.unitCost ?? movement.cost ?? 0
-                        if (!unitCost) return '-'
-                        const qty = movement.quantity
-                          ? Math.abs(movement.quantity)
-                          : Math.abs(movement.newStock - movement.previousStock)
-                        const totalCost = movement.totalCost || (qty * unitCost)
-                        return totalCost > 0 ? Currency(totalCost) : '-'
+                        const importe = importeDelMovimiento(selectedMovement)
+                        return importe === null ? '-' : conSigno(importe)
                       })()}
                     </span>
                   </div>

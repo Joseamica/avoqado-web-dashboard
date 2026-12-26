@@ -295,6 +295,7 @@ describe('InventorySummary — «Costo unitario» en 0 (hz:5b427945:D3)', () => 
 
   it.each([
     ['0.500', '10.01', '$5.01'],
+    ['0.7', '10.35', '$7.25'], // 0.7 × 10.35 da 7.244999999999999 (hz:19f33a0b:D4)
     ['4.0005', '100', '$400.10'],
     ['1000', '0.004', '$0.00'],
   ])('🔴 «Costo total» de %s a $%s dice %s, lo que queda en el Historial (Codex código r4 #2 y #3)', async (cuantos, cada, total) => {

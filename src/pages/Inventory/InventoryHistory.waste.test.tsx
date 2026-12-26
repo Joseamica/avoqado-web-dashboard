@@ -112,6 +112,21 @@ describe('InventoryHistory — regresos al inventario en inglés', () => {
     expect(within(await screen.findByRole('dialog')).getByText('$0.00')).toBeInTheDocument()
   })
 
+  it('🔴 el detalle de un recuento dice lo mismo que su fila, baje o suba (hz:19f33a0b:D3)', async () => {
+    const recuento = { ...filas[2], type: 'COUNT', unitCost: null, cost: 25, wasteReportId: null }
+    renderPage([
+      { ...recuento, id: 'r1', itemName: 'Taza', quantity: -3, previousStock: 10, newStock: 7, totalCost: -75 },
+      { ...recuento, id: 'r2', itemName: 'Plato', quantity: 2, previousStock: 5, newStock: 7, totalCost: 50 },
+    ] as unknown as GlobalInventoryMovement[])
+    for (const [nombre, dice] of [['Taza', '−$75.00'], ['Plato', '$50.00']]) {
+      expect((await fila(nombre)).getByText(dice)).toBeInTheDocument()
+      fireEvent.click(screen.getByText(nombre))
+      expect(within(await screen.findByRole('dialog')).getByText(dice)).toBeInTheDocument()
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+  })
+
   it('🔴 el filtro de costo encuentra lo que se lee: $7.503 dice «$7.50» (Codex hz:5b427945:D3 r2 #3)', async () => {
     const compra = { ...base, category: 'PRODUCT', type: 'PURCHASE', previousStock: 0, reason: '' }
     renderPage([

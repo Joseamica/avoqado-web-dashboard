@@ -1418,11 +1418,11 @@
     },
     "step2": {
       "title": "Elige el tipo de movimiento",
-      "description": "Hay 6 tipos. La regla es simple — elige el que describa qué pasó realmente:<br/><br/>• <b>Existencias recibidas</b>: llegó mercancía del proveedor (suma)<br/>• <b>Recuento de inventario</b>: corrige con el conteo físico (ajusta al total)<br/>• <b>Daño</b>: producto roto/inutilizable (resta)<br/>• <b>Robo</b>: faltante por robo/extravío (resta)<br/>• <b>Pérdida</b>: caducidad o desperdicio (resta)<br/>• <b>Devolución</b>: mercancía devuelta al proveedor (resta)"
+      "description": "Hay 6 tipos. La regla es simple — elige el que describa qué pasó realmente:<br/><br/>• <b>Existencias recibidas</b>: llegó mercancía del proveedor (suma)<br/>• <b>Recuento de inventario</b>: corrige con el conteo físico (ajusta al total)<br/>• <b>Daño</b>: producto roto/inutilizable (resta)<br/>• <b>Robo</b>: faltante por robo/extravío (resta)<br/>• <b>Pérdida</b>: caducidad o desperdicio (resta)<br/>• <b>Devolución</b>: mercancía que regresó un cliente (suma)"
     },
     "step3": {
       "title": "Ingresa la cantidad",
-      "description": "Para <b>Existencias recibidas</b> o <b>Devolución</b>: la cantidad se suma o resta.<br/>Para <b>Recuento de inventario</b>: escribes el nuevo total después del conteo físico — el sistema calcula la diferencia.<br/><br/>El <b>Nuevo total</b> se calcula automáticamente debajo."
+      "description": "Para <b>Existencias recibidas</b> o <b>Devolución</b>: la cantidad se suma. Para <b>Daño</b>, <b>Robo</b> o <b>Pérdida</b>: se resta.<br/>Para <b>Recuento de inventario</b>: escribes el nuevo total después del conteo físico — el sistema calcula la diferencia.<br/><br/>El <b>Nuevo total</b> se calcula automáticamente debajo."
     },
     "step4": {
       "title": "Guarda el ajuste",

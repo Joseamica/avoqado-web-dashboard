@@ -1418,11 +1418,11 @@
     },
     "step2": {
       "title": "Pick the movement type",
-      "description": "6 types. The rule is simple — pick the one that describes what actually happened:<br/><br/>• <b>Stock received</b>: arrived from supplier (adds)<br/>• <b>Inventory count</b>: correct with physical count (sets total)<br/>• <b>Damage</b>: broken/unusable product (subtracts)<br/>• <b>Theft</b>: missing due to theft/loss (subtracts)<br/>• <b>Loss</b>: expiration or waste (subtracts)<br/>• <b>Return</b>: returned to supplier (subtracts)"
+      "description": "6 types. The rule is simple — pick the one that describes what actually happened:<br/><br/>• <b>Stock received</b>: arrived from supplier (adds)<br/>• <b>Inventory count</b>: correct with physical count (sets total)<br/>• <b>Damage</b>: broken/unusable product (subtracts)<br/>• <b>Theft</b>: missing due to theft/loss (subtracts)<br/>• <b>Loss</b>: expiration or waste (subtracts)<br/>• <b>Return</b>: returned by a customer (adds)"
     },
     "step3": {
       "title": "Enter the amount",
-      "description": "For <b>Stock received</b> or <b>Return</b>: the amount adds or subtracts.<br/>For <b>Inventory count</b>: enter the new total after the physical count — the system calculates the delta.<br/><br/>The <b>New total</b> shows automatically below."
+      "description": "For <b>Stock received</b> or <b>Return</b>: the amount is added. For <b>Damage</b>, <b>Theft</b> or <b>Loss</b>: it is subtracted.<br/>For <b>Inventory count</b>: enter the new total after the physical count — the system calculates the delta.<br/><br/>The <b>New total</b> shows automatically below."
     },
     "step4": {
       "title": "Save the adjustment",

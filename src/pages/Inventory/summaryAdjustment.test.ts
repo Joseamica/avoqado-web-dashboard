@@ -72,6 +72,10 @@ describe('isSummaryAmountValid — qué cantidad deja guardar el editor rápido'
 
   it('Recibir y Devolución siguen exigiendo cantidad, como hoy', () => {
     expect(isSummaryAmountValid('RECEIVE', '0')).toBe(false)
+    // Se guarda a milésimas: 0.0004 es 0, no suma nada (hz:19f33a0b:D5).
+    expect(isSummaryAmountValid('RECEIVE', '0.0004')).toBe(false)
+    expect(isSummaryAmountValid('LOSS', '0.0004')).toBe(false)
+    expect(isSummaryAmountValid('RECEIVE', '0.001')).toBe(true)
     expect(isSummaryAmountValid('RECEIVE', '3')).toBe(true)
     expect(isSummaryAmountValid('RETURN', '')).toBe(false)
   })
