@@ -1554,6 +1554,8 @@ export interface PaymentMethodBreakdown {
    * Opcional: el servidor sólo lo manda cuando algún cobro del método trae etiqueta.
    */
   children?: Array<{ label: string; total: number; tips: number; count: number }>
+  /** Sólo tarjeta: las marcas de ESTE método, con su % de este total. Un servidor anterior no lo manda (hz:801a9cf9:D10). */
+  cardBrands?: CardBrandBreakdown[]
 }
 
 export interface CardBrandBreakdown {

@@ -93,6 +93,7 @@
       "card": "Tarjeta",
       "cardTypes": "Tipos de Tarjeta",
       "byCardBrand": "Por marca de tarjeta",
+      "otherBrand": "Otra",
       "payments_one": "pago",
       "payments_other": "pagos",
       "noPayments": "Sin pagos registrados"

@@ -93,6 +93,7 @@
       "card": "Card",
       "cardTypes": "Card Types",
       "byCardBrand": "By card brand",
+      "otherBrand": "Other",
       "payments_one": "payment",
       "payments_other": "payments",
       "noPayments": "No payments recorded"

@@ -79,4 +79,38 @@ describe('UnifiedPaymentSection', () => {
     expect(screen.queryAllByTestId('payment-method-child')).toHaveLength(0)
     expect(screen.queryByText('detail.paymentBreakdown.byCardBrand')).toBeNull()
   })
+
+  it('🔴 débito y crédito: cada uno enseña sólo SUS marcas (hz:801a9cf9:D10)', () => {
+    const conMarcas = (method: string, brand: string, total: number): PaymentMethodBreakdown => ({
+      ...credito,
+      method,
+      label: method,
+      total,
+      children: undefined,
+      cardBrands: [{ brand, total, count: 1, percentage: 100 }],
+    })
+    render(
+      <UnifiedPaymentSection
+        paymentMethods={[conMarcas('CREDIT_CARD', 'VISA', 759), conMarcas('DEBIT_CARD', 'MASTERCARD', 35)]}
+        cardBrands={[
+          { brand: 'VISA', total: 759, count: 1, percentage: 95.6 },
+          { brand: 'MASTERCARD', total: 35, count: 1, percentage: 4.4 },
+        ]}
+        t={t}
+      />,
+    )
+
+    expect(screen.getAllByText('VISA')).toHaveLength(1)
+    expect(screen.getAllByText('MASTERCARD')).toHaveLength(1)
+    expect(screen.queryByText('4.4%')).toBeNull()
+  })
+
+  it('una marca se lee en español y sin guiones de código', () => {
+    const cardBrands = ['OTHER', 'AMERICAN_EXPRESS'].map(brand => ({ brand, total: 40, count: 1, percentage: 50 }))
+    render(<UnifiedPaymentSection paymentMethods={[{ ...credito, cardBrands }]} cardBrands={marcas} t={t} />)
+
+    expect(screen.getByText('detail.paymentBreakdown.otherBrand')).toBeInTheDocument()
+    expect(screen.getByText('AMERICAN EXPRESS')).toBeInTheDocument()
+    expect(screen.queryByText('OTHER')).toBeNull()
+  })
 })
