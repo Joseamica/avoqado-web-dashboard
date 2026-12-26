@@ -165,42 +165,7 @@ El widget permite que los clientes reserven **desde cualquier website** sin sali
 | `locale` | `es` \| `en` | Idioma del widget (default: `es`) |
 | `theme` | `auto` \| `light` \| `dark` | Tema visual (auto = sigue el sistema del usuario) |
 | `accent-color` | `#hex` | Color de acento personalizado (botones, selecciones) |
-| `mode` | `inline` \| `button` \| `popup` | Modo de visualización (default: `inline`) |
 | `service-id` | ID del producto | Pre-selecciona un servicio/clase específico |
-| `button-text` | string | Texto del botón en modo `button` o `popup` |
-
-### Modos de visualización
-
-**`inline`** — El widget se muestra directamente embebido en la página:
-```html
-<div class="mi-seccion-reservaciones">
-  <avoqado-booking venue="mi-gym" mode="inline"></avoqado-booking>
-</div>
-```
-
-**`button`** — Muestra solo un botón; al hacer clic abre el flujo:
-```html
-<avoqado-booking
-  venue="mi-gym"
-  mode="button"
-  button-text="Reservar clase"
-  accent-color="#7C3AED"
-></avoqado-booking>
-```
-
-**`popup`** — Igual que `button` pero también expone API JavaScript:
-```javascript
-const widget = document.querySelector('avoqado-booking')
-widget.open()   // Abrir programáticamente
-widget.close()  // Cerrar
-```
-
-### WordPress Shortcode
-
-Instalar el plugin Avoqado Booking y usar:
-```
-[avoqado_booking venue="mi-restaurante" locale="es" theme="auto"]
-```
 
 ### Integración con Analytics (eventos DOM)
 
@@ -230,9 +195,9 @@ document.querySelector('avoqado-booking')
 
 Desde `Reservaciones → Online Booking`:
 1. **Activar/desactivar** la reservación online desde el toggle
-2. **Personalizar** locale, theme y mode — el snippet de código se actualiza en tiempo real
+2. **Personalizar** idioma y tema — el snippet de código se actualiza en tiempo real
 3. **Vista previa** del widget tal como lo verá el cliente
-4. Copiar el código HTML, shortcode de WordPress, o comando npm
+4. Copiar el código HTML, el iframe o el botón de reserva (en WordPress, Wix y los demás se pega el código HTML)
 
 ---
 
