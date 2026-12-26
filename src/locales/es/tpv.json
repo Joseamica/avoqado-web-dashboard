@@ -949,7 +949,8 @@
   "info": "Administra tus dispositivos y las acciones que cada modelo admite.",
   "messages": {
     "deleted": "Terminal eliminada",
-    "deletedSuccess": "La terminal ha sido eliminada correctamente."
+    "deletedSuccess": "La terminal ha sido eliminada correctamente.",
+    "alreadyGone": "Esa terminal ya no está en la lista"
   },
   "metrics": {
     "total": "Total",
