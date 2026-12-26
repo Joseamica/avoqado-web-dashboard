@@ -44,7 +44,6 @@ function Panel({ scope, onOpenVenue }: Props) {
     .filter(v => user?.role === StaffRole.SUPERADMIN || v.role === StaffRole.OWNER)
     .filter(v => scope.kind === 'ALL' || v.organizationId === scope.organizationId)
   const [vista, cambiarVista] = useVistaDelPanel(enSesion.map(v => v.timezone))
-  const [fechaInvalida, setFechaInvalida] = useState<'tooLong' | 'notYet' | null>(null)
 
   // Con unas sucursales elegidas la respuesta sólo trae ésas: el filtro ofrece las de la última lectura completa.
   const [completo, setCompleto] = useState<PanelDeNegocios | null>(null)
@@ -83,14 +82,13 @@ function Panel({ scope, onOpenVenue }: Props) {
 
   const elegirFechas = (rango: { from: Date; to: Date }, atajo: PresetId) => {
     if (atajo === 'today' || atajo === 'yesterday') {
-      setFechaInvalida(null)
       cambiarVista({ period: atajo })
       return
     }
     const [primero, ultimo] = [diaDe(rango.from), diaDe(rango.to)]
-    const problema = primero > hoy ? 'notYet' : ultimo.diff(primero, 'days').days >= MAX_DIAS ? 'tooLong' : null
-    setFechaInvalida(problema)
-    if (!problema) cambiarVista({ period: 'custom', from: primero.toISODate()!, to: ultimo.toISODate()! })
+    if (primero > hoy) return t('period.notYet')
+    if (ultimo.diff(primero, 'days').days >= MAX_DIAS) return t('period.tooLong')
+    cambiarVista({ period: 'custom', from: primero.toISODate()!, to: ultimo.toISODate()! })
   }
 
   const titulo = () => {
@@ -137,11 +135,6 @@ function Panel({ scope, onOpenVenue }: Props) {
             />
           )}
           <LeyendaDelCorte />
-          {fechaInvalida && (
-            <p role="alert" className="basis-full text-sm font-medium text-destructive">
-              {t(`period.${fechaInvalida}`)}
-            </p>
-          )}
         </div>
 
         <SummaryQueryBoundary

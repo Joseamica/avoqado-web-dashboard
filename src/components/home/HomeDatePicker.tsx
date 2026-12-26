@@ -61,8 +61,11 @@ interface HomeDatePickerProps {
   range: DateRange
   venueTimezone: string
   locale: string
-  /** `presetId`: el atajo que se tocó; `custom` si se eligió en el calendario. */
-  onChange: (range: DateRange, presetId: PresetId) => void
+  /**
+   * `presetId`: el atajo que se tocó; `custom` si se eligió en el calendario. Si la pantalla no acepta los días tocados, regresa por qué:
+   * la ventana lo dice, sigue abierta y no marca ese día.
+   */
+  onChange: (range: DateRange, presetId: PresetId) => string | void
   /** Optional CSS classes for the trigger button */
   className?: string
   /** Hora en que empieza el día de negocio (hz:117e7d39:D6); el Inicio de la fase 1 pasa `HORA_DE_CORTE`. Con 0, el calendario. */
@@ -74,6 +77,7 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
   const [open, setOpen] = useState(false)
   // El primer toque en el calendario ya es una selección, de ese solo día; aquí espera al segundo, que arma las fechas y cierra.
   const [primerDia, setPrimerDia] = useState<Date>()
+  const [rechazo, setRechazo] = useState<string>()
 
   const activePreset = useMemo(() => detectActivePreset(range, venueTimezone, horaDeCorte), [range, venueTimezone, horaDeCorte])
 
@@ -97,6 +101,7 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
   const alternar = (abre: boolean) => {
     setOpen(abre)
     setPrimerDia(undefined)
+    setRechazo(undefined)
   }
 
   const applyPreset = (preset: Preset) => {
@@ -109,7 +114,9 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
   const tocarDia = (dia: Date) => {
     const [from, to] = [primerDia ?? dia, dia].sort((a, b) => +a - +b)
     // Año, mes y día que marcó el calendario, construidos en la zona del negocio.
-    onChange(instantesDelNegocio({ from, to }, venueTimezone, horaDeCorte), 'custom')
+    const porQueNo = onChange(instantesDelNegocio({ from, to }, venueTimezone, horaDeCorte), 'custom') || undefined
+    setRechazo(porQueNo)
+    if (porQueNo) return
     if (primerDia) alternar(false)
     else setPrimerDia(dia)
   }
@@ -127,7 +134,10 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
           <ChevronDown className="h-3.5 w-3.5 opacity-60" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto rounded-2xl p-0">
+      <PopoverContent
+        align="start"
+        className="max-h-[var(--radix-popover-content-available-height)] w-auto overflow-y-auto rounded-2xl p-0"
+      >
         {/* En el teléfono, los atajos arriba: al lado, el calendario se salía de la pantalla. */}
         <div className="flex flex-col sm:flex-row">
           <ul className="grid grid-cols-2 gap-1 border-b border-input p-3 sm:flex sm:w-44 sm:flex-col sm:border-b-0 sm:border-r">
@@ -158,6 +168,12 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
               numberOfMonths={1}
               locale={getDateFnsLocale(locale)}
             />
+            {rechazo && (
+              // Pegado abajo: en un teléfono la ventana no cabe entera. Y sin ancho propio, para que el texto no la ensanche.
+              <p role="alert" className="sticky bottom-0 -mb-3 w-0 min-w-full bg-popover py-3 text-sm font-medium text-destructive">
+                {rechazo}
+              </p>
+            )}
           </div>
         </div>
       </PopoverContent>

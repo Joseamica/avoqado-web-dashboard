@@ -579,35 +579,57 @@ describe('BusinessPanel', () => {
   it('unas fechas de más de 366 días, o que todavía no llegan, no se piden: se dicen', async () => {
     await abrir()
     const abrirFechas = () => fireEvent.click(screen.getByText('Fecha'))
+    const dias = () => [...document.querySelectorAll<HTMLElement>('button[name="day"]:not(.day-outside)')]
     const tocar = (meses: number, dia: string) => {
       // Sin `getByRole`: recorrer el calendario entero por rol en cada mes tarda segundos.
       for (let i = 0; i < Math.abs(meses); i++) fireEvent.click(screen.getByLabelText(`Go to ${meses < 0 ? 'previous' : 'next'} month`))
-      const dias = [...document.querySelectorAll<HTMLElement>('button[name="day"]:not(.day-outside)')]
-      fireEvent.click(dias.find(d => d.textContent === dia)!)
+      fireEvent.click(dias().find(d => d.textContent === dia)!)
     }
     const alServidor = async (veces: number, from: string, to: string) => {
       await waitFor(() => expect(m.get).toHaveBeenCalledTimes(veces))
       expect(m.get.mock.calls[veces - 1][1]).toMatchObject({ params: { period: 'custom', from, to } })
     }
 
+    // Lo dice la ventana, que sigue abierta, y el día que no se aceptó no queda marcado.
+    const rechazado = (dia: string, texto: string) => {
+      const aviso = screen.getByRole('alert')
+      expect(aviso).toHaveTextContent(texto)
+      expect(aviso.closest('[role="dialog"]')).not.toBeNull()
+      expect(dias().find(d => d.textContent === dia)).not.toHaveAttribute('aria-selected', 'true')
+    }
+
     abrirFechas()
     tocar(-13, '10') // el primer toque ya es ese día
     await alServidor(2, '2025-12-10', '2025-12-10')
     tocar(13, '15') // 10 dic 2025 – 15 ene 2027
-    expect(screen.getByRole('alert')).toHaveTextContent('Elige un año como máximo (366 días).')
+    rechazado('15', 'Elige un año como máximo (366 días).')
     expect(m.get).toHaveBeenCalledTimes(2)
+    tocar(-1, '10') // el primer toque sigue valiendo
+    await alServidor(3, '2025-12-10', '2026-12-10')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
-    abrirFechas() // sigue en diciembre de 2025
+    abrirFechas() // en diciembre de 2025
     tocar(13, '15')
-    await alServidor(3, '2027-01-15', '2027-01-15')
+    await alServidor(4, '2027-01-15', '2027-01-15')
     tocar(1, '10') // 15 ene – 10 feb: ya empezó, sí se pide
-    await alServidor(4, '2027-01-15', '2027-02-10')
+    await alServidor(5, '2027-01-15', '2027-02-10')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
     abrirFechas()
-    tocar(1, '10') // sólo el 10 de febrero
-    expect(screen.getByRole('alert')).toHaveTextContent('Ese día todavía no llega.')
-    expect(m.get).toHaveBeenCalledTimes(4)
+    tocar(1, '12') // sólo el 12 de febrero
+    rechazado('12', 'Ese día todavía no llega.')
+    abrirFechas() // cierra: el aviso se va con la ventana, y al volver a abrirla ya no está
+    expect(dias()).toHaveLength(0)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    abrirFechas()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    tocar(1, '12')
+    rechazado('12', 'Ese día todavía no llega.')
+    expect(m.get).toHaveBeenCalledTimes(5)
+    tocar(-1, '14') // el 12 no quedó como primer toque: ahora es sólo el 14
+    await alServidor(6, '2027-01-14', '2027-01-14')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('la última venta que no se pudo leer dice «N/D»; la que nunca ha vendido, «Sin ventas»', async () => {
