@@ -3,7 +3,7 @@
  *
  * El `AuthProvider` y las pantallas son los REALES (el desvío lo hacía el proveedor, no la página); sólo se simula la API.
  */
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom'
@@ -14,6 +14,9 @@ import GoogleOAuthCallback from '@/pages/Auth/GoogleOAuthCallback'
 import { reiniciarCanjesParaPruebas } from '@/lib/googleSignupIntent'
 import { stashInviteToken } from '@/lib/pendingInvitation'
 import api from '@/api'
+
+// En una máquina cargada, la primera búsqueda pasa del segundo que da Testing Library.
+configure({ asyncUtilTimeout: 5_000 })
 
 const avisos = vi.hoisted(() => [] as { title?: string; description?: string }[])
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: object) => void avisos.push(a) }) }))

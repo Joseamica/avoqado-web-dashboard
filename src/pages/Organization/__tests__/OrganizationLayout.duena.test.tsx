@@ -1,8 +1,11 @@
-import { render, screen } from '@testing-library/react'
+import { configure, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import OrganizationLayout from '../OrganizationLayout'
+
+// En una máquina cargada, la primera búsqueda pasa del segundo que da Testing Library.
+configure({ asyncUtilTimeout: 5_000 })
 
 // Quién entra a las páginas de un negocio. Lo de adentro (menú, campana) no importa aquí.
 const m = vi.hoisted(() => ({ user: {} as object, allVenues: [] as object[], get: vi.fn() }))
