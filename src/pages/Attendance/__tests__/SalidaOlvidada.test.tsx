@@ -7,7 +7,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CorregirSalidaOlvidada, SalidaOlvidadaBadge } from '@/pages/Attendance/SalidaOlvidada'
-import { notaDeLaSalidaOlvidada } from '@/pages/Attendance/salidaOlvidadaNota'
+import { esHoraDelAparato, notaDeLaSalidaOlvidada } from '@/pages/Attendance/salidaOlvidadaNota'
 import { attendanceService } from '@/services/attendance.service'
 
 vi.mock('@/services/attendance.service', () => ({ attendanceService: { corregirSalidaOlvidada: vi.fn() } }))
@@ -118,5 +118,14 @@ describe('SalidaOlvidadaBadge y la nota', () => {
     expect(
       notaDeLaSalidaOlvidada({ notes: 'x\nSalida del celular de las 12:58 del 9-nov: llegó después del día del turno y no se usó.' }),
     ).toContain('12:58')
+  })
+})
+
+describe('esHoraDelAparato (hz:45c542ef:D4)', () => {
+  it('sólo cuando la hora de la entrada o de la salida la dijo el aparato', () => {
+    expect(esHoraDelAparato({ clockInOrigenHora: 'RELOJ_DEL_CELULAR', clockOutOrigenHora: null })).toBe(true)
+    expect(esHoraDelAparato({ clockInOrigenHora: 'SERVIDOR', clockOutOrigenHora: 'RELOJ_DEL_CELULAR' })).toBe(true)
+    expect(esHoraDelAparato({ clockInOrigenHora: 'SERVIDOR', clockOutOrigenHora: 'RELOJ_ANCLADO' })).toBe(false)
+    expect(esHoraDelAparato({})).toBe(false)
   })
 })

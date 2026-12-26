@@ -37,6 +37,9 @@ export interface TimeEntry {
   clockOutLongitude: number | null
   autoClockOut: boolean
   autoClockOutNote: string | null
+  /** De dónde salió la hora. `RELOJ_DEL_CELULAR`: la dijo el aparato y nadie la pudo comprobar. `undefined` con un servidor viejo. */
+  clockInOrigenHora?: string | null
+  clockOutOrigenHora?: string | null
   /** «Salida olvidada · revisar»: el sistema la cerró al terminar el día. `undefined` con un servidor viejo. */
   salidaOlvidada?: boolean
   validationStatus: TimeEntryValidation

@@ -18,7 +18,7 @@ import { PayrollReport } from './PayrollReport'
 import { LoadError, PunctualityReport } from './PunctualityReport'
 import { ShiftPlanner } from './ShiftPlanner'
 import { CorregirSalidaOlvidada, SalidaOlvidadaBadge } from './SalidaOlvidada'
-import { notaDeLaSalidaOlvidada } from './salidaOlvidadaNota'
+import { esHoraDelAparato, notaDeLaSalidaOlvidada } from './salidaOlvidadaNota'
 import { useAccess } from '@/hooks/use-access'
 
 /**
@@ -282,6 +282,7 @@ export default function Attendance() {
                       <span>{t('worked', { value: hoursLabel(entry) })}</span>
                       {!!entry.breakMinutes && <span>· {t('breakMinutes', { count: entry.breakMinutes })}</span>}
                       {entry.autoClockOut && !entry.salidaOlvidada && <span>· {t('autoClosed')}</span>}
+                      {esHoraDelAparato(entry) && <span>· {t('deviceTime')}</span>}
                       {fotoPedida && !entry.checkInPhotoViewUrl && <span>· {t('photo.missing')}</span>}
                     </div>
                     {entry.salidaOlvidada && (

@@ -8,3 +8,8 @@ export function notaDeLaSalidaOlvidada(entry: Pick<TimeEntry, 'notes'>): string 
   const lineas = (entry.notes ?? '').split('\n').filter(l => l.includes('no se usó'))
   return lineas.length ? lineas[lineas.length - 1] : null
 }
+
+/** Checada hecha sin internet cuya hora la dijo el reloj del aparato y nadie pudo comprobar (hz:45c542ef:D4). */
+export function esHoraDelAparato(entry: Pick<TimeEntry, 'clockInOrigenHora' | 'clockOutOrigenHora'>): boolean {
+  return [entry.clockInOrigenHora, entry.clockOutOrigenHora].includes('RELOJ_DEL_CELULAR')
+}
