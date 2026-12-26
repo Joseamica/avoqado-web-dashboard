@@ -529,7 +529,9 @@ export function IssueRefundSheet({
         void releerElCobro(queryClient, venueId, paymentId)
         if (orderId) queryClient.invalidateQueries({ queryKey: paqueteDelFolioKey(venueId, orderId) })
       }
-      if (cardRefund && HAY_OTRO.has(codigo ?? '')) onOpenChange(false)
+      if (HAY_OTRO.has(codigo ?? '')) onOpenChange(false)
+      // hz:801a9cf9:D2: el reparto es otro: regresa a los productos, para que un segundo clic impaciente no confirme lo que nadie ha leído.
+      if (codigo === 'REFUND_SPLIT_CHANGED') setItemStep('select')
     },
   })
 

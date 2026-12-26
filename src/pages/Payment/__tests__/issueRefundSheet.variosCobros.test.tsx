@@ -199,9 +199,12 @@ describe('Reembolsar un producto pagado en varios cobros', () => {
     mount()
     await hastaConfirmar(user)
     previa = async () => ({ data: { data: vista(10000, 70000) } })
-    await user.click(reembolsar())
-    await waitFor(() => expect(screen.getByText('$700.00')).toBeInTheDocument())
+    await user.dblClick(reembolsar())
+    await waitFor(() => expect(siguiente()).toBeEnabled())
     expect(toast.mock.calls[0][0].description).toBe('Lo que queda por devolver cambió.')
+    expect(llamadas('/refund')).toHaveLength(1)
+    await user.click(siguiente())
+    expect(screen.getByText('$700.00')).toBeInTheDocument()
     reembolso = async () => ({ data: {} })
     await user.click(reembolsar())
     await waitFor(() => expect(llamadas('/refund')).toHaveLength(2))
@@ -212,24 +215,19 @@ describe('Reembolsar un producto pagado en varios cobros', () => {
   it.each([
     ['repartido', vista().parts, 800],
     ['de un solo cobro', [vista().parts[0]], 300],
-  ])('%s: dice qué reembolsos vio y, si otra caja hizo uno, avisa, vuelve a preguntar y manda la lista nueva', async (_caso, parts, precio) => {
-    const conLista = (devolucionesDelFolio: string[]) => async () => ({ data: { data: { ...vista(), parts, devolucionesDelFolio } } })
-    previa = conLista(['r1'])
+  ])('%s: dice qué reembolsos vio y, si otra caja hizo uno, avisa y se cierra: un segundo clic no reembolsa', async (_caso, parts, precio) => {
+    previa = async () => ({ data: { data: { ...vista(), parts, devolucionesDelFolio: ['r1'] } } })
     const mensaje = 'Mientras capturabas se registró otra devolución: revísala.'
     reembolso = async () => Promise.reject(rechazo(409, mensaje, 'PACK_NEW_REFUND'))
+    const onOpenChange = vi.fn()
     const user = userEvent.setup()
-    mount({ orderItems: [{ ...chamarra, unitPrice: precio, total: precio }], orderHref: '/orders/o1' })
+    mount({ orderItems: [{ ...chamarra, unitPrice: precio, total: precio }], orderHref: '/orders/o1', onOpenChange })
     await hastaConfirmar(user)
-    previa = conLista(['r1', 'r2'])
     await user.click(reembolsar())
-    await waitFor(() => expect(llamadas('/preview')).toHaveLength(2))
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(llamadas('/refund')).toHaveLength(1)
     expect(llamadas('/refund')[0].devolucionesDelFolioVistas).toEqual(['r1'])
     expect(toast.mock.calls[0][0]).toMatchObject({ description: mensaje, action: { props: { altText: 'Ver la cuenta' } } })
-    reembolso = async () => ({ data: {} })
-    await waitFor(() => expect(reembolsar()).toBeEnabled())
-    await user.click(reembolsar())
-    await waitFor(() => expect(llamadas('/refund')).toHaveLength(2))
-    expect(llamadas('/refund')[1].devolucionesDelFolioVistas).toEqual(['r1', 'r2'])
   })
 
   it('si falta una tarjeta de la terminal, lo dice y no deja avanzar', async () => {
