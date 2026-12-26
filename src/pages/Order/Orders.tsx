@@ -43,6 +43,7 @@ import { ManualPaymentDialog } from '@/components/ManualPaymentDialog/ManualPaym
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useReleerSiSeCorrio } from '@/hooks/use-releer-si-se-corrio'
 import { useSocketEvents } from '@/hooks/use-socket-events'
 import { useTerminology } from '@/hooks/use-terminology'
 import { useToast } from '@/hooks/use-toast'
@@ -65,7 +66,6 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
-import { filasCargadas } from '@/lib/filasCargadas'
 import { OrderDrawerContent } from './OrderDrawerContent'
 import {
   filtroDeEstadoAlBorrar,
@@ -373,13 +373,14 @@ export default function Orders() {
     enabled: !esperandoAnulados,
   })
   const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
+  useReleerSiSeCorrio(data?.pages, refetch)
 
   // Flat list of loaded orders across all pages — fed to DataTable.
   const ordersLoaded = useMemo<Order[]>(() => {
-    return filasCargadas<Order>(data?.pages)
+    return (data?.pages?.flatMap(p => p.data || []) as Order[]) ?? []
   }, [data])
 
-  const totalDeLaLista = data?.pages?.slice(-1)[0]?.meta?.total
+  const totalDeLaLista = data?.pages?.[0]?.meta?.total
   const totalOrders = totalDeLaLista || 0
 
   // Query for tables (SUPERADMIN edit dropdown)
@@ -1146,7 +1147,11 @@ export default function Orders() {
           isError={isSummaryError}
           message={t('summaryUnavailable')}
           retryLabel={tCommon('retry')}
-          onRetry={() => void refetchSummary()}
+          onRetry={() => {
+            // Las dos: con sólo las tarjetas, una venta nueva saldría en ellas y no en la tabla.
+            void refetchSummary()
+            void refetch()
+          }}
         >
           <SummaryCards cards={orderSummaryCards} className="mb-4" />
         </SummaryQueryBoundary>
