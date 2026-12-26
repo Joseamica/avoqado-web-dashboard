@@ -65,7 +65,7 @@ function Fila({
   const enElTelefono =
     nivel === 'negocio'
       ? ''
-      : [current && t('table.transactions', { count: current.transactions }), ultima.replaceAll(' ', '\u00a0')].filter(Boolean).join(' · ')
+      : [current && t('table.transactions', { count: current.transactions }), ultima.replace(/ /g, '\u00a0')].filter(Boolean).join(' · ')
   return (
     <tr
       role="row"
