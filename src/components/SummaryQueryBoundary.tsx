@@ -41,14 +41,14 @@ export function SummaryQueryBoundary({
 
   if (isError) {
     return (
-      <div role="alert" className="mb-4 flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4">
+      <div role="alert" className="mb-4 flex items-center justify-end gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4">
         <p className="mr-auto text-sm text-destructive">{message}</p>
-        {otraSalida}
         {onRetry && (
           <Button type="button" variant="outline" size="sm" disabled={isRetrying} onClick={onRetry}>
             {retryLabel}
           </Button>
         )}
+        {otraSalida}
       </div>
     )
   }
