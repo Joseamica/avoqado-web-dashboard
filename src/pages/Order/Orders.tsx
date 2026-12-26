@@ -190,7 +190,6 @@ export default function Orders() {
   )
   const setActiveStatusTab = (valor: string) => {
     if (valor === 'cancelled') return escribirDireccion({ soloCanceladas: true })
-    void refetchSummary() // la lista de la pestaña se pide ahora: su número y sus tarjetas también (hz:0dc01bdd:D7)
     setOtraPestana(valor as 'all' | 'active' | 'completed')
     if (desdeLaDireccion.tab) escribirDireccion({ soloCanceladas: false })
   }
@@ -446,6 +445,16 @@ export default function Orders() {
     refetchOnWindowFocus: false,
   })
   const { data: cancelledSummary } = cancelledSummaryQuery
+  // La lista se relee sola (al cambiar de pestaña, al volver a la ventana) y sus totales no: la pestaña decía un número y la tabla otro.
+  // Si la lista trae datos más nuevos que ellos, se releen también (hz:0dc01bdd:D7; misma regla que hz:15ec4b14:D2).
+  const resumenDeLaPestana = activeStatusTab === 'cancelled' ? cancelledSummaryQuery : summaryQuery
+  useEffect(() => {
+    const leido = resumenDeLaPestana.dataUpdatedAt
+    // Pedidos a la vez llegan casi juntos: menos de un segundo no es «más nueva».
+    if (leido > 0 && listQuery.dataUpdatedAt - leido > 1_000) void resumenDeLaPestana.refetch()
+    // Sólo al llegar la lista o al cambiar de pestaña. Con el resumen aquí, uno que falla se volvería a pedir sin parar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listQuery.dataUpdatedAt, activeStatusTab])
   // El resumen general manda en las pestañas y sus tarjetas; el de canceladas, sólo en las tarjetas de «Cancelados»: si tarda o
   // falla, ahí se dice (con «Reintentar») y las pestañas siguen a la mano (Codex D4 r1 #4 y r2 #4).
   const isSummaryLoading = resumenMostrable === undefined && !falloDeCarga(summaryQuery)

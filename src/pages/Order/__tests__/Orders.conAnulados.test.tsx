@@ -7,7 +7,7 @@
  *   ya no esconde las pestañas. El filtro sigue en la dirección y vuelve al salir de la pestaña.
  * Sólo se finge la red (`@/api`) y lo que necesita una sesión.
  */
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -361,13 +361,29 @@ describe('Pedidos · el archivo lleva lo mismo que filtra la pantalla', () => {
     expect((m.cuerpos[0] as { filters: Params }).filters).toMatchObject({ statuses: 'COMPLETED', ...filtro })
   })
 
-  it('al cambiar de pestaña se vuelve a pedir el resumen: su número y la lista son de la misma hora (Codex r1 #3)', async () => {
+  it('si la lista trae ventas más nuevas (otra pestaña, volver a la ventana), sus números se releen también, una sola vez (Codex r1 #3)', async () => {
     pintar(`from=${DESDE}&to=${HASTA}`)
     await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
-    const antes = resumenes().length
-    fireEvent.click(pestana('completed'))
-    await waitFor(() => expect(lista().slice(-1)[0]!.params).toMatchObject({ statuses: 'COMPLETED' }))
-    await waitFor(() => expect(resumenes().length).toBeGreaterThan(antes))
+    await waitFor(() => expect(lista()).toHaveLength(1))
+    const ahora = Date.now.bind(Date)
+    let despues = 5_000
+    const reloj = vi.spyOn(Date, 'now').mockImplementation(() => ahora() + despues)
+    try {
+      const antes = resumenes().length
+      fireEvent.click(pestana('completed'))
+      await waitFor(() => expect(resumenes()).toHaveLength(antes + 1))
+      despues = 10_000
+      act(() => {
+        focusManager.setFocused(false)
+        focusManager.setFocused(true)
+      })
+      await waitFor(() => expect(resumenes()).toHaveLength(antes + 2))
+      await act(() => new Promise(r => setTimeout(r, 300)))
+      expect(resumenes()).toHaveLength(antes + 2)
+    } finally {
+      reloj.mockRestore()
+      focusManager.setFocused(undefined)
+    }
   })
 })
 
