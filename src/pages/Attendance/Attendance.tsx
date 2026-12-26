@@ -65,9 +65,11 @@ export default function Attendance() {
   const loadingActive = activeQuery.data === undefined && !falloDeCarga(activeQuery)
   const errorActive = activeQuery.data === undefined && falloDeCarga(activeQuery)
 
+  // Páginas de 200 también aquí: una «Agregada a mano» detrás de 200 checadas no se podía quitar (hz:47a60776:D3).
+  const [paginaDelRango, setPaginaDelRango] = useState(0)
   const entriesQuery = useQuery({
-    queryKey: ['attendance', 'entries', venueId, startDate, endDate],
-    queryFn: () => attendanceService.getTimeEntries(venueId!, { startDate, endDate, limit: 200 }),
+    queryKey: ['attendance', 'entries', venueId, startDate, endDate, paginaDelRango],
+    queryFn: () => attendanceService.getTimeEntries(venueId!, { startDate, endDate, limit: 200, offset: paginaDelRango * 200 }),
     enabled: !!venueId,
   })
   // «Por revisar» (D3): todas las «Salida olvidada · revisar», de cualquier fecha. El total se ve siempre; la lista sólo al
@@ -83,9 +85,13 @@ export default function Attendance() {
   })
   const porRevisar = porRevisarQuery.data?.entries.filter(e => e.salidaOlvidada) ?? []
   const totalPorRevisar = porRevisar.length === 0 && paginaPorRevisar === 0 ? 0 : (porRevisarQuery.data?.total ?? porRevisar.length)
-  const paginasPorRevisar = Math.ceil(totalPorRevisar / 200)
   const { data: pageDelRango, refetch: refetchEntries } = entriesQuery
-  const page = soloPorRevisar && totalPorRevisar > 0 ? porRevisarQuery.data : pageDelRango
+  const viendoPorRevisar = soloPorRevisar && totalPorRevisar > 0
+  const page = viendoPorRevisar ? porRevisarQuery.data : pageDelRango
+  const [pagina, setPagina] = viendoPorRevisar ? [paginaPorRevisar, setPaginaPorRevisar] : [paginaDelRango, setPaginaDelRango]
+  const paginas = Math.ceil((viendoPorRevisar ? totalPorRevisar : (pageDelRango?.total ?? 0)) / 200)
+  // Se quitó la última de la última página: se regresa a la que sí tiene.
+  if (!viendoPorRevisar && pageDelRango && paginaDelRango > 0 && paginaDelRango >= paginas) setPaginaDelRango(Math.max(0, paginas - 1))
   const loadingEntries = page === undefined && !falloDeCarga(entriesQuery)
   const errorEntries = page === undefined && falloDeCarga(entriesQuery)
   const entries = useMemo(() => page?.entries ?? [], [page])
@@ -192,7 +198,13 @@ export default function Attendance() {
           </TabsList>
         </Tabs>
 
-        <Tabs value={range} onValueChange={v => setRange(v as RangeKey)}>
+        <Tabs
+          value={range}
+          onValueChange={v => {
+            setRange(v as RangeKey)
+            setPaginaDelRango(0)
+          }}
+        >
           <TabsList className="rounded-full bg-muted/60 px-1 py-1 border border-border">
             {(['today', 'week', 'month'] as RangeKey[]).map(key => (
               <TabsTrigger
@@ -315,22 +327,22 @@ export default function Attendance() {
               </CardContent>
             </Card>
           ))}
-          {soloPorRevisar && paginasPorRevisar > 1 && (
+          {paginas > 1 && (
             <div className="flex items-center justify-center gap-3 text-sm">
               <button
                 type="button"
                 className="cursor-pointer rounded-full border border-input px-3 py-1 disabled:opacity-50"
-                disabled={paginaPorRevisar === 0}
-                onClick={() => setPaginaPorRevisar(p => Math.max(0, p - 1))}
+                disabled={pagina === 0}
+                onClick={() => setPagina(p => Math.max(0, p - 1))}
               >
                 {t('forgotten.prev')}
               </button>
-              <span className="text-muted-foreground">{t('forgotten.page', { page: paginaPorRevisar + 1, pages: paginasPorRevisar })}</span>
+              <span className="text-muted-foreground">{t('forgotten.page', { page: pagina + 1, pages: paginas })}</span>
               <button
                 type="button"
                 className="cursor-pointer rounded-full border border-input px-3 py-1 disabled:opacity-50"
-                disabled={paginaPorRevisar + 1 >= paginasPorRevisar}
-                onClick={() => setPaginaPorRevisar(p => p + 1)}
+                disabled={pagina + 1 >= paginas}
+                onClick={() => setPagina(p => p + 1)}
               >
                 {t('forgotten.next')}
               </button>

@@ -22,6 +22,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { attendanceService, type TimeEntry } from '@/services/attendance.service'
+import { rangeToDates } from './attendanceRange'
 import { equipoCompleto } from './equipo'
 
 /**
@@ -77,11 +78,15 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
   }, [equipo.data, busca])
 
   const hoy = DateTime.now().setZone(venueTimezone).toISODate()!
+  // Hasta donde alcanza a verse en Asistencia: una más vieja contaría sin que aquí se pudiera quitar.
+  const desde = rangeToDates('month', hoy).startDate
   // Hora de pared del NEGOCIO, no la del navegador. Si la salida no es después de la entrada, es del día siguiente.
   const cruza = !!entrada && !!salida && salida <= entrada
   const horas = () => {
     const de = DateTime.fromISO(`${dia}T${entrada}`, { zone: venueTimezone })
-    const a = DateTime.fromISO(`${dia}T${salida}`, { zone: venueTimezone }).plus({ days: cruza ? 1 : 0 })
+    // Primero el día y luego la hora: sumar el día a una hora que ESA noche no existió (Tijuana, 8-mar 02:30) la dejaba en 03:30.
+    const diaDeSalida = DateTime.fromISO(dia, { zone: venueTimezone }).plus({ days: cruza ? 1 : 0 })
+    const a = DateTime.fromISO(`${diaDeSalida.toISODate()}T${salida}`, { zone: venueTimezone })
     return { de, a }
   }
 
@@ -147,105 +152,108 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
             <DialogDescription>{t('add.description')}</DialogDescription>
           </DialogHeader>
           <form
-            className="space-y-4"
             onSubmit={e => {
               e.preventDefault()
               mandar()
             }}
           >
-            {!falta && (
-              <div className="space-y-2">
-                <Label htmlFor="agregar-persona">{t('add.person')}</Label>
-                {persona ? (
-                  <div className="flex h-12 items-center justify-between gap-2 rounded-md border border-input px-3">
-                    <span className="truncate">{persona.name}</span>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setPersona(null)} disabled={guardar.isPending}>
-                      {t('add.changePerson')}
-                    </Button>
-                  </div>
-                ) : (
-                  <SearchCombobox
-                    inputId="agregar-persona"
-                    placeholder={t('add.searchPerson')}
-                    items={personas}
-                    isLoading={equipo.data === undefined && !falloDeCarga(equipo)}
-                    value={busca}
-                    onChange={setBusca}
-                    onSelect={p => {
-                      setPersona({ id: p.id, name: p.label })
-                      setBusca('')
-                    }}
+            {/* Mientras guarda no se edita nada: lo que se cambiara ahí no iba en el envío, y el aviso diría otra fecha. */}
+            <fieldset disabled={guardar.isPending} className="space-y-4">
+              {!falta && (
+                <div className="space-y-2">
+                  <Label htmlFor="agregar-persona">{t('add.person')}</Label>
+                  {persona ? (
+                    <div className="flex h-12 items-center justify-between gap-2 rounded-md border border-input px-3">
+                      <span className="truncate">{persona.name}</span>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setPersona(null)} disabled={guardar.isPending}>
+                        {t('add.changePerson')}
+                      </Button>
+                    </div>
+                  ) : (
+                    <SearchCombobox
+                      inputId="agregar-persona"
+                      placeholder={t('add.searchPerson')}
+                      items={personas}
+                      isLoading={equipo.data === undefined && !falloDeCarga(equipo)}
+                      value={busca}
+                      onChange={setBusca}
+                      onSelect={p => {
+                        setPersona({ id: p.id, name: p.label })
+                        setBusca('')
+                      }}
+                    />
+                  )}
+                  {equipo.data === undefined && falloDeCarga(equipo) && (
+                    <p className="text-sm text-destructive" role="alert">
+                      {t('add.teamError')}{' '}
+                      <button type="button" className="cursor-pointer underline underline-offset-4" onClick={() => equipo.refetch()}>
+                        {t('loadError.retry')}
+                      </button>
+                    </p>
+                  )}
+                </div>
+              )}
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <Label htmlFor="agregar-dia">{t('add.day')}</Label>
+                  <Input
+                    id="agregar-dia"
+                    type="date"
+                    min={desde}
+                    max={hoy}
+                    className="h-12 text-base"
+                    value={dia}
+                    onChange={e => setDia(e.target.value)}
                   />
-                )}
-                {equipo.data === undefined && falloDeCarga(equipo) && (
-                  <p className="text-sm text-destructive" role="alert">
-                    {t('add.teamError')}{' '}
-                    <button type="button" className="cursor-pointer underline underline-offset-4" onClick={() => equipo.refetch()}>
-                      {t('loadError.retry')}
-                    </button>
-                  </p>
-                )}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="agregar-entrada">{t('add.in')}</Label>
+                  <Input
+                    id="agregar-entrada"
+                    type="time"
+                    className="h-12 text-base"
+                    value={entrada}
+                    onChange={e => setEntrada(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="agregar-salida">{t('add.out')}</Label>
+                  <Input
+                    id="agregar-salida"
+                    type="time"
+                    className="h-12 text-base"
+                    value={salida}
+                    onChange={e => setSalida(e.target.value)}
+                  />
+                </div>
               </div>
-            )}
-            <div className="grid gap-4 sm:grid-cols-3">
+              {esMia && (
+                <p className="text-sm text-destructive" role="alert">
+                  {t('add.own')}
+                </p>
+              )}
+              {cruza && <p className="text-xs text-muted-foreground">{t('add.overnight')}</p>}
               <div className="space-y-2">
-                <Label htmlFor="agregar-dia">{t('add.day')}</Label>
+                <Label htmlFor="agregar-motivo">{t('add.reason')}</Label>
                 <Input
-                  id="agregar-dia"
-                  type="date"
-                  max={hoy}
+                  id="agregar-motivo"
                   className="h-12 text-base"
-                  value={dia}
-                  onChange={e => setDia(e.target.value)}
+                  maxLength={200}
+                  placeholder={t('add.reasonPlaceholder')}
+                  value={motivo}
+                  onChange={e => setMotivo(e.target.value)}
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="agregar-entrada">{t('add.in')}</Label>
-                <Input
-                  id="agregar-entrada"
-                  type="time"
-                  className="h-12 text-base"
-                  value={entrada}
-                  onChange={e => setEntrada(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="agregar-salida">{t('add.out')}</Label>
-                <Input
-                  id="agregar-salida"
-                  type="time"
-                  className="h-12 text-base"
-                  value={salida}
-                  onChange={e => setSalida(e.target.value)}
-                />
-              </div>
-            </div>
-            {esMia && (
-              <p className="text-sm text-destructive" role="alert">
-                {t('add.own')}
-              </p>
-            )}
-            {cruza && <p className="text-xs text-muted-foreground">{t('add.overnight')}</p>}
-            <div className="space-y-2">
-              <Label htmlFor="agregar-motivo">{t('add.reason')}</Label>
-              <Input
-                id="agregar-motivo"
-                className="h-12 text-base"
-                maxLength={200}
-                placeholder={t('add.reasonPlaceholder')}
-                value={motivo}
-                onChange={e => setMotivo(e.target.value)}
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setAbierto(false)} disabled={guardar.isPending}>
-                {t('add.cancel')}
-              </Button>
-              <Button type="submit" disabled={!completo || guardar.isPending}>
-                {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {t('add.save')}
-              </Button>
-            </DialogFooter>
+              <DialogFooter>
+                <Button type="button" variant="ghost" onClick={() => setAbierto(false)} disabled={guardar.isPending}>
+                  {t('add.cancel')}
+                </Button>
+                <Button type="submit" disabled={!completo || guardar.isPending}>
+                  {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {t('add.save')}
+                </Button>
+              </DialogFooter>
+            </fieldset>
           </form>
         </DialogContent>
       </Dialog>

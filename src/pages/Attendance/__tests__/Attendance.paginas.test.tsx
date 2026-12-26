@@ -1,0 +1,62 @@
+/** Checadas por páginas (hz:47a60776:D3): con más de 200 en el periodo, la «Agregada a mano» de la página 2 no se podía quitar. */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, expect, it, vi } from 'vitest'
+
+import Attendance from '@/pages/Attendance/Attendance'
+import { attendanceService } from '@/services/attendance.service'
+
+vi.mock('@/services/attendance.service', () => ({ attendanceService: { getActiveStaff: vi.fn(), getTimeEntries: vi.fn() } }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k: string, o?: { page?: number; pages?: number }) => (o?.page ? `${k} ${o.page}/${o.pages}` : k) }),
+}))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venue: { settings: {} }, venueId: 'v1', fullBasePath: '' }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'yo' } }) }))
+vi.mock('@/utils/datetime', () => ({
+  useVenueDateTime: () => ({ formatTime: () => '', formatDate: () => '', venueTimezone: 'America/Mexico_City' }),
+}))
+
+const leer = vi.mocked(attendanceService.getTimeEntries)
+let total = 201
+const checada = (id: string) =>
+  ({
+    id,
+    clockInTime: '2026-12-18T15:00:00Z',
+    clockOutTime: '2026-12-18T20:00:00Z',
+    totalHours: 5,
+    agregadaAMano: true,
+    notes: `nota ${id}`,
+    staff: { firstName: 'Ana', lastName: '' },
+  }) as never
+
+beforeEach(() => {
+  total = 201
+  vi.mocked(attendanceService.getActiveStaff).mockResolvedValue([])
+  leer.mockImplementation(async (_v, f) =>
+    f?.salidaOlvidada ? { entries: [], total: 0 } : { entries: f?.offset === 200 && total > 200 ? [checada('b')] : [checada('a')], total },
+  )
+})
+
+it('🔴 «Siguientes» llega a la checada 201 y a su «Quitar»; si se vacía esa página, regresa a la anterior', async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <Attendance />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await screen.findByText('nota a')
+  expect(screen.getByText('forgotten.page 1/2')).toBeInTheDocument()
+  fireEvent.click(screen.getByText('forgotten.next'))
+  await screen.findByText('nota b')
+  expect(screen.getByText('add.remove')).toBeInTheDocument()
+
+  total = 200
+  await qc.invalidateQueries({ queryKey: ['attendance'] })
+  await screen.findByText('nota a')
+  await waitFor(() => expect(screen.queryByText(/forgotten.page/)).toBeNull())
+})

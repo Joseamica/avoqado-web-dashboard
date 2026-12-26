@@ -118,6 +118,38 @@ describe('AgregarChecada', () => {
     return waitFor(() => expect(agregar).toHaveBeenCalledTimes(1))
   })
 
+  it('🔴 la noche en que se adelanta el reloj (Tijuana), la salida es la hora que se escribió, no una hora después', async () => {
+    const falta = { ...FALTA, date: '2026-03-08', start: '22:00', end: '02:30' }
+    montar(<AgregarChecada venueId="v1" venueTimezone="America/Tijuana" falta={falta} />)
+    fireEvent.click(screen.getByText('add.button'))
+    escribe('add.reason', 'Olvido')
+    // `submit` directo: la fecha del ejemplo ya quedó fuera de los 30 días que admite el campo.
+    fireEvent.submit(screen.getByLabelText('add.reason').closest('form')!)
+    await waitFor(() =>
+      expect(agregar).toHaveBeenCalledWith(
+        'v1',
+        expect.objectContaining({ clockInTime: '2026-03-09T05:00:00.000Z', clockOutTime: '2026-03-09T09:30:00.000Z' }),
+      ),
+    )
+  })
+
+  it('🔴 mientras guarda no se puede cambiar el día, las horas ni el motivo', async () => {
+    agregar.mockReturnValue(new Promise(() => undefined))
+    montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={FALTA} />)
+    fireEvent.click(screen.getByText('add.button'))
+    escribe('add.reason', 'Olvido')
+    fireEvent.click(screen.getByText('add.save'))
+    await waitFor(() => expect(screen.getByLabelText('add.day')).toBeDisabled())
+    for (const campo of ['add.in', 'add.out', 'add.reason']) expect(screen.getByLabelText(campo)).toBeDisabled()
+  })
+
+  it('el día sólo llega hasta donde Asistencia la enseña (30 días): una más vieja no se podría quitar aquí', () => {
+    montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={FALTA} />)
+    fireEvent.click(screen.getByText('add.button'))
+    const { min, max } = screen.getByLabelText('add.day') as HTMLInputElement
+    expect((Date.parse(max) - Date.parse(min)) / 86_400_000).toBe(29)
+  })
+
   it.each([
     [
       'el servidor la rechaza: enseña su mensaje',
