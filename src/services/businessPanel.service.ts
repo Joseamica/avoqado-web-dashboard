@@ -85,16 +85,17 @@ export interface PanelDeNegocios {
 }
 
 export async function getBusinessPanel(scope: PanelScope, { period, from, to, venueIds }: PanelQuery): Promise<PanelDeNegocios> {
-  const url =
-    scope.kind === 'ORGANIZATION'
-      ? `/api/v1/dashboard/organizations/${scope.organizationId}/panel`
-      : '/api/v1/dashboard/my-businesses/overview'
-  const response = await api.get<{ success: boolean; data: PanelDeNegocios }>(url, {
+  const config = {
     params: {
       period,
       ...(period === 'custom' && { from, to }),
       ...(venueIds?.length && { venueIds: venueIds.join(',') }),
     },
-  })
+  }
+  // Cada ruta va escrita en su llamada: así `check:endpoints` las ve.
+  const response =
+    scope.kind === 'ORGANIZATION'
+      ? await api.get<{ data: PanelDeNegocios }>(`/api/v1/dashboard/organizations/${scope.organizationId}/panel`, config)
+      : await api.get<{ data: PanelDeNegocios }>('/api/v1/dashboard/my-businesses/overview', config)
   return response.data.data
 }
