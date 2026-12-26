@@ -286,7 +286,7 @@ export default function Reservations() {
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem onClick={() => setShowCreateModal(true)}>
                 <CalendarDays className="h-4 w-4 mr-2 text-muted-foreground" />
-                {t('actions.newAppointment', { defaultValue: 'Cita' })}
+                {t('actions.newAppointment', { context: mesa.contexto })}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setShowClassModal(true)}>
                 <Users className="h-4 w-4 mr-2 text-muted-foreground" />
@@ -435,7 +435,7 @@ export default function Reservations() {
         open={showCreateModal}
         onClose={() => !guardandoCita && setShowCreateModal(false)}
         closeDisabled={guardandoCita}
-        title={t('form.createTitle')}
+        title={t('form.createTitle', { context: mesa.contexto })}
         actions={<BotonGuardarReserva submitRef={createFormSubmitRef} />}
       >
         <div className="max-w-4xl mx-auto p-6">

@@ -31,6 +31,8 @@ export function useMesaDelGiro() {
 
   return {
     esComida,
+    // En comida y en un antro se aparta una mesa: «Reserva», no «Cita» (glosario; hz:dfe25992:D35). Es el `context` de i18next.
+    contexto: esComida || venue?.type === VenueType.NIGHTCLUB ? 'mesa' : undefined,
     palabra,
     nombre,
     seEnsena: (reservas: Reservation[]): boolean => esComida || reservas.some(r => r.table),
