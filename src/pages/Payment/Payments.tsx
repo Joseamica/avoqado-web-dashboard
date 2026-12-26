@@ -43,7 +43,6 @@ import { AvisoCobrosQrIncompletos } from '@/components/AvisoCobrosQrIncompletos'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useReleerSiSeCorrio } from '@/hooks/use-releer-si-se-corrio'
 import { useSocketEvents } from '@/hooks/use-socket-events'
 import { useToast } from '@/hooks/use-toast'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -235,14 +234,17 @@ export default function Payments() {
       clientFilters,
       activeStatusTab,
     ],
-    initialPageParam: 1,
+    // La página se pide por posición: las siguientes se cortan en el cobro más nuevo de la primera. Si no, uno que entra al bajar
+    // recorre la lista y el último sale dos veces.
+    initialPageParam: { page: 1, hasta: undefined as string | undefined },
     queryFn: async ({ pageParam }) => {
       return getPayments(
         venueId,
-        pageParam as number,
+        pageParam.page,
         PAGE_SIZE,
         {
           ...dateParams,
+          ...(pageParam.hasta && { endDate: pageParam.hasta }),
           merchantAccountIds: merchantAccountFilter,
           methods: methodFilter,
           sources: sourceFilter,
@@ -261,19 +263,18 @@ export default function Payments() {
       if (loadedSoFar >= HARD_CAP) return undefined
       if (total !== undefined && loadedSoFar >= total) return undefined
       if (!lastPage.data || lastPage.data.length < PAGE_SIZE) return undefined
-      return allPages.length + 1
+      return { page: allPages.length + 1, hasta: allPages[0]?.data?.[0]?.createdAt }
     },
     refetchOnWindowFocus: true,
   })
   const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
-  useReleerSiSeCorrio(data?.pages, refetch)
 
   // Flat list of loaded payments across all pages — fed to DataTable.
   const paymentsLoaded = useMemo<PaymentType[]>(() => {
     return (data?.pages?.flatMap(p => p.data || []) as PaymentType[]) ?? []
   }, [data])
 
-  const totalPayments = data?.pages?.[0]?.meta?.total || 0
+  const totalPayments = data?.pages?.slice(-1)[0]?.meta?.total || 0
 
   // --- SIN CAMBIOS EN useSocketEvents ---
   // La lógica de refetch al recibir un evento sigue siendo correcta.
@@ -1166,11 +1167,7 @@ export default function Payments() {
         isError={isSummaryError}
         message={t('summaryUnavailable')}
         retryLabel={tCommon('retry')}
-        onRetry={() => {
-          // Las dos: con sólo las tarjetas, un cobro nuevo saldría en ellas y no en la tabla.
-          void refetchSummary()
-          void refetch()
-        }}
+        onRetry={() => void refetchSummary()}
       >
         <StatusFilterTabs
           tabs={statusTabs}

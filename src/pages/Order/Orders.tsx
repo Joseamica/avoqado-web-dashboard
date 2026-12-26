@@ -43,7 +43,6 @@ import { ManualPaymentDialog } from '@/components/ManualPaymentDialog/ManualPaym
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useReleerSiSeCorrio } from '@/hooks/use-releer-si-se-corrio'
 import { useSocketEvents } from '@/hooks/use-socket-events'
 import { useTerminology } from '@/hooks/use-terminology'
 import { useToast } from '@/hooks/use-toast'
@@ -340,12 +339,13 @@ export default function Orders() {
       totalFilter,
       tipFilter,
     ],
-    initialPageParam: 1,
+    // Las siguientes se cortan en la venta más nueva de la primera, como en Pagos: si no, una que entra al bajar repite la última.
+    initialPageParam: { page: 1, hasta: undefined as string | undefined },
     queryFn: async ({ pageParam }): Promise<{ data: Order[]; meta?: { total?: number; totalPages?: number; page?: number } }> => {
       if (ningunaVenta) return { data: [], meta: { total: 0 } }
       const response = await orderService.getOrders(
         venueId,
-        { pageIndex: (pageParam as number) - 1, pageSize: PAGE_SIZE },
+        { pageIndex: pageParam.page - 1, pageSize: PAGE_SIZE },
         {
           statuses: listStatuses,
           types: typeFilter.length > 0 ? typeFilter : undefined,
@@ -353,7 +353,7 @@ export default function Orders() {
           staffIds: waiterFilter.length > 0 ? waiterFilter : undefined,
           search: debouncedSearchTerm || undefined,
           startDate: dateRange.from.toISOString(),
-          endDate: dateRange.to.toISOString(),
+          endDate: pageParam.hasta ?? dateRange.to.toISOString(),
           withVoids: conAnulados || undefined,
           total: totalFilter,
           tip: tipFilter,
@@ -367,20 +367,19 @@ export default function Orders() {
       if (loadedSoFar >= HARD_CAP) return undefined
       if (total !== undefined && loadedSoFar >= total) return undefined
       if (!lastPage.data || lastPage.data.length < PAGE_SIZE) return undefined
-      return allPages.length + 1
+      return { page: allPages.length + 1, hasta: allPages[0]?.data?.[0]?.createdAt }
     },
     refetchOnWindowFocus: true,
     enabled: !esperandoAnulados,
   })
   const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
-  useReleerSiSeCorrio(data?.pages, refetch)
 
   // Flat list of loaded orders across all pages — fed to DataTable.
   const ordersLoaded = useMemo<Order[]>(() => {
     return (data?.pages?.flatMap(p => p.data || []) as Order[]) ?? []
   }, [data])
 
-  const totalDeLaLista = data?.pages?.[0]?.meta?.total
+  const totalDeLaLista = data?.pages?.slice(-1)[0]?.meta?.total
   const totalOrders = totalDeLaLista || 0
 
   // Query for tables (SUPERADMIN edit dropdown)
@@ -1147,11 +1146,7 @@ export default function Orders() {
           isError={isSummaryError}
           message={t('summaryUnavailable')}
           retryLabel={tCommon('retry')}
-          onRetry={() => {
-            // Las dos: con sólo las tarjetas, una venta nueva saldría en ellas y no en la tabla.
-            void refetchSummary()
-            void refetch()
-          }}
+          onRetry={() => void refetchSummary()}
         >
           <SummaryCards cards={orderSummaryCards} className="mb-4" />
         </SummaryQueryBoundary>

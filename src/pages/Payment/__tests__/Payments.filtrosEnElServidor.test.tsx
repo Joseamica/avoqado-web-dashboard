@@ -16,6 +16,8 @@ type Params = Record<string, string | number | undefined>
 const m = vi.hoisted(() => ({
   pedidas: [] as Array<{ url: string; params: Params }>,
   cuerpos: [] as Array<{ filters: Params }>,
+  /** Los cobros del negocio, del más nuevo al más viejo, si la prueba necesita varias páginas. */
+  cobros: null as null | Array<{ id: string; createdAt: string }>,
   t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
   venue: { id: 'v1', name: 'Un negocio', slug: 'mi-negocio', timezone: 'America/Mexico_City', currency: 'MXN', features: [], modules: [] },
 }))
@@ -44,6 +46,11 @@ vi.mock('@/api', () => {
     if (url.endsWith('/payments/filter-options'))
       return { data: { data: { merchantAccounts: [], methods: [], sources: [], waiters: [], cardBrands: ['VISA'], devices: [] } } }
     // El SERVIDOR ya filtró: la tabla enseña lo que él manda, sin volver a quitar nada (aquí, a propósito, filas que el navegador quitaba).
+    if (url.endsWith('/payments') && m.cobros) {
+      const caben = m.cobros.filter(c => !params.endDate || c.createdAt <= params.endDate)
+      const desde = (Number(params.page) - 1) * Number(params.pageSize)
+      return { data: { data: caben.slice(desde, desde + Number(params.pageSize)), meta: { total: caben.length } } }
+    }
     if (url.endsWith('/payments')) return { data: { data: [pago('p1'), pago('p2'), pago('p3')], meta: { total: 7 } } }
     return { data: { data: [] } }
   }
@@ -96,6 +103,13 @@ Element.prototype.hasPointerCapture = () => false
 Element.prototype.setPointerCapture = () => {}
 Element.prototype.releasePointerCapture = () => {}
 Element.prototype.scrollIntoView = () => {}
+vi.stubGlobal(
+  'IntersectionObserver',
+  class {
+    observe() {}
+    disconnect() {}
+  },
+)
 
 vi.setConfig({ testTimeout: 60_000 })
 configure({ asyncUtilTimeout: 10_000 })
@@ -124,6 +138,7 @@ async function casilla(columna: string, opcion: string) {
 }
 
 beforeEach(() => {
+  m.cobros = null
   m.pedidas = []
   m.cuerpos = []
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -192,4 +207,27 @@ it('si la pestaña trae una lista más nueva que las tarjetas, éstas se releen 
   } finally {
     reloj.mockRestore()
   }
+})
+
+it('🔴 entra un cobro mientras se baja: la página 2 sigue donde quedó la 1 y ninguno sale dos veces', async () => {
+  cleanup()
+  const cobro = (i: number) => pago(`p${i}`, { createdAt: new Date(Date.UTC(2026, 11, 1, 12, 0, i)).toISOString() })
+  m.cobros = Array.from({ length: 101 }, (_, i) => cobro(101 - i))
+  m.pedidas = []
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/payments']}>
+        <Payments />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  const cargarMas = await screen.findByText('Cargar más')
+  m.cobros.unshift(cobro(102))
+  fireEvent.click(cargarMas)
+  await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(101))
+  const paginas = client.getQueriesData<{ pages: Array<{ data: Array<{ id: string }> }> }>({ queryKey: ['payments-infinite'] })[0][1]!.pages
+  const ids = paginas.flatMap(p => p.data.map(c => c.id))
+  expect(new Set(ids).size).toBe(101)
+  expect(ids).not.toContain('p102') // es de después: sale al releer, igual que si hubiera bajado un segundo antes
 })
