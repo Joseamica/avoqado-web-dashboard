@@ -153,10 +153,12 @@ describe('selector de quien tiene varias sucursales', () => {
     await userEvent.keyboard('{ArrowLeft}')
     expect(sur()).toHaveAttribute('aria-expanded', 'false')
     expect(lista.queryByRole('option', { name: 'Puerto' })).toBeNull()
-    // Con texto en el buscador, las flechas mueven el cursor.
+    // Con texto en el buscador, las flechas son del cursor: al borrarlo, el negocio sigue como estaba.
     const buscador = lista.getByPlaceholderText('Buscar negocio o sucursal…')
-    await userEvent.type(buscador, 'sur{ArrowLeft}')
-    expect((buscador as HTMLInputElement).selectionStart).toBe(2)
+    await userEvent.type(buscador, 'negocio sur{ArrowRight}')
+    expect(sur()).toHaveAttribute('aria-selected', 'true')
+    await userEvent.clear(buscador)
+    expect(sur()).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('busca negocios y sucursales sin acentos, dice de qué negocio es cada una y no pierde el foco', async () => {
