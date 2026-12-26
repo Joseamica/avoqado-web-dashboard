@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
 import { DateTime } from 'luxon'
@@ -11,10 +11,11 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAuth } from '@/context/AuthContext'
-import { useBusinessPanel, type PanelQuery, type PanelScope } from '@/hooks/useBusinessPanel'
+import { useBusinessPanel, type PanelScope } from '@/hooks/useBusinessPanel'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { cn } from '@/lib/utils'
 import type { PanelDeNegocios } from '@/services/businessPanel.service'
+import { StaffRole } from '@/types'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { PanelAlerts } from './components/PanelAlerts'
 import { PanelPerformance } from './components/PanelPerformance'
@@ -23,9 +24,7 @@ import { PanelTopProducts } from './components/PanelTopProducts'
 import type { AbrirSucursal } from './components/VenueLink'
 import { useFormatosDelPanel, zonaDeLaMayoria } from './formatosDelPanel'
 import { negocioDe } from './panelData'
-
-/** El tope del SERVIDOR por lectura. */
-const MAX_DIAS = 366
+import { MAX_DIAS, useVistaDelPanel, type VistaDelPanel } from './vistaDelPanel'
 
 interface Props {
   scope: PanelScope
@@ -35,21 +34,40 @@ interface Props {
 
 /** Cómo van todos mis negocios (o uno solo), qué está mal y qué sucursal lo explica. */
 export function BusinessPanel(props: Props) {
-  // Otro negocio es otra pantalla: sin la llave, le llegarían las sucursales elegidas del anterior.
+  // Otro negocio es otra pantalla: sin la llave, le quedarían el filtro y la búsqueda del anterior.
   return <Panel key={props.scope.kind === 'ORGANIZATION' ? props.scope.organizationId : 'ALL'} {...props} />
 }
 
 function Panel({ scope, onOpenVenue }: Props) {
   const { t, i18n } = useTranslation('businesses')
-  const { user } = useAuth()
-  const [query, setQuery] = useState<PanelQuery>({ period: 'today' })
+  const { user, allVenues } = useAuth()
+  const [vista, cambiarVista] = useVistaDelPanel()
   const [fechaInvalida, setFechaInvalida] = useState<'tooLong' | 'notYet' | null>(null)
-  const { panel, estado, actualizando, noSeActualizo, reintentar, reintentando } = useBusinessPanel(scope, query)
 
   // Con unas sucursales elegidas la respuesta sólo trae ésas: el filtro ofrece las de la última lectura completa.
   const [completo, setCompleto] = useState<PanelDeNegocios | null>(null)
-  if (panel && !query.venueIds && !actualizando && panel !== completo) setCompleto(panel)
+  // La dirección puede traer sucursales que no son suyas, y con una sola el SERVIDOR no contesta nada.
+  const suyas = new Set(
+    completo
+      ? completo.venues.map(v => v.venueId)
+      : allVenues
+          .filter(v => v.role === StaffRole.OWNER || v.role === StaffRole.SUPERADMIN)
+          .filter(v => scope.kind === 'ALL' || v.organizationId === scope.organizationId)
+          .map(v => v.id),
+  )
+  const elegidas = vista.venueIds?.filter(id => suyas.has(id))
+  const venueIds = elegidas?.length ? elegidas : undefined
+  const { period, from, to } = vista
 
+  const lectura = useBusinessPanel(scope, { period, from, to, venueIds })
+  const { panel, estado, actualizando, noSeActualizo, reintentar, reintentando } = lectura
+  // Al recargar con unas elegidas todavía no hay lectura completa: se pide una vez.
+  const todas = useBusinessPanel(scope, { period, from, to }, !!venueIds && !completo)
+  const entera = venueIds ? todas : lectura
+  if (entera.panel && !entera.actualizando && entera.panel !== completo) setCompleto(entera.panel)
+
+  // Si la de todas no llega, con las elegidas todavía se puede regresar a «Todas».
+  const opciones = completo ?? panel
   const zona = zonaDeLaMayoria((panel ?? completo)?.venues ?? [])
   const diaDe = (instante: Date) => fechaDelNegocio(instante, zona, HORA_DE_CORTE)
   const hoy = diaDe(new Date())
@@ -61,21 +79,19 @@ function Panel({ scope, onOpenVenue }: Props) {
   }, [zona])
   // El panel se quedó abierto de un día para otro y lo nuevo no ha llegado.
   const deOtroDia = !!panel && diaDe(new Date(panel.asOf)) < hoy
-  const suelto = query.period === 'yesterday' ? hoy.minus({ days: 1 }) : hoy
-  const [desde, hasta] =
-    query.period === 'custom' ? [query.from!, query.to!].map(d => DateTime.fromISO(d, { zone: zona })) : [suelto, suelto]
+  const suelto = period === 'yesterday' ? hoy.minus({ days: 1 }) : hoy
+  const [desde, hasta] = period === 'custom' ? [from!, to!].map(d => DateTime.fromISO(d, { zone: zona })) : [suelto, suelto]
 
   const elegirFechas = (rango: { from: Date; to: Date }, atajo: PresetId) => {
-    const { venueIds } = query
     if (atajo === 'today' || atajo === 'yesterday') {
       setFechaInvalida(null)
-      setQuery({ period: atajo, venueIds })
+      cambiarVista({ period: atajo })
       return
     }
     const [primero, ultimo] = [diaDe(rango.from), diaDe(rango.to)]
     const problema = primero > hoy ? 'notYet' : ultimo.diff(primero, 'days').days >= MAX_DIAS ? 'tooLong' : null
     setFechaInvalida(problema)
-    if (!problema) setQuery({ period: 'custom', from: primero.toISODate()!, to: ultimo.toISODate()!, venueIds })
+    if (!problema) cambiarVista({ period: 'custom', from: primero.toISODate()!, to: ultimo.toISODate()! })
   }
 
   const titulo = () => {
@@ -112,8 +128,8 @@ function Panel({ scope, onOpenVenue }: Props) {
               className="max-md:h-10"
             />
           </div>
-          {completo && completo.venues.length > 1 && (
-            <Sucursales panel={completo} elegidas={query.venueIds} onElegir={venueIds => setQuery({ ...query, venueIds })} />
+          {opciones && (opciones.venues.length > 1 || venueIds) && (
+            <Sucursales panel={opciones} elegidas={venueIds} onElegir={venueIds => cambiarVista({ venueIds })} />
           )}
           <LeyendaDelCorte />
           {fechaInvalida && (
@@ -141,6 +157,8 @@ function Panel({ scope, onOpenVenue }: Props) {
                 panel={panel}
                 deOtroDia={deOtroDia}
                 porNegocio={scope.kind === 'ALL'}
+                vista={vista}
+                onVista={cambiarVista}
                 onRetry={reintentar}
                 reintentando={reintentando}
                 onOpenVenue={onOpenVenue}
@@ -249,6 +267,8 @@ function Cuerpo({
   panel,
   deOtroDia,
   porNegocio,
+  vista,
+  onVista,
   onRetry,
   reintentando,
   onOpenVenue,
@@ -256,20 +276,30 @@ function Cuerpo({
   panel: PanelDeNegocios
   deOtroDia: boolean
   porNegocio: boolean
+  vista: VistaDelPanel
+  onVista: (cambio: Partial<VistaDelPanel>) => void
   onRetry: () => void
   reintentando: boolean
   onOpenVenue?: AbrirSucursal
 }) {
   const { t } = useTranslation('businesses')
   const f = useFormatosDelPanel(panel, deOtroDia)
-  const [lista, setLista] = useState<ListaDelPanel>({ vista: 'negocio', orden: 'sales', texto: '' })
+  // Lo que se busca no va en la dirección: se escribe letra por letra.
+  const [texto, setTexto] = useState('')
+  const cambiarLista = useCallback(
+    ({ texto, ...cambio }: Partial<ListaDelPanel>) => {
+      if (texto !== undefined) setTexto(texto)
+      if (Object.keys(cambio).length > 0) onVista(cambio)
+    },
+    [onVista],
+  )
   const tabla = useRef<HTMLDivElement>(null)
 
   if (!panel.venues.length) return <p className="py-10 text-center text-muted-foreground">{t('empty')}</p>
 
   const conAvisos = panel.period.kind === 'today'
   const verSinVentas = () => {
-    setLista({ vista: 'lista', orden: 'lastSale', texto: '' })
+    cambiarLista({ vista: 'lista', orden: 'lastSale', texto: '' })
     tabla.current?.focus({ preventScroll: true })
     tabla.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -308,8 +338,8 @@ function Cuerpo({
             panel={panel}
             f={f}
             porNegocio={porNegocio}
-            lista={lista}
-            onLista={cambio => setLista(antes => ({ ...antes, ...cambio }))}
+            lista={{ ...vista, texto }}
+            onLista={cambiarLista}
             onOpenVenue={onOpenVenue}
             innerRef={tabla}
           />

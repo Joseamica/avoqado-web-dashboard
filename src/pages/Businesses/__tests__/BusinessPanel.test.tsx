@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, RouterProvider, useParams } from 'react-router-dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { KeepScroll } from '@/components/KeepScroll'
 import i18n from '@/i18n'
 import en from '@/locales/en/businesses.json'
 import es from '@/locales/es/businesses.json'
@@ -20,10 +21,17 @@ vi.mock('../components/PanelChart', async original => {
     },
   }
 })
-// «jardin» es de marca blanca: su enlace lleva /wl.
+// «jardin» es de marca blanca: su enlace lleva /wl. En «ajena» sólo trabaja.
+const DE_LA_SESION = [
+  { id: 'id-centro', organizationId: 'a', role: 'OWNER' },
+  { id: 'id-jardin', organizationId: 'a', role: 'OWNER' },
+  { id: 'id-puerto', organizationId: 'b', role: 'OWNER' },
+  { id: 'id-ajena', organizationId: 'c', role: 'MANAGER' },
+]
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
     user: m.user,
+    allVenues: DE_LA_SESION,
     getVenueBySlug: (slug: string) => ({ slug, marca: slug === 'jardin' }),
     getVenueBasePath: (v: { slug: string; marca?: boolean }) => (v.marca ? `/wl/venues/${v.slug}` : `/venues/${v.slug}`),
   }),
@@ -680,19 +688,6 @@ describe('BusinessPanel', () => {
     await waitFor(() => expect(titulo()).toHaveTextContent('Negocio Sur'))
   })
 
-  it('al pasar de un negocio a otro no arrastra las sucursales elegidas del primero', async () => {
-    const { cambiarDe } = await abrir({}, NORTE)
-    await userEvent.click(screen.getByRole('button', { name: 'Sucursales Todas' }))
-    await userEvent.click(screen.getByRole('checkbox', { name: /Centro/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
-    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2))
-
-    cambiarDe({ kind: 'ORGANIZATION', organizationId: 'b' })
-    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(3))
-    expect(m.get.mock.calls[2][0]).toBe('/api/v1/dashboard/organizations/b/panel')
-    expect(m.get.mock.calls[2][1].params).toEqual({ period: 'today' })
-  })
-
   it('lo que más se vende: null lo dice y no sale vacío', async () => {
     await abrir({ topProducts: null })
     const vendido = () => within(screen.getByRole('region', { name: 'Lo que más se vende hoy' }))
@@ -729,5 +724,168 @@ describe('BusinessPanel', () => {
     montar()
     expect(await screen.findByText('vs. last Friday, through 4:02 PM')).toBeInTheDocument()
     expect(screen.getByText('$6,240 unpaid', { selector: '[data-testid="sin-cobrar"] *' })).toBeInTheDocument()
+  })
+})
+
+describe('la dirección guarda lo que el dueño estaba viendo', () => {
+  const DeUnNegocio = () => <BusinessPanel scope={{ kind: 'ORGANIZATION', organizationId: useParams().orgId! }} />
+  const enSuPagina = (panel: React.ReactNode) => (
+    <main>
+      <KeepScroll />
+      {panel}
+    </main>
+  )
+  const entrar = async (ruta: string) => {
+    const router = createMemoryRouter(
+      [
+        { path: '/my-businesses', element: enSuPagina(<BusinessPanel scope={TODOS} />) },
+        { path: '/organizations/:orgId', element: enSuPagina(<DeUnNegocio />) },
+        { path: '/venues/:slug/home', element: <main /> },
+      ],
+      { initialEntries: [ruta] },
+    )
+    const cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+    const { unmount } = render(
+      <QueryClientProvider client={cliente}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+    await screen.findByRole('region', { name: 'Rendimiento' })
+    return { router, unmount, direccion: () => router.state.location.pathname + decodeURIComponent(router.state.location.search) }
+  }
+  const pedidos = () => m.get.mock.calls.map(([ruta, { params }]) => [ruta.split('/').slice(-2).join('/'), params])
+  const negocio = (nombre: string) => tabla().getByRole('button', { name: nombre })
+  const elegirAyer = async () => {
+    await userEvent.click(screen.getByRole('button', { name: /^Fecha/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Ayer' }))
+  }
+
+  it('«atrás» y recargar regresan a las mismas fechas, lista y negocios abiertos, a la misma altura', async () => {
+    responde(panel())
+    const { router, direccion, unmount } = await entrar('/my-businesses')
+    expect(direccion()).toBe('/my-businesses') // lo de siempre no se escribe
+    await elegirAyer()
+    await userEvent.click(negocio('Negocio Norte'))
+    const main = document.querySelector('main')!
+    main.scrollTop = 700
+    await userEvent.click(negocio('Negocio Sur'))
+    expect(main.scrollTop).toBe(700) // abrir un negocio no la manda hasta arriba
+    expect(direccion()).toBe('/my-businesses?period=yesterday&open=a:MXN,b:MXN')
+
+    await act(() => router.navigate('/venues/centro/home'))
+    await act(() => router.navigate(-1))
+    const comoEstaba = () => {
+      expect(screen.getByRole('button', { name: /^Fecha/ })).toHaveTextContent('14 ene')
+      expect(negocio('Negocio Norte')).toHaveAttribute('aria-expanded', 'true')
+      expect(tabla().getByRole('link', { name: 'Puerto' })).toBeInTheDocument()
+    }
+    comoEstaba()
+    expect(document.querySelector('main')!.scrollTop).toBe(700)
+
+    unmount()
+    m.get.mockClear()
+    await entrar(direccion())
+    comoEstaba()
+    expect(pedidos()).toEqual([['my-businesses/overview', { period: 'yesterday' }]])
+  })
+
+  it('la lista y su orden también; al volver a lo de siempre, la dirección queda limpia', async () => {
+    responde(panel({ alerts: { items: [{ type: 'MANY_NO_SALES', count: 2, of: 3 }], total: 1 } }))
+    const { direccion } = await entrar('/my-businesses?utm_source=correo')
+    await userEvent.click(avisos().getByRole('button', { name: /Ver cuáles/ }))
+    expect(direccion()).toBe('/my-businesses?utm_source=correo&view=list&sort=lastSale')
+    await userEvent.click(tabla().getByRole('combobox', { name: 'Ordenar' }))
+    await userEvent.click(screen.getByRole('option', { name: 'Más ventas' }))
+    await userEvent.click(tabla().getByRole('tab', { name: 'Por negocio' }))
+    await userEvent.click(negocio('Negocio Sur'))
+    await userEvent.click(negocio('Negocio Sur'))
+    expect(direccion()).toBe('/my-businesses?utm_source=correo')
+  })
+
+  it('con unas fechas elegidas, se piden ésas', async () => {
+    responde(panel())
+    await entrar('/my-businesses?from=2027-01-01&to=2027-01-07&view=list&sort=change')
+    expect(pedidos()).toEqual([['my-businesses/overview', { period: 'custom', from: '2027-01-01', to: '2027-01-07' }]])
+    expect(tabla().getByRole('combobox', { name: 'Ordenar' })).toHaveTextContent('Las que más bajan')
+  })
+
+  it.each([
+    'period=mes',
+    'from=2027-01-01',
+    'from=2027-02-30&to=2027-03-01',
+    'from=2027-1-1&to=2027-01-07',
+    'from=2027-01-01T00:00&to=2027-01-07',
+    'from=2027-01-07&to=2027-01-01',
+    'from=2025-01-01&to=2027-01-01', // más de 366 días
+    'from=2099-01-01&to=2099-01-02', // todavía no llega
+    'venues=,&open=,&view=otra&sort=nombre',
+  ])('una dirección mal escrita no llega al SERVIDOR: «%s»', async busqueda => {
+    responde(panel())
+    await entrar(`/my-businesses?${busqueda}`)
+    expect(pedidos()).toEqual([['my-businesses/overview', { period: 'today' }]])
+    expect(negocio('Negocio Norte')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('cambiar de negocio empieza limpio', async () => {
+    responde(panel())
+    const { router } = await entrar('/organizations/a?period=yesterday&venues=id-centro&sort=change')
+    m.get.mockClear()
+    await act(() => router.navigate('/organizations/b'))
+    await waitFor(() => expect(pedidos()).toEqual([['b/panel', { period: 'today' }]]))
+    expect(tabla().getByRole('combobox', { name: 'Ordenar' })).toHaveTextContent('Más ventas')
+  })
+
+  it('una liga compartida abre lo mismo, sin las sucursales que no son suyas', async () => {
+    responde(panel({ venues: [CENTRO] }))
+    const { unmount } = await entrar('/my-businesses?venues=id-ajena,id-centro,id-centro,id-de-otra-persona')
+    expect(pedidos()[0]).toEqual(['my-businesses/overview', { period: 'today', venueIds: 'id-centro' }])
+    unmount()
+
+    m.get.mockClear()
+    const otra = await entrar('/my-businesses?venues=id-ajena')
+    expect(pedidos()).toEqual([['my-businesses/overview', { period: 'today' }]])
+    otra.unmount()
+
+    // En el panel de un negocio, tampoco las de su otro negocio.
+    m.get.mockClear()
+    await entrar('/organizations/a?venues=id-puerto')
+    expect(pedidos()).toEqual([['a/panel', { period: 'today' }]])
+  })
+
+  it('al recargar con una sucursal elegida, el filtro sigue ofreciendo todas', async () => {
+    m.get.mockImplementation(async (_, { params }) => ({ data: { data: panel(params.venueIds ? { venues: [CENTRO] } : {}) } }))
+    const { direccion } = await entrar('/my-businesses?venues=id-centro')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sucursales Centro' }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Puerto/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+    expect(direccion()).toBe('/my-businesses?venues=id-centro,id-puerto')
+    // La de todas se pidió una vez, sólo para el filtro.
+    expect(pedidos().filter(([, params]) => !params.venueIds)).toHaveLength(1)
+  })
+
+  it('si la de todas falla, las cifras elegidas se ven y el filtro deja regresar a «Todas»', async () => {
+    m.get.mockImplementation(async (_, { params }) => {
+      if (!params.venueIds) throw new Error('caído')
+      return { data: { data: panel({ venues: [CENTRO] }) } }
+    })
+    const { direccion } = await entrar('/my-businesses?venues=id-centro')
+    responde(panel())
+    await userEvent.click(screen.getByRole('button', { name: 'Sucursales Centro' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+    expect(direccion()).toBe('/my-businesses')
+    expect(await screen.findByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
+  })
+
+  it('«atrás» tras un buen rato en la sucursal: sus cifras siguen ahí, sin pasar por «cargando», y conserva la altura', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2027-01-15T22:02:00Z') })
+    responde(panel())
+    const { router } = await entrar('/my-businesses')
+    document.querySelector('main')!.scrollTop = 700
+    await act(() => router.navigate('/venues/centro/home'))
+    await act(() => vi.advanceTimersByTimeAsync(45 * 60_000))
+    enCamino()
+    await act(() => router.navigate(-1))
+    expect(rendimiento().getByText('$48,250')).toBeInTheDocument()
+    expect(document.querySelector('main')!.scrollTop).toBe(700)
   })
 })

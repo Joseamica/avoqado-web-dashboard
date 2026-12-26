@@ -1,4 +1,4 @@
-import { Fragment, memo, useDeferredValue, useState, type RefObject } from 'react'
+import { Fragment, memo, useDeferredValue, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Search } from 'lucide-react'
 import { Card } from '@/components/ui/card'
@@ -9,13 +9,12 @@ import { cn } from '@/lib/utils'
 import type { Cifras, PanelDeNegocios, RenglonDeSucursal } from '@/services/businessPanel.service'
 import type { FormatosDelPanel } from '../formatosDelPanel'
 import { faltanDe, negocioDe, ordenarYBuscar, porAbrirLlamadas, renglonesPorNegocio, type OrdenDeSucursales } from '../panelData'
+import type { VistaDelPanel } from '../vistaDelPanel'
 import { PanelChange, PanelMissing } from './PanelChange'
 import { NUMERO, PanelRow, TOCABLE } from './PanelRow'
 import { VenueLink, type AbrirSucursal } from './VenueLink'
 
-export interface ListaDelPanel {
-  vista: 'negocio' | 'lista'
-  orden: OrdenDeSucursales
+export interface ListaDelPanel extends Pick<VistaDelPanel, 'vista' | 'orden' | 'abiertos'> {
   texto: string
 }
 
@@ -42,7 +41,7 @@ const Renglones = memo(function Renglones({
   orden,
   buscado,
   abiertos,
-  onAbiertos,
+  onLista,
   onOpenVenue,
 }: {
   panel: PanelDeNegocios
@@ -50,9 +49,8 @@ const Renglones = memo(function Renglones({
   agrupada: boolean
   orden: OrdenDeSucursales
   buscado: string
-  /** Los negocios que enseñan sus sucursales. */
   abiertos: string[]
-  onAbiertos: (abiertos: string[]) => void
+  onLista: (cambio: Partial<ListaDelPanel>) => void
   onOpenVenue?: AbrirSucursal
 }) {
   const { t } = useTranslation('businesses')
@@ -140,7 +138,7 @@ const Renglones = memo(function Renglones({
                       <button
                         type="button"
                         aria-expanded={abierto}
-                        onClick={() => onAbiertos(abierto ? abiertos.filter(a => a !== llave) : [...abiertos, llave])}
+                        onClick={() => onLista({ abiertos: abierto ? abiertos.filter(a => a !== llave) : [...abiertos, llave] })}
                         className={cn(TOCABLE, 'flex cursor-pointer items-center gap-2')}
                       >
                         <ChevronRight aria-hidden className={cn('h-4 w-4 shrink-0 transition-transform', abierto && 'rotate-90')} />
@@ -220,7 +218,6 @@ export function PanelTable({
   innerRef?: RefObject<HTMLDivElement>
 }) {
   const { t } = useTranslation('businesses')
-  const [abiertos, setAbiertos] = useState<string[]>([])
   const agrupada = porNegocio && lista.vista === 'negocio'
   // La casilla escribe al momento; los renglones la siguen en cuanto pueden.
   const buscado = useDeferredValue(lista.texto.trim())
@@ -261,8 +258,8 @@ export function PanelTable({
           agrupada={agrupada}
           orden={lista.orden}
           buscado={buscado}
-          abiertos={abiertos}
-          onAbiertos={setAbiertos}
+          abiertos={lista.abiertos}
+          onLista={onLista}
           onOpenVenue={onOpenVenue}
         />
       </div>
