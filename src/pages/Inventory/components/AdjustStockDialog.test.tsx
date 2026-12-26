@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import es from '@/locales/es/inventory.json'
 import esCommon from '@/locales/es/common.json'
 import type { RawMaterial } from '@/services/inventory.service'
 import { AdjustStockDialog } from './AdjustStockDialog'
+import { olvidarPendientes } from '@/pages/Commissions/envioUnico'
 
 /**
  * «Ajustar existencias» de un INGREDIENTE. La opción «Desperdicio» (SPOILAGE) es merma:
@@ -24,7 +25,8 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+const toast = vi.fn()
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (...a: unknown[]) => toast(...a) }) }))
 vi.mock('@/hooks/use-unit-translation', () => ({
   useUnitTranslation: () => ({ formatUnitWithQuantity: (_q: number, unit: string) => unit.toLowerCase() }),
 }))
@@ -75,6 +77,8 @@ describe('AdjustStockDialog (ingredientes)', () => {
       reasonCode: 'EXPIRED',
       idempotencyKey: expect.stringMatching(UUID),
     })
+    // La merma lleva su folio en el cuerpo, nunca la llave de cabecera del ajuste (hz:5b427945:D1).
+    expect(adjustStock.mock.calls[0][3]).toBeUndefined()
   })
 
   it('«Desperdicio» sin motivo no se puede guardar', async () => {
@@ -100,6 +104,89 @@ describe('AdjustStockDialog (ingredientes)', () => {
     await user.click(guardar())
     await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(1))
     expect(adjustStock.mock.calls[0][2]).toEqual({ type: 'USAGE', quantity: -1, reason: '', reference: '' })
+  })
+
+  // hz:5b427945:D1: se perdía la respuesta, salía «Error» y volver a guardar metía el ingrediente dos veces.
+  describe('un ajuste lleva una llave de un solo envío', () => {
+    beforeEach(() => {
+      olvidarPendientes()
+      adjustStock.mockReset()
+      adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+      toast.mockReset()
+    })
+    const llaves = () => adjustStock.mock.calls.map(c => c[3])
+
+    it.each([
+      ['se corta la red', new Error('Network Error')],
+      ['contesta 502', { response: { status: 502, data: {} } }],
+    ])('%s: lo dice sin afirmar que falló, y guardar lo mismo lleva la MISMA llave', async (_caso, falla) => {
+      adjustStock.mockRejectedValueOnce(falla)
+      const user = userEvent.setup()
+      const { guardar } = renderDialog()
+      cantidad('2')
+      await user.click(guardar())
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith({
+          title: es.rawMaterials.messages.stockAdjustEnDudaTitle,
+          description: es.rawMaterials.messages.stockAdjustEnDuda,
+          variant: 'destructive',
+        }),
+      )
+      await waitFor(() => expect(guardar()).toBeEnabled())
+      await user.click(guardar())
+      await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(2))
+      const [primera, segunda] = llaves()
+      expect(primera).toMatch(UUID)
+      expect(segunda).toBe(primera)
+      await waitFor(() =>
+        expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: es.rawMaterials.messages.stockAdjusted })),
+      )
+    })
+
+    it('un rechazo claro (400) dice su motivo y el siguiente intento es otro ajuste', async () => {
+      adjustStock.mockRejectedValueOnce({ response: { status: 400, data: { message: 'No alcanza el inventario de este insumo' } } })
+      const user = userEvent.setup()
+      const { guardar } = renderDialog()
+      cantidad('2')
+      await user.click(guardar())
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'No alcanza el inventario de este insumo' })),
+      )
+      await waitFor(() => expect(guardar()).toBeEnabled())
+      await user.click(guardar())
+      await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(2))
+      expect(llaves()[1]).not.toBe(llaves()[0])
+    })
+
+    it('cerrar y volver a abrir la ventana es otro ajuste: otra llave', async () => {
+      adjustStock.mockRejectedValueOnce(new Error('Network Error'))
+      const user = userEvent.setup()
+      const { guardar, reabrir } = renderDialog()
+      cantidad('2')
+      await user.click(guardar())
+      await waitFor(() => expect(toast).toHaveBeenCalled())
+      reabrir()
+      cantidad('2')
+      await waitFor(() => expect(guardar()).toBeEnabled())
+      await user.click(guardar())
+      await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(2))
+      expect(llaves()[1]).toMatch(UUID)
+      expect(llaves()[1]).not.toBe(llaves()[0])
+    })
+
+    // Dos clics en el MISMO tick, como en la merma de abajo: entre clics de `userEvent` React ya apagó el botón.
+    it('dos clics seguidos mandan UN solo ajuste, y se avisa una vez', async () => {
+      adjustStock.mockImplementation(() => new Promise(r => setTimeout(() => r({ data: { success: true, data: {} } }), 30)))
+      const { guardar } = renderDialog()
+      cantidad('2')
+      await act(async () => {
+        fireEvent.click(guardar())
+        fireEvent.click(guardar())
+        await new Promise(r => setTimeout(r, 60))
+      })
+      expect(adjustStock).toHaveBeenCalledTimes(1)
+      expect(toast).toHaveBeenCalledTimes(1)
+    })
   })
 
   // Un «Uso» es costo de ventas: sumando existencia lo borraría (hz:77bc0e80:D41). El SERVIDOR también lo rechaza.

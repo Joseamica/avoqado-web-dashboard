@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -17,6 +17,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { MOVEMENT_TYPE_OPTIONS } from '@/lib/inventory-constants'
 import { invalidateStockOverviewQueries } from '@/lib/queryKeys/inventory'
 import { previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/inventoryWaste'
+import { quedoEnDuda, useEnvioUnico } from '@/pages/Commissions/envioUnico'
 import { WasteReasonSelect } from './WasteReasonSelect'
 import { useWasteSubmission } from './useWasteSubmission'
 
@@ -75,21 +76,29 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
 
   useEffect(() => {
     if (open) {
+      aperturaDelAjuste.current = crypto.randomUUID()
       reset(EMPTY_FORM)
       restart()
     }
   }, [open, reset, restart])
 
-  // Todo lo que NO es merma sigue exactamente como antes.
+  // Todo lo que NO es merma lleva una llave por ajuste, como el de productos (hz:5b427945:D1): es de ESTA ventana abierta y de lo que
+  // se guarda. Si la respuesta se pierde, volver a guardar lo mismo no entra dos veces; otra ventana es otro ajuste. El ingrediente
+  // viaja con el envío: uno que quedó en pausa sin red no cae en el que se abrió después.
+  const { enviar: enviarAjuste } = useEnvioUnico()
+  const aperturaDelAjuste = useRef('')
+  const releerExistencias = (id: string) => {
+    if (venueId) invalidateStockOverviewQueries(queryClient, venueId, { kind: 'ingredient', id })
+  }
   const adjustStockMutation = useMutation({
-    mutationFn: (data: AdjustStockDto) => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, data),
-    onSuccess: () => {
-      if (venueId && rawMaterial?.id) {
-        invalidateStockOverviewQueries(queryClient, venueId, {
-          kind: 'ingredient',
-          id: rawMaterial.id,
-        })
-      }
+    mutationFn: ({ data, id, apertura }: { data: AdjustStockDto; id: string; apertura: string }) =>
+      enviarAjuste(`ajuste:${apertura}:${venueId}:${id}:${JSON.stringify(data)}`, paso =>
+        paso('ajuste', clave => rawMaterialsApi.adjustStock(venueId, id, data, clave)),
+      ),
+    onSuccess: (resultado, { id }) => {
+      // Un segundo envío mientras el primero sigue en vuelo no hace nada (`useEnvioUnico`): no es un «guardado».
+      if (resultado === undefined) return
+      releerExistencias(id)
       toast({
         title: t('rawMaterials.messages.stockAdjusted'),
         variant: 'default',
@@ -97,7 +106,17 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
       onOpenChange(false)
       reset(EMPTY_FORM)
     },
-    onError: (error: any) => {
+    onError: (error: any, { id }) => {
+      // Sin respuesta (o un 5xx) no se sabe si entró: se dice así, y que repetir lo mismo no lo suma dos veces.
+      if (quedoEnDuda(error)) {
+        releerExistencias(id)
+        toast({
+          title: t('rawMaterials.messages.stockAdjustEnDudaTitle'),
+          description: t('rawMaterials.messages.stockAdjustEnDuda'),
+          variant: 'destructive',
+        })
+        return
+      }
       toast({
         title: 'Error',
         description: error.response?.data?.message || 'Failed to adjust stock',
@@ -118,7 +137,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
       return
     }
     const { wasteReason: _wasteReason, ...data } = values
-    adjustStockMutation.mutate(data)
+    adjustStockMutation.mutate({ data, id: rawMaterial!.id, apertura: aperturaDelAjuste.current })
   }
 
   if (!rawMaterial) return null

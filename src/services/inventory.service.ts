@@ -121,10 +121,12 @@ export const rawMaterialsApi = {
 
   delete: (venueId: string, rawMaterialId: string) => api.delete(`/api/v1/dashboard/venues/${venueId}/inventory/raw-materials/${rawMaterialId}`),
 
-  adjustStock: (venueId: string, rawMaterialId: string, data: AdjustStockDto) =>
+  // `clave`: la `Idempotency-Key` de UN ajuste, igual que en `productInventoryApi.adjustStock` (hz:5b427945:D1).
+  adjustStock: (venueId: string, rawMaterialId: string, data: AdjustStockDto, clave?: string) =>
     api.post<{ success: boolean; message: string; data: RawMaterial; waste?: WasteSummary }>(
       `/api/v1/dashboard/venues/${venueId}/inventory/raw-materials/${rawMaterialId}/adjust-stock`,
       data,
+      clave ? { headers: { 'Idempotency-Key': clave } } : undefined,
     ),
 
   getMovements: (venueId: string, rawMaterialId: string, filters?: { startDate?: string; endDate?: string; limit?: number }) =>
