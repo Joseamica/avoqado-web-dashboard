@@ -270,7 +270,7 @@ export default function Payments() {
     },
     refetchOnWindowFocus: true,
   })
-  const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
+  const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetching } = listQuery
 
   // Flat list of loaded payments across all pages — fed to DataTable.
   const paymentsLoaded = useMemo<PaymentType[]>(() => {
@@ -1517,9 +1517,9 @@ export default function Payments() {
               loadedCount={paymentsLoaded.length}
               totalCount={totalPayments || undefined}
               hasMore={!!hasNextPage}
-              isFetching={isFetchingNextPage}
-              // Sin cancelar la relectura que ya iba: la tabla se quedaba sin la venta nueva y con otra repetida (hz:15ec4b14:D3).
-              onLoadMore={() => fetchNextPage({ cancelRefetch: false })}
+              // También mientras se relee: pedir otra página cancelaría la relectura y se perdería la venta nueva (hz:15ec4b14:D3).
+              isFetching={isFetching}
+              onLoadMore={() => fetchNextPage()}
               softCap={SOFT_CAP}
               hardCap={HARD_CAP}
               hidden={isLoading || paymentsLoaded.length === 0}
@@ -1713,8 +1713,6 @@ export default function Payments() {
 
       {/* Advanced export dialog — date range, columns, format. Backend streams the file. */}
       <ExportDialog
-        // El diálogo toma su periodo al montarse: con otro periodo en la tabla, se estrena.
-        key={`${dateRange.from.getTime()}-${dateRange.to.getTime()}`}
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         title={t('export.title', { defaultValue: 'Exportar pagos' })}

@@ -1785,8 +1785,6 @@ export default function Orders() {
 
       {/* Advanced export dialog — date range, columns, format. Backend streams the file. */}
       <ExportDialog
-        // El diálogo toma su periodo al montarse: con otro periodo en la tabla, se estrena.
-        key={`${dateRange.from.getTime()}-${dateRange.to.getTime()}`}
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         title={t('export.title', { defaultValue: 'Exportar ventas' })}

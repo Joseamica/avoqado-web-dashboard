@@ -77,9 +77,10 @@ vi.mock('@/api', () => {
   // La más nueva primero, como el SERVIDOR.
   const lista = async (fila: (i: number) => unknown, params: Params = {}) => {
     const page = Number(params.page ?? 1)
+    const total = m.ventas // lo que había al salir la petición, aunque la respuesta tarde
     if (m.lista) await m.lista
-    const data = Array.from({ length: m.ventas }, (_, i) => fila(m.ventas - i)).slice((page - 1) * 100, page * 100)
-    return { data, meta: { total: m.ventas, totalPages: Math.ceil(m.ventas / 100), page } }
+    const data = Array.from({ length: total }, (_, i) => fila(total - i)).slice((page - 1) * 100, page * 100)
+    return { data, meta: { total, totalPages: Math.ceil(total / 100), page } }
   }
   const get = async (url: string, config?: { params?: Params }) => {
     m.pedidas.push({ url, params: config?.params ?? {} })
@@ -165,6 +166,7 @@ vi.mock('react-i18next', async original => ({
 
 import Orders from '@/pages/Order/Orders'
 import Payments from '@/pages/Payment/Payments'
+import { releerVentasYPagos } from '@/hooks/use-socket-events'
 
 Element.prototype.hasPointerCapture = () => false
 Element.prototype.setPointerCapture = () => {}
@@ -299,13 +301,41 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     m.ventas = 151
     avisar('payment_completed')
     await pasar(2_100)
-    act(() => [...m.alFinal].forEach(fn => fn()))
-    await pasar(50)
+    // A media relectura no se pide otra página (la cancelaría): se vuelve a ofrecer al terminar.
+    expect(m.alFinal.size).toBe(0)
     m.lista = null
     soltar()
     await waitFor(() => expect(casillas()[0].closest('tr')!.textContent).toContain('$15,100.00'))
     act(() => [...m.alFinal].forEach(fn => fn()))
     await waitFor(() => expect(casillas()).toHaveLength(151))
+  })
+
+  it('con más de una página cargada relee cada 15 s, no cada 2: cada vuelta las pide todas', async () => {
+    m.ventas = 150
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    act(() => [...m.alFinal].forEach(fn => fn()))
+    await waitFor(() => expect(casillas()).toHaveLength(150))
+    const antes = pedidas(lista).length
+    avisar('payment_completed')
+    await pasar(14_000)
+    expect(pedidas(lista)).toHaveLength(antes)
+    await pasar(1_100)
+    await waitFor(() => expect(pedidas(lista)).toHaveLength(antes + 2))
+  })
+
+  it('el pago manual sale aunque la primera lectura de la tabla siguiera en camino', async () => {
+    let soltar = () => {}
+    m.lista = new Promise<void>(r => (soltar = r))
+    pintar(pantalla())
+    await waitFor(() => expect(pedidas(lista)).toHaveLength(1))
+    m.ventas = 2
+    act(() => releerVentasYPagos(client, 'v1'))
+    m.lista = null
+    soltar()
+    await waitFor(() => expect(casillas()).toHaveLength(1))
+    await pasar(2_100)
+    await waitFor(() => expect(casillas()).toHaveLength(2))
   })
 
   it('una lectura atorada no hace repetir las demás', async () => {
@@ -320,7 +350,7 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     await pasar(2_100)
     m.lista = null
     soltar()
-    await pasar(500)
+    await pasar(2_500)
     expect(pedidas(resumen).length).toBe(antes + 2 * porAviso)
   })
 
