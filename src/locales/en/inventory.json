@@ -1265,6 +1265,7 @@
     "largeAdjustmentWarning": "This is a large adjustment ({{percentage}}% of current stock). Please verify the amount is correct.",
     "cannotReduceBelowZero": "Cannot reduce stock below 0. Current stock is {{amount}} {{unit}}. Minimum adjustment: {{minimum}}",
     "negativeStockWarning": "This adjustment will result in negative stock. Stock cannot be negative.",
+    "usageAddsStock": "“Usage” removes stock: enter the quantity with a minus sign. To add stock, choose “Adjustment” or “Purchase”.",
     "optionalPriceFloor": "Optional price floor - suggested price will not go below this value",
     "invalidStockLevels": "Invalid stock levels",
     "minimumStockMustBeLessOrEqualToReorderPoint": "Minimum stock must be less than or equal to reorder point. The reorder point is when a purchase order is triggered, so it should be higher than minimum stock to account for delivery time.",

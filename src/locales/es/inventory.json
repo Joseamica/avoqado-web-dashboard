@@ -1265,6 +1265,7 @@
     "largeAdjustmentWarning": "Este es un ajuste grande ({{percentage}}% del stock actual). Por favor verifica que la cantidad sea correcta.",
     "cannotReduceBelowZero": "No se puede reducir el stock por debajo de 0. Stock actual es {{amount}} {{unit}}. Ajuste mínimo: {{minimum}}",
     "negativeStockWarning": "Este ajuste resultará en stock negativo. El stock no puede ser negativo.",
+    "usageAddsStock": "«Uso» resta existencia: escribe la cantidad con signo menos. Para agregar, elige «Ajuste» o «Compra».",
     "optionalPriceFloor": "Precio mínimo opcional - el precio sugerido no será menor a este valor",
     "invalidStockLevels": "Niveles de stock inválidos",
     "minimumStockMustBeLessOrEqualToReorderPoint": "El stock mínimo debe ser menor o igual al punto de reorden. El punto de reorden es cuando se activa una orden de compra, así que debe ser mayor que el stock mínimo para considerar el tiempo de entrega.",
