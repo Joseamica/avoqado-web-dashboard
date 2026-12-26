@@ -118,15 +118,9 @@ describe('crearSecuencia (Review Focus 4, Codex #10)', () => {
 })
 
 describe('pasos del cobro', () => {
-  it('momentosVisibles: sin propina ni estrellas, esos momentos no se ofrecen', () => {
-    expect(momentosVisibles({ showTipScreen: true, showReviewScreen: true })).toEqual([
-      'espera',
-      'carrito',
-      'propina',
-      'calificar',
-      'gracias',
-    ])
-    expect(momentosVisibles({ showTipScreen: false, showReviewScreen: false })).toEqual(['espera', 'carrito', 'gracias'])
+  it('momentosVisibles: sin propina, ese momento no se ofrece; las estrellas no son un momento aparte, van en «Gracias»', () => {
+    expect(momentosVisibles({ showTipScreen: true })).toEqual(['espera', 'carrito', 'propina', 'gracias'])
+    expect(momentosVisibles({ showTipScreen: false })).toEqual(['espera', 'carrito', 'gracias'])
   })
   it('cambioDePaso manda UNA sola llave', () => {
     expect(cambioDePaso('showReviewScreen', false)).toEqual({ showReviewScreen: false })

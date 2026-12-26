@@ -114,6 +114,16 @@ describe('TpvSettingsFields · editor de porcentajes de propina (tope de 6, como
   })
 })
 
+describe('TpvSettingsFields · «Pedir calificación» en la organización', () => {
+  it('avisa que los aparatos nuevos de tiendas nacen sin preguntar; en la ficha de una terminal no', () => {
+    const { unmount } = render(<TpvSettingsFields mode="org" settings={{ ...DEFAULT_TPV_SETTINGS }} onUpdate={() => {}} />)
+    expect(screen.getByText('tpvSettings.showReviewScreenDesc tpvSettings.showReviewScreenOrgNote')).toBeInTheDocument()
+    unmount()
+    render(<TpvSettingsFields mode="terminal" settings={{ ...DEFAULT_TPV_SETTINGS }} onUpdate={() => {}} />)
+    expect(screen.getByText('tpvSettings.showReviewScreenDesc')).toBeInTheDocument()
+  })
+})
+
 describe('TpvSettingsFields · «Órdenes» ya no se ofrece (D34, 20-nov)', () => {
   it('🔴 aunque la terminal la tenga guardada prendida, no sale el interruptor (el SERVIDOR la apaga siempre)', () => {
     render(

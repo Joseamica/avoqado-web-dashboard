@@ -150,17 +150,17 @@ run_sequential_core() {
   echo ""
   STEP=$((STEP + 1))
 
-  # Los permisos que el admin puede otorgar, y las dependencias entre ellos, se GENERAN de
+  # Los permisos que el admin puede otorgar, y los de fábrica de cada puesto, se GENERAN de
   # avoqado-server. Si alguien agrega un permiso allá y no regenera aquí, la pantalla de
   # roles queda incompleta EN SILENCIO — el admin no puede otorgarlo y nadie se entera.
-  # Ya pasó: el catálogo llegó a 170 contra 233 del servidor, y las dependencias a 68
-  # contra 180. Por eso es una puerta y no un recordatorio.
-  echo "🔐 Step $STEP/$TOTAL_STEPS: Checking permission catalog + dependencies..."
+  # Ya pasó: el catálogo llegó a 170 contra 233 del servidor. Por eso es una puerta y no un
+  # recordatorio.
+  echo "🔐 Step $STEP/$TOTAL_STEPS: Checking permission catalog + factory defaults..."
   if npm run check:permissions; then
     echo -e "${GREEN}✅ Permission check passed!${NC}"
   else
-    echo -e "${RED}❌ Permission catalog/dependencies are out of sync with avoqado-server!${NC}"
-    echo -e "${YELLOW}💡 Run 'npm run permissions:catalog' and 'npm run permissions:deps'${NC}"
+    echo -e "${RED}❌ Permission catalog/defaults are out of sync with avoqado-server!${NC}"
+    echo -e "${YELLOW}💡 Run 'npm run permissions:catalog' and 'npm run permissions:defaults'${NC}"
     exit 1
   fi
   echo ""

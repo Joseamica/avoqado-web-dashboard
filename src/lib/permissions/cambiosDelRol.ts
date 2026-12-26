@@ -1,8 +1,8 @@
 /**
  * Qué cambió el dueño en el editor de «Roles y permisos» («Permisos como Square», tarjeta hz:e255fb63:D3, fase 3).
  *
- * 🔴 Las dependencias son las del SERVIDOR (`dependenciasDelEditor` del GET de jerarquía), nunca el mapa viejo
- * `PERMISSION_DEPENDENCIES`, que regala permisos de más. Y no se filtran por casillas visibles: marcar «Comandos masivos»
+ * 🔴 Las dependencias son las del SERVIDOR (`dependenciasDelEditor` del GET de jerarquía), nunca una copia de
+ * este repo. Y no se filtran por casillas visibles: marcar «Comandos masivos»
  * manda también `tpv-commands:bulk`, que no tiene casilla (r1 #11); si faltara, el SERVIDOR contesta 409.
  */
 export type Dependencias = Readonly<Record<string, readonly string[]>>

@@ -290,8 +290,10 @@
     "cancelError": "Error cancelling order",
     "approveError": "Error approving order",
     "sendSuccess": "Order sent to supplier successfully",
+    "sendWithoutEmail": "Order marked as sent. No email went out: the supplier has no email on file or is inactive. Let them know yourself.",
     "sendError": "Error sending order",
     "confirmSuccess": "Order confirmed successfully",
+    "statusUnconfirmed": "We couldn’t confirm the change. Check your connection: you’ll see here how the order ended up.",
     "confirmError": "Error confirming order",
     "shipSuccess": "Order marked as shipped successfully",
     "shipError": "Error marking order as shipped",
@@ -410,7 +412,7 @@
     "createDuplicateAnyway": "Yes, create another",
     "savedOrderDeleted": "The order you saved was later deleted. Check the list.",
     "operationConflict": "This form was already saved with different data. Open it again.",
-    "detailReloadFailed": "We couldn’t refresh the order. Retry to enable Edit and Edit fees.",
+    "detailReloadFailed": "We couldn’t refresh the order. Retry so you can change it.",
     "loadingOrderForEdit": "Loading the current order…",
     "couldNotReadCurrentOrder": "We couldn’t load the current order.",
     "orderCanNoLongerBeEdited": "This order can no longer be edited",
@@ -470,7 +472,7 @@
     },
     "step6": {
       "title": "Save or submit",
-      "description": "<b>Save as draft</b>: the order is ready but not yet approved.<br/><b>Create order</b>: sends it to the approval flow (if applicable) or makes it ready to send to the supplier.<br/><br/>⚠️ <b>Inventory updates on receive</b>, not on creation."
+      "description": "<b>Save as Draft</b>: you keep it for later and your supplier gets nothing.<br/><b>Create Order</b>: it is confirmed and, if your supplier has an email, it is emailed to them.<br/><br/>⚠️ <b>Inventory updates on receive</b>, not on creation."
     },
     "complete": {
       "title": "🎉 You know how to order stock!",

@@ -12,7 +12,7 @@ import { esConjuntoDesactualizado, esPanelDesactualizado, recargarElPanel, motiv
 import { Input } from '@/components/ui/input'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
-import { resolvePermissions } from '@/lib/permissions/permissionDependencies'
+import { sinCasillasSinUso } from '@/lib/permissions/casillasSinUso'
 import { concedidosPorComodin, sinHistorialDelEquipo } from '@/lib/permissions/comodines'
 import {
   DASHBOARD_SUPER_CATEGORIES,
@@ -66,7 +66,7 @@ interface PermissionSetEditorModalProps {
  * que `plantillaDelNivel` del SERVIDOR. Un conjunto es lista exacta (hz:58b9ff48:D2): concede sólo lo marcado, así que nada se le
  * suma después sin verse.
  */
-const plantillaDelNivel = (rol: StaffRole): string[] => [...resolvePermissions([...(DEFAULT_PERMISSIONS[rol] || [])])]
+const plantillaDelNivel = (rol: StaffRole): string[] => [...(DEFAULT_PERMISSIONS[rol] || [])]
 
 /** Sólo los tres niveles de fábrica que el SERVIDOR acepta como punto de partida (hz:1c2e2347:D3). */
 const nivelDePartida = (rol?: string) => (rol === 'CASHIER' || rol === 'MANAGER' || rol === 'ADMIN' ? rol : undefined)
@@ -341,9 +341,10 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     },
   })
 
+  const canSave = name.trim().length > 0 && sinCasillasSinUso(selectedPermissions).length > 0
+
   const handleSave = () => {
-    if (!name.trim()) return
-    if (selectedPermissions.length === 0) return
+    if (!canSave) return
     if (enVuelo.current) return
     enVuelo.current = true
 
@@ -355,7 +356,6 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   }
 
   const isSaving = createMutation.isPending || updateMutation.isPending
-  const canSave = name.trim().length > 0 && selectedPermissions.length > 0
 
   // Determine title and header actions based on step
   const title =

@@ -7,13 +7,14 @@
  */
 
 import api from '@/api'
+import { CardRefundNotices } from './components/CardRefundNotices'
+import { CorreoDelTicket } from './components/CorreoDelTicket'
 import { ExchangeLinksCard } from './components/ExchangeLinksCard'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo, falloDeCarga } from '@/lib/falloDeCarga'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { RECEIPT_PATHS } from '@/constants/receipt'
@@ -25,17 +26,22 @@ import { Currency } from '@/utils/currency'
 import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, Send } from 'lucide-react'
 import { DateTime } from 'luxon'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AddCustomerSheet, Customer, CustomerFormSheet } from './CustomerSheets'
+import { casoDelReembolso } from './casoDelReembolso'
 import { IssueRefundSheet } from './IssueRefundSheet'
 import { RefundCreditNotePanel } from './RefundCreditNotePanel'
 import { refundableItemsFromOrder } from './refundAmount'
+import { correoValido } from '@/pages/GiftCards/giftCardText'
 import { useEstadoDelPaquete } from '@/pages/Order/paqueteDelFolio'
+import type { PaymentCardRefund } from '@/services/payment.service'
+import { cadaCuantoReleer, releerElCobro } from './reembolsoALaTarjeta'
 import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { totalesDelPedido } from '@/lib/pedidoDeApp'
 import { fechaEnSuIdioma } from '@/utils/i18n-locale'
@@ -55,6 +61,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const queryClient = useQueryClient()
 
   const [email, setEmail] = useState('')
+  const [correoMalo, setCorreoMalo] = useState(false)
   const [sendOpen, setSendOpen] = useState(false)
 
   // Customer flow state
@@ -86,6 +93,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     queryKey: ['payment', paymentId],
     queryFn: async () => (await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}`)).data,
     enabled: !!paymentId && !!venueId,
+    refetchInterval: q => cadaCuantoReleer(q.state.data?.cardRefund?.refunds),
   })
   const { data: payment, isLoading } = paymentQuery
 
@@ -115,6 +123,15 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   // Sin leer los reembolsos, «lo que queda» saldría igual al total: no se ofrece reembolsar.
   const reembolsosSinLeer = refundsQuery.data === undefined
 
+  // hz:866db0a4:D5: con un reembolso en camino a la tarjeta no se ofrece otro. Cuando termina, sus reembolsos y la lista de Pagos cambian.
+  const cardRefund: PaymentCardRefund | undefined = payment?.cardRefund
+  const reembolsoEnCamino = cadaCuantoReleer(cardRefund?.refunds) !== false
+  const ibaEnCamino = useRef(false)
+  useEffect(() => {
+    if (ibaEnCamino.current && !reembolsoEnCamino && venueId) void releerElCobro(queryClient, venueId, paymentId)
+    ibaEnCamino.current = reembolsoEnCamino
+  }, [reembolsoEnCamino, queryClient, venueId, paymentId])
+
   const orderIdForCustomer: string | undefined = payment?.order?.id
 
   const linkCustomerMutation = useMutation({
@@ -137,6 +154,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     },
   })
 
+  // Doble toque o doble Enter: `isPending` llega tarde y al cliente le llegaban dos correos iguales (hz:828283a6:D5).
+  const enviarUnaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const sendReceiptMutation = useMutation({
     mutationFn: async ({ recipientEmail }: { recipientEmail: string }) => {
       const res = await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, {
@@ -314,20 +333,25 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           <PopoverContent className="w-80" align="start">
             <form
               className="space-y-3"
+              noValidate
               onSubmit={e => {
                 e.preventDefault()
-                if (email && !sendReceiptMutation.isPending) {
-                  sendReceiptMutation.mutate({ recipientEmail: email })
-                }
+                if (!correoValido(email)) return setCorreoMalo(true)
+                // El error ya lo avisa `onError`.
+                enviarUnaVez(() => sendReceiptMutation.mutateAsync({ recipientEmail: email.trim() })).catch(() => undefined)
               }}
             >
               <Label htmlFor="email">{t('detail.fields.email', { defaultValue: 'Correo electrónico' })}</Label>
-              <Input
+              <CorreoDelTicket
                 id="email"
-                type="email"
                 placeholder="cliente@ejemplo.com"
                 value={email}
-                onChange={e => setEmail(e.target.value)}
+                onChange={e => {
+                  setEmail(e.target.value)
+                  setCorreoMalo(false)
+                }}
+                malo={correoMalo}
+                readOnly={sendReceiptMutation.isPending}
                 autoFocus
               />
               <Button type="submit" className="w-full" disabled={!email || sendReceiptMutation.isPending}>
@@ -346,18 +370,29 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              disabled={reembolsosSinLeer || isFullyRefunded || remainingRefundable <= 0}
-              onClick={() => {
-                if (remainingRefundable <= 0) {
-                  toast({ title: t('refund.nothingLeft', { defaultValue: 'Este pago ya fue reembolsado por completo' }) })
-                  return
+            {/* Lo mismo que pide la ruta del SERVIDOR (una venta de la máquina de efectivo se devuelve con billetes de la caja): sin ese
+                permiso, la ventana se llenaba para acabar en un 403 (hz:866db0a4:D7). */}
+            {can(payment.cashMachineRef ? 'payments:refund-to-cash' : 'payments:refund') && (
+              <DropdownMenuItem
+                disabled={
+                  reembolsosSinLeer ||
+                  isFullyRefunded ||
+                  remainingRefundable <= 0 ||
+                  reembolsoEnCamino ||
+                  // La ventana se queda con los reembolsos que se ven al abrirla: nunca con los de antes de una relectura.
+                  (!!cardRefund && refundsQuery.isFetching)
                 }
-                setRefundOpen(true)
-              }}
-            >
-              {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
-            </DropdownMenuItem>
+                onClick={() => {
+                  if (remainingRefundable <= 0) {
+                    toast({ title: t('refund.nothingLeft', { defaultValue: 'Este pago ya fue reembolsado por completo' }) })
+                    return
+                  }
+                  setRefundOpen(true)
+                }}
+              >
+                {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
+              </DropdownMenuItem>
+            )}
             {linkedCustomer ? (
               <DropdownMenuItem onClick={() => abrirFichaDelCliente(linkedCustomer)}>
                 {t('detail.actions.editCustomer', { defaultValue: 'Editar cliente' })}
@@ -390,6 +425,16 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
       <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
         <AvisoDeCarga query={paymentQuery} hayDatos />
         <AvisoDeCarga query={refundsQuery} hayDatos={!reembolsosSinLeer} />
+        {cardRefund && (
+          <CardRefundNotices
+            venueId={venueId}
+            paymentId={paymentId}
+            refunds={cardRefund.refunds}
+            puedeReembolsar={can('payments:refund')}
+            puedeEnEfectivo={can('payments:refund-to-cash')}
+            venueTimezone={venueTimezone}
+          />
+        )}
         {/* Refund cards (one per refund) — stacked above original payment */}
         {refunds.map(r => (
           <RefundCard
@@ -399,6 +444,9 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             createdAt={r.createdAt}
             methodLabel={formatMethod(r.method, t, r.tenderSystemKind)}
             reason={(r.processorData as any)?.refundReason as string | undefined}
+            grupo={(r.processorData as any)?.refundGroup as GrupoDelReembolso | undefined}
+            paymentId={paymentId}
+            basePath={fullBasePath}
             venueName={venue?.name ?? '-'}
             sourceLabel={sourceLabel}
             venueTimezone={venueTimezone}
@@ -682,11 +730,22 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         paymentId={paymentId}
         maxRefundable={remainingRefundable}
         methodLabel={methodLabel}
+        caso={casoDelReembolso(payment)}
+        cardRefund={cardRefund}
+        reembolsosVistos={refunds.map(r => r.id)}
         paymentTipAmount={tip}
         remainingSaleAmount={saldos.venta}
         remainingTipAmount={saldos.propina}
         venueName={venue?.name}
         orderItems={refundableItemsFromOrder(orderItems, refunds)}
+        repartible={
+          !payment.hasOtherPayments
+            ? undefined
+            : payment.source === 'TPV' && ['CREDIT_CARD', 'DEBIT_CARD'].includes(payment.method)
+              ? 'si-no-cabe'
+              : 'siempre'
+        }
+        cobrosHref={`${fullBasePath}/payments`}
         open={refundOpen}
         onOpenChange={setRefundOpen}
         onRefunded={() => setRefundOpen(false)}
@@ -757,12 +816,21 @@ function motivoDelServidor(u: CustomerUnlink, t: (key: string, opts?: Record<str
   return u.reason ?? null
 }
 
+/** Un reembolso repartido entre varios cobros de la cuenta: lo guarda el SERVIDOR en cada parte. */
+interface GrupoDelReembolso {
+  totalCents: number
+  parts: Array<{ paymentId: string; saleCents: number; tipCents: number }>
+}
+
 function RefundCard({
   refundId,
   amount,
   createdAt,
   methodLabel,
   reason,
+  grupo,
+  paymentId,
+  basePath,
   venueName,
   sourceLabel,
   venueTimezone,
@@ -775,6 +843,9 @@ function RefundCard({
   createdAt: string
   methodLabel: string
   reason?: string
+  grupo?: GrupoDelReembolso
+  paymentId: string
+  basePath: string
   venueName: string
   sourceLabel: string
   venueTimezone: string
@@ -808,6 +879,29 @@ function RefundCard({
           {Currency(amount)} {t('refund.refunded', { defaultValue: 'reembolsado' })}
         </h2>
         <p className="text-sm text-muted-foreground">{dateShort}</p>
+        {/* hz:801a9cf9:D2: salió de varios cobros; cada uno trae su parte y su nota de crédito. */}
+        {grupo && grupo.parts.length > 1 && (
+          <p className="text-sm text-muted-foreground">
+            {t('refund.split.partOf', {
+              total: Currency(grupo.totalCents / 100),
+              defaultValue: 'Es parte de un reembolso de {{total}} de esta cuenta.',
+            })}
+            {grupo.parts
+              .filter(p => p.paymentId !== paymentId)
+              .map(p => (
+                <Link
+                  key={p.paymentId}
+                  to={`${basePath}/payments/${p.paymentId}`}
+                  className="block underline underline-offset-2 text-foreground hover:text-primary"
+                >
+                  {t('refund.split.seeOther', {
+                    amount: Currency((p.saleCents + p.tipCents) / 100),
+                    defaultValue: 'Ver el otro cobro ({{amount}} reembolsados)',
+                  })}
+                </Link>
+              ))}
+          </p>
+        )}
       </div>
 
       <div className="space-y-1.5 text-sm text-muted-foreground">

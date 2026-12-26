@@ -9,6 +9,22 @@ export type WaitlistStatus = 'WAITING' | 'NOTIFIED' | 'PROMOTED' | 'CANCELLED' |
 /** hz:0e9fdf20:D1: qué pasó con el WhatsApp de la liga del anticipo. */
 export type EnvioPorWhatsApp = 'SENT' | 'FAILED' | 'NO_PHONE' | 'NOT_SENT'
 
+/** hz:0e9fdf20:D4: qué se hace con lo que el cliente ya pagó en línea: se le devuelve, se lo queda el negocio o ya se descontó en la caja. */
+export type DepositAnswer = 'REFUND' | 'KEEP' | 'SETTLED'
+
+/** Lo que hoy se puede contestar sobre ese dinero. Lo decide el SERVIDOR; aquí sólo se pinta. */
+export interface DepositDecision {
+  amount: string
+  /** Vacío: hoy no se pregunta nada. */
+  options: Array<DepositAnswer | 'NOT_CHARGED' | 'CHARGED_REMAINDER' | 'CHARGED_ALL' | 'NO_SHOW'>
+  /** Qué pasa con el dinero si se cancela ahora; null = ya no se puede cancelar. */
+  onCancel: 'REFUND' | 'ASK' | null
+  /** Vacío, salvo con `onCancel: 'ASK'`. */
+  cancelOptions: DepositAnswer[]
+  /** Qué se contesta al marcar «No se presentó»; vacío = no se pregunta. */
+  noShowOptions: Array<'REFUND' | 'KEEP'>
+}
+
 export interface Reservation {
   id: string
   venueId: string
@@ -112,6 +128,10 @@ export interface Reservation {
   }
   /** «¿Qué pasó en la caja?»: pagado y nadie lo ha usado. */
   depositQuestion?: { amount: string; since: string; orderWithoutDeposit: { id: string; orderNumber: string } | null } | null
+  /** hz:0e9fdf20:D4: null = no hay nada que decidir sobre lo que pagó; ausente = no se sabe (server anterior). */
+  depositDecision?: DepositDecision | null
+  /** Si «Devolver» se ofrece aparte; ausente = server anterior. */
+  depositRefundable?: boolean
   confirmedAt: string | null
   checkedInAt: string | null
   completedAt: string | null

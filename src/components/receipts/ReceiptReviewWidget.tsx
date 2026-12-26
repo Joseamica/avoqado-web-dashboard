@@ -12,6 +12,10 @@ interface ReviewStatus {
   reason?: string
   reviewsEnabled: boolean
   googleReviewUrl: string | null
+  /** La pregunta del negocio (Pro); sin ella, la de fábrica. */
+  question?: string | null
+  /** Con cuánto calificó ya, aquí o en la terminal. */
+  submittedRating?: number | null
 }
 
 const API_BASE = import.meta.env.VITE_API_URL
@@ -24,14 +28,13 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
   const [name, setName] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [yaEstaba, setYaEstaba] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const { data: status } = useQuery({
     queryKey: ['public-review-status', accessKey],
     queryFn: async () =>
-      (await axios.get<{ success: boolean; data: ReviewStatus }>(
-        `${API_BASE}/api/v1/public/receipt/${accessKey}/review/status`,
-      )).data.data,
+      (await axios.get<{ success: boolean; data: ReviewStatus }>(`${API_BASE}/api/v1/public/receipt/${accessKey}/review/status`)).data.data,
     enabled: !!accessKey,
     retry: 1,
     // The status can't change mid-session except via our own POST (which drives
@@ -46,8 +49,9 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
   // Hide entirely unless the venue's plan enables reviews.
   if (!status?.reviewsEnabled) return null
 
-  const alreadyRated = status.canSubmit === false && status.reason === 'Review already submitted'
-  const showGoogleCta = submitted && rating === 5 && !!status.googleReviewUrl
+  const alreadyRated = yaEstaba || (status.canSubmit === false && status.reason === 'Review already submitted')
+  // También quien ya dio 5 en la terminal o en la caja: su ticket es donde puede abrir Google.
+  const showGoogleCta = (submitted ? rating : status.submittedRating) === 5 && !!status.googleReviewUrl
 
   const submitReview = async (value: number, extra?: { comment?: string; name?: string }) => {
     setSubmitting(true)
@@ -67,8 +71,10 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
       if (value === 5 && status.googleReviewUrl) {
         window.location.href = status.googleReviewUrl
       }
-    } catch {
-      setError(t('receipt.review.error'))
+    } catch (e) {
+      // Calificó en la terminal con este ticket ya abierto: no es una falla.
+      if (axios.isAxiosError(e) && e.response?.data?.code === 'REVIEW_ALREADY_SUBMITTED') setYaEstaba(true)
+      else setError(t('receipt.review.error'))
     } finally {
       setSubmitting(false)
     }
@@ -88,10 +94,6 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
   }
 
   const handleSubmit = () => {
-    if (rating === 0) {
-      setError(t('receipt.review.ratingRequired'))
-      return
-    }
     submitReview(rating, { comment, name })
   }
 
@@ -101,7 +103,7 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
           submit, the server reports "already submitted" on any refetch — the
           customer must keep seeing their thank-you / Google CTA, not a stale
           "already rated" notice. */}
-      {submitted ? (
+      {submitted || alreadyRated ? (
         showGoogleCta ? (
           <div className="space-y-3 text-center">
             <h3 className="text-lg font-semibold">{t('receipt.review.googleTitle')}</h3>
@@ -117,23 +119,24 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
               {t('receipt.review.googleCta')}
             </Button>
           </div>
-        ) : (
+        ) : submitted ? (
           <div className="space-y-1 text-center">
             <h3 className="text-lg font-semibold">{t('receipt.review.thanksTitle')}</h3>
             <p className="text-sm text-muted-foreground">{t('receipt.review.thanksBody')}</p>
           </div>
+        ) : (
+          <p className="text-sm font-medium text-muted-foreground text-center">✅ {t('receipt.review.alreadyRated')}</p>
         )
-      ) : alreadyRated ? (
-        <p className="text-sm font-medium text-muted-foreground">✅ {t('receipt.review.alreadyRated')}</p>
       ) : (
         <>
-          <h3 className="text-lg font-semibold text-center">{t('receipt.review.title')}</h3>
+          <h3 className="text-lg font-semibold text-center break-words">{status.question || t('receipt.review.title')}</h3>
           <div className="flex justify-center gap-1">
             {[1, 2, 3, 4, 5].map(v => (
               <button
                 key={v}
                 type="button"
                 aria-label={`${v}`}
+                aria-pressed={v === rating}
                 disabled={submitting}
                 onMouseEnter={() => setHover(v)}
                 onMouseLeave={() => setHover(0)}
@@ -152,15 +155,24 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
             <div className="flex justify-center py-2">
               <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
             </div>
+          ) : rating === 0 || rating === 5 ? (
+            error && <p className="text-sm text-destructive text-center">{error}</p>
           ) : (
             <>
+              <p className="text-sm font-medium text-center">{t('receipt.review.improve')}</p>
               <Textarea
                 value={comment}
+                maxLength={1000}
                 onChange={e => setComment(e.target.value)}
                 placeholder={t('receipt.review.commentPlaceholder')}
                 rows={3}
               />
-              <Input value={name} onChange={e => setName(e.target.value)} placeholder={t('receipt.review.namePlaceholder')} />
+              <Input
+                value={name}
+                maxLength={120}
+                onChange={e => setName(e.target.value)}
+                placeholder={t('receipt.review.namePlaceholder')}
+              />
               {error && <p className="text-sm text-destructive text-center">{error}</p>}
               <Button onClick={handleSubmit} disabled={submitting} className="w-full" size="lg">
                 {t('receipt.review.submit')}

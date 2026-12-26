@@ -29,7 +29,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { loadStripe } from '@stripe/stripe-js'
 import { Elements } from '@stripe/react-stripe-js'
-import { AlertCircle, MessageCircle, RotateCw } from 'lucide-react'
+import { AlertCircle, ArrowRight, MessageCircle, RotateCw } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -63,7 +63,8 @@ import { PlanCardForm } from './PlanCardForm'
 import { FUENTES_DE_TARJETA, localeDeTarjeta, useAparienciaDeTarjeta } from '../offer/stripeAppearance'
 import { HybridOnboardingButton } from '@/components/billing/HybridOnboardingButton'
 import { usePublicBasicPlan } from '@/hooks/usePublicBasicPlan'
-import { readHybridOffer } from '@/lib/hybridIntent'
+import { leerAtribucion } from '@/lib/acquisition'
+import { readHybridAttempt, readHybridDraft, readHybridOffer } from '@/lib/hybridIntent'
 import { fmtPesos } from '@/utils/pesos'
 import { TarjetasDePlanes, type JuegoDeBeneficios } from './planes/TarjetasDePlanes'
 import { EmpezarPruebaLocal } from './planes/EmpezarPruebaLocal'
@@ -210,7 +211,7 @@ type ResultadoDeCobro = { ok: true; mensaje?: undefined } | { ok: false; mensaje
  * 🔴 Viajan con el cobro (Codex r1 #5): el reintento del 503/red y «Volver a comprobar» las reenvían tal cual. Si se
  * perdieran, `409 → reto → 503 → reintento → 409` abriría otro reto del banco solo. Sólo «Autorizar el pago» las quita.
  */
-type OpcionesDeCobro = { yaAutorizo?: boolean }
+type OpcionesDeCobro = { yaAutorizo?: boolean; pruebaDirecta?: boolean }
 
 function leerError(error: unknown): { status?: number; code?: string; message?: string; details?: Record<string, unknown> } {
   const resp = (error as { response?: { status?: number; data?: Record<string, unknown> } })?.response
@@ -457,13 +458,54 @@ export function OfferStep({
     }
   }, [venueId, retryToken, pideSetupIntent])
 
+  // La prueba directa conserva el plazo de la página de precios y el del comparador.
+  const [vista, setVista] = useState<'prueba' | 'planes' | 'con-tarjeta'>('prueba')
+  const pro = ofertaDelAlta?.planes.PRO
+  const plazoPro = plazoDe('PRO')
+  const opcionPro = opcionDelAlta(planQuote, 'PRO', plazoPro)
+  const pruebaDisponible =
+    !launchOffer &&
+    !leerAtribucion()?.offerParam &&
+    !liga &&
+    !slugRecomendado &&
+    !data?.plan &&
+    !compraDelAlta &&
+    !alta.desfase &&
+    !alta.sinLectura &&
+    !alta.cargando &&
+    (!alta.activa || alta.orden.includes('PRO')) &&
+    planQuote?.currency === 'MXN' &&
+    planQuote.ivaIncluded === true &&
+    !!ofertaDelAlta?.free.displayName &&
+    !!pro?.displayName &&
+    pro.requiresCard === false &&
+    pro.trialDays === 30 &&
+    opcionPro?.firstChargeCents === 0 &&
+    !!opcionPro.quoteToken &&
+    !!opcionPro.trialEndsAt &&
+    Date.parse(opcionPro.trialEndsAt) > Date.now() &&
+    Number.isSafeInteger(opcionPro.precioCents) &&
+    opcionPro.precioCents > 0 &&
+    !readHybridAttempt(venueId ?? '') &&
+    !readHybridDraft(venueId ?? '')?.lines.length
+  const activandoPrueba = cobroEnCurso && ultimoCobro.current?.opciones?.pruebaDirecta
+  const rechazoDirecto = desenlace.tipo === 'rechazo' && ultimoCobro.current?.opciones?.pruebaDirecta
+  const revisarParaPrueba =
+    pruebaDisponible &&
+    (!activacionEnCurso || activandoPrueba || rechazoDirecto) &&
+    vista === 'prueba' &&
+    !planElegido &&
+    !pruebaElegida &&
+    !compraElegida &&
+    !aviso
+
   // 🔴 §18 (b2-r8): al abrir la ventana sin tarjeta se pregunta EN ESE MOMENTO qué tarjeta cobraría Stripe al terminar la
   // prueba (nunca de un `progress` leído antes: la persona pudo guardar una tarjeta en otra pestaña). Sólo informa: el cuerpo
   // no lleva nada de ella y nada se compara al cobrar. Mientras carga, el botón está apagado.
   const [lecturaDeTarjeta, setLecturaDeTarjeta] = useState<LecturaDeTarjeta>({ estado: 'cargando' })
   const [releerTarjeta, setReleerTarjeta] = useState(0)
   useEffect(() => {
-    if (!ventanaSinTarjeta) return
+    if (!ventanaSinTarjeta && !revisarParaPrueba) return
     let vivo = true
     setLecturaDeTarjeta({ estado: 'cargando' })
     setupService
@@ -472,6 +514,7 @@ export function OfferStep({
         if (!vivo) return
         // `{ tarjeta: null }` es «sin tarjeta guardada»; una respuesta sin la llave no dice nada (= no se sabe).
         const tarjeta = respuesta?.tarjeta
+        if (tarjeta && typeof tarjeta === 'object') setVista('con-tarjeta')
         setLecturaDeTarjeta(tarjeta !== undefined && typeof tarjeta === 'object' ? { estado: 'lista', tarjeta } : { estado: 'desconocida' })
       })
       .catch(() => {
@@ -482,7 +525,16 @@ export function OfferStep({
       // Al cerrar (o al releer) se olvida: la ventana que se abra después nunca enseña una lectura vieja, ni por un instante.
       setLecturaDeTarjeta({ estado: 'cargando' })
     }
-  }, [ventanaSinTarjeta, planElegido, organizationId, releerTarjeta])
+  }, [ventanaSinTarjeta, revisarParaPrueba, planElegido, organizationId, releerTarjeta])
+
+  const sinTarjetaGuardada = lecturaDeTarjeta.estado === 'lista' && lecturaDeTarjeta.tarjeta === null
+  const pruebaVisible = revisarParaPrueba && sinTarjetaGuardada
+  const vistaEnviada = useRef(false)
+  useEffect(() => {
+    if (!pruebaVisible || vistaEnviada.current) return
+    vistaEnviada.current = true
+    track('setup_pro_trial_viewed', { flow: 'short', step_id: 'offer' })
+  }, [pruebaVisible])
 
   // El iframe de Stripe no hereda nuestro CSS: el tema y la tipografía se le pasan aquí, y se
   // actualizan solos si la persona cambia de tema con la pantalla abierta.
@@ -548,6 +600,18 @@ export function OfferStep({
         const res = await setupService.activatePlan(organizationId, cuerpo)
         if (!montado.current) return { ok: false, mensaje: '' }
         const result = (res.data?.data ?? res.data) as ActivatePlanResult
+        // Un 200 incompleto tampoco confirma la prueba. Se comprueba con el mismo cuerpo, como al perder la respuesta.
+        if (
+          opciones?.pruebaDirecta &&
+          (result?.status !== 'ACTIVE' ||
+            (result.tier !== 'PRO' && result.tier !== 'PREMIUM') ||
+            (result.interval !== 'annual' && result.interval !== 'monthly') ||
+            typeof result.alreadyActive !== 'boolean' ||
+            !Number.isSafeInteger(result.firstChargeCents) ||
+            result.firstChargeCents < 0)
+        ) {
+          throw new Error('PLAN_ACTIVATION_PENDING')
+        }
         reintentos.current = 0
         setDesenlace({ tipo: 'nada' })
 
@@ -580,6 +644,9 @@ export function OfferStep({
         track('plan_activated', {
           tier: result.tier,
           interval: result.interval,
+          activation_path: opciones?.pruebaDirecta ? 'direct' : 'selector',
+          sin_tarjeta: result.sinTarjeta === true,
+          already_active: result.alreadyActive,
           launch_offer_code: codigoDeCampana,
           first_charge_cents: result.firstChargeCents,
           flow: 'short',
@@ -729,6 +796,7 @@ export function OfferStep({
         const mensaje = message || t('offer.genericError', { defaultValue: 'No pudimos procesar el pago. Intenta de nuevo.' })
         setDesenlace({ tipo: 'rechazo', mensaje })
         marcarCobroEnCurso(false) // error claro (incluido PLAN_NOT_CONFIGURED): el servidor no cobró
+        if (opciones?.pruebaDirecta) void onRefreshProgress()
         // 🔴 Codex R12: la tarjeta YA confirmó este SetupIntent. Volver a pagar con él da 400 en Stripe; se pide uno
         // nuevo, igual que tras un rechazo del banco (y como ya hace `PlanStep` ante cualquier fallo).
         setRetryToken(n => n + 1)
@@ -844,7 +912,7 @@ export function OfferStep({
    * nada de la tarjeta que enseñó la ventana: esa sólo informa.
    */
   const empezarSinTarjeta = useCallback(
-    async (tier: PlanDePago, interval: 'monthly' | 'annual') => {
+    async (tier: PlanDePago, interval: 'monthly' | 'annual', pruebaDirecta = false) => {
       if (cobroEnCursoRef.current) return
       const opcion = opcionDelAlta(planQuote, tier, interval)
       if (!opcion) {
@@ -868,7 +936,8 @@ export function OfferStep({
         sinTarjeta: true,
         acceptedAt: new Date().toISOString(),
       }
-      await cobrar(cuerpo, plan)
+      if (pruebaDirecta) track('setup_pro_trial_clicked', { flow: 'short', step_id: 'offer' })
+      await cobrar(cuerpo, plan, { pruebaDirecta })
     },
     [cobrar, idioma, planQuote, t],
   )
@@ -1003,7 +1072,10 @@ export function OfferStep({
   // Un cobro sin respuesta definitiva: el que ESTA pantalla se rindió de confirmar, o el que el servidor tiene
   // abierto tras una recarga. Va dentro de la ventana si está abierta (no se puede cerrar con un cobro en vuelo) y,
   // si no, encima de las tarjetas.
-  const hayPendiente = desenlace.tipo === 'sin-confirmar' || desenlace.tipo === 'autorizar' || (activacionEnCurso && !cobroEnCurso)
+  const hayPendiente =
+    desenlace.tipo === 'sin-confirmar' || desenlace.tipo === 'autorizar' || (activacionEnCurso && !cobroEnCurso && !rechazoDirecto)
+  // El progreso IN_PROGRESS no dice si se usó tarjeta. Al recargar, no asumir un pago ni prometer que no lo hubo.
+  const retomarActivacion = activacionEnCurso && !ultimoCobro.current && pruebaDisponible
   const avisoPendiente = hayPendiente ? (
     <div
       role="status"
@@ -1015,6 +1087,13 @@ export function OfferStep({
         <span>
           {desenlace.tipo === 'autorizar' ? (
             t('offer.authorizePending')
+          ) : retomarActivacion ? (
+            <>
+              {t('plans.activationPending')}
+              {avisoDeRecuperacion && <span className="mt-2 block">{avisoDeRecuperacion}</span>}
+            </>
+          ) : desenlace.tipo === 'sin-confirmar' && ultimoCobro.current?.opciones?.pruebaDirecta ? (
+            t('plans.directPending')
           ) : desenlace.tipo === 'sin-confirmar' ? (
             <>
               {t('offer.pending', { defaultValue: 'Tu pago se está confirmando; vuelve en unos minutos.' })}{' '}
@@ -1038,7 +1117,7 @@ export function OfferStep({
       <span className="flex shrink-0 flex-wrap gap-2">
         {desenlace.tipo !== 'sin-confirmar' && !planElegido && (
           <Button className="rounded-full" data-tour="offer-confirm-payment" onClick={confirmarMiPago} disabled={retomando}>
-            {t('plans.confirmPayment')}
+            {t(retomarActivacion ? 'plans.resumeActivation' : 'plans.confirmPayment')}
           </Button>
         )}
         <Button
@@ -1050,7 +1129,13 @@ export function OfferStep({
           disabled={comprobando}
         >
           <RotateCw className="h-4 w-4" aria-hidden="true" />
-          {desenlace.tipo === 'autorizar' ? t('offer.authorizeAgain') : t('offer.recheck', { defaultValue: 'Volver a comprobar mi pago' })}
+          {desenlace.tipo === 'autorizar'
+            ? t('offer.authorizeAgain')
+            : retomarActivacion
+              ? t('plans.checkStatus')
+              : ultimoCobro.current?.opciones?.pruebaDirecta
+                ? t('plans.directRecheck')
+                : t('offer.recheck', { defaultValue: 'Volver a comprobar mi pago' })}
         </Button>
       </span>
     </div>
@@ -1203,6 +1288,108 @@ export function OfferStep({
           boton: t('plans.startTrial'),
         }
 
+  const estadoSinTarjeta = (
+    <>
+      {lecturaDeTarjeta.estado === 'cargando' && (
+        <p className="text-sm text-muted-foreground">{t('plan.loading', { defaultValue: 'Cargando…' })}</p>
+      )}
+      {lecturaDeTarjeta.estado === 'desconocida' && (
+        <div className="flex flex-col gap-3">
+          <div role="alert" className="flex items-start gap-2 text-sm text-destructive">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('plans.cardUnknown')}</span>
+          </div>
+          <Button variant="outline" className="w-fit gap-2 rounded-full" onClick={() => setReleerTarjeta(n => n + 1)}>
+            <RotateCw className="h-4 w-4" aria-hidden="true" />
+            {t('plan.retry', { defaultValue: 'Reintentar' })}
+          </Button>
+        </div>
+      )}
+      {desenlace.tipo === 'rechazo' && (
+        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {desenlace.mensaje}
+        </p>
+      )}
+    </>
+  )
+
+  const ayuda = (
+    <Button
+      type="button"
+      variant="outline"
+      data-tour="setup-offer-whatsapp"
+      className="mt-1 h-auto min-h-11 w-fit max-w-full gap-2 whitespace-normal rounded-full sm:min-h-0"
+      onClick={escribirConDudas}
+    >
+      <MessageCircle className="h-4 w-4" aria-hidden="true" />
+      {t(revisarParaPrueba ? 'plans.directHelp' : 'plans.doubts')}
+    </Button>
+  )
+
+  if (activandoPrueba && !pruebaVisible) {
+    return <div role="status">{hayPendiente ? avisoPendiente : t('plans.directBusy')}</div>
+  }
+
+  if (revisarParaPrueba && (pruebaVisible || lecturaDeTarjeta.estado !== 'lista')) {
+    return (
+      <section className="mx-auto flex max-w-lg flex-col items-center gap-3 text-center sm:gap-4" data-tour="setup-pro-trial">
+        {pruebaVisible && (
+          <>
+            <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
+              {t('plans.directTitle', { plan: pro.displayName })}
+            </h1>
+            <p className="text-balance text-muted-foreground">{t('plans.directSubtitle')}</p>
+            <div className="flex w-full flex-col gap-2.5 rounded-2xl border border-input bg-card p-4 text-left sm:gap-3 sm:p-6">
+              <div className="flex items-center justify-between font-semibold">
+                <span>{t('plans.todayYouPay')}</span>
+                <span>{formatMXN(opcionPro.firstChargeCents)}</span>
+              </div>
+              <p className="text-sm leading-relaxed">
+                {t(plazoPro === 'annual' ? 'plans.directAnnualTerms' : 'plans.directTerms', {
+                  fecha: formatearFecha(new Date(opcionPro.trialEndsAt)),
+                  gratis: ofertaDelAlta.free.displayName,
+                  plan: pro.displayName,
+                  monto: formatMXN(opcionPro.precioCents),
+                })}
+              </p>
+              <p className="text-xs text-muted-foreground">{t('plans.balanceNote')}</p>
+              {!hayPendiente && (
+                <Button
+                  type="button"
+                  data-tour="setup-pro-trial-start"
+                  className="h-auto min-h-12 w-full whitespace-normal rounded-full px-2 text-base sm:px-4"
+                  aria-busy={cobroEnCurso}
+                  disabled={pagoEnVuelo}
+                  onClick={() => void empezarSinTarjeta('PRO', plazoPro, true)}
+                >
+                  {cobroEnCurso ? t('plans.directBusy') : t('plans.startNoCard', { count: pro.trialDays })}
+                  {!cobroEnCurso && <ArrowRight aria-hidden="true" className="hidden min-[360px]:block" />}
+                </Button>
+              )}
+              {avisoPendiente}
+            </div>
+          </>
+        )}
+        {estadoSinTarjeta}
+        <Button
+          variant="link"
+          type="button"
+          className="h-auto min-h-11 max-w-full whitespace-normal sm:min-h-9"
+          data-tour="setup-pro-trial-plans"
+          disabled={pagoEnVuelo}
+          onClick={() => {
+            track('setup_plans_viewed', { flow: 'short', step_id: 'offer' })
+            setVista('planes')
+            setDesenlace({ tipo: 'nada' })
+          }}
+        >
+          {t('plans.directPrices')}
+        </Button>
+        {ayuda}
+      </section>
+    )
+  }
+
   return (
     <>
       {/* 🔴 `inert` con la ventana abierta: es `modal={false}` (por el 3D Secure de Stripe), así que sin esto el Tab
@@ -1223,16 +1410,22 @@ export function OfferStep({
           ) : (
             <p className="text-sm text-muted-foreground">{subtituloDePlanes}</p>
           )}
-          <Button
-            type="button"
-            variant="outline"
-            data-tour="setup-offer-whatsapp"
-            className="mt-1 w-fit gap-2 rounded-full"
-            onClick={escribirConDudas}
-          >
-            <MessageCircle className="h-4 w-4" aria-hidden="true" />
-            {t('plans.doubts')}
-          </Button>
+          {pruebaDisponible && vista === 'planes' && (
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto min-h-11 w-fit max-w-full whitespace-normal px-0 sm:min-h-9"
+              disabled={pagoEnVuelo}
+              data-tour="setup-pro-trial-back"
+              onClick={() => {
+                setVista('prueba')
+                setDesenlace({ tipo: 'nada' })
+              }}
+            >
+              {t('plans.directBack')}
+            </Button>
+          )}
+          {ayuda}
         </div>
 
         {(aviso || noDisponible) && (
@@ -1398,6 +1591,8 @@ export function OfferStep({
               flow: 'short',
             })
           abiertaDesde.current = 0
+          // Al cerrar se vuelve a la lista, incluso si se resolvió un intento anterior con la ventana abierta.
+          if (vista === 'prueba') setVista('planes')
           setPlanElegido(null)
         }}
         titulo={ventana.titulo}
@@ -1433,26 +1628,7 @@ export function OfferStep({
         ) : ventanaSinTarjeta ? (
           // 🔴 La prueba sin tarjeta: sin <Elements> ni SetupIntent. El botón espera a saber qué tarjeta cobraría Stripe.
           <div className="flex flex-col gap-3">
-            {lecturaDeTarjeta.estado === 'cargando' && (
-              <p className="text-sm text-muted-foreground">{t('plan.loading', { defaultValue: 'Cargando…' })}</p>
-            )}
-            {lecturaDeTarjeta.estado === 'desconocida' && (
-              <div className="flex flex-col gap-3">
-                <div role="alert" className="flex items-start gap-2 text-sm text-destructive">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t('plans.cardUnknown')}</span>
-                </div>
-                <Button variant="outline" className="w-fit gap-2 rounded-full" onClick={() => setReleerTarjeta(n => n + 1)}>
-                  <RotateCw className="h-4 w-4" aria-hidden="true" />
-                  {t('plan.retry', { defaultValue: 'Reintentar' })}
-                </Button>
-              </div>
-            )}
-            {desenlace.tipo === 'rechazo' && (
-              <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                {desenlace.mensaje}
-              </p>
-            )}
+            {estadoSinTarjeta}
             <Button
               data-tour="setup-plan-start-no-card"
               disabled={pagoBloqueado || lecturaDeTarjeta.estado !== 'lista'}

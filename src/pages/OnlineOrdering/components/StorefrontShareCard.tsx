@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/hooks/use-toast'
+import { htmlParaPegar } from '@/utils/htmlParaPegar'
 
 const ORDERING_URL = (import.meta.env.VITE_ORDERING_URL as string | undefined) || 'https://pedidos.avoqado.io'
 
@@ -26,7 +27,7 @@ const storefrontUrl = (slug: string) => `${ORDERING_URL}/${slug}`
 // El QR lleva `canal=qr` para que el pedido diga de dónde vino; la liga copiada y la vista previa no.
 const qrUrl = (url: string) => `${url}${url.includes('?') ? '&' : '?'}canal=qr`
 const widgetSnippet = (slug: string) =>
-  `<script src="https://cdn.avoqado.io/widget.js" defer></script>\n<avoqado-order venue="${slug}"></avoqado-order>`
+  htmlParaPegar(`<script src="https://cdn.avoqado.io/widget.js" defer></script>\n<avoqado-order venue="${slug}"></avoqado-order>`)
 
 /** Liga, QR (PNG del canvas, nunca un servicio externo), snippet del widget y vista previa. Sin snippet de iframe (R6). */
 export function StorefrontShareCard({ slug }: { slug: string }) {

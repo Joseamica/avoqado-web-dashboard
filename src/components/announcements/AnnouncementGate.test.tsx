@@ -84,6 +84,13 @@ function mount(cached = false) {
   return { client, router, user: userEvent.setup() }
 }
 
+/** Radix apaga los toques de toda la página y, un instante después, los prende en la ventana: un clic en medio truena. */
+async function cerrarVentana(user: ReturnType<typeof userEvent.setup>) {
+  const ventana = await screen.findByRole('dialog')
+  await waitFor(() => expect(ventana.style.pointerEvents).toBe('auto'))
+  await user.click(screen.getByRole('button', { name: 'Ahora no' }))
+}
+
 describe('AnnouncementGate — anuncios pendientes al navegar', () => {
   it('muestra un anuncio ya disponible al entrar', async () => {
     pending = first
@@ -103,8 +110,7 @@ describe('AnnouncementGate — anuncios pendientes al navegar', () => {
   it('cerrar un anuncio no impide mostrar otro nuevo al navegar', async () => {
     pending = first
     const { user } = mount()
-    await screen.findByRole('dialog')
-    await user.click(screen.getByRole('button', { name: 'Ahora no' }))
+    await cerrarVentana(user)
     await waitFor(() => expect(dismissed).toEqual([first.id]))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     pending = second
@@ -115,8 +121,7 @@ describe('AnnouncementGate — anuncios pendientes al navegar', () => {
   it('no vuelve a mostrar el mismo anuncio cerrado aunque una respuesta todavía lo incluya', async () => {
     pending = first
     const { user } = mount()
-    await screen.findByRole('dialog')
-    await user.click(screen.getByRole('button', { name: 'Ahora no' }))
+    await cerrarVentana(user)
     await waitFor(() => expect(dismissed).toEqual([first.id]))
     const previousRequests = requests
     await user.click(screen.getByRole('link', { name: 'Ajustes' }))
@@ -160,8 +165,7 @@ describe('AnnouncementGate — anuncios pendientes al navegar', () => {
     server.use(http.post('*/api/v1/dashboard/announcements/:id/dismiss', () => HttpResponse.error()))
     pending = first
     const primero = mount()
-    await screen.findByRole('dialog')
-    await primero.user.click(screen.getByRole('button', { name: 'Ahora no' }))
+    await cerrarVentana(primero.user)
     await waitFor(() => expect(JSON.parse(localStorage.getItem(clave)!)).toEqual([{ id: first.id, sincronizado: false }]))
     cleanup()
     mount()
@@ -173,8 +177,7 @@ describe('AnnouncementGate — anuncios pendientes al navegar', () => {
     server.use(http.post('*/api/v1/dashboard/announcements/:id/dismiss', () => HttpResponse.error()))
     pending = first
     const { client, user } = mount()
-    await screen.findByRole('dialog')
-    await user.click(screen.getByRole('button', { name: 'Ahora no' }))
+    await cerrarVentana(user)
     await waitFor(() => expect(localStorage.getItem(clave)).toContain(first.id))
     // la caché sigue trayendo el anuncio (frescura de 60 s) y el componente se vuelve a montar
     client.setQueryData(['announcements', 'home', 'staff-ana'], { banner: null, modal: first })
@@ -251,8 +254,7 @@ describe('AnnouncementGate — anuncios pendientes al navegar', () => {
       render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
     }
     montar()
-    await screen.findByRole('dialog')
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Ahora no' }))
+    await cerrarVentana(userEvent.setup())
     cleanup() // sale Ana: ProtectedRoute desmonta la pantalla
     sesion.user = { id: 'staff-beatriz' }
     montar() // entra Beatriz, a quien le toca el mismo anuncio

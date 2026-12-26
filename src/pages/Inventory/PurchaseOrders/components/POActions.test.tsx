@@ -6,7 +6,8 @@ import { POActions } from './POActions'
 import { PurchaseOrderStatus, type PurchaseOrder } from '@/services/purchaseOrder.service'
 
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'venue', fullBasePath: '/venue' }) }))
-const { toastMock, dismissMock, generatePDFMock } = vi.hoisted(() => ({
+const { toastMock, dismissMock, generatePDFMock, updateMock } = vi.hoisted(() => ({
+  updateMock: vi.fn(),
   toastMock: vi.fn(),
   dismissMock: vi.fn(),
   generatePDFMock: vi.fn(),
@@ -14,7 +15,7 @@ const { toastMock, dismissMock, generatePDFMock } = vi.hoisted(() => ({
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }))
 vi.mock('@/services/purchaseOrder.service', async importOriginal => ({
   ...(await importOriginal<typeof import('@/services/purchaseOrder.service')>()),
-  purchaseOrderService: { generatePDF: generatePDFMock },
+  purchaseOrderService: { generatePDF: generatePDFMock, updatePurchaseOrder: updateMock },
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('./PurchaseOrderWizard', () => ({ PurchaseOrderWizard: () => null }))
@@ -30,6 +31,7 @@ afterEach(() => {
   toastMock.mockReset()
   dismissMock.mockReset()
   generatePDFMock.mockReset()
+  updateMock.mockReset()
 })
 
 function mount(status: PurchaseOrderStatus, props: { hasUnsavedChanges?: boolean; isSaving?: boolean } = {}) {
@@ -163,4 +165,102 @@ it('con capturas sin guardar, «Cerrar lo que falta» sale apagado y pide guarda
   const item = await screen.findByRole('menuitem', { name: /actions\.closeRemaining/ })
   expect(item).toHaveAttribute('aria-disabled', 'true')
   expect(item).toHaveTextContent('actions.closeRemainingSaveFirst')
+})
+
+// hz:77bc0e80:D45 · Un borrador no tenía cómo volverse orden: sólo «Editar». Estos dos botones son los que le mandan el correo al proveedor.
+const VISTA = '2026-12-25T18:00:00.000Z'
+function montarOrden(orden: Partial<PurchaseOrder>, conCambios = false) {
+  const client = new QueryClient()
+  const releer = vi.spyOn(client, 'invalidateQueries')
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <POActions
+          purchaseOrder={
+            {
+              id: 'po',
+              orderNumber: 'PO-1',
+              items: [],
+              updatedAt: VISTA,
+              supplier: { email: 'compras@proveedor.mx', active: true },
+              ...orden,
+            } as unknown as PurchaseOrder
+          }
+          onSave={() => undefined}
+          hasUnsavedChanges={conCambios}
+        />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  )
+  return releer
+}
+
+it.each([
+  [PurchaseOrderStatus.DRAFT, 'wizard.submit', PurchaseOrderStatus.CONFIRMED, 'messages.createSuccess'],
+  [PurchaseOrderStatus.APPROVED, 'actions.sendToSupplier', PurchaseOrderStatus.SENT, 'actions.sendSuccess'],
+])('%s: «%s» la pasa a %s con la versión que se ve, y un doble clic manda uno solo', async (status, boton, nuevo, aviso) => {
+  updateMock.mockResolvedValue({ success: true, data: { id: 'po' } })
+  montarOrden({ status })
+  const crear = screen.getByRole('button', { name: boton })
+  act(() => {
+    crear.click()
+    crear.click()
+  })
+  await waitFor(() => expect(toastMock).toHaveBeenCalledWith({ description: aviso }))
+  expect(updateMock).toHaveBeenCalledTimes(1)
+  expect(updateMock).toHaveBeenCalledWith('venue', 'po', { status: nuevo, version: VISTA, operationId: expect.any(String) })
+})
+
+it('si alguien cambió el borrador mientras lo veías: dice por qué y vuelve a leer la orden', async () => {
+  updateMock.mockRejectedValue({ response: { status: 409, data: { message: 'La orden cambió mientras la editabas; ábrela de nuevo.' } } })
+  const releer = montarOrden({ status: PurchaseOrderStatus.DRAFT })
+  fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
+  await waitFor(() =>
+    expect(toastMock).toHaveBeenCalledWith({
+      description: 'La orden cambió mientras la editabas; ábrela de nuevo.',
+      variant: 'destructive',
+    }),
+  )
+  expect(releer).toHaveBeenCalledWith({ queryKey: ['purchase-order', 'venue', 'po'] })
+})
+
+it('sin internet no salió nada: lo dice y no vuelve a leer la orden (esa lectura fallida dejaba el botón apagado)', async () => {
+  updateMock.mockRejectedValue({ code: 'ERR_INTERNET_DISCONNECTED' })
+  const releer = montarOrden({ status: PurchaseOrderStatus.DRAFT })
+  fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
+  await waitFor(() => expect(toastMock).toHaveBeenCalledWith({ description: 'common:errors.offline', variant: 'destructive' }))
+  expect(releer).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['se cortó la red', { code: 'ERR_NETWORK' }],
+  ['el SERVIDOR se estaba reiniciando', { response: { status: 502, data: { message: 'Bad gateway' } } }],
+])('si no hubo respuesta clara (%s), no dice «Error»: pudo quedar, y vuelve a leer la orden', async (_caso, error) => {
+  updateMock.mockRejectedValue(error)
+  const releer = montarOrden({ status: PurchaseOrderStatus.DRAFT })
+  fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
+  await waitFor(() => expect(toastMock).toHaveBeenCalledWith({ description: 'actions.statusUnconfirmed', variant: 'destructive' }))
+  expect(releer).toHaveBeenCalledWith({ queryKey: ['purchase-order', 'venue', 'po'] })
+})
+
+it('con una recepción capturada sin guardar, «Crear Orden» sigue activo: al guardarla primero, la orden saldría de Borrador sin correo', () => {
+  montarOrden({ status: PurchaseOrderStatus.DRAFT }, true)
+  expect(screen.getByRole('button', { name: 'wizard.submit' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'actions.save' })).toBeEnabled()
+})
+
+it.each([
+  ['sin correo en su ficha', { email: null, active: true }],
+  ['dado de baja', { email: 'compras@proveedor.mx', active: false }],
+])('«Enviar a Proveedor» con un proveedor %s: no afirma que le llegó', async (_caso, supplier) => {
+  updateMock.mockResolvedValue({ success: true, data: { id: 'po' } })
+  montarOrden({ status: PurchaseOrderStatus.APPROVED, supplier })
+  fireEvent.click(screen.getByRole('button', { name: 'actions.sendToSupplier' }))
+  await waitFor(() => expect(toastMock).toHaveBeenCalledWith({ description: 'actions.sendWithoutEmail' }))
+})
+
+it('la compra hecha desde la factura del proveedor no ofrece «Enviar a Proveedor»: ya la surtió, no sale correo y ya no se recibía desde la factura', () => {
+  montarOrden({ status: PurchaseOrderStatus.APPROVED, orderNumber: 'XML-cfactura' })
+  expect(screen.queryByRole('button', { name: 'actions.sendToSupplier' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'actions.save' })).toBeInTheDocument()
 })

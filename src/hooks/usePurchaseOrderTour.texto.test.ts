@@ -19,3 +19,12 @@ it('el paso del IVA dice de dónde sale el IVA, en es, en y en el texto por omis
   expect(hook).toContain(`'${ES}'`)
   expect(hook).not.toMatch(/Añadir impuesto/)
 })
+
+// hz:77bc0e80:D45: el recorrido prometía un «flujo de aprobación» que «Crear Orden» no tiene, y callaba a quién le llega el correo.
+it('el último paso dice cuál de los dos botones le avisa al proveedor, igual en es y en el texto por omisión', () => {
+  const paso = es.tourPurchaseOrder.step6.description
+  expect(paso).toMatch(/Guardar como Borrador<\/b>: .*no le llega nada/)
+  expect(paso).toMatch(/Crear Orden<\/b>: .*le llega por correo/)
+  expect(en.tourPurchaseOrder.step6.description).toMatch(/supplier gets nothing/)
+  expect(fs.readFileSync(path.resolve(__dirname, 'usePurchaseOrderTour.ts'), 'utf8')).toContain(`'${paso}'`)
+})

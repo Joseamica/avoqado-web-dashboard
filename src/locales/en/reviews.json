@@ -146,9 +146,17 @@
 
   "settings": {
     "button": "Settings",
+    "question": {
+      "label": "Your question",
+      "description": "Your customer sees it once they have paid, on the customer screen and on their digital receipt. The payment terminal shows “How did we do?”.",
+      "placeholder": "How did we do?",
+      "hint": "Up to {{max}} characters. Leave it empty to use the default.",
+      "noGoogle": "Customers who give 5 stars can leave you a Google review, but your link is missing.",
+      "addGoogle": "Add my Google link"
+    },
     "badReviews": {
-      "title": "Bad Review Alerts",
-      "description": "Configure automatic notifications when you receive low-rated reviews.",
+      "title": "Review settings",
+      "description": "What you ask your customer once they have paid, and who gets notified about low ratings.",
       "enableNotifications": "Enable notifications",
       "enableNotificationsDescription": "Receive alerts when a customer leaves a low-rated review.",
       "thresholdLabel": "Rating threshold",

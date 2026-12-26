@@ -21,6 +21,7 @@ import {
   nombreDelRenglon,
   waitingForPurchaseOrderDelivery,
   cerradoDelRenglon,
+  vieneDeUnaFactura,
 } from '@/services/purchaseOrder.service'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -84,6 +85,7 @@ function pesadasDeLaCaptura(previo: RenglonDelEnvio | undefined, nueva: Pesada |
 // (`ordenPorRenglon`): el 16 % de respaldo no se alcanza. `PurchaseOrderItem.ivaCompra` admite null y no tiene valor de fábrica.
 const ivaDelRenglon = (item: { ivaCompra?: IvaCompra | null }): IvaCompra => item.ivaCompra ?? 'IVA_16'
 type EstadoLocal = 'damaged' | 'not_processed' | null
+const SIN_CAPTURA: Record<string, never> = {}
 const estadoGuardado = (receiveStatus: PurchaseOrderItemStatus): EstadoLocal =>
   receiveStatus === PurchaseOrderItemStatus.DAMAGED
     ? 'damaged'
@@ -156,8 +158,8 @@ export default function PurchaseOrderDetailPage() {
   // ninguno») o un guardado confirmado: una recarga de la orden no los toca (Codex r3 #5).
   // hz:b269897f:D1 · Cada uno guarda también el «Ya recibidos» que la pantalla enseñaba AL CAPTURARLO (`quantityReceivedBefore` /
   // `vi`), y una recarga tampoco lo cambia: si lo cambiara, el SERVIDOR aceptaría en silencio una captura hecha sobre otro número.
-  const [porGuardar, setPorGuardar] = useState<Record<string, RenglonDelEnvio>>({})
-  const [cambiosDeEstado, setCambiosDeEstado] = useState<Record<string, { estado: 'damaged' | 'not_processed'; vi: number }>>({})
+  const [capturado, setPorGuardar] = useState<Record<string, RenglonDelEnvio>>({})
+  const [estadosCapturados, setCambiosDeEstado] = useState<Record<string, { estado: 'damaged' | 'not_processed'; vi: number }>>({})
   const deshacer = (itemId: string) =>
     setPorGuardar(prev => {
       const resto = { ...prev }
@@ -205,6 +207,10 @@ export default function PurchaseOrderDetailPage() {
   const { data: response, isLoading } = purchaseOrderQuery
 
   const purchaseOrder = response?.data
+  // hz:77bc0e80:D45: una orden cancelada ya no recibe nada; lo capturado sin guardar no se pinta como «Recibido».
+  const cancelada = purchaseOrder?.status === PurchaseOrderStatus.CANCELLED
+  const porGuardar = cancelada ? SIN_CAPTURA : capturado
+  const cambiosDeEstado = cancelada ? SIN_CAPTURA : estadosCapturados
   // D54: antes de aprobar, enviar o confirmar esta orden, avisa si OTRA orden abierta ya trae alguno de sus artículos.
   const yaPedido = useYaPedido(
     venue?.id,
@@ -715,6 +721,11 @@ export default function PurchaseOrderDetailPage() {
   // D56: «Recibir» sólo donde hay «Guardar» (los estados que acepta receive-delivery) y con permiso: en una cancelada, por
   // aprobar o rechazada se capturaba la cantidad y no había cómo guardarla.
   const puedeRecibir = can('inventory:update') && !['PENDING_APPROVAL', 'REJECTED', 'RECEIVED', 'CANCELLED'].includes(purchaseOrder.status)
+  // hz:77bc0e80:D45: todavía no se le pide al proveedor. «Dañado» o «No se tramitará» la pasaban a «Recibida Parcialmente» y él nunca se
+  // enteraba; el renglón que no se quiere se quita con «Editar» en el borrador.
+  const sinPedir =
+    purchaseOrder.status === PurchaseOrderStatus.DRAFT ||
+    (purchaseOrder.status === PurchaseOrderStatus.APPROVED && !vieneDeUnaFactura(purchaseOrder))
   if (autoReview?.state === 'PENDING') {
     return (
       <AutoReorderReviewPanel
@@ -1078,36 +1089,38 @@ export default function PurchaseOrderDetailPage() {
                               <Button variant="ghost" size="sm" className="underline" onClick={() => openReceiveDialog(item)}>
                                 {t('actions.receive')}
                               </Button>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-8 w-8">
-                                    <MoreHorizontal className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  {/* Cada uno guarda el «Ya recibidos» que se veía al marcarlo (hz:b269897f:D1). */}
-                                  <DropdownMenuItem
-                                    onClick={() =>
-                                      setCambiosDeEstado(prev => ({
-                                        ...prev,
-                                        [item.id]: { estado: 'damaged', vi: Number(item.quantityReceived || 0) },
-                                      }))
-                                    }
-                                  >
-                                    {t('actions.markAsDamaged')}
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    onClick={() =>
-                                      setCambiosDeEstado(prev => ({
-                                        ...prev,
-                                        [item.id]: { estado: 'not_processed', vi: Number(item.quantityReceived || 0) },
-                                      }))
-                                    }
-                                  >
-                                    {t('actions.markAsNotProcessed')}
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                              {!sinPedir && (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                                      <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    {/* Cada uno guarda el «Ya recibidos» que se veía al marcarlo (hz:b269897f:D1). */}
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        setCambiosDeEstado(prev => ({
+                                          ...prev,
+                                          [item.id]: { estado: 'damaged', vi: Number(item.quantityReceived || 0) },
+                                        }))
+                                      }
+                                    >
+                                      {t('actions.markAsDamaged')}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        setCambiosDeEstado(prev => ({
+                                          ...prev,
+                                          [item.id]: { estado: 'not_processed', vi: Number(item.quantityReceived || 0) },
+                                        }))
+                                      }
+                                    >
+                                      {t('actions.markAsNotProcessed')}
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              )}
                             </div>
                           ) : (
                             <span className="text-sm text-muted-foreground">-</span>
