@@ -36,15 +36,20 @@ describe('clasificación explícita de las casillas', () => {
   it('el catálogo no enseña casillas que no hacen nada en un negocio', () => {
     expect(CATALOGO.filter(p => /^(platform-billing|tpv-customers|billing:tokens):/.test(p))).toEqual([])
   })
+  // hz:828283a6:D3: ninguna ruta ni app la revisa; el ticket lo manda quien puede ver el pago.
+  it('el catálogo no enseña «Enviar tickets desde TPV», y su vecina «Pagar después» sigue', () => {
+    expect(CATALOGO.filter(p => p.startsWith('tpv-payments:'))).toEqual(['tpv-payments:pay-later'])
+  })
   it('lo que un puesto ya tenía guardado sin casilla se conserva al aplicar un nivel', () => {
-    const actuales = [...casillasDelNivel('ampliado'), 'tpv-customers:read', 'billing:tokens:read']
+    const sinCasilla = ['tpv-customers:read', 'billing:tokens:read', 'tpv-payments:send-receipt']
+    const actuales = [...casillasDelNivel('ampliado'), ...sinCasilla]
     const r = aplicarNivel('completo', {
       visibles: new Set(CATALOGO),
       dependencias: DEPENDENCIAS_DEL_EDITOR,
       puestoDeQuienEdita: StaffRole.OWNER,
       actuales,
     })
-    expect(r.marcadas).toEqual(expect.arrayContaining(['tpv-customers:read', 'billing:tokens:read']))
+    expect(r.marcadas).toEqual(expect.arrayContaining(sinCasilla))
     expect(r.cambios.desmarcar).toEqual([])
   })
   it('Básico no trae ningún movimiento de dinero delicado', () => {
