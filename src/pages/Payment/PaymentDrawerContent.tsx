@@ -444,6 +444,9 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             createdAt={r.createdAt}
             methodLabel={formatMethod(r.method, t, r.tenderSystemKind)}
             reason={(r.processorData as any)?.refundReason as string | undefined}
+            grupo={(r.processorData as any)?.refundGroup as GrupoDelReembolso | undefined}
+            paymentId={paymentId}
+            basePath={fullBasePath}
             venueName={venue?.name ?? '-'}
             sourceLabel={sourceLabel}
             venueTimezone={venueTimezone}
@@ -735,6 +738,14 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         remainingTipAmount={saldos.propina}
         venueName={venue?.name}
         orderItems={refundableItemsFromOrder(orderItems, refunds)}
+        repartible={
+          !payment.hasOtherPayments
+            ? undefined
+            : payment.source === 'TPV' && ['CREDIT_CARD', 'DEBIT_CARD'].includes(payment.method)
+              ? 'si-no-cabe'
+              : 'siempre'
+        }
+        cobrosHref={`${fullBasePath}/payments`}
         open={refundOpen}
         onOpenChange={setRefundOpen}
         onRefunded={() => setRefundOpen(false)}
@@ -805,12 +816,21 @@ function motivoDelServidor(u: CustomerUnlink, t: (key: string, opts?: Record<str
   return u.reason ?? null
 }
 
+/** Un reembolso repartido entre varios cobros de la cuenta: lo guarda el SERVIDOR en cada parte. */
+interface GrupoDelReembolso {
+  totalCents: number
+  parts: Array<{ paymentId: string; saleCents: number; tipCents: number }>
+}
+
 function RefundCard({
   refundId,
   amount,
   createdAt,
   methodLabel,
   reason,
+  grupo,
+  paymentId,
+  basePath,
   venueName,
   sourceLabel,
   venueTimezone,
@@ -823,6 +843,9 @@ function RefundCard({
   createdAt: string
   methodLabel: string
   reason?: string
+  grupo?: GrupoDelReembolso
+  paymentId: string
+  basePath: string
   venueName: string
   sourceLabel: string
   venueTimezone: string
@@ -856,6 +879,29 @@ function RefundCard({
           {Currency(amount)} {t('refund.refunded', { defaultValue: 'reembolsado' })}
         </h2>
         <p className="text-sm text-muted-foreground">{dateShort}</p>
+        {/* hz:801a9cf9:D2: salió de varios cobros; cada uno trae su parte y su nota de crédito. */}
+        {grupo && grupo.parts.length > 1 && (
+          <p className="text-sm text-muted-foreground">
+            {t('refund.split.partOf', {
+              total: Currency(grupo.totalCents / 100),
+              defaultValue: 'Es parte de un reembolso de {{total}} de esta cuenta.',
+            })}
+            {grupo.parts
+              .filter(p => p.paymentId !== paymentId)
+              .map(p => (
+                <Link
+                  key={p.paymentId}
+                  to={`${basePath}/payments/${p.paymentId}`}
+                  className="block underline underline-offset-2 text-foreground hover:text-primary"
+                >
+                  {t('refund.split.seeOther', {
+                    amount: Currency((p.saleCents + p.tipCents) / 100),
+                    defaultValue: 'Ver el otro cobro ({{amount}} reembolsados)',
+                  })}
+                </Link>
+              ))}
+          </p>
+        )}
       </div>
 
       <div className="space-y-1.5 text-sm text-muted-foreground">

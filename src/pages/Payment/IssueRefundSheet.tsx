@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/hooks/use-toast'
 import { Currency } from '@/utils/currency'
+import { useVenueDateTime } from '@/utils/datetime'
 import { importeIlegible, leerImporte } from '@/utils/leerNumero'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Minus, Plus, X } from 'lucide-react'
@@ -41,6 +42,7 @@ import { paqueteDelFolioKey } from '@/services/creditPackFolio.service'
 import { refundPaymentToCard, type PaymentCardRefund } from '@/services/payment.service'
 import type { CreditoAlDevolver } from '@/types/onlineOrdering'
 import type { CasoDelReembolso } from './casoDelReembolso'
+import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { codigoDelError, desenlace, faltaAnotar, releerElCobro, textoDelRechazo } from './reembolsoALaTarjeta'
 import { lineRefundAmount, lineRefundServiceCharge, type RefundableItem } from './refundAmount'
 import { cabeEnCentavos, propinaMarcadaPorDefecto, propinaQueCabe } from './refundTip'
@@ -48,6 +50,40 @@ import { cabeEnCentavos, propinaMarcadaPorDefecto, propinaQueCabe } from './refu
 type Tab = 'items' | 'amount'
 type ItemStep = 'select' | 'restock' | 'confirm'
 type Reason = 'RETURNED_GOODS' | 'ACCIDENTAL_CHARGE' | 'CANCELLED_ORDER' | 'FRAUDULENT_CHARGE' | 'OTHER'
+
+/** Una parte de la devolución: lo que sale de un cobro de la cuenta. */
+interface ParteDelReembolso {
+  paymentId: string
+  saleCents: number
+  tipCents: number
+  method: string
+  /** El nombre propio de la forma de pago; sin él, el de siempre de `method`. */
+  label: string | null
+  refundToGiftCardBalance: boolean
+}
+
+interface TarjetaDevuelta {
+  paymentId: string
+  state: 'OPEN' | 'RETURNED'
+  saleCents: number
+  tipCents: number
+  /** Cabe en lo elegido: el punto de venta puede sacar sólo lo que falta. Si no cabe, no falta nada. */
+  fits: boolean
+  refundPaymentId?: string
+  returnedAt?: string
+  last4?: string | null
+}
+
+/** Lo que contesta `refund/preview`: `parts` es `null` si no se puede repartir (`reason` dice por qué). */
+interface VistaDelReparto {
+  parts: ParteDelReembolso[] | null
+  reason?: 'NOT_PAID' | 'NEEDS_TERMINAL' | 'NOT_ENOUGH' | 'ALL_RETURNED'
+  missingCents?: number
+  /** Tarjetas de la terminal de esta cuenta. El panel no abre terminales: sólo avisa de lo que ya devolvieron (`RETURNED`). */
+  terminalCards?: TarjetaDevuelta[]
+  tipAvailableCents: number
+  tipDefault: boolean
+}
 
 /** hz:866db0a4:D5 · Hay otro reembolso de este cobro que la ventana no enseña: se cierra para revisarlo en el detalle y decidir otra vez. */
 const HAY_OTRO = new Set(['CARD_REFUND_IN_PROGRESS', 'PACK_NEW_REFUND', 'CARD_REFUND_REVERSAL_OPEN'])
@@ -94,6 +130,13 @@ interface IssueRefundSheetProps {
    */
   orderHref?: string
   /**
+   * hz:801a9cf9:D2 · La cuenta tiene otros cobros: el SERVIDOR reparte lo que se devuelve por productos entre ellos (`refund/preview`).
+   * `si-no-cabe`: este cobro es de tarjeta en la terminal; lo que cabe en él se registra como siempre, sin tocar los demás.
+   */
+  repartible?: 'siempre' | 'si-no-cabe'
+  /** La dirección de los cobros: si todo salió de otro, el aviso lleva a él. */
+  cobrosHref?: string
+  /**
    * hz:433063d4:D18 · En el cobro de una venta con paquete: lo más que se puede devolver de la venta SIN «Devolver paquete» (pesos), del folio
    * (`topeSinPaqueteCents`). Sin él (SERVIDOR anterior, o sin `payments:read`), el máximo es el de siempre.
    */
@@ -125,6 +168,8 @@ export function IssueRefundSheet({
   remainingSaleAmount = 0,
   remainingTipAmount = 0,
   orderHref,
+  repartible,
+  cobrosHref,
   topeSinPaquete,
   orderId,
   topeSinLeer,
@@ -230,8 +275,9 @@ export function IssueRefundSheet({
   const parsedAmount = Math.round((leerImporte(amountStr) ?? 0) * 100) / 100
 
   // Items tab computed
+  // Lo que otra caja ya devolvió deja de contar al releer el pago: con cantidad 0 el SERVIDOR rechazaría también lo demás.
   const selectedItems = useMemo(
-    () => lineas.filter(i => selectedItemIds.has(i.id)),
+    () => lineas.filter(i => selectedItemIds.has(i.id) && i.quantity > (i.priorRefundedQty ?? 0)),
     [lineas, selectedItemIds],
   )
   const remainingQty = (item: RefundableItem) =>
@@ -249,15 +295,6 @@ export function IssueRefundSheet({
     () => selectedItems.filter(i => !!i.trackInventory && !!i.productId),
     [selectedItems],
   )
-  // Reembolso POR ARTÍCULOS: la casilla arranca marcada si se devuelve toda la venta que queda;
-  // si el cajero la toca, manda su elección hasta cerrar la hoja.
-  const itemsTipChecked = itemsTipManual ?? propinaMarcadaPorDefecto(itemsRefundAmount, remainingSaleAmount)
-  // La propina que se ofrece también se topa con lo que queda del TOTAL tras los artículos (con un acumulado histórico
-  // sin filas, venta + propina puede sumar más de lo que el servidor deja salir).
-  const tipAvailable = propinaQueCabe(remainingTipAmount, maxRefundable, itemsRefundAmount)
-  const itemsTip = itemsTipChecked ? tipAvailable : 0
-  const itemsTotal = Math.round((itemsRefundAmount + itemsTip) * 100) / 100
-
   /**
    * D1 (founder 13-nov: «A, una ventana = un folio»): la llave del reembolso nace al abrir esta hoja y se queda mientras siga
    * abierta. Reintentar aquí tras quedar en duda va con la misma llave (el servidor no hace otro); un éxito confirmado la estrena;
@@ -282,6 +319,62 @@ export function IssueRefundSheet({
     }
   }, [open])
 
+  // hz:801a9cf9:D2: un producto pagado entre varios cobros se devuelve en UNA devolución. El panel no reparte (no sabe cuánto le queda a
+  // los otros cobros): pregunta, enseña las partes y al confirmar regresa las mismas; si algo cambió, 409 y nada escrito.
+  // Los artículos se comparan contra la VENTA que queda (sin propina): la propina va aparte, en la casilla.
+  const cabeEnEsteCobro = cabeEnCentavos(itemsRefundAmount, remainingSaleAmount)
+  const articulos = selectedItems.map(i => ({ orderItemId: i.id, quantity: effectiveQty(i) }))
+  // Desde una liga que puede volver a su tarjeta no se reparte: su dinero no entra al reparto, y así un envío sin respuesta tiene un solo camino.
+  const pideReparto =
+    open && !cardRefund && tab === 'items' && itemsRefundAmount > 0 && (repartible === 'siempre' || (repartible === 'si-no-cabe' && !cabeEnEsteCobro))
+  const reparto = useQuery({
+    // La llave de la ventana va aquí: al reabrir o tras un éxito se pregunta otra vez. Con un envío en duda NO se vuelve a preguntar:
+    // el reintento tiene que llevar las mismas partes para que el SERVIDOR reconozca el que ya entró.
+    queryKey: ['refund-preview', venueId, paymentId, llaveDelReembolso, articulos],
+    queryFn: async (): Promise<VistaDelReparto> =>
+      (
+        await api.post(
+          `/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refund/preview`,
+          { items: articulos, includeTip: true },
+          { timeout: 8_000 },
+        )
+      ).data.data,
+    enabled: pideReparto,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    // Sin respuesta se vuelve a preguntar solo; si el SERVIDOR dijo que no, se enseña su razón.
+    refetchInterval: q => (q.state.error && !rechazoDelServidor(q.state.error) ? 5_000 : false),
+  })
+  const vista = pideReparto && !reparto.isFetching ? reparto.data : undefined
+  /**
+   * Las partes por confirmar. Si todo sale de este cobro es el reembolso de siempre, sin `parts`; también si lo marcado cabe aquí y el
+   * reparto no lo cuenta (el crédito de un Cambio, por ejemplo, tiene su propio camino).
+   */
+  const deEsteCobro = vista?.parts?.some(p => p.paymentId === paymentId)
+  const partes =
+    vista?.parts?.length && !(deEsteCobro && vista.parts.length === 1) && !(!deEsteCobro && cabeEnEsteCobro) ? vista.parts : undefined
+  /** Repartido, cada parte dice quién la entrega: el aviso de «sólo se anota» habla del cobro abierto, que puede no poner nada. */
+  const casoAqui = partes ? undefined : caso
+  // Ni sale de la caja ni vuelve a una tarjeta de regalo: el dinero lo manda una persona y aquí sólo queda anotado.
+  const seAnota = partes ? partes.every(p => p.method !== 'CASH' && !p.refundToGiftCardBalance) : !!comoSeCobro
+  const yaDevueltas = vista?.terminalCards?.filter(c => c.state === 'RETURNED') ?? []
+  const calculandoReparto = pideReparto && !reparto.data && !reparto.error
+  const recalculandoReparto = pideReparto && reparto.isFetching && !!reparto.data
+
+  // Reembolso POR ARTÍCULOS: la casilla arranca marcada si se devuelve toda la venta que queda;
+  // si el cajero la toca, manda su elección hasta cerrar la hoja.
+  const itemsTipChecked =
+    itemsTipManual ?? (partes ? vista!.tipDefault : propinaMarcadaPorDefecto(itemsRefundAmount, remainingSaleAmount))
+  // La propina que se ofrece también se topa con lo que queda del TOTAL tras los artículos (con un acumulado histórico
+  // sin filas, venta + propina puede sumar más de lo que el servidor deja salir).
+  const tipAvailable = partes ? vista!.tipAvailableCents / 100 : propinaQueCabe(remainingTipAmount, maxRefundable, itemsRefundAmount)
+  const itemsTip = itemsTipChecked ? tipAvailable : 0
+  const ventaDeLosArticulos = partes ? partes.reduce((s, p) => s + p.saleCents, 0) / 100 : itemsRefundAmount
+  const itemsTotal = Math.round((ventaDeLosArticulos + itemsTip) * 100) / 100
+
   const armarCuerpo = (): Record<string, unknown> => {
       const body: Record<string, unknown> = { reason }
       if (tab === 'amount') {
@@ -292,9 +385,11 @@ export function IssueRefundSheet({
           body.tipRefundCents = 0
         }
       } else {
-        body.items = selectedItems.map(i => ({ orderItemId: i.id, quantity: effectiveQty(i) }))
+        body.items = articulos
         // Con la casilla marcada se devuelve también la propina que queda, encima de los artículos.
-        if (itemsTip > 0) body.tipRefundCents = Math.round(itemsTip * 100)
+        if (partes)
+          body.parts = partes.map(p => ({ paymentId: p.paymentId, saleCents: p.saleCents, tipCents: itemsTipChecked ? p.tipCents : 0 }))
+        else if (itemsTip > 0) body.tipRefundCents = Math.round(itemsTip * 100)
         if (restockItemIds.size > 0) {
           body.restockItemIds = [...restockItemIds].filter(id =>
             selectedItemIds.has(id),
@@ -313,11 +408,12 @@ export function IssueRefundSheet({
           body,
         )
       }),
-    onSuccess: (aLaTarjeta, { key, otraVez }) => {
+    onSuccess: (aLaTarjeta, { body, key, otraVez }) => {
       // Confirmado: lo siguiente en esta hoja (aunque sea idéntico) es otro reembolso.
       estrenarLlave()
       quitarDuda(venueId, paymentId, key)
-      void releerElCobro(queryClient, venueId, paymentId)
+      const partesMandadas = (body.parts as ParteDelReembolso[] | undefined) ?? []
+      for (const id of new Set([paymentId, ...partesMandadas.map(p => p.paymentId)])) void releerElCobro(queryClient, venueId, id)
       if (aLaTarjeta) {
         const quedo = aLaTarjeta.status === 'UNKNOWN' ? 'enCamino' : desenlace({ status: aLaTarjeta.cardRefundStatus })
         const fallo = quedo === 'fallo'
@@ -329,17 +425,30 @@ export function IssueRefundSheet({
         // No salió dinero: la ventana se queda llena para intentarlo otra vez o sólo anotarlo.
         if (fallo) return
       } else {
+        const deOtro = partesMandadas.every(p => p.paymentId !== paymentId) ? partesMandadas[0]?.paymentId : undefined
+        const verEseCobro = t('refund.split.seeThat', { defaultValue: 'Ver ese cobro' })
         toast({
-          title: comoSeCobro
+          title: seAnota
             ? t('refund.recordOnly.success', { defaultValue: 'Reembolso anotado' })
             : t('refund.success', { defaultValue: 'Reembolso emitido' }),
+          // En el cobro abierto no queda rastro: se dice dónde quedó (ahí está también su nota de crédito).
+          ...(deOtro && cobrosHref
+            ? {
+                description: t('refund.split.cameFromOther', { defaultValue: 'Salió de otro cobro de esta cuenta.' }),
+                action: (
+                  <ToastAction altText={verEseCobro} asChild>
+                    <Link to={`${cobrosHref}/${deOtro}`}>{verEseCobro}</Link>
+                  </ToastAction>
+                ),
+              }
+            : {}),
         })
       }
       // El tope del paquete salió del folio: tras reembolsar ya es otro.
       if (orderId) queryClient.invalidateQueries({ queryKey: paqueteDelFolioKey(venueId, orderId) })
       onRefunded()
     },
-    onError: (err: any, { aSuTarjeta, key }) => {
+    onError: (err: any, { body, aSuTarjeta, key }) => {
       const codigo = codigoDelError(err)
       const delServidor = cardRefund ? textoDelRechazo(err, t, tGiftCards) : textoDelServidorEnIdioma(err, tGiftCards)
       const sinConfirmar = delServidor === undefined && quedoEnDuda(err)
@@ -379,7 +488,7 @@ export function IssueRefundSheet({
       toast({
         title: sinConfirmar
           ? t('refund.errorUnknownTitle', { defaultValue: 'Reembolso sin confirmar' })
-          : comoSeCobro && !aSuTarjeta
+          : seAnota && !aSuTarjeta
             ? t('refund.recordOnly.error', { defaultValue: 'No se pudo anotar el reembolso' })
             : t('refund.error', { defaultValue: 'No se pudo emitir el reembolso' }),
         // Los rechazos de tarjetas de regalo llegan en español con su `code`: con el panel en otro idioma, su traducción.
@@ -399,9 +508,11 @@ export function IssueRefundSheet({
           </ToastAction>
         ) : undefined,
       })
-      if (codigo === 'PACK_MONEY_RESERVED') {
+      // Un «no» del SERVIDOR (lo que queda cambió, o ya se devolvió): se calcula otra vez. En duda, no: las mismas partes.
+      if (body.parts && rechazoDelServidor(err)) void reparto.refetch()
+      if (codigo === 'PACK_MONEY_RESERVED' || (body.items && rechazoDelServidor(err))) {
         // Los números de la pantalla (el tope del folio y los saldos del pago) ya no valen: se vuelven a leer y la hoja enseña «Leyendo…»
-        // hasta tener el máximo de ahora.
+        // hasta tener el máximo de ahora. Por productos, igual: otra caja pudo devolver este cobro y lo marcado sale de los demás.
         void releerElCobro(queryClient, venueId, paymentId)
         if (orderId) queryClient.invalidateQueries({ queryKey: paqueteDelFolioKey(venueId, orderId) })
       }
@@ -432,21 +543,50 @@ export function IssueRefundSheet({
   ]
 
   // --- Footer state machine ---
-  // Los artículos se comparan contra la VENTA que queda (sin propina): la propina va aparte, en la casilla.
+  // Lo que cabe en este cobro sale como siempre aunque el reparto falle: nadie se queda sin reembolsar por él.
   const itemsCanProceedSelect =
-    selectedItemIds.size > 0 && itemsRefundAmount > 0 && cabeEnCentavos(itemsRefundAmount, remainingSaleAmount)
+    selectedItemIds.size > 0 && itemsRefundAmount > 0 && !calculandoReparto && !recalculandoReparto && (!!partes || cabeEnEsteCobro)
+  const porQueNoSeReparte =
+    calculandoReparto || recalculandoReparto
+      ? t('refund.split.loading', { defaultValue: 'Calculando de qué cobro sale…' })
+      : pideReparto && reparto.error
+        ? (rechazoDelServidor(reparto.error) ??
+          t('refund.split.failed', { defaultValue: 'No se pudo calcular de qué cobro sale cada parte. Se intenta otra vez solo.' }))
+        : vista?.reason === 'NEEDS_TERMINAL'
+          ? t('refund.split.needsTerminal', {
+              selected: Currency(itemsRefundAmount),
+              missing: Currency((vista.missingCents ?? 0) / 100),
+              defaultValue:
+                'Lo elegido suma {{selected}} y {{missing}} se pagaron con tarjeta en la terminal: esa parte se devuelve en la terminal, desde el cobro de la tarjeta. Quita productos o usa «Reembolsos por importe».',
+            })
+          : vista?.reason === 'ALL_RETURNED'
+            ? t('refund.split.allReturned', {
+                defaultValue: 'Ya se reembolsó toda la venta. Revisa que lo que lleva inventario haya regresado.',
+              })
+            : vista?.reason === 'NOT_ENOUGH'
+            ? t('refund.split.notEnough', {
+                selected: Currency(itemsRefundAmount),
+                remaining: Currency(itemsRefundAmount - (vista.missingCents ?? 0) / 100),
+                defaultValue:
+                  'Lo elegido suma {{selected}} y así sólo se pueden devolver {{remaining}} de esta cuenta. Quita productos o usa «Reembolsos por importe».',
+              })
+            : t('refund.items.exceeds', {
+                defaultValue: `Lo elegido suma ${Currency(itemsRefundAmount)} y de la venta de este cobro quedan ${Currency(remainingSaleAmount)} por devolver. Quita productos o usa «Reembolsos por importe».`,
+                selected: Currency(itemsRefundAmount),
+                remaining: Currency(remainingSaleAmount),
+              })
   const importeValido =
     tab === 'amount' ? !sinTope && parsedAmount > 0 && cabeEnCentavos(parsedAmount, maxPorImporte) : itemsCanProceedSelect
   const canFinalConfirm = !!reason && importeValido
   const importeDelBoton = Currency(tab === 'amount' ? parsedAmount : itemsTotal)
-  const textoDelBoton = caso
+  const textoDelBoton = seAnota && !aSuTarjeta
     ? importeValido
       ? t('refund.recordOnly.confirmAmount', { defaultValue: `Anotar reembolso de ${importeDelBoton}`, amount: importeDelBoton })
       : t('refund.recordOnly.confirm', { defaultValue: 'Anotar reembolso' })
     : importeValido
       ? t('refund.confirmAmount', { defaultValue: `Reembolsar ${importeDelBoton}`, amount: importeDelBoton })
       : t('refund.confirm', { defaultValue: 'Reembolsar' })
-  const filaDelMetodo = caso
+  const filaDelMetodo = casoAqui
     ? t('refund.recordOnly.paidWith', { defaultValue: 'Se cobró con' })
     : t('refund.amount.refundTo', { defaultValue: 'Reembolsar a' })
 
@@ -578,12 +718,12 @@ export function IssueRefundSheet({
               {yaAparecioOtro ? t('refund.card.appeared') : t('refund.card.noAnswer')}
             </p>
           )}
-          {caso && (
+          {casoAqui && (
             <p
               role="note"
               className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-200"
             >
-              {avisoDeRebote ? t(avisoDeRebote) : t(`refund.recordOnly.notice.${caso}`, { defaultValue: '' })}
+              {avisoDeRebote ? t(avisoDeRebote) : t(`refund.recordOnly.notice.${casoAqui}`, { defaultValue: '' })}
             </p>
           )}
           {creditoTexto && <p className="text-sm font-medium">{creditoTexto}</p>}
@@ -627,6 +767,7 @@ export function IssueRefundSheet({
               amountToRefund={itemsTotal}
               filaDelMetodo={filaDelMetodo}
               methodLabel={methodLabel}
+              partes={partes}
               reason={reason}
               onReasonChange={setReason}
               reasons={reasons}
@@ -676,14 +817,15 @@ export function IssueRefundSheet({
         {/* Footer — `flex-wrap`: en «Reabastecer existencias» van tres botones y a 375 px no caben en un renglón; sin él,
             la ventana se ensancha más que la pantalla y corta el importe de la fila (hz:fadcb147:D36). */}
         <div className="flex flex-wrap items-center justify-end gap-3 px-6 py-4 border-t border-border/60">
+          {tab === 'items' && itemStep !== 'restock' && yaDevueltas.length > 0 && <AvisoDeLaTerminal devueltas={yaDevueltas} t={t} />}
           {/* hz:28d26371:D3: sin esto el botón sólo se apagaba (cuenta dividida, o lo elegido con su servicio pasa de lo que queda). */}
-          {tab === 'items' && itemStep === 'select' && itemsRefundAmount > 0 && !itemsCanProceedSelect && (
-            <p role="status" className="basis-full text-sm text-destructive">
-              {t('refund.items.exceeds', {
-                defaultValue: `Lo elegido suma ${Currency(itemsRefundAmount)} y de la venta de este cobro quedan ${Currency(remainingSaleAmount)} por devolver. Quita productos o usa «Reembolsos por importe».`,
-                selected: Currency(itemsRefundAmount),
-                remaining: Currency(remainingSaleAmount),
-              })}
+          {/* También al confirmar: tras un «cambió», el botón espera al reparto nuevo y aquí se dice. */}
+          {tab === 'items' && itemStep !== 'restock' && itemsRefundAmount > 0 && !itemsCanProceedSelect && (
+            <p
+              role="status"
+              className={`basis-full text-sm ${calculandoReparto || recalculandoReparto ? 'text-muted-foreground' : 'text-destructive'}`}
+            >
+              {porQueNoSeReparte}
             </p>
           )}
           {tab === 'items' && itemStep === 'restock' && (
@@ -958,10 +1100,85 @@ function RestockBody({
   )
 }
 
+/** Lo que contestó el SERVIDOR al decir que no (4xx); `undefined` = no contestó, y no se sabe. */
+function rechazoDelServidor(error: unknown): string | undefined {
+  const respuesta = (error as { response?: { status?: number; data?: { message?: string } } } | null)?.response
+  return respuesta?.status && respuesta.status >= 400 && respuesta.status < 500 ? respuesta.data?.message || String(respuesta.status) : undefined
+}
+
+/** Lo que ya regresó de una tarjeta de esta cuenta y nadie ha dicho por qué productos fue: sin este aviso saldría dos veces. No bloquea. */
+function AvisoDeLaTerminal({ devueltas, t }: { devueltas: TarjetaDevuelta[]; t: (k: string, o?: any) => string }) {
+  const { formatDateTime } = useVenueDateTime()
+  return (
+    <div role="status" className="basis-full rounded-lg bg-amber-500/10 px-3 py-2 text-sm">
+      {devueltas.map(d => (
+        <p key={d.refundPaymentId ?? d.paymentId}>
+          {t('refund.split.returnedOnTerminal', {
+            amount: Currency((d.saleCents + d.tipCents) / 100),
+            card: d.last4 ? ` •••• ${d.last4}` : '',
+            when: formatDateTime(d.returnedAt),
+            defaultValue: 'Ya se reembolsaron {{amount}} de la tarjeta{{card}} ({{when}}).',
+          })}
+        </p>
+      ))}
+      <p>
+        {devueltas.some(d => d.fits)
+          ? t('refund.split.finishOnPos', {
+              defaultValue: 'Si fue por estos productos, no lo reembolses aquí completo: termina en el punto de venta (Transacciones), que sólo saca lo que falta.',
+            })
+          : t('refund.split.notAgain', { defaultValue: 'Si fue por estos productos, ese dinero ya quedó registrado: no lo reembolses ni lo anotes otra vez.' })}
+      </p>
+    </div>
+  )
+}
+
+/** De qué cobro sale cada peso y quién lo entrega: cada parte regresa por su medio. */
+function PartesDelReembolso({
+  partes,
+  conPropina,
+  t,
+}: {
+  partes: ParteDelReembolso[]
+  conPropina: boolean
+  t: (k: string, o?: any) => string
+}) {
+  const queHacer = (p: ParteDelReembolso) =>
+    p.refundToGiftCardBalance
+      ? t('refund.split.giftCard', { defaultValue: 'Regresa a su tarjeta de regalo.' })
+      : p.method === 'CASH'
+        ? t('refund.split.cash', { defaultValue: 'Sale de la caja.' })
+        : p.method === 'BANK_TRANSFER' || p.method === 'TRANSFER'
+          ? t('refund.split.transfer', { defaultValue: 'Tú le haces la transferencia.' })
+          : t('refund.split.other', { defaultValue: 'Devuélveselo tú por ese mismo medio.' })
+  return (
+    <div>
+      <p className="font-medium">
+        {partes.length === 1
+          ? t('refund.split.headingOther', { defaultValue: 'Sale de otro cobro de esta cuenta' })
+          : t('refund.split.heading', { count: partes.length, defaultValue: `Sale de ${partes.length} cobros de esta cuenta` })}
+      </p>
+      <ul className="mt-2 space-y-2">
+        {partes.map(p => (
+          <li key={p.paymentId} className="flex items-start justify-between gap-3">
+            <span className="min-w-0">
+              <span className="block">{p.label || etiquetaDeMetodo(p.method, t)}</span>
+              <span className="block text-xs text-muted-foreground">{queHacer(p)}</span>
+            </span>
+            <span className="font-medium tabular-nums whitespace-nowrap">
+              {Currency((p.saleCents + (conPropina ? p.tipCents : 0)) / 100)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function ConfirmBody({
   amountToRefund,
   filaDelMetodo,
   methodLabel,
+  partes,
   reason,
   onReasonChange,
   reasons,
@@ -975,6 +1192,8 @@ function ConfirmBody({
   /** «Reembolsar a», o «Se cobró con» si aquí sólo se anota. */
   filaDelMetodo: string
   methodLabel: string
+  /** hz:801a9cf9:D2: si sale de otros cobros de la cuenta, cuánto de cada uno. */
+  partes?: ParteDelReembolso[]
   reason: Reason | ''
   onReasonChange: (r: Reason) => void
   reasons: { value: Reason; label: string }[]
@@ -992,7 +1211,10 @@ function ConfirmBody({
         </h3>
       </div>
       <div className="rounded-lg border border-border/60 divide-y divide-border/60 text-sm">
-        <Row label={filaDelMetodo} value={<span>{methodLabel}</span>} />
+        <Row
+          label={filaDelMetodo}
+          value={partes ? <PartesDelReembolso partes={partes} conPropina={includeTip} t={t} /> : <span>{methodLabel}</span>}
+        />
         <Row
           label={t('refund.amount.importe', { defaultValue: 'Importe' })}
           value={
@@ -1041,7 +1263,7 @@ function ConfirmBody({
             </div>
             <div className="text-xs text-muted-foreground mt-0.5">
               {includeTip
-                ? t('refund.items.includeTipOn', { defaultValue: 'Se reembolsa también la propina del cobro.' })
+                ? t('refund.items.includeTipOn', { defaultValue: 'Se reembolsa también la propina.' })
                 : t('refund.items.includeTipOff', {
                     defaultValue: 'Solo se reembolsan los productos; la propina queda intacta.',
                   })}
@@ -1230,8 +1452,8 @@ function TabButton({
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex items-center">
-      <div className="w-1/3 px-4 py-3 bg-muted/30 text-muted-foreground text-sm">{label}</div>
+    <div className="flex">
+      <div className="flex w-1/3 items-center px-4 py-3 bg-muted/30 text-muted-foreground text-sm">{label}</div>
       <div className="flex-1 px-4 py-3 text-sm">{value}</div>
     </div>
   )
