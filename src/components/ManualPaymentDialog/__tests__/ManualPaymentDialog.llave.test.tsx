@@ -172,5 +172,7 @@ it('hz:15ec4b14:D3 — al registrarlo, la tabla y los números de Transacciones 
   const lecturas = ['orders-infinite', 'orders-summary', 'pay-later-summary', 'payments-infinite', 'payments-summary']
   lecturas.forEach(l => client.setQueryData([l, 'v1'], {}))
   await registrar(user, '100', 1)
-  await waitFor(() => expect(lecturas.filter(l => !client.getQueryState([l, 'v1'])?.isInvalidated)).toEqual([]))
+  // Las listas vuelven a empezar (sin datos); los números quedan viejos.
+  const alDia = (l: string) => client.getQueryData([l, 'v1']) !== undefined && !client.getQueryState([l, 'v1'])?.isInvalidated
+  await waitFor(() => expect(lecturas.filter(alDia)).toEqual([]))
 })

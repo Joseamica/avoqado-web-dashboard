@@ -58,9 +58,10 @@ import { formatOrderNumber } from '@/utils/orderStatus'
 import { ItemsSection } from './components/sections/ItemsSection'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryFunction } from '@tanstack/react-query'
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
+import { ListaEnPausa } from '@/components/lista-en-pausa'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, ArrowUpDown, Clock, Download, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -191,7 +192,6 @@ export default function Orders() {
   const [searchTerm, setSearchTerm] = useState('')
   const debouncedSearchTerm = useDebounce(searchTerm, 300)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
-  const raiz = useRef<HTMLDivElement>(null)
   const [selectedOrders, setSelectedOrders] = useState<Order[]>([])
   const [clearSelectionTrigger, setClearSelectionTrigger] = useState(0)
   const [exportOpen, setExportOpen] = useState(false)
@@ -300,12 +300,14 @@ export default function Orders() {
   // Con la lista en pausa (abajo, `listQuery`, que es quien vuelve a pintar) los números de las otras pestañas tampoco se mueven: toda la
   // pantalla es de un mismo momento. Al salir de la pausa se piden solos.
   const enPausa = estaEnPausa(queryClient.getQueryState(llaveDeLaLista))
+  // Se vuelve a mirar al momento de pedir: entre el toque de «Cargar más» y la pintada, otra vuelta pendiente todavía los movía.
+  const enVivo = (hacenFalta: boolean) => !enPausa && hacenFalta && (() => !estaEnPausa(queryClient.getQueryState(llaveDeLaLista)))
   const opcionesDelGeneral = { ...resumenDePedidos(venueId, filtrosDelResumen, conAnulados), meta }
   const opcionesDeCancelados = { ...resumenDeCancelados(venueId, filtrosDelResumen), meta }
   const opcionesDeActivos = { ...resumenDeActivos(venueId, filtrosDelResumen, conAnulados), meta }
   const summaryQuery = useQuery({
     ...opcionesDelGeneral,
-    enabled: !enPausa && (conAnulados || activeStatusTab === 'active' || activeStatusTab === 'cancelled'),
+    enabled: enVivo(conAnulados || activeStatusTab === 'active' || activeStatusTab === 'cancelled'),
     // Con el filtro, la confirmación sale de una respuesta de AHORA (abajo): una llave ya guardada se vuelve a preguntar siempre.
     staleTime: conAnulados ? 0 : 30 * 1000,
     retry: 1,
@@ -346,7 +348,7 @@ export default function Orders() {
   // al tocarla, desde cualquier pestaña y con el filtro prendido o no.
   const cancelledSummaryQuery = useQuery({
     ...opcionesDeCancelados,
-    enabled: !enPausa && activeStatusTab !== 'cancelled',
+    enabled: enVivo(activeStatusTab !== 'cancelled'),
     staleTime: 30 * 1000,
     retry: 1,
     refetchOnWindowFocus: false,
@@ -356,7 +358,7 @@ export default function Orders() {
   // marca del SERVIDOR, no se pinta, igual que el general.
   const activeSummaryQuery = useQuery({
     ...opcionesDeActivos,
-    enabled: !enPausa && activeStatusTab !== 'active',
+    enabled: enVivo(activeStatusTab !== 'active'),
     staleTime: 30 * 1000,
     retry: 1,
     refetchOnWindowFocus: false,
@@ -1168,7 +1170,7 @@ export default function Orders() {
   }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm, conAnulados, tipFilter, totalFilter, t, term])
 
   return (
-    <div ref={raiz} className={`p-4 bg-background text-foreground`}>
+    <div className={`p-4 bg-background text-foreground`}>
       <div className="flex flex-wrap lg:flex-nowrap items-start justify-between gap-4 mb-6">
         <PageTitleWithInfo
           title={t('title')}
@@ -1232,24 +1234,7 @@ export default function Orders() {
         </div>
       )}
 
-      {enPausa && (
-        <div
-          role="status"
-          className="sticky top-0 z-20 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-input bg-muted px-4 py-2 text-sm"
-        >
-          <span>{tCommon('infiniteScroll.paused')}</span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              releerVentasYPagos(queryClient, venueId)
-              raiz.current?.scrollIntoView?.()
-            }}
-          >
-            {tCommon('infiniteScroll.refresh')}
-          </Button>
-        </div>
-      )}
+      {enPausa && <ListaEnPausa onRefresh={() => releerVentasYPagos(queryClient, venueId)} />}
 
       <DataTable
         // Esperando la confirmación de «Con productos anulados»: la tabla carga; si el resumen falló, el aviso (con «Reintentar»)

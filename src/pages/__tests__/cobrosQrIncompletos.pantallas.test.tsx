@@ -77,7 +77,10 @@ vi.mock('@/context/BreadcrumbContext', async original => ({
   useBreadcrumb: () => ({ setCustomSegment: () => {}, clearCustomSegment: () => {} }),
 }))
 vi.mock('@/context/SocketContext', () => ({ useSocket: () => ({ socket: null, isConnected: false }), SocketProvider: ({ children }: { children: ReactNode }) => <>{children}</> }))
-vi.mock('@/hooks/use-socket-events', () => ({ useSocketEvents: () => undefined }))
+vi.mock('@/hooks/use-socket-events', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/use-socket-events')>()),
+  useSocketEvents: () => undefined,
+}))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => <div data-testid="filtro-fechas" /> }))

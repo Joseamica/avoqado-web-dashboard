@@ -103,7 +103,10 @@ vi.mock('@/context/SocketContext', () => ({
   useSocket: () => ({ socket: null, isConnected: false }),
   SocketProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
-vi.mock('@/hooks/use-socket-events', () => ({ useSocketEvents: () => undefined }))
+vi.mock('@/hooks/use-socket-events', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/use-socket-events')>()),
+  useSocketEvents: () => undefined,
+}))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 // El selector de verdad tiene su propia prueba (date-range-picker.zona.test.tsx): aquí sólo dice con qué hora del corte se montó.

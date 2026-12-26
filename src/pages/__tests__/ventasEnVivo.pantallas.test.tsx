@@ -4,7 +4,7 @@
  *
  * La pantalla, la tabla, las fechas y TanStack son de verdad; se fingen la red (`@/api`), el socket y quién mira.
  */
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, focusManager, onlineManager, useQuery } from '@tanstack/react-query'
 import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactElement, ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
@@ -34,6 +34,8 @@ const m = vi.hoisted(() => {
     comisiones: null as null | Promise<void>,
     /** Mientras no se suelte, la tabla no contesta. */
     lista: null as null | Promise<void>,
+    /** Mientras no se suelte, los números no contestan. */
+    resumen: null as null | Promise<void>,
     /** Los avisos de «ya se ve el final de la tabla» que esperan. */
     alFinal: new Set<() => void>(),
     /** Pagos cuya comisión todavía no se calcula. */
@@ -84,6 +86,7 @@ vi.mock('@/api', () => {
   }
   const get = async (url: string, config?: { params?: Params }) => {
     m.pedidas.push({ url, params: config?.params ?? {} })
+    if (/\/summary$/.test(url) && m.resumen) await m.resumen
     if (/\/orders\/summary$/.test(url)) {
       const n = config?.params?.statuses === 'CANCELLED' ? 0 : m.ventas
       const groups = n ? [{ status: 'COMPLETED', count: n, total: 100 * n, tipAmount: 0 }] : []
@@ -166,7 +169,7 @@ vi.mock('react-i18next', async original => ({
 
 import Orders from '@/pages/Order/Orders'
 import Payments from '@/pages/Payment/Payments'
-import { releerVentasYPagos } from '@/hooks/use-socket-events'
+import { releerVentasYPagos, useSocketEvents } from '@/hooks/use-socket-events'
 
 Element.prototype.hasPointerCapture = () => false
 Element.prototype.setPointerCapture = () => {}
@@ -211,6 +214,7 @@ beforeEach(() => {
   m.pedidas = []
   m.comisiones = null
   m.lista = null
+  m.resumen = null
   m.alFinal.clear()
   m.sinComision = []
   Object.keys(m.manejadores).forEach(k => delete m.manejadores[k])
@@ -292,6 +296,97 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     await waitFor(() => expect(casillas()).toHaveLength(2))
   })
 
+  const bajar = () => act(() => [...m.alFinal].forEach(fn => fn()))
+  const primera = () => casillas()[0].closest('tr')!.textContent
+  const seVeEnPausa = () => screen.queryByText('infiniteScroll.paused') !== null
+
+  it('con más de una página la lista y sus números se quedan quietos; «Actualizar» vuelve a la primera, y otra vez en vivo', async () => {
+    m.ventas = 150
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    expect(seVeEnPausa()).toBe(false)
+    bajar()
+    await waitFor(() => expect(casillas()).toHaveLength(150))
+    expect(seVeEnPausa()).toBe(true)
+    const antes = [pedidas(lista).length, pedidas(resumen).length]
+    m.ventas = 151
+    avisar('payment_completed')
+    avisar('connect', undefined)
+    await pasar(121_000)
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+    focusManager.setFocused(undefined)
+    await pasar(100)
+    expect([pedidas(lista).length, pedidas(resumen).length]).toEqual(antes)
+    fireEvent.click(screen.getByText('infiniteScroll.refresh'))
+    await waitFor(() => expect(primera()).toContain('$15,100.00'))
+    expect(casillas()).toHaveLength(100)
+    expect(seVeEnPausa()).toBe(false)
+    expect(pedidas(resumen).length).toBeGreaterThan(antes[1])
+    m.ventas = 152
+    avisar('payment_completed')
+    await pasar(2_100)
+    await waitFor(() => expect(primera()).toContain('$15,200.00'))
+  })
+
+  it('vendiendo sin parar y con respuestas lentas, «Cargar más» se ofrece y va primero', async () => {
+    m.ventas = 150
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    m.lista = new Promise<void>(() => {})
+    avisar('payment_completed')
+    await pasar(2_100)
+    expect(m.alFinal.size).toBeGreaterThan(0)
+    m.lista = null
+    bajar()
+    await waitFor(() => expect(casillas()).toHaveLength(150))
+  })
+
+  it('un pago manual con la lista en pausa la regresa a la primera página, con el pago a la vista', async () => {
+    m.ventas = 150
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    bajar()
+    await waitFor(() => expect(casillas()).toHaveLength(150))
+    m.ventas = 151
+    act(() => releerVentasYPagos(client, 'v1'))
+    await waitFor(() => expect(primera()).toContain('$15,100.00'))
+    expect(casillas()).toHaveLength(100)
+  })
+
+  it('🔴 lo que uno hace aquí no se pierde por seguir bajando a media lectura (Codex D2 r9 · H2)', async () => {
+    m.ventas = 150
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    let soltar = () => {}
+    m.lista = new Promise<void>(r => (soltar = r))
+    m.ventas = 151
+    act(() => releerVentasYPagos(client, 'v1'))
+    bajar()
+    m.lista = null
+    soltar()
+    await waitFor(() => expect(primera()).toContain('$15,100.00'))
+    bajar()
+    await waitFor(() => expect(casillas()).toHaveLength(151))
+  })
+
+  it('muchos avisos durante una lectura lenta dejan UNA relectura pendiente, no una por aviso', async () => {
+    await abrir()
+    let soltar = () => {}
+    m.lista = new Promise<void>(r => (soltar = r))
+    for (let i = 0; i < 6; i++) {
+      avisar('payment_completed')
+      await pasar(2_100)
+    }
+    const antes = pedidas(lista).length
+    m.lista = null
+    soltar()
+    await pasar(3_000)
+    expect(pedidas(lista)).toHaveLength(antes + 1)
+  })
+
   it('el pago manual sale aunque la primera lectura de la tabla siguiera en camino', async () => {
     let soltar = () => {}
     m.lista = new Promise<void>(r => (soltar = r))
@@ -301,9 +396,8 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     act(() => releerVentasYPagos(client, 'v1'))
     m.lista = null
     soltar()
-    await waitFor(() => expect(casillas().length).toBeGreaterThan(0))
-    await pasar(2_100)
-    await waitFor(() => expect(casillas()).toHaveLength(2))
+    await pasar(1_000)
+    expect(casillas()).toHaveLength(2)
   })
 
   it('una lectura atorada no hace repetir las demás', async () => {
@@ -352,63 +446,62 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
   })
 })
 
-describe('Transacciones · con más de una página cargada sigue en vivo', () => {
-  it('bajar por la tabla mientras se relee no se come la venta nueva', async () => {
-    m.ventas = 150
-    pintar(<Payments />)
-    await waitFor(() => expect(casillas()).toHaveLength(100))
-    let soltar = () => {}
-    m.lista = new Promise<void>(r => (soltar = r))
-    m.ventas = 151
+it('Historial de ventas · 🔴 números que ya venían, con otra vuelta pendiente, no mueven la pantalla en pausa (Codex D2 r9 · H3)', async () => {
+  m.ventas = 150
+  pintar(<Orders />)
+  await waitFor(() => expect(casillas()).toHaveLength(100))
+  await pasar(50)
+  let soltar = () => {}
+  m.resumen = new Promise<void>(r => (soltar = r))
+  for (let i = 0; i < 2; i++) {
     avisar('payment_completed')
     await pasar(2_100)
-    // A media relectura no se pide otra página (la cancelaría): se vuelve a ofrecer al terminar.
-    expect(m.alFinal.size).toBe(0)
-    m.lista = null
-    soltar()
-    await waitFor(() => expect(casillas()[0].closest('tr')!.textContent).toContain('$15,100.00'))
-    act(() => [...m.alFinal].forEach(fn => fn()))
-    await waitFor(() => expect(casillas()).toHaveLength(151))
-  })
-
-  it('con más de una página cargada relee cada 15 s, no cada 2: cada vuelta las pide todas', async () => {
-    m.ventas = 150
-    pintar(<Payments />)
-    await waitFor(() => expect(casillas()).toHaveLength(100))
-    act(() => [...m.alFinal].forEach(fn => fn()))
-    await waitFor(() => expect(casillas()).toHaveLength(150))
-    const antes = pedidas(/\/v1\/payments$/).length
-    avisar('payment_completed')
-    await pasar(14_000)
-    expect(pedidas(/\/v1\/payments$/)).toHaveLength(antes)
-    await pasar(1_100)
-    await waitFor(() => expect(pedidas(/\/v1\/payments$/)).toHaveLength(antes + 2))
-  })
+  }
+  const pedidos = pedidas(/\/orders\/summary$/).length
+  // Sin `act`, como un toque de verdad: la vuelta pendiente se decide ANTES de que React pinte la pausa.
+  ;[...m.alFinal].forEach(fn => fn())
+  await waitFor(() => expect(casillas()).toHaveLength(150))
+  const pantalla = document.body.textContent
+  m.ventas = 170
+  m.resumen = null
+  soltar()
+  await pasar(3_000)
+  expect(document.body.textContent).toBe(pantalla)
+  expect(pedidas(/\/orders\/summary$/)).toHaveLength(pedidos)
 })
 
-describe('Historial de ventas · con más de una página cargada la lista se queda quieta', () => {
-  const lista = /\/v1\/orders$/
-  it('ni un aviso, ni la reconexión, ni el respaldo de cada minuto la releen; «Actualizar» sí, y vuelve a estar en vivo', async () => {
-    m.ventas = 150
-    pintar(<Orders />)
-    await waitFor(() => expect(casillas()).toHaveLength(100))
-    act(() => [...m.alFinal].forEach(fn => fn()))
-    await waitFor(() => expect(casillas()).toHaveLength(150))
-    const antes = { lista: pedidas(lista).length, resumen: pedidas(/\/orders\/summary$/).length }
-    m.ventas = 151
-    avisar('payment_completed')
-    avisar('connect', undefined)
-    await pasar(121_000)
-    expect({ lista: pedidas(lista).length, resumen: pedidas(/\/orders\/summary$/).length }).toEqual(antes)
-    expect(casillas()).toHaveLength(150)
-    fireEvent.click(screen.getByText('infiniteScroll.refresh'))
-    await waitFor(() => expect(casillas()[0]?.closest('tr')!.textContent).toContain('$15,100.00'))
-    expect(casillas()).toHaveLength(100)
-    m.ventas = 152
+it('una lectura atorada no detiene a las demás de su misma familia (los números de «Cancelados» y los de «Todos»)', async () => {
+  const veces = vi.fn().mockResolvedValue(1)
+  function Pantalla() {
+    useSocketEvents('v1', ['orders-summary'])
+    useQuery({ queryKey: ['orders-summary', 'v1', 'todos'], queryFn: veces })
+    useQuery({ queryKey: ['orders-summary', 'v1', 'cancelados'], queryFn: () => new Promise(() => {}) })
+    return null
+  }
+  pintar(<Pantalla />)
+  await waitFor(() => expect(veces).toHaveBeenCalledTimes(1))
+  for (let i = 2; i <= 4; i++) {
     avisar('payment_completed')
     await pasar(2_100)
-    await waitFor(() => expect(casillas()[0].closest('tr')!.textContent).toContain('$15,200.00'))
-  })
+    expect(veces).toHaveBeenCalledTimes(i)
+  }
+})
+
+it('cerrar sesión a media lectura, con otra vuelta pendiente, no la deja dando vueltas (congelaba la pestaña)', async () => {
+  const pedir = vi.fn(() => new Promise<number>(() => {}))
+  function Pantalla() {
+    useSocketEvents('v1', ['orders-summary'])
+    useQuery({ queryKey: ['orders-summary', 'v1'], queryFn: pedir })
+    return null
+  }
+  pintar(<Pantalla />)
+  await waitFor(() => expect(pedir).toHaveBeenCalledTimes(1))
+  avisar('payment_completed')
+  await pasar(2_100)
+  cleanup()
+  client.clear()
+  await pasar(100)
+  expect(pedir).toHaveBeenCalledTimes(1)
 })
 
 describe('Transacciones · la comisión no parpadea al entrar un cobro', () => {
