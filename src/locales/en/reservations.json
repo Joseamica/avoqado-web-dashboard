@@ -562,7 +562,7 @@
     "settingsLinkDescription": "Enable or disable online booking and configure required fields there.",
     "goToSettings": "Go to Settings",
     "customize": "Customize your widget",
-    "customizeDescription": "Choose language, theme, and display mode. The code snippet updates live.",
+    "customizeDescription": "Choose language, theme, and display mode. The code snippet updates live. If your site is dark, choose the “Dark” theme.",
     "fields": {
       "locale": "Language",
       "theme": "Theme",
@@ -573,7 +573,7 @@
       "en": "English"
     },
     "themes": {
-      "auto": "Auto (system)",
+      "auto": "Auto",
       "light": "Light",
       "dark": "Dark"
     },
@@ -589,7 +589,7 @@
     "wordpressDescription": "Use this shortcode in any page, post, or widget after installing the Avoqado Booking Plugin.",
     "wordpressPluginNote": "Download the Avoqado Booking Plugin from our developer portal to enable shortcode support.",
     "iframe": "iframe Snippet",
-    "iframeDescription": "For sites that allow iframes but block third-party <script> tags. The widget loads from our CDN inside an isolated frame.",
+    "iframeDescription": "For sites that allow iframes but block third-party <script> tags. Customers pick the service or class on your site and finish on your booking page, which opens in a new tab.",
     "linkButton": "Booking Button (restrictive sites)",
     "linkButtonDescription": "For ultra-restricted hosts (managed WordPress, GoDaddy Managed, WordPress.com Free) that strip iframes and scripts. The button opens the widget in a new tab.",
     "linkButtonNote": "Use this only if both the HTML snippet and iframe fail to render after publishing.",
@@ -598,13 +598,13 @@
     "flowStep1Title": "Start with the regular HTML snippet",
     "flowStep1Description": "Works on custom sites (React, Next.js, HTML), Wix, Squarespace, Shopify and most self-hosted WordPress. If it shows up in production, you're done.",
     "flowStep2Title": "If it doesn't render, try the iframe",
-    "flowStep2Description": "If your host blocks third-party <script> tags but allows iframes (some managed WordPress, certain page builders), the iframe embeds the full widget for you.",
+    "flowStep2Description": "If your host blocks third-party <script> tags but allows iframes (some managed WordPress, certain page builders), use the iframe: it shows your services and classes, and tapping one opens your booking page in a new tab.",
     "flowStep3Title": "Still nothing? Use the booking button",
     "flowStep3Description": "Some restrictive hosts (managed WordPress like BUQ/WDesignKit, GoDaddy Managed, WordPress.com Free) strip iframes, scripts and custom elements at save time. The button is a plain <a> link that survives and opens the widget in a new tab.",
     "npm": "npm Package",
     "npmDescription": "For React, Vue, or Angular projects — import as a Web Component.",
     "preview": "Live Preview",
-    "previewDescription": "This is how your booking page looks to customers. The widget on external sites looks identical.",
+    "previewDescription": "This is how your booking page looks to customers.",
     "openPreview": "Open in new tab",
     "publicPages": {
       "title": "Public booking pages",
