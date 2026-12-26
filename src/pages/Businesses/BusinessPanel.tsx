@@ -11,6 +11,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAuth } from '@/context/AuthContext'
 import { useBusinessPanel, type PanelScope } from '@/hooks/useBusinessPanel'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
+import { negociosPropios } from '@/lib/permissions/organizationOwner'
 import { cn } from '@/lib/utils'
 import type { PanelDeNegocios } from '@/services/businessPanel.service'
 import { StaffRole } from '@/types'
@@ -44,9 +45,10 @@ export function BusinessPanel(props: Props) {
 function Panel({ scope, onOpenVenue }: Props) {
   const { t, i18n } = useTranslation('businesses')
   const { user, allVenues } = useAuth()
-  // Donde es dueño, según la sesión; la del SUPERADMIN no trae puesto en cada sucursal.
+  // Donde es dueño, según la sesión; el SUPERADMIN, en todas.
+  const propios = negociosPropios(user, allVenues)
   const enSesion = allVenues
-    .filter(v => user?.role === StaffRole.SUPERADMIN || v.role === StaffRole.OWNER)
+    .filter(v => user?.role === StaffRole.SUPERADMIN || propios.has(v.organizationId))
     .filter(v => scope.kind === 'ALL' || v.organizationId === scope.organizationId)
   const [vista, escribirVista] = useVistaDelPanel(enSesion.map(v => v.timezone))
   // Lo que pide «Ver cuáles»: las del aviso, arriba y con su hora. Dura hasta que se cambia el orden o la fecha.
@@ -63,14 +65,18 @@ function Panel({ scope, onOpenVenue }: Props) {
   const [completo, setCompleto] = useState<{ panel: PanelDeNegocios; fechas: string } | null>(null)
   // Todas las que han salido en alguna: una cerrada sólo viene en las fechas en que vendió, y al cambiarlas tiene que seguir elegida.
   const [nombres, setNombres] = useState(new Map<string, string>())
-  // La dirección puede traer sucursales que no son suyas, y con una sola el SERVIDOR no contesta nada.
+  // Lo elegido se pide tal cual: una cerrada que hoy no sale también es suya, y aquí nadie la conoce. La dirección puede traer una
+  // ajena, y con una sola el SERVIDOR no contesta nada: entonces se quitan las que nadie reconoce, una vez por selección.
+  const pedidas = vista.venueIds?.join()
+  const [rechazadas, setRechazadas] = useState<string>()
   const suyas = completo ? nombres : new Set(enSesion.map(v => v.id))
-  const elegidas = vista.venueIds?.filter(id => suyas.has(id))
+  const elegidas = pedidas === rechazadas ? vista.venueIds?.filter(id => suyas.has(id)) : vista.venueIds
   const venueIds = elegidas?.length ? elegidas : undefined
   const { period, from, to } = vista
 
   const lectura = useBusinessPanel(scope, { period, from, to, venueIds })
   const { panel, estado, actualizando, noSeActualizo, reintentar, reintentando } = lectura
+  if (lectura.sinPermiso && pedidas !== rechazadas) setRechazadas(pedidas)
   // Al recargar con unas elegidas todavía no hay lista completa: se pide una vez.
   const todas = useBusinessPanel(scope, { period, from, to }, !!venueIds && !completo)
 
@@ -110,9 +116,9 @@ function Panel({ scope, onOpenVenue }: Props) {
       setNombres(new Map([...nombres, ...entera.panel.venues.map(v => [v.venueId, v.name] as const)]))
     }
   }
-  // Si la de todas no llega, con las elegidas todavía se puede regresar a «Todas».
+  // Mientras la de todas no llega sólo se conocen las elegidas; al abrir el filtro se vuelve a pedir.
   const opciones = completo?.panel ?? panel
-  const listaAlDia = !completo || completo.fechas === fechas.join()
+  const listaAlDia = completo?.fechas === fechas.join()
 
   // El SERVIDOR de antes no tiene esta ruta ni manda `businessPanel`, y «/» abre su sucursal. Con el campo, «/» regresaría aquí.
   if (lectura.sinRuta && scope.kind === 'ORGANIZATION' && user && user.businessPanel === undefined) return <Navigate to="/" replace />
@@ -243,7 +249,7 @@ function Encabezado({
           <>
             <span aria-hidden>·</span>
             <span role="status" className="font-medium text-destructive">
-              {t('loadFailed')}
+              {t('refreshFailed')}
             </span>
             <span aria-hidden>·</span>
             <Button variant="link" className="h-10 p-0 md:h-auto" disabled={reintentando} onClick={onRetry}>

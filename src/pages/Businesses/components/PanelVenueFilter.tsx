@@ -24,7 +24,7 @@ export function PanelVenueFilter({
   elegidas?: string[]
   /** `panel` sólo trae las elegidas y las demás vienen en camino. */
   esperando: boolean
-  /** `panel` es de las fechas que se ven. Si no, puede faltarle una: marcar todas las que trae no es «Todas». */
+  /** `panel` trae todas las de las fechas que se ven. Si no, puede faltarle una: marcar todas las que trae no es «Todas». */
   alDia: boolean
   /** La lista de las fechas que se ven viene en camino. */
   cargando: boolean
@@ -39,11 +39,16 @@ export function PanelVenueFilter({
   }))
   // Lo que se aplica es lo que se ve marcado.
   const marcadas = opciones.map(o => o.value).filter(id => !elegidas || elegidas.includes(id))
-  const cuales = !elegidas
-    ? t('venues.all')
-    : elegidas.length === 1
-      ? (panel.venues.find(v => v.venueId === elegidas[0])?.name ?? nombres.get(elegidas[0]))
-      : String(elegidas.length)
+  // De una cerrada que no ha salido desde que se abrió la página no se sabe el nombre.
+  const nombre = elegidas?.length === 1 && (panel.venues.find(v => v.venueId === elegidas[0])?.name ?? nombres.get(elegidas[0]))
+  const cuales = !elegidas ? t('venues.all') : nombre || String(elegidas.length)
+  const aplicar = (valores: string[]) => {
+    const todas = alDia && valores.length === opciones.length
+    // «Aplicar» sin tocar nada no puede quitar las elegidas que aquí no se ven, ni volverlas «Todas».
+    const sinTocar = valores.length === marcadas.length && valores.every(id => marcadas.includes(id))
+    if (sinTocar && (!todas || marcadas.length < (elegidas?.length ?? 0))) return
+    onElegir(todas ? undefined : valores)
+  }
   return (
     <Popover
       open={abierto}
@@ -71,7 +76,7 @@ export function PanelVenueFilter({
             title={t('venues.title')}
             options={opciones}
             selectedValues={marcadas}
-            onApply={valores => onElegir(alDia && valores.length === opciones.length ? undefined : valores)}
+            onApply={aplicar}
             onClose={() => setAbierto(false)}
             searchable={opciones.length > 8}
             searchPlaceholder={t('venues.search')}

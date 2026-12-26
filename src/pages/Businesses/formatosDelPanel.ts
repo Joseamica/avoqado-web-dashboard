@@ -98,7 +98,8 @@ function formatosDelPanel(panel: PanelDeNegocios, deOtroDia: boolean, t: TFuncti
       const d = instante(lastSaleAt, timezone)
       const minutos = Math.max(1, Math.floor((Date.parse(panel.asOf) - d.toMillis()) / 60_000))
       if (minutos < 60 && !deOtroDia) return t('table.minutesAgo', { count: minutos })
-      if (esDeHoy(d) && !deOtroDia) return reloj(d)
+      // La de la 1 de la mañana es del día de negocio anterior, pero sigue siendo de hoy: «26 dic» el mismo 26 no dice nada.
+      if ((esDeHoy(d) || d.hasSame(instante(panel.asOf, timezone), 'day')) && !deOtroDia) return reloj(d)
       return d.year === anioDeHoy ? fecha(d, 'd LLL', 'LLL d') : fecha(d, 'd LLL yyyy', 'LLL d, yyyy')
     },
     barra: (llave: string, unidad: Cubeta) => {

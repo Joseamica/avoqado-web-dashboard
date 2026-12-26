@@ -4,6 +4,7 @@
     "one": "Todas mis sucursales"
   },
   "loadFailed": "No se pudo cargar",
+  "refreshFailed": "No se pudo actualizar",
   "retry": "Reintentar",
   "retrying": "Cargando…",
   "nd": "N/D",

@@ -4,6 +4,7 @@
     "one": "All my locations"
   },
   "loadFailed": "Couldn't load",
+  "refreshFailed": "Couldn't update",
   "retry": "Retry",
   "retrying": "Loading…",
   "nd": "N/A",

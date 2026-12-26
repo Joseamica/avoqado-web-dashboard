@@ -43,6 +43,8 @@ export function useBusinessPanel(scope: PanelScope, query: PanelQuery, enabled =
     /** Lo que se ve es de otras fechas o sucursales, mientras llega lo pedido. */
     actualizando: estado === 'listo' && q.isPlaceholderData,
     noSeActualizo: q.isRefetchError,
+    /** El SERVIDOR contestó que no son suyas (403). */
+    sinPermiso: q.data === null,
     /** El SERVIDOR no conoce esta ruta (404). */
     sinRuta: (q.error as { response?: { status?: number } } | null)?.response?.status === 404,
     /** Otro toque no cancela la que va en camino: con una respuesta lenta, nunca llegaría. */

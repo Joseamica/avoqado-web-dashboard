@@ -492,12 +492,12 @@ describe('BusinessPanel', () => {
     expect(screen.getByText(/Se muestran 3 de 501/)).not.toHaveTextContent(/negocio/)
   })
 
-  it('si falla el refresco, las cifras se quedan y junto a su hora dice «No se pudo cargar · Reintentar»', async () => {
+  it('si falla el refresco, las cifras se quedan y junto a su hora dice «No se pudo actualizar · Reintentar»', async () => {
     const { cliente } = await abrir()
     m.get.mockRejectedValue(PLAZO_VENCIDO)
     await act(() => cliente.refetchQueries())
 
-    const aviso = (await screen.findByText('No se pudo cargar')).parentElement!
+    const aviso = (await screen.findByText('No se pudo actualizar')).parentElement!
     expect(within(aviso).getByText(/Actualizado a las 4:02 p\. m\./)).toBeInTheDocument()
     expect(rendimiento().getByText('$48,250')).toBeInTheDocument()
 
@@ -512,7 +512,7 @@ describe('BusinessPanel', () => {
 
     await llega(panel({ asOf: '2027-01-15T22:07:00Z' }))
     expect(await screen.findByText(/Actualizado a las 4:07 p\. m\./)).toBeInTheDocument()
-    expect(screen.queryByText('No se pudo cargar')).not.toBeInTheDocument()
+    expect(screen.queryByText('No se pudo actualizar')).not.toBeInTheDocument()
   })
 
   it('avisos o productos sin leer: su «Reintentar» también se apaga y dice «Cargando…»', async () => {
@@ -713,6 +713,18 @@ describe('BusinessPanel', () => {
     expect(within(renglon('Puerto')).getByText(/última\sventa\sN\/D/)).toBeInTheDocument()
     expect(within(renglon('Jardín')).getAllByText(/Sin ventas/).length).toBeGreaterThan(0)
     expect(renglon('Jardín').textContent).not.toContain('N/D')
+  })
+
+  it('la última venta de esta madrugada dice su hora, aunque sea del día de negocio de ayer', async () => {
+    vi.setSystemTime(new Date('2027-01-15T16:00:00Z')) // vie 15, 10:00 a. m.; en Tijuana, 8:00
+    const antenoche = { ...PUERTO, lastSaleAt: '2027-01-15T05:59:00Z' } // jue 14, 11:59 p. m.
+    // En Ciudad de México ya es viernes, 1:30 a. m.; allá todavía es jueves, 11:30 p. m.
+    const enTijuana = { ...JARDIN, timezone: 'America/Tijuana', lastSaleAt: '2027-01-15T07:30:00Z' }
+    await abrir({ asOf: '2027-01-15T16:00:00Z', venues: [{ ...CENTRO, lastSaleAt: '2027-01-15T09:48:00Z' }, antenoche, enTijuana] })
+    await enLista()
+    expect(within(renglon('Centro')).getAllByText(/3:48 a\.\sm\./).length).toBeGreaterThan(0)
+    expect(within(renglon('Puerto')).getAllByText(/14 ene/).length).toBeGreaterThan(0)
+    expect(within(renglon('Jardín')).getAllByText(/14 ene/).length).toBeGreaterThan(0)
   })
 
   it('las cifras de miles llevan coma también en la tarjeta del teléfono', async () => {
@@ -971,7 +983,7 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     )
-    await screen.findByRole('region', { name: 'Rendimiento' })
+    await screen.findByTestId('panel-cuerpo')
     return { router, unmount, direccion: () => router.state.location.pathname + decodeURIComponent(router.state.location.search) }
   }
   const pedidos = () => m.get.mock.calls.map(([ruta, { params }]) => [ruta.split('/').slice(-2).join('/'), params])
@@ -1116,29 +1128,54 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
     expect(tabla().getByRole('combobox', { name: 'Ordenar' })).toHaveTextContent('Más ventas')
   })
 
-  it('una liga compartida abre lo mismo, sin las sucursales que no son suyas', async () => {
-    responde(panel({ venues: [CENTRO] }))
-    const { unmount } = await entrar('/my-businesses?venues=id-ajena,id-centro,id-centro,id-de-otra-persona')
-    expect(pedidos()[0]).toEqual(['my-businesses/overview', { period: 'today', venueIds: 'id-centro' }])
-    unmount()
+  describe('una liga con sucursales que no son suyas', () => {
+    /** Como el SERVIDOR: con una sola ajena no contesta nada. */
+    const sonSuyas = (...suyas: string[]) =>
+      m.get.mockImplementation(async (_, { params }) => {
+        const elegidas: string[] | undefined = params.venueIds?.split(',')
+        if (elegidas?.some(id => !suyas.includes(id))) throw { response: { status: 403 } }
+        const vienen = elegidas ?? suyas
+        return { data: { data: panel({ venues: [CENTRO, JARDIN, PUERTO].filter(v => vienen.includes(v.venueId)) }) } }
+      })
+    const conElegidas = () => pedidos().flatMap(([, p]) => p.venueIds ?? [])
 
-    m.get.mockClear()
-    const otra = await entrar('/my-businesses?venues=id-ajena')
-    expect(pedidos()).toEqual([['my-businesses/overview', { period: 'today' }]])
-    otra.unmount()
+    it('abre lo mismo sin ellas: se piden tal cual y, si el SERVIDOR las rechaza, se quitan una vez', async () => {
+      sonSuyas('id-centro', 'id-jardin', 'id-puerto')
+      const { unmount } = await entrar('/my-businesses?venues=id-ajena,id-centro,id-centro,id-de-otra-persona')
+      expect(await screen.findByRole('button', { name: 'Sucursales Centro' })).toBeEnabled()
+      expect(conElegidas()).toEqual(['id-ajena,id-centro,id-de-otra-persona', 'id-centro'])
+      unmount()
 
-    // En el panel de un negocio, tampoco las de su otro negocio.
-    m.get.mockClear()
-    await entrar('/organizations/a?venues=id-puerto')
-    expect(pedidos()).toEqual([['a/panel', { period: 'today' }]])
-  })
+      m.get.mockClear()
+      const otra = await entrar('/my-businesses?venues=id-ajena')
+      expect(screen.getByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
+      expect(conElegidas()).toEqual(['id-ajena'])
+      otra.unmount()
 
-  it('el SUPERADMIN abre la liga con sus sucursales elegidas, aunque su sesión no traiga puesto en cada una', async () => {
-    m.user = { role: 'SUPERADMIN' }
-    m.sesion = DE_LA_SESION.map(({ role: _role, ...v }) => v)
-    responde(panel({ venues: [CENTRO] }))
-    await entrar('/organizations/a?venues=id-centro,id-puerto')
-    expect(pedidos()[0]).toEqual(['a/panel', { period: 'today', venueIds: 'id-centro' }])
+      // En el panel de un negocio, tampoco las de su otro negocio.
+      m.get.mockClear()
+      sonSuyas('id-centro', 'id-jardin')
+      await entrar('/organizations/a?venues=id-puerto')
+      expect(screen.getByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
+      expect(conElegidas()).toEqual(['id-puerto'])
+    })
+
+    it('si ya ninguna es suya, lo dice y deja de pedir', async () => {
+      m.get.mockRejectedValue({ response: { status: 403 } })
+      montar(TODOS, undefined, '/my-businesses?venues=id-centro,id-ajena')
+      expect(await screen.findByText('No se pudo cargar')).toBeInTheDocument()
+      await act(() => new Promise(r => setTimeout(r, 50)))
+      expect(pedidos().map(([, p]) => p.venueIds)).toEqual(['id-centro,id-ajena', undefined, 'id-centro'])
+    })
+
+    it('el SUPERADMIN abre la suya, aunque su sesión no traiga puesto en cada una', async () => {
+      m.user = { role: 'SUPERADMIN' }
+      m.sesion = DE_LA_SESION.map(({ role: _role, ...v }) => v)
+      sonSuyas('id-centro', 'id-jardin')
+      await entrar('/organizations/a?venues=id-centro,id-puerto')
+      expect(await screen.findByRole('button', { name: 'Sucursales Centro' })).toBeInTheDocument()
+      expect(conElegidas()).toEqual(['id-centro,id-puerto', 'id-centro'])
+    })
   })
 
   it('mientras llega la lista completa, el filtro espera: no enseña las elegidas como si fueran todas', async () => {
@@ -1163,14 +1200,23 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
     expect(pedidos().filter(([, params]) => !params.venueIds)).toHaveLength(1)
   })
 
-  it('si la de todas falla, las cifras elegidas se ven y el filtro deja regresar a «Todas»', async () => {
+  it('si la de todas falla, «Aplicar» sin tocar nada conserva la elegida; al abrirlo se vuelve a pedir y ya deja regresar a «Todas»', async () => {
+    let falla = true
     m.get.mockImplementation(async (_, { params }) => {
-      if (!params.venueIds) throw PLAZO_VENCIDO
-      return { data: { data: panel({ venues: [CENTRO] }) } }
+      if (!params.venueIds && falla) throw PLAZO_VENCIDO
+      return { data: { data: panel(params.venueIds ? { venues: [CENTRO] } : {}) } }
     })
     const { direccion } = await entrar('/my-businesses?venues=id-centro')
-    responde(panel())
-    await userEvent.click(screen.getByRole('button', { name: 'Sucursales Centro' }))
+    const filtro = () => screen.findByRole('button', { name: 'Sucursales Centro' })
+    await waitFor(async () => expect(await filtro()).toBeEnabled())
+    await userEvent.click(await filtro())
+    await userEvent.click(await screen.findByRole('button', { name: 'Aplicar' }))
+    expect(direccion()).toBe('/my-businesses?venues=id-centro')
+
+    falla = false
+    await userEvent.click(await filtro())
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Jardín/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Puerto/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
     expect(direccion()).toBe('/my-businesses')
     expect(await screen.findByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
@@ -1253,6 +1299,31 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
       await marcar('Centro')
       expect(direccion()).toBe('/my-businesses?venues=id-centro')
     })
+
+    it('al recargar tampoco: la cerrada que hoy no viene sigue elegida, aunque nadie sepa su nombre', async () => {
+      comoElServidor()
+      const { direccion } = await entrar('/my-businesses?venues=id-bodega')
+      expect(await screen.findByRole('button', { name: 'Sucursales 1' })).toBeEnabled() // ya llegó la lista completa, sin ella
+      expect(screen.getByText('No hay sucursales que mostrar en estas fechas.')).toBeInTheDocument()
+      expect(direccion()).toBe('/my-businesses?venues=id-bodega')
+
+      await elegirAyer()
+      await userEvent.click(await screen.findByRole('tab', { name: 'Todas en una lista' }))
+      expect(renglon('Bodega')).toBeInTheDocument()
+      expect(tabla().queryByText('Centro')).not.toBeInTheDocument()
+    })
+
+    it.each(['id-centro,id-bodega', 'id-centro,id-jardin,id-bodega'])(
+      '«Aplicar» sin tocar nada conserva la que no se ve: %s',
+      async ids => {
+        comoElServidor()
+        const { direccion } = await entrar(`/my-businesses?venues=${ids}`)
+        await waitFor(() => expect(screen.getByRole('button', { name: /^Sucursales/ })).toBeEnabled())
+        await abrirFiltro()
+        await marcar()
+        expect(direccion()).toBe(`/my-businesses?venues=${ids}`)
+      },
+    )
   })
 
   it.each([
