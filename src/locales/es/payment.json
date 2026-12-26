@@ -354,7 +354,8 @@
     },
     "unknownVenue": "Restaurante",
     "review": {
-      "title": "¿Cómo estuvo tu experiencia?",
+      "title": "¿Cómo te atendimos?",
+      "improve": "¿Qué podemos mejorar?",
       "commentPlaceholder": "Cuéntanos más (opcional)",
       "namePlaceholder": "Tu nombre (opcional)",
       "submit": "Enviar calificación",
@@ -365,8 +366,7 @@
       "googleBody": "¿Nos ayudas con una reseña en Google? Toma 10 segundos.",
       "googleCta": "Califícanos en Google",
       "alreadyRated": "Ya calificaste este ticket",
-      "error": "No se pudo enviar tu calificación. Inténtalo de nuevo.",
-      "ratingRequired": "Selecciona una calificación"
+      "error": "No se pudo enviar tu calificación. Inténtalo de nuevo."
     }
   },
   "editDialog": {

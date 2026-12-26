@@ -1438,7 +1438,7 @@
       "cashRegisterId": "Cash register",
       "sinCaja": "No cash register",
       "showTipScreen": "Tip screen",
-      "showReviewScreen": "Review screen",
+      "showReviewScreen": "Ask for a rating",
       "abiertaSinRedEn": "Opened offline at",
       "horaDelAparato": "Time on the device (UTC)",
       "visitaNueva": "New visit",

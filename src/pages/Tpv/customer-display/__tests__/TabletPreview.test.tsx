@@ -23,7 +23,7 @@ const base: CustomerDisplayFicha = {
   promotionCards: { enabled: false },
   poweredBy: true,
 }
-const pasos = { tipSuggestions: [10, 15, 20], showTipScreen: true, showReceiptScreen: true }
+const pasos = { tipSuggestions: [10, 15, 20], showTipScreen: true, showReviewScreen: true, showReceiptScreen: true }
 const pantalla = () => screen.getByTestId('tablet-preview-pantalla')
 
 describe('TabletPreview', () => {
@@ -86,5 +86,12 @@ describe('TabletPreview', () => {
       />,
     )
     expect(screen.getByTestId('tablet-preview-logo')).toHaveAttribute('src', 'https://storage.googleapis.com/b/logo.png')
+  })
+
+  it('las estrellas salen en «Gracias», sólo si el paso está prendido', () => {
+    const { rerender } = render(<TabletPreview ficha={base} momento="gracias" nombreDelNegocio="Testarudo" pasos={pasos} />)
+    expect(screen.getByTestId('tablet-preview-estrellas')).toBeInTheDocument()
+    rerender(<TabletPreview ficha={base} momento="gracias" nombreDelNegocio="Testarudo" pasos={{ ...pasos, showReviewScreen: false }} />)
+    expect(screen.queryByTestId('tablet-preview-estrellas')).not.toBeInTheDocument()
   })
 })

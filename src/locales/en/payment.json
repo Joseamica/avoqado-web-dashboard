@@ -354,7 +354,8 @@
     },
     "unknownVenue": "Restaurant",
     "review": {
-      "title": "How was your experience?",
+      "title": "How did we do?",
+      "improve": "What can we improve?",
       "commentPlaceholder": "Tell us more (optional)",
       "namePlaceholder": "Your name (optional)",
       "submit": "Submit rating",
@@ -365,8 +366,7 @@
       "googleBody": "Would you help us with a Google review? It takes 10 seconds.",
       "googleCta": "Rate us on Google",
       "alreadyRated": "You already rated this receipt",
-      "error": "We couldn't submit your rating. Please try again.",
-      "ratingRequired": "Select a rating"
+      "error": "We couldn't submit your rating. Please try again."
     }
   },
   "editDialog": {
