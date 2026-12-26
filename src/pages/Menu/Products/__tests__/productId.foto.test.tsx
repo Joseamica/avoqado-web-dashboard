@@ -190,6 +190,34 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     expect(await guardado(2)).not.toHaveProperty('imageUrl')
   })
 
+  it('si los modificadores llegan después de subir la foto, no se pierde', async () => {
+    let llegan: (v: unknown[]) => void = () => undefined
+    svc.getModifierGroups.mockImplementation(() => new Promise(r => (llegan = r)))
+    renderFicha()
+    await waitFor(() => expect(foto()).toHaveAttribute('src', A))
+    await subirFoto()
+    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await act(() => nube.subidas[0].complete())
+    await act(async () => llegan([{ id: 'm1', name: 'Salsas' }]))
+    expect(foto()).toHaveAttribute('src', 'https://cdn.example.com/nueva-1.jpg')
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    expect(await guardado(1)).toMatchObject({ imageUrl: 'https://cdn.example.com/nueva-1.jpg' })
+  })
+
+  it('la foto que otro puso mientras se confirmaba el IVA no se quita', async () => {
+    svc.getProduct.mockResolvedValue(producto({ imageUrl: null }))
+    const qc = renderFicha()
+    await userEvent.click(await screen.findByRole('combobox', { name: 'iva.label' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'iva.opciones.IVA_0' }))
+    fireEvent.click(guardar())
+    const continuar = await screen.findByRole('button', { name: 'iva.confirmar.continuar' })
+    svc.getProduct.mockResolvedValue(producto({ imageUrl: A }))
+    await act(() => qc.invalidateQueries({ queryKey: ['product', 'v1', 'p1'] }))
+    fireEvent.click(continuar)
+    await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
+    expect(svc.updateProduct.mock.calls[0][2]).not.toHaveProperty('imageUrl')
+  })
+
   it('si «Eliminar» falla en el SERVIDOR, la foto se sigue viendo', async () => {
     api.patch.mockRejectedValue(new Error('sin red'))
     renderFicha()

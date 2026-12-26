@@ -295,7 +295,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // marca sólo viaja si la tocó y quedó distinta de la que se cargó: si otra persona la cambió mientras tanto (la ficha se vuelve a
   // leer, el formulario no), guardar otro campo no la regresa.
   const marcaCargada = useRef<string | null>(null)
-  const fotoCargada = useRef<string | null>(null) // la que tenía el producto al abrir
+  const fotoCargada = useRef<string | null | undefined>(null) // la guardada, hasta donde sabe esta ventana (`undefined` = no se sabe)
   const marcaTocada = useRef(false)
   const sesionGuardando = useRef<number | null>(null) // de qué apertura es el guardado en camino (ver pedirCerrar)
   const inventarioLeido = useRef<Step3SimpleStockFormData | null>(null) // lo que el formulario enseñó al abrir: tocar = distinto de esto
@@ -1177,7 +1177,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         categoryId: data.categoryId,
         type: String(effectiveProductType),
         ...(data.description?.trim() ? { description: data.description.trim() } : {}),
-        ...(finalImageUrl?.trim() ? { imageUrl: finalImageUrl } : {}),
+        ...(foto ? { imageUrl: foto } : {}),
         printStationId: data.printStationId ?? null,
         ...(hasCfdi ? { satProductKey: data.satProductKey || null, satUnitKey: data.satUnitKey || null } : {}),
         modifierGroupIds,
@@ -1243,12 +1243,17 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         ultimoGuardado.set(productId, esteGuardado)
         setCadenas(actuales => ({ ...actuales, [sesionDelEnvio]: productId }))
       }
+      // Mientras no conteste no se sabe cuál foto quedó: si falla, el siguiente guardado manda la que se ve.
+      if ('imageUrl' in cuerpo) fotoCargada.current = undefined
       try {
         const respuesta = await api.put(`/api/v1/dashboard/venues/${venueId}/products/${productId}`, cuerpo)
         // La marca que acaba de guardarse es la nueva base de esta apertura (Codex D18 r2): si el paso siguiente falla y la persona
         // regresa a la marca de antes, ese segundo guardado sí la manda.
         if (sesionDelEnvio === sesion.current && 'brand' in cuerpo) {
           marcaCargada.current = (cuerpo as { brand: string | null }).brand
+        }
+        if (sesionDelEnvio === sesion.current && 'imageUrl' in cuerpo) {
+          fotoCargada.current = (cuerpo as { imageUrl: string | null }).imageUrl
         }
         return respuesta
       } finally {

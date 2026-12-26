@@ -201,8 +201,8 @@ export default function ProductId() {
         inventoryMethod: trackInventory ? inventoryMethod : null,
         // IVA por producto (6b): sólo si el dueño lo cambió (reenviar el mismo IVA no es un cambio)
         ...(iva && iva !== data?.ivaTratamiento ? { ivaTratamiento: iva } : {}),
-        // Foto: sólo si cambió; reenviar la de antes desharía la que otro le puso (o la que se quitó desde la ventana).
-        ...((formValues.imageUrl || null) !== (data?.imageUrl || null) ? { imageUrl: formValues.imageUrl || null } : {}),
+        // Foto: sólo la recién subida; reenviar la de antes desharía la que otro le puso.
+        ...(imageUrl ? { imageUrl } : {}),
         // Marca (hz:5fad4f26:D18): sólo si cambió; quien no usa marcas manda lo mismo que antes. `null` = quitarla.
         ...(limpiarMarca(formValues.brand) !== (data?.brand ?? null) ? { brand: limpiarMarca(formValues.brand) } : {}),
       }
@@ -277,7 +277,6 @@ export default function ProductId() {
     onSuccess: () => {
       // Hasta que el SERVIDOR confirma: si falla, la foto sigue ahí y se ve.
       handleFileRemove()
-      form.setValue('imageUrl', '')
       toast({
         title: t('products.detail.toasts.imageDeleted'),
         description: t('products.detail.toasts.imageDeletedDesc'),
@@ -335,7 +334,7 @@ export default function ProductId() {
 
   const {
     uploading,
-    imageUrl, // Aquí se guarda la URL de la imagen nueva si se sube correctamente
+    imageUrl, // la foto nueva, ya subida y sin guardar
     imageForCrop, // Aquí se guarda la imagen que se seleccionó pero no se recortó
     crop,
     zoom,
@@ -352,10 +351,10 @@ export default function ProductId() {
     { minWidth: 320, minHeight: 320 }, // Aquí pasas tu configuración
   )
 
-  // La foto pasa al formulario cuando ya subió, no al tocar «Confirmar»: ahí todavía no existe la nueva.
+  // `imageUrl` = foto subida que falta guardar. Cuando el SERVIDOR ya la trae deja de estar pendiente: si no, taparía un cambio posterior.
   useEffect(() => {
-    if (imageUrl) form.setValue('imageUrl', imageUrl, { shouldDirty: true })
-  }, [imageUrl, form])
+    if (imageUrl && imageUrl === data?.imageUrl) handleFileRemove()
+  }, [imageUrl, data?.imageUrl, handleFileRemove])
 
   // Reset image error when product data changes
   useEffect(() => {
@@ -501,7 +500,7 @@ export default function ProductId() {
   }
 
   // Sólo cambió «Vender en»: el producto no se toca (ni se valida), sólo sus canales.
-  const soloCanales = venderEn.cambio && !form.formState.isDirty && !ivaCambio
+  const soloCanales = venderEn.cambio && !form.formState.isDirty && !ivaCambio && !imageUrl
   async function guardarSoloCanales() {
     setGuardandoCanales(true)
     const quedo = await venderEn.aplicar(productId!, { ...venderEn.envio(), alta: false, soloCanales: true })
@@ -527,7 +526,7 @@ export default function ProductId() {
     return <AvisoDeCarga query={categoriesQuery} hayDatos={false} />
   }
 
-  const displayedImageUrl = form.watch('imageUrl')
+  const displayedImageUrl = imageUrl || data.imageUrl
 
   // Get current tab from URL or default to "details"
   const currentTab = location.hash.replace('#', '') || 'details'
@@ -569,7 +568,7 @@ export default function ProductId() {
             variant="default"
             size="sm"
             disabled={
-              !(form.formState.isDirty || ivaCambio || venderEn.cambio) ||
+              !(form.formState.isDirty || ivaCambio || venderEn.cambio || imageUrl) ||
               saveProduct.isPending ||
               guardandoCanales ||
               !modificadoresListos ||
