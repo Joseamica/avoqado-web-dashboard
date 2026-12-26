@@ -32,7 +32,12 @@ vi.mock('../components/ReservationStaffConfiguration', () => ({ ReservationStaff
 vi.setConfig({ testTimeout: 20_000 })
 
 const textos = i18next.createInstance()
-void textos.init({ lng: 'es', initAsync: false, interpolation: { escapeValue: false }, resources: { es: { reservations: reservationsEs } } })
+void textos.init({
+  lng: 'es',
+  initAsync: false,
+  interpolation: { escapeValue: false },
+  resources: { es: { reservations: reservationsEs } },
+})
 red.t = textos.getFixedT('es', 'reservations') as typeof red.t
 
 const TRES_MESAS = { mesas: 3, lugares: 12, sinPersonas: 0, ofreceServicios: false }
@@ -80,9 +85,24 @@ it('sin mesas está apagado, y al poner un máximo lo dice sin guardar', async (
 })
 
 it.each([
-  ['tiene servicios o eventos', { ...TRES_MESAS, ofreceServicios: true }, {}, 'Apagadas: tu página ofrece tus servicios y eventos, no mesas.'],
-  ['va por personal', TRES_MESAS, { scheduling: { capacityMode: 'per_staff' } }, 'Apagadas: en la pestaña Citas elegiste reservar por profesionista.'],
-  ['el cliente elige profesionista', TRES_MESAS, { publicBooking: { showStaffPicker: true } }, 'Apagadas: en la pestaña Citas elegiste reservar por profesionista.'],
+  [
+    'tiene servicios o eventos',
+    { ...TRES_MESAS, ofreceServicios: true },
+    {},
+    'Apagadas: tu página ofrece tus servicios y eventos, no mesas.',
+  ],
+  [
+    'va por personal',
+    TRES_MESAS,
+    { scheduling: { capacityMode: 'per_staff' } },
+    'Apagadas: en la pestaña Citas elegiste reservar por profesionista.',
+  ],
+  [
+    'el cliente elige profesionista',
+    TRES_MESAS,
+    { publicBooking: { showStaffPicker: true } },
+    'Apagadas: en la pestaña Citas elegiste reservar por profesionista.',
+  ],
 ])('si %s, dice por qué no se reservan mesas', async (_, datos, ajustes, texto) => {
   await abrir(datos, ajustes)
   expect(screen.getByText(texto)).toBeVisible()
