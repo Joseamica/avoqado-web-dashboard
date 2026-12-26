@@ -225,7 +225,7 @@ const StaffSection = ({
             <div>
               <p className="text-sm font-medium">{staff.name}</p>
               <p className="text-xs text-muted-foreground">
-                {staff.ordersCount} {t('detail.staffBreakdown.orders')}
+                {staff.ordersCount} {t('detail.staffBreakdown.orders', { count: staff.ordersCount })}
               </p>
             </div>
           </div>
