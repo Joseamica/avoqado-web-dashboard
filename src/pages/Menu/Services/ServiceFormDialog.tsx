@@ -247,8 +247,10 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
         price: Number(data.price),
         categoryId: data.categoryId,
         active: data.active,
-        imageUrl: uploadedImageUrl || null,
       }
+      // Sólo si cambió (`null` = quitarla): reenviar la de antes desharía la que otro le puso con esta ventana abierta.
+      const foto = uploadedImageUrl || null
+      if (foto !== (existingProduct?.imageUrl || null)) payload.imageUrl = foto
       if (isAppointment) {
         payload.duration = data.duration ? Number(data.duration) : null
         payload.bufferAfterMin = data.bufferAfterMin ? Number(data.bufferAfterMin) : null
@@ -519,7 +521,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                         {t('products.create.confirm')}
                       </Button>
-                      <Button type="button" variant="outline" size="sm" onClick={() => setImageForCrop(null)}>
+                      <Button type="button" variant="outline" size="sm" onClick={() => setImageForCrop(null)} disabled={uploading}>
                         {tCommon('cancel')}
                       </Button>
                     </div>

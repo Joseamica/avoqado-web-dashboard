@@ -150,7 +150,7 @@ interface Step1FormData {
   // Venta por peso: price pasa a ser precio/kg y el backend fuerza unit=KILOGRAM.
   soldByWeight?: boolean
   categoryId?: string
-  imageUrl?: string | null // `null` = la persona tocó «Eliminar»; '' = nunca tuvo
+  imageUrl?: string
   modifierGroups?: Array<{ label: string; value: string }>
   type?: ProductType
   duration?: number | null
@@ -295,6 +295,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // marca sólo viaja si la tocó y quedó distinta de la que se cargó: si otra persona la cambió mientras tanto (la ficha se vuelve a
   // leer, el formulario no), guardar otro campo no la regresa.
   const marcaCargada = useRef<string | null>(null)
+  const fotoCargada = useRef<string | null>(null) // la que tenía el producto al abrir
   const marcaTocada = useRef(false)
   const sesionGuardando = useRef<number | null>(null) // de qué apertura es el guardado en camino (ver pedirCerrar)
   const inventarioLeido = useRef<Step3SimpleStockFormData | null>(null) // lo que el formulario enseñó al abrir: tocar = distinto de esto
@@ -404,7 +405,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // Handle image delete
   const handleDeleteImage = () => {
     handleFileRemove()
-    step1Form.setValue('imageUrl', null, { shouldDirty: true })
+    step1Form.setValue('imageUrl', '', { shouldDirty: true })
   }
   // La foto pasa al formulario cuando ya subió, no al tocar «Confirmar»: si la subida falla, se conserva la que tenía.
   useEffect(() => {
@@ -904,6 +905,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     step3SimpleForm.reset()
     step3RecipeForm.reset()
     marcaCargada.current = null
+    fotoCargada.current = null
     marcaTocada.current = false
   }, [productId, step1Form, step2Form, step3SimpleForm, step3RecipeForm, resetImage, reiniciarVenderEn])
 
@@ -928,6 +930,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       step1Form.setValue('price', Number(existingProduct.price) || 0)
       step1Form.setValue('soldByWeight', (existingProduct as any).soldByWeight ?? false)
       step1Form.setValue('categoryId', existingProduct.categoryId || '')
+      fotoCargada.current = existingProduct.imageUrl || null
       step1Form.setValue('imageUrl', existingProduct.imageUrl || '')
       step1Form.setValue('sku', (existingProduct as any).sku || '')
       step1Form.setValue('gtin', (existingProduct as any).gtin || '')
@@ -1130,7 +1133,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     // Encargo 27fd34 (Codex r13 #1): el botón ya está en gris mientras se vuelve a preguntar; esto cubre el envío con Enter.
     if (revisandoAccesoDeInventario) return
     const sesionDelEnvio = sesion.current
-    const finalImageUrl = data.imageUrl
+    const foto = data.imageUrl?.trim() || null
 
     // Extract modifier group IDs from the form
     const modifierGroupIds = Array.isArray(data.modifierGroups) ? data.modifierGroups.map(m => m.value) : []
@@ -1227,10 +1230,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       ...(data.printStationId !== undefined ? { printStationId: data.printStationId } : {}),
     }
 
-    // El SERVIDOR pide una liga válida, `null` o que el campo no viaje. `null` sólo si la persona tocó «Eliminar»: sin tocarla, no se
-    // le quita la foto que otro le puso con esta ventana abierta.
-    if (finalImageUrl?.trim()) productData.imageUrl = finalImageUrl
-    else if (mode === 'edit' && finalImageUrl === null) productData.imageUrl = null
+    // Sólo si cambió (`null` = quitarla): reenviar la de antes desharía la que otro le puso con esta ventana abierta.
+    if (foto !== fotoCargada.current) productData.imageUrl = foto
     if (esVariante) productData = sinCamposDelPadre(productData)
 
     // Un solo PUT a la vez, también con doble clic. El candado es de ESTA apertura: una anterior que termina no suelta el de la actual.

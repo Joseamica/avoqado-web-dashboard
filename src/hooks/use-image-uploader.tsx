@@ -57,10 +57,13 @@ export function useImageUploader(
 
   // Cuando se completa el recorte
   const cropSession = session.current
-  const onCropComplete = useCallback((_: any, croppedAreaPixelsValue: any) => {
-    if (cropSession !== session.current) return
-    setCroppedAreaPixels(croppedAreaPixelsValue)
-  }, [cropSession])
+  const onCropComplete = useCallback(
+    (_: any, croppedAreaPixelsValue: any) => {
+      if (cropSession !== session.current) return
+      setCroppedAreaPixels(croppedAreaPixelsValue)
+    },
+    [cropSession],
+  )
 
   // Al seleccionar el archivo, leemos y lo mostramos para recortar
   const handleFileUpload = (file: File) => {
@@ -106,6 +109,7 @@ export function useImageUploader(
     // hubiera hecho nada mal: el resultado era que no se podia subir NINGUNA foto normal.
     // El tope se aplica encogiendo la salida en getCroppedImg.
 
+    setUploading(true) // desde el toque: recortar tarda, y un segundo «Confirmar» subía la foto dos veces
     try {
       const croppedImage = await getCroppedImg(imageForCrop, croppedAreaPixels, { maxWidth, maxHeight })
       if (uploadSession !== session.current) return
@@ -116,7 +120,6 @@ export function useImageUploader(
       const fileName = `${assignedFileName}-${Date.now()}.jpg`
       const storageRef = ref(storage, `${basePath}/${fileName}`)
 
-      setUploading(true)
       const uploadTask = uploadBytesResumable(storageRef, blob)
       const onUploadError = (error: unknown) => {
         if (uploadSession !== session.current) return

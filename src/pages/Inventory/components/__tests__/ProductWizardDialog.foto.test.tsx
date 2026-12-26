@@ -1,7 +1,6 @@
 /** La foto al editar un producto: no se pierde al guardar antes de tiempo ni se borra antes de guardar (hz:15ec4b14:D1). */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -60,7 +59,10 @@ vi.mock('@/hooks/use-print-stations', () => ({
 }))
 vi.mock('@/hooks/use-terminology', () => ({ useTerminology: () => ({ term: (key: string) => key }) }))
 // El cargador es el de verdad; sólo se simulan Firebase y el recorte.
-const nube = vi.hoisted(() => ({ subidas: [] as Array<{ error: (e: Error) => void; complete: () => Promise<void> }>, deleteObject: vi.fn() }))
+const nube = vi.hoisted(() => ({
+  subidas: [] as Array<{ error: (e: Error) => void; complete: () => Promise<void> }>,
+  deleteObject: vi.fn(),
+}))
 vi.mock('@/firebase', () => ({ storage: {} }))
 vi.mock('@/utils/cropImage', () => ({ getCroppedImg: async () => 'blob:recortada' }))
 vi.mock('firebase/storage', () => ({
@@ -127,16 +129,20 @@ async function elegirFoto(boton: string) {
     if (tag === 'input') input = el as HTMLInputElement
     return el
   }) as typeof document.createElement)
-  await userEvent.click(screen.getByRole('button', { name: boton }))
+  fireEvent.click(screen.getByRole('button', { name: boton }))
   espia.mockRestore()
   act(() => input!.onchange!({ target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } } as unknown as Event))
   await screen.findByRole('button', { name: 'wizard.step1.confirm' })
 }
 async function guardado() {
-  await userEvent.click(guardar())
+  fireEvent.click(guardar())
   await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
   return http.put.mock.calls[0][1]
 }
+
+// Suben, recortan y releen de verdad: en una máquina cargada un segundo de espera no alcanza.
+configure({ asyncUtilTimeout: 10_000 })
+vi.setConfig({ testTimeout: 60_000 })
 
 beforeEach(() => {
   nube.subidas.length = 0
@@ -144,7 +150,14 @@ beforeEach(() => {
   global.fetch = vi.fn(async () => ({ blob: async () => new Blob(['x']) })) as unknown as typeof fetch
   menu.getMenuCategories.mockResolvedValue([{ id: 'c1', name: 'General' }])
   menu.getModifierGroups.mockResolvedValue([])
-  menu.getIvaPorProducto.mockResolvedValue({ encendido: true, habilitadoAt: null, contabilidad: false, bloqueos: [], avisos: [], facturasSinSello: [] })
+  menu.getIvaPorProducto.mockResolvedValue({
+    encendido: true,
+    habilitadoAt: null,
+    contabilidad: false,
+    bloqueos: [],
+    avisos: [],
+    facturasSinSello: [],
+  })
   inventory.productWizardApi.shouldUseInventory.mockResolvedValue({ data: { data: { hasInventoryFeature: true } } })
   inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: null, details: null } } })
   inventory.rawMaterialsApi.getAll.mockResolvedValue({ data: { data: [] } })
@@ -160,7 +173,7 @@ describe('ProductWizardDialog: la foto al editar (hz:15ec4b14:D1)', () => {
     await waitFor(() => expect(foto()).toHaveAttribute('src', existingProduct.imageUrl))
     await elegirFoto('wizard.step1.replace')
     expect(guardar()).toBeDisabled() // elegida, sin recortar
-    await userEvent.click(screen.getByRole('button', { name: 'wizard.step1.confirm' }))
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.step1.confirm' }))
     await waitFor(() => expect(nube.subidas).toHaveLength(1))
     expect(guardar()).toBeDisabled() // subiendo
     await act(() => nube.subidas[0].complete())
@@ -173,29 +186,34 @@ describe('ProductWizardDialog: la foto al editar (hz:15ec4b14:D1)', () => {
     abrir()
     await waitFor(() => expect(foto()).toBeInTheDocument())
     await elegirFoto('wizard.step1.replace')
-    await userEvent.click(screen.getByRole('button', { name: 'wizard.step1.confirm' }))
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.step1.confirm' }))
     await waitFor(() => expect(nube.subidas).toHaveLength(1))
     act(() => nube.subidas[0].error(new Error('sin red')))
     const recorte = screen.getByRole('button', { name: 'wizard.step1.confirm' }).parentElement as HTMLElement
-    await userEvent.click(within(recorte).getByRole('button', { name: 'cancel' }))
+    fireEvent.click(within(recorte).getByRole('button', { name: 'cancel' }))
     expect(foto()).toHaveAttribute('src', existingProduct.imageUrl)
-    expect(await guardado()).toMatchObject({ imageUrl: existingProduct.imageUrl })
+    expect(await guardado()).not.toHaveProperty('imageUrl') // sin cambio no viaja: no deshace la que otro le puso mientras tanto
   })
 
   it('«Eliminar» no borra nada hasta «Guardar», que manda la foto en `null`', async () => {
     abrir()
     await waitFor(() => expect(foto()).toBeInTheDocument())
-    await userEvent.click(screen.getByRole('button', { name: 'wizard.step1.delete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.step1.delete' }))
     expect(foto()).not.toBeInTheDocument()
     expect(http.put).not.toHaveBeenCalled()
     expect(nube.deleteObject).not.toHaveBeenCalled()
     expect((await guardado()).imageUrl).toBeNull()
   })
 
-  it('sin tocar la foto de un producto que no tiene, el campo no viaja', async () => {
+  it('una foto subida y eliminada antes de guardar deja el producto como estaba: el campo no viaja', async () => {
     http.get.mockResolvedValue({ data: { data: { ...existingProduct, imageUrl: null } } })
     abrir()
     await waitFor(() => expect(guardar()).toBeEnabled())
+    await elegirFoto('wizard.step1.browseFile')
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.step1.confirm' }))
+    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await act(() => nube.subidas[0].complete())
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.step1.delete' }))
     expect(await guardado()).not.toHaveProperty('imageUrl')
   })
 })

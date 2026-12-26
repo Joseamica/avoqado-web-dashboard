@@ -188,7 +188,6 @@ export default function ProductId() {
         description: formValues.description || null,
         price: Number(formValues.price),
         type: formValues.type,
-        imageUrl: imageUrl || formValues.imageUrl || data?.imageUrl || undefined,
         sku: formValues.sku,
         gtin: formValues.gtin || null,
         categoryId: formValues.categoryId,
@@ -202,6 +201,8 @@ export default function ProductId() {
         inventoryMethod: trackInventory ? inventoryMethod : null,
         // IVA por producto (6b): sólo si el dueño lo cambió (reenviar el mismo IVA no es un cambio)
         ...(iva && iva !== data?.ivaTratamiento ? { ivaTratamiento: iva } : {}),
+        // Foto: sólo si cambió; reenviar la de antes desharía la que otro le puso (o la que se quitó desde la ventana).
+        ...((formValues.imageUrl || null) !== (data?.imageUrl || null) ? { imageUrl: formValues.imageUrl || null } : {}),
         // Marca (hz:5fad4f26:D18): sólo si cambió; quien no usa marcas manda lo mismo que antes. `null` = quitarla.
         ...(limpiarMarca(formValues.brand) !== (data?.brand ?? null) ? { brand: limpiarMarca(formValues.brand) } : {}),
       }
@@ -274,6 +275,9 @@ export default function ProductId() {
       await api.patch(`/api/v1/dashboard/venues/${venueId}/products/${productId}/image`)
     },
     onSuccess: () => {
+      // Hasta que el SERVIDOR confirma: si falla, la foto sigue ahí y se ve.
+      handleFileRemove()
+      form.setValue('imageUrl', '')
       toast({
         title: t('products.detail.toasts.imageDeleted'),
         description: t('products.detail.toasts.imageDeletedDesc'),
@@ -347,6 +351,11 @@ export default function ProductId() {
     form.watch('name') || '',
     { minWidth: 320, minHeight: 320 }, // Aquí pasas tu configuración
   )
+
+  // La foto pasa al formulario cuando ya subió, no al tocar «Confirmar»: ahí todavía no existe la nueva.
+  useEffect(() => {
+    if (imageUrl) form.setValue('imageUrl', imageUrl, { shouldDirty: true })
+  }, [imageUrl, form])
 
   // Reset image error when product data changes
   useEffect(() => {
@@ -469,21 +478,6 @@ export default function ProductId() {
     }
   }, [data, categories, modifierGroups, form, productId, setCustomSegment])
 
-  // Esta función podría ser para borrar la imagen en el servidor.
-  // Por simplicidad, aquí solo se hace el "remove" localmente.
-  const handleDeleteImage = async () => {
-    try {
-      // Descomenta si requieres borrar la imagen del servidor:
-      // await api.delete(`v1/dashboard/${venueId}/products/${productId}/image`)
-      deleteImage.mutate() // Lanzamos la mutación
-      // Luego removemos cualquier referencia local:
-      handleFileRemove()
-      form.setValue('imageUrl', '') // Seteamos en el form a vacío
-    } catch (error) {
-      console.error('Error al borrar la imagen:', error)
-    }
-  }
-
   // hz:7dc9092c:D19: cada venta guarda el costo del producto por unidad de venta (pieza o kilo). Si cambió la forma de venta, el costo
   // guardado ya no vale: el interruptor lo vacía y no se guarda hasta escribir el nuevo.
   const costoPorConfirmar = Number(data?.cost) > 0 && !!form.watch('soldByWeight') !== !!data?.soldByWeight
@@ -517,7 +511,6 @@ export default function ProductId() {
     toast({ title: t('products.detail.toasts.saved'), description: t('products.detail.toasts.savedDesc') })
   }
 
-  // Imagen a mostrar: si hay una nueva (subida) úsala, si no usa la de la BD
   if (!venueId || !productId || isLoading || categoriesQuery.isLoading) {
     return <div>{t('forms.messages.loading')}</div>
   }
@@ -534,7 +527,7 @@ export default function ProductId() {
     return <AvisoDeCarga query={categoriesQuery} hayDatos={false} />
   }
 
-  const displayedImageUrl = imageUrl || data.imageUrl
+  const displayedImageUrl = form.watch('imageUrl')
 
   // Get current tab from URL or default to "details"
   const currentTab = location.hash.replace('#', '') || 'details'
@@ -838,14 +831,7 @@ export default function ProductId() {
                                 >
                                   {t('forms.buttons.cancel')}
                                 </Button>
-                                <Button
-                                  type="button"
-                                  onClick={() => {
-                                    handleCropConfirm()
-                                    form.setValue('imageUrl', imageUrl, { shouldDirty: true })
-                                  }}
-                                  disabled={uploading || esVariante}
-                                >
+                                <Button type="button" onClick={() => void handleCropConfirm()} disabled={uploading || esVariante}>
                                   {t('products.create.confirm')}
                                 </Button>
                               </div>
@@ -901,7 +887,7 @@ export default function ProductId() {
                                     variant="destructive"
                                     type="button"
                                     disabled={uploading || esVariante}
-                                    onClick={handleDeleteImage}
+                                    onClick={() => deleteImage.mutate()}
                                   >
                                     {t('products.create.delete')}
                                   </Button>
@@ -956,7 +942,7 @@ export default function ProductId() {
                                     variant="destructive"
                                     type="button"
                                     disabled={uploading || esVariante}
-                                    onClick={handleDeleteImage}
+                                    onClick={() => deleteImage.mutate()}
                                   >
                                     {t('products.create.delete')}
                                   </Button>
@@ -1082,7 +1068,8 @@ export default function ProductId() {
                           checked={field.value}
                           onCheckedChange={checked => {
                             field.onChange(checked)
-                            if (Number(data.cost) > 0) form.setValue('costPerUnit', checked === !!data.soldByWeight ? String(data.cost) : '')
+                            if (Number(data.cost) > 0)
+                              form.setValue('costPerUnit', checked === !!data.soldByWeight ? String(data.cost) : '')
                           }}
                         />
                       </FormControl>
@@ -1264,7 +1251,11 @@ export default function ProductId() {
                           render={({ field }) => (
                             <FormItem>
                               <FormLabel>
-                                {t(form.watch('soldByWeight') ? 'products.detail.inventory.costPerKg' : 'products.detail.inventory.costPerUnit')}
+                                {t(
+                                  form.watch('soldByWeight')
+                                    ? 'products.detail.inventory.costPerKg'
+                                    : 'products.detail.inventory.costPerUnit',
+                                )}
                               </FormLabel>
                               <FormControl>
                                 <Input
@@ -1275,7 +1266,11 @@ export default function ProductId() {
                                 />
                               </FormControl>
                               <FormDescription className="text-xs">
-                                {t(form.watch('soldByWeight') ? 'products.detail.inventory.costPerKgHelp' : 'products.detail.inventory.costPerUnitHelp')}
+                                {t(
+                                  form.watch('soldByWeight')
+                                    ? 'products.detail.inventory.costPerKgHelp'
+                                    : 'products.detail.inventory.costPerUnitHelp',
+                                )}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>

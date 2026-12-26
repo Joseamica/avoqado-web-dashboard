@@ -176,39 +176,42 @@ describe('useImageUploader — reset local entre aperturas', () => {
     expect(hook.result.current.imageForCrop).toBe('data:foto-B')
   })
 
-  it.each(['subida', 'url', 'url-error', 'error'] as const)('una respuesta tardía de %s de A deja intacta la subida y el recorte de B', async fase => {
-    const hook = montar()
-    await conRecorteDe(hook, 400, 400)
-    const pendiente = diferida<string>()
-    let descarga: Promise<void> | undefined
-    if (fase === 'url' || fase === 'url-error') {
-      vi.mocked(getDownloadURL).mockReturnValueOnce(pendiente.promise)
-      await act(async () => {
-        descarga = subidas[0].complete()
-      })
-    }
-    act(() => hook.result.current.resetImage())
-    await conRecorteDe(hook, 500, 500)
-    expect(hook.result.current.uploading).toBe(true)
-    const recorteB = hook.result.current.imageForCrop
-    await act(async () => {
+  it.each(['subida', 'url', 'url-error', 'error'] as const)(
+    'una respuesta tardía de %s de A deja intacta la subida y el recorte de B',
+    async fase => {
+      const hook = montar()
+      await conRecorteDe(hook, 400, 400)
+      const pendiente = diferida<string>()
+      let descarga: Promise<void> | undefined
       if (fase === 'url' || fase === 'url-error') {
-        if (fase === 'url-error') pendiente.reject(new Error('URL de A falló'))
-        else pendiente.resolve('https://storage/a.jpg')
-        await descarga
-      } else if (fase === 'error') subidas[0].error(new Error('falló A'))
-      else await subidas[0].complete()
-    })
-    expect(hook.result.current.imageUrl).toBeNull()
-    expect(hook.result.current.imageForCrop).toBe(recorteB)
-    expect(hook.result.current.uploading).toBe(true)
-    expect(toast).not.toHaveBeenCalled()
-    await act(async () => {
-      await subidas[1].complete()
-    })
-    expect(hook.result.current.imageUrl).toBe('https://storage/p.jpg')
-    expect(hook.result.current.uploading).toBe(false)
-  })
+        vi.mocked(getDownloadURL).mockReturnValueOnce(pendiente.promise)
+        await act(async () => {
+          descarga = subidas[0].complete()
+        })
+      }
+      act(() => hook.result.current.resetImage())
+      await conRecorteDe(hook, 500, 500)
+      expect(hook.result.current.uploading).toBe(true)
+      const recorteB = hook.result.current.imageForCrop
+      await act(async () => {
+        if (fase === 'url' || fase === 'url-error') {
+          if (fase === 'url-error') pendiente.reject(new Error('URL de A falló'))
+          else pendiente.resolve('https://storage/a.jpg')
+          await descarga
+        } else if (fase === 'error') subidas[0].error(new Error('falló A'))
+        else await subidas[0].complete()
+      })
+      expect(hook.result.current.imageUrl).toBeNull()
+      expect(hook.result.current.imageForCrop).toBe(recorteB)
+      expect(hook.result.current.uploading).toBe(true)
+      expect(toast).not.toHaveBeenCalled()
+      await act(async () => {
+        await subidas[1].complete()
+      })
+      expect(hook.result.current.imageUrl).toBe('https://storage/p.jpg')
+      expect(hook.result.current.uploading).toBe(false)
+    },
+  )
 
   it('un callback de recorte de A que llega tarde no reemplaza las coordenadas de B', () => {
     const hook = montar()
@@ -225,23 +228,42 @@ describe('useImageUploader — reset local entre aperturas', () => {
     const logger = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     vi.mocked(getDownloadURL).mockRejectedValueOnce(error)
     await conRecorteDe(hook, 400, 400)
-    await act(async () => { await subidas[0].complete() })
+    await act(async () => {
+      await subidas[0].complete()
+    })
     expect(hook.result.current.uploading).toBe(false)
     expect(hook.result.current.imageUrl).toBeNull()
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }))
     expect(logger).toHaveBeenCalledExactlyOnceWith('Error uploading file:', error)
   })
 
+  it('queda «subiendo» desde el toque a «Confirmar»: un segundo toque durante el recorte subía la foto dos veces', async () => {
+    const hook = montar()
+    await act(async () => {
+      hook.result.current.setImageForCrop('data:image/jpeg;base64,xxx')
+      hook.result.current.onCropComplete(null, { x: 0, y: 0, width: 400, height: 400 })
+    })
+    getCroppedImg.mockImplementationOnce(() => new Promise<string>(() => undefined)) // el recorte sigue
+    act(() => void hook.result.current.handleCropConfirm())
+    expect(subidas).toHaveLength(0)
+    expect(hook.result.current.uploading).toBe(true)
+  })
+
   // hz:15ec4b14:D1: borrar el archivo al tocar «Eliminar» dejaba una imagen rota si después se cancelaba.
   it.each(['guardada', 'recién subida'])('«Eliminar» quita la foto %s del formulario y no borra el archivo', async cual => {
     const hook = montar()
-    if (cual === 'guardada') act(() => hook.result.current.initializeWithExistingUrl('https://firebasestorage.googleapis.com/v0/b/x/o/venues%2Fx%2Fa.jpg'))
+    if (cual === 'guardada')
+      act(() => hook.result.current.initializeWithExistingUrl('https://firebasestorage.googleapis.com/v0/b/x/o/venues%2Fx%2Fa.jpg'))
     else {
       await conRecorteDe(hook, 400, 400)
-      await act(async () => { await subidas[0].complete() })
+      await act(async () => {
+        await subidas[0].complete()
+      })
     }
     expect(hook.result.current.imageUrl).not.toBeNull()
-    await act(async () => { await hook.result.current.handleFileRemove() })
+    await act(async () => {
+      await hook.result.current.handleFileRemove()
+    })
     expect(hook.result.current.imageUrl).toBeNull()
     expect(deleteObject).not.toHaveBeenCalled()
   })
