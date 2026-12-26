@@ -1,6 +1,6 @@
 /** Checadas por páginas (hz:47a60776:D3): con más de 200 en el periodo, la «Agregada a mano» de la página 2 no se podía quitar. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -76,4 +76,21 @@ it('🔴 «Siguientes» llega a la checada 201 y a su «Quitar»; si se vacía e
   await qc.invalidateQueries({ queryKey: ['attendance'] })
   await screen.findByText('nota a')
   await waitFor(() => expect(screen.queryByText(/forgotten.page/)).toBeNull())
+})
+
+// Codex r3 #6: con la pestaña abierta desde ayer, el formulario ya agregaba en el día de hoy y «Hoy» seguía enseñando ayer.
+it('🔴 una pantalla abierta desde ayer pasa sola al día de hoy', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-26T05:58:30Z') })
+  try {
+    abre()
+    await waitFor(() =>
+      expect(leer).toHaveBeenCalledWith('v1', expect.objectContaining({ startDate: '2026-12-25', endDate: '2026-12-25' })),
+    )
+    await act(() => vi.advanceTimersByTimeAsync(3 * 60_000))
+    await waitFor(() =>
+      expect(leer).toHaveBeenCalledWith('v1', expect.objectContaining({ startDate: '2026-12-26', endDate: '2026-12-26' })),
+    )
+  } finally {
+    vi.useRealTimers()
+  }
 })

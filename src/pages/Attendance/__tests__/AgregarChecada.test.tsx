@@ -1,6 +1,7 @@
 /** «Agregar checada» (hz:47a60776:D3), RENDERIZADA: las horas son las del NEGOCIO, se mandan en UTC y un doble toque manda una. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Settings } from 'luxon'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -173,6 +174,38 @@ describe('AgregarChecada', () => {
     expect((Date.parse(max) - Date.parse(min)) / 86_400_000).toBe(29)
   })
 
+  // Tijuana, 1-nov-2026: de 01:00 a 02:00 pasa dos veces. Luxon elegía según la hora de ahora, y repetir guardaba otra (Codex r3 #2).
+  it('🔴 una hora que pasó dos veces es siempre la primera: volver a tocar manda exactamente lo mismo', async () => {
+    const deVerdad = Settings.now
+    try {
+      for (const ahora of ['2026-11-01T08:56:00Z', '2026-11-01T09:56:00Z']) {
+        Settings.now = () => Date.parse(ahora)
+        agregar.mockClear()
+        const { unmount } = render(
+          <QueryClientProvider client={new QueryClient()}>
+            <AgregarChecada
+              venueId="v1"
+              venueTimezone="America/Tijuana"
+              falta={{ ...FALTA, date: '2026-11-01', start: '01:10', end: '01:50' }}
+            />
+          </QueryClientProvider>,
+        )
+        fireEvent.click(screen.getByText('add.button'))
+        escribe('add.reason', 'Olvido')
+        fireEvent.click(screen.getByText('add.save'))
+        await waitFor(() =>
+          expect(agregar).toHaveBeenLastCalledWith(
+            'v1',
+            expect.objectContaining({ clockInTime: '2026-11-01T08:10:00.000Z', clockOutTime: '2026-11-01T08:50:00.000Z' }),
+          ),
+        )
+        unmount()
+      }
+    } finally {
+      Settings.now = deVerdad
+    }
+  })
+
   it.each([
     [
       'el servidor la rechaza: enseña su mensaje',
@@ -202,7 +235,7 @@ describe('QuitarChecada', () => {
     expect(quitar).not.toHaveBeenCalled()
     expect(screen.getByText('18 dic · 9:00 → 18:00')).toBeInTheDocument()
     fireEvent.click(screen.getByText('add.removeConfirm'))
-    await waitFor(() => expect(quitar).toHaveBeenCalledWith('v1', 'te1'))
+    await waitFor(() => expect(quitar).toHaveBeenCalledWith('v1', 'te1', 'PENDING'))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'add.removed' }))
   })
   // Dos agregadas iguales, una rechazada y otra que sí cuenta: quitar la equivocada borraba las 8 h de la nómina (Codex r2 #8).
@@ -216,5 +249,18 @@ describe('QuitarChecada', () => {
     abre()
     fireEvent.click(screen.getByText('add.removeConfirm'))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'add.removed' }))
+  })
+  // Otra persona la regresó a pendiente con la ventana abierta (Codex r3 #1): se dice, se relee y no se cierra.
+  it('🔴 si cambió mientras la veía, enseña el aviso y relee la lista en vez de quitarla', async () => {
+    quitar.mockRejectedValue({ response: { data: { code: 'CHECADA_CAMBIO', message: 'Esa checada cambió.' } } })
+    const invalidar = montar(
+      <QuitarChecada entry={{ id: 'te1', validationStatus: 'REJECTED' }} venueId="v1" staffName="Ana" cuando="18 dic" />,
+    )
+    fireEvent.click(screen.getByText('add.remove'))
+    fireEvent.click(screen.getByText('add.removeConfirm'))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Esa checada cambió.', variant: 'destructive' }))
+    expect(quitar).toHaveBeenCalledWith('v1', 'te1', 'REJECTED')
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['attendance'] })
+    expect(screen.getByText('add.removeConfirm')).toBeInTheDocument()
   })
 })

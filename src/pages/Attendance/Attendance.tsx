@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Clock, Coffee, PowerOff, UserCheck } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
@@ -34,6 +34,8 @@ import { useAccess } from '@/hooks/use-access'
  * Ajustes, el POS y la terminal piden una selfie al marcar entrada, y sin verla aquí ese
  * interruptor no servía de nada. Sólo se ve; no hay aprobar/rechazar.
  */
+const hoyEn = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date())
+
 export default function Attendance() {
   const { t } = useTranslation('attendance')
   const { venue, venueId, fullBasePath } = useCurrentVenue()
@@ -51,7 +53,13 @@ export default function Attendance() {
   const fotoPedida = venue?.settings?.requireClockInPhoto === true
 
   // "Hoy" en la zona del negocio, no en la del navegador de quien mira.
-  const todayIso = useMemo(() => new Intl.DateTimeFormat('en-CA', { timeZone: venueTimezone }).format(new Date()), [venueTimezone])
+  const todayIso = hoyEn(venueTimezone)
+  // Una pestaña abierta desde ayer pasa sola al día nuevo: si no, lo que se agrega hoy no sale en «Hoy».
+  const [, setDiaVisto] = useState(todayIso)
+  useEffect(() => {
+    const reloj = setInterval(() => setDiaVisto(hoyEn(venueTimezone)), 60_000)
+    return () => clearInterval(reloj)
+  }, [venueTimezone])
   const { startDate, endDate } = useMemo(() => rangeToDates(range, todayIso), [range, todayIso])
 
   const activeQuery = useQuery({

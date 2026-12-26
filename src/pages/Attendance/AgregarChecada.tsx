@@ -46,6 +46,7 @@ const useGuardado = (setAbierto: (v: boolean) => void) => {
     queryClient.invalidateQueries({ queryKey: ['stores-analysis'] })
   }
   return {
+    releer,
     listo: (title: string) => {
       toast({ title })
       setAbierto(false)
@@ -84,10 +85,13 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
   // Hora de pared del NEGOCIO, no la del navegador. Si la salida no es después de la entrada, es del día siguiente.
   const cruza = !!entrada && !!salida && salida <= entrada
   const horas = () => {
-    const de = DateTime.fromISO(`${dia}T${entrada}`, { zone: venueTimezone })
+    // Una hora que pasó dos veces (se atrasó el reloj) es siempre la primera: Luxon la elige según la hora de ahora, y volver a
+    // tocar «Agregar» mandaba otra.
+    const enPunto = (d: string, h: string) => DateTime.fromISO(`${d}T${h}`, { zone: venueTimezone }).getPossibleOffsets()[0]
+    const de = enPunto(dia, entrada)
     // Primero el día y luego la hora: sumar el día a una hora que ESA noche no existió (Tijuana, 8-mar 02:30) la dejaba en 03:30.
     const diaDeSalida = DateTime.fromISO(dia, { zone: venueTimezone }).plus({ days: cruza ? 1 : 0 })
-    const a = DateTime.fromISO(`${diaDeSalida.toISODate()}T${salida}`, { zone: venueTimezone })
+    const a = enPunto(diaDeSalida.toISODate()!, salida)
     return { de, a }
   }
   // Luxon cambia por otra la hora que no pasó la noche en que se adelanta el reloj: se dice y no se manda.
@@ -288,13 +292,16 @@ export function QuitarChecada({ entry, venueId, staffName, cuando }: QuitarProps
   const { t } = useTranslation('attendance')
   const [abierto, setAbierto] = useState(false)
   const enviando = useRef(false)
-  const { listo, fallo } = useGuardado(setAbierto)
+  const { listo, fallo, releer } = useGuardado(setAbierto)
   const quitar = useMutation({
-    mutationFn: () => attendanceService.quitarChecadaAgregada(venueId, entry.id),
+    mutationFn: () => attendanceService.quitarChecadaAgregada(venueId, entry.id, entry.validationStatus),
     onSuccess: () => listo(t('add.removed', { name: staffName })),
     // Ya no está: la quitó otra persona, o se perdió la respuesta de este mismo toque. Es lo que se quería.
-    onError: (error: any) =>
-      error?.response?.data?.code === 'ENTRADA_NO_ENCONTRADA' ? listo(t('add.removed', { name: staffName })) : fallo(error),
+    onError: (error: any) => {
+      if (error?.response?.data?.code === 'ENTRADA_NO_ENCONTRADA') return listo(t('add.removed', { name: staffName }))
+      fallo(error)
+      releer() // si cambió mientras la veía, la ventana ya dice cómo está ahora
+    },
     onSettled: () => {
       enviando.current = false
     },

@@ -237,8 +237,9 @@ export const attendanceService = {
     const response = await api.post(`/api/v1/dashboard/venues/${venueId}/time-entries`, checada)
     return response.data as { timeEntryId: string; clockInTime: string; clockOutTime: string; totalHours: number; repetida: boolean }
   },
-  async quitarChecadaAgregada(venueId: string, timeEntryId: string) {
-    await api.delete(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}`)
+  /** `vista`: cómo estaba su revisión al confirmar; si ya cambió, el servidor no la quita y lo dice. */
+  async quitarChecadaAgregada(venueId: string, timeEntryId: string, vista?: TimeEntry['validationStatus']) {
+    await api.delete(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}`, { params: { vista } })
   },
   async getTimeEntries(venueId: string, filters: TimeEntryFilters = {}): Promise<{ entries: TimeEntry[]; total: number }> {
     const response = await api.get(`/api/v1/dashboard/venues/${venueId}/time-entries${buildQuery(filters)}`)
