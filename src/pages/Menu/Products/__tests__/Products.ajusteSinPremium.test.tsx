@@ -6,7 +6,7 @@
  * Arnés de `Products.filasPorId.test.tsx`; `t` estable; vitest con mockReset.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,7 +36,7 @@ vi.mock('@/hooks/use-menu-socket-events', () => ({ useMenuSocketEvents: () => {}
 vi.mock('@/hooks/useProductCreationTour', () => ({ useProductCreationTour: () => ({ start: estables.start }) }))
 vi.mock('@/hooks/useRecipeCreationTour', () => ({ useRecipeCreationTour: () => ({ start: estables.start }) }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ checkFeatureAccess: () => false }) }))
-vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (s: string) => s }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (s: string) => s, formatTime: () => '9:55' }) }))
 vi.mock('../../MenuMakerLayout', () => ({ useMenuMakerHeader: () => ({ setHeader: estables.setHeader }) }))
 vi.mock('@/components/onboarding/TourDiscoveryBanner', () => ({ TourDiscoveryBanner: () => null }))
 vi.mock('@/pages/Menu/Products/components/AvisoAparatosIva', () => ({ AvisoAparatosIva: () => null }))
@@ -67,7 +67,7 @@ vi.mock('@/services/inventory.service', async importOriginal => ({
 }))
 
 import Products from '../Products'
-import { olvidarPendientes } from '@/pages/Commissions/envioUnico'
+import { RATO_DEL_DOBLE_CLIC_MS } from '@/lib/llaveDeEnvio'
 
 const conPiezas = (id: string, name: string) => ({
   id,
@@ -103,6 +103,14 @@ async function abrirAjusteDe(nombre: string) {
   return ajuste.props[ajuste.props.length - 1]
 }
 
+/** La pregunta no se contesta en su primer medio segundo (el segundo clic de un doble clic). */
+const contestar = async (boton: string) => {
+  const b = await screen.findByRole('button', { name: boton })
+  await new Promise(r => setTimeout(r, RATO_DEL_DOBLE_CLIC_MS + 50))
+  fireEvent.click(b)
+}
+const ultima = () => ajuste.props[ajuste.props.length - 1]
+
 const rechazo = (status: number, data: object) => Object.assign(new Error('rechazo'), { response: { status, data } })
 
 afterEach(() => {
@@ -111,9 +119,8 @@ afterEach(() => {
 
 beforeEach(() => {
   ofertaActual.valor = OFERTA_V1_CON_LISTAS
-  olvidarPendientes()
   acceso.negados.clear()
-  ajustar.adjustStock.mockResolvedValue({ data: { message: 'ok' } })
+  ajustar.adjustStock.mockResolvedValue({ data: { message: 'ok', data: { currentStock: 12 } } })
   avisos.toast.mockReset()
   ajuste.props = []
   menu.getProducts.mockResolvedValue([conPiezas('a', 'Libreta')])
@@ -143,7 +150,7 @@ describe('Products — «Ajustar existencias» sin Premium (na1d52b5)', { timeou
   })
 
   it('D7 · el aviso dice el plan que da el inventario en la versión vigente (renombrado) y, si ya ningún plan lo da, no recomienda uno', async () => {
-    const rechazoDePlan = rechazo(403, { error: 'x', featureCode: 'INVENTORY_TRACKING', subscriptionRequired: true })
+    const rechazoDePlan = rechazo(403, { error: 'x', message: 'This venue does not have access.', featureCode: 'INVENTORY_TRACKING', subscriptionRequired: true })
     ajustar.adjustStock.mockRejectedValue(rechazoDePlan)
     const nombres = { ...OFERTA_CON_LISTAS.featureNames, INVENTORY_TRACKING: { es: 'Inventario', en: 'Inventory', fr: 'Inventory' } }
     ofertaActual.valor = {
@@ -210,67 +217,49 @@ describe('Products — «Ajustar existencias» sin Premium (na1d52b5)', { timeou
     await waitFor(() => expect(avisos.toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'products.toasts.saved' })))
   })
 
-  // D2 (18-nov-2026, Codex r1 #7): sin respuesta no se sabe si el SERVIDOR ya sumó las piezas; volver a guardar las sumaría otra vez.
+  // D2 (18-nov-2026) y hz:5b427945:D2: sin respuesta no se sabe si el SERVIDOR ya sumó las piezas. «Reintentar» repite el mismo envío.
   it.each([
-    ['sin respuesta (red)', Object.assign(new Error('Network Error'), {})],
+    ['sin respuesta (red)', new Error('Network Error')],
     ['un 5xx', rechazo(502, { message: 'Bad Gateway' })],
-  ])('%s: la ventana se queda abierta con su llave, relee la lista y avisa (Codex r3 #2)', async (_c, error) => {
-    ajustar.adjustStock.mockRejectedValue(error)
+  ])('%s: lo dice, relee la lista y «Reintentar» lleva la misma llave', async (_c, error) => {
+    ajustar.adjustStock.mockRejectedValueOnce(error)
     const dialogo = await abrirAjusteDe('Libreta')
     const lecturas = menu.getProducts.mock.calls.length
     dialogo.onConfirm(5, 'RECOUNT')
-    await waitFor(() => expect(avisos.toast).toHaveBeenCalled())
-    expect(avisos.toast).toHaveBeenLastCalledWith(
-      expect.objectContaining({ title: 'products.toasts.adjustStockEnDudaTitle', description: 'products.toasts.adjustStockEnDuda' }),
-    )
-    await waitFor(() => expect(menu.getProducts.mock.calls.length).toBeGreaterThan(lecturas))
-    expect(ajuste.props[ajuste.props.length - 1].open).toBe(true)
-  })
-
-  // D2 (Codex r1 #7, r2 #3): cada ajuste lleva su llave; si la respuesta se pierde, volver a guardar lo MISMO lleva la MISMA llave y el
-  // SERVIDOR no lo suma dos veces.
-  it('el ajuste lleva una llave y, tras perder la respuesta, volver a guardar en la MISMA ventana lleva la misma', async () => {
-    ajustar.adjustStock.mockRejectedValueOnce(Object.assign(new Error('Network Error'), {}))
-    const dialogo = await abrirAjusteDe('Libreta')
-    dialogo.onConfirm(5, 'RECOUNT')
-    await waitFor(() => expect(ajustar.adjustStock).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(avisos.toast).toHaveBeenCalled())
-    ajuste.props[ajuste.props.length - 1].onConfirm(5, 'RECOUNT')
-    await waitFor(() => expect(ajustar.adjustStock).toHaveBeenCalledTimes(2))
-    const [primera, segunda] = ajustar.adjustStock.mock.calls.map(c => c[3])
-    expect(primera).toMatch(/^[0-9a-f-]{36}$/)
-    expect(segunda).toBe(primera)
-  })
-
-  it('dos ventanas con el mismo ajuste son dos ajustes: otra llave, aunque el primero quedara en duda (Codex r3 #2)', async () => {
-    ajustar.adjustStock.mockRejectedValueOnce(Object.assign(new Error('Network Error'), {}))
-    const user = userEvent.setup()
-    pintar()
-    await screen.findByText('Libreta')
-    const abrir = async () => {
-      await user.click(within(screen.getByText('Libreta').closest('tr')!).getByRole('button', { name: 'modifiers.actions.openMenu' }))
-      await user.click(await screen.findByRole('menuitem', { name: /products\.actions\.adjustStock/ }))
-    }
-    const ultima = () => ajuste.props[ajuste.props.length - 1]
-    await abrir()
-    await waitFor(() => expect(ultima().open).toBe(true))
-    ultima().onConfirm(5, 'RECOUNT')
-    await waitFor(() => expect(ajustar.adjustStock).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(avisos.toast).toHaveBeenCalled())
-    act(() => ultima().onOpenChange(false))
+    await contestar('adjustOnce.retry')
     await waitFor(() => expect(ultima().open).toBe(false))
-    await abrir()
-    await waitFor(() => expect(ultima().open).toBe(true))
-    ultima().onConfirm(5, 'RECOUNT')
-    await waitFor(() => expect(ajustar.adjustStock).toHaveBeenCalledTimes(2))
-    const [primera, segunda] = ajustar.adjustStock.mock.calls.map(c => c[3])
-    expect(segunda).not.toBe(primera)
+    const [primero, segundo] = ajustar.adjustStock.mock.calls
+    expect(primero).toEqual(['v1', 'a', { type: 'ADJUSTMENT', quantity: 5, reason: 'RECOUNT', lastSeenMovementId: null }, expect.stringMatching(/^[0-9a-f-]{36}$/)])
+    expect(segundo).toEqual(primero)
+    await waitFor(() => expect(menu.getProducts.mock.calls.length).toBeGreaterThan(lecturas))
   })
 
-  it('un ajuste distinto lleva otra llave', async () => {
+  it('ya había uno igual y era el mismo: cierra sin decir «guardado» y relee la lista', async () => {
+    const details = { lastMovementId: 'm1', itemName: 'Libreta', quantity: 5, count: 1, createdAt: '2026-12-26T15:55:00Z', createdByName: 'Ana Ruiz' }
+    ajustar.adjustStock.mockRejectedValue(rechazo(409, { message: 'x', code: 'STOCK_ADJUST_LOOKS_REPEATED', details }))
+    const dialogo = await abrirAjusteDe('Libreta')
+    const lecturas = menu.getProducts.mock.calls.length
+    dialogo.onConfirm(5, 'RECOUNT')
+    await contestar('adjustOnce.no')
+    await waitFor(() => expect(ultima().open).toBe(false))
+    expect(avisos.toast.mock.calls.map(c => c[0].title)).toEqual(['adjustOnce.notAddedTitle'])
+    await waitFor(() => expect(menu.getProducts.mock.calls.length).toBeGreaterThan(lecturas))
+  })
+
+  it('mientras se guarda la ventana no se cierra: lo que conteste es de ESE ajuste', async () => {
+    ajustar.adjustStock.mockReturnValue(new Promise(() => {}))
+    const dialogo = await abrirAjusteDe('Libreta')
+    act(() => dialogo.onConfirm(5, 'RECOUNT'))
+    await waitFor(() => expect(ajustar.adjustStock).toHaveBeenCalled())
+    act(() => ultima().onOpenChange(false))
+    expect(ultima().open).toBe(true)
+  })
+
+  it('otra ventana lleva otra llave', async () => {
     const dialogo = await abrirAjusteDe('Libreta')
     dialogo.onConfirm(5, 'RECOUNT')
-    await waitFor(() => expect(ajustar.adjustStock).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(ultima().open).toBe(false))
+    await new Promise(r => setTimeout(r, RATO_DEL_DOBLE_CLIC_MS + 50)) // el candado del doble clic
     const otra = await abrirAjusteDe('Libreta')
     otra.onConfirm(7, 'RECOUNT')
     await waitFor(() => expect(ajustar.adjustStock).toHaveBeenCalledTimes(2))
