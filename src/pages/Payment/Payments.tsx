@@ -42,7 +42,7 @@ import { AvisoCobrosQrIncompletos } from '@/components/AvisoCobrosQrIncompletos'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useSocketEvents } from '@/hooks/use-socket-events'
+import { estaEnPausa, releerVentasYPagos, useSocketEvents } from '@/hooks/use-socket-events'
 import { useUltimos12Meses } from '@/hooks/useUltimos12Meses'
 import { useToast } from '@/hooks/use-toast'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -57,6 +57,7 @@ import { ExportDialog, type ExportColumnOption } from '@/components/export-dialo
 import getIcon from '@/utils/getIcon'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
+import { ListaEnPausa } from '@/components/lista-en-pausa'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Banknote, Bitcoin, Download, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
@@ -246,8 +247,10 @@ export default function Payments() {
       return allPages.length + 1
     },
     refetchOnWindowFocus: true,
+    enabled: query => !estaEnPausa(query.state),
   })
-  const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetching } = listQuery
+  const enPausa = !listQuery.isEnabled
+  const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
 
   // Flat list of loaded payments across all pages — fed to DataTable.
   const paymentsLoaded = useMemo<PaymentType[]>(() => {
@@ -398,6 +401,8 @@ export default function Payments() {
     // el socket y las mutaciones ya la invalidan cuando algo cambia.
     retry: 1,
     refetchOnWindowFocus: false,
+    // Con la lista en pausa sus números se quedan con ella; si todavía no hay ninguno, sí se pide.
+    enabled: query => !enPausa || query.state.data === undefined,
   })
   const { data: paymentsSummary, refetch: refetchSummary } = summaryQuery
   // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin datos.
@@ -1206,6 +1211,8 @@ export default function Payments() {
         <SummaryCards cards={summaryCards} className="mb-4" />
       </SummaryQueryBoundary>
 
+      {enPausa && <ListaEnPausa onRefresh={() => releerVentasYPagos(queryClient, venueId)} />}
+
       {/* Data Table — wrapper kept only for the tour anchor (live-demo venta-tpv tour, useDemoTour) */}
       <div data-tour="payments-table">
         <DataTable
@@ -1544,11 +1551,10 @@ export default function Payments() {
             <InfiniteScrollFooter
               loadedCount={filteredPayments.length}
               fetchedCount={paymentsLoaded.length}
-              totalCount={totalPayments || undefined}
+              totalCount={enPausa ? undefined : totalPayments || undefined}
               hasMore={!!hasNextPage}
-              // También mientras se relee: pedir otra página cancelaría la relectura y se perdería la venta nueva (hz:15ec4b14:D3).
-              isFetching={isFetching}
-              onLoadMore={() => fetchNextPage({ cancelRefetch: false })}
+              isFetching={isFetchingNextPage}
+              onLoadMore={() => fetchNextPage()}
               softCap={SOFT_CAP}
               hardCap={HARD_CAP}
               hidden={isLoading || filteredPayments.length === 0}

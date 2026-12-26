@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { focusManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { focusManager, useQueryClient, type Query, type QueryClient, type QueryState } from '@tanstack/react-query'
 import { useSocket } from '@/context/SocketContext'
 
 /** Lo que el SERVIDOR avisa a la sucursal cuando cambia una venta: se abre, se cobra, se le agrega o quita algo, se reembolsa, se
@@ -8,48 +8,59 @@ const AVISOS = ['order_created', 'order_updated', 'order_deleted', 'payment_comp
 /** Un cobro manda varios avisos y cada producto agregado manda el suyo: se juntan en una lectura, que sale a más tardar 2 s después
  *  del PRIMERO (una racha larga no la va empujando). */
 const ESPERA_ENTRE_LECTURAS_MS = 2_000
-/** Con más de una página cargada cada relectura las pide TODAS (10 páginas, 10 peticiones): quien ya bajó 100 renglones espera más. */
-const ESPERA_CON_VARIAS_PAGINAS_MS = 15_000
 /** Respaldo para lo que llega sin aviso: el pago manual de otro panel, una liga de pago, la comisión (se calcula después del aviso) y
  *  una sucursal abierta por liga directa, porque el socket entra a la de la sesión (hz:nube0000:na9ffc0c). */
 const RELECTURA_DE_RESPALDO_MS = 60_000
 
-function cuantoEsperar(queryClient: QueryClient, venueId: string | undefined, familias: readonly string[]) {
-  const aLaVista = familias.flatMap(familia => queryClient.getQueryCache().findAll({ queryKey: [familia, venueId], type: 'active' }))
-  const variasPaginas = aLaVista.some(q => ((q.state.data as { pages?: unknown[] } | undefined)?.pages?.length ?? 0) > 1)
-  return variasPaginas ? ESPERA_CON_VARIAS_PAGINAS_MS : ESPERA_ENTRE_LECTURAS_MS
-}
-
-/** Familias a las que ya les quedó otra vuelta pendiente: muchos avisos durante una lectura lenta dejan UNA, no una por aviso. */
-const conOtraVuelta = new WeakMap<QueryClient, Set<string>>()
-
 /**
- * Se invalida (nunca `refetch()`, que cancela la lectura en curso: con avisos más seguidos que las respuestas la pantalla se quedaba
- * fija, y además pide lo que está apagado con `enabled`). Si ya iba una lectura, pudo salir antes del cambio o ser la de otra página:
- * al terminar se vuelve a revisar, hasta que salga una que empezó después.
+ * Quien ya bajó más allá de la primera página está revisando: su lista se queda quieta, con los números de cuando la abrió, hasta que
+ * toque «Actualizar» (como X, Google Cloud Logs y Square; hz:15ec4b14:D2 y D3). Releer varias páginas mientras el negocio vende juntaba
+ * renglones y números de momentos distintos. Va en el `enabled` de la lista: apagada no la relee nadie, y «Cargar más» sí funciona.
  */
-function releerFamilia(queryClient: QueryClient, venueId: string | undefined, familia: string) {
-  const queryKey = [familia, venueId]
-  const enVuelo = queryClient.isFetching({ queryKey, type: 'active' }) > 0
-  const pendientes = conOtraVuelta.get(queryClient) ?? new Set<string>()
-  conOtraVuelta.set(queryClient, pendientes)
-  const llave = `${familia}|${venueId}`
+export const estaEnPausa = (lista: Pick<QueryState, 'data' | 'fetchMeta'> | undefined) =>
+  ((lista?.data as { pages?: unknown[] } | undefined)?.pages?.length ?? 0) > 1 || lista?.fetchMeta?.fetchMore !== undefined
+
+/** Lecturas a las que ya les quedó otra vuelta: muchos avisos durante una lectura lenta dejan UNA, no una por aviso. */
+const conOtraVuelta = new WeakSet<Query>()
+
+/** Nunca cancela la lectura en curso: con avisos más seguidos que las respuestas la pantalla se quedaba fija. Esa lectura pudo salir antes
+ *  del cambio, así que al terminar se pide otra. */
+function releerUna(queryClient: QueryClient, lectura: Query) {
+  // Si ya no está a la vista, o se vació la memoria al cerrar sesión, no hay a quién esperar: seguiría dando vueltas sin fin.
+  if (queryClient.getQueryCache().find({ queryKey: lectura.queryKey, exact: true, type: 'active' }) !== lectura) return
+  const enVuelo = lectura.state.fetchStatus === 'fetching'
   if (enVuelo) {
-    if (pendientes.has(llave)) return
-    pendientes.add(llave)
+    if (conOtraVuelta.has(lectura)) return
+    conOtraVuelta.add(lectura)
   }
-  void queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false }).then(() => {
+  void queryClient.refetchQueries({ queryKey: lectura.queryKey, exact: true, type: 'active' }, { cancelRefetch: false }).then(() => {
     if (!enVuelo) return
-    pendientes.delete(llave)
-    releerFamilia(queryClient, venueId, familia)
+    conOtraVuelta.delete(lectura)
+    releerUna(queryClient, lectura)
   })
 }
 
-/** Tras registrar un pago en este mismo panel: que lo relean Historial de ventas y Transacciones, sin esperar al respaldo. */
-export const releerVentasYPagos = (queryClient: QueryClient, venueId: string) =>
-  ['orders-infinite', 'orders-summary', 'pay-later-summary', 'payments-infinite', 'payments-summary'].forEach(familia =>
-    releerFamilia(queryClient, venueId, familia),
-  )
+/** Viejas todas; se piden sólo las que están a la vista, cada una por su lado: una atorada no detiene ni repite a las demás. */
+function releerFamilias(queryClient: QueryClient, venueId: string | undefined, familias: readonly string[]) {
+  familias.forEach(familia => {
+    const queryKey = [familia, venueId]
+    void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
+    queryClient
+      .getQueryCache()
+      .findAll({ queryKey, type: 'active' })
+      .forEach(lectura => releerUna(queryClient, lectura))
+  })
+}
+
+/** «Actualizar», o tras registrar un pago en este mismo panel: que lo relean Historial de ventas y Transacciones, sin esperar al respaldo.
+ *  Una lista en pausa vuelve a empezar por su primera página: lo que uno acaba de hacer sí se ve. */
+export function releerVentasYPagos(queryClient: QueryClient, venueId: string) {
+  const familias = ['orders-infinite', 'orders-summary', 'pay-later-summary', 'payments-infinite', 'payments-summary']
+  void queryClient.resetQueries({
+    predicate: q => familias.includes(String(q.queryKey[0])) && q.queryKey[1] === venueId && estaEnPausa(q.state),
+  })
+  releerFamilias(queryClient, venueId, familias)
+}
 
 /**
  * Las lecturas de ventas de una pantalla se ponen al día solas cuando el SERVIDOR avisa un cambio en la sucursal, y cada minuto por si
@@ -63,27 +74,21 @@ export function useSocketEvents(venueId: string | undefined, familias: readonly 
   const queryClient = useQueryClient()
   const { socket, joinVenueRoom, leaveVenueRoom } = useSocket()
 
-  // Cada familia por su lado: una atorada no detiene ni repite a las demás.
-  const releer = () => familias.forEach(familia => releerFamilia(queryClient, venueId, familia))
+  const releer = () => releerFamilias(queryClient, venueId, familias)
   const actual = useRef({ familias, releer })
   actual.current = { familias, releer }
 
   useEffect(() => {
     if (!venueId || !socket) return
     let pendiente: ReturnType<typeof setTimeout> | undefined
-    let paraCuando = Infinity
     const programar = () => {
       // Viejas AL INSTANTE, sin pedir nada todavía: si se pasa a otra pantalla que usa la misma lectura antes de los 2 s, la vuelve a pedir.
       actual.current.familias.forEach(familia => void queryClient.invalidateQueries({ queryKey: [familia, venueId], refetchType: 'none' }))
-      // Manda la que toque antes: una racha no la va empujando, y si la lista ya es corta (una búsqueda) no hereda la espera larga.
-      const espera = cuantoEsperar(queryClient, venueId, actual.current.familias)
-      if (Date.now() + espera >= paraCuando) return
-      clearTimeout(pendiente)
-      paraCuando = Date.now() + espera
+      if (pendiente !== undefined) return
       pendiente = setTimeout(() => {
-        paraCuando = Infinity
+        pendiente = undefined
         actual.current.releer()
-      }, espera)
+      }, ESPERA_ENTRE_LECTURAS_MS)
     }
     const alAvisar = (e: { venueId?: string } | undefined) => {
       if (!e?.venueId || e.venueId === venueId) programar()

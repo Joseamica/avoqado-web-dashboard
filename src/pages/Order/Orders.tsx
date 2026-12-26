@@ -42,7 +42,7 @@ import { ManualPaymentDialog } from '@/components/ManualPaymentDialog/ManualPaym
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useSocketEvents } from '@/hooks/use-socket-events'
+import { estaEnPausa, releerVentasYPagos, useSocketEvents } from '@/hooks/use-socket-events'
 import { useUltimos12Meses } from '@/hooks/useUltimos12Meses'
 import { useTerminology } from '@/hooks/use-terminology'
 import { useToast } from '@/hooks/use-toast'
@@ -58,6 +58,7 @@ import { formatOrderNumber } from '@/utils/orderStatus'
 import { ItemsSection } from './components/sections/ItemsSection'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
+import { ListaEnPausa } from '@/components/lista-en-pausa'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, ArrowUpDown, Clock, Download, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -265,10 +266,26 @@ export default function Orders() {
     totalFilter,
     tipFilter,
   }
+  // hz:e9a77248:D4: el SERVIDOR deja fuera CANCELLED si no se le piden estados; en la pestaña «Cancelados» se le piden.
+  const listStatuses = useMemo(() => statusesDelListado(activeStatusTab, statusFilter), [activeStatusTab, statusFilter])
+  const llaveDeLaLista = [
+    'orders-infinite',
+    venueId,
+    listStatuses,
+    typeFilter,
+    tableFilter,
+    waiterFilter,
+    dateRange,
+    debouncedSearchTerm,
+    conAnulados,
+  ]
+  const enPausa = estaEnPausa(queryClient.getQueryState(llaveDeLaLista))
   const summaryQuery = useQuery({
     ...resumenDePedidos(venueId, filtrosDelResumen, conAnulados),
     // Con el filtro, la confirmación sale de una respuesta de AHORA (abajo): una llave ya guardada se vuelve a preguntar siempre.
     staleTime: conAnulados ? 0 : 30 * 1000,
+    // Con la lista en pausa sus números se quedan con ella; si todavía no hay ninguno, o falta la confirmación de abajo, sí se piden.
+    enabled: query => !enPausa || conAnulados || query.state.data === undefined,
     retry: 1,
     refetchOnWindowFocus: false,
   })
@@ -305,20 +322,8 @@ export default function Orders() {
   // Multi-select filters, date range and search are sent to backend so pagination
   // respects them. Infinite query stitches pages 1, 2, 3... on scroll/load-more.
   // Amount filters (total/tip) remain client-side — backend does not support them yet.
-  // hz:e9a77248:D4: el SERVIDOR deja fuera CANCELLED si no se le piden estados; en la pestaña «Cancelados» se le piden.
-  const listStatuses = useMemo(() => statusesDelListado(activeStatusTab, statusFilter), [activeStatusTab, statusFilter])
   const listQuery = useInfiniteQuery({
-    queryKey: [
-      'orders-infinite',
-      venueId,
-      listStatuses,
-      typeFilter,
-      tableFilter,
-      waiterFilter,
-      dateRange,
-      debouncedSearchTerm,
-      conAnulados,
-    ],
+    queryKey: llaveDeLaLista,
     initialPageParam: 1,
     queryFn: async ({ pageParam }) => {
       const response = await orderService.getOrders(
@@ -346,9 +351,9 @@ export default function Orders() {
       return allPages.length + 1
     },
     refetchOnWindowFocus: true,
-    enabled: !esperandoAnulados,
+    enabled: query => !esperandoAnulados && !estaEnPausa(query.state),
   })
-  const { data, isLoading, fetchNextPage, hasNextPage, isFetching } = listQuery
+  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
 
   // Flat list of loaded orders across all pages — fed to DataTable.
   const ordersLoaded = useMemo<Order[]>(() => {
@@ -417,6 +422,7 @@ export default function Orders() {
   // al tocarla, desde cualquier pestaña y con el filtro prendido o no.
   const cancelledSummaryQuery = useQuery({
     ...resumenDeCancelados(venueId, filtrosDelResumen),
+    enabled: query => !enPausa || query.state.data === undefined,
     staleTime: 30 * 1000,
     retry: 1,
     refetchOnWindowFocus: false,
@@ -1193,6 +1199,8 @@ export default function Orders() {
         </div>
       )}
 
+      {enPausa && <ListaEnPausa onRefresh={() => releerVentasYPagos(queryClient, venueId)} />}
+
       <DataTable
         // Esperando la confirmación de «Con productos anulados»: la tabla carga; si el resumen falló, el aviso (con «Reintentar»)
         // es el suyo y no un «sin resultados».
@@ -1472,11 +1480,10 @@ export default function Orders() {
             loadedCount={sortedData.length}
             // El tope se mide con lo cargado, no con lo que deja ver el filtro local de montos (Codex A r2 · R4).
             fetchedCount={ordersLoaded.length}
-            totalCount={totalOrders || undefined}
+            totalCount={enPausa ? undefined : totalOrders || undefined}
             hasMore={!!hasNextPage}
-            // También mientras se relee: pedir otra página cancelaría la relectura y se perdería la venta nueva (hz:15ec4b14:D3).
-            isFetching={isFetching}
-            onLoadMore={() => fetchNextPage({ cancelRefetch: false })}
+            isFetching={isFetchingNextPage}
+            onLoadMore={() => fetchNextPage()}
             // Al tope de filas, las que no caben se ofrecen por «Exportar» (el mismo diálogo), nunca se truncan en silencio.
             onExportClick={exportarBloqueado ? undefined : () => setExportOpen(true)}
             softCap={SOFT_CAP}

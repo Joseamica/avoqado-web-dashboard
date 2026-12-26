@@ -182,7 +182,9 @@
     "showing": "Mostrando {{loaded}}",
     "showingOf": "Mostrando {{loaded}} de {{total}}",
     "loadMore": "Cargar más",
-    "exportForMore": "Para más resultados, usa Exportar"
+    "exportForMore": "Para más resultados, usa Exportar",
+    "paused": "Lista en pausa mientras la revisas: no salen ventas nuevas ni cambios.",
+    "refresh": "Actualizar y volver arriba"
   },
   "exportDialog": {
     "export": "Exportar",
