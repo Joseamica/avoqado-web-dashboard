@@ -151,6 +151,8 @@ export enum NotificationType {
   // Reservation notifications (D4: «Sí llegó»)
   RESERVATION_NO_SHOW_SUMMARY = 'RESERVATION_NO_SHOW_SUMMARY',
   RESERVATION_NEEDS_REVIEW = 'RESERVATION_NEEDS_REVIEW',
+  // hz:dfe25992:D34: reservaron, cambiaron o cancelaron una mesa en línea.
+  RESERVATION_ONLINE_TABLE = 'RESERVATION_ONLINE_TABLE',
 
   // Admin notifications
   VENUE_APPROVAL_NEEDED = 'VENUE_APPROVAL_NEEDED',

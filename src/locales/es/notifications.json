@@ -82,6 +82,7 @@
     "ATTENDANCE_LATE": "Retardo sin checar",
     "RESERVATION_NO_SHOW_SUMMARY": "Resumen de «No se presentó» por clase",
     "RESERVATION_NEEDS_REVIEW": "Llegadas que necesitan revisión",
+    "RESERVATION_ONLINE_TABLE": "Reservas de mesa en línea",
     "SUBSCRIPTION_CANCELLED": "Avisos del fin de tu prueba y de tu plan"
   },
   "priorities": {
@@ -137,7 +138,7 @@
     "admin": "Alertas administrativas solo para gerentes y propietarios",
     "reports": "Reportes diarios y periódicos de ventas por correo electrónico",
     "general": "Anuncios generales, recordatorios y alertas",
-    "reservations": "Faltas por clase y llegadas que necesitan revisión"
+    "reservations": "Mesas reservadas en línea, faltas por clase y llegadas que necesitan revisión"
   },
   "typeDescriptions": {
     "NEW_ORDER": "Notificación inmediata cuando se recibe un nuevo pedido",
@@ -170,6 +171,7 @@
     "ATTENDANCE_LATE": "Avisar cuando alguien no ha checado y ya pasó su hora de entrada",
     "RESERVATION_NO_SHOW_SUMMARY": "Un correo por clase cuando termina, con quién quedó como «No se presentó» y su liga para corregirlo. Si lo apagas, dejas de recibir el correo.",
     "RESERVATION_NEEDS_REVIEW": "Cuando una llegada se corrige y queda algo por revisar (clase sin pagar, multa ya cobrada, llegada del kiosco). Si lo apagas, dejas de recibir el correo.",
+    "RESERVATION_ONLINE_TABLE": "Cuando alguien reserva una mesa en tu página, cambia la hora o la cancela. Te llega a la campanita, y también por correo si es para las próximas 24 horas.",
     "SUBSCRIPTION_CANCELLED": "Te avisamos antes de que termine tu prueba y cuando termina tu plan, para que elijas el Básico. Si lo apagas, dejas de recibir el correo."
   },
   "channelNames": {
