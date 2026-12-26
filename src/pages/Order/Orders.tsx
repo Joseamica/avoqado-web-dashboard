@@ -22,7 +22,7 @@ import { StatusFilterTabs, type StatusTab } from '@/components/StatusFilterTabs'
 import { SummaryCards, type SummaryCardItem } from '@/components/SummaryCards'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { falloDeCarga } from '@/lib/falloDeCarga'
+import { falloDeCarga, reintentarCarga } from '@/lib/falloDeCarga'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -482,6 +482,7 @@ export default function Orders() {
     [esperandoAnulados, listaVieja, cortarEn, data],
   )
   const primeraPagina = paginas?.[0]
+  const hayQueReleer = cortarEn !== undefined || listQuery.isError
 
   // Flat list of loaded orders across all pages — fed to DataTable.
   const ordersLoaded = useMemo<Order[]>(() => {
@@ -1567,14 +1568,14 @@ export default function Orders() {
           <InfiniteScrollFooter
             loadedCount={sortedData.length}
             totalCount={totalOrders || undefined}
-            // Si la última lectura falló, primero «Reintentar» (el aviso de arriba): una página más no la da por buena (Codex D2 r5 · H3).
-            hasMore={(!!hasNextPage || cortarEn !== undefined) && !listQuery.isError}
+            hasMore={!!hasNextPage || cortarEn !== undefined}
             isFetching={listQuery.isFetching}
-            // Sin cortar una relectura que ya va: seguiría desde las páginas de antes.
-            onLoadMore={() => (cortarEn === undefined ? fetchNextPage({ cancelRefetch: false }) : refetch())}
+            // Con la última lectura fallida o páginas que no van, «Cargar más» es a mano y relee: una página más no la da por buena (Codex
+            // D2 r5 · H1 y H3). Y sin cortar una relectura que ya va: seguiría desde las páginas de antes.
+            onLoadMore={() => (hayQueReleer ? reintentarCarga(listQuery) : void fetchNextPage({ cancelRefetch: false }))}
             // Al tope de filas, las que no caben se ofrecen por «Exportar» (el mismo diálogo), nunca se truncan en silencio.
             onExportClick={exportarBloqueado ? undefined : () => setExportOpen(true)}
-            softCap={cortarEn === undefined ? SOFT_CAP : 0}
+            softCap={hayQueReleer ? 0 : SOFT_CAP}
             hardCap={HARD_CAP}
             hidden={isLoading || sortedData.length === 0}
           />

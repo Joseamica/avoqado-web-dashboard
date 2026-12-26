@@ -665,7 +665,12 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
         llegarAlPie()
         expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
         expect(pendientes()).toHaveLength(100)
-        expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument()
+        // Hasta abajo no se ve el aviso: ahí «Cargar más» vuelve a leer.
+        m.alPedirOtraPagina = null
+        m.listaFalla = false
+        fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }))
+        await waitFor(() => expect(pendientes()).toHaveLength(101))
+        expect(screen.queryByText('loadFailure.partial')).not.toBeInTheDocument()
       })
 
       it('entra una y sale otra: el total es el mismo, pero una se repite; se relee desde la primera (Codex r5 · H2)', async () => {
@@ -734,7 +739,7 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
       expect(exportar()).toBeDisabled()
     })
 
-    it('si su última lectura falló, bajar a cargar más no la da por confirmada: primero «Reintentar» (Codex r5 · H3)', async () => {
+    it('si su última lectura falló, bajar a cargar más no la da por confirmada: la vuelve a pedir (Codex r5 · H3)', async () => {
       vigilarElPie()
       m.pendientes = 102
       pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
@@ -746,9 +751,11 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
       expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
       expect(vigias.size).toBe(0)
       expect(exportar()).toBeDisabled()
+      const antes = resumenes().length
       m.activosFalla = false
-      fireEvent.click(screen.getAllByRole('button', { name: 'retry' })[0]!)
+      fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }))
       await waitFor(() => expect(exportar()).toBeEnabled())
+      expect(resumenes().length).toBeGreaterThan(antes)
       expect(vigias.size).toBe(1)
     })
 
