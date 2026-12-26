@@ -77,7 +77,7 @@ function panel(venues: MockSessionVenue[], url: string) {
     truncated: false,
     incomplete: [],
     ...(!ayer && {
-      alerts: { items: [{ type: 'NO_SALES', venueId: venues[0].id, since: '2027-01-15T19:00:00Z', expected: 3_200 }], total: 1 },
+      alerts: { items: [{ type: 'NO_SALES', venueId: venues[0].id, since: '2027-01-15T19:00:00Z', expected: 9 }], total: 1 },
     }),
     topProducts: [
       { organizationId: venues[0].organizationId, name: 'Paleta de limón', venues: 1, quantity: 61, revenue: 2_440, currency: 'MXN' },
@@ -246,7 +246,9 @@ test.describe('Panel de todos mis negocios', () => {
     await buscador(page).pressSequentially('estacion')
     await expect(buscador(page)).toHaveValue('estacion')
     await expect(buscador(page)).toBeFocused()
-    await expect(page.getByRole('option')).toHaveText(['EstaciónNegocio Oriente'])
+    await expect(page.getByRole('option')).toHaveCount(1)
+    // Enter abre la marcada, y la lista la marca un instante después de filtrar.
+    await expect(page.getByRole('option', { selected: true })).toHaveText('EstaciónNegocio Oriente')
     await buscador(page).press('Enter')
     await expect(page).toHaveURL('/venues/estacion/home')
 
