@@ -7,6 +7,7 @@ import { queryOptions } from '@tanstack/react-query'
 
 import type { AmountFilter } from '@/components/filters'
 import { getOrdersSummary } from '@/services/order.service'
+import { statusesDelListado, type OrdersSummaryData } from './orderSummary'
 
 /** Los filtros de Pedidos que entran a sus resúmenes. */
 export interface FiltrosDelResumen {
@@ -85,5 +86,36 @@ export function resumenDeCancelados(venueId: string, f: FiltrosDelResumen) {
       f.tipFilter,
     ],
     queryFn: () => getOrdersSummary(venueId, { statuses: ['CANCELLED'], ...filtrosComunes(f) }, { total: f.totalFilter, tip: f.tipFilter }),
+  })
+}
+
+/** El de «Activos» (su número y sus tarjetas): pide lo mismo que su lista, con las cuentas en «Pendiente» que el resumen general no
+ *  trae (hz:15ec4b14:D2). */
+export function resumenDeActivos(venueId: string, f: FiltrosDelResumen, conAnulados: boolean) {
+  const statuses = statusesDelListado('active', f.statusFilter)
+  return queryOptions({
+    queryKey: [
+      ...prefijoDeResumenes(venueId),
+      'activos',
+      f.statusFilter,
+      f.typeFilter,
+      f.tableFilter,
+      f.waiterFilter,
+      f.dateRange,
+      f.search,
+      f.totalFilter,
+      f.tipFilter,
+      conAnulados,
+    ],
+    queryFn: async (): Promise<OrdersSummaryData> => {
+      // Un filtro «Estado» sin ninguno de «Activos» es «ninguna»: una lista vacía el SERVIDOR la leería como «todas».
+      if (!statuses?.length)
+        return { groups: [], filteredGroups: [], total: 0, filteredTotal: 0, ...(conAnulados ? { withVoids: true } : {}) }
+      return getOrdersSummary(
+        venueId,
+        { statuses, ...filtrosComunes(f), withVoids: conAnulados || undefined },
+        { total: f.totalFilter, tip: f.tipFilter },
+      )
+    },
   })
 }

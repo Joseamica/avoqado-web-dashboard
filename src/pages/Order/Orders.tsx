@@ -67,15 +67,16 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
 import { OrderDrawerContent } from './OrderDrawerContent'
 import {
+  estadosQueSeOfrecen,
   filtroDeEstadoAlBorrar,
-  numeroDeCancelados,
+  numeroDeLaPestana,
   orderCardsForTab,
-  orderTabCountsConCanceladas,
+  orderTabCountsPorPestana,
   statusesDelListado,
 } from './orderSummary'
 import { describeOrderMutationError } from './orderMutationError'
 import { conAnuladosAlBorrar, conAnuladosEnLaConsulta, parametrosDePedidos, pedidosDesdeLaDireccion } from './pedidosDesdeLaDireccion'
-import { resumenDeCancelados, resumenDePedidos, type FiltrosDelResumen } from './resumenesDePedidos'
+import { resumenDeActivos, resumenDeCancelados, resumenDePedidos, type FiltrosDelResumen } from './resumenesDePedidos'
 import { clienteDeLaVenta, nombreDelClienteDeLaVenta } from './clienteDeLaVenta'
 import { cambiosDeLaVenta, fechaParaElCampo, type CambiosDeVenta, type ValoresDeEdicion } from './editarVenta'
 
@@ -303,10 +304,7 @@ export default function Orders() {
   // «Exportar» tampoco mientras esa lectura se vuelve a pedir: la respuesta nueva puede quitar la marca, y durante la espera
   // `isFetchedAfterMount` y `status` siguen diciendo lo de antes (Codex A r2 · R2). `fetchStatus` y no `isFetching`: sin red la
   // relectura queda en `paused` y `isFetching` es falso (Codex A r3 · R2). La tabla sí sigue con lo que ya tenía.
-  const listStatuses = useMemo(
-    () => statusesDelListado(activeStatusTab, statusFilter, conAnulados),
-    [activeStatusTab, statusFilter, conAnulados],
-  )
+  const listStatuses = useMemo(() => statusesDelListado(activeStatusTab, statusFilter), [activeStatusTab, statusFilter])
   // La pestaña y el filtro de estado no comparten ninguno («Activos» + «Completado»): no hay ventas que pedir ni que exportar.
   const ningunaVenta = listStatuses?.length === 0
   const exportarBloqueado = ningunaVenta || esperandoAnulados || (conAnulados && summaryQuery.fetchStatus !== 'idle')
@@ -445,24 +443,39 @@ export default function Orders() {
     refetchOnWindowFocus: false,
   })
   const { data: cancelledSummary } = cancelledSummaryQuery
-  // La lista se relee sola (al cambiar de pestaña, al volver a la ventana) y sus totales no: la pestaña decía un número y la tabla otro.
-  // Si la lista trae datos más nuevos que ellos, se releen también (hz:0dc01bdd:D7; misma regla que hz:15ec4b14:D2).
-  const resumenDeLaPestana = activeStatusTab === 'cancelled' ? cancelledSummaryQuery : summaryQuery
+  // hz:15ec4b14:D2: lo mismo con «Activos» y las cuentas en «Pendiente». Éste sí lleva `withVoids` (ahí el filtro se aplica) y, sin la
+  // marca del SERVIDOR, no se pinta, igual que el general.
+  const activeSummaryQuery = useQuery({
+    ...resumenDeActivos(venueId, filtrosDelResumen, conAnulados),
+    staleTime: 30 * 1000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
+  const activeSummary = conAnulados && activeSummaryQuery.data?.withVoids !== true ? undefined : activeSummaryQuery.data
+  // El resumen propio de la pestaña abierta, si lo tiene: de él salen sus tarjetas y su «Reintentar».
+  const resumenPropio =
+    activeStatusTab === 'cancelled'
+      ? { query: cancelledSummaryQuery, data: cancelledSummary }
+      : activeStatusTab === 'active'
+        ? { query: activeSummaryQuery, data: activeSummary }
+        : null
+  // La lista se relee sola (al cambiar de pestaña, al volver a la ventana) y sus totales no: una cuenta recién cobrada se iba de la lista
+  // de «Activos» y seguía sumando en las tarjetas. Si la lista trae datos más nuevos, se releen también (hz:15ec4b14:D2).
+  const resumenDeLaPestana = resumenPropio?.query ?? summaryQuery
   useEffect(() => {
     const leido = resumenDeLaPestana.dataUpdatedAt
     // Pedidos a la vez llegan casi juntos: menos de un segundo no es «más nueva».
     if (leido > 0 && listQuery.dataUpdatedAt - leido > 1_000) void resumenDeLaPestana.refetch()
-    // Sólo al llegar la lista o al cambiar de pestaña. Con el resumen aquí, uno que falla se volvería a pedir sin parar.
+    // Al llegar la lista o al cambiar de pestaña (dos pueden compartir lista, p. ej. con «Estado: Pendiente»). Con el resumen aquí, uno
+    // que falla se volvería a pedir sin parar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listQuery.dataUpdatedAt, activeStatusTab])
-  // El resumen general manda en las pestañas y sus tarjetas; el de canceladas, sólo en las tarjetas de «Cancelados»: si tarda o
-  // falla, ahí se dice (con «Reintentar») y las pestañas siguen a la mano (Codex D4 r1 #4 y r2 #4).
+  // El resumen general manda en «Todos» y «Completados»; el propio, sólo en las tarjetas de su pestaña: si tarda o falla, ahí se dice
+  // (con «Reintentar») y las pestañas siguen a la mano (Codex D4 r1 #4 y r2 #4).
   const isSummaryLoading = resumenMostrable === undefined && !falloDeCarga(summaryQuery)
   const isSummaryError = resumenMostrable === undefined && falloDeCarga(summaryQuery)
-  const isCancelledLoading = cancelledSummary === undefined && !falloDeCarga(cancelledSummaryQuery)
-  const isCancelledError = cancelledSummary === undefined && falloDeCarga(cancelledSummaryQuery)
   // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin
-  // datos. `isSummaryLoading`/`isSummaryError` (y los de canceladas) se calculan arriba.
+  // datos. `isSummaryLoading`/`isSummaryError` se calculan arriba; los del resumen propio, junto a sus tarjetas.
 
   const {
     statuses,
@@ -480,7 +493,7 @@ export default function Orders() {
       typeOptions.push('FAST')
     }
     return {
-      statuses: filterOptionsData?.statuses ?? [],
+      statuses: estadosQueSeOfrecen(filterOptionsData?.statuses ?? []),
       typeOptions,
       tables: filterOptionsData?.tables ?? [],
       waiters: filterOptionsData?.waiters ?? [],
@@ -997,15 +1010,21 @@ export default function Orders() {
   // Status tab counts — sobre TODAS las órdenes filtradas por el servidor (no sólo la página
   // cargada): "Activos 12" significa 12 en todo el rango. Vienen agregadas.
   const statusTabCounts = useMemo(
-    () => orderTabCountsConCanceladas(resumenMostrable?.filteredGroups, cancelledSummary?.filteredGroups),
-    [resumenMostrable, cancelledSummary],
+    () =>
+      orderTabCountsPorPestana(resumenMostrable?.filteredGroups, {
+        active: activeSummary?.filteredGroups,
+        cancelled: cancelledSummary?.filteredGroups,
+      }),
+    [resumenMostrable, activeSummary, cancelledSummary],
   )
 
   // La pestaña ACTIVA dice el total de la MISMA respuesta que trae sus filas (el del pie) en cuanto llega, si esa petición lleva
-  // exactamente sus filtros: «Cancelados» (siempre pide CANCELLED) y «Todos» (los mismos estados que su resumen). «Activos» y
-  // «Completados» siguen con el número de su resumen. Mientras no llega (o con «Con productos
-  // anulados» sin confirmar, cuando la tabla espera), sigue el número de la caché compartida (Codex A r4 · R1).
-  const totalDeLaPestana = !esperandoAnulados && (activeStatusTab === 'cancelled' || activeStatusTab === 'all') ? totalDeLaLista : undefined
+  // exactamente sus filtros: «Activos», «Cancelados» y «Todos» (los mismos estados que su resumen). «Completados» sigue con el número
+  // de su resumen. Mientras no llega (o con «Con productos anulados» sin confirmar, cuando la tabla espera), sigue el número de la
+  // caché compartida (Codex A r4 · R1).
+  // Tampoco mientras se relee una lista más vieja que su resumen: «Activos 1» volvía a 0 un momento al tocarla (hz:15ec4b14:D2).
+  const listaMasVieja = listQuery.isRefetching && resumenDeLaPestana.dataUpdatedAt - listQuery.dataUpdatedAt > 1_000
+  const totalDeLaPestana = !esperandoAnulados && !listaMasVieja && activeStatusTab !== 'completed' ? totalDeLaLista : undefined
   const orderStatusTabs = useMemo<StatusTab[]>(
     () => [
       // Sin el resumen general todavía, sin número (las pestañas ya no esperan a que cargue: Codex A r2 · R3).
@@ -1019,7 +1038,14 @@ export default function Orders() {
               ? statusTabCounts.all
               : undefined,
       },
-      { value: 'active', label: t('statusTabs.active'), count: resumenMostrable !== undefined ? statusTabCounts.active : undefined },
+      {
+        value: 'active',
+        label: t('statusTabs.active'),
+        count:
+          activeStatusTab === 'active' && totalDeLaPestana !== undefined
+            ? totalDeLaPestana
+            : numeroDeLaPestana(statusTabCounts.active, activeSummary !== undefined, activeSummaryQuery.isError),
+      },
       {
         value: 'completed',
         label: t('statusTabs.completed'),
@@ -1032,23 +1058,33 @@ export default function Orders() {
         count:
           activeStatusTab === 'cancelled' && totalDeLaPestana !== undefined
             ? totalDeLaPestana
-            : numeroDeCancelados(statusTabCounts.cancelled, cancelledSummary !== undefined, cancelledSummaryQuery.isError),
+            : numeroDeLaPestana(statusTabCounts.cancelled, cancelledSummary !== undefined, cancelledSummaryQuery.isError),
       },
     ],
-    [t, statusTabCounts, resumenMostrable, cancelledSummary, cancelledSummaryQuery.isError, activeStatusTab, totalDeLaPestana],
+    [
+      t,
+      statusTabCounts,
+      resumenMostrable,
+      activeSummary,
+      activeSummaryQuery.isError,
+      cancelledSummary,
+      cancelledSummaryQuery.isError,
+      activeStatusTab,
+      totalDeLaPestana,
+    ],
   )
 
   // Summary cards — sobre TODAS las órdenes filtradas (no sólo la página), con los filtros de
   // monto ya aplicados por el servidor (`filteredGroups`) y la pestaña activa aplicada aquí.
+  const gruposDeLasTarjetas = (resumenPropio ? resumenPropio.data : resumenMostrable)?.filteredGroups
   const orderSummaryCards = useMemo<SummaryCardItem[]>(() => {
-    const grupos = activeStatusTab === 'cancelled' ? cancelledSummary?.filteredGroups : resumenMostrable?.filteredGroups
-    const { count, total, avgTicket } = orderCardsForTab(grupos, activeStatusTab)
+    const { count, total, avgTicket } = orderCardsForTab(gruposDeLasTarjetas, activeStatusTab)
     return [
       { label: t('summaryCards.orders'), value: count, format: 'number' as const },
       { label: t('summaryCards.total'), value: total, format: 'currency' as const },
       { label: t('summaryCards.avgTicket'), value: avgTicket, format: 'currency' as const },
     ]
-  }, [resumenMostrable, cancelledSummary, activeStatusTab, t])
+  }, [gruposDeLasTarjetas, activeStatusTab, t])
 
   // Columns offered in the ExportDialog. Server resolves each id to a value.
   const exportColumns = useMemo<ExportColumnOption[]>(
@@ -1126,15 +1162,15 @@ export default function Orders() {
       {resumenMostrable !== undefined && <AvisoDeCarga query={summaryQuery} hayDatos />}
       {/* Las pestañas NUNCA esperan al resumen general (cargando o con «Reintentar»): sólo sus números (Codex A r2 · R3). */}
       <StatusFilterTabs tabs={orderStatusTabs} activeTab={activeStatusTab} onTabChange={setActiveStatusTab} className="mb-4" />
-      {activeStatusTab === 'cancelled' ? (
+      {resumenPropio ? (
         <>
-          {cancelledSummary !== undefined && <AvisoDeCarga query={cancelledSummaryQuery} hayDatos />}
+          {resumenPropio.data !== undefined && <AvisoDeCarga query={resumenPropio.query} hayDatos />}
           <SummaryQueryBoundary
-            isLoading={isCancelledLoading}
-            isError={isCancelledError}
+            isLoading={resumenPropio.data === undefined && !falloDeCarga(resumenPropio.query)}
+            isError={resumenPropio.data === undefined && falloDeCarga(resumenPropio.query)}
             message={t('summaryUnavailable')}
             retryLabel={tCommon('retry')}
-            onRetry={() => void cancelledSummaryQuery.refetch()}
+            onRetry={() => void resumenPropio.query.refetch()}
           >
             <SummaryCards cards={orderSummaryCards} className="mb-4" />
           </SummaryQueryBoundary>

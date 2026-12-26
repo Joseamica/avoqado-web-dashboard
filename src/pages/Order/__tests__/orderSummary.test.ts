@@ -8,9 +8,10 @@ import {
   orderCardsForTab,
   orderRowMatchesTab,
   orderTabCounts,
+  estadosQueSeOfrecen,
   filtroDeEstadoAlBorrar,
-  numeroDeCancelados,
-  orderTabCountsConCanceladas,
+  numeroDeLaPestana,
+  orderTabCountsPorPestana,
   statusesDelListado,
   type OrderSummaryGroup,
 } from '../orderSummary'
@@ -70,9 +71,9 @@ describe('pestaña «Cancelados»', () => {
   })
 
   // hz:0dc01bdd:D7: la pestaña sólo filtraba en el navegador; el archivo de «Activos» traía también las completadas.
-  it('«Activos» y «Completados» piden sus estados; las abiertas (PENDING), sólo con «Con productos anulados»', () => {
-    expect(statusesDelListado('active', [])).toEqual(['CONFIRMED', 'PREPARING', 'READY'])
-    expect(statusesDelListado('active', [], true)).toEqual(['PENDING', 'CONFIRMED', 'PREPARING', 'READY'])
+  it('«Activos» y «Completados» piden sus estados, cruzados con el filtro «Estado»', () => {
+    expect(statusesDelListado('active', [])).toEqual(['PENDING', 'CONFIRMED', 'PREPARING', 'READY'])
+    expect(statusesDelListado('active', ['PENDING'])).toEqual(['PENDING'])
     expect(statusesDelListado('completed', [])).toEqual(['COMPLETED'])
     expect(statusesDelListado('active', ['READY', 'COMPLETED'])).toEqual(['READY'])
     expect(statusesDelListado('active', ['COMPLETED'])).toEqual([]) // ninguna venta, no «todas»
@@ -87,18 +88,18 @@ describe('pestaña «Cancelados»', () => {
   it('el número de «Cancelados» sale del resumen aparte; «Todos» no cambia', () => {
     const sinCanceladas = groups.filter(g => g.status !== 'CANCELLED') // lo que manda el SERVIDOR sin estados
     const canceladas: OrderSummaryGroup[] = [{ status: 'CANCELLED', count: 35, total: 4200, tipAmount: 0 }]
-    expect(orderTabCountsConCanceladas(sinCanceladas, canceladas)).toEqual({ all: 13, active: 4, completed: 9, cancelled: 35 })
+    expect(orderTabCountsPorPestana(sinCanceladas, { cancelled: canceladas })).toEqual({ all: 13, active: 0, completed: 9, cancelled: 35 })
   })
 
   it('sin el resumen aparte todavía: 0, no se inventa', () => {
-    expect(orderTabCountsConCanceladas(groups.slice(0, 1), undefined).cancelled).toBe(0)
+    expect(orderTabCountsPorPestana(groups.slice(0, 1), {}).cancelled).toBe(0)
   })
 
   it('la pestaña sólo enseña su número con el resumen leído y al día (Codex D4 r3 #4)', () => {
-    expect(numeroDeCancelados(2, true, false)).toBe(2)
-    expect(numeroDeCancelados(0, true, false)).toBe(0)
-    expect(numeroDeCancelados(0, false, false)).toBeUndefined() // todavía cargando: un «0» mentiría
-    expect(numeroDeCancelados(2, true, true)).toBeUndefined() // falló la actualización: el «2» viejo mentiría
+    expect(numeroDeLaPestana(2, true, false)).toBe(2)
+    expect(numeroDeLaPestana(0, true, false)).toBe(0)
+    expect(numeroDeLaPestana(0, false, false)).toBeUndefined() // todavía cargando: un «0» mentiría
+    expect(numeroDeLaPestana(2, true, true)).toBeUndefined() // falló la actualización: el «2» viejo mentiría
   })
 
   it('«Borrar filtros» en «Cancelados» no toca el filtro de estado que ahí está oculto (Codex D4 r3 #1)', () => {
@@ -117,7 +118,7 @@ describe('cuentas abiertas (PENDING) con «Con productos anulados»', () => {
   ]
   it('cuentan en «Todos» y en «Activos»', () => {
     expect(orderTabCounts(conAbiertas)).toEqual({ all: 6, active: 4, completed: 2, cancelled: 0 })
-    expect(orderTabCountsConCanceladas(conAbiertas, undefined)).toEqual({ all: 6, active: 4, completed: 2, cancelled: 0 })
+    expect(orderTabCountsPorPestana(conAbiertas, { active: conAbiertas })).toEqual({ all: 6, active: 4, completed: 2, cancelled: 0 })
   })
   it('sus tarjetas suman el grupo', () => {
     expect(orderCardsForTab(conAbiertas, 'all')).toEqual({ count: 6, total: 630, avgTicket: 105 })
@@ -127,5 +128,28 @@ describe('cuentas abiertas (PENDING) con «Con productos anulados»', () => {
     expect(orderRowMatchesTab({ status: 'PENDING' }, 'all')).toBe(true)
     expect(orderRowMatchesTab({ status: 'PENDING' }, 'active')).toBe(true)
     expect(orderRowMatchesTab({ status: 'PENDING' }, 'completed')).toBe(false)
+  })
+})
+
+// hz:15ec4b14:D2 (26-dic): el SERVIDOR deja fuera PENDING sin estados, y ahí nacen las mesas de la terminal, las cuentas separadas y
+// los pedidos en línea: «Activos» prometía las cuentas abiertas y nunca enseñaba ésas.
+describe('pestaña «Activos», con las cuentas en «Pendiente»', () => {
+  it('su número y sus tarjetas salen de su propio resumen; «Todos» y «Completados» no cambian', () => {
+    const general: OrderSummaryGroup[] = [
+      { status: 'READY', count: 1, total: 40, tipAmount: 0 },
+      { status: 'COMPLETED', count: 9, total: 800, tipAmount: 0 },
+    ]
+    const activos: OrderSummaryGroup[] = [
+      { status: 'PENDING', count: 3, total: 380, tipAmount: 0 },
+      { status: 'READY', count: 1, total: 40, tipAmount: 0 },
+    ]
+    expect(orderTabCountsPorPestana(general, { active: activos })).toEqual({ all: 10, active: 4, completed: 9, cancelled: 0 })
+    expect(orderCardsForTab(activos, 'active')).toEqual({ count: 4, total: 420, avgTicket: 105 })
+  })
+
+  it('el filtro «Estado» siempre ofrece «Pendiente», aunque el SERVIDOR no la mande, y sin repetirla', () => {
+    expect(estadosQueSeOfrecen(['COMPLETED', 'READY'])).toEqual(['PENDING', 'COMPLETED', 'READY'])
+    expect(estadosQueSeOfrecen(['COMPLETED', 'PENDING'])).toEqual(['PENDING', 'COMPLETED'])
+    expect(estadosQueSeOfrecen([])).toEqual(['PENDING'])
   })
 })

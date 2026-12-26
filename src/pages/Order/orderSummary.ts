@@ -73,26 +73,31 @@ export function orderCardsForTab(groups: OrderSummaryGroup[] | undefined, tab: s
  *  Codex D4 r1 #1). En «Todos», el filtro elegido o nada (la regla del SERVIDOR). En «Activos» y «Completados», los de la pestaña que
  *  también estén en el filtro (hz:0dc01bdd:D7: antes sólo se quitaban en el navegador y el archivo los traía todos).
  *  🔴 Una lista VACÍA es «ninguna venta» (p. ej. «Activos» con el filtro «Completado»): no se manda, el SERVIDOR la leería como «todas». */
-export function statusesDelListado(tab: string, statusFilter: string[], conAnulados = false): string[] | undefined {
+export function statusesDelListado(tab: string, statusFilter: string[]): string[] | undefined {
   if (tab === 'cancelled') return [...ORDER_TAB_STATUSES.cancelled]
   const deLaPestana = (ORDER_TAB_STATUSES as Record<string, readonly string[] | undefined>)[tab]
   if (!deLaPestana) return statusFilter.length > 0 ? statusFilter : undefined
-  if (statusFilter.length > 0) return statusFilter.filter(s => deLaPestana.includes(s))
-  // Sin filtro, las abiertas (PENDING) sólo salen con «Con productos anulados», como en la regla del SERVIDOR.
-  return deLaPestana.filter(s => conAnulados || s !== 'PENDING')
+  // «Activos» pide también las pendientes: ahí nacen las mesas de la terminal, las cuentas separadas y los pedidos en línea
+  // (hz:15ec4b14:D2). «Todos» sigue sin ellas, para que su total sea el de las ventas.
+  return statusFilter.length > 0 ? statusFilter.filter(s => deLaPestana.includes(s)) : [...deLaPestana]
 }
 
-/** Los conteos de las pestañas; «Cancelados» sale del resumen aparte (los `groups` normales nunca la traen). */
-export function orderTabCountsConCanceladas(
+/** Los conteos de las pestañas; «Activos» y «Cancelados» salen de sus propios resúmenes (a los `groups` normales les faltan las
+ *  pendientes y las canceladas). */
+export function orderTabCountsPorPestana(
   groups: OrderSummaryGroup[] | undefined,
-  cancelledGroups: OrderSummaryGroup[] | undefined,
+  propios: { active?: OrderSummaryGroup[]; cancelled?: OrderSummaryGroup[] },
 ): Record<OrderStatusTab, number> {
-  return { ...orderTabCounts(groups), cancelled: orderTabCounts(cancelledGroups).cancelled }
+  return {
+    ...orderTabCounts(groups),
+    active: orderTabCounts(propios.active).active,
+    cancelled: orderTabCounts(propios.cancelled).cancelled,
+  }
 }
 
-/** El número de «Cancelados»: sólo con su resumen leído y al día. Si la última lectura falló, aunque haya una anterior, sin
- *  número: desde las otras pestañas uno viejo mentiría sin aviso (Codex D4 r3 #4). */
-export function numeroDeCancelados(cuenta: number, hayResumen: boolean, ultimaLecturaFallo: boolean): number | undefined {
+/** El número de una pestaña con resumen propio («Activos», «Cancelados»): sólo con ese resumen leído y al día. Si la última lectura
+ *  falló, aunque haya una anterior, sin número: desde las otras pestañas uno viejo mentiría sin aviso (Codex D4 r3 #4). */
+export function numeroDeLaPestana(cuenta: number, hayResumen: boolean, ultimaLecturaFallo: boolean): number | undefined {
   return hayResumen && !ultimaLecturaFallo ? cuenta : undefined
 }
 
@@ -100,4 +105,9 @@ export function numeroDeCancelados(cuenta: number, hayResumen: boolean, ultimaLe
  *  toca: al volver a «Todos», el dueño perdería algo que no vio borrar (Codex D4 r3 #1). */
 export function filtroDeEstadoAlBorrar(tab: string, statusFilter: string[]): string[] {
   return tab === 'cancelled' ? statusFilter : []
+}
+
+/** Las opciones del filtro «Estado». El SERVIDOR las arma con las cuentas de «Todos», sin las pendientes: «Pendiente» va siempre. */
+export function estadosQueSeOfrecen(delServidor: string[]): string[] {
+  return ['PENDING', ...delServidor.filter(s => s !== 'PENDING')]
 }
