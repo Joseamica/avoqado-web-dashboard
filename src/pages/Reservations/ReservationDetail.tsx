@@ -108,6 +108,8 @@ function FichaDeReserva() {
   })
   const setHuboDuda = (valor: boolean) => queryClient.setQueryData(claveDeDuda(venueId, reservationId), valor)
   const [cancelReason, setCancelReason] = useState('')
+  // hz:4088e050:D6: el horario que tenía al abrir la ventana. La ficha se relee sola por detrás: con el de ahora no se notaría el cambio.
+  const [horarioAlReagendar, setHorarioAlReagendar] = useState<Pick<Reservation, 'startsAt' | 'endsAt'> | null>(null)
   const [rescheduleStart, setRescheduleStart] = useState('')
   const [rescheduleEnd, setRescheduleEnd] = useState('')
   const [rescheduleChannel, setRescheduleChannel] = useState<RescheduleNotificationChannel>('none')
@@ -373,6 +375,8 @@ function FichaDeReserva() {
         endsAt,
         notificationChannel: rescheduleChannel,
         customMessage: rescheduleCustomMessage.trim() || undefined,
+        expectedStartsAt: horarioAlReagendar?.startsAt,
+        expectedEndsAt: horarioAlReagendar?.endsAt,
       })
     },
     onSuccess: () => {
@@ -396,6 +400,13 @@ function FichaDeReserva() {
       const isExternalCalendarBusy = code === 'external_calendar_busy' || (status === 409 && /calendario\s+externo/i.test(message))
       if (isExternalCalendarBusy) {
         toast({ title: tGcal('reservationBusyError'), variant: 'destructive' })
+        return
+      }
+      // hz:4088e050:D6: alguien ya la había movido. No se guardó: se dice cómo está hoy y la ficha se relee.
+      if (code === 'APPOINTMENT_TIME_CHANGED') {
+        toast({ title: message })
+        setShowRescheduleDialog(false)
+        releerTodo(reservationId!)
         return
       }
       toast({ title: tCommon('error'), description: message || t('toasts.error'), variant: 'destructive' })
@@ -566,6 +577,7 @@ function FichaDeReserva() {
                 }
                 // Viene marcado el canal por el que de verdad le llega: WhatsApp, correo o, sin datos, ninguno.
                 setRescheduleChannel(avisoPorOmision(reservation))
+                setHorarioAlReagendar(reservation)
                 setShowRescheduleDialog(true)
               }}
             >

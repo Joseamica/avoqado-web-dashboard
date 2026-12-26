@@ -1156,6 +1156,29 @@ describe('ReservationDetail — Reagendar', () => {
     expect(svc.reschedule).toHaveBeenCalledTimes(1)
   })
 
+  // hz:4088e050:D6: otra persona la movió con la ventana abierta y la ficha ya se releyó por detrás.
+  it('🔴 manda el horario que tenía al abrir la ventana; si ya no es ése, lo dice, cierra y relee', async () => {
+    const alAbrir = createTestReservation('CONFIRMED')
+    mockReservation = alAbrir
+    await abrirReagendar()
+    const [inicio, fin] = document.querySelectorAll('input[type="datetime-local"]')
+    fireEvent.change(inicio, { target: { value: '2026-11-12T15:00' } })
+    fireEvent.change(fin, { target: { value: '2026-11-12T16:00' } })
+    const texto = 'Ya la habían movido: ahora es lun 6 de ene, 10:15 a 11:15.'
+    svc.reschedule.mockRejectedValueOnce({ response: { status: 409, data: { code: 'APPOINTMENT_TIME_CHANGED', message: texto } } })
+    mockReservation = { ...alAbrir, startsAt: '2031-01-06T16:15:00.000Z', endsAt: '2031-01-06T17:15:00.000Z' }
+    const antes = svc.getReservation.mock.calls.length
+    act(() => void window.dispatchEvent(new Event('visibilitychange'))) // la relectura de fondo al volver a la pestaña
+    await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(antes))
+    const leidas = svc.getReservation.mock.calls.length
+    fireEvent.click(screen.getByText('detail.reschedule.confirm'))
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: texto }))
+    expect(svc.reschedule.mock.calls[0][2]).toMatchObject({ expectedStartsAt: alAbrir.startsAt, expectedEndsAt: alAbrir.endsAt })
+    await waitFor(() => expect(screen.queryByText('detail.reschedule.confirm')).toBeNull())
+    await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(leidas))
+  })
+
   it('sin teléfono ni correo viene marcado «Sin notificación»', async () => {
     mockReservation = { ...createTestReservation('CONFIRMED'), guestPhone: null, guestEmail: null }
     await abrirReagendar()

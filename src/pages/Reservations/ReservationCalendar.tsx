@@ -651,7 +651,14 @@ export default function ReservationCalendar() {
   const moviendoCita = useRef(false)
   const moverCitaMutation = useMutation({
     mutationFn: (m: NonNullable<typeof moverCita>) =>
-      reservationService.reschedule(venueId, m.cita.id, { startsAt: m.startsAt, endsAt: m.endsAt, notificationChannel: m.canal }),
+      reservationService.reschedule(venueId, m.cita.id, {
+        startsAt: m.startsAt,
+        endsAt: m.endsAt,
+        notificationChannel: m.canal,
+        // hz:4088e050:D6: como se veía al arrastrarla; si alguien ya la movió, el SERVIDOR no guarda.
+        expectedStartsAt: m.cita.startsAt,
+        expectedEndsAt: m.cita.endsAt,
+      }),
     onSuccess: () => {
       toast({ title: t('toasts.rescheduleSuccess') })
       setMoverCita(null)
@@ -673,7 +680,9 @@ export default function ReservationCalendar() {
       toast(
         esRespuestaDudosa(error)
           ? { title: t('detail.unknownOutcome') }
-          : { title: tCommon('error'), description: message || t('toasts.error'), variant: 'destructive' },
+          : code === 'APPOINTMENT_TIME_CHANGED'
+            ? { title: message }
+            : { title: tCommon('error'), description: message || t('toasts.error'), variant: 'destructive' },
       )
     },
   })
