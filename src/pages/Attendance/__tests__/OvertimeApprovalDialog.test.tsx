@@ -50,13 +50,7 @@ function pintar(dias: any[], persona: any = PERSONA) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <OvertimeApprovalDialog
-        venueId="venue-1"
-        startDate="2026-08-24"
-        endDate="2026-08-30"
-        persona={persona}
-        onClose={() => {}}
-      />
+      <OvertimeApprovalDialog venueId="venue-1" startDate="2026-08-24" endDate="2026-08-30" persona={persona} onClose={() => {}} />
     </QueryClientProvider>,
   )
 }
@@ -74,10 +68,7 @@ describe('OvertimeApprovalDialog', () => {
   })
 
   it('🔴 sólo muestra los días de ESA persona', async () => {
-    pintar([
-      diaDelReporte({ date: '2026-08-24' }),
-      diaDelReporte({ date: '2026-08-25', staffVenueId: 'sv2', name: 'Beto' }),
-    ])
+    pintar([diaDelReporte({ date: '2026-08-24' }), diaDelReporte({ date: '2026-08-25', staffVenueId: 'sv2', name: 'Beto' })])
     expect(await screen.findByText('cal:2026-08-24')).toBeInTheDocument()
     expect(screen.queryByText('cal:2026-08-25')).toBeNull()
   })
@@ -150,13 +141,7 @@ describe('OvertimeApprovalDialog', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={client}>
-        <OvertimeApprovalDialog
-          venueId="venue-1"
-          startDate="2026-08-24"
-          endDate="2026-08-30"
-          persona={PERSONA}
-          onClose={() => {}}
-        />
+        <OvertimeApprovalDialog venueId="venue-1" startDate="2026-08-24" endDate="2026-08-30" persona={PERSONA} onClose={() => {}} />
       </QueryClientProvider>,
     )
     expect(await screen.findByRole('alert')).toHaveTextContent('loadError.title')
@@ -185,7 +170,8 @@ describe('OvertimeApprovalDialog', () => {
     const AUTORIZAR = 'payroll.overtime.approve.action'
     const CAMBIAR = 'payroll.overtime.approve.change'
     const CONFLICTO = 'payroll.overtime.approve.conflict'
-    const FALLO = 'payroll.overtime.approve.failed'
+    const SIN_RESPUESTA = 'payroll.overtime.approve.unconfirmed'
+    const MINUTOS = 'payroll.overtime.approve.minutesLabel'
     const GUARDANDO = 'common:saving'
     const BETO = { staffVenueId: 'sv2', name: 'Beto' } as any
     const ANA = { overtimeApprovedUpdatedAt: null, overtimeFingerprint: 'h1' }
@@ -229,9 +215,7 @@ describe('OvertimeApprovalDialog', () => {
     /** Un PUT que se contesta cuando la prueba dice. */
     function pendiente() {
       let contestar!: { bien: () => void; mal: (e: unknown) => void }
-      approveOvertime.mockImplementationOnce(
-        () => new Promise((si, no) => (contestar = { bien: () => si({} as any), mal: no })) as any,
-      )
+      approveOvertime.mockImplementationOnce(() => new Promise((si, no) => (contestar = { bien: () => si({} as any), mal: no })) as any)
       return {
         contestar: async (error?: unknown) => {
           await waitFor(() => expect(contestar).toBeDefined())
@@ -262,7 +246,7 @@ describe('OvertimeApprovalDialog', () => {
       expect(screen.getByText(AUTORIZAR)).toBeEnabled()
     })
 
-    it('🔴 cerrar y reabrir con el envío en camino no deja mandar otro', async () => {
+    it('🔴 cerrar y reabrir con el envío en camino no deja mandar otro; su aviso no espera a quien reabre', async () => {
       const envio = pendiente()
       const ventana = abrir(deAna())
       fireEvent.click(await screen.findByText(AUTORIZAR))
@@ -272,9 +256,9 @@ describe('OvertimeApprovalDialog', () => {
       expect(boton).toBeDisabled()
       fireEvent.click(boton)
       expect(approveOvertime).toHaveBeenCalledTimes(1)
-      // Y si ese envío falla, su aviso sí le toca: es de esta persona.
-      await envio.contestar(http(500))
-      expect(screen.getByRole('alert')).toHaveTextContent(FALLO)
+      await envio.contestar(http(409))
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByText(AUTORIZAR)).toBeEnabled()
     })
 
     it('🔴 con un envío en camino tampoco se autoriza a otra persona, y su error no le sale a ella', async () => {
@@ -291,63 +275,66 @@ describe('OvertimeApprovalDialog', () => {
 
     it.each([
       ['se perdió la respuesta', sinRespuesta],
-      ['el reenvío de la red contestó 409', http(409)],
       ['un intermediario contestó 502', http(502)],
-    ])('🔴 si SÍ quedó autorizada (%s), enseña lo autorizado y no un error', async (_caso, error) => {
+    ])('🔴 si no se sabe si quedó (%s) lo dice, y repetir manda EXACTAMENTE lo mismo aunque el reporte ya cambió', async (_c, error) => {
       const envio = pendiente()
       abrir(deAna())
-      fireEvent.click(await screen.findByText(AUTORIZAR))
-      elServidorTiene(deAna(autorizada))
+      fireEvent.change(await screen.findByLabelText(MINUTOS), { target: { value: '15' } })
+      fireEvent.click(screen.getByText(AUTORIZAR))
+      elServidorTiene(deAna({ ...autorizada, overtimeApprovedMinutes: 15 }))
       await envio.contestar(error)
-      expect(screen.getByText(/payroll.overtime.approve.current/)).toBeInTheDocument()
-      expect(screen.queryByRole('alert')).toBeNull()
-      expect(screen.getByText(CAMBIAR)).toBeEnabled()
+      expect(screen.getByRole('alert')).toHaveTextContent(SIN_RESPUESTA)
+
+      approveOvertime.mockResolvedValueOnce({ minutesApproved: 15, updatedAt: autorizada.overtimeApprovedUpdatedAt } as any)
+      fireEvent.click(await screen.findByText(CAMBIAR))
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+      expect(approveOvertime.mock.calls[1]).toEqual(approveOvertime.mock.calls[0])
+      expect(approveOvertime.mock.calls[1][2]).toEqual({ date: '2026-08-24', minutesApproved: 15, expectedSourceFingerprint: 'h1' })
     })
 
-    it('🔴 no dice que falló mientras no sepa si quedó', async () => {
-      const envio = pendiente()
-      abrir(deAna())
-      fireEvent.click(await screen.findByText(AUTORIZAR))
-      let leer!: (r: any) => void
-      getReport.mockReturnValue(new Promise(r => (leer = r)) as any)
-      await envio.contestar(sinRespuesta)
-      expect(screen.queryByRole('alert')).toBeNull()
-      expect(screen.getByText(GUARDANDO)).toBeDisabled()
-      await act(async () => {
-        leer({ rows: [deAna()] })
-        await new Promise(r => setTimeout(r, 30))
-      })
-      expect(screen.getByRole('alert')).toHaveTextContent(FALLO)
-      expect(screen.getByText(AUTORIZAR)).toBeEnabled()
-    })
-
-    it.each([
-      ['otra persona autorizó lo mismo, sobre una jornada ya cambiada', http(409), { ...autorizada, overtimeFingerprint: 'h2' }],
-      ['otra persona autorizó otros minutos', http(409), { ...autorizada, overtimeApprovedMinutes: 60 }],
-      ['se cambió la checada mientras el envío fallaba', http(500), { overtimeFingerprint: 'h2', overtimeMinutes: 180 }],
-    ])('🔴 %s: lo avisa y no deja firmar hasta cerrar y abrir', async (_caso, error, ahora) => {
+    it('🔴 un 409 lo avisa y no deja firmar hasta cerrar y abrir, aunque otra persona haya autorizado los mismos minutos', async () => {
       const envio = pendiente()
       const ventana = abrir(deAna())
       fireEvent.click(await screen.findByText(AUTORIZAR))
-      elServidorTiene(deAna(ahora))
-      await envio.contestar(error)
+      elServidorTiene(deAna(autorizada))
+      await envio.contestar(http(409))
       expect(screen.getByRole('alert')).toHaveTextContent(CONFLICTO)
-      const boton = screen.getByText(/approve\.(action|change)$/)
-      expect(boton).toBeDisabled()
+      expect(await screen.findByText(CAMBIAR)).toBeDisabled()
 
       ventana.cerrar()
       ventana.ver(PERSONA)
-      expect(await screen.findByText(/approve\.(action|change)$/)).toBeEnabled()
+      expect(await screen.findByText(CAMBIAR)).toBeEnabled()
       expect(screen.queryByRole('alert')).toBeNull()
     })
 
-    it('🔴 un rechazo claro (403) se dice aunque otra persona haya autorizado lo mismo', async () => {
+    it('🔴 un día ya tecleado se firma con la jornada que se veía, aunque el reporte se refresque por otro día', async () => {
+      const martes = deAna({ date: '2026-08-25' })
+      const envio = pendiente()
+      abrir(deAna(), martes)
+      const campos = await screen.findAllByLabelText(MINUTOS)
+      fireEvent.change(campos[1], { target: { value: '15' } })
+      fireEvent.click(screen.getAllByText(AUTORIZAR)[0])
+      elServidorTiene(deAna(), { ...martes, overtimeFingerprint: 'h2' }) // corrigieron la checada del martes
+      await envio.contestar(http(500))
+      fireEvent.click(screen.getAllByText(AUTORIZAR)[1])
+      await waitFor(() => expect(approveOvertime).toHaveBeenCalledTimes(2))
+      expect(approveOvertime.mock.calls[1][2]).toMatchObject({ date: '2026-08-25', expectedSourceFingerprint: 'h1' })
+    })
+
+    it('🔴 un reporte que no contesta no tapa la respuesta: el rechazo sale, y lo guardado se pinta con su revisión', async () => {
       const envio = pendiente()
       abrir(deAna())
       fireEvent.click(await screen.findByText(AUTORIZAR))
-      elServidorTiene(deAna(autorizada))
-      await envio.contestar(http(403))
-      expect(screen.getByRole('alert')).toBeInTheDocument()
+      getReport.mockReturnValue(new Promise(() => {}) as any)
+      await envio.contestar(Object.assign(http(403), { response: { status: 403, data: { message: 'No puedes autorizar las tuyas' } } }))
+      expect(screen.getByRole('alert')).toHaveTextContent('No puedes autorizar las tuyas')
+
+      const REVISION = '2026-08-31T11:00:00.000Z'
+      approveOvertime.mockResolvedValue({ minutesApproved: 120, updatedAt: REVISION } as any)
+      fireEvent.click(screen.getByText(AUTORIZAR))
+      fireEvent.click(await screen.findByText(CAMBIAR))
+      await waitFor(() => expect(approveOvertime).toHaveBeenCalledTimes(3))
+      expect(approveOvertime.mock.calls[2][2]).toMatchObject({ minutesApproved: 120, expectedUpdatedAt: REVISION })
     })
   })
 

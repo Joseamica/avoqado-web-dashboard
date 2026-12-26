@@ -263,7 +263,7 @@ export const attendanceService = {
       expectedUpdatedAt?: string
       expectedSourceFingerprint?: string
     },
-  ): Promise<{ staffVenueId: string; date: string; minutesApproved: number; minutesMeasured: number }> {
+  ): Promise<{ staffVenueId: string; date: string; minutesApproved: number; minutesMeasured: number; updatedAt?: string }> {
     const response = await api.put(`/api/v1/dashboard/venues/${venueId}/team/${staffVenueId}/overtime-approval`, body)
     return response.data
   },

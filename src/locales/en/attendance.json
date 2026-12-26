@@ -136,6 +136,7 @@
         "invalid": "Enter a whole number of minutes.",
         "tooMuch": "You cannot approve more than {{max}} minutes: that is what the clock recorded.",
         "failed": "Could not approve. Try again.",
+        "unconfirmed": "No response. Tap the button again: if it was already saved, it will not be repeated.",
         "denied": "not approved",
         "minutesUnit": "min",
         "conflict": "Something changed while you were reviewing: someone else approved this day, or the time entries were edited. Close and reopen to see the current hours and decision."
