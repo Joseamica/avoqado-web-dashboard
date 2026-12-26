@@ -923,7 +923,16 @@
       "bufferAfterMin": "El tiempo de limpieza no puede ser negativo",
       "bufferAfterMax": "El tiempo de limpieza no puede pasar de 240 minutos",
       "bufferAfterInteger": "El tiempo de limpieza va en minutos enteros",
-      "bufferAfterHelp": "Opcional. Aparta este rato después de la cita para limpiar o preparar, y nadie puede reservarlo. Al cliente se le sigue mostrando la hora en que termina su servicio, no esta."
+      "bufferAfterHelp": "Opcional. Aparta este rato después de la cita para limpiar o preparar, y nadie puede reservarlo. Al cliente se le sigue mostrando la hora en que termina su servicio, no esta.",
+      "creditConfig": "Paquetes de créditos",
+      "upfrontPolicyLabel": "Política de pago anticipado",
+      "upfrontPolicyHelp": "«Usar el de la sucursal» toma lo que la sucursal tiene por default (las clases piden pago, las citas pagan en la sucursal).",
+      "upfrontPolicy": {
+        "inherit": "Usar el de la sucursal",
+        "required": "Pago obligatorio al reservar",
+        "at_venue": "Pago en la sucursal",
+        "optional": "Opcional (ya no está disponible)"
+      }
     },
     "toasts": {
       "created": "Servicio creado",
