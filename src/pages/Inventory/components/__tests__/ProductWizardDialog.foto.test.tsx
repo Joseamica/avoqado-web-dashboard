@@ -78,7 +78,8 @@ vi.mock('react-easy-crop', async () => {
   const { useEffect } = await import('react')
   return {
     default: function Recorte({ onCropComplete }: { onCropComplete: (a: unknown, b: unknown) => void }) {
-      useEffect(() => onCropComplete(null, { x: 0, y: 0, width: 400, height: 400 }), []) // eslint-disable-line react-hooks/exhaustive-deps
+      // Como el de verdad: avisa su área un instante después de pintarse.
+      useEffect(() => void setTimeout(() => onCropComplete(null, { x: 0, y: 0, width: 400, height: 400 }), 80), []) // eslint-disable-line react-hooks/exhaustive-deps
       return null
     },
   }
@@ -134,6 +135,12 @@ async function elegirFoto(boton: string) {
   act(() => input!.onchange!({ target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } } as unknown as Event))
   await screen.findByRole('button', { name: 'wizard.step1.confirm' })
 }
+/** Antes de que el recorte avise su área, «Confirmar» no hace nada: en una máquina cargada el primer toque llega antes. Ya subiendo, se apaga. */
+const confirmar = () =>
+  waitFor(() => {
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.step1.confirm' }))
+    expect(nube.subidas).toHaveLength(1)
+  })
 async function guardado() {
   fireEvent.click(guardar())
   await waitFor(() => expect(http.put).toHaveBeenCalled())
@@ -173,8 +180,7 @@ describe('ProductWizardDialog: la foto al editar (hz:15ec4b14:D1)', () => {
     await waitFor(() => expect(foto()).toHaveAttribute('src', existingProduct.imageUrl))
     await elegirFoto('wizard.step1.replace')
     expect(guardar()).toBeDisabled() // elegida, sin recortar
-    fireEvent.click(screen.getByRole('button', { name: 'wizard.step1.confirm' }))
-    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await confirmar()
     expect(guardar()).toBeDisabled() // subiendo
     await act(() => nube.subidas[0].complete())
     expect(foto()).toHaveAttribute('src', 'https://cdn.example.com/nueva.jpg')
@@ -186,8 +192,7 @@ describe('ProductWizardDialog: la foto al editar (hz:15ec4b14:D1)', () => {
     abrir()
     await waitFor(() => expect(foto()).toBeInTheDocument())
     await elegirFoto('wizard.step1.replace')
-    fireEvent.click(screen.getByRole('button', { name: 'wizard.step1.confirm' }))
-    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await confirmar()
     act(() => nube.subidas[0].error(new Error('sin red')))
     const recorte = screen.getByRole('button', { name: 'wizard.step1.confirm' }).parentElement as HTMLElement
     fireEvent.click(within(recorte).getByRole('button', { name: 'cancel' }))
@@ -222,8 +227,7 @@ describe('ProductWizardDialog: la foto al editar (hz:15ec4b14:D1)', () => {
     await waitFor(() => expect(guardar()).toBeEnabled())
     if (conInventario) fireEvent.change(await screen.findByDisplayValue('7'), { target: { value: '9' } })
     await elegirFoto('wizard.step1.browseFile')
-    fireEvent.click(screen.getByRole('button', { name: 'wizard.step1.confirm' }))
-    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await confirmar()
     await act(() => nube.subidas[0].complete())
     fallar()
     expect((await guardado()).imageUrl).toBe('https://cdn.example.com/nueva.jpg')
@@ -239,8 +243,7 @@ describe('ProductWizardDialog: la foto al editar (hz:15ec4b14:D1)', () => {
     abrir()
     await waitFor(() => expect(guardar()).toBeEnabled())
     await elegirFoto('wizard.step1.browseFile')
-    fireEvent.click(screen.getByRole('button', { name: 'wizard.step1.confirm' }))
-    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await confirmar()
     await act(() => nube.subidas[0].complete())
     fireEvent.click(screen.getByRole('button', { name: 'wizard.step1.delete' }))
     expect(await guardado()).not.toHaveProperty('imageUrl')
