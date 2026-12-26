@@ -35,8 +35,11 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { teamService } from '@/services/team.service'
 import classSessionService, { type ClassSessionPerson } from '@/services/classSession.service'
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
+import type { DepositAnswer } from '@/types/reservation'
+import { Currency } from '@/utils/currency'
 import { descargarLista, nombreDe, textoDeAccess } from './conQueEntro'
 import { PagoDeClaseCard } from './PagoDeClaseCard'
+import { QuitarDeLaClase, type PorQuitar } from './QuitarDeLaClase'
 import { ReservationStatusBadge } from './ReservationStatusBadge'
 import { SessionPassCapField } from './SessionPassCapField'
 import { UndoNoShowButton } from './UndoNoShow'
@@ -184,7 +187,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   const [dudaEn, setDudaEn] = useState<string | null>(null)
   // Codex r11 #3: la confirmación es del editor abierto. Al cerrarlo (o pasar a otra clase) se cierra; reabrirlo no la trae.
   // hz:6dab954e:D2: a quién se va a quitar. La ✕ ya no quita al toque: a la alumna le llega aviso y no se puede deshacer.
-  const [porQuitar, setPorQuitar] = useState<{ id: string; name: string; conPase: boolean } | null>(null)
+  const [porQuitar, setPorQuitar] = useState<PorQuitar | null>(null)
   // Abrir/cerrar va aparte de los datos: al cerrar, la ventana se desvanece todavía con el nombre, no con el hueco.
   const [preguntandoQuitar, setPreguntandoQuitar] = useState(false)
   const quitando = useRef(false)
@@ -194,14 +197,24 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
     setPreguntandoQuitar(false)
   }, [open, sessionId])
 
+  const cuanto = (r: { count: number; total: string }) => ({ count: r.count, amount: Currency(Number(r.total)) })
+
   // Cancel mutation
   const cancelMutation = useMutation({
     // La clase se fija al tocar «Sí, cancelar». Un solo envío, con plazo; repetirla sobre una ya cancelada contesta la clase.
     mutationFn: (id: string) => classSessionService.cancelClassSession(venueId!, id),
     // Codex r13 #1: sin red no se queda en pausa antes de mandar (el plazo nunca arrancaría): manda, falla y se dice.
     networkMode: 'always',
-    onSuccess: () => {
-      toast({ title: t('classSession.cancelSuccess', { defaultValue: 'Clase cancelada' }) })
+    // hz:0e9fdf20:D4: cuántas devoluciones anunciaba la ventana al tocar; releída ya cancelada, la clase no dice ninguna.
+    onMutate: () => session?.cancelRefunds?.count,
+    onSuccess: ({ depositRefunds }, _id, anunciadas) => {
+      // Pedidas, no hechas: el banco todavía puede rechazar alguna.
+      const description = depositRefunds?.count
+        ? t('classSession.cancelRefunding', cuanto(depositRefunds))
+        : depositRefunds && anunciadas
+          ? t('classSession.cancelRefundedNone')
+          : undefined
+      toast({ title: t('classSession.cancelSuccess', { defaultValue: 'Clase cancelada' }), ...(description && { description }) })
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId] })
       queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
       queryClient.invalidateQueries({ queryKey: ['staff-pay', venueId] })
@@ -230,9 +243,19 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
     },
   })
 
+  const preguntarCancelar = (abrir: boolean) => {
+    if (cancelMutation.isPending) return
+    setConfirmarCancelar(abrir)
+    // hz:0e9fdf20:D4: alguien pudo pagar o faltar mientras el editor estaba abierto. Un SERVIDOR anterior no dice nada de ese dinero.
+    if (abrir && session?.cancelRefunds) refetch()
+  }
+
   // Remove attendee mutation
   const removeAttendeeMutation = useMutation({
-    mutationFn: (reservationId: string) => classSessionService.removeAttendee(venueId!, sessionId!, reservationId),
+    mutationFn: ({ id, deposit }: { id: string; deposit?: DepositAnswer }) =>
+      deposit
+        ? classSessionService.removeAttendee(venueId!, sessionId!, id, deposit)
+        : classSessionService.removeAttendee(venueId!, sessionId!, id),
     networkMode: 'always', // sin red falla y lo dice, en vez de quedarse en «Quitando…»
     onSettled: () => {
       quitando.current = false
@@ -585,7 +608,12 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                                   size="icon"
                                   className="h-6 w-6"
                                   onClick={() => {
-                                    setPorQuitar({ id: a.id, name: nombre, conPase: !!a.aggregatorBooking })
+                                    setPorQuitar({
+                                      id: a.id,
+                                      name: nombre,
+                                      conPase: !!a.aggregatorBooking,
+                                      pagaron: session.cancelRefunds?.count,
+                                    })
                                     setPreguntandoQuitar(true)
                                   }}
                                   disabled={removeAttendeeMutation.isPending}
@@ -659,35 +687,26 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
             </div>
             <AlertDialog open={preguntandoQuitar} onOpenChange={abierta => !removeAttendeeMutation.isPending && setPreguntandoQuitar(abierta)}>
               <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{t('classSession.removeConfirmTitle', { name: porQuitar?.name })}</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {porQuitar?.conPase ? t('classSession.removeConfirmDescriptionPass') : t('classSession.removeConfirmDescription')}
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel disabled={removeAttendeeMutation.isPending}>{tCommon('cancel')}</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={e => {
-                      e.preventDefault()
-                      if (quitando.current || !porQuitar) return
+                {porQuitar && (
+                  <QuitarDeLaClase
+                    key={porQuitar.id}
+                    venueId={venueId!}
+                    persona={porQuitar}
+                    quitando={removeAttendeeMutation.isPending}
+                    onQuitar={deposit => {
+                      if (quitando.current) return
                       quitando.current = true
-                      removeAttendeeMutation.mutate(porQuitar.id)
+                      removeAttendeeMutation.mutate({ id: porQuitar.id, deposit })
                     }}
-                    disabled={removeAttendeeMutation.isPending}
-                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                  >
-                    {removeAttendeeMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                    {removeAttendeeMutation.isPending ? t('classSession.removing') : t('classSession.removeConfirm')}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
+                  />
+                )}
               </AlertDialogContent>
             </AlertDialog>
 
             <DialogFooter className="pt-2 flex-col sm:flex-row gap-2">
               {/* Cancel session button (destructive, with confirmation) */}
               {puedeCancelar && (
-                <AlertDialog open={confirmarCancelar} onOpenChange={open => !cancelMutation.isPending && setConfirmarCancelar(open)}>
+                <AlertDialog open={confirmarCancelar} onOpenChange={preguntarCancelar}>
                   <AlertDialogTrigger asChild>
                     {/* Codex r11 #3: en gris mientras «Guardar» espera, para no cruzar una edición con una cancelación. */}
                     <Button type="button" variant="destructive" size="sm" className="mr-auto gap-1.5" disabled={isPending}>
@@ -707,11 +726,17 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                             conteo del panel puede estar viejo o contar como personas los lugares de un grupo (Codex r1-r3). */}
                         {t('classSession.cancelConfirmRule', {
                           defaultValue:
-                            'Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Llegó» y «No se presentó» se quedan como están: esta cancelación no les devuelve su clase.',
+                            'Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Llegó» y «No se presentó» se quedan como están: esta cancelación no les devuelve la clase de su paquete.',
                         })}{' '}
                         {t('classSession.cancelConfirmEmpty', { defaultValue: 'Esta acción no se puede deshacer.' })}
                       </AlertDialogDescription>
                     </AlertDialogHeader>
+                    {!!session.cancelRefunds?.count && (
+                      <div className="space-y-2 text-sm">
+                        <p>{t('classSession.cancelRefunds', cuanto(session.cancelRefunds))}</p>
+                        {session.cancelRefunds.noShowCount > 0 && <p>{t('classSession.cancelRefundsNoShow')}</p>}
+                      </div>
+                    )}
                     <AlertDialogFooter>
                       <AlertDialogCancel disabled={cancelMutation.isPending}>{tCommon('cancel')}</AlertDialogCancel>
                       <AlertDialogAction

@@ -50,12 +50,16 @@ import { cn } from '@/lib/utils'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
-import type { RescheduleNotificationChannel, Reservation } from '@/types/reservation'
+import type { DepositAnswer, RescheduleNotificationChannel, Reservation } from '@/types/reservation'
+import { avisoSinGuardar } from './avisoDeDevolucion'
+import { comoQuedo, depositoAlCancelar, depositoAlNoVenir, palabraDelDeposito, useDestino, yaContestada } from './destinoDelDeposito'
 import { useMesaDelGiro } from './mesa-del-giro'
 import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, dudaYaResuelta, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
 
 import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
+import { DepositoAlCancelar, DepositoAlNoVenir } from './components/DestinoDelDeposito'
+import { DevolverDeposito } from './components/DevolverDeposito'
 import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
@@ -124,6 +128,7 @@ function FichaDeReserva() {
     },
   })
   const { data: reservation, isLoading } = reservationQuery
+  const { destino, setDestino, horaVista, alAbrir } = useDestino(reservation?.startsAt)
 
   // Sin esto la miga de pan muestra el id crudo de la reserva
   // ("Reservaciones > Cmtcc2l1q0O09c9d2mc6uy4rt"): el fallback solo sabe humanizar el slug
@@ -151,7 +156,8 @@ function FichaDeReserva() {
         ? { title: t('toasts.alreadyChanged', { status: t(`status.${yaEsta}`) }) }
         : { title: tCommon('error'), description: data?.message || t('toasts.error'), variant: 'destructive' },
     )
-    if (!yaEsta && data?.code !== 'RESERVATION_CHANGED' && data?.code !== 'DEPOSIT_NEEDS_ANSWER') return
+    const yaNoEsLaQueVio = ['RESERVATION_CHANGED', 'APPOINTMENT_TIME_CHANGED', 'DEPOSIT_NEEDS_ANSWER', 'DEPOSIT_ALREADY_ANSWERED']
+    if (!yaEsta && !yaNoEsLaQueVio.includes(data?.code)) return
     setShowCancelDialog(false)
     setShowNoShowDialog(false)
     queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
@@ -213,15 +219,32 @@ function FichaDeReserva() {
   const noShowMutation = useMutation({
     mutationKey,
     networkMode: 'always',
-    mutationFn: () => reservationService.markNoShow(venueId, reservationId!),
-    onSuccess: () => {
-      toast({ title: t('toasts.noShowSuccess') })
+    mutationFn: (deposit: 'REFUND' | 'KEEP' | undefined) =>
+      deposit
+        ? reservationService.markNoShow(venueId, reservationId!, undefined, deposit, horaVista)
+        : reservationService.markNoShow(venueId, reservationId!),
+    onSuccess: (marcada, deposit) => {
+      pintarComoQuedo(marcada)
+      const title = t('toasts.noShowSuccess')
+      toast((deposit && avisoSinGuardar(t, marcada, title, deposit)) || { title })
       setShowNoShowDialog(false)
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
     onError: alFallar,
   })
+
+  // Codex r9 #3: la respuesta de cancelar ya dice cómo quedó el depósito («en proceso»): la ficha la enseña y, con ella, arranca la
+  // consulta cada 30 s aunque la relectura falle. Codex r10 #3: bajo el folio de ESA reserva (no el de la ruta de ahora). Codex r11 #4:
+  // el «Historial» suma lo nuevo que ya trae la respuesta, así nunca dice que sigue confirmada; los nombres los trae la relectura.
+  // hz:0e9fdf20:D4: no trae qué más se pregunta; lo de cuando seguía viva ya no vale. Igual al marcar «No se presentó».
+  const pintarComoQuedo = (nueva: Reservation) =>
+    queryClient.setQueryData<Reservation>(['reservation', venueId, nueva.id], prev => {
+      if (!prev) return prev
+      const antes = prev.statusLog ?? []
+      const statusLog = [...antes, ...(nueva.statusLog ?? []).slice(antes.length)]
+      return { ...prev, ...comoQuedo(nueva), ...yaContestada(prev), statusLog }
+    })
 
   // Lo que cambia al cancelar o al cambiar de clase: la ficha, la lista, el horario de clases y el calendario.
   const releerTodo = (id: string) => {
@@ -248,21 +271,15 @@ function FichaDeReserva() {
   const cancelMutation = useMutation({
     mutationKey,
     // El folio y el motivo se fijan al tocar «Confirmar». Un solo envío, con plazo; repetirla sobre una ya cancelada contesta «ya estaba».
-    mutationFn: ({ id, motivo }: { id: string; motivo?: string }) => reservationService.cancelReservation(venueId, id, motivo),
+    mutationFn: ({ id, motivo, deposit }: { id: string; motivo?: string; deposit?: DepositAnswer }) =>
+      deposit
+        ? reservationService.cancelReservation(venueId, id, motivo, deposit, horaVista)
+        : reservationService.cancelReservation(venueId, id, motivo),
     networkMode: 'always',
-    onSuccess: cancelada => {
-      // Codex r9 #3: la respuesta de cancelar ya dice cómo quedó el depósito («en proceso»): la ficha la enseña y, con ella, arranca
-      // la consulta cada 30 s aunque la relectura de abajo falle. Codex r10 #3: bajo el folio de ESA reserva (no el de la ruta de
-      // ahora). Codex r11 #4: el «Historial» suma lo nuevo que ya trae la respuesta (la cancelación), así nunca dice que sigue
-      // confirmada aunque la relectura falle; los nombres los trae la relectura.
-      const { status, depositStatus, refundStatus, refundFailedReason } = cancelada
-      queryClient.setQueryData<Reservation>(['reservation', venueId, cancelada.id], prev => {
-        if (!prev) return prev
-        const antes = prev.statusLog ?? []
-        const statusLog = [...antes, ...(cancelada.statusLog ?? []).slice(antes.length)]
-        return { ...prev, status, depositStatus, refundStatus, refundFailedReason, statusLog }
-      })
-      toast({ title: t('toasts.cancelSuccess') })
+    onSuccess: (cancelada, { deposit }) => {
+      pintarComoQuedo(cancelada)
+      const title = t('toasts.cancelSuccess')
+      toast((deposit && avisoSinGuardar(t, cancelada, title, deposit)) || { title })
       setShowCancelDialog(false)
       setCancelReason('')
       releerTodo(cancelada.id)
@@ -435,6 +452,7 @@ function FichaDeReserva() {
 
   // hz:0e9fdf20:D10: cada acción pide su estado Y el permiso que exige el SERVIDOR; sin él, el botón no sale (antes salía y daba error).
   const puedeModificar = can('reservations:update')
+  const puedeCancelar = can('reservations:cancel')
   const canConfirm = puedeModificar && reservation.status === 'PENDING'
   const canCheckIn = puedeModificar && reservation.status === 'CONFIRMED'
   const canComplete = puedeModificar && reservation.status === 'CHECKED_IN'
@@ -443,8 +461,14 @@ function FichaDeReserva() {
     reservation.status === 'CHECKED_IN' && !reservation.noShowCorrection && reservation.checkInMethod !== 'PASS' && puedeModificar
   const canNoShow = puedeModificar && reservation.status === 'CONFIRMED'
   const canUndoNoShow = reservation.status === 'NO_SHOW' // «Sí llegó»: el botón se oculta solo sin reservations:update
-  const canCancel = can('reservations:cancel') && ['PENDING', 'CONFIRMED'].includes(reservation.status)
+  const canCancel = puedeCancelar && ['PENDING', 'CONFIRMED'].includes(reservation.status)
   const canReschedule = puedeModificar && ['PENDING', 'CONFIRMED'].includes(reservation.status)
+  // hz:0e9fdf20:D4: si otra persona la cancela o marca la llegada con la ventana abierta, ya no aplica y se cierra: lo que falte contestar
+  // está en la ficha. De verdad, no sólo escondida: al «Deshacer llegada» volvería sola con lo que se había marcado.
+  if (showCancelDialog && !canCancel) setShowCancelDialog(false)
+  if (showNoShowDialog && !canNoShow) setShowNoShowDialog(false)
+  const alCancelar = depositoAlCancelar(reservation.depositDecision, destino)
+  const alNoVenir = depositoAlNoVenir(reservation.depositDecision, destino, puedeCancelar)
 
   const delAnticipo = {
     venueId,
@@ -550,7 +574,15 @@ function FichaDeReserva() {
             </Button>
           )}
           {canNoShow && (
-            <Button variant="outline" className="shrink-0" disabled={anticipoEnCamino} onClick={() => setShowNoShowDialog(true)}>
+            <Button
+              variant="outline"
+              className="shrink-0"
+              disabled={anticipoEnCamino}
+              onClick={() => {
+                alAbrir()
+                setShowNoShowDialog(true)
+              }}
+            >
               <AlertTriangle className="mr-2 h-4 w-4" />
               {t('actions.markNoShow')}
             </Button>
@@ -574,6 +606,9 @@ function FichaDeReserva() {
               disabled={anticipoEnCamino}
               onClick={() => {
                 setHuboDuda(false)
+                alAbrir()
+                // La ficha pudo quedarse abierta: qué se puede contestar depende de la hora, y pudo pagar en ese rato.
+                queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservation.id] })
                 setShowCancelDialog(true)
               }}
             >
@@ -878,7 +913,10 @@ function FichaDeReserva() {
                       {/* D681: «Esperando pago» sólo mientras la reserva sigue activa; cancelada, no llegó o terminada, nadie lo espera. */}
                       {reservation.depositStatus === 'PENDING' && !['CANCELLED', 'NO_SHOW', 'COMPLETED'].includes(reservation.status)
                         ? t('detail.deposit.waiting')
-                        : t(`depositStatus.${reservation.depositStatus}`)}
+                        : // hz:0e9fdf20:D4: con «Pagado» a secas, otro día alguien lo devolvería otra vez.
+                          reservation.depositStatus === 'PAID' && reservation.depositSettledAt && !reservation.refundStatus
+                          ? t('detail.prepayment.settled')
+                          : t(`depositStatus.${reservation.depositStatus}`)}
                     </span>
                   </div>
                 )}
@@ -898,6 +936,7 @@ function FichaDeReserva() {
                     {reservation.refundFailedReason && <p className="text-xs text-muted-foreground">{reservation.refundFailedReason}</p>}
                   </div>
                 )}
+                <DevolverDeposito {...delAnticipo} />
               </div>
             </div>
           )}
@@ -912,6 +951,7 @@ function FichaDeReserva() {
             <AlertDialogTitle>{t('detail.cancel.title')}</AlertDialogTitle>
             <AlertDialogDescription>{t('detail.cancel.description')}</AlertDialogDescription>
           </AlertDialogHeader>
+          <DepositoAlCancelar reservation={reservation} valor={destino} onCambio={setDestino} disabled={cancelMutation.isPending} />
           <div className="py-4">
             <Label>{t('detail.cancel.reasonLabel')}</Label>
             <Textarea
@@ -926,9 +966,9 @@ function FichaDeReserva() {
             <AlertDialogAction
               onClick={e => {
                 e.preventDefault()
-                unaVez(cancelMutation, { id: reservation.id, motivo: cancelReason || undefined })
+                unaVez(cancelMutation, { id: reservation.id, motivo: cancelReason || undefined, deposit: alCancelar.deposit })
               }}
-              disabled={cancelMutation.isPending}
+              disabled={cancelMutation.isPending || alCancelar.falta}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {cancelMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -945,14 +985,21 @@ function FichaDeReserva() {
             <AlertDialogTitle>{t('detail.noShow.title')}</AlertDialogTitle>
             <AlertDialogDescription>{t('detail.noShow.description')}</AlertDialogDescription>
           </AlertDialogHeader>
+          <DepositoAlNoVenir
+            reservation={reservation}
+            puedeDecidir={puedeCancelar}
+            valor={destino}
+            onCambio={setDestino}
+            disabled={noShowMutation.isPending}
+          />
           <AlertDialogFooter>
             <AlertDialogCancel disabled={noShowMutation.isPending}>{tCommon('cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={e => {
                 e.preventDefault()
-                unaVez(noShowMutation)
+                unaVez(noShowMutation, alNoVenir.deposit)
               }}
-              disabled={noShowMutation.isPending}
+              disabled={noShowMutation.isPending || alNoVenir.falta}
             >
               {noShowMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {noShowMutation.isPending ? t('detail.noShow.marking') : t('actions.markNoShow')}
@@ -975,7 +1022,7 @@ function FichaDeReserva() {
               {t('undoCheckIn.description')}
               {(deshacerLlegadaDe ?? reservation).depositStatus === 'PAID' &&
                 !(deshacerLlegadaDe ?? reservation).refundStatus &&
-                ` ${t('undoCheckIn.depositKept')}`}
+                ` ${t('undoCheckIn.depositKept', palabraDelDeposito(t, deshacerLlegadaDe ?? reservation))}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
