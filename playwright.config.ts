@@ -24,6 +24,9 @@ export default defineConfig({
     baseURL,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
+    // Ninguna prueba alcanza un servidor de Avoqado: page.route simula `/api/v1/**`, pero el Socket.IO del panel no pasa por
+    // ahí y tocaba el de los clientes. page.route sigue contestando por estos nombres, porque responde antes del DNS.
+    launchOptions: { args: ['--host-resolver-rules=MAP *.avoqado.io ~NOTFOUND'] },
   },
 
   projects: [
