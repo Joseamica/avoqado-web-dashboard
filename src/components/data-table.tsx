@@ -95,6 +95,9 @@ function Pintar<TContexto extends object>({ que, contexto }: { que: unknown; con
   return typeof que === 'function' ? que(contexto) : flexRender(que as ReactNode, contexto)
 }
 
+/** Fuera del componente para no estrenarse en cada pintada. */
+const idDelRegistro = (fila: unknown) => (fila as { id: string }).id
+
 function DataTable<TData>({
   data,
   rowCount: _rowCount,
@@ -222,17 +225,18 @@ function DataTable<TData>({
     return onSearch(currentSearchTerm, data || [])
   }, [enableSearch, isControlledSearch, currentSearchTerm, onSearch, data])
 
-  useEffect(() => {
-    rowIdAt.current = index => (getRowId ? getRowId(filteredData[index], index) : String(index))
-  }, [filteredData, getRowId])
-
   // Con celdas que ya no se vuelven a montar, la llave debe ser el registro y no su lugar: si la lista cambia de orden, un menú abierto
   // pasaría a otro renglón. Sin `getRowId` se usa el `id` del registro, si todos traen uno distinto.
   const llavePorId = useMemo(() => {
     const ids = filteredData.map(fila => (fila as { id?: unknown } | null)?.id)
     return ids.every(id => typeof id === 'string') && new Set(ids).size === ids.length
   }, [filteredData])
-  const llaveDe = (row: Row<TData>) => (!getRowId && llavePorId ? (row.original as { id: string }).id : row.id)
+  const llaveDe = (row: Row<TData>) => (!getRowId && llavePorId ? idDelRegistro(row.original) : row.id)
+  // Lo marcado con las casillas también va por registro: así una lista que se relee sola no lo pierde ni lo pasa a otro renglón.
+  const idDeFila = getRowId ?? (enableRowSelectionProp && llavePorId ? idDelRegistro : undefined)
+  useEffect(() => {
+    rowIdAt.current = index => (idDeFila ? idDeFila(filteredData[index], index) : String(index))
+  }, [filteredData, idDeFila])
 
   // Prepend checkbox column when row selection is enabled
   const allColumns = useMemo<ColumnDef<TData, any>[]>(() => {
@@ -282,9 +286,13 @@ function DataTable<TData>({
     return [selectColumn, ...columns]
   }, [columns, enableRowSelectionProp])
 
-  // Clear selection when data changes (e.g., page change, filter change)
+  // Al cambiar los datos (se releen, otro filtro, otra página) sigue marcado sólo lo que sigue en la lista. El objeto nuevo hace que
+  // `onRowSelectionChange` avise con los datos nuevos. Sin id por fila la posición ya es otra fila: se limpia.
   useEffect(() => {
-    setRowSelection({})
+    const vivos = new Set(idDeFila ? filteredData.map((fila, i) => idDeFila(fila, i)) : [])
+    setRowSelection(antes => Object.fromEntries(Object.entries(antes).filter(([id]) => vivos.has(id))))
+    // Sólo con datos nuevos: un `getRowId` escrito en línea se estrena en cada pintada.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredData])
 
   // Clear selection when parent triggers it
@@ -320,7 +328,7 @@ function DataTable<TData>({
     manualPagination: !!setPagination, // Use manual pagination when pagination state is controlled externally
     rowCount: _rowCount, // Total number of rows for server-side pagination
     getCoreRowModel: getCoreRowModel(),
-    getRowId,
+    getRowId: idDeFila,
     defaultColumn: {
       size: 150, // Default column width
       minSize: 50, // Minimum column width when resizing

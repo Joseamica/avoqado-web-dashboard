@@ -1,0 +1,279 @@
+/**
+ * hz:15ec4b14:D3 — Historial de ventas y Transacciones se ponen al día solas cuando el SERVIDOR avisa una venta o un cobro. Escuchaban
+ * `updateDashboard`, que nadie manda: el DUEÑO veía los números viejos hasta recargar.
+ *
+ * La pantalla, la tabla, las fechas y TanStack son de verdad; se fingen la red (`@/api`), el socket y quién mira.
+ */
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactElement, ReactNode } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+type Params = Record<string, string | undefined>
+const m = vi.hoisted(() => {
+  type Manejador = (e?: unknown) => void
+  const venue = {
+    id: 'v1',
+    name: 'Mi negocio',
+    slug: 'mi-negocio',
+    organizationId: 'o1',
+    role: 'OWNER',
+    timezone: 'America/Mexico_City',
+    currency: 'MXN',
+    modules: [],
+    features: [],
+  }
+  const manejadores: Record<string, Manejador[]> = {}
+  return {
+    venue,
+    /** Cuántas ventas (y cobros) tiene el SERVIDOR ahora. */
+    ventas: 1,
+    pedidas: [] as Array<{ url: string; params: Params }>,
+    /** Mientras no se suelte, las comisiones no contestan. */
+    comisiones: null as null | Promise<void>,
+    manejadores,
+    socket: {
+      on: (evento: string, fn: Manejador) => void (manejadores[evento] ??= []).push(fn),
+      off: (evento: string, fn: Manejador) => void (manejadores[evento] = (manejadores[evento] ?? []).filter(f => f !== fn)),
+    },
+    t: (k: string, o?: unknown) => (typeof o === 'string' ? o : ((o as { defaultValue?: string } | undefined)?.defaultValue ?? k)),
+  }
+})
+
+vi.mock('@/api', () => {
+  const hora = (i: number) => `2026-12-05T18:0${i}:00.000Z`
+  const venta = (i: number) => ({
+    id: `o${i}`,
+    orderNumber: `ORD-100${i}`,
+    status: 'COMPLETED',
+    total: 100 * i,
+    subtotal: 100 * i,
+    tipAmount: 0,
+    type: 'DINE_IN',
+    paymentStatus: 'PAID',
+    createdAt: hora(i),
+    updatedAt: hora(i),
+    items: [],
+    payments: [],
+    actions: [],
+  })
+  const cobro = (i: number) => ({
+    id: `p${i}`,
+    amount: 100 * i,
+    tipAmount: 0,
+    method: 'CASH',
+    status: 'COMPLETED',
+    type: 'REGULAR',
+    createdAt: hora(i),
+    processedBy: { id: `s${i}`, firstName: `Persona${i}`, lastName: '' },
+  })
+  // La más nueva primero, como el SERVIDOR.
+  const lista = (fila: (i: number) => unknown) => {
+    const data = Array.from({ length: m.ventas }, (_, i) => fila(m.ventas - i))
+    return { data, meta: { total: data.length, totalPages: 1, page: 1 } }
+  }
+  const get = async (url: string, config?: { params?: Params }) => {
+    m.pedidas.push({ url, params: config?.params ?? {} })
+    if (/\/orders\/summary$/.test(url)) {
+      const n = config?.params?.statuses === 'CANCELLED' ? 0 : m.ventas
+      const groups = n ? [{ status: 'COMPLETED', count: n, total: 100 * n, tipAmount: 0 }] : []
+      return { data: { data: { groups, filteredGroups: groups, total: n, filteredTotal: n } } }
+    }
+    if (/\/payments\/summary$/.test(url)) {
+      const groups = [{ status: 'COMPLETED', type: 'REGULAR', count: m.ventas, amount: 100 * m.ventas, tipAmount: 0 }]
+      return { data: { data: { groups, filteredGroups: groups }, groups, filteredGroups: groups } }
+    }
+    if (/\/orders\/filter-options$/.test(url))
+      return { data: { data: { statuses: [], types: [], hasFastSales: false, tables: [], waiters: [] } } }
+    if (/\/payments\/filter-options$/.test(url))
+      return { data: { data: { merchantAccounts: [], methods: [], sources: [], waiters: [], cardBrands: [], devices: [] } } }
+    if (/\/venues\/v1\/orders$/.test(url)) return { data: lista(venta) }
+    if (/\/venues\/v1\/payments$/.test(url)) return { data: lista(cobro) }
+    if (/pay-later-aging/.test(url)) return { data: { data: { summary: { total_balance: 0, total_count: 0 } } } }
+    return new Promise(() => {})
+  }
+  const post = async (url: string, cuerpo?: { paymentIds?: string[] }) => {
+    m.pedidas.push({ url, params: {} })
+    if (!/commission/.test(url)) return new Promise(() => {})
+    if (m.comisiones) await m.comisiones
+    const data = Object.fromEntries((cuerpo?.paymentIds ?? []).map(id => [id, { netCommission: 7, effectiveRate: 0.07 }]))
+    return { data: { success: true, data } }
+  }
+  const cliente = { get, post, put: post, patch: post, delete: post }
+  return { default: cliente, publicApi: cliente }
+})
+vi.mock('@/context/AuthContext', () => ({
+  useAuth: () => ({
+    user: { id: 'u1', role: 'OWNER', venues: [m.venue] },
+    staffInfo: { id: 'u1', role: 'OWNER' },
+    activeVenue: m.venue,
+    allVenues: [m.venue],
+    checkFeatureAccess: () => true,
+    checkModuleAccess: () => true,
+  }),
+}))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueId: 'v1', venueSlug: 'mi-negocio', venue: m.venue, fullBasePath: '/venues/mi-negocio' }),
+}))
+vi.mock('@/hooks/use-access', () => ({
+  useAccess: () => ({
+    role: 'OWNER',
+    can: () => true,
+    canAny: () => true,
+    canAll: () => true,
+    getDataScope: () => 'venue',
+    isLoading: false,
+  }),
+}))
+vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useTierFeatureAccess: () => ({ hasAccess: true, isLoading: false, isResolved: true }),
+  useVenueTier: () => ({ hasFeatureAccess: () => true, isLoading: false, isResolved: true }),
+}))
+vi.mock('@/context/SocketContext', () => {
+  // Como el proveedor de verdad: el socket es el mismo, pero estas dos funciones se estrenan en cada pintada.
+  return { useSocket: () => ({ socket: m.socket, isConnected: true, joinVenueRoom: () => {}, leaveVenueRoom: () => {} }) }
+})
+vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
+vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
+vi.mock('@/components/AddToAIButton', () => ({ AddToAIButton: () => null }))
+vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => <div /> }))
+vi.mock('@/components/ui/tooltip', () => ({
+  TooltipProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TapTooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipContent: () => null,
+}))
+vi.mock('react-i18next', async original => ({
+  ...(await original<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t: m.t, i18n: { language: 'es', changeLanguage: () => {} } }),
+  Trans: () => null,
+}))
+
+import Orders from '@/pages/Order/Orders'
+import Payments from '@/pages/Payment/Payments'
+
+Element.prototype.hasPointerCapture = () => false
+Element.prototype.setPointerCapture = () => {}
+Element.prototype.releasePointerCapture = () => {}
+Element.prototype.scrollIntoView = () => {}
+
+vi.setConfig({ testTimeout: 60_000 })
+configure({ asyncUtilTimeout: 8_000 })
+
+let client: QueryClient
+function pintar(pantalla: ReactElement) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>{pantalla}</MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+const pedidas = (ruta: RegExp) => m.pedidas.filter(p => ruta.test(p.url))
+const avisar = (evento: string, e: unknown = { venueId: 'v1' }) => act(() => void (m.manejadores[evento] ?? []).forEach(fn => fn(e)))
+const pasar = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+const casillas = () => screen.getAllByRole('checkbox', { name: 'Select row' })
+
+beforeEach(() => {
+  onlineManager.setOnline(true)
+  m.ventas = 1
+  m.pedidas = []
+  m.comisiones = null
+  Object.keys(m.manejadores).forEach(k => delete m.manejadores[k])
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  vi.setSystemTime(new Date('2026-12-05T19:00:00.000Z'))
+})
+afterEach(() => {
+  cleanup()
+  client?.clear()
+  vi.useRealTimers()
+})
+
+const PANTALLAS = [
+  { nombre: 'Historial de ventas', pantalla: () => <Orders />, lista: /\/v1\/orders$/, resumen: /\/orders\/summary$/ },
+  { nombre: 'Transacciones', pantalla: () => <Payments />, lista: /\/v1\/payments$/, resumen: /\/payments\/summary$/ },
+]
+
+describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ pantalla, lista, resumen }) => {
+  const abrir = async () => {
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(1))
+    await waitFor(() => expect(pedidas(resumen).length).toBeGreaterThan(0))
+    await pasar(50)
+  }
+
+  it.each(['payment_completed', 'order_created', 'order_updated', 'order_deleted'])(
+    '`%s`: la tabla y los números se releen',
+    async evento => {
+      await abrir()
+      const antes = { lista: pedidas(lista).length, resumen: pedidas(resumen).length }
+      m.ventas = 2
+      avisar(evento)
+      await pasar(2_100)
+      await waitFor(() => expect(casillas()).toHaveLength(2))
+      expect(pedidas(lista).length).toBe(antes.lista + 1)
+      expect(pedidas(resumen).length).toBeGreaterThan(antes.resumen)
+    },
+  )
+
+  it('un cobro manda dos avisos y una mesa llena manda diez: es UNA lectura', async () => {
+    await abrir()
+    const antes = pedidas(lista).length
+    for (let i = 0; i < 10; i++) avisar(i % 2 ? 'order_updated' : 'payment_completed')
+    await pasar(2_100)
+    await waitFor(() => expect(pedidas(lista).length).toBe(antes + 1))
+    await pasar(5_000)
+    expect(pedidas(lista).length).toBe(antes + 1)
+  })
+
+  it('el aviso de otra sucursal no relee', async () => {
+    await abrir()
+    const antes = pedidas(lista).length
+    avisar('payment_completed', { venueId: 'otra' })
+    await pasar(5_000)
+    expect(pedidas(lista).length).toBe(antes)
+  })
+
+  it('las casillas marcadas se quedan en SUS renglones cuando entra una venta', async () => {
+    m.ventas = 2
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(2))
+    // Se marca la más vieja (la de $100): queda en el segundo renglón.
+    fireEvent.mouseDown(casillas()[1].parentElement!)
+    fireEvent.mouseUp(window)
+    expect(casillas().map(c => c.getAttribute('aria-checked'))).toEqual(['false', 'true'])
+    m.ventas = 3
+    avisar('payment_completed')
+    await pasar(2_100)
+    await waitFor(() => expect(casillas()).toHaveLength(3))
+    await pasar(50)
+    expect(casillas().map(c => c.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true'])
+  })
+
+  it('abierta desde ayer: al empezar el día de negocio (4:00) el periodo llega hasta hoy', async () => {
+    vi.setSystemTime(new Date('2026-12-06T09:58:00.000Z')) // 3:58 del 6-dic: todavía es el día 5
+    await abrir()
+    expect(pedidas(lista).at(-1)!.params.endDate).toBe('2026-12-06T09:59:59.999Z')
+    await pasar(180_000)
+    await waitFor(() => expect(pedidas(lista).at(-1)!.params.endDate).toBe('2026-12-07T09:59:59.999Z'))
+    expect(pedidas(lista).at(-1)!.params.startDate).toBe('2025-12-06T10:00:00.000Z')
+  })
+})
+
+describe('Transacciones · la comisión no parpadea al entrar un cobro', () => {
+  it('mientras llega la del cobro nuevo, la de los demás sigue a la vista', async () => {
+    pintar(<Payments />)
+    await waitFor(() => expect(screen.getAllByText('$7.00')).toHaveLength(1))
+    let soltar = () => {}
+    m.comisiones = new Promise<void>(r => (soltar = r))
+    m.ventas = 2
+    avisar('payment_completed')
+    await pasar(2_100)
+    await waitFor(() => expect(casillas()).toHaveLength(2))
+    expect(screen.getAllByText('$7.00')).toHaveLength(1)
+    soltar()
+    await waitFor(() => expect(screen.getAllByText('$7.00')).toHaveLength(2))
+  })
+})

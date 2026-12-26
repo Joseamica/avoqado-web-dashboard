@@ -49,4 +49,34 @@ describe('DataTable — getRowId', () => {
     fireEvent.mouseUp(window)
     expect(elegidas).toHaveBeenLastCalledWith([a, b, c])
   })
+
+  it('hz:15ec4b14:D3 — al releer, lo marcado sigue en SU fila (con su dato nuevo) y se suelta lo que ya no está', () => {
+    const elegidas = vi.fn()
+    const tabla = (data: Fila[]) => (
+      <DataTable query={null} data={data} rowCount={data.length} columns={columnas} enableRowSelection onRowSelectionChange={elegidas} />
+    )
+    const { rerender } = render(tabla([a, b, c]))
+    const marcar = (i: number) => {
+      fireEvent.mouseDown(screen.getAllByRole('checkbox', { name: 'Select row' })[i].parentElement!)
+      fireEvent.mouseUp(window)
+    }
+    marcar(1)
+    marcar(2)
+    expect(elegidas).toHaveBeenLastCalledWith([b, c])
+    const bNueva = { ...b, name: 'Botella grande' }
+    rerender(tabla([{ id: 'n', name: 'Nueva' }, a, bNueva]))
+    expect(elegidas).toHaveBeenLastCalledWith([bNueva])
+  })
+
+  it('sin una llave propia por fila (ids repetidos) lo marcado se limpia, como siempre: la posición ya es otra fila', () => {
+    const elegidas = vi.fn()
+    const tabla = (data: Fila[]) => (
+      <DataTable query={null} data={data} rowCount={data.length} columns={columnas} enableRowSelection onRowSelectionChange={elegidas} />
+    )
+    const { rerender } = render(tabla([a, { ...b, id: 'a' }]))
+    fireEvent.mouseDown(screen.getAllByRole('checkbox', { name: 'Select row' })[1].parentElement!)
+    fireEvent.mouseUp(window)
+    rerender(tabla([c, a, { ...b, id: 'a' }]))
+    expect(elegidas).toHaveBeenLastCalledWith([])
+  })
 })

@@ -14,7 +14,6 @@ import {
 } from '@/components/filters'
 import { DateRangePicker } from '@/components/date-range-picker'
 import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
-import { diasEnteros, fechaDelNegocio } from '@/components/fechasDelSelector'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import {
@@ -44,6 +43,7 @@ import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useSocketEvents } from '@/hooks/use-socket-events'
+import { useUltimos12Meses } from '@/hooks/useUltimos12Meses'
 import { useToast } from '@/hooks/use-toast'
 import { useDebounce } from '@/hooks/useDebounce'
 import { cn } from '@/lib/utils'
@@ -55,7 +55,7 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
 import getIcon from '@/utils/getIcon'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Banknote, Bitcoin, Download, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
@@ -113,6 +113,9 @@ const formatCardBrandLabel = (brand: string): string => {
   }
 }
 
+/** Lo que se relee solo con cada cobro (`useSocketEvents`): la tabla y los números de arriba. */
+const LECTURAS_EN_VIVO = ['payments-infinite', 'payments-summary']
+
 export default function Payments() {
   const { t } = useTranslation('payment')
   const { t: tCommon } = useTranslation('common')
@@ -163,10 +166,10 @@ export default function Payments() {
   // Filtro «Aparato» (terminal o POS; SIN_APARATO = ligas de pago y panel): con él, las tarjetas dicen cuánto cobró ese aparato.
   const [deviceFilter, setDeviceFilter] = useState<string[]>([])
   // Date range state — defaults to last 365 days, en días de negocio (hz:117e7d39:D6: de las 4:00 a las 3:59:59.999).
-  const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>(() => {
-    const hoy = fechaDelNegocio(new Date(), venueTimezone, HORA_DE_CORTE)
-    return diasEnteros(hoy.minus({ days: 365 }), hoy, HORA_DE_CORTE)
-  })
+  // Mientras no se elija otro, es el de fábrica, que avanza solo con el día.
+  const rangoPorDefecto = useUltimos12Meses(venueTimezone)
+  const [rangoElegido, setDateRange] = useState<{ from: Date; to: Date } | null>(null)
+  const dateRange = rangoElegido ?? rangoPorDefecto
   const [subtotalFilter, setSubtotalFilter] = useState<AmountFilter | null>(null)
   const [tipFilter, setTipFilter] = useState<AmountFilter | null>(null)
   const [totalFilter, setTotalFilter] = useState<AmountFilter | null>(null)
@@ -253,14 +256,8 @@ export default function Payments() {
 
   const totalPayments = data?.pages?.[0]?.meta?.total || 0
 
-  // --- SIN CAMBIOS EN useSocketEvents ---
-  // La lógica de refetch al recibir un evento sigue siendo correcta.
-  useSocketEvents(venueId, socketData => {
-    console.log('Received payment update via socket:', socketData)
-    refetch()
-    // Las pestañas y tarjetas viven en su propia consulta: sin esto se quedan 30 s atrás de la tabla.
-    queryClient.invalidateQueries({ queryKey: ['payments-summary', venueId] })
-  })
+  // La tabla y los números de arriba se ponen al día solos cuando entra un cobro o cambia una venta (hz:15ec4b14:D3).
+  useSocketEvents(venueId, LECTURAS_EN_VIVO)
 
   // Delete mutation (SUPERADMIN only)
   const deletePaymentMutation = useMutation({
@@ -603,6 +600,8 @@ export default function Payments() {
     queryKey: ['commissions-batch', venueId, paymentIds],
     queryFn: () => commissionService.getCommissionsByPaymentIds(venueId!, paymentIds),
     enabled: !!venueId && paymentIds.length > 0,
+    // Con cada cobro nuevo cambia la llave: mientras llega su comisión, las de los demás siguen a la vista (van por id de pago).
+    placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
   })

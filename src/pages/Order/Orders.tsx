@@ -5,7 +5,6 @@ import { AddToAIButton } from '@/components/AddToAIButton'
 import DataTable from '@/components/data-table'
 import { DateRangePicker } from '@/components/date-range-picker'
 import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
-import { diasEnteros, fechaDelNegocio } from '@/components/fechasDelSelector'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { ChannelBadge } from '@/components/delivery/ChannelBadge'
 import {
@@ -44,6 +43,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useSocketEvents } from '@/hooks/use-socket-events'
+import { useUltimos12Meses } from '@/hooks/useUltimos12Meses'
 import { useTerminology } from '@/hooks/use-terminology'
 import { useToast } from '@/hooks/use-toast'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -92,6 +92,9 @@ interface Table {
   }
 }
 
+/** Lo que se relee solo con cada venta (`useSocketEvents`): la tabla, los números de arriba y la franja «Por cobrar». */
+const LECTURAS_EN_VIVO = ['orders-infinite', 'orders-summary', 'pay-later-summary']
+
 export default function Orders() {
   const { t } = useTranslation('orders')
   const { t: tCommon } = useTranslation('common')
@@ -136,12 +139,9 @@ export default function Orders() {
   // «Activos» y «Completados» no viajan en la dirección (sólo «Cancelados», a donde lleva el Resumen): se quedan aquí.
   const [otraPestana, setOtraPestana] = useState<'all' | 'active' | 'completed'>('all')
   const activeStatusTab: string = desdeLaDireccion.tab ?? otraPestana
-  // Default de las fechas: los últimos 12 meses, en días de negocio (hz:117e7d39:D6: de las 4:00 a las 3:59:59.999). Es el mismo rango
-  // que entrega el selector con `HORA_DE_CORTE`: así `escribirDireccion` lo reconoce y no lo escribe en la dirección.
-  const rangoPorDefecto = useMemo(() => {
-    const hoy = fechaDelNegocio(new Date(), venueTimezone, HORA_DE_CORTE)
-    return diasEnteros(hoy.minus({ days: 365 }), hoy, HORA_DE_CORTE)
-  }, [venueTimezone])
+  // Default de las fechas: los últimos 12 meses, en días de negocio. Es el mismo rango que entrega el selector con `HORA_DE_CORTE`: así
+  // `escribirDireccion` lo reconoce y no lo escribe en la dirección.
+  const rangoPorDefecto = useUltimos12Meses(venueTimezone)
   const dateRange = useMemo(
     () => (desdeLaDireccion.from && desdeLaDireccion.to ? { from: desdeLaDireccion.from, to: desdeLaDireccion.to } : rangoPorDefecto),
     [desdeLaDireccion, rangoPorDefecto],
@@ -348,7 +348,7 @@ export default function Orders() {
     refetchOnWindowFocus: true,
     enabled: !esperandoAnulados,
   })
-  const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
+  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
 
   // Flat list of loaded orders across all pages — fed to DataTable.
   const ordersLoaded = useMemo<Order[]>(() => {
@@ -496,15 +496,8 @@ export default function Orders() {
     }
   }
 
-  // Helper to get display label for date filters
-  useSocketEvents(venueId, socketData => {
-    console.log('Received dashboard update via socket:', socketData)
-    // La lógica de refetch sigue siendo válida. Con «Con productos anulados» sin confirmar el listado no se pide (un `refetch()`
-    // ignora `enabled`).
-    if (!esperandoAnulados) refetch()
-    // Las pestañas y tarjetas viven en su propia consulta: sin esto se quedan 30 s atrás de la tabla.
-    queryClient.invalidateQueries({ queryKey: ['orders-summary', venueId] })
-  })
+  // La tabla, los números de arriba y «Por cobrar» se ponen al día solos cuando se abre, cambia o cobra una venta (hz:15ec4b14:D3).
+  useSocketEvents(venueId, LECTURAS_EN_VIVO)
 
   // Delete mutation (SUPERADMIN only)
   const deleteOrderMutation = useMutation({
