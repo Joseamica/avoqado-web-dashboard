@@ -1113,16 +1113,18 @@ function StockEditPopover({ apertura, fila, onClose }: { apertura: string; fila:
             )}
           </fieldset>
 
-          {enDuda && <p className="text-xs text-destructive">{t('rawMaterials.messages.stockAdjustEnDuda')}</p>}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" size="sm" onClick={onClose} disabled={enviando}>
-              {t('stockOverview.adjust.cancel')}
-            </Button>
-            <Button data-tour="stock-edit-save" size="sm" onClick={handleSave} disabled={!canSave || enviando}>
-              {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {t('stockOverview.adjust.save')}
-            </Button>
+          {/* Siempre a la vista: en un teléfono lo de arriba se desplaza por debajo. */}
+          <div className="sticky -bottom-4 -mb-4 space-y-2 bg-popover pb-4 pt-2">
+            {enDuda && <p className="text-xs text-destructive">{t('rawMaterials.messages.stockAdjustEnDuda')}</p>}
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={onClose} disabled={enviando}>
+                {t('stockOverview.adjust.cancel')}
+              </Button>
+              <Button data-tour="stock-edit-save" size="sm" onClick={handleSave} disabled={!canSave || enviando}>
+                {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {t('stockOverview.adjust.save')}
+              </Button>
+            </div>
           </div>
         </div>
       </PopoverContent>
