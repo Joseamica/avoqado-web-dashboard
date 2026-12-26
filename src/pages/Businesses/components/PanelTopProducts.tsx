@@ -18,13 +18,15 @@ export function PanelTopProducts({
 }) {
   const { t } = useTranslation('businesses')
   const productos = panel.topProducts
-  const deHoy = panel.period.kind === 'today'
 
   return (
     <Card role="region" aria-labelledby="panel-productos" className="rounded-2xl border-input p-4 md:p-5">
-      <h2 id="panel-productos" className="mb-3 font-semibold">
-        {t(deHoy ? 'topProducts.titleToday' : 'topProducts.title')}
-      </h2>
+      <div className="mb-3">
+        <h2 id="panel-productos" className="font-semibold">
+          {t(f.deHoy ? 'topProducts.titleToday' : 'topProducts.title')}
+        </h2>
+        {!f.deHoy && <p className="text-xs text-muted-foreground">{f.periodo}</p>}
+      </div>
       <SummaryQueryBoundary
         isError={!productos}
         message={t('loadFailed')}
@@ -33,11 +35,12 @@ export function PanelTopProducts({
         isRetrying={reintentando}
       >
         {productos?.length === 0 && (
-          <p className="text-sm text-muted-foreground">{t(deHoy ? 'topProducts.empty' : 'topProducts.emptyPast')}</p>
+          <p className="text-sm text-muted-foreground">{t(f.deHoy ? 'topProducts.empty' : 'topProducts.emptyPast')}</p>
         )}
         <ol className="divide-y divide-border text-sm">
-          {productos?.map(p => (
-            <li key={`${p.organizationId}:${p.currency}:${p.name}`} className="flex justify-between gap-3 py-3 first:pt-0 last:pb-0">
+          {productos?.map((p, i) => (
+            // Dos presentaciones pueden llamarse igual.
+            <li key={`${p.organizationId}:${p.currency}:${p.name}:${i}`} className="flex justify-between gap-3 py-3 first:pt-0 last:pb-0">
               <div className="min-w-0">
                 <p className="font-semibold wrap-break-word">{p.name}</p>
                 <p className="text-xs text-muted-foreground">

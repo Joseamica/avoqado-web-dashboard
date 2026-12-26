@@ -69,6 +69,7 @@
     "seeAll": "Ver los {{count}}",
     "shown": "Se muestran {{mostrados}} de {{total}} avisos.",
     "noSales": "No nos ha llegado ninguna venta desde {{desde}} El {{dia}} pasado, en ese rato, llevaba {{esperadas}}.",
+    "noSalesPast": "No nos ha llegado ninguna venta desde {{desde}} El {{dia}} anterior, en ese rato, llevaba {{esperadas}}.",
     "terminalOffline": "La terminal «{{terminal}}» no se conecta desde {{desde}}, y la sucursal sigue cobrando.",
     "manyNoSales": "{{cuantas}} de {{total}} sucursales llevan 2 horas o más sin vender",
     "seeVenue": "Ver sucursal",
@@ -110,8 +111,8 @@
     "total": "Total"
   },
   "topProducts": {
-    "titleToday": "Lo que más se vende hoy",
-    "title": "Lo que más se vendió",
+    "titleToday": "Productos y servicios más vendidos hoy",
+    "title": "Productos y servicios más vendidos",
     "sold_one": "{{cantidad}} vendido",
     "sold_other": "{{cantidad}} vendidos",
     "empty": "Todavía no hay productos vendidos.",

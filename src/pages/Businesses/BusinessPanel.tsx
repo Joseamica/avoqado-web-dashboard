@@ -150,8 +150,8 @@ function Panel({ scope, onOpenVenue }: Props) {
             <div
               data-testid="panel-cuerpo"
               aria-busy={actualizando}
-              // Lo que se ve es de otras fechas o sucursales, o de un día que ya terminó.
-              className={cn('transition-opacity', (actualizando || deOtroDia) && 'opacity-50')}
+              // Lo que se ve es de otras fechas o sucursales, o de un «hoy» o «ayer» que ya cambió; unas fechas elegidas no cambian.
+              className={cn('transition-opacity', (actualizando || (deOtroDia && panel.period.kind !== 'custom')) && 'opacity-50')}
             >
               <Cuerpo
                 panel={panel}

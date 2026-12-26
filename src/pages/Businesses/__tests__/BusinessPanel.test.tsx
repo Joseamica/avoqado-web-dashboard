@@ -333,7 +333,7 @@ describe('BusinessPanel', () => {
   it('con teclado y lector de pantalla los avisos van antes de la tabla, y los productos al final, como se ven en el teléfono', async () => {
     await abrir()
     const orden = screen.getAllByRole('region').map(r => within(r).getAllByRole('heading')[0].textContent)
-    expect(orden).toEqual(['Rendimiento', 'Necesita tu atención', 'Tus negocios', 'Lo que más se vende hoy'])
+    expect(orden).toEqual(['Rendimiento', 'Necesita tu atención', 'Tus negocios', 'Productos y servicios más vendidos hoy'])
   })
 
   it('la lectura caída no enseña $0 en ningún lado', async () => {
@@ -501,6 +501,32 @@ describe('BusinessPanel', () => {
     await llega(panel({ asOf: '2027-01-16T15:00:00Z', period: { ...panel().period, from: '2027-01-16', to: '2027-01-16' } }))
     expect(await screen.findByText(/Actualizado a las 9:00 a\.\sm\./)).toBeInTheDocument()
     expect(cuerpo).not.toHaveClass('opacity-50')
+  })
+
+  it('cifras de anoche vistas hoy: avisos, productos y última venta tampoco hablan de hoy', async () => {
+    vi.setSystemTime(new Date('2027-01-16T15:00:00Z')) // sáb 16, 9:00 a. m.
+    await abrir({ asOf: '2027-01-16T05:50:00Z', alerts: { items: [sinVentas()], total: 1 } })
+
+    expect(
+      avisos().getByText(
+        'No nos ha llegado ninguna venta desde el vie 15 ene a las 11:40 a. m. El viernes anterior, en ese rato, llevaba 9.',
+      ),
+    ).toBeInTheDocument()
+    const vendido = within(screen.getByRole('region', { name: 'Productos y servicios más vendidos' }))
+    expect(vendido.getByText('vie 15 ene')).toBeInTheDocument()
+    await enLista()
+    expect(within(renglon('Puerto')).getByText('15 ene')).toBeInTheDocument() // no «3:58 p. m.»
+  })
+
+  it('unas fechas elegidas no envejecen a las 4:00: no se atenúan, y la hora de sus cifras lleva su día', async () => {
+    vi.setSystemTime(new Date('2027-01-16T15:00:00Z'))
+    const period = { ...panel().period, kind: 'custom', from: '2027-01-01', to: '2027-01-07', untilSameTime: false } as const
+    await abrir({ asOf: '2027-01-16T05:50:00Z', period })
+
+    expect(screen.getByTestId('panel-cuerpo')).not.toHaveClass('opacity-50')
+    expect(screen.getByText(/Actualizado el vie 15 ene a las 11:50 p\.\sm\./)).toBeInTheDocument()
+    const vendido = within(screen.getByRole('region', { name: 'Productos y servicios más vendidos' }))
+    expect(vendido.getByText('1 ene – 7 ene')).toBeInTheDocument()
   })
 
   it('sin red y sin que nadie toque nada, al cambiar el día de negocio también lo dice', async () => {
@@ -688,9 +714,9 @@ describe('BusinessPanel', () => {
     await waitFor(() => expect(titulo()).toHaveTextContent('Negocio Sur'))
   })
 
-  it('lo que más se vende: null lo dice y no sale vacío', async () => {
+  it('lo más vendido: null lo dice y no sale vacío', async () => {
     await abrir({ topProducts: null })
-    const vendido = () => within(screen.getByRole('region', { name: 'Lo que más se vende hoy' }))
+    const vendido = () => within(screen.getByRole('region', { name: 'Productos y servicios más vendidos hoy' }))
     expect(vendido().getByText('No se pudo cargar')).toBeInTheDocument()
 
     responde(panel())
@@ -698,6 +724,18 @@ describe('BusinessPanel', () => {
     expect(await vendido().findByText('Paleta de limón')).toBeInTheDocument()
     expect(vendido().getByText('Negocio Norte · 2 sucursales · 61 vendidos')).toBeInTheDocument()
     expect(vendido().getByText('$2,440')).toBeInTheDocument()
+  })
+
+  it('dos presentaciones con el mismo nombre: al refrescar no se queda un renglón de más', async () => {
+    const [limon] = panel().topProducts!
+    const cafe = { ...limon, name: 'Café' }
+    const { cliente } = await abrir({ topProducts: [limon, { ...limon, revenue: 900 }, cafe] })
+    responde(panel({ topProducts: [cafe, limon] }))
+    await act(() => cliente.invalidateQueries())
+    const vendido = within(screen.getByRole('region', { name: 'Productos y servicios más vendidos hoy' }))
+    const nombres = () => vendido.getAllByRole('listitem').map(li => li.querySelector('p')!.textContent)
+    await waitFor(() => expect(nombres()[0]).toBe('Café'))
+    expect(nombres()).toEqual(['Café', 'Paleta de limón'])
   })
 
   it('lo que se vende por peso conserva sus decimales; sin productos, hoy «todavía» y en otra fecha «no hubo»', async () => {

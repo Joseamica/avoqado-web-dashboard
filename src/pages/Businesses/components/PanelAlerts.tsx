@@ -61,7 +61,7 @@ export function PanelAlerts({
       negocio: negocioDe(panel, venue?.organizationId),
       texto: caja
         ? t('alerts.terminalOffline', { terminal: a.terminalName, desde })
-        : t('alerts.noSales', { desde, dia: f.diaComparado, esperadas: f.numero(a.expected) }),
+        : t(f.deHoy ? 'alerts.noSales' : 'alerts.noSalesPast', { desde, dia: f.diaComparado, esperadas: f.numero(a.expected) }),
       accion: (
         <VenueLink venue={venue} destino={caja ? 'dispositivos' : 'inicio'} onOpenVenue={onOpenVenue} className={ENLACE}>
           {t(caja ? 'alerts.seeTerminal' : 'alerts.seeVenue')} <span className="sr-only">{titulo}</span>

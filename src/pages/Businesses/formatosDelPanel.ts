@@ -24,6 +24,7 @@ function formatosDelPanel(panel: PanelDeNegocios, deOtroDia: boolean, t: TFuncti
   const variasZonas = new Set(panel.venues.map(v => v.timezone)).size > 1
   const conMoneda = panel.totals.length > 1 || panel.totals.some(total => total.currency !== 'MXN')
   const { period } = panel
+  const deHoy = period.kind === 'today' && !deOtroDia
 
   const instante = (iso: string, z: string) => DateTime.fromISO(iso, { zone: z })
   const fecha = (d: DateTime, es: string, en: string) => fechaEnSuIdioma(d, idioma, es, en)
@@ -59,12 +60,14 @@ function formatosDelPanel(panel: PanelDeNegocios, deOtroDia: boolean, t: TFuncti
     period.compareMode === 'previous_period'
       ? t('period.previous', { dias: dias(period.compareFrom, period.compareTo) })
       : // «el viernes pasado» sólo se entiende desde hoy; desde ayer o un día de antes es «el viernes anterior».
-        t(period.kind === 'today' && !deOtroDia ? 'period.lastWeekday' : 'period.weekdayBefore', {
+        t(deHoy ? 'period.lastWeekday' : 'period.weekdayBefore', {
           dia: fecha(DateTime.fromISO(period.compareFrom), 'cccc', 'cccc'),
         })
 
   return {
     zona,
+    /** Son las de hoy, y se pueden decir como de hoy. */
+    deHoy,
     /** Con su moneda si hay más de una, o si no son pesos mexicanos. */
     dinero: (n: number, moneda: string) => `${n < 0 ? '-' : ''}${fmtPesos(Math.abs(n))}${conMoneda ? ` ${moneda}` : ''}`,
     numero: (n: number) => n.toLocaleString('es-MX'),
@@ -83,10 +86,10 @@ function formatosDelPanel(panel: PanelDeNegocios, deOtroDia: boolean, t: TFuncti
     /** «Hoy», «Ayer» o las fechas; unas cifras de anoche ya no son «Hoy». */
     periodo: period.kind === 'custom' || deOtroDia ? dias(period.from, period.to) : t(`period.${period.kind}`),
     comparado: [dias(period.compareFrom, period.compareTo), hastaCuando].filter(Boolean).join(' · '),
-    /** «las 11:40 a. m.», o con su día si no es de hoy. */
+    /** «las 11:40 a. m.», o con su día si no es de hoy o las cifras ya no lo son. */
     desde: (iso: string, z: string) => {
       const d = instante(iso, z)
-      return esDeHoy(d) ? laHora(d) : conSuDia(d, laHora(d))
+      return esDeHoy(d) && !deOtroDia ? laHora(d) : conSuDia(d, laHora(d))
     },
     /** `null`: no se pudo leer. */
     ultimaVenta: ({ lastSaleAt, timezone }: Pick<RenglonDeSucursal, 'lastSaleAt' | 'timezone'>): string | null => {
@@ -94,8 +97,8 @@ function formatosDelPanel(panel: PanelDeNegocios, deOtroDia: boolean, t: TFuncti
       if (lastSaleAt === null) return t('table.noSales')
       const d = instante(lastSaleAt, timezone)
       const minutos = Math.max(1, Math.floor((Date.parse(panel.asOf) - d.toMillis()) / 60_000))
-      if (minutos < 60) return t('table.minutesAgo', { count: minutos })
-      if (esDeHoy(d)) return reloj(d)
+      if (minutos < 60 && !deOtroDia) return t('table.minutesAgo', { count: minutos })
+      if (esDeHoy(d) && !deOtroDia) return reloj(d)
       return d.year === anioDeHoy ? fecha(d, 'd LLL', 'LLL d') : fecha(d, 'd LLL yyyy', 'LLL d, yyyy')
     },
     barra: (llave: string, unidad: Cubeta) => {
