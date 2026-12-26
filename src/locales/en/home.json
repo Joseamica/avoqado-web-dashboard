@@ -169,10 +169,11 @@
     "sun": "Sunday"
   },
   "channels": {
-    "DINE_IN": "Dine-in",
+    "DINE_IN": "In the venue",
     "TAKEOUT": "Takeout",
     "DELIVERY": "Delivery",
-    "PICKUP": "Pickup"
+    "PICKUP": "Pickup",
+    "MANUAL_ENTRY": "Direct record"
   },
   "reservationStatus": {
     "PENDING": "Pending",

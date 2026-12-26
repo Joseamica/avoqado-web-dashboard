@@ -172,7 +172,8 @@
     "DINE_IN": "En el local",
     "TAKEOUT": "Para llevar",
     "DELIVERY": "Entrega",
-    "PICKUP": "Recoger"
+    "PICKUP": "Recoger",
+    "MANUAL_ENTRY": "Registro directo"
   },
   "reservationStatus": {
     "PENDING": "Pendiente",

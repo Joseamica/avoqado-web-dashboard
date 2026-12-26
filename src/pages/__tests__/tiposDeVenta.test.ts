@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import enHome from '@/locales/en/home.json'
+import enOrders from '@/locales/en/orders.json'
+import enReports from '@/locales/en/reports.json'
 import esHome from '@/locales/es/home.json'
 import esOrders from '@/locales/es/orders.json'
 import esReports from '@/locales/es/reports.json'
@@ -37,4 +40,15 @@ it.each([
   ['el Resumen de ventas', esReports.salesSummary.channels.orderTypes],
 ])('%s usa las cuatro palabras del glosario para el tipo de venta', (_pantalla, textos) => {
   expect(textos).toMatchObject({ DINE_IN: 'En el local', TAKEOUT: 'Para llevar', DELIVERY: 'Entrega', PICKUP: 'Recoger' })
+})
+
+// Codex r2 #2 y #7: en inglés eran «Dine In», «Dine-in» e «In the venue», y «Registro directo» salía en Inicio como «channels.MANUAL_ENTRY».
+it.each([
+  ['español', esOrders.types, esHome.channels, esReports.salesSummary.channels.orderTypes],
+  ['inglés', enOrders.types, enHome.channels, enReports.salesSummary.channels.orderTypes],
+])('en %s las tres pantallas dicen lo mismo', (_idioma, pedidos, inicio, resumen) => {
+  const cinco = (textos: Record<string, string>) => ['DINE_IN', 'TAKEOUT', 'DELIVERY', 'PICKUP', 'MANUAL_ENTRY'].map(tipo => textos[tipo])
+  expect(cinco(pedidos)).toEqual(cinco(resumen))
+  expect(cinco(inicio)).toEqual(cinco(resumen))
+  expect(cinco(resumen)).not.toContain(undefined)
 })
