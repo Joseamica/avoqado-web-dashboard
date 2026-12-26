@@ -183,10 +183,11 @@ describe('OvertimeApprovalDialog', () => {
     const elServidorTiene = (...dias: any[]) =>
       getReport.mockResolvedValue({ rows: dias, graceMinutes: 10, timezone: 'America/Mexico_City' } as any)
 
+    let cliente: QueryClient
     /** Como la usa la pantalla de Nómina: se cierra con su botón y se abre a quien toque. */
     function abrir(...dias: any[]) {
       elServidorTiene(...dias)
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const client = (cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } }))
       let poner!: (persona: any) => void
       function Pantalla() {
         const [persona, setPersona] = useState<any>(PERSONA)
@@ -335,6 +336,27 @@ describe('OvertimeApprovalDialog', () => {
       fireEvent.click(await screen.findByText(CAMBIAR))
       await waitFor(() => expect(approveOvertime).toHaveBeenCalledTimes(3))
       expect(approveOvertime.mock.calls[2][2]).toMatchObject({ minutesApproved: 120, expectedUpdatedAt: REVISION })
+    })
+
+    it.each([
+      ['corrigieron la checada', { overtimeMinutes: 10, overtimeFingerprint: 'h2' }],
+      ['otra persona ya la negó', { overtimeApprovedMinutes: 0, overtimeApprovedUpdatedAt: '2026-08-31T12:00:00.000Z' }],
+    ])('🔴 una respuesta que llega tarde no pinta como autorizado lo que ya cambió: %s', async (_c, ahora) => {
+      let bien!: (v: unknown) => void
+      approveOvertime.mockImplementationOnce(() => new Promise(si => (bien = si)) as any)
+      abrir(deAna())
+      fireEvent.click(await screen.findByText(AUTORIZAR))
+      await waitFor(() => expect(bien).toBeDefined())
+      elServidorTiene(deAna(ahora))
+      await act(async () => {
+        await cliente.refetchQueries()
+      })
+      getReport.mockReturnValue(new Promise(() => {}) as any) // la siguiente lectura no contesta: lo que se vea es lo que quedó pintado
+      await act(async () => {
+        bien({ minutesApproved: 120, updatedAt: '2026-08-31T10:00:00.000Z' })
+        await new Promise(r => setTimeout(r, 30))
+      })
+      expect(screen.getByLabelText(MINUTOS)).toHaveValue('overtimeApprovedMinutes' in ahora ? 0 : 10)
     })
   })
 

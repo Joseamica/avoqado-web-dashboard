@@ -264,7 +264,10 @@ export const attendanceService = {
       expectedSourceFingerprint?: string
     },
   ): Promise<{ staffVenueId: string; date: string; minutesApproved: number; minutesMeasured: number; updatedAt?: string }> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/team/${staffVenueId}/overtime-approval`, body)
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/team/${staffVenueId}/overtime-approval`, body, {
+      // Con un envío en camino no se manda otro: sin plazo, uno que nunca contesta lo dejaría así hasta recargar. Repetirlo es seguro.
+      timeout: 15_000,
+    })
     return response.data
   },
 

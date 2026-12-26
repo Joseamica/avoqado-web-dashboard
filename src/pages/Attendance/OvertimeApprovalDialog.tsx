@@ -98,9 +98,10 @@ function Dias({ venueId, startDate, endDate, persona }: Props & { persona: Payro
         // horas nuevas y nacía «vigente» sin que nadie las hubiera mirado.
         ...(huella ? { expectedSourceFingerprint: huella } : {}),
       }),
-    onSuccess: (quedo, { staffVenueId, date }) => {
+    onSuccess: (quedo, { staffVenueId, date, revision, huella }) => {
       setTocados(({ [date]: _guardado, ...demas }) => demas)
-      // Lo que contestó el servidor se pinta ya, con su revisión: se puede corregir sin esperar al reporte.
+      // Lo que contestó el servidor se pinta ya, con su revisión: se puede corregir sin esperar al reporte. Sólo si el renglón sigue
+      // como cuando se firmó: una respuesta tardía no revive lo que otra persona ya cambió.
       if (!quedo.updatedAt) return
       queryClient.setQueryData<AttendanceReport>(
         claveDelReporte,
@@ -108,7 +109,10 @@ function Dias({ venueId, startDate, endDate, persona }: Props & { persona: Payro
           r && {
             ...r,
             rows: r.rows.map(f =>
-              f.staffVenueId === staffVenueId && f.date === date
+              f.staffVenueId === staffVenueId &&
+              f.date === date &&
+              f.overtimeFingerprint === huella &&
+              f.overtimeApprovedUpdatedAt === revision
                 ? { ...f, overtimeApprovedMinutes: quedo.minutesApproved, overtimeApprovedUpdatedAt: quedo.updatedAt! }
                 : f,
             ),
