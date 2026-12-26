@@ -1022,9 +1022,10 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
     expect(pedidos()).toEqual([['my-businesses/overview', { period: 'yesterday' }]])
   })
 
-  it('antes de la primera respuesta, el día sale de la zona de sus sucursales', async () => {
+  it('antes de la primera respuesta, el día sale de la zona de sus sucursales, aunque ahí sus fichas sean de ADMIN', async () => {
     vi.setSystemTime(new Date('2027-01-16T09:30:00Z')) // 4:30 a. m. en Cancún; en Ciudad de México todavía es viernes 15
-    m.sesion = DE_LA_SESION.map(v => ({ ...v, timezone: 'America/Cancun' }))
+    m.sesion = DE_LA_SESION.map(v => ({ ...v, role: 'ADMIN', timezone: 'America/Cancun' }))
+    m.user = { role: 'OWNER', businessPanel: { entry: null, organizations: panel().organizations } }
     enCamino()
     montar()
     expect(screen.getByRole('button', { name: /^Fecha/ })).toHaveTextContent('16 ene')
