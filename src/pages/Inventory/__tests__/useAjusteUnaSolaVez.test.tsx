@@ -41,10 +41,10 @@ function Pantalla() {
 }
 const montar = () => render(<Pantalla />)
 /** Empieza el ajuste y guarda cómo acabó, sin esperarlo: puede quedarse en una pregunta. */
-function ajustar(enviar: (visto: string | null) => Promise<unknown>, duda: typeof HARINA | undefined = HARINA) {
+function ajustar(enviar: (visto: string | null) => Promise<unknown>, duda: typeof HARINA | null = HARINA) {
   const fin = { estado: 'pendiente' as string, valor: undefined as unknown }
   act(() => {
-    hook.ajustar(enviar as never, duda).then(
+    hook.ajustar(enviar as never, duda ?? undefined).then(
       v => Object.assign(fin, { estado: 'listo', valor: v }),
       e => Object.assign(fin, { estado: 'error', valor: e }),
     )
@@ -126,6 +126,7 @@ describe('useAjusteUnaSolaVez', () => {
     ['un 502', () => Promise.reject(error(502, { message: 'Bad Gateway' }))],
     ['el primero sigue en curso', () => Promise.reject(error(409, { message: 'x', error: 'IDEMPOTENCY_IN_FLIGHT' }))],
     ['un 200 que no es del SERVIDOR (la página de un WiFi de hotel)', () => Promise.resolve({ data: '<html>' })],
+    ['un 200 que dice que no', () => Promise.resolve({ data: { success: false, message: 'x' } })],
   ])('%s: dice que no supo, y «Reintentar» repite el mismo envío', async (_c, perdida) => {
     montar()
     const enviar = vi.fn().mockRejectedValueOnce(repetido()).mockImplementationOnce(perdida).mockResolvedValue(LISTO)
@@ -175,6 +176,12 @@ describe('useAjusteUnaSolaVez', () => {
     await tocar(t.yes)
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(SIN_RED))
     expect(enviar.mock.calls).toEqual([[null], ['m1']])
+  })
+
+  it('🔴 la merma tampoco se da por registrada con un 200 que no es del SERVIDOR (código r5 #6)', async () => {
+    montar()
+    const fin = ajustar(vi.fn().mockResolvedValue({ data: '<html>' }), null)
+    await waitFor(() => expect(fin.estado).toBe('error'))
   })
 
   it('el segundo clic de un doble clic sobre «Guardar» no contesta la pregunta que salió ahí', async () => {

@@ -55,7 +55,8 @@ function renderDialog() {
     rerender(ui(false, rawMaterial))
     rerender(ui(true, rawMaterial))
   }
-  return { onOpenChange, reabrir, qc }
+  const cerrar = () => rerender(ui(false, aguacate))
+  return { onOpenChange, reabrir, cerrar, qc }
 }
 
 const folio = (i: number) => adjustStock.mock.calls[i][2].idempotencyKey
@@ -184,6 +185,29 @@ describe('WasteLogDialog', () => {
     await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(1))
     // Y sigue en una: el segundo envío no llega tarde.
     await new Promise(r => setTimeout(r, 50))
+    expect(adjustStock).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 ya cerrada (mientras se va de la pantalla) el segundo clic no registra otra (código r5 #7)', async () => {
+    // jsdom no anima: sin esto la ventana se quita al instante y no habría dónde dar el clic.
+    const estilo = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((nodo, pseudo) => {
+      const animationName = (nodo as HTMLElement).dataset?.state === 'closed' ? 'salir' : 'entrar'
+      return new Proxy(estilo(nodo, pseudo), { get: (o, k) => (k === 'animationName' ? animationName : Reflect.get(o, k, o)) })
+    })
+    adjustStock.mockResolvedValue(ok())
+    const user = userEvent.setup()
+    const { cerrar, onOpenChange } = renderDialog()
+    await capturar(user, { motivo: 'EXPIRED', cantidad: '1' })
+    const b = boton()
+    await user.click(b)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    cerrar()
+    expect(b).toBeInTheDocument()
+    await act(async () => {
+      fireEvent.click(b)
+      await new Promise(r => setTimeout(r, 50))
+    })
     expect(adjustStock).toHaveBeenCalledTimes(1)
   })
 

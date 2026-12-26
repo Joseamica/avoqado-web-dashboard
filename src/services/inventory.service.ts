@@ -100,8 +100,11 @@ export interface AdjustStockDto {
   idempotencyKey?: string
 }
 
-/** Un ajuste con su llave. Si el SERVIDOR no contesta en 30 s queda en duda, y repetirlo con la misma llave no lo suma dos veces. */
-const conLlave = (clave?: string) => (clave ? { headers: { 'Idempotency-Key': clave }, timeout: 30_000 } : undefined)
+/**
+ * Un ajuste con su llave (la merma lleva su folio en el cuerpo). Si el SERVIDOR no contesta en 30 s queda en duda, y repetirlo con la misma
+ * llave o el mismo folio no lo suma dos veces.
+ */
+const conLlave = (clave?: string) => ({ timeout: 30_000, ...(clave ? { headers: { 'Idempotency-Key': clave } } : {}) })
 
 export const rawMaterialsApi = {
   getAll: (venueId: string, filters?: { category?: string; lowStock?: boolean; active?: boolean; search?: string }) =>

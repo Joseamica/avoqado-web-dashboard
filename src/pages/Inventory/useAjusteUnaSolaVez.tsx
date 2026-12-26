@@ -81,7 +81,8 @@ export function useAjusteUnaSolaVez() {
       try {
         const respuesta = await enviar(visto)
         // Un 200 sin el `message` de los nuestros es la página de un intermediario: el ajuste no se sabe si llegó.
-        if (!duda || typeof (respuesta?.data as { message?: unknown } | undefined)?.message === 'string') return respuesta
+        const datos = respuesta?.data as { message?: unknown; success?: unknown } | undefined
+        if (typeof datos?.message === 'string' && datos.success !== false) return respuesta
         throw new Error('respuesta ajena')
       } catch (error) {
         const { code, error: motivo, details } = (error as any).response?.data ?? {}

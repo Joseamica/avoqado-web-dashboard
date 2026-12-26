@@ -71,7 +71,8 @@ export function WasteLogDialog({ open, onOpenChange, rawMaterial }: WasteLogDial
   }, [open, reset, restart])
 
   const onSubmit = (values: WasteLogFormValues) => {
-    if (!values.reasonCode) return
+    // Mientras la ventana se va de la pantalla, su botón todavía recibe el segundo clic.
+    if (!open || !values.reasonCode) return
     waste.submit({ quantity: values.quantity, reasonCode: values.reasonCode, note: values.note ?? '' })
   }
 
