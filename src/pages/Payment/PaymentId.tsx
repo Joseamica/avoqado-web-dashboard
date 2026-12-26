@@ -59,6 +59,8 @@ import { PaymentSourceBadge } from '@/components/PaymentSourceBadge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { getOrderTypeConfig } from '@/utils/orderStatus'
+import { useNombreDelTipo } from '@/pages/Order/tiposDeVenta'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { MapPin } from 'lucide-react'
@@ -140,42 +142,6 @@ const getPaymentStatusConfig = (status: string) => {
         color: 'text-muted-foreground',
         bg: 'bg-muted',
         border: 'border-border',
-      }
-  }
-}
-
-const getOrderTypeConfig = (type: string) => {
-  const t = type?.toUpperCase()
-  switch (t) {
-    case 'DINE_IN':
-      return {
-        label: 'Dine In',
-        bg: 'bg-blue-100 dark:bg-blue-900/30',
-        color: 'text-blue-800 dark:text-blue-400',
-      }
-    case 'TAKEOUT':
-      return {
-        label: 'Takeout',
-        bg: 'bg-purple-100 dark:bg-purple-900/30',
-        color: 'text-purple-800 dark:text-purple-400',
-      }
-    case 'DELIVERY':
-      return {
-        label: 'Delivery',
-        bg: 'bg-orange-100 dark:bg-orange-900/30',
-        color: 'text-orange-800 dark:text-orange-400',
-      }
-    case 'PICKUP':
-      return {
-        label: 'Pickup',
-        bg: 'bg-cyan-100 dark:bg-cyan-900/30',
-        color: 'text-cyan-800 dark:text-cyan-400',
-      }
-    default:
-      return {
-        label: type || 'Unknown',
-        bg: 'bg-muted',
-        color: 'text-muted-foreground',
       }
   }
 }
@@ -492,6 +458,7 @@ export default function PaymentId() {
   const canEdit = user?.role === StaffRole.SUPERADMIN
 
   const { t, i18n } = useTranslation(['payment', 'common'])
+  const nombreDelTipo = useNombreDelTipo()
   const paymentQuery = useQuery({
     queryKey: ['payment', paymentId],
     queryFn: async () => {
@@ -773,7 +740,7 @@ export default function PaymentId() {
                   )}
                   {orderTypeConfig && (
                     <Badge variant="outline" className={`${orderTypeConfig.bg} ${orderTypeConfig.color} border-transparent`}>
-                      {orderTypeConfig.label}
+                      {nombreDelTipo(payment?.order?.type, payment?.order?.orderNumber)}
                     </Badge>
                   )}
                   {/* Source Badge */}

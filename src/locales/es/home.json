@@ -169,10 +169,11 @@
     "sun": "Domingo"
   },
   "channels": {
-    "DINE_IN": "En sitio",
+    "DINE_IN": "En el local",
     "TAKEOUT": "Para llevar",
-    "DELIVERY": "Delivery",
-    "PICKUP": "Recoger"
+    "DELIVERY": "Entrega",
+    "PICKUP": "Recoger",
+    "MANUAL_ENTRY": "Registro directo"
   },
   "reservationStatus": {
     "PENDING": "Pendiente",
