@@ -275,7 +275,14 @@ export default function Payments() {
       ])
       signal.throwIfAborted()
       // Si sólo fallan los números, se repiten los dos una vez; si vuelven a fallar, las filas se ven igual y arriba dice «Reintentar».
-      if (!resumen && !client.getQueryState(queryKey)?.fetchFailureCount) throw new Error('resumen sin leer')
+      // Igual si entró un cobro entre las filas y sus números (con internet malo llegan segundos después): decía 41 abajo y 42 arriba. Se compara
+      // con la pestaña y no con las tarjetas, que a propósito no cuentan los anticipos de reservas; con filtros de importe o de tarjeta la
+      // pestaña cuenta otra cosa y no se compara.
+      const parejos =
+        !!resumen &&
+        (Object.keys(clientFilterParams(clientFilters)).length > 0 ||
+          paymentTabCounts(resumen.groups)[activeStatusTab] === pagina.meta?.total)
+      if (!parejos && !client.getQueryState(queryKey)?.fetchFailureCount) throw new Error('resumen sin leer')
       if (resumen) client.setQueryData(llaveDelResumen, resumen)
       return { ...pagina, resumen }
     },

@@ -36,6 +36,8 @@ const m = vi.hoisted(() => {
     lista: null as null | Promise<void>,
     /** Mientras no se suelte, los números no contestan. */
     resumen: null as null | Promise<void>,
+    /** Corre justo antes de contar los números: para meter una venta entre ellos y las filas. */
+    antesDeContar: null as null | (() => void),
     /** Los avisos de «ya se ve el final de la tabla» que esperan. */
     alFinal: new Set<() => void>(),
     /** Pagos cuya comisión todavía no se calcula. */
@@ -86,6 +88,7 @@ vi.mock('@/api', () => {
   }
   const get = async (url: string, config?: { params?: Params }) => {
     m.pedidas.push({ url, params: config?.params ?? {} })
+    if (/\/summary$/.test(url)) m.antesDeContar?.()
     const ventas = m.ventas // lo que había al salir la petición, aunque la respuesta tarde
     if (/\/summary$/.test(url) && m.resumen) await m.resumen
     if (/\/orders\/summary$/.test(url)) {
@@ -216,6 +219,7 @@ beforeEach(() => {
   m.comisiones = null
   m.lista = null
   m.resumen = null
+  m.antesDeContar = null
   m.alFinal.clear()
   m.sinComision = []
   Object.keys(m.manejadores).forEach(k => delete m.manejadores[k])
@@ -389,6 +393,23 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
       expect(numeroDeArriba()).toBe(casillas().length)
     }
     expect(casillas().length).toBeGreaterThan(12)
+  })
+
+  it('🔴 entra una venta entre las filas y sus números: se vuelven a leer juntos, una sola vez', async () => {
+    await abrir()
+    const antes = pedidas(lista).length
+    // Los números cuentan una más que las filas (la venta entró en medio); la segunda lectura ya es pareja.
+    let falta = true
+    m.antesDeContar = () => {
+      if (falta) m.ventas = 3
+      falta = false
+    }
+    m.ventas = 2
+    avisar('payment_completed')
+    await pasar(2_050)
+    await pasar(4_000)
+    expect([casillas().length, numeroDeArriba()]).toEqual([3, 3])
+    expect(pedidas(lista)).toHaveLength(antes + 2)
   })
 
   it('🔴 bajar con una relectura en camino: los números no se mueven después (Codex r5 · 2 y 3)', async () => {
