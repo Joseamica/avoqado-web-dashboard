@@ -13,6 +13,8 @@ const SIN_USO = [
   'loyalty:create',
   'loyalty:delete',
   'products:read',
+  'products:create', // hz:125405d5:D1: desde ese día la IA conectada pide `menu:create` y `menu:update`, como el panel
+  'products:update',
   'products:delete',
   'settlements:simulate',
   'teams:create',
@@ -27,6 +29,8 @@ const LAS_QUE_MANDAN = [
   'billing:subscriptions:manage',
   'loyalty:update',
   'menu:read',
+  'menu:create',
+  'menu:update',
   'menu:delete',
   'settlements:read',
   'teams:invite',
@@ -66,7 +70,7 @@ describe('clasificación explícita de las casillas', () => {
     expect(CATALOGO.filter(p => p.startsWith('tpv-payments:'))).toEqual(['tpv-payments:pay-later'])
   })
   // hz:828283a6:D8: lo que decían lo manda otra casilla, que sigue en el editor (o, en tres, nada).
-  it('el catálogo no enseña las trece casillas sin uso, y sí las que mandan de verdad', () => {
+  it('el catálogo no enseña las casillas sin uso, y sí las que mandan de verdad', () => {
     expect(CATALOGO.filter(p => SIN_USO.includes(p))).toEqual([])
     expect(CATALOGO).toEqual(expect.arrayContaining(LAS_QUE_MANDAN))
   })

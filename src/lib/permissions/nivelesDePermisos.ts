@@ -49,9 +49,6 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'menu:update': 'ampliado',
   'menu:delete': 'ampliado',
   'menu:import': 'completo',
-  // Productos
-  'products:create': 'completo',
-  'products:update': 'completo',
   // Órdenes
   'orders:read': 'basico',
   'orders:read-all': 'basico',

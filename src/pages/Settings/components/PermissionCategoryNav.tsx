@@ -57,7 +57,6 @@ const CATEGORY_ICON_MAP: Record<string, React.ReactNode> = {
   MENU: <UtensilsCrossed className="w-4 h-4" />,
   ORDERS: <ClipboardList className="w-4 h-4" />,
   PAYMENTS: <Wallet className="w-4 h-4" />,
-  PRODUCTS: <Package className="w-4 h-4" />,
   SHIFTS: <Clock className="w-4 h-4" />,
   TPV: <Monitor className="w-4 h-4" />,
   INVENTORY: <Package className="w-4 h-4" />,
