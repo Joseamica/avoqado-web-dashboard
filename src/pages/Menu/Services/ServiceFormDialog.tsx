@@ -119,9 +119,10 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     resetImage,
   } = useImageUploader(`venues/${venueId}/services`, 'service')
 
-  // Al cerrar se suelta la foto que siga subiendo: terminaba después y caía en el siguiente servicio que se abriera (hz:01fda15a:D5).
+  // Al cerrar se suelta la foto que siga subiendo, y al abrir la que se eligió ya cerrado: caían en el siguiente servicio
+  // (hz:01fda15a:D5). Va antes de los efectos que ponen la foto guardada.
   useEffect(() => {
-    if (!open) resetImage()
+    resetImage()
   }, [open, resetImage])
 
   // Form

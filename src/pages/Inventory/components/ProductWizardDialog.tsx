@@ -2044,7 +2044,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                       <div
                         className={cn(
                           'relative flex flex-col items-center justify-center h-40 border-2 border-border border-dashed rounded-xl bg-muted/30 hover:bg-muted/50 transition-colors cursor-pointer',
-                          esVariante && 'pointer-events-none opacity-50',
+                          // Sin pointer-events-none: la foto soltada aquí la abriría el navegador, y sacaría del panel.
+                          esVariante && 'cursor-not-allowed opacity-50 hover:bg-muted/30',
                         )}
                         role="button"
                         tabIndex={esVariante ? -1 : 0}

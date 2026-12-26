@@ -115,6 +115,33 @@ it('Servicios: la foto que subía en «Masaje» no aparece en «Facial»', async
   expect(fotos()).not.toContain('https://cdn.example.com/tardia.jpg')
 })
 
+it('Servicios: una foto elegida cuando «Masaje» ya se cerró no abre su recorte en «Facial»', async () => {
+  m.get.mockImplementation(async (url: string) => ({
+    data: /products\/(masaje|facial)/.test(url)
+      ? { id: 'x', name: url.includes('masaje') ? 'Masaje' : 'Facial', type: 'APPOINTMENTS_SERVICE', price: 500, categoryId: 'c1', active: true, imageUrl: null }
+      : [],
+  }))
+  const abreSelector = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+  const qc = cliente()
+  const arbol = (open: boolean, id: string) =>
+    conQuery(<ServiceFormDialog open={open} onOpenChange={() => {}} mode="edit" productId={id} />, qc)
+  const r = render(arbol(true, 'masaje'))
+  await screen.findByDisplayValue('Masaje')
+  fireEvent.click(screen.getByText('products.create.dropImage'))
+  const selector = abreSelector.mock.contexts[0] as HTMLInputElement
+  abreSelector.mockRestore()
+  r.rerender(arbol(false, 'masaje')) // terminó de guardar con el selector de archivos todavía abierto
+  Object.defineProperty(selector, 'files', { value: [archivo] })
+  await act(async () => {
+    selector.onchange!({ target: selector } as unknown as Event)
+    await new Promise(listo => setTimeout(listo, 100))
+  })
+  r.rerender(arbol(true, 'facial'))
+  await screen.findByDisplayValue('Facial')
+  expect(screen.queryByRole('button', { name: 'products.create.confirm' })).not.toBeInTheDocument()
+  expect(screen.getByText('products.create.dropImage')).toBeInTheDocument()
+})
+
 it('Promociones: la foto que subía en una no aparece en la otra', async () => {
   const promo = (id: string, name: string, imageUrl: string | null) =>
     ({ id, name, imageUrl, pricingMode: 'FIXED_TOTAL', price: 100, groups: [], daysOfWeek: [] }) as unknown as Promotion

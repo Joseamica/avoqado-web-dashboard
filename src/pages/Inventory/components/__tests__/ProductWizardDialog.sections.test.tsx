@@ -406,6 +406,18 @@ describe('simple product sections', () => {
     expect(screen.getByPlaceholderText('wizard.step1.namePlaceholder')).toBeDisabled()
     expect(await screen.findByDisplayValue('Tueste medio')).toBeDisabled()
   })
+  it('en una variante, la foto soltada en el recuadro apagado no se carga ni la abre el navegador (hz:01fda15a:D4)', async () => {
+    http.get.mockResolvedValue({ data: { data: { ...existingProduct, productGroupId: 'g1', imageUrl: null } } })
+    cargador.handleFileUpload.mockClear()
+    mount({ mode: 'edit' }); await screen.findByDisplayValue('Café en grano')
+    const zona = screen.getByRole('button', { name: 'wizard.step1.browseFile' })
+    expect(zona).toHaveAttribute('aria-disabled', 'true')
+    expect(zona).not.toHaveClass('pointer-events-none')
+    const files = [new File(['x'], 'a.jpg', { type: 'image/jpeg' })]
+    expect(fireEvent.dragOver(zona)).toBe(false)
+    expect(fireEvent.drop(zona, { dataTransfer: { files } })).toBe(false)
+    expect(cargador.handleFileUpload).not.toHaveBeenCalled()
+  })
   it('paid unavailable options stay visible and disabled without bypassing access', async () => {
     access.variants = false; access.inventory = false
     mount({ productType: 'FOOD_AND_BEV' })
