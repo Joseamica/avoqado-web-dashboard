@@ -713,6 +713,8 @@ export default function ReservationSettings() {
   const {
     handleSubmit,
     setValue,
+    getValues,
+    getFieldState,
     watch,
     reset,
     formState: { isDirty, dirtyFields, touchedFields, errors },
@@ -776,6 +778,7 @@ export default function ReservationSettings() {
     if (settings) {
       const relectura = formularioDe.current === venueId
       formularioDe.current = venueId
+      const elegida = relectura && getFieldState('tableDurationMin').isTouched ? getValues('tableDurationMin') : undefined
       const staffAwareSettings = readStaffAwareSettings(settings)
       setOperatingHours(settings.operatingHours)
       reset(
@@ -825,8 +828,11 @@ export default function ReservationSettings() {
         },
         { keepDirtyValues: relectura, keepDirty: relectura, keepTouched: relectura },
       )
+      // `keepDirtyValues` sólo cuida lo que es distinto de lo leído antes: si se perdió la respuesta de un guardado y la regresó a como estaba,
+      // también es lo que eligió.
+      if (elegida !== undefined) setValue('tableDurationMin', elegida, { shouldDirty: true, shouldTouch: true })
     }
-  }, [settings, reset, venueId])
+  }, [settings, reset, venueId, getFieldState, getValues, setValue])
 
   const updateMutation = useMutation({
     mutationFn: (data: SettingsFormData) => {

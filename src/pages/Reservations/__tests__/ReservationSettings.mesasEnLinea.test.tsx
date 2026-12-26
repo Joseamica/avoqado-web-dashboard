@@ -221,6 +221,27 @@ describe('Duración de la mesa', () => {
     expect(duracion()).toHaveValue('90')
     expect(await guardar(user)).toMatchObject({ tableDurationMin: 90, minNoticeMin: 60 })
   })
+  // Se perdió la respuesta de los 120, vuelve a la pestaña (se lee otra vez) y mientras los regresa a los 90 de antes: 90 es lo que eligió.
+  it('se perdió la respuesta de 120, la regresa a 90 mientras se lee otra vez, y llega 120: se queda 90 y se manda', async () => {
+    await abrir(TRES_MESAS, { scheduling: { tableDurationMin: 90 } })
+    const antes = await vi.mocked(reservationService.getSettings).mock.results[0].value
+    vi.mocked(reservationService.updateSettings)
+      .mockRejectedValueOnce(new Error('se perdió la respuesta'))
+      .mockResolvedValue({} as never)
+    const user = userEvent.setup()
+    await user.selectOptions(duracion()!, '120')
+    await guardar(user)
+    await waitFor(() => expect(duracion()).toBeEnabled())
+    let llega!: (s: ReservationSettings) => void
+    vi.mocked(reservationService.getSettings).mockReturnValue(new Promise(r => (llega = r)))
+    await act(async () => void window.dispatchEvent(new Event('visibilitychange')))
+    await user.selectOptions(duracion()!, '90')
+    await act(async () => llega({ ...antes, scheduling: { ...antes.scheduling, tableDurationMin: 120, noShowGraceMin: 45 } }))
+    await waitFor(() => expect(vi.mocked(reservationService.getSettings).mock.calls.length).toBeGreaterThan(1))
+    expect(duracion()).toHaveValue('90')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Aviso mínimo' }), '60')
+    expect(await guardar(user)).toMatchObject({ tableDurationMin: 90, minNoticeMin: 60, noShowGraceMin: 45 })
+  })
   it('lo que estaba cambiando en un negocio no se pasa al otro al cambiar de sucursal', async () => {
     await abrir(TRES_MESAS, { scheduling: { tableDurationMin: 90 } })
     const user = userEvent.setup()
