@@ -6,18 +6,9 @@ import { StaffRole } from '@/types'
 // Role Permission interfaces
 export interface RolePermission {
   role: StaffRole
-  /**
-   * Lo que este venue AGREGA sobre los permisos de fábrica del rol. Es ADITIVO a propósito:
-   * gracias a eso, cuando la plataforma le suma permisos nuevos a un rol, los venues que ya
-   * habían personalizado también los reciben en vez de quedarse congelados.
-   */
+  /** La lista que concede el puesto: la que guardó la sucursal o, si nunca guardó una, la de fábrica. */
   permissions: string[]
-  /**
-   * Lo que este venue QUITA. Va aparte porque un solo campo no podía decir las dos cosas, y
-   * por eso quitar un permiso NUNCA funcionaba: el backend sumaba lo que la pantalla creía
-   * estar reemplazando. Ver `getEffectiveRolePermissions` en avoqado-server.
-   * Opcional: un backend viejo no lo manda.
-   */
+  /** Los SERVIDORES de antes de la fase 6 mandaban aquí lo quitado; ahora siempre viene vacío. */
   deniedPermissions?: string[]
   isCustom: boolean
   modifiedBy: {

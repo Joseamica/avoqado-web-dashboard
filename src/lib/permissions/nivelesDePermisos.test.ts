@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { PERMISSION_CATEGORIES, DEFAULT_PERMISSIONS } from './defaultPermissions'
-import { resolvePermissions } from './permissionDependencies'
 import { expandirComodines } from './comodines'
 import { DEPENDENCIAS_DEL_EDITOR } from './__fixtures__/dependenciasDelEditor.fixture'
 import { CLASIFICACION, CASILLAS_DE_DINERO, casillasDelNivel, nivelDeLaLista, aplicarNivel, puedeConceder } from './nivelesDePermisos'
@@ -38,7 +37,7 @@ const LAS_QUE_MANDAN = [
   'tables:update',
 ]
 const efectivas = (rol: StaffRole) =>
-  expandirComodines(resolvePermissions(DEFAULT_PERMISSIONS[rol] || []), CATALOGO).filter(p => CATALOGO.includes(p))
+  expandirComodines(DEFAULT_PERMISSIONS[rol] || [], CATALOGO).filter(p => CATALOGO.includes(p))
 
 describe('clasificación explícita de las casillas', () => {
   it('cada casilla del catálogo está decidida (si el catálogo crece, alguien decide su nivel)', () => {
@@ -243,7 +242,7 @@ describe('lo que cambia un toque de nivel (D12, rumbo A)', () => {
   const base = { visibles, dependencias: DEPENDENCIAS_DEL_EDITOR, puestoDeQuienEdita: StaffRole.OWNER }
 
   it('un requisito que el borrador ya tenía no cuenta como algo que el toque prendió (CAJERO + Ampliado)', () => {
-    const actuales = [...resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.CASHIER] || [])].filter(p => CATALOGO.includes(p))
+    const actuales = (DEFAULT_PERMISSIONS[StaffRole.CASHIER] || []).filter(p => CATALOGO.includes(p))
     const r = aplicarNivel('ampliado', { ...base, actuales })
     for (const p of r.cambios.marcar) expect(actuales).not.toContain(p)
     for (const p of r.cambios.desmarcar) expect(actuales).toContain(p)
