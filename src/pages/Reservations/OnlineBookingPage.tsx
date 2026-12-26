@@ -34,7 +34,6 @@ import { EditBrandIdentityModal } from './components/EditBrandIdentityModal'
 
 type Locale = 'es' | 'en'
 type Theme = 'auto' | 'light' | 'dark'
-type Mode = 'inline' | 'button' | 'popup'
 
 function useCopyToClipboard() {
 	const [copied, setCopied] = useState(false)
@@ -139,7 +138,6 @@ export default function OnlineBookingPage() {
 
 	const [locale, setLocale] = useState<Locale>('es')
 	const [theme, setTheme] = useState<Theme>('auto')
-	const [mode, setMode] = useState<Mode>('inline')
 	const [brandModalOpen, setBrandModalOpen] = useState(false)
 
 	const slug = venueSlug ?? 'your-venue-slug'
@@ -186,7 +184,6 @@ export default function OnlineBookingPage() {
   venue="${slug}"
   locale="${locale}"
   theme="${theme}"
-  mode="${mode}"
 ></avoqado-booking>`
 
 	const iframeSnippet = `<iframe src="${embedUrl}"
@@ -206,17 +203,6 @@ export default function OnlineBookingPage() {
   </a>
 </div>`
 
-
-	const wordpressShortcode = `[avoqado_booking venue="${slug}" locale="${locale}" theme="${theme}" mode="${mode}"]`
-
-	const npmSnippet = `# Install
-npm install @avoqado/booking-widget
-
-# Import in your app
-import '@avoqado/booking-widget'
-
-# Use in JSX / HTML
-<avoqado-booking venue="${slug}" locale="${locale}" theme="${theme}"></avoqado-booking>`
 
 	return (
 		<div className="space-y-6">
@@ -342,7 +328,7 @@ import '@avoqado/booking-widget'
 					<CardDescription>{t('onlineBooking.customizeDescription')}</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					<div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						{/* Locale */}
 						<div className="space-y-2">
 							<Label>{t('onlineBooking.fields.locale')}</Label>
@@ -371,21 +357,6 @@ import '@avoqado/booking-widget'
 								</SelectContent>
 							</Select>
 						</div>
-
-						{/* Mode */}
-						<div className="space-y-2">
-							<Label>{t('onlineBooking.fields.mode')}</Label>
-							<Select value={mode} onValueChange={(v) => setMode(v as Mode)}>
-								<SelectTrigger>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="inline">{t('onlineBooking.modes.inline')}</SelectItem>
-									<SelectItem value="button">{t('onlineBooking.modes.button')}</SelectItem>
-									<SelectItem value="popup">{t('onlineBooking.modes.popup')}</SelectItem>
-								</SelectContent>
-							</Select>
-						</div>
 					</div>
 				</CardContent>
 			</Card>
@@ -408,18 +379,6 @@ import '@avoqado/booking-widget'
 				</CardHeader>
 				<CardContent>
 					<CodeBlock code={htmlSnippet} />
-				</CardContent>
-			</Card>
-
-			{/* WordPress */}
-			<Card>
-				<CardHeader>
-					<CardTitle className="text-base">{t('onlineBooking.wordpress')}</CardTitle>
-					<CardDescription>{t('onlineBooking.wordpressDescription')}</CardDescription>
-				</CardHeader>
-				<CardContent className="space-y-3">
-					<CodeBlock code={wordpressShortcode} />
-					<p className="text-sm text-muted-foreground">{t('onlineBooking.wordpressPluginNote')}</p>
 				</CardContent>
 			</Card>
 
@@ -454,17 +413,6 @@ import '@avoqado/booking-widget'
 				<CardContent className="space-y-3">
 					<CodeBlock code={linkSnippet} />
 					<p className="text-xs text-muted-foreground">{t('onlineBooking.linkButtonNote')}</p>
-				</CardContent>
-			</Card>
-
-			{/* npm */}
-			<Card>
-				<CardHeader>
-					<CardTitle className="text-base">{t('onlineBooking.npm')}</CardTitle>
-					<CardDescription>{t('onlineBooking.npmDescription')}</CardDescription>
-				</CardHeader>
-				<CardContent>
-					<CodeBlock code={npmSnippet} />
 				</CardContent>
 			</Card>
 
