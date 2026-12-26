@@ -244,12 +244,12 @@ describe('OrgSidebar', () => {
     )
   })
 
-  const duena = (businessPanel?: object) =>
+  const duena = (businessPanel?: object, primera: object = {}) =>
     mockedUseAuth.mockReturnValue({
       ...rutasDeSucursal,
       user: { role: 'OWNER', firstName: 'Test', lastName: 'User', email: 'test@test.com', businessPanel },
       allVenues: [
-        makeNonWLVenue(ORG_ID),
+        { ...makeNonWLVenue(ORG_ID), ...primera },
         { ...makeNonWLVenue('org-otro'), id: 'venue-beta', name: 'Tienda Beta', slug: 'venue-beta', organization: { id: 'org-otro', name: 'Otro Negocio' } },
       ],
       isAuthenticated: true,
@@ -274,6 +274,16 @@ describe('OrgSidebar', () => {
     expect(lista.queryByText(/^Tod[oa]s mis/)).toBeNull()
     expect(lista.getByRole('option', { name: /Tienda Alpha/ })).toBeInTheDocument()
     expect(lista.getByRole('option', { name: /Otro Negocio/ })).toBeInTheDocument()
+  })
+
+  it('«Acceso Rápido» no enlaza una sucursal cerrada: el SERVIDOR no deja entrar', () => {
+    duena(undefined, { status: 'CLOSED' })
+    const cerrada = renderSidebar()
+    expect(screen.queryByRole('link', { name: /Tienda Alpha/ })).toBeNull()
+    cerrada.unmount()
+    duena()
+    renderSidebar()
+    expect(screen.getByRole('link', { name: /Tienda Alpha/ })).toHaveAttribute('href', '/venues/venue-alpha/home')
   })
 
   it('el menú del negocio ya no trae «Analíticas» y dice «Personal»', () => {

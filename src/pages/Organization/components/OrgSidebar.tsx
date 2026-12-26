@@ -20,6 +20,7 @@ import { useMyBusinesses } from '@/hooks/useMyBusinesses'
 import { useOpenVenue } from '@/hooks/useOpenVenue'
 import { cn } from '@/lib/utils'
 import { VenueLink } from '@/pages/Businesses/components/VenueLink'
+import { VenueStatus } from '@/types/superadmin'
 import {
   Clock,
   ChevronRight,
@@ -242,7 +243,7 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
         {/* Quick Access to Venues (only this org's venues) */}
         {!catalogOnly &&
           (() => {
-            const currentOrgVenues = negocios.find(n => n.id === orgId)?.venues ?? []
+            const currentOrgVenues = (negocios.find(n => n.id === orgId)?.venues ?? []).filter(v => v.status !== VenueStatus.CLOSED)
             if (currentOrgVenues.length === 0) return null
             return (
               <SidebarGroup>
