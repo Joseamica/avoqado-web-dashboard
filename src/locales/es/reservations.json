@@ -451,7 +451,7 @@
     "cancelSuccess": "Clase cancelada",
     "cancelSession": "Cancelar clase",
     "cancelConfirmTitle": "¿Cancelar esta clase?",
-    "cancelConfirmRule": "Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Llegó» y «No se presentó» se quedan como están: esta cancelación no les devuelve su clase.",
+    "cancelConfirmRule": "Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Llegó» y «No se presentó» se quedan como están: esta cancelación no les devuelve la clase de su paquete.",
     "cancelConfirmEmpty": "Esta acción no se puede deshacer.",
     "cancelRefunds_one": "Se devuelven {{amount}} de una reserva pagada en línea.",
     "cancelRefunds_other": "Se devuelven {{amount}} en total de {{count}} reservas pagadas en línea.",

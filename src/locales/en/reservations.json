@@ -451,7 +451,7 @@
     "cancelSuccess": "Class cancelled",
     "cancelSession": "Cancel class",
     "cancelConfirmTitle": "Cancel this class?",
-    "cancelConfirmRule": "Bookings marked “Confirmed” or “Pending” are cancelled. “Checked In” and “No Show” bookings stay as they are: cancelling does not give them their class back.",
+    "cancelConfirmRule": "Bookings marked “Confirmed” or “Pending” are cancelled. “Checked In” and “No Show” bookings stay as they are: cancelling does not give them back the class from their package.",
     "cancelConfirmEmpty": "This action cannot be undone.",
     "cancelRefunds_one": "{{amount}} is refunded for one booking paid online.",
     "cancelRefunds_other": "{{amount}} in total is refunded for {{count}} bookings paid online.",

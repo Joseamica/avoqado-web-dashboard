@@ -242,7 +242,7 @@ describe('Quitar de la clase a quien ya pagó en línea', () => {
 describe('Cancelar la clase entera', () => {
   const HOY =
     '¿Cancelar esta clase?Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Llegó» y «No se presentó» se quedan como están: ' +
-    'esta cancelación no les devuelve su clase. Esta acción no se puede deshacer.CancelarSí, cancelar'
+    'esta cancelación no les devuelve la clase de su paquete. Esta acción no se puede deshacer.CancelarSí, cancelar'
   const NO_VINO = 'Incluye a quien no se presentó, si su pago sigue sin decidir.'
   const abrirCancelar = async () => {
     fireEvent.click(boton('Cancelar clase'))
