@@ -354,7 +354,8 @@
     },
     "unknownVenue": "Restaurant",
     "review": {
-      "title": "How was your experience?",
+      "title": "How did we do?",
+      "improve": "What can we improve?",
       "commentPlaceholder": "Tell us more (optional)",
       "namePlaceholder": "Your name (optional)",
       "submit": "Submit rating",
@@ -365,8 +366,7 @@
       "googleBody": "Would you help us with a Google review? It takes 10 seconds.",
       "googleCta": "Rate us on Google",
       "alreadyRated": "You already rated this receipt",
-      "error": "We couldn't submit your rating. Please try again.",
-      "ratingRequired": "Select a rating"
+      "error": "We couldn't submit your rating. Please try again."
     }
   },
   "editDialog": {
@@ -935,6 +935,26 @@
       "success": "Refund recorded",
       "error": "Couldn't record the refund"
     },
+    "split": {
+      "loading": "Working out which payment it comes from…",
+      "failed": "Couldn't work out which payment each part comes from. It will try again on its own.",
+      "needsTerminal": "The selected items add up to {{selected}} and {{missing}} was paid by card on the terminal: refund that part on the terminal, from the card payment. Remove items or use “Refund by amount”.",
+      "notEnough": "You selected {{selected}}, but only {{remaining}} of this bill can be refunded this way. Remove items or use “Refund by amount”.",
+      "heading": "Comes from {{count}} payments on this bill",
+      "headingOther": "Comes from another payment on this bill",
+      "cash": "Comes out of the cash drawer.",
+      "transfer": "You make the transfer.",
+      "giftCard": "Goes back to their gift card.",
+      "other": "You return it by that same method.",
+      "partOf": "This is part of a {{total}} refund on this bill.",
+      "seeOther": "See the other payment ({{amount}} refunded)",
+      "cameFromOther": "It came out of another payment on this bill.",
+      "seeThat": "See that payment",
+      "allReturned": "The whole sale has already been refunded. Check that tracked stock went back.",
+      "returnedOnTerminal": "{{amount}} was already refunded from the card{{card}} ({{when}}).",
+      "notAgain": "If it was for these products, that money is already recorded: don't refund or record it again.",
+      "finishOnPos": "If it was for these products, don't refund the full amount here: finish on the point of sale (Transactions), which only takes out what's missing."
+    },
     "confirmHeading": "Select the refund reason",
     "tabs": {
       "items": "Refund items",
@@ -963,7 +983,7 @@
       "exceeds": "You selected {{selected}}, but only {{remaining}} of this payment’s sale is left to refund. Remove items or use “Refund by amount”.",
       "tipUntouched": "Tip untouched",
       "includeTip": "Include tip in the refund",
-      "includeTipOn": "The payment's tip is refunded too.",
+      "includeTipOn": "The tip is refunded too.",
       "includeTipOff": "Only the items are refunded; the tip stays untouched.",
       "packNote": "The pack is refunded on the order, with «Refund pack»",
       "packNoteLink": "Go to the order"
@@ -986,6 +1006,92 @@
     "goToOrder": "Open the order",
     "alreadyIssuedTitle": "A refund was already issued",
     "alreadyIssued": "This window already issued a refund with different details (the one we couldn't confirm did go through). Check this payment's refunds; if you need another one, close and reopen this window.",
+    "card": {
+      "question": "How are you refunding them?",
+      "toCard": "To their card",
+      "toCardLast4": "To their card •••• {{last4}}",
+      "arrives": "It arrives in 5 to 10 business days, depending on their bank",
+      "justRecord": "Just record it: I already refunded them another way",
+      "justRecordShort": "Just record it",
+      "recordWhatIsMissing": "Record {{amount}}",
+      "appeared": "A new refund now shows on this payment: it may be the one you sent from here. Close this window and check it before sending another.",
+      "noAnswer": "We still don't know if the last refund you sent from here went through. If you send the same one again, it won't be duplicated.",
+      "replay": "That refund had already been sent; no other one was sent.",
+      "alreadySentTitle": "Another refund was already sent",
+      "alreadySent": "This window already sent one with different details. Check on this payment how it ended before making another.",
+      "reversalClosed": "Stripe couldn't complete an earlier refund on this payment, and it won't send another one to that card. Check on the payment whether they were already refunded another way: this only records it.",
+      "reversalOpen": "The bank returned a refund on this payment. First record how you'll refund them, in the red notice on the payment. Stripe won't send another one to that card: this only records it.",
+      "outcome": {
+        "enCamino": {
+          "title": "Refund on its way",
+          "description": "Stripe is processing it. You'll see it right here when it's done."
+        },
+        "hecho": {
+          "title": "Refunded to the card",
+          "description": "It arrives in 5 to 10 business days, depending on their bank"
+        },
+        "fallo": {
+          "title": "The refund didn't go through",
+          "description": "No money left your account and nothing was recorded. You can try again, or refund them another way and choose “Just record it”."
+        },
+        "rebotado": {
+          "title": "The bank returned the refund",
+          "description": "Your customer didn't get the money. Check this payment: that's where you record how you'll refund them."
+        },
+        "cerrado": {
+          "title": "The bank returned the refund",
+          "description": "How you refunded them is already recorded. Don't give it to them again."
+        }
+      },
+      "notice": {
+        "onItsWay": "Refund on its way: {{amount}}",
+        "onItsWayHint": "Stripe is processing it. If your Stripe account is short on balance, it goes out by itself once more sales come in. Don't refund them another way: they'd get it twice. If it doesn't go out, we'll let you know and you can refund them another way.",
+        "returned": "The bank returned the {{amount}} refund",
+        "returnedHint": "Your customer didn't get the money. Record it here before you refund them another way.",
+        "failed": "The {{amount}} refund to their card didn't go through: no money left your account and nothing was recorded.",
+        "closed": {
+          "CASH": "The bank returned the {{amount}} refund and you refunded them in cash.",
+          "BANK_TRANSFER": "The bank returned the {{amount}} refund and you refunded them by bank transfer.",
+          "STRIPE": "The bank returned the {{amount}} refund and you refunded them from your Stripe account.",
+          "OTHER": "The bank returned the {{amount}} refund and you already refunded them another way."
+        }
+      },
+      "other": {
+        "question": "How will you refund them?",
+        "method": {
+          "CASH": "Cash",
+          "BANK_TRANSFER": "Bank transfer",
+          "STRIPE": "I already did it in my Stripe"
+        },
+        "confirm": {
+          "CASH": "Before you hand over the money: record that you're refunding {{amount}} in cash? If your register is open, it comes out of it. It can't be undone.",
+          "BANK_TRANSFER": "Before you transfer: record that you're refunding {{amount}} by bank transfer? It can't be undone.",
+          "STRIPE": "Did you already refund them {{amount}} from your Stripe account? It will be recorded and can't be undone."
+        },
+        "yes": "Yes, record it",
+        "notYet": "Not yet",
+        "done": {
+          "CASH": "Recorded: go ahead and give {{amount}} to the customer",
+          "BANK_TRANSFER": "Recorded: go ahead and transfer {{amount}} to the customer",
+          "STRIPE": "Recorded: you refunded them in your Stripe"
+        },
+        "replay": "It was already recorded how they're being refunded",
+        "replayHint": "Check whether they already got the money: don't give it to them twice.",
+        "error": "It couldn't be recorded",
+        "retry": "Check your internet. If the notice is still here, try again."
+      },
+      "errors": {
+        "CARD_REFUND_IN_PROGRESS": "There's already a refund on its way to their card. Don't refund them another way: they'd get it twice.",
+        "PACK_NEW_REFUND": "There's a new refund on this payment. Check it before refunding.",
+        "EXTERNAL_REFUND_DETECTED": "You already refunded them from your Stripe. It only needs to be recorded.",
+        "CHARGED_WITH_OTHER_STRIPE_ACCOUNT": "It was charged with another Stripe account: refund it there and just record it here.",
+        "NOT_REFUNDABLE_TO_CARD": "This payment can't be refunded to the card from here.",
+        "STRIPE_UNAVAILABLE": "Stripe didn't answer and no money moved. Try again in a moment.",
+        "CARD_REFUND_REVERSAL_OPEN": "The bank returned a refund on this payment. First record, on the payment, how you'll refund them.",
+        "REVERSAL_ALREADY_IN_STRIPE": "Your Stripe already shows a refund on this payment: don't give them the money again. If it's this one, choose “I already did it in my Stripe”; if not, record it on the payment first.",
+        "NOT_FOUND_IN_STRIPE": "That refund doesn't show up in your Stripe. Choose how you'll refund them."
+      }
+    },
     "nothingLeft": "This payment has already been fully refunded",
     "refunded": "refunded"
   },

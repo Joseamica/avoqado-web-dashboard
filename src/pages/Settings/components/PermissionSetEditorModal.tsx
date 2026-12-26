@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
 import { resolvePermissions } from '@/lib/permissions/permissionDependencies'
+import { sinCasillasSinUso } from '@/lib/permissions/casillasSinUso'
 import { concedidosPorComodin, sinHistorialDelEquipo } from '@/lib/permissions/comodines'
 import {
   DASHBOARD_SUPER_CATEGORIES,
@@ -341,9 +342,10 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     },
   })
 
+  const canSave = name.trim().length > 0 && sinCasillasSinUso(selectedPermissions).length > 0
+
   const handleSave = () => {
-    if (!name.trim()) return
-    if (selectedPermissions.length === 0) return
+    if (!canSave) return
     if (enVuelo.current) return
     enVuelo.current = true
 
@@ -355,7 +357,6 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   }
 
   const isSaving = createMutation.isPending || updateMutation.isPending
-  const canSave = name.trim().length > 0 && selectedPermissions.length > 0
 
   // Determine title and header actions based on step
   const title =
