@@ -252,7 +252,7 @@ describe('Products — «Ajustar existencias» sin Premium (na1d52b5)', { timeou
     ajustar.adjustStock.mockReset()
     ajustar.adjustStock
       .mockRejectedValueOnce(rechazo(409, { message: 'x', code: 'STOCK_CHANGED_SINCE_SEEN', details: { itemName: 'Libreta', currentStock: 7 } }))
-      .mockResolvedValue({ data: { message: 'ok' } })
+      .mockResolvedValue({ data: { message: 'ok', data: { currentStock: 7 } } })
     const dialogo = await abrirAjusteDe('Libreta')
     dialogo.onConfirm(-3, 'recount')
     await contestar('adjustOnce.keepCounted:7')

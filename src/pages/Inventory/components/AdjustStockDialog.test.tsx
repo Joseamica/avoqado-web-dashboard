@@ -368,7 +368,7 @@ describe('AdjustStockDialog: un «Conteo» deja lo que se contó (hz:5b427945:D4
           response: { status: 409, data: { message: 'x', code: 'STOCK_CHANGED_SINCE_SEEN', details: { itemName: 'Harina', currentStock: 7.5 } } },
         }),
       )
-      .mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+      .mockResolvedValue({ data: { success: true, message: 'ok', data: { currentStock: 7 } } })
     const { guardar, onOpenChange } = renderDialog(10)
     fireEvent.change(screen.getByRole('combobox', { name: 'adjustmentType' }), { target: { value: 'COUNT' } })
     cantidad('-3')
