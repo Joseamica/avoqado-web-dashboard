@@ -300,6 +300,37 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     expect(svc.updateProduct.mock.calls[1][2]).not.toHaveProperty('imageUrl')
   })
 
+  it('guardar y eliminar la foto van una a la vez', async () => {
+    let contestar!: (p: object) => void
+    svc.updateProduct.mockReturnValueOnce(new Promise(si => (contestar = si)))
+    renderFicha()
+    await waitFor(() => expect(foto()).toBeInTheDocument())
+    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '275' } })
+    await guardado(1)
+    await waitFor(() => expect(boton('products.create.delete')).toBeDisabled())
+    await act(async () => contestar(producto({ imageUrl: A, price: 275 })))
+    await waitFor(() => expect(boton('products.create.delete')).toBeEnabled())
+    let confirmar!: (v: object) => void
+    api.patch.mockReturnValue(new Promise(si => (confirmar = si)))
+    fireEvent.click(boton('products.create.delete'))
+    fireEvent.change(screen.getByDisplayValue('Café en grano'), { target: { value: 'Otro' } })
+    await waitFor(() => expect(boton('products.create.delete')).toBeDisabled())
+    expect(guardar()).toBeDisabled()
+    await act(async () => confirmar({}))
+    await waitFor(() => expect(boton('products.create.delete')).toBeEnabled())
+  })
+
+  it('una lectura nueva manda aunque venga idéntica a la de antes de guardar', async () => {
+    renderFicha()
+    await waitFor(() => expect(foto()).toBeInTheDocument())
+    await subirFoto()
+    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await act(() => nube.subidas[0].complete())
+    await guardado(1) // otra persona regresó la de antes: la relectura trae la ficha igual que al abrir
+    await waitFor(() => expect(svc.getProduct).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(foto()).toHaveAttribute('src', A))
+  })
+
   it('una foto subida mientras se confirma «Eliminar» la anterior no se pierde', async () => {
     let confirmar!: (v: object) => void
     api.patch.mockReturnValue(new Promise(si => (confirmar = si)))

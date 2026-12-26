@@ -124,7 +124,7 @@ export default function ProductId() {
     queryFn: () => getProduct(venueId!, productId!),
     enabled: !!venueId && !!productId,
   })
-  const { data, isLoading } = productQuery
+  const { data, isLoading, dataUpdatedAt } = productQuery
   // Una variante (talla/color): nombre, descripción, categoría, tipo, foto, IVA y extras son del padre — se ven, no se editan ni se mandan.
   const esVariante = !!data?.productGroupId
 
@@ -234,7 +234,7 @@ export default function ProductId() {
       })
       // Ya guardada, la foto deja de estar pendiente. No se toca la ficha en memoria: rellenaría el formulario y borraría lo tecleado mientras.
       if (formValues.fotoPorGuardar) {
-        setFotoEnServidor({ url: formValues.fotoPorGuardar, sobre: data })
+        setFotoEnServidor({ url: formValues.fotoPorGuardar, sobre: dataUpdatedAt })
         quitarPendiente(formValues.fotoPorGuardar)
       }
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
@@ -282,7 +282,7 @@ export default function ProductId() {
     onSuccess: (_data, pendiente) => {
       // Hasta que el SERVIDOR confirma: si falla, la foto sigue ahí y se ve. Y sólo la que había al tocar «Eliminar», no otra subida después.
       quitarPendiente(pendiente)
-      setFotoEnServidor({ url: null, sobre: data })
+      setFotoEnServidor({ url: null, sobre: dataUpdatedAt })
       toast({
         title: t('products.detail.toasts.imageDeleted'),
         description: t('products.detail.toasts.imageDeletedDesc'),
@@ -360,7 +360,7 @@ export default function ProductId() {
   // La foto ya subida que falta guardar. Si mientras tanto agruparon el producto, la foto es de la familia: aquí ya no se guarda.
   const fotoPorGuardar = esVariante ? null : imageUrl
   // Lo último que el SERVIDOR confirmó sobre la foto. Vale hasta la siguiente lectura de la ficha, que puede tardar o fallar.
-  const [fotoEnServidor, setFotoEnServidor] = useState<{ url: string | null; sobre: typeof data } | null>(null)
+  const [fotoEnServidor, setFotoEnServidor] = useState<{ url: string | null; sobre: number } | null>(null)
   const quitarPendiente = (url: string | null) => setImageUrl(actual => (actual === url ? null : actual))
   // Se guardó pero se perdió la respuesta: al releer, el SERVIDOR ya la trae.
   useEffect(() => {
@@ -537,7 +537,7 @@ export default function ProductId() {
     return <AvisoDeCarga query={categoriesQuery} hayDatos={false} />
   }
 
-  const displayedImageUrl = fotoPorGuardar || (fotoEnServidor?.sobre === data ? fotoEnServidor.url : data.imageUrl)
+  const displayedImageUrl = fotoPorGuardar || (fotoEnServidor?.sobre === dataUpdatedAt ? fotoEnServidor.url : data.imageUrl)
 
   // Get current tab from URL or default to "details"
   const currentTab = location.hash.replace('#', '') || 'details'
@@ -581,6 +581,7 @@ export default function ProductId() {
             disabled={
               !(form.formState.isDirty || ivaCambio || venderEn.cambio || fotoPorGuardar) ||
               saveProduct.isPending ||
+              deleteImage.isPending || // una a la vez: si las respuestas se cruzan, la pantalla enseñaría otra foto
               guardandoCanales ||
               !modificadoresListos ||
               uploading ||
@@ -896,7 +897,7 @@ export default function ProductId() {
                                   <Button
                                     variant="destructive"
                                     type="button"
-                                    disabled={uploading || esVariante}
+                                    disabled={uploading || esVariante || saveProduct.isPending || deleteImage.isPending}
                                     onClick={() => deleteImage.mutate(imageUrl)}
                                   >
                                     {t('products.create.delete')}
@@ -951,7 +952,7 @@ export default function ProductId() {
                                   <Button
                                     variant="destructive"
                                     type="button"
-                                    disabled={uploading || esVariante}
+                                    disabled={uploading || esVariante || saveProduct.isPending || deleteImage.isPending}
                                     onClick={() => deleteImage.mutate(imageUrl)}
                                   >
                                     {t('products.create.delete')}
