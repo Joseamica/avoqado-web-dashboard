@@ -248,7 +248,7 @@
       "current": "Your current plan",
       "features_one": "{{count}} feature",
       "features_other": "{{count}} features",
-      "enterprise": "Several locations? Talk to sales",
+      "enterprise": "Chain or franchise? Talk to sales",
       "endsClassic": "Your {{tier}} plan stays active until {{date}}; then you move to Free.",
       "endsContract": "Your {{tier}} plan stops renewing on {{date}}.",
       "comp": "Your {{tier}} plan is complimentary until {{date}}.",

@@ -173,7 +173,7 @@ export function PlanRow(props: PlanRowProps) {
         )}
         <a
           className="ml-auto text-sm underline"
-          href={salesWhatsAppLink('Hola, quiero el plan Enterprise de Avoqado para varias sucursales.')}
+          href={salesWhatsAppLink('Hola, quiero el plan Enterprise de Avoqado para mi cadena o franquicia.')}
           target="_blank"
           rel="noreferrer"
           data-tour="plan-enterprise"

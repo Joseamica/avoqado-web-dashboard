@@ -248,7 +248,7 @@
       "current": "Tu plan actual",
       "features_one": "{{count}} función",
       "features_other": "{{count}} funciones",
-      "enterprise": "¿Varias sucursales? Habla con ventas",
+      "enterprise": "¿Cadena o franquicia? Habla con ventas",
       "endsClassic": "Tu plan {{tier}} sigue activo hasta el {{date}}; después pasas a Gratis.",
       "endsContract": "Tu plan {{tier}} deja de renovarse el {{date}}.",
       "comp": "Tu plan {{tier}} es de cortesía hasta el {{date}}.",
