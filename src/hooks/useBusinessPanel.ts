@@ -9,20 +9,24 @@ export function useBusinessPanel(scope: PanelScope, query: PanelQuery) {
   const alcance = scope.kind === 'ORGANIZATION' ? scope.organizationId : 'ALL'
   const q = useQuery({
     queryKey: ['business-panel', alcance, query.period, query.from ?? null, query.to ?? null, query.venueIds ?? null],
-    queryFn: ({ signal }) => getBusinessPanel(scope, query, signal),
-    // Como `keepPreviousData` (al cambiar fechas o sucursales se ve lo anterior), pero nunca las cifras de OTRO negocio ni las
-    // de quien ya no tiene permiso.
-    placeholderData: (anterior: PanelDeNegocios | undefined, consulta) =>
-      consulta?.queryKey[1] === alcance && !esSinPermiso(consulta.state.error) ? anterior : undefined,
+    // Quien dejó de ser dueño (403) se queda sin cifras: es una respuesta vacía y no una falla, para que las de antes no vuelvan tras
+    // otra falla ni al cambiar de fecha.
+    queryFn: ({ signal }) =>
+      getBusinessPanel(scope, query, signal).catch((error): null => {
+        if (esSinPermiso(error)) return null
+        throw error
+      }),
+    // Como `keepPreviousData` (al cambiar fechas o sucursales se ve lo anterior), pero nunca las cifras de OTRO negocio.
+    placeholderData: (anterior: PanelDeNegocios | null | undefined, consulta) =>
+      consulta?.queryKey[1] === alcance ? anterior : undefined,
     staleTime: 30_000,
     refetchInterval: 300_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     retry: 1,
   })
-  // Quien dejó de ser dueño (403) deja de ver. Cualquier otro refresco que falla deja las cifras leídas y avisa (`noSeActualizo`).
-  const negado = esSinPermiso(q.error)
-  const lectura = { isPending: q.isPending, isFetching: q.isFetching, isPaused: q.isPaused, isError: q.isLoadingError || negado }
+  // Un refresco que falla deja las cifras leídas y avisa (`noSeActualizo`).
+  const lectura = { isPending: q.isPending, isFetching: q.isFetching, isPaused: q.isPaused, isError: q.isLoadingError }
   // Lo anterior es de OTRAS fechas o sucursales: sólo vale mientras lo pedido llega por primera vez. Sin red o tras fallar, no
   // (TanStack lo vuelve a ofrecer en cada reintento de una consulta sin dato).
   const { estado, valor } = estadoDeLectura(lectura, q.isPlaceholderData && (q.isPaused || q.errorUpdateCount > 0) ? null : q.data)
@@ -31,7 +35,10 @@ export function useBusinessPanel(scope: PanelScope, query: PanelQuery) {
     estado,
     /** Lo que se ve es de otras fechas o sucursales, mientras llega lo pedido. */
     actualizando: estado === 'listo' && q.isPlaceholderData,
-    noSeActualizo: q.isRefetchError && !negado,
-    reintentar: () => void q.refetch(),
+    noSeActualizo: q.isRefetchError,
+    /** Otro toque no cancela la que va en camino: con una respuesta lenta, nunca llegaría. */
+    reintentar: () => void q.refetch({ cancelRefetch: false }),
+    /** Ya se está pidiendo otra vez: «Reintentar» se apaga. */
+    reintentando: q.isFetching,
   }
 }

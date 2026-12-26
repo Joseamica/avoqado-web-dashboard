@@ -185,6 +185,44 @@ describe('useBusinessPanel', () => {
     expect(result.current).toMatchObject({ panel: null, estado: 'cargando', actualizando: false })
   })
 
+  it('después de un 403, las cifras no vuelven tras otra falla ni al cambiar de fecha', async () => {
+    m.get.mockResolvedValueOnce(respuesta('a'))
+    const { result, rerender } = montar()
+    await waitFor(() => expect(result.current.estado).toBe('listo'))
+
+    m.get.mockRejectedValue(SIN_PERMISO)
+    act(() => result.current.reintentar())
+    await waitFor(() => expect(result.current.estado).toBe('caido'))
+    expect(m.get).toHaveBeenCalledTimes(2) // reintentar un 403 no lo arregla
+
+    m.get.mockRejectedValue(new Error('503'))
+    act(() => result.current.reintentar())
+    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(4))
+    await waitFor(() => expect(result.current.estado).toBe('caido'))
+    expect(result.current).toMatchObject({ panel: null, actualizando: false })
+
+    enCamino()
+    rerender({ scope: TODOS, query: AYER })
+    expect(result.current).toMatchObject({ panel: null, estado: 'cargando', actualizando: false })
+  })
+
+  it('dos toques a «Reintentar» con la respuesta lenta son una sola petición, y mientras llega lo dice', async () => {
+    m.get.mockResolvedValueOnce(respuesta('a'))
+    const { result } = montar()
+    await waitFor(() => expect(result.current.estado).toBe('listo'))
+    expect(result.current.reintentando).toBe(false)
+
+    const { llega } = enCamino()
+    act(() => result.current.reintentar())
+    await waitFor(() => expect(result.current.reintentando).toBe(true))
+    act(() => result.current.reintentar())
+    expect(m.get).toHaveBeenCalledTimes(2)
+    expect(m.get.mock.calls[1][1].signal.aborted).toBe(false)
+
+    await llega(respuesta('b'))
+    await waitFor(() => expect(result.current).toMatchObject({ panel: { asOf: 'b' }, reintentando: false }))
+  })
+
   it('al cambiar de fecha antes de que llegue la respuesta, la petición descartada se cancela', async () => {
     enCamino()
     const { rerender } = montar()
