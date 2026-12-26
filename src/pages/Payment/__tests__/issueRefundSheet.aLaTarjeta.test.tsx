@@ -546,6 +546,18 @@ describe('IssueRefundSheet — «A su tarjeta» o «Sólo anotarlo»', () => {
       )
     })
 
+    it('🔴 aunque la cuenta tenga otros cobros, desde la liga no se reparte: va a la tarjeta, sin preguntar de cuáles sale', async () => {
+      post.mockResolvedValue(contesta())
+      const { user } = montar({ ...conProductos, repartible: 'siempre' })
+      await hastaConfirmarProductos(user)
+      expect(screen.getByRole('radio', { name: TARJETA })).toBeChecked()
+      await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
+      await tocar(user, 'Reembolsar $1,200.00')
+      expect(post).toHaveBeenCalledTimes(1)
+      expect(ruta(0)).toBe(A_LA_TARJETA)
+      expect(cuerpo(0)).not.toHaveProperty('parts')
+    })
+
     it('en inglés, los errores de tarjeta salen en inglés', async () => {
       await i18next.changeLanguage('en')
       post.mockRejectedValueOnce(rechaza(409, 'EXTERNAL_REFUND_DETECTED', 'Ya reembolsaste $1,200.00 desde tu Stripe.'))
