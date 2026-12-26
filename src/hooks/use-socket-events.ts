@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { focusManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { focusManager, useQueryClient, type QueryClient, type QueryState } from '@tanstack/react-query'
 import { useSocket } from '@/context/SocketContext'
 
 /** Lo que el SERVIDOR avisa a la sucursal cuando cambia una venta: se abre, se cobra, se le agrega o quita algo, se reembolsa, se
@@ -13,6 +13,14 @@ const ESPERA_CON_VARIAS_PAGINAS_MS = 15_000
 /** Respaldo para lo que llega sin aviso: el pago manual de otro panel, una liga de pago, la comisión (se calcula después del aviso) y
  *  una sucursal abierta por liga directa, porque el socket entra a la de la sesión (hz:nube0000:na9ffc0c). */
 const RELECTURA_DE_RESPALDO_MS = 60_000
+
+/**
+ * Quien ya bajó más allá de la primera página está revisando: su lista se queda quieta, con los números de cuando la abrió, hasta que
+ * toque «Actualizar» (como X, Google Cloud Logs y Square; hz:15ec4b14:D2, dirección r8). Releer varias páginas mientras el negocio vende
+ * juntaba renglones y números de momentos distintos. Va en el `enabled` de la lista: apagada no la relee nadie, y «cargar más» sí funciona.
+ */
+export const estaEnPausa = (lista: Pick<QueryState, 'data' | 'fetchMeta'> | undefined) =>
+  ((lista?.data as { pages?: unknown[] } | undefined)?.pages?.length ?? 0) > 1 || lista?.fetchMeta?.fetchMore !== undefined
 
 function cuantoEsperar(queryClient: QueryClient, venueId: string | undefined, familias: readonly string[]) {
   const aLaVista = familias.flatMap(familia => queryClient.getQueryCache().findAll({ queryKey: [familia, venueId], type: 'active' }))
@@ -36,9 +44,12 @@ function releerFamilias(queryClient: QueryClient, venueId: string | undefined, f
   })
 }
 
-/** Tras registrar un pago en este mismo panel: que lo relean Historial de ventas y Transacciones, sin esperar al respaldo. */
-export const releerVentasYPagos = (queryClient: QueryClient, venueId: string) =>
+/** «Actualizar», o tras un cambio hecho en este mismo panel: que lo relean Historial de ventas y Transacciones, sin esperar al respaldo.
+ *  Una lista en pausa vuelve a empezar por su primera página: lo que uno acaba de hacer sí se ve. */
+export function releerVentasYPagos(queryClient: QueryClient, venueId: string) {
+  void queryClient.resetQueries({ queryKey: ['orders-infinite', venueId], predicate: q => estaEnPausa(q.state) })
   releerFamilias(queryClient, venueId, ['orders-infinite', 'orders-summary', 'pay-later-summary', 'payments-infinite', 'payments-summary'])
+}
 
 /**
  * Las lecturas de ventas de una pantalla se ponen al día solas cuando el SERVIDOR avisa un cambio en la sucursal, y cada minuto por si

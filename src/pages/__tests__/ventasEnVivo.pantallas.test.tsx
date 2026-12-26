@@ -292,38 +292,6 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     await waitFor(() => expect(casillas()).toHaveLength(2))
   })
 
-  it('bajar por la tabla mientras se relee no se come la venta nueva', async () => {
-    m.ventas = 150
-    pintar(pantalla())
-    await waitFor(() => expect(casillas()).toHaveLength(100))
-    let soltar = () => {}
-    m.lista = new Promise<void>(r => (soltar = r))
-    m.ventas = 151
-    avisar('payment_completed')
-    await pasar(2_100)
-    // A media relectura no se pide otra página (la cancelaría): se vuelve a ofrecer al terminar.
-    expect(m.alFinal.size).toBe(0)
-    m.lista = null
-    soltar()
-    await waitFor(() => expect(casillas()[0].closest('tr')!.textContent).toContain('$15,100.00'))
-    act(() => [...m.alFinal].forEach(fn => fn()))
-    await waitFor(() => expect(casillas()).toHaveLength(151))
-  })
-
-  it('con más de una página cargada relee cada 15 s, no cada 2: cada vuelta las pide todas', async () => {
-    m.ventas = 150
-    pintar(pantalla())
-    await waitFor(() => expect(casillas()).toHaveLength(100))
-    act(() => [...m.alFinal].forEach(fn => fn()))
-    await waitFor(() => expect(casillas()).toHaveLength(150))
-    const antes = pedidas(lista).length
-    avisar('payment_completed')
-    await pasar(14_000)
-    expect(pedidas(lista)).toHaveLength(antes)
-    await pasar(1_100)
-    await waitFor(() => expect(pedidas(lista)).toHaveLength(antes + 2))
-  })
-
   it('el pago manual sale aunque la primera lectura de la tabla siguiera en camino', async () => {
     let soltar = () => {}
     m.lista = new Promise<void>(r => (soltar = r))
@@ -381,6 +349,65 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     fireEvent.click(screen.getByText('export.button'))
     await waitFor(() => expect(screen.getAllByTestId('fechas').length).toBeGreaterThan(1))
     expect([...new Set(screen.getAllByTestId('fechas').map(f => f.dataset.hasta))]).toEqual(['2026-12-07T09:59:59.999Z'])
+  })
+})
+
+describe('Transacciones · con más de una página cargada sigue en vivo', () => {
+  it('bajar por la tabla mientras se relee no se come la venta nueva', async () => {
+    m.ventas = 150
+    pintar(<Payments />)
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    let soltar = () => {}
+    m.lista = new Promise<void>(r => (soltar = r))
+    m.ventas = 151
+    avisar('payment_completed')
+    await pasar(2_100)
+    // A media relectura no se pide otra página (la cancelaría): se vuelve a ofrecer al terminar.
+    expect(m.alFinal.size).toBe(0)
+    m.lista = null
+    soltar()
+    await waitFor(() => expect(casillas()[0].closest('tr')!.textContent).toContain('$15,100.00'))
+    act(() => [...m.alFinal].forEach(fn => fn()))
+    await waitFor(() => expect(casillas()).toHaveLength(151))
+  })
+
+  it('con más de una página cargada relee cada 15 s, no cada 2: cada vuelta las pide todas', async () => {
+    m.ventas = 150
+    pintar(<Payments />)
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    act(() => [...m.alFinal].forEach(fn => fn()))
+    await waitFor(() => expect(casillas()).toHaveLength(150))
+    const antes = pedidas(/\/v1\/payments$/).length
+    avisar('payment_completed')
+    await pasar(14_000)
+    expect(pedidas(/\/v1\/payments$/)).toHaveLength(antes)
+    await pasar(1_100)
+    await waitFor(() => expect(pedidas(/\/v1\/payments$/)).toHaveLength(antes + 2))
+  })
+})
+
+describe('Historial de ventas · con más de una página cargada la lista se queda quieta', () => {
+  const lista = /\/v1\/orders$/
+  it('ni un aviso, ni la reconexión, ni el respaldo de cada minuto la releen; «Actualizar» sí, y vuelve a estar en vivo', async () => {
+    m.ventas = 150
+    pintar(<Orders />)
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    act(() => [...m.alFinal].forEach(fn => fn()))
+    await waitFor(() => expect(casillas()).toHaveLength(150))
+    const antes = { lista: pedidas(lista).length, resumen: pedidas(/\/orders\/summary$/).length }
+    m.ventas = 151
+    avisar('payment_completed')
+    avisar('connect', undefined)
+    await pasar(121_000)
+    expect({ lista: pedidas(lista).length, resumen: pedidas(/\/orders\/summary$/).length }).toEqual(antes)
+    expect(casillas()).toHaveLength(150)
+    fireEvent.click(screen.getByText('infiniteScroll.refresh'))
+    await waitFor(() => expect(casillas()[0]?.closest('tr')!.textContent).toContain('$15,100.00'))
+    expect(casillas()).toHaveLength(100)
+    m.ventas = 152
+    avisar('payment_completed')
+    await pasar(2_100)
+    await waitFor(() => expect(casillas()[0].closest('tr')!.textContent).toContain('$15,200.00'))
   })
 })
 

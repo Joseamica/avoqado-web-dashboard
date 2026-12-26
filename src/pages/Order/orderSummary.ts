@@ -82,6 +82,23 @@ export function statusesDelListado(tab: string, statusFilter: string[]): string[
   return statusFilter.length > 0 ? statusFilter.filter(s => deLaPestana.includes(s)) : [...deLaPestana]
 }
 
+export const FILAS_POR_PAGINA = 100
+/** Ventas cargadas a partir de las cuales ya no se pide más: lo que sigue se ofrece por «Exportar». */
+export const TOPE_DE_VENTAS = 1000
+
+/** Qué página sigue al bajar por la lista; nada si ya no hay más o se llegó al tope. */
+export function siguientePagina(
+  paginas: Array<{ data?: Array<{ id: string }>; meta?: { total?: number; nextCursor?: string | null } }>,
+): { page: number; despuesDe?: string } | undefined {
+  const ultima = paginas[paginas.length - 1]
+  const { nextCursor, total } = ultima?.meta ?? {}
+  // El tope cuenta ventas, no filas: una repetida no le quita el lugar a otra (Codex D2 r8 · H5).
+  if (nextCursor === null || new Set(paginas.flatMap(p => (p.data ?? []).map(venta => venta.id))).size >= TOPE_DE_VENTAS) return undefined
+  // Un SERVIDOR anterior no dice hasta dónde llegó: con él se sigue por número de página, como antes.
+  const seAcabaron = (ultima?.data?.length ?? 0) < FILAS_POR_PAGINA || paginas.length * FILAS_POR_PAGINA >= (total ?? Infinity)
+  return nextCursor === undefined && seAcabaron ? undefined : { page: paginas.length + 1, despuesDe: nextCursor }
+}
+
 /** Los conteos de las pestañas; «Activos» y «Cancelados» salen de sus propios resúmenes (a los `groups` normales les faltan las
  *  pendientes y las canceladas). */
 export function orderTabCountsPorPestana(

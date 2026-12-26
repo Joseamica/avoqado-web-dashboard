@@ -12,6 +12,7 @@ import {
   filtroDeEstadoAlBorrar,
   numeroDeLaPestana,
   orderTabCountsPorPestana,
+  siguientePagina,
   statusesDelListado,
   type OrderSummaryGroup,
 } from '../orderSummary'
@@ -151,5 +152,30 @@ describe('pestaña «Activos», con las cuentas en «Pendiente»', () => {
     expect(estadosQueSeOfrecen(['COMPLETED', 'READY'])).toEqual(['PENDING', 'COMPLETED', 'READY'])
     expect(estadosQueSeOfrecen(['COMPLETED', 'PENDING'])).toEqual(['PENDING', 'COMPLETED'])
     expect(estadosQueSeOfrecen([])).toEqual(['PENDING'])
+  })
+})
+
+describe('siguientePagina', () => {
+  const pagina = (desde: number, meta: { total?: number; nextCursor?: string | null } = {}, cuantas = 100) => ({
+    data: Array.from({ length: cuantas }, (_, i) => ({ id: `o${desde + i}` })),
+    meta,
+  })
+
+  it('sigue después de la última venta que dijo el SERVIDOR, y termina cuando él dice', () => {
+    expect(siguientePagina([pagina(0, { total: 150, nextCursor: 'x' })])).toEqual({ page: 2, despuesDe: 'x' })
+    expect(siguientePagina([pagina(0, { total: 150, nextCursor: null })])).toBeUndefined()
+  })
+
+  it('con un SERVIDOR anterior (sin `nextCursor`) sigue por número de página hasta su total', () => {
+    expect(siguientePagina([pagina(0, { total: 101 })])).toEqual({ page: 2 })
+    expect(siguientePagina([pagina(0, { total: 100 })])).toBeUndefined()
+    expect(siguientePagina([pagina(0, { total: 150 }), pagina(99, { total: 150 }, 50)])).toBeUndefined()
+  })
+
+  it('el tope de 1,000 cuenta ventas, no filas: con repetidas todavía falta una página (Codex D2 r8 · H5)', () => {
+    // Entró una venta por página: cada una repite la última de la anterior.
+    const conRepetidas = Array.from({ length: 10 }, (_, i) => pagina(i * 99, { total: 1100 }))
+    expect(siguientePagina(conRepetidas)).toEqual({ page: 11 })
+    expect(siguientePagina(Array.from({ length: 10 }, (_, i) => pagina(i * 100, { total: 1100, nextCursor: 'x' })))).toBeUndefined()
   })
 })
