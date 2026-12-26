@@ -773,14 +773,14 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
       {panel}
     </main>
   )
-  const entrar = async (ruta: string) => {
+  const entrar = async (...rutas: string[]) => {
     const router = createMemoryRouter(
       [
         { path: '/my-businesses', element: enSuPagina(<BusinessPanel scope={TODOS} />) },
         { path: '/organizations/:orgId', element: enSuPagina(<DeUnNegocio />) },
         { path: '/venues/:slug/home', element: <main /> },
       ],
-      { initialEntries: [ruta] },
+      { initialEntries: rutas },
     )
     const cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
     const { unmount } = render(
@@ -827,6 +827,15 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
     expect(pedidos()).toEqual([['my-businesses/overview', { period: 'yesterday' }]])
   })
 
+  it('«atrás» sale del panel: no va deshaciendo filtros', async () => {
+    responde(panel())
+    const { router, direccion } = await entrar('/venues/centro/home', '/my-businesses')
+    await elegirAyer()
+    await userEvent.click(negocio('Negocio Norte'))
+    await act(() => router.navigate(-1))
+    expect(direccion()).toBe('/venues/centro/home')
+  })
+
   it('la lista y su orden también; al volver a lo de siempre, la dirección queda limpia', async () => {
     responde(panel({ alerts: { items: [{ type: 'MANY_NO_SALES', count: 2, of: 3 }], total: 1 } }))
     const { direccion } = await entrar('/my-businesses?utm_source=correo')
@@ -867,9 +876,14 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
   it('cambiar de negocio empieza limpio', async () => {
     responde(panel())
     const { router } = await entrar('/organizations/a?period=yesterday&venues=id-centro&sort=change')
+    expect(screen.getByRole('button', { name: /^Sucursales/ })).toBeInTheDocument()
     m.get.mockClear()
+    const llega = enCamino()
     await act(() => router.navigate('/organizations/b'))
     await waitFor(() => expect(pedidos()).toEqual([['b/panel', { period: 'today' }]]))
+    expect(screen.queryByRole('button', { name: /^Sucursales/ })).not.toBeInTheDocument() // las del primero no se ofrecen aquí
+    await llega(panel())
+    await screen.findByRole('region', { name: 'Rendimiento' })
     expect(tabla().getByRole('combobox', { name: 'Ordenar' })).toHaveTextContent('Más ventas')
   })
 

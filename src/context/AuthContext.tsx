@@ -363,7 +363,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     // SUPERADMIN users should have access to all venues and superadmin routes
     if (accessibleVenues.length > 0 || isSuperAdmin) {
-      const defaultVenue = sucursalPorOmision(accessibleVenues, localStorage.getItem('avoqado_current_venue_slug'))
+      const defaultVenue = sucursalPorOmision<Venue | SessionVenue>(accessibleVenues, localStorage.getItem('avoqado_current_venue_slug'))
 
       // Redirigir desde rutas base (unless SUPERADMIN going to /superadmin)
       if (location.pathname === '/' || location.pathname === '/login') {
