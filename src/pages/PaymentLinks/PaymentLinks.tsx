@@ -170,6 +170,11 @@ export default function PaymentLinks() {
   const puedeCobrar = (m: (typeof ecommerceMerchants)[number]) =>
     m.active !== false && (m.chargesEnabled === true || m.onboardingStatus === 'COMPLETED' || m.provider?.code === 'BLUMON')
 
+  const canalApagado = useCallback(
+    (link: PaymentLink) => ecommerceMerchants.some(m => m.id === link.ecommerceMerchantId && m.active === false),
+    [ecommerceMerchants],
+  )
+
   const isEcommerceExplicitlyMissing = isEcommerceCheckSuccess && !ecommerceMerchants.some(puedeCobrar)
   const [setupWizardOpen, setSetupWizardOpen] = useState(false)
 
@@ -388,7 +393,10 @@ export default function PaymentLinks() {
         accessorKey: 'status',
         header: t('list.columns.status'),
         // Una de un solo uso ya cobrada sigue ACTIVE en la base pero el checkout la rechaza: se ve «Pagada», no «Activa».
-        cell: ({ row }) => <Badge variant={varianteDelEstado(row.original)}>{t(etiquetaDelEstado(row.original))}</Badge>,
+        cell: ({ row }) => {
+          const apagado = canalApagado(row.original)
+          return <Badge variant={varianteDelEstado(row.original, apagado)}>{t(etiquetaDelEstado(row.original, apagado))}</Badge>
+        },
       },
       {
         accessorKey: 'paymentCount',
@@ -500,7 +508,7 @@ export default function PaymentLinks() {
         ),
       },
     ],
-    [t, formatPrice, formatDate, formatDateTime, handleCopyLink, handleWhatsApp, toggleStatusMutation, can],
+    [t, formatPrice, formatDate, formatDateTime, handleCopyLink, handleWhatsApp, toggleStatusMutation, can, canalApagado],
   )
 
   // ─── Render ──────────────────────────────────────────────
@@ -701,6 +709,7 @@ export default function PaymentLinks() {
       {detailLink && (
         <PaymentLinkDetailSheet
           link={detailLink}
+          canalApagado={canalApagado(detailLink)}
           open={!!detailLink}
           onOpenChange={open => !open && setDetailLink(null)}
           onEdit={linkId => {

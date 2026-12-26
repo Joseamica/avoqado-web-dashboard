@@ -894,6 +894,11 @@
       "forbidden": "No tienes permiso para emitir reembolsos. Pídeselo a quien administra el negocio.",
       "packMoneyReserved": "Lo del paquete se devuelve en la venta, con «Devolver paquete»."
     },
+    "credito": {
+      "REGRESA": "Cuando toda la venta quede reembolsada (sin contar la propina) antes de que se prepare, lo que pagó con su paquete regresa solo a su paquete. Si falta una parte, no regresa.",
+      "REGRESA_CON_PROPINA": "Cuando toda la venta quede reembolsada, con la propina, antes de que se prepare, lo que pagó con su paquete regresa solo a su paquete. Si falta una parte, no regresa.",
+      "NO_REGRESA": "Lo que pagó con su paquete no regresa solo. Si quieres devolvérselo, usa «Ajustar Balance» en Paquetes de Créditos."
+    },
     "packCap": {
       "loading": "Leyendo cuánto se puede devolver sin tocar el paquete…",
       "failed": "No se pudo leer cuánto se puede devolver sin tocar el paquete.",
