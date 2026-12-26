@@ -791,7 +791,16 @@
       "noLimit": "Off: add your tables or set a \"Max per slot\".",
       "withServices": "Off: your page offers your services and events, not tables.",
       "perStaff": "Off: in the Appointments tab you chose booking by staff member.",
-      "manage": "Tables & floor plan"
+      "manage": "Tables & floor plan",
+      "hours": "Bookable: {{hours}}.",
+      "changeHours": "Change hours",
+      "closed": "closed",
+      "twoDays": "{{from}} and {{to}}",
+      "manyDays": "{{from}} to {{to}}",
+      "walkIns": "Open a check for walk-ins as soon as they sit down, so your page knows that table is taken. If you don't, raise \"Minimum notice\" to 2 hours.",
+      "duration": "Table duration",
+      "durationHelp": "How long a table stays taken. \"Automatic\" is 2 hours for up to 4 people, 2 and a half hours for up to 6, and 3 hours for 7 or more. On your page, guests can arrive until one hour before you close. The free tables your team sees are counted the same way.",
+      "durationAuto": "Automatic, based on party size"
     },
     "staffing": {
       "sectionHelp": "Choose who can perform each appointment service and define each professional's availability.",

@@ -5,7 +5,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import reservationsEs from '@/locales/es/reservations.json'
 import reservationService from '@/services/reservation.service'
 import type { ReservationSettings } from '@/types/reservation'
@@ -129,4 +129,58 @@ it('no sale con la reserva en línea apagada', async () => {
 it('la ayuda de «Capacidad online» aclara que no cambia las mesas, sólo en comida', () => {
   expect(reservationsEs.settings.pacing.onlineCapacityHelpTables).toMatch(/ni cuántas mesas se pueden reservar\.$/)
   expect(reservationsEs.settings.pacing.onlineCapacityHelp).not.toMatch(/mesa/)
+})
+
+describe('Duración de la mesa', () => {
+  const duracion = () => screen.queryByRole('combobox', { name: 'Duración de la mesa' })
+  const guardar = async (user: ReturnType<typeof userEvent.setup>) => {
+    vi.mocked(reservationService.updateSettings).mockClear()
+    await user.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(reservationService.updateSettings).toHaveBeenCalled())
+    return vi.mocked(reservationService.updateSettings).mock.calls[0][1].scheduling
+  }
+
+  it.each([
+    ['de fábrica es automática y el dueño pone minutos fijos', null, '__none__', '150', 150],
+    ['quien tiene minutos fijos puede regresar a automática', 90, '90', '__none__', null],
+  ])('%s', async (_, guardada, seVe, elige, manda) => {
+    await abrir(TRES_MESAS, { scheduling: { tableDurationMin: guardada } })
+    const user = userEvent.setup()
+    expect(duracion()).toHaveValue(seVe)
+    await user.selectOptions(duracion()!, elige)
+    expect(await guardar(user)).toMatchObject({ tableDurationMin: manda })
+  })
+
+  it('la ayuda dice cuánto es «automática», hasta qué hora se llega y que al equipo le cuenta igual', () => {
+    const ayuda = reservationsEs.settings.tables.durationHelp
+    expect(ayuda).toMatch(/2 horas hasta 4 personas, 2 horas y media hasta 6 y 3 horas de 7 en adelante/)
+    expect(ayuda).toMatch(/hasta una hora antes de que cierres/)
+    expect(ayuda).toMatch(/tu equipo/)
+  })
+
+  it('no sale, ni se manda, si no recibe mesas en línea o el SERVIDOR todavía no la conoce', async () => {
+    await abrir({ ...TRES_MESAS, ofreceServicios: true })
+    expect(duracion()).toBeNull()
+  })
+  it('… con un SERVIDOR de antes, guardar no manda el campo', async () => {
+    await abrir(undefined)
+    const user = userEvent.setup()
+    expect(duracion()).toBeNull()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Aviso mínimo' }), '60')
+    expect(await guardar(user)).not.toHaveProperty('tableDurationMin')
+  })
+})
+
+it('enseña los días y horas en que se reserva, juntos los iguales, y dónde se cambian', async () => {
+  await abrir(TRES_MESAS)
+  expect(screen.getByText('Se reserva: lunes a viernes 09:00–18:00 · sábado y domingo cerrado.')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Cambiar horario' })).toHaveAttribute('href', '/venues/x/reservations/calendar')
+})
+
+it('avisa que la página sólo sabe de quien llega sin reservar si abren su cuenta, hasta que el aviso mínimo es de 2 horas', async () => {
+  const aviso = () => screen.queryByText(/^Abre la cuenta de quien llega sin reservar/)
+  await abrir(TRES_MESAS, { scheduling: { minNoticeMin: 60 } })
+  expect(aviso()).toBeVisible()
+  await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Aviso mínimo' }), '120')
+  await waitFor(() => expect(aviso()).toBeNull())
 })

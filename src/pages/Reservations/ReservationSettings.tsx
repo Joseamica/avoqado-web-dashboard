@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -32,6 +33,7 @@ import { ReservationStaffConfiguration } from './components/ReservationStaffConf
 import { useMesaDelGiro } from './mesa-del-giro'
 import { buildStaffAwareSettingsPatch, readStaffAwareSettings } from './reservation-staff-settings'
 import { SETTINGS_TABS, firstTabWithError, hashForTab, tabFromHash, tabsWithChanges, type SettingsTab } from './reservation-settings-tabs'
+import { DAY_KEYS } from '@/pages/OnlineOrdering/lib/hours'
 import type { OperatingHours, ReservationSettings as ReservationSettingsData } from '@/types/reservation'
 
 // ----------------------------------------------------------------------------
@@ -66,6 +68,16 @@ const DURATION_OPTIONS: NumberOption[] = [
   { value: 240, label: '4 horas' },
   { value: 360, label: '6 horas' },
   { value: 480, label: '8 horas' },
+]
+
+/** Cuánto dura una mesa reservada en línea. Sin minutos fijos la calcula el SERVIDOR según el grupo; esa opción se arma con su texto. */
+const TABLE_DURATION_OPTIONS: NumberOption[] = [
+  { value: 60, label: '1 hora' },
+  { value: 90, label: '1 hora 30 minutos' },
+  { value: 120, label: '2 horas' },
+  { value: 150, label: '2 horas 30 minutos' },
+  { value: 180, label: '3 horas' },
+  { value: 240, label: '4 horas' },
 ]
 
 const MAX_ADVANCE_DAYS_OPTIONS: NumberOption[] = [
@@ -471,25 +483,51 @@ function OnlineChargeStatus({ canChargeOnline, fullBasePath }: { canChargeOnline
   )
 }
 
+/** «lunes a sábado 09:00–22:00 · domingo cerrado»: los días seguidos con el mismo horario van juntos. */
+function horarioEnTexto(semana: OperatingHours, idioma: string, t: TFunction<'reservations'>): string {
+  const nombre = new Intl.DateTimeFormat(idioma, { weekday: 'long', timeZone: 'UTC' })
+  const grupos: { dias: string[]; horas: string }[] = []
+  DAY_KEYS.forEach((dia, i) => {
+    const { enabled, ranges } = semana[dia]
+    const horas = enabled && ranges.length > 0 ? ranges.map(r => `${r.open}–${r.close}`).join(', ') : t('settings.tables.closed')
+    if (grupos.at(-1)?.horas !== horas) grupos.push({ dias: [], horas })
+    grupos.at(-1)!.dias.push(nombre.format(Date.UTC(2024, 0, 1 + i))) // el 1 de enero de 2024 fue lunes
+  })
+  return grupos
+    .map(({ dias, horas }) => {
+      const [from, to] = [dias[0], dias.at(-1)]
+      const cuales = dias.length === 1 ? from : t(dias.length === 2 ? 'settings.tables.twoDays' : 'settings.tables.manyDays', { from, to })
+      return `${cuales} ${horas}`
+    })
+    .join(' · ')
+}
+
 /**
- * Qué topa las reservas de MESA en línea, o por qué están apagadas (hz:dfe25992:D22). Los datos de las mesas los manda el SERVIDOR; el máximo y el
- * profesionista son lo que el dueño está eligiendo, sin guardar.
+ * Qué topa las reservas de MESA en línea, o por qué están apagadas (hz:dfe25992:D22). Los datos de las mesas los manda el SERVIDOR; el máximo, el
+ * aviso mínimo y el profesionista son lo que el dueño está eligiendo, sin guardar. `children`: cuánto dura una mesa, sólo si están prendidas.
  */
 function ReservasDeMesaEnLinea({
   datos,
+  horario,
   maximo,
+  avisoMinimo,
   porProfesionista,
   fullBasePath,
+  children,
 }: {
   datos: NonNullable<ReservationSettingsData['mesasEnLinea']>
+  horario: OperatingHours
   maximo: number | null
+  avisoMinimo: number
   porProfesionista: boolean
   fullBasePath: string
+  children: ReactNode
 }) {
-  const { t } = useTranslation('reservations')
+  const { t, i18n } = useTranslation('reservations')
   const { mesas, lugares, sinPersonas, ofreceServicios } = datos
   const apagadas = ofreceServicios ? t('settings.tables.withServices') : porProfesionista ? t('settings.tables.perStaff') : null
-  return (
+  const liga = 'font-medium text-foreground underline underline-offset-4'
+  const fila = (
     <SettingRow label={t('settings.tables.label')}>
       <div className="space-y-1 text-sm text-muted-foreground">
         {apagadas ? (
@@ -505,13 +543,26 @@ function ReservasDeMesaEnLinea({
             </p>
             {mesas > 0 && maximo !== null ? <p>{t('settings.tables.andMax', { max: maximo })}</p> : null}
             {sinPersonas > 0 ? <p>{t('settings.tables.withoutPeople', { count: sinPersonas })}</p> : null}
-            <Link to={`${fullBasePath}/settings/floor-plan`} className="font-medium text-foreground underline underline-offset-4">
+            <Link to={`${fullBasePath}/settings/floor-plan`} className={liga}>
               {t('settings.tables.manage')}
             </Link>
+            <p>{t('settings.tables.hours', { hours: horarioEnTexto(horario, i18n.language, t) })}</p>
+            <Link to={`${fullBasePath}/reservations/calendar`} className={liga}>
+              {t('settings.tables.changeHours')}
+            </Link>
+            {mesas > 0 && avisoMinimo < 120 ? <p>{t('settings.tables.walkIns')}</p> : null}
           </>
         )}
       </div>
     </SettingRow>
+  )
+  return apagadas ? (
+    fila
+  ) : (
+    <>
+      {fila}
+      {children}
+    </>
   )
 }
 
@@ -528,6 +579,8 @@ const settingsSchema = z.object({
   // Scheduling
   slotIntervalMin: z.coerce.number().min(5).max(120),
   defaultDurationMin: z.coerce.number().min(15).max(480),
+  /** De la mesa reservada en línea; `null` = automática, según el grupo. */
+  tableDurationMin: nullableNumber(z.number().min(15).max(480)),
   autoConfirm: z.boolean(),
   maxAdvanceDays: z.coerce.number().min(1).max(365),
   minNoticeMin: z.coerce.number().min(0).max(10080),
@@ -664,6 +717,7 @@ export default function ReservationSettings() {
     defaultValues: {
       slotIntervalMin: 15,
       defaultDurationMin: 60,
+      tableDurationMin: null,
       autoConfirm: true,
       maxAdvanceDays: 60,
       minNoticeMin: 60,
@@ -718,6 +772,7 @@ export default function ReservationSettings() {
       reset({
         slotIntervalMin: settings.scheduling.slotIntervalMin,
         defaultDurationMin: settings.scheduling.defaultDurationMin,
+        tableDurationMin: settings.scheduling.tableDurationMin ?? null,
         autoConfirm: settings.scheduling.autoConfirm,
         maxAdvanceDays: settings.scheduling.maxAdvanceDays,
         minNoticeMin: settings.scheduling.minNoticeMin,
@@ -771,6 +826,8 @@ export default function ReservationSettings() {
         scheduling: {
           slotIntervalMin: data.slotIntervalMin,
           defaultDurationMin: data.defaultDurationMin,
+          // Un SERVIDOR de antes no la conoce
+          ...(settings?.mesasEnLinea ? { tableDurationMin: data.tableDurationMin } : {}),
           autoConfirm: data.autoConfirm,
           maxAdvanceDays: data.maxAdvanceDays,
           minNoticeMin: data.minNoticeMin,
@@ -1080,10 +1137,25 @@ export default function ReservationSettings() {
                   {settings?.mesasEnLinea && formValues.publicBookingEnabled ? (
                     <ReservasDeMesaEnLinea
                       datos={settings.mesasEnLinea}
+                      horario={settings.operatingHours}
                       maximo={formValues.pacingMaxPerSlot}
+                      avisoMinimo={formValues.minNoticeMin}
                       porProfesionista={formValues.capacityMode === 'per_staff' || formValues.showStaffPicker}
                       fullBasePath={fullBasePath}
-                    />
+                    >
+                      <SettingRow
+                        label={t('settings.tables.duration')}
+                        tooltip={t('settings.tables.durationHelp')}
+                        error={errorFor('tableDurationMin')}
+                      >
+                        <SelectField
+                          options={[{ value: null, label: t('settings.tables.durationAuto') }, ...TABLE_DURATION_OPTIONS]}
+                          value={encodeValue(formValues.tableDurationMin)}
+                          onChange={raw => setNullableNumber('tableDurationMin', raw)}
+                          ariaLabel={t('settings.tables.duration')}
+                        />
+                      </SettingRow>
+                    </ReservasDeMesaEnLinea>
                   ) : null}
                   <SettingRow
                     label={t('settings.scheduling.maxAdvanceDays')}

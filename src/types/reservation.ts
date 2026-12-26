@@ -277,6 +277,8 @@ export interface ReservationSettings {
   scheduling: {
     slotIntervalMin: number
     defaultDurationMin: number
+    /** Cuánto dura una mesa reservada en línea; `null` = automática, según el grupo. Un SERVIDOR de antes no la manda. */
+    tableDurationMin?: number | null
     autoConfirm: boolean
     maxAdvanceDays: number
     minNoticeMin: number

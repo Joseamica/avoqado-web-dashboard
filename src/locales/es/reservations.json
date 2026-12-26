@@ -791,7 +791,16 @@
       "noLimit": "Apagadas: da de alta tus mesas o pon un «Máximo por horario».",
       "withServices": "Apagadas: tu página ofrece tus servicios y eventos, no mesas.",
       "perStaff": "Apagadas: en la pestaña Citas elegiste reservar por profesionista.",
-      "manage": "Mesas y plano"
+      "manage": "Mesas y plano",
+      "hours": "Se reserva: {{hours}}.",
+      "changeHours": "Cambiar horario",
+      "closed": "cerrado",
+      "twoDays": "{{from}} y {{to}}",
+      "manyDays": "{{from}} a {{to}}",
+      "walkIns": "Abre la cuenta de quien llega sin reservar en cuanto se siente: así tu página sabe que esa mesa está ocupada. Si no lo haces, sube «Aviso mínimo» a 2 horas.",
+      "duration": "Duración de la mesa",
+      "durationHelp": "Cuánto tiempo queda ocupada una mesa. «Automática» son 2 horas hasta 4 personas, 2 horas y media hasta 6 y 3 horas de 7 en adelante. En tu página se puede llegar hasta una hora antes de que cierres. Las mesas libres que ve tu equipo se cuentan igual.",
+      "durationAuto": "Automática, según el grupo"
     },
     "staffing": {
       "sectionHelp": "Elige quién puede realizar cada servicio con cita y define la disponibilidad de cada profesionista.",
