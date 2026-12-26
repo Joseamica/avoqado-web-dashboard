@@ -24,7 +24,7 @@ import { useAjusteUnaSolaVez } from '../useAjusteUnaSolaVez'
 
 type Hook = ReturnType<typeof useAjusteUnaSolaVez>
 const HARINA = { nombre: 'Harina', cantidad: 5 }
-const LISTO = { data: { message: 'ok', data: {} } }
+const LISTO = { data: { message: 'ok', data: { currentStock: 12 } } }
 const error = (status: number, data: object) => Object.assign(new Error('x'), { response: { status, data } })
 const SIN_RED = new Error('Network Error')
 const repetido = (extra: object = {}) =>
@@ -127,6 +127,7 @@ describe('useAjusteUnaSolaVez', () => {
     ['el primero sigue en curso', () => Promise.reject(error(409, { message: 'x', error: 'IDEMPOTENCY_IN_FLIGHT' }))],
     ['un 200 que no es del SERVIDOR (la página de un WiFi de hotel)', () => Promise.resolve({ data: '<html>' })],
     ['un 200 que dice que no', () => Promise.resolve({ data: { success: false, message: 'x' } })],
+    ['un 200 con el aviso de un intermediario', () => Promise.resolve({ data: { message: 'Servicio temporalmente no disponible' } })],
   ])('%s: dice que no supo, y «Reintentar» repite el mismo envío', async (_c, perdida) => {
     montar()
     const enviar = vi.fn().mockRejectedValueOnce(repetido()).mockImplementationOnce(perdida).mockResolvedValue(LISTO)

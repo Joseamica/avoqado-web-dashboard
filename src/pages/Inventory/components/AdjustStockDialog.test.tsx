@@ -64,7 +64,7 @@ const cantidad = (value: string) => fireEvent.change(screen.getByRole('spinbutto
 
 describe('AdjustStockDialog (ingredientes)', () => {
   it('D4: «Desperdicio» mayor que la existencia NO bloquea y viaja con código, folio y cantidad negativa', async () => {
-    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: { currentStock: 12 } } })
     const user = userEvent.setup()
     const { guardar } = renderDialog()
     await user.selectOptions(screen.getByRole('combobox', { name: 'adjustmentType' }), 'SPOILAGE')
@@ -97,7 +97,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
   })
 
   it('un uso (USAGE) viaja exactamente como hoy', async () => {
-    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: { currentStock: 12 } } })
     const user = userEvent.setup()
     const { guardar } = renderDialog()
     await user.selectOptions(screen.getByRole('combobox', { name: 'adjustmentType' }), 'USAGE')
@@ -204,7 +204,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
   // negativa (hueco legacy). Con D4 la merma se registra igual — el servidor no toca la existencia y
   // todo queda «sin existencia» —, mientras que un AJUSTE sí se sigue bloqueando.
   it('D4: con la existencia en NEGATIVO la merma se puede guardar; un ajuste no', async () => {
-    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: { currentStock: 12 } } })
     const user = userEvent.setup()
     const { guardar } = renderDialog(-2)
     // Un AJUSTE que hunde más la existencia sigue bloqueado (−2 − 1 = −3).
@@ -222,7 +222,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
 
 /** hz:5b427945:D1 · El mismo ajuste no entra dos veces, aunque se pierda la respuesta o se capture otra vez. */
 describe('AdjustStockDialog: se guarda una sola vez', () => {
-  const LISTO = { data: { success: true, message: 'ok', data: {} } }
+  const LISTO = { data: { success: true, message: 'ok', data: { currentStock: 12 } } }
   const rechazo = (status: number, data: object) => Object.assign(new Error('x'), { response: { status, data } })
   const REPETIDO = rechazo(409, {
     message: 'x',

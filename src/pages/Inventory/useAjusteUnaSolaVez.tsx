@@ -80,9 +80,9 @@ export function useAjusteUnaSolaVez() {
     for (;;) {
       try {
         const respuesta = await enviar(visto)
-        // Un 200 sin el `message` de los nuestros es la página de un intermediario: el ajuste no se sabe si llegó.
-        const datos = respuesta?.data as { message?: unknown; success?: unknown } | undefined
-        if (typeof datos?.message === 'string' && datos.success !== false) return respuesta
+        // Un 200 sin la existencia que quedó no es del SERVIDOR (la página de un WiFi, un intermediario): no se sabe si llegó.
+        const datos = respuesta?.data as { data?: { currentStock?: unknown }; success?: unknown } | undefined
+        if (datos?.data?.currentStock != null && datos.success !== false) return respuesta
         throw new Error('respuesta ajena')
       } catch (error) {
         const { code, error: motivo, details } = (error as any).response?.data ?? {}

@@ -37,7 +37,7 @@ vi.mock('@/services/inventory.service', async importOriginal => {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const aguacate = { id: 'rm1', name: 'Aguacate', sku: 'AGU-1', currentStock: 2, unit: 'KILOGRAM' } as unknown as RawMaterial
-const ok = (waste?: object) => ({ data: { success: true, message: 'Stock adjusted successfully', data: {}, ...(waste ? { waste } : {}) } })
+const ok = (waste?: object) => ({ data: { success: true, message: 'Stock adjusted successfully', data: { currentStock: 12 }, ...(waste ? { waste } : {}) } })
 
 const leche = { id: 'rm2', name: 'Leche', sku: 'LEC-1', currentStock: 10, unit: 'LITER' } as unknown as RawMaterial
 

@@ -130,7 +130,7 @@ describe('AdjustInventoryStockDialog', () => {
 
   // D2 (Codex r2 #3) y hz:5b427945:D2: un negocio Gratis/Pro también guarda aquí un ajuste simple. Cada ventana es un ajuste, con su llave.
   it('se pierde la respuesta: «Reintentar» manda lo mismo con la misma llave y cierra', async () => {
-    adjustStock.mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue({ data: { message: 'ok', data: {} } })
+    adjustStock.mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue({ data: { message: 'ok', data: { currentStock: 12 } } })
     const user = userEvent.setup()
     const { guardar, onOpenChange } = renderDialog(10)
     cantidad('2')
