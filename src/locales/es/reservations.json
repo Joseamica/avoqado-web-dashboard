@@ -458,7 +458,7 @@
     "cancelRefundsNoShow": "Incluye a quien no se presentó, si su pago sigue sin decidir.",
     "cancelRefunding_one": "Devolución en proceso: {{amount}} de una reserva pagada en línea.",
     "cancelRefunding_other": "Devolución en proceso: {{amount}} en total de {{count}} reservas pagadas en línea.",
-    "cancelRefundedNone": "No se devolvió nada en línea: revisa cómo quedó cada reserva.",
+    "cancelRefundedNone": "En esta cancelación no se pidió ninguna devolución: revisa cómo quedó cada reserva.",
     "confirmCancel": "Sí, cancelar",
     "cancelling": "Cancelando…",
     "cancelUnknownOutcome": "No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.",

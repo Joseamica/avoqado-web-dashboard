@@ -458,7 +458,7 @@
     "cancelRefundsNoShow": "Includes no-shows whose payment is still undecided.",
     "cancelRefunding_one": "Refund in progress: {{amount}} for one booking paid online.",
     "cancelRefunding_other": "Refund in progress: {{amount}} in total for {{count}} bookings paid online.",
-    "cancelRefundedNone": "Nothing was refunded online: check where each booking stands.",
+    "cancelRefundedNone": "No refund was requested in this cancellation: check where each booking stands.",
     "confirmCancel": "Yes, cancel",
     "cancelling": "Cancelling…",
     "cancelUnknownOutcome": "We couldn't tell if the class was cancelled; it may take a few seconds to show. Check the class before trying again.",
