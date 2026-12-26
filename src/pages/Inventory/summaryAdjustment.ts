@@ -44,6 +44,7 @@ export function buildSummaryAdjustment(
   if (action === 'RECEIVE' || action === 'RETURN') {
     return { type: 'PURCHASE', quantity: Math.abs(quantity), reason: REASON_TEXT[action], unitCost: extras.unitCost, supplier: extras.supplier }
   }
-  // COUNT: el popover ya calculó la diferencia contra la existencia actual.
-  return { type: 'COUNT', quantity, reason: REASON_TEXT.COUNT, unitCost: extras.unitCost, supplier: extras.supplier }
+  // COUNT: el total contado; la diferencia la saca `recontar` (`useAjusteUnaSolaVez`) contra lo que enseñaba la pantalla.
+  // Sin costo ni proveedor: sus campos no se ven al contar, y un −1 que quedó escrito en «Recibidas» hacía que el SERVIDOR lo rechazara.
+  return { type: 'COUNT', quantity, reason: REASON_TEXT.COUNT }
 }

@@ -25,8 +25,9 @@ import { FilterPill } from '@/components/filters/FilterPill'
 import { CheckboxFilterContent } from '@/components/filters/CheckboxFilterContent'
 import { ColumnCustomizer } from '@/components/filters/ColumnCustomizer'
 import { AmountFilterContent, DateFilterContent, type AmountFilter, type DateFilter } from '@/components/filters'
-import { Currency } from '@/utils/currency'
-import { isFolioWaste, wasteCostDisplay, wasteUnrecordedOf } from './historyWaste'
+import { aCentavos, Currency } from '@/utils/currency'
+import { aMilesimas } from '@/lib/existencia'
+import { entroEnCero, isFolioWaste, wasteCostDisplay, wasteUnrecordedOf } from './historyWaste'
 import { wasteReasonLabelKey } from '@/lib/inventoryWaste'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
 import { filtrosQueNoLleganAlArchivo, rangoInicialDelExporte } from './historyExport'
@@ -230,13 +231,15 @@ function Historial() {
           if (!showCostTypes.includes(movementType)) {
             return false // Exclude movements that don't show cost
           }
-          const unitCost = movement.unitCost || movement.cost || 0
-          if (!unitCost) {
+          const unitCost = movement.unitCost ?? movement.cost ?? 0
+          if (!unitCost && !entroEnCero(movement)) {
             return false
           }
           const qty = movement.quantity ? Math.abs(movement.quantity) : Math.abs(movement.newStock - movement.previousStock)
           totalCost = movement.totalCost || qty * unitCost || 0
         }
+        // A centavos, como se lee: 0.300 kg a $25.01 dice «$7.50» y se encuentra con 7.50 (hz:5b427945:D3).
+        totalCost = aCentavos(totalCost)
         switch (totalCostFilter.operator) {
           case 'gt':
             if (totalCost <= (totalCostFilter.value || 0)) return false
@@ -396,8 +399,8 @@ function Historial() {
           }
 
           // Una corrección de costo trae su diferencia en pesos y no tiene precio por unidad.
-          const unitCost = movement.unitCost || movement.cost || 0
-          if (!unitCost && !isCostCorrection(movement)) {
+          const unitCost = movement.unitCost ?? movement.cost ?? 0
+          if (!unitCost && !isCostCorrection(movement) && !entroEnCero(movement)) {
             return <span className="text-muted-foreground">-</span>
           }
 
@@ -407,7 +410,7 @@ function Historial() {
           // una compra de $200, o directamente como "-".
           const fallback = (movement.newStock - movement.previousStock) * unitCost
           const totalCost = typeof movement.totalCost === 'number' ? movement.totalCost : fallback
-          if (!totalCost) {
+          if (!totalCost && !entroEnCero(movement)) {
             return <span className="text-muted-foreground">-</span>
           }
 
@@ -426,7 +429,7 @@ function Historial() {
         cell: ({ row }) => {
           const type = row.original.type
           const rawQty = Math.abs(row.original.previousStock - row.original.newStock)
-          const qty = Number(rawQty.toFixed(3))
+          const qty = aMilesimas(rawQty)
 
           // Determine arrow direction based on type and stock change
           let isPositive: boolean
@@ -469,7 +472,7 @@ function Historial() {
                 {isCostCorrection(row.original) ? reasonLabel : `${qty} ${reasonLabel}`}
               </span>
               {unrecorded !== null && (
-                <span className="text-xs text-muted-foreground">{t('history.waste.unrecorded', { quantity: Number(unrecorded.toFixed(3)) })}</span>
+                <span className="text-xs text-muted-foreground">{t('history.waste.unrecorded', { quantity: aMilesimas(unrecorded) })}</span>
               )}
             </div>
           )
@@ -840,7 +843,7 @@ function Historial() {
                   <span className="text-sm font-medium text-muted-foreground">{t('history.adjustment')}</span>
                   <span className="text-sm text-foreground text-right">
                     {(() => {
-                      const qty = Math.abs(selectedMovement.previousStock - selectedMovement.newStock)
+                      const qty = aMilesimas(Math.abs(selectedMovement.previousStock - selectedMovement.newStock))
                       const isPositive = selectedMovement.newStock > selectedMovement.previousStock ||
                         selectedMovement.type === 'PURCHASE'
                       const reasonLabel = selectedMovement.reason
@@ -868,7 +871,8 @@ function Historial() {
                     <span className="text-sm text-foreground">
                       {(() => {
                         const movement = selectedMovement as any
-                        const unitCost = movement.unitCost || movement.cost || 0
+                        if (entroEnCero(movement)) return Currency(0)
+                        const unitCost = movement.unitCost ?? movement.cost ?? 0
                         if (!unitCost) return '-'
                         const qty = movement.quantity
                           ? Math.abs(movement.quantity)

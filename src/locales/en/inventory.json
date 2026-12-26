@@ -16,7 +16,13 @@
     "unsureClosed": "Check the stock of {{item}} before adjusting it again.",
     "failed": "The stock couldn't be adjusted. Try again.",
     "alreadySavedTitle": "The previous adjustment had been saved",
-    "alreadySaved": "What you just changed wasn't saved. Check the stock of {{item}} and, if something is missing, adjust it again."
+    "alreadySaved": "What you just changed wasn't saved. Check the stock of {{item}} and, if something is missing, adjust it again.",
+    "changedTitle": "The stock changed",
+    "changed": "The screen showed {{before}} of {{item}} and now there are {{now}}: someone sold or adjusted it in the meantime. If your count of {{counted}} already includes that change, leave it at {{counted}}. If you counted before it, count again.",
+    "recount": "Count again",
+    "keepCounted": "Leave it at {{counted}}",
+    "recountNotSavedTitle": "The recount wasn't saved",
+    "recountNotSaved": "The recorded stock of {{item}} is no longer what the screen showed. Count again and, before saving, check that the new total is what you counted."
   },
   "productTypes": {
     "recommended": "Recommended",
@@ -2285,6 +2291,8 @@
       "available": "Available",
       "availableTitle": "Filter by: available quantity",
       "outOfStock": "Out of stock (0)",
+      "upTo10": "Up to 10",
+      "from10To50": "More than 10, up to 50",
       "price": "Price",
       "priceTitle": "Filter by: price",
       "selected": "{{count}} selected"

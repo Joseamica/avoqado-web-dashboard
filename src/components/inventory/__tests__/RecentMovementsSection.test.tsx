@@ -30,3 +30,10 @@ it.each([
   expect(screen.getByText(esperado)).toBeInTheDocument()
   expect(screen.queryByText(CODIGO)).toBeNull()
 })
+
+it('🔴 enseña el gramo que se movió: 7 → 7.001 no es «+0.00» (hz:5b427945:D4, Codex código r4 #4)', () => {
+  render(<RecentMovementsSection movements={[mov('m1', { quantity: 0.001, previousStock: 7, newStock: 7.001 })]} isLoading={false} hasRecentMovements />)
+  fireEvent.click(screen.getByRole('button'))
+  expect(screen.getByText(/^\+0\.001/)).toBeInTheDocument()
+  expect(screen.getByText('7.001')).toBeInTheDocument()
+})

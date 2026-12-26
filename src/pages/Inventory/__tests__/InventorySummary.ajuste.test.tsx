@@ -39,7 +39,7 @@ vi.mock('@/services/supplier.service', () => ({ supplierService: { getSuppliers:
 
 import InventorySummary from '../InventorySummary'
 
-const agua = (stock: number) => [
+const agua = (stock: number, extra: object = {}) => [
   {
     id: 'a',
     name: 'Agua',
@@ -48,8 +48,10 @@ const agua = (stock: number) => [
     cost: 40,
     trackInventory: true,
     inventoryMethod: 'QUANTITY',
-    availableQuantity: stock,
-    inventory: { minimumStock: 2 },
+    availableQuantity: Math.floor(stock),
+    // Como GET /products: el entero para las apps viejas y la existencia de verdad, en texto.
+    inventory: { minimumStock: 2, currentStock: String(stock) },
+    ...extra,
   },
 ]
 const LISTO = { data: { message: 'ok', data: { currentStock: 12 } } }
@@ -85,19 +87,23 @@ const contestar = async (boton: string) => {
   fireEvent.click(b)
 }
 
-beforeEach(async () => {
-  mocks.products.mockResolvedValue(agua(10))
+let qc: QueryClient
+const abrir = async (productos = agua(10)) => {
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  mocks.products.mockResolvedValue(productos)
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={qc}>
       <MemoryRouter>
         <InventorySummary />
       </MemoryRouter>
     </QueryClientProvider>,
   )
   await screen.findByText('Agua')
-})
+}
 
 describe('InventorySummary — ajustar la existencia de un producto una sola vez', () => {
+  beforeEach(() => abrir())
+
   it('se cierra al guardar; mientras contesta, su renglón dice que está guardando y no se abre otra vez', async () => {
     let contesta!: (r: unknown) => void
     mocks.adjust.mockReturnValue(new Promise(si => (contesta = si)))
@@ -159,5 +165,142 @@ describe('InventorySummary — ajustar la existencia de un producto una sola vez
     await guardar('RECEIVE', '5')
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'El stock no puede quedar negativo' })))
     await waitFor(() => expect(renglon()).toBeEnabled())
+  })
+})
+
+describe('InventorySummary — un recuento deja lo que se contó (hz:5b427945:D4)', () => {
+  const cambiaron = (currentStock: number) =>
+    rechazo(409, { message: 'x', code: 'STOCK_CHANGED_SINCE_SEEN', details: { itemName: 'Agua', currentStock } })
+  const recuentos = () => cuerpos().map(c => [c.type, c.quantity, c.expectedStock])
+
+  it('manda la diferencia y lo que enseñaba la pantalla; no lleva la pregunta de «¿Es otro?»', async () => {
+    await abrir()
+    mocks.adjust.mockResolvedValue(LISTO)
+    await guardar('COUNT', '7')
+    await waitFor(() => expect(avisos()).toEqual(['stockOverview.toast.updated']))
+    expect(recuentos()).toEqual([['COUNT', -3, 10]])
+    expect(cuerpos()[0]).not.toHaveProperty('lastSeenMovementId')
+  })
+
+  it('🔴 enseñaba 10, se vendieron 3 y contó 7: pregunta, y «Dejar en 7» queda en 7, no en 4', async () => {
+    await abrir()
+    mocks.adjust.mockRejectedValueOnce(cambiaron(7)).mockResolvedValue(LISTO)
+    await guardar('COUNT', '7')
+    await contestar('adjustOnce.keepCounted')
+    await waitFor(() => expect(avisos()).toEqual(['stockOverview.toast.updated']))
+    expect(recuentos()).toEqual([
+      ['COUNT', -3, 10],
+      ['COUNT', 0, 7],
+    ])
+  })
+
+  it('«Volver a contar» no guarda nada y la lista se lee otra vez', async () => {
+    await abrir()
+    mocks.adjust.mockRejectedValue(cambiaron(7))
+    await guardar('COUNT', '7')
+    const lecturas = mocks.products.mock.calls.length
+    await contestar('adjustOnce.recount')
+    await waitFor(() => expect(avisos()).toEqual(['adjustOnce.recountNotSavedTitle']))
+    expect(recuentos()).toHaveLength(1)
+    await waitFor(() => expect(mocks.products.mock.calls.length).toBeGreaterThan(lecturas))
+  })
+
+  it('🔴 la lista se relee con la ventanita abierta: sigue contando contra lo que había al abrirla (Codex código r1 #1)', async () => {
+    await abrir()
+    fireEvent.click(renglon())
+    await waitFor(() => expect(ventana()).not.toBeNull())
+    fireEvent.change(within(ventana()!).getAllByRole('combobox')[0], { target: { value: 'COUNT' } })
+    fireEvent.change(within(ventana()!).getAllByPlaceholderText('0')[0], { target: { value: '9' } })
+    mocks.products.mockResolvedValue(agua(7)) // vendieron 3 y volvió el internet
+    await act(() => qc.invalidateQueries())
+    await waitFor(() => expect(renglon()).toHaveTextContent('7'))
+    expect(ventana()).toHaveTextContent('stockOverview.adjust.onHand10')
+    // Lo que entra o sale sí es contra lo de ahora (Codex código r2 #1).
+    fireEvent.change(within(ventana()!).getAllByRole('combobox')[0], { target: { value: 'RETURN' } })
+    expect(ventana()).toHaveTextContent('stockOverview.adjust.newTotal16')
+    fireEvent.change(within(ventana()!).getAllByRole('combobox')[0], { target: { value: 'LOSS' } })
+    expect(ventana()).toHaveTextContent('waste.unrecordedPreviewShort')
+    fireEvent.change(within(ventana()!).getAllByRole('combobox')[0], { target: { value: 'COUNT' } })
+    mocks.adjust.mockResolvedValue(LISTO)
+    fireEvent.click(screen.getByRole('button', { name: 'stockOverview.adjust.save' }))
+    await waitFor(() => expect(cuerpos()[0]).toMatchObject({ quantity: -1, expectedStock: 10 }))
+  })
+
+  it('🔴 la diferencia que enseña es la que manda: 7.0005 con 7 es +0.001 (Codex código r2 #2)', async () => {
+    await abrir(agua(7))
+    mocks.adjust.mockResolvedValue(LISTO)
+    fireEvent.click(renglon())
+    await waitFor(() => expect(ventana()).not.toBeNull())
+    fireEvent.change(within(ventana()!).getAllByRole('combobox')[0], { target: { value: 'COUNT' } })
+    fireEvent.change(within(ventana()!).getAllByPlaceholderText('0')[0], { target: { value: '7.0005' } })
+    expect(ventana()).toHaveTextContent('stockOverview.adjust.difference+0.001')
+    fireEvent.click(screen.getByRole('button', { name: 'stockOverview.adjust.save' }))
+    await waitFor(() => expect(recuentos()).toEqual([['COUNT', 0.001, 7]]))
+  })
+
+  it('🔴 «Dejar en 7.001» deja 7.001, aunque haya escrito 7.0005 (Codex código r1 #2)', async () => {
+    await abrir()
+    mocks.adjust.mockRejectedValueOnce(cambiaron(7)).mockResolvedValue(LISTO)
+    await guardar('COUNT', '7.0005')
+    await contestar('adjustOnce.keepCounted')
+    await waitFor(() => expect(cuerpos()).toHaveLength(2))
+    expect(cuerpos()[1]).toMatchObject({ quantity: 0.001, expectedStock: 7 })
+  })
+
+  it('🔴 con 7.5 en existencia enseña 7.5 (no 7) y el recuento parte de ahí', async () => {
+    await abrir(agua(7.5))
+    expect(renglon()).toHaveTextContent('7.5')
+    mocks.adjust.mockResolvedValue(LISTO)
+    await guardar('COUNT', '7.2')
+    await waitFor(() => expect(recuentos()).toEqual([['COUNT', -0.3, 7.5]]))
+  })
+
+  it('recibir no manda lo que enseñaba la pantalla: ahí la cantidad sí es lo que entró', async () => {
+    await abrir()
+    mocks.adjust.mockResolvedValue(LISTO)
+    await guardar('RECEIVE', '5')
+    await waitFor(() => expect(recuentos()).toEqual([['PURCHASE', 5, undefined]]))
+  })
+})
+
+describe('InventorySummary — «Costo unitario» en 0 (hz:5b427945:D3)', () => {
+  const costo = (valor: string) => fireEvent.change(within(ventana()!).getByPlaceholderText('0.00'), { target: { value: valor } })
+  const boton = () => screen.getByRole('button', { name: 'stockOverview.adjust.save' })
+  const abrirVentanita = async (cuantos: string) => {
+    fireEvent.click(renglon())
+    await waitFor(() => expect(ventana()).not.toBeNull())
+    fireEvent.change(within(ventana()!).getAllByPlaceholderText('0')[0], { target: { value: cuantos } })
+  }
+
+  it.each(['RECEIVE', 'RETURN'])('🔴 %s con costo 0 (regalo) sí se guarda', async accion => {
+    await abrir(agua(10, { cost: 0 }))
+    mocks.adjust.mockResolvedValue(LISTO)
+    await guardar(accion, '5')
+    await waitFor(() => expect(cuerpos()).toEqual([expect.objectContaining({ type: 'PURCHASE', quantity: 5, unitCost: 0 })]))
+    await waitFor(() => expect(ventana()).toBeNull())
+  })
+
+  it('vacío o negativo: «Guardar» se apaga y dice por qué', async () => {
+    await abrir()
+    await abrirVentanita('5')
+    for (const malo of ['', '-1']) {
+      costo(malo)
+      await waitFor(() => expect(boton()).toBeDisabled())
+      expect(ventana()).toHaveTextContent('stockOverview.adjust.costRequiredReceive')
+    }
+    costo('0')
+    await waitFor(() => expect(boton()).toBeEnabled())
+    expect(ventana()).toHaveTextContent('$0.00')
+  })
+
+  it.each([
+    ['0.500', '10.01', '$5.01'],
+    ['4.0005', '100', '$400.10'],
+    ['1000', '0.004', '$0.00'],
+  ])('🔴 «Costo total» de %s a $%s dice %s, lo que queda en el Historial (Codex código r4 #2 y #3)', async (cuantos, cada, total) => {
+    await abrir()
+    await abrirVentanita(cuantos)
+    costo(cada)
+    await waitFor(() => expect(within(ventana()!).getByText(total)).toBeInTheDocument())
   })
 })

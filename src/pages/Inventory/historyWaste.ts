@@ -25,3 +25,6 @@ export function wasteUnrecordedOf(m: WithFolio & Pick<GlobalInventoryMovement, '
   const n = Number(m.wasteUnrecorded)
   return m.wasteUnrecorded !== null && m.wasteUnrecorded !== undefined && Number.isFinite(n) && n > 0 ? n : null
 }
+
+/** Una entrada regalada: el SERVIDOR guardó $0 y así se enseña. «-» se queda para lo que no trae costo (hz:5b427945:D3). */
+export const entroEnCero = (m: Pick<GlobalInventoryMovement, 'unitCost'>) => m.unitCost === 0

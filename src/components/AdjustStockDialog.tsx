@@ -11,6 +11,7 @@ import { Loader2, AlertTriangle, AlertCircle } from 'lucide-react'
 import type { Product } from '@/types'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useRecentMovements } from '@/hooks/useRecentMovements'
+import { aMilesimas, existencia } from '@/lib/existencia'
 import { RecentMovementsSection } from '@/components/inventory/RecentMovementsSection'
 
 interface AdjustStockDialogProps {
@@ -51,8 +52,8 @@ export function AdjustStockDialog({ open, onOpenChange, product, onConfirm, isLo
 
   // ✅ Convert to number (backend returns Decimal as string)
   const currentStock = Number(product.inventory?.currentStock ?? 0)
-  const adjustmentNum = parseFloat(adjustment) || 0
-  const calculatedNewStock = currentStock + adjustmentNum
+  const adjustmentNum = aMilesimas(parseFloat(adjustment) || 0)
+  const calculatedNewStock = aMilesimas(currentStock + adjustmentNum)
   const newStock = calculatedNewStock
 
   // Detect issues. La misma regla que el SERVIDOR (D2, Codex r1 #6): un ajuste no lleva a negativo un saldo que estaba en 0 o más,
@@ -82,7 +83,7 @@ export function AdjustStockDialog({ open, onOpenChange, product, onConfirm, isLo
         <DialogHeader>
           <DialogTitle>{t('products.actions.adjustStockDialog.title', { productName: product.name })}</DialogTitle>
           <DialogDescription>
-            {t('products.actions.adjustStockDialog.currentStock')}: <strong>{currentStock.toFixed(2)}</strong> {product.unit || 'units'}
+            {t('products.actions.adjustStockDialog.currentStock')}: <strong>{existencia(currentStock)}</strong> {product.unit || 'units'}
           </DialogDescription>
         </DialogHeader>
 
@@ -102,7 +103,7 @@ export function AdjustStockDialog({ open, onOpenChange, product, onConfirm, isLo
             <Input
               id="adjustment"
               type="number"
-              step="0.01"
+              step="0.001"
               placeholder={t('products.actions.adjustStockDialog.adjustmentPlaceholder')}
               value={adjustment}
               onChange={(e) => {
@@ -114,7 +115,7 @@ export function AdjustStockDialog({ open, onOpenChange, product, onConfirm, isLo
             />
             {adjustmentNum !== 0 && !wouldBeNegative && (
               <p className="text-sm text-muted-foreground">
-                {t('products.actions.adjustStockDialog.newStock')}: <strong className={adjustmentNum > 0 ? 'text-green-600' : 'text-orange-600'}>{newStock.toFixed(2)}</strong> {product.unit || 'units'}
+                {t('products.actions.adjustStockDialog.newStock')}: <strong className={adjustmentNum > 0 ? 'text-green-600' : 'text-orange-600'}>{existencia(newStock)}</strong> {product.unit || 'units'}
               </p>
             )}
           </div>
@@ -125,9 +126,9 @@ export function AdjustStockDialog({ open, onOpenChange, product, onConfirm, isLo
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
                 {t('products.actions.adjustStockDialog.cannotReduceBelowZero', {
-                  amount: currentStock.toFixed(2),
+                  amount: existencia(currentStock),
                   unit: product.unit || 'units',
-                  minimum: (-currentStock).toFixed(2)
+                  minimum: existencia(-currentStock)
                 })}
               </AlertDescription>
             </Alert>
@@ -141,7 +142,7 @@ export function AdjustStockDialog({ open, onOpenChange, product, onConfirm, isLo
                 {showLargeAdjustmentConfirm ? (
                   <>
                     <strong>{t('products.actions.adjustStockDialog.confirmLargeAdjustment')}</strong> {t('products.actions.adjustStockDialog.confirmLargeAdjustmentMessage', {
-                      amount: Math.abs(adjustmentNum).toFixed(2),
+                      amount: existencia(Math.abs(adjustmentNum)),
                       unit: product.unit || 'units',
                       percentage: (Math.abs(adjustmentNum) / currentStock * 100).toFixed(0)
                     })}

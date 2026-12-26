@@ -33,6 +33,8 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { InventoryLabelModal } from './components/InventoryLabelModal'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
+import { aMilesimas } from '@/lib/existencia'
+import { aCentavos, Currency } from '@/utils/currency'
 import { includesNormalized } from '@/lib/utils'
 import { esSinPermiso, reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { inventoryKeys, invalidateStockOverviewQueries, invalidateWasteQueries } from '@/lib/queryKeys/inventory'
@@ -129,15 +131,18 @@ export default function InventorySummary() {
     if (ingredientsLoadFailed) void refetchRawMaterials()
   }
 
-  const { ajustar, dialogo: preguntaDelAjuste } = useAjusteUnaSolaVez()
+  const { ajustar, recontar, dialogo: preguntaDelAjuste } = useAjusteUnaSolaVez()
   // Stock Adjustment Mutation
   const adjustStockMutation = useMutation({
     // El cuerpo y su llave se arman ANTES de mutar (en el `onSave` de la fila): «Reintentar» manda lo mismo (`useAjusteUnaSolaVez`).
-    mutationFn: ({ productId, nombre, payload, llave }: { productId: string; nombre: string; payload: AdjustInventoryStockDto; llave: string }) =>
-      ajustar(lastSeenMovementId => inventoryApi.adjustStock(venueId!, productId, { ...payload, lastSeenMovementId }, llave), {
-        nombre,
-        cantidad: payload.quantity,
-      }),
+    // `enseñaba` sólo viene en un recuento: ahí `payload.quantity` es el total contado y `recontar` saca la diferencia.
+    mutationFn: ({ productId, nombre, payload, llave, enseñaba }: AjusteDelResumen) => {
+      const enviar = (cambios: Partial<AdjustInventoryStockDto>) =>
+        inventoryApi.adjustStock(venueId!, productId, { ...payload, ...cambios }, llave)
+      return enseñaba === undefined
+        ? ajustar(lastSeenMovementId => enviar({ lastSeenMovementId }), { nombre, cantidad: payload.quantity })
+        : recontar(enviar, nombre, payload.quantity, enseñaba)
+    },
     // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
     networkMode: 'always',
     onSuccess: response => {
@@ -176,8 +181,8 @@ export default function InventorySummary() {
   const disponibleFilterOptions = useMemo(
     () => [
       { value: 'sin_stock', label: tInventory('stockOverview.filters.outOfStock') },
-      { value: '1_10', label: '1 - 10' },
-      { value: '11_50', label: '11 - 50' },
+      { value: '1_10', label: tInventory('stockOverview.filters.upTo10') },
+      { value: '11_50', label: tInventory('stockOverview.filters.from10To50') },
       { value: '50_plus', label: '50+' },
     ],
     [tInventory],
@@ -258,8 +263,8 @@ export default function InventorySummary() {
         const stock = row.stock
         matchesDisponibleFilter = disponibleFilter.some(filter => {
           if (filter === 'sin_stock') return stock === 0
-          if (filter === '1_10') return stock >= 1 && stock <= 10
-          if (filter === '11_50') return stock >= 11 && stock <= 50
+          if (filter === '1_10') return stock > 0 && stock <= 10
+          if (filter === '11_50') return stock > 10 && stock <= 50
           if (filter === '50_plus') return stock > 50
           return true
         })
@@ -428,12 +433,13 @@ export default function InventorySummary() {
                   productId={product.id}
                   currentStock={item.stock}
                   defaultUnitCost={item.cost ?? undefined}
-                  onSave={(action, quantity, unitCost, supplier) =>
+                  onSave={(action, quantity, vio, unitCost, supplier) =>
                     ajustarExistencias({
                       productId: product.id,
                       nombre: product.name,
                       payload: buildSummaryAdjustment(action, quantity, { unitCost, supplier }),
                       llave: llaveNueva(),
+                      enseñaba: action === 'COUNT' ? vio : undefined,
                     })
                   }
                 />
@@ -872,22 +878,34 @@ export default function InventorySummary() {
   )
 }
 
+interface AjusteDelResumen {
+  productId: string
+  nombre: string
+  payload: AdjustInventoryStockDto
+  llave: string
+  enseñaba?: number
+}
+
 function StockEditPopover({
   productId,
-  currentStock,
+  currentStock: existenciaDeAhora,
   defaultUnitCost,
   onSave,
 }: {
   productId: string
   currentStock: number
   defaultUnitCost?: number
-  onSave: (action: SummaryStockAction, qty: number, unitCost?: number, supplier?: string) => Promise<unknown>
+  onSave: (action: SummaryStockAction, qty: number, vio: number, unitCost?: number, supplier?: string) => Promise<unknown>
 }) {
   const { t } = useTranslation('inventory')
   const { venueId } = useCurrentVenue()
+  // Un recuento es contra lo que había al abrir, aunque la lista se relea con la ventanita abierta (hz:5b427945:D4). Lo que entra o sale se suma a
+  // lo que hay ahora.
+  const [alAbrir, setAlAbrir] = useState(existenciaDeAhora)
   const [open, setOpen] = useState(false)
   const [guardando, setGuardando] = useState(false)
   const [action, setAction] = useState<SummaryStockAction>('RECEIVE')
+  const currentStock = action === 'COUNT' ? alAbrir : existenciaDeAhora
   const [amount, setAmount] = useState<string>('')
   const [unitCost, setUnitCost] = useState(defaultUnitCost?.toString() || '')
   const [supplierId, setSupplierId] = useState('')
@@ -915,6 +933,7 @@ function StockEditPopover({
   // Reset to defaults when opening
   const handleOpenChange = (isOpen: boolean) => {
     if (isOpen) {
+      setAlAbrir(existenciaDeAhora)
       setAmount('')
       setUnitCost(defaultUnitCost?.toString() || '')
       setSupplierId('')
@@ -927,12 +946,12 @@ function StockEditPopover({
   void productId
 
   // Calculate new total for preview
-  const numAmount = parseFloat(amount) || 0
+  const numAmount = aMilesimas(parseFloat(amount) || 0)
   let newTotal = currentStock
 
   // Add logic
   if (['RECEIVE', 'RETURN'].includes(action)) {
-    newTotal += numAmount
+    newTotal = aMilesimas(newTotal + numAmount)
   }
   // Subtract logic — merma (D4): nunca baja de 0 y una existencia negativa no se toca.
   const isLossAction = isSummaryLossAction(action)
@@ -945,13 +964,18 @@ function StockEditPopover({
     newTotal = numAmount
   }
 
+  // La misma cuenta que manda `recontar`: 7.0005 con 7 en existencia es +0.001, no +0.
+  const diferencia = aMilesimas(numAmount - currentStock)
+
   // Check if unitCost is required for this action
   const requiresCost = ['RECEIVE', 'RETURN'].includes(action)
+  // El 0 vale: mercancía regalada (hz:5b427945:D3). Vacío o negativo, no.
   const parsedUnitCost = unitCost ? parseFloat(unitCost) : undefined
+  const costoInvalido = requiresCost && !(parsedUnitCost! >= 0)
 
   // For COUNT: allow 0 or any positive value. For others: require positive value
   const isValidAmount = isSummaryAmountValid(action, amount)
-  const canSave = isValidAmount && (!requiresCost || parsedUnitCost !== undefined)
+  const canSave = isValidAmount && !costoInvalido
 
   const handleSave = () => {
     // La ventanita se cierra al guardar y tarda en irse: ahí cae el segundo clic de un doble clic.
@@ -959,19 +983,14 @@ function StockEditPopover({
     const qty = parseFloat(amount)
     if (isNaN(qty)) return
     // El mismo candado que apaga el botón, también aquí: una merma de 0 no puede salir.
-    if (!isValidAmount) return
-    if (requiresCost && !parsedUnitCost) return
+    if (!canSave) return
 
     // Get supplier name from selected ID
     const selectedSupplier = suppliers.find(s => s.id === supplierId)
     const supplierName = selectedSupplier?.name || undefined
 
-    // For COUNT: calculate delta (newTotal - currentStock) since backend treats quantity as delta
-    // For other actions: send the quantity as-is (already represents delta)
-    const finalQty = action === 'COUNT' ? qty - currentStock : qty
-
     setGuardando(true)
-    onSave(action, finalQty, parsedUnitCost, supplierName)
+    onSave(action, qty, currentStock, parsedUnitCost, supplierName)
       .catch(() => {}) // El error ya lo dijo `onError`.
       .finally(() => setGuardando(false))
     handleOpenChange(false)
@@ -985,11 +1004,11 @@ function StockEditPopover({
           data-stock-kind="product"
           variant="outline"
           size="sm"
-          className="h-8 w-20 justify-between"
+          className="h-8 min-w-20 justify-between"
           disabled={guardando}
           aria-busy={guardando}
         >
-          {currentStock}
+          {existenciaDeAhora}
           {guardando ? <Loader2 className="h-3 w-3 animate-spin" /> : <ChevronDown className="h-3 w-3 opacity-50" />}
         </Button>
       </PopoverTrigger>
@@ -1047,8 +1066,8 @@ function StockEditPopover({
           {action === 'COUNT' ? (
             <div className="flex justify-between text-sm pt-2 border-t">
               <span className="font-medium">{t('stockOverview.adjust.difference')}</span>
-              <span className={`font-bold ${numAmount - currentStock >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                {numAmount - currentStock >= 0 ? '+' : ''}{numAmount - currentStock}
+              <span className={`font-bold ${diferencia >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                {diferencia >= 0 ? '+' : ''}{diferencia}
               </span>
             </div>
           ) : (
@@ -1077,7 +1096,7 @@ function StockEditPopover({
                     placeholder="0.00"
                     value={unitCost}
                     onChange={e => setUnitCost(e.target.value)}
-                    className={!unitCost ? 'border-destructive' : ''}
+                    className={costoInvalido ? 'border-destructive' : ''}
                   />
                 </div>
                 <div className="space-y-2">
@@ -1097,14 +1116,15 @@ function StockEditPopover({
               </div>
 
               {/* Show total cost when unit cost is provided */}
-              {parsedUnitCost && numAmount > 0 && (
+              {!costoInvalido && numAmount > 0 && (
                 <div className="flex justify-between text-sm pt-2 border-t">
                   <span className="text-muted-foreground">{t('stockOverview.adjust.totalCost')}</span>
-                  <span className="font-medium">${(numAmount * parsedUnitCost).toFixed(2)}</span>
+                  {/* La cuenta del Historial: lo que se guarda son milésimas y centavos. */}
+                  <span className="font-medium">{Currency(numAmount * aCentavos(parsedUnitCost!))}</span>
                 </div>
               )}
 
-              {!unitCost && (
+              {costoInvalido && (
                 <p className="text-xs text-destructive">{action === 'RETURN' ? t('stockOverview.adjust.costRequiredReturn') : t('stockOverview.adjust.costRequiredReceive')}</p>
               )}
             </>
