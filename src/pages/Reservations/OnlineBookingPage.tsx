@@ -30,6 +30,7 @@ import {
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { getProducts } from '@/services/menu.service'
+import { htmlParaPegar } from '@/utils/htmlParaPegar'
 import { EditBrandIdentityModal } from './components/EditBrandIdentityModal'
 
 type Locale = 'es' | 'en'
@@ -159,7 +160,8 @@ export default function OnlineBookingPage() {
 	const classesUrl = `${BOOK_HOST}/${slug}/classes`
 
 	const cdnUrl = `${BOOKING_CDN}/widget.js`
-	const embedUrl = `${BOOKING_CDN}/embed?venue=${slug}&locale=${locale}&theme=${theme}&mode=inline`
+	// Codificado: en `?venue=` el navegador usaría el charset del sitio donde se pega.
+	const embedUrl = `${BOOKING_CDN}/embed?venue=${encodeURIComponent(slug)}&locale=${locale}&theme=${theme}&mode=inline`
 	const previewUrl = venueSlug ? publicBookingUrl : null
 
 	// Fetch products to compute per-channel counts (services vs classes).
@@ -407,7 +409,7 @@ import '@avoqado/booking-widget'
 					</div>
 				</CardHeader>
 				<CardContent>
-					<CodeBlock code={htmlSnippet} />
+					<CodeBlock code={htmlParaPegar(htmlSnippet)} />
 				</CardContent>
 			</Card>
 
@@ -433,7 +435,7 @@ import '@avoqado/booking-widget'
 					<CardDescription>{t('onlineBooking.iframeDescription')}</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<CodeBlock code={iframeSnippet} />
+					<CodeBlock code={htmlParaPegar(iframeSnippet)} />
 				</CardContent>
 			</Card>
 
@@ -452,7 +454,7 @@ import '@avoqado/booking-widget'
 					</div>
 				</CardHeader>
 				<CardContent className="space-y-3">
-					<CodeBlock code={linkSnippet} />
+					<CodeBlock code={htmlParaPegar(linkSnippet)} />
 					<p className="text-xs text-muted-foreground">{t('onlineBooking.linkButtonNote')}</p>
 				</CardContent>
 			</Card>
