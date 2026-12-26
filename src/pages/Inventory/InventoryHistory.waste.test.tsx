@@ -153,6 +153,21 @@ describe('InventoryHistory — corrección de costo (hz:bda06625:D1)', () => {
     expect(detalle.getByText(/−\$2,475\.00/)).toBeInTheDocument()
     expect(detalle.getByText('Ana Ruiz')).toBeInTheDocument()
   })
+
+  // hz:77bc0e80:D41: aquí no cambia lo que hay en existencia, sino lo que costó lo vendido.
+  it.each([
+    [-1, '$6.00, no $5.00', 'Sube $1.00'],
+    [3, '$12.00, no $15.00', 'Baja $3.00'],
+  ])('lo que salió sin existencia: su detalle dice cuánto cambia el costo de ventas (%s)', async (totalCost, costo, dice) => {
+    const reason = `Corrección de costo: lo que salió sin existencia costó ${costo}`
+    renderPage([{ ...correccion, type: 'USAGE', previousStock: -1, newStock: -1, reason, totalCost } as unknown as GlobalInventoryMovement])
+    fireEvent.click(await screen.findByText('Harina'))
+    const detalle = within(await screen.findByRole('dialog'))
+    expect(detalle.getByText('Costo de ventas')).toBeInTheDocument()
+    expect(detalle.getByText(dice)).toBeInTheDocument()
+    expect(detalle.getByText(reason)).toBeInTheDocument()
+    expect(detalle.queryByText('Cambio en lo que vale')).not.toBeInTheDocument()
+  })
 })
 
 // hz:798f5155:D1: sin Premium decía «No tienes permiso para ver esta información.», aunque la abriera el dueño.

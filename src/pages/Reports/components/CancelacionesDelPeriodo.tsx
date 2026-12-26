@@ -1,18 +1,16 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { useAccess } from '@/hooks/use-access'
-import { useSocket } from '@/context/SocketContext'
+import { useSocketEvents } from '@/hooks/use-socket-events'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { orderTabCounts } from '@/pages/Order/orderSummary'
 import { direccionDePedidos } from '@/pages/Order/pedidosDesdeLaDireccion'
-import { prefijoDeResumenes, resumenDeCancelados, resumenDePedidos, sinFiltros } from '@/pages/Order/resumenesDePedidos'
+import { resumenDeCancelados, resumenDePedidos, sinFiltros } from '@/pages/Order/resumenesDePedidos'
 
-/** El servidor avisa `order_updated` con cada cambio de una cuenta (también al agregar un producto): los avisos de 2 s se juntan en
- *  una lectura, que sale a más tardar 2 s después del PRIMERO (una racha larga no la va empujando). */
-const ESPERA_ENTRE_LECTURAS_MS = 2_000
+const LECTURAS_EN_VIVO = ['orders-summary']
 /** Respaldo: el socket entra a la sala de la sucursal del token, y una sucursal abierta por liga directa puede no recibir avisos. */
 const RELECTURA_DE_RESPALDO_MS = 60_000
 
@@ -36,7 +34,6 @@ export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endD
   const { can } = useAccess()
   // `can` es falso mientras los permisos se resuelven: hasta entonces no se pide nada.
   const permitido = can('orders:read') && !!venueId
-  const queryClient = useQueryClient()
 
   // El periodo del enlace y de la clave son los mismos objetos: Pedidos los lee de la dirección con el mismo texto ISO.
   const from = new Date(startDate)
@@ -53,50 +50,9 @@ export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endD
   const canceladas = useQuery({ ...resumenDeCancelados(venueId, filtros), ...lectura })
   const conAnulados = useQuery({ ...resumenDePedidos(venueId, filtros, true), ...lectura })
 
-  // Se invalidan (nunca `refetch()`, que cancela la lectura en curso: con avisos más seguidos que las respuestas el número se quedaba
-  // fijo). Sólo se releen las lecturas activas y permitidas; las de Pedidos en la caché quedan viejas y se piden al abrirlo. Si ya iba
-  // una lectura, pudo salir antes del aviso: al terminar se pide una más.
-  const releer = () => {
-    const prefijo = prefijoDeResumenes(venueId)
-    const enVuelo = queryClient.isFetching({ queryKey: prefijo }) > 0
-    void queryClient.invalidateQueries({ queryKey: prefijo }, { cancelRefetch: false }).then(() => {
-      if (enVuelo) void queryClient.invalidateQueries({ queryKey: prefijo }, { cancelRefetch: false })
-    })
-  }
-
-  // Una anulación y una cancelación avisan por `order_updated`: mientras el Resumen está abierto, el renglón se pone al día solo.
-  const releerRef = useRef(releer)
-  releerRef.current = releer
-  const espera = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const { socket, joinVenueRoom, leaveVenueRoom } = useSocket()
-  useEffect(() => {
-    if (!permitido || !socket) return
-    const programar = () => {
-      // Vieja AL INSTANTE, sin pedir nada todavía: si el DUEÑO abre Pedidos antes de los 2 s (y el temporizador se va con el renglón),
-      // Pedidos ve la entrada vieja y la relee (Codex A r3 · R1). Sólo la relectura de lo activo espera el tope de 2 s.
-      void queryClient.invalidateQueries({ queryKey: prefijoDeResumenes(venueId), refetchType: 'none' })
-      if (espera.current !== undefined) return
-      espera.current = setTimeout(() => {
-        espera.current = undefined
-        releerRef.current()
-      }, ESPERA_ENTRE_LECTURAS_MS)
-    }
-    const onCuenta = (e: { venueId?: string } | undefined) => {
-      if (!e?.venueId || e.venueId === venueId) programar()
-    }
-    joinVenueRoom(venueId)
-    socket.on('order_updated', onCuenta)
-    // Un aviso pudo perderse mientras el socket estaba caído.
-    socket.on('connect', programar)
-    return () => {
-      socket.off('order_updated', onCuenta)
-      socket.off('connect', programar)
-      leaveVenueRoom(venueId)
-      // Un aviso pendiente es de ESTA sucursal y con ESTE permiso: no se lee con los de después (ni al desmontar).
-      clearTimeout(espera.current)
-      espera.current = undefined
-    }
-  }, [permitido, socket, venueId, joinVenueRoom, leaveVenueRoom, queryClient])
+  // Una anulación y una cancelación avisan por el socket: mientras el Resumen está abierto, el renglón se pone al día solo. Las lecturas
+  // de Pedidos que siguen en la caché quedan viejas y se piden al abrirlo.
+  const releer = useSocketEvents(permitido ? venueId : undefined, LECTURAS_EN_VIVO)
 
   if (!permitido) return null
 

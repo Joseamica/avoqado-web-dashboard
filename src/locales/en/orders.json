@@ -26,9 +26,10 @@
     "loading": "Loading products…"
   },
   "types": {
-    "DINE_IN": "Dine In",
+    "DINE_IN": "In the venue",
     "TAKEOUT": "Takeout",
     "RETAIL_SALE": "Retail Sale",
+    "FAST": "Sale without items",
     "DELIVERY": "Delivery",
     "PICKUP": "Pickup",
     "MANUAL_ENTRY": "Direct record"

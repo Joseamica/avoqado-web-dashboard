@@ -1,37 +1,68 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useSocket } from '@/context/SocketContext'
 
+/** Lo que el SERVIDOR avisa a la sucursal cuando cambia una venta: se abre, se cobra, se le agrega o quita algo, se reembolsa, se
+ *  cancela o se borra. (`updateDashboard`, el aviso que esperaban Historial de ventas y Transacciones, nunca lo mandó: hz:15ec4b14:D3). */
+const AVISOS = ['order_created', 'order_updated', 'order_deleted', 'payment_completed'] as const
+/** Un cobro manda varios avisos y cada producto agregado manda el suyo: se juntan en una lectura, que sale a más tardar 2 s después
+ *  del PRIMERO (una racha larga no la va empujando). */
+const ESPERA_ENTRE_LECTURAS_MS = 2_000
+
 /**
- * A custom hook that sets up socket event listeners for real-time updates
+ * Las lecturas de ventas de una pantalla se ponen al día solas cuando el SERVIDOR avisa un cambio en la sucursal.
  *
- * @param venueId - The venue ID to subscribe to
- * @param onPosUpdate - Callback function for payment updates
- * @param onShiftUpdate - Optional callback function for shift updates
+ * @param venueId La sucursal; sin ella no escucha nada (también sirve para apagarlo sin permiso).
+ * @param familias El primer elemento de las llaves de TanStack que se releen: `[familia, venueId, …]`. Sólo se piden las que están a la vista.
+ * @returns `releer`, para un botón «Reintentar».
  */
-export function useSocketEvents(venueId: string | undefined, onPosUpdate: (data: any) => void, onShiftUpdate?: (data: any) => void) {
+export function useSocketEvents(venueId: string | undefined, familias: readonly string[]) {
+  const queryClient = useQueryClient()
   const { socket, joinVenueRoom, leaveVenueRoom } = useSocket()
+
+  // Se invalidan (nunca `refetch()`, que cancela la lectura en curso: con avisos más seguidos que las respuestas la pantalla se quedaba
+  // fija, y además pide lo que está apagado con `enabled`). Si ya iba una lectura, pudo salir antes del aviso: al terminar se pide otra.
+  const releer = () => {
+    const llaves = familias.map(familia => [familia, venueId])
+    const pedir = () => Promise.all(llaves.map(queryKey => queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false })))
+    const enVuelo = llaves.some(queryKey => queryClient.isFetching({ queryKey }) > 0)
+    void pedir().then(() => {
+      if (enVuelo) void pedir()
+    })
+  }
+  const actual = useRef({ familias, releer })
+  actual.current = { familias, releer }
 
   useEffect(() => {
     if (!venueId || !socket) return
-
-    // Join venue-specific room
+    let espera: ReturnType<typeof setTimeout> | undefined
+    const programar = () => {
+      // Viejas AL INSTANTE, sin pedir nada todavía: si se pasa a otra pantalla que usa la misma lectura antes de los 2 s, la vuelve a pedir.
+      actual.current.familias.forEach(familia => void queryClient.invalidateQueries({ queryKey: [familia, venueId], refetchType: 'none' }))
+      if (espera !== undefined) return
+      espera = setTimeout(() => {
+        espera = undefined
+        actual.current.releer()
+      }, ESPERA_ENTRE_LECTURAS_MS)
+    }
+    const alAvisar = (e: { venueId?: string } | undefined) => {
+      if (!e?.venueId || e.venueId === venueId) programar()
+    }
     joinVenueRoom(venueId)
-
-    // Listen for payment updates
-    socket.on('updateDashboard', onPosUpdate)
-
-    // Listen for shift updates if callback is provided
-    if (onShiftUpdate) {
-      socket.on('shiftUpdate', onShiftUpdate)
-    }
-
-    // Clean up event listeners when component unmounts
+    AVISOS.forEach(aviso => socket.on(aviso, alAvisar))
+    // Un aviso pudo perderse mientras el socket estaba caído.
+    socket.on('connect', programar)
     return () => {
-      socket.off('updateDashboard', onPosUpdate)
-      if (onShiftUpdate) {
-        socket.off('shiftUpdate', onShiftUpdate)
-      }
+      AVISOS.forEach(aviso => socket.off(aviso, alAvisar))
+      socket.off('connect', programar)
       leaveVenueRoom(venueId)
+      // Un aviso pendiente es de ESTA sucursal: no se lee con la de después (ni al desmontar).
+      clearTimeout(espera)
     }
-  }, [venueId, socket, joinVenueRoom, leaveVenueRoom, onPosUpdate, onShiftUpdate])
+    // `joinVenueRoom` y `leaveVenueRoom` estrenan identidad en cada pintada del proveedor, y sólo dependen de `socket`: con ellas aquí
+    // se rehacía la suscripción y se perdía el aviso pendiente.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [socket, venueId, queryClient])
+
+  return releer
 }
