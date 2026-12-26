@@ -950,7 +950,7 @@ function StockEditPopover({
 
   // Add logic
   if (['RECEIVE', 'RETURN'].includes(action)) {
-    newTotal = aMilesimas(newTotal + numAmount)
+    newTotal = aMilesimas(newTotal + aMilesimas(numAmount))
   }
   // Subtract logic — merma (D4): nunca baja de 0 y una existencia negativa no se toca.
   const isLossAction = isSummaryLossAction(action)

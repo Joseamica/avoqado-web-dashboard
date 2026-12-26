@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import en from '@/locales/en/inventory.json'
 import es from '@/locales/es/inventory.json'
 import type { GlobalInventoryMovement } from '@/services/inventory.service'
+import { aCentavos, Currency } from '@/utils/currency'
 import InventoryHistory from './InventoryHistory'
 
 /**
@@ -126,6 +127,8 @@ describe('InventoryHistory — regresos al inventario en inglés', () => {
     fireEvent.click(screen.getByRole('button', { name: /Aplicar/ }))
     await waitFor(() => expect(screen.queryByText('Crema')).not.toBeInTheDocument())
     expect(screen.getByText('Queso')).toBeInTheDocument()
+    // $5.005 dice «$5.01»: no es de las de $5.00 (Codex código r3 #2).
+    expect([5.005, 7.503, -5.005].map(n => [aCentavos(n), Currency(n)])).toEqual([[5.01, '$5.01'], [7.5, '$7.50'], [-5.01, '-$5.01']])
   })
 
   it('traduce el motivo del servidor, con y sin el producto en medio', async () => {

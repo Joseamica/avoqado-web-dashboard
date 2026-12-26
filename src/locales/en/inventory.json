@@ -22,7 +22,7 @@
     "recount": "Count again",
     "keepCounted": "Leave it at {{counted}}",
     "recountNotSavedTitle": "The recount wasn't saved",
-    "recountNotSaved": "The stock of {{item}} changed while you were counting. Count again and, before saving, check that the new total is what you counted."
+    "recountNotSaved": "The recorded stock of {{item}} is no longer what the screen showed. Count again and, before saving, check that the new total is what you counted."
   },
   "productTypes": {
     "recommended": "Recommended",

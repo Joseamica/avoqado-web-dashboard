@@ -22,7 +22,7 @@
     "recount": "Volver a contar",
     "keepCounted": "Dejar en {{counted}}",
     "recountNotSavedTitle": "No se guardó el recuento",
-    "recountNotSaved": "Las existencias de {{item}} cambiaron mientras contabas. Cuenta otra vez y, antes de guardar, revisa que el total nuevo sea lo que contaste."
+    "recountNotSaved": "La existencia registrada de {{item}} ya no es la que decía la pantalla. Cuenta otra vez y, antes de guardar, revisa que el total nuevo sea lo que contaste."
   },
   "productTypes": {
     "recommended": "Recomendado",

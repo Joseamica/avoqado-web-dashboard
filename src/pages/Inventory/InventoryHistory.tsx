@@ -25,7 +25,7 @@ import { FilterPill } from '@/components/filters/FilterPill'
 import { CheckboxFilterContent } from '@/components/filters/CheckboxFilterContent'
 import { ColumnCustomizer } from '@/components/filters/ColumnCustomizer'
 import { AmountFilterContent, DateFilterContent, type AmountFilter, type DateFilter } from '@/components/filters'
-import { Currency } from '@/utils/currency'
+import { aCentavos, Currency } from '@/utils/currency'
 import { entroEnCero, isFolioWaste, wasteCostDisplay, wasteUnrecordedOf } from './historyWaste'
 import { wasteReasonLabelKey } from '@/lib/inventoryWaste'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
@@ -238,7 +238,7 @@ function Historial() {
           totalCost = movement.totalCost || qty * unitCost || 0
         }
         // A centavos, como se lee: 0.300 kg a $25.01 dice «$7.50» y se encuentra con 7.50 (hz:5b427945:D3).
-        totalCost = Number(totalCost.toFixed(2))
+        totalCost = aCentavos(totalCost)
         switch (totalCostFilter.operator) {
           case 'gt':
             if (totalCost <= (totalCostFilter.value || 0)) return false
