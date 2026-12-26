@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { BadReviewSettingsDialog } from '@/components/Review/BadReviewSettingsCard'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
-import { resolvePermissions } from '@/lib/permissions/permissionDependencies'
 import { notificationCategories } from '@/lib/notifications/categories'
 import { DEFAULT_PAYMENT_LINK_BRANDING, DEFAULT_PAYMENT_LINK_SETTINGS } from '@/services/paymentLink.service'
 import { DEFAULT_RESERVATION_BRANDING } from '@/services/reservationBranding.service'
@@ -81,7 +80,7 @@ vi.mock('../Reservations/components/ReservationStaffConfiguration', () => ({ Res
 vi.setConfig({ testTimeout: 30_000 })
 configure({ asyncUtilTimeout: 10_000 })
 
-const PERMISOS_DEL_ROL = Array.from(resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.WAITER]))
+const PERMISOS_DEL_ROL = DEFAULT_PERMISSIONS[StaffRole.WAITER]
 const TIPO_DE_AVISO = notificationCategories[0].types[0].type
 const RECETA = {
   portionYield: 4,
