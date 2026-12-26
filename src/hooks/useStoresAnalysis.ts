@@ -3,8 +3,6 @@
  *
  * These hooks use venue-level endpoints (/venues/:venueId/stores-analysis/*)
  * which respect white-label role-based access control.
- *
- * Use these hooks for white-label pages instead of useOrganization hooks.
  */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'

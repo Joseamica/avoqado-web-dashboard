@@ -328,7 +328,7 @@ describe('TarjetasDePlanes con el Plan Básico', () => {
     const abrir = vi.spyOn(window, 'open').mockImplementation(() => null)
     const { onElegir } = pinta({ planBasico: BASICO })
     expect(screen.queryByRole('heading', { name: 'Enterprise' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '¿Cadena o varias sucursales? Habla con ventas' }))
+    await userEvent.click(screen.getByRole('button', { name: '¿Cadena o franquicia? Habla con ventas' }))
     expect(abrir).toHaveBeenCalledTimes(1)
     expect(decodeURIComponent(String(abrir.mock.calls[0][0]))).toContain('Hola, me interesa el plan Enterprise de Avoqado para mi negocio.')
     expect(onElegir).not.toHaveBeenCalled()
@@ -354,14 +354,14 @@ describe('TarjetasDePlanes con el Plan Básico', () => {
   it('con el cobro bloqueado el botón del Básico también queda apagado', () => {
     pinta({ planBasico: BASICO, bloqueado: true })
     expect(screen.getByRole('button', { name: 'Elegir Plan Básico' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: '¿Cadena o varias sucursales? Habla con ventas' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '¿Cadena o franquicia? Habla con ventas' })).toBeDisabled()
   })
 
   it('sin Básico siguen las 3 tarjetas en 3 columnas, Enterprise incluida, y sin enlace (regresión)', () => {
     pinta()
     expect(orden()).toEqual(['PRO', 'PREMIUM', 'ENTERPRISE'])
     expect(tarjeta('PRO').parentElement!.className).toContain('lg:grid-cols-3')
-    expect(screen.queryByRole('button', { name: /Cadena o varias sucursales/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Cadena o franquicia/ })).not.toBeInTheDocument()
   })
 })
 
