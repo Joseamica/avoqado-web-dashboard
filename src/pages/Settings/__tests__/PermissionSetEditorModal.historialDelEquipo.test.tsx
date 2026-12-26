@@ -110,3 +110,19 @@ describe('sinHistorialDelEquipo — la marca del guardado', () => {
     expect(sinHistorialDelEquipo(['*:*'], catalogo)).toBe(false)
   })
 })
+
+// hz:828283a6:D8, auditoría r1 #1: sin ninguna casilla marcada, un nombre viejo guardado dejaba guardar un conjunto que no da nada.
+describe('Conjuntos de permisos — sólo quedan casillas sin uso', () => {
+  it('no se puede guardar vacío, y con algo que sí da acceso lo viejo se conserva', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { unmount } = render(
+      <QueryClientProvider client={qc}>
+        <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto(['tpv-devices:manage'])} venueId="v-1" />
+      </QueryClientProvider>,
+    )
+    await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA)
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
+    unmount()
+    expect((await guardar(['home:read', 'tpv-devices:manage'])).permissions).toContain('tpv-devices:manage')
+  })
+})

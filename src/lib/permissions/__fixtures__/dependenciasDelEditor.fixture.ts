@@ -71,6 +71,7 @@ export const DEPENDENCIAS_DEL_EDITOR: Readonly<Record<string, readonly string[]>
   'role-config:update': ['role-config:read'],
 
   // Aparatos
+  'cash-registers:manage': ['tpv:read'],
   'tpv:create': ['tpv:read'],
   'tpv:update': ['tpv:read'],
   'tpv:delete': ['tpv:read'],
@@ -81,7 +82,7 @@ export const DEPENDENCIAS_DEL_EDITOR: Readonly<Record<string, readonly string[]>
   'tpv:command:shutdown': ['tpv:read'],
   'tpv:command:config': ['tpv:read'],
   'tpv:command:wipe': ['tpv-factory-reset:execute'],
-  'tpv:command:bulk': ['tpv:read', 'tpv-commands:bulk'],
+  'tpv:command:bulk': ['tpv:command'],
   'tpv-factory-reset:execute': ['tpv:read'],
   'tpv-settings:read': ['tpv:read'],
   'tpv-settings:update': ['tpv-settings:read'],
