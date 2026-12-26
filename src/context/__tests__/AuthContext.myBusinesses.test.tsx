@@ -129,15 +129,19 @@ describe('/my-businesses', () => {
   })
 
   it.each([
-    ['el campo no viaja', {}],
-    ['entra a un solo negocio', { businessPanel: { entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations: [] } }],
-    ['entra a donde entraba', { businessPanel: { entry: null, organizations: [] } }],
-  ])('/my-businesses regresa a "/" si no le toca: %s', async (_, panel) => {
+    ['el campo no viaja', {}, '/venues/centro/home'],
+    [
+      'tiene un solo negocio',
+      { businessPanel: { entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations: [] } },
+      '/organizations/a',
+    ],
+    ['entra a su sucursal', { businessPanel: { entry: null, organizations: [] } }, '/venues/centro/home'],
+  ])('/my-businesses regresa a "/" si no le toca: %s', async (_, panel, destino) => {
     h.getAuthStatus.mockResolvedValue(sesion(panel))
     const router = pintar(['/my-businesses'])
-    // En «/» el AuthContext la lleva a donde entra hoy.
-    await waitFor(() => expect(router.state.location.pathname).toBe('/venues/centro/home'))
-    expect(screen.queryByText(/PANEL/)).toBeNull()
+    // En «/» el AuthContext la lleva a donde entra.
+    await waitFor(() => expect(router.state.location.pathname).toBe(destino))
+    expect(screen.queryByText(/PANEL ALL/)).toBeNull()
   })
 
   it('si el campo llegó null, se queda y lo vuelve a pedir', async () => {

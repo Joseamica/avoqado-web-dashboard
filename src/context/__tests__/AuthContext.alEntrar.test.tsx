@@ -1,0 +1,205 @@
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, Outlet, RouterProvider, useParams } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+/**
+ * A dónde llega cada quien al entrar: con la contraseña, con la sesión ya abierta («/» y «/login») o por la liga corta «/go/home». El
+ * `AuthProvider`, el resolvedor y los porteros son los de verdad; sólo se finge el SERVIDOR. Nombres inventados.
+ */
+const h = vi.hoisted(() => ({ getAuthStatus: vi.fn(), login: vi.fn() }))
+vi.mock('@/services/auth.service', async () => ({
+  ...(await vi.importActual<object>('@/services/auth.service')),
+  getAuthStatus: () => h.getAuthStatus(),
+  login: () => h.login(),
+}))
+vi.mock('@/lib/posthog', () => ({ track: vi.fn(), identifyUser: vi.fn(), resetUser: vi.fn() }))
+vi.mock('@/services/liveDemo.service', () => ({ isLiveDemoEnvironment: () => false }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }), toast: vi.fn() }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
+vi.mock('@/features/master-catalog/use-master-catalog-access', () => ({
+  useMasterCatalogAccess: () => ({ access: {}, isLoading: false, canRead: false, canMutateContent: false, reasonCode: 'NO' }),
+}))
+
+import { AuthProvider, useAuth } from '../AuthContext'
+import { AdminProtectedRoute } from '@/routes/AdminProtectedRoute'
+import { DashboardRouteResolver } from '@/routes/DashboardRouteResolver'
+import { MasterCatalogProtectedRoute } from '@/routes/MasterCatalogProtectedRoute'
+import { OwnerProtectedRoute } from '@/routes/OwnerProtectedRoute'
+
+const sucursal = (slug: string, role: string, extra: object = {}) => ({
+  id: `id-${slug}`,
+  name: slug,
+  slug,
+  organizationId: 'a',
+  organization: { id: 'a', name: 'Negocio Norte' },
+  role,
+  status: 'ACTIVE',
+  ...extra,
+})
+// Marca blanca sin Inicio: su primera pantalla es la primera de su menú.
+const MARCA_BLANCA = {
+  modules: [
+    {
+      enabled: true,
+      module: { code: 'WHITE_LABEL_DASHBOARD' },
+      config: {
+        enabledFeatures: [{ code: 'SERIALIZED_STOCK' }],
+        navigation: { items: [{ featureCode: 'SERIALIZED_STOCK', order: 1 }] },
+      },
+    },
+  ],
+}
+const CENTRO = sucursal('centro', 'OWNER')
+const LAGO = sucursal('lago', 'OWNER')
+const panel = (entry: object | null) => ({ businessPanel: { entry, organizations: [] } })
+const TODOS = panel({ kind: 'ALL' })
+const UNO = panel({ kind: 'ORGANIZATION', organizationId: 'a' })
+
+const sesion = (user: object, allVenues: object[] = []) => ({
+  authenticated: true,
+  user: { id: 'u1', email: 'a@b.c', emailVerified: true, role: 'OWNER', onboardingCompleted: true, venues: [CENTRO, LAGO], ...user },
+  allVenues,
+})
+
+const Sucursal = () => <div>activa: {useAuth().activeVenue?.slug + ' en ' + useParams().slug}</div>
+const Entrar = () => {
+  const { login } = useAuth()
+  return <button onClick={() => login({ email: 'a@b.c', password: 'x' } as never)}>ENTRAR</button>
+}
+const pintar = (ruta: string) => {
+  const router = createMemoryRouter(
+    [
+      {
+        element: (
+          <AuthProvider>
+            <Outlet />
+          </AuthProvider>
+        ),
+        children: [
+          { path: '/login', element: <Entrar /> },
+          { path: '/go', element: <DashboardRouteResolver /> },
+          { path: '/go/*', element: <DashboardRouteResolver /> },
+          { path: '/organizations/:orgId/master-catalog', element: <MasterCatalogProtectedRoute /> },
+          { path: '/organizations/:orgId', element: <OwnerProtectedRoute />, children: [{ index: true, element: null }] },
+          { path: '/venues/:slug/ajustes', element: <AdminProtectedRoute /> },
+          { path: '/venues/:slug/*', element: <Sucursal /> },
+          { path: '*', element: null },
+        ],
+      },
+    ],
+    { initialEntries: [ruta] },
+  )
+  let saltos = 0
+  router.subscribe(() => void saltos++)
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={cliente}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return { router, cliente, saltos: () => saltos }
+}
+const reposa = () => act(() => new Promise(r => setTimeout(r, 120)))
+const donde = ({ router }: ReturnType<typeof pintar>) => router.state.location.pathname + router.state.location.search
+/** Llega, y ahí se queda: ningún salto de más ni ida y vuelta. */
+const llegaA = async (app: ReturnType<typeof pintar>, ruta: string) => {
+  await waitFor(() => expect(donde(app)).toBe(ruta))
+  const antes = app.saltos()
+  await reposa()
+  expect(donde(app)).toBe(ruta)
+  expect(app.saltos()).toBe(antes)
+}
+const conContrasena = async (respuesta: object, ruta = '/login') => {
+  h.getAuthStatus.mockResolvedValue({ authenticated: false, user: null })
+  h.login.mockImplementation(async () => {
+    h.getAuthStatus.mockResolvedValue(respuesta)
+    return {}
+  })
+  const app = pintar(ruta)
+  await userEvent.click(await screen.findByText('ENTRAR'))
+  return app
+}
+
+beforeEach(() => {
+  // El `localStorage` de src/test/setup.ts no guarda nada, y la última sucursal usada es parte del caso.
+  const guardado = new Map<string, string>()
+  vi.mocked(localStorage.getItem).mockImplementation(k => guardado.get(k) ?? null)
+  vi.mocked(localStorage.setItem).mockImplementation((k, v) => void guardado.set(k, v))
+  localStorage.setItem('avoqado_current_venue_slug', 'lago')
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+})
+
+describe('A dónde llega al entrar', () => {
+  const TIENDA = sucursal('tienda', 'OWNER', MARCA_BLANCA)
+  const ALTA = sucursal('alta', 'OWNER', { status: 'ONBOARDING' })
+  const PUESTOS = [sucursal('caja', 'CASHIER'), sucursal('gerencia', 'MANAGER')]
+
+  it.each<[string, object, string, string?]>([
+    ['dueño con varios negocios', sesion(TODOS), '/my-businesses'],
+    ['dueño con varias sucursales de un solo negocio', sesion(UNO), '/organizations/a'],
+    ['dueño con una sola que ya vende, abriendo otra', sesion({ ...panel(null), venues: [CENTRO, ALTA] }), '/venues/centro/home'],
+    ['dueño de una sola sucursal', sesion({ venues: [CENTRO] }), '/venues/centro/home'],
+    ['gerente en una, cajera en otra', sesion({ role: 'MANAGER', venues: PUESTOS }), '/venues/gerencia/home'],
+    ['dueño del negocio cuya ficha no es de dueño', sesion({ role: 'ADMIN', venues: [sucursal('x', 'ADMIN')] }), '/venues/x/home'],
+    ['SUPERADMIN', sesion({ role: 'SUPERADMIN', venues: [] }, [CENTRO, LAGO]), '/superadmin', '/venues/lago/home'],
+    ['marca blanca sin Inicio', sesion({ ...panel(null), venues: [TIENDA] }), '/wl/venues/tienda/stock', '/wl/venues/tienda/home'],
+    ['alta sin terminar', sesion({ onboardingCompleted: false, wizardVersion: 2, venues: [ALTA] }), '/setup'],
+    ['SERVIDOR viejo: sin el campo', sesion({}), '/venues/lago/home'],
+    ['el SERVIDOR no lo pudo leer', sesion({ businessPanel: null }), '/venues/lago/home'],
+  ])('%s', async (_, respuesta, destino, porGo = destino) => {
+    await llegaA(await conContrasena(respuesta), destino)
+    for (const ruta of ['/', '/login', '/go/home']) {
+      document.body.innerHTML = ''
+      h.getAuthStatus.mockResolvedValue(respuesta)
+      await llegaA(pintar(ruta), ruta === '/go/home' ? porGo : destino)
+    }
+  })
+
+  it('returnTo gana: con contraseña y con la sesión ya abierta', async () => {
+    const guardada = '/login?returnTo=' + encodeURIComponent('/venues/centro/orders?page=2')
+    await llegaA(await conContrasena(sesion(TODOS), guardada), '/venues/centro/orders?page=2')
+    await llegaA(pintar(guardada), '/venues/centro/orders?page=2')
+  })
+
+  it('recargar o abrir una liga guardada la deja donde está', async () => {
+    h.getAuthStatus.mockResolvedValue(sesion(TODOS))
+    await llegaA(pintar('/venues/centro/orders'), '/venues/centro/orders')
+    await llegaA(pintar('/go/reports/sales?day=1'), '/venues/lago/reports/sales?day=1')
+  })
+
+  it('un negocio que ya no es suyo no la deja dando vueltas: cae en el suyo', async () => {
+    h.getAuthStatus.mockResolvedValue(sesion(panel({ kind: 'ORGANIZATION', organizationId: 'ajeno' })))
+    await llegaA(pintar('/'), '/organizations/a')
+  })
+})
+
+describe('con una sucursal ya abierta, «/» regresa a esa sucursal', () => {
+  const enCentro = async (respuesta = sesion(TODOS)) => {
+    h.getAuthStatus.mockResolvedValue(respuesta)
+    const app = pintar('/venues/centro/menu')
+    await screen.findByText('activa: centro en centro')
+    return app
+  }
+
+  it.each([
+    ['guardar una categoría desde el resumen del menú', '/'],
+    ['una pantalla negada', '/venues/centro/ajustes'],
+    ['el catálogo maestro negado', '/organizations/a/master-catalog'],
+  ])('%s', async (_, ruta) => {
+    // En otra pestaña usó Lago; en la de Centro es cajera, así que «ajustes» se le niega.
+    const app = await enCentro(sesion({ ...TODOS, venues: [{ ...CENTRO, role: 'CASHIER' }, LAGO] }))
+    await act(() => app.router.navigate(ruta))
+    await llegaA(app, '/venues/centro/home')
+  })
+
+  it('si ya no es suya, llega a otra de las suyas', async () => {
+    const app = await enCentro()
+    await act(() => app.router.navigate('/my-businesses'))
+    h.getAuthStatus.mockResolvedValue(sesion({ venues: [LAGO] }))
+    await act(() => app.cliente.refetchQueries())
+    await act(() => app.router.navigate('/'))
+    await llegaA(app, '/venues/lago/home')
+  })
+})

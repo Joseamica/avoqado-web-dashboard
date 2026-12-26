@@ -335,6 +335,27 @@ describe('Invitación abierta por otras personas con sesión', () => {
     await caeEn('/venues/la-que-invita/home')
   })
 
+  it('🔴 aceptar una invitación abre la sucursal que invitó, no el panel de quien ya es dueña de varias', async () => {
+    const DUENA_DE_VARIAS = {
+      ...CON_SUCURSAL_ACTIVA,
+      role: 'OWNER',
+      businessPanel: { entry: { kind: 'ALL' }, organizations: [] },
+      venues: [{ ...OTRA_ACTIVA, role: 'OWNER' }],
+    }
+    abrir('/invite/tok-1', { sesion: DUENA_DE_VARIAS, invitacion: { requirePin: false } })
+    await userEvent.click(await botonDeAceptar())
+    await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('🔴 y si es una marca blanca sin Inicio, en la primera pantalla de su menú', async () => {
+    const config = { enabledFeatures: [], navigation: { items: [{ featureCode: 'SERIALIZED_STOCK', order: 1 }] } }
+    const modules = [{ enabled: true, module: { code: 'WHITE_LABEL_DASHBOARD' }, config }]
+    const laQueInvita = { ...LA_QUE_INVITA, modules }
+    abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false }, laQueInvita })
+    await userEvent.click(await botonDeAceptar())
+    await caeEn('/wl/venues/la-que-invita/stock')
+  })
+
   // hz:99e19f75:D15. Aceptar no toca la sesión: seguía siendo la del otro negocio y «Menú» o la ficha daban 404 hasta volver a entrar.
   // La conexión en vivo tampoco se enteraba: se reabre DESPUÉS del cambio, con las cookies nuevas.
   it('🔴 la sesión se cambia a la sucursal que invitó antes de entrar', async () => {
