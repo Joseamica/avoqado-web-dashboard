@@ -269,6 +269,8 @@
       },
       "leftOpen": "Sus {{amount}} quedan sin decidir: pide a un gerente que conteste en la reservación.",
       "notSaved": "No se guardó qué hacer con su dinero. Revisa la reservación.",
+      "alreadyKept": "Ya habían contestado: el negocio se los queda.",
+      "alreadyRefunding": "Ya habían contestado: se le devuelven.",
       "save": "Guardar respuesta",
       "came": "Sí vino",
       "back": "Regresar"

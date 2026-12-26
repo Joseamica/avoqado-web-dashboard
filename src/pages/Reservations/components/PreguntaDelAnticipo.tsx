@@ -130,7 +130,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
           : reservationService.markNoShow(venueId, id, true))
         pintar({ ...contestada, ...comoQuedo(marcada) })
         const title = t('toasts.noShowSuccess')
-        return (deposit && avisoSinGuardar(t, marcada, title)) || { title }
+        return (deposit && avisoSinGuardar(t, marcada, title, deposit)) || { title }
       },
     },
   ]

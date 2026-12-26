@@ -269,6 +269,8 @@
       },
       "leftOpen": "Their {{amount}} stays undecided: ask a manager to answer in the booking.",
       "notSaved": "What to do with their money wasn't saved. Check the booking.",
+      "alreadyKept": "Someone had already answered: the business keeps it.",
+      "alreadyRefunding": "Someone had already answered: it's being refunded.",
       "save": "Save answer",
       "came": "They came",
       "back": "Back"

@@ -226,7 +226,7 @@ function FichaDeReserva() {
     onSuccess: (marcada, deposit) => {
       pintarComoQuedo(marcada)
       const title = t('toasts.noShowSuccess')
-      toast((deposit && avisoSinGuardar(t, marcada, title)) || { title })
+      toast((deposit && avisoSinGuardar(t, marcada, title, deposit)) || { title })
       setShowNoShowDialog(false)
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
@@ -279,7 +279,7 @@ function FichaDeReserva() {
     onSuccess: (cancelada, { deposit }) => {
       pintarComoQuedo(cancelada)
       const title = t('toasts.cancelSuccess')
-      toast((deposit && avisoSinGuardar(t, cancelada, title)) || { title })
+      toast((deposit && avisoSinGuardar(t, cancelada, title, deposit)) || { title })
       setShowCancelDialog(false)
       setCancelReason('')
       releerTodo(cancelada.id)

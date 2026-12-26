@@ -120,6 +120,23 @@ const opcion = (texto: string) => screen.queryByRole('radio', { name: new RegExp
 const opciones = () => screen.queryAllByRole('radio').map(r => (r.closest('label') ?? r).textContent)
 const avisos = () => toast.mock.calls.map(([aviso]) => aviso.title)
 const marcadas = () => screen.queryAllByRole('radio', { checked: true })
+/** De dos que contestan gana la primera: el SERVIDOR contesta 200 con lo de ella. */
+const DE_DOS_GANA_LA_PRIMERA: [string, string, Partial<Reservation>, object][] = [
+  [
+    'mandó devolverlo y ya se los habían quedado',
+    DEVOLVER,
+    { depositStatus: 'FORFEITED' },
+    { description: 'Ya habían contestado: el negocio se los queda.', variant: 'destructive' },
+  ],
+  [
+    'mandó quedárselos y ya habían pedido devolverlo',
+    QUEDAR,
+    { refundStatus: 'PENDING' },
+    { description: 'Ya habían contestado: se le devuelven.', variant: 'destructive' },
+  ],
+  ['quedó como lo mandó: devolverlo', DEVOLVER, { refundStatus: 'PENDING' }, {}],
+  ['quedó como lo mandó: quedárselos', QUEDAR, { depositStatus: 'FORFEITED' }, {}],
+]
 /** Ya no vuelve a contestar: lo que se ve sale de lo que dejó la acción, no de releer. */
 const relecturaDetenida = () => svc.getReservation.mockReturnValue(new Promise(() => {}))
 const cerrada = () => waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
@@ -270,6 +287,15 @@ describe('Cancelar una cita que el cliente ya pagó en línea', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(screen.getByRole('region', { name: QUE_HACEMOS })).toBeTruthy()
     expect(svc.cancelReservation).not.toHaveBeenCalled()
+  })
+
+  it.each(DE_DOS_GANA_LA_PRIMERA)('%s: el aviso dice lo que quedó', async (_caso, respuesta, extra, dice) => {
+    await abrirFicha(cita(pregunta(['REFUND', 'KEEP'])))
+    svc.cancelReservation.mockImplementation(cancelada(extra))
+    await abrirCancelar()
+    fireEvent.click(opcion(respuesta)!)
+    fireEvent.click(confirmar())
+    await waitFor(() => expect(toast.mock.calls).toEqual([[{ title: 'Reservación cancelada', ...dice }]]))
   })
 
   it('se canceló, pero su dinero sigue sin decidir: lo dice', async () => {
@@ -521,6 +547,14 @@ describe('La ficha pregunta por lo que ya pagó', () => {
       expect(svc.getReservation).toHaveBeenCalledTimes(2)
       expect(panel()).toBeNull()
       expect(screen.queryByRole('button', { name: 'No se presentó' })).toBeNull()
+    })
+
+    it.each(DE_DOS_GANA_LA_PRIMERA)('%s: el aviso dice lo que quedó', async (_caso, respuesta, extra, dice) => {
+      await abrir()
+      svc.markNoShow.mockImplementation(queda({ status: 'NO_SHOW', ...extra }, false))
+      fireEvent.click(opcion(respuesta)!)
+      fireEvent.click(aceptar())
+      await waitFor(() => expect(toast.mock.calls).toEqual([[{ title: MARCADA, ...dice }]]))
     })
 
     it('la marcó, pero lo de su dinero no se guardó (perdió el permiso en ese rato): lo dice y relee', async () => {
