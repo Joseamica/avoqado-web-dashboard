@@ -46,6 +46,29 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     }
   })
 
+  it('la checada guardada sin internet que no se pudo registrar dice cuál era y por qué, en español y en inglés', () => {
+    // `checadorDelPos.service.ts` guarda `{ tipo, razon, hora, llave, aparato }` (hz:45c542ef:D4).
+    for (const b of [es, en]) {
+      const { detailKeys, detailValues } = b.activityLog
+      for (const texto of [
+        ...['tipo', 'razon', 'hora', 'llave', 'aparato'].map(k => (detailKeys as Record<string, string>)[k]),
+        ...['ENTRADA', 'SALIDA', 'FIN_DESCANSO'].map(v => (detailValues.tipo_TimeEntry as Record<string, string>)[v]),
+        ...[
+          'DESCANSO_POR_REVISAR',
+          'YA_TIENE_SALIDA',
+          'SALIDA_SE_ENCIMA',
+          'SALIDA_ANTES_DE_ENTRADA',
+          'HORA_FUERA_DE_RANGO',
+          'PERSONA_DADA_DE_BAJA',
+          'ATTENDANCE_DISABLED',
+          'LLAVE_REUSADA',
+        ].map(v => (detailValues.razon_TimeEntry as Record<string, string>)[v]),
+      ]) {
+        expect(texto).toEqual(expect.stringMatching(/\S/))
+      }
+    }
+  })
+
   it('el dinero que siguió a sus productos y la cuenta que se juntó sola se leen en español y en inglés', () => {
     // `cuentaUnida.ts` guarda `{ cuentaPedida, paymentId, importe }` (pesos); `mergeOrders`, `{ sourceOrderNumber, deshacerSeparacion, motivo }` (hz:14c40593:D4).
     for (const b of [es, en]) {

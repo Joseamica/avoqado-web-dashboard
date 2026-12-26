@@ -1479,6 +1479,8 @@
       "mpUserId": "Cuenta de Mercado Pago",
       "eventIds": "Avisos de Mercado Pago",
       "intentos": "Intentos",
+      "hora": "Hora",
+      "llave": "Referencia",
       "razon": "Razón",
       "previous": "Antes",
       "impresion": "Impresión",
@@ -2905,6 +2907,7 @@
       "TIME_ENTRY_FORGOTTEN_CLOCKOUT": "Salida olvidada: la checada se cerró sola",
       "TIME_ENTRY_FORGOTTEN_CLOCKOUT_CORRECTED": "Salida olvidada corregida",
       "TIME_ENTRY_LATE_CLOCKOUT_NOT_USED": "Salida que llegó tarde y no se usó",
+      "TIME_ENTRY_OFFLINE_REJECTED": "Checada guardada sin internet que no se pudo registrar",
       "TIME_ENTRY_AUTO_CLOCKOUT_REPLACED": "Salida automática reemplazada por la real",
       "TIME_ENTRY_REJECTED": "Checada rechazada",
       "TIME_ENTRY_VALIDATION_RESET": "Validación de entrada de tiempo restablecida",
@@ -3073,6 +3076,21 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geovalla borrada"
     },
     "detailValues": {
+      "tipo_TimeEntry": {
+        "ENTRADA": "Entrada",
+        "SALIDA": "Salida",
+        "FIN_DESCANSO": "Fin de descanso"
+      },
+      "razon_TimeEntry": {
+        "DESCANSO_POR_REVISAR": "Empezó un descanso casi a la misma hora: revisa sus descansos en Asistencia",
+        "YA_TIENE_SALIDA": "Ese turno ya tenía su salida",
+        "SALIDA_SE_ENCIMA": "Se encima con otro turno suyo",
+        "SALIDA_ANTES_DE_ENTRADA": "Es de antes de su entrada",
+        "HORA_FUERA_DE_RANGO": "No se pudo saber a qué hora se hizo",
+        "PERSONA_DADA_DE_BAJA": "A esa hora ya no trabajaba en esta sucursal",
+        "ATTENDANCE_DISABLED": "El reloj checador estaba apagado",
+        "LLAVE_REUSADA": "La referencia ya era de otra checada"
+      },
       "answer": {
         "NOT_CHARGED": "Todavía no le cobramos",
         "CHARGED_REMAINDER": "Le cobramos sólo lo que faltaba",
