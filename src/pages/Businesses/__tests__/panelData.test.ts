@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Cifras, PanelDeNegocios, RenglonDeSucursal } from '@/services/businessPanel.service'
-import { ordenarYBuscar, renglonesPorNegocio } from '../panelData'
+import { faltanDe, negocioDe, ordenarYBuscar, porAbrirLlamadas, renglonesPorNegocio } from '../panelData'
 
 const cifras = (netSales: number, o: Partial<Cifras> = {}): Cifras => ({
   netSales,
@@ -117,6 +117,24 @@ describe('renglonesPorNegocio', () => {
     ])
   })
 
+  it('no compara dólares con pesos: primero por moneda, y en cada una la que más vende', () => {
+    const venues = [
+      sucursal('Uno', { current: cifras(100) }),
+      sucursal('Dólar', { currency: 'USD', current: cifras(900) }),
+      sucursal('Dos', { organizationId: 'b', current: cifras(500) }),
+      sucursal('Sin leer', { current: null }),
+      sucursal('Otro dólar', { currency: 'USD', organizationId: 'b', current: cifras(950) }),
+    ]
+
+    expect(nombres(ordenarYBuscar(venues, 'sales', ''))).toEqual(['Dos', 'Uno', 'Sin leer', 'Otro dólar', 'Dólar'])
+    expect(renglonesPorNegocio(panel(venues.filter(v => v.current))).map(f => [f.name, f.currency])).toEqual([
+      ['Negocio B', 'MXN'],
+      ['Negocio A', 'MXN'],
+      ['Negocio B', 'USD'],
+      ['Negocio A', 'USD'],
+    ])
+  })
+
   it('las never_sold no se listan y se cuentan', () => {
     const porAbrir = { state: 'never_sold' as const, current: cifras(0, { transactions: 0 }), compare: cifras(0, { transactions: 0 }) }
     const venues = [sucursal('Uno'), sucursal('Nueva', porAbrir), sucursal('Otra', { ...porAbrir, organizationId: 'b' })]
@@ -127,7 +145,27 @@ describe('renglonesPorNegocio', () => {
       ['Negocio B', [], 1],
     ])
     expect(nombres(ordenarYBuscar(venues, 'sales', ''))).toEqual(['Uno'])
+    expect(nombres(porAbrirLlamadas(venues, ''))).toEqual(['Nueva', 'Otra'])
+    expect(nombres(porAbrirLlamadas(venues, ' NUEVA'))).toEqual(['Nueva'])
+    expect(porAbrirLlamadas(venues, 'uno')).toEqual([])
   })
+})
+
+it('faltanDe: las de esa moneda que no se leyeron', () => {
+  const leido = panel([sucursal('Uno'), sucursal('Dos'), sucursal('Tres', { currency: 'USD' })])
+  leido.incomplete = ['id-Dos', 'id-Tres']
+
+  expect(nombres(faltanDe(leido, 'MXN'))).toEqual(['Dos'])
+  expect(nombres(faltanDe(leido, 'USD'))).toEqual(['Tres'])
+  expect(faltanDe(leido, 'EUR')).toEqual([])
+})
+
+it('negocioDe: el nombre sólo si hay más de uno que distinguir', () => {
+  const dos = panel([])
+  expect(negocioDe(dos, 'b')).toBe('Negocio B')
+  expect(negocioDe(dos, 'z')).toBeNull()
+  expect(negocioDe(dos, undefined)).toBeNull()
+  expect(negocioDe({ ...dos, organizations: dos.organizations.slice(0, 1) }, 'a')).toBeNull()
 })
 
 describe('ordenarYBuscar', () => {

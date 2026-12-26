@@ -33,7 +33,16 @@ function mayorPrimero<T extends { name: string }>(filas: T[], cifra: (fila: T) =
   })
 }
 
-const ventasNetas = (fila: { current: Cifras | null }) => fila.current?.netSales ?? null
+/** La que más vende primero, moneda por moneda (en el orden en que llegan, el de los totales): dólares y pesos no se comparan. */
+function porVentas<T extends { name: string; currency: string; current: Cifras | null }>(filas: T[]): T[] {
+  const monedas = [...new Set(filas.map(f => f.currency))]
+  return monedas.flatMap(m =>
+    mayorPrimero(
+      filas.filter(f => f.currency === m),
+      f => f.current?.netSales ?? null,
+    ),
+  )
+}
 
 /** Suma en centavos. Con una sola sin leer no hay total: una suma corta mentiría. */
 function sumar(lista: (Cifras | null)[]): Cifras | null {
@@ -72,12 +81,25 @@ export function renglonesPorNegocio(panel: PanelDeNegocios): NegocioDelPanel[] {
     current: sumar(suyas.map(v => v.current)),
     compare: sumar(suyas.map(v => v.compare)),
   }))
-  return mayorPrimero<NegocioDelPanel>(negocios, ventasNetas)
+  return porVentas(negocios)
 }
 
-const CIFRA_DEL_ORDEN: Record<OrdenDeSucursales, (v: RenglonDeSucursal) => number | null> = {
-  sales: ventasNetas,
-  // 'change' y 'lastSale' van en negativo: «mayor primero» deja arriba el problema (la que más baja, la que lleva más sin vender).
+/** El nombre del negocio, si hay más de uno que distinguir. */
+export const negocioDe = ({ organizations }: Pick<PanelDeNegocios, 'organizations'>, organizationId: string | undefined): string | null =>
+  organizations.length > 1 ? (organizations.find(o => o.id === organizationId)?.name ?? null) : null
+
+/** Las sucursales de esa moneda que no se pudieron leer: su total no las trae. */
+export const faltanDe = (panel: PanelDeNegocios, currency: string): RenglonDeSucursal[] =>
+  panel.venues.filter(v => v.currency === currency && panel.incomplete.includes(v.venueId))
+
+const seLlama = (texto: string) => (v: RenglonDeSucursal) => includesNormalized(v.name, texto.trim())
+
+/** Las que nunca han vendido no se listan; quien busca una por su nombre tiene que saber que existe. */
+export const porAbrirLlamadas = (venues: RenglonDeSucursal[], texto: string): RenglonDeSucursal[] =>
+  venues.filter(v => !seLista(v)).filter(seLlama(texto))
+
+// En negativo: «mayor primero» deja arriba el problema (la que más baja, la que lleva más sin vender).
+const CIFRA_DEL_ORDEN: Record<Exclude<OrdenDeSucursales, 'sales'>, (v: RenglonDeSucursal) => number | null> = {
   change: v => {
     const cambio = cambioDeCifra(v.current?.netSales, v.compare?.netSales)
     return typeof cambio === 'number' ? -cambio : null // 'nuevo' (contra $0) no es una cifra comparable
@@ -86,10 +108,9 @@ const CIFRA_DEL_ORDEN: Record<OrdenDeSucursales, (v: RenglonDeSucursal) => numbe
 }
 
 export function ordenarYBuscar(venues: RenglonDeSucursal[], orden: OrdenDeSucursales, texto: string): RenglonDeSucursal[] {
-  const buscado = texto.trim()
-  const filas = venues.filter(v => seLista(v) && includesNormalized(v.name, buscado))
+  const filas = venues.filter(seLista).filter(seLlama(texto))
+  if (orden === 'sales') return porVentas(filas)
   const ordenadas = mayorPrimero(filas, CIFRA_DEL_ORDEN[orden])
-  if (orden === 'sales') return ordenadas
-  // En «cambio» y «última venta» arriba va el problema de hoy: una suspendida o cerrada va al final.
+  // Arriba va el problema de hoy: una suspendida o cerrada va al final.
   return [...ordenadas.filter(v => v.state === 'open'), ...ordenadas.filter(v => v.state !== 'open')]
 }
