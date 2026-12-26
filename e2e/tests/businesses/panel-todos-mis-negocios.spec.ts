@@ -75,6 +75,12 @@ function panel(venues: MockSessionVenue[], url: string) {
       compare: cifras(8_000),
       lastSaleAt: '2027-01-15T21:58:00Z',
     })),
+    venueOptions: venues.map(v => ({
+      venueId: v.id,
+      name: v.name,
+      organizationName: negociosDe(venues).find(n => n.id === v.organizationId)!.name,
+      closed: false,
+    })),
     venuesTotal: venues.length,
     truncated: false,
     incomplete: [],

@@ -81,6 +81,8 @@ export interface PanelDeNegocios {
   series: { unit: Cubeta; currency: string; points: { key: string; current: number; compare: number | null }[] }[]
   organizations: { id: string; name: string }[]
   venues: RenglonDeSucursal[]
+  /** Todas las suyas, también las cerradas: no cambian con las fechas ni con las que se pidan. */
+  venueOptions: { venueId: string; name: string; organizationName: string; closed: boolean }[]
   venuesTotal: number
   truncated: boolean
   /** venueIds cuya cifra no se pudo leer. */

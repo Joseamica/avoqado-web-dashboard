@@ -6,7 +6,7 @@ import { getBusinessPanel, type PanelDeNegocios, type PanelQuery, type PanelScop
 
 export type { PanelQuery, PanelScope }
 
-export function useBusinessPanel(scope: PanelScope, query: PanelQuery, enabled = true) {
+export function useBusinessPanel(scope: PanelScope, query: PanelQuery) {
   const { user } = useAuth()
   // Con la persona: si en esta pestaña entra otra, las cifras de la anterior no son suyas.
   const alcance = `${user?.id}:${scope.kind === 'ORGANIZATION' ? scope.organizationId : 'ALL'}`
@@ -22,7 +22,6 @@ export function useBusinessPanel(scope: PanelScope, query: PanelQuery, enabled =
       }),
     // Como `keepPreviousData` (al cambiar fechas o sucursales se ve lo anterior), pero nunca las cifras de OTRO negocio.
     placeholderData: (anterior: PanelDeNegocios | null | undefined, consulta) => (consulta?.queryKey[1] === alcance ? anterior : undefined),
-    enabled,
     staleTime: 30_000,
     // «Atrás» después de un buen rato en una sucursal: con las cifras leídas la página ya tiene su altura y no pasa por «cargando».
     gcTime: Infinity,

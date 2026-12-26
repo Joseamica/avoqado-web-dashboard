@@ -61,27 +61,29 @@ function Panel({ scope, onOpenVenue }: Props) {
     [escribirVista],
   )
 
-  // Con unas sucursales elegidas la respuesta sólo trae ésas: el filtro ofrece las de la última lista completa, que es de unas fechas.
-  const [completo, setCompleto] = useState<{ panel: PanelDeNegocios; fechas: string } | null>(null)
-  // Todas las que han salido en alguna: una cerrada sólo viene en las fechas en que vendió, y al cambiarlas tiene que seguir elegida.
-  const [nombres, setNombres] = useState(new Map<string, string>())
-  // Lo elegido se pide tal cual: una cerrada que hoy no sale también es suya, y aquí nadie la conoce. La dirección puede traer una
-  // ajena, y con una sola el SERVIDOR no contesta nada: entonces se quitan las que nadie reconoce, una vez por selección.
-  const pedidas = vista.venueIds?.join()
+  // La dirección puede traer una que no es suya, y con una sola el SERVIDOR no contesta nada (403): se pide sin elegidas y, con la lista
+  // de las suyas, se quitan sólo las que no están ahí.
   const [rechazadas, setRechazadas] = useState<string>()
-  const suyas = completo ? nombres : new Set(enSesion.map(v => v.id))
-  const elegidas = pedidas === rechazadas ? vista.venueIds?.filter(id => suyas.has(id)) : vista.venueIds
-  const venueIds = elegidas?.length ? elegidas : undefined
+  const pedidas = vista.venueIds?.join()
+  const rechazada = !!pedidas && pedidas === rechazadas
   const { period, from, to } = vista
+  const lectura = useBusinessPanel(scope, { period, from, to, venueIds: rechazada ? undefined : vista.venueIds })
+  if (lectura.sinPermiso && pedidas && !rechazada) setRechazadas(pedidas)
+  // Ya llegó lo de las que quedaron: lo que siga es un cambio normal.
+  if (rechazadas && !rechazada && lectura.panel && !lectura.actualizando) setRechazadas(undefined)
+  const suyas = rechazada ? lectura.panel?.venueOptions : undefined
+  const quedan = suyas && vista.venueIds!.filter(id => suyas.some(o => o.venueId === id)).join()
+  useEffect(() => {
+    if (quedan !== undefined) escribirVista({ venueIds: quedan ? quedan.split(',') : undefined })
+  }, [quedan, escribirVista])
 
-  const lectura = useBusinessPanel(scope, { period, from, to, venueIds })
-  const { panel, estado, actualizando, noSeActualizo, reintentar, reintentando } = lectura
-  if (lectura.sinPermiso && pedidas !== rechazadas) setRechazadas(pedidas)
-  // Al recargar con unas elegidas todavía no hay lista completa: se pide una vez.
-  const todas = useBusinessPanel(scope, { period, from, to }, !!venueIds && !completo)
+  const { noSeActualizo, reintentar, reintentando } = lectura
+  // La suma de todas no es la de las que quedan: no se enseña mientras llega ésa.
+  const quitando = !!rechazadas && lectura.estado === 'listo' && (rechazada || lectura.actualizando)
+  const { panel, estado, actualizando } = quitando ? { panel: null, estado: 'cargando', actualizando: false } : lectura
 
   // La zona con que el SERVIDOR calculó las fechas: cuenta también las cerradas, que no siempre se ven.
-  const zona = (panel ?? completo?.panel)?.period.timezone ?? zonaValida(zonaDeLaMayoria(enSesion))
+  const zona = panel?.period.timezone ?? zonaValida(zonaDeLaMayoria(enSesion))
   const diaDe = (instante: Date) => fechaDelNegocio(instante, zona, HORA_DE_CORTE)
   const hoy = diaDe(new Date())
   // El día de negocio cambia a las 4:00 de cada sucursal, aunque nadie toque la pantalla ni haya red.
@@ -98,27 +100,8 @@ function Panel({ scope, onOpenVenue }: Props) {
   // Unas fechas que ya habían terminado cuando se leyeron siguen siendo ésas; «hoy», «ayer» o un mes a la mitad ya cambiaron. Decide lo que
   // se eligió: si un día del calendario era ayer, el SERVIDOR contesta `yesterday`, y sigue siendo ese día.
   const yaCambio = period === 'custom' ? terminados.some(dia => panel!.period.to >= dia) : deOtroDia
-  /** De qué día a qué día es lo elegido, visto en ese instante. */
-  const fechasEn = (instante: Date) => {
-    const suelto = diaDe(instante)
-      .minus({ days: period === 'yesterday' ? 1 : 0 })
-      .toISODate()!
-    return period === 'custom' ? [from!, to!] : [suelto, suelto]
-  }
-  const fechas = fechasEn(new Date())
-  const [desde, hasta] = fechas.map(d => DateTime.fromISO(d, { zone: zona }))
-
-  const entera = venueIds ? todas : lectura
-  if (entera.panel && !entera.actualizando) {
-    const suyasSon = fechasEn(new Date(entera.panel.asOf)).join()
-    if (entera.panel !== completo?.panel || suyasSon !== completo.fechas) {
-      setCompleto({ panel: entera.panel, fechas: suyasSon })
-      setNombres(new Map([...nombres, ...entera.panel.venues.map(v => [v.venueId, v.name] as const)]))
-    }
-  }
-  // Mientras la de todas no llega sólo se conocen las elegidas; al abrir el filtro se vuelve a pedir.
-  const opciones = completo?.panel ?? panel
-  const listaAlDia = completo?.fechas === fechas.join()
+  const suelto = hoy.minus({ days: period === 'yesterday' ? 1 : 0 })
+  const [desde, hasta] = period === 'custom' ? [from!, to!].map(d => DateTime.fromISO(d, { zone: zona })) : [suelto, suelto]
 
   // El SERVIDOR de antes no tiene esta ruta ni manda `businessPanel`, y «/» abre su sucursal. Con el campo, «/» regresaría aquí.
   if (lectura.sinRuta && scope.kind === 'ORGANIZATION' && user && user.businessPanel === undefined) return <Navigate to="/" replace />
@@ -139,7 +122,7 @@ function Panel({ scope, onOpenVenue }: Props) {
     const suyos = user?.businessPanel
     // Sólo tiene ése: no hay de cuál distinguirlo. Con otro que todavía no vende, la entrada también es de uno solo.
     if (suyos?.entry?.kind === 'ORGANIZATION' && suyos.organizations.length < 2) return t('title.one')
-    const conocidos = [...(suyos?.organizations ?? []), ...((panel ?? completo?.panel)?.organizations ?? [])]
+    const conocidos = [...(suyos?.organizations ?? []), ...(panel?.organizations ?? [])]
     return conocidos.find(o => o.id === scope.organizationId)?.name ?? t('venues.label')
   }
 
@@ -169,19 +152,8 @@ function Panel({ scope, onOpenVenue }: Props) {
               className="max-md:h-10"
             />
           </div>
-          {opciones && (opciones.venues.length > 1 || venueIds) && (
-            <PanelVenueFilter
-              panel={opciones}
-              nombres={nombres}
-              elegidas={venueIds}
-              esperando={!completo && todas.estado === 'cargando'}
-              alDia={listaAlDia}
-              cargando={!listaAlDia && entera.reintentando}
-              onAbrir={() => {
-                if (!listaAlDia) entera.reintentar()
-              }}
-              onElegir={venueIds => cambiarVista({ venueIds })}
-            />
+          {panel && panel.venueOptions.length > 1 && (
+            <PanelVenueFilter opciones={panel.venueOptions} elegidas={vista.venueIds} onElegir={venueIds => cambiarVista({ venueIds })} />
           )}
           <LeyendaDelCorte />
         </div>

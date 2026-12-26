@@ -77,6 +77,14 @@ const CENTRO = sucursal('Centro', { current: cifras(20_000, { unpaid: 6_240 }), 
 const JARDIN = sucursal('Jardín', { current: cifras(10_000), compare: cifras(12_000), lastSaleAt: '2027-01-15T17:40:00Z' })
 const PUERTO = sucursal('Puerto', { organizationId: 'b', current: cifras(18_250), compare: cifras(15_562) })
 
+/** En la lista del SERVIDOR salen todas las suyas, también las cerradas y sin importar qué se pidió. */
+const opcion = (v: RenglonDeSucursal) => ({
+  venueId: v.venueId,
+  name: v.name,
+  organizationName: v.organizationId === 'b' ? 'Negocio Sur' : 'Negocio Norte',
+  closed: v.state === 'closed',
+})
+
 // Viernes 15 de enero de 2027, 4:02 p. m. en Ciudad de México.
 const panel = (o: Partial<PanelDeNegocios> = {}): PanelDeNegocios => ({
   asOf: '2027-01-15T22:02:00Z',
@@ -109,6 +117,7 @@ const panel = (o: Partial<PanelDeNegocios> = {}): PanelDeNegocios => ({
     { id: 'b', name: 'Negocio Sur' },
   ],
   venues: [CENTRO, JARDIN, PUERTO],
+  venueOptions: [CENTRO, JARDIN, PUERTO].map(opcion),
   venuesTotal: 3,
   truncated: false,
   incomplete: [],
@@ -1129,202 +1138,115 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
     expect(tabla().getByRole('combobox', { name: 'Ordenar' })).toHaveTextContent('Más ventas')
   })
 
-  describe('una liga con sucursales que no son suyas', () => {
-    /** Como el SERVIDOR: con una sola ajena no contesta nada. */
-    const sonSuyas = (...suyas: string[]) =>
-      m.get.mockImplementation(async (_, { params }) => {
-        const elegidas: string[] | undefined = params.venueIds?.split(',')
-        if (elegidas?.some(id => !suyas.includes(id))) throw { response: { status: 403 } }
-        const vienen = elegidas ?? suyas
-        return { data: { data: panel({ venues: [CENTRO, JARDIN, PUERTO].filter(v => vienen.includes(v.venueId)) }) } }
-      })
-    const conElegidas = () => pedidos().flatMap(([, p]) => p.venueIds ?? [])
-
-    it('abre lo mismo sin ellas: se piden tal cual y, si el SERVIDOR las rechaza, se quitan una vez', async () => {
-      sonSuyas('id-centro', 'id-jardin', 'id-puerto')
-      const { unmount } = await entrar('/my-businesses?venues=id-ajena,id-centro,id-centro,id-de-otra-persona')
-      expect(await screen.findByRole('button', { name: 'Sucursales Centro' })).toBeEnabled()
-      expect(conElegidas()).toEqual(['id-ajena,id-centro,id-de-otra-persona', 'id-centro'])
-      unmount()
-
-      m.get.mockClear()
-      const otra = await entrar('/my-businesses?venues=id-ajena')
-      expect(screen.getByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
-      expect(conElegidas()).toEqual(['id-ajena'])
-      otra.unmount()
-
-      // En el panel de un negocio, tampoco las de su otro negocio.
-      m.get.mockClear()
-      sonSuyas('id-centro', 'id-jardin')
-      await entrar('/organizations/a?venues=id-puerto')
-      expect(screen.getByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
-      expect(conElegidas()).toEqual(['id-puerto'])
-    })
-
-    it('si ya ninguna es suya, lo dice y deja de pedir', async () => {
-      m.get.mockRejectedValue({ response: { status: 403 } })
-      montar(TODOS, undefined, '/my-businesses?venues=id-centro,id-ajena')
-      expect(await screen.findByText('No se pudo cargar')).toBeInTheDocument()
-      await act(() => new Promise(r => setTimeout(r, 50)))
-      expect(pedidos().map(([, p]) => p.venueIds)).toEqual(['id-centro,id-ajena', undefined, 'id-centro'])
-    })
-
-    it('el SUPERADMIN abre la suya, aunque su sesión no traiga puesto en cada una', async () => {
-      m.user = { role: 'SUPERADMIN' }
-      m.sesion = DE_LA_SESION.map(({ role: _role, ...v }) => v)
-      sonSuyas('id-centro', 'id-jardin')
-      await entrar('/organizations/a?venues=id-centro,id-puerto')
-      expect(await screen.findByRole('button', { name: 'Sucursales Centro' })).toBeInTheDocument()
-      expect(conElegidas()).toEqual(['id-centro,id-puerto', 'id-centro'])
-    })
-  })
-
-  it('mientras llega la lista completa, el filtro espera: no enseña las elegidas como si fueran todas', async () => {
-    let llegan: (v: unknown) => void = () => {}
-    m.get.mockImplementation((_, { params }) =>
-      params.venueIds ? Promise.resolve({ data: { data: panel({ venues: [CENTRO] }) } }) : new Promise(resolve => (llegan = resolve)),
-    )
-    await entrar('/my-businesses?venues=id-centro')
-    expect(screen.getByRole('button', { name: 'Sucursales Centro' })).toBeDisabled()
-    await act(async () => llegan({ data: { data: panel() } }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Sucursales Centro' })).toBeEnabled())
-  })
-
-  it('al recargar con una sucursal elegida, el filtro sigue ofreciendo todas', async () => {
-    m.get.mockImplementation(async (_, { params }) => ({ data: { data: panel(params.venueIds ? { venues: [CENTRO] } : {}) } }))
-    const { direccion } = await entrar('/my-businesses?venues=id-centro')
-    await userEvent.click(await screen.findByRole('button', { name: 'Sucursales Centro' }))
-    await userEvent.click(await screen.findByRole('checkbox', { name: /Puerto/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
-    expect(direccion()).toBe('/my-businesses?venues=id-centro,id-puerto')
-    // La de todas se pidió una vez, sólo para el filtro.
-    expect(pedidos().filter(([, params]) => !params.venueIds)).toHaveLength(1)
-  })
-
-  it('si la de todas falla, «Aplicar» sin tocar nada conserva la elegida; al abrirlo se vuelve a pedir y ya deja regresar a «Todas»', async () => {
-    let falla = true
-    m.get.mockImplementation(async (_, { params }) => {
-      if (!params.venueIds && falla) throw PLAZO_VENCIDO
-      return { data: { data: panel(params.venueIds ? { venues: [CENTRO] } : {}) } }
-    })
-    const { direccion } = await entrar('/my-businesses?venues=id-centro')
-    const filtro = () => screen.findByRole('button', { name: 'Sucursales Centro' })
-    await waitFor(async () => expect(await filtro()).toBeEnabled())
-    await userEvent.click(await filtro())
-    await userEvent.click(await screen.findByRole('button', { name: 'Aplicar' }))
-    expect(direccion()).toBe('/my-businesses?venues=id-centro')
-
-    falla = false
-    await userEvent.click(await filtro())
-    await userEvent.click(await screen.findByRole('checkbox', { name: /Jardín/ }))
-    await userEvent.click(screen.getByRole('checkbox', { name: /Puerto/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
-    expect(direccion()).toBe('/my-businesses')
-    expect(await screen.findByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
-  })
-
-  describe('el filtro con unas elegidas y otras fechas', () => {
-    // Bodega ya cerró: hoy no viaja, ayer sí.
+  describe('el filtro de sucursales', () => {
+    // Ya cerró: hoy no trae cifras; ayer, sí.
     const BODEGA = sucursal('Bodega', { state: 'closed' })
-    const deHoy = [CENTRO, JARDIN]
-    const deAyer = [CENTRO, JARDIN, BODEGA]
-    /** Como contesta el SERVIDOR; `lista`, lo que pasa con la de todas de ayer. */
-    const comoElServidor = (lista: (p: PanelDeNegocios) => Promise<PanelDeNegocios> = async p => p) =>
+    const DE_NORTE = [CENTRO, JARDIN, BODEGA]
+    const TODAS = [...DE_NORTE, PUERTO]
+    /** Como el SERVIDOR: suma las pedidas, y con una sola ajena no contesta nada. */
+    const comoElServidor = (suyas = TODAS) =>
       m.get.mockImplementation(async (_, { params }) => {
-        const ayer = params.period === 'yesterday'
-        const venues = (ayer ? deAyer : deHoy).filter(v => !params.venueIds || params.venueIds.split(',').includes(v.venueId))
-        const p = panel({ venues })
-        return { data: { data: ayer && !params.venueIds ? await lista(p) : p } }
+        const ids: string[] = params.venueIds?.split(',') ?? suyas.map(v => v.venueId)
+        if (ids.some(id => !suyas.some(v => v.venueId === id))) throw { response: { status: 403 } }
+        const venues = suyas.filter(v => ids.includes(v.venueId) && (v !== BODEGA || params.period === 'yesterday'))
+        const vendio = venues.reduce((n, v) => n + v.current!.netSales, 0)
+        const totals = [{ currency: 'MXN', current: cifras(vendio), compare: null }]
+        return { data: { data: panel({ venues, totals, series: [], venueOptions: suyas.map(opcion) }) } }
       })
-    const abrirFiltro = () => userEvent.click(screen.getByRole('button', { name: /^Sucursales/ }))
-    const marcar = async (...nombres: string[]) => {
-      for (const n of nombres) await userEvent.click(await screen.findByRole('checkbox', { name: new RegExp(n) }))
+    const pedidas = () => pedidos().map(([, p]) => p.venueIds)
+    const abrirFiltro = async (cuales: string) => userEvent.click(await screen.findByRole('button', { name: `Sucursales ${cuales}` }))
+    const aplicar = async (...marcar: string[]) => {
+      for (const nombre of marcar) await userEvent.click(screen.getByRole('checkbox', { name: new RegExp(nombre) }))
       await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
     }
-    const deTodas = () => pedidos().filter(([, p]) => p.period === 'yesterday' && !p.venueIds)
 
-    it('al abrirlo pide la lista de las fechas que se ven y no suma la que nadie marcó', async () => {
-      let llega = () => {}
-      comoElServidor(p => new Promise(resolve => (llega = () => resolve(p))))
-      const { direccion } = await entrar('/my-businesses')
-      await abrirFiltro()
-      await marcar('Jardín')
-      await elegirAyer()
-      expect(deTodas()).toHaveLength(0) // sólo se pide al abrirlo
-
-      await abrirFiltro()
-      expect(await screen.findByText('Cargando…')).toBeInTheDocument()
-      expect(screen.queryByRole('checkbox', { name: /Jardín/ })).not.toBeInTheDocument()
-      await act(async () => llega())
-      expect(await screen.findByRole('checkbox', { name: /Bodega/ })).not.toBeChecked()
-      await marcar('Jardín')
-      expect(direccion()).toBe('/my-businesses?venues=id-centro,id-jardin&period=yesterday')
-      expect(deTodas()).toHaveLength(1)
-
-      // Con la lista al día, todas marcadas sí es «Todas».
-      await abrirFiltro()
-      await marcar('Bodega')
-      expect(direccion()).toBe('/my-businesses?period=yesterday')
-    })
-
-    it('si esa lista falla, ofrece la de antes, y todas marcadas son sólo ésas', async () => {
-      comoElServidor(() => Promise.reject(PLAZO_VENCIDO))
-      const { direccion } = await entrar('/my-businesses')
-      await abrirFiltro()
-      await marcar('Jardín')
-      await elegirAyer()
-      await abrirFiltro()
-      await waitFor(() => expect(deTodas()).toHaveLength(1))
-      await waitFor(() => expect(screen.queryByText('Cargando…')).not.toBeInTheDocument())
-      await marcar('Jardín')
-      expect(direccion()).toBe('/my-businesses?venues=id-centro,id-jardin&period=yesterday')
-    })
-
-    it('la elegida que en otras fechas no viene sigue elegida: no se vuelve «Todas»', async () => {
+    it('con una elegida ofrece todas las suyas, la cerrada con «Cerrada», y abrirlo no pide nada', async () => {
       comoElServidor()
-      const { direccion } = await entrar('/my-businesses')
-      await elegirAyer()
-      await abrirFiltro()
-      await marcar('Centro', 'Jardín')
-      expect(await screen.findByRole('button', { name: 'Sucursales Bodega' })).toBeInTheDocument()
-      m.get.mockClear()
-      await userEvent.click(screen.getByRole('button', { name: /^Fecha/ }))
-      await userEvent.click(screen.getByRole('button', { name: 'Hoy' }))
-      expect(direccion()).toBe('/my-businesses?venues=id-bodega')
-      await waitFor(() => expect(pedidos()).toContainEqual(['my-businesses/overview', { period: 'today', venueIds: 'id-bodega' }]))
-
-      // Hoy no se ofrece, así que ninguna está marcada; lo que se aplica es lo que se ve marcado.
-      await userEvent.click(screen.getByRole('button', { name: 'Sucursales Bodega' }))
-      expect(await screen.findByText('Elige al menos una')).toBeInTheDocument()
-      expect(screen.queryByRole('checkbox', { name: /Bodega/ })).not.toBeInTheDocument()
-      await marcar('Centro')
-      expect(direccion()).toBe('/my-businesses?venues=id-centro')
+      const { direccion } = await entrar('/my-businesses?venues=id-centro')
+      await abrirFiltro('Centro')
+      const casillas = screen.getAllByRole('checkbox').map(c => c.closest('label')!.textContent)
+      expect(casillas.slice(1)).toEqual([
+        'Centro · Negocio Norte',
+        'Jardín · Negocio Norte',
+        'Bodega · Negocio Norte · Cerrada',
+        'Puerto · Negocio Sur',
+      ])
+      expect(pedidas()).toEqual(['id-centro'])
+      await aplicar('Puerto')
+      expect(direccion()).toBe('/my-businesses?venues=id-centro,id-puerto')
     })
 
-    it('al recargar tampoco: la cerrada que hoy no viene sigue elegida, aunque nadie sepa su nombre', async () => {
+    it('sin la cerrada no es «Todas», aunque hoy no salga: «Aplicar» sin tocar nada la deja fuera', async () => {
       comoElServidor()
-      const { direccion } = await entrar('/my-businesses?venues=id-bodega')
-      expect(await screen.findByRole('button', { name: 'Sucursales 1' })).toBeEnabled() // ya llegó la lista completa, sin ella
+      const { direccion } = await entrar('/my-businesses?venues=id-centro,id-jardin,id-puerto')
+      await abrirFiltro('3')
+      await aplicar()
+      expect(direccion()).toBe('/my-businesses?venues=id-centro,id-jardin,id-puerto')
+
+      await abrirFiltro('3')
+      await aplicar('Bodega')
+      expect(direccion()).toBe('/my-businesses')
+      expect(await screen.findByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
+    })
+
+    it('la cerrada elegida sigue elegida al recargar, al aplicar sin tocar nada, al ir y volver y al cambiar de fechas', async () => {
+      comoElServidor()
+      const { router, direccion } = await entrar('/my-businesses?venues=id-bodega')
       expect(screen.getByText('No hay sucursales que mostrar en estas fechas.')).toBeInTheDocument()
+      await abrirFiltro('Bodega')
+      await aplicar()
       expect(direccion()).toBe('/my-businesses?venues=id-bodega')
 
+      await act(() => router.navigate('/venues/centro/home'))
+      await act(() => router.navigate(-1))
+      expect(await screen.findByRole('button', { name: 'Sucursales Bodega' })).toBeInTheDocument()
+
       await elegirAyer()
+      expect(direccion()).toBe('/my-businesses?venues=id-bodega&period=yesterday')
       await userEvent.click(await screen.findByRole('tab', { name: 'Todas en una lista' }))
       expect(renglon('Bodega')).toBeInTheDocument()
       expect(tabla().queryByText('Centro')).not.toBeInTheDocument()
     })
 
-    it.each(['id-centro,id-bodega', 'id-centro,id-jardin,id-bodega'])(
-      '«Aplicar» sin tocar nada conserva la que no se ve: %s',
-      async ids => {
-        comoElServidor()
-        const { direccion } = await entrar(`/my-businesses?venues=${ids}`)
-        await waitFor(() => expect(screen.getByRole('button', { name: /^Sucursales/ })).toBeEnabled())
-        await abrirFiltro()
-        await marcar()
-        expect(direccion()).toBe(`/my-businesses?venues=${ids}`)
-      },
-    )
+    it('una liga con una ajena: se quita sólo ésa, y mientras no enseña la suma de todas', async () => {
+      comoElServidor()
+      const contesta = m.get.getMockImplementation()!
+      let llega = () => {}
+      m.get.mockImplementation(async (ruta, config) => {
+        if (config.params.venueIds === 'id-centro,id-bodega') await new Promise<void>(resolve => (llega = resolve))
+        return contesta(ruta, config)
+      })
+      const abre = entrar('/my-businesses?venues=id-centro,id-ajena,id-bodega')
+      await waitFor(() => expect(pedidas()).toEqual(['id-centro,id-ajena,id-bodega', undefined, 'id-centro,id-bodega']))
+      expect(screen.queryByText('$48,250')).not.toBeInTheDocument()
+      llega()
+      const { direccion } = await abre
+      expect(rendimiento().getByText('$20,000')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Sucursales 2' })).toBeInTheDocument()
+      expect(direccion()).toBe('/my-businesses?venues=id-centro,id-bodega')
+      expect(pedidas()).toHaveLength(3)
+
+      // Ya corregida, cambiar de fechas es lo de siempre: se ve lo anterior mientras llega.
+      await elegirAyer()
+      await waitFor(() => expect(pedidas()).toHaveLength(4))
+      expect(rendimiento().getByText('$20,000')).toBeInTheDocument()
+    })
+
+    it('si ninguna es de ahí, «Todas»: tampoco las de su otro negocio', async () => {
+      comoElServidor(DE_NORTE)
+      const { direccion } = await entrar('/organizations/a?venues=id-puerto')
+      expect(await screen.findByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
+      expect(direccion()).toBe('/organizations/a')
+      expect(pedidas()).toEqual(['id-puerto', undefined])
+    })
+
+    it('si ya no es dueña de nada, lo dice y deja de pedir', async () => {
+      m.get.mockRejectedValue({ response: { status: 403 } })
+      montar(TODOS, undefined, '/my-businesses?venues=id-centro')
+      expect(await screen.findByText('No se pudo cargar')).toBeInTheDocument()
+      await act(() => new Promise(r => setTimeout(r, 50)))
+      expect(pedidas()).toEqual(['id-centro', undefined])
+    })
   })
 
   it.each([
