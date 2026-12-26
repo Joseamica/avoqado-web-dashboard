@@ -32,6 +32,8 @@ const m = vi.hoisted(() => {
     pedidas: [] as Array<{ url: string; params: Params }>,
     /** Mientras no se suelte, las comisiones no contestan. */
     comisiones: null as null | Promise<void>,
+    /** Pagos cuya comisión todavía no se calcula. */
+    sinComision: [] as string[],
     manejadores,
     socket: {
       on: (evento: string, fn: Manejador) => void (manejadores[evento] ??= []).push(fn),
@@ -97,7 +99,9 @@ vi.mock('@/api', () => {
     m.pedidas.push({ url, params: {} })
     if (!/commission/.test(url)) return new Promise(() => {})
     if (m.comisiones) await m.comisiones
-    const data = Object.fromEntries((cuerpo?.paymentIds ?? []).map(id => [id, { netCommission: 7, effectiveRate: 0.07 }]))
+    const data = Object.fromEntries(
+      (cuerpo?.paymentIds ?? []).filter(id => !m.sinComision.includes(id)).map(id => [id, { netCommission: 7, effectiveRate: 0.07 }]),
+    )
     return { data: { success: true, data } }
   }
   const cliente = { get, post, put: post, patch: post, delete: post }
@@ -181,6 +185,7 @@ beforeEach(() => {
   m.ventas = 1
   m.pedidas = []
   m.comisiones = null
+  m.sinComision = []
   Object.keys(m.manejadores).forEach(k => delete m.manejadores[k])
   vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.setSystemTime(new Date('2026-12-05T19:00:00.000Z'))
@@ -236,6 +241,30 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     expect(pedidas(lista).length).toBe(antes)
   })
 
+  it('respaldo: sin ningún aviso (un pago manual, una liga de pago, otra sucursal abierta por liga directa) se relee cada minuto; con la pestaña oculta, no', async () => {
+    await abrir()
+    const antes = pedidas(lista).length
+    m.ventas = 2
+    await pasar(61_000)
+    await waitFor(() => expect(casillas()).toHaveLength(2))
+    expect(pedidas(lista).length).toBe(antes + 1)
+    const oculta = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    try {
+      await pasar(121_000)
+      expect(pedidas(lista).length).toBe(antes + 1)
+    } finally {
+      oculta.mockRestore()
+    }
+  })
+
+  it('al volver la conexión en vivo se relee: pudo perderse un aviso', async () => {
+    await abrir()
+    m.ventas = 2
+    avisar('connect', undefined)
+    await pasar(2_100)
+    await waitFor(() => expect(casillas()).toHaveLength(2))
+  })
+
   it('las casillas marcadas se quedan en SUS renglones cuando entra una venta', async () => {
     m.ventas = 2
     pintar(pantalla())
@@ -255,10 +284,10 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
   it('abierta desde ayer: al empezar el día de negocio (4:00) el periodo llega hasta hoy', async () => {
     vi.setSystemTime(new Date('2026-12-06T09:58:00.000Z')) // 3:58 del 6-dic: todavía es el día 5
     await abrir()
-    expect(pedidas(lista).at(-1)!.params.endDate).toBe('2026-12-06T09:59:59.999Z')
+    expect(pedidas(lista).slice(-1)[0].params.endDate).toBe('2026-12-06T09:59:59.999Z')
     await pasar(180_000)
-    await waitFor(() => expect(pedidas(lista).at(-1)!.params.endDate).toBe('2026-12-07T09:59:59.999Z'))
-    expect(pedidas(lista).at(-1)!.params.startDate).toBe('2025-12-06T10:00:00.000Z')
+    await waitFor(() => expect(pedidas(lista).slice(-1)[0].params.endDate).toBe('2026-12-07T09:59:59.999Z'))
+    expect(pedidas(lista).slice(-1)[0].params.startDate).toBe('2025-12-06T10:00:00.000Z')
   })
 })
 
@@ -275,5 +304,16 @@ describe('Transacciones · la comisión no parpadea al entrar un cobro', () => {
     expect(screen.getAllByText('$7.00')).toHaveLength(1)
     soltar()
     await waitFor(() => expect(screen.getAllByText('$7.00')).toHaveLength(2))
+  })
+
+  it('la comisión se calcula DESPUÉS del aviso: sale sola con el respaldo, sin otro cobro', async () => {
+    m.sinComision = ['p1']
+    pintar(<Payments />)
+    await waitFor(() => expect(casillas()).toHaveLength(1))
+    await pasar(500)
+    expect(screen.queryAllByText('$7.00')).toHaveLength(0)
+    m.sinComision = []
+    await pasar(61_000)
+    await waitFor(() => expect(screen.getAllByText('$7.00')).toHaveLength(1))
   })
 })

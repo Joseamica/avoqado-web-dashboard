@@ -113,8 +113,8 @@ const formatCardBrandLabel = (brand: string): string => {
   }
 }
 
-/** Lo que se relee solo con cada cobro (`useSocketEvents`): la tabla y los números de arriba. */
-const LECTURAS_EN_VIVO = ['payments-infinite', 'payments-summary']
+/** Lo que se relee solo con cada cobro (`useSocketEvents`): la tabla, los números de arriba y las comisiones. */
+const LECTURAS_EN_VIVO = ['payments-infinite', 'payments-summary', 'commissions-batch']
 
 export default function Payments() {
   const { t } = useTranslation('payment')

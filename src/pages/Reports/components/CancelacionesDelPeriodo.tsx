@@ -11,8 +11,6 @@ import { direccionDePedidos } from '@/pages/Order/pedidosDesdeLaDireccion'
 import { resumenDeCancelados, resumenDePedidos, sinFiltros } from '@/pages/Order/resumenesDePedidos'
 
 const LECTURAS_EN_VIVO = ['orders-summary']
-/** Respaldo: el socket entra a la sala de la sucursal del token, y una sucursal abierta por liga directa puede no recibir avisos. */
-const RELECTURA_DE_RESPALDO_MS = 60_000
 
 interface Props {
   venueId: string
@@ -44,14 +42,12 @@ export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endD
     staleTime: 30_000,
     retry: 1,
     refetchOnWindowFocus: false,
-    // Sólo con la pestaña visible (`refetchIntervalInBackground` queda en falso).
-    refetchInterval: RELECTURA_DE_RESPALDO_MS,
   } as const
   const canceladas = useQuery({ ...resumenDeCancelados(venueId, filtros), ...lectura })
   const conAnulados = useQuery({ ...resumenDePedidos(venueId, filtros, true), ...lectura })
 
-  // Una anulación y una cancelación avisan por el socket: mientras el Resumen está abierto, el renglón se pone al día solo. Las lecturas
-  // de Pedidos que siguen en la caché quedan viejas y se piden al abrirlo.
+  // Una anulación y una cancelación avisan por el socket: mientras el Resumen está abierto, el renglón se pone al día solo (y cada
+  // minuto, por si no llegó el aviso). Las lecturas de Pedidos que siguen en la caché quedan viejas y se piden al abrirlo.
   const releer = useSocketEvents(permitido ? venueId : undefined, LECTURAS_EN_VIVO)
 
   if (!permitido) return null

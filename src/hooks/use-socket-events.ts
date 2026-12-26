@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { focusManager, useQueryClient } from '@tanstack/react-query'
 import { useSocket } from '@/context/SocketContext'
 
 /** Lo que el SERVIDOR avisa a la sucursal cuando cambia una venta: se abre, se cobra, se le agrega o quita algo, se reembolsa, se
@@ -8,9 +8,13 @@ const AVISOS = ['order_created', 'order_updated', 'order_deleted', 'payment_comp
 /** Un cobro manda varios avisos y cada producto agregado manda el suyo: se juntan en una lectura, que sale a más tardar 2 s después
  *  del PRIMERO (una racha larga no la va empujando). */
 const ESPERA_ENTRE_LECTURAS_MS = 2_000
+/** Respaldo para lo que llega sin aviso: el pago manual de otro panel, una liga de pago, la comisión (se calcula después del aviso) y
+ *  una sucursal abierta por liga directa, porque el socket entra a la de la sesión (hz:nube0000:na9ffc0c). */
+const RELECTURA_DE_RESPALDO_MS = 60_000
 
 /**
- * Las lecturas de ventas de una pantalla se ponen al día solas cuando el SERVIDOR avisa un cambio en la sucursal.
+ * Las lecturas de ventas de una pantalla se ponen al día solas cuando el SERVIDOR avisa un cambio en la sucursal, y cada minuto por si
+ * algo llegó sin aviso.
  *
  * @param venueId La sucursal; sin ella no escucha nada (también sirve para apagarlo sin permiso).
  * @param familias El primer elemento de las llaves de TanStack que se releen: `[familia, venueId, …]`. Sólo se piden las que están a la vista.
@@ -63,6 +67,15 @@ export function useSocketEvents(venueId: string | undefined, familias: readonly 
     // se rehacía la suscripción y se perdía el aviso pendiente.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socket, venueId, queryClient])
+
+  useEffect(() => {
+    if (!venueId) return
+    // Sólo con la pestaña a la vista; al volver a ella releen solas (`refetchOnWindowFocus`) o en la siguiente vuelta.
+    const respaldo = setInterval(() => {
+      if (focusManager.isFocused()) actual.current.releer()
+    }, RELECTURA_DE_RESPALDO_MS)
+    return () => clearInterval(respaldo)
+  }, [venueId])
 
   return releer
 }
