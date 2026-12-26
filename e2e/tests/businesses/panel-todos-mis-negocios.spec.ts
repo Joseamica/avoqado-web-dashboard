@@ -290,6 +290,29 @@ test.describe('Panel de todos mis negocios', () => {
     await expect(page).toHaveURL('/organizations/norte')
     await expect(rendimiento(page)).toContainText('$30,000')
   })
+
+  test('con un segundo negocio que todavía no vende: entra al que sí, con su nombre, y el selector trae los dos', async ({ page }) => {
+    await sesion(page, CUATRO_NEGOCIOS.slice(0, 3), { kind: 'ORGANIZATION', organizationId: 'norte' })
+    await page.goto('/')
+    await expect(page).toHaveURL('/organizations/norte')
+    await expect(titulo(page, 'Negocio Norte')).toBeVisible()
+
+    await selector(page).click()
+    await expect(page.getByRole('option', { name: 'Todas mis sucursales' })).toHaveCount(0)
+    await page.getByRole('option', { name: /Negocio Sur/ }).click()
+    await expect(page).toHaveURL('/organizations/sur')
+    await expect(titulo(page, 'Negocio Sur')).toBeVisible()
+  })
+
+  test('sin ninguna sucursal abierta, «Ver todas las notificaciones» de la campana abre las de la última que usó', async ({ page }) => {
+    await duenoDeCuatro(page)
+    await page.addInitScript(() => localStorage.setItem('avoqado_current_venue_slug', 'puerto'))
+    await page.goto('/my-businesses')
+    await expect(rendimiento(page)).toContainText(HOY)
+    await page.getByRole('button', { name: /^Notificaciones/ }).click()
+    await page.getByRole('button', { name: 'Ver todas las notificaciones' }).click()
+    await expect(page).toHaveURL('/venues/puerto/notifications')
+  })
 })
 
 test.describe('Con la computadora en otra zona horaria', () => {
@@ -309,12 +332,21 @@ test.describe('Con la computadora en otra zona horaria', () => {
     await page.getByRole('button', { name: 'Ayer', exact: true }).click()
     await expect(fecha(page)).toContainText('14 ene')
 
-    // El día que toca en el calendario es el que se pide.
-    const pedido = page.waitForRequest(r => r.url().includes('period=custom'))
+    // El día que toca en el calendario es el que se pide: uno solo, con la ventana abierta por si faltan más.
+    const dia = (n: number) => page.locator('button[name="day"]:not(.day-outside)').filter({ hasText: new RegExp(`^${n}$`) })
+    const pide = async (n: number) => {
+      const pedido = page.waitForRequest(r => r.url().includes('period=custom'))
+      await dia(n).click()
+      const { from, to } = Object.fromEntries(new URL((await pedido).url()).searchParams)
+      return { from, to }
+    }
     await fecha(page).getByRole('button').click()
-    await page.locator('button[name="day"]:not(.day-outside)').filter({ hasText: /^10$/ }).click()
-    const { from, to } = Object.fromEntries(new URL((await pedido).url()).searchParams)
-    expect({ from, to }).toEqual({ from: '2027-01-10', to: '2027-01-14' })
+    expect(await pide(14)).toEqual({ from: '2027-01-14', to: '2027-01-14' })
+    await expect(page).toHaveURL('/my-businesses?from=2027-01-14&to=2027-01-14')
+
+    // El segundo toque, aunque sea hacia atrás, arma las fechas y cierra.
+    expect(await pide(10)).toEqual({ from: '2027-01-10', to: '2027-01-14' })
+    await expect(dia(10)).toHaveCount(0)
     await expect(fecha(page)).toContainText('10 ene – 14 ene')
     await expect(page).toHaveURL('/my-businesses?from=2027-01-10&to=2027-01-14')
   })
@@ -338,6 +370,21 @@ test.describe('En un teléfono de 390 px', () => {
     await page.getByRole('tab', { name: 'Todas en una lista' }).click()
     await expect(negocios(page).getByRole('searchbox', { name: 'Buscar sucursal' })).toBeVisible()
     expect(await desborde(page)).toEqual([0, 0, 0])
+  })
+
+  test('el menú del negocio se quita de encima al tocar un renglón, y marca en cuál está', async ({ page }) => {
+    await duenoDeCuatro(page)
+    await page.goto('/organizations/norte')
+    await expect(titulo(page, 'Negocio Norte')).toBeVisible()
+    const menu = page.locator('[data-sidebar="sidebar"][data-mobile="true"]')
+    await expect(menu).not.toBeInViewport()
+    await page.getByRole('main').getByRole('button', { name: 'Mostrar u ocultar el menú' }).click()
+    await expect(menu.locator('[data-active="true"]')).toHaveText(['Inicio'])
+
+    await menu.getByRole('link', { name: 'Ajustes' }).click()
+    await expect(page).toHaveURL('/organizations/norte/settings')
+    await expect(menu).not.toBeInViewport()
+    await expect(menu.locator('[data-active="true"]')).toHaveText(['Ajustes'])
   })
 })
 
