@@ -106,6 +106,9 @@ function CorregirDescanso({
   // Sólo se escribe la hora; el día sale del turno (uno de noche cruza la medianoche). Se guarda al minuto, como se ve.
   // La noche en que se atrasa el reloj una hora pasa dos veces: se consideran las dos y gana la más cercana.
   const enElDia = (d: DateTime, h: string) => DateTime.fromISO(`${d.toISODate()}T${h}`, { zone }).getPossibleOffsets()
+  // De las dos veces que pasó una hora, la del descanso que se corrige; si no tenía fin, la primera.
+  const masCerca = (horas: DateTime[], a: DateTime | null) =>
+    a ? horas.reduce((x, y) => (Math.abs(+y - +a) < Math.abs(+x - +a) ? y : x)) : horas[0]
   const lejos = (d: DateTime) => (d < entrada.minus({ minutes: 1 }) || d > salida ? 1e12 : 0) + Math.abs(+d - +antesDe)
   const de = !inicio
     ? null
@@ -117,7 +120,10 @@ function CorregirDescanso({
       ? null
       : antesA && fin === hhmm(antesA) && antesA > de
         ? antesA
-        : [0, 1].flatMap(n => enElDia(de.plus({ days: n }), fin)).find(d => d > de)!
+        : masCerca(
+            [0, 1].map(n => enElDia(de.plus({ days: n }), fin).filter(d => d > de)).find(l => l.length)!,
+            antesA,
+          )
   // Y la noche en que se adelanta, una hora no existe: Luxon la cambia por otra. Se dice y no se manda.
   const noExiste = de && hhmm(de) !== inicio ? inicio : a && hhmm(a) !== fin ? fin : null
   const fuera = !!de && !!a && (de < entrada.minus({ minutes: 1 }) || a > salida)
@@ -138,14 +144,14 @@ function CorregirDescanso({
   const esMia = entry.staffId === user?.id
   const porque = motivo === 'other' ? otro.trim() : motivo && t(`break.reasons.${motivo}`)
   const cambio = !!de && !!a && (+de !== +antesDe || +a !== +(antesA ?? 0))
-  const completo = !esMia && (quitando || (cambio && !fuera && !noExiste && porque.length >= 3))
+  const completo = !esMia && porque.length >= 3 && (quitando || (cambio && !fuera && !noExiste))
 
   const guardar = useMutation({
     mutationFn: () =>
       attendanceService.corregirDescanso(venueId, entry.id, descanso.id, {
         visto: descanso.updatedAt,
         despues: quitando ? null : { startTime: de!.toUTC().toISO()!, endTime: a!.toUTC().toISO()! },
-        motivo: porque.length >= 3 ? porque : t('break.reasons.mistake'),
+        motivo: porque,
       }),
     onSuccess: () => listo(t(quitando ? 'break.removed' : 'break.saved', { name: staffName })),
     onError: (error: any) => {
@@ -211,31 +217,31 @@ function CorregirDescanso({
                       : t(entry.clockOutTime ? 'break.outside' : 'break.outsideOpen', { in: hhmm(entrada), out: hhmm(salida) })}
                   </p>
                 )}
-                <div className="space-y-2">
-                  <Label id="descanso-motivo">{t('add.reason')}</Label>
-                  <RadioGroup aria-labelledby="descanso-motivo" value={motivo} onValueChange={v => setMotivo(v as typeof motivo)}>
-                    {MOTIVOS.map(m => (
-                      <div key={m} className="flex items-center gap-2">
-                        <RadioGroupItem id={`motivo-${m}`} value={m} />
-                        <Label htmlFor={`motivo-${m}`} className="cursor-pointer font-normal">
-                          {t(`break.reasons.${m}`)}
-                        </Label>
-                      </div>
-                    ))}
-                  </RadioGroup>
-                  {motivo === 'other' && (
-                    <Input
-                      aria-label={t('break.otherReason')}
-                      placeholder={t('break.otherReason')}
-                      className="h-12 text-base"
-                      maxLength={200}
-                      value={otro}
-                      onChange={e => setOtro(e.target.value)}
-                    />
-                  )}
-                </div>
               </>
             )}
+            <div className="space-y-2">
+              <Label id="descanso-motivo">{t('add.reason')}</Label>
+              <RadioGroup aria-labelledby="descanso-motivo" value={motivo} onValueChange={v => setMotivo(v as typeof motivo)}>
+                {MOTIVOS.map(m => (
+                  <div key={m} className="flex items-center gap-2">
+                    <RadioGroupItem id={`motivo-${m}`} value={m} />
+                    <Label htmlFor={`motivo-${m}`} className="cursor-pointer font-normal">
+                      {t(`break.reasons.${m}`)}
+                    </Label>
+                  </div>
+                ))}
+              </RadioGroup>
+              {motivo === 'other' && (
+                <Input
+                  aria-label={t('break.otherReason')}
+                  placeholder={t('break.otherReason')}
+                  className="h-12 text-base"
+                  maxLength={200}
+                  value={otro}
+                  onChange={e => setOtro(e.target.value)}
+                />
+              )}
+            </div>
             {esMia && (
               <p className="text-sm text-destructive" role="alert">
                 {t('break.own')}
@@ -255,7 +261,10 @@ function CorregirDescanso({
                   variant="ghost"
                   className="text-destructive sm:mr-auto"
                   disabled={esMia}
-                  onClick={() => setQuitando(true)}
+                  onClick={() => {
+                    setQuitando(true)
+                    if (!motivo) setMotivo('mistake') // lo normal al quitarlo; queda a la vista y se puede cambiar
+                  }}
                 >
                   {t('break.remove')}
                 </Button>

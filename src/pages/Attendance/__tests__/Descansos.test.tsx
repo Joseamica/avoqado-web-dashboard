@@ -218,6 +218,16 @@ describe('la vista previa y las horas raras', () => {
     await waitFor(() => expect(corregir).toHaveBeenCalled())
     expect(corregir.mock.calls[0][3].despues).toEqual({ startTime: '2026-11-01T09:05:00.000Z', endTime: '2026-11-01T09:30:00.000Z' })
   })
+
+  it('🔴 y el fin también es el del descanso: de 0:50 a la segunda 1:40, puesto en 1:30, sigue siendo la segunda', async () => {
+    nocturno('2026-11-01T07:50:00.000Z', '2026-11-01T09:40:00.000Z', '2026-11-01T05:00:00.000Z', '2026-11-01T14:00:00.000Z')
+    fireEvent.click(screen.getByText('break.fix'))
+    escribe('break.end', '01:30')
+    elige('late')
+    fireEvent.click(guardar())
+    await waitFor(() => expect(corregir).toHaveBeenCalled())
+    expect(corregir.mock.calls[0][3].despues).toEqual({ startTime: '2026-11-01T07:50:00.000Z', endTime: '2026-11-01T09:30:00.000Z' })
+  })
 })
 
 describe('quitar', () => {
@@ -244,6 +254,19 @@ describe('quitar', () => {
     fireEvent.click(screen.getByText('break.remove'))
     await waitFor(() => expect(corregir).toHaveBeenCalledTimes(1))
     expect(corregir.mock.calls[0][3]).toEqual({ visto: VISTO, despues: null, motivo: 'break.reasons.mistake' })
+  })
+
+  it('🔴 el motivo que se guarda está a la vista al confirmar, y se puede cambiar', async () => {
+    montar(checada())
+    fireEvent.click(screen.getByText('break.fix'))
+    fireEvent.click(screen.getByText('break.remove'))
+    expect(screen.getByLabelText('break.reasons.mistake')).toBeChecked()
+    elige('other')
+    expect(screen.getByText('break.remove').closest('button')).toBeDisabled()
+    escribe('break.otherReason', 'No salió a comer')
+    fireEvent.click(screen.getByText('break.remove'))
+    await waitFor(() => expect(corregir).toHaveBeenCalled())
+    expect(corregir.mock.calls[0][3].motivo).toBe('No salió a comer')
   })
 })
 
