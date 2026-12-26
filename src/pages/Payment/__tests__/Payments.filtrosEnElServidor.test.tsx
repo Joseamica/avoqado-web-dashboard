@@ -223,9 +223,15 @@ it('🔴 entra un cobro mientras se baja: la página 2 sigue donde quedó la 1 y
     </QueryClientProvider>,
   )
   const cargarMas = await screen.findByText('Cargar más')
+  await waitFor(() => expect(pedidasA('/payments/summary')).toHaveLength(1))
   m.cobros.unshift(cobro(102))
+  const ahora = Date.now.bind(Date)
+  const reloj = vi.spyOn(Date, 'now').mockImplementation(() => ahora() + 5_000)
   fireEvent.click(cargarMas)
   await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(101))
+  await act(() => new Promise<void>(listo => setTimeout(listo, 300)))
+  reloj.mockRestore()
+  expect(pedidasA('/payments/summary')).toHaveLength(1) // releídas aquí dirían 102 sobre una tabla de 101
   const paginas = client.getQueriesData<{ pages: Array<{ data: Array<{ id: string }> }> }>({ queryKey: ['payments-infinite'] })[0][1]!.pages
   const ids = paginas.flatMap(p => p.data.map(c => c.id))
   expect(new Set(ids).size).toBe(101)

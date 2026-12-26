@@ -426,9 +426,10 @@ export default function Payments() {
     const leido = summaryQuery.dataUpdatedAt
     // Pedidos a la vez llegan casi juntos: menos de un segundo no es «más nueva».
     if (leido > 0 && listQuery.dataUpdatedAt - leido > 1_000) void refetchSummary()
-    // Sólo al llegar la lista. Con el resumen aquí, uno que falla se volvería a pedir sin parar.
+    // Sólo al cambiar la primera página: las demás se piden hasta su hora, no traen nada más nuevo. Con el resumen aquí, uno que falla se
+    // volvería a pedir sin parar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listQuery.dataUpdatedAt, activeStatusTab])
+  }, [data?.pages[0], activeStatusTab])
   // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin datos.
   const isSummaryLoading = paymentsSummary === undefined && !falloDeCarga(summaryQuery)
   const isSummaryError = paymentsSummary === undefined && falloDeCarga(summaryQuery)
