@@ -12,7 +12,16 @@ const enElEje = (n: number) => {
 }
 
 /** Las barras de «Rendimiento» del Inicio (mismos colores), por hora, día o mes. `PerformanceChart` sólo sabe de días de la semana. */
-export function PanelChart({ serie, f }: { serie: PanelDeNegocios['series'][number]; f: FormatosDelPanel }) {
+export function PanelChart({
+  serie,
+  f,
+  comparada,
+}: {
+  serie: PanelDeNegocios['series'][number]
+  f: FormatosDelPanel
+  /** `false`: ningún punto trae su par del periodo comparado; la gráfica no lo menciona. */
+  comparada: boolean
+}) {
   const { t } = useTranslation('businesses')
 
   // El día trae sus 24 horas: las de las orillas en que no pasó nada no se dibujan.
@@ -60,7 +69,9 @@ export function PanelChart({ serie, f }: { serie: PanelDeNegocios['series'][numb
             }
           />
           <Bar dataKey="current" fill="var(--color-current)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
-          <Bar dataKey="compare" fill="var(--color-compare)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+          {comparada && (
+            <Bar dataKey="compare" fill="var(--color-compare)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+          )}
         </BarChart>
       </ChartContainer>
       {/* Lo mismo que las barras, para quien no las ve. */}
@@ -70,7 +81,7 @@ export function PanelChart({ serie, f }: { serie: PanelDeNegocios['series'][numb
           <tr>
             <th scope="col">{t('performance.when')}</th>
             <th scope="col">{nombres.current}</th>
-            <th scope="col">{nombres.compare}</th>
+            {comparada && <th scope="col">{nombres.compare}</th>}
           </tr>
         </thead>
         <tbody>
@@ -78,7 +89,7 @@ export function PanelChart({ serie, f }: { serie: PanelDeNegocios['series'][numb
             <tr key={p.key}>
               <th scope="row">{p.cuando}</th>
               <td>{f.dinero(p.current, serie.currency)}</td>
-              <td>{p.compare === null ? t('nd') : f.dinero(p.compare, serie.currency)}</td>
+              {comparada && <td>{p.compare === null ? t('nd') : f.dinero(p.compare, serie.currency)}</td>}
             </tr>
           ))}
         </tbody>

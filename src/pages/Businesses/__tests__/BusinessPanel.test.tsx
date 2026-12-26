@@ -436,10 +436,48 @@ describe('BusinessPanel', () => {
 
     expect(rendimiento().getByText('-$250')).toBeInTheDocument()
     const barras = within(rendimiento().getByRole('table'))
-    expect(barras.getByRole('row', { name: /2 p\. m\. -\$500 \$20,000/ })).toBeInTheDocument()
-    expect(barras.getByRole('row', { name: /3 p\. m\. \$18,500 N\/D/ })).toBeInTheDocument()
+    // `\s`: según la versión de Node, «p. m.» lleva un espacio duro.
+    expect(barras.getByRole('row', { name: /2 p\.\sm\. -\$500 \$20,000/ })).toBeInTheDocument()
+    expect(barras.getByRole('row', { name: /3 p\.\sm\. \$18,500 N\/D/ })).toBeInTheDocument()
     // Las horas sin nada de las orillas no se dibujan.
     expect(barras.queryByText('4 a. m.')).not.toBeInTheDocument()
+  })
+
+  it('por mes, si el periodo comparado no se alinea, la gráfica no lo nombra; si sólo falta un mes, sí', async () => {
+    const porMes = (compare: (number | null)[]): Partial<PanelDeNegocios> => ({
+      period: {
+        kind: 'custom',
+        from: '2026-10-10',
+        to: '2027-01-15',
+        untilSameTime: false,
+        compareFrom: '2026-07-04',
+        compareTo: '2026-10-09',
+        compareMode: 'previous_period',
+      },
+      series: [
+        {
+          unit: 'month',
+          currency: 'MXN',
+          points: ['2026-10', '2026-11', '2026-12'].map((key, i) => ({ key, current: 1_000 * (i + 1), compare: compare[i] })),
+        },
+      ],
+    })
+    const { cambiarDe } = await abrir(porMes([null, null, null]))
+    const columnas = () =>
+      within(rendimiento().getByRole('table'))
+        .getAllByRole('columnheader')
+        .map(c => c.textContent)
+
+    expect(columnas()).toHaveLength(2)
+    expect(rendimiento().getByRole('table').textContent).not.toContain('N/D')
+    expect(rendimiento().queryByText(/4 jul/)).not.toBeInTheDocument()
+    // El total comparado sí llegó: las cifras grandes conservan su cambio.
+    expect(rendimiento().getAllByText('▲ 5.9 %')[0]).toBeInTheDocument()
+
+    responde(panel(porMes([500, 600, null])))
+    cambiarDe({ kind: 'ORGANIZATION', organizationId: 'a' })
+    await waitFor(() => expect(columnas()).toHaveLength(3))
+    expect(rendimiento().getAllByText(/4 jul/).length).toBeGreaterThan(1) // la leyenda y la tabla
   })
 
   it('los avisos y renglones enlazan a su sucursal; abrirla pasa por un solo lugar', async () => {

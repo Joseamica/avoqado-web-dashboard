@@ -10,6 +10,8 @@ function DeUnaMoneda({ total, panel, f }: { total: PanelDeNegocios['totals'][num
   const { t } = useTranslation('businesses')
   const { currency, current, compare } = total
   const serie = panel.series.find(s => s.currency === currency)
+  // Por mes, dos periodos que no se alinean llegan sin par en ningún punto (el total comparado sí llega).
+  const comparada = !serie || serie.points.some(p => p.compare !== null)
   const falta = panel.venues.some(v => v.currency === currency && panel.incomplete.includes(v.venueId))
   const cifra = (de: (c: Cifras) => string) => (current ? de(current) : t('nd'))
   const cambio = (de: (c: Cifras) => number, neutral = false) => (
@@ -42,15 +44,17 @@ function DeUnaMoneda({ total, panel, f }: { total: PanelDeNegocios['totals'][num
               <span className="h-3 w-3 shrink-0 rounded-sm bg-primary" />
               <span>{f.periodo}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="h-3 w-3 shrink-0 rounded-sm bg-primary/30" />
-              <span className="inline-block text-muted-foreground first-letter:uppercase">{f.comparado}</span>
-            </div>
+            {comparada && (
+              <div className="flex items-center gap-2">
+                <span className="h-3 w-3 shrink-0 rounded-sm bg-primary/30" />
+                <span className="inline-block text-muted-foreground first-letter:uppercase">{f.comparado}</span>
+              </div>
+            )}
           </div>
         </div>
         {serie && (
           <div className="hidden min-w-0 md:block">
-            <PanelChart serie={serie} f={f} />
+            <PanelChart serie={serie} f={f} comparada={comparada} />
           </div>
         )}
       </div>
