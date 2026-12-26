@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import en from '@/locales/en/inventory.json'
 import es from '@/locales/es/inventory.json'
 import type { GlobalInventoryMovement } from '@/services/inventory.service'
+import { aCentavos, Currency } from '@/utils/currency'
 import InventoryHistory from './InventoryHistory'
 
 /**
@@ -23,6 +24,7 @@ const t = (key: string | string[], opts?: Record<string, unknown>) => {
   return raw.replace(/\{\{(\w+)\}\}/g, (_, k) => String(opts?.[k] ?? ''))
 }
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t, i18n: { language: 'es' } }) }))
+vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Café' } }) }))
 vi.mock('@/hooks/use-unit-translation', () => ({ useUnitTranslation: () => ({ formatUnitWithQuantity: () => '' }) }))
 vi.mock('@/hooks/useHistoryReviewTour', () => ({ useHistoryReviewTour: () => ({ start: () => {} }) }))
@@ -96,6 +98,54 @@ describe('InventoryHistory — mermas con folio', () => {
 })
 
 describe('InventoryHistory — regresos al inventario en inglés', () => {
+  it('🔴 lo que entró regalado dice $0.00, no el costo de la ficha; lo que no trae costo sigue en «-» (Codex hz:5b427945:D3 r1 #6)', async () => {
+    const entrada = { ...base, category: 'PRODUCT', type: 'PURCHASE', quantity: 2, previousStock: 0, newStock: 2, reason: '' }
+    renderPage([
+      { ...entrada, id: 'e1', itemName: 'Muestra', cost: 0, unitCost: 0, totalCost: 0 },
+      { ...entrada, id: 'e2', itemName: 'Sin costo', cost: 0, unitCost: null, totalCost: 0 },
+      { ...entrada, id: 'e3', itemName: 'Pagada', cost: 20, unitCost: 20, totalCost: 40 },
+    ] as unknown as GlobalInventoryMovement[])
+    expect((await fila('Muestra')).getByText('$0.00')).toBeInTheDocument()
+    expect((await fila('Sin costo')).queryByText('$0.00')).not.toBeInTheDocument()
+    expect((await fila('Pagada')).getByText('$40.00')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Muestra'))
+    expect(within(await screen.findByRole('dialog')).getByText('$0.00')).toBeInTheDocument()
+  })
+
+  it('🔴 el detalle de un recuento dice lo mismo que su fila, baje o suba (hz:19f33a0b:D3)', async () => {
+    const recuento = { ...filas[2], type: 'COUNT', unitCost: null, cost: 25, wasteReportId: null }
+    renderPage([
+      { ...recuento, id: 'r1', itemName: 'Taza', quantity: -3, previousStock: 10, newStock: 7, totalCost: -75 },
+      { ...recuento, id: 'r2', itemName: 'Plato', quantity: 2, previousStock: 5, newStock: 7, totalCost: 50 },
+    ] as unknown as GlobalInventoryMovement[])
+    for (const [nombre, dice] of [['Taza', '−$75.00'], ['Plato', '$50.00']]) {
+      expect((await fila(nombre)).getByText(dice)).toBeInTheDocument()
+      fireEvent.click(screen.getByText(nombre))
+      expect(within(await screen.findByRole('dialog')).getByText(dice)).toBeInTheDocument()
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+  })
+
+  it('🔴 el filtro de costo encuentra lo que se lee: $7.503 dice «$7.50» (Codex hz:5b427945:D3 r2 #3)', async () => {
+    const compra = { ...base, category: 'PRODUCT', type: 'PURCHASE', previousStock: 0, reason: '' }
+    renderPage([
+      { ...compra, id: 'c1', itemName: 'Queso', quantity: 0.3, newStock: 0.3, cost: 25.01, unitCost: 25.01, totalCost: 7.503 },
+      { ...compra, id: 'c2', itemName: 'Crema', quantity: 1, newStock: 1, cost: 9, unitCost: 9, totalCost: 9 },
+    ] as unknown as GlobalInventoryMovement[])
+    expect((await fila('Queso')).getByText('$7.50')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: /Costo total/ })[0])
+    const monto = await screen.findByPlaceholderText('0.00')
+    const ventana = within(monto.closest<HTMLElement>('[role=dialog]')!)
+    fireEvent.change(ventana.getByRole('combobox'), { target: { value: 'eq' } })
+    fireEvent.change(monto, { target: { value: '7.5' } })
+    fireEvent.click(screen.getByRole('button', { name: /Aplicar/ }))
+    await waitFor(() => expect(screen.queryByText('Crema')).not.toBeInTheDocument())
+    expect(screen.getByText('Queso')).toBeInTheDocument()
+    // $5.005 dice «$5.01»: no es de las de $5.00 (Codex código r3 #2).
+    expect([5.005, 7.503, -5.005].map(n => [aCentavos(n), Currency(n)])).toEqual([[5.01, '$5.01'], [7.5, '$7.50'], [-5.01, '-$5.01']])
+  })
+
   it('traduce el motivo del servidor, con y sin el producto en medio', async () => {
     idioma = en
     const regreso = (itemName: string, reason: string) =>
