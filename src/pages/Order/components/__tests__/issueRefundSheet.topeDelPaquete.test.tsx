@@ -163,7 +163,7 @@ describe('IssueRefundSheet · tope sin paquete', () => {
     await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))
     await user.type(screen.getByRole('textbox'), monto)
     await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
-    await user.click(screen.getByRole('button', { name: 'Reembolsar' }))
+    await user.click(screen.getByRole('button', { name: /^Reembolsar \$/ }))
   }
 
   it('si llega PACK_MONEY_RESERVED: el aviso es inmediato y sin cifra, con la liga; se relee el folio, el pago y sus reembolsos, sin pedir el folio a mano', async () => {
