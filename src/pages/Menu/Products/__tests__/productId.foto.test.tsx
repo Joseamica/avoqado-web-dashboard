@@ -125,7 +125,8 @@ beforeEach(() => {
   svc.getIvaPorProducto.mockResolvedValue(estado())
   svc.getProductBrands.mockResolvedValue([])
   svc.getProduct.mockResolvedValue(producto({ imageUrl: A }))
-  svc.updateProduct.mockResolvedValue({})
+  // Como el SERVIDOR: contesta el producto ya guardado.
+  svc.updateProduct.mockImplementation(async (_v: string, _p: string, cuerpo: object) => ({ ...producto({ imageUrl: A }), ...cuerpo }))
 })
 
 const boton = (name: string) => screen.getByRole('button', { name })
@@ -242,6 +243,57 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     fireEvent.click(continuar)
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
     expect(svc.updateProduct.mock.calls[0][2]).not.toHaveProperty('imageUrl')
+  })
+
+  it('se pierde la respuesta del guardado y al releer ya está: deja de estar pendiente y, si la quitan, no vuelve', async () => {
+    const qc = renderFicha()
+    await waitFor(() => expect(foto()).toBeInTheDocument())
+    await subirFoto()
+    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await act(() => nube.subidas[0].complete())
+    svc.updateProduct.mockRejectedValueOnce(new Error('504'))
+    const nueva = (await guardado(1)).imageUrl
+    svc.getProduct.mockResolvedValue(producto({ imageUrl: nueva }))
+    await act(() => qc.invalidateQueries({ queryKey: ['product', 'v1', 'p1'] }))
+    await waitFor(() => expect(guardar()).toBeDisabled()) // ya no falta guardar nada
+    svc.getProduct.mockResolvedValue(producto({ imageUrl: null })) // la quitaron desde la ventana
+    await act(() => qc.invalidateQueries({ queryKey: ['product', 'v1', 'p1'] }))
+    await waitFor(() => expect(foto()).not.toBeInTheDocument())
+    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '275' } })
+    expect(await guardado(2)).not.toHaveProperty('imageUrl')
+  })
+
+  it('la relectura tarda o falla: se sigue viendo la guardada y cambiar el precio no la reenvía', async () => {
+    renderFicha()
+    await waitFor(() => expect(foto()).toBeInTheDocument())
+    await subirFoto()
+    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await act(() => nube.subidas[0].complete())
+    let fallar!: (e: Error) => void
+    svc.getProduct.mockReturnValue(new Promise((_, no) => (fallar = no)))
+    const nueva = (await guardado(1)).imageUrl
+    await waitFor(() => expect(guardar()).toBeDisabled())
+    expect(foto()).toHaveAttribute('src', nueva)
+    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '275' } })
+    expect(await guardado(2)).not.toHaveProperty('imageUrl')
+    await act(async () => fallar(new Error('sin red')))
+    expect(foto()).toHaveAttribute('src', nueva)
+  })
+
+  it('una foto subida mientras se confirma «Eliminar» la anterior no se pierde', async () => {
+    let confirmar!: (v: object) => void
+    api.patch.mockReturnValue(new Promise(si => (confirmar = si)))
+    renderFicha()
+    await waitFor(() => expect(foto()).toBeInTheDocument())
+    fireEvent.click(boton('products.create.delete'))
+    await subirFoto()
+    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await act(() => nube.subidas[0].complete())
+    svc.getProduct.mockResolvedValue(producto({ imageUrl: null }))
+    await act(async () => confirmar({}))
+    await waitFor(() => expect(svc.getProduct).toHaveBeenCalledTimes(2))
+    expect(foto()?.getAttribute('src')).toMatch(/nueva-1/)
+    expect((await guardado(1)).imageUrl).toMatch(/nueva-1/)
   })
 
   it('si «Eliminar» falla en el SERVIDOR, la foto se sigue viendo', async () => {

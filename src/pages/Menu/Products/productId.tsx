@@ -28,7 +28,7 @@ import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ImageIcon, Package, Store, Beef } from 'lucide-react'
 import Cropper from 'react-easy-crop' // <-- Import del Cropper
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -227,14 +227,17 @@ export default function ProductId() {
 
       return await updateProduct(venueId!, productId!, esVariante ? sinCamposDelPadre(payload) : payload)
     },
-    onSuccess: async (_data, formValues: any) => {
+    onSuccess: async (guardado, formValues: any) => {
       toast({
         title: t('products.detail.toasts.saved'),
         description: t('products.detail.toasts.savedDesc'),
       })
-      // Ya guardada, la foto deja de estar pendiente (si no, taparía la que otro ponga después); tras releer, para no enseñar la vieja un rato.
-      const releido = queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] })
-      if (formValues.fotoPorGuardar) void releido.then(() => setImageUrl(actual => (actual === formValues.fotoPorGuardar ? null : actual)))
+      // Ya guardada, la foto deja de estar pendiente: desde aquí manda lo que contestó el SERVIDOR, aunque la relectura tarde o falle.
+      if (formValues.fotoPorGuardar) {
+        queryClient.setQueryData(['product', venueId, productId], (antes: any) => antes && { ...antes, ...guardado })
+        quitarPendiente(formValues.fotoPorGuardar)
+      }
+      queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
       // hz:3a184f5b:D5: «No se vende» al día. reset descarta también una lectura que arrancó antes de guardar, aunque sea la
       // primera y todavía no traiga datos (Codex r6 #3, r7 #1, r8 #1).
       queryClient.resetQueries({ queryKey: ['credit-packs', venueId] })
@@ -273,12 +276,12 @@ export default function ProductId() {
   })
 
   const deleteImage = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (_pendiente: string | null) => {
       await api.patch(`/api/v1/dashboard/venues/${venueId}/products/${productId}/image`)
     },
-    onSuccess: () => {
-      // Hasta que el SERVIDOR confirma: si falla, la foto sigue ahí y se ve.
-      handleFileRemove()
+    onSuccess: (_data, pendiente) => {
+      // Hasta que el SERVIDOR confirma: si falla, la foto sigue ahí y se ve. Y sólo la que había al tocar «Eliminar», no otra subida después.
+      quitarPendiente(pendiente)
       toast({
         title: t('products.detail.toasts.imageDeleted'),
         description: t('products.detail.toasts.imageDeletedDesc'),
@@ -343,7 +346,6 @@ export default function ProductId() {
     onCropComplete,
     handleFileUpload,
     handleCropConfirm,
-    handleFileRemove,
     setImageUrl,
     setImageForCrop,
     setCrop,
@@ -356,6 +358,11 @@ export default function ProductId() {
 
   // La foto ya subida que falta guardar. Si mientras tanto agruparon el producto, la foto es de la familia: aquí ya no se guarda.
   const fotoPorGuardar = esVariante ? null : imageUrl
+  const quitarPendiente = useCallback((url: string | null) => setImageUrl(actual => (actual === url ? null : actual)), [setImageUrl])
+  // Se guardó pero se perdió la respuesta: al releer, el SERVIDOR ya la trae.
+  useEffect(() => {
+    if (data?.imageUrl) quitarPendiente(data.imageUrl)
+  }, [data?.imageUrl, quitarPendiente])
 
   // Reset image error when product data changes
   useEffect(() => {
@@ -887,7 +894,7 @@ export default function ProductId() {
                                     variant="destructive"
                                     type="button"
                                     disabled={uploading || esVariante}
-                                    onClick={() => deleteImage.mutate()}
+                                    onClick={() => deleteImage.mutate(imageUrl)}
                                   >
                                     {t('products.create.delete')}
                                   </Button>
@@ -942,7 +949,7 @@ export default function ProductId() {
                                     variant="destructive"
                                     type="button"
                                     disabled={uploading || esVariante}
-                                    onClick={() => deleteImage.mutate()}
+                                    onClick={() => deleteImage.mutate(imageUrl)}
                                   >
                                     {t('products.create.delete')}
                                   </Button>
