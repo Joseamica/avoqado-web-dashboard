@@ -184,6 +184,24 @@ describe('Duración de la mesa', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Aviso mínimo' }), '60')
     expect(await guardar(user)).toMatchObject({ tableDurationMin: 90, minNoticeMin: 60 })
   })
+  // La respuesta se perdió: el 120 pudo quedar guardado aunque la pantalla diga «Error».
+  it.each([
+    ['', false],
+    [' junto con otro ajuste', true],
+  ])('guardar 120 falla, regresa a 90 y guarda%s: manda el 90', async (_, conOtro) => {
+    await abrir(TRES_MESAS, { scheduling: { tableDurationMin: 90 } })
+    vi.mocked(reservationService.updateSettings)
+      .mockRejectedValueOnce(new Error('sin respuesta'))
+      .mockResolvedValue({} as never)
+    const user = userEvent.setup()
+    await user.selectOptions(duracion()!, '120')
+    await user.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(vi.mocked(reservationService.updateSettings).mock.settledResults[0]?.type).toBe('rejected'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled())
+    await user.selectOptions(duracion()!, '90')
+    if (conOtro) await user.selectOptions(screen.getByRole('combobox', { name: 'Aviso mínimo' }), '60')
+    expect(await guardar(user)).toMatchObject({ tableDurationMin: 90 })
+  })
   it('… con un SERVIDOR de antes, guardar no manda el campo', async () => {
     await abrir(undefined)
     const user = userEvent.setup()

@@ -715,7 +715,7 @@ export default function ReservationSettings() {
     setValue,
     watch,
     reset,
-    formState: { isDirty, dirtyFields, errors },
+    formState: { isDirty, dirtyFields, touchedFields, errors },
   } = useForm<SettingsFormData>({
     resolver: zodResolver(settingsSchema),
     defaultValues: {
@@ -830,8 +830,9 @@ export default function ReservationSettings() {
         scheduling: {
           slotIntervalMin: data.slotIntervalMin,
           defaultDurationMin: data.defaultDurationMin,
-          // Sólo si la cambió: otra persona pudo ponerla con esta pantalla abierta (y un SERVIDOR de antes no la conoce)
-          ...(dirtyFields.tableDurationMin ? { tableDurationMin: data.tableDurationMin } : {}),
+          // Sólo si la movió desde lo último confirmado: otra persona pudo ponerla con esta pantalla abierta (y un SERVIDOR de antes no la
+          // conoce). «Movió» y no «es distinta»: si se perdió la respuesta de un guardado, regresarla a como estaba también es un cambio.
+          ...(touchedFields.tableDurationMin ? { tableDurationMin: data.tableDurationMin } : {}),
           autoConfirm: data.autoConfirm,
           maxAdvanceDays: data.maxAdvanceDays,
           minNoticeMin: data.minNoticeMin,
@@ -902,7 +903,8 @@ export default function ReservationSettings() {
   })
 
   const isPending = updateMutation.isPending
-  const canSave = isDirty && !isPending
+  // Tras un guardado que falló no se sabe qué quedó: se puede volver a guardar aunque todo se vea como antes.
+  const canSave = (isDirty || updateMutation.isError) && !isPending
   // Un valor que el formulario rechaza puede vivir en otra pestaña (p. ej. una duración de 10 min
   // que el SERVIDOR aceptó): sin esto, «Guardar» no hacía nada y no decía por qué.
   const sinMonto = depositoSinMonto(formValues.depositMode, formValues.depositFixedAmount, formValues.depositPercentage)
@@ -966,7 +968,7 @@ export default function ReservationSettings() {
   // enforces the actual numeric ranges at submit time.
   const setNumber = (key: keyof SettingsFormData, raw: string) => setValue(key, Number(raw) as any, { shouldDirty: true })
   const setNullableNumber = (key: keyof SettingsFormData, raw: string) =>
-    setValue(key, decodeNullableNumber(raw) as any, { shouldDirty: true })
+    setValue(key, decodeNullableNumber(raw) as any, { shouldDirty: true, shouldTouch: true })
 
   const tabLabels: Record<SettingsTab, string> = {
     general: t('settings.tabs.general'),
