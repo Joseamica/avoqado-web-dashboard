@@ -19,7 +19,7 @@ import { previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/invento
 import type { Product } from '@/types'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { useRecentMovements } from '@/hooks/useRecentMovements'
-import { existencia } from '@/lib/existencia'
+import { aMilesimas, existencia } from '@/lib/existencia'
 import { RecentMovementsSection } from '@/components/inventory/RecentMovementsSection'
 import { WasteReasonSelect } from './WasteReasonSelect'
 import { useAjusteUnaSolaVez } from '../useAjusteUnaSolaVez'
@@ -106,7 +106,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
       const enviar = (cambios: Partial<AdjustInventoryStockDto>) => productInventoryApi.adjustStock(venueId, product!.id, { ...data, ...cambios }, llave)
       const enseñaba = Number(product!.inventory!.currentStock)
       return data.type === 'COUNT'
-        ? recontar(enviar, product!.name, enseñaba + data.quantity, enseñaba)
+        ? recontar(enviar, product!.name, enseñaba + aMilesimas(data.quantity), enseñaba)
         : ajustar(lastSeenMovementId => enviar({ lastSeenMovementId }), { nombre: product!.name, cantidad: data.quantity })
     },
     // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
@@ -161,7 +161,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
 
   const currentStock = Number(product.inventory.currentStock)
   const lossPreview = previewAfterWaste(currentStock, Math.abs(quantity || 0))
-  const newStock = isLoss ? lossPreview.newStock : currentStock + (quantity || 0)
+  const newStock = isLoss ? lossPreview.newStock : aMilesimas(currentStock + aMilesimas(quantity || 0))
   // Un AJUSTE bajo cero sigue bloqueado (el servidor lo rechaza); la MERMA no (D4).
   const isNegativeStock = !isLoss && newStock < 0
   const isLargeAdjustment = currentStock > 0 && Math.abs(quantity || 0) > currentStock * 0.5
@@ -252,7 +252,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
                 variant="outline"
                 size="icon"
                 onClick={() => {
-                  setValue('quantity', Number(((quantity || 0) - 1).toFixed(3)))
+                  setValue('quantity', aMilesimas(aMilesimas(quantity || 0) - 1))
                   setShowLargeAdjustmentConfirm(false)
                 }}
               >
@@ -276,7 +276,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
                 variant="outline"
                 size="icon"
                 onClick={() => {
-                  setValue('quantity', Number(((quantity || 0) + 1).toFixed(3)))
+                  setValue('quantity', aMilesimas(aMilesimas(quantity || 0) + 1))
                   setShowLargeAdjustmentConfirm(false)
                 }}
               >

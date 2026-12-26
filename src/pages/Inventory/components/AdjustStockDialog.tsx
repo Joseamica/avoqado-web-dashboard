@@ -18,7 +18,7 @@ import { MOVEMENT_TYPE_OPTIONS } from '@/lib/inventory-constants'
 import { invalidateStockOverviewQueries } from '@/lib/queryKeys/inventory'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/inventoryWaste'
-import { existencia } from '@/lib/existencia'
+import { aMilesimas, existencia } from '@/lib/existencia'
 import { WasteReasonSelect } from './WasteReasonSelect'
 import { useAjusteUnaSolaVez } from '../useAjusteUnaSolaVez'
 import { useWasteSubmission } from './useWasteSubmission'
@@ -92,7 +92,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
       const enviar = (cambios: Partial<AdjustStockDto>) => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, { ...data, ...cambios }, llave)
       const enseñaba = Number(rawMaterial!.currentStock)
       return data.type === 'COUNT'
-        ? recontar(enviar, rawMaterial!.name, enseñaba + data.quantity, enseñaba)
+        ? recontar(enviar, rawMaterial!.name, enseñaba + aMilesimas(data.quantity), enseñaba)
         : ajustar(lastSeenMovementId => enviar({ lastSeenMovementId }), { nombre: rawMaterial!.name, cantidad: data.quantity })
     },
     // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
@@ -147,7 +147,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
   const unit = rawMaterial.unit
   const currentStock = Number(rawMaterial.currentStock)
   const wastePreview = previewAfterWaste(currentStock, Math.abs(quantity || 0))
-  const newStock = isWaste ? wastePreview.newStock : currentStock + (quantity || 0)
+  const newStock = isWaste ? wastePreview.newStock : aMilesimas(currentStock + aMilesimas(quantity || 0))
   // Un AJUSTE bajo cero sigue bloqueado (el servidor lo rechaza); la MERMA no (D4).
   const isNegativeStock = !isWaste && newStock < 0
   // Un «Uso» es costo de ventas: si sumara existencia, lo borraría. El SERVIDOR también lo rechaza (hz:77bc0e80:D41).
@@ -221,7 +221,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
                 type="button"
                 variant="outline"
                 size="icon"
-                onClick={() => setValue('quantity', Number(((quantity || 0) - 1).toFixed(3)))}
+                onClick={() => setValue('quantity', aMilesimas(aMilesimas(quantity || 0) - 1))}
               >
                 -
               </Button>
@@ -238,7 +238,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
                 type="button"
                 variant="outline"
                 size="icon"
-                onClick={() => setValue('quantity', Number(((quantity || 0) + 1).toFixed(3)))}
+                onClick={() => setValue('quantity', aMilesimas(aMilesimas(quantity || 0) + 1))}
               >
                 +
               </Button>

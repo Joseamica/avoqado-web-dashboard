@@ -41,14 +41,8 @@ describe('buildSummaryAdjustment — el cuerpo de cada acción del «Resumen de 
     })
   })
 
-  it('Recuento sigue como hoy: manda la DIFERENCIA tal cual', () => {
-    expect(buildSummaryAdjustment('COUNT', -2, { unitCost: 12 }, k)).toEqual({
-      type: 'COUNT',
-      quantity: -2,
-      reason: 'Physical Count',
-      unitCost: 12,
-      supplier: undefined,
-    })
+  it('🔴 Recuento no lleva costo ni proveedor: el −1 que quedó escrito en «Recibidas» ya no se ve y lo rechazaba (Codex código r4 #1)', () => {
+    expect(buildSummaryAdjustment('COUNT', 7, { unitCost: -1, supplier: 'Acme' }, k)).toEqual({ type: 'COUNT', quantity: 7, reason: 'Physical Count' })
   })
 })
 

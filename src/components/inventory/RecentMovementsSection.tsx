@@ -10,6 +10,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import type { InventoryMovement } from '@/services/inventory.service'
+import { existencia } from '@/lib/existencia'
 import { translateReason } from '@/pages/Inventory/movementReason'
 
 interface RecentMovementsSectionProps {
@@ -100,7 +101,7 @@ export function RecentMovementsSection({ movements, isLoading, hasRecentMovement
                           </span>
                           <Badge variant={isIncrease ? 'default' : 'destructive'} className="text-xs">
                             {isIncrease ? '+' : ''}
-                            {movement.quantity.toFixed(2)} {unit}
+                            {existencia(movement.quantity)} {unit}
                           </Badge>
                         </div>
                         {movement.reason && (
@@ -119,8 +120,8 @@ export function RecentMovementsSection({ movements, isLoading, hasRecentMovement
                       </div>
                     </div>
                     <div className="text-right text-xs text-muted-foreground flex-shrink-0">
-                      <div>{movement.previousStock.toFixed(2)} →</div>
-                      <div className="font-medium text-foreground">{movement.newStock.toFixed(2)}</div>
+                      <div>{existencia(movement.previousStock)} →</div>
+                      <div className="font-medium text-foreground">{existencia(movement.newStock)}</div>
                     </div>
                   </div>
                 </div>

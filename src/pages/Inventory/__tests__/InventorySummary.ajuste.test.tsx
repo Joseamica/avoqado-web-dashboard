@@ -292,4 +292,15 @@ describe('InventorySummary — «Costo unitario» en 0 (hz:5b427945:D3)', () => 
     await waitFor(() => expect(boton()).toBeEnabled())
     expect(ventana()).toHaveTextContent('$0.00')
   })
+
+  it.each([
+    ['0.500', '10.01', '$5.01'],
+    ['4.0005', '100', '$400.10'],
+    ['1000', '0.004', '$0.00'],
+  ])('🔴 «Costo total» de %s a $%s dice %s, lo que queda en el Historial (Codex código r4 #2 y #3)', async (cuantos, cada, total) => {
+    await abrir()
+    await abrirVentanita(cuantos)
+    costo(cada)
+    await waitFor(() => expect(within(ventana()!).getByText(total)).toBeInTheDocument())
+  })
 })

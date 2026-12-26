@@ -26,6 +26,7 @@ import { CheckboxFilterContent } from '@/components/filters/CheckboxFilterConten
 import { ColumnCustomizer } from '@/components/filters/ColumnCustomizer'
 import { AmountFilterContent, DateFilterContent, type AmountFilter, type DateFilter } from '@/components/filters'
 import { aCentavos, Currency } from '@/utils/currency'
+import { aMilesimas } from '@/lib/existencia'
 import { entroEnCero, isFolioWaste, wasteCostDisplay, wasteUnrecordedOf } from './historyWaste'
 import { wasteReasonLabelKey } from '@/lib/inventoryWaste'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
@@ -428,7 +429,7 @@ function Historial() {
         cell: ({ row }) => {
           const type = row.original.type
           const rawQty = Math.abs(row.original.previousStock - row.original.newStock)
-          const qty = Number(rawQty.toFixed(3))
+          const qty = aMilesimas(rawQty)
 
           // Determine arrow direction based on type and stock change
           let isPositive: boolean
@@ -471,7 +472,7 @@ function Historial() {
                 {isCostCorrection(row.original) ? reasonLabel : `${qty} ${reasonLabel}`}
               </span>
               {unrecorded !== null && (
-                <span className="text-xs text-muted-foreground">{t('history.waste.unrecorded', { quantity: Number(unrecorded.toFixed(3)) })}</span>
+                <span className="text-xs text-muted-foreground">{t('history.waste.unrecorded', { quantity: aMilesimas(unrecorded) })}</span>
               )}
             </div>
           )
@@ -842,7 +843,7 @@ function Historial() {
                   <span className="text-sm font-medium text-muted-foreground">{t('history.adjustment')}</span>
                   <span className="text-sm text-foreground text-right">
                     {(() => {
-                      const qty = Math.abs(selectedMovement.previousStock - selectedMovement.newStock)
+                      const qty = aMilesimas(Math.abs(selectedMovement.previousStock - selectedMovement.newStock))
                       const isPositive = selectedMovement.newStock > selectedMovement.previousStock ||
                         selectedMovement.type === 'PURCHASE'
                       const reasonLabel = selectedMovement.reason

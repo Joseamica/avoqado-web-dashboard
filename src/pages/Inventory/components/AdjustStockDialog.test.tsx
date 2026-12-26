@@ -358,6 +358,10 @@ describe('AdjustStockDialog: un «Conteo» deja lo que se contó (hz:5b427945:D4
     expect(campo).toHaveAttribute('step', '0.001')
     fireEvent.click(screen.getByRole('button', { name: '+' }))
     expect(campo.value).toBe('-2.004')
+    // «+» suma uno a lo que se lee: 4.0005 se cuenta como 4.001 (Codex código r4 #5).
+    cantidad('4.0005')
+    fireEvent.click(screen.getByRole('button', { name: '+' }))
+    expect(campo.value).toBe('5.001')
   })
 
   it('🔴 la existencia cambió mientras contaba: pregunta y manda la diferencia contra lo de ahora', async () => {

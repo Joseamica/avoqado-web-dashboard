@@ -34,6 +34,7 @@ import { InventoryLabelModal } from './components/InventoryLabelModal'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { aMilesimas } from '@/lib/existencia'
+import { aCentavos, Currency } from '@/utils/currency'
 import { includesNormalized } from '@/lib/utils'
 import { esSinPermiso, reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { inventoryKeys, invalidateStockOverviewQueries, invalidateWasteQueries } from '@/lib/queryKeys/inventory'
@@ -945,12 +946,12 @@ function StockEditPopover({
   void productId
 
   // Calculate new total for preview
-  const numAmount = parseFloat(amount) || 0
+  const numAmount = aMilesimas(parseFloat(amount) || 0)
   let newTotal = currentStock
 
   // Add logic
   if (['RECEIVE', 'RETURN'].includes(action)) {
-    newTotal = aMilesimas(newTotal + aMilesimas(numAmount))
+    newTotal = aMilesimas(newTotal + numAmount)
   }
   // Subtract logic — merma (D4): nunca baja de 0 y una existencia negativa no se toca.
   const isLossAction = isSummaryLossAction(action)
@@ -964,7 +965,7 @@ function StockEditPopover({
   }
 
   // La misma cuenta que manda `recontar`: 7.0005 con 7 en existencia es +0.001, no +0.
-  const diferencia = aMilesimas(aMilesimas(numAmount) - currentStock)
+  const diferencia = aMilesimas(numAmount - currentStock)
 
   // Check if unitCost is required for this action
   const requiresCost = ['RECEIVE', 'RETURN'].includes(action)
@@ -1118,7 +1119,8 @@ function StockEditPopover({
               {!costoInvalido && numAmount > 0 && (
                 <div className="flex justify-between text-sm pt-2 border-t">
                   <span className="text-muted-foreground">{t('stockOverview.adjust.totalCost')}</span>
-                  <span className="font-medium">${(numAmount * parsedUnitCost).toFixed(2)}</span>
+                  {/* La cuenta del Historial: lo que se guarda son milésimas y centavos. */}
+                  <span className="font-medium">{Currency(numAmount * aCentavos(parsedUnitCost!))}</span>
                 </div>
               )}
 

@@ -11,7 +11,7 @@ import { Loader2, AlertTriangle, AlertCircle } from 'lucide-react'
 import type { Product } from '@/types'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useRecentMovements } from '@/hooks/useRecentMovements'
-import { existencia } from '@/lib/existencia'
+import { aMilesimas, existencia } from '@/lib/existencia'
 import { RecentMovementsSection } from '@/components/inventory/RecentMovementsSection'
 
 interface AdjustStockDialogProps {
@@ -52,8 +52,8 @@ export function AdjustStockDialog({ open, onOpenChange, product, onConfirm, isLo
 
   // ✅ Convert to number (backend returns Decimal as string)
   const currentStock = Number(product.inventory?.currentStock ?? 0)
-  const adjustmentNum = parseFloat(adjustment) || 0
-  const calculatedNewStock = currentStock + adjustmentNum
+  const adjustmentNum = aMilesimas(parseFloat(adjustment) || 0)
+  const calculatedNewStock = aMilesimas(currentStock + adjustmentNum)
   const newStock = calculatedNewStock
 
   // Detect issues. La misma regla que el SERVIDOR (D2, Codex r1 #6): un ajuste no lleva a negativo un saldo que estaba en 0 o más,
