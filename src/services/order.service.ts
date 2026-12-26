@@ -28,6 +28,8 @@ export interface OrderFilters {
 
 export const getOrders = async (venueId: string, pagination: { pageIndex: number; pageSize: number }, filters?: OrderFilters) => {
   const response = await api.get(`/api/v1/dashboard/venues/${venueId}/orders`, {
+    // La repite la pantalla, junto con sus números: sola traería filas de otro momento (hz:15ec4b14:D2). Igual en el resumen.
+    repetible: false,
     params: {
       page: pagination.pageIndex + 1,
       pageSize: pagination.pageSize,
@@ -98,6 +100,7 @@ export function orderAmountFilterParams(prefix: string, filter: AmountFilter | n
 
 export const getOrdersSummary = async (venueId: string, filters: OrderFilters, client: OrderClientFilters) => {
   const response = await api.get<{ success: boolean; data: OrdersSummaryData }>(`/api/v1/dashboard/venues/${venueId}/orders/summary`, {
+    repetible: false,
     params: {
       ...orderListFilterParams(filters),
       ...orderAmountFilterParams('total', client.total),
