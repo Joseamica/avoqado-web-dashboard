@@ -90,7 +90,7 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
     },
     onError: (error, confirmado) => {
       if (error instanceof HayOtroCorreo) return setPorMandar({ ...confirmado, mensajes: [t('correo.hayOtro')] })
-      if ((error as { code?: string }).code === 'ERR_INTERNET_DISCONNECTED') {
+      if ((error as { code?: string }).code === 'ERR_INTERNET_DISCONNECTED' || (!pedido.current && !navigator.onLine)) {
         const texto = t(confirmado.enDuda ? 'correo.sinInternetEnDuda' : 'correo.sinInternet')
         return setPorMandar({ ...confirmado, mensajes: [texto], reintentar: true })
       }

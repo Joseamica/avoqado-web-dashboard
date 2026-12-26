@@ -136,7 +136,7 @@ it('sin internet: lo dice, no sale nada, no se queda guardado para después y se
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   onlineManager.setOnline(false)
   const { releer, leer } = montar()
-  leer.mockRejectedValue({ code: 'ERR_INTERNET_DISCONNECTED' })
+  leer.mockRejectedValue({ isAxiosError: true, code: 'ERR_NETWORK' }) // una lectura no trae el código de «sin internet»
   abrir()
   fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
   expect(await screen.findByText('Sin internet: el correo no se mandó. Toca «Reintentar» cuando vuelva.')).toBeInTheDocument()
