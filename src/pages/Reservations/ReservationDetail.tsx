@@ -607,8 +607,8 @@ function FichaDeReserva() {
               onClick={() => {
                 setHuboDuda(false)
                 setDestino(null)
-                // Qué se puede contestar depende de la hora: la ficha pudo quedarse abierta.
-                if (reservation.depositDecision) queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservation.id] })
+                // La ficha pudo quedarse abierta: qué se puede contestar depende de la hora, y pudo pagar en ese rato.
+                queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservation.id] })
                 setShowCancelDialog(true)
               }}
             >

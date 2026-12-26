@@ -2,7 +2,7 @@
  * hz:0e9fdf20:D4 — qué se hace con lo que el cliente ya pagó en línea, visto desde la ficha de la cita, con los textos reales de
  * `src/locales`. Con un SERVIDOR que no manda `depositDecision`, la prueba son los archivos de D1, que no se editan.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { InternalAxiosRequestConfig } from 'axios'
 import i18next from 'i18next'
@@ -99,7 +99,8 @@ const cita = (extra: Partial<Reservation> = {}): Partial<Reservation> => ({
 
 const abrirFicha = async (reserva: Partial<Reservation>) => {
   red.reserva = reserva
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // Los cambios salen aunque no haya red, como en `src/lib/queryClient.ts`.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { networkMode: 'always' } } })
   const { unmount } = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/reservations/r1']}>
@@ -165,6 +166,7 @@ beforeEach(() => {
   red.permisos = ['reservations:read', 'reservations:update', 'reservations:cancel']
   svc.getReservation.mockImplementation(async () => red.reserva)
 })
+afterEach(() => onlineManager.setOnline(true))
 
 describe('Cancelar una cita que el cliente ya pagó en línea', () => {
   const abrirCancelar = async () => {
@@ -389,9 +391,32 @@ describe('Cancelar una cita que el cliente ya pagó en línea', () => {
     await abrirFicha(cita({ depositDecision }))
     svc.cancelReservation.mockReturnValue(new Promise(() => {}))
     const ventana = await abrirCancelar()
+    // Se relee, y mientras tanto ya se puede cancelar.
+    expect(svc.getReservation).toHaveBeenCalledTimes(2)
     expect(ventana.queryByText(/devuelven/)).toBeNull()
     expect(opciones()).toEqual([])
-    expect(svc.getReservation).toHaveBeenCalledTimes(1)
+    fireEvent.click(confirmar())
+    await waitFor(() => expect(svc.cancelReservation.mock.calls).toEqual([['v1', 'r1', undefined]]))
+  })
+
+  it('no había pagado y paga con la ficha abierta: al abrir la ventana se sabe, y pregunta', async () => {
+    await abrirFicha(cita({ depositStatus: 'PENDING', depositPaidAt: null, depositDecision: null }))
+    red.reserva = cita(pregunta(['REFUND', 'KEEP']))
+    await abrirCancelar()
+    expect(await screen.findByRole('radiogroup', { name: QUE_HACEMOS })).toBeTruthy()
+    expect(confirmar().disabled).toBe(true)
+  })
+
+  it.each([
+    ['la relectura se cae', () => svc.getReservation.mockRejectedValue(new Error('Network Error'))],
+    ['no hay internet', () => onlineManager.setOnline(false)],
+  ])('no había pagado nada y %s: se puede cancelar igual', async (_caso, seCae) => {
+    await abrirFicha(cita({ depositDecision: null }))
+    seCae()
+    svc.cancelReservation.mockReturnValue(new Promise(() => {}))
+    await abrirCancelar()
+    await screen.findByText(commonEs.loadFailure.partial)
+    expect(confirmar().disabled).toBe(false)
     fireEvent.click(confirmar())
     await waitFor(() => expect(svc.cancelReservation.mock.calls).toEqual([['v1', 'r1', undefined]]))
   })
