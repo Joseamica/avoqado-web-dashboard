@@ -40,6 +40,12 @@ describe('preferencias de notificación — avisos de «No Show» (D4)', () => {
           expect(meta.canDisable).toBe(false)
           continue
         }
+        // hz:dfe25992:D34: mesas en línea. Se apaga entero; prendido, la campanita llega siempre y sólo se elige el correo.
+        if (meta.type === NotificationType.RESERVATION_ONLINE_TABLE) {
+          expect(meta.availableChannels).toEqual([NotificationChannel.EMAIL])
+          expect(meta.canDisable).toBe(true)
+          continue
+        }
         // Exportes en segundo plano: la única otra excepción, a propósito. Sólo la campanita se elige (el correo llega siempre).
         if (meta.type === NotificationType.EXPORT_READY) {
           expect(meta.availableChannels).toEqual([NotificationChannel.IN_APP])
@@ -58,7 +64,7 @@ describe('preferencias de notificación — avisos de «No Show» (D4)', () => {
   ])('%s: la categoría y los dos tipos tienen nombre y descripción', (_lang, locale) => {
     expect(locale.categories).toHaveProperty('reservations')
     expect(locale.categoryDescriptions).toHaveProperty('reservations')
-    for (const tipo of TIPOS_NUEVOS) {
+    for (const tipo of [...TIPOS_NUEVOS, NotificationType.RESERVATION_ONLINE_TABLE]) {
       expect(locale.types).toHaveProperty(tipo)
       expect(locale.typeDescriptions).toHaveProperty(tipo)
     }
