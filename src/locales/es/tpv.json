@@ -493,8 +493,9 @@
     "description": "Configura las pantallas y opciones que se muestran durante el proceso de pago",
     "showTipScreen": "Mostrar pantalla de propinas",
     "showTipScreenDesc": "Muestra opciones de propina al cliente antes de procesar el pago",
-    "showReviewScreen": "Mostrar pantalla de reseñas",
-    "showReviewScreenDesc": "Permite al cliente dejar una reseña después del pago",
+    "showReviewScreen": "Pedir calificación",
+    "showReviewScreenDesc": "Ya pagado, junto al ticket, el cliente toca de 1 a 5 estrellas. No detiene el siguiente cobro.",
+    "showReviewScreenOrgNote": "Los aparatos nuevos de tiendas, cafeterías y otros giros de mostrador nacen sin preguntar: ahí se prende en cada uno.",
     "showReceiptScreen": "Mostrar opciones de ticket",
     "showReceiptScreenDesc": "Muestra opciones para enviar o imprimir el ticket después del pago",
     "requirePinLogin": "Requerir PIN para login",
@@ -949,7 +950,8 @@
   "info": "Administra tus dispositivos y las acciones que cada modelo admite.",
   "messages": {
     "deleted": "Terminal eliminada",
-    "deletedSuccess": "La terminal ha sido eliminada correctamente."
+    "deletedSuccess": "La terminal ha sido eliminada correctamente.",
+    "alreadyGone": "Esa terminal ya no está en la lista"
   },
   "metrics": {
     "total": "Total",

@@ -97,7 +97,6 @@
       "espera": "Idle",
       "carrito": "Cart",
       "propina": "Tip",
-      "calificar": "Rating",
       "gracias": "Thank you"
     },
     "defaultWelcome": "Welcome",
@@ -110,7 +109,6 @@
     "tipQuestion": "Would you like to leave a tip?",
     "noTip": "No tip",
     "reviewQuestion": "How did we do?",
-    "reviewSend": "Send",
     "paid": "You paid {{amount}}",
     "receiptQr": "Scan for your receipt",
     "stepsUnknown": "We couldn't read this device's checkout steps: the preview uses the usual ones."
@@ -173,7 +171,7 @@
     "readOnly": "You can only view these settings.",
     "loadError": "We couldn't load the checkout steps.",
     "tip": "Ask for a tip",
-    "review": "Star rating",
+    "review": "Star rating, once paid",
     "receipt": "Offer a receipt",
     "receiptNeedsUpdate": "Update the app on this device for this setting to take effect.",
     "tipRemove": "Remove {{percent}} %",

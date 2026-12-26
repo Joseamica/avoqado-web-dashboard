@@ -258,7 +258,7 @@
     },
     "step6": {
       "title": "Enregistrer ou soumettre",
-      "description": "<b>Enregistrer comme brouillon</b> : la commande est prête mais pas encore approuvée.<br/><b>Créer la commande</b> : l'envoie au flux d'approbation.<br/><br/>⚠️ <b>L'inventaire se met à jour à la réception</b>, pas à la création."
+      "description": "<b>Enregistrer comme Brouillon</b> : vous la gardez pour plus tard et votre fournisseur ne reçoit rien.<br/><b>Créer la Commande</b> : elle est confirmée et, si votre fournisseur a une adresse e-mail, il la reçoit par e-mail.<br/><br/>⚠️ <b>L'inventaire se met à jour à la réception</b>, pas à la création."
     },
     "complete": {
       "title": "🎉 Vous savez commander !",

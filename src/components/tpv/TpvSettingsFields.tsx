@@ -250,7 +250,9 @@ export function TpvSettingsFields({
               <SettingRow
                 icon={Star}
                 label={t('tpvSettings.showReviewScreen')}
-                description={t('tpvSettings.showReviewScreenDesc')}
+                description={[t('tpvSettings.showReviewScreenDesc'), mode === 'org' && t('tpvSettings.showReviewScreenOrgNote')]
+                  .filter(Boolean)
+                  .join(' ')}
                 checked={settings.showReviewScreen}
                 onCheckedChange={checked => handleToggle('showReviewScreen', checked)}
                 disabled={isDisabled}

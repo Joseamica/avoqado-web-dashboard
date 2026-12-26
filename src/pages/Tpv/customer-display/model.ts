@@ -140,12 +140,12 @@ export function crearSecuencia() {
   }
 }
 
-export type Momento = 'espera' | 'carrito' | 'propina' | 'calificar' | 'gracias'
-export const MOMENTOS: readonly Momento[] = ['espera', 'carrito', 'propina', 'calificar', 'gracias']
+export type Momento = 'espera' | 'carrito' | 'propina' | 'gracias'
+export const MOMENTOS: readonly Momento[] = ['espera', 'carrito', 'propina', 'gracias']
 
 /** Si un paso del cobro está apagado, su momento no se ofrece en la vista previa (igual que en el prototipo). */
-export function momentosVisibles(p: { showTipScreen: boolean; showReviewScreen: boolean }): Momento[] {
-  return MOMENTOS.filter(m => (m !== 'propina' || p.showTipScreen) && (m !== 'calificar' || p.showReviewScreen))
+export function momentosVisibles(p: { showTipScreen: boolean }): Momento[] {
+  return MOMENTOS.filter(m => m !== 'propina' || p.showTipScreen)
 }
 
 export type PasoConInterruptor = 'showTipScreen' | 'showReviewScreen' | 'showReceiptScreen'

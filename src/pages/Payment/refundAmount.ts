@@ -67,7 +67,8 @@ export function lineRefundServiceCharge(
 
 /**
  * Renglones de la orden del cobro (`payment.order.items[]`) como los pide la hoja de reembolso, con lo ya devuelto de cada
- * uno sumado de los reembolsos previos (`processorData.refundedItems[]`).
+ * uno: el del SERVIDOR (`refundedQty`), que cuenta los otros cobros de la cuenta (hz:801a9cf9:D2); con uno anterior, la suma
+ * de los reembolsos de ESTE cobro (`processorData.refundedItems[]`).
  */
 export function refundableItemsFromOrder(orderItems: any[], refunds: any[]): RefundableItem[] {
   return orderItems.map((item: any) => {
@@ -94,8 +95,8 @@ export function refundableItemsFromOrder(orderItems: any[], refunds: any[]): Ref
       chargedTotal: optionalPesos(item.chargedTotal),
       chargedServiceCharge: optionalPesos(item.chargedServiceCharge),
       trackInventory: !!item.product?.trackInventory,
-      priorRefundedQty,
-      priorRefundedAmount,
+      priorRefundedQty: item.refundedQty ?? priorRefundedQty,
+      priorRefundedAmount: item.refundedAmount ?? priorRefundedAmount,
       creditPackId: item.creditPackId ?? null,
     }
   })

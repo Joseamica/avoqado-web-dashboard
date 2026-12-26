@@ -562,49 +562,38 @@
     "settingsLinkDescription": "Activa o desactiva las reservaciones online y configura los campos requeridos allí.",
     "goToSettings": "Ir a Configuración",
     "customize": "Personaliza tu widget",
-    "customizeDescription": "Elige idioma, tema y modo de visualización. El código se actualiza automáticamente.",
+    "customizeDescription": "Elige idioma y tema. El código se actualiza automáticamente. Si tu sitio es oscuro, elige el tema «Oscuro».",
     "fields": {
       "locale": "Idioma",
-      "theme": "Tema",
-      "mode": "Modo de visualización"
+      "theme": "Tema"
     },
     "locales": {
       "es": "Español",
       "en": "Inglés"
     },
     "themes": {
-      "auto": "Automático (sistema)",
+      "auto": "Automático",
       "light": "Claro",
       "dark": "Oscuro"
-    },
-    "modes": {
-      "inline": "Integrado (dentro de la página)",
-      "button": "Botón (clic para abrir)",
-      "popup": "Popup (flotante)"
     },
     "htmlEmbed": "Código HTML para Incrustar",
     "htmlEmbedDescription": "Pega esto en cualquier página HTML, tema de WordPress o constructor de sitios. Funciona en Wix, Squarespace, Shopify y sitios personalizados.",
     "recommended": "Recomendado",
-    "wordpress": "Shortcode de WordPress",
-    "wordpressDescription": "Usa este shortcode en cualquier página, entrada o widget después de instalar el Plugin de Reservaciones Avoqado.",
-    "wordpressPluginNote": "Descarga el Plugin de Reservaciones Avoqado desde nuestro portal de desarrolladores para habilitar el shortcode.",
     "iframe": "Snippet con iframe",
-    "iframeDescription": "Para sitios que permiten iframes pero bloquean <script> de terceros. El widget se carga desde nuestro CDN dentro de un marco aislado.",
-    "linkButton": "Botón de reserva (sitios restrictivos)",
-    "linkButtonDescription": "Para hostings ultra-restringidos (BUQ, GoDaddy Managed, WordPress.com Free) que filtran iframes y scripts. El botón abre el widget en una pestaña nueva.",
-    "linkButtonNote": "Úsalo solo si el snippet HTML normal y el iframe no se renderizan al publicar la página.",
+    "iframeDescription": "Para sitios que permiten iframes pero bloquean <script> de terceros. Tus clientes eligen el servicio o la clase en tu sitio y terminan en tu página de reservas, que se abre en otra pestaña.",
+    "linkButton": "Botón de reserva",
+    "linkButtonDescription": "Un botón que abre tu página de reservas en otra pestaña. Funciona hasta en los sitios más restringidos (BUQ, GoDaddy Managed, WordPress.com Free), que quitan los iframes y los scripts.",
+    "linkButtonNote": "Úsalo si prefieres un botón en lugar del formulario, o si el código HTML y el iframe no se ven al publicar tu página.",
     "whichSnippet": "¿Cuál snippet uso?",
     "whichSnippetDescription": "Sigue estos pasos en orden — para 9 de 10 sitios el primero funciona.",
     "flowStep1Title": "Empieza con el HTML normal",
     "flowStep1Description": "Funciona en sitios custom (React, Next.js, HTML), Wix, Squarespace, Shopify y la mayoría de WordPress autoadministrado. Si lo ves en producción, listo.",
     "flowStep2Title": "Si no se ve, prueba el iframe",
-    "flowStep2Description": "Si tu hosting bloquea <script> de terceros pero permite iframes (algunos WordPress gestionados, ciertos page builders), el iframe te da el widget completo embebido.",
+    "flowStep2Description": "Si tu hosting bloquea <script> de terceros pero permite iframes (algunos WordPress gestionados, ciertos page builders), usa el iframe: enseña tus servicios y clases, y al tocar uno abre tu página de reservas en otra pestaña.",
     "flowStep3Title": "Si tampoco — usa el botón de reserva",
     "flowStep3Description": "Algunos hostings restrictivos (BUQ/WDesignKit, GoDaddy Managed, WordPress.com Free) borran iframes, scripts y custom elements al guardar. El botón es un link <a> normal que sí sobrevive y abre el widget en una pestaña.",
-    "npm": "Paquete npm",
-    "npmDescription": "Para proyectos en React, Vue o Angular — importa como Web Component.",
     "preview": "Vista Previa en Vivo",
-    "previewDescription": "Así es como tus clientes ven tu página de reservaciones. El widget en sitios externos se ve idéntico.",
+    "previewDescription": "Así es como tus clientes ven tu página de reservaciones.",
     "openPreview": "Abrir en nueva pestaña",
     "publicPages": {
       "title": "Páginas de reserva públicas",

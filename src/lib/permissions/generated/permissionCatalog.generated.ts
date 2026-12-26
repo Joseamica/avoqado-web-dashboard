@@ -21,7 +21,7 @@
  * nadie, ni siquiera armando un rol personalizado. Una copia a mano no se queda
  * desactualizada con ruido, se queda desactualizada en silencio.
  *
- * 77 categorías · 256 permisos · derivado de avoqado-server · huella 18a0339c101de8f6.
+ * 75 categorías · 240 permisos · derivado de avoqado-server · huella 18a0339c101de8f6.
  */
 
 export const PERMISSION_CATEGORIES = {
@@ -39,7 +39,7 @@ export const PERMISSION_CATEGORIES = {
   },
   SETTLEMENTS: {
     label: 'Settlements',
-    permissions: ['settlements:read', 'settlements:simulate'],
+    permissions: ['settlements:read'],
   },
   ACCOUNTING: {
     label: 'Contabilidad',
@@ -56,10 +56,6 @@ export const PERMISSION_CATEGORIES = {
   MENU: {
     label: 'Menu Management',
     permissions: ['menu:read', 'menu:create', 'menu:update', 'menu:delete', 'menu:import'],
-  },
-  PRODUCTS: {
-    label: 'Products',
-    permissions: ['products:read', 'products:create', 'products:update', 'products:delete'],
   },
   ORDERS: {
     label: 'Orders',
@@ -240,7 +236,7 @@ export const PERMISSION_CATEGORIES = {
   },
   TEAMS: {
     label: 'Team Management',
-    permissions: ['teams:read', 'teams:create', 'teams:update', 'teams:delete', 'teams:invite'],
+    permissions: ['teams:read', 'teams:update', 'teams:delete', 'teams:invite'],
   },
   ATTENDANCE: {
     label: 'Asistencia',
@@ -285,7 +281,7 @@ export const PERMISSION_CATEGORIES = {
   },
   FEATURES: {
     label: 'Feature Flags',
-    permissions: ['features:read', 'features:update'],
+    permissions: ['features:read'],
   },
   NOTIFICATIONS: {
     label: 'Notifications',
@@ -327,15 +323,7 @@ export const PERMISSION_CATEGORIES = {
   },
   LOYALTY: {
     label: 'Loyalty Program',
-    permissions: [
-      'loyalty:read',
-      'loyalty:create',
-      'loyalty:update',
-      'loyalty:delete',
-      'loyalty:redeem',
-      'loyalty:adjust',
-      'loyalty:expire',
-    ],
+    permissions: ['loyalty:read', 'loyalty:update', 'loyalty:redeem', 'loyalty:adjust', 'loyalty:expire'],
   },
   REFERRAL: {
     label: 'Referral Program',
@@ -379,10 +367,6 @@ export const PERMISSION_CATEGORIES = {
     label: 'Terminal Configuration',
     permissions: ['tpv-terminal:settings'],
   },
-  TPV_DEVICES: {
-    label: 'TPV Devices',
-    permissions: ['tpv-devices:manage'],
-  },
   TPV_SHIFTS: {
     label: 'TPV Shifts',
     permissions: ['tpv-shifts:create', 'tpv-shifts:close'],
@@ -397,23 +381,23 @@ export const PERMISSION_CATEGORIES = {
   },
   TPV_ORDERS: {
     label: 'TPV Orders (Advanced)',
-    permissions: ['tpv-orders:void', 'tpv-orders:discount'],
+    permissions: ['tpv-orders:discount'],
   },
   TPV_PAYMENTS: {
     label: 'TPV Payments (Advanced)',
-    permissions: ['tpv-payments:send-receipt', 'tpv-payments:pay-later'],
+    permissions: ['tpv-payments:pay-later'],
   },
   TPV_TABLES: {
     label: 'TPV Tables',
-    permissions: ['tpv-tables:assign', 'tpv-tables:write', 'tpv-tables:delete'],
+    permissions: ['tpv-tables:write', 'tpv-tables:delete'],
   },
   TPV_FLOOR_ELEMENTS: {
     label: 'Floor Elements',
-    permissions: ['tpv-floor-elements:read', 'tpv-floor-elements:write', 'tpv-floor-elements:delete'],
+    permissions: ['tpv-floor-elements:write', 'tpv-floor-elements:delete'],
   },
   TPV_PRODUCTS: {
     label: 'TPV Products (Scan & Go)',
-    permissions: ['tpv-products:read', 'tpv-products:write'],
+    permissions: ['tpv-products:write'],
   },
   TPV_TIME_ENTRIES: {
     label: 'Time Clock',
@@ -421,7 +405,7 @@ export const PERMISSION_CATEGORIES = {
   },
   TPV_REPORTS: {
     label: 'TPV Reports',
-    permissions: ['tpv-reports:read', 'tpv-reports:export', 'tpv-reports:pay-later-aging'],
+    permissions: ['tpv-reports:read', 'tpv-reports:pay-later-aging'],
   },
   TPV_MESSAGES: {
     label: 'TPV Messages',
@@ -453,7 +437,6 @@ export const SUPER_CATEGORY_KEYS = {
   'core-operations': ['HOME', 'ANALYTICS', 'REPORTS', 'SETTLEMENTS', 'ACCOUNTING', 'CASH_OUT', 'ACTIVITY'],
   'sales-orders': [
     'MENU',
-    'PRODUCTS',
     'ORDERS',
     'ONLINE_ORDERS',
     'ESTIMATES',
@@ -509,7 +492,7 @@ export const SUPER_CATEGORY_KEYS = {
     'GIFT_CARDS',
     'MARKETING',
   ],
-  'terminal-operations': ['TPV_TERMINAL', 'TPV_DEVICES', 'TPV_SHIFTS', 'TPV_KIOSK', 'TPV_FACTORY_RESET'],
+  'terminal-operations': ['TPV_TERMINAL', 'TPV_SHIFTS', 'TPV_KIOSK', 'TPV_FACTORY_RESET'],
   'tpv-orders-payments': ['TPV_ORDERS', 'TPV_PAYMENTS'],
   'floor-management': ['TPV_TABLES', 'TPV_FLOOR_ELEMENTS'],
   'staff-customers': ['TPV_PRODUCTS', 'TPV_TIME_ENTRIES', 'TPV_REPORTS', 'TPV_MESSAGES', 'TPV_SETTINGS', 'VENUE_CRYPTO'],

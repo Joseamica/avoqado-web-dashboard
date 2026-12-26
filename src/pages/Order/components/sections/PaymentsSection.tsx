@@ -2,6 +2,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { RECEIPT_PATHS } from '@/constants/receipt'
+import { useAccess } from '@/hooks/use-access'
 import type { Order, Payment } from '@/types'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { Currency } from '@/utils/currency'
@@ -20,6 +21,18 @@ import { Link } from 'react-router-dom'
  * lectura del pedido en línea, `sinRevisar` si falló: en esos dos no se dice «Reembolsado».
  */
 export type EstadoDevolucion = 'seLeDebe' | 'revisando' | 'sinRevisar'
+
+/** Sin permiso de ver pagos, la liga llevaba a «Acceso denegado»: el folio se queda, sin liga (hz:828283a6:D7). */
+const PagoOriginal = ({ id }: { id: string }) => {
+  const { can } = useAccess()
+  const folio = id.slice(0, 8)
+  if (!can('payments:read')) return <span className="text-foreground">{folio}</span>
+  return (
+    <Link to={`../payments/${id}`} className="text-primary underline">
+      {folio}
+    </Link>
+  )
+}
 
 interface Props {
   order: Order
@@ -143,9 +156,7 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
                 {(p as any).originalPaymentId && (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('drawer.payments.originalPayment')}</span>
-                    <Link to={`../payments/${(p as any).originalPaymentId}`} className="text-primary underline">
-                      {(p as any).originalPaymentId.slice(0, 8)}
-                    </Link>
+                    <PagoOriginal id={(p as any).originalPaymentId} />
                   </div>
                 )}
               </>

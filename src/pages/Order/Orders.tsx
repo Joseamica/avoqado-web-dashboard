@@ -233,6 +233,9 @@ export default function Orders() {
   const [manualPaymentOpen, setManualPaymentOpen] = useState(false)
   const { can } = useAccess()
   const canCreateManualPayment = can('payment:create-manual')
+  // Los mismos permisos que piden esas páginas: sin ellos llevaban a «Acceso denegado» (hz:828283a6:D9).
+  const puedeVerPorCobrar = can('tpv-reports:pay-later-aging')
+  const puedeVerClientes = can('customers:read')
   // tipAmount/total widened to allow `undefined` so the inline edit inputs
   // can be cleared (the previous `parseFloat(...) || 0` fallback locked the
   // field to 0 on every keystroke). We coerce back to a number at submit.
@@ -409,6 +412,7 @@ export default function Orders() {
       return response.data.data.summary
     },
     staleTime: 60000, // Cache for 1 minute
+    enabled: puedeVerPorCobrar,
   })
 
   // Opciones de las píldoras de filtro: valores DISTINTOS del venue, calculados en el servidor
@@ -721,7 +725,7 @@ export default function Orders() {
             (row.original.paymentStatus === 'PENDING' || row.original.paymentStatus === 'PARTIAL') &&
             Number(row.original.remainingBalance ?? 0) > 0
 
-          const nameButton = (
+          const nombre = puedeVerClientes ? (
             <Button
               variant="ghost"
               size="sm"
@@ -734,12 +738,14 @@ export default function Orders() {
             >
               {customerName}
             </Button>
+          ) : (
+            <span className="text-sm font-medium">{customerName}</span>
           )
 
           if (isPayLater) {
             return (
               <div className="flex items-center gap-1.5">
-                {nameButton}
+                {nombre}
                 <Badge
                   variant="outline"
                   className="text-xs px-1.5 py-0.5 bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800"
@@ -751,7 +757,7 @@ export default function Orders() {
             )
           }
 
-          return nameButton
+          return nombre
         },
       },
       {
@@ -910,7 +916,7 @@ export default function Orders() {
     ],
     // formatDate/formatTime/venueTimezoneShort/sortField/sortOrder are captured transitively
     // through renderSortableHeader, so they are not direct deps of this useMemo.
-    [t, term, tCommon, isSuperAdmin, hasChatbot, renderSortableHeader, canCreateManualPayment, navigate, fullBasePath],
+    [t, term, tCommon, isSuperAdmin, hasChatbot, renderSortableHeader, canCreateManualPayment, puedeVerClientes, navigate, fullBasePath],
   )
 
   // Filter columns based on visibility settings
@@ -1131,10 +1137,12 @@ export default function Orders() {
           })}
         />
         <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
-          <Button variant="outline" size="sm" className="h-9 gap-2" onClick={() => navigate('../reports/pay-later-aging')}>
-            <Clock className="h-4 w-4" />
-            {t('payLater.button', { defaultValue: 'Cuentas por cobrar' })}
-          </Button>
+          {puedeVerPorCobrar && (
+            <Button variant="outline" size="sm" className="h-9 gap-2" onClick={() => navigate('../reports/pay-later-aging')}>
+              <Clock className="h-4 w-4" />
+              {t('payLater.button', { defaultValue: 'Cuentas por cobrar' })}
+            </Button>
+          )}
           {canCreateManualPayment && (
             <Button size="sm" className="h-9 gap-1.5" onClick={() => setManualPaymentOpen(true)}>
               <Plus className="h-4 w-4" />
@@ -1173,7 +1181,7 @@ export default function Orders() {
       )}
 
       {/* Pay-Later Alert Banner - Uses backend data for accurate counts */}
-      {payLaterSummary && payLaterSummary.total_count > 0 && (
+      {puedeVerPorCobrar && payLaterSummary && payLaterSummary.total_count > 0 && (
         <div
           className="mb-4 p-4 rounded-lg bg-red-50 dark:bg-red-900/20 cursor-pointer hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors"
           onClick={() => navigate('../reports/pay-later-aging')}

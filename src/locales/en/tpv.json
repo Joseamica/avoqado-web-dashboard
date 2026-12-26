@@ -477,8 +477,9 @@
     "description": "Configure the screens and options displayed during the payment process",
     "showTipScreen": "Show tip screen",
     "showTipScreenDesc": "Display tip options to customer before processing payment",
-    "showReviewScreen": "Show review screen",
-    "showReviewScreenDesc": "Allow customer to leave a review after payment",
+    "showReviewScreen": "Ask for a rating",
+    "showReviewScreenDesc": "Once paid, next to the receipt, the customer taps 1 to 5 stars. It never holds up the next sale.",
+    "showReviewScreenOrgNote": "New devices for shops, cafés and other counter businesses start without asking: turn it on in each one.",
     "showReceiptScreen": "Show receipt options",
     "showReceiptScreenDesc": "Display options to send or print receipt after payment",
     "showCheckout": "Show Checkout",
@@ -925,7 +926,8 @@
   "info": "Manage your devices and the actions supported by each model.",
   "messages": {
     "deleted": "Terminal deleted",
-    "deletedSuccess": "The terminal was deleted successfully."
+    "deletedSuccess": "The terminal was deleted successfully.",
+    "alreadyGone": "That terminal is no longer in the list"
   },
   "metrics": {
     "total": "Total",

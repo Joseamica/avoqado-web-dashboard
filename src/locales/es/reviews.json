@@ -146,9 +146,17 @@
 
   "settings": {
     "button": "Configuración",
+    "question": {
+      "label": "Tu pregunta",
+      "description": "La ve tu cliente ya pagado, en la segunda pantalla de la caja y en su ticket digital. En la terminal sale «¿Cómo te atendimos?».",
+      "placeholder": "¿Cómo te atendimos?",
+      "hint": "Hasta {{max}} caracteres. Vacía, sale la de siempre.",
+      "noGoogle": "Con 5 estrellas tu cliente puede ir a dejarte una reseña en Google, pero falta tu liga.",
+      "addGoogle": "Poner mi liga de Google"
+    },
     "badReviews": {
-      "title": "Alertas de Malas Reseñas",
-      "description": "Configura las notificaciones automáticas cuando recibas reseñas con baja calificación.",
+      "title": "Configuración de reseñas",
+      "description": "Qué le preguntas a tu cliente cuando ya pagó y a quién le avisas si califica bajo.",
       "enableNotifications": "Habilitar notificaciones",
       "enableNotificationsDescription": "Recibe alertas cuando un cliente deje una reseña con baja calificación.",
       "thresholdLabel": "Umbral de calificación",
