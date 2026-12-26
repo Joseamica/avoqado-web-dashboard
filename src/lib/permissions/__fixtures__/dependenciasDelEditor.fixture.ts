@@ -23,7 +23,6 @@ export const DEPENDENCIAS_DEL_EDITOR: Readonly<Record<string, readonly string[]>
   'payments:routing-manage': ['payments:routing-read'],
   'payment-link:create': ['payment-link:read'],
   'payment-link:update': ['payment-link:read'],
-  'settlements:simulate': ['settlements:read'],
 
   // Menú, inventario y traspasos
   'menu:create': ['menu:read'],
@@ -72,6 +71,7 @@ export const DEPENDENCIAS_DEL_EDITOR: Readonly<Record<string, readonly string[]>
   'role-config:update': ['role-config:read'],
 
   // Aparatos
+  'cash-registers:manage': ['tpv:read'],
   'tpv:create': ['tpv:read'],
   'tpv:update': ['tpv:read'],
   'tpv:delete': ['tpv:read'],
@@ -82,7 +82,7 @@ export const DEPENDENCIAS_DEL_EDITOR: Readonly<Record<string, readonly string[]>
   'tpv:command:shutdown': ['tpv:read'],
   'tpv:command:config': ['tpv:read'],
   'tpv:command:wipe': ['tpv-factory-reset:execute'],
-  'tpv:command:bulk': ['tpv:read', 'tpv-commands:bulk'],
+  'tpv:command:bulk': ['tpv:command'],
   'tpv-factory-reset:execute': ['tpv:read'],
   'tpv-settings:read': ['tpv:read'],
   'tpv-settings:update': ['tpv-settings:read'],
@@ -95,12 +95,9 @@ export const DEPENDENCIAS_DEL_EDITOR: Readonly<Record<string, readonly string[]>
 
   // Terminal
   'tpv-kiosk:enable': ['tpv-terminal:settings'],
-  'tpv-orders:void': ['orders:void'],
   'tpv-shifts:create': ['shifts:read'],
   'tpv-shifts:close': ['shifts:read'],
-  'tpv-tables:assign': ['tables:update'],
   'tpv-payments:pay-later': ['orders:create', 'customers:read'],
-  'tpv-products:read': ['menu:read'],
   'tpv-products:write': ['menu:read'],
 
   // El negocio, su plan y sus reportes
@@ -112,7 +109,6 @@ export const DEPENDENCIAS_DEL_EDITOR: Readonly<Record<string, readonly string[]>
   'billing:history:read': ['billing:read'],
   'billing:payment-methods:read': ['billing:read'],
   'billing:payment-methods:manage': ['billing:payment-methods:read'],
-  'billing:tokens:read': ['billing:read'],
   'home:read': ['analytics:read'],
   'reviews:respond': ['reviews:read'],
   'accounting:reconcile': ['accounting:read'],
