@@ -66,11 +66,12 @@ export function TrendBadge({
     )
   }
 
-  const colorClass = neutral || value === 0 ? 'text-muted-foreground' : sube ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'
+  const colorClass =
+    neutral || value === 0 ? 'text-muted-foreground' : !sube ? 'text-destructive' : !flecha && 'text-emerald-600 dark:text-emerald-400'
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-      <span className={colorClass}>
+      <span className={cn(colorClass)}>
         {value === 'nuevo' ? nuevoLabel : value === 0 ? sinCambioLabel : value > 0 ? `+${value}%` : `${value}%`}
       </span>
     </span>
