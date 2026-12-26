@@ -81,6 +81,27 @@ describe('Lo que tus clientes ya ganaron', () => {
     await waitFor(() => expect(puntos).not.toBeChecked())
   })
 
+  it('se perdió la respuesta y tampoco se puede leer: no enseña el interruptor de antes ni afirma nada', async () => {
+    m.guardar.mockRejectedValue(new Error('Network Error'))
+    await pintar()
+    const puntos = await screen.findByRole('switch', { name: 'Usar puntos' })
+    m.leer.mockRejectedValue(new Error('Network Error'))
+    fireEvent.click(puntos)
+
+    expect(await screen.findByText('No pudimos leer lo que tus clientes ya ganaron.')).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(m.toast).not.toHaveBeenCalled()
+  })
+
+  it('contestó error pero sí se guardó: dice cómo quedó', async () => {
+    m.guardar.mockRejectedValue({ response: { status: 500, data: { message: 'Error interno' } } })
+    await pintar()
+    const puntos = await screen.findByRole('switch', { name: 'Usar puntos' })
+    m.leer.mockResolvedValue({ ...GANADO, pointsActive: false })
+    fireEvent.click(puntos)
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith({ title: 'Listo: ya no se aceptan' }))
+  })
+
   it('si no se pudo leer, lo dice y deja reintentar', async () => {
     m.leer.mockRejectedValueOnce(new Error('Network Error'))
     await pintar()

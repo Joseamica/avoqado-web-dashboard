@@ -42,17 +42,18 @@ export function LoGanadoCard() {
       queryClient.setQueryData(clave, guardado)
       avisarListo(cambio)
     },
-    // Pudo guardarse y perderse sólo la respuesta: se vuelve a leer y se dice cómo quedó de verdad.
+    // Pudo guardarse y fallar sólo la respuesta: se vuelve a leer y se dice cómo quedó de verdad. Si tampoco se puede leer, no se afirma
+    // nada y abajo sale «No pudimos leer…», nunca el interruptor de antes.
     onError: async (error: any, cambio) => {
-      const { data: real } = await refetch()
-      if (!error.response && real && (Object.keys(cambio) as Interruptor[]).every(k => real[k] === cambio[k])) return avisarListo(cambio)
+      const { data: real, isError: sinLeer } = await refetch()
+      if (sinLeer || !real) return
+      if ((Object.keys(cambio) as Interruptor[]).every(k => real[k] === cambio[k])) return avisarListo(cambio)
       toast({ title: t('earned.toasts.error'), description: error.response?.data?.message, variant: 'destructive' })
     },
   })
 
   if (hasAccess) return null
-  if (!data) {
-    if (!isError) return null
+  if (isError) {
     return (
       <GlassCard className="mb-6 flex items-center justify-between gap-4 p-5" data-testid="lo-ganado-error">
         <p className="text-sm text-muted-foreground" role="alert">
@@ -64,6 +65,7 @@ export function LoGanadoCard() {
       </GlassCard>
     )
   }
+  if (!data) return null
   const filas = [
     { campo: 'pointsActive' as Interruptor, texto: 'points', cuantos: data.customersWithPoints },
     { campo: 'stampsActive' as Interruptor, texto: 'rewards', cuantos: data.pendingRewards },
