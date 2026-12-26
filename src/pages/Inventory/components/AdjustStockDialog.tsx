@@ -198,9 +198,11 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
 
             <div className="space-y-2">
               <Label htmlFor="adjustmentType">{t('rawMaterials.movements.type')} *</Label>
+              {/* Con su `disabled`: Radix abre su menú con `pointerdown`, que un <fieldset disabled> no detiene. */}
               <Select
                 name="adjustmentType"
                 value={adjustmentType}
+                disabled={enviando || enDuda}
                 onValueChange={value => setValue('type', value as AdjustStockDto['type'])}
               >
                 <SelectTrigger id="adjustmentType" data-tour="ingredient-adjust-type">

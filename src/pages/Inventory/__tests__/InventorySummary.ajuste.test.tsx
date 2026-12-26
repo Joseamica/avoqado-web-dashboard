@@ -156,6 +156,8 @@ describe('InventorySummary — ajustar la existencia de un producto una sola vez
     await act(async () => fallar(sinRespuesta()))
     await waitFor(() => expect(guardar()).toBeEnabled())
     campos().forEach(c => expect(c).toBeDisabled())
+    // Radix abre su menú con `pointerdown`, que un <fieldset disabled> no detiene (visto en el panel real): lleva su propio `disabled`.
+    expect(within(ventana()!).getByRole('combobox', { name: 'select' })).toHaveAttribute('disabled')
     expect(within(ventana()!).getByText('rawMaterials.messages.stockAdjustEnDuda')).toBeInTheDocument()
     expect(ventana()).toHaveAttribute('data-en-duda')
     // Un toque perdido en la página no se la lleva: se cierra con «Cancelar» o Escape.

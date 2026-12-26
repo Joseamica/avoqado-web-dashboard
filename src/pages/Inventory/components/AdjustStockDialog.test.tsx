@@ -218,7 +218,8 @@ describe('AdjustStockDialog (ingredientes)', () => {
       await user.click(guardar())
       await waitFor(() => expect(guardar()).toBeEnabled())
       expect(screen.getByRole('spinbutton')).toBeDisabled()
-      expect(screen.getByRole('combobox', { name: 'adjustmentType' })).toBeDisabled()
+      // Con su propio `disabled`: el menú de Radix abre con `pointerdown`, que un <fieldset disabled> no detiene.
+      expect(screen.getByRole('combobox', { name: 'adjustmentType' })).toHaveAttribute('disabled')
       expect(screen.getByText(es.rawMaterials.messages.stockAdjustEnDuda)).toBeInTheDocument()
       reabrir()
       expect(screen.getByRole('spinbutton')).toBeEnabled()

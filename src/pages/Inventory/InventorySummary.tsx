@@ -990,7 +990,7 @@ function StockEditPopover({ apertura, fila, onClose }: { apertura: string; fila:
     <Popover open onOpenChange={abierta => !abierta && onClose()}>
       <PopoverAnchor virtualRef={ancla} />
       <PopoverContent
-        className="w-80 p-4"
+        className="max-h-[var(--radix-popover-content-available-height)] w-80 overflow-y-auto p-4"
         data-tour="stock-edit-popover"
         data-en-duda={enDuda ? '' : undefined}
         onInteractOutside={e => {
@@ -1013,7 +1013,8 @@ function StockEditPopover({ apertura, fila, onClose }: { apertura: string; fila:
           <fieldset disabled={enviando || enDuda} className="min-w-0 space-y-4">
             <div className="space-y-2" data-tour="stock-edit-action">
               <Label>{t('stockOverview.adjust.action')}</Label>
-              <Select value={action} onValueChange={(v: any) => setAction(v)}>
+              {/* Con su `disabled`: Radix abre su menú con `pointerdown`, que un <fieldset disabled> no detiene. */}
+              <Select value={action} disabled={enviando || enDuda} onValueChange={(v: any) => setAction(v)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
