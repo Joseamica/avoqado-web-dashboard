@@ -14,6 +14,8 @@ export interface TimeEntryBreak {
   id: string
   startTime: string
   endTime: string | null
+  /** Alguna de sus horas la dijo el reloj del aparato. `undefined` con un servidor viejo. */
+  horaDelAparato?: boolean
 }
 
 export interface TimeEntry {

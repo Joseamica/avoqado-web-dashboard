@@ -9,7 +9,7 @@ export function notaDeLaSalidaOlvidada(entry: Pick<TimeEntry, 'notes'>): string 
   return lineas.length ? lineas[lineas.length - 1] : null
 }
 
-/** Checada hecha sin internet cuya hora la dijo el reloj del aparato y nadie pudo comprobar (hz:45c542ef:D4). */
-export function esHoraDelAparato(entry: Pick<TimeEntry, 'clockInOrigenHora' | 'clockOutOrigenHora'>): boolean {
-  return [entry.clockInOrigenHora, entry.clockOutOrigenHora].includes('RELOJ_DEL_CELULAR')
+/** Checada hecha sin internet: alguna de sus horas (entrada, salida o descanso) la dijo el reloj del aparato y nadie pudo comprobarla (hz:45c542ef:D4). */
+export function esHoraDelAparato(entry: Pick<TimeEntry, 'clockInOrigenHora' | 'clockOutOrigenHora' | 'breaks'>): boolean {
+  return [entry.clockInOrigenHora, entry.clockOutOrigenHora].includes('RELOJ_DEL_CELULAR') || !!entry.breaks?.some(b => b.horaDelAparato)
 }

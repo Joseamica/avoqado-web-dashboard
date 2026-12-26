@@ -84,7 +84,9 @@ describe('CorregirSalidaOlvidada · un solo envío y la bitácora de marca blanc
 
   // Codex D3 r1 #5: si la respuesta se perdió, el reintento automático recibe 409 aunque la salida sí quedó corregida.
   it('si ya no está como «Salida olvidada» (otro guardado ganó o la respuesta se perdió), lo dice sin error, cierra y refresca', async () => {
-    corregir.mockRejectedValue({ response: { status: 409, data: { code: 'NO_ES_SALIDA_OLVIDADA', message: 'Esta checada ya no está como «Salida olvidada».' } } })
+    corregir.mockRejectedValue({
+      response: { status: 409, data: { code: 'NO_ES_SALIDA_OLVIDADA', message: 'Esta checada ya no está como «Salida olvidada».' } },
+    })
     const { invalidar } = montar()
 
     fireEvent.click(screen.getByText('forgotten.fix'))
@@ -127,5 +129,9 @@ describe('esHoraDelAparato (hz:45c542ef:D4)', () => {
     expect(esHoraDelAparato({ clockInOrigenHora: 'SERVIDOR', clockOutOrigenHora: 'RELOJ_DEL_CELULAR' })).toBe(true)
     expect(esHoraDelAparato({ clockInOrigenHora: 'SERVIDOR', clockOutOrigenHora: 'RELOJ_ANCLADO' })).toBe(false)
     expect(esHoraDelAparato({})).toBe(false)
+    // El descanso también: puede mover las horas aunque la entrada y la salida estén confirmadas.
+    const descanso = { id: 'd', startTime: '2026-12-26T19:00:00.000Z', endTime: '2026-12-26T19:30:00.000Z' }
+    expect(esHoraDelAparato({ breaks: [descanso, { ...descanso, horaDelAparato: true }] })).toBe(true)
+    expect(esHoraDelAparato({ breaks: [descanso] })).toBe(false)
   })
 })
