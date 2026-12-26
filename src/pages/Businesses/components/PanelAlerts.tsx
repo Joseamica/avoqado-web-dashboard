@@ -61,7 +61,11 @@ export function PanelAlerts({
       negocio: negocioDe(panel, venue?.organizationId),
       texto: caja
         ? t('alerts.terminalOffline', { terminal: a.terminalName, desde })
-        : t(f.deHoy ? 'alerts.noSales' : 'alerts.noSalesPast', { desde, dia: f.diaComparado, esperadas: f.numero(a.expected) }),
+        : // Con su día, `desde` empieza con «el»: «después del vie 15 ene».
+          t(f.deHoy ? 'alerts.noSales' : 'alerts.noSalesPast', { desde, dia: f.diaComparado, esperadas: f.numero(a.expected) }).replace(
+            ' de el ',
+            ' del ',
+          ),
       accion: (
         <VenueLink venue={venue} destino={caja ? 'dispositivos' : 'inicio'} onOpenVenue={onOpenVenue} className={ENLACE}>
           {t(caja ? 'alerts.seeTerminal' : 'alerts.seeVenue')} <span className="sr-only">{titulo}</span>

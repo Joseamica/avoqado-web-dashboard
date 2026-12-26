@@ -509,7 +509,7 @@ describe('BusinessPanel', () => {
 
     expect(
       avisos().getByText(
-        'No nos ha llegado ninguna venta desde el vie 15 ene a las 11:40 a. m. El viernes anterior, en ese rato, llevaba 9.',
+        'No nos ha llegado ninguna venta hecha después del vie 15 ene a las 11:40 a. m. El viernes anterior, en ese rato, llevaba 9.',
       ),
     ).toBeInTheDocument()
     const vendido = within(screen.getByRole('region', { name: 'Productos y servicios más vendidos' }))
@@ -659,10 +659,10 @@ describe('BusinessPanel', () => {
     await abrir({ alerts: { items: [sinVentas(), caja], total: 2 } }, TODOS, onOpenVenue)
 
     expect(
-      avisos().getByText('No nos ha llegado ninguna venta desde las 11:40 a. m. El viernes pasado, en ese rato, llevaba 9.'),
+      avisos().getByText('No nos ha llegado ninguna venta hecha después de las 11:40 a. m. El viernes pasado, en ese rato, llevaba 9.'),
     ).toBeInTheDocument()
     expect(
-      avisos().getByText('La terminal «Caja 2» no se conecta desde las 12:10 p. m., y la sucursal sigue cobrando.'),
+      avisos().getByText('La terminal «Caja 2» no se conecta desde las 12:10 p. m., y la sucursal siguió cobrando.'),
     ).toBeInTheDocument()
     const verSucursal = avisos().getByRole('link', { name: /Ver sucursal.*Jardín/ })
     expect(verSucursal).toHaveAttribute('href', '/wl/venues/jardin/home')
@@ -750,6 +750,27 @@ describe('BusinessPanel', () => {
     responde(panel({ topProducts: [], period: { ...panel().period, kind: 'yesterday' } }))
     cambiarDe({ kind: 'ORGANIZATION', organizationId: 'b' })
     expect(await screen.findByText('No hubo productos vendidos.')).toBeInTheDocument()
+  })
+
+  it.each([
+    [
+      'es',
+      'No nos ha llegado ninguna venta hecha después de la 1:00 p. m. El viernes pasado, en ese rato, llevaba 9.',
+      'La terminal «Caja 2» no se conecta desde la 1:00 p. m., y la sucursal siguió cobrando.',
+    ],
+    [
+      'en',
+      'No sales made after 1:00 PM have reached us. Last Friday, over the same stretch, it had 9.',
+      "Terminal “Caja 2” hasn't connected since 1:00 PM, and the location kept charging customers.",
+    ],
+  ])('los dos avisos, con la una de la tarde, en %s', async (idioma, sinVenta, sinConexion) => {
+    await i18n.changeLanguage(idioma)
+    const since = '2027-01-15T19:00:00Z'
+    const caja: PanelAlert = { type: 'TERMINAL_OFFLINE', venueId: 'id-centro', terminalName: 'Caja 2', since }
+    responde(panel({ alerts: { items: [{ ...sinVentas(), since } as PanelAlert, caja], total: 2 } }))
+    montar()
+    expect(await screen.findByText(sinVenta)).toBeInTheDocument()
+    expect(screen.getByText(sinConexion)).toBeInTheDocument()
   })
 
   it('en inglés salen las mismas llaves y no se cuela el español', async () => {
