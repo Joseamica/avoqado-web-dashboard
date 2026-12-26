@@ -30,7 +30,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, canAny: () => true, canAll: () => true }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('@/hooks/use-image-uploader', () => ({
-  useImageUploader: () => ({ crop: { x: 0, y: 0 }, zoom: 1, setImageUrl: () => {}, initializeWithExistingUrl: () => {} }),
+  useImageUploader: () => ({ crop: { x: 0, y: 0 }, zoom: 1, setImageUrl: () => {}, resetImage: () => {}, initializeWithExistingUrl: () => {} }),
 }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: red.t, i18n: { language: 'es' } }),
