@@ -29,6 +29,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AddCustomerSheet, Customer, CustomerFormSheet } from './CustomerSheets'
+import { casoDelReembolso } from './casoDelReembolso'
 import { IssueRefundSheet } from './IssueRefundSheet'
 import { RefundCreditNotePanel } from './RefundCreditNotePanel'
 import { refundableItemsFromOrder } from './refundAmount'
@@ -36,6 +37,7 @@ import { useEstadoDelPaquete } from '@/pages/Order/paqueteDelFolio'
 import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { totalesDelPedido } from '@/lib/pedidoDeApp'
 import { fechaEnSuIdioma } from '@/utils/i18n-locale'
@@ -137,6 +139,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     },
   })
 
+  // Doble toque o doble Enter: `isPending` llega tarde y al cliente le llegaban dos correos iguales (hz:828283a6:D5).
+  const enviarUnaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const sendReceiptMutation = useMutation({
     mutationFn: async ({ recipientEmail }: { recipientEmail: string }) => {
       const res = await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, {
@@ -316,9 +320,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
               className="space-y-3"
               onSubmit={e => {
                 e.preventDefault()
-                if (email && !sendReceiptMutation.isPending) {
-                  sendReceiptMutation.mutate({ recipientEmail: email })
-                }
+                // El error ya lo avisa `onError`.
+                if (email) enviarUnaVez(() => sendReceiptMutation.mutateAsync({ recipientEmail: email })).catch(() => undefined)
               }}
             >
               <Label htmlFor="email">{t('detail.fields.email', { defaultValue: 'Correo electrónico' })}</Label>
@@ -346,18 +349,22 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              disabled={reembolsosSinLeer || isFullyRefunded || remainingRefundable <= 0}
-              onClick={() => {
-                if (remainingRefundable <= 0) {
-                  toast({ title: t('refund.nothingLeft', { defaultValue: 'Este pago ya fue reembolsado por completo' }) })
-                  return
-                }
-                setRefundOpen(true)
-              }}
-            >
-              {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
-            </DropdownMenuItem>
+            {/* Lo mismo que pide la ruta del SERVIDOR (una venta de la máquina de efectivo se devuelve con billetes de la caja): sin ese
+                permiso, la ventana se llenaba para acabar en un 403 (hz:866db0a4:D7). */}
+            {can(payment.cashMachineRef ? 'payments:refund-to-cash' : 'payments:refund') && (
+              <DropdownMenuItem
+                disabled={reembolsosSinLeer || isFullyRefunded || remainingRefundable <= 0}
+                onClick={() => {
+                  if (remainingRefundable <= 0) {
+                    toast({ title: t('refund.nothingLeft', { defaultValue: 'Este pago ya fue reembolsado por completo' }) })
+                    return
+                  }
+                  setRefundOpen(true)
+                }}
+              >
+                {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
+              </DropdownMenuItem>
+            )}
             {linkedCustomer ? (
               <DropdownMenuItem onClick={() => abrirFichaDelCliente(linkedCustomer)}>
                 {t('detail.actions.editCustomer', { defaultValue: 'Editar cliente' })}
@@ -682,6 +689,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         paymentId={paymentId}
         maxRefundable={remainingRefundable}
         methodLabel={methodLabel}
+        caso={casoDelReembolso(payment)}
         paymentTipAmount={tip}
         remainingSaleAmount={saldos.venta}
         remainingTipAmount={saldos.propina}
