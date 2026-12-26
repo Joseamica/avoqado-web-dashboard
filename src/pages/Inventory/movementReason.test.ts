@@ -29,6 +29,11 @@ const CASOS: [string, string, string][] = [
     'Corrección de costo: lo que había valía $2,500.00 y ahora vale $25.00',
     'Cost correction: the stock on hand was worth $2,500.00 and is now worth $25.00',
   ],
+  [
+    'Corrección de costo: lo que salió sin existencia costó $1,206.00, no $5.00',
+    'Corrección de costo: lo que salió sin existencia costó $1,206.00, no $5.00',
+    'Cost correction: what went out without stock cost $1,206.00, not $5.00',
+  ],
   ['Compra a proveedor', 'Compra a proveedor', 'Purchase from supplier'],
   ['Producción', 'Producción', 'Production'],
   ['Producción deshecha', 'Producción deshecha', 'Production undone'],

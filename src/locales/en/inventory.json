@@ -1894,6 +1894,7 @@
     },
     "reasons": {
       "costCorrection": "Cost correction: the stock on hand was worth {{before}} and is now worth {{after}}",
+      "costCorrectionShortfall": "Cost correction: what went out without stock cost {{real}}, not {{before}}",
       "initialStock": "initial stock",
       "received": "received",
       "damaged": "damaged",
