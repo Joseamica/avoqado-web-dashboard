@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Clock, Coffee, PowerOff, UserCheck } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
@@ -12,6 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { attendanceService, type TimeEntry } from '@/services/attendance.service'
 import { useVenueDateTime } from '@/utils/datetime'
+import { AgregarChecada, QuitarChecada } from './AgregarChecada'
 import { rangeToDates, type RangeKey } from './attendanceRange'
 import { FotoDeEntrada } from './FotoDeEntrada'
 import { PayrollReport } from './PayrollReport'
@@ -22,7 +23,8 @@ import { notaDeLaSalidaOlvidada } from './salidaOlvidadaNota'
 import { useAccess } from '@/hooks/use-access'
 
 /**
- * Asistencia: sólo LECTURA. No hay «Aprobar»/«Rechazar» a propósito: Square no aprueba
+ * Asistencia: se lee, se corrige una «Salida olvidada» y se agrega la jornada que la persona no marcó (hz:47a60776:D3).
+ * No hay «Aprobar»/«Rechazar» a propósito: Square no aprueba
  * checadas (aprueba solicitudes de corrección que manda el empleado), y validar cada
  * checada es el flujo de PlayTelecom — su supervisor valida foto y GPS porque de eso
  * depende que les paguen. Para una estética o una tienda, ese trámite es ruido. La
@@ -32,6 +34,8 @@ import { useAccess } from '@/hooks/use-access'
  * Ajustes, el POS y la terminal piden una selfie al marcar entrada, y sin verla aquí ese
  * interruptor no servía de nada. Sólo se ve; no hay aprobar/rechazar.
  */
+const hoyEn = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date())
+
 export default function Attendance() {
   const { t } = useTranslation('attendance')
   const { venue, venueId, fullBasePath } = useCurrentVenue()
@@ -49,7 +53,17 @@ export default function Attendance() {
   const fotoPedida = venue?.settings?.requireClockInPhoto === true
 
   // "Hoy" en la zona del negocio, no en la del navegador de quien mira.
-  const todayIso = useMemo(() => new Intl.DateTimeFormat('en-CA', { timeZone: venueTimezone }).format(new Date()), [venueTimezone])
+  const [todayIso, setTodayIso] = useState(() => hoyEn(venueTimezone))
+  // Una pestaña abierta desde ayer pasa sola al día nuevo: si no, lo que se agrega hoy no sale en «Hoy». Nunca con una ventana
+  // abierta: al cambiar la lista se borraba lo que se estaba escribiendo en ella (aquí todo se escribe en una ventana).
+  useEffect(() => {
+    const alDia = () => {
+      if (!document.querySelector('[role="dialog"], [role="alertdialog"]')) setTodayIso(hoyEn(venueTimezone))
+    }
+    alDia()
+    const reloj = setInterval(alDia, 60_000)
+    return () => clearInterval(reloj)
+  }, [venueTimezone])
   const { startDate, endDate } = useMemo(() => rangeToDates(range, todayIso), [range, todayIso])
 
   const activeQuery = useQuery({
@@ -63,9 +77,11 @@ export default function Attendance() {
   const loadingActive = activeQuery.data === undefined && !falloDeCarga(activeQuery)
   const errorActive = activeQuery.data === undefined && falloDeCarga(activeQuery)
 
+  // Páginas de 200 también aquí: una «Agregada a mano» detrás de 200 checadas no se podía quitar (hz:47a60776:D3).
+  const [paginaDelRango, setPaginaDelRango] = useState(0)
   const entriesQuery = useQuery({
-    queryKey: ['attendance', 'entries', venueId, startDate, endDate],
-    queryFn: () => attendanceService.getTimeEntries(venueId!, { startDate, endDate, limit: 200 }),
+    queryKey: ['attendance', 'entries', venueId, startDate, endDate, paginaDelRango],
+    queryFn: () => attendanceService.getTimeEntries(venueId!, { startDate, endDate, limit: 200, offset: paginaDelRango * 200 }),
     enabled: !!venueId,
   })
   // «Por revisar» (D3): todas las «Salida olvidada · revisar», de cualquier fecha. El total se ve siempre; la lista sólo al
@@ -81,9 +97,13 @@ export default function Attendance() {
   })
   const porRevisar = porRevisarQuery.data?.entries.filter(e => e.salidaOlvidada) ?? []
   const totalPorRevisar = porRevisar.length === 0 && paginaPorRevisar === 0 ? 0 : (porRevisarQuery.data?.total ?? porRevisar.length)
-  const paginasPorRevisar = Math.ceil(totalPorRevisar / 200)
   const { data: pageDelRango, refetch: refetchEntries } = entriesQuery
-  const page = soloPorRevisar && totalPorRevisar > 0 ? porRevisarQuery.data : pageDelRango
+  const viendoPorRevisar = soloPorRevisar && totalPorRevisar > 0
+  const page = viendoPorRevisar ? porRevisarQuery.data : pageDelRango
+  const [pagina, setPagina] = viendoPorRevisar ? [paginaPorRevisar, setPaginaPorRevisar] : [paginaDelRango, setPaginaDelRango]
+  const paginas = Math.ceil((viendoPorRevisar ? totalPorRevisar : (pageDelRango?.total ?? 0)) / 200)
+  // Se quitó la última de la última página: se regresa a la que sí tiene.
+  if (!viendoPorRevisar && pageDelRango && paginaDelRango > 0 && paginaDelRango >= paginas) setPaginaDelRango(Math.max(0, paginas - 1))
   const loadingEntries = page === undefined && !falloDeCarga(entriesQuery)
   const errorEntries = page === undefined && falloDeCarga(entriesQuery)
   const entries = useMemo(() => page?.entries ?? [], [page])
@@ -190,7 +210,13 @@ export default function Attendance() {
           </TabsList>
         </Tabs>
 
-        <Tabs value={range} onValueChange={v => setRange(v as RangeKey)}>
+        <Tabs
+          value={range}
+          onValueChange={v => {
+            setRange(v as RangeKey)
+            setPaginaDelRango(0)
+          }}
+        >
           <TabsList className="rounded-full bg-muted/60 px-1 py-1 border border-border">
             {(['today', 'week', 'month'] as RangeKey[]).map(key => (
               <TabsTrigger
@@ -205,6 +231,7 @@ export default function Attendance() {
         </Tabs>
 
         <div className="flex items-center gap-2">
+          {view === 'log' && can('attendance:manage') && <AgregarChecada venueId={venueId!} venueTimezone={venueTimezone} />}
           {totalPorRevisar > 0 && view === 'log' && (
             <button
               type="button"
@@ -239,7 +266,7 @@ export default function Attendance() {
       ) : view === 'payroll' ? (
         <PayrollReport venueId={venueId!} startDate={startDate} endDate={endDate} />
       ) : view === 'punctuality' ? (
-        <PunctualityReport venueId={venueId!} startDate={startDate} endDate={endDate} />
+        <PunctualityReport venueId={venueId!} startDate={startDate} endDate={endDate} puedeAgregar={can('attendance:manage')} />
       ) : loadingEntries ? (
         <p className="text-sm text-muted-foreground">{t('loading')}</p>
       ) : errorEntries ? (
@@ -263,7 +290,7 @@ export default function Attendance() {
                 <div className="flex min-w-0 items-start gap-3">
                   <FotoDeEntrada
                     url={entry.checkInPhotoViewUrl}
-                    pedida={fotoPedida}
+                    pedida={fotoPedida && !entry.agregadaAMano}
                     nombre={staffName(entry)}
                     hora={formatTime(entry.clockInTime)}
                     // Varias fotos vencidas comparten UNA recarga: sin `cancelRefetch: false`, cada una cancelaba la
@@ -282,7 +309,7 @@ export default function Attendance() {
                       <span>{t('worked', { value: hoursLabel(entry) })}</span>
                       {!!entry.breakMinutes && <span>· {t('breakMinutes', { count: entry.breakMinutes })}</span>}
                       {entry.autoClockOut && !entry.salidaOlvidada && <span>· {t('autoClosed')}</span>}
-                      {fotoPedida && !entry.checkInPhotoViewUrl && <span>· {t('photo.missing')}</span>}
+                      {fotoPedida && !entry.checkInPhotoViewUrl && !entry.agregadaAMano && <span>· {t('photo.missing')}</span>}
                     </div>
                     {entry.salidaOlvidada && (
                       <div className="space-y-1 pt-1">
@@ -292,6 +319,14 @@ export default function Attendance() {
                         </p>
                       </div>
                     )}
+                    {/* Rechazada en la bitácora de la organización: no cuenta, y puede ser igual a la que sí. */}
+                    {entry.validationStatus === 'REJECTED' && (
+                      <Badge variant="outline" className="rounded-full">
+                        {t('validation.rejected')}
+                      </Badge>
+                    )}
+                    {/* Quién la agregó, cuándo y por qué: la persona no la marcó en ningún aparato. */}
+                    {entry.agregadaAMano && <p className="text-xs text-muted-foreground">{entry.notes ?? t('add.badge')}</p>}
                     {/* La salida real que llegó tarde se ve aunque ya se haya corregido (Codex r2 #4). */}
                     {notaDeLaSalidaOlvidada(entry) && <p className="text-xs text-muted-foreground">{notaDeLaSalidaOlvidada(entry)}</p>}
                   </div>
@@ -299,25 +334,33 @@ export default function Attendance() {
                 {entry.salidaOlvidada && can('attendance:manage') && (
                   <CorregirSalidaOlvidada entry={entry} venueId={venueId!} venueTimezone={venueTimezone} staffName={staffName(entry)} />
                 )}
+                {entry.agregadaAMano && can('attendance:manage') && (
+                  <QuitarChecada
+                    entry={entry}
+                    venueId={venueId!}
+                    staffName={staffName(entry)}
+                    cuando={`${formatDate(entry.clockInTime)} · ${formatTime(entry.clockInTime)} → ${formatTime(entry.clockOutTime!)}`}
+                  />
+                )}
               </CardContent>
             </Card>
           ))}
-          {soloPorRevisar && paginasPorRevisar > 1 && (
+          {paginas > 1 && (
             <div className="flex items-center justify-center gap-3 text-sm">
               <button
                 type="button"
                 className="cursor-pointer rounded-full border border-input px-3 py-1 disabled:opacity-50"
-                disabled={paginaPorRevisar === 0}
-                onClick={() => setPaginaPorRevisar(p => Math.max(0, p - 1))}
+                disabled={pagina === 0}
+                onClick={() => setPagina(p => Math.max(0, p - 1))}
               >
                 {t('forgotten.prev')}
               </button>
-              <span className="text-muted-foreground">{t('forgotten.page', { page: paginaPorRevisar + 1, pages: paginasPorRevisar })}</span>
+              <span className="text-muted-foreground">{t('forgotten.page', { page: pagina + 1, pages: paginas })}</span>
               <button
                 type="button"
                 className="cursor-pointer rounded-full border border-input px-3 py-1 disabled:opacity-50"
-                disabled={paginaPorRevisar + 1 >= paginasPorRevisar}
-                onClick={() => setPaginaPorRevisar(p => p + 1)}
+                disabled={pagina + 1 >= paginas}
+                onClick={() => setPagina(p => p + 1)}
               >
                 {t('forgotten.next')}
               </button>

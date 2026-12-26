@@ -2901,6 +2901,8 @@
       "TERMINAL_PENDING_WIPE_DISCARDED": "Pending terminal wipe discarded",
       "TERMINAL_SCREEN_LOCK_UPDATED": "Terminal screen lock updated",
       "TERMINAL_UPDATED": "Terminal updated",
+      "TIME_ENTRY_ADDED_BY_MANAGER": "Time entry added by hand",
+      "TIME_ENTRY_ADDED_REMOVED": "Time entry added by hand, removed",
       "TIME_ENTRY_APPROVED": "Time entry approved",
       "TIME_ENTRY_FORGOTTEN_CLOCKOUT": "Missed clock-out: time entry closed automatically",
       "TIME_ENTRY_FORGOTTEN_CLOCKOUT_CORRECTED": "Missed clock-out corrected",
