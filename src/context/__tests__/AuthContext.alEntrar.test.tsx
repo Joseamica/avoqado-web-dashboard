@@ -169,6 +169,27 @@ describe('A dónde llega al entrar', () => {
     await llegaA(pintar('/go/reports/sales?day=1'), '/venues/lago/reports/sales?day=1')
   })
 
+  it('la dueña de dos negocios entra al que vende, aunque ahí sus fichas sean de ADMIN y la de OWNER esté en el otro', async () => {
+    const venues = [
+      sucursal('playa', 'OWNER', { organizationId: 'b', organization: { id: 'b', name: 'Negocio Sur' } }),
+      { ...CENTRO, role: 'ADMIN' },
+      { ...LAGO, role: 'ADMIN' },
+    ]
+    const organizations = [
+      { id: 'a', name: 'Negocio Norte' },
+      { id: 'b', name: 'Negocio Sur' },
+    ]
+    const suya = sesion({ venues, businessPanel: { ...UNO.businessPanel, organizations } })
+    await llegaA(await conContrasena(suya), '/organizations/a')
+    for (const ruta of ['/', '/organizations/a', '/organizations/b']) {
+      document.body.innerHTML = ''
+      await llegaA(pintar(ruta), ruta === '/' ? '/organizations/a' : ruta)
+    }
+    // Uno que no es suyo sigue cerrado.
+    document.body.innerHTML = ''
+    await llegaA(pintar('/organizations/c'), '/organizations/b')
+  })
+
   it('un negocio que ya no es suyo no la deja dando vueltas: cae en el suyo', async () => {
     h.getAuthStatus.mockResolvedValue(sesion(panel({ kind: 'ORGANIZATION', organizationId: 'ajeno' })))
     await llegaA(pintar('/'), '/organizations/a')

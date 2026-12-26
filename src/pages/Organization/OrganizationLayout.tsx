@@ -7,6 +7,7 @@ import LanguageSwitcher from '@/components/language-switcher'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { useTranslation } from 'react-i18next'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
+import { negociosPropios } from '@/lib/permissions/organizationOwner'
 import { canManageOrganizationCourses } from '@/services/serviceCourses.service'
 import { useAuth } from '@/context/AuthContext'
 import { StaffRole } from '@/types'
@@ -29,7 +30,7 @@ const OrganizationLayout: React.FC<OrganizationLayoutProps> = ({ catalogOnly = f
   // Organization pages require OWNER or SUPERADMIN role IN THIS ORGANIZATION
   // SUPERADMIN can access any org, OWNER can only access their own org
   const isSuperadmin = user?.role === StaffRole.SUPERADMIN
-  const isOwnerInThisOrg = allVenues.some(venue => venue.organizationId === orgId && venue.role === StaffRole.OWNER)
+  const isOwnerInThisOrg = !!orgId && negociosPropios(user, allVenues).has(orgId)
   const canAccessOrg = catalogOnly
     ? Boolean(masterCatalogMembership)
     : location.pathname.endsWith('/settings/service-courses') && orgId

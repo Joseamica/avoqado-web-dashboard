@@ -116,6 +116,20 @@ describe('selector de quien tiene varias sucursales', () => {
     expect(ruta()).toBe('/organizations/b')
   })
 
+  it('el negocio que el SERVIDOR dice que es suyo es un renglón con sus sucursales, aunque ahí su puesto sea ADMIN', async () => {
+    const venues = [{ ...CENTRO, role: 'ADMIN' }, sucursal('Jardín', 'a', { role: 'ADMIN' }), sucursal('Puerto', 'b')]
+    const organizations = [
+      { id: 'a', name: 'Negocio Norte' },
+      { id: 'b', name: 'Negocio Sur' },
+    ]
+    montar({ ...SOLO_A, organizations }, venues)
+    const lista = await abrir()
+    expect(lista.getByRole('option', { name: /Negocio Norte/ })).toHaveTextContent('2 sucursales')
+    expect(lista.queryByText('Otras sucursales')).toBeNull()
+    await userEvent.click(lista.getByRole('option', { name: /Negocio Norte/ }))
+    expect(ruta()).toBe('/organizations/a')
+  })
+
   it('el almacén y la sucursal donde es mesera siguen en el selector', async () => {
     montar(ALL)
     const lista = await abrir()
