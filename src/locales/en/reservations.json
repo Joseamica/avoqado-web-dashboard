@@ -761,6 +761,7 @@
       "limit_other": "The limit is your {{count}} tables ({{seats}} seats).",
       "withoutPeople_one": "1 table doesn't say how many people it seats, so it doesn't count.",
       "withoutPeople_other": "{{count}} tables don't say how many people they seat, so they don't count.",
+      "andMax": "And your \"Max per slot\", which is {{max}}: each time closes with whichever fills up first.",
       "onlyMax": "The limit is \"Max per slot\": you haven't added your tables yet.",
       "noLimit": "Off: add your tables or set a \"Max per slot\".",
       "withServices": "Off: your page offers your services and events, not tables.",

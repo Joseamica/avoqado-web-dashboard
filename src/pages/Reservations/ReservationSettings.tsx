@@ -503,6 +503,7 @@ function ReservasDeMesaEnLinea({
                   ? t('settings.tables.onlyMax')
                   : t('settings.tables.noLimit')}
             </p>
+            {mesas > 0 && maximo !== null ? <p>{t('settings.tables.andMax', { max: maximo })}</p> : null}
             {sinPersonas > 0 ? <p>{t('settings.tables.withoutPeople', { count: sinPersonas })}</p> : null}
             <Link to={`${fullBasePath}/settings/floor-plan`} className="font-medium text-foreground underline underline-offset-4">
               {t('settings.tables.manage')}

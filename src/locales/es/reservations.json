@@ -761,6 +761,7 @@
       "limit_other": "El límite son tus {{count}} mesas ({{seats}} lugares).",
       "withoutPeople_one": "1 mesa no dice para cuántas personas es: no cuenta.",
       "withoutPeople_other": "{{count}} mesas no dicen para cuántas personas son: no cuentan.",
+      "andMax": "Y tu «Máximo por horario», que es {{max}}: cada hora se cierra con lo que se llene primero.",
       "onlyMax": "El límite es «Máximo por horario»: todavía no das de alta tus mesas.",
       "noLimit": "Apagadas: da de alta tus mesas o pon un «Máximo por horario».",
       "withServices": "Apagadas: tu página ofrece tus servicios y eventos, no mesas.",

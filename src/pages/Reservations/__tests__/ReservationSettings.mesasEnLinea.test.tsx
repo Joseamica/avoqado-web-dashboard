@@ -70,6 +70,14 @@ it('con mesas: dice cuántas son, cuántos lugares suman y dónde se cambian', a
   expect(liga()).toHaveAttribute('href', '/venues/x/settings/floor-plan')
 })
 
+it('con mesas y un máximo nombra los dos: la hora se cierra con lo que se llene primero', async () => {
+  await abrir(TRES_MESAS)
+  expect(screen.queryByText(/^Y tu «Máximo por horario»/)).toBeNull()
+  await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Máximo por horario' }), '2')
+  expect(await screen.findByText('Y tu «Máximo por horario», que es 2: cada hora se cierra con lo que se llene primero.')).toBeVisible()
+  expect(screen.getByText('El límite son tus 3 mesas (12 lugares).')).toBeVisible()
+})
+
 it('avisa de las mesas que no dicen para cuántas personas son', async () => {
   await abrir({ ...TRES_MESAS, mesas: 1, lugares: 4, sinPersonas: 2 })
   expect(screen.getByText('El límite es tu única mesa (4 lugares).')).toBeVisible()
