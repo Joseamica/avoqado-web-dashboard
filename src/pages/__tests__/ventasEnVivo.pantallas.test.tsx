@@ -32,6 +32,12 @@ const m = vi.hoisted(() => {
     pedidas: [] as Array<{ url: string; params: Params }>,
     /** Mientras no se suelte, las comisiones no contestan. */
     comisiones: null as null | Promise<void>,
+    /** Mientras no se suelte, la tabla no contesta. */
+    lista: null as null | Promise<void>,
+    /** Los avisos de «ya se ve el final de la tabla» que esperan. */
+    alFinal: new Set<() => void>(),
+    /** Pagos cuya comisión todavía no se calcula. */
+    sinComision: [] as string[],
     manejadores,
     socket: {
       on: (evento: string, fn: Manejador) => void (manejadores[evento] ??= []).push(fn),
@@ -42,7 +48,7 @@ const m = vi.hoisted(() => {
 })
 
 vi.mock('@/api', () => {
-  const hora = (i: number) => `2026-12-05T18:0${i}:00.000Z`
+  const hora = (i: number) => new Date(Date.UTC(2026, 11, 5, 15, i)).toISOString()
   const venta = (i: number) => ({
     id: `o${i}`,
     orderNumber: `ORD-100${i}`,
@@ -69,9 +75,11 @@ vi.mock('@/api', () => {
     processedBy: { id: `s${i}`, firstName: `Persona${i}`, lastName: '' },
   })
   // La más nueva primero, como el SERVIDOR.
-  const lista = (fila: (i: number) => unknown) => {
-    const data = Array.from({ length: m.ventas }, (_, i) => fila(m.ventas - i))
-    return { data, meta: { total: data.length, totalPages: 1, page: 1 } }
+  const lista = async (fila: (i: number) => unknown, params: Params = {}) => {
+    const page = Number(params.page ?? 1)
+    if (m.lista) await m.lista
+    const data = Array.from({ length: m.ventas }, (_, i) => fila(m.ventas - i)).slice((page - 1) * 100, page * 100)
+    return { data, meta: { total: m.ventas, totalPages: Math.ceil(m.ventas / 100), page } }
   }
   const get = async (url: string, config?: { params?: Params }) => {
     m.pedidas.push({ url, params: config?.params ?? {} })
@@ -88,8 +96,8 @@ vi.mock('@/api', () => {
       return { data: { data: { statuses: [], types: [], hasFastSales: false, tables: [], waiters: [] } } }
     if (/\/payments\/filter-options$/.test(url))
       return { data: { data: { merchantAccounts: [], methods: [], sources: [], waiters: [], cardBrands: [], devices: [] } } }
-    if (/\/venues\/v1\/orders$/.test(url)) return { data: lista(venta) }
-    if (/\/venues\/v1\/payments$/.test(url)) return { data: lista(cobro) }
+    if (/\/venues\/v1\/orders$/.test(url)) return { data: await lista(venta, config?.params) }
+    if (/\/venues\/v1\/payments$/.test(url)) return { data: await lista(cobro, config?.params) }
     if (/pay-later-aging/.test(url)) return { data: { data: { summary: { total_balance: 0, total_count: 0 } } } }
     return new Promise(() => {})
   }
@@ -97,7 +105,9 @@ vi.mock('@/api', () => {
     m.pedidas.push({ url, params: {} })
     if (!/commission/.test(url)) return new Promise(() => {})
     if (m.comisiones) await m.comisiones
-    const data = Object.fromEntries((cuerpo?.paymentIds ?? []).map(id => [id, { netCommission: 7, effectiveRate: 0.07 }]))
+    const data = Object.fromEntries(
+      (cuerpo?.paymentIds ?? []).filter(id => !m.sinComision.includes(id)).map(id => [id, { netCommission: 7, effectiveRate: 0.07 }]),
+    )
     return { data: { success: true, data } }
   }
   const cliente = { get, post, put: post, patch: post, delete: post }
@@ -137,7 +147,9 @@ vi.mock('@/context/SocketContext', () => {
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/components/AddToAIButton', () => ({ AddToAIButton: () => null }))
-vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => <div /> }))
+vi.mock('@/components/date-range-picker', () => ({
+  DateRangePicker: ({ initialDateTo }: { initialDateTo?: Date }) => <div data-testid="fechas" data-hasta={initialDateTo?.toISOString()} />,
+}))
 vi.mock('@/components/ui/tooltip', () => ({
   TooltipProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -158,6 +170,21 @@ Element.prototype.hasPointerCapture = () => false
 Element.prototype.setPointerCapture = () => {}
 Element.prototype.releasePointerCapture = () => {}
 Element.prototype.scrollIntoView = () => {}
+
+globalThis.IntersectionObserver = class {
+  constructor(private avisa: (e: Array<{ isIntersecting: boolean }>) => void) {}
+  private fn = () => this.avisa([{ isIntersecting: true }])
+  observe() {
+    m.alFinal.add(this.fn)
+  }
+  unobserve() {}
+  disconnect() {
+    m.alFinal.delete(this.fn)
+  }
+  takeRecords() {
+    return []
+  }
+} as unknown as typeof IntersectionObserver
 
 vi.setConfig({ testTimeout: 60_000 })
 configure({ asyncUtilTimeout: 8_000 })
@@ -181,6 +208,9 @@ beforeEach(() => {
   m.ventas = 1
   m.pedidas = []
   m.comisiones = null
+  m.lista = null
+  m.alFinal.clear()
+  m.sinComision = []
   Object.keys(m.manejadores).forEach(k => delete m.manejadores[k])
   vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.setSystemTime(new Date('2026-12-05T19:00:00.000Z'))
@@ -236,6 +266,64 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     expect(pedidas(lista).length).toBe(antes)
   })
 
+  it('respaldo: sin ningún aviso (un pago manual, una liga de pago, otra sucursal abierta por liga directa) se relee cada minuto; con la pestaña oculta, no', async () => {
+    await abrir()
+    const antes = pedidas(lista).length
+    m.ventas = 2
+    await pasar(61_000)
+    await waitFor(() => expect(casillas()).toHaveLength(2))
+    expect(pedidas(lista).length).toBe(antes + 1)
+    const oculta = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    try {
+      await pasar(121_000)
+      expect(pedidas(lista).length).toBe(antes + 1)
+    } finally {
+      oculta.mockRestore()
+    }
+  })
+
+  it('al volver la conexión en vivo se relee: pudo perderse un aviso', async () => {
+    await abrir()
+    m.ventas = 2
+    avisar('connect', undefined)
+    await pasar(2_100)
+    await waitFor(() => expect(casillas()).toHaveLength(2))
+  })
+
+  it('bajar por la tabla mientras se relee no se come la venta nueva', async () => {
+    m.ventas = 150
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    let soltar = () => {}
+    m.lista = new Promise<void>(r => (soltar = r))
+    m.ventas = 151
+    avisar('payment_completed')
+    await pasar(2_100)
+    act(() => [...m.alFinal].forEach(fn => fn()))
+    await pasar(50)
+    m.lista = null
+    soltar()
+    await waitFor(() => expect(casillas()[0].closest('tr')!.textContent).toContain('$15,100.00'))
+    act(() => [...m.alFinal].forEach(fn => fn()))
+    await waitFor(() => expect(casillas()).toHaveLength(151))
+  })
+
+  it('una lectura atorada no hace repetir las demás', async () => {
+    await abrir()
+    const antes = pedidas(resumen).length
+    let soltar = () => {}
+    m.lista = new Promise<void>(r => (soltar = r))
+    avisar('payment_completed')
+    await pasar(2_100)
+    const porAviso = pedidas(resumen).length - antes
+    avisar('payment_completed')
+    await pasar(2_100)
+    m.lista = null
+    soltar()
+    await pasar(500)
+    expect(pedidas(resumen).length).toBe(antes + 2 * porAviso)
+  })
+
   it('las casillas marcadas se quedan en SUS renglones cuando entra una venta', async () => {
     m.ventas = 2
     pintar(pantalla())
@@ -255,10 +343,14 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
   it('abierta desde ayer: al empezar el día de negocio (4:00) el periodo llega hasta hoy', async () => {
     vi.setSystemTime(new Date('2026-12-06T09:58:00.000Z')) // 3:58 del 6-dic: todavía es el día 5
     await abrir()
-    expect(pedidas(lista).at(-1)!.params.endDate).toBe('2026-12-06T09:59:59.999Z')
+    expect(pedidas(lista).slice(-1)[0].params.endDate).toBe('2026-12-06T09:59:59.999Z')
     await pasar(180_000)
-    await waitFor(() => expect(pedidas(lista).at(-1)!.params.endDate).toBe('2026-12-07T09:59:59.999Z'))
-    expect(pedidas(lista).at(-1)!.params.startDate).toBe('2025-12-06T10:00:00.000Z')
+    await waitFor(() => expect(pedidas(lista).slice(-1)[0].params.endDate).toBe('2026-12-07T09:59:59.999Z'))
+    expect(pedidas(lista).slice(-1)[0].params.startDate).toBe('2025-12-06T10:00:00.000Z')
+    // «Exportar» propone el mismo periodo que la tabla.
+    fireEvent.click(screen.getByText('export.button'))
+    await waitFor(() => expect(screen.getAllByTestId('fechas').length).toBeGreaterThan(1))
+    expect([...new Set(screen.getAllByTestId('fechas').map(f => f.dataset.hasta))]).toEqual(['2026-12-07T09:59:59.999Z'])
   })
 })
 
@@ -275,5 +367,16 @@ describe('Transacciones · la comisión no parpadea al entrar un cobro', () => {
     expect(screen.getAllByText('$7.00')).toHaveLength(1)
     soltar()
     await waitFor(() => expect(screen.getAllByText('$7.00')).toHaveLength(2))
+  })
+
+  it('la comisión se calcula DESPUÉS del aviso: sale sola con el respaldo, sin otro cobro', async () => {
+    m.sinComision = ['p1']
+    pintar(<Payments />)
+    await waitFor(() => expect(casillas()).toHaveLength(1))
+    await pasar(500)
+    expect(screen.queryAllByText('$7.00')).toHaveLength(0)
+    m.sinComision = []
+    await pasar(61_000)
+    await waitFor(() => expect(screen.getAllByText('$7.00')).toHaveLength(1))
   })
 })

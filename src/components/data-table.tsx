@@ -291,6 +291,8 @@ function DataTable<TData>({
   useEffect(() => {
     const vivos = new Set(idDeFila ? filteredData.map((fila, i) => idDeFila(fila, i)) : [])
     setRowSelection(antes => Object.fromEntries(Object.entries(antes).filter(([id]) => vivos.has(id))))
+    // El arrastre a medias iba por posición, y las posiciones ya son otras.
+    dragRef.current.active = false
     // Sólo con datos nuevos: un `getRowId` escrito en línea se estrena en cada pintada.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredData])

@@ -114,8 +114,8 @@ const formatCardBrandLabel = (brand: string): string => {
   }
 }
 
-/** Lo que se relee solo con cada cobro (`useSocketEvents`): la tabla y los números de arriba. */
-const LECTURAS_EN_VIVO = ['payments-infinite', 'payments-summary']
+/** Lo que se relee solo con cada cobro (`useSocketEvents`): la tabla, los números de arriba y las comisiones. */
+const LECTURAS_EN_VIVO = ['payments-infinite', 'payments-summary', 'commissions-batch']
 
 export default function Payments() {
   const { t } = useTranslation('payment')
@@ -1518,7 +1518,8 @@ export default function Payments() {
               totalCount={totalPayments || undefined}
               hasMore={!!hasNextPage}
               isFetching={isFetchingNextPage}
-              onLoadMore={() => fetchNextPage()}
+              // Sin cancelar la relectura que ya iba: la tabla se quedaba sin la venta nueva y con otra repetida (hz:15ec4b14:D3).
+              onLoadMore={() => fetchNextPage({ cancelRefetch: false })}
               softCap={SOFT_CAP}
               hardCap={HARD_CAP}
               hidden={isLoading || paymentsLoaded.length === 0}
@@ -1712,6 +1713,8 @@ export default function Payments() {
 
       {/* Advanced export dialog — date range, columns, format. Backend streams the file. */}
       <ExportDialog
+        // El diálogo toma su periodo al montarse: con otro periodo en la tabla, se estrena.
+        key={`${dateRange.from.getTime()}-${dateRange.to.getTime()}`}
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         title={t('export.title', { defaultValue: 'Exportar pagos' })}
