@@ -16,7 +16,15 @@ export function useBusinessPanel(scope: PanelScope, query: PanelQuery) {
     refetchOnWindowFocus: true,
     retry: 1,
   })
+  // Sólo es caída el fallo SIN dato de esta consulta: un refresco que falla deja las cifras leídas y avisa (`noSeActualizo`).
+  const lectura = { isPending: q.isPending, isFetching: q.isFetching, isPaused: q.isPaused, isError: q.isLoadingError }
   // Sin red, lo anterior es de OTRAS fechas o sucursales: no se enseña como si fuera lo pedido.
-  const { estado, valor } = estadoDeLectura(q, q.isPlaceholderData && q.isPaused ? null : q.data)
-  return { panel: valor, estado, actualizando: estado === 'listo' && q.isFetching, reintentar: () => void q.refetch() }
+  const { estado, valor } = estadoDeLectura(lectura, q.isPlaceholderData && q.isPaused ? null : q.data)
+  return {
+    panel: valor,
+    estado,
+    actualizando: estado === 'listo' && q.isFetching,
+    noSeActualizo: q.isRefetchError,
+    reintentar: () => void q.refetch(),
+  }
 }

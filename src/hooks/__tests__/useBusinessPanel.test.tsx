@@ -106,19 +106,49 @@ describe('useBusinessPanel', () => {
 
     act(() => onlineManager.setOnline(false))
     rerender({ scope: TODOS, query: AYER })
-    expect(result.current).toMatchObject({ panel: null, estado: 'caido', actualizando: false })
+    expect(result.current).toMatchObject({ panel: null, estado: 'caido', actualizando: false, noSeActualizo: false })
   })
 
   it('si falla, caido tras un reintento, y «reintentar» vuelve a pedir', async () => {
     m.get.mockRejectedValue(new Error('503'))
     const { result } = montar()
     await waitFor(() => expect(result.current.estado).toBe('caido'))
-    expect(result.current.panel).toBeNull()
+    expect(result.current).toMatchObject({ panel: null, noSeActualizo: false })
     expect(m.get).toHaveBeenCalledTimes(2)
 
     m.get.mockResolvedValue(respuesta('a'))
     act(() => result.current.reintentar())
     await waitFor(() => expect(result.current.panel).toEqual({ asOf: 'a' }))
+  })
+
+  it('un refresco que falla conserva las cifras y avisa; cuando sale bien se quita el aviso', async () => {
+    m.get.mockResolvedValueOnce(respuesta('a'))
+    const { result } = montar()
+    await waitFor(() => expect(result.current.estado).toBe('listo'))
+    expect(result.current.noSeActualizo).toBe(false)
+
+    // Se va a otra pestaña y vuelve: el refresco falla.
+    m.get.mockRejectedValue(new Error('503'))
+    act(() => focusManager.setFocused(false))
+    act(() => focusManager.setFocused(true))
+    await waitFor(() => expect(result.current.noSeActualizo).toBe(true))
+    expect(result.current).toMatchObject({ panel: { asOf: 'a' }, estado: 'listo', actualizando: false })
+
+    m.get.mockResolvedValue(respuesta('b'))
+    act(() => result.current.reintentar())
+    await waitFor(() => expect(result.current.panel).toEqual({ asOf: 'b' }))
+    expect(result.current).toMatchObject({ estado: 'listo', noSeActualizo: false })
+  })
+
+  it('si falla la lectura de otra fecha: caido, sin las cifras de la fecha anterior', async () => {
+    m.get.mockResolvedValueOnce(respuesta('hoy'))
+    const { result, rerender } = montar()
+    await waitFor(() => expect(result.current.estado).toBe('listo'))
+
+    m.get.mockRejectedValue(new Error('503'))
+    rerender({ scope: TODOS, query: AYER })
+    await waitFor(() => expect(result.current.estado).toBe('caido'))
+    expect(result.current).toMatchObject({ panel: null, actualizando: false, noSeActualizo: false })
   })
 
   it('se vuelve a pedir a los 5 minutos sólo con la pestaña a la vista, y al volver a ella', async () => {

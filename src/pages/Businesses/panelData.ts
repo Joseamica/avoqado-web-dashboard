@@ -76,11 +76,11 @@ export function renglonesPorNegocio(panel: PanelDeNegocios): NegocioDelPanel[] {
 
 const CIFRA_DEL_ORDEN: Record<OrdenDeSucursales, (v: RenglonDeSucursal) => number | null> = {
   sales: ventasNetas,
+  // 'change' y 'lastSale' van en negativo: «mayor primero» deja arriba el problema (la que más baja, la que lleva más sin vender).
   change: v => {
     const cambio = cambioDeCifra(v.current?.netSales, v.compare?.netSales)
-    return typeof cambio === 'number' ? cambio : null // 'nuevo' (contra $0) no es una cifra comparable
+    return typeof cambio === 'number' ? -cambio : null // 'nuevo' (contra $0) no es una cifra comparable
   },
-  // En negativo: «mayor primero» deja arriba a la que lleva más sin vender.
   lastSale: v => (v.lastSaleAt ? -Date.parse(v.lastSaleAt) : null),
 }
 

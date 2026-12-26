@@ -141,7 +141,7 @@ describe('ordenarYBuscar', () => {
     expect(nombres(venues)).toEqual(antes)
   })
 
-  it('por cambio: de la que más sube a la que más baja; sin cifra comparable, al final', () => {
+  it('por cambio: primero la que más baja; sin cifra comparable, al final', () => {
     const venues = [
       sucursal('Sin comparar', { compare: null }),
       sucursal('Nueva', { current: cifras(50), compare: cifras(0) }), // contra $0 no hay porcentaje
@@ -151,7 +151,7 @@ describe('ordenarYBuscar', () => {
       sucursal('Igual', { current: cifras(100), compare: cifras(100) }),
     ]
 
-    expect(nombres(ordenarYBuscar(venues, 'change', ''))).toEqual(['Sube', 'Igual', 'Baja', 'Nueva', 'Sin comparar', 'Sin leer'])
+    expect(nombres(ordenarYBuscar(venues, 'change', ''))).toEqual(['Baja', 'Igual', 'Sube', 'Nueva', 'Sin comparar', 'Sin leer'])
   })
 
   it('por última venta: primero la que lleva más sin vender; sin dato, al final', () => {
