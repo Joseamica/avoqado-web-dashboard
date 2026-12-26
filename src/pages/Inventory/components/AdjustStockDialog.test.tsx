@@ -102,6 +102,21 @@ describe('AdjustStockDialog (ingredientes)', () => {
     expect(adjustStock.mock.calls[0][2]).toEqual({ type: 'USAGE', quantity: -1, reason: '', reference: '' })
   })
 
+  // Un «Uso» es costo de ventas: sumando existencia lo borraría (hz:77bc0e80:D41). El SERVIDOR también lo rechaza.
+  it('un uso (USAGE) que sumaría existencia no se puede guardar, y dice qué hacer', async () => {
+    const user = userEvent.setup()
+    const { guardar } = renderDialog()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'adjustmentType' }), 'USAGE')
+    cantidad('1')
+    expect(guardar()).toBeDisabled()
+    expect(
+      screen.getByText('«Uso» resta existencia: escribe la cantidad con signo menos. Para agregar, elige «Ajuste» o «Compra».'),
+    ).toBeInTheDocument()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'adjustmentType' }), 'ADJUSTMENT')
+    expect(guardar()).toBeEnabled()
+    expect(screen.queryByText(/«Uso» resta existencia/)).not.toBeInTheDocument()
+  })
+
   // Mismo defecto que cerró la ronda 1 de la Task 3 en el diálogo de productos: `-Math.abs(0)` viaja
   // como 0, el servidor lo manda al ajuste VIEJO (movimiento de 0 sin folio, cada reintento otra
   // fila) y la pantalla diría «Merma registrada» sin haber registrado nada.

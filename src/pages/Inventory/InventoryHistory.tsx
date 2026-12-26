@@ -30,7 +30,7 @@ import { isFolioWaste, wasteCostDisplay, wasteUnrecordedOf } from './historyWast
 import { wasteReasonLabelKey } from '@/lib/inventoryWaste'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
 import { filtrosQueNoLleganAlArchivo, rangoInicialDelExporte } from './historyExport'
-import { isCostCorrection, translateReason } from './movementReason'
+import { isCostCorrection, isShortfallCorrection, translateReason } from './movementReason'
 
 /** Valor del filtro para un movimiento sin proveedor: no cambia con el idioma. */
 const NO_SUPPLIER = '__none__'
@@ -847,6 +847,7 @@ function Historial() {
                         ? translateReason(t, selectedMovement.reason, qty)
                         : movementTypeLabel(t, selectedMovement.type).toLowerCase()
 
+                      if (isShortfallCorrection(selectedMovement)) return reasonLabel
                       // Un renglón que no movió el disponible (p. ej. piezas que regresan a un lote retenido) no es «más» ni «menos».
                       if (qty === 0) return t('history.detail.unchanged', { label: reasonLabel, value: selectedMovement.previousStock })
 
@@ -880,7 +881,16 @@ function Historial() {
                 )}
 
                 {/* Corrección de costo: cuánto cambió lo que había */}
-                {isCostCorrection(selectedMovement) && (
+                {isShortfallCorrection(selectedMovement) ? (
+                  <div className="flex justify-between">
+                    <span className="text-sm font-medium text-muted-foreground">{t('history.detail.costOfSales')}</span>
+                    <span className="text-sm text-foreground">
+                      {t((selectedMovement.totalCost ?? 0) < 0 ? 'history.detail.costOfSalesUp' : 'history.detail.costOfSalesDown', {
+                        amount: Currency(Math.abs(selectedMovement.totalCost ?? 0)),
+                      })}
+                    </span>
+                  </div>
+                ) : isCostCorrection(selectedMovement) && (
                   <div className="flex justify-between">
                     <span className="text-sm font-medium text-muted-foreground">{t('history.detail.valueChange')}</span>
                     <span className="text-sm text-foreground">

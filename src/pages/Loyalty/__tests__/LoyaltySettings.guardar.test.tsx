@@ -352,7 +352,7 @@ describe('LoyaltySettings · «Guardando…» con los campos quietos (D4)', () =
 		}
 	}
 	const leerOtraVez = () => act(async () => cliente.invalidateQueries({ queryKey: ['loyalty-config'] }))
-	const enMemoria = () => cliente.getQueryData<LoyaltyConfig>(['loyalty-config', 'cvenue000000000000000000', 'ajustes'])
+	const enMemoria = () => cliente.getQueryData<LoyaltyConfig>(['loyalty-config', 'cvenue000000000000000000', 'ajustes', true])
 	/** La lectura llega y la pantalla la procesa (también mientras sigue «Guardando…»). */
 	async function llegaLaLectura(updatedAt: string) {
 		await leerOtraVez()

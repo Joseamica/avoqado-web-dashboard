@@ -78,6 +78,13 @@ const re = (source: string) => new RegExp(`^${source}$`)
 // El orden importa: la forma larga va antes que la corta.
 const PATTERNS: [string, RegExp][] = [
   ['costCorrection', re('Corrección de costo: lo que había valía (?<before>\\S+) y ahora vale (?<after>\\S+)')],
+  ['costCorrectionShortfall', re('Corrección de costo: lo que salió sin existencia costó (?<real>\\S+), no (?<before>\\S+)')],
+  [
+    'costCorrectionUndo',
+    re(
+      'Corrección de costo: al deshacer una producción se tomó de otro lote lo que valía (?<real>\\S+) y se había anotado en (?<before>\\S+)',
+    ),
+  ],
   ['refundRestockOf', re('Devolución: (?<product>.+) regresa al inventario')],
   ['refundRestockOf', re('Refund restock for (?<product>.+)')], // renglones viejos, de cuando se escribía en inglés
   ['exchangeRestockOf', re('Cambio de producto: (?<product>.+) regresa al inventario')],
@@ -113,6 +120,10 @@ const PATTERNS: [string, RegExp][] = [
 /** Al cambiar el costo de un ingrediente, lo que hay se corrige con un movimiento de 0 unidades que lleva la diferencia en pesos (hz:bda06625:D1). */
 export const isCostCorrection = (m: { quantity: number; reason?: string | null }): boolean =>
   Number(m.quantity) === 0 && !!m.reason?.startsWith('Corrección de costo:')
+
+/** La de lo que se vendió sin existencia: no cambia lo que hay, cambia el costo de ventas (hz:77bc0e80:D41). */
+export const isShortfallCorrection = (m: { quantity: number; reason?: string | null }): boolean =>
+  isCostCorrection(m) && !!m.reason?.startsWith('Corrección de costo: lo que salió sin existencia')
 
 /**
  * El motivo de un movimiento en el idioma del panel. Lo que escribió una persona se muestra tal cual.

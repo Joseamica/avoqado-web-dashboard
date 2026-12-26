@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -142,6 +142,46 @@ describe('BancosSpei (flujo real)', () => {
     fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.send$/ }))
     await waitFor(() => expect(financialConnectionAPI.sendSpeiOut).toHaveBeenCalledTimes(1))
     expect(vi.mocked(financialConnectionAPI.sendSpeiOut).mock.calls[0][2]).toMatchObject({ amount: enviado })
+  })
+
+  // hz:866db0a4:D6: dos toques antes del siguiente pintado (0-60 ms) mandaban dos peticiones. Van en un solo `act` para que React no pinte
+  // el botón apagado entre uno y otro, que es lo que hacen dos `fireEvent.click` seguidos.
+  const dosToques = (boton: HTMLElement) =>
+    act(async () => {
+      boton.click()
+      boton.click()
+    })
+
+  it('🔴 dos toques en el mismo instante mandan un solo SPEI', async () => {
+    const { financialConnectionAPI } = await import('@/services/financialConnection.service')
+    renderPage()
+    await fillValidForm()
+    fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.review/ }))
+
+    await dosToques(await screen.findByRole('button', { name: /hub\.spei\.send$/ }))
+
+    expect(await screen.findByText('hub.spei.successTitle')).toBeInTheDocument()
+    expect(financialConnectionAPI.sendSpeiOut).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 si el envío falla, el siguiente intento sí sale, con otra llave y una sola vez', async () => {
+    const { financialConnectionAPI } = await import('@/services/financialConnection.service')
+    vi.mocked(financialConnectionAPI.sendSpeiOut).mockRejectedValueOnce({ response: { data: { message: 'Saldo insuficiente' } } })
+    renderPage()
+    await fillValidForm()
+    fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.review/ }))
+    await dosToques(await screen.findByRole('button', { name: /hub\.spei\.send$/ }))
+    expect(await screen.findByText('Saldo insuficiente')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.newSend/ }))
+    await fillValidForm()
+    fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.review/ }))
+    await dosToques(await screen.findByRole('button', { name: /hub\.spei\.send$/ }))
+
+    expect(await screen.findByText('hub.spei.successTitle')).toBeInTheDocument()
+    const llaves = vi.mocked(financialConnectionAPI.sendSpeiOut).mock.calls.map(c => c[2].idempotencyKey)
+    expect(llaves).toHaveLength(2)
+    expect(new Set(llaves).size).toBe(2)
   })
 
   it('🔴 un monto que no se puede leer lo dice, no sólo apaga el botón', async () => {

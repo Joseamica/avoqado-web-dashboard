@@ -129,6 +129,8 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
   const newStock = isWaste ? wastePreview.newStock : currentStock + (quantity || 0)
   // Un AJUSTE bajo cero sigue bloqueado (el servidor lo rechaza); la MERMA no (D4).
   const isNegativeStock = !isWaste && newStock < 0
+  // Un «Uso» es costo de ventas: si sumara existencia, lo borraría. El SERVIDOR también lo rechaza (hz:77bc0e80:D41).
+  const usageAddsStock = adjustmentType === 'USAGE' && quantity > 0
   const isPending = adjustStockMutation.isPending || waste.isPending
   const available = Math.max(0, currentStock)
   // Merma sin cantidad: el botón no se habilita. Si la persona ESCRIBIÓ 0, se le dice por qué.
@@ -193,7 +195,12 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
           <div className="space-y-2">
             <Label htmlFor="quantity">{isWaste ? t('waste.quantityWasted') : t('rawMaterials.movements.quantity')} *</Label>
             <div className="flex gap-2">
-              <Button type="button" variant="outline" size="icon" onClick={() => setValue('quantity', Number(((quantity || 0) - 1).toFixed(2)))}>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => setValue('quantity', Number(((quantity || 0) - 1).toFixed(2)))}
+              >
                 -
               </Button>
               <Input
@@ -205,7 +212,12 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
                 {...register('quantity', { required: true, valueAsNumber: true })}
                 className="flex-1 text-center"
               />
-              <Button type="button" variant="outline" size="icon" onClick={() => setValue('quantity', Number(((quantity || 0) + 1).toFixed(2)))}>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => setValue('quantity', Number(((quantity || 0) + 1).toFixed(2)))}
+              >
                 +
               </Button>
             </div>
@@ -215,6 +227,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
             </p>
             {errors.quantity && <p className="text-xs text-destructive">{t('validation.required')}</p>}
             {wasteQuantityIsZero && <p className="text-xs text-destructive">{t('waste.quantityMinimum')}</p>}
+            {usageAddsStock && <p className="text-xs text-destructive">{t('validation.usageAddsStock')}</p>}
           </div>
 
           {isNegativeStock && (
@@ -264,7 +277,10 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
               {t('cancel')}
             </Button>
-            <Button type="submit" disabled={isPending || isNegativeStock || (isWaste && !wasteReason) || wasteWithoutQuantity}>
+            <Button
+              type="submit"
+              disabled={isPending || isNegativeStock || usageAddsStock || (isWaste && !wasteReason) || wasteWithoutQuantity}
+            >
               {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('save')}
             </Button>
