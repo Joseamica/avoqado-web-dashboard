@@ -1,21 +1,22 @@
 import api from '@/api'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useAccess } from '@/hooks/use-access'
-import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { FaltaParaFacturarDialog } from '@/pages/Cfdi/components/FaltaParaFacturarDialog'
 import { useFaltaParaFacturar } from '@/pages/Cfdi/components/faltaParaFacturar'
 import { IssueCfdiDialog } from '@/pages/Cfdi/components/IssueCfdiDialog'
+import { correoValido } from '@/pages/GiftCards/giftCardText'
+import { CorreoDelTicket } from '@/pages/Payment/components/CorreoDelTicket'
 import type { Order } from '@/types'
 import { Currency } from '@/utils/currency'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { useAccionesDeLaVenta } from './useAccionesDeLaVenta'
 
 interface Props {
   order: Order
@@ -29,20 +30,18 @@ type View = 'menu' | 'select-for-view' | 'select-for-receipt' | 'send-receipt'
 export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: Props) {
   const { t } = useTranslation('orders')
   const { t: tCfdi } = useTranslation('cfdi')
+  const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
-  const { can } = useAccess()
-  const { hasAccess: hasCfdi } = useTierFeatureAccess('CFDI')
+  const { verPagos, facturar } = useAccionesDeLaVenta()
   const { toast } = useToast()
   const navigate = useNavigate()
   const [view, setView] = useState<View>('menu')
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null)
   const [email, setEmail] = useState(order.customerEmail ?? '')
+  const [correoMalo, setCorreoMalo] = useState(false)
   const [issueCfdiOpen, setIssueCfdiOpen] = useState(false)
 
-  // "Facturar" is an action, not a discovery teaser — hide it unless the user
-  // can issue CFDIs AND the venue has the CFDI feature active.
-  const canIssueCfdi = can('cfdi:issue') && hasCfdi
-  const faltaParaFacturar = useFaltaParaFacturar({ enabled: canIssueCfdi && (open || issueCfdiOpen), abierto: issueCfdiOpen })
+  const faltaParaFacturar = useFaltaParaFacturar({ enabled: facturar && (open || issueCfdiOpen), abierto: issueCfdiOpen })
 
   const payments = order.payments ?? []
   const hasOne = payments.length === 1
@@ -50,8 +49,11 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
     setView('menu')
     setSelectedPaymentId(null)
     setEmail(order.customerEmail ?? '')
+    setCorreoMalo(false)
   }
 
+  // Doble toque: `isPending` llega tarde y al cliente le llegaban dos correos iguales (hz:828283a6:D5).
+  const enviarUnaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const sendMutation = useMutation({
     mutationFn: async ({ paymentId, recipientEmail }: { paymentId: string; recipientEmail: string }) => {
       return api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, { recipientEmail })
@@ -106,25 +108,27 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
 
         {view === 'menu' && (
           <div className="space-y-2">
-            <Button
-              variant="secondary"
-              className="w-full justify-center h-12 rounded-full"
-              onClick={handleViewTransaction}
-              disabled={payments.length === 0}
-            >
-              {t('drawer.actions.viewTransaction')}
-            </Button>
-            {can('payments:read') && (
-              <Button
-                variant="secondary"
-                className="w-full justify-center h-12 rounded-full"
-                onClick={handleSendReceipt}
-                disabled={payments.length === 0}
-              >
-                {t('drawer.actions.sendReceipt')}
-              </Button>
+            {verPagos && (
+              <>
+                <Button
+                  variant="secondary"
+                  className="w-full justify-center h-12 rounded-full"
+                  onClick={handleViewTransaction}
+                  disabled={payments.length === 0}
+                >
+                  {t('drawer.actions.viewTransaction')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full justify-center h-12 rounded-full"
+                  onClick={handleSendReceipt}
+                  disabled={payments.length === 0}
+                >
+                  {t('drawer.actions.sendReceipt')}
+                </Button>
+              </>
             )}
-            {canIssueCfdi && (
+            {facturar && (
               <Button
                 variant="secondary"
                 className="w-full justify-center h-12 rounded-full"
@@ -166,19 +170,29 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
         {view === 'send-receipt' && selectedPaymentId && (
           <div className="space-y-3">
             <Label htmlFor="recipient-email">{t('drawer.details.email')}</Label>
-            <Input
+            <CorreoDelTicket
               id="recipient-email"
-              type="email"
               value={email}
-              onChange={e => setEmail(e.target.value)}
+              onChange={e => {
+                setEmail(e.target.value)
+                setCorreoMalo(false)
+              }}
               placeholder="cliente@email.com"
+              malo={correoMalo}
+              readOnly={sendMutation.isPending}
             />
             <Button
               className="w-full"
               disabled={!email || sendMutation.isPending}
-              onClick={() => sendMutation.mutate({ paymentId: selectedPaymentId, recipientEmail: email })}
+              onClick={() => {
+                if (!correoValido(email)) return setCorreoMalo(true)
+                // El error ya lo avisa `onError`.
+                enviarUnaVez(() => sendMutation.mutateAsync({ paymentId: selectedPaymentId, recipientEmail: email.trim() })).catch(
+                  () => undefined,
+                )
+              }}
             >
-              {sendMutation.isPending ? '...' : t('drawer.actions.sendReceipt')}
+              {sendMutation.isPending ? tCommon('sending') : t('drawer.actions.sendReceipt')}
             </Button>
           </div>
         )}

@@ -64,7 +64,7 @@ describe('IssueRefundSheet: casilla propina en el reembolso por productos', () =
     expect(box).toBeChecked()
     expect(screen.getByText('Reembolso de $159.50')).toBeInTheDocument()
     expect(screen.getByText('Incluye $14.50 de propina')).toBeInTheDocument()
-    expect(screen.getByText('Se reembolsa también la propina del cobro.')).toBeInTheDocument()
+    expect(screen.getByText('Se reembolsa también la propina.')).toBeInTheDocument()
     await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
     await user.click(screen.getByRole('button', { name: /^Reembolsar \$/ }))
     await waitFor(() => expect(post).toHaveBeenCalled())

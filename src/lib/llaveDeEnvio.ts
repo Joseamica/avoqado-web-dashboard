@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 
+import { PLAZO_DE_UN_CAMBIO } from './respuestaDudosa'
+
 /**
  * D1 (founder 13-nov: «A, una ventana = un folio»): la llave (`idempotencyKey`) de un reembolso o de un pago manual del panel.
  *
@@ -21,6 +23,9 @@ export const llaveNueva = (): string =>
   typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+
+/** hz:0e9fdf20:D1: cada toque sobre el anticipo lleva su propia llave: con la misma, un envío fallido se repetiría 24 h. */
+export const conLlave = () => ({ ...PLAZO_DE_UN_CAMBIO, headers: { 'Idempotency-Key': llaveNueva() } })
 
 /** La llave de la ventana: nace al abrirla y se queda mientras esté abierta; `estrenar()` la cambia tras un éxito confirmado. */
 export function useLlaveDeLaVentana(abierta: boolean) {

@@ -4,19 +4,20 @@
  * renglones a mano sin `chargedTotal`, la hoja enseñaría y compararía el bruto, y sólo esta prueba lo vería.
  */
 import { describe, it, expect, vi } from 'vitest'
-import { render, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { refundableItemsFromOrder } from '../refundAmount'
 
-const m = vi.hoisted(() => ({ sheetProps: null as any, cobro: {} as Record<string, unknown> }))
+const m = vi.hoisted(() => ({ sheetProps: null as any, refunds: null as any, cobro: {} as Record<string, unknown> }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key,
+    t: (key: string, opts?: Record<string, any>) => (opts?.defaultValue ?? key).replace(/\{\{(\w+)\}\}/g, (_: string, x: string) => opts?.[x]),
     i18n: { language: 'es' },
   }),
 }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Testarudo' } }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Negocio de prueba' }, fullBasePath: '/venues/uno' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('../IssueRefundSheet', () => ({
   IssueRefundSheet: (props: any) => {
@@ -65,7 +66,7 @@ vi.mock('@/api', () => ({
   default: {
     get: async (url: string) => {
       if (url.endsWith('/payments/p1')) return { data: { ...payment, ...m.cobro } }
-      if (url.endsWith('/payments/p1/refunds')) return { data: { success: true, data: refunds } }
+      if (url.endsWith('/payments/p1/refunds')) return { data: { success: true, data: m.refunds ?? refunds } }
       if (url.endsWith('/payments/p1/receipts')) return { data: [] }
       throw new Error(`GET inesperado: ${url}`)
     },
@@ -103,5 +104,31 @@ describe('PaymentDrawerContent → IssueRefundSheet', () => {
       </QueryClientProvider>,
     )
     await waitFor(() => expect(m.sheetProps?.caso).toBe('STRIPE'))
+  })
+
+  it('si fue parte de un reembolso repartido, dice el total y lleva al otro cobro (ahí está su nota de crédito)', async () => {
+    m.refunds = [
+      {
+        ...refunds[0],
+        processorData: {
+          refundGroup: {
+            totalCents: 80000,
+            parts: [
+              { paymentId: 'p1', saleCents: 30000, tipCents: 0 },
+              { paymentId: 'p2', saleCents: 45000, tipCents: 5000 },
+            ],
+          },
+        },
+      },
+    ]
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <PaymentDrawerContent paymentId="p1" onClose={() => {}} venueTimezone="America/Mexico_City" />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Es parte de un reembolso de $800.00 de esta cuenta.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver el otro cobro ($500.00 reembolsados)' })).toHaveAttribute('href', '/venues/uno/payments/p2')
   })
 })

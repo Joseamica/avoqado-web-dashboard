@@ -21,6 +21,7 @@ import { getModifiableRoles, PERMISSION_CATEGORIES } from '@/lib/permissions/rol
 import rolePermissionService from '@/services/rolePermission.service'
 import { type PermissionSet } from '@/services/permissionSet.service'
 import { DASHBOARD_SUPER_CATEGORIES, TPV_SUPER_CATEGORIES } from '@/lib/permissions/permissionGroups'
+import { sinCasillasSinUso } from '@/lib/permissions/casillasSinUso'
 import { useCategoriasVisibles } from './components/useCasillasVisibles'
 import { nivelDeLaLista, type NivelDeLaLista } from '@/lib/permissions/nivelesDePermisos'
 
@@ -46,8 +47,9 @@ function etiquetaDelNivel(
 }
 
 /** Compute a short access summary from permissions list */
-function getAccessSummary(permissions: string[], t: any): string {
-  if (!permissions || permissions.length === 0) return t('rolePermissions.noAccess', 'No Access')
+function getAccessSummary(guardados: string[], t: any): string {
+  const permissions = sinCasillasSinUso(guardados ?? [])
+  if (permissions.length === 0) return t('rolePermissions.noAccess', 'No Access')
   if (permissions.includes('*:*')) return t('rolePermissions.allPermissions', 'All access')
 
   // Find which super-categories have active permissions

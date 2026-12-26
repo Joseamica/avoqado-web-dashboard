@@ -4,16 +4,6 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -31,6 +21,8 @@ import { useMesaDelGiro } from '../mesa-del-giro'
 import { SE_PUEDE_PEDIR_ANTICIPO } from '../pedirAnticipo'
 import { useAccionDelAnticipo, type PropsDelAnticipo } from '../useAccionDelAnticipo'
 import { ANTICIPO_EN_BLANCO, CamposDelAnticipo, importeValido } from './CamposDelAnticipo'
+import { DevolverDeposito } from './DevolverDeposito'
+import { Ventana } from './Ventana'
 
 /** Sin tope, una relectura que nunca contesta dejaría el botón en «Mandando…» para siempre. */
 const TOPE_DE_RELECTURA_MS = 10_000
@@ -45,7 +37,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
   const { esComida } = useMesaDelGiro()
   const { formatDate, formatTime } = useVenueDateTime()
   const queryClient = useQueryClient()
-  const [ventana, setVentana] = useState<'pedir' | 'quitar' | 'devolver' | null>(null)
+  const [ventana, setVentana] = useState<'pedir' | 'quitar' | null>(null)
   const [capturado, setCapturado] = useState(ANTICIPO_EN_BLANCO)
   const [ligaEscrita, setLigaEscrita] = useState(false)
 
@@ -96,12 +88,6 @@ export function AnticipoCard(props: PropsDelAnticipo) {
       pintar((await reservationService.removeDepositRequest(venueId, id)).reservation)
       return { title: t('detail.prepayment.removed') }
     })
-  const devolver = () =>
-    correr(async () => {
-      const { reservation: nueva } = await reservationService.refundDepositRequest(venueId, id)
-      pintar({ depositQuestion: null, ...nueva })
-      return avisoDeDevolucion(t, nueva.refundStatus)
-    })
 
   if (depositRequestedAt) {
     const sinPagar = depositStatus === 'PENDING'
@@ -111,8 +97,6 @@ export function AnticipoCard(props: PropsDelAnticipo) {
     const yaTermino =
       depositPayable?.motivo === 'ENDED' || (depositPayable?.motivo === 'ARRIVED' && new Date(reservation.endsAt) <= new Date())
     const pagadoSinUsar = depositStatus === 'PAID' && !refundStatus && !depositSettledAt
-    const seDevuelve = pagadoSinUsar && status !== 'CANCELLED' && can('reservations:cancel')
-    const cuanto = { amount: Currency(reservation.depositAmount) }
     const estado = () => {
       if (esperandoPago) return t('detail.prepayment.unpaid')
       if (sinPagar && porVenir) return t(`detail.prepayment.notPayable.${depositPayable?.motivo}`, t('depositStatus.PENDING'))
@@ -124,7 +108,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
       return t(`depositStatus.${depositStatus}`)
     }
     return (
-      <Tarjeta titulo={t('detail.prepayment.titleAmount', cuanto)}>
+      <Tarjeta titulo={t('detail.prepayment.titleAmount', { amount: Currency(reservation.depositAmount) })}>
         <p className={cn(refundStatus === 'FAILED' && 'text-destructive')}>{estado()}</p>
         {esperandoPago && (
           <>
@@ -161,17 +145,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
               {t('detail.prepayment.remove')}
             </Button>
           )}
-          {seDevuelve && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setVentana('devolver')}
-              disabled={apagado}
-              data-tour="reservation-prepayment-refund"
-            >
-              {t('detail.prepayment.refund')}
-            </Button>
-          )}
+          <DevolverDeposito {...props} />
         </div>
         {ligaEscrita && depositPayUrl && (
           <div className="space-y-1">
@@ -190,23 +164,6 @@ export function AnticipoCard(props: PropsDelAnticipo) {
           esperando={t('detail.prepayment.removing')}
           ocupado={ocupado}
           onAceptar={quitar}
-        />
-        <Ventana
-          tour="reservation-prepayment-refund"
-          abierta={ventana === 'devolver'}
-          onCerrar={() => setVentana(null)}
-          titulo={t('detail.prepayment.refund')}
-          descripcion={
-            t('detail.prepayment.refundDescription', cuanto) +
-            // Con «¿Qué pasó en la caja?» abierta, ninguna cuenta trae el anticipo.
-            ((status === 'CHECKED_IN' || status === 'COMPLETED') && !reservation.depositQuestion
-              ? ` ${t('detail.prepayment.refundCancelsBill')}`
-              : '')
-          }
-          boton={t('detail.prepayment.refund')}
-          esperando={t('detail.prepayment.refundSending')}
-          ocupado={ocupado}
-          onAceptar={devolver}
         />
       </Tarjeta>
     )
@@ -270,49 +227,5 @@ function Tarjeta({ titulo, children }: { titulo: string; children: ReactNode }) 
       <h3 className="font-semibold mb-4">{titulo}</h3>
       <div className="space-y-3 text-sm">{children}</div>
     </div>
-  )
-}
-
-interface VentanaProps {
-  /** `data-tour` del botón que la abre; el de aceptar lleva `-confirm`. */
-  tour: string
-  abierta: boolean
-  onCerrar: () => void
-  titulo: string
-  descripcion: string
-  boton: string
-  esperando: string
-  ocupado: boolean
-  onAceptar: () => void
-  children?: ReactNode
-}
-
-/** Como las otras confirmaciones de la ficha: mientras el SERVIDOR no contesta, se queda abierta con su botón apagado. */
-export function Ventana({ tour, abierta, onCerrar, titulo, descripcion, boton, esperando, ocupado, onAceptar, children }: VentanaProps) {
-  const { t: tCommon } = useTranslation()
-  return (
-    <AlertDialog open={abierta} onOpenChange={open => !open && !ocupado && onCerrar()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{titulo}</AlertDialogTitle>
-          <AlertDialogDescription>{descripcion}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {children}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={ocupado}>{tCommon('cancel')}</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={e => {
-              e.preventDefault()
-              onAceptar()
-            }}
-            disabled={ocupado}
-            data-tour={`${tour}-confirm`}
-          >
-            {ocupado && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {ocupado ? esperando : boton}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   )
 }

@@ -21,6 +21,7 @@ afterEach(() => {
 })
 
 const DE_EDITAR = [
+  'wizard.submit',
   'actions.edit',
   'actions.save',
   'actions.approve',
@@ -59,11 +60,15 @@ it('con permiso de editar, una orden Enviada ofrece confirmar, cancelar y guarda
 it.each([
   [[], false],
   [['inventory:delete'], true],
-])('un borrador con %j ofrece eliminar: %s', async (extra, puede) => {
-  permisos.add('inventory:update')
-  extra.forEach(p => permisos.add(p))
-  montar(PurchaseOrderStatus.DRAFT)
-  const mas = screen.getAllByRole('button').slice(-1)[0]
-  await userEvent.setup().click(mas)
-  expect(!!screen.queryByRole('menuitem', { name: 'actions.delete' })).toBe(puede)
-})
+])(
+  'un borrador con permiso de editar y %j ofrece eliminar: %s; sin él, cancelar (su único renglón no se puede quitar con «Editar»)',
+  async (extra, puede) => {
+    permisos.add('inventory:update')
+    extra.forEach(p => permisos.add(p))
+    montar(PurchaseOrderStatus.DRAFT)
+    const mas = screen.getAllByRole('button').slice(-1)[0]
+    await userEvent.setup().click(mas)
+    expect(!!screen.queryByRole('menuitem', { name: 'actions.delete' })).toBe(puede)
+    expect(!!screen.queryByRole('menuitem', { name: 'actions.cancelOrder' })).toBe(!puede)
+  },
+)

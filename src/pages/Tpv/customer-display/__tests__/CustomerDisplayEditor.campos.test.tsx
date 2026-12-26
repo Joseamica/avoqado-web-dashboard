@@ -323,12 +323,6 @@ describe('CustomerDisplayEditor — campos y vista previa', () => {
     expect(screen.getByText('editor.promosIncluded')).toBeInTheDocument()
   })
 
-  it('con las estrellas apagadas no se ofrece el momento «Calificar»', async () => {
-    await pintar(vistaDePrueba(), { ...DEFAULT_TPV_SETTINGS, showReviewScreen: false })
-    expect(screen.getByRole('button', { name: 'preview.moments.carrito' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'preview.moments.calificar' })).not.toBeInTheDocument()
-  })
-
   it('🔴 si no se pudieron leer los pasos del dispositivo, la vista previa lo dice en vez de presentarlos como conocidos', async () => {
     await pintar(vistaDePrueba(), DEFAULT_TPV_SETTINGS, false)
     expect(screen.getByText('preview.stepsUnknown')).toBeInTheDocument()

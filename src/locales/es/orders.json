@@ -96,9 +96,9 @@
       "activity": "Actividad"
     },
     "details": {
-      "accountEmail": "Email en la cuenta",
+      "accountEmail": "Correo en la cuenta",
       "accountPhone": "Teléfono en la cuenta",
-      "email": "Email",
+      "email": "Correo electrónico",
       "phone": "Teléfono",
       "customer": "Cliente",
       "createdAt": "Fecha de creación",

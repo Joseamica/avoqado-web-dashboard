@@ -29,7 +29,6 @@ import rolePermissionService, {
 } from '@/services/rolePermission.service'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
-import { PERMISSION_DEPENDENCIES, resolvePermissions } from '@/lib/permissions/permissionDependencies'
 import { expandirComodines } from '@/lib/permissions/comodines'
 import { cambiosDelRol, loQueNecesita, losQueLoNecesitan } from '@/lib/permissions/cambiosDelRol'
 import { aplicarNivel, nivelDeLaLista, CASILLAS_DE_DINERO, type NivelDePermisos } from '@/lib/permissions/nivelesDePermisos'
@@ -159,7 +158,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const selectedPermissionsSet = useMemo(() => new Set(modifiedPermissions), [modifiedPermissions])
 
   /**
-   * Lo que el rol tendría de fábrica, YA con sus dependencias resueltas. Es la base contra
+   * Lo que el rol tendría de fábrica. Es la base contra
    * la que se calcula qué quitó el admin — no el catálogo completo. Mandar como "excluido"
    * algo que el rol nunca tuvo bloquearía un permiso que quizá le demos por default mañana,
    * o sea que reintroduciría el congelamiento que este diseño existe para evitar.
@@ -167,25 +166,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const defaultEfectivos = useMemo(
     // Abiertos igual que llegan los del rol (`expandWildcards` del SERVIDOR): si no, desmarcar un permiso de un rol con
     // comodín mandaba a negar el comodín entero, que el SERVIDOR no aplica.
-    () => expandirComodines(resolvePermissions(DEFAULT_PERMISSIONS[role] || []), allPermissions),
+    () => expandirComodines(DEFAULT_PERMISSIONS[role] || [], allPermissions),
     [role, allPermissions],
   )
-
-  /**
-   * Para cada permiso, cuál de los MARCADOS lo implica. Alimenta el aviso "viene incluido
-   * en X" y bloquea su casilla: el backend lo repone automáticamente, así que dejar
-   * desmarcarlo sería mentirle al admin (se destapó el 2026-08-18 con la auditoría).
-   */
-  const impliedMap = useMemo(() => {
-    const m = new Map<string, string>()
-    for (const marcado of modifiedPermissions) {
-      for (const dep of PERMISSION_DEPENDENCIES[marcado] ?? []) {
-        if (dep === marcado) continue
-        if (!m.has(dep)) m.set(dep, marcado)
-      }
-    }
-    return m
-  }, [modifiedPermissions])
 
   // Fetch role permissions
   const rolePermissionsQuery = useQuery({
@@ -197,7 +180,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     retry: false,
   })
 
-  // Las dependencias del editor vienen del SERVIDOR (`dependenciasDelEditor`), no del mapa viejo de este repo.
+  // Las dependencias del editor vienen del SERVIDOR (`dependenciasDelEditor`).
   const jerarquiaQuery = useQuery({
     queryKey: ['roleHierarchyInfo'],
     queryFn: leerConPlazoTotal(config => rolePermissionService.getRoleHierarchyInfo(config)),
@@ -1246,7 +1229,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                             superCategory={superCategory}
                             selectedPermissions={selectedPermissionsSet}
                             defaultPermissions={defaultPermissions}
-                            impliedMap={modoNuevo ? undefined : impliedMap}
                             onChange={handlePermissionChange}
                             searchTerm={debouncedSearchTerm}
                             isExpanded={expandedCategories.has(superCategory.id)}
@@ -1265,7 +1247,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                           categoryKey={selectedCategoryKey}
                           selectedPermissions={selectedPermissionsSet}
                           defaultPermissions={defaultPermissions}
-                          impliedMap={modoNuevo ? undefined : impliedMap}
                           onChange={handlePermissionChange}
                           disabled={casillasBloqueadas}
                           isOwnRole={isOwnRole}

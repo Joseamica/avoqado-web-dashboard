@@ -96,6 +96,21 @@ describe('lista de puestos', () => {
     }
   })
 
+  // hz:828283a6:D8, auditoría r1 #1: con todo apagado quedaban guardados los nombres sin casilla y la fila decía «1 permisos».
+  it('un puesto o un conjunto que sólo conserva casillas sin uso dice «Sin Acceso»; lo que sí abre algo se sigue contando', async () => {
+    const puesto = (role: string, permissions: string[]) => ({ role, permissions, deniedPermissions: [], isCustom: true, staffCount: 1 })
+    h.getAll.mockResolvedValue({
+      success: true,
+      data: [puesto('VIEWER', ['products:read']), puesto('WAITER', ['products:read', 'venues:manage'])],
+    })
+    h.sets.mockResolvedValue({ data: [{ ...conjunto, permissions: ['tpv-devices:manage', 'tpv-orders:void', 'products:*'] }] })
+    pintar()
+    const fila = async (nombre: string) => (await screen.findByText(nombre, {}, { timeout: 15000 })).closest('button')
+    expect(await fila('VIEWER')).toHaveTextContent('Sin Acceso')
+    expect(await fila('Equipo nocturno')).toHaveTextContent('Sin Acceso')
+    expect(await fila('WAITER')).toHaveTextContent('1 permisos')
+  })
+
   it('r18 #7 la lectura de puestos colgada no deja en gris los conjuntos que ya llegaron', async () => {
     h.getAll.mockImplementation(() => new Promise(() => {}))
     h.sets.mockResolvedValue({ data: [conjunto] })

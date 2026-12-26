@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { PERMISSION_CATEGORIES, DEFAULT_PERMISSIONS } from './defaultPermissions'
-import { resolvePermissions } from './permissionDependencies'
 import { expandirComodines } from './comodines'
 import { DEPENDENCIAS_DEL_EDITOR } from './__fixtures__/dependenciasDelEditor.fixture'
 import { CLASIFICACION, CASILLAS_DE_DINERO, casillasDelNivel, nivelDeLaLista, aplicarNivel, puedeConceder } from './nivelesDePermisos'
@@ -8,8 +7,37 @@ import { cambiosDelRol } from './cambiosDelRol'
 import { StaffRole } from '@/types'
 
 const CATALOGO = Object.values(PERMISSION_CATEGORIES).flatMap(c => c.permissions as readonly string[])
+const SIN_USO = [
+  'features:update',
+  'loyalty:create',
+  'loyalty:delete',
+  'products:read',
+  'products:create', // hz:125405d5:D1: desde ese día la IA conectada pide `menu:create` y `menu:update`, como el panel
+  'products:update',
+  'products:delete',
+  'settlements:simulate',
+  'teams:create',
+  'tpv-devices:manage',
+  'tpv-floor-elements:read',
+  'tpv-orders:void',
+  'tpv-products:read',
+  'tpv-reports:export',
+  'tpv-tables:assign',
+]
+const LAS_QUE_MANDAN = [
+  'billing:subscriptions:manage',
+  'loyalty:update',
+  'menu:read',
+  'menu:create',
+  'menu:update',
+  'menu:delete',
+  'settlements:read',
+  'teams:invite',
+  'orders:void',
+  'tables:update',
+]
 const efectivas = (rol: StaffRole) =>
-  expandirComodines(resolvePermissions(DEFAULT_PERMISSIONS[rol] || []), CATALOGO).filter(p => CATALOGO.includes(p))
+  expandirComodines(DEFAULT_PERMISSIONS[rol] || [], CATALOGO).filter(p => CATALOGO.includes(p))
 
 describe('clasificación explícita de las casillas', () => {
   it('cada casilla del catálogo está decidida (si el catálogo crece, alguien decide su nivel)', () => {
@@ -39,6 +67,22 @@ describe('clasificación explícita de las casillas', () => {
   // hz:828283a6:D3: ninguna ruta ni app la revisa; el ticket lo manda quien puede ver el pago.
   it('el catálogo no enseña «Enviar tickets desde TPV», y su vecina «Pagar después» sigue', () => {
     expect(CATALOGO.filter(p => p.startsWith('tpv-payments:'))).toEqual(['tpv-payments:pay-later'])
+  })
+  // hz:828283a6:D8: lo que decían lo manda otra casilla, que sigue en el editor (o, en tres, nada).
+  it('el catálogo no enseña las casillas sin uso, y sí las que mandan de verdad', () => {
+    expect(CATALOGO.filter(p => SIN_USO.includes(p))).toEqual([])
+    expect(CATALOGO).toEqual(expect.arrayContaining(LAS_QUE_MANDAN))
+  })
+  it('una casilla sin uso que quedó guardada no detiene a la que manda: «Básico» apaga «Cancelar productos»', () => {
+    const r = aplicarNivel('basico', {
+      visibles: new Set(CATALOGO),
+      dependencias: DEPENDENCIAS_DEL_EDITOR,
+      puestoDeQuienEdita: StaffRole.OWNER,
+      actuales: [...casillasDelNivel('ampliado'), ...SIN_USO],
+    })
+    expect(r.noQuitadas).toEqual([])
+    expect(r.marcadas.filter(p => !SIN_USO.includes(p)).sort()).toEqual([...casillasDelNivel('basico')].sort())
+    expect(r.marcadas).toEqual(expect.arrayContaining(SIN_USO))
   })
   it('lo que un puesto ya tenía guardado sin casilla se conserva al aplicar un nivel', () => {
     const sinCasilla = ['tpv-customers:read', 'billing:tokens:read', 'tpv-payments:send-receipt']
@@ -160,7 +204,7 @@ describe('aplicarNivel — Codex r1 (D12)', () => {
   })
 
   it('rumbo C: un nivel no toca una categoría oculta ni arrastra de ella; la casilla que lo necesitaba se omite', () => {
-    const ocultas = new Set(PERMISSION_CATEGORIES.TABLES.permissions as readonly string[])
+    const ocultas = new Set(PERMISSION_CATEGORIES.MENU.permissions as readonly string[])
     const vis = new Set(CATALOGO.filter(p => !ocultas.has(p)))
     const r = aplicarNivel('basico', { ...base, visibles: vis, actuales: [] })
     expect(r.marcadas.filter(p => ocultas.has(p))).toEqual([])
@@ -198,7 +242,7 @@ describe('lo que cambia un toque de nivel (D12, rumbo A)', () => {
   const base = { visibles, dependencias: DEPENDENCIAS_DEL_EDITOR, puestoDeQuienEdita: StaffRole.OWNER }
 
   it('un requisito que el borrador ya tenía no cuenta como algo que el toque prendió (CAJERO + Ampliado)', () => {
-    const actuales = [...resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.CASHIER] || [])].filter(p => CATALOGO.includes(p))
+    const actuales = (DEFAULT_PERMISSIONS[StaffRole.CASHIER] || []).filter(p => CATALOGO.includes(p))
     const r = aplicarNivel('ampliado', { ...base, actuales })
     for (const p of r.cambios.marcar) expect(actuales).not.toContain(p)
     for (const p of r.cambios.desmarcar) expect(actuales).toContain(p)

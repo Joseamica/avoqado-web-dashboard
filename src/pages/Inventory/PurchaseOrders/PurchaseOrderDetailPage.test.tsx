@@ -2267,3 +2267,45 @@ it('renglón con lo que falta cerrado: junto a lo pedido dice «pediste 10 (1 ce
   expect(within(harina).getByText('details.closedNote {"original":10,"cerrado":1}')).toBeInTheDocument()
   expect(within(screen.getByText('Azucar').closest('tr')!).queryByText(/details\.closedNote/)).toBeNull()
 })
+
+// hz:77bc0e80:D45: con «Dañado» o «No se tramitará» la orden pasaba a «Recibida Parcialmente» sin haberle avisado al proveedor.
+it.each([PurchaseOrderStatus.DRAFT, PurchaseOrderStatus.APPROVED])(
+  'en %s nadie le ha pedido la orden al proveedor: se puede recibir, pero no ofrece «Dañado» ni «No se tramitará»',
+  async status => {
+    mount({ ...order, orderNumber: 'PO-1', status })
+    const renglonDeHarina = (await screen.findByText('Harina')).closest('tr')!
+    const botones = within(renglonDeHarina).getAllByRole('button')
+    expect(botones.map(b => b.textContent)).toEqual(['actions.receive'])
+  },
+)
+
+it.each([
+  ['PO-1', PurchaseOrderStatus.SENT],
+  ['PO-1', PurchaseOrderStatus.CONFIRMED],
+  ['PO-1', PurchaseOrderStatus.SHIPPED],
+  ['PO-1', PurchaseOrderStatus.PARTIAL],
+  ['XML-cfactura', PurchaseOrderStatus.APPROVED],
+])('%s en %s: el proveedor ya sabe del pedido, y sí ofrece los tres puntos', async (orderNumber, status) => {
+  mount({ ...order, orderNumber, status })
+  const renglonDeHarina = (await screen.findByText('Harina')).closest('tr')!
+  expect(within(renglonDeHarina).getAllByRole('button')).toHaveLength(2)
+})
+
+it('hz:77bc0e80:D45 · si la orden se cancela con algo capturado sin guardar, la ficha no enseña mercancía que nunca se recibió', async () => {
+  const dosRenglones = { ...order, items: [renglon('a', 'Harina'), renglon('b', 'Azucar')] } as PurchaseOrder
+  const client = mount(dosRenglones)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Harina', '10')
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  expect(screen.getByText('details.received')).toBeInTheDocument()
+  expect(screen.getByText('details.replacementHint')).toBeInTheDocument()
+
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({
+    data: { ...dosRenglones, status: PurchaseOrderStatus.CANCELLED },
+  } as any)
+  await act(() => client.refetchQueries({ queryKey: ['purchase-order', 'venue', 'po'] }))
+  expect(await screen.findByText('statuses.CANCELLED')).toBeInTheDocument()
+  expect(screen.queryByText('details.received')).toBeNull()
+  expect(screen.queryByText('details.replacementHint')).toBeNull()
+})

@@ -48,11 +48,10 @@ describe('formatPermissionLabel con comodines', () => {
 })
 
 import { DEFAULT_PERMISSIONS, PERMISSION_CATEGORIES } from '../defaultPermissions'
-import { resolvePermissions } from '../permissionDependencies'
 describe('editor de roles: lo que el ADMIN tendría de fábrica, abierto como lo manda el SERVIDOR', () => {
   it('trae «Ver el historial de ventas de todo el equipo» suelto y ningún comodín de recurso: al apagarlo se niega ese permiso exacto', () => {
     const catalogo = Object.values(PERMISSION_CATEGORIES).flatMap(cat => cat.permissions)
-    const deFabrica = expandirComodines(resolvePermissions(DEFAULT_PERMISSIONS.ADMIN || []), catalogo)
+    const deFabrica = expandirComodines(DEFAULT_PERMISSIONS.ADMIN || [], catalogo)
     expect(deFabrica).toContain('orders:read-all')
     expect(deFabrica.filter(p => p.endsWith(':*') && p !== '*:*')).toEqual([])
   })

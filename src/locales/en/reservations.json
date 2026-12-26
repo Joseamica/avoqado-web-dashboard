@@ -199,7 +199,8 @@
       "waiting": "Awaiting payment",
       "refund": "Refund",
       "refundInProgress": "In progress: it finishes on its own",
-      "refundFailed": "Could not refund"
+      "refundFailed": "Could not refund",
+      "refundAction": "Refund deposit"
     },
     "prepayment": {
       "title": "Advance payment",
@@ -243,20 +244,47 @@
       "settled": "Already taken off at the register",
       "refund": "Refund advance payment",
       "refundDescription": "{{amount}} goes back to their card. This can't be undone.",
+      "refundReadError": "We couldn't load the booking.",
       "refundCancelsBill": "Their bill is cancelled.",
       "refundSending": "Refunding…",
       "refunding": "Refund in progress",
       "refunded": "Refunded",
       "refundRejected": "The bank declined the refund. Avoqado is already looking into it: don't tell them they have it yet"
     },
+    "depositDecision": {
+      "title": "What should we do with their {{amount}}?",
+      "willRefund": "{{amount}} goes back to their card.",
+      "refund": {
+        "label": "Refund it",
+        "hint": "To their card. This can't be undone"
+      },
+      "keep": {
+        "label": "The business keeps it",
+        "email": "We'll let them know by email",
+        "noEmail": "No email on file: let them know yourself"
+      },
+      "settled": {
+        "label": "They came: it was already taken off",
+        "hint": "Nothing is refunded and we don't write to them. This can't be changed"
+      },
+      "leftOpen": "Their {{amount}} stays undecided: ask a manager to answer in the booking.",
+      "notSaved": "What to do with their money wasn't saved. Check the booking.",
+      "alreadyKept": "Someone had already answered: the business keeps it.",
+      "alreadyRefunding": "Someone had already answered: it's being refunded.",
+      "alreadySettled": "Someone had already answered: it was already taken off at the register.",
+      "save": "Save answer",
+      "came": "They came",
+      "back": "Back"
+    },
     "depositQuestion": {
-      "title": "Unused advance payment: {{amount}} · What happened at the register?",
+      "title": "Unused {{word}}: {{amount}} · What happened at the register?",
+      "discountFirst": "Take {{amount}} off at the register and answer here",
       "askManager": "Ask a manager to answer",
       "askManagerIfAll": "If they already paid in full, ask a manager to answer.",
       "registering": "Saving…",
       "notCharged": {
         "label": "We haven't charged them yet",
-        "hint": "Checks them in and their bill opens with the advance payment taken off"
+        "hint": "Checks them in and their bill opens with the {{word}} taken off"
       },
       "remainder": {
         "label": "We only charged what was left",
@@ -275,7 +303,7 @@
       "confirmEarly": "This marks them as arrived now and opens their bill. Their appointment is at {{time}}",
       "cannotUndo": "You won't be able to undo their arrival.",
       "cannotChange": "This answer can't be changed later.",
-      "orderWithoutDeposit": "Their bill {{folio}} was opened without taking off the advance payment.",
+      "orderWithoutDeposit": "Their bill {{folio}} was opened without taking off the {{word}}.",
       "undoCheckIn": "If you haven't charged them yet, tap “Undo arrival” and check them in again",
       "orderNotOpened": "They're checked in, but their bill wasn't opened. Tap “We haven't charged them yet” again"
     },
@@ -423,8 +451,14 @@
     "cancelSuccess": "Class cancelled",
     "cancelSession": "Cancel class",
     "cancelConfirmTitle": "Cancel this class?",
-    "cancelConfirmRule": "Bookings marked “Confirmed” or “Pending” are cancelled. “Checked In” and “No Show” bookings stay as they are: cancelling does not give them their class back.",
+    "cancelConfirmRule": "Bookings marked “Confirmed” or “Pending” are cancelled. “Checked In” and “No Show” bookings stay as they are: cancelling does not give them back the class from their package.",
     "cancelConfirmEmpty": "This action cannot be undone.",
+    "cancelRefunds_one": "{{amount}} is refunded for one booking paid online.",
+    "cancelRefunds_other": "{{amount}} in total is refunded for {{count}} bookings paid online.",
+    "cancelRefundsNoShow": "Includes no-shows whose payment is still undecided.",
+    "cancelRefunding_one": "We requested a refund of {{amount}} for one booking paid online.",
+    "cancelRefunding_other": "We requested refunds of {{amount}} in total for {{count}} bookings paid online.",
+    "cancelRefundedNone": "No refund was requested in this cancellation: check where each booking stands.",
     "confirmCancel": "Yes, cancel",
     "cancelling": "Cancelling…",
     "cancelUnknownOutcome": "We couldn't tell if the class was cancelled; it may take a few seconds to show. Check the class before trying again.",
@@ -465,6 +499,8 @@
     "removeConfirmTitle": "Remove {{name}} from the class?",
     "removeConfirmDescription": "Their booking is cancelled and this can’t be undone. We notify them by email and WhatsApp, depending on the contact details we have.",
     "removeConfirmDescriptionPass": "Their booking is cancelled and this can’t be undone. They booked with a pass: we don’t send them a notice.",
+    "removeConfirmDescriptionAsk": "This cancels their booking and can't be undone.",
+    "removeReadError": "We couldn't check whether they paid online.",
     "removeConfirm": "Yes, remove",
     "removing": "Removing…",
     "removeUnknownOutcome": "We couldn’t tell whether they were removed. Check the list before trying again.",
@@ -897,7 +933,7 @@
       "minHoursBefore": "Minimum hours before",
       "minHoursBeforeHelp": "Hours before start to allow cancellation",
       "forfeitDeposit": "Forfeit deposit on cancel",
-      "forfeitDepositTooltip": "When a customer cancels inside the minimum window, the deposit is not refunded.",
+      "forfeitDepositTooltip": "If you cancel a booking inside the minimum window, we ask whether you keep the deposit. When it's off, it's always refunded if you cancel before the start time.",
       "noShowFee": "No Show fee",
       "noShowFeeHelp": "Percentage of deposit charged",
       "allowReschedule": "Allow rescheduling",

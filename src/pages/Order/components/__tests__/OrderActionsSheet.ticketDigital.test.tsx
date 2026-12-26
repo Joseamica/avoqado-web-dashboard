@@ -1,5 +1,6 @@
 /**
  * hz:828283a6:D2 · Pedidos → ⋯ → «Enviar ticket» manda el ticket del pago: sale sólo a quien puede ver pagos, lo mismo que pide su ruta.
+ * hz:828283a6:D7 · «Ver la información de la transacción» igual: a los demás los llevaba a «Acceso denegado».
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -33,20 +34,22 @@ const abrir = () =>
     </QueryClientProvider>,
   )
 const enviar = () => screen.queryByRole('button', { name: es.drawer.actions.sendReceipt })
+const verTransaccion = () => screen.queryByRole('button', { name: es.drawer.actions.viewTransaction })
 
 beforeEach(() => m.post.mockClear())
 
 describe('OrderActionsSheet · Enviar ticket', () => {
-  it('sin «Ver pagos y transacciones» no sale, y el resto del menú sigue', () => {
+  it('sin «Ver pagos y transacciones» no sale, ni el botón que lleva a la transacción', () => {
     m.permisos = ['orders:read']
     abrir()
     expect(enviar()).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: es.drawer.actions.viewTransaction })).toBeInTheDocument()
+    expect(verTransaccion()).not.toBeInTheDocument()
   })
 
   it('con ver pagos y sin reembolsar (un mesero) sale y manda el ticket de ese pago', async () => {
     m.permisos = ['orders:read', 'payments:read']
     abrir()
+    expect(verTransaccion()).toBeInTheDocument()
     fireEvent.click(enviar()!)
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'cliente@example.test' } })
     fireEvent.click(enviar()!)

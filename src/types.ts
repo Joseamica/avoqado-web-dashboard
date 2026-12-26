@@ -698,6 +698,9 @@ export interface VenueSettings {
   notifyBadReviews: boolean
   badReviewThreshold: number
   badReviewAlertRoles: StaffRole[]
+  googleReviewLink?: string | null
+  /** Lo que se le pregunta al cliente ya pagado, en la segunda pantalla y en su ticket (Pro). null = la de fábrica. */
+  reviewQuestion?: string | null
 
   // Inventory
   trackInventory: boolean

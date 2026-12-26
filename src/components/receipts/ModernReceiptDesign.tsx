@@ -60,7 +60,7 @@ interface ModernReceiptDesignProps {
    */
   autofacturaSlot?: React.ReactNode
   /**
-   * Optional slot rendered right after autofacturaSlot (public view only).
+   * Optional slot rendered right below the business header (public view only).
    * Used by the public page to mount the receipt review widget without
    * coupling this presentational component to that feature.
    */
@@ -387,6 +387,9 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
               </CardContent>
             </div>
           </Card>
+
+          {/* La pregunta va arriba (founder, 25-dic-2026): al final del ticket casi nadie la veía. */}
+          {!esDevolucion && reviewSlot}
 
           {/* Receipt Details Card */}
           <Card className="border-0 shadow-lg">
@@ -744,7 +747,6 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
               decidida con la MISMA regla del visor (tipo congelado; si no hay, `?refund=true` o el importe negativo): la liga del
               correo y de WhatsApp no trae `?refund=true`, y «Facturar» timbraría un INGRESO de la venta original. */}
           {!esDevolucion && autofacturaSlot}
-          {!esDevolucion && reviewSlot}
 
           {/* Footer */}
           <Card
