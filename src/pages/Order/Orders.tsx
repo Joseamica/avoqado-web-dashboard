@@ -65,6 +65,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
+import { filasCargadas } from '@/lib/filasCargadas'
 import { OrderDrawerContent } from './OrderDrawerContent'
 import {
   filtroDeEstadoAlBorrar,
@@ -375,7 +376,7 @@ export default function Orders() {
 
   // Flat list of loaded orders across all pages — fed to DataTable.
   const ordersLoaded = useMemo<Order[]>(() => {
-    return (data?.pages?.flatMap(p => p.data || []) as Order[]) ?? []
+    return filasCargadas<Order>(data?.pages)
   }, [data])
 
   const totalDeLaLista = data?.pages?.[0]?.meta?.total

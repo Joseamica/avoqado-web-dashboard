@@ -79,6 +79,7 @@ import {
   type PaymentClientFilters,
 } from '@/services/payment.service'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
+import { filasCargadas } from '@/lib/filasCargadas'
 import { paymentCardsForTab, paymentTabCounts, type PaymentStatusTab } from './paymentSummary'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 
@@ -268,7 +269,7 @@ export default function Payments() {
 
   // Flat list of loaded payments across all pages — fed to DataTable.
   const paymentsLoaded = useMemo<PaymentType[]>(() => {
-    return (data?.pages?.flatMap(p => p.data || []) as PaymentType[]) ?? []
+    return filasCargadas<PaymentType>(data?.pages)
   }, [data])
 
   const totalPayments = data?.pages?.[0]?.meta?.total || 0
