@@ -156,7 +156,7 @@ describe('selector de quien tiene varias sucursales', () => {
     // Con texto en el buscador, las flechas son del cursor: al borrarlo, el negocio sigue como estaba.
     const buscador = lista.getByPlaceholderText('Buscar negocio o sucursal…')
     await userEvent.type(buscador, 'negocio sur{ArrowRight}')
-    expect(sur()).toHaveAttribute('aria-selected', 'true')
+    expect(lista.getByRole('option', { selected: true })).toHaveTextContent('Negocio Sur1 sucursal')
     await userEvent.clear(buscador)
     expect(sur()).toHaveAttribute('aria-expanded', 'false')
   })
