@@ -1,4 +1,6 @@
 import { SUMMARY_LOSS_ACTION_REASON, newWasteKey } from '@/lib/inventoryWaste'
+import { aMilesimas } from '@/lib/existencia'
+import { aCentavos } from '@/utils/currency'
 import type { AdjustInventoryStockDto } from '@/services/inventory.service'
 
 /** Acciones del editor rápido de existencias de un producto en «Resumen de existencias». */
@@ -21,8 +23,12 @@ export function isSummaryLossAction(action: SummaryStockAction): action is 'LOSS
 export function isSummaryAmountValid(action: SummaryStockAction, amount: string): boolean {
   if (amount === '') return false
   const n = parseFloat(amount) || 0
-  return action === 'COUNT' ? n >= 0 : n > 0
+  // A milésimas, como se guarda: 0.0004 es 0, y recibirlo cambiaba el costo sin sumar nada (hz:19f33a0b:D5).
+  return action === 'COUNT' ? n >= 0 : aMilesimas(n) > 0
 }
+
+/** Cantidad × costo como los guarda el SERVIDOR (milésimas y centavos), en enteros: 0.7 × 10.35 da 7.244999999999999 y son $7.25 (hz:19f33a0b:D4). */
+export const costoTotal = (cantidad: number, costo: number) => (Math.round(aMilesimas(cantidad) * 1000) * Math.round(aCentavos(costo) * 100)) / 100_000
 
 /**
  * Cuerpo de adjust-stock para una acción del «Resumen de existencias».

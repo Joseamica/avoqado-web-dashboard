@@ -34,7 +34,7 @@ import { InventoryLabelModal } from './components/InventoryLabelModal'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { aMilesimas } from '@/lib/existencia'
-import { aCentavos, Currency } from '@/utils/currency'
+import { Currency } from '@/utils/currency'
 import { includesNormalized } from '@/lib/utils'
 import { esSinPermiso, reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { inventoryKeys, invalidateStockOverviewQueries, invalidateWasteQueries } from '@/lib/queryKeys/inventory'
@@ -42,7 +42,7 @@ import { formatWasteQuantity, previewAfterWaste, readWasteSummary } from '@/lib/
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { useAjusteUnaSolaVez } from './useAjusteUnaSolaVez'
 import { llaveNueva } from '@/lib/llaveDeEnvio'
-import { buildSummaryAdjustment, isSummaryAmountValid, isSummaryLossAction, type SummaryStockAction } from './summaryAdjustment'
+import { buildSummaryAdjustment, costoTotal, isSummaryAmountValid, isSummaryLossAction, type SummaryStockAction } from './summaryAdjustment'
 import { physicalRowsToExport, recipeRowsToExport } from './stockOverviewExport'
 import { NombreDeFamilia, TablaConFamilias } from './components/TablaConFamilias'
 import { familiaDeProducto, filasDeExistencias, sumarExistencias, type FilaConFamilia } from './stockFamilies'
@@ -1120,7 +1120,7 @@ function StockEditPopover({
                 <div className="flex justify-between text-sm pt-2 border-t">
                   <span className="text-muted-foreground">{t('stockOverview.adjust.totalCost')}</span>
                   {/* La cuenta del Historial: lo que se guarda son milésimas y centavos. */}
-                  <span className="font-medium">{Currency(numAmount * aCentavos(parsedUnitCost!))}</span>
+                  <span className="font-medium">{Currency(costoTotal(numAmount, parsedUnitCost!))}</span>
                 </div>
               )}
 
