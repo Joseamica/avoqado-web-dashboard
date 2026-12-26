@@ -55,10 +55,8 @@ function montar(correoAlProveedor: Info | undefined = info(), orden: Partial<Pur
       <CorreoAlProveedor purchaseOrder={orden} />
     </QueryClientProvider>
   )
-  // Lo que el SERVIDOR contesta al leer la orden antes del primer «Mandar».
-  const leer = vi.spyOn(api, 'get').mockResolvedValue({ data: { success: true, data: purchaseOrder } } as never)
   const { rerender } = render(pintar(purchaseOrder))
-  return { client, releer, leer, purchaseOrder, releida: (nueva: Info) => rerender(pintar({ ...purchaseOrder, correoAlProveedor: nueva })) }
+  return { client, releer, releida: (nueva: Info) => rerender(pintar({ ...purchaseOrder, correoAlProveedor: nueva })) }
 }
 const contesta = (data: object) => ({ data: { success: true, data } }) as never
 const rechaza = (status: number, code: string, message: string) => ({ isAxiosError: true, response: { status, data: { code, message } } })
@@ -135,8 +133,7 @@ it('sin internet: lo dice, no sale nada, no se queda guardado para después y se
   const post = vi.spyOn(api, 'post')
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   onlineManager.setOnline(false)
-  const { releer, leer } = montar()
-  leer.mockRejectedValue({ isAxiosError: true, code: 'ERR_NETWORK' }) // una lectura no trae el código de «sin internet»
+  const { releer } = montar()
   abrir()
   fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
   expect(await screen.findByText('Sin internet: el correo no se mandó. Toca «Reintentar» cuando vuelva.')).toBeInTheDocument()
@@ -169,38 +166,6 @@ it('ya no se puede repetir y sigue en duda: el título tampoco dice que no sali�
   expect(await screen.findByText('No sabemos si salió el correo de tu primer intento.')).toBeInTheDocument()
   expect(screen.getByText('El correo no se confirmó')).toBeInTheDocument()
   expect(boton('common:retry')).not.toBeInTheDocument()
-})
-
-// Codex r1 #1 y r2 #2: lo mandó desde otra pestaña y esta ficha no se enteró. Con la revisión vieja el SERVIDOR contestaría «enviado» por
-// AQUÉL y éste no saldría; con la nueva saldrían dos sin que lo supiera. No sale nada, se dice y la ficha ya lo enseña.
-it('si hay otro correo que la ficha no enseñaba, no manda: lo dice y la pone al día', async () => {
-  const post = vi.spyOn(api, 'post')
-  const { client, leer, purchaseOrder } = montar()
-  const nueva = info({ revision: 5, ultimo: intento('ENVIADO') })
-  leer.mockResolvedValue({ data: { success: true, data: { ...purchaseOrder, correoAlProveedor: nueva } } } as never)
-  abrir()
-  fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
-  expect(await screen.findByText(/^Ya hay otro correo de esta orden/)).toBeInTheDocument()
-  expect(boton('common:retry')).not.toBeInTheDocument()
-  expect(post).not.toHaveBeenCalled()
-  expect(client.getQueryData<any>(['purchase-order', 'venue', 'po']).data.correoAlProveedor).toEqual(nueva)
-})
-
-it.each([
-  ['falla (503)', () => Promise.reject({ isAxiosError: true, response: { status: 503 } })],
-  ['no es la orden (un portal del Wi-Fi)', () => Promise.resolve({ data: '<html>' })],
-])('si la lectura de antes %s, no sale nada, no lo pone en duda, y «Reintentar» vuelve a leer', async (_caso, respuesta) => {
-  const post = vi.spyOn(api, 'post').mockResolvedValue(contesta({ estado: 'ENVIADO', correo: CORREO, correoAlProveedor: info() }))
-  const { leer } = montar()
-  leer.mockImplementationOnce(respuesta as never)
-  abrir()
-  fireEvent.click(screen.getByRole('button', { name: 'Mandar' }))
-  expect(await screen.findByText('No se pudo mandar el correo')).toBeInTheDocument()
-  expect(screen.queryByText(/pudimos confirmar/)).not.toBeInTheDocument()
-  expect(post).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'common:retry' }))
-  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
-  expect(leer).toHaveBeenCalledTimes(2)
 })
 
 // Codex r1 #4: la respuesta de un envío viejo llega después de que la ficha ya sabe de uno más nuevo.

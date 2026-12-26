@@ -144,7 +144,6 @@
     "primeroEnDuda": "Nous n'avons pas pu confirmer l'envoi de votre première tentative.",
     "sinInternet": "Pas d'Internet : l'e-mail n'est pas parti. Touchez « Réessayer » au retour de la connexion.",
     "sinInternetEnDuda": "Pas d’internet pour le confirmer. L’e-mail est peut-être parti : appuyez sur « Réessayer » au retour de la connexion ; s’il l’a déjà reçu, aucun autre n’est envoyé.",
-    "hayOtro": "Il y a un autre e-mail pour cette commande que vous ne voyiez pas. Vérifiez son résultat sous le fournisseur et, au besoin, appuyez de nouveau sur « Envoyer par e-mail ».",
     "noSePudo": "L'e-mail n'a pas pu être envoyé. Réessayez dans un instant.",
     "cambio": "La commande ou l'e-mail du fournisseur a changé. Vérifiez-la et touchez à nouveau « Envoyer par e-mail ».",
     "SIN_CORREO": "Le fournisseur n'a pas d'e-mail. Ajoutez-le dans Fournisseurs pour lui envoyer la commande.",

@@ -184,7 +184,6 @@
     "primeroEnDuda": "No pudimos confirmar si salió el correo de tu primer intento.",
     "sinInternet": "Sin internet: el correo no se mandó. Toca «Reintentar» cuando vuelva.",
     "sinInternetEnDuda": "Sin internet para confirmarlo. El correo pudo haber salido: toca «Reintentar» cuando vuelva y, si ya le llegó, no se le manda otro.",
-    "hayOtro": "Ya hay otro correo de esta orden que no estabas viendo. Revisa abajo del proveedor cómo terminó y, si hace falta, toca «Mandar por correo» otra vez.",
     "noSePudo": "No se pudo mandar el correo. Vuelve a intentarlo en un momento.",
     "cambio": "La orden o el correo del proveedor cambiaron. Revísala y toca «Mandar por correo» otra vez.",
     "SIN_CORREO": "El proveedor no tiene correo. Agrégalo en Proveedores para mandarle la orden.",

@@ -184,7 +184,6 @@
     "primeroEnDuda": "We couldn't confirm whether the email from your first attempt went out.",
     "sinInternet": "No internet: the email was not sent. Tap “Retry” when you're back online.",
     "sinInternetEnDuda": "No internet to confirm it. The email may have gone out: tap “Retry” when you’re back online and, if they already got it, no second one is sent.",
-    "hayOtro": "There’s another email for this order you weren’t seeing. Check how it went below the supplier and, if needed, tap “Send by email” again.",
     "noSePudo": "The email could not be sent. Try again in a moment.",
     "cambio": "The order or the supplier's email changed. Review it and tap “Send by email” again.",
     "SIN_CORREO": "The supplier has no email. Add one under Suppliers to send the order.",
