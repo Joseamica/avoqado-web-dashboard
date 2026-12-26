@@ -63,7 +63,9 @@ describe('Lo que tus clientes ya ganaron', () => {
     const premios = await screen.findByRole('switch', { name: 'Usar premios de la tarjeta de sellos' })
     fireEvent.click(premios)
 
-    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Elige el premio', variant: 'destructive' })))
+    await waitFor(() =>
+      expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Elige el premio', variant: 'destructive' })),
+    )
     await waitFor(() => expect(premios).toBeChecked())
   })
 

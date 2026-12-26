@@ -40,8 +40,7 @@ export function LoGanadoCard() {
       const prendido = cambio.pointsActive ?? cambio.stampsActive
       toast({ title: t(prendido ? 'earned.toasts.on' : 'earned.toasts.off') })
     },
-    onError: (error: any) =>
-      toast({ title: t('earned.toasts.error'), description: error.response?.data?.message, variant: 'destructive' }),
+    onError: (error: any) => toast({ title: t('earned.toasts.error'), description: error.response?.data?.message, variant: 'destructive' }),
   })
 
   if (hasAccess || !data) return null
@@ -52,44 +51,42 @@ export function LoGanadoCard() {
   if (filas.length === 0) return null
 
   return (
-    <div className="px-6 pt-6">
-      <GlassCard className="p-5" data-testid="lo-ganado">
-        <div className="flex items-start gap-3">
-          <div className="rounded-xl bg-linear-to-br from-green-500/20 to-green-500/5 p-2.5">
-            <Gift className="h-5 w-5 text-green-600 dark:text-green-400" />
-          </div>
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold">{t('earned.title')}</h3>
-            <p className="text-xs text-muted-foreground">{t('earned.description')}</p>
-          </div>
+    <GlassCard className="mb-6 p-5" data-testid="lo-ganado">
+      <div className="flex items-start gap-3">
+        <div className="rounded-xl bg-linear-to-br from-green-500/20 to-green-500/5 p-2.5">
+          <Gift className="h-5 w-5 text-green-600 dark:text-green-400" />
         </div>
-        <div className="mt-4 divide-y divide-border">
-          {filas.map(({ campo, texto, cuantos }) => {
-            const enviando = guardar.isPending && guardar.variables?.[campo] !== undefined
-            const prendido = enviando ? !!guardar.variables?.[campo] : data[campo]
-            return (
-              <div key={campo} className="flex items-center justify-between gap-4 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium" id={`lo-ganado-${campo}`}>
-                    {t(`earned.${texto}.label`)}
-                  </p>
-                  <p className="text-xs text-muted-foreground" role="status">
-                    {enviando
-                      ? t('settings.saving')
-                      : `${t(`earned.${texto}.count`, { count: cuantos })} ${t(prendido ? 'earned.onHint' : 'earned.offHint')}`}
-                  </p>
-                </div>
-                <Switch
-                  checked={prendido}
-                  disabled={guardar.isPending || !can('loyalty:update')}
-                  aria-labelledby={`lo-ganado-${campo}`}
-                  onCheckedChange={valor => void conCandado(() => guardar.mutateAsync({ [campo]: valor }).catch(() => undefined))}
-                />
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold">{t('earned.title')}</h3>
+          <p className="text-xs text-muted-foreground">{t('earned.description')}</p>
+        </div>
+      </div>
+      <div className="mt-4 divide-y divide-border">
+        {filas.map(({ campo, texto, cuantos }) => {
+          const enviando = guardar.isPending && guardar.variables?.[campo] !== undefined
+          const prendido = enviando ? !!guardar.variables?.[campo] : data[campo]
+          return (
+            <div key={campo} className="flex items-center justify-between gap-4 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium" id={`lo-ganado-${campo}`}>
+                  {t(`earned.${texto}.label`)}
+                </p>
+                <p className="text-xs text-muted-foreground" role="status">
+                  {enviando
+                    ? t('settings.saving')
+                    : `${t(`earned.${texto}.count`, { count: cuantos })} ${t(prendido ? 'earned.onHint' : 'earned.offHint')}`}
+                </p>
               </div>
-            )
-          })}
-        </div>
-      </GlassCard>
-    </div>
+              <Switch
+                checked={prendido}
+                disabled={guardar.isPending || !can('loyalty:update')}
+                aria-labelledby={`lo-ganado-${campo}`}
+                onCheckedChange={valor => void conCandado(() => guardar.mutateAsync({ [campo]: valor }).catch(() => undefined))}
+              />
+            </div>
+          )
+        })}
+      </div>
+    </GlassCard>
   )
 }
