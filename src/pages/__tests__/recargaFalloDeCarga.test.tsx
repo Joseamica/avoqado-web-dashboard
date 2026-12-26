@@ -107,7 +107,6 @@ import BancosReportes from '@/pages/Bancos/BancosReportes'
 import BancosSpei from '@/pages/Bancos/BancosSpei'
 import BancosTransferencias from '@/pages/Bancos/BancosTransferencias'
 import { ModifierInventoryAnalytics } from '@/pages/Inventory/components/ModifierInventoryAnalytics'
-import OrganizationDashboard from '@/pages/Organization/OrganizationDashboard'
 import { PaymentDrawerContent } from '@/pages/Payment/PaymentDrawerContent'
 import PaymentId from '@/pages/Payment/PaymentId'
 import BancosBeneficiarios from '@/pages/Bancos/BancosBeneficiarios'
@@ -355,22 +354,6 @@ describe('Inventario de modificadores conserva su filtro', () => {
     await screen.findByText(SIN_DATOS)
     expect(screen.getByRole('combobox')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
-  })
-})
-
-describe('Organización: un resumen que no llega no esconde lo que sí llegó', () => {
-  const rutas: Ruta[] = [
-    [/revenue-trends/, { currentPeriod: { dataPoints: [] }, previousPeriod: { dataPoints: [] }, comparison: { revenueChange: 0, ordersChange: 0 } }],
-    [/top-items/, [{ productId: 'p1', productName: 'Café de olla', categoryName: 'Bebidas', quantitySold: 3, totalRevenue: 90, orderCount: 3, averagePrice: 30, rank: 1 }]],
-  ]
-
-  it('el selector de periodo y los productos siguen mientras espera', async () => {
-    red.colgada = /enhanced-overview/
-    pintar(<OrganizationDashboard />, { rutas, params: { orgId: 'o1' } })
-    await screen.findByText('Café de olla')
-    expect(screen.getByRole('combobox')).toBeInTheDocument()
-    // El resumen sigue sin leerse: sus tarjetas no salen en cero.
-    expect(seVe('dashboard.averageTicketSize')).toBe(false)
   })
 })
 

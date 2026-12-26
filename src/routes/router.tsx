@@ -2,7 +2,7 @@
 
 import { ComingSoon } from '@/components/ComingSoon'
 import { StaffRole } from '@/types'
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { lazy } from 'react'
 
 import {
@@ -608,7 +608,8 @@ const router = createBrowserRouter(
                     { path: 'settings/service-courses', element: <OrganizationServiceCourses /> },
                     { path: 'terminals', element: <OrganizationTerminals /> },
                     { path: 'activity-log', element: <OrganizationActivityLog /> },
-                    { path: 'analytics', element: <ComingSoon feature="Organization Analytics" /> },
+                    // Era una pantalla «muy pronto»: quien la guardó en favoritos cae en el panel del negocio.
+                    { path: 'analytics', element: <Navigate to=".." replace /> },
                     // Organization-level WL config pages (reuse PlayTelecom org components)
                     { path: 'org-config', element: <PlayTelecomOrgConfig /> },
                     { path: 'org-goals', element: <PlayTelecomOrgGoals /> },

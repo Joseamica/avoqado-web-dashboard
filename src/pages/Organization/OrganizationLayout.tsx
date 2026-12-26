@@ -47,7 +47,6 @@ const OrganizationLayout: React.FC<OrganizationLayoutProps> = ({ catalogOnly = f
       team: t('breadcrumb.team'),
       settings: t('breadcrumb.settings'),
       'service-courses': t('serviceCourses:title'),
-      analytics: t('breadcrumb.analytics'),
       terminals: t('breadcrumb.terminals'),
       'activity-log': t('breadcrumb.activityLog'),
       'master-catalog': t('sidebar.masterCatalog'),

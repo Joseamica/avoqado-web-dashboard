@@ -270,7 +270,6 @@ export const CatalogPublicationsPage = lazyWithRetry(() => import('@/pages/Organ
 export const CatalogAuditPage = lazyWithRetry(() => import('@/pages/Organization/MasterCatalog/CatalogAuditPage'))
 export const MyBusinessesLayout = lazyWithRetry(() => import('@/pages/Businesses/MyBusinessesLayout'))
 export const OrganizationPanel = lazyWithRetry(() => import('@/pages/Businesses/OrganizationPanel'))
-export const OrganizationDashboard = lazyWithRetry(() => import('@/pages/Organization/OrganizationDashboard'))
 export const OrganizationVenues = lazyWithRetry(() => import('@/pages/Organization/OrganizationVenues'))
 export const OrganizationTeam = lazyWithRetry(() => import('@/pages/Organization/OrganizationTeam'))
 export const OrganizationSettings = lazyWithRetry(() => import('@/pages/Organization/OrganizationSettings'))

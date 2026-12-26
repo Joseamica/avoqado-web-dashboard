@@ -106,7 +106,6 @@ const resolveOrganizationTitle = (segments: string[], organizationT: Translate):
     venues: organizationT('breadcrumb.venues', { defaultValue: 'Venues' }),
     team: organizationT('breadcrumb.team', { defaultValue: 'Team' }),
     settings: organizationT('breadcrumb.settings', { defaultValue: 'Settings' }),
-    analytics: organizationT('breadcrumb.analytics', { defaultValue: 'Analytics' }),
   }
 
   return organizationMap[section ?? ''] ?? humanizePathSegment(section ?? 'organization')
