@@ -71,7 +71,7 @@ export const UnifiedPaymentSection = ({
                       respaldo por si aparece un método que la UI todavía no traduce. */}
                   <p className="text-sm font-medium">{t(`methods.${method.method}`, { defaultValue: method.label ?? method.method })}</p>
                   <p className="text-xs text-muted-foreground">
-                    {method.count} {t('detail.paymentBreakdown.payments')}
+                    {method.count} {t('detail.paymentBreakdown.payments', { count: method.count })}
                   </p>
                 </div>
               </div>
