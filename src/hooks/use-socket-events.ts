@@ -20,25 +20,36 @@ function cuantoEsperar(queryClient: QueryClient, venueId: string | undefined, fa
   return variasPaginas ? ESPERA_CON_VARIAS_PAGINAS_MS : ESPERA_ENTRE_LECTURAS_MS
 }
 
+/** Familias a las que ya les quedó otra vuelta pendiente: muchos avisos durante una lectura lenta dejan UNA, no una por aviso. */
+const conOtraVuelta = new WeakMap<QueryClient, Set<string>>()
+
 /**
- * Se invalidan (nunca `refetch()`, que cancela la lectura en curso: con avisos más seguidos que las respuestas la pantalla se quedaba
- * fija, y además pide lo que está apagado con `enabled`). Si ya iba una lectura, pudo salir antes del cambio: al terminar se pide otra.
- * Cada familia por su lado: una atorada no detiene ni repite a las demás.
+ * Se invalida (nunca `refetch()`, que cancela la lectura en curso: con avisos más seguidos que las respuestas la pantalla se quedaba
+ * fija, y además pide lo que está apagado con `enabled`). Si ya iba una lectura, pudo salir antes del cambio o ser la de otra página:
+ * al terminar se vuelve a revisar, hasta que salga una que empezó después.
  */
-function releerFamilias(queryClient: QueryClient, venueId: string | undefined, familias: readonly string[]) {
-  familias.forEach(familia => {
-    const queryKey = [familia, venueId]
-    const pedir = () => queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false })
-    const enVuelo = queryClient.isFetching({ queryKey, type: 'active' }) > 0
-    void pedir().then(() => {
-      if (enVuelo) setTimeout(pedir, cuantoEsperar(queryClient, venueId, familias))
-    })
+function releerFamilia(queryClient: QueryClient, venueId: string | undefined, familia: string) {
+  const queryKey = [familia, venueId]
+  const enVuelo = queryClient.isFetching({ queryKey, type: 'active' }) > 0
+  const pendientes = conOtraVuelta.get(queryClient) ?? new Set<string>()
+  conOtraVuelta.set(queryClient, pendientes)
+  const llave = `${familia}|${venueId}`
+  if (enVuelo) {
+    if (pendientes.has(llave)) return
+    pendientes.add(llave)
+  }
+  void queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false }).then(() => {
+    if (!enVuelo) return
+    pendientes.delete(llave)
+    releerFamilia(queryClient, venueId, familia)
   })
 }
 
 /** Tras registrar un pago en este mismo panel: que lo relean Historial de ventas y Transacciones, sin esperar al respaldo. */
 export const releerVentasYPagos = (queryClient: QueryClient, venueId: string) =>
-  releerFamilias(queryClient, venueId, ['orders-infinite', 'orders-summary', 'pay-later-summary', 'payments-infinite', 'payments-summary'])
+  ['orders-infinite', 'orders-summary', 'pay-later-summary', 'payments-infinite', 'payments-summary'].forEach(familia =>
+    releerFamilia(queryClient, venueId, familia),
+  )
 
 /**
  * Las lecturas de ventas de una pantalla se ponen al día solas cuando el SERVIDOR avisa un cambio en la sucursal, y cada minuto por si
@@ -52,24 +63,27 @@ export function useSocketEvents(venueId: string | undefined, familias: readonly 
   const queryClient = useQueryClient()
   const { socket, joinVenueRoom, leaveVenueRoom } = useSocket()
 
-  const releer = () => releerFamilias(queryClient, venueId, familias)
+  // Cada familia por su lado: una atorada no detiene ni repite a las demás.
+  const releer = () => familias.forEach(familia => releerFamilia(queryClient, venueId, familia))
   const actual = useRef({ familias, releer })
   actual.current = { familias, releer }
 
   useEffect(() => {
     if (!venueId || !socket) return
     let pendiente: ReturnType<typeof setTimeout> | undefined
+    let paraCuando = Infinity
     const programar = () => {
       // Viejas AL INSTANTE, sin pedir nada todavía: si se pasa a otra pantalla que usa la misma lectura antes de los 2 s, la vuelve a pedir.
       actual.current.familias.forEach(familia => void queryClient.invalidateQueries({ queryKey: [familia, venueId], refetchType: 'none' }))
-      if (pendiente !== undefined) return
-      pendiente = setTimeout(
-        () => {
-          pendiente = undefined
-          actual.current.releer()
-        },
-        cuantoEsperar(queryClient, venueId, actual.current.familias),
-      )
+      // Manda la que toque antes: una racha no la va empujando, y si la lista ya es corta (una búsqueda) no hereda la espera larga.
+      const espera = cuantoEsperar(queryClient, venueId, actual.current.familias)
+      if (Date.now() + espera >= paraCuando) return
+      clearTimeout(pendiente)
+      paraCuando = Date.now() + espera
+      pendiente = setTimeout(() => {
+        paraCuando = Infinity
+        actual.current.releer()
+      }, espera)
     }
     const alAvisar = (e: { venueId?: string } | undefined) => {
       if (!e?.venueId || e.venueId === venueId) programar()

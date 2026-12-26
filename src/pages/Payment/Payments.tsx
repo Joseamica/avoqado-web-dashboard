@@ -1548,7 +1548,7 @@ export default function Payments() {
               hasMore={!!hasNextPage}
               // También mientras se relee: pedir otra página cancelaría la relectura y se perdería la venta nueva (hz:15ec4b14:D3).
               isFetching={isFetching}
-              onLoadMore={() => fetchNextPage()}
+              onLoadMore={() => fetchNextPage({ cancelRefetch: false })}
               softCap={SOFT_CAP}
               hardCap={HARD_CAP}
               hidden={isLoading || filteredPayments.length === 0}

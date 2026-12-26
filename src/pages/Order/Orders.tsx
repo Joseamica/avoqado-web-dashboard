@@ -1476,7 +1476,7 @@ export default function Orders() {
             hasMore={!!hasNextPage}
             // También mientras se relee: pedir otra página cancelaría la relectura y se perdería la venta nueva (hz:15ec4b14:D3).
             isFetching={isFetching}
-            onLoadMore={() => fetchNextPage()}
+            onLoadMore={() => fetchNextPage({ cancelRefetch: false })}
             // Al tope de filas, las que no caben se ofrecen por «Exportar» (el mismo diálogo), nunca se truncan en silencio.
             onExportClick={exportarBloqueado ? undefined : () => setExportOpen(true)}
             softCap={SOFT_CAP}

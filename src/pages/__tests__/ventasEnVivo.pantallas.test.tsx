@@ -324,6 +324,56 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     await waitFor(() => expect(pedidas(lista)).toHaveLength(antes + 2))
   })
 
+  it('bajar otra página justo después de una lectura vieja no se come la que quedó pendiente', async () => {
+    m.ventas = 150
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    let soltar = () => {}
+    m.lista = new Promise<void>(r => (soltar = r))
+    act(() => releerVentasYPagos(client, 'v1'))
+    await pasar(10)
+    m.ventas = 151 // entra con la relectura ya en camino: esa respuesta no la trae
+    act(() => releerVentasYPagos(client, 'v1'))
+    m.lista = null
+    soltar()
+    await waitFor(() => expect(m.alFinal.size).toBeGreaterThan(0))
+    act(() => [...m.alFinal].forEach(fn => fn()))
+    await pasar(1_500)
+    expect(casillas()[0].closest('tr')!.textContent).toContain('$15,100.00')
+  })
+
+  it('muchos avisos durante una lectura lenta dejan UNA relectura pendiente, no una por aviso', async () => {
+    await abrir()
+    let soltar = () => {}
+    m.lista = new Promise<void>(r => (soltar = r))
+    for (let i = 0; i < 6; i++) {
+      avisar('payment_completed')
+      await pasar(2_100)
+    }
+    const antes = pedidas(lista).length
+    m.lista = null
+    soltar()
+    await pasar(3_000)
+    expect(pedidas(lista)).toHaveLength(antes + 1)
+  })
+
+  it('si la tabla vuelve a ser de una página, el siguiente aviso no hereda los 15 s', async () => {
+    m.ventas = 150
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    act(() => [...m.alFinal].forEach(fn => fn()))
+    await waitFor(() => expect(casillas()).toHaveLength(150))
+    avisar('payment_completed')
+    // Como al buscar: la lista a la vista ya es corta.
+    m.ventas = 1
+    await act(() => client.resetQueries({ predicate: q => /-infinite$/.test(String(q.queryKey[0])) }))
+    await waitFor(() => expect(casillas()).toHaveLength(1))
+    m.ventas = 2
+    avisar('payment_completed')
+    await pasar(2_500)
+    await waitFor(() => expect(casillas()).toHaveLength(2), { timeout: 1_000 })
+  })
+
   it('el pago manual sale aunque la primera lectura de la tabla siguiera en camino', async () => {
     let soltar = () => {}
     m.lista = new Promise<void>(r => (soltar = r))
@@ -333,9 +383,8 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     act(() => releerVentasYPagos(client, 'v1'))
     m.lista = null
     soltar()
-    await waitFor(() => expect(casillas()).toHaveLength(1))
-    await pasar(2_100)
-    await waitFor(() => expect(casillas()).toHaveLength(2))
+    await pasar(1_000)
+    expect(casillas()).toHaveLength(2)
   })
 
   it('una lectura atorada no hace repetir las demás', async () => {
