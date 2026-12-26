@@ -161,11 +161,7 @@ const RECENT_MS = 10 * 60_000
 const recentTwin = (amount: string, refunds: CardRefund[], now: number) =>
   refunds.find(
     r =>
-      cents(r.amount) === cents(amount) &&
-      r.status !== 'FAILED' &&
-      r.status !== 'CANCELED' &&
-      r.status !== 'REVERSED' &&
-      now - Date.parse(r.createdAt) <= RECENT_MS,
+      cents(r.amount) === cents(amount) && r.status !== 'FAILED' && r.status !== 'CANCELED' && now - Date.parse(r.createdAt) <= RECENT_MS,
   )
 
 const isCardCaptured = (o: Pick<InboxOrder, 'paymentMode' | 'card'>) => o.paymentMode === 'CARD_ONLINE' && o.card?.status === 'CAPTURED'
@@ -559,7 +555,9 @@ export function CardRefundSheet({
   const notaVista = enDuda ? (enDuda.body.note ?? '') : note
   // hz:be9ff982:D1: se elige y se manda sólo con la lista ya leída y algo por reembolsar (o un envío en duda). Antes de leerla decía
   // «Reembolsar $0.00» y lo elegido se borraba al llegar; sin nada por reembolsar, la hoja es sólo el historial.
-  const formulario = !!enDuda || (seen !== undefined && !!hint)
+  // hz:866db0a4:D9: con uno que el banco regresó sin cerrar tampoco: el SERVIDOR rechaza otro y lo que toca es registrar ése.
+  const seDebe = !!refunds?.some(r => r.status === 'REVERSED' && !r.reversal?.resolvedAt)
+  const formulario = !!enDuda || (seen !== undefined && !!hint && !seDebe)
   // Qué le pasa al pedido: ya reembolsado no se dice (el SERVIDOR contesta ENTREGADO, «se queda como está», también del que se acaba de
   // cerrar). Uno que este panel no conoce no pinta nada.
   const efectoVisto = enDuda ? enDuda.body.efecto : seen?.efecto
@@ -575,9 +573,8 @@ export function CardRefundSheet({
       : refunds !== undefined && order.status !== 'COMPLETED' && !accionesEnEspera(order).reembolsar)
   // Ruling 60: sin nada por devolver a la tarjeta, la hoja dice cómo está el dinero: en camino, regresado por el banco o ya nada.
   const enCamino = !!refunds?.some(r => EN_CAMINO.has(r.status))
-  const seDebe = !!refunds?.some(r => r.status === 'REVERSED' && !r.reversal?.resolvedAt)
   const sinFormulario = seen
-    ? t(enCamino ? 'cardRefund.nadie.inProcess' : seDebe ? 'inbox.card.mark.reversed' : 'cardRefund.nadie.nothingLeft')
+    ? t(enCamino ? 'cardRefund.nadie.inProcess' : seDebe ? 'cardRefund.reversedFirst' : 'cardRefund.nadie.nothingLeft')
     : falloDeCarga(list)
       ? null // el historial ya dice que no se pudo cargar
       : t('cardRefund.loading')
