@@ -7,7 +7,7 @@ import { GlassCard } from '@/components/ui/glass-card'
 import { Switch } from '@/components/ui/switch'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { planTierQueryKey, useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
 import { useCandado } from '@/lib/llaveDeEnvio'
 import loyaltyService, { type LoGanado } from '@/services/loyalty.service'
@@ -28,38 +28,34 @@ export function LoGanadoCard() {
   const conCandado = useCandado()
   const clave = ['loyalty-config', venueId, 'lo-ganado']
 
+  // La tarjeta sólo enseña lo último que dijo el servidor. Se vuelve a leer sola: lo que cambie en otra parte (otra persona, el plan, un
+  // guardado que terminó tarde) se ve aquí en menos de medio minuto.
   const { data, isError, isFetching, refetch } = useQuery({
     queryKey: clave,
     queryFn: () => loyaltyService.getLoGanado(venueId!),
     enabled: !!venueId && !hasAccess,
     retry: false,
+    refetchInterval: 30_000,
   })
-  // El plan volvió a media acción: aquí no se afirma si quedó o no (los premios ya siguen al programa; los puntos, a lo guardado). Se quita la
-  // tarjeta, se vuelven a pedir el plan y los ajustes, y ahí se ve la verdad. True = ya se avisó (auditorías r4 #2 y r5).
-  const volvioElPlan = (real: LoGanado) => {
-    if (!real.planIncludesLoyalty) return false
-    void queryClient.invalidateQueries({ queryKey: planTierQueryKey(venueId) })
-    void queryClient.invalidateQueries({ queryKey: ['loyalty-config', venueId] })
-    toast({ title: t('earned.toasts.planBack'), description: t('earned.toasts.planBackHint') })
-    return true
-  }
-  const avisarListo = (cambio: Partial<Pick<LoGanado, Interruptor>>) =>
-    toast({ title: t((cambio.pointsActive ?? cambio.stampsActive) ? 'earned.toasts.on' : 'earned.toasts.off') })
+  // El aviso sale de lo que contestó el servidor, nunca de lo que se pidió. Si el plan volvió no hay aviso: lo dice la tarjeta.
+  const avisarListo = (real: LoGanado, campo: Interruptor) =>
+    !real.planIncludesLoyalty && toast({ title: t(real[campo] ? 'earned.toasts.on' : 'earned.toasts.off') })
   const guardar = useMutation({
-    mutationFn: (cambio: Partial<Pick<LoGanado, Interruptor>>) => loyaltyService.updateLoGanado(venueId!, cambio),
-    onSuccess: (guardado, cambio) => {
-      queryClient.setQueryData(clave, guardado)
-      if (!volvioElPlan(guardado)) avisarListo(cambio)
+    mutationFn: ({ campo, valor }: { campo: Interruptor; valor: boolean }) => loyaltyService.updateLoGanado(venueId!, { [campo]: valor }),
+    onSuccess: async (real, { campo }) => {
+      await queryClient.cancelQueries({ queryKey: clave }) // una lectura de antes de guardar no puede pisar lo guardado
+      queryClient.setQueryData(clave, real)
+      avisarListo(real, campo)
     },
-    // Pudo guardarse y fallar sólo la respuesta: se vuelve a leer y se dice cómo quedó de verdad. Si tampoco se puede leer, no se afirma
-    // nada y abajo sale «No pudimos leer…», nunca el interruptor de antes.
-    onError: async (error: any, cambio) => {
+    // Pudo guardarse y fallar sólo la respuesta: se vuelve a leer. Si tampoco se puede leer, no se afirma nada y abajo sale «No pudimos leer…».
+    onError: async (error: any, { campo, valor }) => {
       const { data: real, isError: sinLeer } = await refetch()
-      if (sinLeer || !real || volvioElPlan(real)) return
-      // Un 4xx es un «no» del servidor: nunca se cuenta como guardado aunque lo leído coincida.
-      const rechazado = error.response?.status >= 400 && error.response.status < 500
-      if (!rechazado && (Object.keys(cambio) as Interruptor[]).every(k => real[k] === cambio[k])) return avisarListo(cambio)
-      toast({ title: t('earned.toasts.error'), description: error.response?.data?.message, variant: 'destructive' })
+      if (sinLeer || !real || real.planIncludesLoyalty) return
+      const estado = error.response?.status
+      if (estado >= 400 && estado < 500) {
+        toast({ title: t('earned.toasts.error'), description: error.response.data?.message, variant: 'destructive' })
+      } else if (real[campo] === valor) avisarListo(real, campo)
+      else toast({ title: t('earned.toasts.unsure'), description: t('earned.toasts.unsureHint'), variant: 'destructive' })
     },
   })
 
@@ -76,7 +72,19 @@ export function LoGanadoCard() {
       </GlassCard>
     )
   }
-  if (!data || data.planIncludesLoyalty) return null
+  if (!data) return null
+  if (data.planIncludesLoyalty) {
+    return (
+      <GlassCard className="mb-6 flex items-center justify-between gap-4 p-5" data-testid="lo-ganado-con-plan">
+        <p className="text-sm text-muted-foreground" role="status">
+          {t('earned.planBack')}
+        </p>
+        <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+          {t('earned.reload')}
+        </Button>
+      </GlassCard>
+    )
+  }
   const filas = [
     { campo: 'pointsActive' as Interruptor, texto: 'points', cuantos: data.customersWithPoints },
     { campo: 'stampsActive' as Interruptor, texto: 'rewards', cuantos: data.pendingRewards },
@@ -96,8 +104,8 @@ export function LoGanadoCard() {
       </div>
       <div className="mt-4 divide-y divide-border">
         {filas.map(({ campo, texto, cuantos }) => {
-          const enviando = guardar.isPending && guardar.variables?.[campo] !== undefined
-          const prendido = enviando ? !!guardar.variables?.[campo] : data[campo]
+          const enviando = guardar.isPending && guardar.variables?.campo === campo
+          const prendido = enviando ? !!guardar.variables?.valor : data[campo]
           return (
             <div key={campo} className="flex items-center justify-between gap-4 py-3">
               <div className="min-w-0">
@@ -114,7 +122,7 @@ export function LoGanadoCard() {
                 checked={prendido}
                 disabled={guardar.isPending || !can('loyalty:update')}
                 aria-labelledby={`lo-ganado-${campo}`}
-                onCheckedChange={valor => void conCandado(() => guardar.mutateAsync({ [campo]: valor }).catch(() => undefined))}
+                onCheckedChange={valor => void conCandado(() => guardar.mutateAsync({ campo, valor }).catch(() => undefined))}
               />
             </div>
           )

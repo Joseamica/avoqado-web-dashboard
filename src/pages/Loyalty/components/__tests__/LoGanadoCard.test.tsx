@@ -9,10 +9,7 @@ import { LoGanadoCard } from '../LoGanadoCard'
 
 const m = vi.hoisted(() => ({ conPlan: false, puede: true, leer: vi.fn(), guardar: vi.fn(), toast: vi.fn() }))
 vi.mock('@/services/loyalty.service', () => ({ default: { getLoGanado: m.leer, updateLoGanado: m.guardar } }))
-vi.mock('@/hooks/use-tier-feature-access', () => ({
-  planTierQueryKey: (v: string) => ['venueFeatures', v, 'planTier'],
-  useTierFeatureAccess: () => ({ hasAccess: m.conPlan }),
-}))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: m.conPlan }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => m.puede }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
@@ -63,7 +60,7 @@ describe('Lo que tus clientes ya ganaron', () => {
   })
 
   it('si no se guardó, el interruptor regresa y se avisa', async () => {
-    m.guardar.mockRejectedValue({ response: { data: { message: 'Elige el premio' } } })
+    m.guardar.mockRejectedValue({ response: { status: 400, data: { message: 'Elige el premio' } } })
     await pintar()
     const premios = await screen.findByRole('switch', { name: 'Usar premios de la tarjeta de sellos' })
     fireEvent.click(premios)
@@ -117,31 +114,56 @@ describe('Lo que tus clientes ya ganaron', () => {
     expect(m.toast).toHaveBeenCalledTimes(1)
   })
 
-  // Auditorías r4 #2 y r5: el plan volvió con la pestaña abierta (409), al perderse la respuesta (502) o mientras se guardaba (200).
-  it.each([200, 409, 502])(
-    'el plan volvió a media acción (%s): no afirma si quedó, quita la tarjeta y vuelve a pedir los ajustes',
-    async status => {
-      const conPlan = { ...GANADO, stampsActive: false, planIncludesLoyalty: true }
-      if (status === 200) m.guardar.mockResolvedValue(conPlan)
-      else m.guardar.mockRejectedValue({ response: { status, data: { message: 'x' } } })
-      const cliente = await pintar()
-      const pedidas = vi.spyOn(cliente, 'invalidateQueries')
-      const premios = await screen.findByRole('switch', { name: 'Usar premios de la tarjeta de sellos' })
-      m.leer.mockResolvedValue(conPlan)
-      fireEvent.click(premios)
+  // Auditorías r4 #2, r5 y r6 #1: el plan volvió con la pestaña abierta (409), al perderse la respuesta (502) o mientras se guardaba (200).
+  it.each([200, 409, 502])('el plan volvió a media acción (%s): lo dice la tarjeta y pide recargar, sin afirmar si quedó', async status => {
+    const conPlan = { ...GANADO, stampsActive: false, planIncludesLoyalty: true }
+    if (status === 200) m.guardar.mockResolvedValue(conPlan)
+    else m.guardar.mockRejectedValue({ response: { status, data: { message: 'x' } } })
+    await pintar()
+    const premios = await screen.findByRole('switch', { name: 'Usar premios de la tarjeta de sellos' })
+    m.leer.mockResolvedValue(conPlan)
+    fireEvent.click(premios)
 
-      await waitFor(() => expect(screen.queryByTestId('lo-ganado')).toBeNull())
-      await waitFor(() =>
-        expect(m.toast.mock.calls).toEqual([
-          [{ title: 'Tu plan ya incluye la lealtad', description: 'Revisa cómo quedó en los ajustes del programa.' }],
-        ]),
-      )
-      expect(pedidas.mock.calls.map(([f]) => f?.queryKey)).toEqual([
-        ['venueFeatures', 'v1', 'planTier'],
-        ['loyalty-config', 'v1'], // sin esto la página se queda en «No tienes permiso», con el 403 de cuando no había plan
-      ])
-    },
-  )
+    expect(await screen.findByText(/^Tu plan ya incluye la lealtad. Recarga la página/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Recargar' })).toBeEnabled()
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(m.toast).not.toHaveBeenCalled()
+  })
+
+  it('el plan volvió y se descubre al «Reintentar»: lo mismo', async () => {
+    m.leer.mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue({ ...GANADO, planIncludesLoyalty: true })
+    await pintar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('button', { name: 'Recargar' })).toBeInTheDocument()
+  })
+
+  it('una lectura de antes de guardar que llega tarde no regresa el interruptor (auditoría r6 #3)', async () => {
+    let llegarTarde = (_: unknown) => {}
+    m.guardar.mockResolvedValue({ ...GANADO, pointsActive: false })
+    const cliente = await pintar()
+    const puntos = await screen.findByRole('switch', { name: 'Usar puntos' })
+    m.leer.mockReturnValue(new Promise(r => (llegarTarde = r)))
+    void cliente.refetchQueries({ queryKey: ['loyalty-config', 'v1', 'lo-ganado'] })
+    fireEvent.click(puntos)
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith({ title: 'Listo: ya no se aceptan' }))
+    llegarTarde(GANADO)
+    await new Promise(r => setTimeout(r, 30))
+    expect(puntos).not.toBeChecked()
+  })
+
+  it('el aviso dice lo que contestó el servidor, no lo que se pidió (otra persona lo cambió a la vez)', async () => {
+    m.guardar.mockResolvedValue(GANADO)
+    await pintar()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Usar puntos' }))
+    await waitFor(() => expect(m.toast.mock.calls).toEqual([[{ title: 'Listo: tus clientes ya los pueden usar' }]]))
+  })
+
+  it('se perdió la respuesta y todavía no se ve el cambio: dice que no lo pudo confirmar, no que falló', async () => {
+    m.guardar.mockRejectedValue({ response: { status: 502 } })
+    await pintar()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Usar puntos' }))
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No pudimos confirmar el cambio' })))
+  })
 
   it('si no se pudo leer, lo dice y deja reintentar', async () => {
     m.leer.mockRejectedValueOnce(new Error('Network Error'))

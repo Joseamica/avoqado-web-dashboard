@@ -8,6 +8,8 @@
     "offHint": "Off: no longer accepted, but not deleted.",
     "loadError": "We couldn't load what your customers already earned.",
     "retry": "Try again",
+    "planBack": "Your plan now includes loyalty. Reload the page to see how it ended up and change it in the program settings.",
+    "reload": "Reload",
     "points": {
       "label": "Use points",
       "count_one": "{{count}} customer with points.",
@@ -22,8 +24,8 @@
       "on": "Done: your customers can use them",
       "off": "Done: no longer accepted",
       "error": "Couldn't save",
-      "planBack": "Your plan now includes loyalty",
-      "planBackHint": "Check how it ended up in the program settings."
+      "unsure": "We couldn't confirm the change",
+      "unsureHint": "This shows how it is now. If it is not what you wanted, tap it again."
     }
   },
   "settings": {

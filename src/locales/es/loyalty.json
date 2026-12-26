@@ -8,6 +8,8 @@
     "offHint": "Apagado: ya no se aceptan, pero no se borran.",
     "loadError": "No pudimos leer lo que tus clientes ya ganaron.",
     "retry": "Reintentar",
+    "planBack": "Tu plan ya incluye la lealtad. Recarga la página para ver cómo quedó y cambiarlo en los ajustes del programa.",
+    "reload": "Recargar",
     "points": {
       "label": "Usar puntos",
       "count_one": "{{count}} cliente con puntos.",
@@ -22,8 +24,8 @@
       "on": "Listo: tus clientes ya los pueden usar",
       "off": "Listo: ya no se aceptan",
       "error": "No se pudo guardar",
-      "planBack": "Tu plan ya incluye la lealtad",
-      "planBackHint": "Revisa cómo quedó en los ajustes del programa."
+      "unsure": "No pudimos confirmar el cambio",
+      "unsureHint": "Aquí ves cómo está. Si no es lo que querías, vuelve a tocarlo."
     }
   },
   "settings": {
