@@ -32,7 +32,7 @@ import { ReservationStaffConfiguration } from './components/ReservationStaffConf
 import { useMesaDelGiro } from './mesa-del-giro'
 import { buildStaffAwareSettingsPatch, readStaffAwareSettings } from './reservation-staff-settings'
 import { SETTINGS_TABS, firstTabWithError, hashForTab, tabFromHash, tabsWithChanges, type SettingsTab } from './reservation-settings-tabs'
-import type { OperatingHours } from '@/types/reservation'
+import type { OperatingHours, ReservationSettings as ReservationSettingsData } from '@/types/reservation'
 
 // ----------------------------------------------------------------------------
 // Dropdown option lists — discrete values for what used to be free-form number
@@ -468,6 +468,49 @@ function OnlineChargeStatus({ canChargeOnline, fullBasePath }: { canChargeOnline
         </Button>
       </div>
     </div>
+  )
+}
+
+/**
+ * Qué topa las reservas de MESA en línea, o por qué están apagadas (hz:dfe25992:D22). Los datos de las mesas los manda el SERVIDOR; el máximo y el
+ * profesionista son lo que el dueño está eligiendo, sin guardar.
+ */
+function ReservasDeMesaEnLinea({
+  datos,
+  maximo,
+  porProfesionista,
+  fullBasePath,
+}: {
+  datos: NonNullable<ReservationSettingsData['mesasEnLinea']>
+  maximo: number | null
+  porProfesionista: boolean
+  fullBasePath: string
+}) {
+  const { t } = useTranslation('reservations')
+  const { mesas, lugares, sinPersonas, ofreceServicios } = datos
+  const apagadas = ofreceServicios ? t('settings.tables.withServices') : porProfesionista ? t('settings.tables.perStaff') : null
+  return (
+    <SettingRow label={t('settings.tables.label')}>
+      <div className="space-y-1 text-sm text-muted-foreground">
+        {apagadas ? (
+          <p>{apagadas}</p>
+        ) : (
+          <>
+            <p>
+              {mesas > 0
+                ? t('settings.tables.limit', { count: mesas, seats: lugares })
+                : maximo !== null
+                  ? t('settings.tables.onlyMax')
+                  : t('settings.tables.noLimit')}
+            </p>
+            {sinPersonas > 0 ? <p>{t('settings.tables.withoutPeople', { count: sinPersonas })}</p> : null}
+            <Link to={`${fullBasePath}/settings/floor-plan`} className="font-medium text-foreground underline underline-offset-4">
+              {t('settings.tables.manage')}
+            </Link>
+          </>
+        )}
+      </div>
+    </SettingRow>
   )
 }
 
@@ -1033,6 +1076,14 @@ export default function ReservationSettings() {
                       ariaLabel={t('settings.pacing.maxPerSlot')}
                     />
                   </SettingRow>
+                  {settings?.mesasEnLinea && formValues.publicBookingEnabled ? (
+                    <ReservasDeMesaEnLinea
+                      datos={settings.mesasEnLinea}
+                      maximo={formValues.pacingMaxPerSlot}
+                      porProfesionista={formValues.capacityMode === 'per_staff' || formValues.showStaffPicker}
+                      fullBasePath={fullBasePath}
+                    />
+                  ) : null}
                   <SettingRow
                     label={t('settings.scheduling.maxAdvanceDays')}
                     tooltip={t('settings.scheduling.maxAdvanceDaysHelp')}
@@ -1071,7 +1122,7 @@ export default function ReservationSettings() {
                   </SettingRow>
                   <SettingRow
                     label={t('settings.pacing.onlineCapacity')}
-                    tooltip={t('settings.pacing.onlineCapacityHelp')}
+                    tooltip={t(esComida ? 'settings.pacing.onlineCapacityHelpTables' : 'settings.pacing.onlineCapacityHelp')}
                     error={errorFor('onlineCapacityPercent')}
                   >
                     <SelectField

@@ -752,7 +752,20 @@
       "maxPerSlot": "Máximo por horario",
       "maxPerSlotHelp": "Reservaciones simultáneas permitidas por horario. Para servicios 1:1 (citas individuales), el mínimo efectivo es 1 incluso si seleccionas 'Sin límite' — elige el número exacto de recursos paralelos (cabinas, estaciones, sillas) si tu negocio recibe varias reservas a la vez.",
       "onlineCapacity": "Capacidad online",
-      "onlineCapacityHelp": "Qué parte del cupo de cada clase (o de un producto con cupo) se ofrece para reservar en línea. No cambia los horarios de las citas."
+      "onlineCapacityHelp": "Qué parte del cupo de cada clase (o de un producto con cupo) se ofrece para reservar en línea. No cambia los horarios de las citas.",
+      "onlineCapacityHelpTables": "Qué parte del cupo de cada clase (o de un producto con cupo) se ofrece para reservar en línea. No cambia los horarios de las citas ni cuántas mesas se pueden reservar."
+    },
+    "tables": {
+      "label": "Reservas de mesa en línea",
+      "limit_one": "El límite es tu única mesa ({{seats}} lugares).",
+      "limit_other": "El límite son tus {{count}} mesas ({{seats}} lugares).",
+      "withoutPeople_one": "1 mesa no dice para cuántas personas es: no cuenta.",
+      "withoutPeople_other": "{{count}} mesas no dicen para cuántas personas son: no cuentan.",
+      "onlyMax": "El límite es «Máximo por horario»: todavía no das de alta tus mesas.",
+      "noLimit": "Apagadas: da de alta tus mesas o pon un «Máximo por horario».",
+      "withServices": "Apagadas: tu página ofrece tus servicios y eventos, no mesas.",
+      "perStaff": "Apagadas: en la pestaña Citas elegiste reservar por profesionista.",
+      "manage": "Mesas y plano"
     },
     "staffing": {
       "sectionHelp": "Elige quién puede realizar cada servicio con cita y define la disponibilidad de cada profesionista.",
