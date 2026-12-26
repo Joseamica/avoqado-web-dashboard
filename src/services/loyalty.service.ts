@@ -22,6 +22,14 @@ export interface LoyaltyTransactionQueryParams {
 	type?: LoyaltyTransactionType
 }
 
+/** Lo que los clientes ya ganaron y si se les deja usar (hz:39ee10e9:D2). El SERVIDOR lo contesta también sin el plan. */
+export interface LoGanado {
+	pointsActive: boolean
+	stampsActive: boolean
+	customersWithPoints: number
+	pendingRewards: number
+}
+
 // Loyalty Service
 export const loyaltyService = {
 	// ==================== LOYALTY CONFIG ====================
@@ -35,6 +43,16 @@ export const loyaltyService = {
 	// Update loyalty configuration
 	async updateConfig(venueId: string, data: UpdateLoyaltyConfigRequest): Promise<LoyaltyConfig> {
 		const response = await api.put(`/api/v1/dashboard/venues/${venueId}/loyalty/config`, data)
+		return response.data
+	},
+
+	async getLoGanado(venueId: string): Promise<LoGanado> {
+		const response = await api.get(`/api/v1/dashboard/venues/${venueId}/loyalty/earned`)
+		return response.data
+	},
+
+	async updateLoGanado(venueId: string, data: Partial<Pick<LoGanado, 'pointsActive' | 'stampsActive'>>): Promise<LoGanado> {
+		const response = await api.put(`/api/v1/dashboard/venues/${venueId}/loyalty/earned`, data)
 		return response.data
 	},
 

@@ -1,6 +1,27 @@
 {
   "title": "Programa de Lealtad",
   "subtitle": "Configura tu sistema de recompensas para clientes",
+  "earned": {
+    "title": "Lo que tus clientes ya ganaron",
+    "description": "Tu plan no incluye el programa de lealtad: nadie gana puntos ni sellos nuevos. Lo que ya ganaron lo pueden usar en la caja y en tu tienda en línea hasta que se les acabe, o hasta que lo apagues aquí.",
+    "onHint": "Los pueden usar.",
+    "offHint": "Apagado: ya no se aceptan, pero no se borran.",
+    "points": {
+      "label": "Usar puntos",
+      "count_one": "{{count}} cliente con puntos.",
+      "count_other": "{{count}} clientes con puntos."
+    },
+    "rewards": {
+      "label": "Usar premios de la tarjeta de sellos",
+      "count_one": "{{count}} premio por usar.",
+      "count_other": "{{count}} premios por usar."
+    },
+    "toasts": {
+      "on": "Listo: tus clientes ya los pueden usar",
+      "off": "Listo: ya no se aceptan",
+      "error": "No se pudo guardar"
+    }
+  },
   "settings": {
     "title": "Configuración de Lealtad",
     "status": {

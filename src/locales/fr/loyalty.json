@@ -1,6 +1,27 @@
 {
   "title": "Programme de Fidélité",
   "subtitle": "Configurez votre système de récompenses pour clients",
+  "earned": {
+    "title": "Ce que vos clients ont déjà gagné",
+    "description": "Votre forfait n'inclut pas le programme de fidélité : personne ne gagne de nouveaux points ni tampons. Ce qui est déjà gagné peut être utilisé en caisse et dans votre boutique en ligne jusqu'à épuisement, ou jusqu'à ce que vous le désactiviez ici.",
+    "onHint": "Ils peuvent les utiliser.",
+    "offHint": "Désactivé : plus acceptés, mais pas supprimés.",
+    "points": {
+      "label": "Utiliser les points",
+      "count_one": "{{count}} client avec des points.",
+      "count_other": "{{count}} clients avec des points."
+    },
+    "rewards": {
+      "label": "Utiliser les récompenses de la carte à tampons",
+      "count_one": "{{count}} récompense à utiliser.",
+      "count_other": "{{count}} récompenses à utiliser."
+    },
+    "toasts": {
+      "on": "Terminé : vos clients peuvent les utiliser",
+      "off": "Terminé : plus acceptés",
+      "error": "Impossible d'enregistrer"
+    }
+  },
   "settings": {
     "title": "Paramètres de Fidélité",
     "status": {

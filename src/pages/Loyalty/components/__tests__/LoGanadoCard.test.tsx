@@ -1,0 +1,86 @@
+// hz:39ee10e9:D2 (founder, 25-dic): el dueño que perdió la lealtad ve y apaga lo que sus clientes ya ganaron, sin contratar nada.
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import i18next from 'i18next'
+import { I18nextProvider, initReactI18next } from 'react-i18next'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import loyalty from '@/locales/es/loyalty.json'
+import { LoGanadoCard } from '../LoGanadoCard'
+
+const m = vi.hoisted(() => ({ conPlan: false, puede: true, leer: vi.fn(), guardar: vi.fn(), toast: vi.fn() }))
+vi.mock('@/services/loyalty.service', () => ({ default: { getLoGanado: m.leer, updateLoGanado: m.guardar } }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: m.conPlan }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => m.puede }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
+
+const GANADO = { pointsActive: true, stampsActive: true, customersWithPoints: 12, pendingRewards: 1 }
+async function pintar() {
+  const i18n = i18next.createInstance()
+  await i18n.use(initReactI18next).init({ lng: 'es', resources: { es: { loyalty } }, interpolation: { escapeValue: false } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient()}>
+        <LoGanadoCard />
+      </QueryClientProvider>
+    </I18nextProvider>,
+  )
+}
+
+beforeEach(() => {
+  Object.assign(m, { conPlan: false, puede: true })
+  for (const f of [m.leer, m.guardar, m.toast]) f.mockReset()
+  m.leer.mockResolvedValue(GANADO)
+})
+
+describe('Lo que tus clientes ya ganaron', () => {
+  it('sin el plan dice cuánto falta por usar', async () => {
+    await pintar()
+    expect(await screen.findByText('12 clientes con puntos. Los pueden usar.')).toBeInTheDocument()
+    expect(screen.getByText('1 premio por usar. Los pueden usar.')).toBeInTheDocument()
+  })
+
+  it('apagar los puntos manda sólo ese interruptor, una vez aunque se toque dos, y dice que no se borran', async () => {
+    let contestar = (_: unknown) => {}
+    m.guardar.mockReturnValue(new Promise(r => (contestar = r)))
+    await pintar()
+    const puntos = await screen.findByRole('switch', { name: 'Usar puntos' })
+    fireEvent.click(puntos)
+    fireEvent.click(puntos)
+
+    expect(await screen.findByText('Guardando...')).toBeInTheDocument()
+    expect(puntos).toBeDisabled()
+    expect(m.guardar.mock.calls).toEqual([['v1', { pointsActive: false }]])
+
+    contestar({ ...GANADO, pointsActive: false })
+    expect(await screen.findByText('12 clientes con puntos. Apagado: ya no se aceptan, pero no se borran.')).toBeInTheDocument()
+    expect(puntos).not.toBeChecked()
+  })
+
+  it('si no se guardó, el interruptor regresa y se avisa', async () => {
+    m.guardar.mockRejectedValue({ response: { data: { message: 'Elige el premio' } } })
+    await pintar()
+    const premios = await screen.findByRole('switch', { name: 'Usar premios de la tarjeta de sellos' })
+    fireEvent.click(premios)
+
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Elige el premio', variant: 'destructive' })))
+    await waitFor(() => expect(premios).toBeChecked())
+  })
+
+  it('quien no puede cambiar la lealtad lo ve, sin moverlo', async () => {
+    m.puede = false
+    await pintar()
+    expect(await screen.findByRole('switch', { name: 'Usar puntos' })).toBeDisabled()
+  })
+
+  it('con el plan no se pregunta nada; sin nada por usar no se pinta', async () => {
+    m.conPlan = true
+    await pintar()
+    expect(m.leer).not.toHaveBeenCalled()
+    m.conPlan = false
+    m.leer.mockResolvedValue({ ...GANADO, customersWithPoints: 0, pendingRewards: 0 })
+    await pintar()
+    await waitFor(() => expect(m.leer).toHaveBeenCalled())
+    expect(screen.queryByTestId('lo-ganado')).toBeNull()
+  })
+})

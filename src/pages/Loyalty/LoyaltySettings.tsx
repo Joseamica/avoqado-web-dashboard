@@ -23,6 +23,7 @@ import type { LoyaltyConfig, UpdateLoyaltyConfigRequest } from '@/types/customer
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { cn } from '@/lib/utils'
 import { useCandado } from '@/lib/llaveDeEnvio'
+import { LoGanadoCard } from './components/LoGanadoCard'
 import { puntosPorGasto, tieneHastaDosDecimales } from './puntosPorGasto'
 
 // ─── Schema ─────────────────────────────────────────────────────────────────
@@ -138,7 +139,7 @@ function FieldRow({
 }
 
 // ─── Main Component ─────────────────────────────────────────────────────────
-export default function LoyaltySettings() {
+function AjustesDelPrograma() {
 	const { venueId } = useCurrentVenue()
 	const { toast } = useToast()
 	const queryClient = useQueryClient()
@@ -655,5 +656,14 @@ export default function LoyaltySettings() {
 			</form>
 		</div>
 		</FeatureGate>
+	)
+}
+
+export default function LoyaltySettings() {
+	return (
+		<>
+			<LoGanadoCard />
+			<AjustesDelPrograma />
+		</>
 	)
 }

@@ -1,6 +1,27 @@
 {
   "title": "Loyalty Program",
   "subtitle": "Configure your customer loyalty rewards system",
+  "earned": {
+    "title": "What your customers already earned",
+    "description": "Your plan doesn't include the loyalty program: nobody earns new points or stamps. What they already earned can be used at the register and in your online store until it runs out, or until you turn it off here.",
+    "onHint": "They can use them.",
+    "offHint": "Off: no longer accepted, but not deleted.",
+    "points": {
+      "label": "Use points",
+      "count_one": "{{count}} customer with points.",
+      "count_other": "{{count}} customers with points."
+    },
+    "rewards": {
+      "label": "Use stamp card rewards",
+      "count_one": "{{count}} reward to use.",
+      "count_other": "{{count}} rewards to use."
+    },
+    "toasts": {
+      "on": "Done: your customers can use them",
+      "off": "Done: no longer accepted",
+      "error": "Couldn't save"
+    }
+  },
   "settings": {
     "title": "Loyalty Settings",
     "status": {
