@@ -60,7 +60,11 @@ interface ParteDelReembolso {
   /** El nombre propio de la forma de pago; sin él, el de siempre de `method`. */
   label: string | null
   refundToGiftCardBalance: boolean
+  /** Sale de la gaveta: el efectivo y un vale que el negocio cuenta como efectivo. Un SERVIDOR anterior no lo manda. */
+  fromDrawer?: boolean
 }
+
+const saleDeLaCaja = (p: ParteDelReembolso) => p.fromDrawer ?? p.method === 'CASH'
 
 interface TarjetaDevuelta {
   paymentId: string
@@ -359,7 +363,7 @@ export function IssueRefundSheet({
   /** Repartido, cada parte dice quién la entrega: el aviso de «sólo se anota» habla del cobro abierto, que puede no poner nada. */
   const casoAqui = partes ? undefined : caso
   // Ni sale de la caja ni vuelve a una tarjeta de regalo: el dinero lo manda una persona y aquí sólo queda anotado.
-  const seAnota = partes ? partes.every(p => p.method !== 'CASH' && !p.refundToGiftCardBalance) : !!comoSeCobro
+  const seAnota = partes ? partes.every(p => !saleDeLaCaja(p) && !p.refundToGiftCardBalance) : !!comoSeCobro
   const yaDevueltas = vista?.terminalCards?.filter(c => c.state === 'RETURNED') ?? []
   const calculandoReparto = pideReparto && !reparto.data && !reparto.error
   const recalculandoReparto = pideReparto && reparto.isFetching && !!reparto.data
@@ -1145,7 +1149,7 @@ function PartesDelReembolso({
   const queHacer = (p: ParteDelReembolso) =>
     p.refundToGiftCardBalance
       ? t('refund.split.giftCard', { defaultValue: 'Regresa a su tarjeta de regalo.' })
-      : p.method === 'CASH'
+      : saleDeLaCaja(p)
         ? t('refund.split.cash', { defaultValue: 'Sale de la caja.' })
         : p.method === 'BANK_TRANSFER' || p.method === 'TRANSFER'
           ? t('refund.split.transfer', { defaultValue: 'Tú le haces la transferencia.' })

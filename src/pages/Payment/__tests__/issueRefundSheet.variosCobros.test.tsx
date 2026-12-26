@@ -152,6 +152,19 @@ describe('Reembolsar un producto pagado en varios cobros', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Reembolso anotado' }))
   })
 
+  it('un vale que el negocio cuenta como efectivo sale de la caja: lo dice el SERVIDOR, no el nombre del medio', async () => {
+    const conVale = vista()
+    Object.assign(conVale.parts[0], { method: 'OTHER', label: 'Vales', fromDrawer: true })
+    previa = async () => ({ data: { data: conVale } })
+    const user = userEvent.setup()
+    mount({ caso: 'POR_FUERA' })
+    await hastaConfirmar(user)
+    expect(screen.getByText('Sale de la caja.')).toBeInTheDocument()
+    expect(screen.queryByText('Devuélveselo tú por ese mismo medio.')).toBeNull()
+    await user.click(reembolsar())
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Reembolso emitido' }))
+  })
+
   it('la propina la dice el SERVIDOR; quitarla no vuelve a preguntar y sale en cero', async () => {
     previa = async () => ({ data: { data: vista(30000, 50000, 2000) } })
     const user = userEvent.setup()
