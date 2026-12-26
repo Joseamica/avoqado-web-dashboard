@@ -546,10 +546,14 @@ function ReservasDeMesaEnLinea({
             <Link to={`${fullBasePath}/settings/floor-plan`} className={liga}>
               {t('settings.tables.manage')}
             </Link>
-            <p>{t('settings.tables.hours', { hours: horarioEnTexto(horario, i18n.language, t) })}</p>
-            <Link to={`${fullBasePath}/reservations/calendar`} className={liga}>
-              {t('settings.tables.changeHours')}
-            </Link>
+            {mesas > 0 || maximo !== null ? (
+              <>
+                <p>{t('settings.tables.hours', { hours: horarioEnTexto(horario, i18n.language, t) })}</p>
+                <Link to={`${fullBasePath}/reservations/calendar`} className={liga}>
+                  {t('settings.tables.changeHours')}
+                </Link>
+              </>
+            ) : null}
             {mesas > 0 && avisoMinimo < 120 ? <p>{t('settings.tables.walkIns')}</p> : null}
           </>
         )}
@@ -826,8 +830,8 @@ export default function ReservationSettings() {
         scheduling: {
           slotIntervalMin: data.slotIntervalMin,
           defaultDurationMin: data.defaultDurationMin,
-          // Un SERVIDOR de antes no la conoce
-          ...(settings?.mesasEnLinea ? { tableDurationMin: data.tableDurationMin } : {}),
+          // Sólo si la cambió: otra persona pudo ponerla con esta pantalla abierta (y un SERVIDOR de antes no la conoce)
+          ...(dirtyFields.tableDurationMin ? { tableDurationMin: data.tableDurationMin } : {}),
           autoConfirm: data.autoConfirm,
           maxAdvanceDays: data.maxAdvanceDays,
           minNoticeMin: data.minNoticeMin,

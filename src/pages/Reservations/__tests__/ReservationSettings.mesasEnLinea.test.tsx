@@ -88,6 +88,7 @@ it('sin mesas está apagado, y al poner un máximo lo dice sin guardar', async (
   await abrir({ ...TRES_MESAS, mesas: 0, lugares: 0 })
   expect(screen.getByText('Apagadas: da de alta tus mesas o pon un «Máximo por horario».')).toBeVisible()
   expect(liga()).toBeVisible()
+  expect(screen.queryByText(/^Horario de tu negocio/)).toBeNull()
   await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Máximo por horario' }), '2')
   expect(await screen.findByText('El límite es «Máximo por horario»: todavía no das de alta tus mesas.')).toBeVisible()
 })
@@ -162,6 +163,13 @@ describe('Duración de la mesa', () => {
     await abrir({ ...TRES_MESAS, ofreceServicios: true })
     expect(duracion()).toBeNull()
   })
+  // Otra persona pudo cambiarla mientras esta pantalla seguía abierta.
+  it('si no la tocó, guardar otro ajuste no la manda', async () => {
+    await abrir(TRES_MESAS, { scheduling: { tableDurationMin: 90 } })
+    const user = userEvent.setup()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Aviso mínimo' }), '60')
+    expect(await guardar(user)).not.toHaveProperty('tableDurationMin')
+  })
   it('… con un SERVIDOR de antes, guardar no manda el campo', async () => {
     await abrir(undefined)
     const user = userEvent.setup()
@@ -171,9 +179,9 @@ describe('Duración de la mesa', () => {
   })
 })
 
-it('enseña los días y horas en que se reserva, juntos los iguales, y dónde se cambian', async () => {
+it('enseña el horario del negocio, juntos los días iguales, y dónde se cambia', async () => {
   await abrir(TRES_MESAS)
-  expect(screen.getByText('Se reserva: lunes a viernes 09:00–18:00 · sábado y domingo cerrado.')).toBeVisible()
+  expect(screen.getByText('Horario de tu negocio: lunes a viernes 09:00–18:00 · sábado y domingo cerrado.')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Cambiar horario' })).toHaveAttribute('href', '/venues/x/reservations/calendar')
 })
 

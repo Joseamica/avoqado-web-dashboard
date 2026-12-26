@@ -792,7 +792,7 @@
       "withServices": "Apagadas: tu página ofrece tus servicios y eventos, no mesas.",
       "perStaff": "Apagadas: en la pestaña Citas elegiste reservar por profesionista.",
       "manage": "Mesas y plano",
-      "hours": "Se reserva: {{hours}}.",
+      "hours": "Horario de tu negocio: {{hours}}.",
       "changeHours": "Cambiar horario",
       "closed": "cerrado",
       "twoDays": "{{from}} y {{to}}",

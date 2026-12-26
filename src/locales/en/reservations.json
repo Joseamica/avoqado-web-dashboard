@@ -792,7 +792,7 @@
       "withServices": "Off: your page offers your services and events, not tables.",
       "perStaff": "Off: in the Appointments tab you chose booking by staff member.",
       "manage": "Tables & floor plan",
-      "hours": "Bookable: {{hours}}.",
+      "hours": "Your business hours: {{hours}}.",
       "changeHours": "Change hours",
       "closed": "closed",
       "twoDays": "{{from}} and {{to}}",
