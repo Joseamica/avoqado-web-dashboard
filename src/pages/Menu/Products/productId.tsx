@@ -28,7 +28,7 @@ import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ImageIcon, Package, Store, Beef } from 'lucide-react'
 import Cropper from 'react-easy-crop' // <-- Import del Cropper
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -227,14 +227,14 @@ export default function ProductId() {
 
       return await updateProduct(venueId!, productId!, esVariante ? sinCamposDelPadre(payload) : payload)
     },
-    onSuccess: async (guardado, formValues: any) => {
+    onSuccess: async (_data, formValues: any) => {
       toast({
         title: t('products.detail.toasts.saved'),
         description: t('products.detail.toasts.savedDesc'),
       })
-      // Ya guardada, la foto deja de estar pendiente: desde aquí manda lo que contestó el SERVIDOR, aunque la relectura tarde o falle.
+      // Ya guardada, la foto deja de estar pendiente. No se toca la ficha en memoria: rellenaría el formulario y borraría lo tecleado mientras.
       if (formValues.fotoPorGuardar) {
-        queryClient.setQueryData(['product', venueId, productId], (antes: any) => antes && { ...antes, ...guardado })
+        setFotoEnServidor({ url: formValues.fotoPorGuardar, sobre: data })
         quitarPendiente(formValues.fotoPorGuardar)
       }
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
@@ -282,6 +282,7 @@ export default function ProductId() {
     onSuccess: (_data, pendiente) => {
       // Hasta que el SERVIDOR confirma: si falla, la foto sigue ahí y se ve. Y sólo la que había al tocar «Eliminar», no otra subida después.
       quitarPendiente(pendiente)
+      setFotoEnServidor({ url: null, sobre: data })
       toast({
         title: t('products.detail.toasts.imageDeleted'),
         description: t('products.detail.toasts.imageDeletedDesc'),
@@ -358,11 +359,13 @@ export default function ProductId() {
 
   // La foto ya subida que falta guardar. Si mientras tanto agruparon el producto, la foto es de la familia: aquí ya no se guarda.
   const fotoPorGuardar = esVariante ? null : imageUrl
-  const quitarPendiente = useCallback((url: string | null) => setImageUrl(actual => (actual === url ? null : actual)), [setImageUrl])
+  // Lo último que el SERVIDOR confirmó sobre la foto. Vale hasta la siguiente lectura de la ficha, que puede tardar o fallar.
+  const [fotoEnServidor, setFotoEnServidor] = useState<{ url: string | null; sobre: typeof data } | null>(null)
+  const quitarPendiente = (url: string | null) => setImageUrl(actual => (actual === url ? null : actual))
   // Se guardó pero se perdió la respuesta: al releer, el SERVIDOR ya la trae.
   useEffect(() => {
-    if (data?.imageUrl) quitarPendiente(data.imageUrl)
-  }, [data?.imageUrl, quitarPendiente])
+    if (imageUrl && imageUrl === data?.imageUrl) setImageUrl(null)
+  }, [imageUrl, data?.imageUrl, setImageUrl])
 
   // Reset image error when product data changes
   useEffect(() => {
@@ -534,7 +537,7 @@ export default function ProductId() {
     return <AvisoDeCarga query={categoriesQuery} hayDatos={false} />
   }
 
-  const displayedImageUrl = fotoPorGuardar || data.imageUrl
+  const displayedImageUrl = fotoPorGuardar || (fotoEnServidor?.sobre === data ? fotoEnServidor.url : data.imageUrl)
 
   // Get current tab from URL or default to "details"
   const currentTab = location.hash.replace('#', '') || 'details'
@@ -581,7 +584,7 @@ export default function ProductId() {
               guardandoCanales ||
               !modificadoresListos ||
               uploading ||
-              !!imageForCrop // una foto que aún no sube se perdería al guardar
+              (!!imageForCrop && !esVariante) // una foto que aún no sube se perdería al guardar
             }
           >
             {saveProduct.isPending || guardandoCanales ? t('products.detail.saving') : t('modifiers.forms.save')}

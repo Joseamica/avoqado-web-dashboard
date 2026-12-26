@@ -148,6 +148,7 @@ async function subirFoto() {
   fireEvent.click(await screen.findByRole('button', { name: 'products.create.confirm' }))
 }
 async function guardado(veces: number) {
+  await waitFor(() => expect(guardar()).toBeEnabled()) // el guardado anterior puede seguir en camino
   fireEvent.click(guardar())
   await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(veces))
   return svc.updateProduct.mock.calls[veces - 1][2]
@@ -278,6 +279,25 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     expect(await guardado(2)).not.toHaveProperty('imageUrl')
     await act(async () => fallar(new Error('sin red')))
     expect(foto()).toHaveAttribute('src', nueva)
+  })
+
+  it('lo que se teclea mientras se guarda la foto no se borra al contestar el SERVIDOR', async () => {
+    renderFicha()
+    await waitFor(() => expect(foto()).toBeInTheDocument())
+    await subirFoto()
+    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await act(() => nube.subidas[0].complete())
+    let contestar!: (p: object) => void
+    svc.updateProduct.mockReturnValueOnce(new Promise(si => (contestar = si)))
+    svc.getProduct.mockReturnValue(new Promise(() => {})) // la relectura no llega
+    const nueva = (await guardado(1)).imageUrl
+    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '280' } })
+    await act(async () => contestar(producto({ imageUrl: nueva })))
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    expect(screen.getByDisplayValue('280')).toBeInTheDocument()
+    expect(foto()).toHaveAttribute('src', nueva)
+    expect(await guardado(2)).toMatchObject({ price: 280 })
+    expect(svc.updateProduct.mock.calls[1][2]).not.toHaveProperty('imageUrl')
   })
 
   it('una foto subida mientras se confirma «Eliminar» la anterior no se pierde', async () => {
