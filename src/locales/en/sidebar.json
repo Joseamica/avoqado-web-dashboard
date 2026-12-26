@@ -302,6 +302,8 @@
     "businesses_one": "{{count}} business",
     "businesses_other": "{{count}} businesses",
     "more": "and {{count}} more",
+    "otherVenues": "Other locations",
+    "adminSuspended": "Suspended by Admin",
     "showVenues": "Show {{name}} locations",
     "hideVenues": "Hide {{name}} locations",
     "sessionFailed": "We couldn't finish switching to {{name}}",

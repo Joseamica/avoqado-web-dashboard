@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Navigate, NavLink } from 'react-router-dom'
-import { Home, Layers, Store } from 'lucide-react'
+import { Home, Layers, Store, type LucideIcon } from 'lucide-react'
 import LanguageSwitcher from '@/components/language-switcher'
 import { KeepScroll } from '@/components/KeepScroll'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
@@ -21,6 +21,7 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  useSidebar,
 } from '@/components/ui/sidebar'
 import { useAuth } from '@/context/AuthContext'
 import { useMyBusinesses } from '@/hooks/useMyBusinesses'
@@ -53,7 +54,7 @@ export default function MyBusinessesLayout() {
             <SwitcherPlace
               icon={Layers}
               title={titulo}
-              subtitle={`${t('sidebar:businessSwitcher.businesses', { count: negocios.length })} · ${t('organization:venuesCount', { count: sucursales })}`}
+              subtitle={`${t('sidebar:businessSwitcher.businesses', { count: negocios.length })} · ${t('businesses:table.venues', { count: sucursales })}`}
             />
           </BusinessSwitcher>
         </SidebarHeader>
@@ -61,15 +62,8 @@ export default function MyBusinessesLayout() {
           <nav aria-label={titulo}>
             <SidebarGroup>
               <SidebarMenu>
-                {menu.map(({ to, name, icon: Icon }) => (
-                  <SidebarMenuItem key={to}>
-                    <SidebarMenuButton asChild tooltip={name} isActive={to === '/my-businesses'}>
-                      <NavLink to={to}>
-                        <Icon aria-hidden />
-                        <span>{name}</span>
-                      </NavLink>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
+                {menu.map(renglon => (
+                  <Renglon key={renglon.to} {...renglon} />
                 ))}
               </SidebarMenu>
             </SidebarGroup>
@@ -96,5 +90,20 @@ export default function MyBusinessesLayout() {
         <BusinessPanel scope={{ kind: 'ALL' }} onOpenVenue={abrirSucursal} />
       </SidebarInset>
     </SidebarProvider>
+  )
+}
+
+function Renglon({ to, name, icon: Icon }: { to: string; name: string; icon: LucideIcon }) {
+  const { setOpenMobile } = useSidebar()
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild tooltip={name} isActive={to === '/my-businesses'}>
+        {/* En el teléfono, «Inicio» lleva a donde ya está: sin esto el menú se queda encima. */}
+        <NavLink to={to} onClick={() => setOpenMobile(false)}>
+          <Icon aria-hidden />
+          <span>{name}</span>
+        </NavLink>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
   )
 }

@@ -12,6 +12,7 @@ import { VenuesSwitcher } from '../venues-switcher'
 const m = vi.hoisted(() => ({ auth: {} as Record<string, unknown>, switchVenue: vi.fn(), sesion: vi.fn() }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => m.auth }))
 vi.mock('@/services/auth.service', async real => ({ ...(await real<object>()), switchVenue: (...a: unknown[]) => m.sesion(...a) }))
+vi.mock('@/services/impersonation.service', () => ({ default: { getStatus: async () => ({ isImpersonating: false }) } }))
 vi.mock('@/services/chatService', () => ({ notifyVenueChange: vi.fn() }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useVenuePlanTier: () => ({ tier: null, basic: false, nombre: null }) }))
 vi.mock('@/hooks/use-current-organization', () => ({
@@ -137,6 +138,27 @@ describe('selector de quien tiene varias sucursales', () => {
     expect(m.switchVenue).toHaveBeenCalledWith('puerto')
   })
 
+  it('con el teclado: flecha derecha despliega el negocio marcado e izquierda lo pliega', async () => {
+    montar(ALL)
+    const lista = await abrir()
+    const sur = () => lista.getByRole('option', { name: /Negocio Sur/ })
+    expect(sur()).toHaveAttribute('aria-expanded', 'false')
+    expect(lista.getByRole('option', { name: 'Centro' })).not.toHaveAttribute('aria-expanded')
+    await userEvent.keyboard('{ArrowRight}') // en una sucursal no hay nada que desplegar
+    while (sur().getAttribute('aria-selected') !== 'true') await userEvent.keyboard('{ArrowDown}')
+    await userEvent.keyboard('{ArrowRight}')
+    expect(sur()).toHaveAttribute('aria-expanded', 'true')
+    expect(sur()).toHaveAttribute('aria-selected', 'true')
+    expect(lista.getByRole('option', { name: 'Puerto' })).toBeInTheDocument()
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(sur()).toHaveAttribute('aria-expanded', 'false')
+    expect(lista.queryByRole('option', { name: 'Puerto' })).toBeNull()
+    // Con texto en el buscador, las flechas mueven el cursor.
+    const buscador = lista.getByPlaceholderText('Buscar negocio o sucursal…')
+    await userEvent.type(buscador, 'sur{ArrowLeft}')
+    expect((buscador as HTMLInputElement).selectionStart).toBe(2)
+  })
+
   it('busca negocios y sucursales sin acentos, dice de qué negocio es cada una y no pierde el foco', async () => {
     montar(ALL)
     const lista = await abrir()
@@ -164,8 +186,14 @@ describe('selector de quien tiene varias sucursales', () => {
     const zona = lista.getByRole('option', { name: 'Zona Centro' })
     expect(zona).toHaveAttribute('aria-current', 'page')
     await userEvent.click(lista.getByRole('option', { name: 'y 3 más' }))
+    // Sigue en su lugar: marca la primera que apareció, y otro Intro abre ésa y no el primer renglón.
+    const aparecio = lista.getByRole('option', { selected: true })
+    expect(aparecio).toHaveTextContent(/^Siete$/)
+    expect(aparecio.previousElementSibling).toHaveTextContent(/^Seis$/)
     expect(lista.getByRole('option', { name: 'Uno' })).toBeInTheDocument()
     expect(lista.queryByRole('option', { name: /^y \d+ más/ })).toBeNull()
+    await userEvent.keyboard('{Enter}')
+    expect(m.switchVenue).toHaveBeenCalledWith('siete')
   })
 
   it('la suspendida lo dice y la cerrada no se puede abrir (el SERVIDOR no deja entrar)', async () => {
@@ -176,9 +204,9 @@ describe('selector de quien tiene varias sucursales', () => {
       sucursal('Puerto', 'b'),
     ])
     const lista = await abrir()
-    expect(lista.getByRole('option', { name: /Lago/ })).toHaveTextContent('Suspendido')
+    expect(lista.getByRole('option', { name: /Lago/ })).toHaveTextContent('Suspendida')
     const vieja = lista.getByRole('option', { name: /Vieja/ })
-    expect(vieja).toHaveTextContent('Cerrado')
+    expect(vieja).toHaveTextContent('Cerrada')
     expect(vieja).toHaveAttribute('aria-disabled', 'true')
   })
 
@@ -186,6 +214,18 @@ describe('selector de quien tiene varias sucursales', () => {
     montar({ entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations: [] }, TODAS.slice(0, 3))
     expect(renglones(await abrir())).toEqual(['Todas mis sucursales3 sucursales', 'Almacén', 'Centro', 'Jardín'])
   })
+})
+
+it('en inglés dice «locations», como el panel', async () => {
+  await i18n.changeLanguage('en')
+  try {
+    montar(ALL)
+    const texto = (await screen.findByRole('button', { name: /Centro/ }), await abrir()).getByRole('listbox').textContent
+    expect(texto).toMatch(/4 locations.*Other locations/)
+    expect(texto).not.toMatch(/venue/i)
+  } finally {
+    await i18n.changeLanguage('es')
+  }
 })
 
 describe('para los demás no cambia nada', () => {

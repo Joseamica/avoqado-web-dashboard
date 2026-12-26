@@ -10,7 +10,14 @@ import { resolveRouteDocumentTitle } from '@/lib/document-title'
  * «Todos mis negocios» con el `AuthProvider` de verdad: su efecto de rutas también decide quién se queda en /my-businesses, y es
  * él quien pone la sucursal de la dirección. Nombres inventados.
  */
-const h = vi.hoisted(() => ({ getAuthStatus: vi.fn(), switchVenue: vi.fn(), reconectar: vi.fn(), toast: vi.fn() }))
+const h = vi.hoisted(() => ({
+  getAuthStatus: vi.fn(),
+  switchVenue: vi.fn(),
+  reconectar: vi.fn(),
+  toast: vi.fn(),
+  quitar: vi.fn(),
+  verComo: vi.fn(),
+}))
 vi.mock('@/services/auth.service', async () => ({
   ...(await vi.importActual<object>('@/services/auth.service')),
   getAuthStatus: () => h.getAuthStatus(),
@@ -19,6 +26,7 @@ vi.mock('@/services/auth.service', async () => ({
 vi.mock('@/lib/posthog', () => ({ track: vi.fn(), identifyUser: vi.fn(), resetUser: vi.fn() }))
 vi.mock('@/services/liveDemo.service', () => ({ isLiveDemoEnvironment: () => false }))
 vi.mock('@/context/SocketContext', () => ({ useSocket: () => ({ reconectar: h.reconectar }) }))
+vi.mock('@/services/impersonation.service', () => ({ default: { getStatus: () => h.verComo() } }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }), toast: h.toast }))
 vi.mock('@/components/notifications/NotificationBell', () => ({ NotificationBell: () => null }))
 vi.mock('@/components/language-switcher', () => ({ default: () => null }))
@@ -115,7 +123,9 @@ beforeEach(() => {
   h.getAuthStatus.mockReset().mockResolvedValue(sesion(ALL))
   h.switchVenue.mockReset().mockResolvedValue({})
   h.reconectar.mockReset()
-  h.toast.mockReset()
+  h.toast.mockReset().mockReturnValue({ dismiss: h.quitar })
+  h.quitar.mockReset()
+  h.verComo.mockReset().mockResolvedValue({ isImpersonating: false })
   localStorage.clear()
 })
 afterEach(() => vi.useRealTimers())
@@ -193,6 +203,21 @@ describe('/my-businesses', () => {
     await userEvent.click(menu.getByRole('link', { name: 'Negocio Sur' }))
     expect(router.state.location.pathname).toBe('/organizations/b')
     expect(screen.getByText('PANEL ORGANIZATION b')).toBeInTheDocument()
+  })
+
+  it('en el teléfono, tocar «Inicio» estando ya ahí cierra el menú', async () => {
+    const ancho = window.innerWidth
+    window.innerWidth = 390
+    try {
+      await desdeCentro()
+      const encima = () => document.querySelector('[data-sidebar="mobile-overlay"]')
+      await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Mostrar u ocultar el menú' }))
+      expect(encima()).not.toBeNull()
+      await userEvent.click(screen.getByRole('link', { name: 'Inicio' }))
+      expect(encima()).toBeNull()
+    } finally {
+      window.innerWidth = ancho
+    }
   })
 
   it('la configuración y los avisos de su cuenta se abren en su sucursal: aquí esas páginas no existen', async () => {
@@ -286,6 +311,70 @@ describe('abrir una sucursal desde ahí', () => {
     expect(aviso.description).toBe('Las cifras que ves sí son de Puerto, pero sus avisos en vivo pueden no llegar.')
     act(() => aviso.action.props.onClick())
     await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
+  })
+
+  /** Abre Puerto con internet malo: devuelve cómo hacer que falle su cambio de sesión. */
+  const abrirPuertoSinRed = async () => {
+    let falla!: (e: Error) => void
+    h.switchVenue.mockImplementationOnce(() => new Promise((_, no) => (falla = no)))
+    const router = await desdeCentro()
+    await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
+    await screen.findByText('INICIO DE puerto · activa: puerto')
+    return { router, falla: () => act(async () => falla(new Error('sin red'))) }
+  }
+
+  it('falla la primera estando en la segunda: no habla de la que ya no se ve', async () => {
+    const { router, falla } = await abrirPuertoSinRed()
+    await act(() => router.navigate(-1))
+    await userEvent.click(screen.getByRole('button', { name: /Todos mis negocios/ }))
+    await userEvent.type(await screen.findByPlaceholderText('Buscar negocio o sucursal…'), 'lago')
+    await userEvent.click(screen.getByRole('option', { name: /Lago/ }))
+    await screen.findByText('INICIO DE lago · activa: lago')
+    await falla()
+    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
+    expect(h.switchVenue.mock.calls.map(([id]) => id)).toEqual(['id-puerto', 'id-lago'])
+    expect(h.toast).not.toHaveBeenCalled()
+  })
+
+  it('falla la primera ya de regreso en el panel: tampoco avisa', async () => {
+    const { router, falla } = await abrirPuertoSinRed()
+    await act(() => router.navigate(-1))
+    await falla()
+    expect(h.toast).not.toHaveBeenCalled()
+  })
+
+  it('falla la primera y ya la volvió a abrir: espera a la segunda antes de decir que no se pudo', async () => {
+    const { router, falla } = await abrirPuertoSinRed()
+    await act(() => router.navigate(-1))
+    await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
+    await falla()
+    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
+    expect(h.toast).not.toHaveBeenCalled()
+  })
+
+  it('un aviso ya abierto sigue dentro de esa sucursal, se quita al salir y su «Reintentar» ya no cambia nada', async () => {
+    const { router, falla } = await abrirPuertoSinRed()
+    await falla()
+    expect(h.toast).toHaveBeenCalledTimes(1)
+    await act(() => router.navigate('/venues/puerto/devices'))
+    expect(h.quitar).not.toHaveBeenCalled()
+    await act(() => router.navigate('/venues/lago/home'))
+    expect(h.quitar).toHaveBeenCalledTimes(1)
+
+    act(() => h.toast.mock.calls[0][0].action.props.onClick())
+    await reposa()
+    expect(h.switchVenue).toHaveBeenCalledTimes(1)
+  })
+
+  it('en «Ver como» sólo navega: esa sesión es de sólo lectura', async () => {
+    h.verComo.mockResolvedValue({ isImpersonating: true })
+    await desdeCentro()
+    await reposa()
+    await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
+    expect(await screen.findByText('INICIO DE puerto · activa: puerto')).toBeInTheDocument()
+    await reposa()
+    expect(h.switchVenue).not.toHaveBeenCalled()
+    expect(h.toast).not.toHaveBeenCalled()
   })
 
   it('dos seguidas con la red lenta: la sesión se queda en la última que tocó', async () => {

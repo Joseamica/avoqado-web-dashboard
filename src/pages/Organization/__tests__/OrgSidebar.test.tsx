@@ -19,6 +19,7 @@ vi.mock('@/context/AuthContext', () => ({
   useAuth: vi.fn(),
 }))
 
+vi.mock('@/services/impersonation.service', () => ({ default: { getStatus: async () => ({ isImpersonating: false }) } }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: vi.fn(),
 }))

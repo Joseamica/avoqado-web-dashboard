@@ -208,7 +208,7 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
           <SwitcherPlace
             icon={Store}
             title={organization?.name || t('myOrganization')}
-            subtitle={statsQuery.data ? t('venuesCount', { count: statsQuery.data.venueCount }) : '\u00a0'}
+            subtitle={statsQuery.data ? t('businesses:table.venues', { count: statsQuery.data.venueCount }) : '\u00a0'}
           />
         </BusinessSwitcher>
       </SidebarHeader>

@@ -300,6 +300,8 @@
     "businesses_one": "{{count}} negocio",
     "businesses_other": "{{count}} negocios",
     "more": "y {{count}} más",
+    "otherVenues": "Otras sucursales",
+    "adminSuspended": "Suspendida por Admin",
     "showVenues": "Ver sucursales de {{name}}",
     "hideVenues": "Ocultar sucursales de {{name}}",
     "sessionFailed": "No terminamos de cambiar a {{name}}",

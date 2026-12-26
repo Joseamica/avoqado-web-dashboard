@@ -2288,6 +2288,6 @@ describe('Panel de organización · cifras y menú', () => {
       </SidebarProvider>,
     )
     await unaVueltaAlLazo()
-    expect(seVe(/venuesLabel|venuesCount/)).toBe(false)
+    expect(seVe(/venuesLabel|table\.venues/)).toBe(false)
   })
 })

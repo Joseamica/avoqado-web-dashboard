@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Check, ChevronRight, ChevronsUpDown, Layers, type LucideIcon } from 'lucide-react'
@@ -16,11 +16,11 @@ import { VenueStatus } from '@/types/superadmin'
 /** Las que enseña un negocio desplegado antes de «y N más»: así los otros negocios quedan a la mano. */
 const PRIMERAS = 5
 
-/** Por qué una sucursal no opera (llaves de `common:venuesSwitcher`). */
+/** Por qué una sucursal no opera, con las palabras del panel. */
 const NO_OPERA: Partial<Record<string, string>> = {
-  [VenueStatus.SUSPENDED]: 'suspended',
-  [VenueStatus.ADMIN_SUSPENDED]: 'adminSuspended',
-  [VenueStatus.CLOSED]: 'closed',
+  [VenueStatus.SUSPENDED]: 'businesses:table.suspended',
+  [VenueStatus.ADMIN_SUSPENDED]: 'businessSwitcher.adminSuspended',
+  [VenueStatus.CLOSED]: 'businesses:table.closed',
 }
 
 interface BusinessSwitcherProps {
@@ -59,6 +59,7 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
   const enOrden = [...negocios].sort((a, b) => Number(b.id === orgId) - Number(a.id === orgId))
   // Con un solo negocio, «Todas mis sucursales» ya es su renglón.
   const sinRenglon = negocios.length === 1 && entry?.kind === 'ORGANIZATION'
+  const sePliegan = !buscando && negocios.length > 1
 
   const alternar = (abre: boolean) => {
     setAbierto(abre)
@@ -73,6 +74,13 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
     cerrar()
     if (to !== pathname) navigate(to)
   }
+  /** Flecha derecha despliega el negocio marcado, izquierda lo pliega; con texto escrito, mueven el cursor. */
+  const conFlechas = ({ key, currentTarget }: KeyboardEvent) => {
+    if (texto || (key !== 'ArrowRight' && key !== 'ArrowLeft')) return
+    const marcado = currentTarget.querySelector('[cmdk-item][aria-selected="true"]')?.getAttribute('data-value')
+    const id = negocios.find(n => marcado === `negocio-${n.id}`)?.id
+    if (id) setDesplegados(antes => ({ ...antes, [id]: key === 'ArrowRight' ? (antes[id] ?? 'primeras') : undefined }))
+  }
   const elegir = async (venue: Venue) => {
     await (onVenue ? onVenue(venue) : abrirSucursal(venue.slug))
     cerrar()
@@ -82,7 +90,7 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
     const actual = venue.slug === venueSlug
     const motivo = NO_OPERA[venue.status ?? '']
     const negocio = venue.organization?.name
-    const detalle = [buscando && negocio, motivo && t(`common:venuesSwitcher.${motivo}`)].filter(Boolean).join(' · ')
+    const detalle = [buscando && negocio, motivo && t(motivo)].filter(Boolean).join(' · ')
     return (
       <CommandItem
         key={venue.id}
@@ -127,6 +135,7 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
           >
             <Command
               defaultValue={venueSlug ? `sucursal-${venueSlug}` : pathname === todo?.to ? 'todo' : `negocio-${orgId}`}
+              onKeyDown={conFlechas}
               filter={(_, busca, palabras) => (includesNormalized((palabras ?? []).join(' '), busca.trim()) ? 1 : 0)}
             >
               <CommandInput placeholder={t('businessSwitcher.search')} value={texto} onValueChange={setTexto} />
@@ -145,7 +154,7 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
                       <Cuadro icon={Layers} />
                       <DosRenglones
                         titulo={todo.name}
-                        detalle={t('organization:venuesCount', { count: negocios.reduce((n, negocio) => n + negocio.venues.length, 0) })}
+                        detalle={t('businesses:table.venues', { count: negocios.reduce((n, negocio) => n + negocio.venues.length, 0) })}
                       />
                       {pathname === todo.to && <Check aria-hidden />}
                     </CommandItem>
@@ -159,6 +168,7 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
                     buscando || cuantas === 'todas' || venues.length <= PRIMERAS + 1
                       ? venues
                       : venues.filter((v, i) => i < PRIMERAS || v.slug === venueSlug)
+                  const siguiente = venues.find(v => !seVen.includes(v))
                   const aqui = pathname.startsWith(`/organizations/${id}`)
                   return (
                     <CommandGroup key={id}>
@@ -169,6 +179,7 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
                             keywords={[name]}
                             onSelect={() => ir(`/organizations/${id}`)}
                             aria-current={aqui ? 'page' : undefined}
+                            aria-expanded={sePliegan ? !!cuantas : undefined}
                             className="min-w-0 flex-1 cursor-pointer gap-3 py-2"
                           >
                             <Avatar className="size-8 rounded-lg">
@@ -176,10 +187,10 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
                                 {name.charAt(0).toLocaleUpperCase()}
                               </AvatarFallback>
                             </Avatar>
-                            <DosRenglones titulo={name} detalle={t('organization:venuesCount', { count: venues.length })} />
+                            <DosRenglones titulo={name} detalle={t('businesses:table.venues', { count: venues.length })} />
                             {aqui && <Check aria-hidden />}
                           </CommandItem>
-                          {!buscando && negocios.length > 1 && (
+                          {sePliegan && (
                             <button
                               type="button"
                               aria-expanded={!!cuantas}
@@ -193,22 +204,26 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
                           )}
                         </div>
                       )}
-                      {(buscando || cuantas) && seVen.map(sucursal)}
-                      {cuantas && seVen.length < venues.length && (
-                        <CommandItem
-                          value={`mas-${id}`}
-                          onSelect={() => setDesplegados(antes => ({ ...antes, [id]: 'todas' }))}
-                          className="min-h-10 cursor-pointer pl-12 text-muted-foreground"
-                        >
-                          {t('businessSwitcher.more', { count: venues.length - seVen.length })}
-                        </CommandItem>
-                      )}
+                      {(buscando || cuantas) && [
+                        ...seVen.map(sucursal),
+                        // Es el renglón de la siguiente sucursal (misma `key` y `value`): al desplegar sigue marcado, ya con su nombre.
+                        siguiente && (
+                          <CommandItem
+                            key={siguiente.id}
+                            value={`sucursal-${siguiente.slug}`}
+                            onSelect={() => setDesplegados(antes => ({ ...antes, [id]: 'todas' }))}
+                            className="min-h-10 cursor-pointer pl-12 text-muted-foreground"
+                          >
+                            {t('businessSwitcher.more', { count: venues.length - seVen.length })}
+                          </CommandItem>
+                        ),
+                      ]}
                     </CommandGroup>
                   )
                 })}
 
                 {otras.length > 0 && (
-                  <CommandGroup heading={negocios.length > 0 && t('common:venuesSwitcher.otherVenues')}>{otras.map(sucursal)}</CommandGroup>
+                  <CommandGroup heading={negocios.length > 0 && t('businessSwitcher.otherVenues')}>{otras.map(sucursal)}</CommandGroup>
                 )}
                 {extra}
               </CommandList>

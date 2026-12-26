@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
+import type { DestinoEnSucursal } from '@/hooks/useOpenVenue'
 import type { RenglonDeSucursal } from '@/services/businessPanel.service'
 import type { Venue } from '@/types'
 
-export type DestinoEnSucursal = 'inicio' | 'dispositivos'
 /** Lo que hace la pantalla al abrir una sucursal; sin ella, el enlace navega normal. */
 export type AbrirSucursal = (slug: string, destino: DestinoEnSucursal) => void
 
