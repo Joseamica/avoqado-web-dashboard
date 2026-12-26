@@ -506,7 +506,13 @@ export const purchaseOrderService = {
   /** hz:bac16d16:D1 · Manda la orden al proveedor por correo, con lo que enseñaba la ficha. Repetir la misma petición no manda otro. */
   mandarPorCorreo: async (venueId: string, poId: string, visto: { updatedAt: string; correo: string; revision: number }) => {
     const { data } = await api.post<{
-      data: { estado: IntentoDeCorreo['estado']; correo: string; mensaje?: string; correoAlProveedor: CorreoAlProveedor }
+      data: {
+        estado: IntentoDeCorreo['estado']
+        correo: string
+        mensaje?: string
+        /** Lo enviado llevaba otra versión de la orden. */ ordenCambio?: boolean
+        correoAlProveedor: CorreoAlProveedor
+      }
     }>(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/email`, visto, purchaseOrderWriteOptions())
     return data.data
   },

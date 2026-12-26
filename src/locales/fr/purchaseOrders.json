@@ -137,6 +137,7 @@
     "noSalio": "L'e-mail à {{correo}} n'est pas parti",
     "enDuda": "Nous ne savons pas si l'e-mail à {{correo}} est parti",
     "yaMandado": "Il avait déjà été envoyé à {{correo}}",
+    "ninguno": "Aucun e-mail enregistré pour cette commande.",
     "enCamino": "Envoi de l'e-mail à {{correo}}…",
     "tituloEnDuda": "L'e-mail n'a pas été confirmé",
     "tituloNoSalio": "L'e-mail n'a pas pu être envoyé",

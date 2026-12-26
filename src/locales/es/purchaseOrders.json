@@ -177,6 +177,7 @@
     "noSalio": "El correo a {{correo}} no salió",
     "enDuda": "No sabemos si salió el correo a {{correo}}",
     "yaMandado": "Ya se le había mandado a {{correo}}",
+    "ninguno": "No hay ningún correo anotado de esta orden.",
     "enCamino": "Mandando el correo a {{correo}}…",
     "tituloEnDuda": "El correo no se confirmó",
     "tituloNoSalio": "No se pudo mandar el correo",

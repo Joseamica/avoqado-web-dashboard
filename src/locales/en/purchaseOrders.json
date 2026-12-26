@@ -177,6 +177,7 @@
     "noSalio": "The email to {{correo}} did not go out",
     "enDuda": "We don't know if the email to {{correo}} went out",
     "yaMandado": "It had already been sent to {{correo}}",
+    "ninguno": "No email on record for this order.",
     "enCamino": "Sending the email to {{correo}}…",
     "tituloEnDuda": "The email was not confirmed",
     "tituloNoSalio": "The email could not be sent",

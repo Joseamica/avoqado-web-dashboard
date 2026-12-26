@@ -57,14 +57,27 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
     onSuccess: (resultado, confirmado) => {
       queryClient.setQueryData<{ data: PurchaseOrder }>(
         queryKey,
-        // La ficha pudo enterarse antes, de esto o de algo más nuevo: sólo una revisión mayor la cambia.
+        // La ficha pudo enterarse antes, de esto o de algo más nuevo: sólo una revisión mayor la cambia, y nunca regresa el
+        // botón: trae la orden como estaba al mandar.
         vieja =>
           vieja && (vieja.data.correoAlProveedor?.revision ?? 0) < resultado.correoAlProveedor.revision
-            ? { ...vieja, data: { ...vieja.data, correoAlProveedor: resultado.correoAlProveedor } }
+            ? {
+                ...vieja,
+                data: {
+                  ...vieja.data,
+                  correoAlProveedor: {
+                    ...resultado.correoAlProveedor,
+                    puedeMandar: resultado.correoAlProveedor.puedeMandar && !!vieja.data.correoAlProveedor?.puedeMandar,
+                  },
+                },
+              }
             : vieja,
       )
       void queryClient.invalidateQueries({ queryKey })
-      if (resultado.estado === 'ENVIADO') {
+      if (resultado.estado === 'ENVIADO' && resultado.ordenCambio) {
+        // Ya le había llegado, pero otra versión: la ventana quedó abierta mientras la cambiaban.
+        setPorMandar({ ...confirmado, enDuda: false, mensajes: [t('correo.cambio')], reintentar: false })
+      } else if (resultado.estado === 'ENVIADO') {
         setPorMandar(null)
         toast({ description: t('correo.enviado', { correo: resultado.correo }) })
       } else if (resultado.estado === 'EN_DUDA') {
@@ -107,7 +120,7 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
   const puedeMandar = info.puedeMandar && !!info.correo && can('inventory:update')
   const motivo = motivoClave === 'SIN_CORREO' || motivoClave === 'PROVEEDOR_INACTIVO' ? t(`correo.${motivoClave}`) : null
   // Con la ventana abierta se queda: si la orden se canceló mientras tanto, falta leer por qué no salió.
-  if (!ultimo && !puedeMandar && !motivo && !porMandar) return null
+  if (!ultimo && !info.puedeMandar && !motivo && !porMandar) return null
 
   const linea = (clave: string, { correo, fecha }: IntentoDeCorreo) => `${t(clave, { correo })} · ${formatDateTime(fecha)}`
   // Lo que pudo llegarle antes sólo hace falta decirlo si el último no salió.
@@ -132,6 +145,7 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
           {antes && <p>{linea(antes.estado === 'ENVIADO' ? 'correo.yaMandado' : 'correo.enDuda', antes)}</p>}
         </div>
       )}
+      {!ultimo && info.puedeMandar && !info.porSaberse && <p className="text-muted-foreground">{t('correo.ninguno')}</p>}
       {motivo && <p className="text-muted-foreground">{motivo}</p>}
       {puedeMandar && (
         <Button

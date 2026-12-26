@@ -269,3 +269,45 @@ it('sin permiso de editar: se lee cómo terminó, sin botón', () => {
   expect(screen.getByText(/Correo enviado/)).toBeInTheDocument()
   expect(boton('Mandar por correo')).not.toBeInTheDocument()
 })
+
+// Codex r4 #1: la ventana quedó abierta mientras la mandaba desde otra pestaña y luego le cambiaba el precio.
+it('lo que tiene el proveedor es una versión anterior de la orden: no dice «Correo enviado», pide revisarla', async () => {
+  vi.spyOn(api, 'post').mockResolvedValue(
+    contesta({
+      estado: 'ENVIADO',
+      correo: CORREO,
+      ordenCambio: true,
+      correoAlProveedor: info({ revision: 3, ultimo: intento('ENVIADO') }),
+    }),
+  )
+  montar()
+  abrir()
+  fireEvent.click(boton('Mandar')!)
+  expect(await screen.findByText(/La orden o el correo del proveedor cambiaron/)).toBeTruthy()
+  expect(boton('Reintentar')).toBeNull()
+  expect(toast).not.toHaveBeenCalled()
+})
+
+// Codex r4 #2: el correo del alta falló antes de anotarse.
+it('sin ningún correo anotado lo dice; mientras puede estar por anotarse, todavía no', () => {
+  const { releida } = montar(info({ porSaberse: true }))
+  expect(screen.queryByText('No hay ningún correo anotado de esta orden.')).toBeNull()
+  releida(info())
+  expect(screen.getByText('No hay ningún correo anotado de esta orden.')).toBeTruthy()
+})
+
+// Codex r4 #3: la respuesta trae la orden como estaba al mandar.
+it('si la cancelaron mientras respondía, el resultado no regresa el botón', async () => {
+  let responder: (r: never) => void = () => undefined
+  vi.spyOn(api, 'post').mockReturnValue(new Promise(r => (responder = r)) as never)
+  const { client } = montar()
+  abrir()
+  fireEvent.click(boton('Mandar')!)
+  const clave = ['purchase-order', 'venue', 'po']
+  client.setQueryData(clave, (v: any) => ({ ...v, data: { ...v.data, correoAlProveedor: info({ puedeMandar: false }) } }))
+  await act(async () =>
+    responder(contesta({ estado: 'ENVIADO', correo: CORREO, correoAlProveedor: info({ revision: 3, ultimo: intento('ENVIADO') }) })),
+  )
+  const queda = client.getQueryData<any>(clave).data.correoAlProveedor
+  expect([queda.revision, queda.puedeMandar]).toEqual([3, false])
+})
