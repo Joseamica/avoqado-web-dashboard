@@ -19,7 +19,7 @@ import { CancelacionesDelPeriodo } from '@/pages/Reports/components/Cancelacione
 type Params = Record<string, string | undefined>
 const m = vi.hoisted(() => ({
   /** Cada lectura que hizo la pantalla. */
-  pedidas: [] as Array<{ url: string; params: Params }>,
+  pedidas: [] as Array<{ url: string; params: Params; timeout?: number }>,
   /** Cada escritura (POST/PUT/…): un exporte en segundo plano es un POST. */
   envios: [] as string[],
   /** Lo que llevaba cada escritura. */
@@ -109,9 +109,9 @@ const resumen = (extra: Record<string, unknown> = {}) => ({
 })
 
 vi.mock('@/api', () => {
-  const get = async (url: string, config?: { params?: Params }) => {
+  const get = async (url: string, config?: { params?: Params; timeout?: number }) => {
     const params = config?.params ?? {}
-    m.pedidas.push({ url, params })
+    m.pedidas.push({ url, params, timeout: config?.timeout })
     if (url.endsWith('/orders/summary')) {
       if (params.statuses?.includes('PENDING')) {
         if (m.activosFalla) {
@@ -331,6 +331,34 @@ describe('Pedidos · la confirmación de «Con productos anulados» sale de la r
   })
 })
 
+describe('Pedidos · la confirmación del filtro que no llega o que falla', () => {
+  const pestana = (k: string) => screen.getByRole('button', { name: new RegExp(`statusTabs\\.${k}`) })
+
+  it('lleva tiempo máximo: sin él, la tabla la esperaría para siempre (Codex r6 · H4)', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    expect(resumenes().map(p => p.timeout)).toEqual(resumenes().map(() => 30_000))
+  })
+
+  it('si falla y la lista guardada ya no cuadra, la tabla dice que no cargó, con «Reintentar» (Codex r6 · H5)', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    m.cobradas = 4
+    fireEvent.click(pestana('completed'))
+    await waitFor(() => expect(pestana('completed').textContent).toBe('statusTabs.completed4'))
+    fireEvent.click(pestana('cancelled'))
+    await waitFor(() => expect(lista().slice(-1)[0]!.params.statuses).toBe('CANCELLED'))
+    m.resumenConFiltro = 'falla'
+    fireEvent.click(pestana('all'))
+    expect(await screen.findByText('loadFailure.empty')).toBeInTheDocument()
+    expect(screen.queryByText('no_results')).not.toBeInTheDocument()
+    m.resumenConFiltro = 'confirma'
+    fireEvent.click(screen.getAllByRole('button', { name: 'retry' })[0]!)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    expect(screen.queryByText('loadFailure.empty')).not.toBeInTheDocument()
+  })
+})
+
 describe('Pedidos · «Cancelados» suspende el filtro también en el resumen general', () => {
   it('con el filtro en la dirección, ninguna petición lleva `withVoids` y el filtro sigue en la dirección', async () => {
     pintar(`tab=cancelled&withVoids=1&from=${DESDE}&to=${HASTA}`)
@@ -538,6 +566,20 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
       expect(pestana('completed').textContent).toBe('statusTabs.completed4')
     })
 
+    it('y desde una tercera pestaña también dicen lo mismo (Codex r6 · H3)', async () => {
+      await abrir(1)
+      fireEvent.click(screen.getAllByRole('button', { name: /columns\.status/ })[0]!)
+      fireEvent.click(await screen.findByLabelText('PENDING'))
+      fireEvent.click(screen.getByRole('button', { name: /apply|Aplicar/i }))
+      await waitFor(() => expect(pendientes()).toHaveLength(1))
+      fireEvent.click(pestana('completed'))
+      await waitFor(() => expect(pestana('completed').textContent).toBe('statusTabs.completed0'))
+      m.pendientes = 2
+      volverALaVentana()
+      await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all2'))
+      expect(pestana('active').textContent).toBe('statusTabs.active2')
+    })
+
     it('«Todos» con Estado «Pendiente» y «Activos» comparten la lista: también sus números, sin volver a preguntar (Codex r3 · H1)', async () => {
       await abrir(1)
       fireEvent.click(screen.getAllByRole('button', { name: /columns\.status/ })[0]!)
@@ -688,6 +730,22 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
         await waitFor(() => expect(vigias.size).toBe(0))
         expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument()
       })
+
+      it('sin internet y con una relectura en pausa, tampoco: ese toque se perdería (Codex r6 · H6)', async () => {
+        await abrirCien()
+        onlineManager.setOnline(false)
+        try {
+          volverALaVentana()
+          await waitFor(() => expect(vigias.size).toBe(0))
+          expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument()
+          expect(pendientes()).toHaveLength(100)
+        } finally {
+          act(() => onlineManager.setOnline(true))
+        }
+        await waitFor(() => expect(vigias.size).toBe(1))
+        llegarAlPie()
+        await waitFor(() => expect(pendientes()).toHaveLength(102))
+      })
     })
 
     it('si su resumen falla al releerse, las tarjetas no enseñan las de antes: «Reintentar» trae filas y números juntos', async () => {
@@ -757,6 +815,20 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
       await waitFor(() => expect(exportar()).toBeEnabled())
       expect(resumenes().length).toBeGreaterThan(antes)
       expect(vigias.size).toBe(1)
+    })
+
+    it('si el SERVIDOR deja de entender el filtro mientras se baja, la página que sigue tampoco se junta: se quita el filtro (Codex r6 · H2)', async () => {
+      vigilarElPie()
+      m.pendientes = 102
+      pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+      fireEvent.click(pestana('active'))
+      await waitFor(() => expect(pendientes()).toHaveLength(100))
+      await waitFor(() => expect(vigias.size).toBe(1))
+      m.resumenConFiltro = 'viejo'
+      llegarAlPie()
+      await waitFor(() => expect(direccion().get('withVoids')).toBeNull())
+      await waitFor(() => expect(lista().slice(-1)[0]!.params.withVoids).toBeUndefined())
+      await waitFor(() => expect(vigias.size).toBe(1))
     })
 
     it('si «Activos» no se pudo confirmar, no enseña esas filas: dice que no cargó, con «Reintentar» (Codex r4 · H4)', async () => {
