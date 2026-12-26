@@ -157,7 +157,10 @@ function AjustesDelPrograma() {
 	// hz:77672fb6:D4 (Codex r5 #1): copia PROPIA de esta pantalla, que no se queda en memoria al salir (`gcTime: 0`). Como el formulario
 	// sólo se escribe al abrir y al guardar, al volver por el menú tiene que esperar una lectura fresca, no la copia de la visita
 	// anterior. Cuelga de ['loyalty-config', venueId]: lo que invalida esa clave (otras pantallas de lealtad) también la alcanza.
-	const claveDeAjustes = useMemo(() => ['loyalty-config', venueId, 'ajustes'], [venueId])
+	// Con el plan y sin él son lecturas distintas (hz:39ee10e9:D2): si vuelve con la pantalla abierta, el «sin permiso» de antes, aunque
+	// siga en camino, no es la respuesta de ahora; y si la de ahora falla se dice, no se enseña la vieja. Lo escrito no se toca.
+	const { hasAccess } = useTierFeatureAccess('LOYALTY_PROGRAM')
+	const claveDeAjustes = useMemo(() => ['loyalty-config', venueId, 'ajustes', hasAccess], [venueId, hasAccess])
 	const configQuery = useQuery({
 		queryKey: claveDeAjustes,
 		queryFn: () => loyaltyService.getConfig(venueId),
@@ -661,12 +664,10 @@ function AjustesDelPrograma() {
 }
 
 export default function LoyaltySettings() {
-	const { hasAccess } = useTierFeatureAccess('LOYALTY_PROGRAM')
 	return (
 		<>
 			<LoGanadoCard />
-			{/* La `key`: si el plan vuelve con la pantalla abierta, los ajustes se piden otra vez en vez de quedarse en «No tienes permiso». */}
-			<AjustesDelPrograma key={String(hasAccess)} />
+			<AjustesDelPrograma />
 		</>
 	)
 }

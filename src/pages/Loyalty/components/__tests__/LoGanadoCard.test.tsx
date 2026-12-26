@@ -1,9 +1,11 @@
 // hz:39ee10e9:D2 (founder, 25-dic): el dueño que perdió la lealtad ve y apaga lo que sus clientes ya ganaron, sin contratar nada.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { AxiosError } from 'axios'
 import i18next from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { crearQueryClient } from '@/lib/queryClient'
 import loyalty from '@/locales/es/loyalty.json'
 import { LoGanadoCard } from '../LoGanadoCard'
 
@@ -12,11 +14,11 @@ vi.mock('@/services/loyalty.service', () => ({ default: { getLoGanado: m.leer, u
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: m.conPlan }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => m.puede }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
+vi.mock('@/hooks/use-toast', () => ({ toast: m.toast, useToast: () => ({ toast: m.toast }) }))
 
 const GANADO = { pointsActive: true, stampsActive: true, customersWithPoints: 12, pendingRewards: 1 }
 async function pintar() {
-  const cliente = new QueryClient()
+  const cliente = crearQueryClient()
   const i18n = i18next.createInstance()
   await i18n.use(initReactI18next).init({ lng: 'es', resources: { es: { loyalty } }, interpolation: { escapeValue: false } })
   render(
@@ -73,7 +75,7 @@ describe('Lo que tus clientes ya ganaron', () => {
   })
 
   it('se guardó pero se perdió la respuesta: vuelve a leer y dice cómo quedó, sin decir que falló', async () => {
-    m.guardar.mockRejectedValue(new Error('Network Error'))
+    m.guardar.mockRejectedValue(new AxiosError('Network Error'))
     await pintar()
     const puntos = await screen.findByRole('switch', { name: 'Usar puntos' })
     m.leer.mockResolvedValue({ ...GANADO, pointsActive: false })
@@ -85,10 +87,10 @@ describe('Lo que tus clientes ya ganaron', () => {
   })
 
   it('se perdió la respuesta y tampoco se puede leer: no enseña el interruptor de antes ni afirma nada', async () => {
-    m.guardar.mockRejectedValue(new Error('Network Error'))
+    m.guardar.mockRejectedValue(new AxiosError('Network Error'))
     await pintar()
     const puntos = await screen.findByRole('switch', { name: 'Usar puntos' })
-    m.leer.mockRejectedValue(new Error('Network Error'))
+    m.leer.mockRejectedValue(new AxiosError('Network Error'))
     fireEvent.click(puntos)
 
     expect(await screen.findByText('No pudimos leer lo que tus clientes ya ganaron.')).toBeInTheDocument()
@@ -132,7 +134,7 @@ describe('Lo que tus clientes ya ganaron', () => {
   })
 
   it('el plan volvió y se descubre al «Reintentar»: lo mismo', async () => {
-    m.leer.mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue({ ...GANADO, planIncludesLoyalty: true })
+    m.leer.mockRejectedValueOnce(new AxiosError('Network Error')).mockResolvedValue({ ...GANADO, planIncludesLoyalty: true })
     await pintar()
     fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByRole('button', { name: 'Recargar' })).toBeInTheDocument()
@@ -171,7 +173,7 @@ describe('Lo que tus clientes ya ganaron', () => {
     m.guardar.mockResolvedValue({ ...GANADO, pointsActive: false })
     await pintar()
     const puntos = await screen.findByRole('switch', { name: 'Usar puntos' })
-    m.leer.mockRejectedValue(new Error('Network Error'))
+    m.leer.mockRejectedValue(new AxiosError('Network Error'))
     fireEvent.click(puntos)
     expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
     expect(m.toast).not.toHaveBeenCalled()
@@ -192,7 +194,7 @@ describe('Lo que tus clientes ya ganaron', () => {
   })
 
   it('si no se pudo leer, lo dice y deja reintentar', async () => {
-    m.leer.mockRejectedValueOnce(new Error('Network Error'))
+    m.leer.mockRejectedValueOnce(new AxiosError('Network Error'))
     await pintar()
     expect(await screen.findByText('No pudimos leer lo que tus clientes ya ganaron.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))

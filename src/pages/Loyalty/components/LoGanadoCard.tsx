@@ -38,17 +38,19 @@ export function LoGanadoCard() {
   // Conteste lo que conteste, se vuelve a leer y se habla de ESA lectura: es la única que se pidió después, así que ni la respuesta tardía de
   // un guardado ni una lectura de antes pueden decir cómo está (auditorías r6 #3 y r7 #2). Si no se puede leer no se afirma nada: abajo sale
   // «No pudimos leer…». Si el plan volvió tampoco hay aviso: lo dice la tarjeta.
+  const alContestar = async (error: any, { campo, valor }: { campo: Interruptor; valor: boolean }) => {
+    const { data: real, isError: sinLeer } = await refetch()
+    if (sinLeer || !real || real.planIncludesLoyalty) return
+    const estado = error?.response?.status
+    if (estado >= 400 && estado < 500) {
+      toast({ title: t('earned.toasts.error'), description: error.response.data?.message, variant: 'destructive' })
+    } else if (!error || real[campo] === valor) toast({ title: t(real[campo] ? 'earned.toasts.on' : 'earned.toasts.off') })
+    else toast({ title: t('earned.toasts.unsure'), description: t('earned.toasts.unsureHint'), variant: 'destructive' })
+  }
   const guardar = useMutation({
     mutationFn: ({ campo, valor }: { campo: Interruptor; valor: boolean }) => loyaltyService.updateLoGanado(venueId!, { [campo]: valor }),
-    onSettled: async (_guardado, error: any, { campo, valor }) => {
-      const { data: real, isError: sinLeer } = await refetch()
-      if (sinLeer || !real || real.planIncludesLoyalty) return
-      const estado = error?.response?.status
-      if (estado >= 400 && estado < 500) {
-        toast({ title: t('earned.toasts.error'), description: error.response.data?.message, variant: 'destructive' })
-      } else if (!error || real[campo] === valor) toast({ title: t(real[campo] ? 'earned.toasts.on' : 'earned.toasts.off') })
-      else toast({ title: t('earned.toasts.unsure'), description: t('earned.toasts.unsureHint'), variant: 'destructive' })
-    },
+    onSuccess: (_guardado, pedido) => alContestar(null, pedido),
+    onError: alContestar, // sin `onError` propio, el aviso general del panel diría «Problema de conexión» encima del nuestro
   })
 
   if (hasAccess) return null
