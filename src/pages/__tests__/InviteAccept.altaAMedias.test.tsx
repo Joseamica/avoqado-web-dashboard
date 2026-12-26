@@ -296,12 +296,15 @@ describe('Ya trabaja en otra sucursal del mismo negocio que se llama igual', () 
     await caeEn('/venues/la-que-invita/home')
   })
 
-  it.each(['Centro', 'Norte'])('🔴 la invitan desde la suya a todas y la respuesta se pierde: gana «%s» y entra a la suya', async name => {
-    const invitacion = { ...INVITACION, venueId: HOMONIMA.id }
-    abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion, laQueInvita: { ...LA_QUE_INVITA, name }, seCorta: 'aceptar' })
-    await userEvent.click(await botonDeAceptar())
-    await caeEn('/venues/homonima/home')
-  })
+  it.each([LA_QUE_INVITA.name, 'Norte'])(
+    '🔴 la invitan desde la suya a todas y la respuesta se pierde: gana «%s» y entra a la suya',
+    async name => {
+      const invitacion = { ...INVITACION, venueId: HOMONIMA.id }
+      abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion, laQueInvita: { ...LA_QUE_INVITA, name }, seCorta: 'aceptar' })
+      await userEvent.click(await botonDeAceptar())
+      await caeEn('/venues/homonima/home')
+    },
+  )
 })
 
 describe('Con la red mala', () => {
