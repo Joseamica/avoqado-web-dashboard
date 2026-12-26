@@ -26,10 +26,18 @@ export interface OrderFilters {
   tip?: AmountFilter | null
 }
 
-export const getOrders = async (venueId: string, pagination: { pageIndex: number; pageSize: number }, filters?: OrderFilters) => {
+/** La que se pide junto con otra (Historial de ventas: la lista con sus números, hz:15ec4b14:D2) la repite quien la pide. Y con tiempo
+ *  máximo: si una de las dos no contesta nunca, la otra no la espera para siempre (Codex D2 r5 · H5). */
+const seRepite = (repetible: boolean) => (repetible ? {} : { repetible: false, timeout: 30_000 })
+
+export const getOrders = async (
+  venueId: string,
+  pagination: { pageIndex: number; pageSize: number },
+  filters?: OrderFilters,
+  repetible = true,
+) => {
   const response = await api.get(`/api/v1/dashboard/venues/${venueId}/orders`, {
-    // La repite la pantalla, junto con sus números: sola traería filas de otro momento (hz:15ec4b14:D2). Igual en el resumen.
-    repetible: false,
+    ...seRepite(repetible),
     params: {
       page: pagination.pageIndex + 1,
       pageSize: pagination.pageSize,
@@ -98,9 +106,9 @@ export function orderAmountFilterParams(prefix: string, filter: AmountFilter | n
   return out
 }
 
-export const getOrdersSummary = async (venueId: string, filters: OrderFilters, client: OrderClientFilters) => {
+export const getOrdersSummary = async (venueId: string, filters: OrderFilters, client: OrderClientFilters, repetible = true) => {
   const response = await api.get<{ success: boolean; data: OrdersSummaryData }>(`/api/v1/dashboard/venues/${venueId}/orders/summary`, {
-    repetible: false,
+    ...seRepite(repetible),
     params: {
       ...orderListFilterParams(filters),
       ...orderAmountFilterParams('total', client.total),

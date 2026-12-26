@@ -27,6 +27,8 @@ vi.mock('@/api', () => ({
         }
         return { data: { data: [venta], meta: { total: 1, page: 1, pageSize: 20, pageCount: 1 } } }
       }
+      // La lista llega junto con sus números (hz:15ec4b14:D2).
+      if (url.endsWith('/orders/summary')) return { data: { data: { groups: [], filteredGroups: [], total: 0, filteredTotal: 0 } } }
       return new Promise(() => {})
     },
   },

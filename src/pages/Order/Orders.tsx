@@ -100,6 +100,17 @@ type PaginaDePedidos = {
   resumen?: OrdersSummaryData
 }
 
+/** Desde qué página las filas ya no van con las de antes: contó otro total o repite una cuenta. */
+function dondeSeParten(paginas: PaginaDePedidos[] | undefined): number | undefined {
+  const vistas = new Set<string>()
+  const i = (paginas ?? []).findIndex(({ data, meta }) => {
+    const noVa = meta?.total !== paginas![0].meta?.total || data.some(fila => vistas.has(fila.id))
+    data.forEach(fila => vistas.add(fila.id))
+    return noVa
+  })
+  return i > 0 ? i : undefined
+}
+
 export default function Orders() {
   const { t } = useTranslation('orders')
   const { t: tCommon } = useTranslation('common')
@@ -398,11 +409,13 @@ export default function Orders() {
               total: totalFilter,
               tip: tipFilter,
             },
+            false,
           )
       if (pageParam !== 1) return filas
       // 🔴 Las filas y sus números son UNA lectura: si falla una de las dos se repiten las dos, y al salir de la pestaña (`signal`) se
       // abandona entera. Repetir o cambiar sólo una juntaba filas de antes con números de después (Codex D2 r4 · H1 y H2).
-      const resumenDeAhora = (opcionesDeLaPestana.queryFn as () => Promise<OrdersSummaryData>)()
+      const leerResumen = opcionesDeLaPestana.queryFn as (c: { meta: { repetible: boolean } }) => Promise<OrdersSummaryData>
+      const resumenDeAhora = leerResumen({ meta: { repetible: false } })
       const [pagina, resumen] = await Promise.all([filas, resumenDeAhora.catch(() => undefined)])
       signal.throwIfAborted()
       if (resumen) {
@@ -453,18 +466,17 @@ export default function Orders() {
     guardadoDeLaPestana !== undefined &&
     (!listQuery.isFetchedAfterMount || listQuery.isError) &&
     data.pages[0]?.meta?.total !== tarjetasDe(guardadoDeLaPestana).count
-  // Una página que cuenta otro total se leyó después de que cambió una venta, y las filas ya se recorrieron: se relee desde la primera
-  // (si no, una cuenta abierta queda fuera) y mientras no se junta con las anteriores (Codex D2 r4 · H3). A lo más 3 veces seguidas.
-  const paginaDispareja = data?.pages.findIndex(p => p.meta?.total !== data.pages[0].meta?.total) ?? -1
+  // Una venta que entra o sale recorre las filas entre una página y otra: las que ya no van con las anteriores no se juntan (faltaría o se
+  // repetiría una cuenta), y se relee desde la primera, a lo más 3 veces seguidas; después, con «Cargar más» (Codex D2 r4 · H3, r5 · H1 y H2).
+  const cortarEn = useMemo(() => dondeSeParten(data?.pages), [data])
   const relecturas = useRef(0)
   useEffect(() => {
-    if (paginaDispareja < 0) relecturas.current = 0
+    if (cortarEn === undefined) relecturas.current = 0
     else if (relecturas.current < 3) {
       relecturas.current += 1
       void refetch()
     }
-  }, [paginaDispareja, data, refetch])
-  const cortarEn = listQuery.isFetching && paginaDispareja > 0 ? paginaDispareja : undefined
+  }, [cortarEn, data, refetch])
   const paginas = useMemo(
     () => (esperandoAnulados || listaVieja ? undefined : data?.pages.slice(0, cortarEn)),
     [esperandoAnulados, listaVieja, cortarEn, data],
@@ -1083,6 +1095,14 @@ export default function Orders() {
     [resumenMostrable, activeSummary, cancelledSummary],
   )
 
+  // Con «Estado» elegido, dos pestañas pueden pedir la misma lista: su número también es uno solo (Codex D2 r5 · H4).
+  const mismaLista = useCallback(
+    (tab: string) =>
+      conAnuladosEnLaConsulta(tab, withVoidsPedido) === conAnulados &&
+      String(statusesDelListado(tab, statusFilter)) === String(listStatuses),
+    [withVoidsPedido, conAnulados, statusFilter, listStatuses],
+  )
+
   // La pestaña ACTIVA dice el total de la MISMA respuesta que trae sus filas (el del pie). Mientras no llega (o con «Con productos
   // anulados» sin confirmar, cuando la tabla espera), el número de la caché compartida (Codex A r4 · R1).
   const orderStatusTabs = useMemo<StatusTab[]>(
@@ -1092,7 +1112,7 @@ export default function Orders() {
         value: 'all',
         label: t('statusTabs.all'),
         count:
-          activeStatusTab === 'all' && totalDeLaLista !== undefined
+          mismaLista('all') && totalDeLaLista !== undefined
             ? totalDeLaLista
             : resumenMostrable !== undefined
               ? statusTabCounts.all
@@ -1102,7 +1122,7 @@ export default function Orders() {
         value: 'active',
         label: t('statusTabs.active'),
         count:
-          activeStatusTab === 'active' && totalDeLaLista !== undefined
+          mismaLista('active') && totalDeLaLista !== undefined
             ? totalDeLaLista
             : numeroDeLaPestana(statusTabCounts.active, activeSummary !== undefined, activeSummaryQuery.isError),
       },
@@ -1110,7 +1130,7 @@ export default function Orders() {
         value: 'completed',
         label: t('statusTabs.completed'),
         count:
-          activeStatusTab === 'completed' && totalDeLaLista !== undefined
+          mismaLista('completed') && totalDeLaLista !== undefined
             ? totalDeLaLista
             : resumenMostrable !== undefined
               ? statusTabCounts.completed
@@ -1121,7 +1141,7 @@ export default function Orders() {
         value: 'cancelled',
         label: t('statusTabs.cancelled'),
         count:
-          activeStatusTab === 'cancelled' && totalDeLaLista !== undefined
+          mismaLista('cancelled') && totalDeLaLista !== undefined
             ? totalDeLaLista
             : numeroDeLaPestana(statusTabCounts.cancelled, cancelledSummary !== undefined, cancelledSummaryQuery.isError),
       },
@@ -1134,7 +1154,7 @@ export default function Orders() {
       activeSummaryQuery.isError,
       cancelledSummary,
       cancelledSummaryQuery.isError,
-      activeStatusTab,
+      mismaLista,
       totalDeLaLista,
     ],
   )
@@ -1144,6 +1164,8 @@ export default function Orders() {
   const resumenDeLasTarjetas = primeraPagina ? primeraPagina.resumen : guardadoDeLaPestana
   // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin datos.
   const consultaDeLaTabla = esperandoAnulados ? summaryQuery : listQuery
+  // Con una lista vieja que no se pudo releer, la tabla dice que no cargó, no «sin resultados».
+  const consultaDelAviso = listaVieja ? { ...listQuery, data: undefined } : consultaDeLaTabla
   const tarjetasSinLeer =
     resumenDeLasTarjetas === undefined && (primeraPagina ? !listQuery.isFetching || isFetchingNextPage : falloDeCarga(consultaDeLaTabla))
   const orderSummaryCards = useMemo<SummaryCardItem[]>(() => {
@@ -1270,8 +1292,7 @@ export default function Orders() {
       <DataTable
         // Esperando la confirmación de «Con productos anulados»: la tabla carga; si el resumen falló, el aviso (con «Reintentar»)
         // es el suyo y no un «sin resultados».
-        // Con una lista vieja que no se pudo releer, tampoco: dice que no cargó.
-        query={listaVieja ? { ...listQuery, data: undefined } : consultaDeLaTabla}
+        query={consultaDelAviso}
         data={sortedData}
         rowCount={totalOrders}
         columns={filteredColumns}
@@ -1546,13 +1567,14 @@ export default function Orders() {
           <InfiniteScrollFooter
             loadedCount={sortedData.length}
             totalCount={totalOrders || undefined}
-            hasMore={!!hasNextPage}
-            isFetching={isFetchingNextPage}
+            // Si la última lectura falló, primero «Reintentar» (el aviso de arriba): una página más no la da por buena (Codex D2 r5 · H3).
+            hasMore={(!!hasNextPage || cortarEn !== undefined) && !listQuery.isError}
+            isFetching={listQuery.isFetching}
             // Sin cortar una relectura que ya va: seguiría desde las páginas de antes.
-            onLoadMore={() => fetchNextPage({ cancelRefetch: false })}
+            onLoadMore={() => (cortarEn === undefined ? fetchNextPage({ cancelRefetch: false }) : refetch())}
             // Al tope de filas, las que no caben se ofrecen por «Exportar» (el mismo diálogo), nunca se truncan en silencio.
             onExportClick={exportarBloqueado ? undefined : () => setExportOpen(true)}
-            softCap={SOFT_CAP}
+            softCap={cortarEn === undefined ? SOFT_CAP : 0}
             hardCap={HARD_CAP}
             hidden={isLoading || sortedData.length === 0}
           />

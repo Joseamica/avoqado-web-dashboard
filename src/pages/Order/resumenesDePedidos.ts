@@ -41,6 +41,9 @@ const filtrosComunes = (f: FiltrosDelResumen) => ({
   endDate: f.dateRange.to.toISOString(),
 })
 
+/** La lista de Pedidos pide el suyo con `meta.repetible: false`: lo repite ella, junto con sus filas. */
+const repetible = (meta: Record<string, unknown> | undefined) => meta?.repetible !== false
+
 /** El resumen general (pestañas y tarjetas). Con `conAnulados` pide «Con productos anulados»; su `withVoids: true` es la marca del
  *  SERVIDOR que lo entiende (es también el número K del renglón: cuentas con productos anulados). */
 export function resumenDePedidos(venueId: string, f: FiltrosDelResumen, conAnulados: boolean) {
@@ -57,7 +60,7 @@ export function resumenDePedidos(venueId: string, f: FiltrosDelResumen, conAnula
       f.tipFilter,
       conAnulados,
     ],
-    queryFn: () =>
+    queryFn: ({ meta }) =>
       getOrdersSummary(
         venueId,
         {
@@ -66,6 +69,7 @@ export function resumenDePedidos(venueId: string, f: FiltrosDelResumen, conAnula
           withVoids: conAnulados || undefined,
         },
         { total: f.totalFilter, tip: f.tipFilter },
+        repetible(meta),
       ),
   })
 }
@@ -85,7 +89,13 @@ export function resumenDeCancelados(venueId: string, f: FiltrosDelResumen) {
       f.totalFilter,
       f.tipFilter,
     ],
-    queryFn: () => getOrdersSummary(venueId, { statuses: ['CANCELLED'], ...filtrosComunes(f) }, { total: f.totalFilter, tip: f.tipFilter }),
+    queryFn: ({ meta }) =>
+      getOrdersSummary(
+        venueId,
+        { statuses: ['CANCELLED'], ...filtrosComunes(f) },
+        { total: f.totalFilter, tip: f.tipFilter },
+        repetible(meta),
+      ),
   })
 }
 
@@ -107,7 +117,7 @@ export function resumenDeActivos(venueId: string, f: FiltrosDelResumen, conAnula
       f.tipFilter,
       conAnulados,
     ],
-    queryFn: async (): Promise<OrdersSummaryData> => {
+    queryFn: async ({ meta }): Promise<OrdersSummaryData> => {
       // Un filtro «Estado» sin ninguno de «Activos» es «ninguna»: una lista vacía el SERVIDOR la leería como «todas».
       if (!statuses?.length)
         return { groups: [], filteredGroups: [], total: 0, filteredTotal: 0, ...(conAnulados ? { withVoids: true } : {}) }
@@ -115,6 +125,7 @@ export function resumenDeActivos(venueId: string, f: FiltrosDelResumen, conAnula
         venueId,
         { statuses, ...filtrosComunes(f), withVoids: conAnulados || undefined },
         { total: f.totalFilter, tip: f.tipFilter },
+        repetible(meta),
       )
     },
   })

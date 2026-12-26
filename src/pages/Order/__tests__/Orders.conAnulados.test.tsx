@@ -37,6 +37,10 @@ const m = vi.hoisted(() => ({
   /** Cuántas cuentas en «Pendiente» tiene el SERVIDOR (sólo las manda si se le piden) y si su resumen falla. */
   pendientes: 0,
   activosFalla: false,
+  /** Cuentas nuevas que entraron arriba de la lista (y salieron otras tantas de abajo: el total no cambia). */
+  nuevasArriba: 0,
+  /** Lo que cambia en el SERVIDOR justo cuando se pide la página 2 o una posterior. */
+  alPedirOtraPagina: null as (() => void) | null,
   /** Lo que cambia en el SERVIDOR justo cuando ese resumen falla. */
   alFallar: null as (() => void) | null,
   /** El resumen de «Activos» que ya va en camino: contesta lo que contó al salir, cuando se suelte. */
@@ -143,7 +147,8 @@ vi.mock('@/api', () => {
       if (m.listaFalla) throw new Error('500')
       if (params.statuses === 'CANCELLED') return listado(Array.from({ length: m.canceladas }, (_, i) => cuenta(i + 1, 'CANCELLED')))
       if (params.statuses?.split(',').includes('PENDING')) {
-        const todas = Array.from({ length: m.pendientes }, (_, i) => cuenta(i + 1, 'PENDING'))
+        if (Number(params.page) > 1) m.alPedirOtraPagina?.()
+        const todas = Array.from({ length: m.pendientes }, (_, i) => cuenta(i + 1 - m.nuevasArriba, 'PENDING'))
         const desde = (Number(params.page ?? 1) - 1) * 100
         return {
           data: {
@@ -239,6 +244,27 @@ const lista = () => m.pedidas.filter(p => p.url.endsWith('/orders'))
 const resumenes = () => m.pedidas.filter(p => p.url.endsWith('/orders/summary'))
 const direccion = () => new URLSearchParams(screen.getByTestId('direccion').textContent ?? '')
 const exportar = () => screen.getByRole('button', { name: 'export.button' })
+/** El pie de la tabla pide más filas solo cuando se ve. Aquí lo avisa la prueba, y sólo a los que siguen vigilando. */
+const vigias = new Set<() => void>()
+const vigilarElPie = () => {
+  vigias.clear()
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      avisar: () => void
+      constructor(avisar: IntersectionObserverCallback) {
+        this.avisar = () => avisar([{ isIntersecting: true } as IntersectionObserverEntry], this as never)
+      }
+      observe() {
+        vigias.add(this.avisar)
+      }
+      disconnect() {
+        vigias.delete(this.avisar)
+      }
+    },
+  )
+}
+const llegarAlPie = () => act(() => [...vigias].forEach(avisar => avisar()))
 
 beforeEach(() => {
   m.pedidas = []
@@ -252,6 +278,8 @@ beforeEach(() => {
   m.pendientes = 0
   m.activosFalla = false
   m.alFallar = null
+  m.nuevasArriba = 0
+  m.alPedirOtraPagina = null
   m.activosEnCamino = null
   m.generalEnCamino = null
   m.cobradas = 3
@@ -516,6 +544,15 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
       fireEvent.click(await screen.findByLabelText('PENDING'))
       fireEvent.click(screen.getByRole('button', { name: /apply|Aplicar/i }))
       await waitFor(() => expect(pendientes()).toHaveLength(1))
+      expect([pestana('all').textContent, pestana('active').textContent]).toEqual(['statusTabs.all1', 'statusTabs.active1'])
+      // Entra otra y se vuelve a la ventana: es la misma lista, así que los dos números cambian juntos (Codex r5 · H4).
+      m.pendientes = 2
+      volverALaVentana()
+      await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all2'))
+      expect(pestana('active').textContent).toBe('statusTabs.active2')
+      m.pendientes = 1
+      volverALaVentana()
+      await waitFor(() => expect(pendientes()).toHaveLength(1))
       // La fila y las tarjetas «Total» y «Ticket promedio».
       const cienPesos = total('$100.00').length
       expect(cienPesos).toBeGreaterThan(2)
@@ -569,29 +606,18 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
     })
 
     describe('cargar más filas', () => {
-      const vigias: (() => void)[] = []
       const abrirCien = async () => {
-        vigias.length = 0
-        vi.stubGlobal(
-          'IntersectionObserver',
-          class {
-            constructor(avisar: IntersectionObserverCallback) {
-              vigias.push(() => avisar([{ isIntersecting: true } as IntersectionObserverEntry], this as never))
-            }
-            observe() {}
-            disconnect() {}
-          },
-        )
+        vigilarElPie()
         await abrir(102)
         fireEvent.click(pestana('active'))
         await waitFor(() => expect(pendientes()).toHaveLength(100))
-        await waitFor(() => expect(vigias).not.toHaveLength(0))
+        await waitFor(() => expect(vigias.size).toBe(1))
       }
 
       it('no vuelve a pedir los números', async () => {
         await abrirCien()
         const antes = resumenes().length
-        act(() => vigias.forEach(avisar => avisar()))
+        llegarAlPie()
         await waitFor(() => expect(pendientes()).toHaveLength(102))
         await act(() => new Promise(r => setTimeout(r, 50)))
         expect(resumenes()).toHaveLength(antes)
@@ -601,7 +627,7 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
       it('si mientras tanto se cobró una, se relee desde la primera: ninguna abierta queda fuera (Codex r3 · H4, r4 · H3)', async () => {
         await abrirCien()
         m.pendientes = 101
-        act(() => vigias.forEach(avisar => avisar()))
+        llegarAlPie()
         await waitFor(() => expect(pestana('active').textContent).toBe('statusTabs.active101'))
         await waitFor(() => expect(pendientes()).toHaveLength(101))
         expect(total('$10,100.00')).toHaveLength(1)
@@ -609,6 +635,53 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
         const pedidas = m.pedidas.length
         await act(() => new Promise(r => setTimeout(r, 100)))
         expect(m.pedidas).toHaveLength(pedidas)
+      })
+
+      it('si no dejan de entrar cuentas, relee 3 veces y para: nunca junta páginas que no van, y «Cargar más» lo intenta otra vez (Codex r5 · H1)', async () => {
+        await abrirCien()
+        m.alPedirOtraPagina = () => void (m.pendientes += 1)
+        llegarAlPie()
+        const primeras = () => lista().filter(p => p.params.statuses?.includes('PENDING') && String(p.params.page) === '1')
+        await waitFor(() => expect(primeras()).toHaveLength(1 + 3))
+        await waitFor(() => expect(client.isFetching({ queryKey: ['orders-infinite'] })).toBe(0))
+        const cargarMas = screen.getByRole('button', { name: 'Cargar más' })
+        expect(pendientes()).toHaveLength(100)
+        const pedidas = m.pedidas.length
+        await act(() => new Promise(r => setTimeout(r, 100)))
+        expect(m.pedidas).toHaveLength(pedidas)
+        expect(vigias.size).toBe(0)
+        m.alPedirOtraPagina = null
+        fireEvent.click(cargarMas)
+        await waitFor(() => expect(pendientes()).toHaveLength(m.pendientes))
+        expect(pestana('active').textContent).toBe(`statusTabs.active${m.pendientes}`)
+      })
+
+      it('si la relectura falla, se quedan las primeras 100 con su aviso, no una mezcla (Codex r5 · H1)', async () => {
+        await abrirCien()
+        m.alPedirOtraPagina = () => {
+          m.pendientes = 101
+          m.listaFalla = true
+        }
+        llegarAlPie()
+        expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
+        expect(pendientes()).toHaveLength(100)
+        expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument()
+      })
+
+      it('entra una y sale otra: el total es el mismo, pero una se repite; se relee desde la primera (Codex r5 · H2)', async () => {
+        await abrirCien()
+        m.nuevasArriba = 1
+        llegarAlPie()
+        await waitFor(() => expect(pendientes()).toHaveLength(102))
+        expect(new Set(pendientes().map(f => f.textContent)).size).toBe(102)
+      })
+
+      it('mientras se relee, el pie dice que carga: «Cargar más» no se ofrece para nada (Codex r5 · H6)', async () => {
+        await abrirCien()
+        m.listaColgada = true
+        volverALaVentana()
+        await waitFor(() => expect(vigias.size).toBe(0))
+        expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument()
       })
     })
 
@@ -659,6 +732,24 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
       await waitFor(() => expect(exportar()).toBeDisabled())
       await waitFor(() => expect(client.isFetching({ queryKey: ['orders-infinite'] })).toBe(0))
       expect(exportar()).toBeDisabled()
+    })
+
+    it('si su última lectura falló, bajar a cargar más no la da por confirmada: primero «Reintentar» (Codex r5 · H3)', async () => {
+      vigilarElPie()
+      m.pendientes = 102
+      pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+      fireEvent.click(pestana('active'))
+      await waitFor(() => expect(pendientes()).toHaveLength(100))
+      await waitFor(() => expect(exportar()).toBeEnabled())
+      m.activosFalla = true
+      volverALaVentana()
+      expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
+      expect(vigias.size).toBe(0)
+      expect(exportar()).toBeDisabled()
+      m.activosFalla = false
+      fireEvent.click(screen.getAllByRole('button', { name: 'retry' })[0]!)
+      await waitFor(() => expect(exportar()).toBeEnabled())
+      expect(vigias.size).toBe(1)
     })
 
     it('si «Activos» no se pudo confirmar, no enseña esas filas: dice que no cargó, con «Reintentar» (Codex r4 · H4)', async () => {
