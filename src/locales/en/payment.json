@@ -243,6 +243,8 @@
     "APP": "App",
     "PHONE": "Phone",
     "DASHBOARD_TEST": "Test Payment",
+    "SDK": "SDK",
+    "DELIVERY_PLATFORM": "Delivery app",
     "OTHER": "Other",
     "UNKNOWN": "Unknown"
   },
