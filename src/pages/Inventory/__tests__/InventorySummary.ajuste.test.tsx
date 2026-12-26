@@ -127,18 +127,74 @@ describe('InventorySummary — ajustar la existencia de un producto una sola vez
     expect(llaves()[1]).toBe(llaves()[0])
   })
 
-  it('en duda no pinta «Nuevo total»: la existencia que se releyó ya puede traer lo recibido; con otra cantidad vuelve', async () => {
+  it.each([
+    ['RECEIVE', '5', 'stockOverview.adjust.newTotal'],
+    ['COUNT', '12', 'stockOverview.adjust.difference'],
+  ])('en duda (%s) no pinta la cuenta nueva: la existencia que se releyó ya puede traer lo recibido', async (tipo, cuantos, cuenta) => {
     mocks.adjust.mockImplementationOnce(async () => {
-      mocks.products.mockResolvedValue(agua(15))
+      mocks.products.mockResolvedValue(agua(14))
+      throw sinRespuesta()
+    })
+    await pintar()
+    accion(tipo)
+    cantidad(cuantos)
+    expect(within(ventana()!).getByText(cuenta)).toBeInTheDocument()
+    await tocar()
+    await waitFor(() => expect(within(ventana()!).queryByText(cuenta)).not.toBeInTheDocument())
+  })
+
+  it('🔴 mientras guarda y mientras hay duda, lo capturado no se puede cambiar: sólo se repite lo mismo o se cancela', async () => {
+    let fallar!: (e: unknown) => void
+    mocks.adjust.mockImplementationOnce(() => new Promise((_, no) => (fallar = no)))
+    await pintar()
+    cantidad('5')
+    await tocar()
+    const campos = () => [...within(ventana()!).getAllByRole('combobox'), ...within(ventana()!).getAllByRole('spinbutton')]
+    expect(campos().length).toBeGreaterThanOrEqual(4)
+    campos().forEach(c => expect(c).toBeDisabled())
+    expect(ventana()).not.toHaveAttribute('data-en-duda')
+    await act(async () => fallar(sinRespuesta()))
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    campos().forEach(c => expect(c).toBeDisabled())
+    expect(within(ventana()!).getByText('rawMaterials.messages.stockAdjustEnDuda')).toBeInTheDocument()
+    expect(ventana()).toHaveAttribute('data-en-duda')
+    // Un toque perdido en la página no se la lleva: se cierra con «Cancelar» o Escape.
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
+    expect(ventana()).not.toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'stockOverview.adjust.cancel' }))
+    await waitFor(() => expect(ventana()).toBeNull())
+    await abrir()
+    campos().forEach(c => expect(c).toBeEnabled())
+  })
+
+  it('🔴 la lista se relee y el renglón ya no sale (otro filtro, otra página): la ventana sigue, y repetir no lo suma dos veces', async () => {
+    mocks.adjust.mockImplementationOnce(async () => {
+      mocks.products.mockResolvedValue([])
       throw sinRespuesta()
     })
     await pintar()
     cantidad('5')
-    expect(within(ventana()!).getByText('stockOverview.adjust.newTotal').parentElement).toHaveTextContent('15')
     await tocar()
-    await waitFor(() => expect(within(ventana()!).queryByText('stockOverview.adjust.newTotal')).not.toBeInTheDocument())
-    cantidad('6')
-    expect(within(ventana()!).getByText('stockOverview.adjust.newTotal').parentElement).toHaveTextContent('21')
+    await waitFor(() => expect(document.querySelector('[data-tour="stock-edit-trigger"]')).toBeNull())
+    expect(within(ventana()!).getAllByPlaceholderText('0')[0]).toHaveValue(5)
+    await tocar()
+    expect(llaves()[1]).toBe(llaves()[0])
+    expect(cuerpos()[1]).toEqual(cuerpos()[0])
+  })
+
+  it('si la ventana se cerró antes de saber, el aviso no pide tocar «Guardar» otra vez', async () => {
+    let fallar!: (e: unknown) => void
+    mocks.adjust.mockImplementationOnce(() => new Promise((_, no) => (fallar = no)))
+    await pintar()
+    cantidad('5')
+    await tocar()
+    fireEvent.keyDown(ventana()!, { key: 'Escape' })
+    await waitFor(() => expect(ventana()).toBeNull())
+    await act(async () => fallar(sinRespuesta()))
+    await waitFor(() => expect(avisos()).toEqual([EN_DUDA]))
+    expect(mocks.toast.mock.calls[0][0].description).toBe('rawMaterials.messages.stockAdjustEnDudaCerrada')
   })
 
   it('🔴 merma: repetir tras perder la respuesta lleva el mismo folio', async () => {
@@ -180,18 +236,16 @@ describe('InventorySummary — ajustar la existencia de un producto una sola vez
     expect(llaves()[1]).toBe(llaves()[0])
   })
 
-  it('otra ventana, u otra cantidad, es otro ajuste', async () => {
-    mocks.adjust.mockRejectedValueOnce(sinRespuesta())
+  it('otra ventana es otro ajuste, aunque diga lo mismo', async () => {
     await pintar()
     cantidad('5')
     await tocar()
-    cantidad('6')
-    await tocar()
     await waitFor(() => expect(ventana()).toBeNull())
     await abrir()
-    cantidad('6')
+    expect(within(ventana()!).getAllByPlaceholderText('0')[0]).toHaveValue(null)
+    cantidad('5')
     await tocar()
-    expect(new Set(llaves()).size).toBe(3)
+    expect(new Set(llaves()).size).toBe(2)
   })
 
   it('un rechazo claro dice que falló, conserva lo tecleado y el siguiente intento es otro ajuste', async () => {

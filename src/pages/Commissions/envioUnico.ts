@@ -116,6 +116,8 @@ export function useEnvioUnico({ laDudaManda = false } = {}) {
       pendientes.delete(huella)
       return resultado
     } finally {
+      // Un rechazo definitivo no deja nada pendiente: vacía, sólo empujaría fuera del tope a una que sí quedó en duda.
+      if (claves.size === 0) pendientes.delete(huella)
       enVuelo.current = false
       setEnviando(false)
     }

@@ -31,6 +31,7 @@ vi.mock('@/hooks/use-unit-translation', () => ({
   useUnitTranslation: () => ({ formatUnitWithQuantity: (_q: number, unit: string) => unit.toLowerCase() }),
 }))
 const adjustStock = vi.fn()
+const onOpenChange = vi.fn()
 vi.mock('@/services/inventory.service', async importOriginal => {
   const mod = await importOriginal<typeof import('@/services/inventory.service')>()
   return { ...mod, rawMaterialsApi: { ...mod.rawMaterialsApi, adjustStock: (...a: unknown[]) => adjustStock(...a) } }
@@ -45,18 +46,19 @@ function renderDialog(stock = 1) {
   const rawMaterial = harina(stock)
   const ui = (open: boolean) => (
     <QueryClientProvider client={qc}>
-      <AdjustStockDialog open={open} onOpenChange={() => {}} rawMaterial={rawMaterial} />
+      <AdjustStockDialog open={open} onOpenChange={onOpenChange} rawMaterial={rawMaterial} />
     </QueryClientProvider>
   )
   const utils = render(ui(true))
   // El Dialog de Radix se monta en un portal (document.body), fuera de `container`.
   const guardar = () => utils.baseElement.querySelector('button[type="submit"]') as HTMLButtonElement
   // Como en RawMaterials.tsx: el diálogo NO se desmonta al cerrarse; sólo cambia `open`.
+  const cerrar = () => utils.rerender(ui(false))
   const reabrir = () => {
-    utils.rerender(ui(false))
+    cerrar()
     utils.rerender(ui(true))
   }
-  return { guardar, reabrir, formulario: () => guardar().closest('form') as HTMLFormElement }
+  return { guardar, cerrar, reabrir, formulario: () => guardar().closest('form') as HTMLFormElement }
 }
 const cantidad = (value: string) => fireEvent.change(screen.getByRole('spinbutton'), { target: { value } })
 
@@ -113,6 +115,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
       adjustStock.mockReset()
       adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: { id: 'rm9' } } })
       toast.mockReset()
+      onOpenChange.mockReset()
     })
     const llaves = () => adjustStock.mock.calls.map(c => c[3])
 
@@ -205,6 +208,50 @@ describe('AdjustStockDialog (ingredientes)', () => {
       await user.click(guardar())
       await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(2))
       expect(llaves()[1]).not.toBe(llaves()[0])
+    })
+
+    it('🔴 código r3: en duda lo capturado no se puede cambiar (otra cantidad entraría aparte); al reabrir, sí', async () => {
+      adjustStock.mockRejectedValueOnce(new Error('Network Error'))
+      const user = userEvent.setup()
+      const { guardar, reabrir } = renderDialog()
+      cantidad('5')
+      await user.click(guardar())
+      await waitFor(() => expect(guardar()).toBeEnabled())
+      expect(screen.getByRole('spinbutton')).toBeDisabled()
+      expect(screen.getByRole('combobox', { name: 'adjustmentType' })).toBeDisabled()
+      expect(screen.getByText(es.rawMaterials.messages.stockAdjustEnDuda)).toBeInTheDocument()
+      reabrir()
+      expect(screen.getByRole('spinbutton')).toBeEnabled()
+      expect(screen.queryByText(es.rawMaterials.messages.stockAdjustEnDuda)).not.toBeInTheDocument()
+    })
+
+    it('la respuesta de un ajuste cuya ventana se cerró no borra lo que se captura en la que se abrió después', async () => {
+      let contestar!: (r: unknown) => void
+      adjustStock.mockImplementationOnce(() => new Promise(si => (contestar = si)))
+      const user = userEvent.setup()
+      const { guardar, reabrir } = renderDialog()
+      cantidad('5')
+      await user.click(guardar())
+      reabrir()
+      await act(async () => contestar({ data: { success: true, data: { id: 'rm9' } } }))
+      cantidad('7')
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: es.rawMaterials.messages.stockAdjusted })))
+      expect(onOpenChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('spinbutton')).toHaveValue(7)
+    })
+
+    it('si se cerró antes de saber, el aviso no pide tocar «Guardar» otra vez', async () => {
+      let fallar!: (e: unknown) => void
+      adjustStock.mockImplementationOnce(() => new Promise((_, no) => (fallar = no)))
+      const user = userEvent.setup()
+      const { guardar, cerrar } = renderDialog()
+      cantidad('5')
+      await user.click(guardar())
+      cerrar()
+      await act(async () => fallar(new Error('Network Error')))
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: es.rawMaterials.messages.stockAdjustEnDudaCerrada })),
+      )
     })
 
     it('cerrar y volver a abrir la ventana es otro ajuste: otra llave', async () => {

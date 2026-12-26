@@ -2,7 +2,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import DataTable from '@/components/data-table'
@@ -25,7 +25,7 @@ import { AlertTriangle, ChevronDown, Download, HelpCircle, Loader2, MoreHorizont
 import { useStockAdjustmentTour } from '@/hooks/useStockAdjustmentTour'
 import { useInventoryWelcomeTour } from '@/hooks/useInventoryWelcomeTour'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { useToast } from '@/hooks/use-toast'
@@ -84,6 +84,9 @@ export default function InventorySummary() {
   const [activeTab, setActiveTab] = useState('physical')
   const [labelModalOpen, setLabelModalOpen] = useState(false)
   const [adjustIngredient, setAdjustIngredient] = useState<RawMaterial | null>(null)
+  // El producto que se está ajustando. Su ventanita vive aquí y no en el renglón: al releer la lista el renglón puede irse (otro filtro,
+  // otra página), y con él se iba la ventana que pide tocar «Guardar» otra vez (hz:5b427945:D2).
+  const [ajustando, setAjustando] = useState<{ apertura: string; fila: StockOverviewRow } | null>(null)
   const [isExporting, setIsExporting] = useState(false)
 
   // Fetch real products with inventory data
@@ -377,13 +380,24 @@ export default function InventorySummary() {
           if (item.__familia) return <span className="text-muted-foreground">{item.stock}</span>
 
           if (isProductRow(item)) {
-            const product = item.source
             return (
               <PermissionGate
                 permission="inventory:adjust"
                 fallback={<span className="text-muted-foreground">{item.stock}</span>}
               >
-                <StockEditPopover productId={product.id} currentStock={item.stock} defaultUnitCost={item.cost ?? undefined} />
+                <Button
+                  data-tour="stock-edit-trigger"
+                  data-stock-kind="product"
+                  data-fila={item.id}
+                  variant="outline"
+                  size="sm"
+                  aria-haspopup="dialog"
+                  className="h-8 w-20 justify-between"
+                  onClick={() => setAjustando(a => (a?.fila.id === item.id ? null : { apertura: crypto.randomUUID(), fila: item }))}
+                >
+                  {item.stock}
+                  <ChevronDown className="h-3 w-3 opacity-50" />
+                </Button>
               </PermissionGate>
             )
           }
@@ -806,6 +820,15 @@ export default function InventorySummary() {
         />
       )}
 
+      {ajustando && (
+        <StockEditPopover
+          key={ajustando.apertura}
+          apertura={ajustando.apertura}
+          fila={productPhysicalRows.find(r => r.id === ajustando.fila.id) ?? ajustando.fila}
+          onClose={() => setAjustando(a => (a?.apertura === ajustando.apertura ? null : a))}
+        />
+      )}
+
       <AdjustStockDialog
         open={!!adjustIngredient}
         onOpenChange={open => {
@@ -818,30 +841,33 @@ export default function InventorySummary() {
   )
 }
 
-function StockEditPopover({
-  productId,
-  currentStock,
-  defaultUnitCost,
-}: {
-  productId: string
-  currentStock: number
-  defaultUnitCost?: number
-}) {
+const triggerDe = (filaId: string) => document.querySelector(`[data-tour="stock-edit-trigger"][data-fila="${CSS.escape(filaId)}"]`)
+
+/** El ajuste rápido de UN producto; cada vez que se abre es otra instancia (`key`), y se desmonta al cerrar. */
+function StockEditPopover({ apertura, fila, onClose }: { apertura: string; fila: StockOverviewRow; onClose: () => void }) {
+  const productId = (fila.source as InventoryProduct).id
+  const currentStock = fila.stock
   const { t, i18n } = useTranslation('inventory')
   const { venueId } = useCurrentVenue()
   const { toast } = useToast()
   const queryClient = useQueryClient()
-  const [open, setOpen] = useState(false)
   const [action, setAction] = useState<SummaryStockAction>('RECEIVE')
   const [amount, setAmount] = useState<string>('')
-  const [unitCost, setUnitCost] = useState(defaultUnitCost?.toString() || '')
+  const [unitCost, setUnitCost] = useState(fila.cost?.toString() || '')
   const [supplierId, setSupplierId] = useState('')
+
+  // Pegada a su número mientras el renglón se vea; si ya no, se queda donde estaba.
+  const [ancla] = useState(() => {
+    let ultimo = new DOMRect()
+    const getBoundingClientRect = () => (ultimo = triggerDe(fila.id)?.getBoundingClientRect() ?? ultimo)
+    return { current: { getBoundingClientRect, contextElement: triggerDe(fila.id) ?? undefined } }
+  })
 
   // Fetch suppliers for the venue
   const { data: suppliersResponse } = useQuery({
     queryKey: ['suppliers', venueId],
     queryFn: () => supplierService.getSuppliers(venueId!),
-    enabled: !!venueId && open,
+    enabled: !!venueId,
   })
 
   // Extract suppliers array from response (API returns { data: [...] })
@@ -857,19 +883,24 @@ function StockEditPopover({
     [suppliers]
   )
 
-  // Una llave por ajuste, como en `AdjustStockDialog` (hz:5b427945:D2): es de ESTA ventana abierta y de lo que se guarda. La ventana se
-  // cierra cuando el SERVIDOR contesta que sí, no al tocar «Guardar»: si la respuesta se pierde, repetir lo mismo no entra dos veces.
+  // Una llave por ventana abierta, como en `AdjustStockDialog` (hz:5b427945:D2). Se cierra cuando el SERVIDOR contesta que sí, no al tocar
+  // «Guardar». Mientras se guarda o no se sabe si entró, lo capturado no se puede cambiar: sólo se repite lo mismo, que no entra dos veces,
+  // o se cancela.
   const { enviar, enviando } = useEnvioUnico({ laDudaManda: true })
-  const apertura = useRef('')
-  // Lo capturado y el cuerpo que salió con eso. Se reusa mientras siga en duda: un recuento manda la DIFERENCIA contra la existencia que se
-  // veía (y ésa se relee), y una merma estrena folio cada vez que se arma.
-  const enviado = useRef<{ capturado: string; payload: AdjustInventoryStockDto } | null>(null)
-  const capturado = JSON.stringify([action, amount, unitCost, supplierId])
-  // Lo capturado que quedó en duda: la existencia releída ya puede traerlo, y volver a sumarlo (o restarlo) en la vista previa sería mentira.
-  const [enDuda, setEnDuda] = useState('')
-  const sinVistaPrevia = enDuda === capturado
+  const huella = `ajuste:${apertura}`
+  // Lo que salió y quedó en duda se repite TAL CUAL: un recuento manda la diferencia contra la existencia que se veía (y ésa se relee), y
+  // una merma estrena folio cada vez que se arma.
+  const enviado = useRef<AdjustInventoryStockDto | null>(null)
+  const [enDuda, setEnDuda] = useState(false)
+  const cerrada = useRef(false)
+  useEffect(() => {
+    cerrada.current = false
+    return () => {
+      cerrada.current = true
+    }
+  }, [])
   const ajuste = useMutation({
-    mutationFn: ({ payload, huella }: { payload: AdjustInventoryStockDto; huella: string; apertura: string }) =>
+    mutationFn: (payload: AdjustInventoryStockDto) =>
       enviar(huella, paso =>
         paso('ajuste', async clave => {
           const respuesta = await inventoryApi.adjustStock(venueId!, productId, payload, clave)
@@ -878,7 +909,7 @@ function StockEditPopover({
           return respuesta
         }),
       ),
-    onSuccess: (respuesta, { payload, apertura: laSuya }) => {
+    onSuccess: (respuesta, payload) => {
       if (respuesta === undefined) return // otro toque con el primero en vuelo: no es un «guardado»
       const waste = readWasteSummary(respuesta.data)
       const unrecorded = waste ? Number(waste.unrecorded) : 0
@@ -889,13 +920,13 @@ function StockEditPopover({
           : {}),
       })
       releerExistencias(payload)
-      if (apertura.current === laSuya) setOpen(false)
+      onClose()
     },
-    onError: (error, { payload, huella }) => {
+    onError: (error, payload) => {
       if (quedoPendiente(huella)) {
+        setEnDuda(true)
         releerExistencias(payload)
-        setEnDuda(enviado.current?.capturado ?? '')
-        toast(avisoEnDuda(error, t))
+        toast(avisoEnDuda(error, t, cerrada.current))
         return
       }
       enviado.current = null
@@ -907,20 +938,6 @@ function StockEditPopover({
     // Una merma también mueve el Historial y la lista de «Mermas».
     if (payload.type === 'LOSS') invalidateWasteQueries(queryClient, venueId!, target)
     else invalidateStockOverviewQueries(queryClient, venueId!, target)
-  }
-
-  // Reset to defaults when opening
-  const handleOpenChange = (isOpen: boolean) => {
-    if (isOpen) {
-      apertura.current = crypto.randomUUID()
-      enviado.current = null
-      setEnDuda('')
-      setAmount('')
-      setUnitCost(defaultUnitCost?.toString() || '')
-      setSupplierId('')
-      setAction('RECEIVE')
-    }
-    setOpen(isOpen)
   }
 
   // Calculate new total for preview
@@ -965,38 +982,24 @@ function StockEditPopover({
     // For other actions: send the quantity as-is (already represents delta)
     const finalQty = action === 'COUNT' ? qty - currentStock : qty
 
-    if (enviado.current?.capturado !== capturado) {
-      enviado.current = { capturado, payload: buildSummaryAdjustment(action, finalQty, { unitCost: parsedUnitCost, supplier: supplierName }) }
-    }
-    const { payload } = enviado.current
-    ajuste.mutate({
-      payload,
-      apertura: apertura.current,
-      huella: `ajuste:${apertura.current}:${venueId}:${productId}:${JSON.stringify(payload)}`,
-    })
+    enviado.current ??= buildSummaryAdjustment(action, finalQty, { unitCost: parsedUnitCost, supplier: supplierName })
+    ajuste.mutate(enviado.current)
   }
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild>
-        <Button
-          data-tour="stock-edit-trigger"
-          data-stock-kind="product"
-          variant="outline"
-          size="sm"
-          className="h-8 w-20 justify-between"
-        >
-          {currentStock}
-          <ChevronDown className="h-3 w-3 opacity-50" />
-        </Button>
-      </PopoverTrigger>
+    <Popover open onOpenChange={abierta => !abierta && onClose()}>
+      <PopoverAnchor virtualRef={ancla} />
       <PopoverContent
         className="w-80 p-4"
         data-tour="stock-edit-popover"
+        data-en-duda={enDuda ? '' : undefined}
         onInteractOutside={e => {
+          // El toque en su propio número la cierra ahí mismo (lo alterna su botón): cerrarla aquí también la volvería a abrir.
+          if (triggerDe(fila.id)?.contains(e.target as Node)) e.preventDefault()
           // Keep popover open while an onboarding tour is active.
           // driver.js overlay clicks would otherwise close the Radix popover.
-          if (document.body.classList.contains('tour-active')) {
+          // En duda tampoco se la lleva un toque perdido: se cierra con «Cancelar» o Escape.
+          if (enDuda || document.body.classList.contains('tour-active')) {
             e.preventDefault()
           }
         }}
@@ -1007,110 +1010,112 @@ function StockEditPopover({
         }}
       >
         <div className="space-y-4">
-          <div className="space-y-2" data-tour="stock-edit-action">
-            <Label>{t('stockOverview.adjust.action')}</Label>
-            <Select value={action} onValueChange={(v: any) => setAction(v)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="RECEIVE">{t('stockOverview.adjust.receive')}</SelectItem>
-                <SelectItem value="COUNT">{t('stockOverview.adjust.count')}</SelectItem>
-                <SelectItem value="DAMAGE">{t('stockOverview.adjust.damage')}</SelectItem>
-                <SelectItem value="THEFT">{t('stockOverview.adjust.theft')}</SelectItem>
-                <SelectItem value="LOSS">{t('stockOverview.adjust.loss')}</SelectItem>
-                <SelectItem value="RETURN">{t('stockOverview.adjust.return')}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">{t('stockOverview.adjust.onHand')}</span>
-            <span className="font-medium">{currentStock}</span>
-          </div>
-
-          <div className="space-y-2" data-tour="stock-edit-quantity">
-            <Label>
-              {action === 'COUNT'
-                ? t('stockOverview.adjust.newTotal')
-                : ['RECEIVE', 'RETURN'].includes(action)
-                  ? t('stockOverview.adjust.toAdd')
-                  : t('stockOverview.adjust.toSubtract')}
-            </Label>
-            <Input type="number" className="text-right" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" />
-          </div>
-
-          {/* For COUNT: show Diferencia. For others: show Nuevo total */}
-          {action === 'COUNT' ? (
-            <div className="flex justify-between text-sm pt-2 border-t">
-              <span className="font-medium">{t('stockOverview.adjust.difference')}</span>
-              <span className={`font-bold ${numAmount - currentStock >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                {numAmount - currentStock >= 0 ? '+' : ''}{numAmount - currentStock}
-              </span>
+          <fieldset disabled={enviando || enDuda} className="min-w-0 space-y-4">
+            <div className="space-y-2" data-tour="stock-edit-action">
+              <Label>{t('stockOverview.adjust.action')}</Label>
+              <Select value={action} onValueChange={(v: any) => setAction(v)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="RECEIVE">{t('stockOverview.adjust.receive')}</SelectItem>
+                  <SelectItem value="COUNT">{t('stockOverview.adjust.count')}</SelectItem>
+                  <SelectItem value="DAMAGE">{t('stockOverview.adjust.damage')}</SelectItem>
+                  <SelectItem value="THEFT">{t('stockOverview.adjust.theft')}</SelectItem>
+                  <SelectItem value="LOSS">{t('stockOverview.adjust.loss')}</SelectItem>
+                  <SelectItem value="RETURN">{t('stockOverview.adjust.return')}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-          ) : (
-            !sinVistaPrevia && (
+
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">{t('stockOverview.adjust.onHand')}</span>
+              <span className="font-medium">{currentStock}</span>
+            </div>
+
+            <div className="space-y-2" data-tour="stock-edit-quantity">
+              <Label>
+                {action === 'COUNT'
+                  ? t('stockOverview.adjust.newTotal')
+                  : ['RECEIVE', 'RETURN'].includes(action)
+                    ? t('stockOverview.adjust.toAdd')
+                    : t('stockOverview.adjust.toSubtract')}
+              </Label>
+              <Input type="number" className="text-right" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" />
+            </div>
+
+            {/* For COUNT: show Diferencia. For others: show Nuevo total. En duda, ninguna: la existencia releída ya puede traer este ajuste. */}
+            {enDuda ? null : action === 'COUNT' ? (
+              <div className="flex justify-between text-sm pt-2 border-t">
+                <span className="font-medium">{t('stockOverview.adjust.difference')}</span>
+                <span className={`font-bold ${numAmount - currentStock >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                  {numAmount - currentStock >= 0 ? '+' : ''}{numAmount - currentStock}
+                </span>
+              </div>
+            ) : (
               <div className="flex justify-between text-sm pt-2 border-t">
                 <span className="font-medium">{t('stockOverview.adjust.newTotal')}</span>
                 <span className="font-bold">{newTotal}</span>
               </div>
-            )
-          )}
+            )}
 
-          {/* Es una vista PREVIA: todavía no se guardó nada. El texto va en futuro — el del
-              resultado («quedaron registrados») sólo se usa cuando el servidor ya respondió. */}
-          {isLossAction && !sinVistaPrevia && lossPreview.unrecorded > 0 && (
-            <p className="text-xs text-muted-foreground">{t('waste.unrecordedPreviewShort', { quantity: lossPreview.unrecorded })}</p>
-          )}
+            {/* Es una vista PREVIA: todavía no se guardó nada. El texto va en futuro — el del
+                resultado («quedaron registrados») sólo se usa cuando el servidor ya respondió. */}
+            {isLossAction && !enDuda && lossPreview.unrecorded > 0 && (
+              <p className="text-xs text-muted-foreground">{t('waste.unrecordedPreviewShort', { quantity: lossPreview.unrecorded })}</p>
+            )}
 
-          {/* Only show cost/supplier fields for RECEIVE and RETURN */}
-          {['RECEIVE', 'RETURN'].includes(action) && (
-            <>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-1">
-                    {t('stockOverview.adjust.unitCost')} <span className="text-destructive">*</span>
-                  </Label>
-                  <Input
-                    type="number"
-                    placeholder="0.00"
-                    value={unitCost}
-                    onChange={e => setUnitCost(e.target.value)}
-                    className={!unitCost ? 'border-destructive' : ''}
-                  />
+            {/* Only show cost/supplier fields for RECEIVE and RETURN */}
+            {['RECEIVE', 'RETURN'].includes(action) && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2">
+                    <Label className="flex items-center gap-1">
+                      {t('stockOverview.adjust.unitCost')} <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      type="number"
+                      placeholder="0.00"
+                      value={unitCost}
+                      onChange={e => setUnitCost(e.target.value)}
+                      className={!unitCost ? 'border-destructive' : ''}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="flex items-center gap-1">
+                      {t('stockOverview.adjust.supplier')} <Star className="h-3 w-3 text-blue-500 fill-blue-500" />
+                    </Label>
+                    <SearchableSelect
+                      options={supplierOptions}
+                      value={supplierId}
+                      onValueChange={setSupplierId}
+                      placeholder={t('stockOverview.adjust.select')}
+                      searchPlaceholder={t('stockOverview.adjust.searchSupplier')}
+                      emptyMessage={t('stockOverview.adjust.noSuppliers')}
+                      searchThreshold={3}
+                    />
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-1">
-                    {t('stockOverview.adjust.supplier')} <Star className="h-3 w-3 text-blue-500 fill-blue-500" />
-                  </Label>
-                  <SearchableSelect
-                    options={supplierOptions}
-                    value={supplierId}
-                    onValueChange={setSupplierId}
-                    placeholder={t('stockOverview.adjust.select')}
-                    searchPlaceholder={t('stockOverview.adjust.searchSupplier')}
-                    emptyMessage={t('stockOverview.adjust.noSuppliers')}
-                    searchThreshold={3}
-                  />
-                </div>
-              </div>
 
-              {/* Show total cost when unit cost is provided */}
-              {parsedUnitCost && numAmount > 0 && (
-                <div className="flex justify-between text-sm pt-2 border-t">
-                  <span className="text-muted-foreground">{t('stockOverview.adjust.totalCost')}</span>
-                  <span className="font-medium">${(numAmount * parsedUnitCost).toFixed(2)}</span>
-                </div>
-              )}
+                {/* Show total cost when unit cost is provided */}
+                {parsedUnitCost && numAmount > 0 && (
+                  <div className="flex justify-between text-sm pt-2 border-t">
+                    <span className="text-muted-foreground">{t('stockOverview.adjust.totalCost')}</span>
+                    <span className="font-medium">${(numAmount * parsedUnitCost).toFixed(2)}</span>
+                  </div>
+                )}
 
-              {!unitCost && (
-                <p className="text-xs text-destructive">{action === 'RETURN' ? t('stockOverview.adjust.costRequiredReturn') : t('stockOverview.adjust.costRequiredReceive')}</p>
-              )}
-            </>
-          )}
+                {!unitCost && (
+                  <p className="text-xs text-destructive">{action === 'RETURN' ? t('stockOverview.adjust.costRequiredReturn') : t('stockOverview.adjust.costRequiredReceive')}</p>
+                )}
+              </>
+            )}
+          </fieldset>
+
+          {enDuda && <p className="text-xs text-destructive">{t('rawMaterials.messages.stockAdjustEnDuda')}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" size="sm" onClick={() => handleOpenChange(false)} disabled={enviando}>
+            <Button variant="ghost" size="sm" onClick={onClose} disabled={enviando}>
               {t('stockOverview.adjust.cancel')}
             </Button>
             <Button data-tour="stock-edit-save" size="sm" onClick={handleSave} disabled={!canSave || enviando}>

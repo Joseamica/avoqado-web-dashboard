@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -76,8 +76,9 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
   const isWaste = adjustmentType === 'SPOILAGE'
 
   useEffect(() => {
+    aperturaDelAjuste.current = open ? crypto.randomUUID() : ''
+    setEnDuda(false)
     if (open) {
-      aperturaDelAjuste.current = crypto.randomUUID()
       reset(EMPTY_FORM)
       restart()
     }
@@ -88,11 +89,12 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
   // viaja con el envío: uno que quedó en pausa sin red no cae en el que se abrió después.
   const { enviar: enviarAjuste, enviando } = useEnvioUnico({ laDudaManda: true })
   const aperturaDelAjuste = useRef('')
+  const [enDuda, setEnDuda] = useState(false)
   const releerExistencias = (id: string) => {
     if (venueId) invalidateStockOverviewQueries(queryClient, venueId, { kind: 'ingredient', id })
   }
   const adjustStockMutation = useMutation({
-    mutationFn: ({ data, id, huella }: { data: AdjustStockDto; id: string; huella: string }) =>
+    mutationFn: ({ data, id, huella }: { data: AdjustStockDto; id: string; huella: string; apertura: string }) =>
       enviarAjuste(huella, paso =>
         paso('ajuste', async clave => {
           const respuesta = await rawMaterialsApi.adjustStock(venueId, id, data, clave)
@@ -101,7 +103,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
           return respuesta
         }),
       ),
-    onSuccess: (resultado, { id }) => {
+    onSuccess: (resultado, { id, apertura }) => {
       // Un segundo envío mientras el primero sigue en vuelo no hace nada (`useEnvioUnico`): no es un «guardado».
       if (resultado === undefined) return
       releerExistencias(id)
@@ -109,14 +111,17 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
         title: t('rawMaterials.messages.stockAdjusted'),
         variant: 'default',
       })
+      if (aperturaDelAjuste.current !== apertura) return // ya se abrió otra: lo que se está capturando ahí no se toca
       onOpenChange(false)
       reset(EMPTY_FORM)
     },
-    onError: (error: any, { id, huella }) => {
+    onError: (error: any, { id, huella, apertura }) => {
       // Un intento sin respuesta (o con 5xx) pudo entrar: se dice así, y que repetir lo mismo no lo suma dos veces.
       if (quedoPendiente(huella)) {
+        const cerrada = aperturaDelAjuste.current !== apertura
+        if (!cerrada) setEnDuda(true)
         releerExistencias(id)
-        toast(avisoEnDuda(error, t))
+        toast(avisoEnDuda(error, t, cerrada))
         return
       }
       toast({
@@ -140,7 +145,8 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
     }
     const { wasteReason: _wasteReason, ...data } = values
     const { id } = rawMaterial!
-    adjustStockMutation.mutate({ data, id, huella: `ajuste:${aperturaDelAjuste.current}:${venueId}:${id}:${JSON.stringify(data)}` })
+    const apertura = aperturaDelAjuste.current
+    adjustStockMutation.mutate({ data, id, apertura, huella: `ajuste:${apertura}:${venueId}:${id}:${JSON.stringify(data)}` })
   }
 
   if (!rawMaterial) return null
@@ -171,130 +177,139 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="p-4 rounded-lg bg-muted border border-border">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">{t('rawMaterials.fields.currentStock')}</p>
-                <p className="text-2xl font-bold text-foreground">
-                  {currentStock.toFixed(2)} {formatUnitWithQuantity(currentStock, unit)}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-sm text-muted-foreground">{t('rawMaterials.movements.newStock')}</p>
-                <p className={`text-2xl font-bold ${isNegativeStock ? 'text-destructive' : 'text-foreground'}`}>
-                  {newStock.toFixed(2)} {formatUnitWithQuantity(newStock, unit)}
-                </p>
+          {/* Mientras se guarda o no se sabe si entró, no se cambia nada: con otra cantidad sería otro ajuste, encima del primero. */}
+          <fieldset disabled={enviando || enDuda} className="min-w-0 space-y-4">
+            <div className="p-4 rounded-lg bg-muted border border-border">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-muted-foreground">{t('rawMaterials.fields.currentStock')}</p>
+                  <p className="text-2xl font-bold text-foreground">
+                    {currentStock.toFixed(2)} {formatUnitWithQuantity(currentStock, unit)}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm text-muted-foreground">{t('rawMaterials.movements.newStock')}</p>
+                  <p className={`text-2xl font-bold ${isNegativeStock ? 'text-destructive' : 'text-foreground'}`}>
+                    {newStock.toFixed(2)} {formatUnitWithQuantity(newStock, unit)}
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="adjustmentType">{t('rawMaterials.movements.type')} *</Label>
-            <Select name="adjustmentType" value={adjustmentType} onValueChange={value => setValue('type', value as AdjustStockDto['type'])}>
-              <SelectTrigger id="adjustmentType" data-tour="ingredient-adjust-type">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MOVEMENT_TYPE_OPTIONS.map(type => (
-                  <SelectItem key={type.value} value={type.value}>
-                    {t(`rawMaterials.movements.types.${type.value}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {isWaste && (
             <div className="space-y-2">
-              <Label htmlFor="ingredientWasteReason">{t('waste.reason')} *</Label>
-              <WasteReasonSelect
-                id="ingredientWasteReason"
-                value={wasteReason}
-                onChange={code => setValue('wasteReason', code, { shouldValidate: true })}
-              />
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <Label htmlFor="quantity">{isWaste ? t('waste.quantityWasted') : t('rawMaterials.movements.quantity')} *</Label>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={() => setValue('quantity', Number(((quantity || 0) - 1).toFixed(2)))}
+              <Label htmlFor="adjustmentType">{t('rawMaterials.movements.type')} *</Label>
+              <Select
+                name="adjustmentType"
+                value={adjustmentType}
+                onValueChange={value => setValue('type', value as AdjustStockDto['type'])}
               >
-                -
-              </Button>
-              <Input
-                id="quantity"
-                type="number"
-                step="0.01"
-                placeholder="0"
-                data-tour="ingredient-adjust-quantity"
-                {...register('quantity', { required: true, valueAsNumber: true })}
-                className="flex-1 text-center"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={() => setValue('quantity', Number(((quantity || 0) + 1).toFixed(2)))}
-              >
-                +
-              </Button>
+                <SelectTrigger id="adjustmentType" data-tour="ingredient-adjust-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {MOVEMENT_TYPE_OPTIONS.map(type => (
+                    <SelectItem key={type.value} value={type.value}>
+                      {t(`rawMaterials.movements.types.${type.value}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {isWaste ? tCommon('subtract') : quantity > 0 ? tCommon('add') : quantity < 0 ? tCommon('subtract') : ''}{' '}
-              {Math.abs(quantity || 0).toFixed(2)} {formatUnitWithQuantity(Math.abs(quantity || 0), unit)}
-            </p>
-            {errors.quantity && <p className="text-xs text-destructive">{t('validation.required')}</p>}
-            {wasteQuantityIsZero && <p className="text-xs text-destructive">{t('waste.quantityMinimum')}</p>}
-            {usageAddsStock && <p className="text-xs text-destructive">{t('validation.usageAddsStock')}</p>}
-          </div>
 
-          {isNegativeStock && (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertDescription>{t('validation.negativeStockWarning')}</AlertDescription>
-            </Alert>
-          )}
+            {isWaste && (
+              <div className="space-y-2">
+                <Label htmlFor="ingredientWasteReason">{t('waste.reason')} *</Label>
+                <WasteReasonSelect
+                  id="ingredientWasteReason"
+                  value={wasteReason}
+                  onChange={code => setValue('wasteReason', code, { shouldValidate: true })}
+                />
+              </div>
+            )}
 
-          {isWaste && wastePreview.unrecorded > 0 && (
-            <Alert>
-              <Info className="h-4 w-4" />
-              <AlertDescription>
-                {t('waste.unrecordedWarning', {
-                  available: `${available} ${formatUnitWithQuantity(available, unit)}`,
-                  unrecorded: `${wastePreview.unrecorded} ${formatUnitWithQuantity(wastePreview.unrecorded, unit)}`,
-                })}
-              </AlertDescription>
-            </Alert>
-          )}
+            <div className="space-y-2">
+              <Label htmlFor="quantity">{isWaste ? t('waste.quantityWasted') : t('rawMaterials.movements.quantity')} *</Label>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setValue('quantity', Number(((quantity || 0) - 1).toFixed(2)))}
+                >
+                  -
+                </Button>
+                <Input
+                  id="quantity"
+                  type="number"
+                  step="0.01"
+                  placeholder="0"
+                  data-tour="ingredient-adjust-quantity"
+                  {...register('quantity', { required: true, valueAsNumber: true })}
+                  className="flex-1 text-center"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setValue('quantity', Number(((quantity || 0) + 1).toFixed(2)))}
+                >
+                  +
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {isWaste ? tCommon('subtract') : quantity > 0 ? tCommon('add') : quantity < 0 ? tCommon('subtract') : ''}{' '}
+                {Math.abs(quantity || 0).toFixed(2)} {formatUnitWithQuantity(Math.abs(quantity || 0), unit)}
+              </p>
+              {errors.quantity && <p className="text-xs text-destructive">{t('validation.required')}</p>}
+              {wasteQuantityIsZero && <p className="text-xs text-destructive">{t('waste.quantityMinimum')}</p>}
+              {usageAddsStock && <p className="text-xs text-destructive">{t('validation.usageAddsStock')}</p>}
+            </div>
 
-          {/* Con CUALQUIER tipo elegido: al reabrir, el formulario vuelve a «Ajuste», y la persona tiene
+            {isNegativeStock && (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{t('validation.negativeStockWarning')}</AlertDescription>
+              </Alert>
+            )}
+
+            {isWaste && wastePreview.unrecorded > 0 && (
+              <Alert>
+                <Info className="h-4 w-4" />
+                <AlertDescription>
+                  {t('waste.unrecordedWarning', {
+                    available: `${available} ${formatUnitWithQuantity(available, unit)}`,
+                    unrecorded: `${wastePreview.unrecorded} ${formatUnitWithQuantity(wastePreview.unrecorded, unit)}`,
+                  })}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {/* Con CUALQUIER tipo elegido: al reabrir, el formulario vuelve a «Ajuste», y la persona tiene
               que saber que la merma anterior pudo haber entrado antes de capturar otra cosa. */}
-          {waste.ambiguous && (
-            <Alert>
-              <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>{t('waste.ambiguousHint')}</AlertDescription>
-            </Alert>
-          )}
+            {waste.ambiguous && (
+              <Alert>
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription>{t('waste.ambiguousHint')}</AlertDescription>
+              </Alert>
+            )}
 
-          <div className="space-y-2">
-            <Label htmlFor="reason">{isWaste ? t('waste.notes') : t('rawMaterials.movements.reason')}</Label>
-            <Textarea
-              id="reason"
-              rows={2}
-              {...register('reason')}
-              placeholder={isWaste ? t('waste.notesPlaceholder') : t('rawMaterials.movements.reason')}
-            />
-          </div>
+            <div className="space-y-2">
+              <Label htmlFor="reason">{isWaste ? t('waste.notes') : t('rawMaterials.movements.reason')}</Label>
+              <Textarea
+                id="reason"
+                rows={2}
+                {...register('reason')}
+                placeholder={isWaste ? t('waste.notesPlaceholder') : t('rawMaterials.movements.reason')}
+              />
+            </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="reference">{t('rawMaterials.movements.reference')}</Label>
-            <Input id="reference" {...register('reference')} placeholder={t('rawMaterials.movements.reference')} />
-          </div>
+            <div className="space-y-2">
+              <Label htmlFor="reference">{t('rawMaterials.movements.reference')}</Label>
+              <Input id="reference" {...register('reference')} placeholder={t('rawMaterials.movements.reference')} />
+            </div>
+          </fieldset>
+
+          {enDuda && <p className="text-xs text-destructive">{t('rawMaterials.messages.stockAdjustEnDuda')}</p>}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>

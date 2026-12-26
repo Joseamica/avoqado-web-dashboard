@@ -98,6 +98,9 @@ export interface AdjustStockDto {
   idempotencyKey?: string
 }
 
+/** Un ajuste con su llave. Si el SERVIDOR no contesta en 30 s queda en duda, y repetirlo con la misma llave no lo suma dos veces. */
+const conLlave = (clave?: string) => (clave ? { headers: { 'Idempotency-Key': clave }, timeout: 30_000 } : undefined)
+
 export const rawMaterialsApi = {
   getAll: (venueId: string, filters?: { category?: string; lowStock?: boolean; active?: boolean; search?: string }) =>
     api.get(`/api/v1/dashboard/venues/${venueId}/inventory/raw-materials`, { params: filters }),
@@ -126,7 +129,7 @@ export const rawMaterialsApi = {
     api.post<{ success: boolean; message: string; data: RawMaterial; waste?: WasteSummary }>(
       `/api/v1/dashboard/venues/${venueId}/inventory/raw-materials/${rawMaterialId}/adjust-stock`,
       data,
-      clave ? { headers: { 'Idempotency-Key': clave } } : undefined,
+      conLlave(clave),
     ),
 
   getMovements: (venueId: string, rawMaterialId: string, filters?: { startDate?: string; endDate?: string; limit?: number }) =>
@@ -862,7 +865,7 @@ export const productInventoryApi = {
     }>(
       `/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/adjust-stock`,
       data,
-      clave ? { headers: { 'Idempotency-Key': clave } } : undefined,
+      conLlave(clave),
     ),
 
   // Get movements for QUANTITY product

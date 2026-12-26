@@ -205,6 +205,15 @@ describe('useEnvioUnico', () => {
     expect(claves.niveles).not.toBe('clave-de-antes-de-recargar')
   })
 
+  it('una operación en duda no se olvida aunque después haya cien rechazos de otras', async () => {
+    const envio = renderHook(() => useEnvioUnico({ laDudaManda: true })).result
+    const intentar = (huella: string, error: unknown) =>
+      act(async () => void (await envio.current.enviar(huella, paso => paso('ajuste', () => Promise.reject(error))).catch(() => {})))
+    await intentar('en duda', sinRespuesta())
+    for (let i = 0; i < 100; i++) await intentar(`rechazada ${i}`, conEstado(400))
+    expect(quedoPendiente('en duda')).toBe(true)
+  })
+
   it('quedoEnDuda: sin respuesta o 5xx sí; 4xx no', () => {
     expect(quedoEnDuda(sinRespuesta())).toBe(true)
     expect(quedoEnDuda(conEstado(503))).toBe(true)
