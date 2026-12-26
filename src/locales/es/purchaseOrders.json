@@ -181,6 +181,8 @@
     "enCamino": "Mandando el correo a {{correo}}…",
     "tituloEnDuda": "El correo no se confirmó",
     "tituloNoSalio": "No se pudo mandar el correo",
+    "tituloYaSalio": "No se mandó otro correo",
+    "yaSalio": "El de esta orden ya había salido. Junto al proveedor dice cuándo; si la orden cambió después, toca «Mandar por correo» otra vez.",
     "sinConfirmar": "No pudimos confirmar si el correo salió. Toca «Reintentar»: si ya le llegó, no se le manda otro.",
     "primeroEnDuda": "No pudimos confirmar si salió el correo de tu primer intento.",
     "sinInternet": "Sin internet: el correo no se mandó. Toca «Reintentar» cuando vuelva.",

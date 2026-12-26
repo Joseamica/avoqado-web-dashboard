@@ -270,22 +270,31 @@ it('sin permiso de editar: se lee cómo terminó, sin botón', () => {
   expect(boton('Mandar por correo')).not.toBeInTheDocument()
 })
 
-// Codex r4 #1: la ventana quedó abierta mientras la mandaba desde otra pestaña y luego le cambiaba el precio.
-it('lo que tiene el proveedor es una versión anterior de la orden: no dice «Correo enviado», pide revisarla', async () => {
+// Codex r4 a r6: la ventana quedó abierta mientras la mandaba desde otra pestaña, y quizá la cambió después.
+it('si esa confirmación ya había salido, dice que no se mandó otro; no «Correo enviado» ni que falló', async () => {
   vi.spyOn(api, 'post').mockResolvedValue(
-    contesta({
-      estado: 'ENVIADO',
-      correo: CORREO,
-      ordenCambio: true,
-      correoAlProveedor: info({ revision: 3, ultimo: intento('ENVIADO') }),
-    }),
+    contesta({ estado: 'ENVIADO', correo: CORREO, yaEstaba: true, correoAlProveedor: info({ revision: 3, ultimo: intento('ENVIADO') }) }),
   )
   montar()
   abrir()
   fireEvent.click(boton('Mandar')!)
-  expect(await screen.findByText(/La orden o el correo del proveedor cambiaron/)).toBeTruthy()
-  expect(boton('Reintentar')).toBeNull()
+  expect(await screen.findByText('No se mandó otro correo')).toBeTruthy()
+  expect(screen.getByText(/ya había salido/)).toBeTruthy()
+  expect(boton('common:retry')).toBeNull()
   expect(toast).not.toHaveBeenCalled()
+})
+
+it('«Reintentar» tras una respuesta perdida sí confirma: ése es el que mandó', async () => {
+  vi.spyOn(api, 'post')
+    .mockRejectedValueOnce({ isAxiosError: true, code: 'ERR_NETWORK' })
+    .mockResolvedValue(
+      contesta({ estado: 'ENVIADO', correo: CORREO, yaEstaba: true, correoAlProveedor: info({ revision: 3, ultimo: intento('ENVIADO') }) }),
+    )
+  montar()
+  abrir()
+  fireEvent.click(boton('Mandar')!)
+  fireEvent.click(await screen.findByRole('button', { name: 'common:retry' }))
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: `Correo enviado a ${CORREO}` }))
 })
 
 // Codex r4 #2: el correo del alta falló antes de anotarse.

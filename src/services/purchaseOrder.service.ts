@@ -510,7 +510,8 @@ export const purchaseOrderService = {
         estado: IntentoDeCorreo['estado']
         correo: string
         mensaje?: string
-        /** Lo enviado llevaba otra versión de la orden. */ ordenCambio?: boolean
+        /** No mandó nada: es cómo terminó un envío de antes. */
+        yaEstaba?: boolean
         correoAlProveedor: CorreoAlProveedor
       }
     }>(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/email`, visto, purchaseOrderWriteOptions())
