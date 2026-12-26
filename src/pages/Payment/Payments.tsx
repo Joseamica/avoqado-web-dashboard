@@ -64,6 +64,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { PaymentDrawerContent } from './PaymentDrawerContent'
+import { aBancos } from './aBancos'
 import { ManualPaymentDialog } from '@/components/ManualPaymentDialog/ManualPaymentDialog'
 import { PaymentSourceBadge } from '@/components/PaymentSourceBadge'
 import { ChannelBadge } from '@/components/delivery/ChannelBadge'
@@ -79,7 +80,6 @@ import {
   type PaymentClientFilters,
 } from '@/services/payment.service'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
-import { aBancos } from './aBancos'
 import { paymentCardsForTab, paymentTabCounts, type PaymentStatusTab } from './paymentSummary'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 
