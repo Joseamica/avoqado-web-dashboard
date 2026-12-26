@@ -7,6 +7,7 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { OvertimeApprovalDialog } from '@/pages/Attendance/OvertimeApprovalDialog'
@@ -164,85 +165,172 @@ describe('OvertimeApprovalDialog', () => {
 
   // hz:0e225ce4:D3 · el aviso de un error se quedaba pegado: salía al reabrir y también a la siguiente persona.
   describe('el aviso de un error es de ESE intento', () => {
-    const MARCADO = 'payroll.overtime.approve.action'
+    const AUTORIZAR = 'payroll.overtime.approve.action'
+    const CAMBIAR = 'payroll.overtime.approve.change'
     const CONFLICTO = 'payroll.overtime.approve.conflict'
     const FALLO = 'payroll.overtime.approve.failed'
+    const GUARDANDO = 'common:saving'
     const BETO = { staffVenueId: 'sv2', name: 'Beto' } as any
-    const deBeto = diaDelReporte({ staffVenueId: 'sv2', name: 'Beto', date: '2026-08-25' })
-    const error409 = Object.assign(new Error('409'), { response: { status: 409 } })
-
-    function abrir(dias: any[]) {
+    const ANA = { overtimeApprovedUpdatedAt: null, overtimeFingerprint: 'h1' }
+    const deAna = (over: Partial<any> = {}) => diaDelReporte({ ...ANA, ...over })
+    const deBeto = diaDelReporte({ ...ANA, staffVenueId: 'sv2', name: 'Beto', date: '2026-08-25' })
+    const autorizada = { overtimeApprovedMinutes: 120, overtimeApprovedUpdatedAt: '2026-08-31T10:00:00.000Z' }
+    const http = (status: number) => Object.assign(new Error(String(status)), { response: { status } })
+    const sinRespuesta = new Error('Network Error')
+    const elServidorTiene = (...dias: any[]) =>
       getReport.mockResolvedValue({ rows: dias, graceMinutes: 10, timezone: 'America/Mexico_City' } as any)
+
+    /** Como la usa la pantalla de Nómina: se cierra con su botón y se abre a quien toque. */
+    function abrir(...dias: any[]) {
+      elServidorTiene(...dias)
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      const ventana = (persona: any) => (
+      let poner!: (persona: any) => void
+      function Pantalla() {
+        const [persona, setPersona] = useState<any>(PERSONA)
+        poner = setPersona
+        return (
+          <OvertimeApprovalDialog
+            venueId="venue-1"
+            startDate="2026-08-24"
+            endDate="2026-08-30"
+            persona={persona}
+            onClose={() => setPersona(null)}
+          />
+        )
+      }
+      render(
         <QueryClientProvider client={client}>
-          <OvertimeApprovalDialog venueId="venue-1" startDate="2026-08-24" endDate="2026-08-30" persona={persona} onClose={() => {}} />
-        </QueryClientProvider>
+          <Pantalla />
+        </QueryClientProvider>,
       )
-      const { rerender } = render(ventana(PERSONA))
-      return (persona: any) => rerender(ventana(persona))
+      return {
+        cerrar: () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' }),
+        ver: (persona: any) => act(() => poner(persona)),
+      }
+    }
+
+    /** Un PUT que se contesta cuando la prueba dice. */
+    function pendiente() {
+      let contestar!: { bien: () => void; mal: (e: unknown) => void }
+      approveOvertime.mockImplementationOnce(
+        () => new Promise((si, no) => (contestar = { bien: () => si({} as any), mal: no })) as any,
+      )
+      return {
+        contestar: async (error?: unknown) => {
+          await waitFor(() => expect(contestar).toBeDefined())
+          await act(async () => {
+            if (error) contestar.mal(error)
+            else contestar.bien()
+            await new Promise(r => setTimeout(r, 30))
+          })
+        },
+      }
     }
 
     it('🔴 no le sale a la siguiente persona ni al volver a abrir a la misma', async () => {
-      approveOvertime.mockRejectedValue(error409)
-      const cambiarA = abrir([diaDelReporte(), deBeto])
-      fireEvent.click(await screen.findByText(MARCADO))
+      approveOvertime.mockRejectedValue(http(409))
+      const ventana = abrir(deAna(), deBeto)
+      fireEvent.click(await screen.findByText(AUTORIZAR))
       expect(await screen.findByText(CONFLICTO)).toBeInTheDocument()
 
-      cambiarA(null)
-      cambiarA(BETO)
+      ventana.cerrar()
+      ventana.ver(BETO)
       expect(await screen.findByText('cal:2026-08-25')).toBeInTheDocument()
-      expect(screen.queryByText(CONFLICTO)).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
 
-      cambiarA(null)
-      cambiarA(PERSONA)
+      ventana.cerrar()
+      ventana.ver(PERSONA)
       expect(await screen.findByText('cal:2026-08-24')).toBeInTheDocument()
-      expect(screen.queryByText(CONFLICTO)).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByText(AUTORIZAR)).toBeEnabled()
     })
 
-    it('🔴 un error que llega cuando ya se abrió a otra persona no le sale a ella', async () => {
-      let fallar!: (e: unknown) => void
-      approveOvertime.mockReturnValue(new Promise((_, no) => (fallar = no)) as any)
-      const cambiarA = abrir([diaDelReporte(), deBeto])
-      fireEvent.click(await screen.findByText(MARCADO))
-      cambiarA(null)
-      cambiarA(BETO)
-      expect(await screen.findByText('cal:2026-08-25')).toBeInTheDocument()
+    it('🔴 cerrar y reabrir con el envío en camino no deja mandar otro', async () => {
+      const envio = pendiente()
+      const ventana = abrir(deAna())
+      fireEvent.click(await screen.findByText(AUTORIZAR))
+      ventana.cerrar()
+      ventana.ver(PERSONA)
+      const boton = await screen.findByText(GUARDANDO)
+      expect(boton).toBeDisabled()
+      fireEvent.click(boton)
+      expect(approveOvertime).toHaveBeenCalledTimes(1)
+      // Y si ese envío falla, su aviso sí le toca: es de esta persona.
+      await envio.contestar(http(500))
+      expect(screen.getByRole('alert')).toHaveTextContent(FALLO)
+    })
+
+    it('🔴 con un envío en camino tampoco se autoriza a otra persona, y su error no le sale a ella', async () => {
+      const envio = pendiente()
+      const ventana = abrir(deAna(), deBeto)
+      fireEvent.click(await screen.findByText(AUTORIZAR))
+      ventana.cerrar()
+      ventana.ver(BETO)
+      expect(await screen.findByText(AUTORIZAR)).toBeDisabled()
+      await envio.contestar(http(500))
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByText(AUTORIZAR)).toBeEnabled()
+    })
+
+    it.each([
+      ['se perdió la respuesta', sinRespuesta],
+      ['el reenvío de la red contestó 409', http(409)],
+      ['un intermediario contestó 502', http(502)],
+    ])('🔴 si SÍ quedó autorizada (%s), enseña lo autorizado y no un error', async (_caso, error) => {
+      const envio = pendiente()
+      abrir(deAna())
+      fireEvent.click(await screen.findByText(AUTORIZAR))
+      elServidorTiene(deAna(autorizada))
+      await envio.contestar(error)
+      expect(screen.getByText(/payroll.overtime.approve.current/)).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByText(CAMBIAR)).toBeEnabled()
+    })
+
+    it('🔴 no dice que falló mientras no sepa si quedó', async () => {
+      const envio = pendiente()
+      abrir(deAna())
+      fireEvent.click(await screen.findByText(AUTORIZAR))
+      let leer!: (r: any) => void
+      getReport.mockReturnValue(new Promise(r => (leer = r)) as any)
+      await envio.contestar(sinRespuesta)
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByText(GUARDANDO)).toBeDisabled()
       await act(async () => {
-        fallar(error409)
+        leer({ rows: [deAna()] })
         await new Promise(r => setTimeout(r, 30))
       })
-      expect(screen.queryByText(CONFLICTO)).toBeNull()
+      expect(screen.getByRole('alert')).toHaveTextContent(FALLO)
+      expect(screen.getByText(AUTORIZAR)).toBeEnabled()
     })
 
-    it('🔴 si se perdió la respuesta pero SÍ quedó, enseña lo autorizado y no el error', async () => {
-      abrir([diaDelReporte({ overtimeApprovedUpdatedAt: null })])
-      approveOvertime.mockImplementation(async () => {
-        getReport.mockResolvedValue({
-          rows: [diaDelReporte({ overtimeApprovedMinutes: 120, overtimeApprovedUpdatedAt: '2026-08-31T10:00:00.000Z' })],
-        } as any)
-        throw new Error('Network Error')
-      })
-      fireEvent.click(await screen.findByText(MARCADO))
-      expect(await screen.findByText(/payroll.overtime.approve.current/)).toBeInTheDocument()
-      expect(screen.queryByText(FALLO)).toBeNull()
+    it.each([
+      ['otra persona autorizó lo mismo, sobre una jornada ya cambiada', http(409), { ...autorizada, overtimeFingerprint: 'h2' }],
+      ['otra persona autorizó otros minutos', http(409), { ...autorizada, overtimeApprovedMinutes: 60 }],
+      ['se cambió la checada mientras el envío fallaba', http(500), { overtimeFingerprint: 'h2', overtimeMinutes: 180 }],
+    ])('🔴 %s: lo avisa y no deja firmar hasta cerrar y abrir', async (_caso, error, ahora) => {
+      const envio = pendiente()
+      const ventana = abrir(deAna())
+      fireEvent.click(await screen.findByText(AUTORIZAR))
+      elServidorTiene(deAna(ahora))
+      await envio.contestar(error)
+      expect(screen.getByRole('alert')).toHaveTextContent(CONFLICTO)
+      const boton = screen.getByText(/approve\.(action|change)$/)
+      expect(boton).toBeDisabled()
+
+      ventana.cerrar()
+      ventana.ver(PERSONA)
+      expect(await screen.findByText(/approve\.(action|change)$/)).toBeEnabled()
+      expect(screen.queryByRole('alert')).toBeNull()
     })
 
-    it('si de verdad no quedó, el error sigue a la vista', async () => {
-      approveOvertime.mockRejectedValue(new Error('Network Error'))
-      abrir([diaDelReporte({ overtimeApprovedUpdatedAt: null })])
-      fireEvent.click(await screen.findByText(MARCADO))
-      expect(await screen.findByText(FALLO)).toBeInTheDocument()
-      await waitFor(() => expect(getReport).toHaveBeenCalledTimes(2))
-      expect(screen.getByText(FALLO)).toBeInTheDocument()
-    })
-
-    it('🔴 si alguien cambió la jornada NO se refresca sola: hay que cerrar y abrir, para no firmar horas que nadie miró', async () => {
-      approveOvertime.mockRejectedValue(error409)
-      abrir([diaDelReporte()])
-      fireEvent.click(await screen.findByText(MARCADO))
-      expect(await screen.findByText(CONFLICTO)).toBeInTheDocument()
-      expect(getReport).toHaveBeenCalledTimes(1)
+    it('🔴 un rechazo claro (403) se dice aunque otra persona haya autorizado lo mismo', async () => {
+      const envio = pendiente()
+      abrir(deAna())
+      fireEvent.click(await screen.findByText(AUTORIZAR))
+      elServidorTiene(deAna(autorizada))
+      await envio.contestar(http(403))
+      expect(screen.getByRole('alert')).toBeInTheDocument()
     })
   })
 

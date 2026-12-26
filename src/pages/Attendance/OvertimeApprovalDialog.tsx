@@ -37,8 +37,6 @@ function hm(minutos: number): string {
   return m ? `${h}h ${m}m` : `${h}h`
 }
 
-const esConflicto = (error: unknown) => (error as any)?.response?.status === 409
-
 export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, onClose }: Props) {
   const { t } = useTranslation('attendance')
   const { formatCalendarDate } = useVenueDateTime()
@@ -62,17 +60,19 @@ export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, o
 
   const autorizar = useMutation({
     mutationFn: ({
+      staffVenueId,
       date,
       minutes,
       revision,
       huella,
     }: {
+      staffVenueId: string
       date: string
       minutes: number
       revision: string | null
       huella: string | null
     }) =>
-      attendanceService.approveOvertime(venueId, persona!.staffVenueId, {
+      attendanceService.approveOvertime(venueId, staffVenueId, {
         date,
         minutesApproved: minutes,
         // 🔴 La revisión que se tenía ENFRENTE. Sin ella el servidor rechaza corregir una
@@ -84,34 +84,44 @@ export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, o
         // horas nuevas y nacía «vigente» sin que nadie las hubiera mirado.
         ...(huella ? { expectedSourceFingerprint: huella } : {}),
       }),
-    onSettled: (_datos, error) => {
-      // 🔴 Con 409 NO se refresca aquí: se cierra y se vuelve a abrir, para que un segundo toque
-      // no firme horas que nadie miró.
-      if (esConflicto(error)) return
+    onSettled: () => {
       // El reporte y la nómina leen lo mismo: los dos tienen que refrescarse, o la tabla de
-      // atrás seguiría mostrando el total viejo. También tras un error: si se perdió la
-      // respuesta, pudo haber quedado autorizado.
-      queryClient.invalidateQueries({ queryKey: ['attendance', 'report', venueId, startDate, endDate] })
+      // atrás seguiría mostrando el total viejo. También tras un error: pudo haber quedado.
       queryClient.invalidateQueries({ queryKey: ['attendance', 'payroll', venueId, startDate, endDate] })
+      // Se espera: hasta no saber qué quedó guardado, ni se dice que falló ni se deja enviar otro.
+      return queryClient.invalidateQueries({ queryKey: ['attendance', 'report', venueId, startDate, endDate] })
     },
   })
 
-  // Al cambiar de persona, o al cerrar, se limpian el borrador y el error: si no, los minutos
-  // tecleados para uno, o su aviso en rojo, le saldrían al siguiente.
-  const { reset: olvidarIntento, variables: enviado } = autorizar
+  // Al cambiar de persona se limpia el borrador: si no, los minutos tecleados para uno le
+  // saldrían prellenados al siguiente.
   useEffect(() => {
     setBorrador({})
     setErrorDe({})
-    olvidarIntento()
-  }, [persona?.staffVenueId, olvidarIntento])
+  }, [persona?.staffVenueId])
 
-  // Falló la respuesta, no el guardado: el día ya trae los minutos que se mandaron.
-  const siQuedo = dias.some(
-    d =>
-      d.date === enviado?.date &&
-      d.overtimeApprovedMinutes === enviado.minutes &&
-      d.overtimeApprovedUpdatedAt !== enviado.revision,
-  )
+  // El último envío, si es de quien está abierto: su aviso no le toca a nadie más.
+  const enviado = autorizar.variables?.staffVenueId === persona?.staffVenueId ? autorizar.variables : undefined
+  const fallido = autorizar.isError ? enviado : undefined
+  const status = (autorizar.error as any)?.response?.status
+  const ahora = dias.find(d => d.date === fallido?.date)
+  const mismaJornada = ahora?.overtimeFingerprint === fallido?.huella
+  const mismaRevision = ahora?.overtimeApprovedUpdatedAt === fallido?.revision
+  // Sin respuesta, con un 5xx o con el 409 del reenvío automático de la red, el guardado pudo haber quedado.
+  const siQuedo =
+    (!status || status === 409 || status >= 500) &&
+    mismaJornada &&
+    !mismaRevision &&
+    ahora?.overtimeApprovedMinutes === fallido?.minutes
+  // 🔴 Cambió lo que el gerente tenía enfrente: hay que cerrar y volver a abrir, para que un
+  // segundo toque no firme horas que nadie miró.
+  const cambio = !!fallido && !siQuedo && (status === 409 || !mismaJornada || !mismaRevision)
+
+  function cerrar() {
+    // Con un envío en camino no se olvida: soltaría el botón y dejaría mandar otro.
+    if (!autorizar.isPending) autorizar.reset()
+    onClose()
+  }
 
   function guardar(date: string, medidos: number, revision: string | null, huella: string | null) {
     const crudo = borrador[date]
@@ -127,11 +137,11 @@ export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, o
       return
     }
     setErrorDe(e => ({ ...e, [date]: '' }))
-    autorizar.mutate({ date, minutes, revision, huella })
+    autorizar.mutate({ staffVenueId: persona!.staffVenueId, date, minutes, revision, huella })
   }
 
   return (
-    <Dialog open={!!persona} onOpenChange={abierto => !abierto && onClose()}>
+    <Dialog open={!!persona} onOpenChange={abierto => !abierto && cerrar()}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>{t('payroll.overtime.approve.title', { name: persona?.name ?? '' })}</DialogTitle>
@@ -195,12 +205,16 @@ export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, o
                       <Button
                         size="sm"
                         className="cursor-pointer"
-                        disabled={autorizar.isPending}
+                        disabled={autorizar.isPending || cambio}
                         onClick={() =>
                           guardar(dia.date, dia.overtimeMinutes, dia.overtimeApprovedUpdatedAt, dia.overtimeFingerprint)
                         }
                       >
-                        {sinRevisar ? t('payroll.overtime.approve.action') : t('payroll.overtime.approve.change')}
+                        {autorizar.isPending && enviado?.date === dia.date
+                          ? t('common:saving')
+                          : sinRevisar
+                            ? t('payroll.overtime.approve.action')
+                            : t('payroll.overtime.approve.change')}
                       </Button>
                     </div>
                   </div>
@@ -211,13 +225,11 @@ export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, o
           </div>
         )}
 
-        {autorizar.isError && !siQuedo && (
+        {fallido && !siQuedo && !reporte.isFetching && (
           <p role="alert" className="text-sm text-destructive">
             {/* 🔴 Un 409 no es "falló, reintenta": es "alguien más lo cambió y tu pantalla está
                 vieja". Decir lo genérico invitaría a apretar otra vez y volver a perder. */}
-            {esConflicto(autorizar.error)
-              ? t('payroll.overtime.approve.conflict')
-              : t('payroll.overtime.approve.failed')}
+            {cambio ? t('payroll.overtime.approve.conflict') : t('payroll.overtime.approve.failed')}
           </p>
         )}
       </DialogContent>
