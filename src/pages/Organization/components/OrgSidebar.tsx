@@ -13,12 +13,12 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from '@/components/ui/sidebar'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
 import { useMyBusinesses } from '@/hooks/useMyBusinesses'
 import { useOpenVenue } from '@/hooks/useOpenVenue'
-import { cn } from '@/lib/utils'
 import { VenueLink } from '@/pages/Businesses/components/VenueLink'
 import { VenueStatus } from '@/types/superadmin'
 import {
@@ -40,19 +40,24 @@ import {
   Upload,
   Users,
 } from 'lucide-react'
-import React, { useMemo } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavLink, useParams } from 'react-router-dom'
+import { matchPath, NavLink, useLocation, useParams } from 'react-router-dom'
 
 type OrgSidebarProps = React.ComponentProps<typeof Sidebar> & { catalogOnly?: boolean }
 
 const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }) => {
   const { t } = useTranslation('organization')
   const { orgId } = useParams<{ orgId: string }>()
+  const { pathname, key } = useLocation()
+  const { setOpenMobile } = useSidebar()
   const { organization, statsQuery, hasSerializedInventory } = useCurrentOrganization({ includeVenues: false })
   const { user, allVenues } = useAuth()
   const { negocios } = useMyBusinesses()
   const abrirSucursal = useOpenVenue()
+
+  // En el teléfono el menú tapa la página: se quita al tocar un renglón, también el de la página donde ya está.
+  useEffect(() => setOpenMobile(false), [key, setOpenMobile])
 
   // Check if current org has white-label features enabled (any venue with WHITE_LABEL_DASHBOARD module)
   const isWhiteLabelOrg = useMemo(() => {
@@ -123,7 +128,7 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
             {
               title: t('sidebar.configuration'),
               items: [
-                { name: t('sidebar.settings'), href: `/organizations/${orgId}/settings`, icon: Settings },
+                { name: t('sidebar.settings'), href: `/organizations/${orgId}/settings`, icon: Settings, end: true },
                 { name: t('sidebar.serviceCourses'), href: `/organizations/${orgId}/settings/service-courses`, icon: Clock },
               ],
             },
@@ -221,14 +226,8 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
               <SidebarMenu>
                 {section.items.map(item => (
                   <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton asChild>
-                      <NavLink
-                        to={item.href}
-                        end={item.end}
-                        className={({ isActive }) =>
-                          cn('flex items-center gap-2', isActive && 'bg-sidebar-accent text-sidebar-accent-foreground')
-                        }
-                      >
+                    <SidebarMenuButton asChild isActive={!!matchPath({ path: item.href, end: !!item.end }, pathname)}>
+                      <NavLink to={item.href} end={item.end}>
                         <item.icon className="size-4" />
                         <span>{item.name}</span>
                       </NavLink>

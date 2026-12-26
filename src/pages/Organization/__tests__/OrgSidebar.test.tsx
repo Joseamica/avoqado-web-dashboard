@@ -48,7 +48,7 @@ vi.mock('@/components/ui/sidebar', () => ({
   SidebarGroup: ({ children }: React.PropsWithChildren) => <div data-testid="sidebar-group">{children}</div>,
   SidebarGroupLabel: ({ children }: React.PropsWithChildren) => <h3 data-testid="group-label">{children}</h3>,
   SidebarGroupContent: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
-  useSidebar: () => ({ isMobile: false }),
+  useSidebar: () => ({ isMobile: false, setOpenMobile: () => {} }),
 }))
 
 vi.mock('@/components/Sidebar/nav-user', () => ({
