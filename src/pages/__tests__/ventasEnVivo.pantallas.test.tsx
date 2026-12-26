@@ -511,6 +511,44 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     expect(pedidas(resumen).length).toBe(antes + 2 * porAviso)
   })
 
+  it('🔴 marcar una casilla con una relectura en camino: la tabla no se mueve, y al desmarcar trae lo que faltaba (Codex r6 · 3)', async () => {
+    m.ventas = 2
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(2))
+    const tocar = () => {
+      fireEvent.mouseDown(casillas()[1].parentElement!)
+      fireEvent.mouseUp(window)
+    }
+    let soltar = () => {}
+    m.lista = new Promise<void>(r => (soltar = r))
+    m.ventas = 3
+    avisar('payment_completed')
+    await pasar(2_100)
+    tocar()
+    m.lista = null
+    await act(async () => soltar())
+    await pasar(3_000)
+    expect(casillas()).toHaveLength(2)
+    tocar()
+    await waitFor(() => expect(casillas()).toHaveLength(3))
+  })
+
+  it('🔴 falló la relectura y hay una casilla marcada: «Reintentar» sí vuelve a leer (Codex r6 · 5)', async () => {
+    m.ventas = 2
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(2))
+    m.lista = Promise.reject(new Error('503'))
+    m.lista.catch(() => {})
+    avisar('payment_completed')
+    await pasar(12_000)
+    fireEvent.mouseDown(casillas()[1].parentElement!)
+    fireEvent.mouseUp(window)
+    m.lista = null
+    m.ventas = 3
+    fireEvent.click(screen.getAllByRole('button', { name: /retry/ })[0])
+    await waitFor(() => expect(casillas()).toHaveLength(3))
+  })
+
   it('con una casilla marcada la lista se queda quieta; al desmarcarla sigue en vivo', async () => {
     m.ventas = 2
     pintar(pantalla())

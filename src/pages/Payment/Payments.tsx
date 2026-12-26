@@ -59,7 +59,7 @@ import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { ListaEnPausa } from '@/components/lista-en-pausa'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Banknote, Bitcoin, Download, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -249,8 +249,10 @@ export default function Payments() {
     clientFilters,
   ]
   const llaveDelResumen = ['payments-summary', venueId, ...filtrosDeLaLlave]
+  const llaveDeLaLista = ['payments-infinite', venueId, ...filtrosDeLaLlave, activeStatusTab]
+  const marcando = selectedPayments.length > 0
   const listQuery = useInfiniteQuery({
-    queryKey: ['payments-infinite', venueId, ...filtrosDeLaLlave, activeStatusTab],
+    queryKey: llaveDeLaLista,
     // La página se pide por posición: las siguientes se cortan en el cobro más nuevo de la primera. Si no, uno que entra al bajar
     // recorre la lista y el último sale dos veces. 🔴 Sirve porque esta lista va por `createdAt`; la de ventas va por `updatedAt`.
     initialPageParam: { page: 1, hasta: undefined as string | undefined },
@@ -290,7 +292,7 @@ export default function Payments() {
     retry: 3,
     refetchOnWindowFocus: true,
     // También con casillas marcadas: quien suma pagos no los pierde porque entren otros (al desmarcar, sigue en vivo).
-    enabled: query => !estaEnPausa(query.state) && !(selectedPayments.length > 0 && query.state.data !== undefined),
+    enabled: query => !estaEnPausa(query.state) && !(marcando && query.state.data !== undefined),
     // Al volver a una pestaña o a un filtro se empieza por su primera página, recién leída: una guardada regresaba en pausa con lo de hace
     // rato. El detalle de un pago abre encima, así que cerrarlo no la suelta.
     gcTime: 0,
@@ -298,7 +300,12 @@ export default function Payments() {
   const enPausa = !listQuery.isEnabled
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
   // En pausa lo único que falta es la página que sigue: «Reintentar» pide ésa, y no vuelve a leer las que ya se ven.
-  const listaConReintento = enPausa ? { ...listQuery, refetch: fetchNextPage } : listQuery
+  // Sólo con casillas marcadas no falta ninguna: ahí sí se vuelve a leer la primera.
+  const listaConReintento = estaEnPausa(queryClient.getQueryState(llaveDeLaLista)) ? { ...listQuery, refetch: fetchNextPage } : listQuery
+  // Una relectura que ya venía en camino movería la tabla con las casillas marcadas: se deja, y al desmarcar se vuelve a pedir.
+  useEffect(() => {
+    if (marcando) void queryClient.cancelQueries({ queryKey: ['payments-infinite', venueId], predicate: q => !estaEnPausa(q.state) })
+  }, [marcando, queryClient, venueId])
   const actualizar = () => releerVentasYPagos(queryClient, venueId)
 
   // Flat list of loaded payments across all pages — fed to DataTable.
