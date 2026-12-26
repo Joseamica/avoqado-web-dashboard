@@ -115,6 +115,8 @@ const panel = (o: Partial<PanelDeNegocios> = {}): PanelDeNegocios => ({
   ...o,
 })
 
+/** El SERVIDOR no contestó en 30 s. */
+const PLAZO_VENCIDO = { code: 'ECONNABORTED' }
 const responde = (p: PanelDeNegocios) => m.get.mockResolvedValue({ data: { success: true, data: p } })
 /** Una respuesta que llega cuando la prueba lo dice. */
 const enCamino = () => {
@@ -339,7 +341,7 @@ describe('BusinessPanel', () => {
   })
 
   it('la lectura caída no enseña $0 en ningún lado', async () => {
-    m.get.mockRejectedValue({ response: { status: 503 } })
+    m.get.mockRejectedValue(PLAZO_VENCIDO)
     montar()
 
     expect(await screen.findByText('No se pudo cargar')).toBeInTheDocument()
@@ -451,7 +453,7 @@ describe('BusinessPanel', () => {
 
   it('si falla el refresco, las cifras se quedan y junto a su hora dice «No se pudo cargar · Reintentar»', async () => {
     const { cliente } = await abrir()
-    m.get.mockRejectedValue(new Error('caído'))
+    m.get.mockRejectedValue(PLAZO_VENCIDO)
     await act(() => cliente.refetchQueries())
 
     const aviso = (await screen.findByText('No se pudo cargar')).parentElement!
@@ -534,19 +536,11 @@ describe('BusinessPanel', () => {
     expect(avisos().getByText(texto)).toBeInTheDocument()
   })
 
-  it('«Este mes» visto ayer en la noche iba a la mitad: al día siguiente se atenúa hasta que llega lo nuevo', async () => {
-    vi.setSystemTime(new Date('2027-01-16T15:00:00Z'))
-    const period = { ...panel().period, kind: 'custom', from: '2027-01-01', to: '2027-01-15' } as const
-    await abrir({ asOf: '2027-01-16T05:50:00Z', period })
-    expect(screen.getByTestId('panel-cuerpo')).toHaveClass('opacity-50')
-  })
-
-  it('unas fechas ya cerradas no envejecen a las 4:00: no se atenúan, y la hora de sus cifras lleva su día', async () => {
+  it('unas fechas elegidas dicen su periodo, y la hora de sus cifras lleva su día', async () => {
     vi.setSystemTime(new Date('2027-01-16T15:00:00Z'))
     const period = { ...panel().period, kind: 'custom', from: '2027-01-01', to: '2027-01-07', untilSameTime: false } as const
     await abrir({ asOf: '2027-01-16T05:50:00Z', period })
 
-    expect(screen.getByTestId('panel-cuerpo')).not.toHaveClass('opacity-50')
     expect(screen.getByText(/Actualizado el vie 15 ene a las 11:50 p\.\sm\./)).toBeInTheDocument()
     const vendido = within(screen.getByRole('region', { name: 'Productos y servicios más vendidos' }))
     expect(vendido.getByText('1 ene – 7 ene')).toBeInTheDocument()
@@ -725,7 +719,7 @@ describe('BusinessPanel', () => {
     const titulo = () => screen.getByRole('heading', { level: 1 })
     const organizations = [{ id: 'a', name: 'Negocio Norte' }]
     m.user = { businessPanel: { entry: { kind: 'ALL' }, organizations: [...organizations, { id: 'b', name: 'Negocio Sur' }] } }
-    m.get.mockRejectedValue(new Error('caído'))
+    m.get.mockRejectedValue(PLAZO_VENCIDO)
     const { cambiarDe } = montar(NORTE)
     expect(titulo()).toHaveTextContent('Negocio Norte') // aun sin la lectura
 
@@ -761,18 +755,19 @@ describe('BusinessPanel', () => {
     expect(nombres()).toEqual(['Café', 'Paleta de limón'])
   })
 
-  it('lo que se vende por peso conserva sus decimales; sin productos, hoy «todavía» y en otra fecha «no hubo»', async () => {
+  it('lo que se vende por peso conserva sus decimales; con ventas pero sin productos, no dice que no hubo ventas', async () => {
     const [limon] = panel().topProducts!
     const { cambiarDe } = await abrir({ topProducts: [{ ...limon, quantity: 2.375 }] })
     expect(screen.getByText(/2\.375 vendidos/)).toBeInTheDocument()
 
     responde(panel({ topProducts: [] }))
     cambiarDe(NORTE)
-    expect(await screen.findByText('Todavía no hay ventas.')).toBeInTheDocument()
+    expect(await screen.findByText('Todavía no hay productos ni servicios vendidos.')).toBeInTheDocument()
+    expect(rendimiento().getByText('$48,250')).toBeInTheDocument() // se cobró por importe libre, o fueron paquetes
 
     responde(panel({ topProducts: [], period: { ...panel().period, kind: 'yesterday' } }))
     cambiarDe({ kind: 'ORGANIZATION', organizationId: 'b' })
-    expect(await screen.findByText('No hubo ventas.')).toBeInTheDocument()
+    expect(await screen.findByText('No se vendieron productos ni servicios.')).toBeInTheDocument()
   })
 
   it.each([
@@ -940,6 +935,25 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
     expect(pedidos()).toEqual([['my-businesses/overview', { period: 'custom', from: '2027-01-16', to: '2027-01-16' }]])
   })
 
+  it.each<[string, string, Partial<PanelDeNegocios['period']>, boolean]>([
+    ['unas fechas ya cerradas', 'from=2027-01-01&to=2027-01-07', { kind: 'custom', from: '2027-01-01', to: '2027-01-07' }, false],
+    // El SERVIDOR contesta `yesterday` y `today` cuando el día elegido resulta ser ése.
+    [
+      'un día del calendario que era ayer',
+      'from=2027-01-14&to=2027-01-14',
+      { kind: 'yesterday', from: '2027-01-14', to: '2027-01-14' },
+      false,
+    ],
+    ['el atajo «Ayer»', 'period=yesterday', { kind: 'yesterday', from: '2027-01-14', to: '2027-01-14' }, true],
+    ['un día del calendario que era hoy', 'from=2027-01-15&to=2027-01-15', {}, true],
+    ['«Este mes», que iba a la mitad', 'from=2027-01-01&to=2027-01-15', { kind: 'custom', from: '2027-01-01' }, true],
+  ])('cifras de anoche vistas hoy: %s, ¿ya cambió?', async (_, eligio, period, yaCambio) => {
+    vi.setSystemTime(new Date('2027-01-16T15:00:00Z')) // sáb 16, 9:00 a. m.
+    responde(panel({ asOf: '2027-01-16T05:50:00Z', period: { ...panel().period, ...period } }))
+    await entrar(`/my-businesses?${eligio}`)
+    expect(screen.getByTestId('panel-cuerpo').classList.contains('opacity-50')).toBe(yaCambio)
+  })
+
   it('cambiar de negocio empieza limpio', async () => {
     responde(panel())
     const { router } = await entrar('/organizations/a?period=yesterday&venues=id-centro&sort=change')
@@ -1003,7 +1017,7 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
 
   it('si la de todas falla, las cifras elegidas se ven y el filtro deja regresar a «Todas»', async () => {
     m.get.mockImplementation(async (_, { params }) => {
-      if (!params.venueIds) throw new Error('caído')
+      if (!params.venueIds) throw PLAZO_VENCIDO
       return { data: { data: panel({ venues: [CENTRO] }) } }
     })
     const { direccion } = await entrar('/my-businesses?venues=id-centro')

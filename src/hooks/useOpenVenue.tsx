@@ -5,9 +5,10 @@ import { UNSAFE_DataRouterContext as DataRouterContext, useNavigate } from 'reac
 import { ToastAction } from '@/components/ui/toast'
 import { useAuth } from '@/context/AuthContext'
 import { useSocket } from '@/context/SocketContext'
-import { impersonationStatusQuery } from '@/hooks/use-impersonation'
+import { impersonationStatusQuery, impersonationStatusQueryKey } from '@/hooks/use-impersonation'
 import { useToast } from '@/hooks/use-toast'
 import * as authService from '@/services/auth.service'
+import type { ImpersonationState } from '@/services/impersonation.service'
 import type { Venue } from '@/types'
 
 export type DestinoEnSucursal = 'inicio' | 'dispositivos'
@@ -33,16 +34,16 @@ export function useOpenVenue() {
 
   /**
    * «Ver como» es de sólo lectura: el SERVIDOR rechaza el cambio de sesión. Es la misma lectura que hace la sucursal al abrirse, no
-   * una más. Si falla o en 5 s no contesta, se intenta el cambio: así no detiene a las que siguen.
+   * una más. Si falla o en 5 s no contesta, vale lo último que se supo, y si no se sabía nada se intenta el cambio: así no detiene a
+   * las que siguen.
    */
-  const enVerComo = () =>
-    Promise.race([
-      queryClient.fetchQuery(impersonationStatusQuery).then(
-        estado => estado.isImpersonating,
-        () => false,
-      ),
-      new Promise<boolean>(sigue => setTimeout(sigue, 5_000, false)),
+  const enVerComo = () => {
+    const loUltimoSabido = () => queryClient.getQueryData<ImpersonationState>(impersonationStatusQueryKey)?.isImpersonating ?? false
+    return Promise.race([
+      queryClient.fetchQuery(impersonationStatusQuery).then(estado => estado.isImpersonating, loUltimoSabido),
+      new Promise<boolean>(sigue => setTimeout(() => sigue(loUltimoSabido()), 5_000)),
     ])
+  }
 
   const cambiarSesion = (venue: Venue) => {
     const { id, name } = venue

@@ -118,7 +118,7 @@
     "title": "Top-selling products and services",
     "sold_one": "{{cantidad}} sold",
     "sold_other": "{{cantidad}} sold",
-    "empty": "No sales yet.",
-    "emptyPast": "There were no sales."
+    "empty": "No products or services sold yet.",
+    "emptyPast": "No products or services were sold."
   }
 }

@@ -55,6 +55,7 @@ vi.mock('@/pages/Businesses/BusinessPanel', async () => {
   }
 })
 
+import { impersonationStatusQueryKey } from '@/hooks/use-impersonation'
 import { AuthProvider, useAuth } from '../AuthContext'
 import MyBusinessesLayout from '@/pages/Businesses/MyBusinessesLayout'
 import OrganizationPanel from '@/pages/Businesses/OrganizationPanel'
@@ -83,7 +84,9 @@ const Sucursal = () => {
     </div>
   )
 }
+let cliente: QueryClient
 const pintar = (entradas: string[]) => {
+  cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = createMemoryRouter(
     [
       {
@@ -104,7 +107,7 @@ const pintar = (entradas: string[]) => {
     { initialEntries: entradas },
   )
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={cliente}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
@@ -432,6 +435,21 @@ describe('abrir una sucursal desde ahí', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it.each([
+    ['falla', () => Promise.reject(new Error('500'))],
+    ['se queda colgada', () => new Promise(() => {})],
+  ])('si esa lectura %s, vale lo último que se supo: en «Ver como» no intenta el cambio', async (_, lectura) => {
+    h.verComo.mockImplementation(lectura)
+    await desdeCentro()
+    cliente.setQueryData(impersonationStatusQueryKey, { isImpersonating: true }, { updatedAt: 0 })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    act(() => screen.getByRole('link', { name: 'abrir Puerto' }).click())
+    await act(() => vi.advanceTimersByTimeAsync(5_500))
+    expect(h.verComo).toHaveBeenCalledTimes(1)
+    expect(h.switchVenue).not.toHaveBeenCalled()
+    expect(h.toast).not.toHaveBeenCalled()
   })
 
   it('dos seguidas con la red lenta: la sesión se queda en la última que tocó', async () => {

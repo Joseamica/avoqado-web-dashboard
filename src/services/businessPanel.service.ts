@@ -1,6 +1,7 @@
 // El panel de varios negocios: una sola respuesta con las cifras de todas las sucursales del dueño. Los tipos son los que contesta
 // el SERVIDOR, con sus mismos nombres.
 import api from '@/api'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 
 export interface PanelQuery {
   period: 'today' | 'yesterday' | 'custom'
@@ -87,10 +88,10 @@ export interface PanelDeNegocios {
 export async function getBusinessPanel(
   scope: PanelScope,
   { period, from, to, venueIds }: PanelQuery,
-  signal?: AbortSignal,
+  lectura?: ConfigDeLectura,
 ): Promise<PanelDeNegocios> {
   const config = {
-    signal,
+    ...lectura,
     params: {
       period,
       ...(period === 'custom' && { from, to }),

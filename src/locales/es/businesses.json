@@ -118,7 +118,7 @@
     "title": "Productos y servicios más vendidos",
     "sold_one": "{{cantidad}} vendido",
     "sold_other": "{{cantidad}} vendidos",
-    "empty": "Todavía no hay ventas.",
-    "emptyPast": "No hubo ventas."
+    "empty": "Todavía no hay productos ni servicios vendidos.",
+    "emptyPast": "No se vendieron productos ni servicios."
   }
 }

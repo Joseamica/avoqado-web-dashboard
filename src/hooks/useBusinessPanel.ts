@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/context/AuthContext'
 import { estadoDeLectura } from '@/hooks/useDashboardData'
-import { esSinPermiso } from '@/lib/reintentoSinPermiso'
+import { esSinPermiso, leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { getBusinessPanel, type PanelDeNegocios, type PanelQuery, type PanelScope } from '@/services/businessPanel.service'
 
 export type { PanelQuery, PanelScope }
@@ -14,10 +14,10 @@ export function useBusinessPanel(scope: PanelScope, query: PanelQuery, enabled =
     queryKey: ['business-panel', alcance, query.period, query.from ?? null, query.to ?? null, query.venueIds ?? null],
     // Quien dejó de ser dueño (403) se queda sin cifras. Aquí es una respuesta vacía y no una falla, para que las de antes no vuelvan
     // tras otra falla; y se borran las otras fechas y sucursales ya leídas, que si no volverían al elegirlas.
-    queryFn: ({ signal, client }) =>
-      getBusinessPanel(scope, query, signal).catch((error): null => {
+    queryFn: contexto =>
+      leerConPlazoTotal(lectura => getBusinessPanel(scope, query, lectura))(contexto).catch((error): null => {
         if (!esSinPermiso(error)) throw error
-        client.removeQueries({ queryKey: ['business-panel', alcance], type: 'inactive' })
+        contexto.client.removeQueries({ queryKey: ['business-panel', alcance], type: 'inactive' })
         return null
       }),
     // Como `keepPreviousData` (al cambiar fechas o sucursales se ve lo anterior), pero nunca las cifras de OTRO negocio.
@@ -30,7 +30,8 @@ export function useBusinessPanel(scope: PanelScope, query: PanelQuery, enabled =
     refetchInterval: 300_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
-    retry: 1,
+    // Los reintentos, y el tope de 30 s para todos juntos, son de `leerConPlazoTotal`.
+    retry: false,
   })
   // Un refresco que falla deja las cifras leídas y avisa (`noSeActualizo`).
   const lectura = { isPending: q.isPending, isFetching: q.isFetching, isPaused: q.isPaused, isError: q.isLoadingError }

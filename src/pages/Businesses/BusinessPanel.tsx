@@ -75,8 +75,9 @@ function Panel({ scope, onOpenVenue }: Props) {
   // El panel se quedó abierto de un día para otro y lo nuevo no ha llegado.
   const diaDeLasCifras = panel && diaDe(new Date(panel.asOf))
   const deOtroDia = !!diaDeLasCifras && diaDeLasCifras < hoy
-  // Unas fechas que ya habían terminado cuando se leyeron siguen siendo ésas; «hoy», «ayer» o un mes a la mitad ya cambiaron.
-  const yaCambio = deOtroDia && !(panel.period.kind === 'custom' && panel.period.to < diaDeLasCifras.toISODate()!)
+  // Unas fechas que ya habían terminado cuando se leyeron siguen siendo ésas; «hoy», «ayer» o un mes a la mitad ya cambiaron. Decide lo que
+  // se eligió: si un día del calendario era ayer, el SERVIDOR contesta `yesterday`, y sigue siendo ese día.
+  const yaCambio = deOtroDia && !(period === 'custom' && panel.period.to < diaDeLasCifras.toISODate()!)
   const suelto = period === 'yesterday' ? hoy.minus({ days: 1 }) : hoy
   const [desde, hasta] = period === 'custom' ? [from!, to!].map(d => DateTime.fromISO(d, { zone: zona })) : [suelto, suelto]
 

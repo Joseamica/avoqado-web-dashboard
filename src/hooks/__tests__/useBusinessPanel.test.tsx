@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -21,6 +21,8 @@ const enCamino = () => {
   return { llega: (v: unknown) => act(async () => resolver(v)), falla: (e: unknown) => act(async () => rechazar(e)) }
 }
 const pasan = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+/** El SERVIDOR no contestó a tiempo: no se reintenta. */
+const PLAZO_VENCIDO = { code: 'ECONNABORTED' }
 const SIN_PERMISO = Object.assign(new Error('403'), { response: { status: 403 } })
 
 function montar(scope: PanelScope = TODOS, query: PanelQuery = HOY) {
@@ -30,6 +32,7 @@ function montar(scope: PanelScope = TODOS, query: PanelQuery = HOY) {
 }
 
 afterEach(() => {
+  cleanup() // antes de volver a estar en línea: si no, pide otra vez y su reintento cae en la prueba siguiente
   onlineManager.setOnline(true)
   focusManager.setFocused(undefined)
   vi.useRealTimers()
@@ -46,10 +49,16 @@ describe('useBusinessPanel', () => {
 
     await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2))
     expect(m.get.mock.calls).toEqual([
-      ['/api/v1/dashboard/my-businesses/overview', { params: { period: 'today' }, signal: expect.any(AbortSignal) }],
+      [
+        '/api/v1/dashboard/my-businesses/overview',
+        expect.objectContaining({ params: { period: 'today' }, signal: expect.any(AbortSignal) }),
+      ],
       [
         '/api/v1/dashboard/organizations/org-1/panel',
-        { params: { period: 'custom', from: '2026-12-01', to: '2026-12-02', venueIds: 'v1,v2' }, signal: expect.any(AbortSignal) },
+        expect.objectContaining({
+          params: { period: 'custom', from: '2026-12-01', to: '2026-12-02', venueIds: 'v1,v2' },
+          signal: expect.any(AbortSignal),
+        }),
       ],
     ])
   })
@@ -113,16 +122,32 @@ describe('useBusinessPanel', () => {
     expect(result.current).toMatchObject({ panel: null, estado: 'caido', actualizando: false, noSeActualizo: false })
   })
 
-  it('si falla, caido tras un reintento, y «reintentar» vuelve a pedir', async () => {
+  it('una falla pasajera se reintenta sola; si sigue, caido, y «reintentar» vuelve a pedir', async () => {
+    vi.useFakeTimers()
     m.get.mockRejectedValue(new Error('503'))
     const { result } = montar()
-    await waitFor(() => expect(result.current.estado).toBe('caido'))
-    expect(result.current).toMatchObject({ panel: null, noSeActualizo: false })
-    expect(m.get).toHaveBeenCalledTimes(2)
+    await pasan(1_000)
+    expect(result.current.estado).toBe('cargando')
+    await pasan(1_000)
+    expect(result.current).toMatchObject({ panel: null, estado: 'caido', noSeActualizo: false })
+    expect(m.get).toHaveBeenCalledTimes(3)
 
     m.get.mockResolvedValue(respuesta('a'))
     act(() => result.current.reintentar())
-    await waitFor(() => expect(result.current.panel).toEqual({ asOf: 'a' }))
+    await pasan(1)
+    expect(result.current.panel).toEqual({ asOf: 'a' })
+  })
+
+  it('si el SERVIDOR se queda colgado, a los 30 s está caido, sin volver a esperar otros 30', async () => {
+    vi.useFakeTimers()
+    // Como axios: sin `timeout`, espera para siempre.
+    m.get.mockImplementation((_, { timeout }) => new Promise((_, no) => timeout && setTimeout(no, timeout, PLAZO_VENCIDO)))
+    const { result } = montar()
+    await pasan(29_000)
+    expect(result.current.estado).toBe('cargando')
+    await pasan(1_100)
+    expect(result.current).toMatchObject({ panel: null, estado: 'caido' })
+    expect(m.get).toHaveBeenCalledTimes(1)
   })
 
   it('un refresco que falla conserva las cifras y avisa; cuando sale bien se quita el aviso', async () => {
@@ -133,7 +158,7 @@ describe('useBusinessPanel', () => {
     await pasan(1)
     expect(result.current).toMatchObject({ estado: 'listo', noSeActualizo: false })
 
-    m.get.mockRejectedValue(new Error('503'))
+    m.get.mockRejectedValue(PLAZO_VENCIDO)
     await pasan(300_000)
     await pasan(10)
     expect(result.current).toMatchObject({ panel: { asOf: 'a' }, estado: 'listo', actualizando: false, noSeActualizo: true })
@@ -155,7 +180,7 @@ describe('useBusinessPanel', () => {
     await pasan(1)
     expect(result.current.estado).toBe('listo')
 
-    m.get.mockRejectedValue(new Error('503'))
+    m.get.mockRejectedValue(PLAZO_VENCIDO)
     rerender({ scope: TODOS, query: otra })
     await pasan(10)
     expect(result.current).toMatchObject({ panel: null, estado: 'caido', actualizando: false, noSeActualizo: false })
@@ -165,7 +190,7 @@ describe('useBusinessPanel', () => {
       await pedirOtraVez()
       await pasan(10)
       expect(result.current).toMatchObject({ panel: null, estado: 'cargando', actualizando: false }) // mientras llega, tampoco
-      await falla(new Error('503'))
+      await falla(PLAZO_VENCIDO)
       await pasan(10)
       expect(result.current).toMatchObject({ panel: null, estado: 'caido' })
     }
@@ -213,9 +238,9 @@ describe('useBusinessPanel', () => {
     await waitFor(() => expect(result.current.estado).toBe('caido'))
     expect(m.get).toHaveBeenCalledTimes(2) // reintentar un 403 no lo arregla
 
-    m.get.mockRejectedValue(new Error('503'))
+    m.get.mockRejectedValue(PLAZO_VENCIDO)
     act(() => result.current.reintentar())
-    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(4))
+    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(3))
     await waitFor(() => expect(result.current.estado).toBe('caido'))
     expect(result.current).toMatchObject({ panel: null, actualizando: false })
 
