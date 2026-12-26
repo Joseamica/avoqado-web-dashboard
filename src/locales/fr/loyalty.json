@@ -22,7 +22,8 @@
       "on": "Terminé : vos clients peuvent les utiliser",
       "off": "Terminé : plus acceptés",
       "error": "Impossible d'enregistrer",
-      "planBack": "Votre forfait inclut désormais la fidélité : modifiez-le dans les réglages du programme."
+      "planBack": "Votre forfait inclut désormais la fidélité",
+      "planBackHint": "Vérifiez le résultat dans les réglages du programme."
     }
   },
   "settings": {

@@ -19,15 +19,17 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 
 const GANADO = { pointsActive: true, stampsActive: true, customersWithPoints: 12, pendingRewards: 1 }
 async function pintar() {
+  const cliente = new QueryClient()
   const i18n = i18next.createInstance()
   await i18n.use(initReactI18next).init({ lng: 'es', resources: { es: { loyalty } }, interpolation: { escapeValue: false } })
   render(
     <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={cliente}>
         <LoGanadoCard />
       </QueryClientProvider>
     </I18nextProvider>,
   )
+  return cliente
 }
 
 beforeEach(() => {
@@ -115,17 +117,31 @@ describe('Lo que tus clientes ya ganaron', () => {
     expect(m.toast).toHaveBeenCalledTimes(1)
   })
 
-  // Auditoría r4 #2: el plan volvió con la pestaña abierta (409), o mientras se perdía la respuesta (502).
-  it.each([409, 502])('el plan ya volvió (%s): avisa que no se guardó y quita la tarjeta, sin decir «Apagado»', async status => {
-    m.guardar.mockRejectedValue({ response: { status, data: {} } })
-    await pintar()
-    const premios = await screen.findByRole('switch', { name: 'Usar premios de la tarjeta de sellos' })
-    m.leer.mockResolvedValue({ ...GANADO, stampsActive: false, planIncludesLoyalty: true })
-    fireEvent.click(premios)
-    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se pudo guardar' })))
-    expect(m.toast).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(screen.queryByTestId('lo-ganado')).toBeNull())
-  })
+  // Auditorías r4 #2 y r5: el plan volvió con la pestaña abierta (409), al perderse la respuesta (502) o mientras se guardaba (200).
+  it.each([200, 409, 502])(
+    'el plan volvió a media acción (%s): no afirma si quedó, quita la tarjeta y vuelve a pedir los ajustes',
+    async status => {
+      const conPlan = { ...GANADO, stampsActive: false, planIncludesLoyalty: true }
+      if (status === 200) m.guardar.mockResolvedValue(conPlan)
+      else m.guardar.mockRejectedValue({ response: { status, data: { message: 'x' } } })
+      const cliente = await pintar()
+      const pedidas = vi.spyOn(cliente, 'invalidateQueries')
+      const premios = await screen.findByRole('switch', { name: 'Usar premios de la tarjeta de sellos' })
+      m.leer.mockResolvedValue(conPlan)
+      fireEvent.click(premios)
+
+      await waitFor(() => expect(screen.queryByTestId('lo-ganado')).toBeNull())
+      await waitFor(() =>
+        expect(m.toast.mock.calls).toEqual([
+          [{ title: 'Tu plan ya incluye la lealtad', description: 'Revisa cómo quedó en los ajustes del programa.' }],
+        ]),
+      )
+      expect(pedidas.mock.calls.map(([f]) => f?.queryKey)).toEqual([
+        ['venueFeatures', 'v1', 'planTier'],
+        ['loyalty-config', 'v1'], // sin esto la página se queda en «No tienes permiso», con el 403 de cuando no había plan
+      ])
+    },
+  )
 
   it('si no se pudo leer, lo dice y deja reintentar', async () => {
     m.leer.mockRejectedValueOnce(new Error('Network Error'))

@@ -34,25 +34,28 @@ export function LoGanadoCard() {
     enabled: !!venueId && !hasAccess,
     retry: false,
   })
+  // El plan volvió a media acción: aquí no se afirma si quedó o no (los premios ya siguen al programa; los puntos, a lo guardado). Se quita la
+  // tarjeta, se vuelven a pedir el plan y los ajustes, y ahí se ve la verdad. True = ya se avisó (auditorías r4 #2 y r5).
+  const volvioElPlan = (real: LoGanado) => {
+    if (!real.planIncludesLoyalty) return false
+    void queryClient.invalidateQueries({ queryKey: planTierQueryKey(venueId) })
+    void queryClient.invalidateQueries({ queryKey: ['loyalty-config', venueId] })
+    toast({ title: t('earned.toasts.planBack'), description: t('earned.toasts.planBackHint') })
+    return true
+  }
   const avisarListo = (cambio: Partial<Pick<LoGanado, Interruptor>>) =>
     toast({ title: t((cambio.pointsActive ?? cambio.stampsActive) ? 'earned.toasts.on' : 'earned.toasts.off') })
   const guardar = useMutation({
     mutationFn: (cambio: Partial<Pick<LoGanado, Interruptor>>) => loyaltyService.updateLoGanado(venueId!, cambio),
     onSuccess: (guardado, cambio) => {
       queryClient.setQueryData(clave, guardado)
-      avisarListo(cambio)
+      if (!volvioElPlan(guardado)) avisarListo(cambio)
     },
     // Pudo guardarse y fallar sólo la respuesta: se vuelve a leer y se dice cómo quedó de verdad. Si tampoco se puede leer, no se afirma
     // nada y abajo sale «No pudimos leer…», nunca el interruptor de antes.
     onError: async (error: any, cambio) => {
       const { data: real, isError: sinLeer } = await refetch()
-      if (sinLeer || !real) return
-      // El plan volvió: aquí ya no se decide nada. La tarjeta se quita y el candado de la página se vuelve a preguntar.
-      if (real.planIncludesLoyalty) {
-        void queryClient.invalidateQueries({ queryKey: planTierQueryKey(venueId) })
-        toast({ title: t('earned.toasts.error'), description: t('earned.toasts.planBack'), variant: 'destructive' })
-        return
-      }
+      if (sinLeer || !real || volvioElPlan(real)) return
       // Un 4xx es un «no» del servidor: nunca se cuenta como guardado aunque lo leído coincida.
       const rechazado = error.response?.status >= 400 && error.response.status < 500
       if (!rechazado && (Object.keys(cambio) as Interruptor[]).every(k => real[k] === cambio[k])) return avisarListo(cambio)

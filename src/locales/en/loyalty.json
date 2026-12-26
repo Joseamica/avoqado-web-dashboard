@@ -22,7 +22,8 @@
       "on": "Done: your customers can use them",
       "off": "Done: no longer accepted",
       "error": "Couldn't save",
-      "planBack": "Your plan now includes loyalty: change it in the program settings."
+      "planBack": "Your plan now includes loyalty",
+      "planBackHint": "Check how it ended up in the program settings."
     }
   },
   "settings": {
