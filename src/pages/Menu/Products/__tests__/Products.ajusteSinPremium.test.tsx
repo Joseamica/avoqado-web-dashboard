@@ -246,6 +246,28 @@ describe('Products — «Ajustar existencias» sin Premium (na1d52b5)', { timeou
     await waitFor(() => expect(menu.getProducts.mock.calls.length).toBeGreaterThan(lecturas))
   })
 
+  // hz:5b427945:D4: con el motivo «Recuento», lo que importa es el total que quedó en «Nuevo stock».
+  it('🔴 motivo «Recuento» con la existencia ya cambiada: pregunta y deja lo contado; con otro motivo la cantidad va tal cual', async () => {
+    menu.getProducts.mockResolvedValue([{ ...conPiezas('a', 'Libreta'), inventory: { currentStock: '10' } }])
+    ajustar.adjustStock.mockReset()
+    ajustar.adjustStock
+      .mockRejectedValueOnce(rechazo(409, { message: 'x', code: 'STOCK_CHANGED_SINCE_SEEN', details: { itemName: 'Libreta', currentStock: 7 } }))
+      .mockResolvedValue({ data: { message: 'ok' } })
+    const dialogo = await abrirAjusteDe('Libreta')
+    dialogo.onConfirm(-3, 'recount')
+    await contestar('adjustOnce.keepCounted:7')
+    await waitFor(() => expect(ultima().open).toBe(false))
+    expect(ajustar.adjustStock.mock.calls.map(c => [c[2].type, c[2].quantity, c[2].expectedStock])).toEqual([
+      ['ADJUSTMENT', -3, 10],
+      ['ADJUSTMENT', 0, 7],
+    ])
+    await new Promise(r => setTimeout(r, RATO_DEL_DOBLE_CLIC_MS + 50)) // el candado del doble clic
+    const otra = await abrirAjusteDe('Libreta')
+    otra.onConfirm(5, 'receiving')
+    await waitFor(() => expect(ajustar.adjustStock).toHaveBeenCalledTimes(3))
+    expect(ajustar.adjustStock.mock.calls[2][2]).toEqual({ type: 'ADJUSTMENT', quantity: 5, reason: 'receiving', lastSeenMovementId: null })
+  })
+
   it('mientras se guarda la ventana no se cierra: lo que conteste es de ESE ajuste', async () => {
     ajustar.adjustStock.mockReturnValue(new Promise(() => {}))
     const dialogo = await abrirAjusteDe('Libreta')

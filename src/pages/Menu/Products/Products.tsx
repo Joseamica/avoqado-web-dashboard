@@ -1,5 +1,5 @@
 import { getProducts, updateProduct, deleteProduct } from '@/services/menu.service'
-import { productInventoryApi } from '@/services/inventory.service'
+import { productInventoryApi, type AdjustInventoryStockDto } from '@/services/inventory.service'
 import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
@@ -645,21 +645,23 @@ export default function Products() {
   })
 
   // D2 y hz:5b427945:D2: cada ventana de ajuste es UN ajuste, con su llave (`useAjusteUnaSolaVez`).
-  const { ajustar, dialogo: preguntaDelAjuste } = useAjusteUnaSolaVez()
+  const { ajustar, recontar, dialogo: preguntaDelAjuste } = useAjusteUnaSolaVez()
   const { llave: llaveDelAjuste } = useLlaveDeLaVentana(adjustStockDialogOpen)
   const conCandadoDelAjuste = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const adjustStockMutation = useMutation({
-    mutationFn: ({ product, adjustment, reason, notes }: { product: Product; adjustment: number; reason: string; notes: string }) =>
-      ajustar(
-        lastSeenMovementId =>
-          productInventoryApi.adjustStock(
-            venueId!,
-            product.id,
-            { type: 'ADJUSTMENT', quantity: adjustment, reason: `${reason}${notes ? ` - ${notes}` : ''}`, lastSeenMovementId },
-            llaveDelAjuste,
-          ),
-        { nombre: product.name, cantidad: adjustment },
-      ),
+    mutationFn: ({ product, adjustment, reason, notes }: { product: Product; adjustment: number; reason: string; notes: string }) => {
+      const enviar = (cambios: Partial<AdjustInventoryStockDto>) =>
+        productInventoryApi.adjustStock(
+          venueId!,
+          product.id,
+          { type: 'ADJUSTMENT', quantity: adjustment, reason: `${reason}${notes ? ` - ${notes}` : ''}`, ...cambios },
+          llaveDelAjuste,
+        )
+      const enseñaba = Number(product.inventory?.currentStock ?? 0)
+      return reason === 'recount'
+        ? recontar(enviar, product.name, enseñaba + adjustment, enseñaba)
+        : ajustar(lastSeenMovementId => enviar({ lastSeenMovementId }), { nombre: product.name, cantidad: adjustment })
+    },
     // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
     networkMode: 'always',
     // También si no se guardó o no se supo: lo que la lista enseñaba pudo cambiar.

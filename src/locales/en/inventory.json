@@ -16,7 +16,13 @@
     "unsureClosed": "Check the stock of {{item}} before adjusting it again.",
     "failed": "The stock couldn't be adjusted. Try again.",
     "alreadySavedTitle": "The previous adjustment had been saved",
-    "alreadySaved": "What you just changed wasn't saved. Check the stock of {{item}} and, if something is missing, adjust it again."
+    "alreadySaved": "What you just changed wasn't saved. Check the stock of {{item}} and, if something is missing, adjust it again.",
+    "changedTitle": "The stock changed",
+    "changed": "The screen showed {{before}} of {{item}} and now there are {{now}}: someone sold or adjusted it in the meantime. If your count of {{counted}} already includes that change, leave it at {{counted}}. If you counted before it, count again.",
+    "recount": "Count again",
+    "keepCounted": "Leave it at {{counted}}",
+    "recountNotSavedTitle": "The recount wasn't saved",
+    "recountNotSaved": "{{item}} is still at {{now}}. Count again and save the total."
   },
   "productTypes": {
     "recommended": "Recommended",

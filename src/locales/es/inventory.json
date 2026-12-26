@@ -16,7 +16,13 @@
     "unsureClosed": "Revisa las existencias de {{item}} antes de volver a ajustar.",
     "failed": "No se pudo ajustar la existencia. Inténtalo otra vez.",
     "alreadySavedTitle": "El ajuste anterior sí se había guardado",
-    "alreadySaved": "Lo que acabas de cambiar no se guardó. Revisa las existencias de {{item}} y, si falta algo, ajústalas otra vez."
+    "alreadySaved": "Lo que acabas de cambiar no se guardó. Revisa las existencias de {{item}} y, si falta algo, ajústalas otra vez.",
+    "changedTitle": "Las existencias cambiaron",
+    "changed": "La pantalla decía {{before}} de {{item}} y ahora hay {{now}}: alguien vendió o ajustó mientras tanto. Si tu conteo de {{counted}} ya incluye ese cambio, déjalo en {{counted}}. Si contaste antes, vuelve a contar.",
+    "recount": "Volver a contar",
+    "keepCounted": "Dejar en {{counted}}",
+    "recountNotSavedTitle": "No se guardó el recuento",
+    "recountNotSaved": "{{item}} sigue en {{now}}. Cuenta otra vez y guarda el total."
   },
   "productTypes": {
     "recommended": "Recomendado",

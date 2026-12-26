@@ -44,6 +44,6 @@ export function buildSummaryAdjustment(
   if (action === 'RECEIVE' || action === 'RETURN') {
     return { type: 'PURCHASE', quantity: Math.abs(quantity), reason: REASON_TEXT[action], unitCost: extras.unitCost, supplier: extras.supplier }
   }
-  // COUNT: el popover ya calculó la diferencia contra la existencia actual.
+  // COUNT: el total contado; la diferencia la saca `recontar` (`useAjusteUnaSolaVez`) contra lo que enseñaba la pantalla.
   return { type: 'COUNT', quantity, reason: REASON_TEXT.COUNT, unitCost: extras.unitCost, supplier: extras.supplier }
 }

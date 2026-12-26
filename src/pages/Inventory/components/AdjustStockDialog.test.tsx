@@ -346,3 +346,30 @@ describe('AdjustStockDialog: se guarda una sola vez', () => {
     expect(toast.mock.calls.map(c => c[0].title)).toEqual([es.adjustOnce.notAddedTitle])
   })
 })
+
+describe('AdjustStockDialog: un «Conteo» deja lo que se contó (hz:5b427945:D4)', () => {
+  it('🔴 la existencia cambió mientras contaba: pregunta y manda la diferencia contra lo de ahora', async () => {
+    adjustStock.mockReset()
+    adjustStock
+      .mockRejectedValueOnce(
+        Object.assign(new Error('x'), {
+          response: { status: 409, data: { message: 'x', code: 'STOCK_CHANGED_SINCE_SEEN', details: { itemName: 'Harina', currentStock: 7.5 } } },
+        }),
+      )
+      .mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+    const { guardar, onOpenChange } = renderDialog(10)
+    fireEvent.change(screen.getByRole('combobox', { name: 'adjustmentType' }), { target: { value: 'COUNT' } })
+    cantidad('-3')
+    fireEvent.click(guardar())
+    const dejar = await screen.findByRole('button', { name: 'Dejar en 7' })
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('La pantalla decía 10 de Harina y ahora hay 7.5')
+    await new Promise(r => setTimeout(r, RATO_DEL_DOBLE_CLIC_MS + 50))
+    fireEvent.click(dejar)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(adjustStock.mock.calls.map(c => [c[2].type, c[2].quantity, c[2].expectedStock])).toEqual([
+      ['COUNT', -3, 10],
+      ['COUNT', -0.5, 7.5],
+    ])
+    expect(adjustStock.mock.calls[1][3]).toBe(adjustStock.mock.calls[0][3])
+  })
+})

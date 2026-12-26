@@ -65,7 +65,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
   const unitKey = (product?.unit || 'UNIT').toUpperCase()
   const target = useMemo(() => (product ? { kind: 'product' as const, id: product.id, unit: unitKey } : null), [product, unitKey])
   // La MERMA (LOSS) va por su propio envío: folio estable, sin bloqueo por existencia (D4).
-  const { ajustar, dialogo } = useAjusteUnaSolaVez()
+  const { ajustar, recontar, dialogo } = useAjusteUnaSolaVez()
   const waste = useWasteSubmission({
     venueId,
     target,
@@ -101,11 +101,13 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
   const { llave } = useLlaveDeLaVentana(open)
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const adjustStockMutation = useMutation({
-    mutationFn: (data: AdjustInventoryStockDto) =>
-      ajustar(lastSeenMovementId => productInventoryApi.adjustStock(venueId, product!.id, { ...data, lastSeenMovementId }, llave), {
-        nombre: product!.name,
-        cantidad: data.quantity,
-      }),
+    mutationFn: (data: AdjustInventoryStockDto) => {
+      const enviar = (cambios: Partial<AdjustInventoryStockDto>) => productInventoryApi.adjustStock(venueId, product!.id, { ...data, ...cambios }, llave)
+      const enseñaba = Number(product!.inventory!.currentStock)
+      return data.type === 'COUNT'
+        ? recontar(enviar, product!.name, enseñaba + data.quantity, enseñaba)
+        : ajustar(lastSeenMovementId => enviar({ lastSeenMovementId }), { nombre: product!.name, cantidad: data.quantity })
+    },
     // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
     networkMode: 'always',
     // También si no se guardó o no se supo: lo que la ventana enseñaba pudo cambiar.

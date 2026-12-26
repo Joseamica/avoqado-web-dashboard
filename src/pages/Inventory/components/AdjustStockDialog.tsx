@@ -51,7 +51,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
     () => (rawMaterial ? { kind: 'ingredient' as const, id: rawMaterial.id, unit: rawMaterial.unit } : null),
     [rawMaterial],
   )
-  const { ajustar, dialogo } = useAjusteUnaSolaVez()
+  const { ajustar, recontar, dialogo } = useAjusteUnaSolaVez()
   // «Desperdicio» (SPOILAGE) es MERMA: folio estable y sin bloqueo por existencia (D4).
   const waste = useWasteSubmission({
     venueId,
@@ -87,11 +87,13 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
   const { llave } = useLlaveDeLaVentana(open)
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const adjustStockMutation = useMutation({
-    mutationFn: (data: AdjustStockDto) =>
-      ajustar(lastSeenMovementId => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, { ...data, lastSeenMovementId }, llave), {
-        nombre: rawMaterial!.name,
-        cantidad: data.quantity,
-      }),
+    mutationFn: (data: AdjustStockDto) => {
+      const enviar = (cambios: Partial<AdjustStockDto>) => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, { ...data, ...cambios }, llave)
+      const enseñaba = Number(rawMaterial!.currentStock)
+      return data.type === 'COUNT'
+        ? recontar(enviar, rawMaterial!.name, enseñaba + data.quantity, enseñaba)
+        : ajustar(lastSeenMovementId => enviar({ lastSeenMovementId }), { nombre: rawMaterial!.name, cantidad: data.quantity })
+    },
     // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
     networkMode: 'always',
     // También si no se guardó o no se supo: lo que la ventana enseñaba pudo cambiar.

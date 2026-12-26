@@ -12,6 +12,7 @@ export interface InventoryProduct {
   availableQuantity?: number | string | null
   inventory?: {
     minimumStock?: number | null
+    currentStock?: number | string | null
   } | null
   /** Variantes: la familia del producto (null/ausente = suelto) y sus valores («Talla: M»), como los manda GET /products. */
   productGroupId?: string | null
@@ -48,7 +49,8 @@ export function productToStockOverviewRow(p: InventoryProduct): StockOverviewRow
     name: p.name,
     sku: p.sku ?? null,
     unitLabel: null,
-    stock: Number(p.availableQuantity || 0),
+    // La de verdad: `availableQuantity` llega sin decimales (apps viejas) y un recuento contra 7 con 7.5 quedaba mal (hz:5b427945:D4).
+    stock: Number(p.inventory?.currentStock ?? p.availableQuantity ?? 0),
     minStock: p.inventory?.minimumStock != null ? Number(p.inventory.minimumStock) : null,
     cost: p.cost != null ? Number(p.cost) : null,
     price: Number(p.price) || 0,

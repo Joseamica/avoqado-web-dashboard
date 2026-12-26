@@ -129,15 +129,18 @@ export default function InventorySummary() {
     if (ingredientsLoadFailed) void refetchRawMaterials()
   }
 
-  const { ajustar, dialogo: preguntaDelAjuste } = useAjusteUnaSolaVez()
+  const { ajustar, recontar, dialogo: preguntaDelAjuste } = useAjusteUnaSolaVez()
   // Stock Adjustment Mutation
   const adjustStockMutation = useMutation({
     // El cuerpo y su llave se arman ANTES de mutar (en el `onSave` de la fila): «Reintentar» manda lo mismo (`useAjusteUnaSolaVez`).
-    mutationFn: ({ productId, nombre, payload, llave }: { productId: string; nombre: string; payload: AdjustInventoryStockDto; llave: string }) =>
-      ajustar(lastSeenMovementId => inventoryApi.adjustStock(venueId!, productId, { ...payload, lastSeenMovementId }, llave), {
-        nombre,
-        cantidad: payload.quantity,
-      }),
+    // `enseñaba` sólo viene en un recuento: ahí `payload.quantity` es el total contado y `recontar` saca la diferencia.
+    mutationFn: ({ productId, nombre, payload, llave, enseñaba }: AjusteDelResumen) => {
+      const enviar = (cambios: Partial<AdjustInventoryStockDto>) =>
+        inventoryApi.adjustStock(venueId!, productId, { ...payload, ...cambios }, llave)
+      return enseñaba === undefined
+        ? ajustar(lastSeenMovementId => enviar({ lastSeenMovementId }), { nombre, cantidad: payload.quantity })
+        : recontar(enviar, nombre, payload.quantity, enseñaba)
+    },
     // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
     networkMode: 'always',
     onSuccess: response => {
@@ -434,6 +437,7 @@ export default function InventorySummary() {
                       nombre: product.name,
                       payload: buildSummaryAdjustment(action, quantity, { unitCost, supplier }),
                       llave: llaveNueva(),
+                      enseñaba: action === 'COUNT' ? item.stock : undefined,
                     })
                   }
                 />
@@ -872,6 +876,14 @@ export default function InventorySummary() {
   )
 }
 
+interface AjusteDelResumen {
+  productId: string
+  nombre: string
+  payload: AdjustInventoryStockDto
+  llave: string
+  enseñaba?: number
+}
+
 function StockEditPopover({
   productId,
   currentStock,
@@ -947,11 +959,13 @@ function StockEditPopover({
 
   // Check if unitCost is required for this action
   const requiresCost = ['RECEIVE', 'RETURN'].includes(action)
+  // El 0 vale: mercancía regalada (hz:5b427945:D3). Vacío o negativo, no.
   const parsedUnitCost = unitCost ? parseFloat(unitCost) : undefined
+  const costoInvalido = requiresCost && !(parsedUnitCost! >= 0)
 
   // For COUNT: allow 0 or any positive value. For others: require positive value
   const isValidAmount = isSummaryAmountValid(action, amount)
-  const canSave = isValidAmount && (!requiresCost || parsedUnitCost !== undefined)
+  const canSave = isValidAmount && !costoInvalido
 
   const handleSave = () => {
     // La ventanita se cierra al guardar y tarda en irse: ahí cae el segundo clic de un doble clic.
@@ -959,19 +973,14 @@ function StockEditPopover({
     const qty = parseFloat(amount)
     if (isNaN(qty)) return
     // El mismo candado que apaga el botón, también aquí: una merma de 0 no puede salir.
-    if (!isValidAmount) return
-    if (requiresCost && !parsedUnitCost) return
+    if (!canSave) return
 
     // Get supplier name from selected ID
     const selectedSupplier = suppliers.find(s => s.id === supplierId)
     const supplierName = selectedSupplier?.name || undefined
 
-    // For COUNT: calculate delta (newTotal - currentStock) since backend treats quantity as delta
-    // For other actions: send the quantity as-is (already represents delta)
-    const finalQty = action === 'COUNT' ? qty - currentStock : qty
-
     setGuardando(true)
-    onSave(action, finalQty, parsedUnitCost, supplierName)
+    onSave(action, qty, parsedUnitCost, supplierName)
       .catch(() => {}) // El error ya lo dijo `onError`.
       .finally(() => setGuardando(false))
     handleOpenChange(false)
@@ -985,7 +994,7 @@ function StockEditPopover({
           data-stock-kind="product"
           variant="outline"
           size="sm"
-          className="h-8 w-20 justify-between"
+          className="h-8 min-w-20 justify-between"
           disabled={guardando}
           aria-busy={guardando}
         >
@@ -1048,7 +1057,7 @@ function StockEditPopover({
             <div className="flex justify-between text-sm pt-2 border-t">
               <span className="font-medium">{t('stockOverview.adjust.difference')}</span>
               <span className={`font-bold ${numAmount - currentStock >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                {numAmount - currentStock >= 0 ? '+' : ''}{numAmount - currentStock}
+                {numAmount - currentStock >= 0 ? '+' : ''}{Number((numAmount - currentStock).toFixed(3))}
               </span>
             </div>
           ) : (
@@ -1077,7 +1086,7 @@ function StockEditPopover({
                     placeholder="0.00"
                     value={unitCost}
                     onChange={e => setUnitCost(e.target.value)}
-                    className={!unitCost ? 'border-destructive' : ''}
+                    className={costoInvalido ? 'border-destructive' : ''}
                   />
                 </div>
                 <div className="space-y-2">
@@ -1097,14 +1106,14 @@ function StockEditPopover({
               </div>
 
               {/* Show total cost when unit cost is provided */}
-              {parsedUnitCost && numAmount > 0 && (
+              {!costoInvalido && numAmount > 0 && (
                 <div className="flex justify-between text-sm pt-2 border-t">
                   <span className="text-muted-foreground">{t('stockOverview.adjust.totalCost')}</span>
                   <span className="font-medium">${(numAmount * parsedUnitCost).toFixed(2)}</span>
                 </div>
               )}
 
-              {!unitCost && (
+              {costoInvalido && (
                 <p className="text-xs text-destructive">{action === 'RETURN' ? t('stockOverview.adjust.costRequiredReturn') : t('stockOverview.adjust.costRequiredReceive')}</p>
               )}
             </>

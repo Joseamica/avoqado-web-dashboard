@@ -28,8 +28,18 @@ interface Ajuste {
   nombre: string
   cantidad: number
 }
-type Pregunta = { id: number; responder: (si: boolean) => void } & ({ repetido: Repetido } | { duda: Ajuste })
+/** Lo que se pregunta cuando la existencia ya no es la que enseñaba la pantalla de un recuento. */
+interface Cambio {
+  item: string
+  before: number
+  now: number
+  counted: number
+}
+type Que = { repetido: Repetido } | { duda: Ajuste } | { cambio: Cambio }
+type Pregunta = { id: number; responder: (si: boolean) => void } & Que
 
+/** La existencia guarda 3 decimales; sin esto 7.3 − 10.1 viaja como −2.8000000000000007. */
+const aMilesimas = (n: number) => Math.round(n * 1000) / 1000
 const conSigno = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}`
 
 /**
@@ -58,7 +68,7 @@ export function useAjusteUnaSolaVez() {
     }
   }, [])
 
-  const preguntar = (que: { repetido: Repetido } | { duda: Ajuste }) =>
+  const preguntar = (que: Que) =>
     new Promise<boolean>(contestar => {
       if (!abiertas.current) return contestar(false)
       const pregunta: Pregunta = {
@@ -119,8 +129,36 @@ export function useAjusteUnaSolaVez() {
     }
   }
 
+  /**
+   * hz:5b427945:D4 · Un recuento dice cuánto HAY, pero viaja como diferencia contra lo que enseñaba la pantalla. Se manda también eso
+   * (`expectedStock`): si alguien vendió o ajustó mientras tanto, el SERVIDOR no escribe nada, dice cuánto hay y aquí se pregunta. No lleva
+   * `lastSeenMovementId`: repetir un recuento deja el mismo total, no suma dos veces.
+   */
+  const recontar = async <R extends { data: unknown }>(
+    enviar: (recuento: { quantity: number; expectedStock: number }) => Promise<R>,
+    nombre: string,
+    contado: number,
+    enseñaba: number,
+  ): Promise<R | undefined> => {
+    for (let hay = enseñaba; ; ) {
+      const recuento = { quantity: aMilesimas(contado - hay), expectedStock: hay }
+      try {
+        return await ajustar(() => enviar(recuento), { nombre, cantidad: recuento.quantity })
+      } catch (error) {
+        const { code, details } = (error as any).response?.data ?? {}
+        if (code !== 'STOCK_CHANGED_SINCE_SEEN') throw error
+        const cambio = { item: nombre, before: hay, now: details.currentStock, counted: aMilesimas(contado) }
+        if (!(await preguntar({ cambio }))) {
+          toast({ title: t('adjustOnce.recountNotSavedTitle'), description: t('adjustOnce.recountNotSaved', { ...cambio }) })
+          return undefined
+        }
+        hay = cambio.now
+      }
+    }
+  }
+
   const primera = preguntas[0]
-  return { ajustar, dialogo: primera ? <PreguntaDelAjuste key={primera.id} pregunta={primera} /> : null }
+  return { ajustar, recontar, dialogo: primera ? <PreguntaDelAjuste key={primera.id} pregunta={primera} /> : null }
 }
 
 function PreguntaDelAjuste({ pregunta }: { pregunta: Pregunta }) {
@@ -134,6 +172,7 @@ function PreguntaDelAjuste({ pregunta }: { pregunta: Pregunta }) {
   }, [])
   const contestar = (si: boolean) => contestable.current && pregunta.responder(si)
   const repetido = 'repetido' in pregunta ? pregunta.repetido : null
+  const cambio = 'cambio' in pregunta ? pregunta.cambio : null
 
   return (
     <AlertDialog open onOpenChange={abierta => !abierta && contestar(false)}>
@@ -145,8 +184,9 @@ function PreguntaDelAjuste({ pregunta }: { pregunta: Pregunta }) {
         }}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>{t(repetido ? 'adjustOnce.repeatedTitle' : 'adjustOnce.unsureTitle')}</AlertDialogTitle>
+          <AlertDialogTitle>{t(cambio ? 'adjustOnce.changedTitle' : repetido ? 'adjustOnce.repeatedTitle' : 'adjustOnce.unsureTitle')}</AlertDialogTitle>
           <AlertDialogDescription>
+            {cambio && t('adjustOnce.changed', { ...cambio })}
             {repetido
               ? [
                   t('adjustOnce.repeated', {
@@ -164,8 +204,10 @@ function PreguntaDelAjuste({ pregunta }: { pregunta: Pregunta }) {
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{t(repetido ? 'adjustOnce.no' : 'adjustOnce.close')}</AlertDialogCancel>
-          <Button onClick={() => contestar(true)}>{t(repetido ? 'adjustOnce.yes' : 'adjustOnce.retry')}</Button>
+          <AlertDialogCancel>{t(cambio ? 'adjustOnce.recount' : repetido ? 'adjustOnce.no' : 'adjustOnce.close')}</AlertDialogCancel>
+          <Button onClick={() => contestar(true)}>
+            {cambio ? t('adjustOnce.keepCounted', { counted: cambio.counted }) : t(repetido ? 'adjustOnce.yes' : 'adjustOnce.retry')}
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
