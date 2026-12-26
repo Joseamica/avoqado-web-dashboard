@@ -85,7 +85,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
   // Todo lo que NO es merma lleva una llave por ajuste, como el de productos (hz:5b427945:D1): es de ESTA ventana abierta y de lo que
   // se guarda. Si la respuesta se pierde, volver a guardar lo mismo no entra dos veces; otra ventana es otro ajuste. El ingrediente
   // viaja con el envío: uno que quedó en pausa sin red no cae en el que se abrió después.
-  const { enviar: enviarAjuste } = useEnvioUnico()
+  const { enviar: enviarAjuste } = useEnvioUnico({ laDudaManda: true })
   const aperturaDelAjuste = useRef('')
   const releerExistencias = (id: string) => {
     if (venueId) invalidateStockOverviewQueries(queryClient, venueId, { kind: 'ingredient', id })
@@ -93,7 +93,12 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
   const adjustStockMutation = useMutation({
     mutationFn: ({ data, id, apertura }: { data: AdjustStockDto; id: string; apertura: string }) =>
       enviarAjuste(`ajuste:${apertura}:${venueId}:${id}:${JSON.stringify(data)}`, paso =>
-        paso('ajuste', clave => rawMaterialsApi.adjustStock(venueId, id, data, clave)),
+        paso('ajuste', async clave => {
+          const respuesta = await rawMaterialsApi.adjustStock(venueId, id, data, clave)
+          // Un 200 que no trae el ingrediente no es del SERVIDOR (la página de una red de invitados): sin confirmar, queda en duda.
+          if (respuesta.data?.data?.id !== id) throw new Error('Respuesta sin el ingrediente ajustado')
+          return respuesta
+        }),
       ),
     onSuccess: (resultado, { id }) => {
       // Un segundo envío mientras el primero sigue en vuelo no hace nada (`useEnvioUnico`): no es un «guardado».

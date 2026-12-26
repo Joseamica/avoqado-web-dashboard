@@ -70,6 +70,26 @@ describe('useEnvioUnico', () => {
     expect(segundo.esquema).not.toBe(primero.esquema)
   })
 
+  // hz:5b427945:D1, Codex código r1 #2: guardó, contestó 502, un 403 intermedio soltaba la clave y el siguiente intento guardaba otra vez.
+  it.each([
+    ['por default, el 4xx la suelta', undefined, false],
+    ['con `laDudaManda`, se conserva hasta el éxito', { laDudaManda: true }, true],
+  ])('en duda y luego un 4xx: %s', async (_caso, opciones, esLaMisma) => {
+    const envio = renderHook(() => useEnvioUnico(opciones)).result
+    const primero = await correr(envio, 'h', ['ajuste'], () => conEstado(502))
+    const rechazado = await correr(envio, 'h', ['ajuste'], () => conEstado(403))
+    const tercero = await correr(envio, 'h', ['ajuste'])
+    expect(rechazado.ajuste).toBe(primero.ajuste)
+    expect(tercero.ajuste === primero.ajuste).toBe(esLaMisma)
+    expect((await correr(envio, 'h', ['ajuste'])).ajuste).not.toBe(tercero.ajuste)
+  })
+
+  it('con `laDudaManda`, un 4xx sin duda antes sigue siendo definitivo', async () => {
+    const envio = renderHook(() => useEnvioUnico({ laDudaManda: true })).result
+    const primero = await correr(envio, 'h', ['ajuste'], () => conEstado(400))
+    expect((await correr(envio, 'h', ['ajuste'])).ajuste).not.toBe(primero.ajuste)
+  })
+
   it('tras un éxito, otro intento con lo mismo es otra operación: clave nueva', async () => {
     const envio = montar()
     const primero = await correr(envio, 'h', ['esquema'])

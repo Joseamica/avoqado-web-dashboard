@@ -67,8 +67,15 @@ export const recordarClave = (huella: string, nombre: string, clave: string) => 
   clavesDe(huella).set(nombre, clave)
 }
 
-export function useEnvioUnico() {
+/**
+ * `laDudaManda`: si un intento quedó en duda, ni un 4xx posterior (un permiso quitado un rato) suelta su clave: el primero pudo haberse
+ * guardado y con otra clave se guardaría dos veces (hz:5b427945:D1). Sólo para quien da una huella nueva a cada operación (la ventana
+ * que se abrió). Quien reusa la huella no lo pide: bloquear, desbloquear y volver a bloquear una tarjeta con la clave vieja contestaría
+ * «hecho» sin hacerlo.
+ */
+export function useEnvioUnico({ laDudaManda = false } = {}) {
   const enVuelo = useRef(false)
+  const enDuda = useRef(new Set<string>())
   const [enviando, setEnviando] = useState(false)
 
   /** Corre `operacion` si no hay otra en vuelo (si la hay, devuelve `undefined` sin llamar a nada). */
@@ -92,7 +99,8 @@ export function useEnvioUnico() {
             continue
           }
           // Un 4xx es definitivo: ese paso no se guardó y el siguiente intento lleva clave nueva.
-          if (!quedoEnDuda(err)) claves.delete(nombre)
+          if (quedoEnDuda(err)) enDuda.current.add(clave)
+          else if (!laDudaManda || !enDuda.current.has(clave)) claves.delete(nombre)
           throw err
         }
       }
@@ -105,7 +113,7 @@ export function useEnvioUnico() {
       enVuelo.current = false
       setEnviando(false)
     }
-  }, [])
+  }, [laDudaManda])
 
   return { enviar, enviando }
 }

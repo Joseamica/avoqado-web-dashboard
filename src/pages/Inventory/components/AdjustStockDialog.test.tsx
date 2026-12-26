@@ -62,7 +62,7 @@ const cantidad = (value: string) => fireEvent.change(screen.getByRole('spinbutto
 
 describe('AdjustStockDialog (ingredientes)', () => {
   it('D4: «Desperdicio» mayor que la existencia NO bloquea y viaja con código, folio y cantidad negativa', async () => {
-    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: { id: 'rm9' } } })
     const user = userEvent.setup()
     const { guardar } = renderDialog()
     await user.selectOptions(screen.getByRole('combobox', { name: 'adjustmentType' }), 'SPOILAGE')
@@ -96,7 +96,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
   })
 
   it('un uso (USAGE) viaja exactamente como hoy', async () => {
-    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: { id: 'rm9' } } })
     const user = userEvent.setup()
     const { guardar } = renderDialog()
     await user.selectOptions(screen.getByRole('combobox', { name: 'adjustmentType' }), 'USAGE')
@@ -111,7 +111,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
     beforeEach(() => {
       olvidarPendientes()
       adjustStock.mockReset()
-      adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+      adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: { id: 'rm9' } } })
       toast.mockReset()
     })
     const llaves = () => adjustStock.mock.calls.map(c => c[3])
@@ -141,6 +141,35 @@ describe('AdjustStockDialog (ingredientes)', () => {
       await waitFor(() =>
         expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: es.rawMaterials.messages.stockAdjusted })),
       )
+    })
+
+    it('🔴 código r1 #2: en duda, luego un 403, y al volver a guardar lleva la MISMA llave', async () => {
+      adjustStock.mockRejectedValueOnce({ response: { status: 502, data: {} } })
+      adjustStock.mockRejectedValueOnce({ response: { status: 403, data: { message: 'No tienes permiso' } } })
+      const user = userEvent.setup()
+      const { guardar } = renderDialog()
+      cantidad('5')
+      for (let vez = 1; vez <= 3; vez++) {
+        await waitFor(() => expect(guardar()).toBeEnabled())
+        await user.click(guardar())
+        await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(vez))
+      }
+      expect(new Set(llaves()).size).toBe(1)
+    })
+
+    it('🔴 código r1 #3: un 200 que no trae el ingrediente no es «ajustado»: queda en duda, con su llave', async () => {
+      adjustStock.mockResolvedValueOnce({ data: '<html>Inicia sesión en la red</html>' })
+      const user = userEvent.setup()
+      const { guardar } = renderDialog()
+      cantidad('2')
+      await user.click(guardar())
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: es.rawMaterials.messages.stockAdjustEnDudaTitle })),
+      )
+      await waitFor(() => expect(guardar()).toBeEnabled())
+      await user.click(guardar())
+      await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(2))
+      expect(llaves()[1]).toBe(llaves()[0])
     })
 
     it('un rechazo claro (400) dice su motivo y el siguiente intento es otro ajuste', async () => {
@@ -176,7 +205,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
 
     // Dos clics en el MISMO tick, como en la merma de abajo: entre clics de `userEvent` React ya apagó el botón.
     it('dos clics seguidos mandan UN solo ajuste, y se avisa una vez', async () => {
-      adjustStock.mockImplementation(() => new Promise(r => setTimeout(() => r({ data: { success: true, data: {} } }), 30)))
+      adjustStock.mockImplementation(() => new Promise(r => setTimeout(() => r({ data: { success: true, data: { id: 'rm9' } } }), 30)))
       const { guardar } = renderDialog()
       cantidad('2')
       await act(async () => {
@@ -242,7 +271,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
   // Dos clics en el MISMO tick (nunca `user.dblClick`: React deshabilita el botón entre clics y el
   // sabotaje del candado no se cazaría).
   it('dos clics seguidos mandan UNA sola merma', async () => {
-    adjustStock.mockImplementation(() => new Promise(r => setTimeout(() => r({ data: { success: true, data: {} } }), 30)))
+    adjustStock.mockImplementation(() => new Promise(r => setTimeout(() => r({ data: { success: true, data: { id: 'rm9' } } }), 30)))
     const user = userEvent.setup()
     const { guardar } = renderDialog()
     await user.selectOptions(screen.getByRole('combobox', { name: 'adjustmentType' }), 'SPOILAGE')
@@ -286,7 +315,7 @@ describe('AdjustStockDialog (ingredientes)', () => {
   // negativa (hueco legacy). Con D4 la merma se registra igual — el servidor no toca la existencia y
   // todo queda «sin existencia» —, mientras que un AJUSTE sí se sigue bloqueando.
   it('D4: con la existencia en NEGATIVO la merma se puede guardar; un ajuste no', async () => {
-    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: {} } })
+    adjustStock.mockResolvedValue({ data: { success: true, message: 'ok', data: { id: 'rm9' } } })
     const user = userEvent.setup()
     const { guardar } = renderDialog(-2)
     // Un AJUSTE que hunde más la existencia sigue bloqueado (−2 − 1 = −3).
