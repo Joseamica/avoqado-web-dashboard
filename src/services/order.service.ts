@@ -32,7 +32,8 @@ const seRepite = (repetible: boolean) => (repetible ? {} : { repetible: false, t
 
 export const getOrders = async (
   venueId: string,
-  pagination: { pageIndex: number; pageSize: number },
+  /** `despuesDe`: el `meta.nextCursor` de la página anterior; con él, el SERVIDOR sigue desde ahí y no salta por número (hz:15ec4b14:D2). */
+  pagination: { pageIndex: number; pageSize: number; despuesDe?: string },
   filters?: OrderFilters,
   repetible = true,
 ) => {
@@ -41,6 +42,7 @@ export const getOrders = async (
     params: {
       page: pagination.pageIndex + 1,
       pageSize: pagination.pageSize,
+      ...(pagination.despuesDe && { despuesDe: pagination.despuesDe }),
       responseMode: 'paginated-v1',
       ...orderListFilterParams(filters),
       ...orderAmountFilterParams('total', filters?.total),
