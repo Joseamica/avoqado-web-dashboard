@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactElement } from 'react'
@@ -129,6 +130,21 @@ describe.each(FORMULARIOS)('hz:828283a6:D6 · un correo que no sirve, desde %s',
     expect(campo()).not.toHaveAccessibleDescription()
     await tocarEnviar()
     expect(m.post).toHaveBeenCalledWith(expect.any(String), { recipientEmail: 'cliente@correo.mx' })
+  })
+
+  // Con `userEvent`: `fireEvent.change` escribe aunque el campo esté bloqueado.
+  it('🔴 mientras dice «Enviando...» el correo no se puede cambiar: «Ticket enviado» es de ese correo y no de otro', async () => {
+    let fallo = (_: Error) => {}
+    m.post.mockReturnValueOnce(new Promise((_, no) => (fallo = no)))
+    await abrir()
+    escribir('ana@gmial.com')
+    await tocarEnviar()
+    await userEvent.type(campo(), 'x')
+    expect(campo()).toHaveValue('ana@gmial.com')
+
+    await act(async () => fallo(new Error('500')))
+    await userEvent.type(campo(), 'x')
+    expect(campo()).toHaveValue('ana@gmial.comx')
   })
 
   it('si el SERVIDOR contesta error, la ventana sigue abierta con el correo escrito', async () => {

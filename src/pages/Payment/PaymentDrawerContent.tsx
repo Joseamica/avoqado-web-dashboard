@@ -338,6 +338,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   setCorreoMalo(false)
                 }}
                 malo={correoMalo}
+                readOnly={sendReceiptMutation.isPending}
                 autoFocus
               />
               <Button type="submit" className="w-full" disabled={!email || sendReceiptMutation.isPending}>

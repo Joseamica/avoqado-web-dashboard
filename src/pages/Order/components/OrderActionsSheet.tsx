@@ -179,6 +179,7 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
               }}
               placeholder="cliente@email.com"
               malo={correoMalo}
+              readOnly={sendMutation.isPending}
             />
             <Button
               className="w-full"
