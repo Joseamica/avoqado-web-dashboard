@@ -1350,7 +1350,7 @@ export default function PaymentId() {
               )}
 
               {/* Send Receipt Dialog */}
-              {can('payments:refund') && (
+              {can('payments:read') && (
                 <Dialog open={emailDialogOpen} onOpenChange={setEmailDialogOpen}>
                   <DialogTrigger asChild>
                     <Button variant="outline" className="w-full">

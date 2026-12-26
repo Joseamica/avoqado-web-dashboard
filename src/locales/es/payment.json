@@ -243,6 +243,8 @@
     "APP": "App",
     "PHONE": "Teléfono",
     "DASHBOARD_TEST": "Pago de Prueba",
+    "SDK": "SDK",
+    "DELIVERY_PLATFORM": "App de reparto",
     "OTHER": "Otro",
     "UNKNOWN": "Desconocido"
   },
