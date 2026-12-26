@@ -50,7 +50,7 @@ type ItemStep = 'select' | 'restock' | 'confirm'
 type Reason = 'RETURNED_GOODS' | 'ACCIDENTAL_CHARGE' | 'CANCELLED_ORDER' | 'FRAUDULENT_CHARGE' | 'OTHER'
 
 /** hz:866db0a4:D5 · Hay otro reembolso de este cobro que la ventana no enseña: se cierra para revisarlo en el detalle y decidir otra vez. */
-const HAY_OTRO = new Set(['CARD_REFUND_IN_PROGRESS', 'PACK_NEW_REFUND'])
+const HAY_OTRO = new Set(['CARD_REFUND_IN_PROGRESS', 'PACK_NEW_REFUND', 'CARD_REFUND_REVERSAL_OPEN'])
 /** hz:866db0a4:D5 · A la tarjeta ya no se puede, no salió dinero: sólo queda anotarlo. */
 const SOLO_QUEDA_ANOTAR = new Set(['EXTERNAL_REFUND_DETECTED', 'CHARGED_WITH_OTHER_STRIPE_ACCOUNT', 'NOT_REFUNDABLE_TO_CARD'])
 /** hz:866db0a4:D5 · Lo que se mandó y todavía no se sabe en qué quedó: su llave y los reembolsos que se veían entonces. */
@@ -186,6 +186,8 @@ export function IssueRefundSheet({
   const [destino, setDestino] = useState<'CARD' | 'RECORD'>('CARD')
   const aSuTarjeta = !!cardRefund?.available && destino === 'CARD'
   const caso = aSuTarjeta ? undefined : comoSeCobro
+  /** Uno que el banco regresó y nadie ha dicho cómo se lo devolvieron: hasta entonces no sale otro a la tarjeta. */
+  const reboteAbierto = !!cardRefund && !cardRefund.available && cardRefund.refunds.some(r => r.status === 'REVERSED')
   /** Por qué a la tarjeta no se puede (texto del SERVIDOR), con su botón para pasar a «Sólo anotarlo». */
   const [noSePuede, setNoSePuede] = useState<{ texto: string; faltaAnotar?: number } | null>(null)
   /** Si el SERVIDOR dijo cuánto regresó ya por su Stripe, se anota eso: con lo que había en la ventana se anotaría de más. */
@@ -341,11 +343,16 @@ export function IssueRefundSheet({
       // con otros datos, lo primero sí entró: se dice en llano y se releen los reembolsos.
       if (esFolioDeOtraOperacion(err)) {
         toast({
-          title: t('refund.alreadyIssuedTitle', { defaultValue: 'Ya se había emitido un reembolso' }),
-          description: t('refund.alreadyIssued', {
-            defaultValue:
-              'Desde esta ventana ya se emitió un reembolso con otros datos (el que no se pudo confirmar sí entró). Revisa los reembolsos de este pago; si necesitas otro, cierra y vuelve a abrir esta ventana.',
-          }),
+          // A la tarjeta, que se haya mandado no dice que haya salido: el banco pudo rechazarlo.
+          title: cardRefund
+            ? t('refund.card.alreadySentTitle')
+            : t('refund.alreadyIssuedTitle', { defaultValue: 'Ya se había emitido un reembolso' }),
+          description: cardRefund
+            ? t('refund.card.alreadySent')
+            : t('refund.alreadyIssued', {
+                defaultValue:
+                  'Desde esta ventana ya se emitió un reembolso con otros datos (el que no se pudo confirmar sí entró). Revisa los reembolsos de este pago; si necesitas otro, cierra y vuelve a abrir esta ventana.',
+              }),
           variant: 'destructive',
         })
         void releerElCobro(queryClient, venueId, paymentId)
@@ -564,7 +571,7 @@ export function IssueRefundSheet({
               role="note"
               className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-200"
             >
-              {t(`refund.recordOnly.notice.${caso}`, { defaultValue: '' })}
+              {reboteAbierto ? t('refund.card.reversalOpen') : t(`refund.recordOnly.notice.${caso}`, { defaultValue: '' })}
             </p>
           )}
           {creditoTexto && <p className="text-sm font-medium">{creditoTexto}</p>}

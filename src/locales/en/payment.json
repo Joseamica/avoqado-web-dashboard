@@ -994,6 +994,9 @@
       "recordWhatIsMissing": "Record {{amount}}",
       "noAnswer": "We still don't know if the last refund you sent from here went through. If you send the same one again, it won't be duplicated.",
       "replay": "That refund had already been sent; no other one was sent.",
+      "alreadySentTitle": "Another refund was already sent",
+      "alreadySent": "This window already sent one with different details. Check on this payment how it ended before making another.",
+      "reversalOpen": "The bank returned a refund on this payment. First say how you refunded them, in the red notice on the payment; then you can refund to their card. This only records it.",
       "outcome": {
         "enCamino": {
           "title": "Refund on its way",
@@ -1037,13 +1040,15 @@
           "STRIPE": "Directly in my Stripe"
         },
         "confirm": {
-          "CASH": "Did you already give them {{amount}} in cash? It will be recorded and can't be undone.",
+          "CASH": "Did you already give them {{amount}} in cash? If your register is open, it's recorded as cash out of it. It can't be undone.",
           "BANK_TRANSFER": "Did you already transfer them {{amount}}? It will be recorded and can't be undone.",
           "STRIPE": "Did you already refund them {{amount}} from your Stripe account? It will be recorded and can't be undone."
         },
         "yes": "Yes, record it",
         "notYet": "Not yet",
         "done": "We recorded how you refunded them",
+        "replay": "It was already recorded how they were refunded",
+        "replayHint": "Check here how it was recorded. Don't give them the money again.",
         "error": "It couldn't be recorded",
         "retry": "Check your internet. If the notice is still here, try again."
       },
@@ -1054,6 +1059,8 @@
         "CHARGED_WITH_OTHER_STRIPE_ACCOUNT": "It was charged with another Stripe account: refund it there and just record it here.",
         "NOT_REFUNDABLE_TO_CARD": "This payment can't be refunded to the card from here.",
         "STRIPE_UNAVAILABLE": "Stripe didn't answer and no money moved. Try again in a moment.",
+        "CARD_REFUND_REVERSAL_OPEN": "The bank returned a refund on this payment. First say, on the payment, how you refunded them.",
+        "REVERSAL_ALREADY_IN_STRIPE": "Your Stripe already shows a refund on this payment: don't give them the money again. If it's this one, choose “Directly in my Stripe”; if only part of it went out, send the rest there first.",
         "NOT_FOUND_IN_STRIPE": "That refund doesn't show up in your Stripe. Make it there first, or choose how you refunded them."
       }
     },

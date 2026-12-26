@@ -79,7 +79,12 @@ function Rebote({
 
   const resolver = useMutation({
     mutationFn: (method: MedioDelRebote) => resolvePaymentCardRefund(venueId, paymentId, id, method),
-    onSuccess: () => toast({ title: t('refund.card.other.done') }),
+    onSuccess: r =>
+      toast(
+        r.replay
+          ? { title: t('refund.card.other.replay'), description: t('refund.card.other.replayHint'), variant: 'destructive' }
+          : { title: t('refund.card.other.done') },
+      ),
     onError: err => {
       setMedio(null)
       toast({

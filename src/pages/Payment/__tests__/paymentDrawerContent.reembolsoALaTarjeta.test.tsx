@@ -26,6 +26,7 @@ const s = vi.hoisted(() => ({
   perderRespuesta: false,
   posts: [] as Array<{ url: string; body: any }>,
   lecturasDelPago: 0,
+  yaLoCerroOtra: false,
   errorAlResolver: null as null | { status: number; code: string; message: string },
 }))
 const rechazo = (status: number, code: string, message: string) =>
@@ -72,7 +73,7 @@ vi.mock('@/api', () => ({
             ? { ...f, status: 'RESOLVED', reversal: { ...f.reversal, resolvedMethod: body.method, resolvedAt: '2026-12-26T18:00:00Z' } }
             : f,
         )
-        return { data: { success: true, data: {} } }
+        return { data: { success: true, data: { status: 'RESOLVED', replay: s.yaLoCerroOtra } } }
       }
       const { idempotencyKey, devolucionesVistas, ...lo } = body
       const llave = `${url}:${idempotencyKey}`
@@ -204,6 +205,7 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
       perderRespuesta: false,
       posts: [],
       lecturasDelPago: 0,
+      yaLoCerroOtra: false,
       errorAlResolver: null,
     })
     s.llaves.clear()
@@ -326,7 +328,7 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
 
   describe('el banco lo regresó', () => {
     it.each([
-      ['Efectivo', 'CASH', '¿Ya le diste $500.00 en efectivo? Queda anotado y no se puede deshacer.', 'en efectivo'],
+      ['Efectivo', 'CASH', '¿Ya le diste $500.00 en efectivo? Si tu caja está abierta, se anota como salida de esa caja. No se puede deshacer.', 'en efectivo'],
       ['Transferencia', 'BANK_TRANSFER', '¿Ya le transferiste $500.00? Queda anotado y no se puede deshacer.', 'por transferencia'],
       [
         'Directo en mi Stripe',
@@ -353,6 +355,21 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
       ).toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       expect(s.posts).toEqual([{ url: '/api/v1/dashboard/venues/v1/payments/p1/card-refunds/cr1/resolve', body: { method } }])
+    })
+
+    it('🔴 otra persona ya lo había cerrado: no dice que se anotó lo tuyo', async () => {
+      s.tarjeta = [fila('cr1', 'REVERSED', '500.00', {})]
+      s.yaLoCerroOtra = true
+      const { user } = montar()
+      await user.click(await screen.findByRole('button', { name: 'Transferencia' }))
+      await tocar(user, 'Sí, anotarlo')
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith({
+          title: 'Ya estaba anotado cómo se lo devolvieron',
+          description: 'Revisa aquí cómo quedó. No se lo den otra vez.',
+          variant: 'destructive',
+        }),
+      )
     })
 
     it('«Todavía no» regresa a las opciones sin mandar nada', async () => {

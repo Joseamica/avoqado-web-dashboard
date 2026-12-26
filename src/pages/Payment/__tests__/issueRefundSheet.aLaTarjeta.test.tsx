@@ -465,6 +465,47 @@ describe('IssueRefundSheet — «A su tarjeta» o «Sólo anotarlo»', () => {
       expect(screen.queryByText(/Todavía no sabemos/)).not.toBeInTheDocument()
     })
 
+    it('🔴 el banco acaba de regresar otro y no se ha cerrado: lo dice y cierra la ventana para decir primero cómo se lo devolvió', async () => {
+      const texto = 'El banco regresó un reembolso de $500.00 de este cobro. Di primero, en el pago, cómo se lo devolviste.'
+      post.mockRejectedValueOnce(rechaza(409, 'CARD_REFUND_REVERSAL_OPEN', texto))
+      const { user, onOpenChange } = montar()
+      await llenar(user)
+      await tocar(user, 'Reembolsar $1,200.00')
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: texto, variant: 'destructive' })))
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+      expect(post).toHaveBeenCalledTimes(1)
+    })
+
+    it('🔴 con uno regresado sin cerrar sólo se puede anotar, y dice por qué', async () => {
+      const reversal = {
+        failureReason: null,
+        detectedAt: '2026-12-25T18:00:00Z',
+        resolvedMethod: null,
+        resolvedAt: null,
+        resolvedNote: null,
+      }
+      const { user } = montar({
+        cardRefund: { ...cardRefund, available: false, refunds: [{ id: 'cr1', status: 'REVERSED', amount: '500.00', reversal } as never] },
+      })
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+      expect(screen.getByRole('note')).toHaveTextContent('El banco regresó un reembolso de este pago. Di primero cómo se lo devolviste')
+      await llenar(user)
+      await tocar(user, 'Anotar reembolso de $1,200.00')
+      expect(ruta(0)).toBe(SOLO_ANOTAR)
+    })
+
+    it('🔴 la llave ya era de otro con otros datos: no dice que «sí entró», manda a ver en qué quedó', async () => {
+      post.mockRejectedValueOnce(rechaza(409, 'IDEMPOTENCY_KEY_REUSED', 'Esa llave ya se usó con otros datos.'))
+      const { user } = montar()
+      await llenar(user)
+      await tocar(user, 'Reembolsar $1,200.00')
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Ya se había mandado otro reembolso', description: expect.stringContaining('en qué quedó') }),
+        ),
+      )
+    })
+
     it('en inglés, los errores de tarjeta salen en inglés', async () => {
       await i18next.changeLanguage('en')
       post.mockRejectedValueOnce(rechaza(409, 'EXTERNAL_REFUND_DETECTED', 'Ya reembolsaste $1,200.00 desde tu Stripe.'))

@@ -994,6 +994,9 @@
       "recordWhatIsMissing": "Anotar {{amount}}",
       "noAnswer": "Todavía no sabemos si quedó el último reembolso que mandaste desde aquí. Si lo mandas otra vez igual, no se duplica.",
       "replay": "Ese reembolso ya se había mandado; no se mandó otro.",
+      "alreadySentTitle": "Ya se había mandado otro reembolso",
+      "alreadySent": "Desde esta ventana ya se mandó uno con otros datos. Revisa en este pago en qué quedó antes de hacer otro.",
+      "reversalOpen": "El banco regresó un reembolso de este pago. Di primero cómo se lo devolviste, en el aviso rojo del pago; después podrás reembolsar a su tarjeta. Aquí sólo se anota.",
       "outcome": {
         "enCamino": {
           "title": "Reembolso en camino",
@@ -1037,13 +1040,15 @@
           "STRIPE": "Directo en mi Stripe"
         },
         "confirm": {
-          "CASH": "¿Ya le diste {{amount}} en efectivo? Queda anotado y no se puede deshacer.",
+          "CASH": "¿Ya le diste {{amount}} en efectivo? Si tu caja está abierta, se anota como salida de esa caja. No se puede deshacer.",
           "BANK_TRANSFER": "¿Ya le transferiste {{amount}}? Queda anotado y no se puede deshacer.",
           "STRIPE": "¿Ya le reembolsaste {{amount}} desde tu cuenta de Stripe? Queda anotado y no se puede deshacer."
         },
         "yes": "Sí, anotarlo",
         "notYet": "Todavía no",
         "done": "Quedó anotado cómo se lo devolviste",
+        "replay": "Ya estaba anotado cómo se lo devolvieron",
+        "replayHint": "Revisa aquí cómo quedó. No se lo den otra vez.",
         "error": "No se pudo anotar",
         "retry": "Revisa tu internet. Si el aviso sigue aquí, inténtalo otra vez."
       },
@@ -1054,6 +1059,8 @@
         "CHARGED_WITH_OTHER_STRIPE_ACCOUNT": "Se cobró con otra cuenta de Stripe: devuélvelo allá y aquí sólo anótalo.",
         "NOT_REFUNDABLE_TO_CARD": "Este cobro no se puede devolver a la tarjeta desde aquí.",
         "STRIPE_UNAVAILABLE": "Stripe no contestó y no se movió dinero. Inténtalo otra vez en un momento.",
+        "CARD_REFUND_REVERSAL_OPEN": "El banco regresó un reembolso de este pago. Di primero, en el pago, cómo se lo devolviste.",
+        "REVERSAL_ALREADY_IN_STRIPE": "En tu Stripe ya aparece un reembolso de este pago: no le des el dinero otra vez. Si es éste, elige «Directo en mi Stripe»; si sólo salió una parte, completa el resto allá primero.",
         "NOT_FOUND_IN_STRIPE": "En tu Stripe no aparece ese reembolso. Hazlo allá primero o elige cómo se lo devolviste."
       }
     },

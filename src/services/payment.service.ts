@@ -125,5 +125,11 @@ export type MedioDelRebote = CardRefundResolveMethod | 'STRIPE'
 export const refundPaymentToCard = async (venueId: string, paymentId: string, body: Record<string, unknown>): Promise<CardRefundResult> =>
   (await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/card-refund`, body)).data.data
 
-export const resolvePaymentCardRefund = async (venueId: string, paymentId: string, cardRefundId: string, method: MedioDelRebote) =>
-  (await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/card-refunds/${cardRefundId}/resolve`, { method })).data
+/** `replay`: ya estaba cerrado (otra persona, o tu propio intento cuya respuesta se perdió). */
+export const resolvePaymentCardRefund = async (
+  venueId: string,
+  paymentId: string,
+  cardRefundId: string,
+  method: MedioDelRebote,
+): Promise<{ replay?: boolean }> =>
+  (await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/card-refunds/${cardRefundId}/resolve`, { method })).data.data
