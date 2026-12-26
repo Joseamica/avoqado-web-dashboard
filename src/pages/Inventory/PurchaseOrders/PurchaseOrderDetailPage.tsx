@@ -85,6 +85,7 @@ function pesadasDeLaCaptura(previo: RenglonDelEnvio | undefined, nueva: Pesada |
 // (`ordenPorRenglon`): el 16 % de respaldo no se alcanza. `PurchaseOrderItem.ivaCompra` admite null y no tiene valor de fábrica.
 const ivaDelRenglon = (item: { ivaCompra?: IvaCompra | null }): IvaCompra => item.ivaCompra ?? 'IVA_16'
 type EstadoLocal = 'damaged' | 'not_processed' | null
+const SIN_CAPTURA: Record<string, never> = {}
 const estadoGuardado = (receiveStatus: PurchaseOrderItemStatus): EstadoLocal =>
   receiveStatus === PurchaseOrderItemStatus.DAMAGED
     ? 'damaged'
@@ -157,8 +158,8 @@ export default function PurchaseOrderDetailPage() {
   // ninguno») o un guardado confirmado: una recarga de la orden no los toca (Codex r3 #5).
   // hz:b269897f:D1 · Cada uno guarda también el «Ya recibidos» que la pantalla enseñaba AL CAPTURARLO (`quantityReceivedBefore` /
   // `vi`), y una recarga tampoco lo cambia: si lo cambiara, el SERVIDOR aceptaría en silencio una captura hecha sobre otro número.
-  const [porGuardar, setPorGuardar] = useState<Record<string, RenglonDelEnvio>>({})
-  const [cambiosDeEstado, setCambiosDeEstado] = useState<Record<string, { estado: 'damaged' | 'not_processed'; vi: number }>>({})
+  const [capturado, setPorGuardar] = useState<Record<string, RenglonDelEnvio>>({})
+  const [estadosCapturados, setCambiosDeEstado] = useState<Record<string, { estado: 'damaged' | 'not_processed'; vi: number }>>({})
   const deshacer = (itemId: string) =>
     setPorGuardar(prev => {
       const resto = { ...prev }
@@ -206,6 +207,10 @@ export default function PurchaseOrderDetailPage() {
   const { data: response, isLoading } = purchaseOrderQuery
 
   const purchaseOrder = response?.data
+  // hz:77bc0e80:D45: una orden cancelada ya no recibe nada; lo capturado sin guardar no se pinta como «Recibido».
+  const cancelada = purchaseOrder?.status === PurchaseOrderStatus.CANCELLED
+  const porGuardar = cancelada ? SIN_CAPTURA : capturado
+  const cambiosDeEstado = cancelada ? SIN_CAPTURA : estadosCapturados
   // D54: antes de aprobar, enviar o confirmar esta orden, avisa si OTRA orden abierta ya trae alguno de sus artículos.
   const yaPedido = useYaPedido(
     venue?.id,
