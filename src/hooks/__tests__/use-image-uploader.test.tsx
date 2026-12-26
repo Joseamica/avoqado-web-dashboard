@@ -232,36 +232,17 @@ describe('useImageUploader — reset local entre aperturas', () => {
     expect(logger).toHaveBeenCalledExactlyOnceWith('Error uploading file:', error)
   })
 
-  it('un borrado pendiente de A termina sin limpiar la foto confirmada de B tras el reset', async () => {
+  // hz:15ec4b14:D1: borrar el archivo al tocar «Eliminar» dejaba una imagen rota si después se cancelaba.
+  it.each(['guardada', 'recién subida'])('«Eliminar» quita la foto %s del formulario y no borra el archivo', async cual => {
     const hook = montar()
-    await conRecorteDe(hook, 400, 400)
-    await act(async () => { await subidas[0].complete() })
-    const pendiente = diferida<void>()
-    vi.mocked(deleteObject).mockReturnValueOnce(pendiente.promise)
-    let borrado!: Promise<void>
-    act(() => { borrado = hook.result.current.handleFileRemove() })
-    expect(deleteObject).toHaveBeenCalledTimes(1)
-    act(() => hook.result.current.resetImage())
-    vi.mocked(getDownloadURL).mockResolvedValueOnce('https://storage/foto-B.jpg')
-    await conRecorteDe(hook, 500, 500)
-    await act(async () => { await subidas[1].complete() })
-    expect(hook.result.current.imageUrl).toBe('https://storage/foto-B.jpg')
-    await act(async () => { pendiente.resolve(); await borrado })
-    expect(hook.result.current.imageUrl).toBe('https://storage/foto-B.jpg')
-    expect(hook.result.current.uploading).toBe(false)
-    expect(deleteObject).toHaveBeenCalledTimes(1)
-  })
-
-  it('sin reset, conserva la eliminación explícita del archivo', async () => {
-    const hook = montar()
-    await conRecorteDe(hook, 400, 400)
-    await act(async () => {
-      await subidas[0].complete()
-    })
-    await act(async () => {
-      await hook.result.current.handleFileRemove()
-    })
-    expect(deleteObject).toHaveBeenCalledTimes(1)
+    if (cual === 'guardada') act(() => hook.result.current.initializeWithExistingUrl('https://firebasestorage.googleapis.com/v0/b/x/o/venues%2Fx%2Fa.jpg'))
+    else {
+      await conRecorteDe(hook, 400, 400)
+      await act(async () => { await subidas[0].complete() })
+    }
+    expect(hook.result.current.imageUrl).not.toBeNull()
+    await act(async () => { await hook.result.current.handleFileRemove() })
     expect(hook.result.current.imageUrl).toBeNull()
+    expect(deleteObject).not.toHaveBeenCalled()
   })
 })

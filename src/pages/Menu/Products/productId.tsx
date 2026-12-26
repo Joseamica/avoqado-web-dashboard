@@ -576,7 +576,12 @@ export default function ProductId() {
             variant="default"
             size="sm"
             disabled={
-              !(form.formState.isDirty || ivaCambio || venderEn.cambio) || saveProduct.isPending || guardandoCanales || !modificadoresListos
+              !(form.formState.isDirty || ivaCambio || venderEn.cambio) ||
+              saveProduct.isPending ||
+              guardandoCanales ||
+              !modificadoresListos ||
+              uploading ||
+              !!imageForCrop // una foto que aún no sube se perdería al guardar
             }
           >
             {saveProduct.isPending || guardandoCanales ? t('products.detail.saving') : t('modifiers.forms.save')}

@@ -150,7 +150,7 @@ interface Step1FormData {
   // Venta por peso: price pasa a ser precio/kg y el backend fuerza unit=KILOGRAM.
   soldByWeight?: boolean
   categoryId?: string
-  imageUrl?: string
+  imageUrl?: string | null // `null` = la persona tocó «Eliminar»; '' = nunca tuvo
   modifierGroups?: Array<{ label: string; value: string }>
   type?: ProductType
   duration?: number | null
@@ -404,8 +404,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // Handle image delete
   const handleDeleteImage = () => {
     handleFileRemove()
-    step1Form.setValue('imageUrl', '')
+    step1Form.setValue('imageUrl', null, { shouldDirty: true })
   }
+  // La foto pasa al formulario cuando ya subió, no al tocar «Confirmar»: si la subida falla, se conserva la que tenía.
+  useEffect(() => {
+    if (imageUrl) step1Form.setValue('imageUrl', imageUrl, { shouldDirty: true })
+  }, [imageUrl, step1Form])
 
   // Fetch recommendations for inventory usage
   const recomendacionesQuery = useQuery({
@@ -1126,8 +1130,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     // Encargo 27fd34 (Codex r13 #1): el botón ya está en gris mientras se vuelve a preguntar; esto cubre el envío con Enter.
     if (revisandoAccesoDeInventario) return
     const sesionDelEnvio = sesion.current
-    // Use imageUrl from uploader hook if available, otherwise use form value
-    const finalImageUrl = imageUrl || data.imageUrl
+    const finalImageUrl = data.imageUrl
 
     // Extract modifier group IDs from the form
     const modifierGroupIds = Array.isArray(data.modifierGroups) ? data.modifierGroups.map(m => m.value) : []
@@ -1224,10 +1227,10 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       ...(data.printStationId !== undefined ? { printStationId: data.printStationId } : {}),
     }
 
-    // Only add imageUrl if it's a non-empty string (backend requires valid URL or field omitted)
-    if (finalImageUrl && finalImageUrl.trim() !== '') {
-      productData.imageUrl = finalImageUrl
-    }
+    // El SERVIDOR pide una liga válida, `null` o que el campo no viaje. `null` sólo si la persona tocó «Eliminar»: sin tocarla, no se
+    // le quita la foto que otro le puso con esta ventana abierta.
+    if (finalImageUrl?.trim()) productData.imageUrl = finalImageUrl
+    else if (mode === 'edit' && finalImageUrl === null) productData.imageUrl = null
     if (esVariante) productData = sinCamposDelPadre(productData)
 
     // Un solo PUT a la vez, también con doble clic. El candado es de ESTA apertura: una anterior que termina no suelta el de la actual.
@@ -1681,7 +1684,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
             releyendoTrasAnterior ||
             revisandoAccesoDeInventario ||
             lecturasDeEdicion.some(q => q.data === undefined) ||
-            (mode === 'create' && (uploading || !!imageForCrop))
+            uploading ||
+            !!imageForCrop
           }
         >
           {(isLoading || isInitialLoadingEdit || revisandoAccesoDeInventario) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -1981,10 +1985,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                           </Button>
                           <Button
                             type="button"
-                            onClick={() => {
-                              handleCropConfirm()
-                              step1Form.setValue('imageUrl', imageUrl, { shouldDirty: true })
-                            }}
+                            onClick={() => void handleCropConfirm()}
                             disabled={uploading || esVariante}
                           >
                             {uploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -1992,11 +1993,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                           </Button>
                         </div>
                       </div>
-                    ) : imageUrl || step1Form.watch('imageUrl') ? (
+                    ) : step1Form.watch('imageUrl') ? (
                       /* Image Preview Mode - Modern hover overlay design */
                       <div className="group relative w-full max-w-xs aspect-[4/3] rounded-xl overflow-hidden bg-muted border border-border/50">
                         <img
-                          src={imageUrl || step1Form.watch('imageUrl')}
+                          src={step1Form.watch('imageUrl')}
                           alt={t('wizard.step1.imageUrl')}
                           className="object-cover w-full h-full"
                         />
