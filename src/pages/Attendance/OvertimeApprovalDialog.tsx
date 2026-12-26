@@ -123,9 +123,16 @@ export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, o
     onClose()
   }
 
-  function guardar(date: string, medidos: number, revision: string | null, huella: string | null) {
-    const crudo = borrador[date]
-    const minutes = crudo === undefined || crudo === '' ? medidos : Number(crudo)
+  // 🔴 Lo que dice el campo es lo que se manda. Prellenado con lo MEDIDO cuando nadie lo ha
+  // revisado: el caso normal es autorizar lo que se trabajó, y obligarlo a teclearlo cada vez
+  // empuja a aprobar sin mirar.
+  const enPantalla = (dia: (typeof dias)[number]) =>
+    borrador[dia.date] ?? String(dia.overtimeApprovedMinutes ?? dia.overtimeMinutes)
+
+  function guardar(dia: (typeof dias)[number]) {
+    const { date, overtimeMinutes: medidos } = dia
+    const crudo = enPantalla(dia)
+    const minutes = crudo === '' ? NaN : Number(crudo)
     if (!Number.isInteger(minutes) || minutes < 0) {
       setErrorDe(e => ({ ...e, [date]: t('payroll.overtime.approve.invalid') }))
       return
@@ -137,7 +144,13 @@ export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, o
       return
     }
     setErrorDe(e => ({ ...e, [date]: '' }))
-    autorizar.mutate({ staffVenueId: persona!.staffVenueId, date, minutes, revision, huella })
+    autorizar.mutate({
+      staffVenueId: persona!.staffVenueId,
+      date,
+      minutes,
+      revision: dia.overtimeApprovedUpdatedAt,
+      huella: dia.overtimeFingerprint,
+    })
   }
 
   return (
@@ -192,10 +205,7 @@ export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, o
                         max={dia.overtimeMinutes}
                         className="h-8 w-24"
                         aria-label={t('payroll.overtime.approve.minutesLabel')}
-                        // Prellenado con lo MEDIDO cuando nadie lo ha revisado: el caso normal
-                        // es autorizar lo que se trabajó, y obligarlo a teclearlo cada vez
-                        // empuja a aprobar sin mirar.
-                        value={borrador[dia.date] ?? String(sinRevisar ? dia.overtimeMinutes : autorizados)}
+                        value={enPantalla(dia)}
                         onChange={e => setBorrador(b => ({ ...b, [dia.date]: e.target.value }))}
                       />
                       {/* 🔴 La unidad, visible. Sin esto el renglón dice «El reloj marcó 3h» a la
@@ -206,9 +216,7 @@ export function OvertimeApprovalDialog({ venueId, startDate, endDate, persona, o
                         size="sm"
                         className="cursor-pointer"
                         disabled={autorizar.isPending || cambio}
-                        onClick={() =>
-                          guardar(dia.date, dia.overtimeMinutes, dia.overtimeApprovedUpdatedAt, dia.overtimeFingerprint)
-                        }
+                        onClick={() => guardar(dia)}
                       >
                         {autorizar.isPending && enviado?.date === dia.date
                           ? t('common:saving')

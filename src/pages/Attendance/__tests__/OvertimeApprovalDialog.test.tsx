@@ -163,6 +163,23 @@ describe('OvertimeApprovalDialog', () => {
     expect(screen.queryByText('payroll.overtime.approve.empty')).toBeNull()
   })
 
+  // El campo decía 15 y «Cambiar» mandaba los 30 del reloj; vacío o a medio escribir, igual.
+  it('🔴 «Cambiar» sin tocar el campo manda lo que se ve, no todo lo que marcó el reloj', async () => {
+    pintar([diaDelReporte({ overtimeApprovedMinutes: 60, overtimeApprovedUpdatedAt: '2026-08-31T10:00:00.000Z' })])
+    expect(await screen.findByLabelText('payroll.overtime.approve.minutesLabel')).toHaveValue(60)
+    fireEvent.click(screen.getByText('payroll.overtime.approve.change'))
+    await waitFor(() => expect(approveOvertime).toHaveBeenCalledTimes(1))
+    expect(approveOvertime.mock.calls[0][2]).toMatchObject({ minutesApproved: 60 })
+  })
+
+  it('🔴 con el campo vacío no autoriza nada: pide los minutos', async () => {
+    pintar([diaDelReporte()])
+    fireEvent.change(await screen.findByLabelText('payroll.overtime.approve.minutesLabel'), { target: { value: '' } })
+    fireEvent.click(screen.getByText('payroll.overtime.approve.action'))
+    expect(await screen.findByText('payroll.overtime.approve.invalid')).toBeInTheDocument()
+    expect(approveOvertime).not.toHaveBeenCalled()
+  })
+
   // hz:0e225ce4:D3 · el aviso de un error se quedaba pegado: salía al reabrir y también a la siguiente persona.
   describe('el aviso de un error es de ESE intento', () => {
     const AUTORIZAR = 'payroll.overtime.approve.action'
