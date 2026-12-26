@@ -96,7 +96,7 @@ export function ExportDialog({
   const { toast } = useToast()
 
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({ from: initialDateFrom, to: initialDateTo })
-  // Cada vez que se abre propone el periodo de la tabla, que pudo cambiar; las columnas y el formato se quedan como los dejó.
+  // La página lo deja montado y cerrado: al abrirse toma las fechas que ella tiene ahora, no las de cuando cargó (hz:0dc01bdd:D7).
   const [estabaAbierto, setEstabaAbierto] = useState(open)
   if (open !== estabaAbierto) {
     setEstabaAbierto(open)
