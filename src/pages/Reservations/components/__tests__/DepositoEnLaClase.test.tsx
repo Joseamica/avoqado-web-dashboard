@@ -127,6 +127,23 @@ describe('Quitar de la clase a quien ya pagó en línea', () => {
       expect(clases.removeAttendee.mock.calls).toEqual([['v1', 's1', 'r0', 'REFUND']])
     })
 
+    it('pagó, ya se preguntó por su dinero y la relectura falla: no se quita sin contestar', async () => {
+      citas.getReservation.mockResolvedValueOnce(cita(SE_PREGUNTA))
+      const cliente = await abrirClase()
+      const v = await tocarX()
+      fireEvent.click(await v.findByRole('radio', { name: /El negocio se los queda/ }))
+      citas.getReservation.mockRejectedValueOnce(new Error('Network Error'))
+      void cliente.invalidateQueries({ queryKey: ['reservation', 'v1', 'r0'] })
+      expect(await v.findByText(NO_SE_SUPO)).toBeTruthy()
+      expect(quitar().disabled).toBe(true)
+
+      citas.getReservation.mockResolvedValue(cita(SE_PREGUNTA))
+      fireEvent.click(boton('Reintentar'))
+      await waitFor(() => expect(quitar().disabled).toBe(false))
+      fireEvent.click(quitar())
+      await waitFor(() => expect(clases.removeAttendee.mock.calls).toEqual([['v1', 's1', 'r0', 'KEEP']]))
+    })
+
     it.each([
       ['su ficha lo confirma', () => citas.getReservation.mockResolvedValue(cita(null)), false],
       ['su ficha tarda', () => citas.getReservation.mockReturnValue(new Promise(() => {})), false],

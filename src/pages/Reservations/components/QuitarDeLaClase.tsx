@@ -56,8 +56,9 @@ export function QuitarDeLaClase({ venueId, persona, quitando, onQuitar }: Quitar
   const { data, isFetching, isError, isFetchedAfterMount } = lectura
   const cita = leer && isFetchedAfterMount && !isError ? data : undefined
   const sinLeer = leer && !cita
-  // Donde nadie había pagado no se espera a la lectura: sin red o con ella caída, se sigue pudiendo quitar como siempre.
-  const espera = sinLeer && !!pagaron
+  // Donde nadie había pagado no se espera a la lectura: sin red o con ella caída, se sigue pudiendo quitar como siempre. Si ya se leyó
+  // que pagó, sí: una relectura fallida no puede quitarle la pregunta.
+  const espera = sinLeer && (!!pagaron || !!data?.depositDecision)
   const { deposit, falta, opciones } = depositoAlCancelar(cita?.depositDecision, valor)
   // Lo que el negocio se queda sólo se avisa por correo, y «Sí vino» no avisa nada: con la pregunta no se promete el aviso.
   const descripcion =
