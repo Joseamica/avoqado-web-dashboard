@@ -271,6 +271,7 @@
       "notSaved": "No se guardó qué hacer con su dinero. Revisa la reservación.",
       "alreadyKept": "Ya habían contestado: el negocio se los queda.",
       "alreadyRefunding": "Ya habían contestado: se le devuelven.",
+      "alreadySettled": "Ya habían contestado: ya se los descontaron en la caja.",
       "save": "Guardar respuesta",
       "came": "Sí vino",
       "back": "Regresar"

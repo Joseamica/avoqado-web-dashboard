@@ -271,6 +271,7 @@
       "notSaved": "What to do with their money wasn't saved. Check the booking.",
       "alreadyKept": "Someone had already answered: the business keeps it.",
       "alreadyRefunding": "Someone had already answered: it's being refunded.",
+      "alreadySettled": "Someone had already answered: it was already taken off at the register.",
       "save": "Save answer",
       "came": "They came",
       "back": "Back"

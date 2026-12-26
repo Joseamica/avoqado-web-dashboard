@@ -120,22 +120,30 @@ const opcion = (texto: string) => screen.queryByRole('radio', { name: new RegExp
 const opciones = () => screen.queryAllByRole('radio').map(r => (r.closest('label') ?? r).textContent)
 const avisos = () => toast.mock.calls.map(([aviso]) => aviso.title)
 const marcadas = () => screen.queryAllByRole('radio', { checked: true })
+const DESCONTADO = { depositSettledAt: '2027-03-15T16:00:00.000Z' }
+const SE_LOS_QUEDA = { description: 'Ya habían contestado: el negocio se los queda.', variant: 'destructive' }
+const SE_DEVUELVEN = { description: 'Ya habían contestado: se le devuelven.', variant: 'destructive' }
+const YA_SE_DESCONTO = { description: 'Ya habían contestado: ya se los descontaron en la caja.', variant: 'destructive' }
+const RECHAZADA = { description: reservationsEs.detail.prepayment.refundRejected, variant: 'destructive' }
 /** De dos que contestan gana la primera: el SERVIDOR contesta 200 con lo de ella. */
 const DE_DOS_GANA_LA_PRIMERA: [string, string, Partial<Reservation>, object][] = [
-  [
-    'mandó devolverlo y ya se los habían quedado',
-    DEVOLVER,
-    { depositStatus: 'FORFEITED' },
-    { description: 'Ya habían contestado: el negocio se los queda.', variant: 'destructive' },
-  ],
-  [
-    'mandó quedárselos y ya habían pedido devolverlo',
-    QUEDAR,
-    { refundStatus: 'PENDING' },
-    { description: 'Ya habían contestado: se le devuelven.', variant: 'destructive' },
-  ],
+  ['mandó devolverlo y ya se los habían quedado', DEVOLVER, { depositStatus: 'FORFEITED' }, SE_LOS_QUEDA],
+  ['mandó quedárselos y ya habían pedido devolverlo', QUEDAR, { refundStatus: 'PENDING' }, SE_DEVUELVEN],
+  ['mandó devolverlo y ya se lo habían descontado', DEVOLVER, DESCONTADO, YA_SE_DESCONTO],
+  ['mandó quedárselos y ya se lo habían descontado', QUEDAR, DESCONTADO, YA_SE_DESCONTO],
+  ['mandó devolverlo y el banco lo rechazó', DEVOLVER, { refundStatus: 'FAILED' }, RECHAZADA],
+  ['mandó quedárselos, ya habían pedido devolverlo y el banco lo rechazó', QUEDAR, { refundStatus: 'FAILED' }, RECHAZADA],
   ['quedó como lo mandó: devolverlo', DEVOLVER, { refundStatus: 'PENDING' }, {}],
+  // Desde otra ventana dijeron «Le cobramos todo»: también se le devuelven.
+  ['quedó como lo mandó: devolverlo, porque en la caja le cobraron todo', DEVOLVER, { ...DESCONTADO, refundStatus: 'PENDING' }, {}],
   ['quedó como lo mandó: quedárselos', QUEDAR, { depositStatus: 'FORFEITED' }, {}],
+]
+/** «Sí vino» sólo se contesta al cancelar. */
+const GANO_LA_OTRA_AL_CANCELAR: typeof DE_DOS_GANA_LA_PRIMERA = [
+  ...DE_DOS_GANA_LA_PRIMERA,
+  ['mandó que ya se lo descontaron y se lo habían quedado', SI_VINO_DESCONTADO, { depositStatus: 'FORFEITED' }, SE_LOS_QUEDA],
+  ['mandó que ya se lo descontaron y habían pedido devolverlo', SI_VINO_DESCONTADO, { refundStatus: 'PENDING' }, SE_DEVUELVEN],
+  ['quedó como lo mandó: ya se lo descontaron', SI_VINO_DESCONTADO, DESCONTADO, {}],
 ]
 /** Ya no vuelve a contestar: lo que se ve sale de lo que dejó la acción, no de releer. */
 const relecturaDetenida = () => svc.getReservation.mockReturnValue(new Promise(() => {}))
@@ -289,8 +297,8 @@ describe('Cancelar una cita que el cliente ya pagó en línea', () => {
     expect(svc.cancelReservation).not.toHaveBeenCalled()
   })
 
-  it.each(DE_DOS_GANA_LA_PRIMERA)('%s: el aviso dice lo que quedó', async (_caso, respuesta, extra, dice) => {
-    await abrirFicha(cita(pregunta(['REFUND', 'KEEP'])))
+  it.each(GANO_LA_OTRA_AL_CANCELAR)('%s: el aviso dice lo que quedó', async (_caso, respuesta, extra, dice) => {
+    await abrirFicha(cita(pregunta(['REFUND', 'KEEP', 'SETTLED'])))
     svc.cancelReservation.mockImplementation(cancelada(extra))
     await abrirCancelar()
     fireEvent.click(opcion(respuesta)!)
