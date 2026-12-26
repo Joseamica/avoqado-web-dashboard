@@ -541,15 +541,16 @@ export default function ProductId() {
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
-      {/* Sticky Header */}
-      <div className="sticky top-0 z-10 flex flex-row justify-between w-full px-4 py-3 bg-background/95 border-b shadow-md backdrop-blur-sm">
+      {/* Se queda pegado debajo de las pestañas del menú (MenuMakerLayout, h-14) para tener «Guardar» a la mano; en el celular
+          ocupa varios renglones, así que ahí se quedan las secciones (hz:0f92f3e4:D4). */}
+      <div className="md:sticky top-14 z-20 flex flex-wrap xl:flex-nowrap justify-between gap-y-2 w-full px-4 py-3 bg-background/95 border-b border-border shadow-md backdrop-blur-sm">
         <div className="space-x-3 flex items-center">
           <Button variant="ghost" size="icon" onClick={() => navigate(from)}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <h1 className="text-xl font-semibold text-foreground">{form.watch('name') || data.name}</h1>
         </div>
-        <div className="space-x-2 flex items-center">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2">
           <AlertDialogWrapper
             triggerTitle={t('products.detail.delete')}
             title={t('products.detail.deleteTitle')}
@@ -558,9 +559,6 @@ export default function ProductId() {
             rightButtonVariant="default"
             onRightButtonClick={() => deleteProduct.mutate()}
           />
-          <Button variant="outline" size="sm">
-            {t('products.detail.duplicate')}
-          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -585,7 +583,7 @@ export default function ProductId() {
       </div>
 
       {/* Horizontal Navigation - VenueEditLayout Pattern */}
-      <nav className="sticky top-14 bg-card h-14 z-10 shadow-sm flex items-center space-x-6 lg:space-x-8 border-b border-border px-6">
+      <nav className="max-md:sticky top-14 bg-card h-14 z-10 shadow-sm flex items-center space-x-6 lg:space-x-8 border-b border-border px-6">
         <a
           href="#details"
           className={cn(

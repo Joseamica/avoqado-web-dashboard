@@ -75,22 +75,6 @@ async function setupOrgComisionesMocks(page: Page) {
     route.fulfill(json({ id: TEST_ORG_ID, name: 'PlayTelecom Comisiones', venueCount: 1, totalRevenue: 0, totalOrders: 0 })),
   )
   await page.route(`**/api/v1/organizations/${TEST_ORG_ID}/venues`, route => route.fulfill(json([venueWithRole])))
-  // OrgRevenueTrendsChart destructures data.currentPeriod.dataPoints directly (no
-  // optional chaining on `currentPeriod`), so the generic `{}` catch-all crashes the
-  // org dashboard root (/organizations/:orgId). Only needed for test 1, which visits
-  // that route to click the sidebar link; give it a minimal well-shaped response.
-  await page.route(`**/api/v1/organizations/${TEST_ORG_ID}/analytics/revenue-trends*`, route =>
-    route.fulfill(
-      json({
-        currentPeriod: { from: '2026-06-01', to: '2026-06-30', dataPoints: [], totals: { revenue: 0, orders: 0 } },
-        previousPeriod: { from: '2026-05-01', to: '2026-05-31', dataPoints: [], totals: { revenue: 0, orders: 0 } },
-        comparison: { revenueChange: 0, ordersChange: 0 },
-      }),
-    ),
-  )
-  // TopItemsTable does `items.map(...)` directly (no `items ?? []` guard), so it
-  // also needs a real array instead of the generic `{}` catch-all.
-  await page.route(`**/api/v1/organizations/${TEST_ORG_ID}/analytics/top-items*`, route => route.fulfill(json([])))
   await page.route('**/api/v1/notifications*', route =>
     route.fulfill(json({ data: [], meta: { total: 0, page: 1, pageSize: 20, totalPages: 0 } })),
   )

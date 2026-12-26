@@ -74,11 +74,12 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
 
   const {
     uploading, imageUrl, imageForCrop, crop, zoom, setImageForCrop, setCrop, setZoom,
-    onCropComplete, handleFileUpload, handleCropConfirm, handleFileRemove, initializeWithExistingUrl,
+    onCropComplete, handleFileUpload, handleCropConfirm, handleFileRemove, initializeWithExistingUrl, resetImage,
   } = useImageUploader(`venues/${venue?.slug}/promociones`, form.watch('name') || 'promocion', { minWidth: 320, minHeight: 320 })
 
   // Hidratar en modo edición cada vez que abre
   useEffect(() => {
+    resetImage() // al cerrar y al abrir: la foto que sigue subiendo, o elegida ya cerrando, caía en la siguiente (hz:01fda15a:D5)
     if (!open) return
     if (editPromotion) {
       form.reset({

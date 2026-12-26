@@ -3,21 +3,30 @@
  * Antes: viendo B, el aviso de una reserva de A abría /venues/B/reservations/<id> y no la encontraba.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
-const estado = vi.hoisted(() => ({ notifications: [] as Array<Record<string, unknown>> }))
+const estado = vi.hoisted(() => ({
+  notifications: [] as Array<Record<string, unknown>>,
+  actual: {} as Record<string, unknown>,
+  allVenues: [] as Array<Record<string, unknown>>,
+}))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
 vi.mock('@/context/NotificationContext', () => ({
   useNotificationBadge: () => ({ unreadCount: 1, hasUnread: true }),
   useNotifications: () => ({ notifications: estado.notifications, markAsRead: vi.fn(), markAllAsRead: vi.fn(), loading: false }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({
-  useCurrentVenue: () => ({ fullBasePath: '/venues/sucursal-b', venueBasePath: '/venues', venueSlug: 'sucursal-b' }),
+  useCurrentVenue: () => estado.actual,
 }))
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ allVenues: [{ id: 'venue-a', slug: 'sucursal-a' }, { id: 'venue-b', slug: 'sucursal-b' }] }),
+  useAuth: () => ({
+    activeVenue: null,
+    allVenues: estado.allVenues,
+    // «sucursal-a» es de marca blanca.
+    getVenueBasePath: (v: { slug: string }) => (v.slug === 'sucursal-a' ? '/wl/venues/sucursal-a' : `/venues/${v.slug}`),
+  }),
 }))
 vi.mock('@/services/notification.service', async importOriginal => ({
   ...(await importOriginal<typeof import('@/services/notification.service')>()),
@@ -40,21 +49,27 @@ const aviso = (extra: Record<string, unknown>) => ({
 
 const original = window.location
 beforeEach(() => {
+  estado.actual = { fullBasePath: '/venues/sucursal-b', venueBasePath: '/venues', venueSlug: 'sucursal-b' }
+  estado.allVenues = [
+    { id: 'venue-a', slug: 'sucursal-a', role: 'MANAGER' },
+    { id: 'venue-b', slug: 'sucursal-b', role: 'OWNER' },
+  ]
   Object.defineProperty(window, 'location', { configurable: true, value: { href: '' } })
 })
 afterEach(() => {
   Object.defineProperty(window, 'location', { configurable: true, value: original })
 })
 
-async function tocarElAviso() {
+async function tocar(texto: string) {
   render(
     <MemoryRouter>
       <NotificationBell />
     </MemoryRouter>,
   )
   await userEvent.click(screen.getByRole('button'))
-  await userEvent.click(await screen.findByText('Corrigieron una llegada'))
+  await userEvent.click(await screen.findByText(texto))
 }
+const tocarElAviso = () => tocar('Corrigieron una llegada')
 
 describe('Campanita: el aviso abre su sucursal', () => {
   it('aviso de la lista (trae venue.slug) de otra sucursal', async () => {
@@ -67,5 +82,34 @@ describe('Campanita: el aviso abre su sucursal', () => {
     estado.notifications = [aviso({ venueId: 'venue-a' })]
     await tocarElAviso()
     expect(window.location.href).toBe('/venues/sucursal-a/reservations/r1')
+  })
+})
+
+// «/venues/notifications» se leía como una sucursal llamada «notifications», y una liga suelta caía en una página que no existe.
+describe('Campanita desde el panel de varios negocios, sin ninguna sucursal abierta', () => {
+  beforeEach(() => {
+    estado.actual = { fullBasePath: '/venues', venueBasePath: '/venues', venueSlug: null }
+    estado.notifications = [aviso({})]
+  })
+
+  it.each([
+    ['la última que usó', 'sucursal-a', '/wl/venues/sucursal-a'],
+    ['si no hay última, donde es dueña', null, '/venues/sucursal-b'],
+    ['si la última ya cerró, otra', 'cerrada', '/venues/sucursal-b'],
+  ])('«Ver todas» y un aviso sin sucursal abren %s', async (_, ultima, sucursal) => {
+    vi.mocked(localStorage.getItem).mockImplementation(k => (k === 'avoqado_current_venue_slug' ? ultima : null))
+    estado.allVenues.unshift({ id: 'venue-c', slug: 'cerrada', role: 'OWNER', status: 'CLOSED' })
+    await tocar('view_all')
+    expect(window.location.href).toBe(`${sucursal}/notifications`)
+    cleanup()
+    await tocarElAviso()
+    expect(window.location.href).toBe(`${sucursal}/reservations/r1`)
+  })
+
+  it('un aviso que sí dice su sucursal abre ésa, no la última que usó', async () => {
+    vi.mocked(localStorage.getItem).mockReturnValue('sucursal-a')
+    estado.notifications = [aviso({ venueId: 'venue-b' })]
+    await tocarElAviso()
+    expect(window.location.href).toBe('/venues/sucursal-b/reservations/r1')
   })
 })

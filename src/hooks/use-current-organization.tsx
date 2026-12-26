@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getOrganizationStats, OrganizationStats, OrganizationVenue, getOrganizationVenues } from '@/services/organization.service'
 import { useCurrentVenue } from './use-current-venue'
 import type { EstadoDeCarga } from '@/lib/falloDeCarga'
+import { negociosPropios } from '@/lib/permissions/organizationOwner'
 import { StaffRole } from '@/types'
 import { useMemo } from 'react'
 import { findMasterCatalogMembership, type MasterCatalogMembership } from '@/features/master-catalog/types'
@@ -108,11 +109,11 @@ export const useCurrentOrganization = (options: { includeVenues?: boolean; fetch
   const isSuperadmin = user?.role === StaffRole.SUPERADMIN
 
   // Check if user is OWNER in the organization being viewed (for org routes)
-  const isOwnerInTargetOrg = orgId ? allVenues.some(v => v.organizationId === orgId && v.role === StaffRole.OWNER) : false
+  const isOwnerInTargetOrg = !!orgId && negociosPropios(user, allVenues).has(orgId)
 
   // For API calls, determine if we can fetch org data:
   // - SUPERADMIN can always fetch
-  // - Others: must be OWNER in the TARGET organization (checked via allVenues)
+  // - Others: must be OWNER of the TARGET organization (`negociosPropios`)
   // IMPORTANT: We always use isOwnerInTargetOrg instead of currentVenueRole because:
   // - staffInfo might not be loaded yet (race condition)
   // - user.role is the HIGHEST role across all venues, not the current venue's role

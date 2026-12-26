@@ -66,6 +66,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { MapPin } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import { nombreDeMarca } from '@/lib/nombreDeMarca'
+import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { ReceiptUrls } from '@/constants/receipt'
 import { useAccess } from '@/hooks/use-access'
 import { useCommissionByPayment } from '@/hooks/useCommissions'
@@ -782,7 +784,7 @@ export default function PaymentId() {
                         ? t('methods.cash')
                         : payment?.method === 'DIGITAL_WALLET'
                         ? t('methods.digitalWallet')
-                        : payment?.method || 'N/A'}
+                        : payment?.method ? etiquetaDeMetodo(payment.method, t) : 'N/A'}
                     </span>
                   </span>
                 </div>
@@ -907,7 +909,7 @@ export default function PaymentId() {
                     ? t('methods.cash')
                     : payment?.method === 'DIGITAL_WALLET'
                     ? t('methods.digitalWallet')
-                    : payment?.method || 'N/A'}
+                    : payment?.method ? etiquetaDeMetodo(payment.method, t) : 'N/A'}
                 </span>
               </div>
               {getTableInfo(payment) && (
@@ -1004,7 +1006,7 @@ export default function PaymentId() {
                         <div className="flex items-center gap-2 mt-1">
                           {payment?.cardBrand && getIcon(payment.cardBrand)}
                           <span className="text-sm font-mono">
-                            {payment?.cardBrand || ''} {payment?.maskedPan ? `•••• ${payment.maskedPan.slice(-4)}` : ''}
+                            {nombreDeMarca(payment?.cardBrand, t)} {payment?.maskedPan ? `•••• ${payment.maskedPan.slice(-4)}` : ''}
                           </span>
                         </div>
                       </div>

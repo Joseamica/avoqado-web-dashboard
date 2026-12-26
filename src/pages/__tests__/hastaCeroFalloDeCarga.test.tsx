@@ -65,6 +65,7 @@ vi.mock('@/context/AuthContext', () => ({
     checkFeatureAccess: () => true,
     checkModuleAccess: () => true,
     getVenueBySlug: () => red.venue,
+    getVenueBasePath: () => `/venues/${red.venue.slug}`,
   }),
 }))
 vi.mock('@/hooks/use-current-venue', async original => ({
@@ -100,6 +101,7 @@ vi.mock('@/hooks/use-image-uploader', () => ({
     crop: { x: 0, y: 0 },
     zoom: 1,
     setImageUrl: () => {},
+    resetImage: () => {},
     initializeWithExistingUrl: () => {},
   }),
 }))
@@ -2287,6 +2289,6 @@ describe('Panel de organización · cifras y menú', () => {
       </SidebarProvider>,
     )
     await unaVueltaAlLazo()
-    expect(seVe(/venuesLabel|venuesCount/)).toBe(false)
+    expect(seVe(/venuesLabel|table\.venues/)).toBe(false)
   })
 })

@@ -293,5 +293,20 @@
     "transfers": "Transferencias",
     "pendingRestocks": "Reabastecimientos pendientes"
   },
-  "searchTrigger": "Buscar..."
+  "searchTrigger": "Buscar...",
+  "businessSwitcher": {
+    "search": "Buscar negocio o sucursal…",
+    "noResults": "No encontramos ese negocio o sucursal.",
+    "businesses_one": "{{count}} negocio",
+    "businesses_other": "{{count}} negocios",
+    "more": "y {{count}} más",
+    "otherVenues": "Otras sucursales",
+    "adminSuspended": "Suspendida por Admin",
+    "showVenues": "Ver sucursales de {{name}}",
+    "hideVenues": "Ocultar sucursales de {{name}}",
+    "sessionFailed": "No terminamos de cambiar a {{name}}",
+    "sessionFailedHint": "Las cifras que ves sí son de {{name}}, pero sus avisos en vivo pueden no llegar.",
+    "notYet": "Todavía no podemos abrir esa sucursal",
+    "notYetHint": "Estamos actualizando tu sesión. Inténtalo de nuevo en unos segundos."
+  }
 }

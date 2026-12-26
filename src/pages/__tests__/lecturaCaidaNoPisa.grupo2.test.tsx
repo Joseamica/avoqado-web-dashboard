@@ -62,6 +62,7 @@ vi.mock('@/hooks/use-image-uploader', () => ({
     crop: { x: 0, y: 0 },
     zoom: 1,
     setImageUrl: m.sinNada,
+    resetImage: m.sinNada,
     initializeWithExistingUrl: m.sinNada,
   }),
 }))

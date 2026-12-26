@@ -6,7 +6,7 @@ import es from '@/locales/es/inventory.json'
 import esCommon from '@/locales/es/common.json'
 import type { Product } from '@/types'
 import { AdjustInventoryStockDialog } from './AdjustInventoryStockDialog'
-import { olvidarPendientes } from '@/pages/Commissions/envioUnico'
+import { RATO_DEL_DOBLE_CLIC_MS } from '@/lib/llaveDeEnvio'
 
 /**
  * «Ajustar existencias» de un PRODUCTO. Lo que fija:
@@ -31,6 +31,7 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: () => '9:55' }) }))
 vi.mock('@/hooks/use-unit-translation', () => ({
   useUnitTranslation: () => ({ formatUnitWithQuantity: (_q: number, unit: string) => unit.toLowerCase() }),
 }))
@@ -51,9 +52,10 @@ const producto = (currentStock: number) =>
 function renderDialog(stock: number) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const product = producto(stock)
+  const onOpenChange = vi.fn()
   const ui = (open: boolean) => (
     <QueryClientProvider client={qc}>
-      <AdjustInventoryStockDialog open={open} onOpenChange={() => {}} product={product} />
+      <AdjustInventoryStockDialog open={open} onOpenChange={onOpenChange} product={product} />
     </QueryClientProvider>
   )
   const utils = render(ui(true))
@@ -64,9 +66,16 @@ function renderDialog(stock: number) {
     utils.rerender(ui(false))
     utils.rerender(ui(true))
   }
-  return { guardar, reabrir, formulario: () => guardar().closest('form') as HTMLFormElement }
+  return { guardar, reabrir, onOpenChange, formulario: () => guardar().closest('form') as HTMLFormElement }
 }
 const cantidad = (value: string) => fireEvent.change(screen.getByRole('spinbutton'), { target: { value } })
+
+/** La pregunta no se contesta en su primer medio segundo (el segundo clic de un doble clic). */
+const contestar = async (boton: string) => {
+  const b = await screen.findByRole('button', { name: boton })
+  await new Promise(r => setTimeout(r, RATO_DEL_DOBLE_CLIC_MS + 50))
+  fireEvent.click(b)
+}
 
 describe('AdjustInventoryStockDialog', () => {
   it('ofrece los tipos de PRODUCTO: incluye LOSS y ya no USAGE / SPOILAGE / RETURN', () => {
@@ -92,7 +101,7 @@ describe('AdjustInventoryStockDialog', () => {
     const [venueId, productId, body] = adjustStock.mock.calls[0]
     expect(venueId).toBe('v1')
     expect(productId).toBe('p1')
-    expect(body).toEqual({ type: 'LOSS', quantity: -4, reasonCode: 'DROPPED', idempotencyKey: expect.stringMatching(UUID) })
+    expect(body).toEqual({ type: 'LOSS', quantity: -4, reasonCode: 'DROPPED', idempotencyKey: expect.stringMatching(UUID), lastSeenMovementId: null })
   })
 
   it('LOSS sin motivo no se puede guardar', async () => {
@@ -116,47 +125,45 @@ describe('AdjustInventoryStockDialog', () => {
     cantidad('2')
     await user.click(guardar())
     await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(1))
-    expect(adjustStock.mock.calls[0][2]).toEqual({ type: 'ADJUSTMENT', quantity: 2, reason: '', reference: '' })
+    expect(adjustStock.mock.calls[0][2]).toEqual({ type: 'ADJUSTMENT', quantity: 2, reason: '', reference: '', lastSeenMovementId: null })
   })
 
-  // D2 (Codex r2 #3): desde D2 un negocio Gratis/Pro también guarda aquí un ajuste simple; si la respuesta se pierde, volver a guardar lo
-  // MISMO lleva la MISMA llave y el SERVIDOR no lo suma dos veces.
-  it('D2: un AJUSTE lleva una llave y, tras perder la respuesta, repetir lo mismo lleva la misma', async () => {
-    olvidarPendientes()
-    adjustStock.mockReset()
-    adjustStock.mockRejectedValueOnce(Object.assign(new Error('Network Error'), {}))
-    adjustStock.mockResolvedValue({ data: { message: 'ok', data: { currentStock: 12, minimumStock: 0, reservedStock: 0 } } })
+  // D2 (Codex r2 #3) y hz:5b427945:D2: un negocio Gratis/Pro también guarda aquí un ajuste simple. Cada ventana es un ajuste, con su llave.
+  it('se pierde la respuesta: «Reintentar» manda lo mismo con la misma llave y cierra', async () => {
+    adjustStock.mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue({ data: { message: 'ok', data: { currentStock: 12 } } })
     const user = userEvent.setup()
-    const { guardar } = renderDialog(10)
+    const { guardar, onOpenChange } = renderDialog(10)
     cantidad('2')
     await user.click(guardar())
-    await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(guardar()).toBeEnabled())
-    await user.click(guardar())
-    await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(2))
-    const [primera, segunda] = adjustStock.mock.calls.map(c => c[3])
-    expect(primera).toMatch(UUID)
-    expect(segunda).toBe(primera)
+    await contestar(es.adjustOnce.retry)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(adjustStock.mock.calls).toEqual([
+      ['v1', 'p1', { type: 'ADJUSTMENT', quantity: 2, reason: '', reference: '', lastSeenMovementId: null }, expect.stringMatching(UUID)],
+      adjustStock.mock.calls[0],
+    ])
   })
 
-  it('D2: cerrar y volver a abrir la ventana es otro ajuste: otra llave (Codex r3 #2)', async () => {
-    olvidarPendientes()
-    adjustStock.mockReset()
-    adjustStock.mockRejectedValueOnce(Object.assign(new Error('Network Error'), {}))
-    adjustStock.mockResolvedValue({ data: { message: 'ok', data: { currentStock: 12, minimumStock: 0, reservedStock: 0 } } })
+  it('la cerró sin saber y la capturó otra vez: otra llave, el SERVIDOR pregunta y «No» no suma nada', async () => {
+    const details = { lastMovementId: 'm1', itemName: 'Coca 600', quantity: 2, count: 1, createdAt: '2026-12-26T15:55:00Z', createdByName: null }
+    adjustStock
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockRejectedValueOnce({ response: { status: 409, data: { message: 'x', code: 'STOCK_ADJUST_LOOKS_REPEATED', details } } })
     const user = userEvent.setup()
-    const { guardar, reabrir } = renderDialog(10)
+    const { guardar, reabrir, onOpenChange } = renderDialog(10)
     cantidad('2')
     await user.click(guardar())
-    await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(1))
+    await contestar(es.adjustOnce.close)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledTimes(1))
     reabrir()
+    await new Promise(r => setTimeout(r, RATO_DEL_DOBLE_CLIC_MS + 50)) // el candado del doble clic
     cantidad('2')
-    await waitFor(() => expect(guardar()).toBeEnabled())
     await user.click(guardar())
-    await waitFor(() => expect(adjustStock).toHaveBeenCalledTimes(2))
-    const [primera, segunda] = adjustStock.mock.calls.map(c => c[3])
-    expect(segunda).not.toBe(primera)
-    expect(adjustStock.mock.calls.map(c => c[1])).toEqual(['p1', 'p1'])
+    expect(await screen.findByText(/alguien ya guardó un ajuste igual de Coca 600 \(\+2\)/)).toBeInTheDocument()
+    await contestar(es.adjustOnce.no)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledTimes(2))
+    const llaves = adjustStock.mock.calls.map(c => c[3])
+    expect(llaves).toHaveLength(2)
+    expect(llaves[1]).not.toBe(llaves[0])
   })
 
   // La vista previa dice lo que hará el SERVIDOR (D4): descuenta lo que hay, el resto «sin existencia».

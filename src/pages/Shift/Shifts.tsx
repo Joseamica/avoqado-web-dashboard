@@ -526,7 +526,11 @@ export default function Shifts() {
           <AlertDialogHeader>
             <AlertDialogTitle>{tCommon('superadmin.delete.title')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {tCommon('superadmin.delete.description', { item: shiftToDelete?.id?.slice(-8) || '' })}
+              {tCommon('superadmin.delete.description', {
+                item: shiftToDelete
+                  ? `${t('detail.turnId')} ${formatDate(shiftToDelete.startTime)}, ${formatTime(shiftToDelete.startTime)}`
+                  : '',
+              })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

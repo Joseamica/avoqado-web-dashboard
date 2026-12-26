@@ -5,11 +5,11 @@ import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { invalidateWasteQueries } from '@/lib/queryKeys/inventory'
+import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import {
   buildWasteAdjustment,
   formatWasteQuantity,
   initialWasteKeyState,
-  isAmbiguousWasteFailure,
   keyForSubmission,
   readWasteSummary,
   wasteErrorKey,
@@ -29,7 +29,8 @@ interface UseWasteSubmissionOptions<T extends 'SPOILAGE' | 'LOSS'> {
   venueId: string | null
   target: WasteTarget | null
   type: T
-  send: (payload: WasteAdjustment<T>) => Promise<{ data: unknown }>
+  /** `undefined`: ya había una igual y la persona dijo que era la misma (`useAjusteUnaSolaVez`). No se registró otra. */
+  send: (payload: WasteAdjustment<T>) => Promise<{ data: unknown } | undefined>
   onSuccess: () => void
 }
 
@@ -57,7 +58,7 @@ export function useWasteSubmission<T extends 'SPOILAGE' | 'LOSS'>({ venueId, tar
    * respuesta, y la respuesta habla del enviado (refrescar, unidad del aviso, a quién se le marca la duda).
    */
   const sent = useRef<{ venueId: string; target: WasteTarget } | null>(null)
-  /** Artículo cuyo último envío quedó SIN CONFIRMAR (red o 5xx), o null. `restart` lo lee. */
+  /** Artículo cuyo último envío quedó SIN CONFIRMAR (`sinRespuestaClara`), o null. `restart` lo lee. */
   const ambiguousItem = useRef<string | null>(null)
   const [ambiguousFor, setAmbiguousFor] = useState<string | null>(null)
   const markAmbiguous = useCallback((itemId: string | null) => {
@@ -78,6 +79,11 @@ export function useWasteSubmission<T extends 'SPOILAGE' | 'LOSS'>({ venueId, tar
       keyState.current = initialWasteKeyState()
       const sentTarget = sent.current?.target ?? null
       if (sent.current) invalidateWasteQueries(queryClient, sent.current.venueId, sent.current.target)
+      if (!response) {
+        markAmbiguous(null)
+        onSuccess()
+        return
+      }
       const waste = readWasteSummary(response.data)
       const unrecorded = waste ? Number(waste.unrecorded) : 0
       toast({
@@ -104,7 +110,7 @@ export function useWasteSubmission<T extends 'SPOILAGE' | 'LOSS'>({ venueId, tar
        * dejaría el folio atrapado — el texto manda «cierra y regístralo de nuevo», y al reabrir
        * volvería el mismo 409 para siempre.
        */
-      if (isAmbiguousWasteFailure(error)) markAmbiguous(sent.current?.target.id ?? null)
+      if (sinRespuestaClara(error)) markAmbiguous(sent.current?.target.id ?? null)
       else if (wasteErrorKey(error) === 'waste.errors.voided') {
         keyState.current = initialWasteKeyState()
         markAmbiguous(null)

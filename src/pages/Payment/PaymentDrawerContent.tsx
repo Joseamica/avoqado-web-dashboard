@@ -40,6 +40,7 @@ import type { PaymentCardRefund } from '@/services/payment.service'
 import { cadaCuantoReleer, releerElCobro } from './reembolsoALaTarjeta'
 import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
+import { nombreDeMarca } from '@/lib/nombreDeMarca'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
@@ -287,7 +288,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const cardBrand = payment.cardBrand || payment.processorData?.cardBrand || null
   const last4Raw = payment.last4 || payment.processorData?.last4 || payment.processorData?.maskedPan || ''
   const last4Digits = last4Raw ? String(last4Raw).replace(/\D/g, '').slice(-4) : ''
-  const methodSuffix = [cardBrand, last4Digits].filter(Boolean).join(' ')
+  const methodSuffix = [nombreDeMarca(cardBrand, t), last4Digits].filter(Boolean).join(' ')
   const meses = payment.processorData?.installments
   const methodDisplay = [methodLabel, methodSuffix, meses > 1 && t('receipt.labels.installments', { meses })].filter(Boolean).join(' · ')
 
