@@ -34,6 +34,8 @@ const m = vi.hoisted(() => {
     comisiones: null as null | Promise<void>,
     /** Mientras no se suelte, la tabla no contesta. */
     lista: null as null | Promise<void>,
+    /** Mientras no se suelte, los números no contestan. */
+    resumen: null as null | Promise<void>,
     /** Los avisos de «ya se ve el final de la tabla» que esperan. */
     alFinal: new Set<() => void>(),
     /** Pagos cuya comisión todavía no se calcula. */
@@ -84,6 +86,7 @@ vi.mock('@/api', () => {
   }
   const get = async (url: string, config?: { params?: Params }) => {
     m.pedidas.push({ url, params: config?.params ?? {} })
+    if (/\/summary$/.test(url) && m.resumen) await m.resumen
     if (/\/orders\/summary$/.test(url)) {
       const n = config?.params?.statuses === 'CANCELLED' ? 0 : m.ventas
       const groups = n ? [{ status: 'COMPLETED', count: n, total: 100 * n, tipAmount: 0 }] : []
@@ -211,6 +214,7 @@ beforeEach(() => {
   m.pedidas = []
   m.comisiones = null
   m.lista = null
+  m.resumen = null
   m.alFinal.clear()
   m.sinComision = []
   Object.keys(m.manejadores).forEach(k => delete m.manejadores[k])
@@ -352,6 +356,22 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     expect(casillas()).toHaveLength(100)
   })
 
+  it('🔴 lo que uno hace aquí no se pierde por seguir bajando a media lectura (Codex D2 r9 · H2)', async () => {
+    m.ventas = 150
+    pintar(pantalla())
+    await waitFor(() => expect(casillas()).toHaveLength(100))
+    let soltar = () => {}
+    m.lista = new Promise<void>(r => (soltar = r))
+    m.ventas = 151
+    act(() => releerVentasYPagos(client, 'v1'))
+    bajar()
+    m.lista = null
+    soltar()
+    await waitFor(() => expect(primera()).toContain('$15,100.00'))
+    bajar()
+    await waitFor(() => expect(casillas()).toHaveLength(151))
+  })
+
   it('muchos avisos durante una lectura lenta dejan UNA relectura pendiente, no una por aviso', async () => {
     await abrir()
     let soltar = () => {}
@@ -424,6 +444,30 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     await waitFor(() => expect(screen.getAllByTestId('fechas').length).toBeGreaterThan(1))
     expect([...new Set(screen.getAllByTestId('fechas').map(f => f.dataset.hasta))]).toEqual(['2026-12-07T09:59:59.999Z'])
   })
+})
+
+it('Historial de ventas · 🔴 números que ya venían, con otra vuelta pendiente, no mueven la pantalla en pausa (Codex D2 r9 · H3)', async () => {
+  m.ventas = 150
+  pintar(<Orders />)
+  await waitFor(() => expect(casillas()).toHaveLength(100))
+  await pasar(50)
+  let soltar = () => {}
+  m.resumen = new Promise<void>(r => (soltar = r))
+  for (let i = 0; i < 2; i++) {
+    avisar('payment_completed')
+    await pasar(2_100)
+  }
+  const pedidos = pedidas(/\/orders\/summary$/).length
+  // Sin `act`, como un toque de verdad: la vuelta pendiente se decide ANTES de que React pinte la pausa.
+  ;[...m.alFinal].forEach(fn => fn())
+  await waitFor(() => expect(casillas()).toHaveLength(150))
+  const pantalla = document.body.textContent
+  m.ventas = 170
+  m.resumen = null
+  soltar()
+  await pasar(3_000)
+  expect(document.body.textContent).toBe(pantalla)
+  expect(pedidas(/\/orders\/summary$/)).toHaveLength(pedidos)
 })
 
 it('una lectura atorada no detiene a las demás de su misma familia (los números de «Cancelados» y los de «Todos»)', async () => {

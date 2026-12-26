@@ -168,7 +168,11 @@ const CASOS: Caso[] = [
   {
     nombre: 'ventas: tarjetas',
     pantalla: () => raiz(<Orders />),
-    lecturas: [[/orders\/summary/, { data: { groups: [], filteredGroups: [] } }]],
+    // Las tarjetas y la lista se leen juntas (hz:15ec4b14:D2): sin una de las dos no hay números.
+    lecturas: [
+      [/orders\/summary/, { data: { groups: [], filteredGroups: [] } }],
+      [/\/orders(\?|$)/, { data: [], meta: { total: 0 } }],
+    ],
     caida: /orders\/summary/,
     cero: PESOS_EN_CERO,
     aviso: 'summaryUnavailable',

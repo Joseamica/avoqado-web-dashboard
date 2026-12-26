@@ -73,26 +73,48 @@ export function orderCardsForTab(groups: OrderSummaryGroup[] | undefined, tab: s
  *  Codex D4 r1 #1). En «Todos», el filtro elegido o nada (la regla del SERVIDOR). En «Activos» y «Completados», los de la pestaña que
  *  también estén en el filtro (hz:0dc01bdd:D7: antes sólo se quitaban en el navegador y el archivo los traía todos).
  *  🔴 Una lista VACÍA es «ninguna venta» (p. ej. «Activos» con el filtro «Completado»): no se manda, el SERVIDOR la leería como «todas». */
-export function statusesDelListado(tab: string, statusFilter: string[], conAnulados = false): string[] | undefined {
+export function statusesDelListado(tab: string, statusFilter: string[]): string[] | undefined {
   if (tab === 'cancelled') return [...ORDER_TAB_STATUSES.cancelled]
   const deLaPestana = (ORDER_TAB_STATUSES as Record<string, readonly string[] | undefined>)[tab]
   if (!deLaPestana) return statusFilter.length > 0 ? statusFilter : undefined
-  if (statusFilter.length > 0) return statusFilter.filter(s => deLaPestana.includes(s))
-  // Sin filtro, las abiertas (PENDING) sólo salen con «Con productos anulados», como en la regla del SERVIDOR.
-  return deLaPestana.filter(s => conAnulados || s !== 'PENDING')
+  // «Activos» pide también las pendientes: ahí nacen las mesas de la terminal, las cuentas separadas y los pedidos en línea
+  // (hz:15ec4b14:D2). «Todos» sigue sin ellas, para que su total sea el de las ventas.
+  return statusFilter.length > 0 ? statusFilter.filter(s => deLaPestana.includes(s)) : [...deLaPestana]
 }
 
-/** Los conteos de las pestañas; «Cancelados» sale del resumen aparte (los `groups` normales nunca la traen). */
-export function orderTabCountsConCanceladas(
+export const FILAS_POR_PAGINA = 100
+/** Ventas cargadas a partir de las cuales ya no se pide más: lo que sigue se ofrece por «Exportar». */
+export const TOPE_DE_VENTAS = 1000
+
+/** Qué página sigue al bajar por la lista; nada si ya no hay más o se llegó al tope. */
+export function siguientePagina(
+  paginas: Array<{ data?: Array<{ id: string }>; meta?: { total?: number; nextCursor?: string | null } }>,
+): { page: number; despuesDe?: string } | undefined {
+  const ultima = paginas[paginas.length - 1]
+  const { nextCursor, total } = ultima?.meta ?? {}
+  // El tope cuenta ventas, no filas: una repetida no le quita el lugar a otra (Codex D2 r8 · H5).
+  if (nextCursor === null || new Set(paginas.flatMap(p => (p.data ?? []).map(venta => venta.id))).size >= TOPE_DE_VENTAS) return undefined
+  // Un SERVIDOR anterior no dice hasta dónde llegó: con él se sigue por número de página, como antes.
+  const seAcabaron = (ultima?.data?.length ?? 0) < FILAS_POR_PAGINA || paginas.length * FILAS_POR_PAGINA >= (total ?? Infinity)
+  return nextCursor === undefined && seAcabaron ? undefined : { page: paginas.length + 1, despuesDe: nextCursor }
+}
+
+/** Los conteos de las pestañas; «Activos» y «Cancelados» salen de sus propios resúmenes (a los `groups` normales les faltan las
+ *  pendientes y las canceladas). */
+export function orderTabCountsPorPestana(
   groups: OrderSummaryGroup[] | undefined,
-  cancelledGroups: OrderSummaryGroup[] | undefined,
+  propios: { active?: OrderSummaryGroup[]; cancelled?: OrderSummaryGroup[] },
 ): Record<OrderStatusTab, number> {
-  return { ...orderTabCounts(groups), cancelled: orderTabCounts(cancelledGroups).cancelled }
+  return {
+    ...orderTabCounts(groups),
+    active: orderTabCounts(propios.active).active,
+    cancelled: orderTabCounts(propios.cancelled).cancelled,
+  }
 }
 
-/** El número de «Cancelados»: sólo con su resumen leído y al día. Si la última lectura falló, aunque haya una anterior, sin
- *  número: desde las otras pestañas uno viejo mentiría sin aviso (Codex D4 r3 #4). */
-export function numeroDeCancelados(cuenta: number, hayResumen: boolean, ultimaLecturaFallo: boolean): number | undefined {
+/** El número de una pestaña con resumen propio («Activos», «Cancelados»): sólo con ese resumen leído y al día. Si la última lectura
+ *  falló, aunque haya una anterior, sin número: desde las otras pestañas uno viejo mentiría sin aviso (Codex D4 r3 #4). */
+export function numeroDeLaPestana(cuenta: number, hayResumen: boolean, ultimaLecturaFallo: boolean): number | undefined {
   return hayResumen && !ultimaLecturaFallo ? cuenta : undefined
 }
 
@@ -100,4 +122,9 @@ export function numeroDeCancelados(cuenta: number, hayResumen: boolean, ultimaLe
  *  toca: al volver a «Todos», el dueño perdería algo que no vio borrar (Codex D4 r3 #1). */
 export function filtroDeEstadoAlBorrar(tab: string, statusFilter: string[]): string[] {
   return tab === 'cancelled' ? statusFilter : []
+}
+
+/** Las opciones del filtro «Estado». El SERVIDOR las arma con las cuentas de «Todos», sin las pendientes: «Pendiente» va siempre. */
+export function estadosQueSeOfrecen(delServidor: string[]): string[] {
+  return ['PENDING', ...delServidor.filter(s => s !== 'PENDING')]
 }

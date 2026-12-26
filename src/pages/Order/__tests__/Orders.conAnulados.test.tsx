@@ -14,12 +14,13 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import Orders from '../Orders'
+import { releerVentasYPagos } from '@/hooks/use-socket-events'
 import { CancelacionesDelPeriodo } from '@/pages/Reports/components/CancelacionesDelPeriodo'
 
 type Params = Record<string, string | undefined>
 const m = vi.hoisted(() => ({
   /** Cada lectura que hizo la pantalla. */
-  pedidas: [] as Array<{ url: string; params: Params }>,
+  pedidas: [] as Array<{ url: string; params: Params; timeout?: number }>,
   /** Cada escritura (POST/PUT/…): un exporte en segundo plano es un POST. */
   envios: [] as string[],
   /** Lo que llevaba cada escritura. */
@@ -34,6 +35,31 @@ const m = vi.hoisted(() => ({
   canceladosColgado: false,
   /** Si el listado deja de contestar. */
   listaColgada: false,
+  /** Lo que tarda en contestar el listado: hasta que se suelte. */
+  listaEnCamino: null as Promise<void> | null,
+  /** Los estados que ofrece el filtro «Estado». */
+  estados: [] as string[],
+  /** Cuántas cuentas en «Pendiente» tiene el SERVIDOR (sólo las manda si se le piden) y si su resumen falla. */
+  pendientes: 0,
+  activosFalla: false,
+  /** Cuentas nuevas que entraron arriba de la lista (y salieron otras tantas de abajo: el total no cambia). */
+  nuevasArriba: 0,
+  /** Las pendientes que se cobraron ya con la lista abierta: salen de ella. */
+  seCobraron: [] as number[],
+  /** Un SERVIDOR que no entiende `despuesDe` ni manda `nextCursor`. */
+  servidorAnterior: false,
+  /** Lo que cambia en el SERVIDOR justo cuando se pide la página 2 o una posterior. */
+  alPedirOtraPagina: null as (() => void) | null,
+  /** Lo que cambia en el SERVIDOR justo cuando ese resumen falla. */
+  alFallar: null as (() => void) | null,
+  /** El resumen de «Activos» que ya va en camino: contesta lo que contó al salir, cuando se suelte. */
+  activosEnCamino: null as Promise<void> | null,
+  /** Lo mismo con el general. */
+  generalEnCamino: null as Promise<void> | null,
+  /** Cuántas cuentas cobradas tiene el SERVIDOR ahora. */
+  cobradas: 3,
+  /** Si el listado falla. */
+  listaFalla: false,
   /** Cuántas cuentas canceladas tiene el SERVIDOR ahora. */
   canceladas: 2,
   /** Lo que recibió el selector de fechas: su hora del corte y su `onUpdate` (hz:117e7d39:D6). */
@@ -68,7 +94,7 @@ const grupo = (status: string, count: number) => ({ status, count, total: count 
 /** Una cuenta del listado, como la manda el SERVIDOR. */
 const cuenta = (i: number, status: string) => ({
   id: `${status.toLowerCase()}-${i}`,
-  orderNumber: `ORD-${status === 'CANCELLED' ? 2000 + i : 1000 + i}`,
+  orderNumber: `ORD-${(status === 'CANCELLED' ? 2000 : status === 'PENDING' ? 3000 : 1000) + i}`,
   status,
   total: 100,
   subtotal: 100,
@@ -84,18 +110,29 @@ const cuenta = (i: number, status: string) => ({
 /** Lo que contesta el listado: las mismas cuentas que cuenta el resumen (3 cobradas, o las canceladas en «Cancelados»). */
 const listado = (filas: ReturnType<typeof cuenta>[]) => ({ data: { data: filas, meta: { total: filas.length, totalPages: 1, page: 1 } } })
 const resumen = (extra: Record<string, unknown> = {}) => ({
-  groups: [grupo('COMPLETED', 3)],
-  filteredGroups: [grupo('COMPLETED', 3)],
-  total: 3,
-  filteredTotal: 3,
+  groups: [grupo('COMPLETED', m.cobradas)],
+  filteredGroups: [grupo('COMPLETED', m.cobradas)],
+  total: m.cobradas,
+  filteredTotal: m.cobradas,
   ...extra,
 })
 
 vi.mock('@/api', () => {
-  const get = async (url: string, config?: { params?: Params }) => {
+  const get = async (url: string, config?: { params?: Params; timeout?: number }) => {
     const params = config?.params ?? {}
-    m.pedidas.push({ url, params })
+    m.pedidas.push({ url, params, timeout: config?.timeout })
     if (url.endsWith('/orders/summary')) {
+      if (params.statuses?.includes('PENDING')) {
+        if (m.activosFalla) {
+          m.alFallar?.()
+          throw new Error('500')
+        }
+        const n = m.pendientes
+        const g = n > 0 ? [grupo('PENDING', n)] : []
+        const marca = params.withVoids === '1' && m.resumenConFiltro === 'confirma' ? { withVoids: true } : {}
+        if (m.activosEnCamino) await m.activosEnCamino
+        return { data: { data: { groups: g, filteredGroups: g, total: n, filteredTotal: n, ...marca } } }
+      }
       if (params.withVoids === '1') {
         if (m.compuerta) await m.compuerta
         if (m.resumenConFiltro === 'falla') throw new Error('500')
@@ -106,26 +143,33 @@ vi.mock('@/api', () => {
         const g = [grupo('CANCELLED', m.canceladas)]
         return { data: { data: { groups: g, filteredGroups: g, total: m.canceladas, filteredTotal: m.canceladas } } }
       }
-      if (params.statuses !== 'CANCELLED') {
-        if (m.resumenGeneral === 'colgado') return new Promise(() => {})
-        if (m.resumenGeneral === 'falla') throw new Error('500')
-      }
-      return {
-        data: {
-          data:
-            params.statuses === 'CANCELLED'
-              ? { groups: [grupo('CANCELLED', 2)], filteredGroups: [grupo('CANCELLED', 2)], total: 2, filteredTotal: 2 }
-              : resumen(),
-        },
-      }
+      if (m.resumenGeneral === 'colgado') return new Promise(() => {})
+      if (m.resumenGeneral === 'falla') throw new Error('500')
+      const contado = resumen()
+      if (m.generalEnCamino) await m.generalEnCamino
+      return { data: { data: contado } }
     }
     if (url.endsWith('/orders/filter-options'))
-      return { data: { data: { statuses: [], types: [], hasFastSales: false, tables: [], waiters: [] } } }
+      return { data: { data: { statuses: m.estados, types: [], hasFastSales: false, tables: [], waiters: [] } } }
     if (url.endsWith('/orders')) {
       if (m.listaColgada) return new Promise(() => {})
+      if (m.listaEnCamino) await m.listaEnCamino
+      if (m.listaFalla) throw new Error('500')
       if (params.statuses === 'CANCELLED') return listado(Array.from({ length: m.canceladas }, (_, i) => cuenta(i + 1, 'CANCELLED')))
+      if (params.statuses?.split(',').includes('PENDING')) {
+        if (Number(params.page) > 1) m.alPedirOtraPagina?.()
+        // De la más nueva a la más vieja, sin las que ya se cobraron. Lo que sigue: después de esa fecha e id, como el SERVIDOR.
+        const todas = Array.from({ length: m.pendientes }, (_, i) => i + 1 - m.nuevasArriba).filter(i => !m.seCobraron.includes(i))
+        const ultima = Number(params.despuesDe?.split('_pending-')[1])
+        const desde = params.despuesDe && !m.servidorAnterior ? todas.findIndex(i => i > ultima) : (Number(params.page ?? 1) - 1) * 100
+        const pagina = desde < 0 ? [] : todas.slice(desde, desde + 100).map(i => cuenta(i, 'PENDING'))
+        const hayMas = desde >= 0 && desde + 100 < todas.length
+        const nextCursor = hayMas ? `${pagina[99].createdAt}_${pagina[99].id}` : null
+        const meta = { total: todas.length, totalPages: Math.ceil(todas.length / 100), page: Number(params.page ?? 1) }
+        return { data: { data: pagina, meta: m.servidorAnterior ? meta : { ...meta, nextCursor } } }
+      }
       if (params.statuses && !params.statuses.split(',').includes('COMPLETED')) return listado([])
-      return listado([1, 2, 3].map(i => cuenta(i, 'COMPLETED')))
+      return listado(Array.from({ length: m.cobradas }, (_, i) => cuenta(i + 1, 'COMPLETED')))
     }
     if (url.includes('pay-later-aging')) return { data: { data: { summary: { total_balance: 0, total_count: 0 } } } }
     return new Promise(() => {})
@@ -211,6 +255,29 @@ const lista = () => m.pedidas.filter(p => p.url.endsWith('/orders'))
 const resumenes = () => m.pedidas.filter(p => p.url.endsWith('/orders/summary'))
 const direccion = () => new URLSearchParams(screen.getByTestId('direccion').textContent ?? '')
 const exportar = () => screen.getByRole('button', { name: 'export.button' })
+/** El pie de la tabla pide más filas solo cuando se ve. Aquí lo avisa la prueba, y sólo a los que siguen vigilando. */
+const vigias = new Set<() => void>()
+const vigilarElPie = () => {
+  vigias.clear()
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      avisar: () => void
+      constructor(avisar: IntersectionObserverCallback) {
+        this.avisar = () => avisar([{ isIntersecting: true } as IntersectionObserverEntry], this as never)
+      }
+      observe() {
+        vigias.add(this.avisar)
+      }
+      disconnect() {
+        vigias.delete(this.avisar)
+      }
+    },
+  )
+}
+/** El botón de la franja «Lista en pausa»; null si la lista está en vivo. */
+const actualizar = () => screen.queryByRole('button', { name: 'infiniteScroll.refresh' })
+const llegarAlPie = () => act(() => [...vigias].forEach(avisar => avisar()))
 
 beforeEach(() => {
   m.pedidas = []
@@ -221,7 +288,20 @@ beforeEach(() => {
   m.resumenGeneral = 'ok'
   m.canceladosColgado = false
   m.canceladas = 2
+  m.pendientes = 0
+  m.activosFalla = false
+  m.alFallar = null
+  m.nuevasArriba = 0
+  m.seCobraron = []
+  m.servidorAnterior = false
+  m.alPedirOtraPagina = null
+  m.activosEnCamino = null
+  m.generalEnCamino = null
+  m.cobradas = 3
   m.listaColgada = false
+  m.listaEnCamino = null
+  m.estados = []
+  m.listaFalla = false
   for (const k of Object.keys(m.manejadores)) delete m.manejadores[k]
 })
 afterEach(() => {
@@ -268,6 +348,34 @@ describe('Pedidos · la confirmación de «Con productos anulados» sale de la r
   })
 })
 
+describe('Pedidos · la confirmación del filtro que no llega o que falla', () => {
+  const pestana = (k: string) => screen.getByRole('button', { name: new RegExp(`statusTabs\\.${k}`) })
+
+  it('lleva tiempo máximo: sin él, la tabla la esperaría para siempre (Codex r6 · H4)', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    expect(resumenes().map(p => p.timeout)).toEqual(resumenes().map(() => 30_000))
+  })
+
+  it('si falla y la lista guardada ya no cuadra, la tabla dice que no cargó, con «Reintentar» (Codex r6 · H5)', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    m.cobradas = 4
+    fireEvent.click(pestana('completed'))
+    await waitFor(() => expect(pestana('completed').textContent).toBe('statusTabs.completed4'))
+    fireEvent.click(pestana('cancelled'))
+    await waitFor(() => expect(lista().slice(-1)[0]!.params.statuses).toBe('CANCELLED'))
+    m.resumenConFiltro = 'falla'
+    fireEvent.click(pestana('all'))
+    expect(await screen.findByText('loadFailure.empty')).toBeInTheDocument()
+    expect(screen.queryByText('no_results')).not.toBeInTheDocument()
+    m.resumenConFiltro = 'confirma'
+    fireEvent.click(screen.getAllByRole('button', { name: 'retry' })[0]!)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    expect(screen.queryByText('loadFailure.empty')).not.toBeInTheDocument()
+  })
+})
+
 describe('Pedidos · «Cancelados» suspende el filtro también en el resumen general', () => {
   it('con el filtro en la dirección, ninguna petición lleva `withVoids` y el filtro sigue en la dirección', async () => {
     pintar(`tab=cancelled&withVoids=1&from=${DESDE}&to=${HASTA}`)
@@ -297,7 +405,6 @@ describe('Pedidos · la pestaña activa dice el total de la misma respuesta que 
   it('la caché dice 2 y el listado de «Cancelados» llega con 3 filas (total 3): la pestaña dice 3, como el pie', async () => {
     // El Resumen guardó 2; en el SERVIDOR ya hay 3 (una cancelación que llegó a media lectura).
     m.canceladas = 3
-    m.canceladosColgado = true
     pintar(`tab=cancelled&from=${DESDE}&to=${HASTA}`, c =>
       c.setQueryData(llaveCancelados, {
         groups: [grupo('CANCELLED', 2)],
@@ -308,6 +415,8 @@ describe('Pedidos · la pestaña activa dice el total de la misma respuesta que 
     )
     await waitFor(() => expect(filas()).toHaveLength(3))
     expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled3')
+    // Las tarjetas también: llegaron con esas filas.
+    expect(screen.getByText('$300.00')).toBeInTheDocument()
   })
 
   it('mientras el listado no llega, sigue el número de la caché (abre rápido)', async () => {
@@ -330,9 +439,643 @@ describe('Pedidos · la pestaña activa dice el total de la misma respuesta que 
     pintar(`from=${DESDE}&to=${HASTA}`)
     await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
     fireEvent.click(pestana('active'))
-    await waitFor(() => expect(lista().slice(-1)[0]!.params.statuses).toBe('CONFIRMED,PREPARING,READY'))
+    await waitFor(() => expect(lista().slice(-1)[0]!.params.statuses).toBe('PENDING,CONFIRMED,PREPARING,READY'))
     await waitFor(() => expect(screen.queryAllByText(/^#D-100\d$/)).toHaveLength(0))
     expect(pestana('active').textContent).toBe('statusTabs.active0')
+  })
+})
+
+// hz:15ec4b14:D2: el DUEÑO veía 4 cuentas abiertas y había 5; la que faltaba estaba en «Pendiente».
+describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»', () => {
+  const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
+  // Las de siempre son 3001 en adelante; las que entran con la lista abierta, 3000 hacia atrás.
+  const pendientes = () => screen.queryAllByText(/^#D-(29|3\d)\d\d$/)
+
+  it('dice cuántas hay antes de tocarla, las enseña al tocarla y las lleva al archivo; «Todos» sigue igual', async () => {
+    m.pendientes = 2
+    pintar(`from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(pestana('active').textContent).toBe('statusTabs.active2'))
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+    expect(pendientes()).toHaveLength(0)
+
+    fireEvent.click(pestana('active'))
+    await waitFor(() => expect(pendientes()).toHaveLength(2))
+    expect(pestana('active').textContent).toBe('statusTabs.active2')
+
+    fireEvent.click(exportar())
+    fireEvent.click(await screen.findByRole('button', { name: 'Exportar' }))
+    await waitFor(() => expect(m.cuerpos).toHaveLength(1))
+    expect((m.cuerpos[0] as { filters: Params }).filters.statuses).toBe('PENDING,CONFIRMED,PREPARING,READY')
+  })
+
+  it('si su resumen falla, no dice «0»: la pestaña va sin número y sus tarjetas dicen «Reintentar»', async () => {
+    m.activosFalla = true
+    m.pendientes = 2
+    pintar(`from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+    expect(pestana('active').textContent).toBe('statusTabs.active')
+    expect(screen.queryByText('summaryUnavailable')).not.toBeInTheDocument()
+    fireEvent.click(pestana('active'))
+    expect(await screen.findByText('summaryUnavailable')).toBeInTheDocument()
+    await waitFor(() => expect(pendientes()).toHaveLength(2))
+  })
+
+  // El MESERO cobra una mesa y la lista se relee sola; sus tarjetas seguían contando la vieja. Ahora las filas de la pestaña abierta y sus
+  // números llegan en la misma lectura (founder, 26-dic: «A: pedirlos juntos»).
+  describe('una cuenta que se cobra o se abre con el historial a la vista', () => {
+    const total = (pesos: string) => screen.queryAllByText(pesos)
+    const volverALaVentana = () =>
+      act(() => {
+        focusManager.setFocused(false)
+        focusManager.setFocused(true)
+      })
+    const deActivos = () => resumenes().filter(p => p.params.statuses?.includes('PENDING'))
+    afterEach(() => {
+      focusManager.setFocused(undefined)
+      // La pantalla se va primero: al desmontarla, el pie todavía puede volver a ponerse a vigilar.
+      cleanup()
+      vi.unstubAllGlobals()
+    })
+    /** Abre el historial con esas cuentas pendientes y espera los números de las pestañas. */
+    const abrir = async (n: number, antes?: (c: QueryClient) => void) => {
+      m.pendientes = n
+      pintar(`from=${DESDE}&to=${HASTA}`, antes)
+      await waitFor(() => expect(pestana('active').textContent).toBe(`statusTabs.active${n}`))
+      await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+    }
+
+    it('al tocar «Activos», las tarjetas dicen lo mismo que la lista, y sólo se relee el resumen de esa pestaña', async () => {
+      await abrir(3)
+      m.pendientes = 2
+      const antes = resumenes().length
+      fireEvent.click(pestana('active'))
+      await waitFor(() => expect(pendientes()).toHaveLength(2))
+      expect(total('$200.00')).toHaveLength(1)
+      expect(total('$300.00')).toHaveLength(0)
+      expect(resumenes()).toHaveLength(antes + 1)
+    })
+
+    it('al volver a la ventana con «Activos» abierto, la lista y las tarjetas cambian juntas', async () => {
+      await abrir(3)
+      fireEvent.click(pestana('active'))
+      await waitFor(() => expect(pendientes()).toHaveLength(3))
+      expect(total('$300.00')).toHaveLength(1)
+      m.pendientes = 2
+      volverALaVentana()
+      await waitFor(() => expect(pendientes()).toHaveLength(2))
+      expect(total('$200.00')).toHaveLength(1)
+      // Al salir de la pestaña, su número sigue siendo el que acaba de leer.
+      fireEvent.click(pestana('all'))
+      await waitFor(() => expect(pendientes()).toHaveLength(0))
+      expect(pestana('active').textContent).toBe('statusTabs.active2')
+    })
+
+    it('un resumen que ya iba en camino cuando se cobró no pisa lo que trajo la lista (Codex r3 · H2)', async () => {
+      let soltar = () => {}
+      m.activosEnCamino = new Promise<void>(r => (soltar = r))
+      m.pendientes = 1
+      pintar(`from=${DESDE}&to=${HASTA}`)
+      await waitFor(() => expect(deActivos()).toHaveLength(1))
+      m.activosEnCamino = null
+      m.pendientes = 0
+      fireEvent.click(pestana('active'))
+      await waitFor(() => expect(pestana('active').textContent).toBe('statusTabs.active0'))
+      await act(async () => {
+        soltar()
+        await new Promise(r => setTimeout(r, 50))
+      })
+      expect(total('$100.00')).toHaveLength(0)
+      fireEvent.click(pestana('all'))
+      await waitFor(() => expect(screen.queryAllByText(/^#D-100\d$/)).toHaveLength(3))
+      expect(pestana('active').textContent).toBe('statusTabs.active0')
+    })
+
+    it('se corta el resumen y al reintentar ya se cobró la cuenta: se releen las dos cosas, no sólo los números (Codex r4 · H1)', async () => {
+      await abrir(1)
+      m.activosFalla = true
+      m.alFallar = () => {
+        m.activosFalla = false
+        m.pendientes = 0
+      }
+      fireEvent.click(pestana('active'))
+      await waitFor(() => expect(pestana('active').textContent).toBe('statusTabs.active0'))
+      await waitFor(() => expect(total('$100.00')).toHaveLength(0))
+      expect(pendientes()).toHaveLength(0)
+    })
+
+    it('«Todos» → «Completados» → «Todos» a media respuesta, con una venta nueva: filas y números de la misma lectura (Codex r4 · H2)', async () => {
+      const filas = () => screen.queryAllByText(/^#D-1\d\d\d$/)
+      await abrir(0)
+      await waitFor(() => expect(total('$300.00')).toHaveLength(1))
+      let soltar = () => {}
+      m.generalEnCamino = new Promise<void>(r => (soltar = r))
+      const antes = lista().length
+      volverALaVentana()
+      await waitFor(() => expect(lista()).toHaveLength(antes + 1))
+      m.cobradas = 4
+      fireEvent.click(pestana('completed'))
+      await waitFor(() => expect(lista()).toHaveLength(antes + 2))
+      fireEvent.click(pestana('all'))
+      await act(async () => {
+        soltar()
+        await new Promise(r => setTimeout(r, 50))
+      })
+      await waitFor(() => expect(total('$400.00')).toHaveLength(1))
+      expect(filas()).toHaveLength(4)
+      expect(pestana('all').textContent).toBe('statusTabs.all4')
+      expect(pestana('completed').textContent).toBe('statusTabs.completed4')
+    })
+
+    it('y desde una tercera pestaña también dicen lo mismo (Codex r6 · H3)', async () => {
+      await abrir(1)
+      fireEvent.click(screen.getAllByRole('button', { name: /columns\.status/ })[0]!)
+      fireEvent.click(await screen.findByLabelText('PENDING'))
+      fireEvent.click(screen.getByRole('button', { name: /apply|Aplicar/i }))
+      await waitFor(() => expect(pendientes()).toHaveLength(1))
+      fireEvent.click(pestana('completed'))
+      await waitFor(() => expect(pestana('completed').textContent).toBe('statusTabs.completed0'))
+      m.pendientes = 2
+      volverALaVentana()
+      await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all2'))
+      expect(pestana('active').textContent).toBe('statusTabs.active2')
+    })
+
+    it('«Todos» con Estado «Pendiente» y «Activos» comparten la lista: también sus números, sin volver a preguntar (Codex r3 · H1)', async () => {
+      await abrir(1)
+      fireEvent.click(screen.getAllByRole('button', { name: /columns\.status/ })[0]!)
+      fireEvent.click(await screen.findByLabelText('PENDING'))
+      fireEvent.click(screen.getByRole('button', { name: /apply|Aplicar/i }))
+      await waitFor(() => expect(pendientes()).toHaveLength(1))
+      expect([pestana('all').textContent, pestana('active').textContent]).toEqual(['statusTabs.all1', 'statusTabs.active1'])
+      // Entra otra y se vuelve a la ventana: es la misma lista, así que los dos números cambian juntos (Codex r5 · H4).
+      m.pendientes = 2
+      volverALaVentana()
+      await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all2'))
+      expect(pestana('active').textContent).toBe('statusTabs.active2')
+      m.pendientes = 1
+      volverALaVentana()
+      await waitFor(() => expect(pendientes()).toHaveLength(1))
+      // La fila y las tarjetas «Total» y «Ticket promedio».
+      const cienPesos = total('$100.00').length
+      expect(cienPesos).toBeGreaterThan(2)
+      m.pendientes = 0
+      fireEvent.click(pestana('active'))
+      await act(() => new Promise(r => setTimeout(r, 50)))
+      expect(pendientes()).toHaveLength(1)
+      expect(pestana('active').textContent).toBe('statusTabs.active1')
+      // Las tarjetas son las de esas filas, no «$0.00».
+      expect(total('$100.00')).toHaveLength(cienPesos)
+    })
+
+    describe('se abre una cuenta con «Activos» visto antes en cero', () => {
+      /** «Activos» visto en 0, de regreso en «Todos», y su número ya dice 1. */
+      const conUnaNueva = async () => {
+        let cliente!: QueryClient
+        await abrir(0, c => {
+          cliente = c
+        })
+        fireEvent.click(pestana('active'))
+        await waitFor(() => expect(lista().slice(-1)[0]!.params.statuses).toMatch(/PENDING/))
+        fireEvent.click(pestana('all'))
+        await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+        m.pendientes = 1
+        await act(() => cliente.refetchQueries({ queryKey: ['orders-summary'] }))
+        await waitFor(() => expect(pestana('active').textContent).toBe('statusTabs.active1'))
+      }
+
+      it('al volver a tocarla, el número no regresa a 0 mientras llega la lista, y la tabla no dice «sin resultados»', async () => {
+        await conUnaNueva()
+        m.listaColgada = true
+        fireEvent.click(pestana('active'))
+        await waitFor(() => expect(lista().slice(-1)[0]!.params.statuses).toMatch(/PENDING/))
+        expect(pestana('active').textContent).toBe('statusTabs.active1')
+        expect(total('$0.00')).toHaveLength(0)
+        expect(screen.queryByText('no_results')).not.toBeInTheDocument()
+        // «Exportar» arma el archivo en el SERVIDOR y sí las trae: no puede anunciar «≈ 0 resultados» (Codex r8 · H4).
+        fireEvent.click(exportar())
+        await screen.findByRole('button', { name: 'Exportar' })
+        expect(screen.getByRole('dialog').textContent).not.toMatch(/resultados se incluirán/)
+      })
+
+      it('si la lista falla, tampoco: dice que no cargó, con «Reintentar» (Codex r3 · H3)', async () => {
+        await conUnaNueva()
+        m.listaFalla = true
+        fireEvent.click(pestana('active'))
+        expect(await screen.findByText('loadFailure.empty')).toBeInTheDocument()
+        expect(pestana('active').textContent).toBe('statusTabs.active1')
+        expect(screen.queryByText('no_results')).not.toBeInTheDocument()
+        m.listaFalla = false
+        fireEvent.click(screen.getAllByRole('button', { name: 'retry' })[0]!)
+        await waitFor(() => expect(pendientes()).toHaveLength(1))
+        expect(pestana('active').textContent).toBe('statusTabs.active1')
+      })
+    })
+
+    describe('cargar más filas', () => {
+      const abrirCien = async () => {
+        vigilarElPie()
+        await abrir(102)
+        fireEvent.click(pestana('active'))
+        await waitFor(() => expect(pendientes()).toHaveLength(100))
+        await waitFor(() => expect(vigias.size).toBe(1))
+      }
+
+      it('no vuelve a pedir los números', async () => {
+        await abrirCien()
+        const antes = resumenes().length
+        llegarAlPie()
+        await waitFor(() => expect(pendientes()).toHaveLength(102))
+        await act(() => new Promise(r => setTimeout(r, 50)))
+        expect(resumenes()).toHaveLength(antes)
+        expect(total('$10,200.00')).toHaveLength(1)
+      })
+
+      it('🔴 con el negocio vendiendo sin parar siempre avanza, y cada cuenta que faltaba sale una sola vez (Codex r6 · H1)', async () => {
+        vigilarElPie()
+        await abrir(402)
+        fireEvent.click(pestana('active'))
+        await waitFor(() => expect(pendientes()).toHaveLength(100))
+        // Con cada página entra una cuenta nueva y se cobra una ya vista: antes, cada choque regresaba a la primera.
+        m.alPedirOtraPagina = () => {
+          m.pendientes += 1
+          m.nuevasArriba += 1
+          m.seCobraron.push(m.nuevasArriba)
+        }
+        for (const van of [200, 300, 400, 402]) {
+          await waitFor(() => expect(vigias.size).toBe(1))
+          llegarAlPie()
+          await waitFor(() => expect(pendientes()).toHaveLength(van))
+        }
+        expect(pendientes().map(f => f.textContent)).toEqual(Array.from({ length: 402 }, (_, i) => `#D-${3001 + i}`))
+        expect(vigias.size).toBe(0)
+        // Se queda quieta, y lo dice; «Actualizar» vuelve a la primera página, con lo que entró mientras tanto.
+        m.alPedirOtraPagina = null
+        fireEvent.click(actualizar()!)
+        await waitFor(() => expect(pendientes()).toHaveLength(100))
+        expect(pendientes()[0].textContent).toBe('#D-2997')
+        expect(actualizar()).toBeNull()
+      })
+
+      it('si la página que sigue falla, se quedan las primeras 100 con su aviso, y «Cargar más» lo intenta otra vez (Codex r5 · H1)', async () => {
+        await abrirCien()
+        m.listaFalla = true
+        llegarAlPie()
+        expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
+        expect(pendientes()).toHaveLength(100)
+        // Hasta abajo no se ve el aviso, y solo no insiste.
+        expect(vigias.size).toBe(0)
+        m.listaFalla = false
+        fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }))
+        await waitFor(() => expect(pendientes()).toHaveLength(102))
+        expect(screen.queryByText('loadFailure.partial')).not.toBeInTheDocument()
+      })
+
+      it('un SERVIDOR anterior, que no dice hasta dónde llegó, sigue por número de página, sin repetir ninguna', async () => {
+        m.servidorAnterior = true
+        await abrirCien()
+        m.nuevasArriba = 1
+        llegarAlPie()
+        await waitFor(() => expect(pendientes()).toHaveLength(101))
+        expect(lista().slice(-1)[0]!.params).toMatchObject({ page: 2 })
+        expect(new Set(pendientes().map(f => f.textContent)).size).toBe(101)
+      })
+
+      it('mientras se relee también avanza: el toque interrumpe la relectura, y la lista queda en pausa', async () => {
+        await abrirCien()
+        m.listaColgada = true
+        volverALaVentana()
+        await waitFor(() => expect(client.isFetching({ queryKey: ['orders-infinite'] })).toBe(1))
+        m.listaColgada = false
+        fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }))
+        await waitFor(() => expect(pendientes()).toHaveLength(102))
+        expect(client.isFetching({ queryKey: ['orders-infinite'] })).toBe(0)
+        expect(actualizar()).toBeInTheDocument()
+      })
+
+      describe('la lista en pausa (Codex r8 · H1, H2 y H3)', () => {
+        const pantalla = () => ({
+          pestanas: ['all', 'active', 'completed', 'cancelled'].map(p => pestana(p).textContent),
+          filas: pendientes().map(f => f.textContent),
+          tarjetas: total('$10,200.00').length,
+        })
+        /** «Activos» con sus 102 cuentas a la vista, y el SERVIDOR que ya cambió todo. */
+        const enPausa = async () => {
+          await abrirCien()
+          llegarAlPie()
+          await waitFor(() => expect(pendientes()).toHaveLength(102))
+          Object.assign(m, { pendientes: 104, nuevasArriba: 3, cobradas: 9, canceladas: 7 })
+        }
+
+        it('volver a la ventana, un aviso o «Reintentar» de otra lectura no mueven nada: ni filas, ni pestañas, ni tarjetas', async () => {
+          await enPausa()
+          const antes = pantalla()
+          const pedidas = m.pedidas.length
+          expect(antes).toMatchObject({
+            tarjetas: 1,
+            pestanas: ['statusTabs.all3', 'statusTabs.active102', expect.anything(), 'statusTabs.cancelled2'],
+          })
+          volverALaVentana()
+          act(() => void client.invalidateQueries())
+          await act(() => new Promise(r => setTimeout(r, 50)))
+          expect(m.pedidas.slice(pedidas).filter(p => /\/orders(\/summary)?$/.test(p.url))).toEqual([])
+          expect(pantalla()).toEqual(antes)
+          // El pie no dice «de 102»: ese total es de cuando se abrió.
+          expect(screen.queryByText('Mostrando {{loaded}} de {{total}}')).not.toBeInTheDocument()
+          // Y el archivo se arma con lo de ahora: no anuncia cuántas.
+          fireEvent.click(exportar())
+          await screen.findByRole('button', { name: 'Exportar' })
+          expect(screen.getByRole('dialog').textContent).not.toMatch(/resultados se incluirán/)
+        })
+
+        it('«Actualizar» pide sólo la primera página, cambia todo junto y la lista vuelve a estar en vivo', async () => {
+          await enPausa()
+          const antes = lista().length
+          fireEvent.click(actualizar()!)
+          await waitFor(() => expect(pestana('active').textContent).toBe('statusTabs.active104'))
+          expect(pendientes().map(f => f.textContent)).toEqual(Array.from({ length: 100 }, (_, i) => `#D-${2998 + i}`))
+          await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all9'))
+          await waitFor(() => expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled7'))
+          expect(total('$10,400.00')).toHaveLength(1)
+          expect(
+            lista()
+              .slice(antes)
+              .map(p => p.params.page),
+          ).toEqual([1])
+          expect(actualizar()).toBeNull()
+          m.pendientes = 105
+          volverALaVentana()
+          await waitFor(() => expect(pestana('active').textContent).toBe('statusTabs.active105'))
+        })
+
+        it('un cambio hecho aquí mismo sí se ve: la lista vuelve a empezar', async () => {
+          await enPausa()
+          act(() => releerVentasYPagos(client, 'v1'))
+          await waitFor(() => expect(pendientes()[0]?.textContent).toBe('#D-2998'))
+          expect(pendientes()).toHaveLength(100)
+          expect(actualizar()).toBeNull()
+        })
+
+        it('al volver a la pestaña empieza por su primera página, recién leída', async () => {
+          await enPausa()
+          fireEvent.click(pestana('all'))
+          await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all9'))
+          expect(actualizar()).toBeNull()
+          fireEvent.click(pestana('active'))
+          await waitFor(() => expect(pendientes()[0]?.textContent).toBe('#D-2998'))
+          expect(pendientes()).toHaveLength(100)
+          expect(actualizar()).toBeNull()
+        })
+
+        it('🔴 lo que uno borra no regresa por seguir bajando mientras se relee (Codex r9 · H2)', async () => {
+          await abrirCien()
+          let soltar = () => {}
+          m.listaEnCamino = new Promise<void>(r => (soltar = r))
+          m.seCobraron = [99]
+          act(() => releerVentasYPagos(client, 'v1'))
+          llegarAlPie()
+          m.listaEnCamino = null
+          act(() => soltar())
+          await waitFor(() => expect(pendientes()).toHaveLength(100))
+          llegarAlPie()
+          await waitFor(() => expect(pendientes()).toHaveLength(101))
+          expect(screen.queryByText('#D-3099')).not.toBeInTheDocument()
+        })
+
+        it('un número que ya iba en camino no mueve la pantalla en pausa, ni gana después al de «Actualizar» (Codex r9 · H3)', async () => {
+          await abrirCien()
+          let soltar = () => {}
+          m.generalEnCamino = new Promise<void>(r => (soltar = r))
+          m.cobradas = 4
+          act(() => void client.invalidateQueries({ queryKey: ['orders-summary'] }))
+          llegarAlPie()
+          await waitFor(() => expect(pendientes()).toHaveLength(102))
+          m.generalEnCamino = null
+          m.cobradas = 6
+          await act(async () => {
+            soltar()
+            await new Promise(r => setTimeout(r, 50))
+          })
+          expect(pestana('all').textContent).toBe('statusTabs.all3')
+          fireEvent.click(actualizar()!)
+          await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all6'))
+          await waitFor(() => expect(vigias.size).toBe(1))
+        })
+
+        it('sin internet, «Reintentar» pide la página que falta y no relee las que ya se ven (Codex r9 · H4)', async () => {
+          vigilarElPie()
+          await abrir(202)
+          fireEvent.click(pestana('active'))
+          await waitFor(() => expect(pendientes()).toHaveLength(100))
+          await waitFor(() => expect(vigias.size).toBe(1))
+          llegarAlPie()
+          await waitFor(() => expect(pendientes()).toHaveLength(200))
+          await waitFor(() => expect(vigias.size).toBe(1))
+          const antes = lista().length
+          act(() => onlineManager.setOnline(false))
+          try {
+            llegarAlPie()
+            fireEvent.click((await screen.findAllByRole('button', { name: 'retry' }))[0]!)
+          } finally {
+            act(() => onlineManager.setOnline(true))
+          }
+          await waitFor(() => expect(pendientes()).toHaveLength(202))
+          expect(
+            lista()
+              .slice(antes)
+              .map(p => p.params.page),
+          ).toEqual([3])
+        })
+
+        it('elegir en «Estado» los mismos que ya pide la pestaña empieza la lista de nuevo, no la deja cargando (Codex r9 · H1)', async () => {
+          vigilarElPie()
+          m.pendientes = 102
+          m.estados = ['PENDING', 'CONFIRMED', 'PREPARING', 'READY']
+          pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+          fireEvent.click(pestana('active'))
+          await waitFor(() => expect(pendientes()).toHaveLength(100))
+          await waitFor(() => expect(vigias.size).toBe(1))
+          llegarAlPie()
+          await waitFor(() => expect(pendientes()).toHaveLength(102))
+          fireEvent.click(screen.getByRole('button', { name: /^columns\.status/ }))
+          for (const estado of m.estados) fireEvent.click(await screen.findByRole('checkbox', { name: new RegExp(estado) }))
+          fireEvent.click(screen.getByRole('button', { name: /apply|Aplicar/ }))
+          await waitFor(() => expect(pendientes()).toHaveLength(100))
+          expect(exportar()).toBeEnabled()
+          expect(actualizar()).toBeNull()
+        })
+
+        // El SERVIDOR nuevo la ordena por su fecha; el anterior, por su última edición: juntas se saltan ventas.
+        it.each([true, false])(
+          'si el SERVIDOR cambia de versión a media lista (regresa: %s), empieza de nuevo (Codex r9 · H7)',
+          async regresa => {
+            m.servidorAnterior = !regresa
+            await abrirCien()
+            m.servidorAnterior = regresa
+            const antes = lista().length
+            llegarAlPie()
+            await waitFor(() => expect(lista().length - antes).toBe(2))
+            expect(
+              lista()
+                .slice(antes)
+                .map(p => p.params.page),
+            ).toEqual([2, 1])
+            await waitFor(() => expect(pendientes()).toHaveLength(100))
+            await waitFor(() => expect(actualizar()).toBeNull())
+            await waitFor(() => expect(vigias.size).toBe(1))
+            llegarAlPie()
+            await waitFor(() => expect(pendientes()).toHaveLength(102))
+          },
+        )
+
+        it('y si ya no conoce «Con productos anulados», no junta cuentas sin confirmar: quita el filtro (Codex r9 · H8)', async () => {
+          vigilarElPie()
+          m.pendientes = 102
+          pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+          fireEvent.click(pestana('active'))
+          await waitFor(() => expect(pendientes()).toHaveLength(100))
+          await waitFor(() => expect(vigias.size).toBe(1))
+          m.servidorAnterior = true
+          m.resumenConFiltro = 'viejo'
+          llegarAlPie()
+          await waitFor(() => expect(direccion().get('withVoids')).toBeNull())
+          await waitFor(() => expect(vigias.size).toBe(1))
+          expect(pendientes()).toHaveLength(100)
+        })
+
+        it('si «Actualizar» falla, dice que no cargó, con «Reintentar»', async () => {
+          await enPausa()
+          m.listaFalla = true
+          fireEvent.click(actualizar()!)
+          expect(await screen.findByText('loadFailure.empty')).toBeInTheDocument()
+          expect(screen.queryByText('no_results')).not.toBeInTheDocument()
+          m.listaFalla = false
+          fireEvent.click(screen.getAllByRole('button', { name: 'retry' })[0]!)
+          await waitFor(() => expect(pendientes()).toHaveLength(100))
+        })
+      })
+
+      it('sin internet y con una relectura en pausa, tampoco: ese toque se perdería (Codex r6 · H6)', async () => {
+        await abrirCien()
+        onlineManager.setOnline(false)
+        try {
+          volverALaVentana()
+          await waitFor(() => expect(vigias.size).toBe(0))
+          expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument()
+          expect(pendientes()).toHaveLength(100)
+        } finally {
+          act(() => onlineManager.setOnline(true))
+        }
+        await waitFor(() => expect(vigias.size).toBe(1))
+        llegarAlPie()
+        await waitFor(() => expect(pendientes()).toHaveLength(102))
+      })
+    })
+
+    it('si su resumen falla al releerse, las tarjetas no enseñan las de antes: «Reintentar» trae filas y números juntos', async () => {
+      await abrir(3)
+      m.activosFalla = true
+      m.pendientes = 2
+      const antes = deActivos().length
+      fireEvent.click(pestana('active'))
+      expect(await screen.findByText('summaryUnavailable')).toBeInTheDocument()
+      await waitFor(() => expect(pendientes()).toHaveLength(2))
+      expect(total('$300.00')).toHaveLength(0)
+      await act(() => new Promise(r => setTimeout(r, 300)))
+      // Un reintento, y no se queda pidiéndolo.
+      expect(deActivos().length - antes).toBe(2)
+
+      m.activosFalla = false
+      m.pendientes = 1
+      fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+      await waitFor(() => expect(pendientes()).toHaveLength(1))
+      expect(screen.queryByText('summaryUnavailable')).not.toBeInTheDocument()
+      expect(pestana('active').textContent).toBe('statusTabs.active1')
+    })
+
+    it('si el SERVIDOR deja de entender «Con productos anulados» a media sesión, «Activos» quita el filtro y no deja exportar con él (Codex r3 · H5)', async () => {
+      m.pendientes = 2
+      pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+      await waitFor(() => expect(exportar()).toBeEnabled())
+      m.resumenConFiltro = 'viejo'
+      fireEvent.click(pestana('active'))
+      await waitFor(() => expect(direccion().get('withVoids')).toBeNull())
+      await waitFor(() => expect(lista().slice(-1)[0]!.params.withVoids).toBeUndefined())
+    })
+
+    it('mientras se espera la confirmación de «Activos» no se exporta, ni si su última lectura falló (Codex r4 · H4)', async () => {
+      m.pendientes = 2
+      pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+      await waitFor(() => expect(exportar()).toBeEnabled())
+      let soltar = () => {}
+      m.activosEnCamino = new Promise<void>(r => (soltar = r))
+      fireEvent.click(pestana('active'))
+      await waitFor(() => expect(lista().slice(-1)[0]!.params.statuses).toMatch(/PENDING/))
+      expect(exportar()).toBeDisabled()
+      act(() => soltar())
+      await waitFor(() => expect(exportar()).toBeEnabled())
+      m.activosFalla = true
+      volverALaVentana()
+      await waitFor(() => expect(exportar()).toBeDisabled())
+      await waitFor(() => expect(client.isFetching({ queryKey: ['orders-infinite'] })).toBe(0))
+      expect(exportar()).toBeDisabled()
+    })
+
+    it('si su última lectura falló, bajar a cargar más no la da por confirmada: la vuelve a pedir (Codex r5 · H3)', async () => {
+      vigilarElPie()
+      m.pendientes = 102
+      pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+      fireEvent.click(pestana('active'))
+      await waitFor(() => expect(pendientes()).toHaveLength(100))
+      await waitFor(() => expect(exportar()).toBeEnabled())
+      m.activosFalla = true
+      volverALaVentana()
+      expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
+      expect(vigias.size).toBe(0)
+      expect(exportar()).toBeDisabled()
+      const antes = resumenes().length
+      m.activosFalla = false
+      fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }))
+      await waitFor(() => expect(exportar()).toBeEnabled())
+      expect(resumenes().length).toBeGreaterThan(antes)
+      expect(vigias.size).toBe(1)
+    })
+
+    it('ya confirmado, «Exportar» no se apaga cada vez que la lista se pone al día (Codex r7 · H5)', async () => {
+      m.pendientes = 2
+      pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+      fireEvent.click(pestana('active'))
+      await waitFor(() => expect(pendientes()).toHaveLength(2))
+      await waitFor(() => expect(exportar()).toBeEnabled())
+      m.listaColgada = true
+      volverALaVentana()
+      await waitFor(() => expect(client.isFetching({ queryKey: ['orders-infinite'] })).toBe(1))
+      await act(() => new Promise(r => setTimeout(r, 50)))
+      expect(exportar()).toBeEnabled()
+    })
+
+    it('si «Activos» no se pudo confirmar, no enseña esas filas: dice que no cargó, con «Reintentar» (Codex r4 · H4)', async () => {
+      m.pendientes = 2
+      m.activosFalla = true
+      pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+      await waitFor(() => expect(exportar()).toBeEnabled())
+      fireEvent.click(pestana('active'))
+      expect(await screen.findByText('loadFailure.empty')).toBeInTheDocument()
+      expect(pendientes()).toHaveLength(0)
+      expect(exportar()).toBeDisabled()
+      m.activosFalla = false
+      fireEvent.click(screen.getAllByRole('button', { name: 'retry' })[0]!)
+      await waitFor(() => expect(pendientes()).toHaveLength(2))
+      expect(exportar()).toBeEnabled()
+    })
+  })
+
+  it('con «Con productos anulados» y un SERVIDOR que no lo entiende, su número no se pinta', async () => {
+    m.pendientes = 2
+    m.compuerta = new Promise<void>(() => {})
+    m.resumenConFiltro = 'viejo'
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(resumenes().some(p => p.params.withVoids === '1' && p.params.statuses)).toBe(true))
+    expect(pestana('active').textContent).toBe('statusTabs.active')
   })
 })
 
@@ -350,6 +1093,8 @@ describe('Pedidos · el archivo lleva lo mismo que filtra la pantalla', () => {
 
     const filtro = { totalOp: 'gt', totalValue: '99.5' }
     await waitFor(() => expect(lista().slice(-1)[0]!.params).toMatchObject({ statuses: 'COMPLETED', ...filtro }))
+    // El orden por creación se pide: el SERVIDOR deja el de antes a los paneles que ya estaban abiertos (Codex r8 · H7).
+    expect(lista().every(p => p.params.orden === 'creacion')).toBe(true)
     expect(resumenes().some(p => p.params.totalValue === '99.5')).toBe(true)
 
     await waitFor(() => expect(exportar()).toBeEnabled())
@@ -361,18 +1106,17 @@ describe('Pedidos · el archivo lleva lo mismo que filtra la pantalla', () => {
     expect((m.cuerpos[0] as { filters: Params }).filters).toMatchObject({ statuses: 'COMPLETED', ...filtro })
   })
 
-  it('si la lista trae ventas más nuevas (otra pestaña, volver a la ventana), sus números se releen también, una sola vez (Codex r1 #3)', async () => {
+  it('cada lectura de la lista (otra pestaña, volver a la ventana) trae sus números, una sola vez (Codex r1 #3)', async () => {
     pintar(`from=${DESDE}&to=${HASTA}`)
     await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
     await waitFor(() => expect(lista()).toHaveLength(1))
-    const ahora = Date.now.bind(Date)
-    let despues = 5_000
-    const reloj = vi.spyOn(Date, 'now').mockImplementation(() => ahora() + despues)
     try {
+      // Al abrir, uno por pestaña con número propio: el general lo trae la lista de «Todos».
+      expect(resumenes()).toHaveLength(3)
       const antes = resumenes().length
       fireEvent.click(pestana('completed'))
       await waitFor(() => expect(resumenes()).toHaveLength(antes + 1))
-      despues = 10_000
+      await waitFor(() => expect(pestana('completed').textContent).toBe('statusTabs.completed3'))
       act(() => {
         focusManager.setFocused(false)
         focusManager.setFocused(true)
@@ -381,7 +1125,6 @@ describe('Pedidos · el archivo lleva lo mismo que filtra la pantalla', () => {
       await act(() => new Promise(r => setTimeout(r, 300)))
       expect(resumenes()).toHaveLength(antes + 2)
     } finally {
-      reloj.mockRestore()
       focusManager.setFocused(undefined)
     }
   })
@@ -446,56 +1189,26 @@ describe('Pedidos · las pestañas nunca dependen del resumen general (Codex A r
   })
 })
 
-describe('Pedidos · «Exportar» con el filtro no se usa mientras la confirmación se vuelve a leer (Codex A r2 · R2)', () => {
-  it('el botón se apaga mientras la lectura que confirma va en vuelo, y vuelve con la respuesta que confirma', async () => {
+// Hasta el 26-dic «Exportar» se apagaba en cada relectura, por si el SERVIDOR regresaba a una versión sin el filtro (Codex A r2 · R2). Esa
+// versión es de antes del 2-dic-2026, y con la lista en vivo el botón no volvía a prenderse mientras el negocio vendía (Codex D2 r7 · H5).
+describe('Pedidos · «Exportar» con el filtro ya confirmado', () => {
+  it('sigue prendido mientras se vuelve a leer, también en el diálogo; si la respuesta ya no confirma, se quita el filtro', async () => {
     pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
     await waitFor(() => expect(exportar()).toBeEnabled())
+    fireEvent.click(exportar())
+    const enviar = await screen.findByRole('button', { name: 'Exportar' })
 
     let soltar = () => {}
     m.compuerta = new Promise<void>(r => (soltar = r))
-    // Un aviso del SERVIDOR (o cualquier mutación) vuelve a leer el resumen: mientras tanto la confirmación de antes no vale.
     void client.invalidateQueries({ queryKey: ['orders-summary'] })
-    await waitFor(() => expect(exportar()).toBeDisabled())
+    void client.invalidateQueries({ queryKey: ['orders-infinite'] })
+    await waitFor(() => expect(client.isFetching()).toBeGreaterThan(0))
+    await act(() => new Promise(r => setTimeout(r, 50)))
+    expect(enviar).toBeEnabled()
 
+    m.resumenConFiltro = 'viejo'
     soltar()
-    await waitFor(() => expect(exportar()).toBeEnabled())
-  })
-
-  it('con el diálogo ya abierto, su «Exportar» tampoco envía mientras la confirmación se vuelve a leer', async () => {
-    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
-    await waitFor(() => expect(exportar()).toBeEnabled())
-    fireEvent.click(exportar())
-    const enviar = await screen.findByRole('button', { name: 'Exportar' })
-    expect(enviar).toBeEnabled()
-
-    m.compuerta = new Promise<void>(() => {})
-    void client.invalidateQueries({ queryKey: ['orders-summary'] })
-    await waitFor(() => expect(enviar).toBeDisabled())
-    fireEvent.click(enviar)
-    expect(m.envios).toEqual([])
-    expect(m.pedidas.filter(p => p.url.endsWith('/orders/export'))).toEqual([])
-    expect(screen.getByText('exportDialog.waitingConfirmation')).toBeInTheDocument()
-  })
-
-  it('si esa relectura se queda en pausa (sin internet), el botón y el envío del diálogo siguen apagados (Codex A r3 · R2)', async () => {
-    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
-    await waitFor(() => expect(exportar()).toBeEnabled())
-    fireEvent.click(exportar())
-    const enviar = await screen.findByRole('button', { name: 'Exportar' })
-    expect(enviar).toBeEnabled()
-
-    onlineManager.setOnline(false)
-    try {
-      // Sin red la relectura queda en `paused`: `isFetching` es falso y la respuesta vieja sigue «success».
-      void client.invalidateQueries({ queryKey: ['orders-summary'] })
-      await waitFor(() => expect(enviar).toBeDisabled())
-      // El de la página, detrás del diálogo (Radix lo marca `aria-hidden`).
-      expect(screen.getByRole('button', { name: 'export.button', hidden: true })).toBeDisabled()
-      fireEvent.click(enviar)
-      expect(m.envios).toEqual([])
-    } finally {
-      onlineManager.setOnline(true)
-    }
+    await waitFor(() => expect(direccion().get('withVoids')).toBeNull())
   })
 })
 
@@ -532,15 +1245,13 @@ describe('Resumen de ventas → Pedidos: el renglón y Pedidos leen la MISMA ent
     )
   const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
 
-  it('la cifra de canceladas: «Cancelados» abre con el mismo número, sin volver a pedirlo', async () => {
+  it('la cifra de canceladas: «Cancelados» abre con el mismo número desde el primer momento', async () => {
     const { canceladas } = await enlacesDelRenglon()
-    const pedidasAntes = resumenes().filter(p => p.params.statuses === 'CANCELLED').length
-    expect(pedidasAntes).toBe(1)
-    // Si Pedidos tuviera su propia entrada, tendría que preguntar y no sabría el número.
+    // Si Pedidos tuviera su propia entrada no sabría el número: ni la lista ni su resumen contestan.
     m.canceladosColgado = true
+    m.listaColgada = true
     abrirPedidos(canceladas)
     await waitFor(() => expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled2'))
-    expect(resumenes().filter(p => p.params.statuses === 'CANCELLED')).toHaveLength(pedidasAntes)
   })
 
   it('aviso de una cancelación y clic a los 0.5 s (antes de que el renglón relea): Pedidos vuelve a pedir el conteo y termina en el número nuevo (Codex A r3 · R1)', async () => {
