@@ -1100,6 +1100,7 @@
       "cortesiaReason": "Motivo de la cortesía",
       "lineSubtotalGivenAway": "Importe regalado",
       "manual": "Descuento a mano",
+      "manualAdjustment": "Ajuste a mano",
       "performedBy": "Lo hizo",
       "sweep": "Revisión automática",
       "effects": "Qué se actualizó",

@@ -1100,6 +1100,7 @@
       "cortesiaReason": "Courtesy reason",
       "lineSubtotalGivenAway": "Amount given away",
       "manual": "Manual discount",
+      "manualAdjustment": "Manual adjustment",
       "performedBy": "Done by",
       "sweep": "Automatic check",
       "effects": "What was updated",
