@@ -352,6 +352,80 @@ test.describe('Con la computadora en otra zona horaria', () => {
   })
 })
 
+test.describe('El acomodo de los cuadros', () => {
+  const sinVentas = (cuantas: number) => ({
+    total: cuantas,
+    items: Array.from({ length: cuantas }, (_, i) => ({
+      type: 'NO_SALES',
+      venueId: CUATRO_NEGOCIOS[i].id,
+      since: '2027-01-15T19:00:00Z',
+      expected: 9,
+    })),
+  })
+  const TODOS = { kind: 'ALL' }
+  const CASOS: [string, MockSessionVenue[], object, number | null][] = [
+    ['con más avisos de los que mide «Rendimiento»', CUATRO_NEGOCIOS, TODOS, 5],
+    ['«Todo en orden»', CUATRO_NEGOCIOS, TODOS, 0],
+    ['«Todo en orden» en el panel de un negocio', CUATRO_NEGOCIOS.slice(0, 2), { kind: 'ORGANIZATION', organizationId: 'norte' }, 0],
+    ['«Ayer», sin el cuadro de avisos', CUATRO_NEGOCIOS, TODOS, null],
+  ]
+  for (const [caso, venues, entry, avisos] of CASOS) {
+    test(caso, async ({ page }) => {
+      await sesion(page, venues, entry)
+      if (avisos !== null) {
+        await page.route(/\/(my-businesses\/overview|organizations\/[^/]+\/panel)(\?|$)/, route =>
+          route.fulfill({ json: { success: true, data: { ...panel(venues, route.request().url()), alerts: sinVentas(avisos) } } }),
+        )
+      }
+      await page.goto('/')
+      await expect(rendimiento(page)).toBeVisible()
+      if (avisos === null) {
+        await fecha(page).getByRole('button').click()
+        await page.getByRole('button', { name: 'Ayer', exact: true }).click()
+        await expect(rendimiento(page)).toContainText(AYER)
+      }
+
+      const cuadros = [
+        rendimiento(page),
+        ...(avisos === null ? [] : [page.getByRole('region', { name: 'Necesita tu atención' })]),
+        page.getByRole('region', { name: /^Tus (negocios|sucursales)$/ }),
+        page.getByRole('region', { name: /^Productos y servicios más vendidos/ }),
+      ]
+      /** Dónde empieza y dónde acaba cada cuadro. */
+      const medir = () =>
+        Promise.all(
+          cuadros.map(async c => {
+            const { x, y, width, height } = (await c.boundingBox())!
+            return { x: Math.round(x), arriba: Math.round(y), abajo: Math.round(y + height), ancho: Math.round(width) }
+          }),
+        )
+
+      // En la computadora, dos columnas: cada cuadro va pegado al de arriba (16 px), mida lo que mida la otra columna.
+      await page.setViewportSize({ width: 1440, height: 1000 })
+      const grande = await medir()
+      const [numero, tabla, productos] = [grande[0], grande.at(-2)!, grande.at(-1)!]
+      expect(tabla).toMatchObject({ x: numero.x, arriba: numero.abajo + 16 })
+      expect(productos.x).toBe(numero.x + numero.ancho + 16)
+      const primero = avisos === null ? productos : grande[1]
+      expect(primero).toMatchObject({ x: productos.x, arriba: numero.arriba })
+      if (avisos !== null) {
+        expect(productos.arriba).toBe(primero.abajo + 16)
+        expect(primero.abajo > numero.abajo).toBe(avisos === 5)
+        // Mide lo que su contenido más el margen: no se estira al alto de «Rendimiento».
+        const sobra = await cuadros[1].evaluate(c => c.getBoundingClientRect().bottom - c.lastElementChild!.getBoundingClientRect().bottom)
+        expect(sobra).toBeLessThan(24)
+      }
+
+      // En la tableta y el teléfono, uno abajo del otro: número, avisos, negocios y productos.
+      for (const width of [900, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        const chico = await medir()
+        chico.slice(1).forEach((c, i) => expect(c).toMatchObject({ x: chico[0].x, arriba: chico[i].abajo + 16 }))
+      }
+    })
+  }
+})
+
 test.describe('En un teléfono de 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
@@ -370,6 +444,25 @@ test.describe('En un teléfono de 390 px', () => {
     await page.getByRole('tab', { name: 'Todas en una lista' }).click()
     await expect(negocios(page).getByRole('searchbox', { name: 'Buscar sucursal' })).toBeVisible()
     expect(await desborde(page)).toEqual([0, 0, 0])
+  })
+
+  test('tocar mañana en el calendario dice por qué no, a la vista y sin marcar ese día', async ({ page }) => {
+    // Lo que deja ver Safari con sus barras: la ventana de las fechas no cabe entera.
+    await page.setViewportSize({ width: 390, height: 664 })
+    await duenoDeCuatro(page)
+    await page.goto('/my-businesses')
+    await fecha(page).getByRole('button').tap()
+    const dia = (n: number) => page.locator('button[name="day"]:not(.day-outside)').filter({ hasText: new RegExp(`^${n}$`) })
+    await dia(16).tap()
+    await expect(page.getByRole('dialog').getByRole('alert')).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('alert')).toHaveText('Ese día todavía no llega. Elige hoy o una fecha anterior.')
+    await expect(dia(16)).not.toHaveAttribute('aria-selected', 'true')
+
+    // El último día del mes también se alcanza, y al tocar uno que sí vale el aviso se quita.
+    await dia(31).tap()
+    await dia(8).tap()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(fecha(page)).toContainText('8 ene')
   })
 
   test('el menú del negocio se quita de encima al tocar un renglón, y marca en cuál está', async ({ page }) => {
