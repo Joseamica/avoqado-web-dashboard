@@ -79,4 +79,20 @@ describe('DataTable — getRowId', () => {
     rerender(tabla([c, a, { ...b, id: 'a' }]))
     expect(elegidas).toHaveBeenLastCalledWith([])
   })
+
+  it.each([
+    ['entra una fila arriba', [{ id: 'n', name: 'Nueva' }, a, b, c]],
+    ['se va la última', [b, c]],
+  ])('a medio arrastre %s: no marca filas de más ni truena', (_caso, despues) => {
+    const elegidas = vi.fn()
+    const tabla = (data: Fila[]) => (
+      <DataTable query={null} data={data} rowCount={data.length} columns={columnas} enableRowSelection onRowSelectionChange={elegidas} />
+    )
+    const { rerender } = render(tabla([a, b, c]))
+    fireEvent.mouseDown(screen.getAllByRole('checkbox', { name: 'Select row' })[2].parentElement!)
+    rerender(tabla(despues))
+    fireEvent.mouseEnter(screen.getByText('Botella').closest('tr')!)
+    fireEvent.mouseUp(window)
+    expect(elegidas).toHaveBeenLastCalledWith([c])
+  })
 })

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { focusManager, useQueryClient } from '@tanstack/react-query'
+import { focusManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useSocket } from '@/context/SocketContext'
 
 /** Lo que el SERVIDOR avisa a la sucursal cuando cambia una venta: se abre, se cobra, se le agrega o quita algo, se reembolsa, se
@@ -11,6 +11,12 @@ const ESPERA_ENTRE_LECTURAS_MS = 2_000
 /** Respaldo para lo que llega sin aviso: el pago manual de otro panel, una liga de pago, la comisión (se calcula después del aviso) y
  *  una sucursal abierta por liga directa, porque el socket entra a la de la sesión (hz:nube0000:na9ffc0c). */
 const RELECTURA_DE_RESPALDO_MS = 60_000
+
+/** Tras registrar un pago en este mismo panel: que lo relean Historial de ventas y Transacciones, sin esperar al respaldo. */
+export function releerVentasYPagos(queryClient: QueryClient, venueId: string) {
+  const familias = ['orders-infinite', 'orders-summary', 'pay-later-summary', 'payments-infinite', 'payments-summary']
+  familias.forEach(familia => void queryClient.invalidateQueries({ queryKey: [familia, venueId] }))
+}
 
 /**
  * Las lecturas de ventas de una pantalla se ponen al día solas cuando el SERVIDOR avisa un cambio en la sucursal, y cada minuto por si
@@ -26,14 +32,16 @@ export function useSocketEvents(venueId: string | undefined, familias: readonly 
 
   // Se invalidan (nunca `refetch()`, que cancela la lectura en curso: con avisos más seguidos que las respuestas la pantalla se quedaba
   // fija, y además pide lo que está apagado con `enabled`). Si ya iba una lectura, pudo salir antes del aviso: al terminar se pide otra.
-  const releer = () => {
-    const llaves = familias.map(familia => [familia, venueId])
-    const pedir = () => Promise.all(llaves.map(queryKey => queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false })))
-    const enVuelo = llaves.some(queryKey => queryClient.isFetching({ queryKey }) > 0)
-    void pedir().then(() => {
-      if (enVuelo) void pedir()
+  // Cada familia por su lado: una atorada no detiene ni repite a las demás.
+  const releer = () =>
+    familias.forEach(familia => {
+      const queryKey = [familia, venueId]
+      const pedir = () => queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false })
+      const enVuelo = queryClient.isFetching({ queryKey, type: 'active' }) > 0
+      void pedir().then(() => {
+        if (enVuelo) void pedir()
+      })
     })
-  }
   const actual = useRef({ familias, releer })
   actual.current = { familias, releer }
 
