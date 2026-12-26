@@ -90,16 +90,13 @@ export function usePurchaseOrderTour() {
               defaultValue: 'Botón "Crear orden"',
             }),
             description: t('tourPurchaseOrder.step1.description', {
-              defaultValue:
-                'Desde aquí abres el asistente. Al darle <b>Siguiente</b> lo abrimos por ti.',
+              defaultValue: 'Desde aquí abres el asistente. Al darle <b>Siguiente</b> lo abrimos por ti.',
             }),
             side: 'bottom',
             align: 'end',
             onNextClick: async () => {
               if (!exists('[data-tour="po-wizard-supplier"]')) {
-                const btn = document.querySelector<HTMLButtonElement>(
-                  '[data-tour="po-new-btn"]',
-                )
+                const btn = document.querySelector<HTMLButtonElement>('[data-tour="po-new-btn"]')
                 btn?.click()
                 try {
                   await waitForElement('[data-tour="po-wizard-supplier"]')
@@ -185,7 +182,7 @@ export function usePurchaseOrderTour() {
             }),
             description: t('tourPurchaseOrder.step6.description', {
               defaultValue:
-                '<b>Guardar como borrador</b>: la orden queda lista pero aún no se aprueba.<br/><b>Crear orden</b>: la envía al flujo de aprobación (si aplica) o queda lista para enviar al proveedor.<br/><br/>⚠️ El <b>inventario se actualiza al recibirla</b>, no al crearla.',
+                '<b>Guardar como Borrador</b>: la guardas para después y a tu proveedor no le llega nada.<br/><b>Crear Orden</b>: queda confirmada y, si tu proveedor tiene correo, le llega por correo.<br/><br/>⚠️ El <b>inventario se actualiza al recibirla</b>, no al crearla.',
             }),
             side: 'top',
             align: 'end',
