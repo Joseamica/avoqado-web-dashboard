@@ -3,7 +3,7 @@ import { Progress } from '@/components/ui/progress'
 import { CardBrandBreakdown, PaymentMethodBreakdown } from '@/types'
 import { Currency } from '@/utils/currency'
 import { Banknote, CreditCard, Wallet } from 'lucide-react'
-import { nombreDeMarca } from '../nombreDeMarca'
+import { nombreDeMarca } from '@/lib/nombreDeMarca'
 
 // Card brand icons/colors
 const getCardBrandColor = (brand: string): string => {
