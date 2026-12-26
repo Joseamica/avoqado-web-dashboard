@@ -131,7 +131,7 @@
       },
       "premium": {
         "name": "Premium",
-        "pitch": "Go pro: invoicing, serious inventory, multi-location."
+        "pitch": "Go pro: invoicing and serious inventory."
       },
       "enterprise": {
         "name": "Enterprise",
@@ -145,6 +145,7 @@
       "dailyReports": "Today's reports",
       "chatbotBeta": "Chatbot",
       "seats2": "Up to 2 users",
+      "multiVenueView": "All your locations together",
       "allFree": "Everything in {{plan}}",
       "aiMcp": "AI Assistant + MCP",
       "allPro": "Everything in {{plan}}",
@@ -162,7 +163,7 @@
       "premiumInventory": "FIFO inventory, recipes, costing and auto-reorder",
       "premiumTeam": "Your team: commissions and attendance clock",
       "premiumOffline": "Your devices stay in sync without internet",
-      "premiumMultiSupport": "Multi-location view and priority support"
+      "premiumMultiSupport": "Priority support"
     },
     "chooseAria": "Choose your plan",
     "checkoutReceived": "Payment received. We are activating your plan…",
@@ -207,6 +208,7 @@
         "serialized": "Serialized inventory",
         "scale": "Connected scale",
         "dailyReports": "Daily reports",
+        "multiVenueView": "All your locations together",
         "reportsHistory": "Reports and full history",
         "cashCount": "Cash drawer count per shift",
         "bankReconciliation": "Bank reconciliation",
