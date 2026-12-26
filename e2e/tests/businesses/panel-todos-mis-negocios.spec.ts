@@ -182,6 +182,14 @@ test.describe('Panel de todos mis negocios', () => {
     expect(visitadas.filter(ruta => ruta.includes('/venues/'))).toEqual([])
   })
 
+  test('con una sucursal guardada de la última vez, abrir la app la lleva a su panel y no a esa sucursal', async ({ page }) => {
+    await duenoDeCuatro(page)
+    await page.addInitScript(() => localStorage.setItem('avoqado_current_venue_slug', 'puerto'))
+    await page.goto('/')
+    await expect(rendimiento(page)).toContainText(HOY)
+    await expect(page).toHaveURL('/my-businesses')
+  })
+
   test('abre una sucursal, vuelve por el selector y al recargar sigue en su panel', async ({ page }) => {
     await duenoDeCuatro(page)
     const sesiones: unknown[] = []
@@ -281,6 +289,34 @@ test.describe('Panel de todos mis negocios', () => {
     await expect(titulo(page, 'Todas mis sucursales')).toBeVisible()
     await expect(page).toHaveURL('/organizations/norte')
     await expect(rendimiento(page)).toContainText('$30,000')
+  })
+})
+
+test.describe('Con la computadora en otra zona horaria', () => {
+  test.use({ timezoneId: 'Asia/Tokyo' })
+
+  test('las fechas y las horas son las del negocio: allá ya es sábado 16 y en sus sucursales sigue siendo viernes 15', async ({ page }) => {
+    await duenoDeCuatro(page)
+    await page.goto('/my-businesses')
+    await expect(rendimiento(page)).toContainText(HOY)
+    expect(await page.evaluate(() => new Date().getDate())).toBe(16)
+
+    await expect(fecha(page)).toContainText('15 ene')
+    await expect(page.getByText(/Actualizado a las 4:02 p\.\sm\./)).toBeVisible()
+    await expect(page.locator('[data-tour="panel-avisos"]')).toContainText(/después de la 1:00 p\.\sm\. El viernes pasado/)
+
+    await fecha(page).getByRole('button').click()
+    await page.getByRole('button', { name: 'Ayer', exact: true }).click()
+    await expect(fecha(page)).toContainText('14 ene')
+
+    // El día que toca en el calendario es el que se pide.
+    const pedido = page.waitForRequest(r => r.url().includes('period=custom'))
+    await fecha(page).getByRole('button').click()
+    await page.locator('button[name="day"]:not(.day-outside)').filter({ hasText: /^10$/ }).click()
+    const { from, to } = Object.fromEntries(new URL((await pedido).url()).searchParams)
+    expect({ from, to }).toEqual({ from: '2027-01-10', to: '2027-01-14' })
+    await expect(fecha(page)).toContainText('10 ene – 14 ene')
+    await expect(page).toHaveURL('/my-businesses?from=2027-01-10&to=2027-01-14')
   })
 })
 
