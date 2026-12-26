@@ -50,7 +50,11 @@ export function useOpenVenue() {
     const sigueEnElla = () => esta === ultima && !!router && `${router.state.location.pathname}/`.startsWith(`${getVenueBasePath(venue)}/`)
     cambioEnCurso = cambioEnCurso
       .then(enVerComo)
-      .then(soloVer => soloVer || authService.switchVenue(id, { timeout: 20_000 }).then(reconectar))
+      .then(async soloVer => {
+        if (soloVer) return
+        await authService.switchVenue(id, { timeout: 20_000 })
+        reconectar()
+      })
       .catch(() => {
         if (!sigueEnElla()) return
         const reintentar = t('businesses:retry')
