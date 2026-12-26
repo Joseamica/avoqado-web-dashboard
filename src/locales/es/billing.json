@@ -131,7 +131,7 @@
       },
       "premium": {
         "name": "Premium",
-        "pitch": "Profesionaliza: facturación, inventario serio y multisucursal."
+        "pitch": "Profesionaliza: facturación e inventario serio."
       },
       "enterprise": {
         "name": "Enterprise",
@@ -145,6 +145,7 @@
       "dailyReports": "Reportes del día",
       "chatbotBeta": "Chatbot",
       "seats2": "Hasta 2 usuarios",
+      "multiVenueView": "Todas tus sucursales juntas",
       "allFree": "Todo lo de {{plan}}",
       "aiMcp": "Asistente IA + MCP",
       "allPro": "Todo lo de {{plan}}",
@@ -162,7 +163,7 @@
       "premiumInventory": "Inventario FIFO, recetas, costeo y reorden automático",
       "premiumTeam": "Tu equipo: comisiones y checador de asistencia",
       "premiumOffline": "Tus aparatos se coordinan sin internet",
-      "premiumMultiSupport": "Multisucursal consolidada y soporte prioritario"
+      "premiumMultiSupport": "Soporte prioritario"
     },
     "chooseAria": "Elige tu plan",
     "checkoutReceived": "Pago recibido. Estamos activando tu plan…",
@@ -207,6 +208,7 @@
         "serialized": "Inventario por número de serie",
         "scale": "Báscula conectada",
         "dailyReports": "Reportes del día",
+        "multiVenueView": "Todas tus sucursales juntas",
         "reportsHistory": "Reportes e histórico completo",
         "cashCount": "Conteo de efectivo en cada corte",
         "bankReconciliation": "Conciliación bancaria",
@@ -246,7 +248,7 @@
       "current": "Tu plan actual",
       "features_one": "{{count}} función",
       "features_other": "{{count}} funciones",
-      "enterprise": "¿Varias sucursales? Habla con ventas",
+      "enterprise": "¿Cadena o franquicia? Habla con ventas",
       "endsClassic": "Tu plan {{tier}} sigue activo hasta el {{date}}; después pasas a Gratis.",
       "endsContract": "Tu plan {{tier}} deja de renovarse el {{date}}.",
       "comp": "Tu plan {{tier}} es de cortesía hasta el {{date}}.",

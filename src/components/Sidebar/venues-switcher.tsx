@@ -21,6 +21,7 @@ import { Building2, ChevronRight, ChevronsUpDown, Plus, AlertTriangle, Ban, XCir
 import { useState, useMemo, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { AddVenueDialog } from './add-venue-dialog'
+import { BusinessSwitcher } from './BusinessSwitcher'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
 import { VenueTierBadge, VenueTierBadgeById } from '@/components/venue-tier-badge'
@@ -189,6 +190,62 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [popoverOpen])
 
+  const lugar = (
+    <>
+      <Avatar className={`flex justify-center items-center rounded-lg aspect-square ${isCollapsed ? 'size-7' : 'size-8'}`}>
+        <AvatarImage src={currentVenue?.logo} alt={`${currentVenue?.name} Logo`} />
+        <AvatarFallback className="text-xs">{currentVenue?.name?.charAt(0).toLocaleUpperCase() || 'V'}</AvatarFallback>
+      </Avatar>
+      {!isCollapsed && (
+        <>
+          <div className="grid flex-1 text-sm leading-tight text-left">
+            <span className="font-semibold truncate">{currentVenue?.name || t('venuesSwitcher.selectVenue')}</span>
+            <span className="text-xs truncate text-muted-foreground">{currentVenue?.city || ''}</span>
+          </div>
+          <VenueTierBadge tier={currentVenueTier} basic={currentVenueBasic} nombre={currentVenuePlanName} className="ml-auto shrink-0" />
+          <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
+        </>
+      )}
+    </>
+  )
+  const catalogos = masterCatalogOrganizations.length > 0 && (
+    <CommandGroup heading={t('venuesSwitcher.organizationCatalogs')}>
+      {masterCatalogOrganizations.map(membership => (
+        <CommandItem
+          key={membership.organizationId}
+          value={`master-catalog-${membership.organizationId}`}
+          keywords={[membership.organizationName, t('venuesSwitcher.masterCatalog')]}
+          onSelect={() => {
+            setPopoverOpen(false)
+            navigate(`/organizations/${membership.organizationId}/master-catalog/items`)
+          }}
+          className="gap-2.5 py-2.5 cursor-pointer"
+        >
+          <LibraryBig className="size-4 shrink-0 text-primary" />
+          <div className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">{t('venuesSwitcher.masterCatalog')}</span>
+            <span className="block truncate text-xs text-muted-foreground">{membership.organizationName}</span>
+          </div>
+        </CommandItem>
+      ))}
+    </CommandGroup>
+  )
+
+  // Quien tiene varias entra por el selector de negocios; para los demás, el de siempre.
+  if (user?.businessPanel?.entry) {
+    return (
+      <BusinessSwitcher
+        className="rounded-none px-4! py-6!"
+        orgId={currentVenue?.organizationId}
+        venueSlug={currentVenue?.slug}
+        onVenue={handleVenueChange}
+        extra={catalogos}
+      >
+        {lugar}
+      </BusinessSwitcher>
+    )
+  }
+
   return (
     <>
       <SidebarMenu>
@@ -200,20 +257,7 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
                 className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground cursor-pointer rounded-none h-auto! px-4! py-6!"
                 disabled={isLoading}
               >
-                <Avatar className={`flex justify-center items-center rounded-lg aspect-square ${isCollapsed ? 'size-7' : 'size-8'}`}>
-                  <AvatarImage src={currentVenue?.logo} alt={`${currentVenue?.name} Logo`} />
-                  <AvatarFallback className="text-xs">{currentVenue?.name?.charAt(0).toLocaleUpperCase() || 'V'}</AvatarFallback>
-                </Avatar>
-                {!isCollapsed && (
-                  <>
-                    <div className="grid flex-1 text-sm leading-tight text-left">
-                      <span className="font-semibold truncate">{currentVenue?.name || t('venuesSwitcher.selectVenue')}</span>
-                      <span className="text-xs truncate text-muted-foreground">{currentVenue?.city || ''}</span>
-                    </div>
-                    <VenueTierBadge tier={currentVenueTier} basic={currentVenueBasic} nombre={currentVenuePlanName} className="ml-auto shrink-0" />
-                    <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
-                  </>
-                )}
+                {lugar}
               </SidebarMenuButton>
             </PopoverTrigger>
             <PopoverContent
@@ -241,31 +285,8 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
                     {t('venuesSwitcher.noResults')}
                   </CommandEmpty>
 
-                  {masterCatalogOrganizations.length > 0 && (
-                    <>
-                      <CommandGroup heading={t('venuesSwitcher.organizationCatalogs')}>
-                        {masterCatalogOrganizations.map(membership => (
-                          <CommandItem
-                            key={membership.organizationId}
-                            value={`master-catalog-${membership.organizationId}`}
-                            keywords={[membership.organizationName, t('venuesSwitcher.masterCatalog')]}
-                            onSelect={() => {
-                              setPopoverOpen(false)
-                              navigate(`/organizations/${membership.organizationId}/master-catalog`)
-                            }}
-                            className="gap-2.5 py-2.5 cursor-pointer"
-                          >
-                            <LibraryBig className="size-4 shrink-0 text-primary" />
-                            <div className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium">{t('venuesSwitcher.masterCatalog')}</span>
-                              <span className="block truncate text-xs text-muted-foreground">{membership.organizationName}</span>
-                            </div>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                      <CommandSeparator className="my-1" />
-                    </>
-                  )}
+                  {catalogos}
+                  {catalogos && <CommandSeparator className="my-1" />}
 
                   {venueGroups.map((group, groupIndex) => {
                     const showOrgHeader = isSuperadmin || group.venues.length > 1

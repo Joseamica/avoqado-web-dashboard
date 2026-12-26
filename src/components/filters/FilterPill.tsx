@@ -138,6 +138,7 @@ export function FilterPopoverHeader({ title }: FilterPopoverHeaderProps) {
 
 interface FilterPopoverFooterProps {
   onApply: () => void
+  applyDisabled?: boolean
   onClear?: () => void
   applyLabel?: string
   clearLabel?: string
@@ -146,6 +147,7 @@ interface FilterPopoverFooterProps {
 
 export function FilterPopoverFooter({
   onApply,
+  applyDisabled,
   onClear,
   applyLabel,
   clearLabel,
@@ -159,7 +161,7 @@ export function FilterPopoverFooter({
           {clearLabel ?? t('clear', { defaultValue: 'Limpiar' })}
         </Button>
       )}
-      <Button size="sm" onClick={onApply} className="flex-1">
+      <Button size="sm" onClick={onApply} disabled={applyDisabled} className="flex-1">
         {applyLabel ?? t('apply', { defaultValue: 'Aplicar' })}
       </Button>
     </div>

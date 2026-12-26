@@ -65,6 +65,7 @@ vi.mock('@/context/AuthContext', () => ({
     checkFeatureAccess: () => true,
     checkModuleAccess: () => true,
     getVenueBySlug: () => red.venue,
+    getVenueBasePath: () => `/venues/${red.venue.slug}`,
   }),
 }))
 vi.mock('@/hooks/use-current-venue', async original => ({
@@ -2288,6 +2289,6 @@ describe('Panel de organización · cifras y menú', () => {
       </SidebarProvider>,
     )
     await unaVueltaAlLazo()
-    expect(seVe(/venuesLabel|venuesCount/)).toBe(false)
+    expect(seVe(/venuesLabel|table\.venues/)).toBe(false)
   })
 })

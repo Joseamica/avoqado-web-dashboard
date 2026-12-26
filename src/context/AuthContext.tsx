@@ -14,6 +14,7 @@ import { soloTieneSuAltaAMedias } from '@/lib/altaAMedias'
 import { identifyUser, resetUser } from '@/lib/posthog'
 import { prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
+import { destinoDelPanel, sucursalPorOmision } from '@/lib/destinoAlEntrar'
 import { pageForOtherVenue } from '@/utils/pageForOtherVenue'
 
 // Tipos y la Interfaz del Contexto
@@ -55,6 +56,7 @@ interface AuthContextType {
   checkModuleAccess: (moduleCode: string) => boolean // VenueModule (configurable modules like SERIALIZED_INVENTORY)
   getVenueBySlug: (slug: string) => Venue | null // Nueva función para obtener venue por slug
   getVenueBasePath: (venue: Venue | SessionVenue) => string // Returns /wl/venues/:slug or /venues/:slug based on WHITE_LABEL_DASHBOARD module
+  getVenueDefaultPage: (venue: Venue | SessionVenue) => string // 'home', o la primera del menú en una marca blanca sin Inicio
   allVenues: Venue[]
   staffInfo: any | null
   loginError: string | null // Error message for login failures
@@ -130,6 +132,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // montar ni por foco/reconexión), porque una respuesta tardía con la cookie vieja (401) borraría la nueva.
     // La página pide su propio status tras el canje y lo guarda con setQueryData.
     enabled: location.pathname !== '/auth/entrar',
+    // `null`: el SERVIDOR no pudo leer sus negocios. En «Todos mis negocios» se vuelve a pedir hasta saberlo; afuera nadie lo espera.
+    refetchInterval: query =>
+      location.pathname.startsWith('/my-businesses') && query.state.data?.user?.businessPanel === null ? 30_000 : false,
   })
 
   const isAuthenticated = !!statusData?.authenticated
@@ -358,50 +363,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     // SUPERADMIN users should have access to all venues and superadmin routes
     if (accessibleVenues.length > 0 || isSuperAdmin) {
-      // STRIPE/SHOPIFY PATTERN: Smart venue selection for login redirect
-      // Priority: 1) Last accessed venue, 2) Highest role venue, 3) First venue
-      const getSmartDefaultVenue = () => {
-        // 1. Check localStorage for last used venue (Stripe pattern)
-        const lastUsedSlug = localStorage.getItem('avoqado_current_venue_slug')
-        if (lastUsedSlug) {
-          const lastUsedVenue = accessibleVenues.find((v: any) => v.slug === lastUsedSlug)
-          if (lastUsedVenue) return lastUsedVenue
-        }
+      const defaultVenue = sucursalPorOmision<Venue | SessionVenue>(accessibleVenues, localStorage.getItem('avoqado_current_venue_slug'))
 
-        // 2. Find venue with highest role (OWNER > ADMIN > MANAGER > etc.)
-        const roleHierarchy: Record<string, number> = {
-          SUPERADMIN: 100,
-          OWNER: 90,
-          ADMIN: 80,
-          MANAGER: 70,
-          CASHIER: 60,
-          WAITER: 50,
-          KITCHEN: 40,
-          HOST: 30,
-          VIEWER: 10,
-        }
-        const sortedByRole = [...accessibleVenues].sort((a: any, b: any) => {
-          const roleA = roleHierarchy[a.role] || 0
-          const roleB = roleHierarchy[b.role] || 0
-          return roleB - roleA // Higher role first
-        })
-        if (sortedByRole.length > 0) return sortedByRole[0]
-
-        // 3. Fallback to first venue
-        return accessibleVenues[0] || allVenues[0]
-      }
-
-      const defaultVenue = getSmartDefaultVenue()
-
-      // Redirigir desde rutas base a la home del venue por defecto (unless SUPERADMIN going to /superadmin)
+      // Redirigir desde rutas base (unless SUPERADMIN going to /superadmin)
       if (location.pathname === '/' || location.pathname === '/login') {
+        // «/» también es a donde regresa quien ya tiene una sucursal abierta (guardar en el menú, una pantalla negada): vuelve a ésa.
+        const abierta = location.pathname === '/' ? accessibleVenues.find(v => v.id === activeVenue?.id) : undefined
+        const elPanel = abierta ? null : destinoDelPanel(user)
         if (isSuperAdmin) {
           navigate('/superadmin', { replace: true })
+        } else if (elPanel) {
+          navigate(elPanel, { replace: true })
         } else {
           // Use getVenueBasePath to redirect to /wl/venues/:slug if WHITE_LABEL_DASHBOARD is enabled
-          const basePath = getVenueBasePath(defaultVenue)
-          const defaultPage = getVenueDefaultPage(defaultVenue)
-          navigate(`${basePath}/${defaultPage}`, { replace: true })
+          const venue = abierta ?? defaultVenue!
+          navigate(`${getVenueBasePath(venue)}/${getVenueDefaultPage(venue)}`, { replace: true })
         }
         return
       }
@@ -434,6 +410,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const isOnOrgRoute = currentPath.startsWith('/organizations')
         const isOnWhiteLabelRoute = currentPath.startsWith('/wl/')
         const isOnDashboardResolverRoute = currentPath === '/go' || currentPath.startsWith('/go/')
+        const isOnMyBusinessesRoute = currentPath.startsWith('/my-businesses')
         // Don't redirect away from the setup wizard. A user mid-onboarding can
         // now have a PROVISIONAL venue (status=ONBOARDING, created lazily so
         // Steps 8/9 — payment providers + buy TPV — have a real venueId). That
@@ -450,6 +427,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           !isOnOrgRoute &&
           !isOnWhiteLabelRoute &&
           !isOnDashboardResolverRoute &&
+          !isOnMyBusinessesRoute &&
           !isOnSetupRoute
         ) {
           const basePath = getVenueBasePath(activeVenue)
@@ -575,33 +553,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           return
         }
 
-        // 4. Normal user with venues → smart venue selection (Stripe/Shopify pattern)
-        // Priority: 1) Last accessed venue from localStorage, 2) Highest role venue, 3) First venue
-        const getSmartVenue = () => {
-          // Check localStorage for last used venue
-          const lastUsedSlug = localStorage.getItem('avoqado_current_venue_slug')
-          if (lastUsedSlug) {
-            const lastUsedVenue = userVenues.find((v: any) => v.slug === lastUsedSlug)
-            if (lastUsedVenue) return lastUsedVenue
-          }
-
-          // Find venue with highest role
-          const roleHierarchy: Record<string, number> = {
-            SUPERADMIN: 100,
-            OWNER: 90,
-            ADMIN: 80,
-            MANAGER: 70,
-            CASHIER: 60,
-            WAITER: 50,
-            KITCHEN: 40,
-            HOST: 30,
-            VIEWER: 10,
-          }
-          const sorted = [...userVenues].sort((a: any, b: any) => (roleHierarchy[b.role] || 0) - (roleHierarchy[a.role] || 0))
-          return sorted[0] || userVenues[0]
+        // 4. Dueño de varias sucursales → su panel
+        const elPanel = destinoDelPanel(freshUser)
+        if (elPanel) {
+          toast({ title: t('toast.login_success') })
+          navigate(elPanel, { replace: true })
+          setLoginError(null)
+          return
         }
 
-        const defaultVenue = getSmartVenue()
+        // 5. Normal user with venues → last accessed venue, or the one with the highest role (Stripe/Shopify pattern)
+        const defaultVenue = sucursalPorOmision(userVenues, localStorage.getItem('avoqado_current_venue_slug'))!
         const basePath = getVenueBasePath(defaultVenue)
         const defaultPage = getVenueDefaultPage(defaultVenue)
         console.log('[AUTH] 🏠 Redirect to smart venue:', defaultVenue.slug, `${basePath}/${defaultPage}`)
@@ -1167,6 +1129,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     checkModuleAccess,
     getVenueBySlug,
     getVenueBasePath,
+    getVenueDefaultPage,
     allVenues,
     staffInfo: { ...user, role: userRole },
     loginError,

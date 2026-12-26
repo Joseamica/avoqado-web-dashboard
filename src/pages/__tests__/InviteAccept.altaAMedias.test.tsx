@@ -3,7 +3,7 @@
  *
  * El `AuthProvider` y las pantallas son los REALES (el desvío lo hacía el proveedor, no la página); sólo se simula la API.
  */
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom'
@@ -14,6 +14,9 @@ import GoogleOAuthCallback from '@/pages/Auth/GoogleOAuthCallback'
 import { reiniciarCanjesParaPruebas } from '@/lib/googleSignupIntent'
 import { stashInviteToken } from '@/lib/pendingInvitation'
 import api from '@/api'
+
+// En una máquina cargada, la primera búsqueda pasa del segundo que da Testing Library.
+configure({ asyncUtilTimeout: 5_000 })
 
 const avisos = vi.hoisted(() => [] as { title?: string; description?: string }[])
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: object) => void avisos.push(a) }) }))
@@ -278,6 +281,31 @@ describe('La sucursal que invita todavía no está activada', () => {
   })
 })
 
+describe('Ya trabaja en otra sucursal del mismo negocio que se llama igual', () => {
+  const HOMONIMA = { ...LA_QUE_INVITA, id: 'v-homonima', slug: 'homonima' }
+  const EMPLEADA: Usuario = { id: 's-1', email: CORREO, role: 'CASHIER', onboardingCompleted: true, venues: [HOMONIMA] }
+  const INVITACION = { requirePin: false, venueId: LA_QUE_INVITA.id }
+
+  it('🔴 con su sesión abierta entra a la que invitó', async () => {
+    abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion: INVITACION })
+    await userEvent.click(await botonDeAceptar())
+    await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('🔴 con su contraseña, igual', async () => {
+    abrir('/invite/tok-1', { cuenta: EMPLEADA, invitacion: { ...INVITACION, userAlreadyHasPassword: true } })
+    await userEvent.type(await screen.findByLabelText('labels.password'), 'mi-contrasena')
+    await userEvent.click(screen.getByRole('button', { name: 'existingAccount.acceptButton' }))
+    await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('🔴 la invitan desde la suya a todas y la respuesta se pierde: gana la otra y entra a la suya', async () => {
+    abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion: { ...INVITACION, venueId: HOMONIMA.id }, seCorta: 'aceptar' })
+    await userEvent.click(await botonDeAceptar())
+    await caeEn('/venues/homonima/home')
+  })
+})
+
 describe('Con la red mala', () => {
   const SIN_PIN = { sesion: ALTA_A_MEDIAS, invitacion: { requirePin: false } }
   const aceptadas = () => mockedApi.post.mock.calls.filter(([url]) => url.endsWith('/accept')).length
@@ -306,6 +334,18 @@ describe('Con la red mala', () => {
     await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/la-que-invita/home')
   })
+
+  it('🔴 ganar otra sucursal mientras tanto no prueba que ésta se aceptó: sin respuesta y con 404 sale el error', async () => {
+    avisos.length = 0
+    const NORTE = { ...LA_QUE_INVITA, id: 'v-norte', slug: 'norte', name: 'Norte' }
+    abrir('/invite/tok-1', { ...SIN_PIN, laQueInvita: NORTE, seCorta: 'aceptar' })
+    for (const veces of [1, 2]) {
+      await userEvent.click(await botonDeAceptar())
+      await waitFor(() => expect(avisos.map(a => a.title)).toEqual(Array(veces).fill('common:error')))
+    }
+    expect(avisos[1].description).toBe('Invitación no encontrada o ya utilizada')
+    expect(ruta()).toBe('/invite/tok-1')
+  })
 })
 
 describe('Quien crea su cuenta desde la invitación', () => {
@@ -333,6 +373,27 @@ describe('Invitación abierta por otras personas con sesión', () => {
     abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false } })
     await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('🔴 aceptar una invitación abre la sucursal que invitó, no el panel de quien ya es dueña de varias', async () => {
+    const DUENA_DE_VARIAS = {
+      ...CON_SUCURSAL_ACTIVA,
+      role: 'OWNER',
+      businessPanel: { entry: { kind: 'ALL' }, organizations: [] },
+      venues: [{ ...OTRA_ACTIVA, role: 'OWNER' }],
+    }
+    abrir('/invite/tok-1', { sesion: DUENA_DE_VARIAS, invitacion: { requirePin: false } })
+    await userEvent.click(await botonDeAceptar())
+    await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('🔴 y si es una marca blanca sin Inicio, en la primera pantalla de su menú', async () => {
+    const config = { enabledFeatures: [], navigation: { items: [{ featureCode: 'SERIALIZED_STOCK', order: 1 }] } }
+    const modules = [{ enabled: true, module: { code: 'WHITE_LABEL_DASHBOARD' }, config }]
+    const laQueInvita = { ...LA_QUE_INVITA, modules }
+    abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false }, laQueInvita })
+    await userEvent.click(await botonDeAceptar())
+    await caeEn('/wl/venues/la-que-invita/stock')
   })
 
   // hz:99e19f75:D15. Aceptar no toca la sesión: seguía siendo la del otro negocio y «Menú» o la ficha daban 404 hasta volver a entrar.
