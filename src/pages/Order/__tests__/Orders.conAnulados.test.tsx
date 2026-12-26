@@ -7,7 +7,7 @@
  *   ya no esconde las pestañas. El filtro sigue en la dirección y vuelve al salir de la pestaña.
  * Sólo se finge la red (`@/api`) y lo que necesita una sesión.
  */
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -22,6 +22,8 @@ const m = vi.hoisted(() => ({
   pedidas: [] as Array<{ url: string; params: Params }>,
   /** Cada escritura (POST/PUT/…): un exporte en segundo plano es un POST. */
   envios: [] as string[],
+  /** Lo que llevaba cada escritura. */
+  cuerpos: [] as unknown[],
   /** Cómo contesta el resumen pedido CON el filtro. */
   resumenConFiltro: 'confirma' as 'confirma' | 'viejo' | 'falla',
   /** Mientras no se suelte, el resumen pedido CON el filtro no contesta. */
@@ -122,13 +124,15 @@ vi.mock('@/api', () => {
     if (url.endsWith('/orders')) {
       if (m.listaColgada) return new Promise(() => {})
       if (params.statuses === 'CANCELLED') return listado(Array.from({ length: m.canceladas }, (_, i) => cuenta(i + 1, 'CANCELLED')))
+      if (params.statuses && !params.statuses.split(',').includes('COMPLETED')) return listado([])
       return listado([1, 2, 3].map(i => cuenta(i, 'COMPLETED')))
     }
     if (url.includes('pay-later-aging')) return { data: { data: { summary: { total_balance: 0, total_count: 0 } } } }
     return new Promise(() => {})
   }
-  const post = (url: string) => {
+  const post = (url: string, cuerpo?: unknown) => {
     m.envios.push(url)
+    m.cuerpos.push(cuerpo)
     return Promise.resolve({ data: { data: {} } })
   }
   return { default: { get, post, put: post, patch: post, delete: post } }
@@ -211,6 +215,7 @@ const exportar = () => screen.getByRole('button', { name: 'export.button' })
 beforeEach(() => {
   m.pedidas = []
   m.envios = []
+  m.cuerpos = []
   m.resumenConFiltro = 'confirma'
   m.compuerta = null
   m.resumenGeneral = 'ok'
@@ -321,12 +326,64 @@ describe('Pedidos · la pestaña activa dice el total de la misma respuesta que 
     expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled2')
   })
 
-  it('«Activos» y «Completados» no lo toman: sus filas se filtran en el navegador desde el listado de «Todos»', async () => {
+  it('«Activos» le pide sus estados al SERVIDOR: sin ninguna activa, la tabla no enseña las completadas y su número es 0', async () => {
     pintar(`from=${DESDE}&to=${HASTA}`)
     await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
     fireEvent.click(pestana('active'))
-    // El resumen dice 0 activas; el listado (de «Todos») trae 3 cuentas: el número sigue siendo el del resumen.
-    await waitFor(() => expect(pestana('active').textContent).toBe('statusTabs.active0'))
+    await waitFor(() => expect(lista().slice(-1)[0]!.params.statuses).toBe('CONFIRMED,PREPARING,READY'))
+    await waitFor(() => expect(screen.queryAllByText(/^#D-100\d$/)).toHaveLength(0))
+    expect(pestana('active').textContent).toBe('statusTabs.active0')
+  })
+})
+
+// hz:0dc01bdd:D7: el importe, la propina y la pestaña filtraban sólo en el navegador; el archivo salía con todas las ventas.
+describe('Pedidos · el archivo lleva lo mismo que filtra la pantalla', () => {
+  const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
+
+  it('importe y pestaña llegan iguales a la lista, a su resumen y al archivo, y el diálogo los dice', async () => {
+    pintar(`from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+    fireEvent.click(pestana('completed'))
+    fireEvent.click(screen.getAllByText('columns.total')[0])
+    fireEvent.change(await screen.findByPlaceholderText('0.00'), { target: { value: '99.5' } })
+    fireEvent.click(screen.getByText('Aplicar'))
+
+    const filtro = { totalOp: 'gt', totalValue: '99.5' }
+    await waitFor(() => expect(lista().slice(-1)[0]!.params).toMatchObject({ statuses: 'COMPLETED', ...filtro }))
+    expect(resumenes().some(p => p.params.totalValue === '99.5')).toBe(true)
+
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    fireEvent.click(exportar())
+    const enviar = await screen.findByRole('button', { name: 'Exportar' })
+    expect(screen.getByRole('dialog').textContent).toMatch(/> \$99\.50/)
+    fireEvent.click(enviar)
+    await waitFor(() => expect(m.cuerpos).toHaveLength(1))
+    expect((m.cuerpos[0] as { filters: Params }).filters).toMatchObject({ statuses: 'COMPLETED', ...filtro })
+  })
+
+  it('si la lista trae ventas más nuevas (otra pestaña, volver a la ventana), sus números se releen también, una sola vez (Codex r1 #3)', async () => {
+    pintar(`from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+    await waitFor(() => expect(lista()).toHaveLength(1))
+    const ahora = Date.now.bind(Date)
+    let despues = 5_000
+    const reloj = vi.spyOn(Date, 'now').mockImplementation(() => ahora() + despues)
+    try {
+      const antes = resumenes().length
+      fireEvent.click(pestana('completed'))
+      await waitFor(() => expect(resumenes()).toHaveLength(antes + 1))
+      despues = 10_000
+      act(() => {
+        focusManager.setFocused(false)
+        focusManager.setFocused(true)
+      })
+      await waitFor(() => expect(resumenes()).toHaveLength(antes + 2))
+      await act(() => new Promise(r => setTimeout(r, 300)))
+      expect(resumenes()).toHaveLength(antes + 2)
+    } finally {
+      reloj.mockRestore()
+      focusManager.setFocused(undefined)
+    }
   })
 })
 
