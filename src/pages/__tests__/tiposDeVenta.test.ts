@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import esOrders from '@/locales/es/orders.json'
+import esReports from '@/locales/es/reports.json'
 import { tiposQueSeFiltran, tiposQueSeOfrecen } from '@/pages/Order/tiposDeVenta'
 
 const TODOS = ['DINE_IN', 'TAKEOUT', 'DELIVERY', 'PICKUP']
@@ -25,4 +27,11 @@ describe('tipos de venta fuera de los giros de comida', () => {
     expect(tiposQueSeFiltran(['DELIVERY'], TODOS, false)).toEqual(['DELIVERY'])
     expect(tiposQueSeFiltran(['DINE_IN'], TODOS, true)).toEqual(['DINE_IN'])
   })
+})
+
+// hz:0dc01bdd:D2: Pedidos llamaba «Venta con productos» a una venta para llevar y «Servicio de mesa» a una de mostrador sin mesa.
+it('Pedidos llama igual que el Resumen de ventas a «En el local» y «Para llevar»', () => {
+  const palabras = { DINE_IN: 'En el local', TAKEOUT: 'Para llevar' }
+  expect(esOrders.types).toMatchObject(palabras)
+  expect(esReports.salesSummary.channels.orderTypes).toMatchObject(palabras)
 })

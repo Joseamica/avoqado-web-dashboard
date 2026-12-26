@@ -26,8 +26,8 @@
     "loading": "Cargando productos…"
   },
   "types": {
-    "DINE_IN": "Servicio de mesa",
-    "TAKEOUT": "Venta con productos",
+    "DINE_IN": "En el local",
+    "TAKEOUT": "Para llevar",
     "RETAIL_SALE": "Venta",
     "FAST": "Venta sin productos",
     "DELIVERY": "Entrega a Domicilio",
