@@ -79,6 +79,7 @@ import {
   type PaymentClientFilters,
 } from '@/services/payment.service'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
+import { aBancos } from './aBancos'
 import { paymentCardsForTab, paymentTabCounts, type PaymentStatusTab } from './paymentSummary'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 
@@ -1544,15 +1545,7 @@ export default function Payments() {
           { label: t('columns.subtotal'), getValue: row => Number(row.amount) || 0 },
           { label: t('columns.tip'), getValue: row => Number(row.tipAmount) || 0 },
           { label: t('columns.total'), getValue: row => (Number(row.amount) || 0) + (Number(row.tipAmount) || 0) },
-          {
-            label: t('detail.summary.toBank'),
-            getValue: row => {
-              const total = (Number(row.amount) || 0) + (Number(row.tipAmount) || 0)
-              const fee = (Number(row.transactionCost?.venueChargeAmount) || 0) + (Number(row.transactionCost?.venueFixedFee) || 0)
-              // Fees on refunds are typically 0, but subtract whichever sign the row carries.
-              return total - fee
-            },
-          },
+          { label: t('detail.summary.toBank'), getValue: aBancos },
         ]}
         onClear={() => {
           setSelectedPayments([])
