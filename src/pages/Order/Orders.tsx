@@ -64,7 +64,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
-import { conteoParaExportar } from '@/lib/conteoParaExportar'
 import { OrderDrawerContent } from './OrderDrawerContent'
 import {
   estadosQueSeOfrecen,
@@ -376,7 +375,7 @@ export default function Orders() {
         ? Promise.resolve({ data: [], meta: { total: 0 } })
         : orderService.getOrders(
             venueId,
-            { pageIndex: pageParam.page - 1, pageSize: PAGE_SIZE, despuesDe: pageParam.despuesDe },
+            { pageIndex: pageParam.page - 1, pageSize: PAGE_SIZE, orden: 'creacion', despuesDe: pageParam.despuesDe },
             {
               statuses: listStatuses,
               types: typeFilter.length > 0 ? typeFilter : undefined,
@@ -1796,7 +1795,7 @@ export default function Orders() {
         columns={exportColumns}
         initialDateFrom={dateRange.from}
         initialDateTo={dateRange.to}
-        estimatedCount={conteoParaExportar(sortedData.length, totalOrders)}
+        estimatedCount={totalDeLaLista}
         filenameStem="orders"
         segundoPlano={venueId ? { venueId, kind: 'ordenes' } : undefined}
         activeFilterSummary={exportFilterSummary}

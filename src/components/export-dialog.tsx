@@ -134,8 +134,11 @@ export function ExportDialog({
   const selectAll = () => setSelectedColumns(new Set(columns.map(c => c.id)))
   const selectNone = () => setSelectedColumns(new Set(columns.filter(c => c.required).map(c => c.id)))
 
+  // Lo contó la pantalla con SU periodo: si aquí se elige otro, todavía no se sabe cuántos son.
+  const mismoPeriodo = +dateRange.from === +initialDateFrom && +dateRange.to === +initialDateTo
+  const estimado = mismoPeriodo ? estimatedCount : undefined
   // PDF is the heaviest format; we cap it harder server-side. Warn the user before they click.
-  const showPdfWarning = format === 'pdf' && estimatedCount !== undefined && estimatedCount > 1000
+  const showPdfWarning = format === 'pdf' && estimado !== undefined && estimado > 1000
 
   const handleExport = async () => {
     if (selectedColumns.size === 0) {
@@ -444,10 +447,10 @@ export function ExportDialog({
         </section>
 
         {/* Footer hint */}
-        {estimatedCount !== undefined && (
+        {estimado !== undefined && (
           <p className="text-center text-sm text-muted-foreground">
             {t('exportDialog.estimated', {
-              count: estimatedCount,
+              count: estimado,
               defaultValue: '≈ {{count}} resultados se incluirán en este archivo',
             })}
           </p>

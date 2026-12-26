@@ -639,6 +639,10 @@ describe('Pedidos · «Activos» cuenta y enseña las cuentas en «Pendiente»',
         expect(pestana('active').textContent).toBe('statusTabs.active1')
         expect(total('$100.00').length).toBeGreaterThan(0)
         expect(screen.queryByText('no_results')).not.toBeInTheDocument()
+        // «Exportar» arma el archivo en el SERVIDOR y sí las trae: no puede anunciar «≈ 0 resultados» (Codex r8 · H4).
+        fireEvent.click(exportar())
+        await screen.findByRole('button', { name: 'Exportar' })
+        expect(screen.getByRole('dialog').textContent).not.toMatch(/resultados se incluirán/)
       })
 
       it('si la lista falla, tampoco: dice que no cargó, con «Reintentar» (Codex r3 · H3)', async () => {
@@ -903,6 +907,8 @@ describe('Pedidos · el archivo lleva lo mismo que filtra la pantalla', () => {
 
     const filtro = { totalOp: 'gt', totalValue: '99.5' }
     await waitFor(() => expect(lista().slice(-1)[0]!.params).toMatchObject({ statuses: 'COMPLETED', ...filtro }))
+    // El orden por creación se pide: el SERVIDOR deja el de antes a los paneles que ya estaban abiertos (Codex r8 · H7).
+    expect(lista().every(p => p.params.orden === 'creacion')).toBe(true)
     expect(resumenes().some(p => p.params.totalValue === '99.5')).toBe(true)
 
     await waitFor(() => expect(exportar()).toBeEnabled())
