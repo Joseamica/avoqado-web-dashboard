@@ -106,9 +106,11 @@ function CorregirDescanso({
   // Sólo se escribe la hora; el día sale del turno (uno de noche cruza la medianoche). Se guarda al minuto, como se ve.
   // La noche en que se atrasa el reloj una hora pasa dos veces: se consideran las dos y gana la más cercana.
   const enElDia = (d: DateTime, h: string) => DateTime.fromISO(`${d.toISODate()}T${h}`, { zone }).getPossibleOffsets()
-  // De las dos veces que pasó una hora, la del descanso que se corrige; si no tenía fin, la primera.
-  const masCerca = (horas: DateTime[], a: DateTime | null) =>
-    a ? horas.reduce((x, y) => (Math.abs(+y - +a) < Math.abs(+x - +a) ? y : x)) : horas[0]
+  // De las dos veces que pasó una hora: la que cabe en su turno y, si caben las dos, la más cercana a la que tenía; sin fin, la primera.
+  const masCerca = (horas: DateTime[], a: DateTime | null) => {
+    const caben = horas.filter(d => d <= salida)
+    return (caben.length ? caben : horas).reduce((x, y) => (a && Math.abs(+y - +a) < Math.abs(+x - +a) ? y : x))
+  }
   const lejos = (d: DateTime) => (d < entrada.minus({ minutes: 1 }) || d > salida ? 1e12 : 0) + Math.abs(+d - +antesDe)
   const de = !inicio
     ? null

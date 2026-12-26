@@ -228,6 +228,16 @@ describe('la vista previa y las horas raras', () => {
     await waitFor(() => expect(corregir).toHaveBeenCalled())
     expect(corregir.mock.calls[0][3].despues).toEqual({ startTime: '2026-11-01T07:50:00.000Z', endTime: '2026-11-01T09:30:00.000Z' })
   })
+
+  it('🔴 pero nunca una que ya es después de su salida: salió a la primera 1:55 y el fin de 1:50 se corrige a 1:10', async () => {
+    nocturno('2026-11-01T07:50:00.000Z', '2026-11-01T08:50:00.000Z', '2026-11-01T05:00:00.000Z', '2026-11-01T08:55:00.000Z')
+    fireEvent.click(screen.getByText('break.fix'))
+    escribe('break.end', '01:10')
+    elige('late')
+    fireEvent.click(guardar())
+    await waitFor(() => expect(corregir).toHaveBeenCalled())
+    expect(corregir.mock.calls[0][3].despues).toEqual({ startTime: '2026-11-01T07:50:00.000Z', endTime: '2026-11-01T08:10:00.000Z' })
+  })
 })
 
 describe('quitar', () => {
