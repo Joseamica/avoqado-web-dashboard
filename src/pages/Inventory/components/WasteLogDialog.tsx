@@ -14,6 +14,7 @@ import { rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
 import { formatWasteQuantity, previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/inventoryWaste'
 import { AlertTriangle, Info, Loader2, Trash2 } from 'lucide-react'
 import { WasteReasonSelect } from './WasteReasonSelect'
+import { useAjusteUnaSolaVez } from '../useAjusteUnaSolaVez'
 import { useWasteSubmission } from './useWasteSubmission'
 
 interface WasteLogDialogProps {
@@ -39,11 +40,12 @@ export function WasteLogDialog({ open, onOpenChange, rawMaterial }: WasteLogDial
     () => (rawMaterial ? { kind: 'ingredient' as const, id: rawMaterial.id, unit: rawMaterial.unit } : null),
     [rawMaterial],
   )
+  const { ajustar, dialogo } = useAjusteUnaSolaVez()
   const waste = useWasteSubmission({
     venueId,
     target,
     type: 'SPOILAGE',
-    send: payload => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, payload),
+    send: payload => ajustar(lastSeenMovementId => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, { ...payload, lastSeenMovementId })),
     onSuccess: () => onOpenChange(false),
   })
   const { restart } = waste
@@ -69,11 +71,12 @@ export function WasteLogDialog({ open, onOpenChange, rawMaterial }: WasteLogDial
   }, [open, reset, restart])
 
   const onSubmit = (values: WasteLogFormValues) => {
-    if (!values.reasonCode) return
+    // Mientras la ventana se va de la pantalla, su botón todavía recibe el segundo clic.
+    if (!open || !values.reasonCode) return
     waste.submit({ quantity: values.quantity, reasonCode: values.reasonCode, note: values.note ?? '' })
   }
 
-  if (!rawMaterial) return null
+  if (!rawMaterial) return dialogo
 
   const unit = rawMaterial.unit
   const currentStock = Number(rawMaterial.currentStock)
@@ -195,6 +198,7 @@ export function WasteLogDialog({ open, onOpenChange, rawMaterial }: WasteLogDial
           </DialogFooter>
         </form>
       </DialogContent>
+      {dialogo}
     </Dialog>
   )
 }

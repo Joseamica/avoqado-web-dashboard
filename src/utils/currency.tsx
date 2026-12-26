@@ -18,3 +18,7 @@ export function Currency(amount: number | null, inCents: boolean = false, locale
 
   return number.toLocaleString(getIntlLocale(locale), { style: 'currency', currency: 'MXN' })
 }
+
+/** Los centavos que enseña `Currency`, para comparar con lo que se lee: 5.005 dice «$5.01», y `toFixed(2)` da 5.00. */
+const centavos = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, useGrouping: false })
+export const aCentavos = (pesos: number) => Number(centavos.format(pesos))

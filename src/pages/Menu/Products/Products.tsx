@@ -18,7 +18,7 @@ import {
   X,
   ChevronRight,
 } from 'lucide-react'
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useMemo } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDebounce } from '@/hooks/useDebounce'
 import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
@@ -84,7 +84,8 @@ import { esAgrupable, sugerirDesdeNombres, type EstadoAgrupar } from '@/features
 import { Checkbox } from '@/components/ui/checkbox'
 import { useAccess } from '@/hooks/use-access'
 import { mensajeDelServidor4xx, textoDelServidor } from '@/utils/apiError'
-import { quedoEnDuda, useEnvioUnico } from '@/pages/Commissions/envioUnico'
+import { useAjusteUnaSolaVez } from '@/pages/Inventory/useAjusteUnaSolaVez'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 
 // 🔴 `flexRender` pinta cada `cell` como componente: si `columns` cambia, React remonta TODAS las celdas y el foco del teclado cae al
 // <body>. Por eso las columnas no dependen de nada que cambie en cada render: la fecha usa su propio hook, el interruptor la `mutate`
@@ -643,57 +644,40 @@ export default function Products() {
     },
   })
 
-  const { enviar: enviarAjuste } = useEnvioUnico()
-  // D2 (Codex r3 #2): la llave es de ESTA ventana abierta y de lo que se guarda. Volver a guardar lo mismo en la misma ventana (tras
-  // perder la respuesta) lleva la misma llave; otra ventana es otro ajuste, aunque sea igual (dos entradas de 5 son dos entradas).
-  const aperturaDelAjuste = useRef('')
+  // D2 y hz:5b427945:D2: cada ventana de ajuste es UN ajuste, con su llave (`useAjusteUnaSolaVez`).
+  const { ajustar, recontar, dialogo: preguntaDelAjuste } = useAjusteUnaSolaVez()
+  const { llave: llaveDelAjuste } = useLlaveDeLaVentana(adjustStockDialogOpen)
+  const conCandadoDelAjuste = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const adjustStockMutation = useMutation({
-    mutationFn: async ({
-      productId,
-      adjustment,
-      reason,
-      notes,
-      apertura,
-    }: {
-      productId: string
-      adjustment: number
-      reason: string
-      notes: string
-      apertura: string
-    }) => {
-      const payload: AdjustInventoryStockDto = {
-        type: 'ADJUSTMENT',
-        quantity: adjustment,
-        reason: `${reason}${notes ? ` - ${notes}` : ''}`,
-      }
-      // D2 (Codex r1 #7, r2 #3): una llave por ajuste (`useEnvioUnico`, el de Comisiones). Si la respuesta se pierde, volver a guardar lo
-      // MISMO en la misma ventana lleva la misma llave y el SERVIDOR no lo suma otra vez.
-      const huella = `ajuste:${apertura}:${venueId}:${productId}:${JSON.stringify(payload)}`
-      return await enviarAjuste(huella, paso => paso('ajuste', clave => productInventoryApi.adjustStock(venueId!, productId, payload, clave)))
+    mutationFn: ({ product, adjustment, reason, notes }: { product: Product; adjustment: number; reason: string; notes: string }) => {
+      const enviar = (cambios: Partial<AdjustInventoryStockDto>) =>
+        productInventoryApi.adjustStock(
+          venueId!,
+          product.id,
+          { type: 'ADJUSTMENT', quantity: adjustment, reason: `${reason}${notes ? ` - ${notes}` : ''}`, ...cambios },
+          llaveDelAjuste,
+        )
+      const enseñaba = Number(product.inventory?.currentStock ?? 0)
+      return reason === 'recount'
+        ? recontar(enviar, product.name, enseñaba + adjustment, enseñaba)
+        : ajustar(lastSeenMovementId => enviar({ lastSeenMovementId }), { nombre: product.name, cantidad: adjustment })
     },
-    onSuccess: resultado => {
-      // Un segundo envío mientras el primero sigue en vuelo no hace nada (`useEnvioUnico`): no es un «guardado».
-      if (resultado === undefined) return
+    // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
+    networkMode: 'always',
+    // También si no se guardó o no se supo: lo que la lista enseñaba pudo cambiar.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['products', venueId] })
+    },
+    onSuccess: respuesta => {
       setAdjustStockDialogOpen(false)
       setProductToAdjust(null)
-      queryClient.invalidateQueries({ queryKey: ['products', venueId] })
+      if (!respuesta) return
       toast({
         title: t('products.toasts.saved'),
-        description: 'Stock adjusted successfully',
+        description: t('inventory:rawMaterials.messages.stockAdjusted'),
       })
     },
     onError: (error: any) => {
-      // D2 (18-nov-2026, Codex r1 #7, r3 #2): sin respuesta (o un 5xx) no se sabe si el SERVIDOR ya sumó las piezas. La ventana se
-      // queda abierta con su llave: volver a tocar Guardar no lo suma dos veces. Se releen las existencias y se avisa.
-      if (quedoEnDuda(error)) {
-        queryClient.invalidateQueries({ queryKey: ['products', venueId] })
-        toast({
-          title: t('products.toasts.adjustStockEnDudaTitle'),
-          description: t('products.toasts.adjustStockEnDuda'),
-          variant: 'destructive',
-        })
-        return
-      }
       // na1d52b5 (17-nov-2026): el SERVIDOR decide el plan al confirmar, en vivo, y su rechazo, que viene en inglés, se dice aquí en
       // español: no se cambió nada. Desde D2 el ajuste simple de esta lista es de todos los planes; el rechazo sólo sale con un
       // SERVIDOR anterior a D2. Sólo el plan que NO lo incluye (`subscriptionRequired`); una prueba vencida o una suscripción
@@ -705,7 +689,7 @@ export default function Products() {
       const planDelInventario = planQueTrae('INVENTORY_TRACKING')
       toast({
         title: rechazoDePlan ? (planDelInventario ? t('products.toasts.adjustStockPremiumTitle', { plan: planDelInventario.plan }) : t('billing:featureGate.notInPlans')) : tCommon('error'),
-        description: rechazoDePlan ? t('products.toasts.adjustStockPremium') : error.response?.data?.message || 'Failed to adjust stock',
+        description: rechazoDePlan ? t('products.toasts.adjustStockPremium') : error.response?.data?.message || t('inventory:adjustOnce.failed'),
         variant: 'destructive',
       })
     },
@@ -1026,7 +1010,6 @@ export default function Products() {
                   <DropdownMenuItem
                     onClick={e => {
                       e.stopPropagation()
-                      aperturaDelAjuste.current = crypto.randomUUID()
                       setProductToAdjust(product)
                       setAdjustStockDialogOpen(true)
                     }}
@@ -1373,21 +1356,18 @@ export default function Products() {
       {/* ✅ TOAST POS PATTERN: Quick stock adjustment dialog */}
       <AdjustStockDialog
         open={adjustStockDialogOpen}
-        onOpenChange={setAdjustStockDialogOpen}
+        // Mientras se guarda no se cierra: lo que conteste es de ESTE ajuste.
+        onOpenChange={abierta => (abierta || !adjustStockMutation.isPending) && setAdjustStockDialogOpen(abierta)}
         product={productToAdjust}
         onConfirm={(adjustment, reason, notes) => {
           if (productToAdjust) {
-            adjustStockMutation.mutate({
-              productId: productToAdjust.id,
-              adjustment,
-              reason,
-              notes,
-              apertura: aperturaDelAjuste.current,
-            })
+            // El error ya lo dijo `onError`.
+            void conCandadoDelAjuste(() => adjustStockMutation.mutateAsync({ product: productToAdjust, adjustment, reason, notes })).catch(() => {})
           }
         }}
         isLoading={adjustStockMutation.isPending}
       />
+      {preguntaDelAjuste}
 
       {/* Product Type Selector Modal (shown first) */}
       <ProductTypeSelectorModal
