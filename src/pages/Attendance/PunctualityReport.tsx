@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Clock, MinusCircle } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -9,7 +10,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { attendanceService, type AttendanceReportRow, type AttendanceStatus } from '@/services/attendance.service'
 import { useVenueDateTime } from '@/utils/datetime'
-import { AgregarChecada } from './AgregarChecada'
+import { AgregarChecada, type Falta } from './AgregarChecada'
 
 /**
  * Reporte de puntualidad: el cuadrante contra lo que pasó. Desde una «Falta» se agrega la checada que no se marcó.
@@ -26,9 +27,21 @@ interface Props {
   puedeAgregar?: boolean
 }
 
-export function PunctualityReport({ venueId, startDate, endDate, puedeAgregar }: Props) {
+export function PunctualityReport({ puedeAgregar, ...props }: Props) {
+  const { venueTimezone } = useVenueDateTime()
+  // La ventana va FUERA de la tabla: el reporte se relee solo y, si ese día deja de ser «Falta», se llevaba lo escrito.
+  const [falta, setFalta] = useState<Falta | null>(null)
+  return (
+    <>
+      <Reporte {...props} onAgregar={puedeAgregar ? setFalta : undefined} />
+      {falta && <AgregarChecada venueId={props.venueId} venueTimezone={venueTimezone} falta={falta} alCerrar={() => setFalta(null)} />}
+    </>
+  )
+}
+
+function Reporte({ venueId, startDate, endDate, onAgregar }: Omit<Props, 'puedeAgregar'> & { onAgregar?: (falta: Falta) => void }) {
   const { t } = useTranslation('attendance')
-  const { formatCalendarDate, formatTime, venueTimezone } = useVenueDateTime()
+  const { formatCalendarDate, formatTime } = useVenueDateTime()
 
   const query = useQuery({
     queryKey: ['attendance', 'report', venueId, startDate, endDate],
@@ -111,12 +124,24 @@ export function PunctualityReport({ venueId, startDate, endDate, puedeAgregar }:
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge row={row} t={t} />
-                      {puedeAgregar && row.status === 'ABSENT' && (
-                        <AgregarChecada
-                          venueId={venueId}
-                          venueTimezone={venueTimezone}
-                          falta={{ staffId: row.staffId, name: row.name, date: row.date, start: row.expectedStart, end: row.expectedEnd }}
-                        />
+                      {onAgregar && row.status === 'ABSENT' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="rounded-full"
+                          data-tour="attendance-add-missing-entry"
+                          onClick={() =>
+                            onAgregar({
+                              staffId: row.staffId,
+                              name: row.name,
+                              date: row.date,
+                              start: row.expectedStart,
+                              end: row.expectedEnd,
+                            })
+                          }
+                        >
+                          {t('add.button')}
+                        </Button>
                       )}
                     </div>
                   </td>

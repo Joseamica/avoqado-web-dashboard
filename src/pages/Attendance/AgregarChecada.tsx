@@ -33,8 +33,17 @@ import { equipoCompleto } from './equipo'
 interface AgregarProps {
   venueId: string
   venueTimezone: string
-  /** Desde una «Falta» del reporte: la persona, el día y su horario ya vienen puestos. */
-  falta?: { staffId: string; name: string; date: string; start: string | null; end: string | null }
+  /** Desde una «Falta» del reporte: la persona, el día y su horario ya vienen puestos, y la ventana nace abierta. */
+  falta?: Falta
+  alCerrar?: () => void
+}
+
+export interface Falta {
+  staffId: string
+  name: string
+  date: string
+  start: string | null
+  end: string | null
 }
 
 const useGuardado = (setAbierto: (v: boolean) => void) => {
@@ -57,17 +66,21 @@ const useGuardado = (setAbierto: (v: boolean) => void) => {
   }
 }
 
-export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) {
+export function AgregarChecada({ venueId, venueTimezone, falta, alCerrar }: AgregarProps) {
   const { t, i18n } = useTranslation('attendance')
   const { user } = useAuth()
-  const [abierto, setAbierto] = useState(false)
-  const [persona, setPersona] = useState<{ id: string; name: string } | null>(null)
+  const [abierto, ponerAbierto] = useState(!!falta)
+  const [persona, setPersona] = useState<{ id: string; name: string } | null>(falta ? { id: falta.staffId, name: falta.name } : null)
   const [busca, setBusca] = useState('')
-  const [dia, setDia] = useState('')
-  const [entrada, setEntrada] = useState('')
-  const [salida, setSalida] = useState('')
+  const [dia, setDia] = useState(falta?.date ?? '')
+  const [entrada, setEntrada] = useState(falta?.start ?? '')
+  const [salida, setSalida] = useState(falta?.end ?? '')
   const [motivo, setMotivo] = useState('')
   const enviando = useRef(false)
+  const setAbierto = (v: boolean) => {
+    ponerAbierto(v)
+    if (!v) alCerrar?.()
+  }
   const { listo, fallo } = useGuardado(setAbierto)
 
   const equipo = useQuery({ ...equipoCompleto(venueId), enabled: abierto && !falta })
@@ -99,11 +112,11 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
   const noExiste = de.isValid && de.toFormat('HH:mm') !== entrada ? entrada : a.isValid && a.toFormat('HH:mm') !== salida ? salida : null
 
   const abrir = () => {
-    setPersona(falta ? { id: falta.staffId, name: falta.name } : null)
+    setPersona(null)
     setBusca('')
-    setDia(falta?.date ?? hoy)
-    setEntrada(falta?.start ?? '')
-    setSalida(falta?.end ?? '')
+    setDia(hoy)
+    setEntrada('')
+    setSalida('')
     setMotivo('')
     setAbierto(true)
   }
@@ -143,16 +156,12 @@ export function AgregarChecada({ venueId, venueTimezone, falta }: AgregarProps) 
 
   return (
     <>
-      <Button
-        size="sm"
-        variant="outline"
-        className="rounded-full"
-        data-tour={falta ? 'attendance-add-missing-entry' : 'attendance-add-entry'}
-        onClick={abrir}
-      >
-        {!falta && <Plus className="mr-1 h-4 w-4" />}
-        {t('add.button')}
-      </Button>
+      {!falta && (
+        <Button size="sm" variant="outline" className="rounded-full" data-tour="attendance-add-entry" onClick={abrir}>
+          <Plus className="mr-1 h-4 w-4" />
+          {t('add.button')}
+        </Button>
+      )}
       <Dialog open={abierto} onOpenChange={v => !guardar.isPending && setAbierto(v)}>
         <DialogContent>
           <DialogHeader>

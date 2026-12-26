@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Settings } from 'luxon'
 import { useState, type ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AgregarChecada, QuitarChecada } from '@/pages/Attendance/AgregarChecada'
 import { attendanceService, type TimeEntry } from '@/services/attendance.service'
@@ -30,7 +30,13 @@ function montar(ui: ReactNode) {
 const escribe = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const valor = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value
 
+// El campo sólo admite los últimos 30 días: con la fecha real, los ejemplos de diciembre dejarían de servir en enero.
+const ahoraDeVerdad = Settings.now
+afterEach(() => {
+  Settings.now = ahoraDeVerdad
+})
 beforeEach(() => {
+  Settings.now = () => Date.parse('2026-12-26T18:00:00Z')
   vi.clearAllMocks()
   agregar.mockResolvedValue({ timeEntryId: 'te1', clockInTime: '', clockOutTime: '', totalHours: 9, repetida: false })
 })
@@ -38,7 +44,6 @@ beforeEach(() => {
 describe('AgregarChecada', () => {
   it('desde una «Falta» ya trae el día y su horario: sólo falta el motivo, y manda las horas en UTC', async () => {
     const invalidar = montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={FALTA} />)
-    fireEvent.click(screen.getByText('add.button'))
     expect([valor('add.day'), valor('add.in'), valor('add.out')]).toEqual(['2026-12-18', '09:00', '18:00'])
     expect(screen.getByText('add.save')).toBeDisabled()
 
@@ -58,7 +63,6 @@ describe('AgregarChecada', () => {
 
   it('la propia no se puede: lo dice antes de llenar todo y no deja mandar', () => {
     montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={{ ...FALTA, staffId: 'yo' }} />)
-    fireEvent.click(screen.getByText('add.button'))
     escribe('add.reason', 'Se me olvidó')
     expect(screen.getByText('add.own')).toBeInTheDocument()
     expect(screen.getByText('add.save')).toBeDisabled()
@@ -66,7 +70,6 @@ describe('AgregarChecada', () => {
 
   it('un turno de noche: avisa que la salida es del día siguiente y así la manda', async () => {
     montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={{ ...FALTA, start: '22:00', end: '06:00' }} />)
-    fireEvent.click(screen.getByText('add.button'))
     expect(screen.getByText('add.overnight')).toBeInTheDocument()
     escribe('add.reason', 'Terminal descompuesta')
     fireEvent.click(screen.getByText('add.save'))
@@ -112,7 +115,6 @@ describe('AgregarChecada', () => {
   it('🔴 dos toques en el mismo instante mandan una sola', () => {
     agregar.mockReturnValue(new Promise(() => undefined))
     montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={FALTA} />)
-    fireEvent.click(screen.getByText('add.button'))
     escribe('add.reason', 'Olvido')
     fireEvent.click(screen.getByText('add.save'))
     fireEvent.click(screen.getByText('add.save'))
@@ -122,7 +124,6 @@ describe('AgregarChecada', () => {
   it('🔴 la noche en que se adelanta el reloj (Tijuana), la salida es la hora que se escribió, no una hora después', async () => {
     const falta = { ...FALTA, date: '2026-03-08', start: '22:00', end: '02:30' }
     montar(<AgregarChecada venueId="v1" venueTimezone="America/Tijuana" falta={falta} />)
-    fireEvent.click(screen.getByText('add.button'))
     escribe('add.reason', 'Olvido')
     // `submit` directo: la fecha del ejemplo ya quedó fuera de los 30 días que admite el campo.
     fireEvent.submit(screen.getByLabelText('add.reason').closest('form')!)
@@ -137,7 +138,6 @@ describe('AgregarChecada', () => {
   it('🔴 una hora que esa noche no existió no se cambia callada por otra: se dice y no deja mandar', () => {
     const falta = { ...FALTA, date: '2026-03-07', start: '22:00', end: '02:30' }
     montar(<AgregarChecada venueId="v1" venueTimezone="America/Tijuana" falta={falta} />)
-    fireEvent.click(screen.getByText('add.button'))
     escribe('add.reason', 'Olvido')
     expect(screen.getByText('add.noSuchTime')).toBeInTheDocument()
     expect(screen.getByText('add.save')).toBeDisabled()
@@ -160,7 +160,6 @@ describe('AgregarChecada', () => {
   it('🔴 mientras guarda no se puede cambiar el día, las horas ni el motivo', async () => {
     agregar.mockReturnValue(new Promise(() => undefined))
     montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={FALTA} />)
-    fireEvent.click(screen.getByText('add.button'))
     escribe('add.reason', 'Olvido')
     fireEvent.click(screen.getByText('add.save'))
     await waitFor(() => expect(screen.getByLabelText('add.day')).toBeDisabled())
@@ -169,40 +168,33 @@ describe('AgregarChecada', () => {
 
   it('el día sólo llega hasta donde Asistencia la enseña (30 días): una más vieja no se podría quitar aquí', () => {
     montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={FALTA} />)
-    fireEvent.click(screen.getByText('add.button'))
     const { min, max } = screen.getByLabelText('add.day') as HTMLInputElement
     expect((Date.parse(max) - Date.parse(min)) / 86_400_000).toBe(29)
   })
 
   // Tijuana, 1-nov-2026: de 01:00 a 02:00 pasa dos veces. Luxon elegía según la hora de ahora, y repetir guardaba otra (Codex r3 #2).
   it('🔴 una hora que pasó dos veces es siempre la primera: volver a tocar manda exactamente lo mismo', async () => {
-    const deVerdad = Settings.now
-    try {
-      for (const ahora of ['2026-11-01T08:56:00Z', '2026-11-01T09:56:00Z']) {
-        Settings.now = () => Date.parse(ahora)
-        agregar.mockClear()
-        const { unmount } = render(
-          <QueryClientProvider client={new QueryClient()}>
-            <AgregarChecada
-              venueId="v1"
-              venueTimezone="America/Tijuana"
-              falta={{ ...FALTA, date: '2026-11-01', start: '01:10', end: '01:50' }}
-            />
-          </QueryClientProvider>,
-        )
-        fireEvent.click(screen.getByText('add.button'))
-        escribe('add.reason', 'Olvido')
-        fireEvent.click(screen.getByText('add.save'))
-        await waitFor(() =>
-          expect(agregar).toHaveBeenLastCalledWith(
-            'v1',
-            expect.objectContaining({ clockInTime: '2026-11-01T08:10:00.000Z', clockOutTime: '2026-11-01T08:50:00.000Z' }),
-          ),
-        )
-        unmount()
-      }
-    } finally {
-      Settings.now = deVerdad
+    for (const ahora of ['2026-11-01T08:56:00Z', '2026-11-01T09:56:00Z']) {
+      Settings.now = () => Date.parse(ahora)
+      agregar.mockClear()
+      const { unmount } = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <AgregarChecada
+            venueId="v1"
+            venueTimezone="America/Tijuana"
+            falta={{ ...FALTA, date: '2026-11-01', start: '01:10', end: '01:50' }}
+          />
+        </QueryClientProvider>,
+      )
+      escribe('add.reason', 'Olvido')
+      fireEvent.click(screen.getByText('add.save'))
+      await waitFor(() =>
+        expect(agregar).toHaveBeenLastCalledWith(
+          'v1',
+          expect.objectContaining({ clockInTime: '2026-11-01T08:10:00.000Z', clockOutTime: '2026-11-01T08:50:00.000Z' }),
+        ),
+      )
+      unmount()
     }
   })
 
@@ -216,7 +208,6 @@ describe('AgregarChecada', () => {
   ])('%s y no se cierra ni borra lo escrito', async (_caso, error, title) => {
     agregar.mockRejectedValue(error)
     montar(<AgregarChecada venueId="v1" venueTimezone={TZ} falta={FALTA} />)
-    fireEvent.click(screen.getByText('add.button'))
     escribe('add.reason', 'Olvido')
     fireEvent.click(screen.getByText('add.save'))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title, variant: 'destructive' }))
