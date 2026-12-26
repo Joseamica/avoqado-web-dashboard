@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button'
 import { getVenuePlan, type CancellationInput, type DowngradePreview } from '@/services/features.service'
 import { hybridBilling, type HybridQuoteBody } from '@/services/hybridBilling.service'
 import { StaffRole } from '@/types'
+import { destacadasDelGiro } from '@/config/destacadasDelGiro'
 import { type TierId } from '@/config/plan-catalog'
 import { CancelPlanDialog } from '@/components/billing/CancelPlanDialog'
 import { DowngradeReconcileDialog } from '@/components/billing/DowngradeReconcileDialog'
@@ -652,6 +653,7 @@ export default function Subscriptions() {
               escalera={planTier.escalera}
               planesPublicos={oferta.planes}
               nombresDeFunciones={oferta.featureNames}
+              destacadas={destacadasDelGiro(oferta.destacadasPorGiro, venue?.type)}
               pasarAGratis={pasarAGratis}
               can={can}
               onAccion={abrirAccion}
