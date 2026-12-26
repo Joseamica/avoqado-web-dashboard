@@ -71,7 +71,7 @@ it('🔴 ya la habían movido: manda lo que se veía, lo dice, cierra la pregunt
 
   const pregunta = await screen.findByRole('alertdialog')
   const leidas = lecturas()
-  fireEvent.click([...pregunta.querySelectorAll('button')].at(-1)!)
+  fireEvent.click(Array.from(pregunta.querySelectorAll('button')).pop()!)
 
   await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: texto }))
   expect(api.post.mock.calls[0][0]).toMatch(/reservations\/r1\/reschedule$/)
