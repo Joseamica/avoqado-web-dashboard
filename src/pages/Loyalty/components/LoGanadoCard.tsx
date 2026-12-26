@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Gift } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -10,7 +10,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
 import { useCandado } from '@/lib/llaveDeEnvio'
-import loyaltyService, { type LoGanado } from '@/services/loyalty.service'
+import loyaltyService from '@/services/loyalty.service'
 
 type Interruptor = 'pointsActive' | 'stampsActive'
 
@@ -24,37 +24,29 @@ export function LoGanadoCard() {
   const { hasAccess } = useTierFeatureAccess('LOYALTY_PROGRAM')
   const { can } = useAccess()
   const { toast } = useToast()
-  const queryClient = useQueryClient()
   const conCandado = useCandado()
-  const clave = ['loyalty-config', venueId, 'lo-ganado']
 
   // La tarjeta sólo enseña lo último que dijo el servidor. Se vuelve a leer sola: lo que cambie en otra parte (otra persona, el plan, un
   // guardado que terminó tarde) se ve aquí en menos de medio minuto.
   const { data, isError, isFetching, refetch } = useQuery({
-    queryKey: clave,
+    queryKey: ['loyalty-config', venueId, 'lo-ganado'],
     queryFn: () => loyaltyService.getLoGanado(venueId!),
     enabled: !!venueId && !hasAccess,
     retry: false,
     refetchInterval: 30_000,
   })
-  // El aviso sale de lo que contestó el servidor, nunca de lo que se pidió. Si el plan volvió no hay aviso: lo dice la tarjeta.
-  const avisarListo = (real: LoGanado, campo: Interruptor) =>
-    !real.planIncludesLoyalty && toast({ title: t(real[campo] ? 'earned.toasts.on' : 'earned.toasts.off') })
+  // Conteste lo que conteste, se vuelve a leer y se habla de ESA lectura: es la única que se pidió después, así que ni la respuesta tardía de
+  // un guardado ni una lectura de antes pueden decir cómo está (auditorías r6 #3 y r7 #2). Si no se puede leer no se afirma nada: abajo sale
+  // «No pudimos leer…». Si el plan volvió tampoco hay aviso: lo dice la tarjeta.
   const guardar = useMutation({
     mutationFn: ({ campo, valor }: { campo: Interruptor; valor: boolean }) => loyaltyService.updateLoGanado(venueId!, { [campo]: valor }),
-    onSuccess: async (real, { campo }) => {
-      await queryClient.cancelQueries({ queryKey: clave }) // una lectura de antes de guardar no puede pisar lo guardado
-      queryClient.setQueryData(clave, real)
-      avisarListo(real, campo)
-    },
-    // Pudo guardarse y fallar sólo la respuesta: se vuelve a leer. Si tampoco se puede leer, no se afirma nada y abajo sale «No pudimos leer…».
-    onError: async (error: any, { campo, valor }) => {
+    onSettled: async (_guardado, error: any, { campo, valor }) => {
       const { data: real, isError: sinLeer } = await refetch()
       if (sinLeer || !real || real.planIncludesLoyalty) return
-      const estado = error.response?.status
+      const estado = error?.response?.status
       if (estado >= 400 && estado < 500) {
         toast({ title: t('earned.toasts.error'), description: error.response.data?.message, variant: 'destructive' })
-      } else if (real[campo] === valor) avisarListo(real, campo)
+      } else if (!error || real[campo] === valor) toast({ title: t(real[campo] ? 'earned.toasts.on' : 'earned.toasts.off') })
       else toast({ title: t('earned.toasts.unsure'), description: t('earned.toasts.unsureHint'), variant: 'destructive' })
     },
   })

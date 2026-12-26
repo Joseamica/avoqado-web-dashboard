@@ -54,6 +54,7 @@ describe('Lo que tus clientes ya ganaron', () => {
     expect(puntos).toBeDisabled()
     expect(m.guardar.mock.calls).toEqual([['v1', { pointsActive: false }]])
 
+    m.leer.mockResolvedValue({ ...GANADO, pointsActive: false })
     contestar({ ...GANADO, pointsActive: false })
     expect(await screen.findByText('12 clientes con puntos. Apagado: ya no se aceptan, pero no se borran.')).toBeInTheDocument()
     expect(puntos).not.toBeChecked()
@@ -144,11 +145,36 @@ describe('Lo que tus clientes ya ganaron', () => {
     const puntos = await screen.findByRole('switch', { name: 'Usar puntos' })
     m.leer.mockReturnValue(new Promise(r => (llegarTarde = r)))
     void cliente.refetchQueries({ queryKey: ['loyalty-config', 'v1', 'lo-ganado'] })
+    m.leer.mockResolvedValue({ ...GANADO, pointsActive: false })
     fireEvent.click(puntos)
     await waitFor(() => expect(m.toast).toHaveBeenCalledWith({ title: 'Listo: ya no se aceptan' }))
     llegarTarde(GANADO)
     await new Promise(r => setTimeout(r, 30))
     expect(puntos).not.toBeChecked()
+  })
+
+  it('su respuesta llega tarde y otra persona ya lo cambió: dice cómo está ahora, no cómo quedó aquel guardado (auditoría r7 #2)', async () => {
+    let contestar = (_: unknown) => {}
+    m.guardar.mockReturnValue(new Promise(r => (contestar = r)))
+    const cliente = await pintar()
+    const puntos = await screen.findByRole('switch', { name: 'Usar puntos' })
+    fireEvent.click(puntos)
+    await screen.findByText('Guardando...')
+    void cliente.refetchQueries({ queryKey: ['loyalty-config', 'v1', 'lo-ganado'] }) // trae el cambio de la otra persona: prendido
+    contestar({ ...GANADO, pointsActive: false })
+
+    await waitFor(() => expect(m.toast.mock.calls).toEqual([[{ title: 'Listo: tus clientes ya los pueden usar' }]]))
+    expect(puntos).toBeChecked()
+  })
+
+  it('se guardó y no se pudo volver a leer: no afirma nada y deja reintentar', async () => {
+    m.guardar.mockResolvedValue({ ...GANADO, pointsActive: false })
+    await pintar()
+    const puntos = await screen.findByRole('switch', { name: 'Usar puntos' })
+    m.leer.mockRejectedValue(new Error('Network Error'))
+    fireEvent.click(puntos)
+    expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+    expect(m.toast).not.toHaveBeenCalled()
   })
 
   it('el aviso dice lo que contestó el servidor, no lo que se pidió (otra persona lo cambió a la vez)', async () => {

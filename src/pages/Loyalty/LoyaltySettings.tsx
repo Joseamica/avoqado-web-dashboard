@@ -23,6 +23,7 @@ import type { LoyaltyConfig, UpdateLoyaltyConfigRequest } from '@/types/customer
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { cn } from '@/lib/utils'
 import { useCandado } from '@/lib/llaveDeEnvio'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { LoGanadoCard } from './components/LoGanadoCard'
 import { puntosPorGasto, tieneHastaDosDecimales } from './puntosPorGasto'
 
@@ -660,10 +661,12 @@ function AjustesDelPrograma() {
 }
 
 export default function LoyaltySettings() {
+	const { hasAccess } = useTierFeatureAccess('LOYALTY_PROGRAM')
 	return (
 		<>
 			<LoGanadoCard />
-			<AjustesDelPrograma />
+			{/* La `key`: si el plan vuelve con la pantalla abierta, los ajustes se piden otra vez en vez de quedarse en «No tienes permiso». */}
+			<AjustesDelPrograma key={String(hasAccess)} />
 		</>
 	)
 }
