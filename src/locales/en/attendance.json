@@ -213,6 +213,35 @@
     "next": "Next",
     "page": "Page {{page}} of {{pages}}"
   },
+  "break": {
+    "label": "Break",
+    "unfinished": "not ended",
+    "fix": "Correct",
+    "title": "Correct {{name}}'s break",
+    "description": "Shift from {{in}} to {{out}}, business time. Hours worked are recalculated and the original record stays in the history.",
+    "start": "Start",
+    "end": "End",
+    "outside": "The break has to fall between clock-in ({{in}}) and clock-out ({{out}}).",
+    "outsideOpen": "The break has to fall between clock-in ({{in}}) and the current time ({{out}}).",
+    "reasons": {
+      "forgot": "Forgot to end it",
+      "late": "Ended it late",
+      "mistake": "Marked by mistake",
+      "other": "Other"
+    },
+    "otherReason": "Write the reason",
+    "result": "Break: {{value}}.",
+    "worked": "Worked: {{value}} (was {{before}}).",
+    "stillIn": "Hours worked are calculated when they clock out.",
+    "own": "You cannot correct your own break: someone else has to do it.",
+    "save": "Save",
+    "saved": "{{name}}'s break corrected",
+    "remove": "Remove break",
+    "back": "Back",
+    "removeTitle": "Remove this break from {{name}}?",
+    "removeDescription": "That time will count as worked. The original record stays in the history.",
+    "removed": "{{name}}'s break removed"
+  },
   "add": {
     "button": "Add time entry",
     "title": "Add a time entry",

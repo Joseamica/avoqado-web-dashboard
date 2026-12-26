@@ -1,0 +1,254 @@
+import { useMutation } from '@tanstack/react-query'
+import { Loader2 } from 'lucide-react'
+import { DateTime } from 'luxon'
+import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { useAuth } from '@/context/AuthContext'
+import { attendanceService, type TimeEntry, type TimeEntryBreak } from '@/services/attendance.service'
+import { useVenueDateTime } from '@/utils/datetime'
+import { useGuardado } from './AgregarChecada'
+
+/**
+ * Los descansos de una checada (hz:47a60776:D8). El gerente corrige el que la persona olvidó terminar, o lo quita si lo marcó por
+ * error, también con la persona en turno. Las horas trabajadas se recalculan en el servidor y el original queda en la bitácora.
+ */
+interface Props {
+  entry: TimeEntry
+  venueId: string
+  venueTimezone: string
+  staffName: string
+  puedeCorregir: boolean
+}
+
+export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorregir }: Props) {
+  const { t } = useTranslation('attendance')
+  const { formatTime } = useVenueDateTime()
+  // El descanso como se veía al abrir: la lista se refresca sola debajo, y se corrige lo que se leyó.
+  const [visto, setVisto] = useState<TimeEntryBreak | null>(null)
+  // Quién lo corrigió, cuándo y por qué, con las horas de antes.
+  const correcciones = (entry.notes ?? '').split('\n').filter(l => /^Descanso (corregido|quitado) por /.test(l))
+  // El que se quitó sigue guardado, en cero minutos: aquí ya sólo se lee su nota.
+  const descansos = (entry.breaks ?? []).filter(b => !(b.corregidoAt && b.startTime === b.endTime))
+  if (!descansos.length && !correcciones.length && !visto) return null
+
+  return (
+    <div className="space-y-1 text-xs text-muted-foreground">
+      {descansos.map(b => (
+        <p key={b.id} className="flex flex-wrap items-center gap-x-2">
+          <span>
+            {t('break.label')}: {formatTime(b.startTime)} → {b.endTime ? formatTime(b.endTime) : t('break.unfinished')}
+          </span>
+          {puedeCorregir && (
+            <button
+              type="button"
+              data-tour="attendance-fix-break"
+              className="cursor-pointer font-medium text-foreground underline underline-offset-4"
+              onClick={() => setVisto(b)}
+            >
+              {t('break.fix')}
+            </button>
+          )}
+        </p>
+      ))}
+      {!entry.agregadaAMano && correcciones.map(l => <p key={l}>{l}</p>)}
+      {visto && (
+        <CorregirDescanso
+          entry={entry}
+          descanso={visto}
+          venueId={venueId}
+          venueTimezone={venueTimezone}
+          staffName={staffName}
+          alCerrar={() => setVisto(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+const MOTIVOS = ['forgot', 'late', 'mistake', 'other'] as const
+
+function CorregirDescanso({
+  entry,
+  descanso,
+  venueId,
+  venueTimezone: zone,
+  staffName,
+  alCerrar,
+}: Omit<Props, 'puedeCorregir'> & { descanso: TimeEntryBreak; alCerrar: () => void }) {
+  const { t } = useTranslation('attendance')
+  const { formatDate } = useVenueDateTime()
+  const { user } = useAuth()
+  const { listo, fallo, releer } = useGuardado(alCerrar)
+  const enviando = useRef(false)
+
+  // Hora de pared del NEGOCIO, no la del navegador.
+  const local = (iso: string) => DateTime.fromISO(iso, { zone })
+  const hhmm = (d: DateTime) => d.toFormat('HH:mm')
+  const [antesDe, antesA] = [local(descanso.startTime), descanso.endTime ? local(descanso.endTime) : null]
+  const entrada = local(entry.clockInTime)
+  const salida = entry.clockOutTime ? local(entry.clockOutTime) : DateTime.now().setZone(zone)
+
+  const [inicio, setInicio] = useState(hhmm(antesDe))
+  const [fin, setFin] = useState(antesA ? hhmm(antesA) : '')
+  const [motivo, setMotivo] = useState<(typeof MOTIVOS)[number] | ''>('')
+  const [otro, setOtro] = useState('')
+  const [quitando, setQuitando] = useState(false)
+
+  // Sólo se escribe la hora; el día sale del turno (uno de noche cruza la medianoche). La que no se tocó conserva sus segundos.
+  const enElDia = (d: DateTime, h: string) => DateTime.fromISO(`${d.toISODate()}T${h}`, { zone }).getPossibleOffsets()[0]
+  const lejos = (d: DateTime) => (d < entrada.minus({ minutes: 1 }) || d > salida ? 1e12 : 0) + Math.abs(+d - +antesDe)
+  const de = !inicio
+    ? null
+    : inicio === hhmm(antesDe)
+      ? antesDe
+      : [-1, 0, 1].map(n => enElDia(antesDe.plus({ days: n }), inicio)).sort((a, b) => lejos(a) - lejos(b))[0]
+  const a =
+    !de || !fin
+      ? null
+      : antesA && fin === hhmm(antesA) && antesA > de
+        ? antesA
+        : [0, 1].map(n => enElDia(de.plus({ days: n }), fin)).find(d => d > de)!
+  const fuera = !!de && !!a && (de < entrada.minus({ minutes: 1 }) || a > salida)
+
+  const minutos = (x: DateTime, y: DateTime) => Math.max(0, (Math.min(+y, +salida) - Math.max(+x, +entrada)) / 60_000)
+  const texto = (min: number) => t('hoursMinutes', { hours: Math.floor(Math.round(min) / 60), minutes: Math.round(min) % 60 })
+  const nuevos = quitando || !de || !a ? 0 : minutos(de, a)
+  const trabajadas =
+    entry.clockOutTime && antesA && entry.totalHours != null ? Number(entry.totalHours) * 60 + minutos(antesDe, antesA) - nuevos : null
+
+  const esMia = entry.staffId === user?.id
+  const porque = motivo === 'other' ? otro.trim() : motivo && t(`break.reasons.${motivo}`)
+  const cambio = !!de && !!a && (+de !== +antesDe || +a !== (antesA ? +antesA : NaN))
+  const completo = !esMia && (quitando || (cambio && !fuera && porque.length >= 3))
+
+  const guardar = useMutation({
+    mutationFn: () =>
+      attendanceService.corregirDescanso(venueId, entry.id, descanso.id, {
+        visto: descanso.updatedAt,
+        despues: quitando ? null : { startTime: de!.toUTC().toISO()!, endTime: a!.toUTC().toISO()! },
+        motivo: porque.length >= 3 ? porque : t('break.reasons.mistake'),
+      }),
+    onSuccess: () => listo(t(quitando ? 'break.removed' : 'break.saved', { name: staffName })),
+    onError: (error: any) => {
+      const code = error?.response?.data?.code
+      fallo(error)
+      if (code === 'DESCANSO_CAMBIO') alCerrar() // hay que volver a leerlo
+      releer()
+    },
+    onSettled: () => {
+      enviando.current = false
+    },
+  })
+  const mandar = () => {
+    if (enviando.current || !completo) return
+    enviando.current = true
+    guardar.mutate()
+  }
+
+  const comoEstaba = `${hhmm(antesDe)} → ${antesA ? hhmm(antesA) : t('break.unfinished')}`
+  return (
+    <Dialog open onOpenChange={v => !v && !guardar.isPending && alCerrar()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t(quitando ? 'break.removeTitle' : 'break.title', { name: staffName })}</DialogTitle>
+          <DialogDescription>
+            <span className="block font-medium text-foreground">
+              {formatDate(entry.clockInTime)} · {comoEstaba}
+            </span>
+            {t(quitando ? 'break.removeDescription' : 'break.description', { in: hhmm(entrada), out: hhmm(salida) })}
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={e => {
+            e.preventDefault()
+            mandar()
+          }}
+        >
+          {/* Mientras guarda no se edita nada: lo que se cambiara ahí no iba en el envío. */}
+          <fieldset disabled={guardar.isPending} className="space-y-4">
+            {!quitando && (
+              <>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="descanso-inicio">{t('break.start')}</Label>
+                    <Input
+                      id="descanso-inicio"
+                      type="time"
+                      className="h-12 text-base"
+                      value={inicio}
+                      onChange={e => setInicio(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="descanso-fin">{t('break.end')}</Label>
+                    <Input id="descanso-fin" type="time" className="h-12 text-base" value={fin} onChange={e => setFin(e.target.value)} />
+                  </div>
+                </div>
+                {fuera && (
+                  <p className="text-sm text-destructive" role="alert">
+                    {t(entry.clockOutTime ? 'break.outside' : 'break.outsideOpen', { in: hhmm(entrada), out: hhmm(salida) })}
+                  </p>
+                )}
+                <div className="space-y-2">
+                  <Label id="descanso-motivo">{t('add.reason')}</Label>
+                  <RadioGroup aria-labelledby="descanso-motivo" value={motivo} onValueChange={v => setMotivo(v as typeof motivo)}>
+                    {MOTIVOS.map(m => (
+                      <div key={m} className="flex items-center gap-2">
+                        <RadioGroupItem id={`motivo-${m}`} value={m} />
+                        <Label htmlFor={`motivo-${m}`} className="cursor-pointer font-normal">
+                          {t(`break.reasons.${m}`)}
+                        </Label>
+                      </div>
+                    ))}
+                  </RadioGroup>
+                  {motivo === 'other' && (
+                    <Input
+                      aria-label={t('break.otherReason')}
+                      placeholder={t('break.otherReason')}
+                      className="h-12 text-base"
+                      maxLength={200}
+                      value={otro}
+                      onChange={e => setOtro(e.target.value)}
+                    />
+                  )}
+                </div>
+              </>
+            )}
+            {esMia && (
+              <p className="text-sm text-destructive" role="alert">
+                {t('break.own')}
+              </p>
+            )}
+            {(quitando || (a && !fuera)) && (
+              <p className="text-sm text-muted-foreground" aria-live="polite">
+                {!quitando && t('break.result', { value: texto(nuevos) })}{' '}
+                {trabajadas !== null && t('break.worked', { value: texto(trabajadas), before: texto(Number(entry.totalHours) * 60) })}
+                {!entry.clockOutTime && t('break.stillIn')}
+              </p>
+            )}
+            <DialogFooter className="gap-2">
+              {!quitando && (
+                <Button type="button" variant="ghost" className="text-destructive sm:mr-auto" onClick={() => setQuitando(true)}>
+                  {t('break.remove')}
+                </Button>
+              )}
+              <Button type="button" variant="ghost" onClick={() => (quitando ? setQuitando(false) : alCerrar())}>
+                {t(quitando ? 'break.back' : 'add.cancel')}
+              </Button>
+              <Button type="submit" variant={quitando ? 'destructive' : 'default'} disabled={!completo}>
+                {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {t(quitando ? 'break.remove' : 'break.save')}
+              </Button>
+            </DialogFooter>
+          </fieldset>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
