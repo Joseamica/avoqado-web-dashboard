@@ -53,11 +53,15 @@ export default function Attendance() {
   const fotoPedida = venue?.settings?.requireClockInPhoto === true
 
   // "Hoy" en la zona del negocio, no en la del navegador de quien mira.
-  const todayIso = hoyEn(venueTimezone)
-  // Una pestaña abierta desde ayer pasa sola al día nuevo: si no, lo que se agrega hoy no sale en «Hoy».
-  const [, setDiaVisto] = useState(todayIso)
+  const [todayIso, setTodayIso] = useState(() => hoyEn(venueTimezone))
+  // Una pestaña abierta desde ayer pasa sola al día nuevo: si no, lo que se agrega hoy no sale en «Hoy». Nunca con una ventana
+  // abierta: al cambiar la lista se borraba lo que se estaba escribiendo en ella (aquí todo se escribe en una ventana).
   useEffect(() => {
-    const reloj = setInterval(() => setDiaVisto(hoyEn(venueTimezone)), 60_000)
+    const alDia = () => {
+      if (!document.querySelector('[role="dialog"], [role="alertdialog"]')) setTodayIso(hoyEn(venueTimezone))
+    }
+    alDia()
+    const reloj = setInterval(alDia, 60_000)
     return () => clearInterval(reloj)
   }, [venueTimezone])
   const { startDate, endDate } = useMemo(() => rangeToDates(range, todayIso), [range, todayIso])

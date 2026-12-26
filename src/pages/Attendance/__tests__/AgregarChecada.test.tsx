@@ -1,8 +1,8 @@
 /** «Agregar checada» (hz:47a60776:D3), RENDERIZADA: las horas son las del NEGOCIO, se mandan en UTC y un doble toque manda una. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Settings } from 'luxon'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AgregarChecada, QuitarChecada } from '@/pages/Attendance/AgregarChecada'
@@ -250,17 +250,25 @@ describe('QuitarChecada', () => {
     fireEvent.click(screen.getByText('add.removeConfirm'))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'add.removed' }))
   })
-  // Otra persona la regresó a pendiente con la ventana abierta (Codex r3 #1): se dice, se relee y no se cierra.
-  it('🔴 si cambió mientras la veía, enseña el aviso y relee la lista en vez de quitarla', async () => {
+  // Otra persona la regresó a pendiente con la ventana abierta (Codex r3 #1 y r4 #1): se confirma lo que se leyó, no lo que llegó.
+  it('🔴 si cambió mientras la veía, el texto y lo que se manda no cambian solos: avisa, cierra y relee', async () => {
     quitar.mockRejectedValue({ response: { data: { code: 'CHECADA_CAMBIO', message: 'Esa checada cambió.' } } })
-    const invalidar = montar(
-      <QuitarChecada entry={{ id: 'te1', validationStatus: 'REJECTED' }} venueId="v1" staffName="Ana" cuando="18 dic" />,
-    )
+    let cambia: (s: TimeEntry['validationStatus']) => void = () => {}
+    const Fila = () => {
+      const [validationStatus, set] = useState<TimeEntry['validationStatus']>('REJECTED')
+      cambia = set
+      return <QuitarChecada entry={{ id: 'te1', validationStatus }} venueId="v1" staffName="Ana" cuando="18 dic" />
+    }
+    const invalidar = montar(<Fila />)
     fireEvent.click(screen.getByText('add.remove'))
+    act(() => cambia('PENDING')) // la lista se refrescó sola debajo de la ventana
+    expect(screen.getByText('add.removeRejected')).toBeInTheDocument()
     fireEvent.click(screen.getByText('add.removeConfirm'))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Esa checada cambió.', variant: 'destructive' }))
     expect(quitar).toHaveBeenCalledWith('v1', 'te1', 'REJECTED')
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['attendance'] })
-    expect(screen.getByText('add.removeConfirm')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('add.removeConfirm')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByText('add.remove'))
+    expect(screen.getByText('add.removeDescription')).toBeInTheDocument() // al volver a abrirla ya dice que sus horas cuentan
   })
 })

@@ -291,16 +291,20 @@ interface QuitarProps {
 export function QuitarChecada({ entry, venueId, staffName, cuando }: QuitarProps) {
   const { t } = useTranslation('attendance')
   const [abierto, setAbierto] = useState(false)
+  // Cómo estaba al abrir la ventana: la lista se refresca sola debajo, y se confirma lo que se leyó.
+  const [vista, setVista] = useState(entry.validationStatus)
   const enviando = useRef(false)
   const { listo, fallo, releer } = useGuardado(setAbierto)
   const quitar = useMutation({
-    mutationFn: () => attendanceService.quitarChecadaAgregada(venueId, entry.id, entry.validationStatus),
+    mutationFn: () => attendanceService.quitarChecadaAgregada(venueId, entry.id, vista),
     onSuccess: () => listo(t('add.removed', { name: staffName })),
     // Ya no está: la quitó otra persona, o se perdió la respuesta de este mismo toque. Es lo que se quería.
     onError: (error: any) => {
-      if (error?.response?.data?.code === 'ENTRADA_NO_ENCONTRADA') return listo(t('add.removed', { name: staffName }))
+      const code = error?.response?.data?.code
+      if (code === 'ENTRADA_NO_ENCONTRADA') return listo(t('add.removed', { name: staffName }))
       fallo(error)
-      releer() // si cambió mientras la veía, la ventana ya dice cómo está ahora
+      if (code === 'CHECADA_CAMBIO') setAbierto(false) // hay que volver a leerla: el aviso ya dice cómo está ahora
+      releer()
     },
     onSettled: () => {
       enviando.current = false
@@ -308,7 +312,7 @@ export function QuitarChecada({ entry, venueId, staffName, cuando }: QuitarProps
   })
   return (
     <>
-      <Button size="sm" variant="ghost" className="rounded-full" onClick={() => setAbierto(true)}>
+      <Button size="sm" variant="ghost" className="rounded-full" onClick={() => (setVista(entry.validationStatus), setAbierto(true))}>
         {t('add.remove')}
       </Button>
       <AlertDialog open={abierto} onOpenChange={v => !quitar.isPending && setAbierto(v)}>
@@ -317,7 +321,7 @@ export function QuitarChecada({ entry, venueId, staffName, cuando }: QuitarProps
             <AlertDialogTitle>{t('add.removeTitle', { name: staffName })}</AlertDialogTitle>
             <AlertDialogDescription>
               <span className="block font-medium text-foreground">{cuando}</span>
-              {t(entry.validationStatus === 'REJECTED' ? 'add.removeRejected' : 'add.removeDescription')}
+              {t(vista === 'REJECTED' ? 'add.removeRejected' : 'add.removeDescription')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

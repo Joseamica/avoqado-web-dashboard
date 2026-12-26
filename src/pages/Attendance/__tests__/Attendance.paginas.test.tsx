@@ -94,3 +94,20 @@ it('🔴 una pantalla abierta desde ayer pasa sola al día de hoy', async () => 
     vi.useRealTimers()
   }
 })
+
+// Cambiar de día con una ventana abierta borraba lo que se estaba escribiendo (Codex r4 #3).
+it('🔴 con una ventana abierta el día no cambia; al cerrarla, sí', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-26T05:58:30Z') })
+  try {
+    abre()
+    fireEvent.click(await screen.findByText('add.remove'))
+    await act(() => vi.advanceTimersByTimeAsync(3 * 60_000))
+    expect(leer).not.toHaveBeenCalledWith('v1', expect.objectContaining({ startDate: '2026-12-26' }))
+    expect(screen.getByText('add.removeConfirm')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('add.cancel'))
+    await act(() => vi.advanceTimersByTimeAsync(61_000))
+    await waitFor(() => expect(leer).toHaveBeenCalledWith('v1', expect.objectContaining({ startDate: '2026-12-26' })))
+  } finally {
+    vi.useRealTimers()
+  }
+})
