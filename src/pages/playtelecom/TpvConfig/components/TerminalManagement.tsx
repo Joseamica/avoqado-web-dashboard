@@ -432,14 +432,14 @@ export function TerminalManagement() {
             return (
               <div
                 key={terminal.id}
-                className="flex items-center justify-between p-3 rounded-lg border border-border bg-background/50"
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 rounded-lg border border-border bg-background/50"
               >
                 {/* Terminal Info */}
-                <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 sm:flex-nowrap sm:flex-1">
                   <div className="shrink-0">
                     <Monitor className="w-4 h-4 text-muted-foreground" />
                   </div>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-28 flex-1 sm:min-w-0">
                     <p className="text-sm font-medium truncate">{terminal.name}</p>
                     <p className="text-xs text-muted-foreground truncate">
                       {terminal.serialNumber || t('playtelecom:tpvConfig.terminals.noSerial', { defaultValue: 'Sin numero de serie' })}
@@ -458,7 +458,7 @@ export function TerminalManagement() {
                 </div>
 
                 {/* Actions: todas son comandos al aparato */}
-                {acceptsRemoteCommands(terminal) && <div className="flex items-center gap-1 shrink-0 ml-3">
+                {acceptsRemoteCommands(terminal) && <div className="flex flex-wrap items-center justify-end gap-1 shrink-0 mt-2 max-sm:[&>button]:gap-1 max-sm:[&>button]:px-1.5 max-sm:[&_svg]:mr-0 sm:flex-nowrap sm:mt-0 sm:ml-3">
                   {/* Lock / Unlock */}
                   {canLock && (locked ? (
                     <Button

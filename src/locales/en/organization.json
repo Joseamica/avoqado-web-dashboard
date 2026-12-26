@@ -680,6 +680,7 @@
     "actions": {
       "create": "Create Terminal",
       "edit": "Edit",
+      "factoryReset": "Factory reset",
       "delete": "Delete",
       "generateCode": "Generate Activation Code",
       "remoteActivate": "Remote Activate",
@@ -732,7 +733,8 @@
       "confirm": "Confirm",
       "delete": {
         "title": "Delete Terminal",
-        "description": "Are you sure you want to delete the terminal \"{{name}}\"? This action cannot be undone."
+        "description": "Are you sure you want to delete the terminal \"{{name}}\"? This action cannot be undone.",
+        "retired": "Because it's retired, its serial number stays blocked: to use it again, write to support."
       },
       "LOCK": {
         "title": "Lock Terminal",
@@ -745,12 +747,21 @@
       "CLEAR_CACHE": {
         "title": "Clear Cache",
         "description": "Are you sure you want to clear the cache of the terminal \"{{name}}\"? It may take a few minutes to rebuild."
+      },
+      "FACTORY_RESET": {
+        "title": "Factory reset",
+        "description": "Are you sure you want to factory reset the terminal \"{{name}}\"? All the app data on that device will be erased, including the session. This action cannot be undone."
+      },
+      "SYNC_DATA": {
+        "title": "Sync data",
+        "description": "Sync all the data of the terminal \"{{name}}\" with the server?"
       }
     },
     "toast": {
       "created": "Terminal created successfully",
       "updated": "Terminal updated successfully",
       "deleted": "Terminal deleted successfully",
+      "alreadyGone": "That terminal is no longer in the list",
       "activationCodeGenerated": "Activation code generated",
       "remoteActivationSent": "Remote activation command sent",
       "merchantsAssigned": "Merchants assigned successfully",
@@ -955,6 +966,7 @@
       "SalesRetention": "Sales retention",
       "ScaleProfile": "Scale profile",
       "SerializedItem": "Serialized item",
+      "ServiceCharge": "Service charge",
       "Session": "Session",
       "SettlementConfiguration": "Settlement config",
       "SettlementIncident": "Settlement incident",
@@ -1043,6 +1055,7 @@
       "VenueIvaPorProducto": "VAT by product"
     },
     "detailKeys": {
+      "autoApplyMinCovers": "Added automatically from (guests)",
       "coupon": "Coupon",
       "provider": "Provider",
       "externalBookingId": "Booking ID in the pass app",
@@ -1051,10 +1064,12 @@
       "forced": "Forced disconnection",
       "leftPublished": "Classes still published there",
       "futureBookings": "Upcoming bookings",
+      "taxable": "Taxable",
       "teardown": "Notice to the pass app when disconnecting",
       "late_AggregatorBooking": "Late cancellation",
       "late_Reservation": "Late cancellation",
       "maxSpots": "Pass spots",
+      "value": "Value",
       "weekday_AggregatorCapacityRule": "Day of the week (0 = Sunday)",
       "startMinute_AggregatorCapacityRule": "Time (minutes after midnight)",
       "scope_AggregatorCapacityRule": "Applies to",
@@ -1741,6 +1756,9 @@
       "ACCOUNTING_PERIOD_CLOSED": "Accounting period closed",
       "ACCOUNTING_PERIOD_REOPENED": "Accounting period reopened",
       "ISR_PROFIT_COEFFICIENT_SET": "Income tax profit coefficient saved",
+      "ONLINE_ORDER_DELIVERED_LATE": "Expired online order marked as picked up",
+      "ONLINE_ORDER_DELIVERED_LATE_VIA_MCP": "Expired online order marked as picked up by the assistant",
+      "ONLINE_ORDER_NO_ARRIVAL": "Paid online order expired with no arrival recorded",
       "RECON_PENDING_LINES_DECIDED": "Bank reconciliation: pending lines resolved automatically",
       "ACCOUNT_LOCKED": "Account locked after failed attempts",
       "MONEY_CASE_CLOSED": "Money case closed",
@@ -2228,6 +2246,8 @@
       "LOYALTY_POINTS_ADJUSTED": "Loyalty points adjusted",
       "LOYALTY_EXPIRATION_CLOCK_STARTED": "Points expiration countdown started",
       "LOYALTY_POINTS_EXPIRED": "Loyalty points expired",
+      "SERVICE_CHARGE_CREATED": "Service charge created",
+      "SERVICE_CHARGE_UPDATED": "Service charge updated",
       "STAMP_COMBO_SALE_RELEASED": "Sale with a stamp reward canceled: never paid",
       "LOYALTY_POINTS_REDEEMED": "Loyalty points redeemed",
       "LOYALTY_POINTS_REVERSED_BY_REFUND": "Loyalty points reversed by a refund",
@@ -2796,6 +2816,7 @@
       "SUPPLIER_UPDATED": "Supplier updated",
       "TABLE_AUTO_RELEASED": "Table auto-released",
       "TABLE_CHECKS_MERGED": "Table checks merged",
+      "TABLE_CHECK_SPLIT_UNDONE": "Table check split undone",
       "TABLE_TIME_COLORS_UPDATED": "Table time colors updated",
       "TABLE_CHECK_ASSIGNED": "Table check assigned",
       "TABLE_CHECK_ITEM_VOIDED": "Item canceled from a table check",
@@ -2827,6 +2848,7 @@
       "TERMINAL_IN_HOUSE_SDK_ENABLED": "Avoqado's own card processing turned on for a terminal",
       "TERMINAL_IN_HOUSE_SDK_DISABLED": "Avoqado's own card processing turned off for a terminal",
       "TERMINAL_DELETED": "Terminal deleted",
+      "TERMINAL_SERIAL_UNBLOCKED": "Serial number of a retired terminal unblocked",
       "TERMINAL_DISPLAY_MODE_UPDATED": "Terminal display mode updated",
       "TERMINAL_MENUS_UPDATED": "Terminal menus updated",
       "TERMINAL_MIGRATION_CANCELLED": "Terminal migration cancelled",

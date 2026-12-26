@@ -6,7 +6,7 @@ import { deleteTpv, generateActivationCode, getTpvs, sendTpvCommand as sendTpvCo
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ChevronDown, CreditCard, Loader2, Plus, Search, Settings2, ShoppingCart, Smartphone, X, Zap } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 
 import DataTable from '@/components/data-table'
@@ -154,7 +154,7 @@ export default function Tpvs() {
   }, [searchParams])
   const [superadminDialogOpen, setSuperadminDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [terminalToDelete, setTerminalToDelete] = useState<{ id: string; name: string } | null>(null)
+  const [terminalToDelete, setTerminalToDelete] = useState<Pick<TpvListDevice, 'id' | 'name' | 'status'> | null>(null)
   const [terminalToRename, setTerminalToRename] = useState<{ id: string; name: string } | null>(null)
   const [terminalToRestart, setTerminalToRestart] = useState<TpvListDevice | null>(null)
   const [connectionFilter, setConnectionFilter] = useState<string[]>([])
@@ -497,18 +497,23 @@ export default function Tpvs() {
     },
   })
 
+  const deleting = useRef(false) // el segundo de un doble clic llega antes de que `isPending` apague el botón
   const deleteMutation = useMutation({
     mutationFn: (terminalId: string) => deleteTpv(venueId, terminalId),
-    onSuccess: () => {
+    onSettled: () => {
+      deleting.current = false
       setDeleteDialogOpen(false)
-      setTerminalToDelete(null)
       queryClient.invalidateQueries({ queryKey: ['tpvs', venueId] })
+    },
+    onSuccess: () => {
       toast({
         title: tTpv('messages.deleted', { defaultValue: 'Terminal eliminada' }),
         description: tTpv('messages.deletedSuccess', { defaultValue: 'La terminal ha sido eliminada correctamente.' }),
       })
     },
     onError: (error: any) => {
+      // Tras un corte la petición se repite sola (src/api.ts): si la primera sí la borró, la segunda contesta 404.
+      if (error.response?.status === 404) return toast({ title: tTpv('messages.alreadyGone') })
       const errorMessage = error.response?.data?.message || error.message
       toast({
         title: tCommon('error', { defaultValue: 'Error' }),
@@ -793,7 +798,7 @@ export default function Tpvs() {
           onCommand={sendTpvCommand}
           onRename={device => setTerminalToRename({ id: device.id, name: device.name })}
           onDelete={device => {
-            setTerminalToDelete({ id: device.id, name: device.name })
+            setTerminalToDelete(device)
             setDeleteDialogOpen(true)
           }}
         />
@@ -1185,7 +1190,7 @@ export default function Tpvs() {
         </AlertDialog>
 
         {/* Delete confirmation dialog */}
-        <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialog open={deleteDialogOpen} onOpenChange={open => !deleteMutation.isPending && setDeleteDialogOpen(open)}>
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>{tTpv('delete.title', { defaultValue: '¿Eliminar terminal?' })}</AlertDialogTitle>
@@ -1194,12 +1199,18 @@ export default function Tpvs() {
                   name: terminalToDelete?.name,
                   defaultValue: `Esta acción eliminará permanentemente la terminal "${terminalToDelete?.name}". Esta acción no se puede deshacer.`,
                 })}
+                {terminalToDelete?.status === 'RETIRED' && ` ${tTpv('delete.retired')}`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>{tCommon('cancel', { defaultValue: 'Cancelar' })}</AlertDialogCancel>
+              <AlertDialogCancel disabled={deleteMutation.isPending}>{tCommon('cancel', { defaultValue: 'Cancelar' })}</AlertDialogCancel>
               <AlertDialogAction
-                onClick={() => terminalToDelete && deleteMutation.mutate(terminalToDelete.id)}
+                onClick={e => {
+                  e.preventDefault() // sigue abierta diciendo «Eliminando...» hasta que el SERVIDOR conteste
+                  if (!terminalToDelete || deleting.current) return
+                  deleting.current = true
+                  deleteMutation.mutate(terminalToDelete.id)
+                }}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 disabled={deleteMutation.isPending}
               >

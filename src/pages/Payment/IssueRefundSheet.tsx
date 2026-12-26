@@ -18,7 +18,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/hooks/use-toast'
 import { Currency } from '@/utils/currency'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { importeIlegible, leerImporte } from '@/utils/leerNumero'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Minus, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +28,8 @@ import { textoDelServidorEnIdioma } from '@/pages/GiftCards/giftCardText'
 import { quedoEnDuda } from '@/pages/Commissions/envioUnico'
 import { esFolioDeOtraOperacion, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { paqueteDelFolioKey } from '@/services/creditPackFolio.service'
+import type { CreditoAlDevolver } from '@/types/onlineOrdering'
+import type { CasoDelReembolso } from './casoDelReembolso'
 import { lineRefundAmount, lineRefundServiceCharge, type RefundableItem } from './refundAmount'
 import { cabeEnCentavos, propinaMarcadaPorDefecto, propinaQueCabe } from './refundTip'
 
@@ -81,6 +84,8 @@ interface IssueRefundSheetProps {
   /** El tope del paquete aún se está leyendo (`cargando`) o no se pudo leer (`fallo`): «por importe» queda apagado, nunca con el máximo sin tope. */
   topeSinLeer?: 'cargando' | 'fallo'
   onReintentarTope?: () => void
+  /** Se cobró con tarjeta: aquí sólo se anota, y la ventana lo dice (hz:866db0a4:D2). Sin él, los textos de siempre. */
+  caso?: CasoDelReembolso
   open: boolean
   onOpenChange: (open: boolean) => void
   onRefunded: () => void
@@ -101,6 +106,7 @@ export function IssueRefundSheet({
   orderId,
   topeSinLeer,
   onReintentarTope,
+  caso,
   open,
   onOpenChange,
   onRefunded,
@@ -113,6 +119,14 @@ export function IssueRefundSheet({
   // hz:433063d4:D18: el renglón de un paquete no se devuelve por renglones; su dinero está apartado y sale con «Devolver paquete».
   const lineas = useMemo(() => orderItems.filter(i => !i.creditPackId), [orderItems])
   const conPaquete = lineas.length !== orderItems.length
+  // hz:f240839f:D1: en un pedido en línea pagado en la caja, si lo que pagó con su paquete vuelve solo. Se lee al abrir (el pedido pudo salir
+  // a la barra con el pago en pantalla). Mientras llega, si falla o con un servidor anterior, no se dice nada y se reembolsa igual.
+  const { data: credito } = useQuery({
+    queryKey: ['refunds', paymentId, 'credito'],
+    queryFn: async (): Promise<CreditoAlDevolver | null> =>
+      (await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`)).data.credito ?? null,
+    enabled: open,
+  })
 
   const [tab, setTab] = useState<Tab>('amount')
   const [itemStep, setItemStep] = useState<ItemStep>('select')
@@ -126,13 +140,19 @@ export function IssueRefundSheet({
   // tip. ON → backend default (proportional split). OFF → send tipRefundCents=0
   // so the refund pulls 100% from the sale portion and the staff tip stays.
   const [includeTip, setIncludeTip] = useState(true)
+  /** Por importe y con la casilla marcada, el SERVIDOR reparte el importe entre la venta y la propina. */
+  const repartePropina = tab === 'amount' && paymentTipAmount > 0 && includeTip
+  // Repartido, reembolsar sólo lo que vale la venta la deja incompleta: ahí la condición pide también la propina.
+  const creditoTexto = credito
+    ? t(`refund.credito.${credito === 'REGRESA' && repartePropina ? 'REGRESA_CON_PROPINA' : credito}`, { defaultValue: '' })
+    : ''
   // «Por importe» topa en lo que sale SIN tocar el dinero del paquete: la venta que queda (hasta el tope del paquete) más, con la casilla
   // marcada, la propina que queda (el servidor manda a la propina lo que pase de la venta). El tope del folio es sólo de venta.
   const ventaSinPaquete = conPaquete && topeSinPaquete != null ? Math.min(remainingSaleAmount, Math.max(0, topeSinPaquete)) : undefined
   const maxPorImporte =
     ventaSinPaquete === undefined
       ? maxRefundable
-      : Math.min(maxRefundable, ventaSinPaquete + (includeTip && paymentTipAmount > 0 ? remainingTipAmount : 0))
+      : Math.min(maxRefundable, ventaSinPaquete + (repartePropina ? remainingTipAmount : 0))
   const sinTope = conPaquete && topeSinLeer !== undefined
   // Casilla «Incluir propina» del reembolso POR ARTÍCULOS. null = el cajero aún no la tocó (manda el
   // valor por defecto); true/false = su elección, que se respeta hasta cerrar la hoja.
@@ -152,11 +172,8 @@ export function IssueRefundSheet({
     }
   }, [open, lineas.length])
 
-  // Amount tab parsing
-  const parsedAmount = useMemo(() => {
-    const n = parseFloat(amountStr.replace(',', '.'))
-    return isNaN(n) ? 0 : n
-  }, [amountStr])
+  // «Por importe»: UNA cantidad, ya en centavos cerrados, para el máximo, el botón y lo que se manda. Ilegible o vacío = 0 (botón apagado).
+  const parsedAmount = Math.round((leerImporte(amountStr) ?? 0) * 100) / 100
 
   // Items tab computed
   const selectedItems = useMemo(
@@ -201,7 +218,7 @@ export function IssueRefundSheet({
         body.amount = Math.round(parsedAmount * 100)
         // When the user unchecks "Incluir propina" on a payment that had tip,
         // force the backend split to pull 100% from sale (staff tip untouched).
-        if (paymentTipAmount > 0 && !includeTip) {
+        if (paymentTipAmount > 0 && !repartePropina) {
           body.tipRefundCents = 0
         }
       } else {
@@ -228,7 +245,11 @@ export function IssueRefundSheet({
     onSuccess: () => {
       // Confirmado: lo siguiente en esta hoja (aunque sea idéntico) es otro reembolso.
       estrenarLlave()
-      toast({ title: t('refund.success', { defaultValue: 'Reembolso emitido' }) })
+      toast({
+        title: caso
+          ? t('refund.recordOnly.success', { defaultValue: 'Reembolso anotado' })
+          : t('refund.success', { defaultValue: 'Reembolso emitido' }),
+      })
       queryClient.invalidateQueries({ queryKey: ['payment', paymentId] })
       queryClient.invalidateQueries({ queryKey: ['refunds', paymentId] })
       queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
@@ -261,7 +282,9 @@ export function IssueRefundSheet({
       toast({
         title: sinConfirmar
           ? t('refund.errorUnknownTitle', { defaultValue: 'Reembolso sin confirmar' })
-          : t('refund.error', { defaultValue: 'No se pudo emitir el reembolso' }),
+          : caso
+            ? t('refund.recordOnly.error', { defaultValue: 'No se pudo anotar el reembolso' })
+            : t('refund.error', { defaultValue: 'No se pudo emitir el reembolso' }),
         // Los rechazos de tarjetas de regalo llegan en español con su `code`: con el panel en otro idioma, su traducción.
         // El dinero del paquete está apartado: el aviso es inmediato y SIN cifra (un tope calculado aquí mezclaría saldos viejos).
         description: (codigo === 'PACK_MONEY_RESERVED'
@@ -308,11 +331,20 @@ export function IssueRefundSheet({
   // Los artículos se comparan contra la VENTA que queda (sin propina): la propina va aparte, en la casilla.
   const itemsCanProceedSelect =
     selectedItemIds.size > 0 && itemsRefundAmount > 0 && cabeEnCentavos(itemsRefundAmount, remainingSaleAmount)
-  const canFinalConfirm =
-    !!reason &&
-    (tab === 'amount'
-      ? !sinTope && parsedAmount > 0 && cabeEnCentavos(parsedAmount, maxPorImporte)
-      : itemsCanProceedSelect)
+  const importeValido =
+    tab === 'amount' ? !sinTope && parsedAmount > 0 && cabeEnCentavos(parsedAmount, maxPorImporte) : itemsCanProceedSelect
+  const canFinalConfirm = !!reason && importeValido
+  const importeDelBoton = Currency(tab === 'amount' ? parsedAmount : itemsTotal)
+  const textoDelBoton = caso
+    ? importeValido
+      ? t('refund.recordOnly.confirmAmount', { defaultValue: `Anotar reembolso de ${importeDelBoton}`, amount: importeDelBoton })
+      : t('refund.recordOnly.confirm', { defaultValue: 'Anotar reembolso' })
+    : importeValido
+      ? t('refund.confirmAmount', { defaultValue: `Reembolsar ${importeDelBoton}`, amount: importeDelBoton })
+      : t('refund.confirm', { defaultValue: 'Reembolsar' })
+  const filaDelMetodo = caso
+    ? t('refund.recordOnly.paidWith', { defaultValue: 'Se cobró con' })
+    : t('refund.amount.refundTo', { defaultValue: 'Reembolsar a' })
 
   const onNextFromSelect = () => {
     if (restockableItems.length > 0) {
@@ -403,6 +435,15 @@ export function IssueRefundSheet({
 
         {/* Body */}
         <div className="px-6 py-6 space-y-5 max-h-[60vh] overflow-y-auto">
+          {caso && (
+            <p
+              role="note"
+              className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-200"
+            >
+              {t(`refund.recordOnly.notice.${caso}`, { defaultValue: '' })}
+            </p>
+          )}
+          {creditoTexto && <p className="text-sm font-medium">{creditoTexto}</p>}
           {conPaquete && (tab === 'amount' || itemStep === 'select') && (
             <p className="text-sm text-muted-foreground">
               {t('refund.items.packNote', { defaultValue: 'Lo del paquete se devuelve en la venta, con «Devolver paquete»' })}
@@ -441,6 +482,7 @@ export function IssueRefundSheet({
           {tab === 'items' && itemStep === 'confirm' && (
             <ConfirmBody
               amountToRefund={itemsTotal}
+              filaDelMetodo={filaDelMetodo}
               methodLabel={methodLabel}
               reason={reason}
               onReasonChange={setReason}
@@ -473,11 +515,13 @@ export function IssueRefundSheet({
               onAmountChange={setAmountStr}
               maxRefundable={maxPorImporte}
               ventaSinPaquete={ventaSinPaquete}
+              filaDelMetodo={filaDelMetodo}
               methodLabel={methodLabel}
               reason={reason}
               onReasonChange={setReason}
               reasons={reasons}
               overLimit={!cabeEnCentavos(parsedAmount, maxPorImporte)}
+              ilegible={importeIlegible(amountStr)}
               paymentTipAmount={paymentTipAmount}
               includeTip={includeTip}
               onIncludeTipChange={setIncludeTip}
@@ -541,9 +585,7 @@ export function IssueRefundSheet({
               disabled={!canFinalConfirm || refundMutation.isPending}
               onClick={reembolsar}
             >
-              {refundMutation.isPending
-                ? t('refund.processing', { defaultValue: 'Procesando...' })
-                : t('refund.confirm', { defaultValue: 'Reembolsar' })}
+              {refundMutation.isPending ? t('refund.processing', { defaultValue: 'Procesando...' }) : textoDelBoton}
             </Button>
           )}
         </div>
@@ -771,6 +813,7 @@ function RestockBody({
 
 function ConfirmBody({
   amountToRefund,
+  filaDelMetodo,
   methodLabel,
   reason,
   onReasonChange,
@@ -782,6 +825,8 @@ function ConfirmBody({
 }: {
   /** Artículos + propina (si la casilla está marcada): lo que de verdad se devuelve. */
   amountToRefund: number
+  /** «Reembolsar a», o «Se cobró con» si aquí sólo se anota. */
+  filaDelMetodo: string
   methodLabel: string
   reason: Reason | ''
   onReasonChange: (r: Reason) => void
@@ -800,7 +845,7 @@ function ConfirmBody({
         </h3>
       </div>
       <div className="rounded-lg border border-border/60 divide-y divide-border/60 text-sm">
-        <Row label={t('refund.amount.refundTo', { defaultValue: 'Reembolsar a' })} value={<span>{methodLabel}</span>} />
+        <Row label={filaDelMetodo} value={<span>{methodLabel}</span>} />
         <Row
           label={t('refund.amount.importe', { defaultValue: 'Importe' })}
           value={
@@ -868,11 +913,13 @@ function AmountBody({
   amountStr,
   onAmountChange,
   maxRefundable,
+  filaDelMetodo,
   methodLabel,
   reason,
   onReasonChange,
   reasons,
   overLimit,
+  ilegible,
   paymentTipAmount,
   includeTip,
   onIncludeTipChange,
@@ -885,11 +932,14 @@ function AmountBody({
   amountStr: string
   onAmountChange: (s: string) => void
   maxRefundable: number
+  filaDelMetodo: string
   methodLabel: string
   reason: Reason | ''
   onReasonChange: (r: Reason) => void
   reasons: { value: Reason; label: string }[]
   overLimit: boolean
+  /** Hay algo escrito y no se puede leer como importe. */
+  ilegible: boolean
   paymentTipAmount: number
   includeTip: boolean
   onIncludeTipChange: (v: boolean) => void
@@ -910,27 +960,34 @@ function AmountBody({
       </div>
 
       <div className="rounded-lg border border-border/60 divide-y divide-border/60 text-sm">
-        <Row
-          label={t('refund.amount.refundTo', { defaultValue: 'Reembolsar a' })}
-          value={<span className="text-muted-foreground">{methodLabel}</span>}
-        />
+        <Row label={filaDelMetodo} value={<span className="text-muted-foreground">{methodLabel}</span>} />
         <div className="flex items-center">
           <div className="w-1/3 px-4 py-3 bg-muted/30 text-muted-foreground">
             {t('refund.amount.importe', { defaultValue: 'Importe' })}
           </div>
-          <div className="flex-1 px-4 py-2 flex items-center gap-2">
-            <Input
-              inputMode="decimal"
-              placeholder="$0.00"
-              value={amountStr}
-              onChange={e => onAmountChange(e.target.value)}
-              className="border-0 shadow-none focus-visible:ring-0 text-right"
-              autoFocus
-            />
-            {!sinMaximo && (
-              <span className="text-xs text-muted-foreground whitespace-nowrap">
-                {Currency(maxRefundable)} {t('refund.amount.asMax', { defaultValue: 'como máximo' })}
-              </span>
+          <div className="min-w-0 flex-1 px-4 py-2">
+            {/* En un teléfono el máximo baja de renglón: si no, tapa lo que se está escribiendo. */}
+            <div className="flex flex-wrap items-center justify-end gap-x-2">
+              <Input
+                inputMode="decimal"
+                placeholder="$0.00"
+                value={amountStr}
+                onChange={e => onAmountChange(e.target.value)}
+                className="w-0 min-w-24 flex-1 border-0 shadow-none focus-visible:ring-0 text-right"
+                autoFocus
+                aria-invalid={ilegible}
+                aria-describedby={ilegible ? 'refund-amount-unreadable' : undefined}
+              />
+              {!sinMaximo && (
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  {Currency(maxRefundable)} {t('refund.amount.asMax', { defaultValue: 'como máximo' })}
+                </span>
+              )}
+            </div>
+            {ilegible && (
+              <p id="refund-amount-unreadable" role="status" className="py-1 text-xs text-destructive">
+                {t('refund.amount.unreadable', { defaultValue: 'Escribe el importe con números, por ejemplo 1200 o 1,200.50' })}
+              </p>
             )}
           </div>
         </div>

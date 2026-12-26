@@ -122,6 +122,50 @@ describe('BancosSpei (flujo real)', () => {
     expect(screen.getByText('hub.spei.successBody')).toBeInTheDocument()
   })
 
+  // hz:866db0a4:D3: «1,200» se convertía en «1.200» y habría enviado $1.20.
+  it.each([
+    ['1,200', 1200, '$1,200.00'],
+    ['$1,200', 1200, '$1,200.00'],
+    ['1,200.50', 1200.5, '$1,200.50'],
+    ['150,50', 150.5, '$150.50'],
+  ])('🔴 el monto «%s» se revisa y se envía como %d', async (escrito, enviado, enPantalla) => {
+    const { financialConnectionAPI } = await import('@/services/financialConnection.service')
+    renderPage()
+    await fillValidForm()
+    fireEvent.change(screen.getByLabelText('hub.spei.fields.amount'), { target: { value: escrito } })
+    // Lo tecleado se queda como se escribió: nada lo cambia por otra cantidad.
+    expect(screen.getByLabelText('hub.spei.fields.amount')).toHaveValue(escrito)
+
+    fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.review/ }))
+    expect(await screen.findByText(enPantalla)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.send$/ }))
+    await waitFor(() => expect(financialConnectionAPI.sendSpeiOut).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(financialConnectionAPI.sendSpeiOut).mock.calls[0][2]).toMatchObject({ amount: enviado })
+  })
+
+  it('🔴 un monto que no se puede leer lo dice, no sólo apaga el botón', async () => {
+    renderPage()
+    await fillValidForm()
+    expect(screen.queryByText('hub.spei.amountUnreadable')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('hub.spei.fields.amount'), { target: { value: '1 200' } })
+    expect(screen.getByText('hub.spei.amountUnreadable')).toBeInTheDocument()
+  })
+
+  it.each(['1,2,0', '12.50 2', '1.2.3', '$', '0', '0.001', '99.999'])('🔴 con el monto «%s» no se puede revisar el envío', async escrito => {
+    renderPage()
+    await fillValidForm()
+    fireEvent.change(screen.getByLabelText('hub.spei.fields.amount'), { target: { value: escrito } })
+    expect(screen.getByRole('button', { name: /hub\.spei\.review/ })).toBeDisabled()
+  })
+
+  it('en el monto no entran letras', async () => {
+    renderPage()
+    await fillValidForm()
+    fireEvent.change(screen.getByLabelText('hub.spei.fields.amount'), { target: { value: '1,200abc' } })
+    expect(screen.getByLabelText('hub.spei.fields.amount')).toHaveValue('1,200')
+  })
+
   it('rechazo del proveedor (422 → axios error con message): muestra error honesto + hint de verificar movimientos', async () => {
     const { financialConnectionAPI } = await import('@/services/financialConnection.service')
     vi.mocked(financialConnectionAPI.sendSpeiOut).mockRejectedValueOnce({

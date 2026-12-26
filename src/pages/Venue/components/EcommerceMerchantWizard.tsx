@@ -664,11 +664,20 @@ function ResumeView({ merchant, venueId }: { merchant: EcommerceMerchant; venueI
   if (status === 'COMPLETED') {
     return (
       <div className="mx-auto max-w-2xl space-y-6">
-        <Alert className="border-emerald-500/40 bg-emerald-500/5">
-          <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-          <AlertTitle className="text-emerald-700 dark:text-emerald-300">{t('wizard.resume.completedTitle')}</AlertTitle>
-          <AlertDescription className="text-sm">{t('wizard.resume.completedDesc')}</AlertDescription>
-        </Alert>
+        {/* hz:5889992b:D1: con el alta completa pero desactivado, «Puedes recibir pagos» sería falso. */}
+        {merchant.active === false ? (
+          <Alert>
+            <Info className="h-5 w-5" />
+            <AlertTitle>{t('wizard.resume.inactiveTitle')}</AlertTitle>
+            <AlertDescription className="text-sm">{t('wizard.resume.inactiveDesc')}</AlertDescription>
+          </Alert>
+        ) : (
+          <Alert className="border-emerald-500/40 bg-emerald-500/5">
+            <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            <AlertTitle className="text-emerald-700 dark:text-emerald-300">{t('wizard.resume.completedTitle')}</AlertTitle>
+            <AlertDescription className="text-sm">{t('wizard.resume.completedDesc')}</AlertDescription>
+          </Alert>
+        )}
 
         {/* Local info editor — channelName / contactEmail / website. The rest
             of the merchant's fiscal info lives in Stripe and is edited there. */}
