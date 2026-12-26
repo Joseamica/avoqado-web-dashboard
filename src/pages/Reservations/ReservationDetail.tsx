@@ -54,7 +54,16 @@ import type { DepositAnswer, RescheduleNotificationChannel, Reservation } from '
 import { avisoSinGuardar } from './avisoDeDevolucion'
 import { comoQuedo, depositoAlCancelar, depositoAlNoVenir, palabraDelDeposito, useDestino, yaContestada } from './destinoDelDeposito'
 import { useMesaDelGiro } from './mesa-del-giro'
-import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, dudaYaResuelta, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
+import { isStaffAwareSettings } from './create-reservation-staff'
+import {
+  avisoPorOmision,
+  CANALES_DE_AVISO,
+  claveDeDuda,
+  dudaYaResuelta,
+  finConLaMismaDuracion,
+  horaDelNegocioAUtc,
+  horaQueNoExiste,
+} from './reagendar'
 
 import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
@@ -131,6 +140,25 @@ function FichaDeReserva() {
   })
   const { data: reservation, isLoading } = reservationQuery
   const { destino, setDestino, horaVista, alAbrir } = useDestino(reservation?.startsAt)
+
+  // hz:4088e050:D2: en una cita de un servicio, donde se agenda por profesionista, el SERVIDOR conserva la duración al reagendar (a
+  // propósito: `fixedDuration: 'staff-aware-appointments'`) e ignora el fin que se le mande. En la duda (Ajustes sin leer) también va
+  // fijo: se manda ese mismo fin, así que lo que se dice es cierto.
+  const { data: ajustes } = useQuery({
+    queryKey: ['reservation-settings', venueId],
+    queryFn: () => reservationService.getSettings(venueId),
+    enabled: !!venueId && !!reservation?.productId && !reservation.classSessionId,
+  })
+  const finFijo =
+    !!reservation?.productId &&
+    !reservation.classSessionId &&
+    !(
+      ajustes &&
+      !isStaffAwareSettings({ capacityMode: ajustes.scheduling.capacityMode, showStaffPicker: ajustes.publicBooking.showStaffPicker })
+    )
+  const elFin = finFijo
+    ? finConLaMismaDuracion(rescheduleStart, reservation.duration, venueTimezone)
+    : horaDelNegocioAUtc(rescheduleEnd, venueTimezone)
 
   // Sin esto la miga de pan muestra el id crudo de la reserva
   // ("Reservaciones > Cmtcc2l1q0O09c9d2mc6uy4rt"): el fallback solo sabe humanizar el slug
@@ -364,15 +392,14 @@ function FichaDeReserva() {
       // La hora del formulario es la del reloj del negocio: se manda como instante UTC (igual que
       // «Crear cita»). Sin esto el SERVIDOR la leía en UTC y la cita quedaba 6 h antes.
       // naa485b3: una hora que no existe por el cambio de horario se dice tal cual (antes la cita se corría en silencio).
-      if (horaQueNoExiste(rescheduleStart, venueTimezone) || horaQueNoExiste(rescheduleEnd, venueTimezone)) {
+      if (horaQueNoExiste(rescheduleStart, venueTimezone) || (!finFijo && horaQueNoExiste(rescheduleEnd, venueTimezone))) {
         return Promise.reject(Object.assign(new Error(t('toasts.rescheduleTimeDoesNotExist')), { mensajeLocal: true }))
       }
       const startsAt = horaDelNegocioAUtc(rescheduleStart, venueTimezone)
-      const endsAt = horaDelNegocioAUtc(rescheduleEnd, venueTimezone)
-      if (!startsAt || !endsAt) return Promise.reject(Object.assign(new Error(t('toasts.error')), { mensajeLocal: true }))
+      if (!startsAt || !elFin) return Promise.reject(Object.assign(new Error(t('toasts.error')), { mensajeLocal: true }))
       return reservationService.reschedule(venueId, reservationId!, {
         startsAt,
-        endsAt,
+        endsAt: elFin,
         notificationChannel: rescheduleChannel,
         customMessage: rescheduleCustomMessage.trim() || undefined,
         expectedStartsAt: horarioAlReagendar?.startsAt,
@@ -1070,7 +1097,7 @@ function FichaDeReserva() {
         onClose={() => setShowRescheduleDialog(false)}
         title={t('detail.reschedule.title')}
         actions={
-          <Button onClick={reagendar} disabled={rescheduleMutation.isPending || !rescheduleStart || !rescheduleEnd}>
+          <Button onClick={reagendar} disabled={rescheduleMutation.isPending || !rescheduleStart || (!finFijo && !rescheduleEnd)}>
             {rescheduleMutation.isPending ? tCommon('loading') : t('detail.reschedule.confirm')}
           </Button>
         }
@@ -1080,10 +1107,18 @@ function FichaDeReserva() {
             <Label>{t('detail.reschedule.newStartTime')}</Label>
             <Input type="datetime-local" value={rescheduleStart} onChange={e => setRescheduleStart(e.target.value)} />
           </div>
-          <div className="space-y-2">
-            <Label>{t('detail.reschedule.newEndTime')}</Label>
-            <Input type="datetime-local" value={rescheduleEnd} onChange={e => setRescheduleEnd(e.target.value)} />
-          </div>
+          {finFijo ? (
+            elFin && (
+              <p className="text-sm text-muted-foreground">
+                {t('detail.reschedule.sameDuration', { min: reservation.duration, time: formatTime(elFin) })}
+              </p>
+            )
+          ) : (
+            <div className="space-y-2">
+              <Label>{t('detail.reschedule.newEndTime')}</Label>
+              <Input type="datetime-local" value={rescheduleEnd} onChange={e => setRescheduleEnd(e.target.value)} />
+            </div>
+          )}
           <div className="space-y-3">
             <Label>{t('detail.reschedule.notificationLabel')}</Label>
             <RadioGroup

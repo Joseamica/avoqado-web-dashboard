@@ -29,6 +29,12 @@ export function horaQueNoExiste(local: string, venueTimezone: string): boolean {
   return dt.toFormat("yyyy-MM-dd'T'HH:mm") !== local.slice(0, 16)
 }
 
+/** A qué hora termina, como instante UTC, si empieza a esa hora del negocio y dura lo mismo. `null` si el inicio falta o no existe. */
+export function finConLaMismaDuracion(inicio: string, minutos: number, venueTimezone: string): string | null {
+  const empieza = horaDelNegocioAUtc(inicio, venueTimezone)
+  return empieza && DateTime.fromISO(empieza, { zone: 'utc' }).plus({ minutes: minutos }).toISO()
+}
+
 /** «push» no le llega al cliente (no tiene app con avisos): no se ofrece. */
 export const CANALES_DE_AVISO = ['whatsapp', 'email', 'none'] as const satisfies readonly RescheduleNotificationChannel[]
 
