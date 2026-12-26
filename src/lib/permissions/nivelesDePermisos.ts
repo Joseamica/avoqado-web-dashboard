@@ -13,7 +13,6 @@ import type { TFunction } from 'i18next'
  * - Completo = todo menos pagar o cambiar el plan de Avoqado (`fuera`).
  */
 import { PERMISSION_CATEGORIES, DEFAULT_PERMISSIONS } from './defaultPermissions'
-import { resolvePermissions } from './permissionDependencies'
 import { cambiosDelRol, loQueNecesita, losQueLoNecesitan, type CambiosDeCasillas, type Dependencias } from './cambiosDelRol'
 
 export type NivelDePermisos = 'basico' | 'ampliado' | 'completo'
@@ -413,7 +412,6 @@ export function nivelDeLaLista(marcadas: Iterable<string>, visibles?: ReadonlySe
   return mejor!
 }
 
-const MIOS = new Map<string, Set<string>>()
 /**
  * ¿Puede quien edita conceder `permiso`? Igual que el guardado de lista exacta del SERVIDOR: sólo frena lo SENSIBLE (todo el acceso
  * y lo de sistema), que mide contra lo de fábrica de SU puesto. Ninguna casilla del catálogo es sensible: cualquier otra se concede,
@@ -421,12 +419,8 @@ const MIOS = new Map<string, Set<string>>()
  */
 export function puedeConceder(puestoDeQuienEdita: string, permiso: string): boolean {
   if (permiso !== '*:*' && !permiso.startsWith('system:')) return true
-  let mios = MIOS.get(puestoDeQuienEdita)
-  if (!mios) {
-    mios = resolvePermissions([...((DEFAULT_PERMISSIONS as Record<string, readonly string[]>)[puestoDeQuienEdita] ?? [])])
-    MIOS.set(puestoDeQuienEdita, mios)
-  }
-  return mios.has('*:*') || mios.has(permiso)
+  const mios = (DEFAULT_PERMISSIONS as Record<string, readonly string[]>)[puestoDeQuienEdita] ?? []
+  return mios.includes('*:*') || mios.includes(permiso)
 }
 
 export interface OpcionesDeNivel {
