@@ -311,7 +311,12 @@ describe('BusinessPanel', () => {
   it('en el teléfono la gráfica ni se monta', async () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(
       query =>
-        ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {} }) as MediaQueryList,
+        ({
+          matches: query === '(max-width: 767px)',
+          media: query,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as Partial<MediaQueryList> as MediaQueryList,
     )
     await abrir()
     expect(m.graficaPintada).not.toHaveBeenCalled()
