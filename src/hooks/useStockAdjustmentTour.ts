@@ -91,9 +91,8 @@ export function useStockAdjustmentTour() {
       onDestroyed: () => {
         // Remove the flag that suppresses Radix Popover auto-close
         document.body.classList.remove('tour-active')
-        // Close the popover if it's still open when the tour ends/is closed — unless it holds an unconfirmed adjustment: canceling it
-        // would lose the "tap Save again" that keeps it from being added twice (hz:5b427945:D2)
-        const popoverOpen = document.querySelector('[data-tour="stock-edit-popover"]:not([data-en-duda])')
+        // Close the popover if it's still open when the tour ends/is closed
+        const popoverOpen = document.querySelector('[data-tour="stock-edit-popover"]')
         if (popoverOpen) {
           // Simulate clicking the Cancelar button so Radix state stays in sync
           const cancelBtns = document.querySelectorAll('button')

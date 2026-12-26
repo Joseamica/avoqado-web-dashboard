@@ -92,6 +92,8 @@ export interface AdjustStockDto {
   type: 'PURCHASE' | 'USAGE' | 'ADJUSTMENT' | 'SPOILAGE' | 'TRANSFER' | 'RETURN' | 'COUNT'
   reason?: string
   reference?: string
+  /** «¿Es otro?» (`useAjusteUnaSolaVez`): lo que la ventana ya enseñó. `null` = nada: si ya hay uno igual, el SERVIDOR pregunta. */
+  lastSeenMovementId?: string | null
   /** Sólo merma (SPOILAGE negativo): código del motivo. Sin él el servidor guarda UNSPECIFIED. */
   reasonCode?: WasteReasonCode
   /** Sólo merma: folio (UUID) que hace idempotente el envío. */
@@ -816,6 +818,8 @@ export interface AdjustInventoryStockDto {
   reference?: string
   unitCost?: number // Cost per unit for this movement (for PURCHASE)
   supplier?: string // Supplier name for this movement (for PURCHASE)
+  /** «¿Es otro?» (`useAjusteUnaSolaVez`): lo que la ventana ya enseñó. `null` = nada: si ya hay uno igual, el SERVIDOR pregunta. */
+  lastSeenMovementId?: string | null
   /** Sólo merma (LOSS negativo): código del motivo. */
   reasonCode?: WasteReasonCode
   /** Sólo merma: folio (UUID). */

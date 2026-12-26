@@ -29,9 +29,6 @@ export const quedoEnDuda = (err: unknown): boolean => {
   return typeof status !== 'number' || status >= 500 || sigueEnCurso(err)
 }
 
-/** `api.ts` repite solo UNA vez un error de red y marca la petición: si a ésa le contestaron, de la primera nunca se supo. */
-const huboUnaSinRespuesta = (err: unknown) => (err as { config?: { _retry?: unknown } } | null)?.config?._retry === true
-
 const REINTENTOS_EN_CURSO = 3
 const ESPERA_EN_CURSO_MS = 1500
 const esperar = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
@@ -62,9 +59,6 @@ export const olvidar = (huella: string) => {
   pendientes.delete(huella)
 }
 
-/** ¿Esa operación conserva alguna clave? Tras un fallo con `laDudaManda` y un solo paso: pudo haberse guardado, y repetirla no la duplica. */
-export const quedoPendiente = (huella: string) => (pendientes.get(huella)?.size ?? 0) > 0
-
 /**
  * Devuelve a la memoria la clave del paso `nombre` de una operación que quedó en duda ANTES de recargar la página (quien la
  * guardó, p. ej. en sessionStorage, la trae de vuelta): el siguiente envío con esa huella la reusa y el servidor deduplica.
@@ -73,15 +67,8 @@ export const recordarClave = (huella: string, nombre: string, clave: string) => 
   clavesDe(huella).set(nombre, clave)
 }
 
-/**
- * `laDudaManda`: si un intento quedó en duda, ni un 4xx posterior (un permiso quitado un rato) suelta su clave: el primero pudo haberse
- * guardado y con otra clave se guardaría dos veces (hz:5b427945:D1). Sólo para quien da una huella nueva a cada operación (la ventana
- * que se abrió). Quien reusa la huella no lo pide: bloquear, desbloquear y volver a bloquear una tarjeta con la clave vieja contestaría
- * «hecho» sin hacerlo.
- */
-export function useEnvioUnico({ laDudaManda = false } = {}) {
+export function useEnvioUnico() {
   const enVuelo = useRef(false)
-  const enDuda = useRef(new Set<string>())
   const [enviando, setEnviando] = useState(false)
 
   /** Corre `operacion` si no hay otra en vuelo (si la hay, devuelve `undefined` sin llamar a nada). */
@@ -100,13 +87,12 @@ export function useEnvioUnico({ laDudaManda = false } = {}) {
         try {
           return await enviarPaso(clave)
         } catch (err) {
-          if (quedoEnDuda(err) || huboUnaSinRespuesta(err)) enDuda.current.add(clave)
           if (sigueEnCurso(err) && intento < REINTENTOS_EN_CURSO) {
             await esperar(ESPERA_EN_CURSO_MS)
             continue
           }
           // Un 4xx es definitivo: ese paso no se guardó y el siguiente intento lleva clave nueva.
-          if (!quedoEnDuda(err) && !(laDudaManda && enDuda.current.has(clave))) claves.delete(nombre)
+          if (!quedoEnDuda(err)) claves.delete(nombre)
           throw err
         }
       }
@@ -116,12 +102,10 @@ export function useEnvioUnico({ laDudaManda = false } = {}) {
       pendientes.delete(huella)
       return resultado
     } finally {
-      // Un rechazo definitivo no deja nada pendiente: vacía, sólo empujaría fuera del tope a una que sí quedó en duda.
-      if (claves.size === 0) pendientes.delete(huella)
       enVuelo.current = false
       setEnviando(false)
     }
-  }, [laDudaManda])
+  }, [])
 
   return { enviar, enviando }
 }

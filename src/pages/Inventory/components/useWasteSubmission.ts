@@ -29,7 +29,8 @@ interface UseWasteSubmissionOptions<T extends 'SPOILAGE' | 'LOSS'> {
   venueId: string | null
   target: WasteTarget | null
   type: T
-  send: (payload: WasteAdjustment<T>) => Promise<{ data: unknown }>
+  /** `undefined`: ya había una igual y la persona dijo que era la misma (`useAjusteUnaSolaVez`). No se registró otra. */
+  send: (payload: WasteAdjustment<T>) => Promise<{ data: unknown } | undefined>
   onSuccess: () => void
 }
 
@@ -78,6 +79,11 @@ export function useWasteSubmission<T extends 'SPOILAGE' | 'LOSS'>({ venueId, tar
       keyState.current = initialWasteKeyState()
       const sentTarget = sent.current?.target ?? null
       if (sent.current) invalidateWasteQueries(queryClient, sent.current.venueId, sent.current.target)
+      if (!response) {
+        markAmbiguous(null)
+        onSuccess()
+        return
+      }
       const waste = readWasteSummary(response.data)
       const unrecorded = waste ? Number(waste.unrecorded) : 0
       toast({

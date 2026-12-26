@@ -4,6 +4,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { describe, expect, it, vi } from 'vitest'
 import es from '@/locales/es/inventory.json'
 import type { RawMaterial } from '@/services/inventory.service'
+import { RATO_DEL_DOBLE_CLIC_MS } from '@/lib/llaveDeEnvio'
 import { WasteLogDialog } from './WasteLogDialog'
 
 /**
@@ -27,6 +28,7 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (...a: unknown[]
 vi.mock('@/hooks/use-unit-translation', () => ({
   useUnitTranslation: () => ({ formatUnitWithQuantity: (_q: number, unit: string) => unit.toLowerCase() }),
 }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: () => '9:55' }) }))
 const adjustStock = vi.fn()
 vi.mock('@/services/inventory.service', async importOriginal => {
   const mod = await importOriginal<typeof import('@/services/inventory.service')>()
@@ -81,6 +83,13 @@ async function capturar(user: ReturnType<typeof userEvent.setup>, o: { motivo?: 
   if (o.nota) await user.type(screen.getByRole('textbox'), o.nota)
 }
 
+/** La pregunta no se contesta en su primer medio segundo (el segundo clic de un doble clic). */
+const contestar = async (boton: string) => {
+  const b = await screen.findByRole('button', { name: boton })
+  await new Promise(r => setTimeout(r, RATO_DEL_DOBLE_CLIC_MS + 50))
+  fireEvent.click(b)
+}
+
 const boton = () => screen.getByRole('button', { name: /Registrar merma/ })
 
 describe('WasteLogDialog', () => {
@@ -115,8 +124,24 @@ describe('WasteLogDialog', () => {
       reasonCode: 'EXPIRED',
       idempotencyKey: expect.stringMatching(UUID),
       reason: 'caja golpeada',
+      lastSeenMovementId: null,
     })
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+
+  // hz:5b427945:D1: otra persona (u otra ventana) ya registró la misma merma: el SERVIDOR lo sabe y pregunta.
+  it('si ya hay una merma igual reciente pregunta, y «Sí» manda la misma diciendo cuál vio', async () => {
+    const details = { lastMovementId: 'w1', itemName: 'Aguacate', quantity: -1, count: 1, createdAt: '2026-12-26T15:55:00Z', createdByName: 'Ana Ruiz' }
+    adjustStock.mockRejectedValueOnce({ response: { status: 409, data: { message: 'x', code: 'STOCK_ADJUST_LOOKS_REPEATED', details } } }).mockResolvedValueOnce(ok())
+    const user = userEvent.setup()
+    const { onOpenChange } = renderDialog()
+    await capturar(user, { motivo: 'EXPIRED', cantidad: '1' })
+    await user.click(boton())
+    expect(await screen.findByText(/Ana Ruiz ya guardó un ajuste igual de Aguacate \(−1\)/)).toBeInTheDocument()
+    await contestar(es.adjustOnce.yes)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(adjustStock.mock.calls.map(c => c[2].lastSeenMovementId)).toEqual([null, 'w1'])
+    expect(folio(1)).toBe(folio(0))
   })
 
   it('reintentar LO MISMO tras un error de red reusa el folio', async () => {

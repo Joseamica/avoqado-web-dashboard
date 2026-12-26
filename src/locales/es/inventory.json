@@ -1,4 +1,22 @@
 {
+  "adjustOnce": {
+    "repeatedTitle": "¿Es otro ajuste?",
+    "someone": "Alguien",
+    "repeated": "{{who}} ya guardó un ajuste igual de {{item}} ({{quantity}}) a las {{time}}.",
+    "repeatedMany": "Van {{count}} iguales en las últimas horas.",
+    "repeatedHint": "Si es el mismo, no hace falta guardarlo otra vez.",
+    "no": "No, ya estaba",
+    "yes": "Sí, guardar otro",
+    "notAddedTitle": "No se guardó otra vez",
+    "notAdded": "Ya había un ajuste igual de {{item}} ({{quantity}}).",
+    "unsureTitle": "No supimos si se guardó el ajuste",
+    "unsure": "No llegó la confirmación de {{item}} ({{quantity}}). Toca «Reintentar»: si ya se había guardado, no se guarda dos veces.",
+    "retry": "Reintentar",
+    "close": "Cerrar",
+    "unsureClosed": "Revisa las existencias de {{item}} antes de volver a ajustar.",
+    "alreadySavedTitle": "El ajuste anterior sí se había guardado",
+    "alreadySaved": "Lo que acabas de cambiar no se guardó. Revisa las existencias de {{item}} y, si falta algo, ajústalas otra vez."
+  },
   "productTypes": {
     "recommended": "Recomendado",
     "recommendedHint": "Recomendado para tu giro de negocio",
@@ -189,9 +207,6 @@
       "activated": "Ingrediente activado exitosamente",
       "deactivated": "Ingrediente desactivado exitosamente",
       "stockAdjusted": "Stock ajustado exitosamente",
-      "stockAdjustEnDudaTitle": "No supimos si se guardó el ajuste",
-      "stockAdjustEnDuda": "No supimos si se guardó. Toca Guardar otra vez: no se sumará dos veces. Si cierras la ventana, revisa las existencias antes de volver a ajustar.",
-      "stockAdjustEnDudaCerrada": "No supimos si se guardó. Revisa las existencias antes de volver a ajustar.",
       "skuGenerationFailed": "No se pudo generar un SKU único. Por favor intenta de nuevo o ingrésalo manualmente.",
       "supplierPriceNotSaved": "El insumo se guardó, pero no el precio de: {{suppliers}}",
       "supplierPriceRetry": "Ábrelo otra vez y vuelve a guardar ese precio.",
