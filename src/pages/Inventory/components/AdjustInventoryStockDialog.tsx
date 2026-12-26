@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -14,13 +14,14 @@ import { productInventoryApi, type AdjustInventoryStockDto } from '@/services/in
 import { Loader2, AlertCircle, AlertTriangle, Info } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { PRODUCT_MOVEMENT_TYPE_OPTIONS } from '@/lib/inventory-constants'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/inventoryWaste'
 import type { Product } from '@/types'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { useRecentMovements } from '@/hooks/useRecentMovements'
 import { RecentMovementsSection } from '@/components/inventory/RecentMovementsSection'
 import { WasteReasonSelect } from './WasteReasonSelect'
-import { quedoEnDuda, useEnvioUnico } from '@/pages/Commissions/envioUnico'
+import { useAjusteUnaSolaVez } from '../useAjusteUnaSolaVez'
 import { useWasteSubmission } from './useWasteSubmission'
 
 interface AdjustInventoryStockDialogProps {
@@ -64,11 +65,12 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
   const unitKey = (product?.unit || 'UNIT').toUpperCase()
   const target = useMemo(() => (product ? { kind: 'product' as const, id: product.id, unit: unitKey } : null), [product, unitKey])
   // La MERMA (LOSS) va por su propio envío: folio estable, sin bloqueo por existencia (D4).
+  const { ajustar, dialogo } = useAjusteUnaSolaVez()
   const waste = useWasteSubmission({
     venueId,
     target,
     type: 'LOSS',
-    send: payload => productInventoryApi.adjustStock(venueId, product!.id, payload),
+    send: payload => ajustar(lastSeenMovementId => productInventoryApi.adjustStock(venueId, product!.id, { ...payload, lastSeenMovementId })),
     onSuccess: () => onOpenChange(false),
   })
   const { restart } = waste
@@ -89,52 +91,50 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
 
   useEffect(() => {
     if (open) {
-      aperturaDelAjuste.current = crypto.randomUUID()
       reset(EMPTY_FORM)
       setShowLargeAdjustmentConfirm(false)
       restart()
     }
   }, [open, reset, restart])
 
-  // Todo lo que NO es merma sigue como antes, con una llave por ajuste (D2, Codex r2 #3): desde D2 un negocio Gratis/Pro también puede
-  // guardar aquí un ajuste simple, y si la respuesta se pierde, volver a guardar lo MISMO lleva la misma llave y no se suma dos veces.
-  const { enviar: enviarAjuste } = useEnvioUnico()
-  // D2 (Codex r3 #2 y #5): la llave es de ESTA ventana abierta y de lo que se guarda, y el producto viaja con el envío: un guardado que
-  // quedó en pausa sin red no puede caer en el producto que se abrió después.
-  const aperturaDelAjuste = useRef('')
+  // Lo que NO es merma: cada ventana es UN ajuste, con su llave (D2; hz:5b427945:D2, `useAjusteUnaSolaVez`).
+  const { llave } = useLlaveDeLaVentana(open)
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const adjustStockMutation = useMutation({
-    mutationFn: ({ data, productId, apertura }: { data: AdjustInventoryStockDto; productId: string; apertura: string }) =>
-      enviarAjuste(`ajuste:${apertura}:${venueId}:${productId}:${JSON.stringify(data)}`, paso =>
-        paso('ajuste', clave => productInventoryApi.adjustStock(venueId, productId, data, clave)),
-      ),
-    onSuccess: (resultado, { productId }) => {
-      // Un segundo envío mientras el primero sigue en vuelo no hace nada (`useEnvioUnico`): no es un «guardado».
-      if (resultado === undefined) return
+    mutationFn: (data: AdjustInventoryStockDto) =>
+      ajustar(lastSeenMovementId => productInventoryApi.adjustStock(venueId, product!.id, { ...data, lastSeenMovementId }, llave), {
+        nombre: product!.name,
+        cantidad: data.quantity,
+      }),
+    // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
+    networkMode: 'always',
+    // También si no se guardó o no se supo: lo que la ventana enseñaba pudo cambiar.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['products', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['productInventoryMovements', venueId, productId] })
-      toast({
-        title: t('rawMaterials.messages.stockAdjusted'),
-        variant: 'default',
-      })
+      queryClient.invalidateQueries({ queryKey: ['productInventoryMovements', venueId, product?.id] })
+    },
+    onSuccess: respuesta => {
+      if (respuesta) {
+        toast({
+          title: t('rawMaterials.messages.stockAdjusted'),
+          variant: 'default',
+        })
+      }
       onOpenChange(false)
       reset(EMPTY_FORM)
     },
     onError: (error: any) => {
-      // D2: sin respuesta (o un 5xx) no se sabe si se guardó; se releen las existencias y se avisa que repetir lo mismo no suma dos veces.
-      if (quedoEnDuda(error)) {
-        queryClient.invalidateQueries({ queryKey: ['products', venueId] })
-        toast({ title: t('rawMaterials.messages.stockAdjustEnDudaTitle'), description: t('rawMaterials.messages.stockAdjustEnDuda'), variant: 'destructive' })
-        return
-      }
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Failed to adjust stock',
+        description: error.response?.data?.message || t('adjustOnce.failed'),
         variant: 'destructive',
       })
     },
   })
 
   const onSubmit = (values: AdjustFormValues) => {
+    // Mientras la ventana se va de la pantalla, su formulario todavía recibe un Enter.
+    if (!open) return
     const isLargeAdjustmentNow = currentStock > 0 && Math.abs(quantity || 0) > currentStock * 0.5
     if (isLargeAdjustmentNow && !showLargeAdjustmentConfirm) {
       setShowLargeAdjustmentConfirm(true)
@@ -151,10 +151,10 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
       return
     }
     const { wasteReason: _wasteReason, ...data } = values
-    adjustStockMutation.mutate({ data, productId: product!.id, apertura: aperturaDelAjuste.current })
+    void conCandado(() => adjustStockMutation.mutateAsync(data)).catch(() => {}) // El error ya lo dijo `onError`.
   }
 
-  if (!product || !product.inventory) return null
+  if (!product || !product.inventory) return dialogo
 
   const currentStock = Number(product.inventory.currentStock)
   const lossPreview = previewAfterWaste(currentStock, Math.abs(quantity || 0))
@@ -169,7 +169,8 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
   const lossQuantityIsZero = isLoss && quantity === 0
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    // Mientras se guarda no se cierra: lo que conteste es de ESTE ajuste.
+    <Dialog open={open} onOpenChange={abierta => (abierta || !isPending) && onOpenChange(abierta)}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{t('rawMaterials.adjustStock')}</DialogTitle>
@@ -377,6 +378,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
           </DialogFooter>
         </form>
       </DialogContent>
+      {dialogo}
     </Dialog>
   )
 }

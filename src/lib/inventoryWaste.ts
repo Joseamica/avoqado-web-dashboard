@@ -6,6 +6,7 @@
  * truena aquí: el servidor responde 400 «El motivo de la merma no es válido». La prueba de este
  * archivo fija la lista literal.
  */
+import { sinRespuestaClara } from './sinRespuestaClara'
 
 export const WASTE_REASON_CODES = [
   'EXPIRED',
@@ -155,12 +156,6 @@ export function readWasteSummary(body: unknown): WasteSummary | null {
   return { reportId: waste.reportId, declared, deducted, unrecorded }
 }
 
-/** ¿El servidor pudo haber aplicado la merma aunque la respuesta sea un error? Sin respuesta o 5xx ⇒ sí. */
-export function isAmbiguousWasteFailure(error: unknown): boolean {
-  const status = (error as { response?: { status?: number } } | null)?.response?.status
-  return status === undefined || status >= 500
-}
-
 /** Clave i18n del texto para una merma rechazada. null ⇒ usar el mensaje del servidor. */
 export function wasteErrorKey(error: unknown): string | null {
   const code = (error as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code
@@ -174,7 +169,7 @@ export function wasteErrorKey(error: unknown): string | null {
     case 'QUANTITY_TOO_LARGE':
       return 'waste.errors.tooLarge'
     default:
-      return isAmbiguousWasteFailure(error) ? 'waste.errors.ambiguous' : null
+      return sinRespuestaClara(error) ? 'waste.errors.ambiguous' : null
   }
 }
 
