@@ -460,10 +460,13 @@ export function destinoDelAviso(
   actual: { venueBasePath: string; fullBasePath: string; venueSlug: string | null },
   slugDeId: (venueId: string) => string | null,
 ): string {
-  if (actionUrl.startsWith('http') || actionUrl.startsWith('/')) return actionUrl
+  // hz:dffff673:D2: estas dos llegan con «/» (avisos ya guardados, y el de insumo lo sigue mandando así por las apps
+  // del POS) pero sólo existen dentro de una sucursal.
+  const ruta = /^\/(reviews|inventory\/raw-materials)(\?|$)/.test(actionUrl) ? actionUrl.slice(1) : actionUrl
+  if (ruta.startsWith('http') || ruta.startsWith('/')) return ruta
   const slug = aviso.venue?.slug || (aviso.venueId ? slugDeId(aviso.venueId) : null)
-  if (slug) return `${actual.venueBasePath}/${slug}/${actionUrl}`
-  return actual.venueSlug ? `${actual.fullBasePath}/${actionUrl}` : `/${actionUrl}`
+  if (slug) return `${actual.venueBasePath}/${slug}/${ruta}`
+  return actual.venueSlug ? `${actual.fullBasePath}/${ruta}` : `/${ruta}`
 }
 
 /**
