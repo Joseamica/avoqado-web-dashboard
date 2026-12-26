@@ -47,7 +47,9 @@ export function LoGanadoCard() {
     onError: async (error: any, cambio) => {
       const { data: real, isError: sinLeer } = await refetch()
       if (sinLeer || !real) return
-      if ((Object.keys(cambio) as Interruptor[]).every(k => real[k] === cambio[k])) return avisarListo(cambio)
+      // Un 4xx es un «no» del servidor (p. ej. el plan ya volvió): nunca se cuenta como guardado aunque lo leído coincida.
+      const rechazado = error.response?.status >= 400 && error.response.status < 500
+      if (!rechazado && (Object.keys(cambio) as Interruptor[]).every(k => real[k] === cambio[k])) return avisarListo(cambio)
       toast({ title: t('earned.toasts.error'), description: error.response?.data?.message, variant: 'destructive' })
     },
   })

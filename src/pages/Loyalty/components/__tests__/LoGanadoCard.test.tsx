@@ -102,6 +102,16 @@ describe('Lo que tus clientes ya ganaron', () => {
     await waitFor(() => expect(m.toast).toHaveBeenCalledWith({ title: 'Listo: ya no se aceptan' }))
   })
 
+  it('lo rechazó el servidor: dice por qué aunque lo guardado coincida con lo pedido', async () => {
+    m.guardar.mockRejectedValue({ response: { status: 409, data: { message: 'Tu plan ya incluye la lealtad' } } })
+    await pintar()
+    const premios = await screen.findByRole('switch', { name: 'Usar premios de la tarjeta de sellos' })
+    m.leer.mockResolvedValue({ ...GANADO, stampsActive: false })
+    fireEvent.click(premios)
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Tu plan ya incluye la lealtad' })))
+    expect(m.toast).toHaveBeenCalledTimes(1)
+  })
+
   it('si no se pudo leer, lo dice y deja reintentar', async () => {
     m.leer.mockRejectedValueOnce(new Error('Network Error'))
     await pintar()
