@@ -118,7 +118,7 @@ export interface PaymentCardRefund {
   /** La más reciente primero. */
   refunds: CardRefund[]
 }
-/** «Ya se lo devolví en…», cuando el banco regresó el reembolso. */
+/** Cómo se lo van a devolver, cuando el banco regresó el reembolso. */
 export type MedioDelRebote = CardRefundResolveMethod | 'STRIPE'
 
 /** `body`: lo mismo que «sólo anotar», con su `idempotencyKey` y `devolucionesVistas` (los reembolsos que se veían al abrir la ventana). */

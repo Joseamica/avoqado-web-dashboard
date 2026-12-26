@@ -1,6 +1,6 @@
 /**
  * hz:866db0a4:D5 · El detalle de un cobro de liga con Stripe: «Reembolso en camino» (sin dejar hacer otro), el que regresó el banco con
- * «Ya se lo devolví en…», y cómo terminó cada uno. Con la ventana de verdad y un SERVIDOR fingido que cumple el contrato (llave, lista que
+ * «¿Cómo se lo vas a devolver?», y cómo terminó cada uno. Con la ventana de verdad y un SERVIDOR fingido que cumple el contrato (llave, lista que
  * se vio, uno a la vez): así se cuenta cuánto dinero salió.
  */
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
@@ -368,7 +368,7 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
       await waitFor(() =>
         expect(toast).toHaveBeenCalledWith({
           title: 'Ya estaba registrado cómo se lo devuelven',
-          description: 'Revisa aquí cómo quedó. No se lo den otra vez.',
+          description: 'Revisa si ya se le entregó el dinero: no se lo des otra vez.',
           variant: 'destructive',
         }),
       )

@@ -95,6 +95,10 @@ async function hastaConfirmarProductos(user: User) {
   await tocar(user, 'Reabastecer existencias')
 }
 
+/** No manda pagar: puede que ya se lo hayan devuelto de otra forma. */
+const YA_NO_A_ESA_TARJETA =
+  'Stripe no pudo completar un reembolso anterior de este pago y no deja mandar otro a esa tarjeta. Revisa en el pago si ya se lo devolvieron de otra forma: aquí sólo se anota.'
+
 describe('IssueRefundSheet — «A su tarjeta» o «Sólo anotarlo»', () => {
   beforeAll(async () => {
     await i18next.init({
@@ -521,13 +525,13 @@ describe('IssueRefundSheet — «A su tarjeta» o «Sólo anotarlo»', () => {
 
     it('🔴 con uno que Stripe no pudo completar tampoco se ofrece la tarjeta', () => {
       montar({ cardRefund: { ...cardRefund, available: false, refunds: [{ id: 'cr1', status: 'FAILED', amount: '500.00' } as never] } })
-      expect(screen.getByRole('note')).toHaveTextContent('no deja mandar otro a esa tarjeta')
+      expect(screen.getByRole('note')).toHaveTextContent(YA_NO_A_ESA_TARJETA)
     })
 
     it('🔴 con uno regresado y ya cerrado tampoco se ofrece la tarjeta (Stripe no la deja), y dice por qué', () => {
       montar({ cardRefund: { ...cardRefund, available: false, refunds: [{ id: 'cr1', status: 'RESOLVED', amount: '500.00' } as never] } })
       expect(screen.queryByRole('radio')).not.toBeInTheDocument()
-      expect(screen.getByRole('note')).toHaveTextContent('no deja mandar otro a esa tarjeta')
+      expect(screen.getByRole('note')).toHaveTextContent(YA_NO_A_ESA_TARJETA)
     })
 
     it('🔴 la llave ya era de otro con otros datos: no dice que «sí entró», manda a ver en qué quedó', async () => {

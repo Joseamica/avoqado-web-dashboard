@@ -173,14 +173,15 @@ for (const [aparato, viewport] of [
       await expect(emitir).toBeEnabled()
     })
 
-    test('el banco lo regresó: «Ya se lo devolví en: Transferencia»', async ({ page }) => {
+    test('el banco lo regresó: se registra por transferencia antes de darle el dinero', async ({ page }) => {
       const s = await preparar(page, [aTarjeta('REVERSED', {})])
       const aviso = page.getByRole('alert').filter({ hasText: 'El banco regresó el reembolso de $500.00' })
-      await expect(aviso.getByRole('button', { name: 'Directo en mi Stripe' })).toBeInViewport({ ratio: 1 })
+      await expect(aviso.getByRole('button', { name: 'Ya lo hice en mi Stripe' })).toBeInViewport({ ratio: 1 })
       await page.screenshot({ path: test.info().outputPath('regresado.png') })
       await aviso.getByRole('button', { name: 'Transferencia' }).click()
-      await expect(aviso).toContainText('¿Ya le transferiste $500.00? Queda anotado y no se puede deshacer.')
-      await aviso.getByRole('button', { name: 'Sí, anotarlo' }).click()
+      await expect(aviso).toContainText('Antes de transferirle: ¿registras que le devuelves $500.00 por transferencia? No se puede deshacer.')
+      await aviso.getByRole('button', { name: 'Sí, registrar' }).click()
+      await expect(page.getByText('Registrado: ahora sí, transfiérele $500.00 al cliente', { exact: true })).toBeVisible()
       await expect(page.getByText('El banco regresó el reembolso de $500.00 y se lo devolviste por transferencia.')).toBeVisible()
       await expect(aviso).toHaveCount(0)
       expect(s.envios.map(e => e.body)).toEqual([{ method: 'BANK_TRANSFER' }])

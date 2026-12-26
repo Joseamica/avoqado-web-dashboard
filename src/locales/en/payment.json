@@ -997,7 +997,7 @@
       "replay": "That refund had already been sent; no other one was sent.",
       "alreadySentTitle": "Another refund was already sent",
       "alreadySent": "This window already sent one with different details. Check on this payment how it ended before making another.",
-      "reversalClosed": "Stripe already couldn't complete a refund on this payment, and it won't send another one to that card. Refund them another way: this only records it.",
+      "reversalClosed": "Stripe couldn't complete an earlier refund on this payment, and it won't send another one to that card. Check on the payment whether they were already refunded another way: this only records it.",
       "reversalOpen": "The bank returned a refund on this payment. First record how you'll refund them, in the red notice on the payment. Stripe won't send another one to that card: this only records it.",
       "outcome": {
         "enCamino": {
@@ -1054,7 +1054,7 @@
           "STRIPE": "Recorded: you refunded them in your Stripe"
         },
         "replay": "It was already recorded how they're being refunded",
-        "replayHint": "Check here how it was recorded. Don't give them the money again.",
+        "replayHint": "Check whether they already got the money: don't give it to them twice.",
         "error": "It couldn't be recorded",
         "retry": "Check your internet. If the notice is still here, try again."
       },

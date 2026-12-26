@@ -997,7 +997,7 @@
       "replay": "Ese reembolso ya se había mandado; no se mandó otro.",
       "alreadySentTitle": "Ya se había mandado otro reembolso",
       "alreadySent": "Desde esta ventana ya se mandó uno con otros datos. Revisa en este pago en qué quedó antes de hacer otro.",
-      "reversalClosed": "Stripe ya no pudo completar un reembolso de este pago y no deja mandar otro a esa tarjeta. Devuélveselo de otra forma: aquí sólo se anota.",
+      "reversalClosed": "Stripe no pudo completar un reembolso anterior de este pago y no deja mandar otro a esa tarjeta. Revisa en el pago si ya se lo devolvieron de otra forma: aquí sólo se anota.",
       "reversalOpen": "El banco regresó un reembolso de este pago. Registra primero cómo se lo vas a devolver, en el aviso rojo del pago. Stripe no deja mandar otro a esa tarjeta: aquí sólo se anota.",
       "outcome": {
         "enCamino": {
@@ -1054,7 +1054,7 @@
           "STRIPE": "Quedó registrado que se lo devolviste en tu Stripe"
         },
         "replay": "Ya estaba registrado cómo se lo devuelven",
-        "replayHint": "Revisa aquí cómo quedó. No se lo den otra vez.",
+        "replayHint": "Revisa si ya se le entregó el dinero: no se lo des otra vez.",
         "error": "No se pudo anotar",
         "retry": "Revisa tu internet. Si el aviso sigue aquí, inténtalo otra vez."
       },
