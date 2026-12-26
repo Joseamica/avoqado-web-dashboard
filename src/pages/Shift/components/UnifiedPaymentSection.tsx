@@ -3,6 +3,7 @@ import { Progress } from '@/components/ui/progress'
 import { CardBrandBreakdown, PaymentMethodBreakdown } from '@/types'
 import { Currency } from '@/utils/currency'
 import { Banknote, CreditCard, Wallet } from 'lucide-react'
+import { nombreDeMarca } from '../nombreDeMarca'
 
 // Card brand icons/colors
 const getCardBrandColor = (brand: string): string => {
@@ -12,6 +13,7 @@ const getCardBrandColor = (brand: string): string => {
     case 'MASTERCARD':
       return 'bg-orange-500'
     case 'AMEX':
+    case 'AMERICAN_EXPRESS':
       return 'bg-blue-700'
     case 'DISCOVER':
       return 'bg-amber-500'
@@ -36,8 +38,6 @@ export const UnifiedPaymentSection = ({
     return <p className="text-xs text-muted-foreground py-3">{t('detail.paymentBreakdown.noPayments')}</p>
   }
 
-  const hasCardBrands = cardBrands && cardBrands.length > 0
-
   return (
     <div className="space-y-4">
       {paymentMethods.map(method => {
@@ -46,6 +46,9 @@ export const UnifiedPaymentSection = ({
         // colgaría debajo las marcas VISA/MASTERCARD. El backend ahora manda `kind`.
         const kind = method.kind ?? (method.method === 'CASH' ? 'CASH' : 'CARD')
         const isCardMethod = kind === 'CARD'
+        // Las de ESTE método; la lista junta sólo es respaldo de un servidor que aún no las manda por método.
+        const marcas = method.cardBrands ?? cardBrands
+        const hasCardBrands = marcas && marcas.length > 0
 
         return (
           <div key={method.method} className="space-y-2">
@@ -93,14 +96,14 @@ export const UnifiedPaymentSection = ({
                 <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide pb-0.5">
                   {t('detail.paymentBreakdown.byCardBrand')}
                 </p>
-                {cardBrands.map(brand => (
+                {marcas.map(brand => (
                   <div
                     key={brand.brand}
                     className="flex items-center justify-between py-1.5 px-2 rounded-md bg-muted/30 hover:bg-muted/50 transition-colors"
                   >
                     <div className="flex items-center gap-1.5">
                       <div className={`w-2 h-5 rounded-full ${getCardBrandColor(brand.brand)}`} />
-                      <span className="text-xs font-medium">{brand.brand}</span>
+                      <span className="text-xs font-medium">{nombreDeMarca(brand.brand, t)}</span>
                       <span className="text-[10px] text-muted-foreground">({brand.count})</span>
                     </div>
                     <div className="flex items-center gap-2">
