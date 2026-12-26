@@ -401,6 +401,7 @@
     "loadFailed": "No se pudieron cargar los reembolsos.",
     "reload": "Volver a cargar",
     "changed": "Hay un reembolso nuevo en la lista. Revísalo antes de reembolsar.",
+    "reversedFirst": "El banco regresó un reembolso: se le debe al cliente. Registra aquí abajo cómo se lo vas a devolver.",
     "efectoChanged": "El pedido cambió desde que abriste esta ventana. Revísalo y elige otra vez.",
     "efecto": {
       "EN_ESPERA": "No se va a preparar: el pedido se cierra como reembolsado.",

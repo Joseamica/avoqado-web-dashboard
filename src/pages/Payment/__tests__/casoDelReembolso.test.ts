@@ -39,6 +39,11 @@ describe('casoDelReembolso', () => {
         expect(casoDelReembolso({ method, source }), `${method} ${source}`).toBe('POR_FUERA')
   })
 
+  it('🔴 un cobro en línea guardado como efectivo (OXXO de antes) avisa: su dinero no está en la caja', () => {
+    expect(casoDelReembolso(enLinea('STRIPE_CONNECT', { method: 'CASH' }))).toBe('STRIPE')
+    expect(casoDelReembolso(enLinea('STRIPE_CONNECT', { method: 'CASH', tenderSystemKind: 'RESERVATION_PREPAYMENT' }))).toBeUndefined()
+  })
+
   it('sin aviso: el efectivo (y el vale que el negocio cuenta como efectivo) sale de la caja, venga de donde venga', () => {
     expect(casoDelReembolso({ method: 'CASH', source: 'TPV' })).toBeUndefined()
     expect(casoDelReembolso({ method: 'CASH', source: 'WEB', ecommerceMerchant: null })).toBeUndefined()
