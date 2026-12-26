@@ -69,7 +69,7 @@ import { CorrectCashCountDialog } from './components/CorrectCashCountDialog'
 import { ShiftCashDrawerCard } from './components/ShiftCashDrawerCard'
 import { recargarTrasAviso } from './recargarTrasAviso'
 import { UnifiedPaymentSection } from './components/UnifiedPaymentSection'
-import { nombreDeMarca } from './nombreDeMarca'
+import { nombreDeMarca } from '@/lib/nombreDeMarca'
 
 // ========== TYPES & INTERFACES ==========
 interface SectionState {

@@ -1,5 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { nombreDeMarca } from '@/lib/nombreDeMarca'
+import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
 import type { Order } from '@/types'
 import { Currency } from '@/utils/currency'
 import { buildOrderActivity, type ActivityEvent } from '@/utils/orderActivity'
@@ -74,7 +76,7 @@ const Node = ({ event, isLast, venueTimezone }: { event: ActivityEvent; isLast: 
       title = t('drawer.activity.paymentProcessed', {
         amount: Currency(event.amount),
         // Marca de la tarjeta si la hay; si no, el método en español («Tarjeta de crédito»), nunca el código interno.
-        method: event.cardBrand ?? tPayment(`methods.${String(event.method).toLowerCase()}`, { defaultValue: event.method }),
+        method: event.cardBrand ? nombreDeMarca(event.cardBrand, t) : etiquetaDeMetodo(event.method, tPayment),
       })
       break
     case 'refund':
