@@ -112,12 +112,6 @@ export function orderTabCountsPorPestana(
   }
 }
 
-/** El número de una pestaña con resumen propio («Activos», «Cancelados»): sólo con ese resumen leído y al día. Si la última lectura
- *  falló, aunque haya una anterior, sin número: desde las otras pestañas uno viejo mentiría sin aviso (Codex D4 r3 #4). */
-export function numeroDeLaPestana(cuenta: number, hayResumen: boolean, ultimaLecturaFallo: boolean): number | undefined {
-  return hayResumen && !ultimaLecturaFallo ? cuenta : undefined
-}
-
 /** Qué queda del filtro de estado al tocar «Borrar filtros». En «Cancelados» ese filtro está oculto (manda la pestaña) y no se
  *  toca: al volver a «Todos», el dueño perdería algo que no vio borrar (Codex D4 r3 #1). */
 export function filtroDeEstadoAlBorrar(tab: string, statusFilter: string[]): string[] {

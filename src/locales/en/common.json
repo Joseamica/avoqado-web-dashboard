@@ -186,6 +186,12 @@
     "paused": "List paused while you review it: new sales and changes are not shown.",
     "refresh": "Refresh and go to top"
   },
+  "selection": {
+    "selected_one": "selected",
+    "selected_other": "selected",
+    "paused": "List paused while rows are selected.",
+    "clear": "Clear selection"
+  },
   "exportDialog": {
     "export": "Export",
     "success": "Export complete",

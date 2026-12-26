@@ -1164,7 +1164,8 @@ export default function Payments() {
         <SummaryCards cards={summaryCards} className="mb-4" />
       </SummaryQueryBoundary>
 
-      {enPausa && <ListaEnPausa onRefresh={actualizar} />}
+      {/* No por una casilla marcada: la franja recorría la tabla con el botón abajo y se marcaba otro renglón (lo dice `SelectionSummaryBar`). */}
+      {((data?.pages.length ?? 0) > 1 || isFetchingNextPage) && <ListaEnPausa onRefresh={actualizar} />}
 
       {/* Data Table — wrapper kept only for the tour anchor (live-demo venta-tpv tour, useDemoTour) */}
       <div data-tour="payments-table">

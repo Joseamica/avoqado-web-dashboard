@@ -56,14 +56,12 @@ function releerFamilias(queryClient: QueryClient, venueId: string | undefined, f
 
 /** «Actualizar», o tras un cambio hecho en este mismo panel: que lo relean Historial de ventas y Transacciones, sin esperar al respaldo.
  *  Las listas vuelven a empezar por su primera página, estén o no en pausa: si sólo se releyeran, quien siguiera bajando a media lectura la
- *  cancelaba, y la venta que acababa de borrar se quedaba a la vista (Codex D2 r9 · H2). Los números que ya venían contaron antes del
- *  cambio: se dejan y se piden otros. */
+ *  cancelaba, y la venta que acababa de borrar se quedaba a la vista (Codex D2 r9 · H2). Sus números vienen con ellas; los demás se piden otra
+ *  vez aunque ya vinieran en camino (`releerUna`). */
 export function releerVentasYPagos(queryClient: QueryClient, venueId: string) {
-  const numeros = ['orders-summary', 'pay-later-summary', 'payments-summary']
-  numeros.forEach(familia => void queryClient.cancelQueries({ queryKey: [familia, venueId] }))
   void queryClient.resetQueries({ queryKey: ['orders-infinite', venueId] })
   void queryClient.resetQueries({ queryKey: ['payments-infinite', venueId] })
-  releerFamilias(queryClient, venueId, numeros)
+  releerFamilias(queryClient, venueId, ['orders-summary', 'pay-later-summary', 'payments-summary'])
 }
 
 /**

@@ -186,6 +186,12 @@
     "paused": "Lista en pausa mientras la revisas: no salen ventas nuevas ni cambios.",
     "refresh": "Actualizar y volver arriba"
   },
+  "selection": {
+    "selected_one": "seleccionado",
+    "selected_other": "seleccionados",
+    "paused": "Lista en pausa mientras tengas casillas marcadas.",
+    "clear": "Quitar selección"
+  },
   "exportDialog": {
     "export": "Exportar",
     "success": "Exportación completada",

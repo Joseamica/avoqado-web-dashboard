@@ -10,7 +10,6 @@ import {
   orderTabCounts,
   estadosQueSeOfrecen,
   filtroDeEstadoAlBorrar,
-  numeroDeLaPestana,
   orderTabCountsPorPestana,
   siguientePagina,
   statusesDelListado,
@@ -94,13 +93,6 @@ describe('pestaña «Cancelados»', () => {
 
   it('sin el resumen aparte todavía: 0, no se inventa', () => {
     expect(orderTabCountsPorPestana(groups.slice(0, 1), {}).cancelled).toBe(0)
-  })
-
-  it('la pestaña sólo enseña su número con el resumen leído y al día (Codex D4 r3 #4)', () => {
-    expect(numeroDeLaPestana(2, true, false)).toBe(2)
-    expect(numeroDeLaPestana(0, true, false)).toBe(0)
-    expect(numeroDeLaPestana(0, false, false)).toBeUndefined() // todavía cargando: un «0» mentiría
-    expect(numeroDeLaPestana(2, true, true)).toBeUndefined() // falló la actualización: el «2» viejo mentiría
   })
 
   it('«Borrar filtros» en «Cancelados» no toca el filtro de estado que ahí está oculto (Codex D4 r3 #1)', () => {

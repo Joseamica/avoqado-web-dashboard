@@ -520,7 +520,9 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
       fireEvent.mouseUp(window)
     }
     tocar()
-    expect(seVeEnPausa()).toBe(true)
+    // Se dice en la barra de abajo. En la franja de arriba movía la tabla 66 px con el botón del ratón abajo, y se marcaba también el de junto.
+    expect(screen.getByText('selection.paused')).toBeInTheDocument()
+    expect(seVeEnPausa()).toBe(false)
     m.ventas = 3
     avisar('payment_completed')
     await pasar(65_000)
@@ -528,7 +530,7 @@ describe.each(PANTALLAS)('$nombre · se pone al día sola (hz:15ec4b14:D3)', ({ 
     expect(numeroDeArriba()).toBe(2)
     tocar()
     await waitFor(() => expect(casillas()).toHaveLength(3))
-    expect([numeroDeArriba(), seVeEnPausa()]).toEqual([3, false])
+    expect([numeroDeArriba(), screen.queryByText('selection.paused')]).toEqual([3, null])
   })
 
   it('abierta desde ayer: al empezar el día de negocio (4:00) el periodo llega hasta hoy', async () => {
