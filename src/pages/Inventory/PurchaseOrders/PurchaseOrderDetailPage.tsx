@@ -200,7 +200,7 @@ export default function PurchaseOrderDetailPage() {
     refetchInterval: query => {
       // hz:bac16d16:D1: «Crear Orden» y «Enviar a Proveedor» mandan el correo por detrás; en segundos se sabe cómo terminó.
       // Si una lectura falla sigue preguntando, más despacio: si no, se quedaba diciendo «Mandando…».
-      if (query.state.data?.data.correoAlProveedor?.enCamino) return query.state.status === 'error' ? 10_000 : 3_000
+      if (query.state.data?.data.correoAlProveedor?.porSaberse) return query.state.status === 'error' ? 10_000 : 3_000
       const email = query.state.data?.data.autoReorderReview
       if (query.state.data?.data.status !== PurchaseOrderStatus.SENT) return false
       if (email?.state === 'SENDING') return 3_000

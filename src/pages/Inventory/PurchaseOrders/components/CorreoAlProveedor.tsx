@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
-import { useIsFetching, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Mail } from 'lucide-react'
 import {
@@ -19,6 +19,8 @@ import { useCandado } from '@/lib/llaveDeEnvio'
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { purchaseOrderService, type IntentoDeCorreo, type PurchaseOrder } from '@/services/purchaseOrder.service'
 import { useVenueDateTime } from '@/utils/datetime'
+
+class HayOtroCorreo extends Error {}
 
 /** Lo que enseñaba la ficha al confirmar. «Reintentar» lo repite tal cual: con eso el SERVIDOR reconoce el mismo envío y no manda otro. */
 interface PorMandar {
@@ -48,19 +50,30 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
 
   const { id, venueId, correoAlProveedor: info } = purchaseOrder
   const queryKey = ['purchase-order', venueId, id]
-  const leyendo = useIsFetching({ queryKey }) > 0
+  /** La petición de esta confirmación ya salió: desde ahí «Reintentar» la repite igual, y antes de eso ningún correo pudo salir. */
+  const pedido = useRef(false)
 
   const mandar = useMutation({
     networkMode: 'always',
     retry: false,
-    mutationFn: ({ correo, updatedAt, revision }: PorMandar) =>
-      purchaseOrderService.mandarPorCorreo(venueId, id, { correo, updatedAt, revision }),
+    mutationFn: async ({ correo, updatedAt, revision }: PorMandar) => {
+      if (!pedido.current) {
+        // Si ya hay un correo que esta pantalla no enseñaba (otra pestaña, un intento anterior), se ve antes de mandar otro. Con la
+        // revisión vieja el SERVIDOR contestaría «enviado» por AQUÉL y éste no saldría.
+        const orden = await purchaseOrderService.getPurchaseOrder(venueId, id, AbortSignal.timeout(20_000))
+        if (orden?.data?.id !== id) throw new Error('La respuesta no es la orden')
+        queryClient.setQueryData(queryKey, orden)
+        if (orden.data.correoAlProveedor?.revision !== revision) throw new HayOtroCorreo()
+        pedido.current = true
+      }
+      return purchaseOrderService.mandarPorCorreo(venueId, id, { correo, updatedAt, revision })
+    },
     onSuccess: (resultado, confirmado) => {
       queryClient.setQueryData<{ data: PurchaseOrder }>(
         queryKey,
-        // La ficha pudo enterarse antes de un envío más nuevo: la revisión mayor manda.
+        // La ficha pudo enterarse antes, de esto o de algo más nuevo: sólo una revisión mayor la cambia.
         vieja =>
-          vieja && (vieja.data.correoAlProveedor?.revision ?? 0) <= resultado.correoAlProveedor.revision
+          vieja && (vieja.data.correoAlProveedor?.revision ?? 0) < resultado.correoAlProveedor.revision
             ? { ...vieja, data: { ...vieja.data, correoAlProveedor: resultado.correoAlProveedor } }
             : vieja,
       )
@@ -76,10 +89,12 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
       }
     },
     onError: (error, confirmado) => {
+      if (error instanceof HayOtroCorreo) return setPorMandar({ ...confirmado, mensajes: [t('correo.hayOtro')] })
       if ((error as { code?: string }).code === 'ERR_INTERNET_DISCONNECTED') {
         const texto = t(confirmado.enDuda ? 'correo.sinInternetEnDuda' : 'correo.sinInternet')
         return setPorMandar({ ...confirmado, mensajes: [texto], reintentar: true })
       }
+      if (!pedido.current) return setPorMandar({ ...confirmado, mensajes: [t('correo.noSePudo')], reintentar: true })
       void queryClient.invalidateQueries({ queryKey })
       if (esRespuestaDudosa(error)) {
         return setPorMandar({ ...confirmado, enDuda: true, mensajes: [t('correo.sinConfirmar')], reintentar: true })
@@ -141,8 +156,8 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
           data-tour="po-mandar-por-correo"
           disabled={info.enCamino}
           onClick={() => {
+            pedido.current = false
             setPorMandar({ correo: info.correo!, updatedAt: purchaseOrder.updatedAt, revision: info.revision })
-            void queryClient.invalidateQueries({ queryKey })
           }}
         >
           <Mail className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -171,17 +186,11 @@ export function CorreoAlProveedor({ purchaseOrder }: { purchaseOrder: PurchaseOr
               <AlertDialogCancel disabled={enviando}>{sinTerminar ? t('correo.ahoraNo') : t('common:close')}</AlertDialogCancel>
               {(sinTerminar || porMandar.reintentar) && (
                 <Button
-                  // El primer toque lleva la revisión recién leída: con una vieja (lo mandó desde otra pestaña) el SERVIDOR contestaría
-                  // «enviado» por aquel correo y éste no saldría. «Reintentar» conserva la suya: es el mismo envío.
-                  disabled={enviando || (sinTerminar && leyendo)}
+                  disabled={enviando}
                   data-tour="po-confirmar-correo"
-                  onClick={() =>
-                    void candado(() => mandar.mutateAsync(sinTerminar ? { ...porMandar, revision: info.revision } : porMandar)).catch(
-                      () => undefined,
-                    )
-                  }
+                  onClick={() => void candado(() => mandar.mutateAsync(porMandar)).catch(() => undefined)}
                 >
-                  {(enviando || (sinTerminar && leyendo)) && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                  {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                   {sinTerminar ? t('correo.mandar') : t('common:retry')}
                 </Button>
               )}

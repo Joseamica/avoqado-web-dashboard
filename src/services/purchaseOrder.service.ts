@@ -99,6 +99,8 @@ export interface CorreoAlProveedor {
   pudoLlegar: IntentoDeCorreo | null
   /** El último acaba de salir y todavía no se sabe cómo termina. */
   enCamino: boolean
+  /** Conviene volver a leer en segundos: va en camino, o la orden se acaba de guardar y su correo ni se ha anotado. */
+  porSaberse: boolean
 }
 
 export interface PurchaseOrder {
