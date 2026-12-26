@@ -87,7 +87,6 @@ const CATEGORY_ICON_MAP: Record<string, React.ReactNode> = {
   TPV_REPORTS: <BarChart3 className="w-4 h-4" />,
   TPV_PRODUCTS: <Box className="w-4 h-4" />,
   TPV_FACTORY_RESET: <Lock className="w-4 h-4" />,
-  TPV_DEVICES: <Smartphone className="w-4 h-4" />,
   TPV_KIOSK: <Monitor className="w-4 h-4" />,
   TPV_MESSAGES: <MessageSquare className="w-4 h-4" />,
   SERIALIZED_INVENTORY: <Warehouse className="w-4 h-4" />,

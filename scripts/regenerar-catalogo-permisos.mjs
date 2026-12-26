@@ -73,6 +73,7 @@ const RECURSOS_EXCLUIDOS = new Set([
   // sigue conociendo los nombres (nunca se quitan) y lo que un puesto ya tenga guardado se conserva.
   'platform-billing', // la facturación de Avoqado: sus rutas exigen SUPERADMIN
   'tpv-customers', // ninguna ruta lo pide: los clientes de la terminal van con `customers:*`
+  'tpv-devices', // ninguna ruta ni app pide `tpv-devices:manage` (hz:828283a6:D8)
 ])
 const PERMISOS_EXCLUIDOS = new Set([
   'serialized-inventory:change-category',
@@ -81,6 +82,19 @@ const PERMISOS_EXCLUIDOS = new Set([
   'billing:tokens:purchase',
   // Nadie lo revisa: apagarlo no quitaba los tickets. Los manda quien puede ver el pago, `payments:read` (founder, 25-dic, hz:828283a6:D2 y D3).
   'tpv-payments:send-receipt',
+  // Ninguna ruta ni app los revisa: apagarlos no quitaba nada (hz:828283a6:D8). Entre paréntesis, la casilla que sí manda.
+  'features:update', // contratar o quitar funciones (`billing:subscriptions:manage`)
+  'loyalty:create', // (`loyalty:update`)
+  'loyalty:delete', // (`loyalty:update`)
+  'products:read', // (`menu:read`)
+  'products:delete', // (`menu:delete`)
+  'settlements:simulate', // (`settlements:read`)
+  'teams:create', // (`teams:invite`)
+  'tpv-floor-elements:read', // el plano lo ve quien entra a la terminal
+  'tpv-orders:void', // (`orders:void`); sólo la miraba «Órdenes» de las terminales viejas, legacy
+  'tpv-products:read', // (`menu:read`)
+  'tpv-reports:export', // la terminal no exporta reportes
+  'tpv-tables:assign', // (`tables:update`)
 ])
 
 /**
@@ -176,7 +190,6 @@ const CURACION = {
   // ── Super-categorías de TPV ────────────────────────────────────────────────
   'terminal-operations': [
     ['TPV_TERMINAL', ['tpv-terminal'], 'Terminal Configuration'],
-    ['TPV_DEVICES', ['tpv-devices'], 'TPV Devices'],
     ['TPV_SHIFTS', ['tpv-shifts'], 'TPV Shifts'],
     ['TPV_KIOSK', ['tpv-kiosk'], 'Kiosk Mode'],
     ['TPV_FACTORY_RESET', ['tpv-factory-reset'], 'Factory Reset (CRITICAL)'],
