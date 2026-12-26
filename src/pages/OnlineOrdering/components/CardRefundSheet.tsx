@@ -571,10 +571,10 @@ export function CardRefundSheet({
     (efectoLeido
       ? efectoLeido === 'POR_ENTREGAR'
       : refunds !== undefined && order.status !== 'COMPLETED' && !accionesEnEspera(order).reembolsar)
-  // Ruling 60: sin nada por devolver a la tarjeta, la hoja dice cómo está el dinero: en camino, regresado por el banco o ya nada.
+  // Ruling 60: sin nada por devolver a la tarjeta, la hoja dice cómo está el dinero: regresado por el banco (lo que toca hacer), en camino o ya nada.
   const enCamino = !!refunds?.some(r => EN_CAMINO.has(r.status))
   const sinFormulario = seen
-    ? t(enCamino ? 'cardRefund.nadie.inProcess' : seDebe ? 'cardRefund.reversedFirst' : 'cardRefund.nadie.nothingLeft')
+    ? t(seDebe ? 'cardRefund.reversedFirst' : enCamino ? 'cardRefund.nadie.inProcess' : 'cardRefund.nadie.nothingLeft')
     : falloDeCarga(list)
       ? null // el historial ya dice que no se pudo cargar
       : t('cardRefund.loading')

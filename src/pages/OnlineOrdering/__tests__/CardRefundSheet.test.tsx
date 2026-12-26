@@ -253,6 +253,16 @@ describe('Devolver a la tarjeta', () => {
     expect(screen.queryByText('cardRefund.reversedFirst')).toBeNull()
   })
 
+  it('hz:866db0a4:D9: con uno regresado y otro en camino, la ventana pide registrar el regresado', async () => {
+    listCardRefunds.mockResolvedValue([
+      refund({ id: 'r2', status: 'PENDING', amount: '50.00' }),
+      refund({ id: 'r1', status: 'REVERSED', amount: '30.00', reversal: reversal(null) }),
+    ])
+    await abrir()
+    expect(screen.getByText('cardRefund.reversedFirst')).toBeInTheDocument()
+    expect(screen.queryByText('cardRefund.nadie.inProcess')).toBeNull()
+  })
+
   it('hz:866db0a4:D9: si el banco lo regresa con la ventana abierta, el SERVIDOR lo rechaza, se dice y el formulario se quita', async () => {
     const message = 'El banco regresó un reembolso de $30.00 de este pedido.'
     listCardRefunds.mockResolvedValueOnce([
