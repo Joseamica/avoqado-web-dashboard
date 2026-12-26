@@ -331,6 +331,25 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     await waitFor(() => expect(foto()).toHaveAttribute('src', A))
   })
 
+  it('una lectura vieja que llega un instante antes de la confirmación no regresa la foto anterior', async () => {
+    const qc = renderFicha()
+    await waitFor(() => expect(foto()).toBeInTheDocument())
+    await subirFoto()
+    await waitFor(() => expect(nube.subidas).toHaveLength(1))
+    await act(() => nube.subidas[0].complete())
+    let contestar!: (p: object) => void
+    svc.updateProduct.mockReturnValueOnce(new Promise(si => (contestar = si)))
+    svc.getProduct.mockRejectedValue(new Error('sin red')) // la relectura falla
+    const nueva = (await guardado(1)).imageUrl
+    await act(async () => {
+      qc.setQueryData(['product', 'v1', 'p1'], producto({ imageUrl: A }), { updatedAt: Date.now() + 5 })
+      contestar(producto({ imageUrl: nueva }))
+    })
+    await waitFor(() => expect(svc.getProduct).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(boton('products.create.delete')).toBeEnabled())
+    expect(foto()).toHaveAttribute('src', nueva)
+  })
+
   it('una foto subida mientras se confirma «Eliminar» la anterior no se pierde', async () => {
     let confirmar!: (v: object) => void
     api.patch.mockReturnValue(new Promise(si => (confirmar = si)))

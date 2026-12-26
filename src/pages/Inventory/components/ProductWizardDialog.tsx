@@ -1691,7 +1691,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
             revisandoAccesoDeInventario ||
             lecturasDeEdicion.some(q => q.data === undefined) ||
             uploading ||
-            !!imageForCrop
+            (!!imageForCrop && !esVariante)
           }
         >
           {(isLoading || isInitialLoadingEdit || revisandoAccesoDeInventario) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

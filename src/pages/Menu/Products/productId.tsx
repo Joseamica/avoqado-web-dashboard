@@ -234,7 +234,7 @@ export default function ProductId() {
       })
       // Ya guardada, la foto deja de estar pendiente. No se toca la ficha en memoria: rellenaría el formulario y borraría lo tecleado mientras.
       if (formValues.fotoPorGuardar) {
-        setFotoEnServidor({ url: formValues.fotoPorGuardar, sobre: dataUpdatedAt })
+        confirmarFoto(formValues.fotoPorGuardar)
         quitarPendiente(formValues.fotoPorGuardar)
       }
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
@@ -282,7 +282,7 @@ export default function ProductId() {
     onSuccess: (_data, pendiente) => {
       // Hasta que el SERVIDOR confirma: si falla, la foto sigue ahí y se ve. Y sólo la que había al tocar «Eliminar», no otra subida después.
       quitarPendiente(pendiente)
-      setFotoEnServidor({ url: null, sobre: dataUpdatedAt })
+      confirmarFoto(null)
       toast({
         title: t('products.detail.toasts.imageDeleted'),
         description: t('products.detail.toasts.imageDeletedDesc'),
@@ -361,6 +361,9 @@ export default function ProductId() {
   const fotoPorGuardar = esVariante ? null : imageUrl
   // Lo último que el SERVIDOR confirmó sobre la foto. Vale hasta la siguiente lectura de la ficha, que puede tardar o fallar.
   const [fotoEnServidor, setFotoEnServidor] = useState<{ url: string | null; sobre: number } | null>(null)
+  // La hora se toma del almacén y no de lo ya pintado: una lectura anterior puede haber llegado un instante antes de esta confirmación.
+  const confirmarFoto = (url: string | null) =>
+    setFotoEnServidor({ url, sobre: queryClient.getQueryState(['product', venueId, productId])?.dataUpdatedAt ?? 0 })
   const quitarPendiente = (url: string | null) => setImageUrl(actual => (actual === url ? null : actual))
   // Se guardó pero se perdió la respuesta: al releer, el SERVIDOR ya la trae.
   useEffect(() => {

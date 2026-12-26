@@ -206,7 +206,11 @@ describe('ProductWizardDialog: la foto al editar (hz:15ec4b14:D1)', () => {
   })
 
   it.each([
-    ['el inventario falla después', () => inventory.productWizardApi.configureSimpleStock.mockRejectedValueOnce(new Error('sin red')), true],
+    [
+      'el inventario falla después',
+      () => inventory.productWizardApi.configureSimpleStock.mockRejectedValueOnce(new Error('sin red')),
+      true,
+    ],
     ['se pierde la respuesta', () => http.put.mockRejectedValueOnce(new Error('sin red')), false],
   ])('%s: si la persona quita la foto recién guardada, el segundo intento sí la quita', async (_caso, fallar, conInventario) => {
     http.get.mockResolvedValue({ data: { data: { ...existingProduct, imageUrl: null } } })
