@@ -37,7 +37,7 @@ const enviar = () => screen.queryByRole('button', { name: es.drawer.actions.send
 beforeEach(() => m.post.mockClear())
 
 describe('OrderActionsSheet · Enviar ticket', () => {
-  it('sin ver pagos (p. ej. cocina) no sale, y el resto del menú sigue', () => {
+  it('sin «Ver pagos y transacciones» no sale, y el resto del menú sigue', () => {
     m.permisos = ['orders:read']
     abrir()
     expect(enviar()).not.toBeInTheDocument()
