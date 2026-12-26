@@ -73,6 +73,7 @@ import {
   orderCardsForTab,
   orderTabCountsPorPestana,
   statusesDelListado,
+  type OrdersSummaryData,
 } from './orderSummary'
 import { describeOrderMutationError } from './orderMutationError'
 import { conAnuladosAlBorrar, conAnuladosEnLaConsulta, parametrosDePedidos, pedidosDesdeLaDireccion } from './pedidosDesdeLaDireccion'
@@ -90,6 +91,13 @@ interface Table {
     id: string
     name: string
   }
+}
+
+/** Una página del listado. La primera trae el resumen leído junto con sus filas; sin él, ese resumen falló. */
+type PaginaDePedidos = {
+  data: Order[]
+  meta?: { total?: number; totalPages?: number; page?: number }
+  resumen?: OrdersSummaryData
 }
 
 export default function Orders() {
@@ -281,14 +289,21 @@ export default function Orders() {
     totalFilter,
     tipFilter,
   }
+  // 🔴 El resumen de la pestaña ABIERTA lo trae su lista, en la misma lectura que las filas (abajo, `listQuery`): pedidos por separado, una
+  // cuenta cobrada en medio dejaba «1» arriba y la lista vacía (founder, 26-dic: «A: pedirlos juntos»). Aquí se piden solos los de las
+  // demás pestañas; el general, además, siempre que confirme «Con productos anulados».
+  const opcionesDelGeneral = resumenDePedidos(venueId, filtrosDelResumen, conAnulados)
+  const opcionesDeCancelados = resumenDeCancelados(venueId, filtrosDelResumen)
+  const opcionesDeActivos = resumenDeActivos(venueId, filtrosDelResumen, conAnulados)
   const summaryQuery = useQuery({
-    ...resumenDePedidos(venueId, filtrosDelResumen, conAnulados),
+    ...opcionesDelGeneral,
+    enabled: conAnulados || activeStatusTab === 'active' || activeStatusTab === 'cancelled',
     // Con el filtro, la confirmación sale de una respuesta de AHORA (abajo): una llave ya guardada se vuelve a preguntar siempre.
     staleTime: conAnulados ? 0 : 30 * 1000,
     retry: 1,
     refetchOnWindowFocus: false,
   })
-  const { data: ordersSummary, refetch: refetchSummary } = summaryQuery
+  const { data: ordersSummary } = summaryQuery
   // Lo que se PINTA (números de las pestañas y tarjetas). Con el filtro, una respuesta sin la marca `withVoids: true` (un SERVIDOR
   // anterior lo ignora; el Resumen de ventas pudo guardarla en esta misma entrada) traería los números de TODAS las cuentas: no se
   // pinta, se ve como mientras carga (Codex A r3 · R1). Con la marca sí, aunque venga guardada: es el número que el renglón enseñó.
@@ -321,6 +336,48 @@ export default function Orders() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conAnulados, resumenVigente])
 
+  // hz:e9a77248:D4: los `groups` de arriba nunca traen CANCELLED (el SERVIDOR las deja fuera sin estados): el número y las
+  // tarjetas de «Cancelados» salen de este resumen, con los mismos filtros salvo el de estado (en esa pestaña manda la pestaña).
+  // La llave empieza con ['orders-summary', venueId]: las mutaciones de esta página ya la refrescan.
+  // 🔴 Nunca lleva `withVoids` (hz:e9a77248:A): la pestaña «Cancelados» suspende ese filtro, así que su número es el mismo que enseña
+  // al tocarla, desde cualquier pestaña y con el filtro prendido o no.
+  const cancelledSummaryQuery = useQuery({
+    ...opcionesDeCancelados,
+    enabled: activeStatusTab !== 'cancelled',
+    staleTime: 30 * 1000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
+  const { data: cancelledSummary } = cancelledSummaryQuery
+  // hz:15ec4b14:D2: lo mismo con «Activos» y las cuentas en «Pendiente». Éste sí lleva `withVoids` (ahí el filtro se aplica) y, sin la
+  // marca del SERVIDOR, no se pinta, igual que el general.
+  const activeSummaryQuery = useQuery({
+    ...opcionesDeActivos,
+    enabled: activeStatusTab !== 'active',
+    staleTime: 30 * 1000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
+  const activeSummary = conAnulados && activeSummaryQuery.data?.withVoids !== true ? undefined : activeSummaryQuery.data
+  // El resumen de la pestaña abierta. Se guarda en la misma entrada que leen las demás pestañas y el Resumen de ventas.
+  const [opcionesDeLaPestana, guardadoDeLaPestana] =
+    activeStatusTab === 'cancelled'
+      ? ([opcionesDeCancelados, cancelledSummary] as const)
+      : activeStatusTab === 'active'
+        ? ([opcionesDeActivos, activeSummary] as const)
+        : ([opcionesDelGeneral, resumenMostrable] as const)
+  // Uno que ya iba en camino pudo contar antes de un cobro que la lista sí trae: se pide otra vez, y quien lo esperaba recibe el nuevo
+  // (`silent`, sin soltar el turno entre las dos llamadas) (Codex D2 r3 · H2).
+  const leerResumenDeLaPestana = () => {
+    void queryClient.cancelQueries({ queryKey: opcionesDeLaPestana.queryKey, exact: true }, { silent: true })
+    return queryClient.fetchQuery<OrdersSummaryData>({
+      queryKey: opcionesDeLaPestana.queryKey,
+      queryFn: opcionesDeLaPestana.queryFn as () => Promise<OrdersSummaryData>,
+      staleTime: 0,
+      retry: 1,
+    })
+  }
+
   // TODOS los filtros (también la pestaña, el importe y la propina: hz:0dc01bdd:D7) los aplica el SERVIDOR, para que la lista, su
   // total y el archivo exportado traigan las mismas ventas. Infinite query stitches pages 1, 2, 3... on scroll/load-more.
   const listQuery = useInfiniteQuery({
@@ -338,25 +395,35 @@ export default function Orders() {
       tipFilter,
     ],
     initialPageParam: 1,
-    queryFn: async ({ pageParam }): Promise<{ data: Order[]; meta?: { total?: number; totalPages?: number; page?: number } }> => {
-      if (ningunaVenta) return { data: [], meta: { total: 0 } }
-      const response = await orderService.getOrders(
-        venueId,
-        { pageIndex: (pageParam as number) - 1, pageSize: PAGE_SIZE },
-        {
-          statuses: listStatuses,
-          types: typeFilter.length > 0 ? typeFilter : undefined,
-          tableIds: tableFilter.length > 0 ? tableFilter : undefined,
-          staffIds: waiterFilter.length > 0 ? waiterFilter : undefined,
-          search: debouncedSearchTerm || undefined,
-          startDate: dateRange.from.toISOString(),
-          endDate: dateRange.to.toISOString(),
-          withVoids: conAnulados || undefined,
-          total: totalFilter,
-          tip: tipFilter,
-        },
-      )
-      return response
+    queryFn: async ({ pageParam }): Promise<PaginaDePedidos> => {
+      const filas: Promise<PaginaDePedidos> = ningunaVenta
+        ? Promise.resolve({ data: [], meta: { total: 0 } })
+        : orderService.getOrders(
+            venueId,
+            { pageIndex: (pageParam as number) - 1, pageSize: PAGE_SIZE },
+            {
+              statuses: listStatuses,
+              types: typeFilter.length > 0 ? typeFilter : undefined,
+              tableIds: tableFilter.length > 0 ? tableFilter : undefined,
+              staffIds: waiterFilter.length > 0 ? waiterFilter : undefined,
+              search: debouncedSearchTerm || undefined,
+              startDate: dateRange.from.toISOString(),
+              endDate: dateRange.to.toISOString(),
+              withVoids: conAnulados || undefined,
+              total: totalFilter,
+              tip: tipFilter,
+            },
+          )
+      if (pageParam !== 1) return filas
+      // Si sólo falla el resumen, las filas se ven igual y las tarjetas dicen «Reintentar».
+      const [pagina, resumen] = await Promise.all([filas, leerResumenDeLaPestana().catch(() => undefined)])
+      if (conAnulados && resumen && resumen.withVoids !== true) {
+        // El SERVIDOR ya no entiende el filtro y estas filas son todas: no se enseñan, y se le vuelve a preguntar al general, que es quien
+        // lo quita (Codex D2 r3 · H5).
+        void queryClient.invalidateQueries({ queryKey: opcionesDelGeneral.queryKey, exact: true })
+        throw new Error('withVoids sin confirmar')
+      }
+      return { ...pagina, resumen }
     },
     getNextPageParam: (lastPage, allPages) => {
       const loadedSoFar = allPages.reduce((sum, p) => sum + (p.data?.length || 0), 0)
@@ -371,12 +438,31 @@ export default function Orders() {
   })
   const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
 
+  /** Las tarjetas de un resumen, sólo con los estados que pide la lista. */
+  const tarjetasDe = useCallback(
+    (resumen: OrdersSummaryData | undefined) =>
+      orderCardsForTab(
+        resumen?.filteredGroups.filter(g => !listStatuses || listStatuses.includes(g.status)),
+        'all',
+      ),
+    [listStatuses],
+  )
+  // Una lista guardada de antes, mientras se relee (o si no se pudo), sólo se enseña si cuenta lo mismo que la pestaña: «Activos 1» volvía
+  // a 0 al tocarla (Codex D2 r3 · H3). Ya releída, manda ella.
+  const listaVieja =
+    data !== undefined &&
+    guardadoDeLaPestana !== undefined &&
+    (!listQuery.isFetchedAfterMount || listQuery.isError) &&
+    data.pages[0]?.meta?.total !== tarjetasDe(guardadoDeLaPestana).count
+  const paginas = esperandoAnulados || listaVieja ? undefined : data?.pages
+  const primeraPagina = paginas?.[0]
+
   // Flat list of loaded orders across all pages — fed to DataTable.
   const ordersLoaded = useMemo<Order[]>(() => {
-    return (data?.pages?.flatMap(p => p.data || []) as Order[]) ?? []
-  }, [data])
+    return (paginas?.flatMap(p => p.data || []) as Order[]) ?? []
+  }, [paginas])
 
-  const totalDeLaLista = data?.pages?.[0]?.meta?.total
+  const totalDeLaLista = primeraPagina?.meta?.total
   const totalOrders = totalDeLaLista || 0
 
   // Query for tables (SUPERADMIN edit dropdown)
@@ -430,52 +516,6 @@ export default function Orders() {
     refetchOnWindowFocus: false,
   })
   const { data: filterOptionsData } = filterOptionsQuery
-
-  // hz:e9a77248:D4: los `groups` de arriba nunca traen CANCELLED (el SERVIDOR las deja fuera sin estados): el número y las
-  // tarjetas de «Cancelados» salen de este resumen, con los mismos filtros salvo el de estado (en esa pestaña manda la pestaña).
-  // La llave empieza con ['orders-summary', venueId]: las mutaciones de esta página ya la refrescan.
-  // 🔴 Nunca lleva `withVoids` (hz:e9a77248:A): la pestaña «Cancelados» suspende ese filtro, así que su número es el mismo que enseña
-  // al tocarla, desde cualquier pestaña y con el filtro prendido o no.
-  const cancelledSummaryQuery = useQuery({
-    ...resumenDeCancelados(venueId, filtrosDelResumen),
-    staleTime: 30 * 1000,
-    retry: 1,
-    refetchOnWindowFocus: false,
-  })
-  const { data: cancelledSummary } = cancelledSummaryQuery
-  // hz:15ec4b14:D2: lo mismo con «Activos» y las cuentas en «Pendiente». Éste sí lleva `withVoids` (ahí el filtro se aplica) y, sin la
-  // marca del SERVIDOR, no se pinta, igual que el general.
-  const activeSummaryQuery = useQuery({
-    ...resumenDeActivos(venueId, filtrosDelResumen, conAnulados),
-    staleTime: 30 * 1000,
-    retry: 1,
-    refetchOnWindowFocus: false,
-  })
-  const activeSummary = conAnulados && activeSummaryQuery.data?.withVoids !== true ? undefined : activeSummaryQuery.data
-  // El resumen propio de la pestaña abierta, si lo tiene: de él salen sus tarjetas y su «Reintentar».
-  const resumenPropio =
-    activeStatusTab === 'cancelled'
-      ? { query: cancelledSummaryQuery, data: cancelledSummary }
-      : activeStatusTab === 'active'
-        ? { query: activeSummaryQuery, data: activeSummary }
-        : null
-  // La lista se relee sola (al cambiar de pestaña, al volver a la ventana) y sus totales no: una cuenta recién cobrada se iba de la lista
-  // de «Activos» y seguía sumando en las tarjetas. Si la lista trae datos más nuevos, se releen también (hz:15ec4b14:D2).
-  const resumenDeLaPestana = resumenPropio?.query ?? summaryQuery
-  useEffect(() => {
-    const leido = resumenDeLaPestana.dataUpdatedAt
-    // Pedidos a la vez llegan casi juntos: menos de un segundo no es «más nueva».
-    if (leido > 0 && listQuery.dataUpdatedAt - leido > 1_000) void resumenDeLaPestana.refetch()
-    // Al llegar la lista o al cambiar de pestaña (dos pueden compartir lista, p. ej. con «Estado: Pendiente»). Con el resumen aquí, uno
-    // que falla se volvería a pedir sin parar.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listQuery.dataUpdatedAt, activeStatusTab])
-  // El resumen general manda en «Todos» y «Completados»; el propio, sólo en las tarjetas de su pestaña: si tarda o falla, ahí se dice
-  // (con «Reintentar») y las pestañas siguen a la mano (Codex D4 r1 #4 y r2 #4).
-  const isSummaryLoading = resumenMostrable === undefined && !falloDeCarga(summaryQuery)
-  const isSummaryError = resumenMostrable === undefined && falloDeCarga(summaryQuery)
-  // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin
-  // datos. `isSummaryLoading`/`isSummaryError` se calculan arriba; los del resumen propio, junto a sus tarjetas.
 
   const {
     statuses,
@@ -1018,13 +1058,8 @@ export default function Orders() {
     [resumenMostrable, activeSummary, cancelledSummary],
   )
 
-  // La pestaña ACTIVA dice el total de la MISMA respuesta que trae sus filas (el del pie) en cuanto llega, si esa petición lleva
-  // exactamente sus filtros: «Activos», «Cancelados» y «Todos» (los mismos estados que su resumen). «Completados» sigue con el número
-  // de su resumen. Mientras no llega (o con «Con productos anulados» sin confirmar, cuando la tabla espera), sigue el número de la
-  // caché compartida (Codex A r4 · R1).
-  // Tampoco mientras se relee una lista más vieja que su resumen: «Activos 1» volvía a 0 un momento al tocarla (hz:15ec4b14:D2).
-  const listaMasVieja = listQuery.isRefetching && resumenDeLaPestana.dataUpdatedAt - listQuery.dataUpdatedAt > 1_000
-  const totalDeLaPestana = !esperandoAnulados && !listaMasVieja && activeStatusTab !== 'completed' ? totalDeLaLista : undefined
+  // La pestaña ACTIVA dice el total de la MISMA respuesta que trae sus filas (el del pie). Mientras no llega (o con «Con productos
+  // anulados» sin confirmar, cuando la tabla espera), el número de la caché compartida (Codex A r4 · R1).
   const orderStatusTabs = useMemo<StatusTab[]>(
     () => [
       // Sin el resumen general todavía, sin número (las pestañas ya no esperan a que cargue: Codex A r2 · R3).
@@ -1032,8 +1067,8 @@ export default function Orders() {
         value: 'all',
         label: t('statusTabs.all'),
         count:
-          activeStatusTab === 'all' && totalDeLaPestana !== undefined
-            ? totalDeLaPestana
+          activeStatusTab === 'all' && totalDeLaLista !== undefined
+            ? totalDeLaLista
             : resumenMostrable !== undefined
               ? statusTabCounts.all
               : undefined,
@@ -1042,22 +1077,27 @@ export default function Orders() {
         value: 'active',
         label: t('statusTabs.active'),
         count:
-          activeStatusTab === 'active' && totalDeLaPestana !== undefined
-            ? totalDeLaPestana
+          activeStatusTab === 'active' && totalDeLaLista !== undefined
+            ? totalDeLaLista
             : numeroDeLaPestana(statusTabCounts.active, activeSummary !== undefined, activeSummaryQuery.isError),
       },
       {
         value: 'completed',
         label: t('statusTabs.completed'),
-        count: resumenMostrable !== undefined ? statusTabCounts.completed : undefined,
+        count:
+          activeStatusTab === 'completed' && totalDeLaLista !== undefined
+            ? totalDeLaLista
+            : resumenMostrable !== undefined
+              ? statusTabCounts.completed
+              : undefined,
       },
       // Sin su resumen todavía, o si su última lectura falló, sin número: un «0» o uno viejo mentirían (hz:e9a77248:D4).
       {
         value: 'cancelled',
         label: t('statusTabs.cancelled'),
         count:
-          activeStatusTab === 'cancelled' && totalDeLaPestana !== undefined
-            ? totalDeLaPestana
+          activeStatusTab === 'cancelled' && totalDeLaLista !== undefined
+            ? totalDeLaLista
             : numeroDeLaPestana(statusTabCounts.cancelled, cancelledSummary !== undefined, cancelledSummaryQuery.isError),
       },
     ],
@@ -1070,21 +1110,25 @@ export default function Orders() {
       cancelledSummary,
       cancelledSummaryQuery.isError,
       activeStatusTab,
-      totalDeLaPestana,
+      totalDeLaLista,
     ],
   )
 
-  // Summary cards — sobre TODAS las órdenes filtradas (no sólo la página), con los filtros de
-  // monto ya aplicados por el servidor (`filteredGroups`) y la pestaña activa aplicada aquí.
-  const gruposDeLasTarjetas = (resumenPropio ? resumenPropio.data : resumenMostrable)?.filteredGroups
+  // Summary cards — sobre TODAS las órdenes filtradas (no sólo la página), con los filtros de monto ya aplicados por el servidor
+  // (`filteredGroups`): el resumen que llegó con las filas que se ven o, mientras no hay filas, el guardado.
+  const resumenDeLasTarjetas = primeraPagina ? primeraPagina.resumen : guardadoDeLaPestana
+  // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin datos.
+  const consultaDeLaTabla = esperandoAnulados ? summaryQuery : listQuery
+  const tarjetasSinLeer =
+    resumenDeLasTarjetas === undefined && (primeraPagina ? !listQuery.isFetching || isFetchingNextPage : falloDeCarga(consultaDeLaTabla))
   const orderSummaryCards = useMemo<SummaryCardItem[]>(() => {
-    const { count, total, avgTicket } = orderCardsForTab(gruposDeLasTarjetas, activeStatusTab)
+    const { count, total, avgTicket } = tarjetasDe(resumenDeLasTarjetas)
     return [
       { label: t('summaryCards.orders'), value: count, format: 'number' as const },
       { label: t('summaryCards.total'), value: total, format: 'currency' as const },
       { label: t('summaryCards.avgTicket'), value: avgTicket, format: 'currency' as const },
     ]
-  }, [gruposDeLasTarjetas, activeStatusTab, t])
+  }, [resumenDeLasTarjetas, tarjetasDe, t])
 
   // Columns offered in the ExportDialog. Server resolves each id to a value.
   const exportColumns = useMemo<ExportColumnOption[]>(
@@ -1159,33 +1203,20 @@ export default function Orders() {
         </div>
       </div>
 
-      {resumenMostrable !== undefined && <AvisoDeCarga query={summaryQuery} hayDatos />}
+      {(activeStatusTab === 'active' || activeStatusTab === 'cancelled') && resumenMostrable !== undefined && (
+        <AvisoDeCarga query={summaryQuery} hayDatos />
+      )}
       {/* Las pestañas NUNCA esperan al resumen general (cargando o con «Reintentar»): sólo sus números (Codex A r2 · R3). */}
       <StatusFilterTabs tabs={orderStatusTabs} activeTab={activeStatusTab} onTabChange={setActiveStatusTab} className="mb-4" />
-      {resumenPropio ? (
-        <>
-          {resumenPropio.data !== undefined && <AvisoDeCarga query={resumenPropio.query} hayDatos />}
-          <SummaryQueryBoundary
-            isLoading={resumenPropio.data === undefined && !falloDeCarga(resumenPropio.query)}
-            isError={resumenPropio.data === undefined && falloDeCarga(resumenPropio.query)}
-            message={t('summaryUnavailable')}
-            retryLabel={tCommon('retry')}
-            onRetry={() => void resumenPropio.query.refetch()}
-          >
-            <SummaryCards cards={orderSummaryCards} className="mb-4" />
-          </SummaryQueryBoundary>
-        </>
-      ) : (
-        <SummaryQueryBoundary
-          isLoading={isSummaryLoading}
-          isError={isSummaryError}
-          message={t('summaryUnavailable')}
-          retryLabel={tCommon('retry')}
-          onRetry={() => void refetchSummary()}
-        >
-          <SummaryCards cards={orderSummaryCards} className="mb-4" />
-        </SummaryQueryBoundary>
-      )}
+      <SummaryQueryBoundary
+        isLoading={resumenDeLasTarjetas === undefined && !tarjetasSinLeer}
+        isError={tarjetasSinLeer}
+        message={t('summaryUnavailable')}
+        retryLabel={tCommon('retry')}
+        onRetry={() => void consultaDeLaTabla.refetch()}
+      >
+        <SummaryCards cards={orderSummaryCards} className="mb-4" />
+      </SummaryQueryBoundary>
 
       {/* Pay-Later Alert Banner - Uses backend data for accurate counts */}
       {puedeVerPorCobrar && payLaterSummary && payLaterSummary.total_count > 0 && (
@@ -1214,11 +1245,12 @@ export default function Orders() {
       <DataTable
         // Esperando la confirmación de «Con productos anulados»: la tabla carga; si el resumen falló, el aviso (con «Reintentar»)
         // es el suyo y no un «sin resultados».
-        query={esperandoAnulados ? summaryQuery : listQuery}
+        // Con una lista vieja que no se pudo releer, tampoco: dice que no cargó.
+        query={listaVieja ? { ...listQuery, data: undefined } : consultaDeLaTabla}
         data={sortedData}
         rowCount={totalOrders}
         columns={filteredColumns}
-        isLoading={isLoading || (esperandoAnulados && !falloDeCarga(summaryQuery))}
+        isLoading={isLoading || ((esperandoAnulados || listaVieja) && !falloDeCarga(consultaDeLaTabla))}
         enableSearch={false}
         showColumnCustomizer={false}
         tableId="orders:main"

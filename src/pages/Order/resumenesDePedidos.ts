@@ -97,7 +97,7 @@ export function resumenDeActivos(venueId: string, f: FiltrosDelResumen, conAnula
     queryKey: [
       ...prefijoDeResumenes(venueId),
       'activos',
-      f.statusFilter,
+      statuses,
       f.typeFilter,
       f.tableFilter,
       f.waiterFilter,
