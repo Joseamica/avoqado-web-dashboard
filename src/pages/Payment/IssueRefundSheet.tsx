@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/hooks/use-toast'
@@ -21,21 +22,39 @@ import { Currency } from '@/utils/currency'
 import { importeIlegible, leerImporte } from '@/utils/leerNumero'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Minus, Plus, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { textoDelServidorEnIdioma } from '@/pages/GiftCards/giftCardText'
 import { quedoEnDuda } from '@/pages/Commissions/envioUnico'
 import { esFolioDeOtraOperacion, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
+import {
+  mandarConLlave,
+  ponerDuda,
+  pudoSeguirEnCamino,
+  quedoSinRespuesta,
+  quitarDuda,
+  sigueEnCamino,
+  useDuda,
+} from '@/pages/OnlineOrdering/lib/devolucionEnDuda'
 import { paqueteDelFolioKey } from '@/services/creditPackFolio.service'
+import { refundPaymentToCard, type PaymentCardRefund } from '@/services/payment.service'
 import type { CreditoAlDevolver } from '@/types/onlineOrdering'
 import type { CasoDelReembolso } from './casoDelReembolso'
+import { codigoDelError, desenlace, faltaAnotar, releerElCobro, textoDelRechazo } from './reembolsoALaTarjeta'
 import { lineRefundAmount, lineRefundServiceCharge, type RefundableItem } from './refundAmount'
 import { cabeEnCentavos, propinaMarcadaPorDefecto, propinaQueCabe } from './refundTip'
 
 type Tab = 'items' | 'amount'
 type ItemStep = 'select' | 'restock' | 'confirm'
 type Reason = 'RETURNED_GOODS' | 'ACCIDENTAL_CHARGE' | 'CANCELLED_ORDER' | 'FRAUDULENT_CHARGE' | 'OTHER'
+
+/** hz:866db0a4:D5 · Hay otro reembolso de este cobro que la ventana no enseña: se cierra para revisarlo en el detalle y decidir otra vez. */
+const HAY_OTRO = new Set(['CARD_REFUND_IN_PROGRESS', 'PACK_NEW_REFUND', 'CARD_REFUND_REVERSAL_OPEN'])
+/** hz:866db0a4:D5 · A la tarjeta ya no se puede, no salió dinero: sólo queda anotarlo. */
+const SOLO_QUEDA_ANOTAR = new Set(['EXTERNAL_REFUND_DETECTED', 'CHARGED_WITH_OTHER_STRIPE_ACCOUNT', 'NOT_REFUNDABLE_TO_CARD'])
+/** hz:866db0a4:D5 · Lo que se mandó y todavía no se sabe en qué quedó: su llave y los reembolsos que se veían entonces. */
+type EnDuda = { attempt: { key: string }; vistas: string[] }
 
 interface IssueRefundSheetProps {
   venueId: string
@@ -86,6 +105,10 @@ interface IssueRefundSheetProps {
   onReintentarTope?: () => void
   /** Se cobró con tarjeta: aquí sólo se anota, y la ventana lo dice (hz:866db0a4:D2). Sin él, los textos de siempre. */
   caso?: CasoDelReembolso
+  /** hz:866db0a4:D5 · Liga de pago con Stripe: si el SERVIDOR dice que puede, se ofrece «A su tarjeta». Sin él, la ventana queda como siempre. */
+  cardRefund?: PaymentCardRefund
+  /** Los reembolsos de este cobro que se ven ahora (ids). La ventana se queda con los de cuando se abrió. */
+  reembolsosVistos?: string[]
   open: boolean
   onOpenChange: (open: boolean) => void
   onRefunded: () => void
@@ -106,7 +129,9 @@ export function IssueRefundSheet({
   orderId,
   topeSinLeer,
   onReintentarTope,
-  caso,
+  caso: comoSeCobro,
+  cardRefund,
+  reembolsosVistos,
   open,
   onOpenChange,
   onRefunded,
@@ -157,6 +182,33 @@ export function IssueRefundSheet({
   // Casilla «Incluir propina» del reembolso POR ARTÍCULOS. null = el cajero aún no la tocó (manda el
   // valor por defecto); true/false = su elección, que se respeta hasta cerrar la hoja.
   const [itemsTipManual, setItemsTipManual] = useState<boolean | null>(null)
+  // hz:866db0a4:D5: a dónde va el dinero. «Sólo anotarlo» es la ventana de siempre, con sus avisos (`caso`).
+  const [destino, setDestino] = useState<'CARD' | 'RECORD'>('CARD')
+  /**
+   * Lo que se decidió AL ABRIR: el detalle se relee solo, y si el banco regresa otro mientras tanto, el botón no puede pasar de «Reembolsar»
+   * a «Anotar» sin que nadie lo toque (el SERVIDOR lo rechaza y dice por qué).
+   */
+  const [vistos, setVistos] = useState({ open, ids: reembolsosVistos ?? [], aLaTarjeta: !!cardRefund?.available })
+  if (open !== vistos.open) setVistos({ open, ids: reembolsosVistos ?? [], aLaTarjeta: !!cardRefund?.available })
+  const seOfreceLaTarjeta = !!cardRefund && vistos.aLaTarjeta
+  const aSuTarjeta = seOfreceLaTarjeta && destino === 'CARD'
+  const caso = aSuTarjeta ? undefined : comoSeCobro
+  /** Stripe no completó uno y no deja mandar otro a esa tarjeta. Si el banco lo regresó y falta registrar cómo se lo devuelven, eso va primero. */
+  const hayUno = (...estados: string[]) => !!cardRefund && !cardRefund.available && cardRefund.refunds.some(r => estados.includes(r.status))
+  const avisoDeRebote = hayUno('REVERSED')
+    ? 'refund.card.reversalOpen'
+    : hayUno('RESOLVED', 'FAILED')
+      ? 'refund.card.reversalClosed'
+      : undefined
+  /** Por qué a la tarjeta no se puede (texto del SERVIDOR), con su botón para pasar a «Sólo anotarlo». */
+  const [noSePuede, setNoSePuede] = useState<{ texto: string; faltaAnotar?: number } | null>(null)
+  /** Si el SERVIDOR dijo cuánto regresó ya por su Stripe, se anota eso: con lo que había en la ventana se anotaría de más. */
+  const pasarASoloAnotar = () => {
+    setDestino('RECORD')
+    if (!noSePuede?.faltaAnotar) return
+    setTab('amount')
+    setAmountStr(noSePuede.faltaAnotar.toFixed(2))
+  }
 
   useEffect(() => {
     if (open) {
@@ -169,6 +221,8 @@ export function IssueRefundSheet({
       setReason('')
       setIncludeTip(true)
       setItemsTipManual(null)
+      setDestino('CARD')
+      setNoSePuede(null)
     }
   }, [open, lineas.length])
 
@@ -211,6 +265,22 @@ export function IssueRefundSheet({
    */
   const { llave: llaveDelReembolso, estrenar: estrenarLlave } = useLlaveDeLaVentana(open)
   const conCandado = useCandado()
+  /**
+   * hz:866db0a4:D5 · Nunca dos reembolsos lo decide el SERVIDOR: con los reembolsos que se veían AL ABRIR (`vistos`: el detalle se relee solo, y la
+   * lista fresca taparía el que se hizo y perdió su respuesta) y con la llave. Lo mandado sin respuesta se recuerda aunque la ventana se
+   * cierre: al reabrirla va con la misma llave y la misma lista, hasta que una respuesta diga en qué quedó.
+   */
+  const enDuda = useDuda<EnDuda>(venueId, paymentId)
+  /** Tras releer el pago ya hay uno que no estaba: casi siempre es el que perdió su respuesta. Se revisa, no se manda otra vez. */
+  const yaAparecioOtro = !!enDuda && (reembolsosVistos ?? []).some(id => !enDuda.vistas.includes(id))
+  // La respuesta puede llegar con la ventana ya cerrada: lo que sólo se pinta en ella va en un aviso.
+  const abierta = useRef(open)
+  useEffect(() => {
+    abierta.current = open
+    return () => {
+      abierta.current = false
+    }
+  }, [open])
 
   const armarCuerpo = (): Record<string, unknown> => {
       const body: Record<string, unknown> = { reason }
@@ -235,54 +305,81 @@ export function IssueRefundSheet({
   }
 
   const refundMutation = useMutation({
-    mutationFn: async ({ body }: { body: Record<string, unknown> }) => {
-      const res = await api.post(
-        `/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refund`,
-        body,
-      )
-      return res.data
-    },
-    onSuccess: () => {
+    mutationFn: async ({ body, aSuTarjeta, key }: { body: Record<string, unknown>; aSuTarjeta: boolean; key: string; otraVez: boolean }) =>
+      mandarConLlave(key, async () => {
+        if (aSuTarjeta) return refundPaymentToCard(venueId, paymentId, body)
+        await api.post(
+          `/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refund`,
+          body,
+        )
+      }),
+    onSuccess: (aLaTarjeta, { key, otraVez }) => {
       // Confirmado: lo siguiente en esta hoja (aunque sea idéntico) es otro reembolso.
       estrenarLlave()
-      toast({
-        title: caso
-          ? t('refund.recordOnly.success', { defaultValue: 'Reembolso anotado' })
-          : t('refund.success', { defaultValue: 'Reembolso emitido' }),
-      })
-      queryClient.invalidateQueries({ queryKey: ['payment', paymentId] })
-      queryClient.invalidateQueries({ queryKey: ['refunds', paymentId] })
-      queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
+      quitarDuda(venueId, paymentId, key)
+      void releerElCobro(queryClient, venueId, paymentId)
+      if (aLaTarjeta) {
+        const quedo = aLaTarjeta.status === 'UNKNOWN' ? 'enCamino' : desenlace({ status: aLaTarjeta.cardRefundStatus })
+        const fallo = quedo === 'fallo'
+        toast({
+          title: t(`refund.card.outcome.${quedo}.title`),
+          description: t(aLaTarjeta.replay && otraVez && !fallo ? 'refund.card.replay' : `refund.card.outcome.${quedo}.description`),
+          ...(fallo ? { variant: 'destructive' as const } : {}),
+        })
+        // No salió dinero: la ventana se queda llena para intentarlo otra vez o sólo anotarlo.
+        if (fallo) return
+      } else {
+        toast({
+          title: comoSeCobro
+            ? t('refund.recordOnly.success', { defaultValue: 'Reembolso anotado' })
+            : t('refund.success', { defaultValue: 'Reembolso emitido' }),
+        })
+      }
       // El tope del paquete salió del folio: tras reembolsar ya es otro.
       if (orderId) queryClient.invalidateQueries({ queryKey: paqueteDelFolioKey(venueId, orderId) })
       onRefunded()
     },
-    onError: (err: any) => {
+    onError: (err: any, { aSuTarjeta, key }) => {
+      const codigo = codigoDelError(err)
+      const delServidor = cardRefund ? textoDelRechazo(err, t, tGiftCards) : textoDelServidorEnIdioma(err, tGiftCards)
+      const sinConfirmar = delServidor === undefined && quedoEnDuda(err)
+      if (cardRefund) {
+        // Un rechazo no dice qué pasó con otra petición de esta llave que sigue en camino o se quedó sin respuesta. Los que cuentan que ya
+        // hay otro reembolso, sí: se revisa en el detalle y lo que siga es otra operación.
+        if (sinConfirmar) quedoSinRespuesta(key)
+        else if (HAY_OTRO.has(codigo ?? '') || esFolioDeOtraOperacion(err) || !(sigueEnCamino(key) || pudoSeguirEnCamino(key)))
+          quitarDuda(venueId, paymentId, key)
+        void releerElCobro(queryClient, venueId, paymentId)
+      }
       // D1: la llave NO se estrena (en duda, reintentar aquí no duplica). Si el servidor dice que esta llave ya es de un reembolso
       // con otros datos, lo primero sí entró: se dice en llano y se releen los reembolsos.
       if (esFolioDeOtraOperacion(err)) {
         toast({
-          title: t('refund.alreadyIssuedTitle', { defaultValue: 'Ya se había emitido un reembolso' }),
-          description: t('refund.alreadyIssued', {
-            defaultValue:
-              'Desde esta ventana ya se emitió un reembolso con otros datos (el que no se pudo confirmar sí entró). Revisa los reembolsos de este pago; si necesitas otro, cierra y vuelve a abrir esta ventana.',
-          }),
+          // A la tarjeta, que se haya mandado no dice que haya salido: el banco pudo rechazarlo.
+          title: cardRefund
+            ? t('refund.card.alreadySentTitle')
+            : t('refund.alreadyIssuedTitle', { defaultValue: 'Ya se había emitido un reembolso' }),
+          description: cardRefund
+            ? t('refund.card.alreadySent')
+            : t('refund.alreadyIssued', {
+                defaultValue:
+                  'Desde esta ventana ya se emitió un reembolso con otros datos (el que no se pudo confirmar sí entró). Revisa los reembolsos de este pago; si necesitas otro, cierra y vuelve a abrir esta ventana.',
+              }),
           variant: 'destructive',
         })
-        queryClient.invalidateQueries({ queryKey: ['payment', paymentId] })
-        queryClient.invalidateQueries({ queryKey: ['refunds', paymentId] })
-        queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
+        void releerElCobro(queryClient, venueId, paymentId)
         return
       }
-      const delServidor = textoDelServidorEnIdioma(err, tGiftCards)
-      const sinConfirmar = delServidor === undefined && quedoEnDuda(err)
-      const codigo = err?.response?.data?.code
+      if (aSuTarjeta && delServidor && SOLO_QUEDA_ANOTAR.has(codigo ?? '') && abierta.current) {
+        setNoSePuede({ texto: delServidor, faltaAnotar: faltaAnotar(err) })
+        return
+      }
       const irAlPedido: string | undefined = codigo === 'ONLINE_ORDER_REFUND_VIA_ONLINE_ORDERS' || codigo === 'PACK_MONEY_RESERVED' ? orderHref : undefined
       const irAlPedidoTexto = t('refund.goToOrder', { defaultValue: 'Ver la cuenta' })
       toast({
         title: sinConfirmar
           ? t('refund.errorUnknownTitle', { defaultValue: 'Reembolso sin confirmar' })
-          : caso
+          : comoSeCobro && !aSuTarjeta
             ? t('refund.recordOnly.error', { defaultValue: 'No se pudo anotar el reembolso' })
             : t('refund.error', { defaultValue: 'No se pudo emitir el reembolso' }),
         // Los rechazos de tarjetas de regalo llegan en español con su `code`: con el panel en otro idioma, su traducción.
@@ -305,18 +402,25 @@ export function IssueRefundSheet({
       if (codigo === 'PACK_MONEY_RESERVED') {
         // Los números de la pantalla (el tope del folio y los saldos del pago) ya no valen: se vuelven a leer y la hoja enseña «Leyendo…»
         // hasta tener el máximo de ahora.
-        queryClient.invalidateQueries({ queryKey: ['payment', paymentId] })
-        queryClient.invalidateQueries({ queryKey: ['refunds', paymentId] })
-        queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
+        void releerElCobro(queryClient, venueId, paymentId)
         if (orderId) queryClient.invalidateQueries({ queryKey: paqueteDelFolioKey(venueId, orderId) })
       }
+      if (cardRefund && HAY_OTRO.has(codigo ?? '')) onOpenChange(false)
     },
   })
 
   /** D1: manda el reembolso con la llave de esta hoja; el candado frena el doble clic. */
   const reembolsar = () =>
     conCandado(async () => {
-      await refundMutation.mutateAsync({ body: { ...armarCuerpo(), idempotencyKey: llaveDelReembolso } }).catch(() => undefined)
+      const key = enDuda?.attempt.key ?? llaveDelReembolso
+      const body = { ...armarCuerpo(), idempotencyKey: key }
+      if (cardRefund) {
+        const duda: EnDuda = { attempt: { key }, vistas: enDuda?.vistas ?? vistos.ids }
+        ponerDuda(venueId, paymentId, duda) // ANTES de mandar
+        Object.assign(body, { devolucionesVistas: duda.vistas })
+      }
+      setNoSePuede(null)
+      await refundMutation.mutateAsync({ body, aSuTarjeta, key, otraVez: !!enDuda }).catch(() => undefined)
     })
 
   const reasons: { value: Reason; label: string }[] = [
@@ -435,12 +539,51 @@ export function IssueRefundSheet({
 
         {/* Body */}
         <div className="px-6 py-6 space-y-5 max-h-[60vh] overflow-y-auto">
+          {/* Antes del aviso de «sólo se anota»: así las opciones no se mueven al elegir. */}
+          {seOfreceLaTarjeta && (tab === 'amount' || itemStep === 'confirm') && (
+            <RadioGroup
+              value={destino}
+              onValueChange={v => (v === 'RECORD' ? pasarASoloAnotar() : setDestino('CARD'))}
+              aria-label={t('refund.card.question')}
+              data-tour="payment-refund-destination"
+            >
+              <label className={OPCION}>
+                <RadioGroupItem value="CARD" className="mt-0.5 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block font-medium">
+                    {cardRefund.last4 ? t('refund.card.toCardLast4', { last4: cardRefund.last4 }) : t('refund.card.toCard')}
+                  </span>{' '}
+                  <span className="block text-muted-foreground">{t('refund.card.arrives')}</span>
+                </span>
+              </label>
+              <label className={OPCION}>
+                <RadioGroupItem value="RECORD" className="mt-0.5 shrink-0" />
+                <span className="min-w-0 font-medium">{t('refund.card.justRecord')}</span>
+              </label>
+            </RadioGroup>
+          )}
+          {/* En el cuerpo, que se recorre: en el pie, a 360 px empujaba el título y los botones fuera de la pantalla. */}
+          {aSuTarjeta && noSePuede && (
+            <div role="alert" ref={aLaVista} className="space-y-2 text-sm">
+              <p className="text-destructive">{noSePuede.texto}</p>
+              <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={pasarASoloAnotar}>
+                {noSePuede.faltaAnotar
+                  ? t('refund.card.recordWhatIsMissing', { amount: Currency(noSePuede.faltaAnotar) })
+                  : t('refund.card.justRecordShort')}
+              </Button>
+            </div>
+          )}
+          {enDuda && !refundMutation.isPending && (
+            <p role="status" className="text-sm">
+              {yaAparecioOtro ? t('refund.card.appeared') : t('refund.card.noAnswer')}
+            </p>
+          )}
           {caso && (
             <p
               role="note"
               className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-200"
             >
-              {t(`refund.recordOnly.notice.${caso}`, { defaultValue: '' })}
+              {avisoDeRebote ? t(avisoDeRebote) : t(`refund.recordOnly.notice.${caso}`, { defaultValue: '' })}
             </p>
           )}
           {creditoTexto && <p className="text-sm font-medium">{creditoTexto}</p>}
@@ -593,6 +736,10 @@ export function IssueRefundSheet({
     </Dialog>
   )
 }
+
+/** Fija a propósito: React la llama sólo cuando el aviso aparece, no en cada tecla. */
+const aLaVista = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' })
+const OPCION = 'flex items-start gap-3 rounded-lg border border-input px-4 py-3 text-sm cursor-pointer hover:bg-muted/50'
 
 // ==========================================================================
 // Step bodies

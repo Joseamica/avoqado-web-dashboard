@@ -26,10 +26,14 @@ export function casoDelReembolso(cobro: Cobro): CasoDelReembolso | undefined {
   if (/^online-order:.+:capture$/.test(cobro.idempotencyKey ?? '')) return undefined
   // El crédito de un cambio se devuelve como pagó la compra ORIGINAL (`exchangeChainRefund` del SERVIDOR), y ese dinero no lo manda nadie.
   if (cobro.tenderSystemKind === 'EXCHANGE_CREDIT') return 'CREDITO_DE_CAMBIO'
-  // Sale de la caja (aunque se anotara a mano con origen «Web»), o lo lleva Avoqado: tarjeta de regalo, saldo a favor, anticipo.
-  if (cobro.method === 'CASH' || cobro.tenderCountsAsCash || cobro.tenderSystemKind) return undefined
+  // Lo lleva Avoqado: tarjeta de regalo, saldo a favor, anticipo.
+  if (cobro.tenderSystemKind) return undefined
+  // Antes que el efectivo: un OXXO viejo se guardaba como `CASH`, y su dinero nunca estuvo en la caja.
+  if (cobro.ecommerceMerchant) return EN_LINEA[cobro.ecommerceMerchant.provider?.code ?? ''] ?? 'EN_LINEA'
+  // Sale de la caja, aunque se anotara a mano con origen «Web».
+  if (cobro.method === 'CASH' || cobro.tenderCountsAsCash) return undefined
   // `WEB` sin cuenta de cobro: se cobró en línea y esa cuenta ya se borró.
-  if (cobro.ecommerceMerchant || cobro.source === 'WEB') return EN_LINEA[cobro.ecommerceMerchant?.provider?.code ?? ''] ?? 'EN_LINEA'
+  if (cobro.source === 'WEB') return 'EN_LINEA'
   // Lo que ajusta la app (hoy, Uber) lo anota el SERVIDOR solo.
   if (cobro.source === 'DELIVERY_PLATFORM') return 'APP_DE_REPARTO'
   // La misma regla del SERVIDOR (`seDevuelveEnTerminal`): sólo la tarjeta que cobró nuestra terminal se devuelve en ella. Tarjeta = lo que

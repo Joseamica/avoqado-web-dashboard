@@ -212,7 +212,7 @@ describe('Devolver a la tarjeta', () => {
     listCardRefunds.mockResolvedValue([
       refund({ id: 'r1', status: 'RECORDED', amount: '50.00' }),
       refund({ id: 'r2', status: 'FAILED', amount: '30.00' }),
-      refund({ id: 'r3', status: 'REVERSED', amount: '20.00', reversal: reversal(null) }),
+      refund({ id: 'r3', status: 'RESOLVED', amount: '20.00', reversal: reversal('2026-11-02T19:00:00.000Z') }),
       refund({ id: 'r4', status: 'RESOLVED', amount: '10.00', reversal: reversal('2026-11-02T20:00:00.000Z') }),
       refund({ id: 'r5', status: 'PENDING', amount: '15.50', reason: 'OTHER' }),
     ])
@@ -229,10 +229,55 @@ describe('Devolver a la tarjeta', () => {
     expect(monto()).toHaveValue(104.5) // por omisión, lo que queda
   })
 
-  it('🔴 la pista dice lo mismo que el servidor: una revertida sigue contando en el libro; lo que falta se devuelve por otro medio', async () => {
-    listCardRefunds.mockResolvedValue([refund({ id: 'r1', status: 'REVERSED', amount: '30.00', reversal: reversal(null) })])
+  it('🔴 la pista dice lo mismo que el servidor: una que se devolvió por otro medio sigue contando en el libro', async () => {
+    listCardRefunds.mockResolvedValue([
+      refund({ id: 'r1', status: 'RESOLVED', amount: '30.00', reversal: reversal('2026-11-02T20:00:00.000Z') }),
+    ])
     await abrir()
     expect(screen.getByText(`cardRefund.upTo|${Currency(170)}`)).toBeInTheDocument()
+  })
+
+  it('hz:866db0a4:D9: con uno que el banco regresó sin cerrar no se ofrece otro: primero se registra; ya registrado, vuelve el formulario', async () => {
+    listCardRefunds.mockResolvedValueOnce([refund({ id: 'r1', status: 'REVERSED', amount: '30.00', reversal: reversal(null) })])
+    listCardRefunds.mockResolvedValue([
+      refund({ id: 'r1', status: 'RESOLVED', amount: '30.00', reversal: reversal('2026-11-02T20:00:00.000Z') }),
+    ])
+    resolveCardRefund.mockResolvedValue({ status: 'RESOLVED', replay: false })
+    await abrir()
+    const r1 = await screen.findByTestId('card-refund-r1')
+    expect(screen.getByText('cardRefund.reversedFirst')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'cardRefund.submit' })).toBeNull()
+    await userEvent.click(within(r1).getByRole('button', { name: 'cardRefund.other.transfer' }))
+    await userEvent.click(within(r1).getByRole('button', { name: 'cardRefund.other.confirmYes' }))
+    expect(await screen.findByRole('button', { name: 'cardRefund.submit' })).toBeInTheDocument()
+    expect(screen.queryByText('cardRefund.reversedFirst')).toBeNull()
+  })
+
+  it('hz:866db0a4:D9: con uno regresado y otro en camino, la ventana pide registrar el regresado', async () => {
+    listCardRefunds.mockResolvedValue([
+      refund({ id: 'r2', status: 'PENDING', amount: '50.00' }),
+      refund({ id: 'r1', status: 'REVERSED', amount: '30.00', reversal: reversal(null) }),
+    ])
+    await abrir()
+    expect(screen.getByText('cardRefund.reversedFirst')).toBeInTheDocument()
+    expect(screen.queryByText('cardRefund.nadie.inProcess')).toBeNull()
+  })
+
+  it('hz:866db0a4:D9: si el banco lo regresa con la ventana abierta, el SERVIDOR lo rechaza, se dice y el formulario se quita', async () => {
+    const message = 'El banco regresó un reembolso de $30.00 de este pedido.'
+    listCardRefunds.mockResolvedValueOnce([
+      refund({ id: 'r1', status: 'RECORDED', amount: '30.00', createdAt: '2026-11-01T10:00:00.000Z' }),
+    ])
+    listCardRefunds.mockResolvedValue([refund({ id: 'r1', status: 'REVERSED', amount: '30.00', reversal: reversal(null) })])
+    createCardRefund.mockRejectedValue(http(409, { code: 'CARD_REFUND_REVERSAL_OPEN', message }))
+    await abrir()
+    escribirMonto('50')
+    await motivo('OTHER')
+    await devolver()
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: message, variant: 'destructive' }))
+    expect(await screen.findByText('cardRefund.reversedFirst')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'cardRefund.submit' })).toBeNull()
+    expect(createCardRefund).toHaveBeenCalledTimes(1)
   })
 
   it('🔴 el monto viaja en PESOS como texto con 2 decimales, con la llave en el encabezado', async () => {
@@ -707,10 +752,6 @@ describe('Devolver a la tarjeta', () => {
 
   it.each([
     ['FAILED (no se devolvió)', { status: 'FAILED', createdAt: new Date(Date.now() - 2 * 60_000).toISOString() }],
-    [
-      'REVERSED (el banco la regresó)',
-      { status: 'REVERSED', reversal: reversal(null), createdAt: new Date(Date.now() - 2 * 60_000).toISOString() },
-    ],
     ['de hace más de 10 min', { status: 'RECORDED', createdAt: new Date(Date.now() - 11 * 60_000).toISOString() }],
     ['de otro monto', { status: 'RECORDED', amount: '40.00', createdAt: new Date(Date.now() - 2 * 60_000).toISOString() }],
   ])('una devolución %s no pide confirmar', async (_n, over) => {
@@ -1454,7 +1495,7 @@ describe('Devolver a la tarjeta', () => {
       [
         'regresada por el banco (REVERSED, sin pagar por otro medio)',
         refund({ id: 'r1', status: 'REVERSED', amount: '250.00', reversal: reversal(null) }),
-        'inbox.card.mark.reversed',
+        'cardRefund.reversedFirst',
       ],
       [
         'pagada por otro medio (RESOLVED)',
@@ -1466,7 +1507,7 @@ describe('Devolver a la tarjeta', () => {
       listCardRefunds.mockResolvedValue([fila])
       await abrir(nadieOrder({ status: 'COMPLETED' }), 'cardRefund.nadie.open')
       expect(screen.getByText(texto)).toBeInTheDocument()
-      for (const otro of ['cardRefund.nadie.inProcess', 'inbox.card.mark.reversed', 'cardRefund.nadie.nothingLeft']) {
+      for (const otro of ['cardRefund.nadie.inProcess', 'cardRefund.reversedFirst', 'cardRefund.nadie.nothingLeft']) {
         if (otro !== texto) expect(screen.queryByText(otro)).toBeNull()
       }
       // W7 (full-testing 21-nov): sin nada por devolver no queda un «Devolver $0.00» apagado; ni destinos, motivos o nota.

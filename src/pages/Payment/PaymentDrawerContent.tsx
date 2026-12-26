@@ -7,6 +7,7 @@
  */
 
 import api from '@/api'
+import { CardRefundNotices } from './components/CardRefundNotices'
 import { CorreoDelTicket } from './components/CorreoDelTicket'
 import { ExchangeLinksCard } from './components/ExchangeLinksCard'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -25,7 +26,7 @@ import { Currency } from '@/utils/currency'
 import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, Send } from 'lucide-react'
 import { DateTime } from 'luxon'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AddCustomerSheet, Customer, CustomerFormSheet } from './CustomerSheets'
@@ -35,6 +36,8 @@ import { RefundCreditNotePanel } from './RefundCreditNotePanel'
 import { refundableItemsFromOrder } from './refundAmount'
 import { correoValido } from '@/pages/GiftCards/giftCardText'
 import { useEstadoDelPaquete } from '@/pages/Order/paqueteDelFolio'
+import type { PaymentCardRefund } from '@/services/payment.service'
+import { cadaCuantoReleer, releerElCobro } from './reembolsoALaTarjeta'
 import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
@@ -90,6 +93,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     queryKey: ['payment', paymentId],
     queryFn: async () => (await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}`)).data,
     enabled: !!paymentId && !!venueId,
+    refetchInterval: q => cadaCuantoReleer(q.state.data?.cardRefund?.refunds),
   })
   const { data: payment, isLoading } = paymentQuery
 
@@ -118,6 +122,15 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const { data: refunds = [] } = refundsQuery
   // Sin leer los reembolsos, «lo que queda» saldría igual al total: no se ofrece reembolsar.
   const reembolsosSinLeer = refundsQuery.data === undefined
+
+  // hz:866db0a4:D5: con un reembolso en camino a la tarjeta no se ofrece otro. Cuando termina, sus reembolsos y la lista de Pagos cambian.
+  const cardRefund: PaymentCardRefund | undefined = payment?.cardRefund
+  const reembolsoEnCamino = cadaCuantoReleer(cardRefund?.refunds) !== false
+  const ibaEnCamino = useRef(false)
+  useEffect(() => {
+    if (ibaEnCamino.current && !reembolsoEnCamino && venueId) void releerElCobro(queryClient, venueId, paymentId)
+    ibaEnCamino.current = reembolsoEnCamino
+  }, [reembolsoEnCamino, queryClient, venueId, paymentId])
 
   const orderIdForCustomer: string | undefined = payment?.order?.id
 
@@ -361,7 +374,14 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                 permiso, la ventana se llenaba para acabar en un 403 (hz:866db0a4:D7). */}
             {can(payment.cashMachineRef ? 'payments:refund-to-cash' : 'payments:refund') && (
               <DropdownMenuItem
-                disabled={reembolsosSinLeer || isFullyRefunded || remainingRefundable <= 0}
+                disabled={
+                  reembolsosSinLeer ||
+                  isFullyRefunded ||
+                  remainingRefundable <= 0 ||
+                  reembolsoEnCamino ||
+                  // La ventana se queda con los reembolsos que se ven al abrirla: nunca con los de antes de una relectura.
+                  (!!cardRefund && refundsQuery.isFetching)
+                }
                 onClick={() => {
                   if (remainingRefundable <= 0) {
                     toast({ title: t('refund.nothingLeft', { defaultValue: 'Este pago ya fue reembolsado por completo' }) })
@@ -405,6 +425,16 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
       <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
         <AvisoDeCarga query={paymentQuery} hayDatos />
         <AvisoDeCarga query={refundsQuery} hayDatos={!reembolsosSinLeer} />
+        {cardRefund && (
+          <CardRefundNotices
+            venueId={venueId}
+            paymentId={paymentId}
+            refunds={cardRefund.refunds}
+            puedeReembolsar={can('payments:refund')}
+            puedeEnEfectivo={can('payments:refund-to-cash')}
+            venueTimezone={venueTimezone}
+          />
+        )}
         {/* Refund cards (one per refund) — stacked above original payment */}
         {refunds.map(r => (
           <RefundCard
@@ -698,6 +728,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         maxRefundable={remainingRefundable}
         methodLabel={methodLabel}
         caso={casoDelReembolso(payment)}
+        cardRefund={cardRefund}
+        reembolsosVistos={refunds.map(r => r.id)}
         paymentTipAmount={tip}
         remainingSaleAmount={saldos.venta}
         remainingTipAmount={saldos.propina}
