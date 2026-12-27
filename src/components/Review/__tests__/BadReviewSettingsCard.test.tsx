@@ -6,20 +6,22 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 import { BadReviewSettingsDialog } from '../BadReviewSettingsCard'
 
-const m = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), type: 'RESTAURANT' }))
+const m = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), toast: vi.fn(), type: 'RESTAURANT' }))
 vi.mock('@/api', () => ({ default: m }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { type: m.type }, fullBasePath: '/venues/mi-negocio' }),
 }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: (r: string) => r }) }))
 vi.mock('@/components/billing/FeatureGate', () => ({
   FeatureGate: ({ feature, children }: { feature: string; children: ReactNode }) => <div data-testid={feature}>{children}</div>,
 }))
 
 const abrir = async (ajustes: object) => {
-  m.get.mockResolvedValue({ data: { notifyBadReviews: true, badReviewThreshold: 3, badReviewAlertRoles: ['OWNER'], reviewExtraQuestions: [], ...ajustes } })
+  m.get.mockResolvedValue({
+    data: { notifyBadReviews: true, badReviewThreshold: 3, badReviewAlertRoles: ['OWNER'], reviewExtraQuestions: [], ...ajustes },
+  })
   render(
     <MemoryRouter>
       <QueryClientProvider client={new QueryClient()}>
@@ -117,6 +119,25 @@ it('no guarda dos veces la misma pregunta', async () => {
   guardar()
   await waitFor(() => expect(m.put).toHaveBeenCalled())
   expect(m.put.mock.calls[0][1].reviewExtraQuestions).toEqual(['¿El precio?'])
+})
+
+it('la de fábrica cuenta como principal, y dos iguales salen una vez', async () => {
+  await abrir({ reviewExtraQuestions: ['Settings.question.placeholder', '¿El precio?'] })
+  expect(screen.getByTestId('vista-previa').textContent?.match(/placeholder/gi)).toHaveLength(1)
+  fireEvent.change(otra(1), { target: { value: '¿el precio?' } })
+  expect(screen.getByTestId('vista-previa').textContent?.match(/precio/gi)).toHaveLength(1)
+  fireEvent.change(otra(1), { target: { value: 'settings.question.placeholder' } })
+  guardar()
+  await waitFor(() => expect(m.put).toHaveBeenCalled())
+  expect(m.put.mock.calls[0][1].reviewExtraQuestions).toEqual(['¿El precio?'])
+})
+
+it('si el SERVIDOR contesta sin las preguntas, no dice que las guardó', async () => {
+  await abrir({ reviewExtraQuestions: ['¿El precio?'] })
+  fireEvent.change(otra(1), { target: { value: '¿La comida?' } })
+  guardar()
+  await waitFor(() => expect(m.toast).toHaveBeenCalled())
+  expect(m.toast.mock.calls[0][0].title).toBe('settings.badReviews.toasts.updateError')
 })
 
 // Un SERVIDOR anterior descarta el campo y contesta 200: el panel diría «guardado» sin guardarlas.

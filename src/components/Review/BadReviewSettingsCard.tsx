@@ -100,6 +100,8 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
   const updateMutation = useMutation({
     mutationFn: async (data: BadReviewSettings) => {
       const response = await api.put(`/api/v1/dashboard/venues/${venueId}/settings`, data)
+      // Un SERVIDOR anterior descarta el campo y contesta 200: sin esto se diría «guardado» sin guardarlas.
+      if (data.reviewExtraQuestions && !response.data?.reviewExtraQuestions) throw new Error('reviewExtraQuestions')
       return response.data
     },
     onSuccess: () => {
@@ -137,7 +139,10 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
 
   const principal = settings.reviewQuestion ?? venueSettings?.reviewQuestion ?? ''
   const extras = settings.reviewExtraQuestions ?? venueSettings?.reviewExtraQuestions ?? []
-  const igualALaPrincipal = (texto: string) => texto.trim().toLowerCase() === principal.trim().toLowerCase()
+  const llave = (texto: string) => texto.trim().toLowerCase()
+  const yaSalio = new Set([llave(principal) || llave(t('settings.question.placeholder'))])
+  // Ninguna sale dos veces: ni la principal (también la de fábrica) ni otra igual.
+  const distintas = extras.filter(texto => llave(texto) && !yaSalio.has(llave(texto)) && yaSalio.add(llave(texto)))
   const cambiarExtras = (reviewExtraQuestions: string[]) => {
     setSettings(prev => ({ ...prev, reviewExtraQuestions }))
     setIsDirty(true)
@@ -150,8 +155,8 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
   const handleSave = () => {
     if (!lecturaLista) return
     const tocoPreguntas = settings.reviewQuestion !== undefined || settings.reviewExtraQuestions !== undefined
-    const repetida = tocoPreguntas && extras.some(texto => texto.trim() && igualALaPrincipal(texto))
-    updateMutation.mutate({ ...settings, ...(repetida && { reviewExtraQuestions: extras.filter(texto => !igualALaPrincipal(texto)) }) })
+    const repetida = tocoPreguntas && distintas.length < extras.filter(llave).length
+    updateMutation.mutate({ ...settings, ...(repetida && { reviewExtraQuestions: distintas }) })
   }
 
   return (
@@ -294,14 +299,12 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
                   <div data-testid="vista-previa" className="space-y-3 rounded-lg border p-4 text-center">
                     <p className="break-words text-lg font-bold">{principal.trim() || t('settings.question.placeholder')}</p>
                     <Estrellas className="h-8 w-8" />
-                    {extras
-                      .filter(texto => texto.trim() && !igualALaPrincipal(texto))
-                      .map((texto, i) => (
-                        <div key={i} className="flex items-center justify-between gap-3 text-left text-sm">
-                          <span className="min-w-0 break-words">{texto}</span>
-                          <Estrellas className="h-4 w-4" />
-                        </div>
-                      ))}
+                    {distintas.map((texto, i) => (
+                      <div key={i} className="flex items-center justify-between gap-3 text-left text-sm">
+                        <span className="min-w-0 break-words">{texto}</span>
+                        <Estrellas className="h-4 w-4" />
+                      </div>
+                    ))}
                   </div>
 
                   <p className="pt-2 text-sm font-medium">{t('settings.question.where.title')}</p>

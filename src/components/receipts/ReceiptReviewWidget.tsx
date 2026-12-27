@@ -69,7 +69,7 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
   const [yaEstaba, setYaEstaba] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const { data: status } = useQuery({
+  const { data: status, refetch } = useQuery({
     queryKey: ['public-review-status', accessKey],
     queryFn: async () =>
       (await axios.get<{ success: boolean; data: ReviewStatus }>(`${API_BASE}/api/v1/public/receipt/${accessKey}/review/status`)).data.data,
@@ -114,8 +114,11 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
       }
     } catch (e) {
       // Calificó en la terminal con este ticket ya abierto: no es una falla.
-      if (axios.isAxiosError(e) && e.response?.data?.code === 'REVIEW_ALREADY_SUBMITTED') setYaEstaba(true)
-      else setError(t('receipt.review.error'))
+      if (axios.isAxiosError(e) && e.response?.data?.code === 'REVIEW_ALREADY_SUBMITTED') {
+        // Con cuántas estrellas quedó lo sabe el servidor: con 5 le toca su botón de Google, aunque se haya perdido la primera respuesta.
+        await refetch()
+        setYaEstaba(true)
+      } else setError(t('receipt.review.error'))
     } finally {
       setSubmitting(false)
     }

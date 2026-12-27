@@ -167,7 +167,7 @@
         "display": "Pantalla del cliente en la caja: todas. Si todavía no recibe lo que pagó, sólo la principal.",
         "tables": "Una mesa cobrada en la caja no pregunta: tu cliente sigue sentado.",
         "terminal": "Terminal: sólo «¿Cómo te atendimos?», cuando paga con tarjeta.",
-        "receipt": "Ticket digital: todas."
+        "receipt": "Ticket digital: todas. Si pagó en tu tienda en línea o con una liga de pago, sólo la principal."
       },
       "suggestions": {
         "food": "¿La comida?",
