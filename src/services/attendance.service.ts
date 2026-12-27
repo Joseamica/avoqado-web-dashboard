@@ -15,6 +15,8 @@ export interface TimeEntryBreak {
   id: string
   startTime: string
   endTime: string | null
+  /** Alguna de sus horas la dijo el reloj del aparato. `undefined` con un servidor viejo. */
+  horaDelAparato?: boolean
   /** La versión que se está viendo: se manda al corregirlo, y si ya cambió el servidor contesta 409. */
   updatedAt: string
   /** Lo corrigió el gerente. En cero minutos = lo quitó. */
@@ -42,6 +44,9 @@ export interface TimeEntry {
   clockOutLongitude: number | null
   autoClockOut: boolean
   autoClockOutNote: string | null
+  /** De dónde salió la hora. `RELOJ_DEL_CELULAR`: la dijo el aparato y nadie la pudo comprobar. `undefined` con un servidor viejo. */
+  clockInOrigenHora?: string | null
+  clockOutOrigenHora?: string | null
   /** «Salida olvidada · revisar»: el sistema la cerró al terminar el día. `undefined` con un servidor viejo. */
   salidaOlvidada?: boolean
   /** La agregó un gerente desde aquí; quién y por qué, en `notes`. `undefined` con un servidor viejo. */

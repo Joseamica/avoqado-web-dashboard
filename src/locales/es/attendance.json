@@ -9,6 +9,7 @@
   "breakMinutes": "{{count}} min de descanso",
   "locationCaptured": "Con ubicación",
   "autoClosed": "Salida automática",
+  "deviceTime": "Hora del aparato, sin confirmar",
   "photoAlt": "Foto de entrada de {{name}}",
   "photo": {
     "open": "Ver la foto de entrada de {{name}}",

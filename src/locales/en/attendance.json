@@ -9,6 +9,7 @@
   "breakMinutes": "{{count}} min on break",
   "locationCaptured": "Location captured",
   "autoClosed": "Auto clock-out",
+  "deviceTime": "Device time, unconfirmed",
   "photoAlt": "Clock-in photo of {{name}}",
   "photo": {
     "open": "View {{name}}'s clock-in photo",
