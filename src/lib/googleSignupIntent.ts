@@ -43,14 +43,16 @@ function almacen(): Storage | null {
   }
 }
 
-export function guardarIntentoDeAltaGoogle(intento: GoogleSignupIntent, ahora: number = Date.now()): void {
+export function guardarIntentoDeAltaGoogle(intento: GoogleSignupIntent, ahora: number = Date.now()): boolean {
   const s = almacen()
-  if (!s) return
+  if (!s) return false
   try {
     const valor: Guardado = { ...intento, savedAt: ahora }
-    s.setItem(GOOGLE_SIGNUP_INTENT_KEY, JSON.stringify(valor))
+    const raw = JSON.stringify(valor)
+    s.setItem(GOOGLE_SIGNUP_INTENT_KEY, raw)
+    return s.getItem(GOOGLE_SIGNUP_INTENT_KEY) === raw
   } catch {
-    /* sin almacenamiento el alta con Google sigue; sólo se pierde la atribución */
+    return false
   }
 }
 
