@@ -128,8 +128,7 @@ function createTestReservation(status: ReservationStatus): Reservation {
   }
 }
 
-const renderDetail = async (extra?: ReactNode) => {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const renderDetail = async (extra?: ReactNode, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => {
   const utils = render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/venues/test/reservations/res-test-1']}>
@@ -1105,8 +1104,8 @@ describe('ReservationDetail — Reagendar', () => {
     zona.valor = 'America/Mexico_City'
   })
 
-  async function abrirReagendar() {
-    const ficha = await renderDetail()
+  async function abrirReagendar(qc?: QueryClient) {
+    const ficha = await renderDetail(undefined, qc)
     fireEvent.click(screen.getByText('actions.reschedule'))
     await screen.findAllByText('detail.reschedule.title')
     return ficha
@@ -1276,6 +1275,24 @@ describe('ReservationDetail — Reagendar', () => {
       } finally {
         act(() => onlineManager.setOnline(true))
       }
+    })
+
+    it('🔴 al salir de la ficha y volver con otra persona, la respuesta de la anterior no cuenta', async () => {
+      let llegaTarde = (_: unknown) => {}
+      svc.getAvailability.mockImplementationOnce(() => new Promise(r => (llegaTarde = r)))
+      svc.getAvailability.mockResolvedValue(libres('18:00'))
+      mockReservation = cita
+      const { qc, unmount } = await abrirReagendar()
+      escribir(0, '2040-01-11T12:00')
+      await contesto(1)
+      unmount()
+      mockReservation = { ...cita, assignedStaffId: 'beto' }
+      qc.removeQueries({ queryKey: ['reservation'] })
+      await abrirReagendar(qc)
+      escribir(0, '2040-01-11T12:00')
+      await contesto(2)
+      await act(async () => llegaTarde(libres('17:00')))
+      expect(avisos()).toEqual([])
     })
 
     it('la lista mide lo que dura hoy: si se acorta, no dice que no cabe', async () => {

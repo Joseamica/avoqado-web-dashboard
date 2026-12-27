@@ -119,7 +119,7 @@ function FichaDeReserva() {
   const [cancelReason, setCancelReason] = useState('')
   // hz:4088e050:D6: el horario que tenía al abrir la ventana. La ficha se relee sola por detrás: con el de ahora no se notaría el cambio.
   const [horarioAlReagendar, setHorarioAlReagendar] = useState<Pick<Reservation, 'startsAt' | 'endsAt'> | null>(null)
-  const [vecesAbierta, setVecesAbierta] = useState(0)
+  const [abiertaA, setAbiertaA] = useState(0)
   const [rescheduleStart, setRescheduleStart] = useState('')
   const [rescheduleEnd, setRescheduleEnd] = useState('')
   const [rescheduleMinutes, setRescheduleMinutes] = useState(0)
@@ -160,7 +160,7 @@ function FichaDeReserva() {
   const diaNuevo = rescheduleStart.slice(0, 10)
   const horariosLibres = useQuery({
     // Cada vez que se abre la ventana se pregunta de nuevo: la lista de la vez pasada, aunque siga en camino, ya no contesta.
-    queryKey: ['reservation-availability', venueId, diaNuevo, 'reagendar', reservationId, vecesAbierta],
+    queryKey: ['reservation-availability', venueId, diaNuevo, 'reagendar', reservationId, abiertaA, reservation?.assignedStaffId],
     queryFn: () => reservationService.getAvailability(venueId, { date: diaNuevo, reservationId }),
     enabled: showRescheduleDialog && cambioDeHora && !yaPaso && !!reservation?.assignedStaffId,
     retry: 1,
@@ -632,7 +632,7 @@ function FichaDeReserva() {
                 // Viene marcado el canal por el que de verdad le llega: WhatsApp, correo o, sin datos, ninguno.
                 setRescheduleChannel(avisosPosibles(reservation)[0])
                 setHorarioAlReagendar(reservation)
-                setVecesAbierta(veces => veces + 1)
+                setAbiertaA(Date.now())
                 setRescheduleStart(horaDelNegocio(reservation.startsAt, venueTimezone))
                 setRescheduleEnd(horaDelNegocio(reservation.endsAt, venueTimezone))
                 setRescheduleMinutes(minutosEntre(reservation.startsAt, reservation.endsAt))
