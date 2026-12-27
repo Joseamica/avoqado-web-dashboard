@@ -1244,31 +1244,33 @@ describe('ReservationDetail — Reagendar', () => {
       expect(avisos()).toEqual([])
     })
 
-    it('🔴 una lista de antes no cuenta: ni la que se pidió con otra duración ni la guardada si ahora no hay internet', async () => {
-      svc.getAvailability.mockImplementationOnce(() => new Promise(() => {}))
-      svc.getAvailability.mockResolvedValue(libres('17:00'))
+    it('🔴 la lista de la vez que se abrió antes no cuenta: ni si llega tarde ni si ahora no hay internet', async () => {
+      let llegaTarde = (_: unknown) => {}
+      svc.getAvailability.mockImplementationOnce(() => new Promise(r => (llegaTarde = r)))
+      svc.getAvailability.mockResolvedValue(libres('18:00'))
       mockReservation = cita
-      await abrirReagendar()
-      escribir(0, '2040-01-11T11:00')
-      escribir(1, '2040-01-11T11:30')
-      await contesto(1)
-      mockReservation = { ...cita, startsAt: '2040-01-11T17:00:00.000Z', endsAt: '2040-01-11T17:30:00.000Z', duration: 30 }
-      fireEvent.click(screen.getByText('detail.reschedule.confirm'))
-      await waitFor(() => expect(screen.queryByText('detail.reschedule.confirm')).toBeNull())
-      const abrirOtraVez = async () => {
-        fireEvent.click(await screen.findByText('actions.reschedule'))
+      const cerrarYAbrir = async () => {
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+        await waitFor(() => expect(screen.queryByText('detail.reschedule.confirm')).toBeNull())
+        fireEvent.click(screen.getByText('actions.reschedule'))
         await screen.findByText('detail.reschedule.confirm')
-        escribir(0, '2040-01-11T12:00')
       }
-      await abrirOtraVez()
+      await abrirReagendar()
+      escribir(0, '2040-01-11T12:00')
+      await contesto(1)
+      // Mientras tanto otra persona liberó las 12.
+      await cerrarYAbrir()
+      escribir(0, '2040-01-11T12:00')
       await contesto(2)
+      await act(async () => llegaTarde(libres('17:00')))
+      expect(avisos()).toEqual([])
+      escribir(0, '2040-01-11T13:00')
       expect(avisos()).toEqual(['form.timeNotListed'])
 
-      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-      await waitFor(() => expect(screen.queryByText('detail.reschedule.confirm')).toBeNull())
       act(() => onlineManager.setOnline(false))
       try {
-        await abrirOtraVez()
+        await cerrarYAbrir()
+        escribir(0, '2040-01-11T13:00')
         await act(() => new Promise(r => setTimeout(r, 0)))
         expect(avisos()).toEqual([])
       } finally {
