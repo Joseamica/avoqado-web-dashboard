@@ -380,14 +380,6 @@ export function formatNotificationType(type: NotificationType): string {
 }
 
 /**
- * Format notification priority for display
- */
-export function formatNotificationPriority(priority: NotificationPriority): string {
-  // Convert enum to readable format (e.g., HIGH -> High)
-  return priority.charAt(0).toUpperCase() + priority.slice(1).toLowerCase()
-}
-
-/**
  * Get notification priority color
  */
 export function getNotificationPriorityColor(priority: NotificationPriority): string {
