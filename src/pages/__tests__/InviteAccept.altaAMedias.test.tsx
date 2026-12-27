@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import InviteAccept from '@/pages/InviteAccept'
 import GoogleOAuthCallback from '@/pages/Auth/GoogleOAuthCallback'
+import { aceptacionEnviada, olvidarAceptacion, recordarAceptacion } from '@/lib/pendingInvitation'
 import { reiniciarCanjesParaPruebas } from '@/lib/googleSignupIntent'
 import { stashInviteToken } from '@/lib/pendingInvitation'
 import api from '@/api'
@@ -208,6 +209,7 @@ beforeEach(() => {
   vi.mocked(localStorage.getItem).mockImplementation(k => guardado.get(k) ?? null)
   vi.mocked(localStorage.setItem).mockImplementation((k, v) => void guardado.set(k, v))
   sessionStorage.clear()
+  for (const t of ['tok-1', 'tok-2']) olvidarAceptacion(t)
   reiniciarCanjesParaPruebas()
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
@@ -523,6 +525,87 @@ describe('Con la red mala', () => {
       await userEvent.click(await botonDeAceptar())
       await waitFor(() => expect(errores()).toEqual(['errors.sessionLost']), { timeout: 3000 })
       expect(await screen.findByRole('button', { name: /google/i })).toBeEnabled()
+      // Su cuenta no tiene contraseña: inventar una aquí acababa en «ya utilizada»
+      expect(screen.queryByText('orCreatePassword')).toBeNull()
+      expect(screen.getByLabelText(/labels\.confirmPassword/)).not.toBeVisible()
+    })
+
+    const MANDADA = { ...INVITACION, requirePin: false, userAlreadyHasPassword: true }
+
+    it('retomada con su contraseña: termina UNA vez, no dos', async () => {
+      recordarAceptacion('tok-1', MANDADA)
+      abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, ligaUsada: true })
+      await userEvent.click(await conSuContrasena())
+      await caeEn('/venues/la-que-invita/home')
+      const veces = (fin: string) => mockedApi.post.mock.calls.filter(([url]) => String(url).endsWith(fin)).length
+      expect([veces('/accept'), veces('/auth/switch-venue')]).toEqual([1, 1])
+    })
+
+    it('se fue de la página y la respuesta llega tarde: no la mueve, no inicia sesión ni borra la de otra persona', async () => {
+      abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false } })
+      const boton = await creandoLaCuenta()
+      const contesta = mockedApi.post.getMockImplementation()!
+      let soltar = () => {}
+      const tarde = new Promise<void>(res => (soltar = res))
+      mockedApi.post.mockImplementation(async (url: string, datos?: object) => {
+        if (url.endsWith('/accept')) await tarde
+        return contesta(url, datos)
+      })
+      await userEvent.click(boton)
+      await userEvent.click(screen.getByRole('button', { name: 'loginHere' }))
+      recordarAceptacion('tok-2', MANDADA)
+      soltar()
+      await new Promise(res => setTimeout(res, 1300))
+      expect(ruta()).toBe('/login')
+      expect(mockedApi.post.mock.calls.map(([url]) => url)).not.toContain('/api/v1/dashboard/auth/login')
+      expect(aceptacionEnviada('tok-2')).not.toBeNull()
+    })
+
+    it('la rechazaron de forma clara (409): no queda nada que retomar', async () => {
+      abrir('/invite/tok-1', DOS_PERDIDAS)
+      const boton = await conSuContrasena()
+      mockedApi.post.mockRejectedValue({ response: { status: 409, data: { message: 'Tu acceso cambió' } } })
+      await userEvent.click(boton)
+      expect(await screen.findByText('Tu acceso cambió')).toBeInTheDocument()
+      expect(aceptacionEnviada('tok-1')).toBeNull()
+    })
+
+    it('contraseña equivocada tras perder las dos: se sigue recordando', async () => {
+      abrir('/invite/tok-1', DOS_PERDIDAS)
+      await perderLasDos()
+      mockedApi.post.mockRejectedValue({ response: { status: 401, data: { message: 'Contraseña incorrecta' } } })
+      await userEvent.click(screen.getByRole('button', { name: 'existingAccount.acceptButton' }))
+      expect(await screen.findByText('Contraseña incorrecta')).toBeInTheDocument()
+      expect(aceptacionEnviada('tok-1')).not.toBeNull()
+    })
+
+    it('la pestaña no tiene espacio para recordarla: se va a iniciar sesión, vuelve y entra igual', async () => {
+      const lleno = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('lleno', 'QuotaExceededError')
+      })
+      abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false }, seCorta: 2 })
+      await userEvent.click(await creandoLaCuenta())
+      await waitFor(() => expect(errores()).toEqual(['errors.loadError']), { timeout: 3000 })
+      await userEvent.click(screen.getByRole('button', { name: 'loginHere' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'entrar' }))
+      await caeEn('/venues/la-que-invita/home')
+      lleno.mockRestore()
+    })
+
+    it('«Cerrar sesión y continuar» sin poder cerrarla: lo dice y no presume que se cerró', async () => {
+      abrir('/invite/tok-1', { sesion: { ...CON_SUCURSAL_ACTIVA, email: 'otra@test.mx' } })
+      const boton = await screen.findByRole('button', { name: /emailMismatch\.logoutAndContinue/ })
+      mockedApi.post.mockRejectedValue(new Error('Network Error'))
+      await userEvent.click(boton)
+      await waitFor(() => expect(errores()).toEqual(['errors.loadError']))
+      expect(JSON.stringify(avisos)).not.toContain('emailMismatch.loggedOut')
+      expect(screen.getByText('emailMismatch.title')).toBeInTheDocument()
+    })
+
+    it('la lectura de la sesión siempre lleva tope', async () => {
+      abrir('/invite/tok-1', SIN_PIN)
+      await botonDeAceptar()
+      expect(mockedApi.get).toHaveBeenCalledWith('/api/v1/dashboard/auth/status', { timeout: 20_000 })
     })
 
     it('la mandó, no llegó y la cancelaron: al retomarla dice que ya no sirve, y no se queda recordada', async () => {
