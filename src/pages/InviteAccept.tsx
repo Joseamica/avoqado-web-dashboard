@@ -74,6 +74,17 @@ interface InvitationDetails {
   requirePin?: boolean // If true, PIN is required (set by inviter)
 }
 
+/**
+ * Aceptar aguanta repetirse: a quien ya la aceptó, el SERVIDOR le contesta que sí (hz:dffff673:D3). Si se pierde la respuesta se manda
+ * otra vez sola, y volver a tocar también entra. Con tope: si nunca contesta, no se queda en «Aceptando…».
+ */
+const enviarAceptacion = async (token: string, datos: object, opciones: { conCredencial?: boolean } = {}) =>
+  (await api.post(`/api/v1/invitations/${token}/accept`, datos, { ...opciones, repetible: true, timeout: 20_000 })).data
+
+/** Sin respuesta no se sabe si quedó: se dice que revise su conexión, no que falló. */
+const motivoDelRechazo = (error: any, t: any): string =>
+  error.response ? error.response.data?.message || error.response.data?.error || t('errors.acceptError') : t('errors.loadError')
+
 export default function InviteAccept() {
   const { t, i18n } = useTranslation(['inviteAccept', 'common', 'auth'])
   const { token } = useParams<{ token: string }>()
@@ -288,14 +299,13 @@ export default function InviteAccept() {
   const acceptInvitationMutation = useMutation({
     mutationFn: async (data: AcceptInvitationFormData) => {
       const datos = { firstName: data.firstName, lastName: data.lastName, password: data.password, pin: data.pin || null }
-      const response = await api.post(`/api/v1/invitations/${token}/accept`, datos, { conCredencial: true })
-      return response.data
+      return enviarAceptacion(token!, datos, { conCredencial: true })
     },
     onSuccess: (accepted, formData) => entrarTrasAceptar(formData.password, accepted?.user?.organizationId),
     onError: (error: any) => {
       setIsProcessingAutoLogin(false)
       const status = error.response?.status
-      const errorMessage = error.response?.data?.message || t('errors.acceptError')
+      const errorMessage = motivoDelRechazo(error, t)
 
       // Show PIN errors inline on the field (409 = PIN conflict, 400 = PIN required)
       if ((status === 409 || status === 400) && errorMessage.toLowerCase().includes('pin')) {
@@ -372,17 +382,15 @@ export default function InviteAccept() {
 
   // Handle direct acceptance for users already logged in with matching email
   const [isAcceptingDirectly, setIsAcceptingDirectly] = useState(false)
-  const sucursalesAntesDeAceptar = useRef<string[] | null>(null)
   const handleDirectAccept = async (pin?: string) => {
     if (!invitationDetails) return
     setIsAcceptingDirectly(true)
-    sucursalesAntesDeAceptar.current ??= sucursalesDeLaSesion().map(v => v.id)
 
     try {
       // Logged-in user with no password (Google / PIN-only account): the invitation just gets
       // linked to the existing account. `pin` travels only when the inviter demanded one — the
       // backend rejects the accept outright if a requirePin invitation arrives without it.
-      const response = await api.post(`/api/v1/invitations/${token}/accept`, pin ? { pin } : {})
+      const aceptada = await enviarAceptacion(token!, pin ? { pin } : {})
 
       // Note: No localStorage cleanup needed - we use URL-based state now (Stripe/GitHub pattern)
 
@@ -394,29 +402,12 @@ export default function InviteAccept() {
       // Refresh auth status to get updated venue/role info
       await queryClient.refetchQueries({ queryKey: ['status'] })
 
-      await irALaSucursalQueInvito(response.data?.user?.organizationId)
+      await irALaSucursalQueInvito(aceptada?.user?.organizationId)
     } catch (error: any) {
-      // Sin respuesta (o «ya utilizada» al volver a tocar) la invitación pudo quedar aceptada: lo dice la sesión, no el error.
-      const status = error.response?.status
-      if (!status || status === 404 || status >= 500) {
-        await queryClient.refetchQueries({ queryKey: ['status'] })
-        // Prueba que se aceptó una nueva con el nombre de la invitación: otra pudo llegar por otro lado mientras tanto.
-        const nueva = sucursalesDeLaSesion().find(
-          v => v.name === invitationDetails.venueName && !sucursalesAntesDeAceptar.current?.includes(v.id),
-        )
-        if (nueva) {
-          toast({
-            title: t('directAccept.successTitle'),
-            description: t('directAccept.successDescription'),
-          })
-          await irALaSucursalQueInvito(nueva.organizationId)
-          return
-        }
-      }
       setIsAcceptingDirectly(false)
       toast({
         title: t('common:error'),
-        description: error.response?.data?.message || t('errors.acceptError'),
+        description: motivoDelRechazo(error, t),
         variant: 'destructive',
       })
     }
@@ -867,11 +858,11 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
     setIsSubmitting(true)
 
     try {
-      const response = await api.post(`/api/v1/invitations/${token}/accept`, { password, pin: pin || null }, { conCredencial: true })
-      await onSuccess(password, response.data?.user?.organizationId)
+      const aceptada = await enviarAceptacion(token, { password, pin: pin || null }, { conCredencial: true })
+      await onSuccess(password, aceptada?.user?.organizationId)
     } catch (err: any) {
       const status = err.response?.status
-      const errorMessage = err.response?.data?.message || err.response?.data?.error || 'Error al aceptar la invitación'
+      const errorMessage = motivoDelRechazo(err, t)
       // Show PIN errors inline on the field (409 = PIN taken, 400 = PIN required/format)
       if ((status === 409 || status === 400) && errorMessage.toLowerCase().includes('pin')) {
         setPinError(errorMessage)

@@ -76,8 +76,8 @@ const ALTA_SIN_SUCURSAL: Usuario = { ...ALTA_A_MEDIAS, venues: [] }
 const CON_SUCURSAL_ACTIVA: Usuario = { id: 's-1', email: CORREO, role: 'ADMIN', onboardingCompleted: true, venues: [OTRA_ACTIVA] }
 
 /**
- * `cuenta` es quien inicia sesión con contraseña cuando se abrió sin sesión. `seCorta`: el SERVIDOR acepta pero su respuesta no
- * llega; con «y-la-sesion» tampoco llega la siguiente lectura de la sesión. `google`: lo que contesta el SERVIDOR al volver de Google.
+ * `cuenta` es quien inicia sesión con contraseña cuando se abrió sin sesión. `seCorta`: el SERVIDOR acepta pero se pierden sus
+ * primeras N respuestas. `yaNoSirve`: la cancelaron o la aceptó otra persona. `google`: lo que contesta el SERVIDOR al volver de Google.
  */
 function abrir(
   ruta: string,
@@ -85,7 +85,8 @@ function abrir(
     sesion,
     cuenta,
     invitacion = {},
-    seCorta,
+    seCorta = 0,
+    yaNoSirve = false,
     laQueInvita = LA_QUE_INVITA,
     google = {},
     cambioFalla = false,
@@ -93,7 +94,8 @@ function abrir(
     sesion?: Usuario
     cuenta?: Usuario
     invitacion?: object
-    seCorta?: 'aceptar' | 'y-la-sesion'
+    seCorta?: number
+    yaNoSirve?: boolean
     laQueInvita?: { role?: string }
     google?: { rechazo?: string; entra?: Usuario; respuesta?: object }
     cambioFalla?: boolean
@@ -101,13 +103,8 @@ function abrir(
 ) {
   let actual = sesion ?? null
   let aceptada = false
-  let sesionCaida = false
   mockedApi.get.mockImplementation(async (url: string) => {
     if (url.endsWith('/auth/status')) {
-      if (sesionCaida) {
-        sesionCaida = false
-        throw new Error('Network Error')
-      }
       const user =
         actual && aceptada
           ? {
@@ -124,12 +121,11 @@ function abrir(
     if (url.endsWith('/google/url')) return { data: { authUrl: '#google' } }
     return { data: { ...INVITACION, ...invitacion } }
   })
-  mockedApi.post.mockImplementation(async (url: string) => {
+  const contestar = async (url: string) => {
     if (url.endsWith('/accept')) {
-      if (aceptada) throw { response: { status: 404, data: { message: 'Invitación no encontrada o ya utilizada' } } }
-      aceptada = true
-      sesionCaida = seCorta === 'y-la-sesion'
-      if (seCorta) throw new Error('Network Error')
+      if (yaNoSirve) throw { response: { status: 404, data: { message: 'Invitación no encontrada o ya utilizada' } } }
+      aceptada = true // repetirla contesta lo mismo a quien ya la aceptó
+      if (seCorta-- > 0) throw new Error('Network Error')
       return { data: { message: 'ok', user: { id: 's-1', organizationId: LA_QUE_INVITA.organizationId }, tokens: {} } }
     }
     if (url.endsWith('/auth/login')) actual = cuenta ?? null
@@ -140,7 +136,14 @@ function abrir(
       return { data: { isNewUser: false, ...google.respuesta } }
     }
     return { data: { isNewUser: false } }
-  })
+  }
+  // Como el `api` de verdad: tras un corte repite UNA vez lo que viene marcado `repetible`.
+  mockedApi.post.mockImplementation((url: string, _datos?: unknown, config?: { repetible?: boolean }) =>
+    contestar(url).catch(error => {
+      if (error.response || !config?.repetible) throw error
+      return contestar(url)
+    }),
+  )
 
   const Donde = () => <output data-testid="ruta">{useLocation().pathname}</output>
   const Entrar = () => {
@@ -204,7 +207,7 @@ describe('Invitación abierta con un alta propia a medias', () => {
     await userEvent.type(screen.getByLabelText('labels.pinRequired'), '4321')
     await userEvent.click(aceptar)
 
-    expect(mockedApi.post).toHaveBeenCalledWith('/api/v1/invitations/tok-1/accept', { pin: '4321' })
+    expect(mockedApi.post).toHaveBeenCalledWith('/api/v1/invitations/tok-1/accept', { pin: '4321' }, { repetible: true, timeout: 20_000 })
     await caeEn('/venues/la-que-invita/home')
   })
 
@@ -299,8 +302,8 @@ describe('Ya trabaja en otra sucursal del mismo negocio que se llama igual', () 
     await caeEn('/venues/la-que-invita/home')
   })
 
-  it('🔴 la invitan desde la suya a todas y la respuesta se pierde: gana la otra y entra a la suya', async () => {
-    abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion: { ...INVITACION, venueId: HOMONIMA.id }, seCorta: 'aceptar' })
+  it('🔴 la invitan desde la suya a todas y se pierden las respuestas: gana la otra y entra a la suya', async () => {
+    abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion: { ...INVITACION, venueId: HOMONIMA.id }, seCorta: 1 })
     await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/homonima/home')
   })
@@ -320,30 +323,69 @@ describe('Con la red mala', () => {
 
   it('🔴 si se acepta pero la respuesta no llega, entra igual a la sucursal que invitó', async () => {
     localStorage.setItem('avoqado_current_venue_slug', VACIA.slug)
-    abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 'aceptar' })
+    abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 1 })
     await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/la-que-invita/home')
   })
 
-  it('🔴 y si tampoco se pudo leer la sesión, puede volver a tocar y entra', async () => {
-    const queryClient = abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 'y-la-sesion' })
-    await userEvent.click(await botonDeAceptar())
-    await botonDeAceptar()
-    // La sesión se vuelve a leer sola (al regresar a la pestaña): la sucursal ya aparece ANTES del segundo toque.
-    await act(() => queryClient.refetchQueries({ queryKey: ['status'] }))
-    await userEvent.click(await botonDeAceptar())
-    await caeEn('/venues/la-que-invita/home')
-  })
+  // hz:dffff673:D3. Las tres puertas: con la sesión abierta, con su contraseña y creando la cuenta.
+  const conSuContrasena = async () => {
+    await userEvent.type(await screen.findByLabelText('labels.password'), 'mi-contrasena')
+    return screen.getByRole('button', { name: 'existingAccount.acceptButton' })
+  }
+  const creandoLaCuenta = async () => {
+    await userEvent.type(await screen.findByLabelText(/^labels\.password/), 'Una-clave-2026')
+    await userEvent.type(screen.getByLabelText(/^labels\.confirmPassword/), 'Una-clave-2026')
+    return screen.getByRole('button', { name: 'acceptButton' })
+  }
+  const PUERTAS = [
+    ['con la sesión abierta', SIN_PIN, botonDeAceptar],
+    ['con su contraseña', { cuenta: ALTA_A_MEDIAS, invitacion: { userAlreadyHasPassword: true, requirePin: false } }, conSuContrasena],
+    [
+      'creando la cuenta',
+      { cuenta: CON_SUCURSAL_ACTIVA, invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false } },
+      creandoLaCuenta,
+    ],
+  ] as const
+  const errores = () => avisos.filter(a => a.title === 'common:error').map(a => a.description)
 
-  it('🔴 ganar otra sucursal mientras tanto no prueba que ésta se aceptó: sin respuesta y con 404 sale el error', async () => {
+  it.each(PUERTAS)('🔴 %s: se pierde la respuesta, se manda otra vez sola y entra sin ver ningún error', async (_n, opciones, boton) => {
     avisos.length = 0
-    const NORTE = { ...LA_QUE_INVITA, id: 'v-norte', slug: 'norte', name: 'Norte' }
-    abrir('/invite/tok-1', { ...SIN_PIN, laQueInvita: NORTE, seCorta: 'aceptar' })
-    for (const veces of [1, 2]) {
-      await userEvent.click(await botonDeAceptar())
-      await waitFor(() => expect(avisos.map(a => a.title)).toEqual(Array(veces).fill('common:error')))
-    }
-    expect(avisos[1].description).toBe('Invitación no encontrada o ya utilizada')
+    abrir('/invite/tok-1', { ...opciones, seCorta: 1 })
+    await userEvent.click(await boton())
+    await caeEn('/venues/la-que-invita/home')
+    expect(errores()).toEqual([])
+  })
+
+  it.each(PUERTAS)(
+    '🔴 %s: si tampoco llega la segunda, pide revisar la conexión, y al tocar otra vez entra',
+    async (_n, opciones, boton) => {
+      avisos.length = 0
+      abrir('/invite/tok-1', { ...opciones, seCorta: 2 })
+      const aceptar = await boton()
+      await userEvent.click(aceptar)
+      await waitFor(() => expect([...errores(), screen.queryByText('errors.loadError')?.textContent]).toContain('errors.loadError'))
+      expect(ruta()).toBe('/invite/tok-1')
+
+      await userEvent.click(screen.getByRole('button', { name: /acceptButton$/ }))
+      await caeEn('/venues/la-que-invita/home')
+    },
+  )
+
+  it('🔴 la cancelaron y mientras tanto ganó otra sucursal que se llama igual: no dice «aceptada»', async () => {
+    avisos.length = 0
+    const queryClient = abrir('/invite/tok-1', { ...SIN_PIN, yaNoSirve: true })
+    const aceptar = await botonDeAceptar()
+    const HOMONIMA = { ...LA_QUE_INVITA, id: 'v-homonima', slug: 'homonima' }
+    act(() =>
+      queryClient.setQueryData(['status'], {
+        authenticated: true,
+        user: { ...ALTA_A_MEDIAS, venues: [...ALTA_A_MEDIAS.venues, HOMONIMA] },
+      }),
+    )
+    await userEvent.click(aceptar)
+    await waitFor(() => expect(avisos.map(a => a.title)).toEqual(['common:error']))
+    expect(avisos[0].description).toBe('Invitación no encontrada o ya utilizada')
     expect(ruta()).toBe('/invite/tok-1')
   })
 })
