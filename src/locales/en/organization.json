@@ -1444,6 +1444,8 @@
       "mpUserId": "Mercado Pago account",
       "eventIds": "Mercado Pago notifications",
       "intentos": "Attempts",
+      "hora": "Time",
+      "llave": "Reference",
       "razon": "Reason",
       "previous": "Before",
       "impresion": "Printing",
@@ -2869,9 +2871,11 @@
       "TIME_ENTRY_ADDED_BY_MANAGER": "Time entry added by hand",
       "TIME_ENTRY_ADDED_REMOVED": "Time entry added by hand, removed",
       "TIME_ENTRY_APPROVED": "Time entry approved",
+      "TIME_ENTRY_BREAK_CORRECTED": "Break corrected",
       "TIME_ENTRY_FORGOTTEN_CLOCKOUT": "Missed clock-out: time entry closed automatically",
       "TIME_ENTRY_FORGOTTEN_CLOCKOUT_CORRECTED": "Missed clock-out corrected",
       "TIME_ENTRY_LATE_CLOCKOUT_NOT_USED": "Late clock-out received and not used",
+      "TIME_ENTRY_OFFLINE_REJECTED": "Offline time punch that could not be recorded",
       "TIME_ENTRY_AUTO_CLOCKOUT_REPLACED": "Automatic clock-out replaced by the real one",
       "TIME_ENTRY_REJECTED": "Time entry rejected",
       "TIME_ENTRY_VALIDATION_RESET": "Time entry validation reset",
@@ -3040,6 +3044,21 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
+      "tipo_TimeEntry": {
+        "ENTRADA": "Clock-in",
+        "SALIDA": "Clock-out",
+        "FIN_DESCANSO": "End of break"
+      },
+      "razon_TimeEntry": {
+        "DESCANSO_POR_REVISAR": "A break started at almost the same time: review their breaks in Attendance",
+        "YA_TIENE_SALIDA": "That shift already had its clock-out",
+        "SALIDA_SE_ENCIMA": "It overlaps another of their shifts",
+        "SALIDA_ANTES_DE_ENTRADA": "It is earlier than their clock-in",
+        "HORA_FUERA_DE_RANGO": "The time it was made could not be determined",
+        "PERSONA_DADA_DE_BAJA": "They no longer worked at this location at that time",
+        "ATTENDANCE_DISABLED": "The time clock was turned off",
+        "LLAVE_REUSADA": "The reference already belonged to another punch"
+      },
       "answer": {
         "NOT_CHARGED": "We haven't charged them yet",
         "CHARGED_REMAINDER": "We only charged what was left",

@@ -9,6 +9,7 @@
   "breakMinutes": "{{count}} min de descanso",
   "locationCaptured": "Con ubicación",
   "autoClosed": "Salida automática",
+  "deviceTime": "Hora del aparato, sin confirmar",
   "photoAlt": "Foto de entrada de {{name}}",
   "photo": {
     "open": "Ver la foto de entrada de {{name}}",
@@ -136,6 +137,7 @@
         "invalid": "Escribe un número entero de minutos.",
         "tooMuch": "No puedes autorizar más de {{max}} minutos: es lo que marcó el reloj.",
         "failed": "No se pudo autorizar. Intenta de nuevo.",
+        "unconfirmed": "No hubo respuesta. Vuelve a tocar el botón: si ya había quedado, no se repite.",
         "denied": "no autorizadas",
         "minutesUnit": "min",
         "conflict": "Algo cambió mientras revisabas: otra persona autorizó este día, o se editaron las checadas. Cierra y vuelve a abrir para ver las horas y la decisión actuales."
@@ -212,6 +214,37 @@
     "prev": "Anteriores",
     "next": "Siguientes",
     "page": "Página {{page}} de {{pages}}"
+  },
+  "break": {
+    "label": "Descanso",
+    "unfinished": "sin terminar",
+    "fix": "Corregir",
+    "title": "Corregir el descanso de {{name}}",
+    "shift": "Turno de {{in}} a {{out}}, hora del negocio.",
+    "shiftOpen": "En turno desde las {{in}}, hora del negocio.",
+    "description": "Las horas trabajadas se recalculan y el registro original queda en el historial.",
+    "start": "Inicio",
+    "end": "Fin",
+    "outside": "El descanso tiene que quedar entre la entrada ({{in}}) y la salida ({{out}}).",
+    "outsideOpen": "El descanso tiene que quedar entre la entrada ({{in}}) y la hora de ahora ({{out}}).",
+    "reasons": {
+      "forgot": "Olvidó terminarlo",
+      "late": "Marcó el fin tarde",
+      "mistake": "Lo marcó por error",
+      "other": "Otro"
+    },
+    "otherReason": "Escribe el motivo",
+    "result": "Descanso: {{value}}.",
+    "worked": "Trabajadas: {{value}} (antes {{before}}).",
+    "stillIn": "Sus horas trabajadas se calculan cuando marque su salida.",
+    "own": "No puedes corregir tu propio descanso: tiene que hacerlo otra persona.",
+    "save": "Guardar",
+    "saved": "Descanso de {{name}} corregido",
+    "remove": "Quitar descanso",
+    "back": "Volver",
+    "removeTitle": "¿Quitar este descanso de {{name}}?",
+    "removeDescription": "Ese tiempo contará como trabajado. El registro original queda en el historial.",
+    "removed": "Descanso de {{name}} quitado"
   },
   "add": {
     "button": "Agregar checada",

@@ -15,6 +15,12 @@ export interface TimeEntryBreak {
   id: string
   startTime: string
   endTime: string | null
+  /** Alguna de sus horas la dijo el reloj del aparato. `undefined` con un servidor viejo. */
+  horaDelAparato?: boolean
+  /** La versión que se está viendo: se manda al corregirlo, y si ya cambió el servidor contesta 409. */
+  updatedAt: string
+  /** Lo corrigió el gerente. En cero minutos = lo quitó. */
+  corregidoAt?: string | null
 }
 
 export interface TimeEntry {
@@ -38,6 +44,9 @@ export interface TimeEntry {
   clockOutLongitude: number | null
   autoClockOut: boolean
   autoClockOutNote: string | null
+  /** De dónde salió la hora. `RELOJ_DEL_CELULAR`: la dijo el aparato y nadie la pudo comprobar. `undefined` con un servidor viejo. */
+  clockInOrigenHora?: string | null
+  clockOutOrigenHora?: string | null
   /** «Salida olvidada · revisar»: el sistema la cerró al terminar el día. `undefined` con un servidor viejo. */
   salidaOlvidada?: boolean
   /** La agregó un gerente desde aquí; quién y por qué, en `notes`. `undefined` con un servidor viejo. */
@@ -237,6 +246,20 @@ export const attendanceService = {
     const response = await api.post(`/api/v1/dashboard/venues/${venueId}/time-entries`, checada)
     return response.data as { timeEntryId: string; clockInTime: string; clockOutTime: string; totalHours: number; repetida: boolean }
   },
+  /** `visto`: la versión que se veía; si ya cambió, 409. `despues: null` lo quita. `repetida`: ya estaba así. */
+  async corregirDescanso(
+    venueId: string,
+    timeEntryId: string,
+    breakId: string,
+    cambio: {
+      visto: string
+      despues: { startTime: string; endTime: string } | null
+      motivo: string
+    },
+  ) {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}/breaks/${breakId}`, cambio)
+    return response.data as { timeEntryId: string; totalHours: number | null; breakMinutes: number | null; repetida: boolean }
+  },
   /** `vista`: cómo estaba su revisión al confirmar; si ya cambió, el servidor no la quita y lo dice. */
   async quitarChecadaAgregada(venueId: string, timeEntryId: string, vista?: TimeEntry['validationStatus']) {
     await api.delete(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}`, { params: { vista } })
@@ -275,8 +298,11 @@ export const attendanceService = {
       expectedUpdatedAt?: string
       expectedSourceFingerprint?: string
     },
-  ): Promise<{ staffVenueId: string; date: string; minutesApproved: number; minutesMeasured: number }> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/team/${staffVenueId}/overtime-approval`, body)
+  ): Promise<{ staffVenueId: string; date: string; minutesApproved: number; minutesMeasured: number; updatedAt?: string }> {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/team/${staffVenueId}/overtime-approval`, body, {
+      // Con un envío en camino no se manda otro: sin plazo, uno que nunca contesta lo dejaría así hasta recargar. Repetirlo es seguro.
+      timeout: 15_000,
+    })
     return response.data
   },
 
