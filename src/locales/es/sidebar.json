@@ -305,7 +305,7 @@
     "showVenues": "Ver sucursales de {{name}}",
     "hideVenues": "Ocultar sucursales de {{name}}",
     "sessionFailed": "No terminamos de cambiar a {{name}}",
-    "sessionFailedHint": "Las cifras que ves sí son de {{name}}, pero sus avisos en vivo pueden no llegar.",
+    "sessionFailedHint": "Las cifras y los avisos que ves sí son de {{name}}, pero el Asistente Avoqado puede contestarte con los de otra sucursal.",
     "notYet": "Todavía no podemos abrir esa sucursal",
     "notYetHint": "Estamos actualizando tu sesión. Inténtalo de nuevo en unos segundos."
   }

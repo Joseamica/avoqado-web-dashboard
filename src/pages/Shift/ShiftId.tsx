@@ -68,6 +68,7 @@ import { CashReconciliationSummary } from './components/CashReconciliationSummar
 import { CorrectCashCountDialog } from './components/CorrectCashCountDialog'
 import { ShiftCashDrawerCard } from './components/ShiftCashDrawerCard'
 import { recargarTrasAviso } from './recargarTrasAviso'
+import { useAvisoDeTurno } from './useAvisoDeTurno'
 import { UnifiedPaymentSection } from './components/UnifiedPaymentSection'
 import { nombreDeMarca } from '@/lib/nombreDeMarca'
 
@@ -442,6 +443,7 @@ export default function ShiftId() {
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { venueId, venue } = useCurrentVenue()
+  const avisarTurno = useAvisoDeTurno(venueId)
   const venueTimezone = venue?.timezone || 'America/Mexico_City'
   const { t, i18n } = useTranslation('shifts')
   const { t: tCommon } = useTranslation('common')
@@ -530,7 +532,7 @@ export default function ShiftId() {
         predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
       })
       void recargarTrasAviso(queryClient, { queryKey: ['shift', venueId, shiftId] })
-      toast({
+      avisarTurno({
         title: t('notifications.shiftClosed'),
         description: event.staffName,
       })

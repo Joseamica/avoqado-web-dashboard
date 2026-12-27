@@ -17,17 +17,31 @@ interface LegalConsentCheckboxProps {
   onCheckedChange: (checked: boolean) => void
   id?: string
   disabled?: boolean
+  onOpenDocument?: (document: LegalDocumentId) => void
+  returnLabel?: string
+  errorId?: string
 }
 
-export function LegalConsentCheckbox({ checked, onCheckedChange, id = 'legal-consent', disabled }: LegalConsentCheckboxProps) {
+export function LegalConsentCheckbox({
+  checked,
+  onCheckedChange,
+  id = 'legal-consent',
+  disabled,
+  onOpenDocument,
+  returnLabel,
+  errorId,
+}: LegalConsentCheckboxProps) {
   const { t } = useTranslation('setup')
   const [documento, setDocumento] = useState<LegalDocumentId | null>(null)
 
   const enlace = (doc: LegalDocumentId, texto: string) => (
     <button
       type="button"
-      className="underline underline-offset-4 hover:text-foreground"
-      onClick={() => setDocumento(doc)}
+      className="cursor-pointer text-foreground underline underline-offset-4"
+      onClick={() => {
+        setDocumento(doc)
+        onOpenDocument?.(doc)
+      }}
       data-tour={doc === 'terms' ? 'legal-terms-link' : 'legal-privacy-link'}
     >
       {texto}
@@ -35,9 +49,21 @@ export function LegalConsentCheckbox({ checked, onCheckedChange, id = 'legal-con
   )
 
   return (
-    <div className="flex items-start gap-2">
-      <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={v => onCheckedChange(v === true)} data-tour="legal-consent" />
-      <Label htmlFor={id} className="text-sm font-normal leading-relaxed text-muted-foreground cursor-pointer">
+    <div className="flex items-center gap-3">
+      <Checkbox
+        id={id}
+        className="relative size-5 cursor-pointer border-muted-foreground after:absolute after:-inset-3"
+        aria-invalid={!!errorId}
+        aria-describedby={errorId}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={v => onCheckedChange(v === true)}
+        data-tour="legal-consent"
+      />
+      <Label
+        htmlFor={id}
+        className="inline-block min-h-11 content-center text-sm font-normal leading-relaxed text-muted-foreground cursor-pointer"
+      >
         <Trans
           i18nKey="consent.checkbox"
           ns="setup"
@@ -48,7 +74,12 @@ export function LegalConsentCheckbox({ checked, onCheckedChange, id = 'legal-con
           }}
         />
       </Label>
-      <LegalDocumentSheet open={documento !== null} document={documento ?? 'terms'} onOpenChange={abierto => !abierto && setDocumento(null)} />
+      <LegalDocumentSheet
+        returnLabel={returnLabel}
+        open={documento !== null}
+        document={documento ?? 'terms'}
+        onOpenChange={abierto => !abierto && setDocumento(null)}
+      />
     </div>
   )
 }

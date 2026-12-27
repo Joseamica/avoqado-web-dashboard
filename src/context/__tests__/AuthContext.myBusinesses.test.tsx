@@ -13,7 +13,6 @@ import { resolveRouteDocumentTitle } from '@/lib/document-title'
 const h = vi.hoisted(() => ({
   getAuthStatus: vi.fn(),
   switchVenue: vi.fn(),
-  reconectar: vi.fn(),
   toast: vi.fn(),
   quitar: vi.fn(),
   verComo: vi.fn(),
@@ -26,7 +25,6 @@ vi.mock('@/services/auth.service', async () => ({
 }))
 vi.mock('@/lib/posthog', () => ({ track: vi.fn(), identifyUser: vi.fn(), resetUser: vi.fn() }))
 vi.mock('@/services/liveDemo.service', () => ({ isLiveDemoEnvironment: () => false }))
-vi.mock('@/context/SocketContext', () => ({ useSocket: () => ({ reconectar: h.reconectar }) }))
 vi.mock('@/services/impersonation.service', () => ({ default: { getStatus: () => h.verComo() } }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }), toast: h.toast }))
 vi.mock('@/components/notifications/NotificationBell', () => ({ NotificationBell: () => null }))
@@ -126,7 +124,6 @@ beforeAll(async () => void (await i18n.changeLanguage('es')))
 beforeEach(() => {
   h.getAuthStatus.mockReset().mockResolvedValue(sesion(ALL))
   h.switchVenue.mockReset().mockResolvedValue({})
-  h.reconectar.mockReset()
   h.toast.mockReset().mockReturnValue({ dismiss: h.quitar })
   h.quitar.mockReset()
   h.verComo.mockReset().mockResolvedValue({ isImpersonating: false })
@@ -272,10 +269,7 @@ describe('abrir una sucursal desde ahí', () => {
     await act(() => router.navigate(panel))
     await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
     expect(await screen.findByText('INICIO DE puerto · activa: puerto')).toBeInTheDocument()
-    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
-    expect(h.switchVenue).toHaveBeenCalledWith('id-puerto', { timeout: 20_000 })
-    // La conexión nueva se abre con las cookies ya cambiadas, nunca antes.
-    expect(h.switchVenue.mock.invocationCallOrder[0]).toBeLessThan(h.reconectar.mock.invocationCallOrder[0])
+    await waitFor(() => expect(h.switchVenue).toHaveBeenCalledWith('id-puerto', { timeout: 20_000 }))
 
     await act(() => router.navigate(-1))
     await reposa()
@@ -310,11 +304,12 @@ describe('abrir una sucursal desde ahí', () => {
 
     await act(async () => falla(new Error('sin red')))
     expect(screen.getByText('INICIO DE puerto · activa: puerto')).toBeInTheDocument()
-    expect(h.reconectar).not.toHaveBeenCalled()
     const aviso = h.toast.mock.calls[0][0]
-    expect(aviso.description).toBe('Las cifras que ves sí son de Puerto, pero sus avisos en vivo pueden no llegar.')
+    expect(aviso.description).toBe(
+      'Las cifras y los avisos que ves sí son de Puerto, pero el Asistente Avoqado puede contestarte con los de otra sucursal.',
+    )
     act(() => aviso.action.props.onClick())
-    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(h.switchVenue).toHaveBeenCalledTimes(2))
   })
 
   /** Abre Puerto con internet malo: devuelve cómo hacer que falle su cambio de sesión. */
@@ -335,7 +330,7 @@ describe('abrir una sucursal desde ahí', () => {
     await userEvent.click(screen.getByRole('option', { name: /Lago/ }))
     await screen.findByText('INICIO DE lago · activa: lago')
     await falla()
-    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(h.switchVenue).toHaveBeenCalledTimes(2))
     expect(h.switchVenue.mock.calls.map(([id]) => id)).toEqual(['id-puerto', 'id-lago'])
     expect(h.toast).not.toHaveBeenCalled()
   })
@@ -352,7 +347,7 @@ describe('abrir una sucursal desde ahí', () => {
     await act(() => router.navigate(-1))
     await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
     await falla()
-    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(h.switchVenue).toHaveBeenCalledTimes(2))
     expect(h.toast).not.toHaveBeenCalled()
   })
 
@@ -408,10 +403,10 @@ describe('abrir una sucursal desde ahí', () => {
     await reposa()
     expect(h.verComo).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
-    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(h.switchVenue).toHaveBeenCalledTimes(1))
     await act(() => router.navigate(-1))
     await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
-    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(h.switchVenue).toHaveBeenCalledTimes(2))
     expect(h.verComo).toHaveBeenCalledTimes(1)
   })
 
@@ -419,7 +414,7 @@ describe('abrir una sucursal desde ahí', () => {
     h.verComo.mockRejectedValue(new Error('500'))
     await desdeCentro()
     await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
-    await waitFor(() => expect(h.reconectar).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(h.switchVenue).toHaveBeenCalledTimes(1))
   })
 
   it('si esa lectura se queda colgada, a los 5 s cambia la sesión: no detiene a las que siguen', async () => {
@@ -431,7 +426,7 @@ describe('abrir una sucursal desde ahí', () => {
       await act(() => vi.advanceTimersByTimeAsync(4_000))
       expect(h.switchVenue).not.toHaveBeenCalled()
       await act(() => vi.advanceTimersByTimeAsync(1_500))
-      expect(h.reconectar).toHaveBeenCalledTimes(1)
+      expect(h.switchVenue).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
     }
