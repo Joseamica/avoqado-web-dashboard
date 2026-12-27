@@ -71,7 +71,8 @@
 
   "stats": {
     "byQuestion": "Moyenne par question",
-    "answers": "{{count}} réponse(s)",
+    "answers_one": "{{count}} réponse",
+    "answers_other": "{{count}} réponses",
     "totalReviews": "Total des Avis",
     "averageRating": "Note Moyenne",
     "responseRate": "Taux de Réponse",

@@ -77,7 +77,8 @@
 
   "stats": {
     "byQuestion": "Average per question",
-    "answers": "{{count}} answer(s)",
+    "answers_one": "{{count}} answer",
+    "answers_other": "{{count}} answers",
     "totalReviews": "Total Reviews",
     "averageRating": "Average Rating",
     "responseRate": "Response Rate",

@@ -77,7 +77,8 @@
 
   "stats": {
     "byQuestion": "Promedio por pregunta",
-    "answers": "{{count}} respuesta(s)",
+    "answers_one": "{{count}} respuesta",
+    "answers_other": "{{count}} respuestas",
     "totalReviews": "Total de Reseñas",
     "averageRating": "Calificación Promedio",
     "responseRate": "Tasa de Respuesta",
