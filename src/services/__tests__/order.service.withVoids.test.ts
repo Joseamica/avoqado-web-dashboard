@@ -35,4 +35,16 @@ describe('withVoids en el listado y el resumen de Pedidos', () => {
     await getOrdersSummary('v1', {}, {})
     expect('withVoids' in parametros()).toBe(false)
   })
+
+  it('sólo la lectura conjunta del Historial deja de repetirse sola, y lleva tiempo máximo (Codex D2 r5 · H5 y H7)', async () => {
+    const opciones = () => mockGet.mock.calls[mockGet.mock.calls.length - 1][1] as { repetible?: boolean; timeout?: number }
+    await getOrders('v1', paginacion)
+    expect(opciones()).toEqual({ params: expect.anything() })
+    await getOrdersSummary('v1', {}, {})
+    expect(opciones()).toEqual({ params: expect.anything() })
+    await getOrders('v1', paginacion, {}, false)
+    expect(opciones()).toMatchObject({ repetible: false, timeout: 30_000 })
+    await getOrdersSummary('v1', {}, {}, false)
+    expect(opciones()).toMatchObject({ repetible: false, timeout: 30_000 })
+  })
 })

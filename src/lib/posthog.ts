@@ -30,7 +30,25 @@ export function initPostHog(): void {
     posthog.init(KEY, {
       api_host: HOST,
       person_profiles: 'identified_only',
-      before_send: event => (isPrivateDocumentPage() ? null : event),
+      before_send: event => {
+        if (!event || isPrivateDocumentPage()) return null
+        // A verification URL can contain the email or the one-time Google code, including in the SDK's initial URL.
+        for (const props of [event.properties, event.properties?.$set, event.properties?.$set_once, event.$set, event.$set_once]) {
+          if (!props) continue
+          for (const key of [
+            '$current_url',
+            '$initial_current_url',
+            '$session_entry_url',
+            '$referrer',
+            '$initial_referrer',
+            '$session_entry_referrer',
+          ]) {
+            const url = props[key]
+            if (typeof url === 'string' && /\/auth\/(verify-email|google\/callback)\/?[?#]/.test(url)) props[key] = url.split(/[?#]/, 1)[0]
+          }
+        }
+        return event
+      },
       capture_pageview: true,
       capture_pageleave: true,
       autocapture: true,

@@ -69,6 +69,7 @@ import {
 } from './recepcionDelPanel'
 import { PesarEnBascula } from './components/PesarEnBascula'
 import { diaDeLaOrden, formatoDelDiaMx } from './fechasDeLaOrden'
+import { CorreoAlProveedor } from './components/CorreoAlProveedor'
 import { AvisoYaPedido, useYaPedido } from './components/YaPedido'
 import { zonaValida } from '@/utils/datetime'
 
@@ -197,6 +198,9 @@ export default function PurchaseOrderDetailPage() {
     networkMode: 'always',
     retry: false,
     refetchInterval: query => {
+      // hz:bac16d16:D1: «Crear Orden» y «Enviar a Proveedor» mandan el correo por detrás; en segundos se sabe cómo terminó.
+      // Si una lectura falla sigue preguntando, más despacio: si no, se quedaba diciendo «Mandando…».
+      if (query.state.data?.data.correoAlProveedor?.porSaberse) return query.state.status === 'error' ? 10_000 : 3_000
       const email = query.state.data?.data.autoReorderReview
       if (query.state.data?.data.status !== PurchaseOrderStatus.SENT) return false
       if (email?.state === 'SENDING') return 3_000
@@ -873,6 +877,7 @@ export default function PurchaseOrderDetailPage() {
             {purchaseOrder.supplier.contactName && <p className="text-sm text-muted-foreground">{purchaseOrder.supplier.contactName}</p>}
             {purchaseOrder.supplier.email && <p className="text-sm text-muted-foreground">{purchaseOrder.supplier.email}</p>}
             {purchaseOrder.supplier.phone && <p className="text-sm text-muted-foreground">{purchaseOrder.supplier.phone}</p>}
+            <CorreoAlProveedor key={`${purchaseOrder.venueId}:${purchaseOrder.id}`} purchaseOrder={purchaseOrder} />
           </div>
         </div>
 

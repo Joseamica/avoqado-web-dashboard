@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, AlertTriangle, XCircle, Landmark, FileText, Receipt, FileSpreadsheet } from 'lucide-react'
+import { CheckCircle2, AlertTriangle, XCircle, Landmark, Receipt, FileSpreadsheet } from 'lucide-react'
 
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -28,9 +28,9 @@ const SAMPLE: FiscalReadinessResponse = {
     { key: 'cp', label: 'Código postal de la sucursal', status: 'ok', detail: 'CP 06700.' },
     { key: 'catalogo', label: 'Catálogo de cuentas', status: 'ok', detail: 'Catálogo sembrado.' },
     { key: 'mapeos', label: 'Configuración contable', status: 'warn', detail: '24/28 movimientos con cuenta; faltan 4. El posteo te dirá cuáles al correr.' },
-    { key: 'nomina', label: 'Nómina (empleados)', status: 'ok', detail: '3 empleado(s) activos con sus datos fiscales completos.' },
+    { key: 'nomina', label: 'Nómina (empleados)', status: 'ok', detail: '3 empleado(s) activos.' },
   ],
-  capabilities: { puedeFacturar: true, puedeTimbrarNomina: true, contabilidadElectronicaLista: false },
+  capabilities: { puedeFacturar: true, puedeTimbrarNomina: false, contabilidadElectronicaLista: false },
   resumen: { ok: 6, warn: 1, missing: 0 },
 }
 
@@ -115,9 +115,8 @@ function FiscalReadinessInner() {
                   <XCircle className="h-4 w-4" /> {t('fiscalReadiness.summary.missing', { n: data?.resumen.missing ?? 0 })}
                 </span>
               </div>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-2 sm:grid-cols-2">
                 <Capability label={t('fiscalReadiness.cap.invoice')} ready={!!data?.capabilities.puedeFacturar} icon={Receipt} />
-                <Capability label={t('fiscalReadiness.cap.payroll')} ready={!!data?.capabilities.puedeTimbrarNomina} icon={FileText} />
                 <Capability
                   label={t('fiscalReadiness.cap.electronic')}
                   ready={!!data?.capabilities.contabilidadElectronicaLista}
@@ -158,8 +157,7 @@ function FiscalReadinessInner() {
 
 /**
  * Preparación fiscal (onboarding) — checklist de "¿qué le falta a este local para operar la
- * contabilidad fiscal?" + capacidades desbloqueadas (facturar / timbrar nómina / contabilidad
- * electrónica). Read-only. Gated PREMIUM (FeatureGate CFDI).
+ * contabilidad fiscal?" + capacidades desbloqueadas (facturar / contabilidad electrónica). Read-only. Gated PREMIUM (FeatureGate CFDI).
  */
 export default function FiscalReadiness() {
   return (

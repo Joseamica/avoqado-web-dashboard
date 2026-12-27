@@ -2,7 +2,7 @@
 
 import { ComingSoon } from '@/components/ComingSoon'
 import { StaffRole } from '@/types'
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { lazy } from 'react'
 
 import {
@@ -33,12 +33,13 @@ import {
   MerchantAccounts,
   EcommerceMerchantsGlobal,
   ModuleManagement,
+  MyBusinessesLayout,
   OrganizationManagement,
   OnboardingWizard,
   SignupWizard,
   SetupWizard,
-  OrganizationDashboard,
   OrganizationLayout,
+  OrganizationPanel,
   OrganizationSettings,
   OrganizationServiceCourses,
   OrganizationTeam,
@@ -588,6 +589,9 @@ const router = createBrowserRouter(
               ],
             },
 
+            // «Todos mis negocios»: sin negocio en la dirección, así que no cabe en OwnerProtectedRoute. La pantalla decide si le toca.
+            { path: '/my-businesses', element: <MyBusinessesLayout /> },
+
             // Organization routes (OWNER dashboard for multi-venue management)
             {
               path: '/organizations/:orgId',
@@ -596,15 +600,16 @@ const router = createBrowserRouter(
                 {
                   element: <OrganizationLayout />,
                   children: [
-                    { index: true, element: <OrganizationDashboard /> },
-                    { path: 'dashboard', element: <OrganizationDashboard /> },
+                    { index: true, element: <OrganizationPanel /> },
+                    { path: 'dashboard', element: <OrganizationPanel /> },
                     { path: 'venues', element: <OrganizationVenues /> },
                     { path: 'team', element: <OrganizationTeam /> },
                     { path: 'settings', element: <OrganizationSettings /> },
                     { path: 'settings/service-courses', element: <OrganizationServiceCourses /> },
                     { path: 'terminals', element: <OrganizationTerminals /> },
                     { path: 'activity-log', element: <OrganizationActivityLog /> },
-                    { path: 'analytics', element: <ComingSoon feature="Organization Analytics" /> },
+                    // Era una pantalla «muy pronto»: quien la guardó en favoritos cae en el panel del negocio.
+                    { path: 'analytics', element: <Navigate to=".." replace /> },
                     // Organization-level WL config pages (reuse PlayTelecom org components)
                     { path: 'org-config', element: <PlayTelecomOrgConfig /> },
                     { path: 'org-goals', element: <PlayTelecomOrgGoals /> },

@@ -5,6 +5,8 @@ import { RECEIPT_PATHS } from '@/constants/receipt'
 import { useAccess } from '@/hooks/use-access'
 import type { Order, Payment } from '@/types'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
+import { nombreDeMarca } from '@/lib/nombreDeMarca'
+import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
 import { Currency } from '@/utils/currency'
 import getIcon from '@/utils/getIcon'
 import { getOrderStatusConfig } from '@/utils/orderStatus'
@@ -100,8 +102,8 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
   const label = isRefund
     ? t('drawer.payments.refund')
     : (p as any).cardBrand
-      ? `${(p as any).cardBrand}${last4 ? ` ····${last4}` : ''}`
-      : tPayment(`methods.${String((p as any).method).toLowerCase()}`, { defaultValue: (p as any).method })
+      ? `${nombreDeMarca((p as any).cardBrand, t)}${last4 ? ` ····${last4}` : ''}`
+      : etiquetaDeMetodo((p as any).method, tPayment, p.tenderSystemKind)
   const receipt = (p as any).receipts?.[0]
   const processedByName = (p as any).processedBy
     ? `${(p as any).processedBy.firstName ?? ''} ${(p as any).processedBy.lastName ?? ''}`.trim()

@@ -74,11 +74,12 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
 
   const {
     uploading, imageUrl, imageForCrop, crop, zoom, setImageForCrop, setCrop, setZoom,
-    onCropComplete, handleFileUpload, handleCropConfirm, handleFileRemove, initializeWithExistingUrl,
+    onCropComplete, handleFileUpload, handleCropConfirm, handleFileRemove, initializeWithExistingUrl, resetImage,
   } = useImageUploader(`venues/${venue?.slug}/promociones`, form.watch('name') || 'promocion', { minWidth: 320, minHeight: 320 })
 
   // Hidratar en modo edición cada vez que abre
   useEffect(() => {
+    resetImage() // al cerrar y al abrir: la foto que sigue subiendo, o elegida ya cerrando, caía en la siguiente (hz:01fda15a:D5)
     if (!open) return
     if (editPromotion) {
       form.reset({
@@ -102,8 +103,6 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
       initializeWithExistingUrl(editPromotion.imageUrl ?? null) // firma real: string | null (use-image-uploader.tsx:128)
     } else {
       form.reset({ name: '', pricingMode: 'FIXED_TOTAL', price: undefined, groups: [{ name: '', options: [{ ...emptyOption }] }], daysOfWeek: [] })
-      // 🔴 NUNCA handleFileRemove() aquí: ese helper BORRA el objeto de Firebase
-      // (use-image-uploader.tsx:156) — al abrir el editor limpio sólo se resetea estado local.
       initializeWithExistingUrl(null)
       setImageForCrop(null)
     }
@@ -202,14 +201,7 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => {
-                    // La foto EXISTENTE (ya guardada en la promo) sólo se desliga en
-                    // local — borrarla de Storage rompería la promo si el usuario
-                    // cancela. handleFileRemove (que SÍ borra de Firebase) es sólo
-                    // para la foto recién subida en esta edición.
-                    if (editPromotion?.imageUrl && imageUrl === editPromotion.imageUrl) initializeWithExistingUrl(null)
-                    else void handleFileRemove()
-                  }}
+                  onClick={handleFileRemove}
                 >
                   {t('bundles.form.imageRemove')}
                 </Button>

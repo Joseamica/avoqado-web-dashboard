@@ -249,6 +249,12 @@ export function GroupParentForm({
               <button
                 type="button"
                 onClick={elegirFoto}
+                onDragOver={ev => ev.preventDefault()}
+                onDrop={ev => {
+                  ev.preventDefault()
+                  const file = ev.dataTransfer.files[0]
+                  if (file?.type.startsWith('image/')) subida.handleFileUpload(file)
+                }}
                 className="flex h-40 w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-border bg-muted/30 transition-colors hover:bg-muted/50"
               >
                 <ImagePlus className="mb-2 h-8 w-8 text-muted-foreground" />
@@ -388,6 +394,7 @@ export function GroupParentForm({
             disabled={!hayCambios || guardar.isPending}
             onClick={() => {
               setTocados(new Set())
+              subida.resetImage() // la que siga subiendo ya no vuelve al formulario
               setBloqueosIva(undefined)
               setBuscaCategoria('')
               setBuscaExtra('')

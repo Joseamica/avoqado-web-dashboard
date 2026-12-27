@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
-import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
+import { HORA_DE_CORTE, rangoParaArchivo } from '@/lib/diasDeNegocio'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
@@ -565,7 +565,7 @@ export default function SalesByItem() {
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = `sales-by-item-${dateRange.from.toISOString().split('T')[0]}-${dateRange.to.toISOString().split('T')[0]}.csv`
+    link.download = `sales-by-item-${rangoParaArchivo(dateRange, venueTimezone)}.csv`
     link.click()
     URL.revokeObjectURL(link.href)
   }

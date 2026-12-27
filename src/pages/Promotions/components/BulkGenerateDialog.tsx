@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast'
 import couponService from '@/services/coupon.service'
 import type { BulkGenerateCouponsRequest, Discount } from '@/types/discount'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 
 import { vigenciaDelFormulario } from '../paraGuardar'
@@ -95,7 +96,7 @@ export default function BulkGenerateDialog({ venueId, discounts, onSuccess }: Bu
 		const link = document.createElement('a')
 		const url = URL.createObjectURL(blob)
 		link.setAttribute('href', url)
-		link.setAttribute('download', `coupons-${new Date().toISOString().split('T')[0]}.csv`)
+		link.setAttribute('download', `coupons-${hoyParaArchivo(venueTimezone)}.csv`)
 		link.style.visibility = 'hidden'
 		document.body.appendChild(link)
 		link.click()

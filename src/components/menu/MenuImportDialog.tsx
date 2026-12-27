@@ -162,7 +162,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
 
       setIsExporting(true)
       try {
-        await exportCurrentMenu(venueId, categories, products, modifierGroups, type)
+        await exportCurrentMenu(venueId, categories, products, modifierGroups, type, venue?.timezone)
         toast({
           title: t(`export.success`),
           description: t(`export.${type}Desc`),
@@ -176,7 +176,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         setIsExporting(false)
       }
     },
-    [venueId, categories, products, modifierGroups, t, toast],
+    [venueId, categories, products, modifierGroups, t, toast, venue?.timezone],
   )
 
   // Handle file selection

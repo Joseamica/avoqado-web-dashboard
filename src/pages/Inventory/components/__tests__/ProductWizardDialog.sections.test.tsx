@@ -67,6 +67,7 @@ vi.mock('@/hooks/use-print-stations', () => ({
   usePrintStations: () => ({ data: access.stations ? [{ id: 'station1', name: 'Empaque', active: true }] : [], isLoading: false }),
 }))
 vi.mock('@/hooks/use-terminology', () => ({ useTerminology: () => ({ term: (key: string) => key }) }))
+const cargador = vi.hoisted(() => ({ handleFileUpload: vi.fn() }))
 // Stable functions mirror the uploader's setters; vi.fn implementations are reset by Vitest.
 vi.mock('@/hooks/use-image-uploader', () => {
   const uploader = {
@@ -76,7 +77,7 @@ vi.mock('@/hooks/use-image-uploader', () => {
     crop: { x: 0, y: 0 },
     zoom: 1,
     onCropComplete: () => undefined,
-    handleFileUpload: () => undefined,
+    handleFileUpload: cargador.handleFileUpload,
     handleCropConfirm: () => undefined,
     handleFileRemove: () => undefined,
     resetImage: () => undefined,
@@ -204,6 +205,16 @@ describe('simple product sections', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     await saveCreate()
     expect(inventory.productWizardApi.createProductWithInventory.mock.calls[0][1].product.categoryId).toBe('c1')
+  })
+  it('«Suelta la imagen aquí» acepta la foto arrastrada, y sólo una imagen (hz:01fda15a:D4)', async () => {
+    mount()
+    const zona = await screen.findByText('wizard.step1.dropImage')
+    expect(fireEvent.dragOver(zona)).toBe(false) // sin esto el navegador no la suelta aquí: la abre y saca del panel
+    fireEvent.drop(zona, { dataTransfer: { files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] } })
+    expect(cargador.handleFileUpload).not.toHaveBeenCalled()
+    const foto = new File(['x'], 'a.jpg', { type: 'image/jpeg' })
+    fireEvent.drop(zona, { dataTransfer: { files: [foto] } })
+    expect(cargador.handleFileUpload).toHaveBeenCalledWith(foto)
   })
   it('starts with only the four core fields and no sidebar preview', async () => {
     mount()
@@ -394,6 +405,18 @@ describe('simple product sections', () => {
     for (const id of ['codes', 'description', 'modifiers', 'preparation', 'weight']) expect(within(section(id)).queryByRole('button', { name: 'wizard.optional.remove' })).not.toBeInTheDocument()
     expect(screen.getByPlaceholderText('wizard.step1.namePlaceholder')).toBeDisabled()
     expect(await screen.findByDisplayValue('Tueste medio')).toBeDisabled()
+  })
+  it('en una variante, la foto soltada en el recuadro apagado no se carga ni la abre el navegador (hz:01fda15a:D4)', async () => {
+    http.get.mockResolvedValue({ data: { data: { ...existingProduct, productGroupId: 'g1', imageUrl: null } } })
+    cargador.handleFileUpload.mockClear()
+    mount({ mode: 'edit' }); await screen.findByDisplayValue('Café en grano')
+    const zona = screen.getByRole('button', { name: 'wizard.step1.browseFile' })
+    expect(zona).toHaveAttribute('aria-disabled', 'true')
+    expect(zona).not.toHaveClass('pointer-events-none')
+    const files = [new File(['x'], 'a.jpg', { type: 'image/jpeg' })]
+    expect(fireEvent.dragOver(zona)).toBe(false)
+    expect(fireEvent.drop(zona, { dataTransfer: { files } })).toBe(false)
+    expect(cargador.handleFileUpload).not.toHaveBeenCalled()
   })
   it('paid unavailable options stay visible and disabled without bypassing access', async () => {
     access.variants = false; access.inventory = false

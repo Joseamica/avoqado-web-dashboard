@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import { exportSheetsToExcel } from '@/utils/export'
 import {
   getAllOrgStockItemsForExport,
@@ -120,7 +121,7 @@ export function ExportDashboardButton({ data, orgId, params, items, receivingVen
         'Sucursal receptora': i.registeredFromVenueName ?? '—',
       }))
 
-      const stamp = new Date().toISOString().split('T')[0]
+      const stamp = hoyParaArchivo()
       await exportSheetsToExcel(
         [
           { name: 'Dashboard', rows: tableRows },

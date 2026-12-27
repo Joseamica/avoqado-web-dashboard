@@ -9,7 +9,7 @@ import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
 import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
-import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
+import { HORA_DE_CORTE, rangoParaArchivo } from '@/lib/diasDeNegocio'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { Currency } from '@/utils/currency'
@@ -136,7 +136,7 @@ export default function Refunds() {
     const blob = new Blob(['﻿' + csvContent], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = `refunds-${dateRange.from.toISOString().split('T')[0]}-${dateRange.to.toISOString().split('T')[0]}.csv`
+    link.download = `refunds-${rangoParaArchivo(dateRange, venueTimezone)}.csv`
     link.click()
     URL.revokeObjectURL(link.href)
   }

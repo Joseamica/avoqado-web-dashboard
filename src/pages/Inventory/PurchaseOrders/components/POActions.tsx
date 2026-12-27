@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import { useAccess } from '@/hooks/use-access'
 import {
   guardadoSinConfirmar,
@@ -27,7 +28,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
 import { llaveNueva, useCandado } from '@/lib/llaveDeEnvio'
-import { Loader2, MoreHorizontal, Copy, FileText, FileSpreadsheet, Mail, Tag } from 'lucide-react'
+import { Loader2, MoreHorizontal, Copy, FileText, FileSpreadsheet, Tag } from 'lucide-react'
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { CerrarLoQueFaltaDialog } from './CerrarLoQueFaltaDialog'
 import { PurchaseOrderWizard } from './PurchaseOrderWizard'
@@ -63,7 +64,7 @@ export function POActions({
 }: POActionsProps) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const navigate = useNavigate()
-  const { venueId, fullBasePath } = useCurrentVenue()
+  const { venue, venueId, fullBasePath } = useCurrentVenue()
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const candadoDeCancelar = useCandado()
@@ -335,24 +336,10 @@ export function POActions({
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `PO-${purchaseOrder.orderNumber}-${new Date().toISOString().split('T')[0]}.csv`
+    link.download = `PO-${purchaseOrder.orderNumber}-${hoyParaArchivo(venue?.timezone)}.csv`
     link.click()
     URL.revokeObjectURL(url)
     toast({ description: t('actions.csvDownloaded', { defaultValue: 'CSV descargado' }) })
-  }
-
-  // Send email - open mailto
-  const handleSendEmail = () => {
-    const subject = encodeURIComponent(`Purchase Order ${purchaseOrder.orderNumber}`)
-    const body = encodeURIComponent(
-      `Purchase Order Details:\n\n` +
-        `Order Number: ${purchaseOrder.orderNumber}\n` +
-        `Supplier: ${purchaseOrder.supplier.name}\n` +
-        `Total: ${purchaseOrder.total}\n` +
-        `Status: ${purchaseOrder.status}\n\n` +
-        `View full details at: ${window.location.href}`,
-    )
-    window.location.href = `mailto:?subject=${subject}&body=${body}`
   }
 
   // Print labels - open dialog
@@ -422,10 +409,6 @@ export function POActions({
         <DropdownMenuItem onClick={handleSaveAsCSV} disabled={isLoading}>
           <FileSpreadsheet className="mr-2 h-4 w-4" />
           {t('actions.saveAsCSV')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={handleSendEmail} disabled={isLoading}>
-          <Mail className="mr-2 h-4 w-4" />
-          {t('actions.sendEmail')}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handlePrintLabels} disabled={isLoading}>

@@ -7,14 +7,22 @@
  */
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const track = vi.fn()
+vi.mock('@/lib/posthog', () => ({ track: (...args: unknown[]) => track(...args), startSessionReplay: vi.fn(), stopSessionReplay: vi.fn() }))
 const signup = vi.fn()
 const loginWithGoogle = vi.fn()
 const resolveLaunchCampaignCode = vi.fn()
 
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ signup, loginWithGoogle, isLoading: false }) }))
-vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
+vi.mock('react-router-dom', () => ({
+  useLocation: () => ({ search: window.location.search, state: window.history.state }),
+  useNavigate: () => vi.fn(),
+}))
+const pro = { onSale: true, displayName: 'Pro', requiresCard: false, trialDays: 30 }
+const offer = vi.fn()
+vi.mock('@/hooks/usePlanOffer', () => ({ usePlanOffer: () => offer() }))
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ refetchQueries: vi.fn() }) }))
 vi.mock('@/lib/gtag', () => ({ trackSignup: vi.fn() }))
 vi.mock('@/services/launchOffer.service', () => ({
@@ -148,5 +156,147 @@ describe('SignupWizard — alta con Google', () => {
     await user.click(botonGoogle())
     await waitFor(() => expect(loginWithGoogle).toHaveBeenCalled())
     expect(JSON.parse(datos.get(GOOGLE_SIGNUP_INTENT_KEY)!).ligaDelPlan).toBe('Zx_9-aQ4bT7kLm2NpR5sWd')
+  })
+})
+
+describe('Registro móvil por anuncio', () => {
+  const campaign = '/signup?utm_source=meta&utm_campaign=mx_registro_giros_t01&utm_content='
+  beforeEach(() => {
+    llegarConLiga('')
+    sembrar(null)
+    offer.mockReturnValue({ estado: 'servidor', PRO: pro, planes: [{ ...pro, id: 'PRO' }] })
+    track.mockClear()
+    signup.mockReset().mockResolvedValue(undefined)
+    loginWithGoogle.mockReset().mockResolvedValue(undefined)
+  })
+  afterEach(() => {
+    window.history.replaceState(null, '', '/signup')
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    ['cafeteria_estados_v7', 'cafe'],
+    ['restaurante_estados_v7', 'restaurant'],
+    ['clases_bici_v9', 'cycling'],
+    ['clases_pilates_v9', 'pilates'],
+    ['salon_cita_v9', 'salon'],
+    ['eventos_chat_v4', 'events'],
+    ['boutique_chat_v4', 'boutique'],
+    ['equipo_opcional_v1', 'equipment'],
+  ])('elige el mensaje de %s y conserva su origen con Google', async (ad, key) => {
+    window.history.replaceState(null, '', campaign + ad)
+    render(<SignupWizard />)
+    expect(screen.getByRole('heading')).toHaveTextContent('signupAds.' + key + '.title')
+    expect(screen.getByText('signupAds.trial')).toBeInTheDocument()
+    expect(botonGoogle().compareDocumentPosition(screen.getByRole('textbox')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(track).toHaveBeenCalledWith('signup_screen_viewed', expect.objectContaining({ signup_ad: ad, signup_version: 'mobile_v1' }))
+    await userEvent.click(screen.getByRole('checkbox'))
+    await userEvent.click(botonGoogle())
+    await waitFor(() => expect(loginWithGoogle).toHaveBeenCalledTimes(1))
+    expect(JSON.parse(datos.get(GOOGLE_SIGNUP_INTENT_KEY)!)).toMatchObject({ utm: { utm_content: ad } })
+    expect(track).toHaveBeenCalledWith('signup_attempted', expect.objectContaining({ method: 'google' }))
+    expect(signup).not.toHaveBeenCalled()
+  })
+  it('al cancelar Google conserva la variante sin marcar la casilla', () => {
+    window.history.replaceState({ signupRetry: true }, '', '/signup')
+    sembrar(null, { utm_campaign: 'mx_registro_giros_t01', utm_content: 'salon_cita_v9' })
+    render(<SignupWizard />)
+    expect(screen.getByRole('heading')).toHaveTextContent('signupAds.salon.title')
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+  })
+  it.each([
+    '/signup',
+    '/signup?utm_content=salon_cita_v9',
+    campaign + 'constructor',
+    campaign + 'prueba_interna_siete',
+    campaign + 'clases_bici_v9&oferta=otra',
+    campaign + 'salon_cita_v9&hybridOffer=especial',
+    campaign + 'salon_cita_v9&plan=otro',
+  ])('no muestra promesas de la campaña en %s', path => {
+    window.history.replaceState(null, '', path)
+    sembrar(null, { utm_campaign: 'mx_registro_giros_t01', utm_content: 'clases_bici_v9' })
+    render(<SignupWizard />)
+    expect(screen.getByRole('heading')).toHaveTextContent('step1.title')
+    expect(screen.queryByText('signupAds.trial')).not.toBeInTheDocument()
+  })
+  it.each([
+    { estado: 'cargando' },
+    { estado: 'sinDato' },
+    { estado: 'servidor', PRO: { ...pro, requiresCard: true } },
+    { estado: 'servidor', PRO: pro, planes: [{ ...pro, id: 'PRO', trialDays: 7 }] },
+    { estado: 'servidor', PRO: pro, planes: [] },
+  ])('conserva el mensaje sin prometer la prueba si no está confirmada (%j)', data => {
+    offer.mockReturnValue(data)
+    window.history.replaceState(null, '', campaign + 'cafeteria_estados_v7')
+    render(<SignupWizard />)
+    expect(screen.getByRole('heading')).toHaveTextContent('signupAds.cafe.title')
+    expect(screen.queryByText('signupAds.trial')).not.toBeInTheDocument()
+    expect(screen.getByText('step1.createAccount')).toBeEnabled()
+  })
+
+  it('sin almacenamiento explica la alternativa y no sale a Google', async () => {
+    window.sessionStorage.setItem = () => {
+      throw new Error('blocked')
+    }
+    render(<SignupWizard />)
+    await userEvent.click(screen.getByRole('checkbox'))
+    await userEvent.click(botonGoogle())
+    expect(await screen.findByText('step1.googleStorage')).toBeInTheDocument()
+    expect(loginWithGoogle).not.toHaveBeenCalled()
+    expect(screen.getByRole('textbox')).not.toHaveAttribute('readonly')
+  })
+
+  it('protege la casilla mientras resuelve una oferta lenta por correo', async () => {
+    sembrar('especial')
+    let finish!: (value: null) => void
+    resolveLaunchCampaignCode.mockReturnValueOnce(
+      new Promise<null>(r => {
+        finish = r
+      }),
+    )
+    render(<SignupWizard />)
+    await userEvent.type(screen.getByRole('textbox'), 'demo@example.org')
+    await userEvent.type(screen.getByLabelText('step1.passwordLabel'), 'sintetica123')
+    await userEvent.click(screen.getByRole('checkbox'))
+    await userEvent.click(screen.getByText('step1.createAccount'))
+    expect(screen.getByRole('checkbox')).toBeDisabled()
+    finish(null)
+    await waitFor(() => expect(signup).toHaveBeenCalledTimes(1))
+  })
+
+  it.each(['Instagram 350.0', '[FB_IAB/FB4A;FBAV/490.0]'])('en %s explica cómo abrir Google y deja disponible el correo', async ua => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua)
+    window.history.replaceState(null, '', campaign + 'clases_pilates_v9')
+    render(<SignupWizard />)
+    await userEvent.click(screen.getByText('step1.browserButton'))
+    expect(screen.getByText('step1.browserHelp')).toBeInTheDocument()
+    expect(loginWithGoogle).not.toHaveBeenCalled()
+    expect(screen.getByRole('textbox')).toBeEnabled()
+    expect(track).toHaveBeenCalledWith('signup_google_browser_help', expect.objectContaining({ signup_ad: 'clases_pilates_v9' }))
+  })
+  it('mide intentos, errores y alta por correo sin llevar valores a PostHog', async () => {
+    window.history.replaceState(null, '', campaign + 'cafeteria_estados_v7')
+    const user = userEvent.setup()
+    render(<SignupWizard />)
+    const submit = screen.getByText('signupAds.start')
+    await user.click(submit)
+    expect(track).toHaveBeenCalledWith('signup_error', expect.objectContaining({ reason: 'email' }))
+    await user.type(screen.getByRole('textbox'), 'prueba@example.org')
+    await user.type(screen.getByLabelText('step1.passwordLabel'), 'sintetica123')
+    await user.click(submit)
+    await waitFor(() => expect(screen.getByRole('checkbox')).toHaveFocus())
+    expect(track).toHaveBeenCalledWith('signup_error', expect.objectContaining({ reason: 'consent' }))
+    await user.click(screen.getByRole('checkbox'))
+    signup.mockRejectedValueOnce(new Error('prueba@example.org'))
+    await user.click(submit)
+    expect(track).toHaveBeenCalledWith('signup_error', expect.objectContaining({ reason: 'request' }))
+    await user.click(submit)
+    await waitFor(() =>
+      expect(track).toHaveBeenCalledWith('signup_email_created', expect.objectContaining({ signup_ad: 'cafeteria_estados_v7' })),
+    )
+    expect(track.mock.calls.filter(([event]) => event === 'signup_started')).toHaveLength(1)
+    expect(track.mock.calls.filter(([event]) => event === 'signup_attempted')).toHaveLength(4)
+    expect(JSON.stringify(track.mock.calls)).not.toMatch(/prueba@|sintetica123/)
+    expect(signup.mock.calls[1][0].utm.utm_content).toBe('cafeteria_estados_v7')
   })
 })

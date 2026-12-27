@@ -60,29 +60,20 @@ export function useShiftSocketEvents(venueId: string | undefined, callbacks: Shi
     // Join venue-specific room
     joinVenueRoom(venueId)
 
-    // Set up event listeners
-    const { onShiftOpened, onShiftClosed, onShiftUpdated } = callbacks
-
-    // Shift opened
-    if (onShiftOpened) {
-      socket.on('shift_opened', onShiftOpened)
+    // Sólo los de la sucursal que se ve: sin acceso a ella, la conexión se queda en la de la sesión y trae los de ésa.
+    const deEsta = (alLlegar?: (event: ShiftSocketEvent) => void) => (event: ShiftSocketEvent) => {
+      if (event.venueId === venueId) alLlegar?.(event)
     }
-
-    // Shift closed
-    if (onShiftClosed) {
-      socket.on('shift_closed', onShiftClosed)
-    }
-
-    // Shift updated
-    if (onShiftUpdated) {
-      socket.on('shift_updated', onShiftUpdated)
-    }
+    const oyentes = [
+      ['shift_opened', deEsta(callbacks.onShiftOpened)],
+      ['shift_closed', deEsta(callbacks.onShiftClosed)],
+      ['shift_updated', deEsta(callbacks.onShiftUpdated)],
+    ] as const
+    oyentes.forEach(([evento, alLlegar]) => socket.on(evento, alLlegar))
 
     // Clean up event listeners when component unmounts
     return () => {
-      if (onShiftOpened) socket.off('shift_opened', onShiftOpened)
-      if (onShiftClosed) socket.off('shift_closed', onShiftClosed)
-      if (onShiftUpdated) socket.off('shift_updated', onShiftUpdated)
+      oyentes.forEach(([evento, alLlegar]) => socket.off(evento, alLlegar))
 
       leaveVenueRoom(venueId)
     }

@@ -6,6 +6,10 @@ All notable changes to the web dashboard frontend will be documented in this fil
 
 ### Added
 
+- **Reagendar una cita (hz:4088e050:D3 y D6)**: la ventana abre con el horario de la cita; al mover el inicio el fin se mueve igual, y cambiar el
+  fin la alarga o la acorta, también donde se agenda por profesionista. Si alguien más la movió mientras tanto, lo dice, no guarda encima y
+  enseña el horario de hoy; igual al arrastrarla en el calendario.
+
 - **Corte que cuadra con el banco (hz:80ad6cb1:D1)**: switch por sucursal en «Información» › ajustes de operación, apagado de fábrica y en
   todos los planes. Prendido, el corte de las cajas de ANDROID y WINDOWS separa lo que deposita Avoqado de lo registrado a mano. Cambiarlo
   ya no borra lo que se estaba escribiendo en la ficha, y si no llega la respuesta el aviso dice que no se sabe si se guardó.

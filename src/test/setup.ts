@@ -1,5 +1,6 @@
 /// <reference types="vitest/jsdom" />
 import '@testing-library/jest-dom'
+import { configure } from '@testing-library/dom'
 import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 import { setupServer } from 'msw/node'
 import { handlers } from './mocks/handlers'
@@ -10,6 +11,10 @@ import { handlers } from './mocks/handlers'
 if (!(sessionStorage instanceof Storage)) {
   Object.defineProperty(globalThis, 'sessionStorage', { value: jsdom.window.sessionStorage, configurable: true })
 }
+
+// `waitFor` y `findBy…` esperan 1 s de fábrica: con la máquina cargada no alcanza y cada corrida fallaba una prueba distinta (26-dic). Si
+// pasa, no tarda más; sólo se nota cuando de verdad falla.
+configure({ asyncUtilTimeout: 5_000 })
 
 // Setup MSW server for API mocking
 export const server = setupServer(...handlers)
@@ -29,7 +34,22 @@ afterAll(() => server.close())
 afterAll(async () => {
   vi.useRealTimers() // con reloj falso este turno nunca llegaría
   await new Promise(resolve => setTimeout(resolve, 0))
+  apagarRelojes()
 })
+
+// Y los que suenan más tarde se apagan: un aviso de Radix no quita el suyo (5 s) al desmontarse, y al sonar ya sin jsdom daba «document is
+// not defined» con todas las pruebas en verde (CI de develop, 26-dic).
+const relojes = new Set<ReturnType<typeof setTimeout>>()
+const ponerReloj = globalThis.setTimeout
+globalThis.setTimeout = Object.assign((...args: Parameters<typeof setTimeout>) => {
+  const reloj = ponerReloj(...args)
+  relojes.add(reloj)
+  return reloj
+}, ponerReloj) as typeof setTimeout
+export const apagarRelojes = () => {
+  relojes.forEach(reloj => clearTimeout(reloj))
+  relojes.clear()
+}
 
 // Mock window.matchMedia
 //

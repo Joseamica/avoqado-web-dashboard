@@ -92,11 +92,21 @@ export interface AdjustStockDto {
   type: 'PURCHASE' | 'USAGE' | 'ADJUSTMENT' | 'SPOILAGE' | 'TRANSFER' | 'RETURN' | 'COUNT'
   reason?: string
   reference?: string
+  /** «¿Es otro?» (`useAjusteUnaSolaVez`): lo que la ventana ya enseñó. `null` = nada: si ya hay uno igual, el SERVIDOR pregunta. */
+  lastSeenMovementId?: string | null
+  /** Sólo un recuento: lo que enseñaba la pantalla (`recontar`). Si ya es otra cantidad, el SERVIDOR no guarda y contesta cuánto hay. */
+  expectedStock?: number
   /** Sólo merma (SPOILAGE negativo): código del motivo. Sin él el servidor guarda UNSPECIFIED. */
   reasonCode?: WasteReasonCode
   /** Sólo merma: folio (UUID) que hace idempotente el envío. */
   idempotencyKey?: string
 }
+
+/**
+ * Un ajuste con su llave (la merma lleva su folio en el cuerpo). Si el SERVIDOR no contesta en 30 s queda en duda, y repetirlo con la misma
+ * llave o el mismo folio no lo suma dos veces.
+ */
+const conLlave = (clave?: string) => ({ timeout: 30_000, ...(clave ? { headers: { 'Idempotency-Key': clave } } : {}) })
 
 export const rawMaterialsApi = {
   getAll: (venueId: string, filters?: { category?: string; lowStock?: boolean; active?: boolean; search?: string }) =>
@@ -121,10 +131,12 @@ export const rawMaterialsApi = {
 
   delete: (venueId: string, rawMaterialId: string) => api.delete(`/api/v1/dashboard/venues/${venueId}/inventory/raw-materials/${rawMaterialId}`),
 
-  adjustStock: (venueId: string, rawMaterialId: string, data: AdjustStockDto) =>
+  // `clave`: la `Idempotency-Key` de UN ajuste, igual que en `productInventoryApi.adjustStock` (hz:5b427945:D1).
+  adjustStock: (venueId: string, rawMaterialId: string, data: AdjustStockDto, clave?: string) =>
     api.post<{ success: boolean; message: string; data: RawMaterial; waste?: WasteSummary }>(
       `/api/v1/dashboard/venues/${venueId}/inventory/raw-materials/${rawMaterialId}/adjust-stock`,
       data,
+      conLlave(clave),
     ),
 
   getMovements: (venueId: string, rawMaterialId: string, filters?: { startDate?: string; endDate?: string; limit?: number }) =>
@@ -811,6 +823,10 @@ export interface AdjustInventoryStockDto {
   reference?: string
   unitCost?: number // Cost per unit for this movement (for PURCHASE)
   supplier?: string // Supplier name for this movement (for PURCHASE)
+  /** «¿Es otro?» (`useAjusteUnaSolaVez`): lo que la ventana ya enseñó. `null` = nada: si ya hay uno igual, el SERVIDOR pregunta. */
+  lastSeenMovementId?: string | null
+  /** Sólo un recuento: lo que enseñaba la pantalla (`recontar`). Si ya es otra cantidad, el SERVIDOR no guarda y contesta cuánto hay. */
+  expectedStock?: number
   /** Sólo merma (LOSS negativo): código del motivo. */
   reasonCode?: WasteReasonCode
   /** Sólo merma: folio (UUID). */
@@ -860,7 +876,7 @@ export const productInventoryApi = {
     }>(
       `/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/adjust-stock`,
       data,
-      clave ? { headers: { 'Idempotency-Key': clave } } : undefined,
+      conLlave(clave),
     ),
 
   // Get movements for QUANTITY product

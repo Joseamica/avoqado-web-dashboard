@@ -22,6 +22,7 @@ import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import { getClosingReportData, downloadClosingReportXlsx } from '@/services/storesAnalysis.service'
 import { cn } from '@/lib/utils'
 
@@ -63,13 +64,13 @@ export function ReportePage() {
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `reporte-cierre-${new Date().toISOString().split('T')[0]}.xlsx`
+      a.download = `reporte-cierre-${hoyParaArchivo(activeVenue?.timezone)}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
     } catch (err) {
       console.error('Download failed:', err)
     }
-  }, [venueId])
+  }, [venueId, activeVenue?.timezone])
 
   const saleTypeColor = (type: string) => {
     if (type.includes('Portabilidad')) return 'bg-purple-900/40 text-purple-300 border-purple-800'

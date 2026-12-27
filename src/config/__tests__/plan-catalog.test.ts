@@ -1,6 +1,7 @@
 // src/config/__tests__/plan-catalog.test.ts
 import { describe, it, expect } from 'vitest'
 import { PLAN_TIERS, getTierForFeature, TIER_ORDER } from '../plan-catalog'
+import { beneficiosDelPlan } from '../plan-comparison'
 import billingEn from '@/locales/en/billing.json'
 import billingEs from '@/locales/es/billing.json'
 import billingFr from '@/locales/fr/billing.json'
@@ -86,5 +87,25 @@ describe('plan-catalog', () => {
     expect((billingFr as { plan?: { features?: { delivery?: string } } }).plan?.features?.delivery).toBe(
       'Livraison (Uber Eats, Rappi, DiDi)',
     )
+  })
+
+  // Ver juntas todas las sucursales es de todos los planes: Premium ya no lo vende.
+  describe.each([
+    ['es', billingEs, 'Todas tus sucursales juntas'],
+    ['en', billingEn, 'All your locations together'],
+  ])('ver juntas las sucursales, en %s', (_, { plan }, texto) => {
+    it('🔴 ningún texto de Premium lo promete', () => {
+      const premium = PLAN_TIERS.find(t => t.id === 'PREMIUM')!
+      const textos = [plan.tiers.premium.pitch, ...premium.featureKeys.map(k => (plan.features as Record<string, string>)[k])]
+      expect(textos.filter(t => !t || /multi-?\s?(sucursal|location|venue)|consolidad|consolidated/i.test(t))).toEqual([])
+    })
+
+    it('🔴 Gratis lo dice, y sale en «Ver todos» de cada plan', () => {
+      expect(PLAN_TIERS.find(t => t.id === 'FREE')!.featureKeys).toContain('multiVenueView')
+      expect((plan.features as Record<string, string>).multiVenueView).toBe(texto)
+      expect((plan.compare.rows as Record<string, string>).multiVenueView).toBe(texto)
+      for (const { id } of PLAN_TIERS)
+        expect(beneficiosDelPlan(id).flatMap(c => c.beneficios.map(b => b.fila.key))).toContain('multiVenueView')
+    })
   })
 })

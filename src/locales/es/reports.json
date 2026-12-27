@@ -1477,7 +1477,6 @@
     },
     "cap": {
       "invoice": "Puede facturar",
-      "payroll": "Puede timbrar nómina",
       "electronic": "Contabilidad electrónica lista"
     },
     "disclosure": "Este diagnóstico solo revisa tu configuración; no envía nada al SAT. Verde = listo, ámbar = revísalo, rojo = falta."
@@ -1591,7 +1590,7 @@
     "subtitle": "Tus empleados y la corrida de nómina del periodo (estimación, por RFC).",
     "newEmployee": "Nuevo empleado",
     "run": "Correr nómina y postear",
-    "preliminarBanner": "ESTIMACIÓN: el ISR usa la tarifa art-96 menos el subsidio para el empleo (2026) y el IMSS obrero se estima al 2.375% del salario. Falta el cálculo fino por SBC y el timbrado del CFDI de nómina. No lo uses como recibo final sin tu nominista.",
+    "preliminarBanner": "ESTIMACIÓN: el ISR usa la tarifa art-96 menos el subsidio para el empleo (2026) y el IMSS obrero se estima al 2.375% del salario. Falta el cálculo fino por SBC. Aquí no se timbran los recibos de nómina: los calcula y los timbra tu contador.",
     "emptyTitle": "Aún no registras empleados",
     "emptyBody": "Da de alta a tus empleados para calcular su ISR, IMSS y neto, y postear la póliza de nómina.",
     "total": "Total ({{count}} empleados)",
@@ -1615,11 +1614,7 @@
       "runPosted": "Nómina posteada ({{empleados}} empleados)",
       "runExists": "Ya existe una corrida para este periodo",
       "runMapping": "Faltan cuentas de nómina en Configuración contable",
-      "runError": "No se pudo correr la nómina",
-      "stamped": "{{stamped}} recibo(s) de nómina timbrado(s)",
-      "stampNeedsCsd": "El emisor no tiene su sello digital (CSD) activo; súbelo en Facturación",
-      "stampErrors": "Timbrados {{stamped}}, con {{errors}} error(es) — revisa los datos",
-      "stampError": "No se pudieron timbrar los recibos"
+      "runError": "No se pudo correr la nómina"
     },
     "modal": {
       "title": "Nuevo empleado",
@@ -1629,11 +1624,10 @@
       "puesto": "Puesto",
       "salario": "Salario mensual bruto",
       "periodicidad": "Periodicidad de pago",
-      "hint": "El salario mensual bruto es la base del cálculo de ISR e IMSS. Puedes capturar el SBC exacto después.",
+      "hint": "El salario mensual bruto es la base del cálculo de ISR e IMSS.",
       "claveEntFed": "Estado (clave SAT)",
       "registroPatronal": "Registro patronal (opcional)"
-    },
-    "stamp": "Timbrar recibos"
+    }
   },
   "fixedAssets": {
     "title": "Activos fijos · depreciación",

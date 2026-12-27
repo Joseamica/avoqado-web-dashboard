@@ -116,7 +116,14 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     setZoom,
     setImageUrl: setUploaderImageUrl,
     initializeWithExistingUrl,
+    resetImage,
   } = useImageUploader(`venues/${venueId}/services`, 'service')
+
+  // Al cerrar se suelta la foto que siga subiendo, y al abrir la que se eligió ya cerrado: caían en el siguiente servicio
+  // (hz:01fda15a:D5). Va antes de los efectos que ponen la foto guardada.
+  useEffect(() => {
+    resetImage()
+  }, [open, resetImage])
 
   // Form
   const form = useForm<ServiceFormData>({
@@ -519,7 +526,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                         {t('products.create.confirm')}
                       </Button>
-                      <Button type="button" variant="outline" size="sm" onClick={() => setImageForCrop(null)}>
+                      <Button type="button" variant="outline" size="sm" onClick={() => setImageForCrop(null)} disabled={uploading}>
                         {tCommon('cancel')}
                       </Button>
                     </div>
