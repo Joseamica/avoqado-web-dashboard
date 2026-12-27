@@ -6,8 +6,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { CheckCircle, AlertCircle, Eye, EyeOff, Loader2, Check, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { DateTime } from 'luxon'
-import { getIntlLocale } from '@/utils/i18n-locale'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -74,19 +72,30 @@ interface InvitationDetails {
   requirePin?: boolean // If true, PIN is required (set by inviter)
 }
 
+/** Sin respuesta, o con un 502 de por medio, no se sabe si quedó. */
+const sinSaber = (error: any) => !error.response || error.response.status >= 500
+
 /**
- * Aceptar aguanta repetirse: a quien ya la aceptó, el SERVIDOR le contesta que sí (hz:dffff673:D3). Si se pierde la respuesta se manda
+ * Aceptar aguanta repetirse: a quien ya la aceptó, el SERVIDOR le contesta que sí (hz:dffff673:D3). Si no se sabe si quedó se manda
  * otra vez sola, y volver a tocar también entra. Con tope: si nunca contesta, no se queda en «Aceptando…».
  */
-const enviarAceptacion = async (token: string, datos: object, opciones: { conCredencial?: boolean } = {}) =>
-  (await api.post(`/api/v1/invitations/${token}/accept`, datos, { ...opciones, repetible: true, timeout: 20_000 })).data
+const enviarAceptacion = async (token: string, datos: object, opciones: { conCredencial?: boolean } = {}) => {
+  const enviar = async () => (await api.post(`/api/v1/invitations/${token}/accept`, datos, { ...opciones, timeout: 10_000 })).data
+  try {
+    return await enviar()
+  } catch (error) {
+    if (!sinSaber(error)) throw error
+    await new Promise(resolve => setTimeout(resolve, 1000))
+    return enviar()
+  }
+}
 
-/** Sin respuesta no se sabe si quedó: se dice que revise su conexión, no que falló. */
+/** Si no se sabe, se dice que revise su conexión, no que falló. */
 const motivoDelRechazo = (error: any, t: any): string =>
-  error.response ? error.response.data?.message || error.response.data?.error || t('errors.acceptError') : t('errors.loadError')
+  sinSaber(error) ? t('errors.loadError') : error.response.data?.message || error.response.data?.error || t('errors.acceptError')
 
 export default function InviteAccept() {
-  const { t, i18n } = useTranslation(['inviteAccept', 'common', 'auth'])
+  const { t } = useTranslation(['inviteAccept', 'common', 'auth'])
   const { token } = useParams<{ token: string }>()
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -394,13 +403,13 @@ export default function InviteAccept() {
 
       // Note: No localStorage cleanup needed - we use URL-based state now (Stripe/GitHub pattern)
 
+      // Su sucursal nueva viene aquí. Si no se puede leer, lo dice y volver a tocar entra: sin ella abría la que ya tenía.
+      await fetchFreshAuthStatus()
+
       toast({
         title: t('directAccept.successTitle'),
         description: t('directAccept.successDescription'),
       })
-
-      // Refresh auth status to get updated venue/role info
-      await queryClient.refetchQueries({ queryKey: ['status'] })
 
       await irALaSucursalQueInvito(aceptada?.user?.organizationId)
     } catch (error: any) {
@@ -451,9 +460,6 @@ export default function InviteAccept() {
       </div>
     )
   }
-
-  // Check if invitation is expired
-  const isExpired = new Date(invitationDetails.expiresAt) < new Date()
 
   if (entradaPendiente) {
     return (
@@ -520,32 +526,8 @@ export default function InviteAccept() {
     )
   }
 
-  if (isExpired) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100">
-              <AlertCircle className="h-6 w-6 text-amber-600" />
-            </div>
-            <CardTitle>{t('expiredTitle')}</CardTitle>
-            <CardDescription>
-              {t('expiredDescription', {
-                date: DateTime.fromISO(invitationDetails.expiresAt)
-                  .setLocale(getIntlLocale(i18n.language))
-                  .toLocaleString(DateTime.DATE_MED),
-              })}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button onClick={() => navigate('/login')} className="w-full">
-              {t('goToLogin')}
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
+  // Si venció lo dice el SERVIDOR (410), al abrirla y al aceptar: con el reloj de aquí, quien la aceptó y perdió la respuesta justo antes
+  // del vencimiento se quedaba sin el botón.
 
   // User exists in a different organization - they need to contact support
   if (invitationDetails.existsInDifferentOrg) {

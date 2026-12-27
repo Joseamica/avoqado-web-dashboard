@@ -39,8 +39,7 @@ vi.mock('react-i18next', () => {
 const mockedUseAuth = vi.mocked(useAuth)
 const mockedApi = vi.mocked(api) as unknown as { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }
 
-/** Aceptar aguanta repetirse tras un corte, y con tope. */
-const REPETIBLE = { repetible: true, timeout: 20_000 }
+const CON_TOPE = { timeout: 10_000 }
 
 const INVITATION = {
   id: 'inv-1',
@@ -125,7 +124,7 @@ describe('InviteAccept — Google is a first-class way to accept', () => {
     renderInvite()
     await userEvent.click(await screen.findByRole('button', { name: /directAccept.acceptButton/i }))
 
-    await waitFor(() => expect(mockedApi.post).toHaveBeenCalledWith('/api/v1/invitations/tok-123/accept', {}, REPETIBLE))
+    await waitFor(() => expect(mockedApi.post).toHaveBeenCalledWith('/api/v1/invitations/tok-123/accept', {}, CON_TOPE))
   })
 
   describe('when the inviter demanded a PIN', () => {
@@ -171,7 +170,7 @@ describe('InviteAccept — Google is a first-class way to accept', () => {
       await userEvent.type(await pinField(), '4321')
       await userEvent.click(await screen.findByRole('button', { name: /directAccept.acceptButton/i }))
 
-      await waitFor(() => expect(mockedApi.post).toHaveBeenCalledWith('/api/v1/invitations/tok-123/accept', { pin: '4321' }, REPETIBLE))
+      await waitFor(() => expect(mockedApi.post).toHaveBeenCalledWith('/api/v1/invitations/tok-123/accept', { pin: '4321' }, CON_TOPE))
     })
   })
 

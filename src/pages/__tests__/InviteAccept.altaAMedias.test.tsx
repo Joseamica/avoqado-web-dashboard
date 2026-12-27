@@ -77,7 +77,7 @@ const CON_SUCURSAL_ACTIVA: Usuario = { id: 's-1', email: CORREO, role: 'ADMIN', 
 
 /**
  * `cuenta` es quien inicia sesión con contraseña cuando se abrió sin sesión. `seCorta`: el SERVIDOR acepta pero se pierden sus
- * primeras N respuestas. `yaNoSirve`: la cancelaron o la aceptó otra persona. `google`: lo que contesta el SERVIDOR al volver de Google.
+ * primeras N respuestas, como diga `corte`. `noSeLeeLaSesion`: después de aceptar falla esa lectura una vez. `yaNoSirve`: la cancelaron o la aceptó otra persona. `google`: lo que contesta el SERVIDOR al volver de Google.
  */
 function abrir(
   ruta: string,
@@ -86,6 +86,8 @@ function abrir(
     cuenta,
     invitacion = {},
     seCorta = 0,
+    corte = new Error('Network Error'),
+    noSeLeeLaSesion = false,
     yaNoSirve = false,
     laQueInvita = LA_QUE_INVITA,
     google = {},
@@ -95,6 +97,8 @@ function abrir(
     cuenta?: Usuario
     invitacion?: object
     seCorta?: number
+    corte?: unknown
+    noSeLeeLaSesion?: boolean
     yaNoSirve?: boolean
     laQueInvita?: { role?: string }
     google?: { rechazo?: string; entra?: Usuario; respuesta?: object }
@@ -105,6 +109,10 @@ function abrir(
   let aceptada = false
   mockedApi.get.mockImplementation(async (url: string) => {
     if (url.endsWith('/auth/status')) {
+      if (aceptada && noSeLeeLaSesion) {
+        noSeLeeLaSesion = false
+        throw new Error('Network Error')
+      }
       const user =
         actual && aceptada
           ? {
@@ -121,11 +129,11 @@ function abrir(
     if (url.endsWith('/google/url')) return { data: { authUrl: '#google' } }
     return { data: { ...INVITACION, ...invitacion } }
   })
-  const contestar = async (url: string) => {
+  mockedApi.post.mockImplementation(async (url: string) => {
     if (url.endsWith('/accept')) {
       if (yaNoSirve) throw { response: { status: 404, data: { message: 'Invitación no encontrada o ya utilizada' } } }
       aceptada = true // repetirla contesta lo mismo a quien ya la aceptó
-      if (seCorta-- > 0) throw new Error('Network Error')
+      if (seCorta-- > 0) throw corte
       return { data: { message: 'ok', user: { id: 's-1', organizationId: LA_QUE_INVITA.organizationId }, tokens: {} } }
     }
     if (url.endsWith('/auth/login')) actual = cuenta ?? null
@@ -136,14 +144,7 @@ function abrir(
       return { data: { isNewUser: false, ...google.respuesta } }
     }
     return { data: { isNewUser: false } }
-  }
-  // Como el `api` de verdad: tras un corte repite UNA vez lo que viene marcado `repetible`.
-  mockedApi.post.mockImplementation((url: string, _datos?: unknown, config?: { repetible?: boolean }) =>
-    contestar(url).catch(error => {
-      if (error.response || !config?.repetible) throw error
-      return contestar(url)
-    }),
-  )
+  })
 
   const Donde = () => <output data-testid="ruta">{useLocation().pathname}</output>
   const Entrar = () => {
@@ -184,9 +185,11 @@ function abrir(
 
 const ruta = () => screen.getByTestId('ruta').textContent
 const botonDeAceptar = () => screen.findByRole('button', { name: 'directAccept.acceptButton' })
-const caeEn = (esperada: string) => waitFor(() => expect(ruta()).toBe(esperada), { timeout: 3000 })
+const caeEn = (esperada: string) => waitFor(() => expect(ruta()).toBe(esperada), { timeout: 4500 })
 
 beforeEach(() => {
+  avisos.length = 0
+  mockedApi.post.mockClear()
   // El `localStorage` de src/test/setup.ts no guarda nada, y aquí la última sucursal usada es parte del caso.
   const guardado = new Map<string, string>()
   vi.mocked(localStorage.getItem).mockImplementation(k => guardado.get(k) ?? null)
@@ -207,7 +210,7 @@ describe('Invitación abierta con un alta propia a medias', () => {
     await userEvent.type(screen.getByLabelText('labels.pinRequired'), '4321')
     await userEvent.click(aceptar)
 
-    expect(mockedApi.post).toHaveBeenCalledWith('/api/v1/invitations/tok-1/accept', { pin: '4321' }, { repetible: true, timeout: 20_000 })
+    expect(mockedApi.post).toHaveBeenCalledWith('/api/v1/invitations/tok-1/accept', { pin: '4321' }, { timeout: 10_000 })
     await caeEn('/venues/la-que-invita/home')
   })
 
@@ -349,31 +352,49 @@ describe('Con la red mala', () => {
   ] as const
   const errores = () => avisos.filter(a => a.title === 'common:error').map(a => a.description)
 
-  it.each(PUERTAS)('🔴 %s: se pierde la respuesta, se manda otra vez sola y entra sin ver ningún error', async (_n, opciones, boton) => {
-    avisos.length = 0
-    abrir('/invite/tok-1', { ...opciones, seCorta: 1 })
-    await userEvent.click(await boton())
-    await caeEn('/venues/la-que-invita/home')
-    expect(errores()).toEqual([])
-  })
+  const CORTES = [
+    ['se corta la conexión', new Error('Network Error')],
+    ['no contesta a tiempo', Object.assign(new Error('timeout of 10000ms exceeded'), { code: 'ECONNABORTED' })],
+    ['contesta el intermediario con 502', { response: { status: 502, data: '<html>' } }],
+  ] as const
+  const envios = () => mockedApi.post.mock.calls.filter(([url]) => String(url).endsWith('/accept')).length
 
-  it.each(PUERTAS)(
-    '🔴 %s: si tampoco llega la segunda, pide revisar la conexión, y al tocar otra vez entra',
-    async (_n, opciones, boton) => {
-      avisos.length = 0
-      abrir('/invite/tok-1', { ...opciones, seCorta: 2 })
-      const aceptar = await boton()
-      await userEvent.click(aceptar)
-      await waitFor(() => expect([...errores(), screen.queryByText('errors.loadError')?.textContent]).toContain('errors.loadError'))
+  describe.each(PUERTAS)('🔴 %s', (_puerta, opciones, boton) => {
+    it.each(CORTES)('%s una vez: se manda otra vez sola y entra sin ver ningún error', async (_n, corte) => {
+      abrir('/invite/tok-1', { ...opciones, seCorta: 1, corte })
+      await userEvent.click(await boton())
+      await caeEn('/venues/la-que-invita/home')
+      expect(errores()).toEqual([])
+      expect(envios()).toBe(2)
+    })
+
+    it.each(CORTES)('%s dos veces, y vence mientras tanto: pide revisar la conexión y al tocar otra vez entra', async (_n, corte) => {
+      const vence = { expiresAt: new Date(Date.now() + 900).toISOString() }
+      abrir('/invite/tok-1', { ...opciones, invitacion: { ...opciones.invitacion, ...vence }, seCorta: 2, corte })
+      await userEvent.click(await boton())
+      await waitFor(() => expect([...errores(), screen.queryByText('errors.loadError')?.textContent]).toContain('errors.loadError'), {
+        timeout: 3000,
+      })
       expect(ruta()).toBe('/invite/tok-1')
 
       await userEvent.click(screen.getByRole('button', { name: /acceptButton$/ }))
       await caeEn('/venues/la-que-invita/home')
-    },
-  )
+    })
+  })
+
+  it('🔴 ya trabaja en otra y no se pudo leer la nueva: no dice «aceptada» ni abre la otra, y al tocar otra vez entra', async () => {
+    abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false }, noSeLeeLaSesion: true })
+    const aceptar = await botonDeAceptar()
+    await userEvent.click(aceptar)
+    await waitFor(() => expect(errores()).toEqual(['errors.loadError']))
+    expect(avisos.map(a => a.title)).toEqual(['common:error'])
+    expect(ruta()).toBe('/invite/tok-1')
+
+    await userEvent.click(aceptar)
+    await caeEn('/venues/la-que-invita/home')
+  })
 
   it('🔴 la cancelaron y mientras tanto ganó otra sucursal que se llama igual: no dice «aceptada»', async () => {
-    avisos.length = 0
     const queryClient = abrir('/invite/tok-1', { ...SIN_PIN, yaNoSirve: true })
     const aceptar = await botonDeAceptar()
     const HOMONIMA = { ...LA_QUE_INVITA, id: 'v-homonima', slug: 'homonima' }
