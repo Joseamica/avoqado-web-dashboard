@@ -47,6 +47,7 @@
     }
   },
   "step1": {
+    "emailOnlySubtitle": "We’ll send a code to confirm your email.",
     "creating": "Creating your account…",
     "openingGoogle": "Opening Google…",
     "useEmail": "or use your email",

@@ -1,34 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 
-// ─── Constants ──────────────────────────────────────────────────
+const emailCodePath = '**/api/v1/dashboard/auth/email-code'
 
-/**
- * In dev mode, VITE_SKIP_EMAIL_VERIFICATION=true bypasses the email
- * verification step. After signup, the app calls verifyEmail('000000'),
- * refetches auth status, and navigates directly to /setup.
- *
- * Our tests handle both paths:
- * - DEV bypass:  signup → verify-email(000000) → refetch status → /setup
- * - Production:  signup → /auth/verify-email (OTP page)
- */
-// Dev server: `.env.local` sets VITE_SKIP_EMAIL_VERIFICATION=true, so signup lands
-// on /setup. A built bundle (CI serves `dist` via `vite preview` and sets
-// E2E_BASE_URL) has no bypass and follows the production path. Override with
-// E2E_SKIP_EMAIL_VERIFICATION=true|false when the target differs from that rule.
-const DEV_SKIPS_VERIFICATION =
-  process.env.E2E_SKIP_EMAIL_VERIFICATION !== undefined
-    ? process.env.E2E_SKIP_EMAIL_VERIFICATION === 'true'
-    : !process.env.E2E_BASE_URL
-
-// ─── Helpers ────────────────────────────────────────────────────
-
-/**
- * Mock API routes for signup flow (unauthenticated user).
- * Unlike setupApiMocks, this returns authenticated: false initially.
- *
- * After signup + dev-bypass verify, the status switches to authenticated
- * so the /setup route doesn't redirect to /login.
- */
+/** The account and session appear only after the server accepts the code. */
 async function setupSignupMocks(page: Page) {
   let isVerified = false
 
@@ -41,7 +15,13 @@ async function setupSignupMocks(page: Page) {
     }),
   )
 
-  // Email verification (dev bypass calls this with code 000000)
+  await page.route(emailCodePath + '/request', route => route.fulfill({ json: { challengeId: 'challenge-synthetic' } }))
+  await page.route(emailCodePath + '/verify', route => {
+    isVerified = true
+    return route.fulfill({ json: { success: true, businessCreated: route.request().postDataJSON().signup != null } })
+  })
+
+  // Existing email verification route for accounts created by the previous flow.
   await page.route('**/api/v1/onboarding/verify-email', (route) => {
     if (route.request().method() === 'POST') {
       isVerified = true
@@ -109,62 +89,6 @@ async function setupSignupMocks(page: Page) {
   })
 }
 
-/** Mock a successful signup POST */
-async function mockSignupSuccess(page: Page) {
-  await page.route('**/api/v1/onboarding/signup', (route) => {
-    if (route.request().method() === 'POST') {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          message: 'Account created successfully',
-          staff: {
-            id: 'staff-001',
-            email: 'test@example.com',
-            firstName: '',
-            lastName: '',
-            organizationId: 'org-001',
-            photoUrl: null,
-          },
-          organization: { id: 'org-001', name: '' },
-        }),
-      })
-    }
-    return route.continue()
-  })
-}
-
-/** Mock a signup POST that returns "email already registered" */
-async function mockSignupEmailExists(page: Page) {
-  await page.route('**/api/v1/onboarding/signup', (route) => {
-    if (route.request().method() === 'POST') {
-      return route.fulfill({
-        status: 409,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          message: 'Email already registered',
-        }),
-      })
-    }
-    return route.continue()
-  })
-}
-
-/** Mock a signup POST that returns a server error */
-async function mockSignupServerError(page: Page) {
-  await page.route('**/api/v1/onboarding/signup', (route) => {
-    if (route.request().method() === 'POST') {
-      return route.fulfill({
-        status: 500,
-        contentType: 'application/json',
-        body: JSON.stringify({ message: 'Internal server error' }),
-      })
-    }
-    return route.continue()
-  })
-}
-
 /** Close TanStack Query DevTools if open (it overlaps the form in dev mode) */
 async function closeTanStackDevTools(page: Page) {
   const closeBtn = page.locator('button[aria-label="Close tanstack query devtools"]')
@@ -199,120 +123,129 @@ test.describe('Signup Page', () => {
     await setupSignupMocks(page)
   })
 
-  test('renders signup form with email, password, and submit button', async ({ page }) => {
+  test('renders email and submit button without a password', async ({ page }) => {
     await gotoSignup(page)
-
     await expect(page.locator('#email')).toBeVisible()
-    await expect(page.locator('#password')).toBeVisible()
+    await expect(page.locator('#password')).toHaveCount(0)
     await expect(page.locator('button[type="submit"]')).toBeVisible()
     await expect(page.getByRole('link', { name: /inicia sesión|sign in/i })).toBeVisible()
   })
 
   test('shows validation error when submitting empty form', async ({ page }) => {
     await gotoSignup(page)
-
     await page.locator('button[type="submit"]').click()
-
-    // At least one validation error should appear
-    await expect(page.locator('.text-destructive').first()).toBeVisible()
+    await expect(page.locator('#signup-email-error')).toBeVisible()
   })
 
-  test('shows validation error for short password', async ({ page }) => {
-    await gotoSignup(page)
-
-    await page.fill('#email', 'test@example.com')
-    await page.fill('#password', '123')
-    await page.locator('button[type="submit"]').click()
-
-    // Password min-length error should appear
-    await expect(page.locator('.text-destructive').first()).toBeVisible()
-  })
-
-  test('successful signup proceeds past signup page', async ({ page }) => {
-    await mockSignupSuccess(page)
-    await gotoSignup(page)
-
-    await page.fill('#email', 'test@example.com')
-    await page.fill('#password', 'SecurePass123!')
-    await aceptarConsentimiento(page)
-    await page.locator('button[type="submit"]').click()
-
-    if (DEV_SKIPS_VERIFICATION) {
-      // Dev bypass: signup → auto-verify → /setup
-      await page.waitForURL('**/setup**', { timeout: 10_000 })
-      expect(page.url()).toContain('/setup')
-    } else {
-      // Production: signup → /auth/verify-email
-      await page.waitForURL('**/auth/verify-email**', { timeout: 10_000 })
-      expect(page.url()).toContain('/auth/verify-email')
-      expect(page.url()).toContain('email=test%40example.com')
-    }
-  })
-
-  test('signup sends correct POST body with wizardVersion 2', async ({ page }) => {
-    let capturedBody: Record<string, unknown> | null = null
-
-    await page.route('**/api/v1/onboarding/signup', async (route) => {
-      if (route.request().method() === 'POST') {
-        capturedBody = route.request().postDataJSON()
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            success: true,
-            message: 'Account created',
-            staff: { id: 's1', email: 'new@test.com', firstName: '', lastName: '', organizationId: 'o1', photoUrl: null },
-            organization: { id: 'o1', name: '' },
-          }),
-        })
-      }
-      return route.continue()
+  test('shows consent error and sends no code before acceptance', async ({ page }) => {
+    let requests = 0
+    page.on('request', request => {
+      if (request.url().endsWith('/email-code/request')) requests++
     })
     await gotoSignup(page)
-
-    await page.fill('#email', 'new@test.com')
-    await page.fill('#password', 'MyPassword123')
-    await aceptarConsentimiento(page)
-    await page.locator('button[type="submit"]').click()
-
-    // Wait for navigation away from signup (either /setup or /auth/verify-email)
-    await page.waitForURL(/\/(setup|auth\/verify-email)/, { timeout: 10_000 })
-
-    expect(capturedBody).not.toBeNull()
-    expect(capturedBody!.email).toBe('new@test.com')
-    expect(capturedBody!.password).toBe('MyPassword123')
-    expect(capturedBody!.wizardVersion).toBe(2)
-    expect(capturedBody!.firstName).toBe('')
-    expect(capturedBody!.lastName).toBe('')
-    expect(capturedBody!.organizationName).toBe('')
-  })
-
-  test('shows error toast when email is already registered', async ({ page }) => {
-    await mockSignupEmailExists(page)
-    await gotoSignup(page)
-
-    await page.fill('#email', 'existing@example.com')
-    await page.fill('#password', 'SecurePass123!')
-    await aceptarConsentimiento(page)
-    await page.locator('button[type="submit"]').click()
-
-    // Should show error toast and stay on signup page
-    await expect(page.getByText(/ya registrado|already registered/i).first()).toBeVisible({ timeout: 5_000 })
-    expect(page.url()).toContain('/signup')
-  })
-
-  test('shows error toast on server error', async ({ page }) => {
-    await mockSignupServerError(page)
-    await gotoSignup(page)
-
     await page.fill('#email', 'test@example.com')
-    await page.fill('#password', 'SecurePass123!')
+    await page.locator('button[type="submit"]').click()
+    await expect(page.locator('#signup-consent-error')).toBeVisible()
+    expect(requests).toBe(0)
+  })
+
+  test('waits for the code and preserves ad attribution when it verifies', async ({ page }) => {
+    const requests: Record<string, unknown>[] = []
+    page.on('request', request => {
+      if (request.url().includes('/auth/email-code/')) requests.push(request.postDataJSON())
+    })
+    const ad = 'cafeteria_estados_v7'
+    await page.goto('/signup?utm_campaign=mx_registro_giros_t01&utm_content=' + ad)
+    await closeTanStackDevTools(page)
+    await page.fill('#email', 'New@Test.com')
     await aceptarConsentimiento(page)
     await page.locator('button[type="submit"]').click()
+    await expect(page.locator('#email-code')).toBeVisible()
+    await expect(page).toHaveURL(/\/signup[?]/)
+    expect(requests).toEqual([{ email: 'new@test.com', intent: 'signup' }])
+    await expect(page.locator('#email-code')).toHaveAttribute('autocomplete', 'one-time-code')
+    await page.locator('#email-code').fill('01 2345')
+    await page.locator('button[type="submit"]').click()
+    await expect(page).toHaveURL(/\/setup/)
+    expect(requests[1]).toEqual({
+      email: 'new@test.com',
+      challengeId: 'challenge-synthetic',
+      signupReceipt: expect.stringMatching(/^[a-f0-9]{32}$/),
+      code: '012345',
+      signup: {
+        legalVersion: expect.any(String),
+        utm: { utm_campaign: 'mx_registro_giros_t01', utm_content: ad },
+      },
+    })
+  })
 
-    // Should stay on signup page (no navigation)
-    await page.waitForTimeout(2_000)
-    expect(page.url()).toContain('/signup')
+  test('in an Instagram browser can resume after reload, then correct the email', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { get: () => 'Instagram 350.0' }))
+    await page.setViewportSize({ width: 320, height: 680 })
+    await gotoSignup(page)
+    await expect(page.locator('[data-tour="signup-google"]')).toHaveCount(0)
+    await page.fill('#email', 'test@example.com')
+    await aceptarConsentimiento(page)
+    await page.locator('button[type="submit"]').click()
+    await expect(page.locator('#email-code')).toBeFocused()
+    await page.locator('#email-code').fill('012345')
+    await page.reload()
+    await expect(page.locator('#email-code')).toHaveValue('')
+    await expect(page.getByText('test@example.com')).toBeVisible()
+    await expect(page).toHaveURL(/\/signup$/)
+    await page.getByRole('button', { name: /cambiar correo|change email/i }).click()
+    await expect(page.locator('#email')).toBeFocused()
+    await expect(page.locator('#email')).toHaveValue('test@example.com')
+  })
+
+  test('suggests the original sign-in method only after confirming the code', async ({ page }) => {
+    await page.route(emailCodePath + '/verify', route => route.fulfill({ status: 400, json: { code: 'USE_SIGN_IN' } }))
+    await gotoSignup(page)
+    await page.fill('#email', 'existing@example.com')
+    await aceptarConsentimiento(page)
+    await page.locator('button[type="submit"]').click()
+    await page.locator('#email-code').fill('012345')
+    await page.locator('button[type="submit"]').click()
+    await expect(page.locator('#email-code-error')).toContainText(/mismo método|same method/i)
+    await expect(page.getByRole('link', { name: /iniciar sesión|sign in/i })).toHaveAttribute('href', '/login')
+    await expect(page).toHaveURL(/\/signup$/)
+  })
+
+  test('on delivery failure the email stays editable and the request can be retried', async ({ page }) => {
+    await page.route(emailCodePath + '/request', route => route.fulfill({ status: 503, json: { code: 'OTP_SEND_FAILED' } }))
+    await gotoSignup(page)
+    await page.fill('#email', 'test@example.com')
+    await aceptarConsentimiento(page)
+    await page.locator('button[type="submit"]').click()
+    await expect(page.getByRole('alert')).toContainText(/no pudimos enviar|couldn.t send/i)
+    await expect(page.locator('#email')).toBeEditable()
+    await expect(page).toHaveURL(/\/signup$/)
+  })
+
+  test('login by code preserves the ad and offer on the link to signup', async ({ page }) => {
+    const params = '?oferta=promo&utm_campaign=mx_registro_giros_t01&utm_content=salon_cita_v9'
+    await page.route(emailCodePath + '/verify', route => route.fulfill({ status: 400, json: { code: 'SIGN_UP_FIRST' } }))
+    await page.goto('/login' + params)
+    await closeTanStackDevTools(page)
+    await page.locator('[data-tour="login-email-code-toggle"]').click()
+    await page.fill('#email', 'test@example.com')
+    await page.locator('button[type="submit"]').click()
+    await page.locator('#email-code').fill('012345')
+    await page.locator('button[type="submit"]').click()
+    await expect(page.locator('[data-tour="email-code-form"] a')).toHaveAttribute('href', '/signup' + params)
+  })
+
+  test('a returning owner can enter with a code from login and resume setup', async ({ page }) => {
+    await page.goto('/login')
+    await closeTanStackDevTools(page)
+    await expect(page.locator('#password')).toBeVisible()
+    await page.getByRole('button', { name: /entrar con código|sign in with a code/i }).click()
+    await expect(page.locator('#password')).toHaveCount(0)
+    await page.fill('#email', 'test@example.com')
+    await page.locator('button[type="submit"]').click()
+    await page.locator('#email-code').fill('012345')
+    await page.locator('button[type="submit"]').click()
+    await expect(page).toHaveURL(/\/setup/)
   })
 
   test('"Sign in" link navigates to /login', async ({ page }) => {
@@ -338,8 +271,7 @@ test.describe('Signup Page', () => {
 })
 
 // ─── Tests: Email Verification (/auth/verify-email) ─────────────
-// These tests navigate directly to the verify-email page since
-// the dev bypass skips it in the normal signup flow.
+// Keep legacy verification for older accounts.
 
 test.describe('Email Verification Page (direct navigation)', () => {
   test.beforeEach(async ({ page }) => {
