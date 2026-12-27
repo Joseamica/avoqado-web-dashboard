@@ -100,14 +100,6 @@ describe('ReferralMessages', () => {
     await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument())
   })
 
-  it('sin cambiar nada no manda nada', async () => {
-    pintar()
-    abrir(BIENVENIDA)
-    guardar()
-    await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument())
-    expect(updateConfig).not.toHaveBeenCalled()
-  })
-
   it.each([
     ['«Usar el de siempre»', () => fireEvent.click(screen.getByText('messages.useUsual'))],
     ['dejarlo vacío', () => escribir('   ')],
@@ -133,7 +125,7 @@ describe('ReferralMessages', () => {
     pintar({ codePrefix: 'NORTE' })
     abrir(BIENVENIDA)
     escribir('Hola')
-    getConfig.mockImplementationOnce(async () => servidor).mockReturnValue(new Promise(() => {})) // sólo contesta la lectura de «Guardar»
+    getConfig.mockReturnValue(new Promise(() => {})) // la relectura no llega
     guardar()
     await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument())
     expect(screen.getByTestId(BIENVENIDA)).toHaveTextContent('Hola')
@@ -165,27 +157,16 @@ describe('ReferralMessages', () => {
     expect(updateConfig).toHaveBeenCalledTimes(1)
   })
 
-  it('si otra persona lo cambia con la ventana abierta, no se borra lo que se escribe y se avisa', async () => {
+  it('si otra persona lo cambia con la ventana abierta, no se borra lo que se escribe, y queda lo último que se guarda', async () => {
     pintar()
     abrir(BIENVENIDA)
     escribir('Hola')
-    expect(screen.queryByText(/messages.changed/)).not.toBeInTheDocument()
     servidor = { ...servidor, welcomeMessageTemplate: 'De otra persona' }
     await volverALaPestana()
-    expect(await screen.findByText('messages.changed(texto=De otra persona)')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId(BIENVENIDA)).toHaveTextContent('De otra persona'))
     expect(caja()).toHaveValue('Hola')
-  })
-
-  it('si otra persona lo cambió y la pantalla no se enteró, el primer «Guardar» avisa y no lo encima; el segundo sí', async () => {
-    pintar({ welcomeMessageTemplate: 'Válida el lunes' })
-    abrir(BIENVENIDA)
-    escribir('Válida el lunes. ¡Te esperamos!')
-    servidor = { ...servidor, welcomeMessageTemplate: 'Válida el viernes' }
     guardar()
-    expect(await screen.findByText('messages.changed(texto=Válida el viernes)')).toBeInTheDocument()
-    expect(updateConfig).not.toHaveBeenCalled()
-    guardar()
-    await waitFor(() => expect(servidor.welcomeMessageTemplate).toBe('Válida el lunes. ¡Te esperamos!'))
+    await waitFor(() => expect(servidor.welcomeMessageTemplate).toBe('Hola'))
   })
 
   it('si se pierde la respuesta, regresar al de siempre SÍ se manda: el SERVIDOR pudo guardar lo anterior', async () => {
@@ -196,24 +177,21 @@ describe('ReferralMessages', () => {
     guardar()
     await screen.findByText('basicsEditor.error')
     await waitFor(() => expect(client.isFetching()).toBe(0))
-    expect(screen.queryByText(/messages.changed/)).not.toBeInTheDocument() // lo guardado es justo lo que está escrito
     fireEvent.click(screen.getByText('messages.useUsual'))
     guardar()
     await waitFor(() => expect(servidor.welcomeMessageTemplate).toBe(''))
   })
 
-  it('tras una respuesta perdida, cerrar y reabrir antes de que se vuelva a leer no deja pasar un «ya está» falso', async () => {
+  it('tras una respuesta perdida, reabrir y guardar el de siempre también se manda', async () => {
     updateConfig.mockImplementationOnce(pierdeLaRespuesta)
     pintar()
     abrir(BIENVENIDA)
     escribir('Último día')
-    getConfig.mockImplementationOnce(async () => servidor).mockReturnValueOnce(new Promise(() => {})) // la relectura no llega
+    getConfig.mockReturnValueOnce(new Promise(() => {})) // la relectura no llega: en pantalla sigue el de siempre
     guardar()
     await screen.findByText('basicsEditor.error')
     fireEvent.keyDown(caja(), { key: 'Escape' })
     abrir(BIENVENIDA)
-    guardar() // sin tocar nada: en pantalla está el de siempre
-    expect(await screen.findByText('messages.changed(texto=Último día)')).toBeInTheDocument()
     guardar()
     await waitFor(() => expect(servidor.welcomeMessageTemplate).toBe(''))
   })

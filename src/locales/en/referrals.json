@@ -79,7 +79,6 @@
     "useUsual": "Use the usual one",
     "insertHint": "Tap a detail to add it where the cursor is. It fills in for each customer.",
     "unknown": "{{dato}} doesn't exist. Delete it or use one of the details above.",
-    "changed": "This message changed while you were editing. It now says: “{{texto}}”. If you save, yours stays.",
     "preview": "Example, if the customer is named Ana:",
     "welcome": {
       "title": "Welcome",

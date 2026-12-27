@@ -57,7 +57,6 @@ function MessageEditor({ venueId, campo, inicial, onClose }: { venueId: string; 
   const caja = useRef<HTMLTextAreaElement>(null)
   const { clave, siempre, datos } = MENSAJES[campo]
 
-  const [alAbrir] = useState(inicial)
   const [texto, setTexto] = useState(inicial || siempre)
   const limpio = texto.trim()
   const nuevo = limpio === siempre ? '' : limpio
@@ -66,18 +65,9 @@ function MessageEditor({ venueId, campo, inicial, onClose }: { venueId: string; 
   const llave = ['referrals-config', venueId]
   const enviando = useRef(false) // `isPending` llega un instante tarde para un doble clic
   const mutation = useMutation({
-    // Primero lee lo que hay HOY: otra persona pudo cambiarlo, o un guardado que «falló» sí pudo llegar. Si no es lo que dice la
-    // pantalla, no lo encima: sale el aviso y la persona decide.
-    mutationFn: async () => {
-      const hoy = await referralsService.getConfig(venueId)
-      queryClient.setQueryData(llave, hoy)
-      const guardado = hoy[campo] || ''
-      if (guardado !== inicial && guardado !== nuevo) return false
-      if (guardado !== nuevo) await referralsService.updateConfig(venueId, { [campo]: nuevo })
-      return true
-    },
-    onSuccess: listo => {
-      if (!listo) return
+    // Siempre se manda, aunque parezca igual a lo de antes: un guardado que «falló» pudo sí llegar. Si dos personas lo editan, gana la última.
+    mutationFn: () => referralsService.updateConfig(venueId, { [campo]: nuevo }),
+    onSuccess: () => {
       toast({ title: t('basicsEditor.success') })
       queryClient.setQueryData<ReferralProgramConfig>(llave, actual => actual && { ...actual, [campo]: nuevo })
       onClose()
@@ -119,11 +109,6 @@ function MessageEditor({ venueId, campo, inicial, onClose }: { venueId: string; 
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error.response?.data?.message || error.response?.data?.error || t('basicsEditor.error')}
-          </p>
-        )}
-        {inicial !== alAbrir && inicial !== nuevo && (
-          <p role="status" className="text-sm rounded-xl border border-input bg-muted p-3 break-words">
-            {t('messages.changed', { texto: inicial || siempre })}
           </p>
         )}
         <section className="rounded-2xl border border-input bg-card p-4 sm:p-6 space-y-3">
