@@ -39,6 +39,7 @@ import type { ShiftReference } from '@/types/chat-references'
 import { includesNormalized } from '@/lib/utils'
 import { CashDrawerSection } from './components/CashDrawerSection'
 import { recargarTrasAviso } from './recargarTrasAviso'
+import { useAvisoDeTurno } from './useAvisoDeTurno'
 
 export default function Shifts() {
   const { t, i18n } = useTranslation('shifts')
@@ -50,6 +51,7 @@ export default function Shifts() {
   const _navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const avisarTurno = useAvisoDeTurno(venueId)
   const { checkFeatureAccess } = useAuth()
   // 🔴 PERMISO, no ROL. Este candado decía `user?.role === StaffRole.SUPERADMIN` mientras el
   // servidor aceptaba `shifts:update` de un gerente: la columna estaba escondida para quien la
@@ -96,14 +98,14 @@ export default function Shifts() {
   useShiftSocketEvents(venueId, {
     onShiftOpened: event => {
       void recargarTrasAviso(queryClient, listaDeTurnos)
-      toast({
+      avisarTurno({
         title: t('notifications.shiftOpened'),
         description: `${event.staffName} - ${formatTime(event.startTime)}`,
       })
     },
     onShiftClosed: event => {
       void recargarTrasAviso(queryClient, listaDeTurnos)
-      toast({
+      avisarTurno({
         title: t('notifications.shiftClosed'),
         description: event.staffName,
       })

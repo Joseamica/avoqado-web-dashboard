@@ -307,7 +307,7 @@
     "showVenues": "Show {{name}} locations",
     "hideVenues": "Hide {{name}} locations",
     "sessionFailed": "We couldn't finish switching to {{name}}",
-    "sessionFailedHint": "The figures you see are from {{name}}, but its live alerts may not arrive.",
+    "sessionFailedHint": "The figures and alerts you see are from {{name}}, but the Avoqado Assistant may answer with another location's.",
     "notYet": "We can't open that location yet",
     "notYetHint": "We're refreshing your session. Try again in a few seconds."
   }
