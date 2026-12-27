@@ -25,8 +25,10 @@ export function aBancos(p: CobroParaBanco): number {
       ? p.fundsFlow === 'AVOQADO_PROCESSED'
       : !p.tenderCountsAsCash && p.method !== 'CASH' && !(p.tenderTypeId && p.method === 'OTHER')
   const enLinea = p.fundsFlow === 'AVOQADO_PROCESSED' || !!p.ecommerceMerchantId
-  // La devolución de un cobro en línea de antes del sello sólo copia su origen; allá la reconocen mirando el cobro original.
-  const devuelveEnLinea = p.type === PaymentRecordType.REFUND && p.source === 'WEB'
+  // La devolución de un cobro en línea de antes del sello sólo copia su origen y su forma (siempre tarjeta); allá miran el cobro original.
+  // ponytail: una tarjeta anotada a mano con origen «Web» antes del sello, y devuelta, pasa por en línea; si importa, que el SERVIDOR lo diga.
+  const conTarjeta = p.method === 'CREDIT_CARD' || p.method === 'DEBIT_CARD'
+  const devuelveEnLinea = p.type === PaymentRecordType.REFUND && p.source === 'WEB' && conTarjeta
   if (!deAvoqado || !(p.merchantAccountId || enLinea || devuelveEnLinea)) return 0
 
   const costo = p.transactionCost
