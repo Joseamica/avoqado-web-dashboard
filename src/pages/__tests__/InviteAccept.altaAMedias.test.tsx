@@ -570,15 +570,6 @@ describe('Con la red mala', () => {
       expect(aceptacionEnviada('tok-1')).toBeNull()
     })
 
-    it('contraseña equivocada tras perder las dos: se sigue recordando', async () => {
-      abrir('/invite/tok-1', DOS_PERDIDAS)
-      await perderLasDos()
-      mockedApi.post.mockRejectedValue({ response: { status: 401, data: { message: 'Contraseña incorrecta' } } })
-      await userEvent.click(screen.getByRole('button', { name: 'existingAccount.acceptButton' }))
-      expect(await screen.findByText('Contraseña incorrecta')).toBeInTheDocument()
-      expect(aceptacionEnviada('tok-1')).not.toBeNull()
-    })
-
     it('la pestaña no tiene espacio para recordarla: se va a iniciar sesión, vuelve y entra igual', async () => {
       const lleno = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
         throw new DOMException('lleno', 'QuotaExceededError')
@@ -602,10 +593,31 @@ describe('Con la red mala', () => {
       expect(screen.getByText('emailMismatch.title')).toBeInTheDocument()
     })
 
-    it('la lectura de la sesión siempre lleva tope', async () => {
-      abrir('/invite/tok-1', SIN_PIN)
-      await botonDeAceptar()
-      expect(mockedApi.get).toHaveBeenCalledWith('/api/v1/dashboard/auth/status', { timeout: 20_000 })
+    it.each([401, 403, 409, 429])('perdió las dos y luego la frenan con %i: se sigue recordando', async status => {
+      abrir('/invite/tok-1', DOS_PERDIDAS)
+      await perderLasDos()
+      mockedApi.post.mockRejectedValue({ response: { status, data: { message: 'Espera un momento' } } })
+      await userEvent.click(screen.getByRole('button', { name: 'existingAccount.acceptButton' }))
+      expect(await screen.findByText('Espera un momento')).toBeInTheDocument()
+      expect(aceptacionEnviada('tok-1')).not.toBeNull()
+    })
+
+    it('el rechazo de un envío viejo llega después de mandar otro: no borra el nuevo', () => {
+      const olvidarElViejo = recordarAceptacion('tok-1', MANDADA)
+      const olvidarElNuevo = recordarAceptacion('tok-1', MANDADA)
+      olvidarElViejo()
+      expect(aceptacionEnviada('tok-1')).not.toBeNull()
+      olvidarElNuevo()
+      expect(aceptacionEnviada('tok-1')).toBeNull()
+    })
+
+    it('con su sesión pierde las dos y después se le vence: sólo le ofrece volver a entrar', async () => {
+      const queryClient = abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 2 })
+      await userEvent.click(await botonDeAceptar())
+      await waitFor(() => expect(errores()).toEqual(['errors.loadError']), { timeout: 3000 })
+      act(() => void queryClient.setQueryData(['status'], { authenticated: false, user: null }))
+      expect(await screen.findByRole('button', { name: /google/i })).toBeEnabled()
+      expect(screen.queryByText('orCreatePassword')).toBeNull()
     })
 
     it('la mandó, no llegó y la cancelaron: al retomarla dice que ya no sirve, y no se queda recordada', async () => {

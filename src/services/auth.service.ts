@@ -86,9 +86,8 @@ export const logout = async (allDevices = false): Promise<{ success?: boolean; a
 
 export const AUTH_STATUS_QUERY_KEY = ['status'] as const
 
-/** Con tope: si nunca contestaba, «Iniciando sesión…» y sus botones se quedaban así para siempre (hz:dffff673:D3). */
 export const getAuthStatus = async (opciones?: { timeout?: number }): Promise<AuthStatusResponse> => {
-  const response = await api.get<AuthStatusResponse>('/api/v1/dashboard/auth/status', { timeout: 20_000, ...opciones })
+  const response = await api.get<AuthStatusResponse>('/api/v1/dashboard/auth/status', opciones)
   return response.data
 }
 

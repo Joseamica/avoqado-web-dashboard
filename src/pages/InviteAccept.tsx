@@ -87,27 +87,20 @@ const enviarAceptacion = async (
   opciones: { conCredencial?: boolean } = {},
 ) => {
   // Lo que hará falta si la página pierde el hilo: ya aceptada tiene su PIN y, si puso contraseña, entra con ella.
-  const conContrasena = !!datos.password || invitacion?.userAlreadyHasPassword
+  const conContrasena = !!datos.password || !!invitacion?.userAlreadyHasPassword
   const yaLaHabiaMandado = !!aceptacionEnviada(token)
-  recordarAceptacion(token, { ...invitacion, requirePin: false, userAlreadyHasPassword: conContrasena })
-  // Un rechazo claro dice que NO quedó aceptada, y ya no hay nada que retomar. Dudan el 401 y, sin contraseña, el 404 (se perdió la
-  // sesión): sólo si antes hubo un envío sin respuesta.
-  const rechazada = (error: any, seguroNoQuedo: boolean) => {
-    const status = error.response?.status
-    if (!sinSaber(error) && (seguroNoQuedo || (status !== 401 && (status !== 404 || datos.password)))) olvidarAceptacion(token)
-    return error
-  }
+  const olvidarEsteEnvio = recordarAceptacion(token, { ...invitacion, requirePin: false, userAlreadyHasPassword: conContrasena })
   const enviar = async () => (await api.post(`/api/v1/invitations/${token}/accept`, datos, { ...opciones, timeout: 10_000 })).data
   try {
     return await enviar()
   } catch (error) {
-    if (!sinSaber(error)) throw rechazada(error, !yaLaHabiaMandado)
-    await new Promise(resolve => setTimeout(resolve, 1000))
-    try {
-      return await enviar()
-    } catch (segundo: any) {
-      throw rechazada(segundo, false)
+    if (!sinSaber(error)) {
+      // Rechazada a la primera: no quedó aceptada. Si antes hubo un envío sin respuesta, un rechazo de ahora no dice qué pasó con aquél.
+      if (!yaLaHabiaMandado) olvidarEsteEnvio()
+      throw error
     }
+    await new Promise(resolve => setTimeout(resolve, 1000))
+    return enviar()
   }
 }
 
@@ -653,8 +646,8 @@ export default function InviteAccept() {
     )
   }
 
-  // Ya la mandó con su sesión abierta: su cuenta no tiene contraseña que pedir ni que crear
-  const sinContrasena = sesionPerdida || (retomada && !invitationDetails.userAlreadyHasPassword)
+  // La mandó con su sesión abierta y ya no la tiene: su cuenta no tiene contraseña que pedir ni que crear
+  const sinContrasena = sesionPerdida || aceptacionEnviada<InvitationDetails>(token)?.userAlreadyHasPassword === false
 
   // Existing account with password: always ask for password verification
   // (even when already logged in) to match backend invitation acceptance rules.
