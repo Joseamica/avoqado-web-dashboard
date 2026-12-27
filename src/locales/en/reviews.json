@@ -76,6 +76,8 @@
   },
 
   "stats": {
+    "byQuestion": "Average per question",
+    "answers": "{{count}} answer(s)",
     "totalReviews": "Total Reviews",
     "averageRating": "Average Rating",
     "responseRate": "Response Rate",
@@ -148,11 +150,40 @@
     "button": "Settings",
     "question": {
       "label": "Your question",
-      "description": "Your customer sees it once they have paid, on the customer screen and on their digital receipt. The payment terminal shows “How did we do?”.",
+      "description": "Your customer answers it with stars once they have paid. It sets your rating.",
       "placeholder": "How did we do?",
       "hint": "Up to {{max}} characters. Leave it empty to use the default.",
       "noGoogle": "Customers who give 5 stars can leave you a Google review, but your link is missing.",
-      "addGoogle": "Add my Google link"
+      "addGoogle": "Add my Google link",
+      "extraLabel": "Another question",
+      "extraDescription": "You can add up to 2 more. They appear below, on the same screen, each with its own stars.",
+      "addExtra": "Add another question",
+      "removeExtra": "Remove this question",
+      "suggested": "Suggested for your business:",
+      "moreIsLess": "More questions fill the screen and fewer customers finish. Keep only the ones you will use.",
+      "preview": "What your customer sees",
+      "where": {
+        "title": "Where it appears",
+        "display": "Customer screen at the register: all of them. If they have not received what they paid for yet, only the main one.",
+        "tables": "A table charged at the register does not ask: your customer is still seated.",
+        "terminal": "Payment terminal: only “How did we do?”, when they pay by card.",
+        "receipt": "Digital receipt: all of them."
+      },
+      "suggestions": {
+        "food": "The food?",
+        "service": "The service?",
+        "drinks": "The drinks?",
+        "ambience": "The atmosphere?",
+        "speed": "The speed?",
+        "found": "Did you find what you wanted?",
+        "attention": "Our attention?",
+        "result": "The result?",
+        "punctuality": "Punctuality?",
+        "class": "The class?",
+        "coach": "Your coach?",
+        "cleanliness": "Cleanliness?",
+        "place": "The venue?"
+      }
     },
     "badReviews": {
       "title": "Review settings",

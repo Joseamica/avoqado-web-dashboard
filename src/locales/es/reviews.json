@@ -76,6 +76,8 @@
   },
 
   "stats": {
+    "byQuestion": "Promedio por pregunta",
+    "answers": "{{count}} respuesta(s)",
     "totalReviews": "Total de Reseñas",
     "averageRating": "Calificación Promedio",
     "responseRate": "Tasa de Respuesta",
@@ -148,11 +150,40 @@
     "button": "Configuración",
     "question": {
       "label": "Tu pregunta",
-      "description": "La ve tu cliente ya pagado, en la segunda pantalla de la caja y en su ticket digital. En la terminal sale «¿Cómo te atendimos?».",
+      "description": "Tu cliente la contesta con estrellas cuando ya pagó. De ella sale tu calificación.",
       "placeholder": "¿Cómo te atendimos?",
       "hint": "Hasta {{max}} caracteres. Vacía, sale la de siempre.",
       "noGoogle": "Con 5 estrellas tu cliente puede ir a dejarte una reseña en Google, pero falta tu liga.",
-      "addGoogle": "Poner mi liga de Google"
+      "addGoogle": "Poner mi liga de Google",
+      "extraLabel": "Otra pregunta",
+      "extraDescription": "Puedes agregar hasta 2 más. Salen debajo, en la misma pantalla, cada una con sus estrellas.",
+      "addExtra": "Agregar otra pregunta",
+      "removeExtra": "Quitar esta pregunta",
+      "suggested": "Sugeridas para tu negocio:",
+      "moreIsLess": "Con más preguntas la pantalla se llena y menos clientes terminan de contestar. Deja sólo las que vas a usar.",
+      "preview": "Así la ve tu cliente",
+      "where": {
+        "title": "Dónde sale",
+        "display": "Pantalla del cliente en la caja: todas. Si todavía no recibe lo que pagó, sólo la principal.",
+        "tables": "Una mesa cobrada en la caja no pregunta: tu cliente sigue sentado.",
+        "terminal": "Terminal: sólo «¿Cómo te atendimos?», cuando paga con tarjeta.",
+        "receipt": "Ticket digital: todas."
+      },
+      "suggestions": {
+        "food": "¿La comida?",
+        "service": "¿El servicio?",
+        "drinks": "¿Las bebidas?",
+        "ambience": "¿El ambiente?",
+        "speed": "¿La rapidez?",
+        "found": "¿Encontraste lo que buscabas?",
+        "attention": "¿La atención?",
+        "result": "¿El resultado?",
+        "punctuality": "¿La puntualidad?",
+        "class": "¿La clase?",
+        "coach": "¿Tu coach?",
+        "cleanliness": "¿La limpieza?",
+        "place": "¿El lugar?"
+      }
     },
     "badReviews": {
       "title": "Configuración de reseñas",

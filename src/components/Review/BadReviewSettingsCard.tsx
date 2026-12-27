@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Bell, AlertTriangle } from 'lucide-react'
+import { Bell, AlertTriangle, Plus, Star, X } from 'lucide-react'
 
 import api from '@/api'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -14,6 +14,8 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
+import { preguntasDelGiro } from '@/config/preguntasDelGiro'
+import { deriveBusinessCategory } from '@/config/sector-terminology'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useRoleConfig } from '@/hooks/use-role-config'
@@ -30,13 +32,15 @@ const THRESHOLD_OPTIONS = [
 
 /** El mismo tope del SERVIDOR (`PREGUNTA_DE_CALIFICACION_MAX`). */
 const PREGUNTA_MAX = 60
+const EXTRAS_MAX = 2
 
 interface BadReviewSettings {
   notifyBadReviews: boolean
   badReviewThreshold: number
   badReviewAlertRoles: StaffRole[]
-  /** Sólo viaja si cambió: en Gratis el SERVIDOR rechaza la guardada, y con ella las alertas. */
+  /** Las preguntas sólo viajan si cambiaron: en Gratis el SERVIDOR rechaza las guardadas, y con ellas las alertas. */
   reviewQuestion?: string
+  reviewExtraQuestions?: string[]
 }
 
 interface BadReviewSettingsDialogProps {
@@ -44,8 +48,16 @@ interface BadReviewSettingsDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
+const Estrellas = ({ className }: { className: string }) => (
+  <span className="flex shrink-0 justify-center gap-1" aria-hidden>
+    {[1, 2, 3, 4, 5].map(n => (
+      <Star key={n} className={`${className} fill-amber-400 text-amber-400`} />
+    ))}
+  </span>
+)
+
 export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSettingsDialogProps) {
-  const { venueId, fullBasePath } = useCurrentVenue()
+  const { venueId, venue, fullBasePath } = useCurrentVenue()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation('reviews')
@@ -122,6 +134,17 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
     })
     setIsDirty(true)
   }
+
+  const principal = settings.reviewQuestion ?? venueSettings?.reviewQuestion ?? ''
+  const extras = settings.reviewExtraQuestions ?? venueSettings?.reviewExtraQuestions ?? []
+  const cambiarExtras = (reviewExtraQuestions: string[]) => {
+    setSettings(prev => ({ ...prev, reviewExtraQuestions }))
+    setIsDirty(true)
+  }
+  const sugeridas = preguntasDelGiro(venue?.type)
+    .map(llave => t(`settings.question.suggestions.${llave}`))
+    .filter(texto => ![principal, ...extras].includes(texto))
+  const esComida = deriveBusinessCategory(venue?.type) === 'FOOD_SERVICE'
 
   const handleSave = () => {
     if (lecturaLista) updateMutation.mutate(settings)
@@ -209,7 +232,7 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
                   <p className="text-sm text-muted-foreground">{t('settings.question.description')}</p>
                   <Input
                     id="review-question"
-                    value={settings.reviewQuestion ?? venueSettings.reviewQuestion ?? ''}
+                    value={principal}
                     maxLength={PREGUNTA_MAX}
                     placeholder={t('settings.question.placeholder')}
                     onChange={e => {
@@ -219,6 +242,69 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
                     }}
                   />
                   <p className="text-xs text-muted-foreground">{t('settings.question.hint', { max: PREGUNTA_MAX })}</p>
+
+                  <p className="pt-2 text-sm text-muted-foreground">{t('settings.question.extraDescription')}</p>
+                  {extras.map((texto, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <Input
+                        aria-label={`${t('settings.question.extraLabel')} ${i + 1}`}
+                        value={texto}
+                        maxLength={PREGUNTA_MAX}
+                        placeholder={t('settings.question.extraLabel')}
+                        onChange={e => cambiarExtras(extras.map((otra, j) => (j === i ? e.target.value : otra)))}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t('settings.question.removeExtra')}
+                        onClick={() => cambiarExtras(extras.filter((_, j) => j !== i))}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ))}
+                  {extras.length < EXTRAS_MAX && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {sugeridas.length > 0 && <span className="text-xs text-muted-foreground">{t('settings.question.suggested')}</span>}
+                      {sugeridas.map(texto => (
+                        <Button key={texto} type="button" variant="secondary" size="sm" onClick={() => cambiarExtras([...extras, texto])}>
+                          {texto}
+                        </Button>
+                      ))}
+                      <Button type="button" variant="outline" size="sm" onClick={() => cambiarExtras([...extras, ''])}>
+                        <Plus className="mr-1 h-4 w-4" />
+                        {t('settings.question.addExtra')}
+                      </Button>
+                    </div>
+                  )}
+                  {extras.length > 0 && (
+                    <div className="flex items-start gap-2 rounded-lg bg-muted/50 p-3">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                      <span className="text-sm text-muted-foreground">{t('settings.question.moreIsLess')}</span>
+                    </div>
+                  )}
+
+                  <p className="pt-2 text-sm font-medium">{t('settings.question.preview')}</p>
+                  <div data-testid="vista-previa" className="space-y-3 rounded-lg border p-4 text-center">
+                    <p className="break-words text-lg font-bold">{principal.trim() || t('settings.question.placeholder')}</p>
+                    <Estrellas className="h-8 w-8" />
+                    {extras
+                      .filter(texto => texto.trim())
+                      .map((texto, i) => (
+                        <div key={i} className="flex items-center justify-between gap-3 text-left text-sm">
+                          <span className="min-w-0 break-words">{texto}</span>
+                          <Estrellas className="h-4 w-4" />
+                        </div>
+                      ))}
+                  </div>
+
+                  <p className="pt-2 text-sm font-medium">{t('settings.question.where.title')}</p>
+                  <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                    {['display', ...(esComida ? ['tables'] : []), 'terminal', 'receipt'].map(donde => (
+                      <li key={donde}>{t(`settings.question.where.${donde}`)}</li>
+                    ))}
+                  </ul>
                   {!venueSettings.googleReviewLink && (
                     <p className="text-sm text-muted-foreground">
                       {t('settings.question.noGoogle')}{' '}

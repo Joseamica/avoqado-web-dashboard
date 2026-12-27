@@ -6,10 +6,12 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 import { BadReviewSettingsDialog } from '../BadReviewSettingsCard'
 
-const m = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
+const m = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), type: 'RESTAURANT' }))
 vi.mock('@/api', () => ({ default: m }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio' }) }))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueId: 'v1', venue: { type: m.type }, fullBasePath: '/venues/mi-negocio' }),
+}))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: (r: string) => r }) }))
 vi.mock('@/components/billing/FeatureGate', () => ({
@@ -65,4 +67,45 @@ it('avisa si falta la liga de Google, y sólo entonces', async () => {
 it('con la liga puesta no avisa', async () => {
   await abrir({ googleReviewLink: 'ChIJ12345abc' })
   expect(screen.queryByRole('link', { name: 'settings.question.addGoogle' })).not.toBeInTheDocument()
+})
+
+const otra = (n: number) => screen.getByLabelText(`settings.question.extraLabel ${n}`) as HTMLInputElement
+
+it('agrega hasta 2: una sugerida para su giro con un toque, y otra escrita; sólo viajan si cambiaron', async () => {
+  m.type = 'SALON'
+  await abrir({ reviewQuestion: '¿Qué tal?' })
+  fireEvent.click(screen.getByRole('button', { name: 'settings.question.suggestions.result' }))
+  expect(otra(1).value).toBe('settings.question.suggestions.result')
+  expect(screen.queryByRole('button', { name: 'settings.question.suggestions.result' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByText('settings.question.addExtra'))
+  expect(screen.queryByText('settings.question.addExtra')).not.toBeInTheDocument()
+  fireEvent.change(otra(2), { target: { value: '¿El precio?' } })
+  expect(otra(2).maxLength).toBe(60)
+  guardar()
+  await waitFor(() => expect(m.put).toHaveBeenCalled())
+  expect(m.put.mock.calls[0][1].reviewExtraQuestions).toEqual(['settings.question.suggestions.result', '¿El precio?'])
+  expect(m.put.mock.calls[0][1]).not.toHaveProperty('reviewQuestion')
+})
+
+it('enseña cómo se ve, avisa que más preguntas llenan la pantalla, y se pueden quitar', async () => {
+  await abrir({ reviewExtraQuestions: ['¿La comida?', '¿El servicio?'] })
+  const vista = screen.getByTestId('vista-previa')
+  expect(vista).toHaveTextContent('¿La comida?')
+  expect(screen.getByText('settings.question.moreIsLess')).toBeInTheDocument()
+  fireEvent.click(screen.getAllByRole('button', { name: 'settings.question.removeExtra' })[0])
+  expect(vista).not.toHaveTextContent('¿La comida?')
+  fireEvent.click(screen.getAllByRole('button', { name: 'settings.question.removeExtra' })[0])
+  expect(screen.queryByText('settings.question.moreIsLess')).not.toBeInTheDocument()
+  guardar()
+  await waitFor(() => expect(m.put).toHaveBeenCalled())
+  expect(m.put.mock.calls[0][1].reviewExtraQuestions).toEqual([])
+})
+
+it.each([
+  ['RESTAURANT', true],
+  ['SALON', false],
+])('%s: habla de mesas sólo si es de comida', async (type, mesas) => {
+  m.type = type
+  await abrir({})
+  expect(!!screen.queryByText(/settings.question.where.tables/)).toBe(mesas)
 })

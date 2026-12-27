@@ -70,6 +70,8 @@
   },
 
   "stats": {
+    "byQuestion": "Moyenne par question",
+    "answers": "{{count}} réponse(s)",
     "totalReviews": "Total des Avis",
     "averageRating": "Note Moyenne",
     "responseRate": "Taux de Réponse",
@@ -140,11 +142,40 @@
     "button": "Paramètres",
     "question": {
       "label": "Votre question",
-      "description": "Votre client la voit une fois payé, sur l'écran client et sur son reçu numérique. Le terminal affiche « Comment était notre service ? ».",
+      "description": "Votre client y répond avec des étoiles une fois payé. Elle détermine votre note.",
       "placeholder": "Comment était notre service ?",
       "hint": "{{max}} caractères maximum. Vide : la question par défaut.",
       "noGoogle": "Avec 5 étoiles, votre client peut laisser un avis Google, mais votre lien manque.",
-      "addGoogle": "Ajouter mon lien Google"
+      "addGoogle": "Ajouter mon lien Google",
+      "extraLabel": "Autre question",
+      "extraDescription": "Vous pouvez en ajouter 2. Elles apparaissent en dessous, sur le même écran, chacune avec ses étoiles.",
+      "addExtra": "Ajouter une question",
+      "removeExtra": "Retirer cette question",
+      "suggested": "Suggestions pour votre commerce :",
+      "moreIsLess": "Plus de questions remplissent l'écran et moins de clients terminent. Gardez seulement celles que vous utiliserez.",
+      "preview": "Ce que voit votre client",
+      "where": {
+        "title": "Où elle apparaît",
+        "display": "Écran client à la caisse : toutes. S'il n'a pas encore reçu ce qu'il a payé, seulement la principale.",
+        "tables": "Une table encaissée à la caisse ne demande rien : votre client est encore assis.",
+        "terminal": "Terminal : seulement « Comment était notre service ? », en cas de paiement par carte.",
+        "receipt": "Reçu numérique : toutes."
+      },
+      "suggestions": {
+        "food": "Le repas ?",
+        "service": "Le service ?",
+        "drinks": "Les boissons ?",
+        "ambience": "L'ambiance ?",
+        "speed": "La rapidité ?",
+        "found": "Avez-vous trouvé ce que vous cherchiez ?",
+        "attention": "L'accueil ?",
+        "result": "Le résultat ?",
+        "punctuality": "La ponctualité ?",
+        "class": "Le cours ?",
+        "coach": "Votre coach ?",
+        "cleanliness": "La propreté ?",
+        "place": "Le lieu ?"
+      }
     },
     "badReviews": {
       "title": "Paramètres des avis",
