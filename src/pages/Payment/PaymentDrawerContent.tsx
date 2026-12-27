@@ -116,7 +116,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     queryKey: ['refunds', paymentId],
     queryFn: async () => {
       const res = await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`, {
-        timeout: queryClient.getQueryData(['refunds', paymentId]) ? 30_000 : 60_000,
+        // La primera vez, y al reintentar tras un fallo, se espera más: una lista lenta que sí llega no se tira dos veces.
+        timeout: queryClient.getQueryState(['refunds', paymentId])?.status === 'success' ? 30_000 : 60_000,
       })
       return { refunds: res.data?.data ?? [], devolucionesDelFolio: res.data?.devolucionesDelFolio }
     },

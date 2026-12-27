@@ -122,7 +122,12 @@ vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Estética' }, fullBasePath: '/venues/estetica' }),
 }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => (p === 'payments:refund' ? s.puede : p !== 'payments:refund-to-cash' || s.enEfectivo), isLoading: false }) }))
+vi.mock('@/hooks/use-access', () => ({
+  useAccess: () => ({
+    can: (p: string) => (p === 'payments:refund' ? s.puede : p !== 'payments:refund-to-cash' || s.enEfectivo),
+    isLoading: false,
+  }),
+}))
 vi.mock('../RefundCreditNotePanel', () => ({ RefundCreditNotePanel: () => null }))
 vi.mock('../CustomerSheets', () => ({ AddCustomerSheet: () => null, CustomerFormSheet: () => null }))
 vi.mock('react-i18next', async () => {
@@ -339,8 +344,20 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
 
   describe('el banco lo regresó', () => {
     it.each([
-      ['Efectivo', 'CASH', 'Antes de darle el dinero: ¿registras que le devuelves $500.00 en efectivo? Si tu caja está abierta, sale de esa caja. No se puede deshacer.', 'en efectivo', 'Registrado: ahora sí, dale $500.00 al cliente'],
-      ['Transferencia', 'BANK_TRANSFER', 'Antes de transferirle: ¿registras que le devuelves $500.00 por transferencia? No se puede deshacer.', 'por transferencia', 'Registrado: ahora sí, transfiérele $500.00 al cliente'],
+      [
+        'Efectivo',
+        'CASH',
+        'Antes de darle el dinero: ¿registras que le devuelves $500.00 en efectivo? Si tu caja está abierta, sale de esa caja. No se puede deshacer.',
+        'en efectivo',
+        'Registrado: ahora sí, dale $500.00 al cliente',
+      ],
+      [
+        'Transferencia',
+        'BANK_TRANSFER',
+        'Antes de transferirle: ¿registras que le devuelves $500.00 por transferencia? No se puede deshacer.',
+        'por transferencia',
+        'Registrado: ahora sí, transfiérele $500.00 al cliente',
+      ],
       [
         'Ya lo hice en mi Stripe',
         'STRIPE',
@@ -514,6 +531,25 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
     await waitFor(() => expect(opcion()).toHaveAttribute('aria-disabled', 'true'))
     await act(() => vi.advanceTimersByTimeAsync(ms + 1_000))
     expect(opcion()).not.toHaveAttribute('aria-disabled')
+    expect(screen.queryByText(/No pudimos/)).not.toBeInTheDocument()
+  })
+
+  it('🔴 si la relectura tarda 40 s, se corta a los 30, y «Reintentar» sí la espera', async () => {
+    s.cardRefund = false
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { client } = montar()
+    await itemDeReembolso(user)
+    anotar(100, 'de-otra-caja')
+    const tarda = () => (s.lento = new Promise<void>(r => setTimeout(r, 40_000)))
+    tarda()
+    void client.invalidateQueries({ queryKey: ['refunds', 'p1'] })
+    await act(() => vi.advanceTimersByTimeAsync(31_000))
+    expect(screen.getByText(/No pudimos/)).toBeInTheDocument()
+    tarda()
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await act(() => vi.advanceTimersByTimeAsync(41_000))
     expect(screen.queryByText(/No pudimos/)).not.toBeInTheDocument()
   })
 })
