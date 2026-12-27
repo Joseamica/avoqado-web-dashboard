@@ -29,7 +29,22 @@ afterAll(() => server.close())
 afterAll(async () => {
   vi.useRealTimers() // con reloj falso este turno nunca llegaría
   await new Promise(resolve => setTimeout(resolve, 0))
+  apagarRelojes()
 })
+
+// Y los que suenan más tarde se apagan: un aviso de Radix no quita el suyo (5 s) al desmontarse, y al sonar ya sin jsdom daba «document is
+// not defined» con todas las pruebas en verde (CI de develop, 26-dic).
+const relojes = new Set<ReturnType<typeof setTimeout>>()
+const ponerReloj = globalThis.setTimeout
+globalThis.setTimeout = Object.assign((...args: Parameters<typeof setTimeout>) => {
+  const reloj = ponerReloj(...args)
+  relojes.add(reloj)
+  return reloj
+}, ponerReloj) as typeof setTimeout
+export const apagarRelojes = () => {
+  relojes.forEach(reloj => clearTimeout(reloj))
+  relojes.clear()
+}
 
 // Mock window.matchMedia
 //

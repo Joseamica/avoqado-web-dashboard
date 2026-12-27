@@ -53,7 +53,8 @@ vi.mock('react-easy-crop', async () => {
   const { useEffect } = await import('react')
   return {
     default: function Recorte({ onCropComplete }: { onCropComplete: (a: unknown, b: unknown) => void }) {
-      useEffect(() => onCropComplete(null, { x: 0, y: 0, width: 400, height: 400 }), []) // eslint-disable-line react-hooks/exhaustive-deps
+      // Como el de verdad: avisa su área un instante después de pintarse.
+      useEffect(() => void setTimeout(() => onCropComplete(null, { x: 0, y: 0, width: 400, height: 400 }), 80), []) // eslint-disable-line react-hooks/exhaustive-deps
       return null
     },
   }
@@ -145,7 +146,12 @@ async function subirFoto() {
   fireEvent.click(boton('products.create.replace'))
   espia.mockRestore()
   act(() => input!.onchange!({ target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } } as unknown as Event))
-  fireEvent.click(await screen.findByRole('button', { name: 'products.create.confirm' }))
+  // Antes de que el recorte avise su área, «Confirmar» no hace nada: en una máquina cargada el primer toque llega antes y la foto nunca subía.
+  const antes = nube.subidas.length
+  await waitFor(() => {
+    if (nube.subidas.length === antes) fireEvent.click(boton('products.create.confirm'))
+    expect(nube.subidas).toHaveLength(antes + 1)
+  })
 }
 async function guardado(veces: number) {
   await waitFor(() => expect(guardar()).toBeEnabled()) // el guardado anterior puede seguir en camino

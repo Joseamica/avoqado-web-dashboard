@@ -56,7 +56,8 @@ vi.mock('react-easy-crop', async () => {
   const { useEffect } = await import('react')
   return {
     default: function Recorte({ onCropComplete }: { onCropComplete: (a: unknown, b: unknown) => void }) {
-      useEffect(() => onCropComplete(null, { x: 0, y: 0, width: 400, height: 400 }), []) // eslint-disable-line react-hooks/exhaustive-deps
+      // Como el de verdad: avisa su área un instante después de pintarse.
+      useEffect(() => void setTimeout(() => onCropComplete(null, { x: 0, y: 0, width: 400, height: 400 }), 80), []) // eslint-disable-line react-hooks/exhaustive-deps
       return null
     },
   }
@@ -73,10 +74,11 @@ const archivo = new File(['x'], 'a.jpg', { type: 'image/jpeg' })
 const fotos = () => Array.from(document.querySelectorAll('img')).map(i => i.getAttribute('src'))
 const soltar = (texto: string) => fireEvent.drop(screen.getByText(texto), { dataTransfer: { files: [archivo] } })
 async function confirmar(boton: string) {
-  const b = await screen.findByRole('button', { name: boton })
-  await act(async () => {}) // el recorte avisa su medida en un efecto: sin ella, «Confirmar» no sube nada
-  fireEvent.click(b)
-  await waitFor(() => expect(nube.subidas).toHaveLength(1))
+  // Antes de que el recorte avise su medida, «Confirmar» no sube nada: se repite el toque hasta que empieza a subir.
+  await waitFor(() => {
+    if (!nube.subidas.length) fireEvent.click(screen.getByRole('button', { name: boton }))
+    expect(nube.subidas).toHaveLength(1)
+  })
 }
 const terminaLaSubida = () => act(() => nube.subidas[0]())
 const conQuery = (ui: React.ReactElement, qc: QueryClient) => (
