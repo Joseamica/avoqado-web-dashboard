@@ -77,7 +77,7 @@ const CON_SUCURSAL_ACTIVA: Usuario = { id: 's-1', email: CORREO, role: 'ADMIN', 
 
 /**
  * `cuenta` es quien inicia sesión con contraseña cuando se abrió sin sesión. `seCorta`: el SERVIDOR acepta pero se pierden sus
- * primeras N respuestas, como diga `corte`. `noSeLeeLaSesion`: después de aceptar falla esa lectura una vez. `yaNoSirve`: la cancelaron o la aceptó otra persona. `google`: lo que contesta el SERVIDOR al volver de Google.
+ * primeras N respuestas, como diga `corte`. `noSeLeeLaSesion`: después de aceptar falla esa lectura una vez, así. `yaNoSirve`: la cancelaron o la aceptó otra persona. `google`: lo que contesta el SERVIDOR al volver de Google.
  */
 function abrir(
   ruta: string,
@@ -87,7 +87,7 @@ function abrir(
     invitacion = {},
     seCorta = 0,
     corte = new Error('Network Error'),
-    noSeLeeLaSesion = false,
+    noSeLeeLaSesion,
     yaNoSirve = false,
     laQueInvita = LA_QUE_INVITA,
     google = {},
@@ -98,7 +98,7 @@ function abrir(
     invitacion?: object
     seCorta?: number
     corte?: unknown
-    noSeLeeLaSesion?: boolean
+    noSeLeeLaSesion?: () => unknown
     yaNoSirve?: boolean
     laQueInvita?: { role?: string }
     google?: { rechazo?: string; entra?: Usuario; respuesta?: object }
@@ -110,8 +110,9 @@ function abrir(
   mockedApi.get.mockImplementation(async (url: string) => {
     if (url.endsWith('/auth/status')) {
       if (aceptada && noSeLeeLaSesion) {
-        noSeLeeLaSesion = false
-        throw new Error('Network Error')
+        const asi = noSeLeeLaSesion
+        noSeLeeLaSesion = undefined
+        return asi()
       }
       const user =
         actual && aceptada
@@ -382,8 +383,26 @@ describe('Con la red mala', () => {
     })
   })
 
-  it('🔴 ya trabaja en otra y no se pudo leer la nueva: no dice «aceptada» ni abre la otra, y al tocar otra vez entra', async () => {
-    abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false }, noSeLeeLaSesion: true })
+  // Esta puerta es sólo de quien no tiene contraseña: su salida es Google, que reconoce la invitación que ya aceptó.
+  it('🔴 ya trabaja en otra y el SERVIDOR perdió su sesión justo ahí: no dice «aceptada» ni se va, y le queda Google', async () => {
+    abrir('/invite/tok-1', {
+      sesion: CON_SUCURSAL_ACTIVA,
+      invitacion: { requirePin: false },
+      noSeLeeLaSesion: () => ({ data: { authenticated: false, user: null } }),
+    })
+    await userEvent.click(await botonDeAceptar())
+    await waitFor(() => expect(errores()).toEqual(['errors.loadError']))
+    expect(avisos.map(a => a.title)).toEqual(['common:error'])
+    expect(await screen.findByRole('button', { name: /google/i })).toBeEnabled()
+    expect(ruta()).toBe('/invite/tok-1')
+  })
+
+  it('🔴 ya trabaja en otra y no se pudo leer la nueva: no dice «aceptada» ni abre la otra, y otro toque entra', async () => {
+    abrir('/invite/tok-1', {
+      sesion: CON_SUCURSAL_ACTIVA,
+      invitacion: { requirePin: false },
+      noSeLeeLaSesion: () => Promise.reject(new Error('Network Error')),
+    })
     const aceptar = await botonDeAceptar()
     await userEvent.click(aceptar)
     await waitFor(() => expect(errores()).toEqual(['errors.loadError']))
@@ -392,6 +411,18 @@ describe('Con la red mala', () => {
 
     await userEvent.click(aceptar)
     await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('🔴 ya venía en camino una lectura de antes de aceptar: no la usa, y abre la que la invitó', async () => {
+    const queryClient = abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false } })
+    const aceptar = await botonDeAceptar()
+    const deAntes = { authenticated: true, user: CON_SUCURSAL_ACTIVA }
+    void queryClient
+      .fetchQuery({ queryKey: ['status'], staleTime: 0, queryFn: () => new Promise(r => setTimeout(() => r(deAntes), 800)) })
+      .catch(() => {})
+    await userEvent.click(aceptar)
+    await caeEn('/venues/la-que-invita/home')
+    expect(mockedApi.get).toHaveBeenLastCalledWith('/api/v1/dashboard/auth/status', { timeout: 10_000 })
   })
 
   it('🔴 la cancelaron y mientras tanto ganó otra sucursal que se llama igual: no dice «aceptada»', async () => {

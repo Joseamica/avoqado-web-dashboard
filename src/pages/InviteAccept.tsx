@@ -120,10 +120,12 @@ export default function InviteAccept() {
   const [isProcessingAutoLogin, setIsProcessingAutoLogin] = useState(false)
   const [entradaPendiente, setEntradaPendiente] = useState<{ motivo: string; reintentar: () => void } | null>(null)
 
+  // Una lectura que ya venía en camino no conoce la sucursal recién aceptada: se tira y se pide otra, con tope.
   const fetchFreshAuthStatus = async () => {
+    await queryClient.cancelQueries({ queryKey: ['status'] })
     return queryClient.fetchQuery({
       queryKey: ['status'],
-      queryFn: authService.getAuthStatus,
+      queryFn: () => authService.getAuthStatus({ timeout: 10_000 }),
       staleTime: 0,
     })
   }
@@ -279,7 +281,11 @@ export default function InviteAccept() {
 
       // Fallback: if backend accepted invitation but did not establish session, login explicitly
       if (!freshStatus?.authenticated || !freshStatus?.user) {
-        await api.post('/api/v1/dashboard/auth/login', { email: invitationDetails?.email, password }, { conCredencial: true })
+        await api.post(
+          '/api/v1/dashboard/auth/login',
+          { email: invitationDetails?.email, password },
+          { conCredencial: true, timeout: 10_000 },
+        )
         freshStatus = await fetchFreshAuthStatus()
       }
 
@@ -404,7 +410,8 @@ export default function InviteAccept() {
       // Note: No localStorage cleanup needed - we use URL-based state now (Stripe/GitHub pattern)
 
       // Su sucursal nueva viene aquí. Si no se puede leer, lo dice y volver a tocar entra: sin ella abría la que ya tenía.
-      await fetchFreshAuthStatus()
+      // Sin usuario, el SERVIDOR ya cerró esa sesión: se queda aquí, con la entrada con Google.
+      if (!(await fetchFreshAuthStatus())?.user) throw new Error('No se pudo leer la sesión después de aceptar')
 
       toast({
         title: t('directAccept.successTitle'),
