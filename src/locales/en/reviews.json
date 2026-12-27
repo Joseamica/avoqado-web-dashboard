@@ -167,7 +167,7 @@
         "display": "Customer screen at the register: all of them. If they have not received what they paid for yet, only the main one.",
         "tables": "A table charged at the register does not ask: your customer is still seated.",
         "terminal": "Payment terminal: only “How did we do?”, when they pay by card.",
-        "receipt": "Digital receipt: all of them. If they paid in your online store or with a payment link, only the main one."
+        "receipt": "Digital receipt: all of them. For online store orders, even if paid at pickup, and payment links, only the main one."
       },
       "suggestions": {
         "food": "The food?",

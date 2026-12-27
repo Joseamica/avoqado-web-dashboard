@@ -159,7 +159,7 @@
         "display": "Écran client à la caisse : toutes. S'il n'a pas encore reçu ce qu'il a payé, seulement la principale.",
         "tables": "Une table encaissée à la caisse ne demande rien : votre client est encore assis.",
         "terminal": "Terminal : seulement « Comment était notre service ? », en cas de paiement par carte.",
-        "receipt": "Reçu numérique : toutes. S'il a payé dans votre boutique en ligne ou par lien de paiement, seulement la principale."
+        "receipt": "Reçu numérique : toutes. Pour les commandes de votre boutique en ligne, même payées au retrait, et les liens de paiement, seulement la principale."
       },
       "suggestions": {
         "food": "Le repas ?",

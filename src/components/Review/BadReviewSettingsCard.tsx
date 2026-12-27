@@ -139,7 +139,7 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
 
   const principal = settings.reviewQuestion ?? venueSettings?.reviewQuestion ?? ''
   const extras = settings.reviewExtraQuestions ?? venueSettings?.reviewExtraQuestions ?? []
-  const llave = (texto: string) => texto.trim().toLowerCase()
+  const llave = (texto: string) => texto.trim().replace(/\s+/g, ' ').toLowerCase()
   const yaSalio = new Set([llave(principal) || llave(t('settings.question.placeholder'))])
   // Ninguna sale dos veces: ni la principal (también la de fábrica) ni otra igual.
   const distintas = extras.filter(texto => llave(texto) && !yaSalio.has(llave(texto)) && yaSalio.add(llave(texto)))

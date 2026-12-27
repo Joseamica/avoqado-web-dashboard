@@ -124,7 +124,7 @@ it('no guarda dos veces la misma pregunta', async () => {
 it('la de fábrica cuenta como principal, y dos iguales salen una vez', async () => {
   await abrir({ reviewExtraQuestions: ['Settings.question.placeholder', '¿El precio?'] })
   expect(screen.getByTestId('vista-previa').textContent?.match(/placeholder/gi)).toHaveLength(1)
-  fireEvent.change(otra(1), { target: { value: '¿el precio?' } })
+  fireEvent.change(otra(1), { target: { value: '¿el  precio? ' } })
   expect(screen.getByTestId('vista-previa').textContent?.match(/precio/gi)).toHaveLength(1)
   fireEvent.change(otra(1), { target: { value: 'settings.question.placeholder' } })
   guardar()

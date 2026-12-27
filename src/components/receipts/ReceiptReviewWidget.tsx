@@ -66,10 +66,11 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
   const [name, setName] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
-  const [yaEstaba, setYaEstaba] = useState(false)
+  // Las estrellas con que ya estaba calificado (0 = no se sabe cuántas).
+  const [yaEstaba, setYaEstaba] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const { data: status, refetch } = useQuery({
+  const { data: status } = useQuery({
     queryKey: ['public-review-status', accessKey],
     queryFn: async () =>
       (await axios.get<{ success: boolean; data: ReviewStatus }>(`${API_BASE}/api/v1/public/receipt/${accessKey}/review/status`)).data.data,
@@ -88,9 +89,9 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
   if (!status?.reviewsEnabled) return null
 
   const extras = status.extraQuestions ?? []
-  const alreadyRated = yaEstaba || (status.canSubmit === false && status.reason === 'Review already submitted')
+  const alreadyRated = yaEstaba !== null || (status.canSubmit === false && status.reason === 'Review already submitted')
   // También quien ya dio 5 en la terminal o en la caja: su ticket es donde puede abrir Google.
-  const showGoogleCta = (submitted ? rating : status.submittedRating) === 5 && !!status.googleReviewUrl
+  const showGoogleCta = (submitted ? rating : (yaEstaba ?? status.submittedRating)) === 5 && !!status.googleReviewUrl
 
   const submitReview = async (value: number, extra?: { comment?: string; name?: string }) => {
     setSubmitting(true)
@@ -115,9 +116,8 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
     } catch (e) {
       // Calificó en la terminal con este ticket ya abierto: no es una falla.
       if (axios.isAxiosError(e) && e.response?.data?.code === 'REVIEW_ALREADY_SUBMITTED') {
-        // Con cuántas estrellas quedó lo sabe el servidor: con 5 le toca su botón de Google, aunque se haya perdido la primera respuesta.
-        await refetch()
-        setYaEstaba(true)
+        // Con 5 le toca su botón de Google, aunque se haya perdido la primera respuesta.
+        setYaEstaba(e.response.data.details?.submittedRating ?? 0)
       } else setError(t('receipt.review.error'))
     } finally {
       setSubmitting(false)

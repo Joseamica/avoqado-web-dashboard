@@ -85,16 +85,15 @@ describe('ReceiptReviewWidget', () => {
     expect(window.location.href).toBe('https://ticket')
   })
 
-  it('dio 5, se perdió la respuesta y reintenta: también ve su botón de Google', async () => {
+  it('dio 5, se perdió la respuesta y reintenta: también ve su botón de Google, sin otra consulta', async () => {
     vi.mocked(axios.isAxiosError).mockReturnValue(true)
-    vi.mocked(axios.post).mockRejectedValue({ response: { status: 400, data: { code: 'REVIEW_ALREADY_SUBMITTED' } } })
-    await abrir({})
-    const cinco = await estrella(5)
-    vi.mocked(axios.get).mockResolvedValue({
-      data: { success: true, data: { ...base, canSubmit: false, reason: 'Review already submitted', submittedRating: 5 } },
+    vi.mocked(axios.post).mockRejectedValue({
+      response: { status: 400, data: { code: 'REVIEW_ALREADY_SUBMITTED', details: { submittedRating: 5 } } },
     })
-    fireEvent.click(cinco)
+    await abrir({})
+    fireEvent.click(await estrella(5))
     expect(await screen.findByText('receipt.review.googleCta')).toBeInTheDocument()
+    expect(axios.get).toHaveBeenCalledTimes(1)
   })
 
   it('sin red avisa y deja intentar otra vez', async () => {
