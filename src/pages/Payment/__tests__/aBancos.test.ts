@@ -35,6 +35,11 @@ describe('aBancos (hz:15ec4b14:D5): la misma regla que «Llega a tu banco» del 
     // Como `feesCents` del SERVIDOR: sin esto, dos cobros de $35 decían $68.25 aquí y $68.24 en el Resumen.
     ['la comisión se redondea al centavo en cada cobro', { transactionCost: { venueChargeAmount: '0.875', venueFixedFee: '0' } }, 109.12],
     ['y la que se devuelve, igual', { amount: '-100', tipAmount: '-10', transactionCost: { venueChargeAmount: '-0.875', venueFixedFee: '0' } }, -109.12],
+    ['y se suma exacta antes de redondear: 0.485 + 0.75 es $1.24, no $1.23', { amount: '19.40', tipAmount: '0', transactionCost: { venueChargeAmount: '0.485', venueFixedFee: '0.75' } }, 18.16],
+    // La devolución de un cobro en línea de antes del sello no trae ni sello ni comercio: sólo copia el origen (Codex r1 #1).
+    ['devolución de una liga vieja: resta completa, su comisión no regresa', { type: 'REFUND', source: 'WEB', amount: '-30', tipAmount: '0', feeAmount: '-1', fundsFlow: null, merchantAccountId: null, ...sinCosto }, -30],
+    ['devolución en efectivo de una liga: sale del cajón', { type: 'REFUND', source: 'WEB', method: 'CASH', fundsFlow: 'CASH_DRAWER', amount: '-30', tipAmount: '0', merchantAccountId: null, ...sinCosto }, 0],
+    ['devolución de una tarjeta de otra terminal', { type: 'REFUND', source: 'POS', amount: '-30', tipAmount: '0', fundsFlow: null, merchantAccountId: null, ...sinCosto }, 0],
   ])('%s', (_caso, extra, esperado) => {
     expect(aBancos(cobro(extra))).toBeCloseTo(esperado, 6)
   })

@@ -1,8 +1,8 @@
 import { aCentavos } from '@/utils/currency'
-import { TransactionStatus, type Payment } from '@/types'
+import { PaymentRecordType, TransactionStatus, type Payment } from '@/types'
 
 /** Lo que decide a dónde va el dinero de un cobro. Vienen en la lista desde siempre; opcionales porque el QR viejo no los trae. */
-export type CobroParaBanco = Pick<Payment, 'amount' | 'tipAmount' | 'method' | 'merchantAccountId' | 'transactionCost'> & {
+export type CobroParaBanco = Pick<Payment, 'amount' | 'tipAmount' | 'method' | 'type' | 'source' | 'merchantAccountId' | 'transactionCost'> & {
   status?: string | null
   fundsFlow?: string | null
   tenderTypeId?: string | null
@@ -25,7 +25,9 @@ export function aBancos(p: CobroParaBanco): number {
       ? p.fundsFlow === 'AVOQADO_PROCESSED'
       : !p.tenderCountsAsCash && p.method !== 'CASH' && !(p.tenderTypeId && p.method === 'OTHER')
   const enLinea = p.fundsFlow === 'AVOQADO_PROCESSED' || !!p.ecommerceMerchantId
-  if (!deAvoqado || !(p.merchantAccountId || enLinea)) return 0
+  // La devolución de un cobro en línea de antes del sello sólo copia su origen; allá la reconocen mirando el cobro original.
+  const devuelveEnLinea = p.type === PaymentRecordType.REFUND && p.source === 'WEB'
+  if (!deAvoqado || !(p.merchantAccountId || enLinea || devuelveEnLinea)) return 0
 
   const costo = p.transactionCost
   const comision = costo
@@ -33,5 +35,5 @@ export function aBancos(p: CobroParaBanco): number {
     : enLinea
       ? Number(p.feeAmount) || 0
       : 0
-  return (Number(p.amount) || 0) + (Number(p.tipAmount) || 0) - aCentavos(comision)
+  return (Number(p.amount) || 0) + (Number(p.tipAmount) || 0) - aCentavos(Number(comision.toFixed(4)))
 }
