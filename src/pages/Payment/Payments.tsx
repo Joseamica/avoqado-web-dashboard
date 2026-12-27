@@ -64,6 +64,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { PaymentDrawerContent } from './PaymentDrawerContent'
+import { aBancos } from './aBancos'
 import { ManualPaymentDialog } from '@/components/ManualPaymentDialog/ManualPaymentDialog'
 import { PaymentSourceBadge } from '@/components/PaymentSourceBadge'
 import { ChannelBadge } from '@/components/delivery/ChannelBadge'
@@ -1548,15 +1549,7 @@ export default function Payments() {
           { label: t('columns.subtotal'), getValue: row => Number(row.amount) || 0 },
           { label: t('columns.tip'), getValue: row => Number(row.tipAmount) || 0 },
           { label: t('columns.total'), getValue: row => (Number(row.amount) || 0) + (Number(row.tipAmount) || 0) },
-          {
-            label: t('detail.summary.toBank'),
-            getValue: row => {
-              const total = (Number(row.amount) || 0) + (Number(row.tipAmount) || 0)
-              const fee = (Number(row.transactionCost?.venueChargeAmount) || 0) + (Number(row.transactionCost?.venueFixedFee) || 0)
-              // Fees on refunds are typically 0, but subtract whichever sign the row carries.
-              return total - fee
-            },
-          },
+          { label: t('detail.summary.toBank'), getValue: aBancos },
         ]}
         onClear={() => {
           setSelectedPayments([])

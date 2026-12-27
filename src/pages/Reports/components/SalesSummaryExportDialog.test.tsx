@@ -42,17 +42,25 @@ vi.mock('@/api', () => ({
     },
   },
 }))
-// El selector de fechas real abre un calendario: aquí sólo dice qué fechas recibió.
+// El selector de fechas real abre un calendario: aquí sólo dice qué fechas recibió, y dos botones eligen otro periodo o el de la pantalla.
 vi.mock('@/components/date-range-picker', () => ({
   DateRangePicker: ({
     initialDateFrom,
     initialDateTo,
     horaDeCorte,
+    onUpdate,
   }: {
     initialDateFrom: Date
     initialDateTo: Date
     horaDeCorte?: number
-  }) => <span data-testid="rango" data-hora={horaDeCorte ?? 0}>{`${initialDateFrom.toISOString()}→${initialDateTo.toISOString()}`}</span>,
+    onUpdate: (v: { range: { from: Date; to: Date } }) => void
+  }) => (
+    <>
+      <span data-testid="rango" data-hora={horaDeCorte ?? 0}>{`${initialDateFrom.toISOString()}→${initialDateTo.toISOString()}`}</span>
+      <button onClick={() => onUpdate({ range: { from: new Date(NOV_20.from), to: new Date(NOV_20.to) } })}>otro periodo</button>
+      <button onClick={() => onUpdate({ range: { from: new Date(NOV_1.from), to: new Date(NOV_1.to) } })}>el de la pantalla</button>
+    </>
+  ),
 }))
 
 import { SalesSummaryExportDialog } from './SalesSummaryExportDialog'
@@ -279,5 +287,44 @@ describe('hz:117e7d39:D6 · el exporte del Resumen con el día de negocio', () =
     pintar(base({ open: true, initialDateFrom: DIA_5.from, initialDateTo: DIA_5.to }))
     expect(screen.getByTestId('rango')).toHaveAttribute('data-hora', '4')
     expect(screen.getByText('dateRange.leyendaDelCorte')).toBeInTheDocument()
+  })
+})
+
+describe('hz:15ec4b14:D4 · «≈ N transacciones» es lo que contó la pantalla', () => {
+  const numero = () => screen.queryByText(/salesSummary\.export\.estimatedCount/)?.textContent
+  const avisoDelPdf = () => screen.queryByText('salesSummary.export.tooLargeHint')
+  const elegir = (texto: string) => fireEvent.click(screen.getByText(texto))
+  const abrir = (over: Partial<Props> = {}) => {
+    pintar(base({ open: true, estimatedCount: 1500, ...over }))
+    fireEvent.click(document.getElementById('mode-detailed')!)
+    fireEvent.click(document.getElementById('fmt-pdf')!)
+    expect(numero()).toBe('salesSummary.export.estimatedCount(count=1500)')
+    expect(avisoDelPdf()).toBeInTheDocument()
+  }
+  const sinNumero = () => {
+    expect(numero()).toBeUndefined()
+    expect(avisoDelPdf()).not.toBeInTheDocument()
+  }
+
+  it('🔴 con otro periodo no dice el número de la pantalla ni avisa del tope con él; al regresarlo, vuelve', () => {
+    abrir()
+    elegir('otro periodo')
+    sinNumero()
+    elegir('el de la pantalla')
+    expect(numero()).toBe('salesSummary.export.estimatedCount(count=1500)')
+  })
+
+  it.each([
+    ['forma de pago', 'salesSummary.export.filters.paymentMethod', 'salesSummary.export.filters.paymentMethodOptions.cash'],
+    ['comercio', 'salesSummary.export.filters.merchant', 'Comercio B'],
+  ])('🔴 con otra %s, tampoco', (_que, pastilla, opcion) => {
+    abrir()
+    elegir(pastilla)
+    elegir(opcion)
+    sinNumero()
+  })
+
+  it('con los filtros que ya traía la pantalla, sí lo dice', () => {
+    abrir({ initialPaymentMethod: 'CARD', initialCardType: 'DEBIT', initialMerchantAccountId: 'ma-b' })
   })
 })
