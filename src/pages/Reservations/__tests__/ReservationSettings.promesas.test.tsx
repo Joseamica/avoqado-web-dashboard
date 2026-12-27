@@ -78,7 +78,7 @@ describe('depósito sin monto ni porcentaje (D14)', () => {
 
   it('quien ya lo tenía así ve el aviso y puede guardar otra cosa', async () => {
     const user = await abrir(savedSettings({ deposits: { ...apagado, mode: 'prepaid' } }))
-    expect(screen.getByText('settings.deposits.amountRequired')).toBeVisible()
+    expect(await screen.findByText('settings.deposits.amountRequired')).toBeVisible() // el formulario se llena un instante después del título
     await user.selectOptions(select('settings.scheduling.minNotice'), '240')
     await guardar(user)
     await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1))
