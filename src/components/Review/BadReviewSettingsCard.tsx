@@ -137,6 +137,7 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
 
   const principal = settings.reviewQuestion ?? venueSettings?.reviewQuestion ?? ''
   const extras = settings.reviewExtraQuestions ?? venueSettings?.reviewExtraQuestions ?? []
+  const igualALaPrincipal = (texto: string) => texto.trim().toLowerCase() === principal.trim().toLowerCase()
   const cambiarExtras = (reviewExtraQuestions: string[]) => {
     setSettings(prev => ({ ...prev, reviewExtraQuestions }))
     setIsDirty(true)
@@ -147,7 +148,10 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
   const esComida = deriveBusinessCategory(venue?.type) === 'FOOD_SERVICE'
 
   const handleSave = () => {
-    if (lecturaLista) updateMutation.mutate(settings)
+    if (!lecturaLista) return
+    const tocoPreguntas = settings.reviewQuestion !== undefined || settings.reviewExtraQuestions !== undefined
+    const repetida = tocoPreguntas && extras.some(texto => texto.trim() && igualALaPrincipal(texto))
+    updateMutation.mutate({ ...settings, ...(repetida && { reviewExtraQuestions: extras.filter(texto => !igualALaPrincipal(texto)) }) })
   }
 
   return (
@@ -264,7 +268,8 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
                       </Button>
                     </div>
                   ))}
-                  {extras.length < EXTRAS_MAX && (
+                  {/* Un SERVIDOR que todavía no las conoce las descartaría y diría «guardado». */}
+                  {venueSettings?.reviewExtraQuestions && extras.length < EXTRAS_MAX && (
                     <div className="flex flex-wrap items-center gap-2">
                       {sugeridas.length > 0 && <span className="text-xs text-muted-foreground">{t('settings.question.suggested')}</span>}
                       {sugeridas.map(texto => (
@@ -290,7 +295,7 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
                     <p className="break-words text-lg font-bold">{principal.trim() || t('settings.question.placeholder')}</p>
                     <Estrellas className="h-8 w-8" />
                     {extras
-                      .filter(texto => texto.trim())
+                      .filter(texto => texto.trim() && !igualALaPrincipal(texto))
                       .map((texto, i) => (
                         <div key={i} className="flex items-center justify-between gap-3 text-left text-sm">
                           <span className="min-w-0 break-words">{texto}</span>

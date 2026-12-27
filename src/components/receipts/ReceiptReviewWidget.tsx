@@ -136,7 +136,8 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
   }
 
   const handleSubmit = () => {
-    submitReview(rating, { comment, name })
+    // Con 5 esos campos ya no se ven: no se manda lo que el cliente no puede revisar.
+    submitReview(rating, rating < 5 ? { comment, name } : undefined)
   }
 
   return (

@@ -115,6 +115,17 @@ describe('ReceiptReviewWidget', () => {
       expect(vi.mocked(axios.post).mock.calls[0][1]).toMatchObject({ overallRating: 5, asked: 'firma.2', answers: [null, 2] })
     })
 
+    it('si sube a 5, no manda el comentario ni el nombre que ya no ve', async () => {
+      await abrir(extra)
+      fireEvent.click(await estrella(4))
+      fireEvent.change(screen.getByPlaceholderText('receipt.review.commentPlaceholder'), { target: { value: 'Tardaron' } })
+      fireEvent.change(screen.getByPlaceholderText('receipt.review.namePlaceholder'), { target: { value: 'Ana' } })
+      fireEvent.click(await estrella(5))
+      fireEvent.click(screen.getByText('receipt.review.submit'))
+      await waitFor(() => expect(axios.post).toHaveBeenCalled())
+      expect(vi.mocked(axios.post).mock.calls[0][1]).toMatchObject({ overallRating: 5, comment: null, customerName: null })
+    })
+
     it('sin la principal no se puede enviar; con 1 a 4 además pide qué mejorar', async () => {
       await abrir(extra)
       fireEvent.click(await screen.findByRole('button', { name: '¿La comida?: 1' }))

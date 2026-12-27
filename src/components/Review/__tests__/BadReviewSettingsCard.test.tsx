@@ -19,7 +19,7 @@ vi.mock('@/components/billing/FeatureGate', () => ({
 }))
 
 const abrir = async (ajustes: object) => {
-  m.get.mockResolvedValue({ data: { notifyBadReviews: true, badReviewThreshold: 3, badReviewAlertRoles: ['OWNER'], ...ajustes } })
+  m.get.mockResolvedValue({ data: { notifyBadReviews: true, badReviewThreshold: 3, badReviewAlertRoles: ['OWNER'], reviewExtraQuestions: [], ...ajustes } })
   render(
     <MemoryRouter>
       <QueryClientProvider client={new QueryClient()}>
@@ -108,4 +108,19 @@ it.each([
   m.type = type
   await abrir({})
   expect(!!screen.queryByText(/settings.question.where.tables/)).toBe(mesas)
+})
+
+it('no guarda dos veces la misma pregunta', async () => {
+  const campo = await abrir({ reviewQuestion: '¿Qué tal?', reviewExtraQuestions: ['¿La atención?', '¿El precio?'] })
+  fireEvent.change(campo, { target: { value: '¿La Atención? ' } })
+  expect(screen.getByTestId('vista-previa').textContent?.match(/atención/gi)).toHaveLength(1)
+  guardar()
+  await waitFor(() => expect(m.put).toHaveBeenCalled())
+  expect(m.put.mock.calls[0][1].reviewExtraQuestions).toEqual(['¿El precio?'])
+})
+
+// Un SERVIDOR anterior descarta el campo y contesta 200: el panel diría «guardado» sin guardarlas.
+it('si el SERVIDOR todavía no las conoce, no las ofrece', async () => {
+  await abrir({ reviewExtraQuestions: undefined })
+  expect(screen.queryByText('settings.question.addExtra')).not.toBeInTheDocument()
 })
