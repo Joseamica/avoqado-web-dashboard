@@ -5,6 +5,9 @@ import { Button } from '@/components/ui/button'
 import { ThemeToggle } from '@/components/theme-toggle'
 import LanguageSwitcher from '@/components/language-switcher'
 
+import logoLight from '@/assets/logo/avoqado-logo-light.png'
+import logoDark from '@/assets/logo/avoqado-logo-dark.png'
+
 interface SetupWizardLayoutProps {
   children: React.ReactNode
   /** Show back arrow + handle navigation */
@@ -52,15 +55,8 @@ export function SetupWizardLayout({
               <ArrowLeft className="h-5 w-5" />
             </button>
           )}
-          <img
-            src="/avoqado-logo.svg"
-            alt="Avoqado"
-            className="h-7 dark:invert"
-            onError={(e) => {
-              // Fallback if logo doesn't exist
-              ;(e.target as HTMLImageElement).style.display = 'none'
-            }}
-          />
+          <img src={logoLight} alt="Avoqado" className="h-6 w-auto max-w-32 object-contain dark:hidden" />
+          <img src={logoDark} alt="Avoqado" className="hidden h-6 w-auto max-w-32 object-contain dark:block" />
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2">
