@@ -87,10 +87,10 @@ function MessageEditor({ venueId, campo, inicial, onClose }: { venueId: string; 
   }
 
   const insertar = (dato: string) => {
-    const { selectionStart, selectionEnd } = caja.current!
-    const antes = `${texto.slice(0, selectionStart)}{{${dato}}}`
+    const { value, selectionStart, selectionEnd } = caja.current! // `value` y no `texto`: la caja cuenta un \r\n como una sola letra
+    const antes = `${value.slice(0, selectionStart)}{{${dato}}}`
     // Por React y no directo en la caja: si no, React no se entera y un borrado que regresa al texto anterior se ignora.
-    flushSync(() => setTexto(antes + texto.slice(selectionEnd)))
+    flushSync(() => setTexto(antes + value.slice(selectionEnd)))
     caja.current!.focus()
     caja.current!.setSelectionRange(antes.length, antes.length)
   }

@@ -121,6 +121,14 @@ describe('ReferralMessages', () => {
     expect(screen.queryByText('messages.data.codigo')).not.toBeInTheDocument()
   })
 
+  it('con saltos de línea de Windows, insertar un dato sobre todo el texto no deja letras del anterior', () => {
+    pintar({ welcomeMessageTemplate: 'Hola\r\nGracias por venir' })
+    abrir(BIENVENIDA)
+    caja().select()
+    fireEvent.click(screen.getByText('messages.data.nombre'))
+    expect(caja()).toHaveValue('{{nombre}}')
+  })
+
   it('borrar todo después de insertar un dato con su botón manda vacío, no el dato', async () => {
     pintar({ welcomeMessageTemplate: 'Hola' })
     abrir(BIENVENIDA)
