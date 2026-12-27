@@ -443,7 +443,13 @@ function FichaDeReserva() {
         if (hoy?.startsAt && hoy?.endsAt) {
           queryClient.setQueryData<Reservation>(
             ['reservation', venueId, reservationId],
-            prev => prev && { ...prev, startsAt: hoy.startsAt, endsAt: hoy.endsAt },
+            prev =>
+              prev && {
+                ...prev,
+                startsAt: hoy.startsAt,
+                endsAt: hoy.endsAt,
+                duration: minutosEntre(hoy.startsAt, hoy.endsAt),
+              },
           )
         }
         releerTodo(reservationId!)
