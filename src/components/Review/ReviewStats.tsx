@@ -111,3 +111,27 @@ export function ReviewStats({ total, stats }: ReviewStatsProps) {
     </div>
   )
 }
+
+/** Una pregunta que el dueño ya cambió conserva su promedio, con el texto que leyó el cliente. */
+export function PromedioPorPregunta({ questions }: { questions: NonNullable<ReviewsPage['stats']['questions']> }) {
+  const { t } = useTranslation('reviews')
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-medium">{t('stats.byQuestion')}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="space-y-2">
+          {questions.map(({ question, average, count }) => (
+            <li key={question} className="flex items-baseline justify-between gap-4 text-sm">
+              <span className="min-w-0 break-words">{question}</span>
+              <span className="shrink-0 text-muted-foreground">
+                <strong className="text-base text-foreground">{average.toFixed(1)} ★</strong> · {t('stats.answers', { count })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  )
+}
