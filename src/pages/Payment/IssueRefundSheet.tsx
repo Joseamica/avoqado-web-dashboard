@@ -87,8 +87,6 @@ interface VistaDelReparto {
   terminalCards?: TarjetaDevuelta[]
   tipAvailableCents: number
   tipDefault: boolean
-  /** Los reembolsos que ya tenía la cuenta. Se regresan al confirmar: si otra caja hizo uno mientras tanto, 409. Un SERVIDOR anterior no lo manda. */
-  devolucionesDelFolio?: string[]
 }
 
 /** hz:866db0a4:D5 · Hay otro reembolso de este cobro que la ventana no enseña: se cierra para revisarlo en el detalle y decidir otra vez. */
@@ -158,6 +156,8 @@ interface IssueRefundSheetProps {
   cardRefund?: PaymentCardRefund
   /** Los reembolsos de este cobro que se ven ahora (ids). La ventana se queda con los de cuando se abrió. */
   reembolsosVistos?: string[]
+  /** hz:801a9cf9:D2 · Las devoluciones de TODA la cuenta que se ven ahora (ids). Igual: la ventana se queda con las de cuando se abrió. */
+  devolucionesDelFolio?: string[]
   open: boolean
   onOpenChange: (open: boolean) => void
   onRefunded: () => void
@@ -183,6 +183,7 @@ export function IssueRefundSheet({
   caso: comoSeCobro,
   cardRefund,
   reembolsosVistos,
+  devolucionesDelFolio,
   open,
   onOpenChange,
   onRefunded,
@@ -239,8 +240,9 @@ export function IssueRefundSheet({
    * Lo que se decidió AL ABRIR: el detalle se relee solo, y si el banco regresa otro mientras tanto, el botón no puede pasar de «Reembolsar»
    * a «Anotar» sin que nadie lo toque (el SERVIDOR lo rechaza y dice por qué).
    */
-  const [vistos, setVistos] = useState({ open, ids: reembolsosVistos ?? [], aLaTarjeta: !!cardRefund?.available })
-  if (open !== vistos.open) setVistos({ open, ids: reembolsosVistos ?? [], aLaTarjeta: !!cardRefund?.available })
+  const alAbrir = { open, ids: reembolsosVistos ?? [], delFolio: devolucionesDelFolio, aLaTarjeta: !!cardRefund?.available }
+  const [vistos, setVistos] = useState(alAbrir)
+  if (open !== vistos.open) setVistos(alAbrir)
   const seOfreceLaTarjeta = !!cardRefund && vistos.aLaTarjeta
   const aSuTarjeta = seOfreceLaTarjeta && destino === 'CARD'
   const caso = aSuTarjeta ? undefined : comoSeCobro
@@ -392,7 +394,6 @@ export function IssueRefundSheet({
         }
       } else {
         body.items = articulos
-        if (vista) body.devolucionesDelFolioVistas = vista.devolucionesDelFolio
         // Con la casilla marcada se devuelve también la propina que queda, encima de los artículos.
         if (partes)
           body.parts = partes.map(p => ({ paymentId: p.paymentId, saleCents: p.saleCents, tipCents: itemsTipChecked ? p.tipCents : 0 }))
@@ -544,6 +545,10 @@ export function IssueRefundSheet({
         const duda: EnDuda = { attempt: { key }, vistas: enDuda?.vistas ?? vistos.ids }
         ponerDuda(venueId, paymentId, duda) // ANTES de mandar
         Object.assign(body, { devolucionesVistas: duda.vistas })
+      } else if (vistos.delFolio) {
+        // hz:801a9cf9:D2: si otra caja o la terminal devolvió algo de la cuenta desde que se abrió, el SERVIDOR lo rechaza. Siempre las de
+        // entonces: recalcular el reparto traería lo nuevo sin que nadie lo haya visto.
+        Object.assign(body, { devolucionesDelFolioVistas: vistos.delFolio })
       }
       setNoSePuede(null)
       await refundMutation.mutateAsync({ body, aSuTarjeta, key, otraVez: !!enDuda }).catch(() => undefined)

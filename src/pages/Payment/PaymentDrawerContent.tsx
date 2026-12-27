@@ -111,15 +111,15 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     enabled: !!paymentId && !!venueId,
   })
 
-  const refundsQuery = useQuery<any[]>({
+  const refundsQuery = useQuery<{ refunds: any[]; devolucionesDelFolio?: string[] }>({
     queryKey: ['refunds', paymentId],
     queryFn: async () => {
       const res = await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`)
-      return res.data?.data ?? []
+      return { refunds: res.data?.data ?? [], devolucionesDelFolio: res.data?.devolucionesDelFolio }
     },
     enabled: !!paymentId && !!venueId,
   })
-  const { data: refunds = [] } = refundsQuery
+  const refunds = refundsQuery.data?.refunds ?? []
   // Sin leer los reembolsos, «lo que queda» saldría igual al total: no se ofrece reembolsar.
   const reembolsosSinLeer = refundsQuery.data === undefined
 
@@ -733,6 +733,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         caso={casoDelReembolso(payment)}
         cardRefund={cardRefund}
         reembolsosVistos={refunds.map(r => r.id)}
+        devolucionesDelFolio={refundsQuery.data?.devolucionesDelFolio}
         paymentTipAmount={tip}
         remainingSaleAmount={saldos.venta}
         remainingTipAmount={saldos.propina}
