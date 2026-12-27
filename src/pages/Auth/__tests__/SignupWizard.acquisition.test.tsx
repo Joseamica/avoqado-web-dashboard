@@ -18,7 +18,8 @@ const trackSignup = vi.fn()
 const resolveLaunchCampaignCode = vi.fn()
 
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ signup, isLoading: false }) }))
-vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }))
+vi.mock('react-router-dom', () => ({ useLocation: () => window.location, useNavigate: () => navigate }))
+vi.mock('@/hooks/usePlanOffer', () => ({ usePlanOffer: () => ({ estado: 'sinDato' }) }))
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ refetchQueries: vi.fn() }) }))
 vi.mock('@/lib/gtag', () => ({ trackSignup: (...a: unknown[]) => trackSignup(...a) }))
 vi.mock('@/services/launchOffer.service', () => ({
