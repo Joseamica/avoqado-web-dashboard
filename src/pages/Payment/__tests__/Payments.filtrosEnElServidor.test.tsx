@@ -40,8 +40,10 @@ vi.mock('@/api', () => {
     const params = config?.params ?? {}
     m.pedidas.push({ url, params })
     if (url.endsWith('/payments/summary')) {
-      const groups = [{ status: 'COMPLETED', type: 'REGULAR', count: 3, amount: 120, tipAmount: 0 }]
-      return { data: { data: { groups, filteredGroups: groups, total: 3, filteredTotal: 3 } } }
+      // Cuenta lo mismo que la lista: si no cuadran, la pantalla lee los dos otra vez.
+      const count = m.cobros?.length || 7
+      const groups = [{ status: 'COMPLETED', type: 'REGULAR', count, amount: 120, tipAmount: 0 }]
+      return { data: { data: { groups, filteredGroups: groups, total: count, filteredTotal: count } } }
     }
     if (url.endsWith('/payments/filter-options'))
       return { data: { data: { merchantAccounts: [], methods: [], sources: [], waiters: [], cardBrands: ['VISA'], devices: [] } } }
@@ -194,7 +196,7 @@ it('importes, internacional, marca y pestaña llegan iguales a la lista y al arc
 
 it('si la pestaña trae una lista más nueva que las tarjetas, éstas se releen también, una sola vez', async () => {
   await waitFor(() => expect(document.body.textContent).toMatch(/filters\.showing 3 filters\.of 7/))
-  await waitFor(() => expect(screen.getByRole('button', { name: /^statusTabs\.all/ }).textContent).toBe('statusTabs.all3'))
+  await waitFor(() => expect(screen.getByRole('button', { name: /^statusTabs\.all/ }).textContent).toBe('statusTabs.all7'))
   const antes = pedidasA('/payments/summary').length
   const ahora = Date.now.bind(Date)
   const reloj = vi.spyOn(Date, 'now').mockImplementation(() => ahora() + 5_000)

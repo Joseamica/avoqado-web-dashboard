@@ -76,7 +76,9 @@
     "showing": "Affichage de {{loaded}}",
     "showingOf": "Affichage de {{loaded}} sur {{total}}",
     "loadMore": "Charger plus",
-    "exportForMore": "Pour plus de résultats, utilisez Exporter"
+    "exportForMore": "Pour plus de résultats, utilisez Exporter",
+    "paused": "Liste en pause pendant que vous la consultez : ni nouvelles ventes ni changements.",
+    "refresh": "Actualiser et revenir en haut"
   },
   "exportDialog": {
     "export": "Exporter",

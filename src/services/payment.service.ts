@@ -46,6 +46,10 @@ export interface PaymentFilterOptions {
   devices?: PaymentDevice[]
 }
 
+/** La lista y sus números se leen juntos y los repite la pantalla, los dos: si se repite uno solo, son de momentos distintos. Con tiempo
+ *  máximo, para que uno que no contesta nunca no deje al otro esperando (hz:15ec4b14:D3). */
+const JUNTAS = { repetible: false, timeout: 30_000 }
+
 export const getPayments = async (
   venueId: string,
   page: number,
@@ -54,19 +58,20 @@ export const getPayments = async (
   client: PaymentClientFilters = {},
   statusTab: PaymentStatusTab = 'all',
 ) => {
-  const response = await api.get<{ data: Payment[]; meta?: { total?: number; totalPages?: number; page?: number; legacyUnavailable?: true } }>(
-    `/api/v1/dashboard/venues/${venueId}/payments`,
-    {
-      params: {
-        page,
-        pageSize,
-        responseMode: 'paginated-v1',
-        ...listFilterParams(filters),
-        ...clientFilterParams(client),
-        ...statusTabParams(statusTab),
-      },
+  const response = await api.get<{
+    data: Payment[]
+    meta?: { total?: number; totalPages?: number; page?: number; legacyUnavailable?: true }
+  }>(`/api/v1/dashboard/venues/${venueId}/payments`, {
+    ...JUNTAS,
+    params: {
+      page,
+      pageSize,
+      responseMode: 'paginated-v1',
+      ...listFilterParams(filters),
+      ...clientFilterParams(client),
+      ...statusTabParams(statusTab),
     },
-  )
+  })
   return response.data
 }
 
@@ -108,6 +113,7 @@ export const statusTabParams = (tab: PaymentStatusTab): Record<string, string> =
 
 export const getPaymentsSummary = async (venueId: string, filters: PaymentListFilters, client: PaymentClientFilters) => {
   const response = await api.get<{ success: boolean; data: PaymentsSummaryData }>(`/api/v1/dashboard/venues/${venueId}/payments/summary`, {
+    ...JUNTAS,
     params: { ...listFilterParams(filters), ...clientFilterParams(client) },
   })
   return response.data.data
