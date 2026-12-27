@@ -61,7 +61,7 @@
     "CARD_HOLD": "Card on hold",
     "FORFEITED": "Kept",
     "EXPIRED": "Expired",
-    "DISPUTED": "Disputed"
+    "DISPUTED": "Disputed with the bank"
   },
   "stats": {
     "todayCount": "Today",
@@ -204,7 +204,10 @@
       "refund": "Refund",
       "refundInProgress": "In progress: it finishes on its own",
       "refundFailed": "Could not refund",
-      "refundAction": "Refund deposit"
+      "refundAction": "Refund deposit",
+      "disputed": "The customer disputed this payment with their bank, and the bank already took the money back.",
+      "returnedByBank": "The bank returned this payment to the customer.",
+      "chargeInFull": "Charge them in full when they arrive."
     },
     "prepayment": {
       "title": "Advance payment",

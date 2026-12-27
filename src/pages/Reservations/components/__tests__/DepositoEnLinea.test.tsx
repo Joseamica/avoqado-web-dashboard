@@ -121,6 +121,7 @@ const abrirFicha = async (reserva: Partial<Reservation>) => {
 }
 const boton = (name: string | RegExp) => screen.queryByRole('button', { name }) as HTMLButtonElement | null
 /** El nombre de una opción trae también su renglón: se busca por la respuesta, que va primero. */
+const RECLAMADO = 'El cliente reclamó este pago a su banco y el banco ya retiró el dinero.'
 const opcion = (texto: string) => screen.queryByRole('radio', { name: new RegExp(`^${texto}`) })
 const opciones = () => screen.queryAllByRole('radio').map(r => (r.closest('label') ?? r).textContent)
 const avisos = () => toast.mock.calls.map(([aviso]) => aviso.title)
@@ -830,6 +831,14 @@ describe('La ficha pregunta por lo que ya pagó', () => {
       },
     )
 
+    it('lo reclamó mientras se contestaba «Se le devuelven»: no se promete la devolución', async () => {
+      await abrirFicha(pide(['REFUND', 'KEEP'], { status: 'CANCELLED' }))
+      svc.refundDepositRequest.mockImplementation(queda({ status: 'CANCELLED', depositStatus: 'DISPUTED' }, true))
+      fireEvent.click(opcion(DEVOLVER)!)
+      fireEvent.click(guardar())
+      await waitFor(() => expect(avisos()).toEqual([RECLAMADO]))
+    })
+
     it('no vino, o sí vino y nadie lo marcó: «Sí vino» enseña lo de la caja ahí mismo y «Regresar» vuelve', async () => {
       await abrirFicha(pide(['REFUND', 'KEEP', ...DE_LA_CAJA], { status: 'NO_SHOW' }))
       expect(opciones()).toHaveLength(2)
@@ -1121,11 +1130,25 @@ describe('El «Estado» de la tarjeta «Depósito»', () => {
 
   it.each([
     ['en la caja le cobraron todo: lo que importa es su devolución', { refundStatus: 'PENDING' }, 'En proceso: se termina sola'],
-    ['el cliente lo reclamó a su banco', { depositStatus: 'DISPUTED' }, 'En disputa'],
+    ['el cliente lo reclamó a su banco', { depositStatus: 'DISPUTED' }, 'Reclamado al banco'],
   ] as const)('%s', async (_caso, extra, seLee) => {
     await abrirFicha(cita({ depositSettledAt: '2027-03-15T16:00:00.000Z', depositRefundable: false, depositDecision: null, ...extra }))
     expect(screen.getByText(seLee)).toBeTruthy()
     expect(screen.queryByText('Ya se descontó en la caja')).toBeNull()
+  })
+
+  it.each([
+    ['reclamado, por venir', { depositStatus: 'DISPUTED' }, `${RECLAMADO} Cóbrale completo cuando llegue.`],
+    ['reclamado, ya vino', { depositStatus: 'DISPUTED', status: 'COMPLETED' }, RECLAMADO],
+    ['su banco se lo regresó', { depositStatus: 'REFUNDED', status: 'CANCELLED' }, 'El banco le regresó este pago al cliente.'],
+  ] as const)('%s: dice qué pasó con ese pago', async (_caso, extra, seLee) => {
+    await abrirFicha(cita({ depositRefundable: false, depositDecision: null, ...extra }))
+    expect(screen.getByText(seLee)).toBeTruthy()
+  })
+
+  it('lo devolvió el negocio: no habla del banco', async () => {
+    await abrirFicha(cita({ depositStatus: 'REFUNDED', refundStatus: 'SUCCEEDED', depositRefundable: false, depositDecision: null }))
+    expect(screen.queryByText(/banco/)).toBeNull()
   })
 })
 

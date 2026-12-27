@@ -51,7 +51,7 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
 import type { DepositAnswer, RescheduleNotificationChannel, Reservation } from '@/types/reservation'
-import { avisoSinGuardar } from './avisoDeDevolucion'
+import { avisoSinGuardar, loQueDiceSuBanco } from './avisoDeDevolucion'
 import { comoQuedo, depositoAlCancelar, depositoAlNoVenir, palabraDelDeposito, useDestino, yaContestada } from './destinoDelDeposito'
 import { useMesaDelGiro } from './mesa-del-giro'
 import {
@@ -968,6 +968,7 @@ function FichaDeReserva() {
                     </span>
                   </div>
                 )}
+                {loQueDiceSuBanco(t, reservation) && <p className="text-sm text-muted-foreground">{loQueDiceSuBanco(t, reservation)}</p>}
                 {/* hz:ea4f509b:D2: la devolución pedida al cancelar la termina el SERVIDOR solo; si Stripe no la acepta, el dueño ve por qué. */}
                 {reservation.depositStatus === 'PAID' && reservation.refundStatus === 'PENDING' && (
                   <div className="flex justify-between gap-4">

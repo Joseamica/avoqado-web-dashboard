@@ -16,7 +16,7 @@ import { VenueType } from '@/types'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
-import { avisoDeDevolucion } from '../avisoDeDevolucion'
+import { avisoDeDevolucion, loQueDiceSuBanco } from '../avisoDeDevolucion'
 import { useMesaDelGiro } from '../mesa-del-giro'
 import { SE_PUEDE_PEDIR_ANTICIPO } from '../pedirAnticipo'
 import { useAccionDelAnticipo, type PropsDelAnticipo } from '../useAccionDelAnticipo'
@@ -98,6 +98,8 @@ export function AnticipoCard(props: PropsDelAnticipo) {
       depositPayable?.motivo === 'ENDED' || (depositPayable?.motivo === 'ARRIVED' && new Date(reservation.endsAt) <= new Date())
     const pagadoSinUsar = depositStatus === 'PAID' && !refundStatus && !depositSettledAt
     const estado = () => {
+      const delBanco = loQueDiceSuBanco(t, reservation)
+      if (delBanco) return delBanco
       if (esperandoPago) return t('detail.prepayment.unpaid')
       if (sinPagar && porVenir) return t(`detail.prepayment.notPayable.${depositPayable?.motivo}`, t('depositStatus.PENDING'))
       // Antes que «Ya se descontó en la caja»: si ahí le cobraron todo, trae las dos cosas y lo que importa es su devolución.
