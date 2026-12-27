@@ -69,6 +69,7 @@ const svc = vi.hoisted(() => ({
   undoNoShow: vi.fn(),
   resolveNoShowCorrection: vi.fn(),
   reschedule: vi.fn(),
+  getAvailability: vi.fn(async (): Promise<unknown> => ({ date: '', slots: [] })),
   rescheduleClass: vi.fn(),
   checkIn: vi.fn(),
   undoCheckIn: vi.fn(),
@@ -1190,6 +1191,81 @@ describe('ReservationDetail — Reagendar', () => {
     expect(svc.reschedule.mock.calls[0][2]).toMatchObject({ expectedStartsAt: alAbrir.startsAt, expectedEndsAt: alAbrir.endsAt })
     await waitFor(() => expect(screen.queryByText('detail.reschedule.confirm')).toBeNull())
     await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(leidas))
+  })
+
+  // hz:c4dc4b15:D1: la hora se escribía a ciegas y el «no está disponible» salía hasta confirmar.
+  describe('avisa si la persona no está libre a la hora escrita', () => {
+    const cita = {
+      ...createTestReservation('CONFIRMED'),
+      startsAt: '2040-01-10T16:00:00.000Z',
+      endsAt: '2040-01-10T17:00:00.000Z',
+      assignedStaffId: 'ana',
+    }
+    const libres = (...horas: string[]) => ({
+      date: '',
+      slots: horas.map(h => ({ startsAt: `2040-01-11T${h}:00.000Z`, endsAt: '', availableTables: [], availableStaff: [] })),
+    })
+    const escribir = (cual: 0 | 1, value: string) =>
+      fireEvent.change(document.querySelectorAll('input[type="datetime-local"]')[cual], { target: { value } })
+    const avisos = () => screen.queryAllByRole('status').map(aviso => aviso.textContent)
+    const contesto = async (veces: number) => {
+      await waitFor(() => expect(svc.getAvailability).toHaveBeenCalledTimes(veces))
+      await act(() => new Promise(r => setTimeout(r, 0)))
+    }
+
+    it('🔴 pregunta por ESTA cita en el día escrito; la hora que no viene se avisa y no se bloquea', async () => {
+      svc.getAvailability.mockResolvedValue(libres('17:00'))
+      mockReservation = cita
+      await abrirReagendar()
+      escribir(0, '2040-01-11T12:00')
+      await waitFor(() => expect(avisos()).toEqual(['form.timeNotListed']))
+      expect(svc.getAvailability).toHaveBeenLastCalledWith('test-venue', { date: '2040-01-11', reservationId: 'res-test-1' })
+      expect(screen.getByText('detail.reschedule.confirm').closest('button')).toBeEnabled()
+      escribir(0, '2040-01-11T11:00')
+      expect(avisos()).toEqual([])
+    })
+
+    it('sin haberla cambiado, sin respuesta o con error no se inventa nada', async () => {
+      mockReservation = cita
+      let contesta = (_: unknown) => {}
+      svc.getAvailability.mockImplementationOnce(() => new Promise(r => (contesta = r)))
+      await abrirReagendar()
+      // Alargarla sin mover el inicio no es otra hora.
+      escribir(1, '2040-01-10T11:30')
+      expect(svc.getAvailability).not.toHaveBeenCalled()
+      escribir(0, '2040-01-11T12:00')
+      await contesto(1)
+      expect(avisos()).toEqual([])
+      await act(async () => contesta(libres()))
+      await waitFor(() => expect(avisos()).toEqual(['form.timeNotListed']))
+      svc.getAvailability.mockRejectedValue(new Error('Network Error'))
+      escribir(0, '2040-01-12T12:00')
+      await contesto(2)
+      expect(avisos()).toEqual([])
+    })
+
+    it('la lista mide lo que dura hoy: si se acorta, no dice que no cabe', async () => {
+      svc.getAvailability.mockResolvedValue(libres())
+      mockReservation = cita
+      await abrirReagendar()
+      escribir(0, '2040-01-11T12:00')
+      await waitFor(() => expect(avisos()).toEqual(['form.timeNotListed']))
+      escribir(1, '2040-01-11T12:30')
+      expect(avisos()).toEqual([])
+    })
+
+    it('sin nadie asignado no se pregunta, y una hora que ya pasó se dice así', async () => {
+      mockReservation = { ...cita, assignedStaffId: null }
+      const { unmount } = await abrirReagendar()
+      escribir(0, '2040-01-11T12:00')
+      expect(svc.getAvailability).not.toHaveBeenCalled()
+      unmount()
+      svc.getAvailability.mockResolvedValue(libres())
+      mockReservation = cita
+      await abrirReagendar()
+      escribir(0, '2020-01-11T12:00')
+      await waitFor(() => expect(avisos()).toEqual(['form.timePast']))
+    })
   })
 
   // hz:4088e050:D3: alargar o acortar UNA cita. La ventana abría en blanco y había que volver a escribir las dos horas.
