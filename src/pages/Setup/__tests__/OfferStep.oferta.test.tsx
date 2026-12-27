@@ -926,7 +926,7 @@ describe('alta corta · Pro en un toque', () => {
       }),
     )
     await user.click(await screen.findByRole('button', { name: 'Entrar a Avoqado' }))
-    await waitFor(() => expect(track).toHaveBeenCalledWith('setup_completed', expect.objectContaining({ flow: 'short' })))
+    await waitFor(() => expect(track).toHaveBeenCalledWith('setup_completed', expect.objectContaining({ flow: 'short', signup_org_id: 'org_1' })))
   })
 
   it('permite comparar, volver y elegir Premium sin activar Pro', async () => {
