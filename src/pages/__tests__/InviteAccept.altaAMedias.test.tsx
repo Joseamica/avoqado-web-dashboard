@@ -544,7 +544,7 @@ describe('Con la red mala', () => {
     it('se fue de la página y la respuesta llega tarde: no la mueve, no inicia sesión ni borra la de otra persona', async () => {
       abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false } })
       const boton = await creandoLaCuenta()
-      const contesta = mockedApi.post.getMockImplementation()!
+      const contesta = mockedApi.post.getMockImplementation() as (url: string, datos?: object) => Promise<unknown>
       let soltar!: () => void
       const tarde = new Promise<void>(res => (soltar = res))
       mockedApi.post.mockImplementation(async (url: string, datos?: object) => {
