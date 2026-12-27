@@ -139,9 +139,9 @@ describe('ReferralMessages', () => {
     pintar()
     abrir(BIENVENIDA)
     escribir('Hola')
-    fireEvent.doubleClick(screen.getByText('messages.save'))
-    guardar()
-    guardar()
+    const boton = screen.getByText('messages.save')
+    fireEvent.click(boton)
+    fireEvent.click(boton)
     await screen.findByText('basicsEditor.saving')
     fireEvent.keyDown(caja(), { key: 'Escape' })
     fireEvent.click(screen.getByText('common:close').closest('button')!)
@@ -149,12 +149,30 @@ describe('ReferralMessages', () => {
     expect(updateConfig).toHaveBeenCalledTimes(1)
   })
 
-  it('si otra persona lo cambia con la ventana abierta, no se borra lo que se escribe', () => {
+  it('si otra persona lo cambia con la ventana abierta, no se borra lo que se escribe y se avisa', () => {
     const { otraVez } = pintar()
     abrir(BIENVENIDA)
     escribir('Hola')
+    expect(screen.queryByText(/messages.changedByOther/)).not.toBeInTheDocument()
     otraVez({ welcomeMessageTemplate: 'De otra persona' })
     expect(caja()).toHaveValue('Hola')
+    expect(screen.getByText('messages.changedByOther(texto=De otra persona)')).toBeInTheDocument()
+  })
+
+  it('si se pierde la respuesta, regresar al de siempre SÍ se manda: el SERVIDOR pudo guardar lo anterior', async () => {
+    updateConfig.mockRejectedValueOnce(new Error('Network Error'))
+    const { otraVez } = pintar()
+    client.setQueryData(['referrals-config', 'venue-1'], { active: true })
+    abrir(BIENVENIDA)
+    escribir('Sólo por hoy')
+    guardar()
+    await screen.findByText('basicsEditor.error')
+    expect(client.getQueryState(['referrals-config', 'venue-1'])?.isInvalidated).toBe(true) // la lista se vuelve a leer
+    otraVez({ welcomeMessageTemplate: 'Sólo por hoy' })
+    expect(screen.queryByText(/messages.changedByOther/)).not.toBeInTheDocument() // es lo suyo, no de otra persona
+    fireEvent.click(screen.getByText('messages.useUsual'))
+    guardar()
+    await waitFor(() => expect(updateConfig).toHaveBeenLastCalledWith('venue-1', { welcomeMessageTemplate: '' }))
   })
 
   it('sin permiso para configurar se leen, pero no hay «Editar»', () => {

@@ -79,15 +79,16 @@
     "useUsual": "Use the usual one",
     "insertHint": "Tap a detail to add it where the cursor is. It fills in for each customer.",
     "unknown": "{{dato}} doesn't exist. Delete it or use one of the details above.",
+    "changedByOther": "Someone else changed this message while you were editing. It now says: “{{texto}}”. If you save, yours stays.",
     "preview": "Example, if the customer is named Ana:",
     "welcome": {
       "title": "Welcome",
-      "when": "Sent to customers you add with their email, if they agreed to receive promotions.",
+      "when": "While the program is active, sent to customers you add with their email, if they agreed to receive promotions.",
       "always": "Their code and the button to share it on WhatsApp are always shown below."
     },
     "tierUp": {
       "title": "On reaching a level",
-      "when": "Sent when someone reaches a level that gives a discount coupon, if they have an email and agreed to receive promotions.",
+      "when": "Sent when someone earns a discount coupon by reaching a level, if they have an email and agreed to receive promotions.",
       "always": "Their coupon, the discount and how long it lasts are always shown below."
     },
     "data": {

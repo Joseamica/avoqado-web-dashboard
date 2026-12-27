@@ -45,3 +45,25 @@ test('lo que se escribe se guarda y se ve en la lista; un toque afuera no lo bor
   await expect(page.getByTestId(BIENVENIDA)).toHaveText('Hola {{nombre}}, llega 10 minutos antes.')
   expect(guardados).toEqual([{ welcomeMessageTemplate: 'Hola {{nombre}}, llega 10 minutos antes.' }])
 })
+
+test('quien sólo puede ver el programa lee los mensajes pero no los edita', async ({ page }) => {
+  await setupApiMocks(page, {
+    userRole: StaffRole.VIEWER,
+    venues: [
+      createMockVenue({
+        id: 'venue-alpha',
+        name: 'Estética Alpha',
+        slug: 'venue-alpha',
+        permissions: ['home:read', 'customers:read', 'referral:read'],
+      }),
+    ],
+  })
+  await page.route('**/api/v1/dashboard/venues/*/referrals/config', route =>
+    route.fulfill({
+      json: { id: 'rpc-1', active: true, activatedAt: '2026-05-01T10:00:00.000Z', tierRewards: [], welcomeMessageTemplate: 'Hola' },
+    }),
+  )
+  await page.goto('/venues/venue-alpha/referrals')
+  await expect(page.getByTestId(BIENVENIDA)).toHaveText('Hola')
+  await expect(page.getByTestId(`${BIENVENIDA}-edit-btn`)).toHaveCount(0)
+})

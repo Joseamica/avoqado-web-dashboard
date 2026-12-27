@@ -57,33 +57,30 @@ function MessageEditor({ venueId, campo, inicial, onClose }: { venueId: string; 
   const caja = useRef<HTMLTextAreaElement>(null)
   const { clave, siempre, datos } = MENSAJES[campo]
 
-  const [guardado] = useState(inicial) // lo que había al ABRIR: si otra persona guarda mientras, no cambia lo que se compara
+  // Lo que había al ABRIR y, después, lo que esta ventana mandó: con la respuesta perdida, el SERVIDOR pudo guardarlo.
+  const [conocidos, setConocidos] = useState([inicial])
   const [texto, setTexto] = useState(inicial || siempre)
   const limpio = texto.trim()
   const nuevo = limpio === siempre ? '' : limpio
   const malo = desconocido(campo, nuevo)
 
-  const enviando = useRef(false) // `isPending` llega un instante tarde para un doble clic
+  const llave = ['referrals-config', venueId]
   const mutation = useMutation({
-    networkMode: 'always', // sin red falla con su aviso en vez de quedarse esperando (igual que ProgramBasicsEditor)
     mutationFn: () => referralsService.updateConfig(venueId, { [campo]: nuevo }),
     onSuccess: () => {
       toast({ title: t('basicsEditor.success') })
-      const llave = ['referrals-config', venueId]
       queryClient.setQueryData<ReferralProgramConfig>(llave, actual => actual && { ...actual, [campo]: nuevo })
-      queryClient.invalidateQueries({ queryKey: llave })
       onClose()
     },
     onSettled: () => {
-      enviando.current = false
+      queryClient.invalidateQueries({ queryKey: llave }) // también si falló: quizá sí se guardó
     },
   })
   const error = mutation.error as { response?: { data?: { message?: string; error?: string } } } | null
 
   const guardar = () => {
-    if (nuevo === guardado) return onClose()
-    if (enviando.current) return
-    enviando.current = true
+    if (conocidos.length === 1 && nuevo === inicial) return onClose()
+    setConocidos([...conocidos, nuevo]) // y al repintar apaga el botón antes de un segundo clic
     mutation.mutate()
   }
 
@@ -111,6 +108,11 @@ function MessageEditor({ venueId, campo, inicial, onClose }: { venueId: string; 
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error.response?.data?.message || error.response?.data?.error || t('basicsEditor.error')}
+          </p>
+        )}
+        {!conocidos.includes(inicial) && (
+          <p role="status" className="text-sm rounded-xl border border-input bg-muted p-3 break-words">
+            {t('messages.changedByOther', { texto: inicial || siempre })}
           </p>
         )}
         <section className="rounded-2xl border border-input bg-card p-4 sm:p-6 space-y-3">

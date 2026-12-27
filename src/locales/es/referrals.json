@@ -79,15 +79,16 @@
     "useUsual": "Usar el de siempre",
     "insertHint": "Toca un dato para agregarlo donde está el cursor. Se llena solo con lo de cada cliente.",
     "unknown": "{{dato}} no existe. Bórralo o cámbialo por uno de los datos de arriba.",
+    "changedByOther": "Otra persona cambió este mensaje mientras lo editabas. Ahora dice: «{{texto}}». Si guardas, queda el tuyo.",
     "preview": "Ejemplo, si el cliente se llama Ana:",
     "welcome": {
       "title": "Bienvenida",
-      "when": "Le llega a quien das de alta con su correo, si aceptó recibir promociones.",
+      "when": "Con el programa activo, le llega a quien das de alta con su correo, si aceptó recibir promociones.",
       "always": "Abajo salen siempre su código y el botón para compartirlo por WhatsApp."
     },
     "tierUp": {
       "title": "Al subir de nivel",
-      "when": "Le llega a quien sube a un nivel que da un cupón de descuento, si tiene correo y aceptó recibir promociones.",
+      "when": "Le llega a quien gana un cupón de descuento al subir de nivel, si tiene correo y aceptó recibir promociones.",
       "always": "Abajo salen siempre su cupón, el descuento y su vigencia."
     },
     "data": {
