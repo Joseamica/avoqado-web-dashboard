@@ -486,7 +486,34 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
     await tocar(user, 'Anotar reembolso de $150.00')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(await itemDeReembolso(user)).toHaveAttribute('aria-disabled', 'true')
-    await act(() => vi.advanceTimersByTimeAsync(25_000))
+    await act(() => vi.advanceTimersByTimeAsync(31_000))
     expect(screen.getByRole('menuitem', { name: 'Emitir reembolso' })).not.toHaveAttribute('aria-disabled')
+  })
+
+  it.each([
+    ['al abrir el cobro por primera vez', 40_000],
+    ['al releerlo', 20_000],
+  ])('🔴 una lista que tarda pero sí llega, llega: %s', async (cuando, ms) => {
+    s.cardRefund = false
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const tarda = () => (s.lento = new Promise<void>(r => setTimeout(r, ms)))
+    if (cuando === 'al releerlo') {
+      const { client } = montar()
+      await itemDeReembolso(user)
+      anotar(100, 'de-otra-caja')
+      tarda()
+      void client.invalidateQueries({ queryKey: ['refunds', 'p1'] })
+    } else {
+      anotar(100, 'de-otra-caja')
+      tarda()
+      montar()
+      await itemDeReembolso(user)
+    }
+    const opcion = () => screen.getByRole('menuitem', { name: 'Emitir reembolso' })
+    await waitFor(() => expect(opcion()).toHaveAttribute('aria-disabled', 'true'))
+    await act(() => vi.advanceTimersByTimeAsync(ms + 1_000))
+    expect(opcion()).not.toHaveAttribute('aria-disabled')
+    expect(screen.queryByText(/No pudimos/)).not.toBeInTheDocument()
   })
 })

@@ -179,9 +179,8 @@ describe('PaymentDrawerContent → IssueRefundSheet · el tope del paquete', () 
     m.reembolsos.mockReturnValueOnce(new Promise((_r, rechazar) => (fallar = rechazar)))
     void client.invalidateQueries({ queryKey: ['refunds', 'p1'] })
     await waitFor(() => expect(m.sheetProps.topeSinLeer).toBe('cargando'))
-    m.reembolsos.mockRejectedValueOnce(new Error('Network Error')) // también el reintento
-    fallar(new Error('Network Error'))
-    await waitFor(() => expect(m.sheetProps.topeSinLeer).toBe('fallo'), { timeout: 3000 })
+    fallar(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })) // un tiempo vencido no se repite solo
+    await waitFor(() => expect(m.sheetProps.topeSinLeer).toBe('fallo'))
     m.reembolsos.mockClear()
     m.sheetProps.onReintentarTope()
     await waitFor(() => expect(m.reembolsos).toHaveBeenCalledTimes(1))

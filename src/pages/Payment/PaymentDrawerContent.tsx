@@ -115,11 +115,14 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const refundsQuery = useQuery<{ refunds: any[]; devolucionesDelFolio?: string[] }>({
     queryKey: ['refunds', paymentId],
     queryFn: async () => {
-      const res = await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`, { timeout: 10_000 })
+      const res = await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`, {
+        timeout: queryClient.getQueryData(['refunds', paymentId]) ? 30_000 : 60_000,
+      })
       return { refunds: res.data?.data ?? [], devolucionesDelFolio: res.data?.devolucionesDelFolio }
     },
-    // hz:801a9cf9:D2: mientras se lee, «Emitir reembolso» espera; con la red muda no puede esperar para siempre (a lo más ~21 s).
-    retry: 1,
+    // hz:801a9cf9:D2: mientras se lee, «Emitir reembolso» espera; con la red muda no puede esperar para siempre. Al vencer no se repite
+    // sola: el botón se prende con lo ya leído y sale «Reintentar».
+    retry: (veces, error) => veces < 3 && (error as { code?: string }).code !== 'ECONNABORTED',
     enabled: !!paymentId && !!venueId,
   })
   const refunds = refundsQuery.data?.refunds ?? []
