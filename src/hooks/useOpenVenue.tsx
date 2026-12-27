@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { UNSAFE_DataRouterContext as DataRouterContext, useNavigate } from 'react-router-dom'
 import { ToastAction } from '@/components/ui/toast'
 import { useAuth } from '@/context/AuthContext'
-import { useSocket } from '@/context/SocketContext'
 import { impersonationStatusQuery, impersonationStatusQueryKey } from '@/hooks/use-impersonation'
 import { useToast } from '@/hooks/use-toast'
 import * as authService from '@/services/auth.service'
@@ -20,7 +19,8 @@ let ultima = 0
 
 /**
  * Abrir una sucursal desde fuera de ella (varios negocios, o uno). Es navegar normal, para que «atrás» regrese, y no espera a la
- * red: las cifras salen de la sucursal de la dirección. Además cambia la sesión, que decide a qué sucursal llegan los avisos en vivo.
+ * red: las cifras y los avisos en vivo salen de la sucursal de la dirección. Además cambia la sesión, que decide de cuál contesta el
+ * Asistente Avoqado.
  */
 export function useOpenVenue() {
   const { t } = useTranslation('sidebar')
@@ -28,7 +28,6 @@ export function useOpenVenue() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { getVenueBySlug, getVenueBasePath } = useAuth()
-  const { reconectar } = useSocket()
   // El router y no `useLocation`: cuando falla el cambio, la pantalla que lo pidió ya no está montada.
   const router = useContext(DataRouterContext)?.router
 
@@ -52,9 +51,7 @@ export function useOpenVenue() {
     cambioEnCurso = cambioEnCurso
       .then(enVerComo)
       .then(async soloVer => {
-        if (soloVer) return
-        await authService.switchVenue(id, { timeout: 20_000 })
-        reconectar()
+        if (!soloVer) await authService.switchVenue(id, { timeout: 20_000 })
       })
       .catch(() => {
         if (!sigueEnElla()) return

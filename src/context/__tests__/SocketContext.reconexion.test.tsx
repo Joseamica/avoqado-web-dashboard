@@ -4,7 +4,8 @@
  * de socket.io, así que el panel se quedaba sin tiempo real aunque ya tenía cookies nuevas.
  * Ahora esa desconexión recrea el socket (las pantallas vuelven a unirse a sus salas), con tope anti-bucle.
  */
-import { act, render } from '@testing-library/react'
+import { act, render as pintar } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Handler = (...args: unknown[]) => void
@@ -30,6 +31,8 @@ vi.mock('socket.io-client', () => ({
 vi.mock('../AuthContext', () => ({ useAuth: () => ({ isAuthenticated: true, isLoading: false }) }))
 
 import { SocketProvider, useSocket } from '../SocketContext'
+
+const render = (ui: React.ReactElement) => pintar(ui, { wrapper: MemoryRouter })
 
 beforeEach(() => {
   sockets.length = 0

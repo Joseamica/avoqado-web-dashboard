@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { io, Socket } from 'socket.io-client'
+import { useVenueDeLaRuta } from '@/hooks/useVenueDeLaRuta'
 import { useAuth } from './AuthContext'
 
 interface SocketContextType {
@@ -41,7 +42,10 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
   const intento = useRef(0)
   const recreaciones = useRef<number[]>([])
   const pendiente = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const { isAuthenticated, isLoading } = useAuth()
+  const { isAuthenticated, isLoading, activeVenue } = useAuth()
+  // La que se VE, no la de la sesión: ésa puede ser otra (hz:nube0000:na9ffc0c). Fuera de una sucursal, la última que se vio.
+  const { venueId: venueDeLaRuta } = useVenueDeLaRuta()
+  const venueId = venueDeLaRuta ?? activeVenue?.id
 
   const resolveSocketUrl = (): string => {
     const configuredApiUrl = import.meta.env.VITE_API_URL?.trim()
@@ -89,6 +93,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
     const socketInstance = io(socketUrl, {
       transports: ['websocket'],
       withCredentials: true, // Sends HTTP-only cookies for authentication
+      auth: { venueId }, // El SERVIDOR sólo la acepta si esta persona tiene acceso a ella
       autoConnect: true,
     })
 
@@ -151,7 +156,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
       if (pendiente.current) clearTimeout(pendiente.current)
       socketInstance.disconnect()
     }
-  }, [socketUrl, isAuthenticated, isLoading, generacion])
+  }, [socketUrl, isAuthenticated, isLoading, generacion, venueId])
 
   // Join a venue-specific room
   const joinVenueRoom = (venueId: string) => {
