@@ -149,9 +149,9 @@ export function NotificationsPage({ className }: NotificationsPageProps) {
       {/* Filters and Search */}
       <Card className="mb-6">
         <CardContent className="p-4">
-          <div className="flex items-center space-x-4">
+          <div className="flex flex-wrap items-center gap-4">
             {/* Search */}
-            <div className="flex-1">
+            <div className="w-full sm:w-auto sm:flex-1">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
                 <Input
@@ -371,7 +371,7 @@ export function NotificationsPage({ className }: NotificationsPageProps) {
 
                         {/* Notification Content */}
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between mb-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2 sm:flex-nowrap">
                             <h4 className={`font-medium ${!notification.isRead ? 'text-foreground' : 'text-foreground'}`}>
                               {notification.title}
                             </h4>
