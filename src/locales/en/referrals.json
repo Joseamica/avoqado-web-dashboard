@@ -79,6 +79,7 @@
     "useUsual": "Use the usual one",
     "insertHint": "Tap a detail to add it where the cursor is. It fills in for each customer.",
     "unknown": "{{dato}} doesn't exist. Delete it or use one of the details above.",
+    "noAnswer": "We can’t tell if it was saved: there was no answer. Check your connection and tap “Save” again.",
     "preview": "Example, if the customer is named Ana:",
     "welcome": {
       "title": "Welcome",

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Mail, Pencil } from 'lucide-react'
@@ -87,9 +88,11 @@ function MessageEditor({ venueId, campo, inicial, onClose }: { venueId: string; 
 
   const insertar = (dato: string) => {
     const { selectionStart, selectionEnd } = caja.current!
-    caja.current!.setRangeText(`{{${dato}}}`, selectionStart, selectionEnd, 'end')
-    setTexto(caja.current!.value)
+    const antes = `${texto.slice(0, selectionStart)}{{${dato}}}`
+    // Por React y no directo en la caja: si no, React no se entera y un borrado que regresa al texto anterior se ignora.
+    flushSync(() => setTexto(antes + texto.slice(selectionEnd)))
     caja.current!.focus()
+    caja.current!.setSelectionRange(antes.length, antes.length)
   }
 
   return (
@@ -108,7 +111,9 @@ function MessageEditor({ venueId, campo, inicial, onClose }: { venueId: string; 
       <div className="mx-auto max-w-2xl p-4 sm:p-6 space-y-4">
         {error && (
           <p role="alert" className="text-sm text-destructive">
-            {error.response?.data?.message || error.response?.data?.error || t('basicsEditor.error')}
+            {error.response
+              ? error.response.data?.message || error.response.data?.error || t('basicsEditor.error')
+              : t('messages.noAnswer')}
           </p>
         )}
         <section className="rounded-2xl border border-input bg-card p-4 sm:p-6 space-y-3">

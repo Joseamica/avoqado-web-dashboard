@@ -79,6 +79,7 @@
     "useUsual": "Usar el de siempre",
     "insertHint": "Toca un dato para agregarlo donde está el cursor. Se llena solo con lo de cada cliente.",
     "unknown": "{{dato}} no existe. Bórralo o cámbialo por uno de los datos de arriba.",
+    "noAnswer": "No sabemos si se guardó: no hubo respuesta. Revisa tu conexión y toca «Guardar» otra vez.",
     "preview": "Ejemplo, si el cliente se llama Ana:",
     "welcome": {
       "title": "Bienvenida",

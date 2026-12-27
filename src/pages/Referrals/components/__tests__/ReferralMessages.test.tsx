@@ -121,6 +121,17 @@ describe('ReferralMessages', () => {
     expect(screen.queryByText('messages.data.codigo')).not.toBeInTheDocument()
   })
 
+  it('borrar todo después de insertar un dato con su botón manda vacío, no el dato', async () => {
+    pintar({ welcomeMessageTemplate: 'Hola' })
+    abrir(BIENVENIDA)
+    escribir('')
+    fireEvent.click(screen.getByText('messages.data.nombre'))
+    expect(caja()).toHaveValue('{{nombre}}')
+    escribir('')
+    guardar()
+    await waitFor(() => expect(updateConfig).toHaveBeenCalledWith('venue-1', { welcomeMessageTemplate: '' }))
+  })
+
   it('la lista cambia al guardar, sin esperar a que se vuelva a leer', async () => {
     pintar({ codePrefix: 'NORTE' })
     abrir(BIENVENIDA)
@@ -175,7 +186,7 @@ describe('ReferralMessages', () => {
     abrir(BIENVENIDA)
     escribir('Sólo por hoy')
     guardar()
-    await screen.findByText('basicsEditor.error')
+    await screen.findByText('messages.noAnswer') // no se sabe si se guardó: no dice que falló
     await waitFor(() => expect(client.isFetching()).toBe(0))
     fireEvent.click(screen.getByText('messages.useUsual'))
     guardar()
@@ -189,7 +200,7 @@ describe('ReferralMessages', () => {
     escribir('Último día')
     getConfig.mockReturnValueOnce(new Promise(() => {})) // la relectura no llega: en pantalla sigue el de siempre
     guardar()
-    await screen.findByText('basicsEditor.error')
+    await screen.findByText('messages.noAnswer') // no se sabe si se guardó: no dice que falló
     fireEvent.keyDown(caja(), { key: 'Escape' })
     abrir(BIENVENIDA)
     guardar()
