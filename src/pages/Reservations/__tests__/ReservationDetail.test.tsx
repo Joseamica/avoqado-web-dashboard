@@ -1105,9 +1105,10 @@ describe('ReservationDetail — Reagendar', () => {
   })
 
   async function abrirReagendar() {
-    await renderDetail()
+    const ficha = await renderDetail()
     fireEvent.click(screen.getByText('actions.reschedule'))
-    return screen.findAllByText('detail.reschedule.title')
+    await screen.findAllByText('detail.reschedule.title')
+    return ficha
   }
 
   it('manda la hora del negocio como UTC: 15:00 en CDMX = 21:00Z', async () => {
@@ -1249,6 +1250,30 @@ describe('ReservationDetail — Reagendar', () => {
       fireEvent.click(screen.getByText('actions.reschedule'))
       expect(horas()).toEqual(['2026-11-12T10:15', '2026-11-12T11:45'])
       expect(document.body.textContent).toContain('90 minutes')
+    })
+
+    // Codex r4 #6: RECEPCIÓN sale de la ficha antes de que conteste el «no»; una consulta de antes, que termina después, traía la hora vieja.
+    it('🔴 una consulta que salió antes no regresa la hora que el «no» ya corrigió', async () => {
+      mockReservation = cita
+      const { qc, unmount } = await abrirReagendar()
+      const leida = () => qc.getQueryCache().find<Reservation>({ queryKey: ['reservation'], exact: false })?.state.data
+      fireEvent.change(campos()[1], { target: { value: '2026-11-12T11:30' } })
+      let contesta = (_r: unknown) => {}
+      svc.getReservation.mockClear()
+      svc.getReservation.mockImplementation(() => new Promise(r => (contesta = r)))
+      void qc.invalidateQueries({ queryKey: ['reservation'] })
+      await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(1))
+      let dicenQueNo = (_e: unknown) => {}
+      svc.reschedule.mockImplementationOnce(() => new Promise((_, no) => (dicenQueNo = no)))
+      fireEvent.click(confirmar())
+      await waitFor(() => expect(svc.reschedule).toHaveBeenCalledTimes(1))
+      unmount()
+      const details = { startsAt: '2026-11-12T16:15:00.000Z', endsAt: '2026-11-12T17:45:00.000Z', updatedAt: '2030-01-01T00:00:00.000Z' }
+      dicenQueNo({ response: { status: 409, data: { code: 'APPOINTMENT_TIME_CHANGED', message: 'Ya la habían movido', details } } })
+      await waitFor(() => expect(leida()?.startsAt).toBe(details.startsAt))
+      contesta({ ...cita })
+      await new Promise(r => setTimeout(r, 20))
+      expect(leida()?.startsAt).toBe(details.startsAt)
     })
 
     // Codex r2 #7: una «sin cita» empieza con segundos: mandaba 89 min de 10:00:45 a 11:30:00 y no coincidían.

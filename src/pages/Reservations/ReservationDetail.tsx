@@ -418,7 +418,7 @@ function FichaDeReserva() {
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any) => {
+    onError: async (error: any) => {
       // External Google Calendar busy-block conflict during reschedule —
       // same defensive shape detection as CreateReservation. See
       // avoqado-server `dashboard/reservation.dashboard.service.ts:886`.
@@ -439,6 +439,8 @@ function FichaDeReserva() {
       if (code === 'APPOINTMENT_TIME_CHANGED') {
         toast({ title: message })
         setShowRescheduleDialog(false)
+        // Una consulta que salió antes trae la hora de antes: se suelta, para que no la regrese al terminar.
+        await queryClient.cancelQueries({ queryKey: ['reservation', venueId, reservationId] })
         queryClient.setQueryData<Reservation>(
           ['reservation', venueId, reservationId],
           prev => prev && conHorarioDeHoy(prev, error.response.data.details),
