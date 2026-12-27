@@ -50,6 +50,7 @@ import { canViewSuperadminInfo, getRoleBadgeColor } from '@/utils/role-permissio
 import { puedeTocarAMiembro } from '@/lib/permissions/roleHierarchy'
 import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import { useVenueDateTime } from '@/utils/datetime'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useAccess } from '@/hooks/use-access'
@@ -93,7 +94,7 @@ export default function TeamId() {
   const { t: tCommon } = useTranslation()
   const { t: tRh } = useTranslation('rh')
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
-  const { formatDate } = useVenueDateTime()
+  const { formatDate, venueTimezone } = useVenueDateTime()
   const { getDisplayName: getCustomRoleDisplayName } = useRoleConfig()
 
   const [activeTab, setActiveTab] = useState<TabValue>(() => tabDelHash(location.hash))
@@ -251,10 +252,10 @@ export default function TeamId() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `reporte-${m.firstName}-${m.lastName}-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `reporte-${m.firstName}-${m.lastName}-${hoyParaArchivo(venueTimezone)}.csv`
     a.click()
     URL.revokeObjectURL(url)
-  }, [memberDetails, locale, formatDate, getCustomRoleDisplayName])
+  }, [memberDetails, locale, formatDate, venueTimezone, getCustomRoleDisplayName])
 
   const handleGoBack = () => navigate(-1)
   const handleEditSuccess = () => {

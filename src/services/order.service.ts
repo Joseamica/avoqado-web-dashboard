@@ -26,11 +26,27 @@ export interface OrderFilters {
   tip?: AmountFilter | null
 }
 
-export const getOrders = async (venueId: string, pagination: { pageIndex: number; pageSize: number }, filters?: OrderFilters) => {
+/** La que se pide junto con otra (Historial de ventas: la lista con sus números, hz:15ec4b14:D2) la repite quien la pide. Y con tiempo
+ *  máximo: si una de las dos no contesta nunca, la otra no la espera para siempre (Codex D2 r5 · H5). */
+const seRepite = (repetible: boolean) => (repetible ? {} : { repetible: false, timeout: 30_000 })
+
+export const getOrders = async (
+  venueId: string,
+  /**
+   * `orden: 'creacion'`: por la fecha que enseña la lista, y cada página trae `meta.nextCursor`. `despuesDe` es el de la anterior: el
+   * SERVIDOR sigue desde ahí y no salta por número (hz:15ec4b14:D2). Uno de antes no conoce ninguno de los dos y los ignora.
+   */
+  pagination: { pageIndex: number; pageSize: number; orden?: 'creacion'; despuesDe?: string },
+  filters?: OrderFilters,
+  repetible = true,
+) => {
   const response = await api.get(`/api/v1/dashboard/venues/${venueId}/orders`, {
+    ...seRepite(repetible),
     params: {
       page: pagination.pageIndex + 1,
       pageSize: pagination.pageSize,
+      ...(pagination.orden && { orden: pagination.orden }),
+      ...(pagination.despuesDe && { despuesDe: pagination.despuesDe }),
       responseMode: 'paginated-v1',
       ...orderListFilterParams(filters),
       ...orderAmountFilterParams('total', filters?.total),
@@ -96,8 +112,9 @@ export function orderAmountFilterParams(prefix: string, filter: AmountFilter | n
   return out
 }
 
-export const getOrdersSummary = async (venueId: string, filters: OrderFilters, client: OrderClientFilters) => {
+export const getOrdersSummary = async (venueId: string, filters: OrderFilters, client: OrderClientFilters, repetible = true) => {
   const response = await api.get<{ success: boolean; data: OrdersSummaryData }>(`/api/v1/dashboard/venues/${venueId}/orders/summary`, {
+    ...seRepite(repetible),
     params: {
       ...orderListFilterParams(filters),
       ...orderAmountFilterParams('total', client.total),

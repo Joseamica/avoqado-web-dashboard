@@ -45,6 +45,7 @@ const dialogo = (horaDeCorte?: number, fechas = VIERNES, open = true) => (
       columns={[{ id: 'createdAt', label: 'Fecha', required: true }]}
       initialDateFrom={fechas.from}
       initialDateTo={fechas.to}
+      estimatedCount={37}
       filenameStem="payments"
       segundoPlano={{ venueId: 'v1', kind: 'cobros' }}
       horaDeCorte={horaDeCorte}
@@ -53,14 +54,19 @@ const dialogo = (horaDeCorte?: number, fechas = VIERNES, open = true) => (
 )
 const abrir = (horaDeCorte?: number) => render(dialogo(horaDeCorte))
 
-/** Abre el selector del diálogo, vuelve a elegir sólo el viernes 4, aplica y exporta: devuelve las fechas que pidió el archivo. */
-async function elegirOtraVezElViernesYExportar() {
-  ;(exportRunsService.pedir as any).mockResolvedValue({ kind: 'run', runId: 'crun1' })
+/** Abre el selector del diálogo y elige sólo ese día de diciembre. */
+const elegir = (dia: number) => {
   fireEvent.click(screen.getByRole('button', { name: /dic/ }))
   fireEvent.click(diaDelCalendario(0, 30))
-  fireEvent.click(diaDelCalendario(1, 4))
-  fireEvent.click(diaDelCalendario(1, 4))
+  fireEvent.click(diaDelCalendario(1, dia))
+  fireEvent.click(diaDelCalendario(1, dia))
   fireEvent.click(screen.getByRole('button', { name: 'apply' }))
+}
+
+/** Vuelve a elegir sólo el viernes 4 y exporta: devuelve las fechas que pidió el archivo. */
+async function elegirOtraVezElViernesYExportar() {
+  ;(exportRunsService.pedir as any).mockResolvedValue({ kind: 'run', runId: 'crun1' })
+  elegir(4)
   fireEvent.click(screen.getByRole('button', { name: 'Exportar' }))
   await waitFor(() => expect(exportRunsService.pedir).toHaveBeenCalled())
   const { filters } = (exportRunsService.pedir as any).mock.calls.at(-1)[2]
@@ -88,6 +94,16 @@ describe('ExportDialog · el día de negocio', () => {
     abrir()
     expect(screen.queryByText('dateRange.leyendaDelCorte')).toBeNull()
     expect(await elegirOtraVezElViernesYExportar()).toEqual(['2026-12-04T06:00:00.000Z', '2026-12-05T05:59:59.999Z'])
+  })
+
+  it('🔴 el «≈ N resultados» es del periodo de la pantalla: con otro elegido adentro no se dice ninguno (hz:15ec4b14:D2, Codex r8 #4)', () => {
+    abrir(4)
+    const estimado = () => screen.queryByText(/resultados se incluirán/)
+    expect(estimado()).toBeTruthy()
+    elegir(3)
+    expect(estimado()).toBeNull()
+    elegir(4)
+    expect(estimado()).toBeTruthy()
   })
 
   // hz:0dc01bdd:D7 (Codex r1 #2): la página lo monta cerrado; exportaba las fechas de cuando se abrió la página, no las de la pantalla.

@@ -156,7 +156,17 @@ export function SalesSummaryExportDialog({
     setter(next)
   }
 
-  const showPdfWarning = format === 'pdf' && mode === 'detailed' && estimatedCount !== undefined && estimatedCount > 1000
+  // Lo contó la pantalla con SU periodo y SUS filtros: si aquí se elige otra cosa, todavía no se sabe cuántos son (hz:15ec4b14:D4).
+  const igualQueLaPantalla =
+    +dateRange.from === +initialDateFrom &&
+    +dateRange.to === +initialDateTo &&
+    paymentMethod === (initialPaymentMethod ?? null) &&
+    cardType === (initialCardType ?? null) &&
+    merchantAccountId === (initialMerchantAccountId ?? null) &&
+    staffIds.length === 0 &&
+    shiftId === null
+  const estimado = igualQueLaPantalla ? estimatedCount : undefined
+  const showPdfWarning = format === 'pdf' && mode === 'detailed' && estimado !== undefined && estimado > 1000
 
   // Active-filter labels for the pills (theme-aware inverted pill renders the value).
   const merchantLabel = merchantAccountId
@@ -536,8 +546,8 @@ export function SalesSummaryExportDialog({
           ) : (
             <>
               <h3 className="mb-4 text-base font-semibold">{t('salesSummary.export.columns.label')}</h3>
-              {estimatedCount !== undefined && (
-                <p className="mb-3 text-sm text-muted-foreground">{t('salesSummary.export.estimatedCount', { count: estimatedCount })}</p>
+              {estimado !== undefined && (
+                <p className="mb-3 text-sm text-muted-foreground">{t('salesSummary.export.estimatedCount', { count: estimado })}</p>
               )}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {DETAIL_COLUMNS.map(id => {
