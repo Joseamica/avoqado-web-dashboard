@@ -1,5 +1,6 @@
 /// <reference types="vitest/jsdom" />
 import '@testing-library/jest-dom'
+import { configure } from '@testing-library/dom'
 import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 import { setupServer } from 'msw/node'
 import { handlers } from './mocks/handlers'
@@ -10,6 +11,10 @@ import { handlers } from './mocks/handlers'
 if (!(sessionStorage instanceof Storage)) {
   Object.defineProperty(globalThis, 'sessionStorage', { value: jsdom.window.sessionStorage, configurable: true })
 }
+
+// `waitFor` y `findBy…` esperan 1 s de fábrica: con la máquina cargada no alcanza y cada corrida fallaba una prueba distinta (26-dic). Si
+// pasa, no tarda más; sólo se nota cuando de verdad falla.
+configure({ asyncUtilTimeout: 5_000 })
 
 // Setup MSW server for API mocking
 export const server = setupServer(...handlers)
