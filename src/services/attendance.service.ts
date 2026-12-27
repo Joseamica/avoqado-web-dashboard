@@ -15,6 +15,10 @@ export interface TimeEntryBreak {
   id: string
   startTime: string
   endTime: string | null
+  /** La versión que se está viendo: se manda al corregirlo, y si ya cambió el servidor contesta 409. */
+  updatedAt: string
+  /** Lo corrigió el gerente. En cero minutos = lo quitó. */
+  corregidoAt?: string | null
 }
 
 export interface TimeEntry {
@@ -236,6 +240,20 @@ export const attendanceService = {
   async agregarChecada(venueId: string, checada: { staffId: string; clockInTime: string; clockOutTime: string; motivo: string }) {
     const response = await api.post(`/api/v1/dashboard/venues/${venueId}/time-entries`, checada)
     return response.data as { timeEntryId: string; clockInTime: string; clockOutTime: string; totalHours: number; repetida: boolean }
+  },
+  /** `visto`: la versión que se veía; si ya cambió, 409. `despues: null` lo quita. `repetida`: ya estaba así. */
+  async corregirDescanso(
+    venueId: string,
+    timeEntryId: string,
+    breakId: string,
+    cambio: {
+      visto: string
+      despues: { startTime: string; endTime: string } | null
+      motivo: string
+    },
+  ) {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}/breaks/${breakId}`, cambio)
+    return response.data as { timeEntryId: string; totalHours: number | null; breakMinutes: number | null; repetida: boolean }
   },
   /** `vista`: cómo estaba su revisión al confirmar; si ya cambió, el servidor no la quita y lo dice. */
   async quitarChecadaAgregada(venueId: string, timeEntryId: string, vista?: TimeEntry['validationStatus']) {

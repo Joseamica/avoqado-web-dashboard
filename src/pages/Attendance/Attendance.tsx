@@ -14,6 +14,7 @@ import { attendanceService, type TimeEntry } from '@/services/attendance.service
 import { useVenueDateTime } from '@/utils/datetime'
 import { AgregarChecada, QuitarChecada } from './AgregarChecada'
 import { rangeToDates, type RangeKey } from './attendanceRange'
+import { Descansos } from './Descansos'
 import { FotoDeEntrada } from './FotoDeEntrada'
 import { PayrollReport } from './PayrollReport'
 import { LoadError, PunctualityReport } from './PunctualityReport'
@@ -23,7 +24,7 @@ import { notaDeLaSalidaOlvidada } from './salidaOlvidadaNota'
 import { useAccess } from '@/hooks/use-access'
 
 /**
- * Asistencia: se lee, se corrige una «Salida olvidada» y se agrega la jornada que la persona no marcó (hz:47a60776:D3).
+ * Asistencia: se lee, se corrigen una «Salida olvidada» y un descanso, y se agrega la jornada que la persona no marcó (hz:47a60776:D3).
  * No hay «Aprobar»/«Rechazar» a propósito: Square no aprueba
  * checadas (aprueba solicitudes de corrección que manda el empleado), y validar cada
  * checada es el flujo de PlayTelecom — su supervisor valida foto y GPS porque de eso
@@ -311,6 +312,14 @@ export default function Attendance() {
                       {entry.autoClockOut && !entry.salidaOlvidada && <span>· {t('autoClosed')}</span>}
                       {fotoPedida && !entry.checkInPhotoViewUrl && !entry.agregadaAMano && <span>· {t('photo.missing')}</span>}
                     </div>
+                    <Descansos
+                      entry={entry}
+                      venueId={venueId!}
+                      venueTimezone={venueTimezone}
+                      staffName={staffName(entry)}
+                      // Con la salida sin revisar, primero la salida: su descanso depende de ella.
+                      puedeCorregir={can('attendance:manage') && !entry.salidaOlvidada}
+                    />
                     {entry.salidaOlvidada && (
                       <div className="space-y-1 pt-1">
                         <SalidaOlvidadaBadge />

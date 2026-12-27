@@ -46,7 +46,7 @@ export interface Falta {
   end: string | null
 }
 
-const useGuardado = (setAbierto: (v: boolean) => void) => {
+export const useGuardado = (setAbierto: (v: boolean) => void) => {
   const { t } = useTranslation('attendance')
   const { toast } = useToast()
   const queryClient = useQueryClient()
