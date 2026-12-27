@@ -131,6 +131,9 @@ export interface ActivateReferralProgramRequest {
   tier3ReferralsRequired: number
   rewardCouponExpiryDays: number
   codePrefix?: string
+  /** Párrafo de entrada de cada correo; vacío = el de siempre. El SERVIDOR rechaza un `{{dato}}` que no conoce. */
+  welcomeMessageTemplate?: string
+  tierUpMessageTemplate?: string
   /**
    * @deprecated The backend's activate Zod schema never required these flat
    * per-tier percent fields (only the TS interface used to carry them) — it

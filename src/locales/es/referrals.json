@@ -70,6 +70,37 @@
       "expiry": "La vigencia debe ser un número entero de días entre 1 y 3650"
     }
   },
+  "messages": {
+    "title": "Mensajes de los correos",
+    "description": "Escribe con tus palabras el primer párrafo de cada correo. El código y el premio salen siempre, no tienes que ponerlos.",
+    "usual": "Sale el mensaje de siempre",
+    "label": "Mensaje",
+    "save": "Guardar",
+    "useUsual": "Usar el de siempre",
+    "insertHint": "Toca un dato para agregarlo donde está el cursor. Se llena solo con lo de cada cliente.",
+    "unknown": "{{dato}} no existe. Bórralo o cámbialo por uno de los datos de arriba.",
+    "preview": "Ejemplo, si el cliente se llama Ana:",
+    "welcome": {
+      "title": "Bienvenida",
+      "when": "Le llega a quien das de alta con su correo, si aceptó recibir promociones.",
+      "always": "Abajo salen siempre su código y el botón para compartirlo por WhatsApp."
+    },
+    "tierUp": {
+      "title": "Al subir de nivel",
+      "when": "Le llega a quien sube a un nivel que da un cupón de descuento, si tiene correo y aceptó recibir promociones.",
+      "always": "Abajo salen siempre su cupón, el descuento y su vigencia."
+    },
+    "data": {
+      "nombre": "Nombre del cliente",
+      "negocio": "Nombre de tu negocio",
+      "codigo": "Su código",
+      "nivel": "Nivel al que llegó",
+      "referidos": "Cuántas personas trajo",
+      "premio": "Su descuento",
+      "cupon": "Su cupón",
+      "dias": "Días de vigencia"
+    }
+  },
   "active": {
     "banner": "✓ Activo desde {{date}}",
     "summaryHeading": "Resumen del mes",

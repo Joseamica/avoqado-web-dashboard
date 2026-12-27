@@ -70,6 +70,37 @@
       "expiry": "Validity must be a whole number of days between 1 and 3650"
     }
   },
+  "messages": {
+    "title": "Email messages",
+    "description": "Write the first paragraph of each email in your own words. The code and the reward are always included, you don't have to add them.",
+    "usual": "The usual message is sent",
+    "label": "Message",
+    "save": "Save",
+    "useUsual": "Use the usual one",
+    "insertHint": "Tap a detail to add it where the cursor is. It fills in for each customer.",
+    "unknown": "{{dato}} doesn't exist. Delete it or use one of the details above.",
+    "preview": "Example, if the customer is named Ana:",
+    "welcome": {
+      "title": "Welcome",
+      "when": "Sent to customers you add with their email, if they agreed to receive promotions.",
+      "always": "Their code and the button to share it on WhatsApp are always shown below."
+    },
+    "tierUp": {
+      "title": "On reaching a level",
+      "when": "Sent when someone reaches a level that gives a discount coupon, if they have an email and agreed to receive promotions.",
+      "always": "Their coupon, the discount and how long it lasts are always shown below."
+    },
+    "data": {
+      "nombre": "Customer name",
+      "negocio": "Your business name",
+      "codigo": "Their code",
+      "nivel": "Level reached",
+      "referidos": "People they brought",
+      "premio": "Their discount",
+      "cupon": "Their coupon",
+      "dias": "Days it lasts"
+    }
+  },
   "active": {
     "banner": "✓ Active since {{date}}",
     "summaryHeading": "This month's summary",
