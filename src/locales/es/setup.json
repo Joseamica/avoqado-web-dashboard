@@ -10,9 +10,54 @@
     "progressSavedDesc": "Puedes continuar la configuración cuando inicies sesión de nuevo",
     "saveError": "No pudimos guardar. Revisa tu conexión e intenta otra vez."
   },
+  "signupAds": {
+    "trial": "30 días gratis de Pro · Sin tarjeta",
+    "start": "Empezar gratis",
+    "cafe": {
+      "title": "El shot extra sí se cobra",
+      "body": "Agrega el extra en caja y ve el total actualizado en la terminal de tu cafetería."
+    },
+    "restaurant": {
+      "title": "Una sola cuenta por mesa",
+      "body": "En tu restaurante, toma pedidos y cobra desde la caja o la terminal. Todo queda en la misma cuenta."
+    },
+    "cycling": {
+      "title": "Cada quien elige su bici",
+      "body": "Tus alumnos reservan su bici desde el celular. Tú ves los lugares disponibles en cada clase."
+    },
+    "pilates": {
+      "title": "Reservas para tu estudio de pilates",
+      "body": "Tus alumnos eligen su reformer desde el celular, incluso mientras das clase."
+    },
+    "salon": {
+      "title": "Tu salón, con citas en línea",
+      "body": "Tus clientas eligen servicio, estilista y horario desde el celular. La cita aparece en tu agenda."
+    },
+    "boutique": {
+      "title": "¿Qué talla toca resurtir?",
+      "body": "Conecta Avoqado a ChatGPT o Claude y consulta el inventario de tu boutique desde el chat."
+    },
+    "events": {
+      "title": "¿Cuánto cobraste en tu evento?",
+      "body": "Conecta Avoqado a ChatGPT o Claude y consulta tus cobros por forma de pago."
+    },
+    "equipment": {
+      "title": "Tu punto de venta se descarga",
+      "body": "Usa el equipo compatible que ya tienes. Comprar equipo certificado con Avoqado es opcional."
+    }
+  },
   "step1": {
+    "creating": "Creando tu cuenta…",
+    "openingGoogle": "Abriendo Google…",
+    "useEmail": "o usa tu correo",
+    "googleStorage": "Para usar Google, permite que el navegador guarde datos o continúa aquí con tu correo.",
+    "checkEmail": "No pudimos confirmar el registro. Revisa si ya recibiste el código en tu correo antes de intentarlo otra vez.",
+    "browserHelp": "Para usar Google, abre esta página en Chrome o Safari desde el menú ⋯ de la app. También puedes usar tu correo aquí.",
+    "browserButton": "Cómo registrarte con Google",
+    "emailInvalid": "Revisa el formato de tu correo.",
+    "backToSignup": "Volver al registro",
     "title": "Crea tu cuenta",
-    "subtitle": "Ingresa tu correo y contraseña para comenzar",
+    "subtitle": "Elige cómo quieres registrarte.",
     "emailLabel": "Correo electrónico",
     "emailPlaceholder": "tucorreo@ejemplo.com",
     "emailRequired": "El correo electrónico es requerido",
@@ -287,6 +332,7 @@
     "optionPayNowSave": "Pagar hoy y ahorrar"
   },
   "consent": {
+    "readOnly": "Puedes cerrar el documento sin aceptar los términos.",
     "title": "Antes de empezar",
     "subtitle": "Necesitamos tu confirmación para crear tu negocio en Avoqado.",
     "continue": "Continuar",
