@@ -593,13 +593,49 @@ describe('Con la red mala', () => {
       expect(screen.getByText('emailMismatch.title')).toBeInTheDocument()
     })
 
-    it.each([401, 403, 409, 429])('perdió las dos y luego la frenan con %i: se sigue recordando', async status => {
+    // Todos los rechazos del SERVIDOR al aceptar, tras un envío sin respuesta: en la repetición sola y al tocar otra vez.
+    const SE_OLVIDA = { 400: false, 401: false, 403: false, 404: true, 409: true, 410: true, 429: false }
+    const CASOS = Object.entries(SE_OLVIDA).flatMap(([status, seOlvida]) =>
+      [1, 2].map(perdidas => ({ status: Number(status), seOlvida, perdidas })),
+    )
+    it.each(CASOS)('se pierden $perdidas y luego $status: ¿se olvida? $seOlvida', async ({ status, seOlvida, perdidas }) => {
       abrir('/invite/tok-1', DOS_PERDIDAS)
-      await perderLasDos()
-      mockedApi.post.mockRejectedValue({ response: { status, data: { message: 'Espera un momento' } } })
-      await userEvent.click(screen.getByRole('button', { name: 'existingAccount.acceptButton' }))
-      expect(await screen.findByText('Espera un momento')).toBeInTheDocument()
-      expect(aceptacionEnviada('tok-1')).not.toBeNull()
+      const boton = await conSuContrasena()
+      let van = 0
+      mockedApi.post.mockImplementation(async () => {
+        if (van++ < perdidas) throw new Error('Network Error')
+        throw { response: { status, data: { message: 'Rechazo claro' } } }
+      })
+      await userEvent.click(boton)
+      if (perdidas === 2) {
+        expect(await screen.findByText('errors.loadError', undefined, { timeout: 3000 })).toBeInTheDocument()
+        await userEvent.click(screen.getByRole('button', { name: 'existingAccount.acceptButton' }))
+      }
+      expect(await screen.findByText('Rechazo claro', undefined, { timeout: 3000 })).toBeInTheDocument()
+      expect(aceptacionEnviada('tok-1') === null).toBe(seOlvida)
+    })
+
+    it('se pierde una, el PIN está ocupado, sale y la cancelan: al volver no le inventa una cuenta', async () => {
+      abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false } })
+      const boton = await creandoLaCuenta()
+      let van = 0
+      const contesta = mockedApi.post.getMockImplementation() as (url: string) => Promise<unknown>
+      mockedApi.post.mockImplementation(async (url: string) => {
+        if (!url.endsWith('/accept')) return contesta(url)
+        if (van++ < 1) throw new Error('Network Error')
+        throw { response: { status: 409, data: { message: 'PIN no disponible' } } }
+      })
+      await userEvent.click(boton)
+      await waitFor(() => expect(van).toBe(2), { timeout: 3000 })
+      const lee = mockedApi.get.getMockImplementation() as (url: string) => Promise<unknown>
+      mockedApi.get.mockImplementation(async (url: string) => {
+        if (url.includes('/invitations/')) throw { response: { status: 404, data: {} } }
+        return lee(url)
+      })
+      await userEvent.click(screen.getByRole('button', { name: 'loginHere' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'entrar' }))
+      expect(await screen.findByText('invalidTitle')).toBeInTheDocument()
+      expect(screen.queryByText('existingAccount.title')).toBeNull()
     })
 
     it('el rechazo de un envío viejo llega después de mandar otro: no borra el nuevo', () => {

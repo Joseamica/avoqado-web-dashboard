@@ -90,17 +90,24 @@ const enviarAceptacion = async (
   const conContrasena = !!datos.password || !!invitacion?.userAlreadyHasPassword
   const yaLaHabiaMandado = !!aceptacionEnviada(token)
   const olvidarEsteEnvio = recordarAceptacion(token, { ...invitacion, requirePin: false, userAlreadyHasPassword: conContrasena })
-  const enviar = async () => (await api.post(`/api/v1/invitations/${token}/accept`, datos, { ...opciones, timeout: 10_000 })).data
-  try {
-    return await enviar()
-  } catch (error) {
-    if (!sinSaber(error)) {
-      // Rechazada a la primera: no quedó aceptada. Si antes hubo un envío sin respuesta, un rechazo de ahora no dice qué pasó con aquél.
-      if (!yaLaHabiaMandado) olvidarEsteEnvio()
+  const enviar = async (huboOtroSinRespuesta: boolean) => {
+    try {
+      return (await api.post(`/api/v1/invitations/${token}/accept`, datos, { ...opciones, timeout: 10_000 })).data
+    } catch (error: any) {
+      // ¿Ya no hay nada que retomar? Sí, si la rechazan a la primera. Tras un envío sin respuesta sólo lo prueban el 409 y el 410 (el
+      // SERVIDOR los da con la invitación todavía pendiente) y el 404 con contraseña (no la aceptó ella). 401, 403 y 429 no lo dicen.
+      const status = error.response?.status
+      const noQuedo = !huboOtroSinRespuesta || status === 409 || status === 410 || (status === 404 && !!datos.password)
+      if (!sinSaber(error) && noQuedo) olvidarEsteEnvio()
       throw error
     }
+  }
+  try {
+    return await enviar(yaLaHabiaMandado)
+  } catch (error) {
+    if (!sinSaber(error)) throw error
     await new Promise(resolve => setTimeout(resolve, 1000))
-    return enviar()
+    return enviar(true)
   }
 }
 
