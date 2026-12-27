@@ -479,8 +479,8 @@ export function CreateReservationForm({
       const dudosa = esRespuestaDudosa(error)
       if (dudosa) queryClient.setQueryData(claveDeDuda(venueId, id), true)
       const title = dudosa
-        ? t('form.prepaymentUnknown')
-        : t('form.prepaymentFailed', { reason: error.response.data?.message || t('toasts.error') })
+        ? t('form.prepaymentUnknown', { context: mesa.contexto })
+        : t('form.prepaymentFailed', { context: mesa.contexto, reason: error.response.data?.message || t('toasts.error') })
       return { aviso: { title, variant: 'destructive' as const }, faltaVerlo: true }
     }
   }
@@ -1186,6 +1186,7 @@ export function CreateReservationForm({
 
 export default function CreateReservation() {
   const { t } = useTranslation('reservations')
+  const { contexto } = useMesaDelGiro()
   const { fullBasePath } = useCurrentVenue()
   const navigate = useNavigate()
   const submitRef = useMemo<MutableRefObject<(() => void) | null>>(() => ({ current: null }), [])
@@ -1198,7 +1199,7 @@ export default function CreateReservation() {
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <div className="flex-1">
-          <h1 className="text-2xl font-bold">{t('form.createTitle', { defaultValue: 'Crear cita' })}</h1>
+          <h1 className="text-2xl font-bold">{t('form.createTitle', { context: contexto })}</h1>
         </div>
         <BotonGuardarReserva submitRef={submitRef} />
       </div>

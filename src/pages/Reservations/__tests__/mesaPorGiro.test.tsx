@@ -326,6 +326,35 @@ describe('Alta: el campo de la mesa', () => {
   })
 })
 
+// hz:dfe25992:D35: en un restaurante se reserva una mesa, no se hace una cita.
+describe('«Crear»: la palabra de lo que se aparta', () => {
+  const menu = async () => {
+    abrirMenu(await screen.findByRole('button', { name: /^(Crear|Create)$/ }))
+    return within(await screen.findByRole('menu'))
+      .getAllByRole('menuitem')
+      .map(o => o.textContent)
+  }
+
+  it.each([
+    ['RESTAURANT', 'es', 'Reserva', 'Crear reserva'],
+    ['NIGHTCLUB', 'es', 'Reserva', 'Crear reserva'],
+    ['SALON', 'es', 'Cita', 'Crear cita'],
+    ['RESTAURANT', 'en', 'Reservation', 'New Reservation'],
+    ['SALON', 'en', 'Appointment', 'New Reservation'],
+  ])('🔴 %s en «%s»: el menú dice «%s» y la ventana «%s»', async (tipo, idioma, opcion, titulo) => {
+    red.venue.type = tipo
+    red.idioma = idioma
+    pintar(<Reservations />)
+    expect((await menu())[0]).toBe(opcion)
+    fireEvent.click(screen.getByRole('menuitem', { name: opcion }))
+    expect(await screen.findAllByText(titulo)).not.toHaveLength(0)
+    cleanup()
+    pintar(<ReservationCalendar />)
+    await screen.findByText('Ana')
+    expect((await menu())[0]).toBe(opcion)
+  })
+})
+
 describe('Calendario: «Agrupar por»', () => {
   it('restaurante: Sin agrupar, Personal y Mesa', async () => {
     red.venue.type = 'RESTAURANT'

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -8,6 +8,10 @@ import { PurchaseOrderStatus } from '@/services/purchaseOrder.service'
 import api from '@/api'
 import { supplierService } from '@/services/supplier.service'
 import PurchaseOrdersPage from './PurchaseOrdersPage'
+
+// La página pinta en ~0.1 s, pero calcular los nombres accesibles para buscar un botón por su rol tarda de 0.8 a
+// 2.3 s con la máquina cargada: con el plazo de fábrica (1 s) salía roja sin que nada fallara (hz:19f33a0b:D6).
+configure({ asyncUtilTimeout: 5_000 })
 
 const socket = new EventEmitter()
 vi.mock('@/context/SocketContext', () => ({ useSocket: () => ({ socket }) }))

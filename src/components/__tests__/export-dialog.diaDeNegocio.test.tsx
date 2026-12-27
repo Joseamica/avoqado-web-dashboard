@@ -33,25 +33,25 @@ const diaDelCalendario = (rejilla: number, n: number) =>
     .getAllByRole('gridcell', { name: String(n) })
     .find(b => !b.className.includes('day-outside')) as HTMLElement
 
-function abrir(horaDeCorte?: number) {
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ExportDialog
-        open
-        onClose={() => {}}
-        title="Exportar pagos"
-        endpoint="/x"
-        baseParams={{}}
-        columns={[{ id: 'createdAt', label: 'Fecha', required: true }]}
-        initialDateFrom={VIERNES.from}
-        initialDateTo={VIERNES.to}
-        filenameStem="payments"
-        segundoPlano={{ venueId: 'v1', kind: 'cobros' }}
-        horaDeCorte={horaDeCorte}
-      />
-    </QueryClientProvider>,
-  )
-}
+const cliente = new QueryClient()
+const dialogo = (horaDeCorte?: number, fechas = VIERNES, open = true) => (
+  <QueryClientProvider client={cliente}>
+    <ExportDialog
+      open={open}
+      onClose={() => {}}
+      title="Exportar pagos"
+      endpoint="/x"
+      baseParams={{}}
+      columns={[{ id: 'createdAt', label: 'Fecha', required: true }]}
+      initialDateFrom={fechas.from}
+      initialDateTo={fechas.to}
+      filenameStem="payments"
+      segundoPlano={{ venueId: 'v1', kind: 'cobros' }}
+      horaDeCorte={horaDeCorte}
+    />
+  </QueryClientProvider>
+)
+const abrir = (horaDeCorte?: number) => render(dialogo(horaDeCorte))
 
 /** Abre el selector del diálogo, vuelve a elegir sólo el viernes 4, aplica y exporta: devuelve las fechas que pidió el archivo. */
 async function elegirOtraVezElViernesYExportar() {
@@ -88,5 +88,20 @@ describe('ExportDialog · el día de negocio', () => {
     abrir()
     expect(screen.queryByText('dateRange.leyendaDelCorte')).toBeNull()
     expect(await elegirOtraVezElViernesYExportar()).toEqual(['2026-12-04T06:00:00.000Z', '2026-12-05T05:59:59.999Z'])
+  })
+
+  // hz:0dc01bdd:D7 (Codex r1 #2): la página lo monta cerrado; exportaba las fechas de cuando se abrió la página, no las de la pantalla.
+  it('🔴 al abrirse toma las fechas que tiene la página en ese momento, y conserva lo que se elija adentro', async () => {
+    ;(exportRunsService.pedir as any).mockResolvedValue({ kind: 'run', runId: 'crun1' })
+    const DOCE_MESES = { from: new Date('2025-12-06T10:00:00.000Z'), to: new Date('2026-12-07T09:59:59.999Z') }
+    const { rerender } = render(dialogo(4, DOCE_MESES, false))
+    rerender(dialogo(4, VIERNES, false))
+    rerender(dialogo(4, VIERNES, true))
+    // La página se vuelve a pintar con otro objeto igual: no se pierde lo elegido.
+    rerender(dialogo(4, { ...VIERNES }, true))
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar' }))
+    await waitFor(() => expect(exportRunsService.pedir).toHaveBeenCalled())
+    const { filters } = (exportRunsService.pedir as any).mock.calls[0][2]
+    expect([filters.startDate, filters.endDate]).toEqual(['2026-12-04T10:00:00.000Z', '2026-12-05T09:59:59.999Z'])
   })
 })

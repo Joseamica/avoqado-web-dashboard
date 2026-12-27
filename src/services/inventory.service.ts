@@ -94,6 +94,8 @@ export interface AdjustStockDto {
   reference?: string
   /** «¿Es otro?» (`useAjusteUnaSolaVez`): lo que la ventana ya enseñó. `null` = nada: si ya hay uno igual, el SERVIDOR pregunta. */
   lastSeenMovementId?: string | null
+  /** Sólo un recuento: lo que enseñaba la pantalla (`recontar`). Si ya es otra cantidad, el SERVIDOR no guarda y contesta cuánto hay. */
+  expectedStock?: number
   /** Sólo merma (SPOILAGE negativo): código del motivo. Sin él el servidor guarda UNSPECIFIED. */
   reasonCode?: WasteReasonCode
   /** Sólo merma: folio (UUID) que hace idempotente el envío. */
@@ -823,6 +825,8 @@ export interface AdjustInventoryStockDto {
   supplier?: string // Supplier name for this movement (for PURCHASE)
   /** «¿Es otro?» (`useAjusteUnaSolaVez`): lo que la ventana ya enseñó. `null` = nada: si ya hay uno igual, el SERVIDOR pregunta. */
   lastSeenMovementId?: string | null
+  /** Sólo un recuento: lo que enseñaba la pantalla (`recontar`). Si ya es otra cantidad, el SERVIDOR no guarda y contesta cuánto hay. */
+  expectedStock?: number
   /** Sólo merma (LOSS negativo): código del motivo. */
   reasonCode?: WasteReasonCode
   /** Sólo merma: folio (UUID). */

@@ -18,6 +18,7 @@ import { MOVEMENT_TYPE_OPTIONS } from '@/lib/inventory-constants'
 import { invalidateStockOverviewQueries } from '@/lib/queryKeys/inventory'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/inventoryWaste'
+import { aMilesimas, existencia } from '@/lib/existencia'
 import { WasteReasonSelect } from './WasteReasonSelect'
 import { useAjusteUnaSolaVez } from '../useAjusteUnaSolaVez'
 import { useWasteSubmission } from './useWasteSubmission'
@@ -51,7 +52,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
     () => (rawMaterial ? { kind: 'ingredient' as const, id: rawMaterial.id, unit: rawMaterial.unit } : null),
     [rawMaterial],
   )
-  const { ajustar, dialogo } = useAjusteUnaSolaVez()
+  const { ajustar, recontar, dialogo } = useAjusteUnaSolaVez()
   // «Desperdicio» (SPOILAGE) es MERMA: folio estable y sin bloqueo por existencia (D4).
   const waste = useWasteSubmission({
     venueId,
@@ -87,11 +88,13 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
   const { llave } = useLlaveDeLaVentana(open)
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const adjustStockMutation = useMutation({
-    mutationFn: (data: AdjustStockDto) =>
-      ajustar(lastSeenMovementId => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, { ...data, lastSeenMovementId }, llave), {
-        nombre: rawMaterial!.name,
-        cantidad: data.quantity,
-      }),
+    mutationFn: (data: AdjustStockDto) => {
+      const enviar = (cambios: Partial<AdjustStockDto>) => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, { ...data, ...cambios }, llave)
+      const enseñaba = Number(rawMaterial!.currentStock)
+      return data.type === 'COUNT'
+        ? recontar(enviar, rawMaterial!.name, enseñaba + aMilesimas(data.quantity), enseñaba)
+        : ajustar(lastSeenMovementId => enviar({ lastSeenMovementId }), { nombre: rawMaterial!.name, cantidad: data.quantity })
+    },
     // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
     networkMode: 'always',
     // También si no se guardó o no se supo: lo que la ventana enseñaba pudo cambiar.
@@ -144,7 +147,7 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
   const unit = rawMaterial.unit
   const currentStock = Number(rawMaterial.currentStock)
   const wastePreview = previewAfterWaste(currentStock, Math.abs(quantity || 0))
-  const newStock = isWaste ? wastePreview.newStock : currentStock + (quantity || 0)
+  const newStock = isWaste ? wastePreview.newStock : aMilesimas(currentStock + aMilesimas(quantity || 0))
   // Un AJUSTE bajo cero sigue bloqueado (el servidor lo rechaza); la MERMA no (D4).
   const isNegativeStock = !isWaste && newStock < 0
   // Un «Uso» es costo de ventas: si sumara existencia, lo borraría. El SERVIDOR también lo rechaza (hz:77bc0e80:D41).
@@ -172,13 +175,13 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
               <div>
                 <p className="text-sm text-muted-foreground">{t('rawMaterials.fields.currentStock')}</p>
                 <p className="text-2xl font-bold text-foreground">
-                  {currentStock.toFixed(2)} {formatUnitWithQuantity(currentStock, unit)}
+                  {existencia(currentStock)} {formatUnitWithQuantity(currentStock, unit)}
                 </p>
               </div>
               <div className="text-right">
                 <p className="text-sm text-muted-foreground">{t('rawMaterials.movements.newStock')}</p>
                 <p className={`text-2xl font-bold ${isNegativeStock ? 'text-destructive' : 'text-foreground'}`}>
-                  {newStock.toFixed(2)} {formatUnitWithQuantity(newStock, unit)}
+                  {existencia(newStock)} {formatUnitWithQuantity(newStock, unit)}
                 </p>
               </div>
             </div>
@@ -218,14 +221,14 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
                 type="button"
                 variant="outline"
                 size="icon"
-                onClick={() => setValue('quantity', Number(((quantity || 0) - 1).toFixed(2)))}
+                onClick={() => setValue('quantity', aMilesimas(aMilesimas(quantity || 0) - 1))}
               >
                 -
               </Button>
               <Input
                 id="quantity"
                 type="number"
-                step="0.01"
+                step="0.001"
                 placeholder="0"
                 data-tour="ingredient-adjust-quantity"
                 {...register('quantity', { required: true, valueAsNumber: true })}
@@ -235,14 +238,14 @@ export function AdjustStockDialog({ open, onOpenChange, rawMaterial }: AdjustSto
                 type="button"
                 variant="outline"
                 size="icon"
-                onClick={() => setValue('quantity', Number(((quantity || 0) + 1).toFixed(2)))}
+                onClick={() => setValue('quantity', aMilesimas(aMilesimas(quantity || 0) + 1))}
               >
                 +
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
               {isWaste ? tCommon('subtract') : quantity > 0 ? tCommon('add') : quantity < 0 ? tCommon('subtract') : ''}{' '}
-              {Math.abs(quantity || 0).toFixed(2)} {formatUnitWithQuantity(Math.abs(quantity || 0), unit)}
+              {existencia(Math.abs(quantity || 0))} {formatUnitWithQuantity(Math.abs(quantity || 0), unit)}
             </p>
             {errors.quantity && <p className="text-xs text-destructive">{t('validation.required')}</p>}
             {wasteQuantityIsZero && <p className="text-xs text-destructive">{t('waste.quantityMinimum')}</p>}

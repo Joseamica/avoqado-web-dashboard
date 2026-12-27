@@ -7,7 +7,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CorregirSalidaOlvidada, SalidaOlvidadaBadge } from '@/pages/Attendance/SalidaOlvidada'
-import { notaDeLaSalidaOlvidada } from '@/pages/Attendance/salidaOlvidadaNota'
+import { esHoraDelAparato, notaDeLaSalidaOlvidada } from '@/pages/Attendance/salidaOlvidadaNota'
 import { attendanceService } from '@/services/attendance.service'
 
 vi.mock('@/services/attendance.service', () => ({ attendanceService: { corregirSalidaOlvidada: vi.fn() } }))
@@ -84,7 +84,9 @@ describe('CorregirSalidaOlvidada · un solo envío y la bitácora de marca blanc
 
   // Codex D3 r1 #5: si la respuesta se perdió, el reintento automático recibe 409 aunque la salida sí quedó corregida.
   it('si ya no está como «Salida olvidada» (otro guardado ganó o la respuesta se perdió), lo dice sin error, cierra y refresca', async () => {
-    corregir.mockRejectedValue({ response: { status: 409, data: { code: 'NO_ES_SALIDA_OLVIDADA', message: 'Esta checada ya no está como «Salida olvidada».' } } })
+    corregir.mockRejectedValue({
+      response: { status: 409, data: { code: 'NO_ES_SALIDA_OLVIDADA', message: 'Esta checada ya no está como «Salida olvidada».' } },
+    })
     const { invalidar } = montar()
 
     fireEvent.click(screen.getByText('forgotten.fix'))
@@ -118,5 +120,19 @@ describe('SalidaOlvidadaBadge y la nota', () => {
     expect(
       notaDeLaSalidaOlvidada({ notes: 'x\nSalida del celular de las 12:58 del 9-nov: llegó después del día del turno y no se usó.' }),
     ).toContain('12:58')
+  })
+})
+
+describe('esHoraDelAparato (hz:45c542ef:D4)', () => {
+  it('sólo cuando la hora de la entrada o de la salida la dijo el aparato', () => {
+    expect(esHoraDelAparato({ clockInOrigenHora: 'RELOJ_DEL_CELULAR', clockOutOrigenHora: null })).toBe(true)
+    expect(esHoraDelAparato({ clockInOrigenHora: 'SERVIDOR', clockOutOrigenHora: 'RELOJ_DEL_CELULAR' })).toBe(true)
+    expect(esHoraDelAparato({ clockInOrigenHora: 'SERVIDOR', clockOutOrigenHora: 'RELOJ_ANCLADO' })).toBe(false)
+    expect(esHoraDelAparato({})).toBe(false)
+    // El descanso también: puede mover las horas aunque la entrada y la salida estén confirmadas.
+    const fin = '2026-12-26T19:30:00.000Z'
+    const descanso = { id: 'd', startTime: '2026-12-26T19:00:00.000Z', endTime: fin, updatedAt: fin }
+    expect(esHoraDelAparato({ breaks: [descanso, { ...descanso, horaDelAparato: true }] })).toBe(true)
+    expect(esHoraDelAparato({ breaks: [descanso] })).toBe(false)
   })
 })

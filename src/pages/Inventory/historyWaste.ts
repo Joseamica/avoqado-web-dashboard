@@ -1,4 +1,6 @@
 import type { GlobalInventoryMovement } from '@/services/inventory.service'
+import { Currency } from '@/utils/currency'
+import { isCostCorrection } from './movementReason'
 
 type WithFolio = Pick<GlobalInventoryMovement, 'wasteReportId'>
 
@@ -25,3 +27,20 @@ export function wasteUnrecordedOf(m: WithFolio & Pick<GlobalInventoryMovement, '
   const n = Number(m.wasteUnrecorded)
   return m.wasteUnrecorded !== null && m.wasteUnrecorded !== undefined && Number.isFinite(n) && n > 0 ? n : null
 }
+
+/** Una entrada regalada: el SERVIDOR guardó $0 y así se enseña. «-» se queda para lo que no trae costo (hz:5b427945:D3). */
+export const entroEnCero = (m: Pick<GlobalInventoryMovement, 'unitCost'>) => m.unitCost === 0
+
+/**
+ * Lo que costó un movimiento que no es merma con folio, CON SIGNO (negativo = salió valor del inventario); `null` = no trae costo («-»).
+ * Lo usan la fila del Historial y su detalle: por separado, el detalle escondía el costo de un recuento que bajó (hz:19f33a0b:D3).
+ */
+export function importeDelMovimiento(movement: GlobalInventoryMovement): number | null {
+  if (entroEnCero(movement)) return 0
+  const unitCost = movement.unitCost ?? movement.cost ?? 0
+  // Una corrección de costo trae su diferencia en pesos y no tiene precio por unidad.
+  if (!unitCost && !isCostCorrection(movement)) return null
+  return (typeof movement.totalCost === 'number' ? movement.totalCost : (movement.newStock - movement.previousStock) * unitCost) || null
+}
+
+export const conSigno = (pesos: number) => (pesos < 0 ? `−${Currency(-pesos)}` : Currency(pesos))
