@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createInstance } from 'i18next'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -1242,6 +1242,38 @@ describe('ReservationDetail — Reagendar', () => {
       escribir(0, '2040-01-12T12:00')
       await contesto(2)
       expect(avisos()).toEqual([])
+    })
+
+    it('🔴 una lista de antes no cuenta: ni la que se pidió con otra duración ni la guardada si ahora no hay internet', async () => {
+      svc.getAvailability.mockImplementationOnce(() => new Promise(() => {}))
+      svc.getAvailability.mockResolvedValue(libres('17:00'))
+      mockReservation = cita
+      await abrirReagendar()
+      escribir(0, '2040-01-11T11:00')
+      escribir(1, '2040-01-11T11:30')
+      await contesto(1)
+      mockReservation = { ...cita, startsAt: '2040-01-11T17:00:00.000Z', endsAt: '2040-01-11T17:30:00.000Z', duration: 30 }
+      fireEvent.click(screen.getByText('detail.reschedule.confirm'))
+      await waitFor(() => expect(screen.queryByText('detail.reschedule.confirm')).toBeNull())
+      const abrirOtraVez = async () => {
+        fireEvent.click(await screen.findByText('actions.reschedule'))
+        await screen.findByText('detail.reschedule.confirm')
+        escribir(0, '2040-01-11T12:00')
+      }
+      await abrirOtraVez()
+      await contesto(2)
+      expect(avisos()).toEqual(['form.timeNotListed'])
+
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByText('detail.reschedule.confirm')).toBeNull())
+      act(() => onlineManager.setOnline(false))
+      try {
+        await abrirOtraVez()
+        await act(() => new Promise(r => setTimeout(r, 0)))
+        expect(avisos()).toEqual([])
+      } finally {
+        act(() => onlineManager.setOnline(true))
+      }
     })
 
     it('la lista mide lo que dura hoy: si se acorta, no dice que no cabe', async () => {

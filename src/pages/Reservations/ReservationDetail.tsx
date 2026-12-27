@@ -158,7 +158,16 @@ function FichaDeReserva() {
   const yaPaso = cambioDeHora && Date.parse(nuevoInicio) < Date.now()
   const diaNuevo = rescheduleStart.slice(0, 10)
   const horariosLibres = useQuery({
-    queryKey: ['reservation-availability', venueId, diaNuevo, 'reagendar', reservationId],
+    // La duración y la persona son de la cita guardada: si cambian, la lista de antes ya no contesta.
+    queryKey: [
+      'reservation-availability',
+      venueId,
+      diaNuevo,
+      'reagendar',
+      reservationId,
+      reservation?.duration,
+      reservation?.assignedStaffId,
+    ],
     queryFn: () => reservationService.getAvailability(venueId, { date: diaNuevo, reservationId }),
     enabled: showRescheduleDialog && cambioDeHora && !yaPaso && !!reservation?.assignedStaffId,
     retry: 1,
@@ -168,7 +177,7 @@ function FichaDeReserva() {
   const noViene =
     cambioDeHora &&
     !seAcorta &&
-    !horariosLibres.isFetching &&
+    horariosLibres.fetchStatus === 'idle' && // sin internet queda en pausa, con la lista de la vez pasada
     !horariosLibres.isError &&
     horariosLibres.data?.slots.every(slot => minutosEntre(slot.startsAt, nuevoInicio) !== 0)
   const avisoDeHora = yaPaso || noViene ? t(yaPaso ? 'form.timePast' : 'form.timeNotListed', { time: rescheduleStart.slice(11, 16) }) : ''
