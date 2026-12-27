@@ -1624,7 +1624,7 @@
       "puesto": "Puesto",
       "salario": "Salario mensual bruto",
       "periodicidad": "Periodicidad de pago",
-      "hint": "El salario mensual bruto es la base del cálculo de ISR e IMSS. Puedes capturar el SBC exacto después.",
+      "hint": "El salario mensual bruto es la base del cálculo de ISR e IMSS.",
       "claveEntFed": "Estado (clave SAT)",
       "registroPatronal": "Registro patronal (opcional)"
     }

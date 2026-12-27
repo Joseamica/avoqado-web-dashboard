@@ -1624,7 +1624,7 @@
       "puesto": "Position",
       "salario": "Monthly gross salary",
       "periodicidad": "Pay frequency",
-      "hint": "The monthly gross salary is the base for the income tax and IMSS calc. You can enter the exact SBC later.",
+      "hint": "The monthly gross salary is the base for the income tax and IMSS calc.",
       "claveEntFed": "State (SAT code)",
       "registroPatronal": "Employer registration (optional)"
     }
