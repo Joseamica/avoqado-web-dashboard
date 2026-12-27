@@ -545,7 +545,7 @@ describe('Con la red mala', () => {
       abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false } })
       const boton = await creandoLaCuenta()
       const contesta = mockedApi.post.getMockImplementation()!
-      let soltar = () => {}
+      let soltar!: () => void
       const tarde = new Promise<void>(res => (soltar = res))
       mockedApi.post.mockImplementation(async (url: string, datos?: object) => {
         if (url.endsWith('/accept')) await tarde
