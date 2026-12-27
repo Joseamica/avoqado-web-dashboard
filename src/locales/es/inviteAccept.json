@@ -58,6 +58,7 @@
     "notFound": "Esta invitación ya se usó o ya no está disponible. Si ya creaste tu cuenta, inicia sesión; si no, pide una nueva a quien te invitó.",
     "expired": "Esta invitación ya venció. Pide una nueva a quien te invitó.",
     "loadError": "Revisa tu conexión a internet e intenta de nuevo.",
+    "sessionLost": "Se cerró tu sesión. Entra otra vez para terminar de aceptar la invitación.",
     "acceptError": "Error al aceptar la invitación"
   },
   "success": {

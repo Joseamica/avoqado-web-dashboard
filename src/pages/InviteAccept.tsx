@@ -15,6 +15,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Icons } from '@/components/icons'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
+import { aceptacionEnviada, olvidarAceptacion, recordarAceptacion } from '@/lib/pendingInvitation'
 import { useSocket } from '@/context/SocketContext'
 import { contrasenaNuevaZod, CONTRASENA_MIN } from '@/lib/contrasenaNueva'
 import { EmailMismatchWarning } from './Auth/components/EmailMismatchWarning'
@@ -79,7 +80,15 @@ const sinSaber = (error: any) => !error.response || error.response.status >= 500
  * Aceptar aguanta repetirse: a quien ya la aceptó, el SERVIDOR le contesta que sí (hz:dffff673:D3). Si no se sabe si quedó se manda
  * otra vez sola, y volver a tocar también entra. Con tope: si nunca contesta, no se queda en «Aceptando…».
  */
-const enviarAceptacion = async (token: string, datos: object, opciones: { conCredencial?: boolean } = {}) => {
+const enviarAceptacion = async (
+  token: string,
+  invitacion: InvitationDetails | null,
+  datos: { password?: string; pin?: string | null },
+  opciones: { conCredencial?: boolean } = {},
+) => {
+  // Lo que hará falta si la página pierde el hilo: ya aceptada tiene su PIN y, si puso contraseña, entra con ella.
+  const conContrasena = !!datos.password || invitacion?.userAlreadyHasPassword
+  recordarAceptacion(token, { ...invitacion, requirePin: false, userAlreadyHasPassword: conContrasena })
   const enviar = async () => (await api.post(`/api/v1/invitations/${token}/accept`, datos, { ...opciones, timeout: 10_000 })).data
   try {
     return await enviar()
@@ -89,6 +98,8 @@ const enviarAceptacion = async (token: string, datos: object, opciones: { conCre
     return enviar()
   }
 }
+
+const noEsSuya = (error: any) => error.response?.status === 404
 
 /** Si no se sabe, se dice que revise su conexión, no que falló. */
 const motivoDelRechazo = (error: any, t: any): string =>
@@ -112,6 +123,8 @@ export default function InviteAccept() {
   // Sin red o con el servidor fallando no sabemos si la liga sirve: se dice así y se ofrece «Reintentar» (hz:84cb2a92:D1)
   const [loadFailed, setLoadFailed] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
+  // Esta pestaña ya la había mandado y la liga ya no se puede leer: se retoma (hz:dffff673:D3)
+  const [retomada, setRetomada] = useState(false)
   const [sessionStatus, setSessionStatus] = useState<{
     hasSession: boolean
     sessionEmail?: string
@@ -135,10 +148,9 @@ export default function InviteAccept() {
   // Va directo a la que invitó: «/» abre el panel de quien ya es dueño de varias, la última sucursal usada o la de mayor puesto, y con
   // un alta propia a medias ganaba la vacía (hz:99e19f75:D5). Cuál es lo dice la invitación, y así se sabe aunque se pierda la respuesta
   // de aceptar. El SERVIDOR de antes no lo dice: se busca por su negocio, que viene en esa respuesta, y su nombre.
-  const sucursalesDeLaSesion = () => queryClient.getQueryData<AuthStatusResponse>(['status'])?.user?.venues ?? []
-  const irALaSucursalQueInvito = async (organizationId?: string | null) => {
+  const irALaSucursalQueInvito = async (estado: AuthStatusResponse, organizationId?: string | null) => {
     const { venueId, venueName } = invitationDetails ?? {}
-    const venue = sucursalesDeLaSesion().find(v =>
+    const venue = (estado.user?.venues ?? []).find(v =>
       venueId ? v.id === venueId : v.organizationId === organizationId && v.name === venueName,
     )
     if (venue) {
@@ -149,10 +161,14 @@ export default function InviteAccept() {
       }
       // Aceptar no cambia la sesión abierta: seguía en el otro negocio, o en ninguno, y «Menú», Google Calendar y los avisos en vivo
       // fallaban hasta volver a entrar. Si no se puede, entra igual: la invitación ya quedó aceptada (hz:99e19f75:D15).
-      await authService.switchVenue(venue.id, { timeout: 20_000 }).then(reconectar, () => {})
+      // `deFondo`: si justo ahí venció la sesión, no manda a iniciar sesión para volver a esta liga.
+      await authService.switchVenue(venue.id, { timeout: 20_000, deFondo: true }).then(reconectar, () => {})
     }
     const destino = venue ? `${getVenueBasePath(venue)}/${getVenueDefaultPage(venue)}` : '/'
-    setTimeout(() => navigate(destino, { replace: true }), 1000)
+    setTimeout(() => {
+      olvidarAceptacion()
+      navigate(destino, { replace: true })
+    }, 1000)
   }
 
   const pinRequired = invitationDetails?.requirePin === true
@@ -216,6 +232,12 @@ export default function InviteAccept() {
         setInvitationDetails(response.data)
       } catch (error: any) {
         if (!vigente) return
+        const enviada = error.response ? aceptacionEnviada<InvitationDetails>(token) : null
+        if (enviada && [404, 410].includes(error.response.status)) {
+          setRetomada(true)
+          setInvitationDetails(enviada)
+          return
+        }
         // 400 = liga mal copiada (el código no tiene el formato): reintentar no la arregla (Codex r1 #2)
         if (error.response?.status === 404 || error.response?.status === 400) {
           setInvitationError(t('errors.notFound'))
@@ -305,7 +327,7 @@ export default function InviteAccept() {
         title: t(yaTenia ? 'directAccept.successTitle' : 'success.title'),
         description: t(yaTenia ? 'directAccept.successDescription' : 'success.description'),
       })
-      await irALaSucursalQueInvito(organizationId)
+      await irALaSucursalQueInvito(freshStatus, organizationId)
     } catch (loginError: any) {
       console.error('Auto-login failed:', loginError.message) // el error completo lleva la contraseña
       const { status, data } = loginError.response ?? {}
@@ -320,10 +342,11 @@ export default function InviteAccept() {
   const acceptInvitationMutation = useMutation({
     mutationFn: async (data: AcceptInvitationFormData) => {
       const datos = { firstName: data.firstName, lastName: data.lastName, password: data.password, pin: data.pin || null }
-      return enviarAceptacion(token!, datos, { conCredencial: true })
+      return enviarAceptacion(token!, invitationDetails, datos, { conCredencial: true })
     },
     onSuccess: (accepted, formData) => entrarTrasAceptar(formData.password, accepted?.user?.organizationId),
     onError: (error: any) => {
+      if (noEsSuya(error)) olvidarAceptacion()
       setIsProcessingAutoLogin(false)
       const status = error.response?.status
       const errorMessage = motivoDelRechazo(error, t)
@@ -366,7 +389,7 @@ export default function InviteAccept() {
 
     // Call server logout in background (non-blocking)
     try {
-      await api.post('/api/v1/dashboard/auth/logout')
+      await api.post('/api/v1/dashboard/auth/logout', undefined, { timeout: 10_000 })
     } catch (error) {
       console.warn('Server logout failed:', error)
     }
@@ -411,29 +434,51 @@ export default function InviteAccept() {
       // Logged-in user with no password (Google / PIN-only account): the invitation just gets
       // linked to the existing account. `pin` travels only when the inviter demanded one — the
       // backend rejects the accept outright if a requirePin invitation arrives without it.
-      const aceptada = await enviarAceptacion(token!, pin ? { pin } : {})
+      const aceptada = await enviarAceptacion(token!, invitationDetails, pin ? { pin } : {})
 
       // Note: No localStorage cleanup needed - we use URL-based state now (Stripe/GitHub pattern)
 
       // Su sucursal nueva viene aquí. Si no se puede leer, lo dice y volver a tocar entra: sin ella abría la que ya tenía.
       // Sin usuario, el SERVIDOR ya cerró esa sesión: se queda aquí, con la entrada con Google.
-      if (!esLaInvitada(await fetchFreshAuthStatus())) throw new Error('No se pudo leer la sesión después de aceptar')
+      const estado = await fetchFreshAuthStatus()
+      if (!esLaInvitada(estado)) throw new Error('No se pudo leer la sesión después de aceptar')
 
       toast({
         title: t('directAccept.successTitle'),
         description: t('directAccept.successDescription'),
       })
 
-      await irALaSucursalQueInvito(aceptada?.user?.organizationId)
+      await irALaSucursalQueInvito(estado, aceptada?.user?.organizationId)
     } catch (error: any) {
+      let motivo = motivoDelRechazo(error, t)
+      // Aquí la prueba es la sesión: si se perdió, el «ya utilizada» no dice nada de la invitación.
+      if (noEsSuya(error)) {
+        const estado = await fetchFreshAuthStatus().catch(() => null)
+        if (!estado) motivo = t('errors.loadError')
+        else if (!esLaInvitada(estado)) motivo = t('errors.sessionLost')
+        else {
+          olvidarAceptacion()
+          if (retomada) setInvitationError(t('errors.notFound'))
+        }
+      }
       setIsAcceptingDirectly(false)
       toast({
         title: t('common:error'),
-        description: motivoDelRechazo(error, t),
+        description: motivo,
         variant: 'destructive',
       })
     }
   }
+
+  // Retomada y con su sesión abierta (volvió de iniciar sesión): termina sola, una vez.
+  const terminarSola = retomada && sessionStatus.hasSession && !!sessionStatus.emailMatches
+  const yaTermino = useRef(false)
+  useEffect(() => {
+    if (!terminarSola || yaTermino.current) return
+    yaTermino.current = true
+    void handleDirectAccept()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una sola vez, al saber que la sesión es suya
+  }, [terminarSola])
 
   if (isLoadingInvitation) {
     return (
@@ -527,7 +572,7 @@ export default function InviteAccept() {
   // owed (account has no password at all — Google or PIN-only). A requirePin invitation stays on
   // this path and collects the PIN inline; sending it to the full form instead would demand a
   // password from someone who authenticated with Google and never had one.
-  if (sessionStatus.hasSession && sessionStatus.emailMatches && !invitationDetails.userAlreadyHasPassword) {
+  if (sessionStatus.hasSession && sessionStatus.emailMatches && (retomada || !invitationDetails.userAlreadyHasPassword)) {
     return (
       <DirectAcceptInvitation
         invitationDetails={invitationDetails}
@@ -853,9 +898,10 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
     setIsSubmitting(true)
 
     try {
-      const aceptada = await enviarAceptacion(token, { password, pin: pin || null }, { conCredencial: true })
+      const aceptada = await enviarAceptacion(token, invitationDetails, { password, pin: pin || null }, { conCredencial: true })
       await onSuccess(password, aceptada?.user?.organizationId)
     } catch (err: any) {
+      if (noEsSuya(err)) olvidarAceptacion()
       const status = err.response?.status
       const errorMessage = motivoDelRechazo(err, t)
       // Show PIN errors inline on the field (409 = PIN taken, 400 = PIN required/format)

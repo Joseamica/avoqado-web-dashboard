@@ -77,7 +77,7 @@ const CON_SUCURSAL_ACTIVA: Usuario = { id: 's-1', email: CORREO, role: 'ADMIN', 
 
 /**
  * `cuenta` es quien inicia sesión con contraseña cuando se abrió sin sesión. `seCorta`: el SERVIDOR acepta pero se pierden sus
- * primeras N respuestas, como diga `corte`. `noSeLeeLaSesion`: después de aceptar falla esa lectura una vez, así. `alAbrirNoSeLeyo`: falló la primera, la de abrir la página. `yaNoSirve`: la cancelaron o la aceptó otra persona. `google`: lo que contesta el SERVIDOR al volver de Google.
+ * primeras N respuestas, como diga `corte`. `noSeLeeLaSesion`: después de aceptar falla esa lectura una vez, así. `alAbrirNoSeLeyo`: falló la primera, la de abrir la página. `sesionVence`: tras el primer envío. `yaNoSirve`: la cancelaron o la aceptó otra persona. `google`: lo que contesta el SERVIDOR al volver de Google.
  */
 function abrir(
   ruta: string,
@@ -89,6 +89,8 @@ function abrir(
     corte = new Error('Network Error'),
     noSeLeeLaSesion,
     alAbrirNoSeLeyo = false,
+    sesionVence = false,
+    ligaUsada = false,
     yaNoSirve = false,
     laQueInvita = LA_QUE_INVITA,
     google = {},
@@ -101,6 +103,8 @@ function abrir(
     corte?: unknown
     noSeLeeLaSesion?: () => unknown
     alAbrirNoSeLeyo?: boolean
+    sesionVence?: boolean
+    ligaUsada?: boolean
     yaNoSirve?: boolean
     laQueInvita?: { role?: string }
     google?: { rechazo?: string; entra?: Usuario; respuesta?: object }
@@ -132,13 +136,16 @@ function abrir(
       return { data: { authenticated: !!user, user } }
     }
     if (url.endsWith('/google/url')) return { data: { authUrl: '#google' } }
-    if (aceptada) throw { response: { status: 404, data: {} } } // la liga ya se usó: volver a abrirla no sirve
+    if (aceptada || ligaUsada) throw { response: { status: 404, data: {} } } // la liga ya se usó: volver a abrirla no sirve
     return { data: { ...INVITACION, ...invitacion } }
   })
-  mockedApi.post.mockImplementation(async (url: string) => {
+  mockedApi.post.mockImplementation(async (url: string, datos?: { password?: string }) => {
     if (url.endsWith('/accept')) {
+      if (aceptada && !datos?.password && !actual)
+        throw { response: { status: 404, data: { message: 'Invitación no encontrada o ya utilizada' } } }
       if (yaNoSirve) throw { response: { status: 404, data: { message: 'Invitación no encontrada o ya utilizada' } } }
       aceptada = true // repetirla contesta lo mismo a quien ya la aceptó
+      if (sesionVence) actual = null
       if (seCorta-- > 0) throw corte
       return { data: { message: 'ok', user: { id: 's-1', organizationId: LA_QUE_INVITA.organizationId }, tokens: {} } }
     }
@@ -475,6 +482,60 @@ describe('Con la red mala', () => {
     expect(mockedApi.get).toHaveBeenLastCalledWith('/api/v1/dashboard/auth/status', { timeout: 10_000 })
   })
 
+  describe('🔴 la página pierde el hilo después de mandarla: retoma, nunca dice «ya se usó»', () => {
+    const DOS_PERDIDAS = { cuenta: ALTA_A_MEDIAS, invitacion: { userAlreadyHasPassword: true, requirePin: false }, seCorta: 2 }
+    const perderLasDos = async () => {
+      await userEvent.click(await conSuContrasena())
+      expect(await screen.findByText('errors.loadError', undefined, { timeout: 3000 })).toBeInTheDocument()
+    }
+
+    it('vuelve el internet y el panel relee la sesión solo: el formulario y lo escrito siguen ahí', async () => {
+      const queryClient = abrir('/invite/tok-1', { ...DOS_PERDIDAS, alAbrirNoSeLeyo: true })
+      await perderLasDos()
+      mockedApi.get.mockImplementation(() => new Promise(() => {})) // la relectura no contesta nunca
+      act(() => void queryClient.refetchQueries({ queryKey: ['status'] }))
+      await new Promise(res => setTimeout(res, 100))
+      expect(screen.getByLabelText('labels.password')).toHaveValue('mi-contrasena')
+      expect(screen.getByRole('button', { name: 'existingAccount.acceptButton' })).toBeEnabled()
+    })
+
+    it('se va a iniciar sesión y vuelve: termina sola y entra a la que la invitó', async () => {
+      abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false }, seCorta: 2 })
+      await userEvent.click(await creandoLaCuenta())
+      await waitFor(() => expect(errores()).toEqual(['errors.loadError']), { timeout: 3000 })
+      await userEvent.click(screen.getByRole('button', { name: 'loginHere' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'entrar' }))
+      await caeEn('/venues/la-que-invita/home')
+      expect(screen.queryByText('invalidTitle')).toBeNull()
+      expect(sessionStorage.getItem('avoqado_invitacion_enviada')).toBeNull()
+    })
+
+    it('nunca guarda la contraseña ni el PIN', async () => {
+      abrir('/invite/tok-1', DOS_PERDIDAS)
+      await perderLasDos()
+      expect(sessionStorage.getItem('avoqado_invitacion_enviada')).toContain('tok-1')
+      expect(JSON.stringify({ ...sessionStorage })).not.toMatch(/mi-contrasena/)
+      expect(sessionStorage.getItem('avoqado_invitacion_enviada')).not.toMatch(/mi-contrasena|4321/)
+    })
+
+    it('su sesión venció entre los dos envíos: lo dice, no «ya utilizada»', async () => {
+      abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 1, sesionVence: true })
+      await userEvent.click(await botonDeAceptar())
+      await waitFor(() => expect(errores()).toEqual(['errors.sessionLost']), { timeout: 3000 })
+      expect(await screen.findByRole('button', { name: /google/i })).toBeEnabled()
+    })
+
+    it('la mandó, no llegó y la cancelaron: al retomarla dice que ya no sirve, y no se queda recordada', async () => {
+      sessionStorage.setItem(
+        'avoqado_invitacion_enviada',
+        JSON.stringify({ token: 'tok-1', invitacion: { ...INVITACION, requirePin: false } }),
+      )
+      abrir('/invite/tok-1', { sesion: ALTA_A_MEDIAS, yaNoSirve: true, ligaUsada: true })
+      expect(await screen.findByText('invalidTitle')).toBeInTheDocument()
+      expect(sessionStorage.getItem('avoqado_invitacion_enviada')).toBeNull()
+    })
+  })
+
   it('🔴 la cancelaron y mientras tanto ganó otra sucursal que se llama igual: no dice «aceptada»', async () => {
     const queryClient = abrir('/invite/tok-1', { ...SIN_PIN, yaNoSirve: true })
     const aceptar = await botonDeAceptar()
@@ -548,7 +609,7 @@ describe('Invitación abierta por otras personas con sesión', () => {
     await waitFor(() => expect(reconectar).toHaveBeenCalledOnce())
     const cambio = mockedApi.post.mock.calls.findIndex(([url]) => url === '/api/v1/dashboard/auth/switch-venue')
     // Con tope: si nunca contesta, no se queda en «Aceptando…».
-    expect(mockedApi.post.mock.calls[cambio].slice(1)).toEqual([{ venueId: LA_QUE_INVITA.id }, { timeout: 20_000 }])
+    expect(mockedApi.post.mock.calls[cambio].slice(1)).toEqual([{ venueId: LA_QUE_INVITA.id }, { timeout: 20_000, deFondo: true }])
     expect(mockedApi.post.mock.invocationCallOrder[cambio]).toBeLessThan(reconectar.mock.invocationCallOrder[0])
     await caeEn('/venues/la-que-invita/home')
   })

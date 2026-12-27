@@ -51,6 +51,37 @@ export function clearInviteToken(): void {
   }
 }
 
+const ENVIADA_KEY = 'avoqado_invitacion_enviada'
+
+/**
+ * La invitación cuya aceptación ya mandó esta pestaña (hz:dffff673:D3). Aceptada, su liga ya no se puede volver a leer: si la página se
+ * desmonta, recarga o vuelve de iniciar sesión, con esto retoma donde iba en vez de decir «ya se usó». Nunca guarda la contraseña.
+ */
+export function recordarAceptacion(token: string, invitacion: object): void {
+  try {
+    sessionStorage.setItem(ENVIADA_KEY, JSON.stringify({ token, invitacion }))
+  } catch {
+    /* sin espacio o bloqueado: queda como antes, «ya se usó… inicia sesión» */
+  }
+}
+
+export function aceptacionEnviada<T>(token?: string): T | null {
+  try {
+    const guardada = JSON.parse(sessionStorage.getItem(ENVIADA_KEY) ?? 'null')
+    return token && guardada?.token === token ? (guardada.invitacion ?? null) : null
+  } catch {
+    return null
+  }
+}
+
+export function olvidarAceptacion(): void {
+  try {
+    sessionStorage.removeItem(ENVIADA_KEY)
+  } catch {
+    /* no-op */
+  }
+}
+
 interface ResolveArgs {
   /** `pendingInvitations` from the auth response — present only when the user has no active venues. */
   pendingInvitations?: PendingInvitation[]

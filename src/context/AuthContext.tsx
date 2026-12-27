@@ -12,7 +12,7 @@ import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { soloTieneSuAltaAMedias } from '@/lib/altaAMedias'
 import { identifyUser, resetUser } from '@/lib/posthog'
-import { prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
+import { aceptacionEnviada, prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
 import { destinoDelPanel, sucursalPorOmision } from '@/lib/destinoAlEntrar'
 import { pageForOtherVenue } from '@/utils/pageForOtherVenue'
@@ -1072,7 +1072,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   //    The status query runs in background; if session is invalid, routing will redirect to login
   // 3. When on /login page - no need to show "verifying session" on login page
   const isOnLoginPage = location.pathname === '/login'
-  const shouldSkipLoadingScreen = isLoggingOutRef.current || hasSessionHintOnMount.current || isOnLoginPage
+  // 4. Con una invitación ya mandada: la pantalla de carga desmontaría la página a media aceptación (hz:dffff673:D3)
+  const estaAceptando = !!aceptacionEnviada(/^\/invite\/([^/]+)/.exec(location.pathname)?.[1])
+  const shouldSkipLoadingScreen = isLoggingOutRef.current || hasSessionHintOnMount.current || isOnLoginPage || estaAceptando
 
   // Live-demo initialization ALWAYS shows the friendly "Preparando tu demo…" screen
   // (it only runs on demo.dashboard), so a returning visitor with a stale session
