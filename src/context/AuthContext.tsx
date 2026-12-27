@@ -125,7 +125,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // staleTime reduced from 5min to 1min to ensure KYC status changes reflect faster
   const { data: statusData, isLoading: isStatusLoading } = useQuery({
     queryKey: authService.AUTH_STATUS_QUERY_KEY,
-    queryFn: authService.getAuthStatus,
+    queryFn: () => authService.getAuthStatus(),
     staleTime: 1 * 60 * 1000, // 1 minute - faster sync for KYC/status changes
     retry: false,
     // /auth/entrar canjea un boleto y pone cookies nuevas: ahí el proveedor NUNCA consulta /status (ni al
@@ -488,7 +488,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // Ensure auth state is synchronized before opening invitation flow
         await queryClient.fetchQuery({
           queryKey: ['status'],
-          queryFn: authService.getAuthStatus,
+          queryFn: () => authService.getAuthStatus(),
           staleTime: 0,
         })
 
@@ -507,7 +507,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // fetchQuery directly returns the data, guaranteeing we have fresh data for redirect
       const freshStatus = await queryClient.fetchQuery({
         queryKey: ['status'],
-        queryFn: authService.getAuthStatus,
+        queryFn: () => authService.getAuthStatus(),
         staleTime: 0, // Force fresh fetch, ignore any cached data
       })
       console.log('[AUTH] ✅ Fresh auth status received:', { authenticated: freshStatus?.authenticated, hasUser: !!freshStatus?.user })

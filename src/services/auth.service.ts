@@ -86,9 +86,8 @@ export const logout = async (allDevices = false): Promise<{ success?: boolean; a
 
 export const AUTH_STATUS_QUERY_KEY = ['status'] as const
 
-// Sólo toma `timeout`: también se pasa tal cual como `queryFn`, y ahí llega el contexto de TanStack.
 export const getAuthStatus = async (opciones?: { timeout?: number }): Promise<AuthStatusResponse> => {
-  const response = await api.get<AuthStatusResponse>('/api/v1/dashboard/auth/status', { timeout: opciones?.timeout })
+  const response = await api.get<AuthStatusResponse>('/api/v1/dashboard/auth/status', opciones)
   return response.data
 }
 
