@@ -77,7 +77,7 @@ const CON_SUCURSAL_ACTIVA: Usuario = { id: 's-1', email: CORREO, role: 'ADMIN', 
 
 /**
  * `cuenta` es quien inicia sesión con contraseña cuando se abrió sin sesión. `seCorta`: el SERVIDOR acepta pero se pierden sus
- * primeras N respuestas, como diga `corte`. `noSeLeeLaSesion`: después de aceptar falla esa lectura una vez, así. `yaNoSirve`: la cancelaron o la aceptó otra persona. `google`: lo que contesta el SERVIDOR al volver de Google.
+ * primeras N respuestas, como diga `corte`. `noSeLeeLaSesion`: después de aceptar falla esa lectura una vez, así. `alAbrirNoSeLeyo`: falló la primera, la de abrir la página. `yaNoSirve`: la cancelaron o la aceptó otra persona. `google`: lo que contesta el SERVIDOR al volver de Google.
  */
 function abrir(
   ruta: string,
@@ -88,6 +88,7 @@ function abrir(
     seCorta = 0,
     corte = new Error('Network Error'),
     noSeLeeLaSesion,
+    alAbrirNoSeLeyo = false,
     yaNoSirve = false,
     laQueInvita = LA_QUE_INVITA,
     google = {},
@@ -99,6 +100,7 @@ function abrir(
     seCorta?: number
     corte?: unknown
     noSeLeeLaSesion?: () => unknown
+    alAbrirNoSeLeyo?: boolean
     yaNoSirve?: boolean
     laQueInvita?: { role?: string }
     google?: { rechazo?: string; entra?: Usuario; respuesta?: object }
@@ -109,6 +111,8 @@ function abrir(
   let aceptada = false
   mockedApi.get.mockImplementation(async (url: string) => {
     if (url.endsWith('/auth/status')) {
+      if (!aceptada && alAbrirNoSeLeyo) throw { response: { status: 502, data: '<html>' } }
+      if (aceptada) await new Promise(r => setTimeout(r, 30)) // que alcance a pintarse lo que se ve mientras
       if (aceptada && noSeLeeLaSesion) {
         const asi = noSeLeeLaSesion
         noSeLeeLaSesion = undefined
@@ -128,6 +132,7 @@ function abrir(
       return { data: { authenticated: !!user, user } }
     }
     if (url.endsWith('/google/url')) return { data: { authUrl: '#google' } }
+    if (aceptada) throw { response: { status: 404, data: {} } } // la liga ya se usó: volver a abrirla no sirve
     return { data: { ...INVITACION, ...invitacion } }
   })
   mockedApi.post.mockImplementation(async (url: string) => {
@@ -411,6 +416,25 @@ describe('Con la red mala', () => {
 
     await userEvent.click(aceptar)
     await caeEn('/venues/la-que-invita/home')
+  })
+
+  it.each([
+    ['y la segunda sí', undefined],
+    ['ni la segunda', () => Promise.reject(new Error('Network Error'))],
+  ])('🔴 no se pudo leer la sesión al abrir la página, %s: no se desmonta a media aceptación', async (_n, noSeLeeLaSesion) => {
+    abrir('/invite/tok-1', {
+      cuenta: ALTA_A_MEDIAS,
+      invitacion: { userAlreadyHasPassword: true, requirePin: false },
+      alAbrirNoSeLeyo: true,
+      seCorta: 1,
+      noSeLeeLaSesion,
+    })
+    await userEvent.click(await conSuContrasena())
+    if (noSeLeeLaSesion) {
+      await userEvent.click(await screen.findByRole('button', { name: /retry/ }, { timeout: 3000 }))
+    }
+    await caeEn('/venues/la-que-invita/home')
+    expect(screen.queryByText('invalidTitle')).toBeNull()
   })
 
   it('🔴 ya venía en camino una lectura de antes de aceptar: no la usa, y abre la que la invitó', async () => {

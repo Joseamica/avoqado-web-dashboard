@@ -120,14 +120,13 @@ export default function InviteAccept() {
   const [isProcessingAutoLogin, setIsProcessingAutoLogin] = useState(false)
   const [entradaPendiente, setEntradaPendiente] = useState<{ motivo: string; reintentar: () => void } | null>(null)
 
-  // Una lectura que ya venía en camino no conoce la sucursal recién aceptada: se tira y se pide otra, con tope.
+  // Una lectura que ya venía en camino no conoce la sucursal recién aceptada: se tira y se pide otra, con tope. Sin fetchQuery, como
+  // EntrarConBoleto: si la primera lectura falló, AuthProvider cambiaría esta pantalla por la de carga y al volver la liga ya está usada.
   const fetchFreshAuthStatus = async () => {
     await queryClient.cancelQueries({ queryKey: ['status'] })
-    return queryClient.fetchQuery({
-      queryKey: ['status'],
-      queryFn: () => authService.getAuthStatus({ timeout: 10_000 }),
-      staleTime: 0,
-    })
+    const estado = await authService.getAuthStatus({ timeout: 10_000 })
+    queryClient.setQueryData(['status'], estado)
+    return estado
   }
 
   // Va directo a la que invitó: «/» abre el panel de quien ya es dueño de varias, la última sucursal usada o la de mayor puesto, y con
