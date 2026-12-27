@@ -28,6 +28,8 @@ const s = vi.hoisted(() => ({
   lecturasDelPago: 0,
   yaLoCerroOtra: false,
   errorAlResolver: null as null | { status: number; code: string; message: string },
+  /** Con valor, la lectura de los reembolsos espera a esta promesa. */
+  lento: null as null | Promise<void>,
 }))
 const rechazo = (status: number, code: string, message: string) =>
   Object.assign(new Error(code), { response: { status, data: { code, message } } })
@@ -45,7 +47,10 @@ const anotar = (pesos: number, id: string) =>
 vi.mock('@/api', () => ({
   default: {
     get: async (url: string) => {
-      if (url.endsWith('/refunds')) return { data: { data: [...s.refunds] } }
+      if (url.endsWith('/refunds')) {
+        await s.lento
+        return { data: { data: [...s.refunds], devolucionesDelFolio: s.refunds.map(r => r.id) } }
+      }
       if (url.endsWith('/receipts')) return { data: [] }
       s.lecturasDelPago += 1
       return {
@@ -75,7 +80,7 @@ vi.mock('@/api', () => ({
         )
         return { data: { success: true, data: { status: 'RESOLVED', replay: s.yaLoCerroOtra } } }
       }
-      const { idempotencyKey, devolucionesVistas, ...lo } = body
+      const { idempotencyKey, devolucionesVistas, devolucionesDelFolioVistas, ...lo } = body
       const llave = `${url}:${idempotencyKey}`
       const previa = s.llaves.get(llave)
       if (previa) {
@@ -85,7 +90,7 @@ vi.mock('@/api', () => ({
       if (s.tarjeta.some(f => ['REQUESTED', 'SENDING', 'PENDING', 'SUCCEEDED'].includes(f.status)))
         throw rechazo(409, 'CARD_REFUND_IN_PROGRESS', 'Ya hay un reembolso de $500.00 en camino a su tarjeta.')
       if (
-        [...devolucionesVistas].sort().join() !==
+        [...(devolucionesVistas ?? devolucionesDelFolioVistas)].sort().join() !==
         s.refunds
           .map(r => r.id)
           .sort()
@@ -207,6 +212,7 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
       lecturasDelPago: 0,
       yaLoCerroOtra: false,
       errorAlResolver: null,
+      lento: null,
     })
     s.llaves.clear()
     Object.assign(listas, { infinita: 0, resumen: 0 })
@@ -433,5 +439,33 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
     await act(() => vi.advanceTimersByTimeAsync(120_000))
     expect(s.lecturasDelPago).toBe(lecturas)
     expect(screen.queryByText(/Reembolso en camino|El banco regresó/)).not.toBeInTheDocument()
+  })
+
+  // hz:801a9cf9:D2: el aviso protege el dinero; después, quien lo leyó tiene que poder devolver lo que sí falta sin recargar la página.
+  it('🔴 por importe: tras «se registró otra devolución», desde el mismo detalle se devuelve lo que falta', async () => {
+    s.cardRefund = false
+    const { user } = montar()
+    await abrirVentana(user)
+    anotar(100, 'de-otra-caja')
+    await llenar(user, '150')
+    let soltar = () => {}
+    s.lento = new Promise<void>(listo => (soltar = listo))
+    await tocar(user, 'Anotar reembolso de $150.00')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(hechos()).toBe(0)
+
+    // Mientras se relee no se abre: se quedaría otra vez con la lista vieja.
+    expect(await itemDeReembolso(user)).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Escape}')
+    soltar()
+
+    await abrirVentana(user)
+    await llenar(user, '50')
+    await tocar(user, 'Anotar reembolso de $50.00')
+    await waitFor(() => expect(hechos()).toBe(1))
+    expect(s.posts.map(p => [p.body.amount, p.body.devolucionesDelFolioVistas])).toEqual([
+      [15000, []],
+      [5000, ['de-otra-caja']],
+    ])
   })
 })

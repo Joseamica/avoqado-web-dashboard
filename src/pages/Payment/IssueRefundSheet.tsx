@@ -524,9 +524,10 @@ export function IssueRefundSheet({
       })
       // Un «no» del SERVIDOR (lo que queda cambió, o ya se devolvió): se calcula otra vez. En duda, no: las mismas partes.
       if (vista && rechazoDelServidor(err)) void reparto.refetch()
-      if (codigo === 'PACK_MONEY_RESERVED' || (body.items && rechazoDelServidor(err))) {
+      if (codigo === 'PACK_MONEY_RESERVED' || codigo === 'PACK_NEW_REFUND' || (body.items && rechazoDelServidor(err))) {
         // Los números de la pantalla (el tope del folio y los saldos del pago) ya no valen: se vuelven a leer y la hoja enseña «Leyendo…»
-        // hasta tener el máximo de ahora. Por productos, igual: otra caja pudo devolver este cobro y lo marcado sale de los demás.
+        // hasta tener el máximo de ahora. Por productos, igual: otra caja pudo devolver este cobro y lo marcado sale de los demás. Y si hay
+        // otra devolución en la cuenta, sin releerla el siguiente intento se rechazaría siempre (hz:801a9cf9:D2).
         void releerElCobro(queryClient, venueId, paymentId)
         if (orderId) queryClient.invalidateQueries({ queryKey: paqueteDelFolioKey(venueId, orderId) })
       }

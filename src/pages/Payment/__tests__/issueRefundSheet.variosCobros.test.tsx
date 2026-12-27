@@ -244,7 +244,7 @@ describe('Reembolsar un producto pagado en varios cobros', () => {
       await user.click(reembolsar())
       await waitFor(() => expect(llamadas('/refund').length).toBeGreaterThan(0))
       unmount()
-      return llamadas('/refund').at(-1)
+      return llamadas('/refund').pop()
     }
     expect(await porImporte({ devolucionesDelFolio: [] })).toMatchObject({ amount: 8000, devolucionesDelFolioVistas: [] })
     post.mockClear()
@@ -276,11 +276,12 @@ describe('Reembolsar un producto pagado en varios cobros', () => {
   it('lo que cabe en este cobro se reembolsa como siempre aunque el reparto no conteste', async () => {
     previa = async () => Promise.reject(new Error('timeout'))
     const user = userEvent.setup()
-    mount({ orderItems: [{ ...chamarra, unitPrice: 200, total: 200 }] })
+    mount({ orderItems: [{ ...chamarra, unitPrice: 200, total: 200 }], devolucionesDelFolio: ['r1'] })
     await hastaConfirmar(user)
     await user.click(reembolsar())
     await waitFor(() => expect(llamadas('/refund')).toHaveLength(1))
     expect(llamadas('/refund')[0]).not.toHaveProperty('parts')
+    expect(llamadas('/refund')[0].devolucionesDelFolioVistas).toEqual(['r1'])
   })
 
   it('lo que cabe en este cobro sale de este cobro, aunque él no pueda repartirse con los demás', async () => {

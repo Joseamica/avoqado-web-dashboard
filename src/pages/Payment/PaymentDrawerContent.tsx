@@ -380,7 +380,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   remainingRefundable <= 0 ||
                   reembolsoEnCamino ||
                   // La ventana se queda con los reembolsos que se ven al abrirla: nunca con los de antes de una relectura.
-                  (!!cardRefund && refundsQuery.isFetching)
+                  refundsQuery.isFetching
                 }
                 onClick={() => {
                   if (remainingRefundable <= 0) {
