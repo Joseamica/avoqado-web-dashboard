@@ -701,6 +701,8 @@ export interface VenueSettings {
   googleReviewLink?: string | null
   /** Lo que se le pregunta al cliente ya pagado, en la segunda pantalla y en su ticket (Pro). null = la de fábrica. */
   reviewQuestion?: string | null
+  /** Las que agregó el dueño, hasta 2: salen debajo, en la misma pantalla (Pro). */
+  reviewExtraQuestions?: string[]
 
   // Inventory
   trackInventory: boolean
@@ -1755,6 +1757,11 @@ export interface Review {
   foodRating: number | null
   serviceRating: number | null
   ambienceRating: number | null
+
+  /** La pregunta del dueño que leyó el cliente; null = la de fábrica, o no se sabe. */
+  question?: string | null
+  /** Las otras preguntas del dueño, con el texto que leyó el cliente. */
+  answers?: { question: string; rating: number }[]
 
   comment: string | null
 

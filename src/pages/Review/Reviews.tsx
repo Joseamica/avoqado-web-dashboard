@@ -6,7 +6,7 @@ import { BadReviewSettingsDialog } from '@/components/Review/BadReviewSettingsCa
 import { ReviewCard } from '@/components/Review/ReviewCard'
 import { ReviewFilters, ReviewFiltersState } from '@/components/Review/ReviewFilters'
 import { ReviewResponseDialog } from '@/components/Review/ReviewResponseDialog'
-import { ReviewStats } from '@/components/Review/ReviewStats'
+import { PromedioPorPregunta, ReviewStats } from '@/components/Review/ReviewStats'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import {
   AlertDialog,
@@ -194,6 +194,7 @@ function Resenas({ venueId }: { venueId: string | null }) {
 
       {/* Stats */}
       {pagina && <ReviewStats total={pagina.pagination.total} stats={pagina.stats} />}
+      {!!pagina?.stats.questions?.length && <PromedioPorPregunta questions={pagina.stats.questions} />}
       {/* Del alto de las tarjetas, para que los filtros de abajo no brinquen bajo el cursor. */}
       {cargando && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

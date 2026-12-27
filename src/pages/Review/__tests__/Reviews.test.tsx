@@ -42,7 +42,8 @@ vi.mock('react-i18next', async original => ({
     i18n: { language: m.idioma },
     t: (key: string, o: Record<string, unknown> = {}) => {
       if (ns !== 'reviews') return key
-      const texto = key.split('.').reduce<any>((obj, parte) => obj?.[parte], { es, en }[m.idioma])
+      const busca = (k: string) => k.split('.').reduce<any>((obj, parte) => obj?.[parte], { es, en }[m.idioma])
+      const texto = busca(key) ?? busca(`${key}_${o.count === 1 ? 'one' : 'other'}`)
       return typeof texto === 'string' ? texto.replace(/\{\{(\w+)\}\}/g, (_, p) => String(o[p])) : `⛔${key}`
     },
   }),
@@ -426,4 +427,21 @@ describe('con el SERVIDOR anterior, que manda todo el rango junto y sin contar',
       await waitFor(() => expect(screen.getAllByRole('heading', { level: 3 })[0]).toHaveTextContent(primera))
     }
   })
+})
+
+it('las preguntas del dueño: el promedio de cada una y lo que contestó cada cliente', async () => {
+  const { data } = await servidorNuevo('', { params: { page: 1, pageSize: 1 } })
+  m.get.mockResolvedValue({
+    data: {
+      ...data,
+      reviews: [resena(0, { question: '¿Qué tal tu corte?', answers: [{ question: '¿La puntualidad?', rating: 2 }] })],
+      stats: { ...data.stats, questions: [{ question: '¿La puntualidad?', average: 3.456, count: 12 }] },
+    },
+  })
+  pintar()
+  expect(await screen.findByText('Promedio por pregunta')).toBeInTheDocument()
+  expect(screen.getByText('3.5 ★')).toBeInTheDocument()
+  expect(screen.getByText(/12 respuestas/)).toBeInTheDocument()
+  expect(screen.getByLabelText('¿Qué tal tu corte? 5')).toBeInTheDocument()
+  expect(screen.getByLabelText('¿La puntualidad? 2')).toBeInTheDocument()
 })

@@ -32,6 +32,8 @@ export interface ReviewsPage {
     sentiment: { positive: number; neutral: number; negative: number }
     /** % que cambió el promedio de los últimos 7 días contra los 7 anteriores; 0 si el rango no trae completas las dos semanas. */
     trend: number
+    /** Las preguntas que agregó el dueño. Un SERVIDOR anterior no las manda. */
+    questions?: { question: string; average: number; count: number }[]
   }
 }
 
