@@ -34,9 +34,23 @@ export function horaDelNegocio(instante: string, venueTimezone: string, minutosD
   return DateTime.fromISO(instante, { zone: venueTimezone }).plus({ minutes: minutosDespues }).toFormat("yyyy-MM-dd'T'HH:mm")
 }
 
-/** Los minutos de un instante a otro; 0 si falta alguno. */
+/** Los minutos de un instante a otro, como se ven en el reloj (una «sin cita» empieza con segundos); 0 si falta alguno. */
 export function minutosEntre(desde: string | null, hasta: string | null): number {
-  return desde && hasta ? Math.round((Date.parse(hasta) - Date.parse(desde)) / 60_000) : 0
+  const minuto = (instante: string) => Math.floor(Date.parse(instante) / 60_000)
+  return desde && hasta ? minuto(hasta) - minuto(desde) : 0
+}
+
+/**
+ * hz:4088e050:D6: el «no» del SERVIDOR (409 `APPOINTMENT_TIME_CHANGED`) ya trae el horario de hoy: se enseña aunque no se pueda releer. Si
+ * la reserva que se ve es más nueva que ese «no», se queda como está.
+ */
+export function conHorarioDeHoy<R extends Pick<Reservation, 'startsAt' | 'endsAt' | 'duration' | 'updatedAt'>>(
+  reserva: R,
+  hoy: Pick<Reservation, 'startsAt' | 'endsAt' | 'updatedAt'> | undefined,
+): R {
+  if (!hoy || hoy.updatedAt < reserva.updatedAt) return reserva
+  const { startsAt, endsAt, updatedAt } = hoy
+  return { ...reserva, startsAt, endsAt, updatedAt, duration: minutosEntre(startsAt, endsAt) }
 }
 
 /** «push» no le llega al cliente (no tiene app con avisos): no se ofrece. */

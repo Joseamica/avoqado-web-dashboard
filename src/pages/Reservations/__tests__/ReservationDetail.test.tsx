@@ -1234,7 +1234,12 @@ describe('ReservationDetail — Reagendar', () => {
       mockReservation = cita
       await abrirReagendar()
       fireEvent.change(campos()[1], { target: { value: '2026-11-12T11:30' } })
-      const details = { reservationId: cita.id, startsAt: '2026-11-12T16:15:00.000Z', endsAt: '2026-11-12T17:45:00.000Z' }
+      const details = {
+        reservationId: cita.id,
+        startsAt: '2026-11-12T16:15:00.000Z',
+        endsAt: '2026-11-12T17:45:00.000Z',
+        updatedAt: '2030-01-01T00:00:00.000Z',
+      }
       svc.reschedule.mockRejectedValueOnce({
         response: { status: 409, data: { code: 'APPOINTMENT_TIME_CHANGED', message: 'Ya la habían movido', details } },
       })
@@ -1244,6 +1249,23 @@ describe('ReservationDetail — Reagendar', () => {
       fireEvent.click(screen.getByText('actions.reschedule'))
       expect(horas()).toEqual(['2026-11-12T10:15', '2026-11-12T11:45'])
       expect(document.body.textContent).toContain('90 minutes')
+    })
+
+    // Codex r2 #7: una «sin cita» empieza con segundos: mandaba 89 min de 10:00:45 a 11:30:00 y no coincidían.
+    it('una cita que empieza con segundos manda una duración exacta y termina en el minuto que se escribió', async () => {
+      mockReservation = { ...cita, startsAt: '2026-11-12T16:00:45.000Z' }
+      await abrirReagendar()
+      expect(horas()).toEqual(['2026-11-12T10:00', '2026-11-12T11:00'])
+      expect(confirmar().disabled).toBe(true)
+      fireEvent.change(campos()[1], { target: { value: '2026-11-12T11:30' } })
+      expect(horas()[1]).toBe('2026-11-12T11:30')
+      fireEvent.click(confirmar())
+      await waitFor(() => expect(svc.reschedule).toHaveBeenCalledTimes(1))
+      expect(svc.reschedule.mock.calls[0][2]).toMatchObject({
+        startsAt: '2026-11-12T16:00:45.000Z',
+        endsAt: '2026-11-12T17:30:45.000Z',
+        duration: 90,
+      })
     })
 
     // Codex r1 #8: de la 1:00 a la segunda 1:30 son 90 min; al mover sólo el inicio mandaba 150.

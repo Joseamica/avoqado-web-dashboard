@@ -58,6 +58,7 @@ import {
   avisoPorOmision,
   CANALES_DE_AVISO,
   claveDeDuda,
+  conHorarioDeHoy,
   dudaYaResuelta,
   horaDelNegocio,
   horaDelNegocioAUtc,
@@ -438,20 +439,10 @@ function FichaDeReserva() {
       if (code === 'APPOINTMENT_TIME_CHANGED') {
         toast({ title: message })
         setShowRescheduleDialog(false)
-        // El «no» ya trae el horario de hoy: la ficha lo enseña aunque ya no se pueda releer.
-        const hoy = error.response.data.details
-        if (hoy?.startsAt && hoy?.endsAt) {
-          queryClient.setQueryData<Reservation>(
-            ['reservation', venueId, reservationId],
-            prev =>
-              prev && {
-                ...prev,
-                startsAt: hoy.startsAt,
-                endsAt: hoy.endsAt,
-                duration: minutosEntre(hoy.startsAt, hoy.endsAt),
-              },
-          )
-        }
+        queryClient.setQueryData<Reservation>(
+          ['reservation', venueId, reservationId],
+          prev => prev && conHorarioDeHoy(prev, error.response.data.details),
+        )
         releerTodo(reservationId!)
         return
       }

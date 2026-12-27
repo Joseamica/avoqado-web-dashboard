@@ -28,6 +28,7 @@ const CITA = vi.hoisted(() => ({
   guestName: 'Ana',
   partySize: 1,
   confirmationCode: 'RES-ANA',
+  updatedAt: '2030-01-01T00:00:00.000Z',
 }))
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('@/api', () => {
@@ -54,9 +55,19 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-it('🔴 ya la habían movido: manda lo que se veía, lo dice, cierra la pregunta y relee', async () => {
-  const texto = 'Ya la habían movido: ahora es mar 15 de ene, 10:15 a 11:15.'
-  api.post.mockRejectedValue({ response: { status: 409, data: { code: 'APPOINTMENT_TIME_CHANGED', message: texto } } })
+it('🔴 ya la habían movido: manda lo que se veía, lo dice, cierra la pregunta, la pone donde está hoy y relee', async () => {
+  const texto = 'Ya la habían movido: ahora es mar 15 de ene, 11:15 a 12:15.'
+  const details = {
+    reservationId: 'r1',
+    startsAt: '2030-01-15T17:15:00.000Z',
+    endsAt: '2030-01-15T18:15:00.000Z',
+    updatedAt: '2030-01-02T00:00:00.000Z',
+  }
+  api.post.mockImplementation(() => {
+    // Codex r2 #5: la relectura no contesta. Sin esto la tarjeta se quedaba en la hora vieja.
+    api.get.mockImplementation(() => new Promise(() => {}))
+    return Promise.reject({ response: { status: 409, data: { code: 'APPOINTMENT_TIME_CHANGED', message: texto, details } } })
+  })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
@@ -64,7 +75,10 @@ it('🔴 ya la habían movido: manda lo que se veía, lo dice, cierra la pregunt
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  const cita = (await screen.findByText('Ana')).closest('[data-reservation]') as HTMLElement
+  const tarjeta = () => screen.getByText('Ana').closest('[data-reservation]') as HTMLElement
+  await screen.findByText('Ana')
+  const cita = tarjeta()
+  const lugar = cita.style.top
   fireEvent.mouseDown(cita, { clientX: 10, clientY: 100 })
   fireEvent.mouseMove(document, { clientX: 10, clientY: 420 })
   fireEvent.mouseUp(document, { clientX: 10, clientY: 420 })
@@ -83,4 +97,5 @@ it('🔴 ya la habían movido: manda lo que se veía, lo dice, cierra la pregunt
   expect(api.post.mock.calls[0][1].startsAt).not.toBe(CITA.startsAt)
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   await waitFor(() => expect(lecturas()).toBeGreaterThan(leidas))
+  await waitFor(() => expect(tarjeta().style.top).not.toBe(lugar))
 })

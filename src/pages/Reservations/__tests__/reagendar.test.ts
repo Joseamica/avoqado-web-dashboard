@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { avisoPorOmision, CANALES_DE_AVISO, horaDelNegocioAUtc, horaQueNoExiste } from '../reagendar'
+import { avisoPorOmision, CANALES_DE_AVISO, conHorarioDeHoy, horaDelNegocioAUtc, horaQueNoExiste } from '../reagendar'
 
 // Encargo e781ce: «Reagendar» mandaba la hora del `<input type="datetime-local">` sin zona y el
 // SERVIDOR la leía en UTC: la cita quedaba 6 h antes en México.
@@ -31,6 +31,19 @@ describe('horaDelNegocioAUtc', () => {
     expect(horaQueNoExiste('2026-11-01T01:30', 'America/Tijuana')).toBe(false)
     expect(horaQueNoExiste('2027-03-14T02:30', 'America/Mexico_City')).toBe(false)
   })
+})
+
+it('hz:4088e050:D6: el horario de hoy entra en la reserva, salvo que la que se ve sea más nueva (Codex r2 #4)', () => {
+  const vista = {
+    startsAt: '2026-11-12T16:00:00.000Z',
+    endsAt: '2026-11-12T17:00:00.000Z',
+    duration: 60,
+    updatedAt: '2026-11-01T00:00:01.000Z',
+  }
+  const hoy = { startsAt: '2026-11-12T16:15:00.000Z', endsAt: '2026-11-12T17:45:00.000Z', updatedAt: '2026-11-01T00:00:02.000Z' }
+  expect(conHorarioDeHoy(vista, hoy)).toEqual({ ...hoy, duration: 90 })
+  expect(conHorarioDeHoy(vista, { ...hoy, updatedAt: '2026-11-01T00:00:00.000Z' })).toBe(vista)
+  expect(conHorarioDeHoy(vista, undefined)).toBe(vista)
 })
 
 describe('avisoPorOmision', () => {
