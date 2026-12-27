@@ -48,7 +48,7 @@ import type { Reservation, ReservationSettings, ReservationStatus, RescheduleNot
 
 import { BotonGuardarReserva, CreateReservationForm, useGuardandoReserva } from './CreateReservation'
 import { useMesaDelGiro } from './mesa-del-giro'
-import { avisoPorOmision, CANALES_DE_AVISO, conHorarioDeHoy } from './reagendar'
+import { avisoPorOmision, CANALES_DE_AVISO } from './reagendar'
 import { CreateClassSessionDialog } from './components/CreateClassSessionDialog'
 import { EditClassSessionDialog } from './components/EditClassSessionDialog'
 import { useClaseDelEnlace } from './useClaseDelEnlace'
@@ -667,26 +667,14 @@ export default function ReservationCalendar() {
       queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any, m) => {
-      const status = error?.response?.status
-      const message = error?.response?.data?.message ?? ''
-      const code = error?.response?.data?.code ?? error?.response?.data?.errorCode ?? error?.response?.data?.error?.code
-      if (code === 'APPOINTMENT_TIME_CHANGED') {
-        const ponerla = (lista: Reservation[]) =>
-          lista.map(r => (r.id === m.cita.id ? conHorarioDeHoy(r, error.response.data.details) : r))
-        queryClient.setQueriesData<NonNullable<typeof calendarData>>(
-          { queryKey: ['reservation-calendar', venueId] },
-          prev =>
-            prev && {
-              reservations: ponerla(prev.reservations),
-              grouped: prev.grouped && Object.fromEntries(Object.entries(prev.grouped).map(([k, lista]) => [k, ponerla(lista)])),
-            },
-        )
-      }
+    onError: (error: any) => {
       // Si la respuesta se perdió, el SERVIDOR pudo haberla movido: se vuelve a leer el calendario para enseñar dónde quedó
       // de verdad, y se cierra la ventana para no repetirlo a ciegas.
       setMoverCita(null)
       queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
+      const status = error?.response?.status
+      const message = error?.response?.data?.message ?? ''
+      const code = error?.response?.data?.code ?? error?.response?.data?.errorCode ?? error?.response?.data?.error?.code
       if (code === 'external_calendar_busy' || (status === 409 && /calendario\s+externo/i.test(message))) {
         toast({ title: tGcal('reservationBusyError'), variant: 'destructive' })
         return
