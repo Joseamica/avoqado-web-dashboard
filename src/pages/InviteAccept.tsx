@@ -128,6 +128,9 @@ export default function InviteAccept() {
     queryClient.setQueryData(['status'], estado)
     return estado
   }
+  // En una computadora compartida puede seguir abierta la sesión de otra persona, y se entraba a la sucursal de ésa.
+  const esLaInvitada = (estado?: AuthStatusResponse) =>
+    !!estado?.user?.email && estado.user.email.toLowerCase() === invitationDetails?.email.toLowerCase()
 
   // Va directo a la que invitó: «/» abre el panel de quien ya es dueño de varias, la última sucursal usada o la de mayor puesto, y con
   // un alta propia a medias ganaba la vacía (hz:99e19f75:D5). Cuál es lo dice la invitación, y así se sabe aunque se pierda la respuesta
@@ -139,7 +142,11 @@ export default function InviteAccept() {
       venueId ? v.id === venueId : v.organizationId === organizationId && v.name === venueName,
     )
     if (venue) {
-      localStorage.setItem('avoqado_current_venue_slug', venue.slug)
+      try {
+        localStorage.setItem('avoqado_current_venue_slug', venue.slug)
+      } catch {
+        // Sin espacio en el navegador: sólo es la preferencia, la dirección ya dice a cuál entrar.
+      }
       // Aceptar no cambia la sesión abierta: seguía en el otro negocio, o en ninguno, y «Menú», Google Calendar y los avisos en vivo
       // fallaban hasta volver a entrar. Si no se puede, entra igual: la invitación ya quedó aceptada (hz:99e19f75:D15).
       await authService.switchVenue(venue.id, { timeout: 20_000 }).then(reconectar, () => {})
@@ -279,7 +286,7 @@ export default function InviteAccept() {
       let freshStatus = await fetchFreshAuthStatus()
 
       // Fallback: if backend accepted invitation but did not establish session, login explicitly
-      if (!freshStatus?.authenticated || !freshStatus?.user) {
+      if (!freshStatus?.authenticated || !esLaInvitada(freshStatus)) {
         await api.post(
           '/api/v1/dashboard/auth/login',
           { email: invitationDetails?.email, password },
@@ -410,7 +417,7 @@ export default function InviteAccept() {
 
       // Su sucursal nueva viene aquí. Si no se puede leer, lo dice y volver a tocar entra: sin ella abría la que ya tenía.
       // Sin usuario, el SERVIDOR ya cerró esa sesión: se queda aquí, con la entrada con Google.
-      if (!(await fetchFreshAuthStatus())?.user) throw new Error('No se pudo leer la sesión después de aceptar')
+      if (!esLaInvitada(await fetchFreshAuthStatus())) throw new Error('No se pudo leer la sesión después de aceptar')
 
       toast({
         title: t('directAccept.successTitle'),

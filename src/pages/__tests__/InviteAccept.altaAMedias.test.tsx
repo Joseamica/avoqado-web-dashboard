@@ -437,6 +437,32 @@ describe('Con la red mala', () => {
     expect(screen.queryByText('invalidTitle')).toBeNull()
   })
 
+  it('🔴 no se pudo leer al abrir que seguía la sesión de otra persona: entra con la suya, no con la de ella', async () => {
+    abrir('/invite/tok-1', {
+      sesion: { ...CON_SUCURSAL_ACTIVA, id: 's-ajena', email: 'otra@test.mx' },
+      cuenta: ALTA_A_MEDIAS,
+      invitacion: { userAlreadyHasPassword: true, requirePin: false },
+      alAbrirNoSeLeyo: true,
+    })
+    await userEvent.click(await conSuContrasena())
+    await caeEn('/venues/la-que-invita/home')
+    expect(mockedApi.post).toHaveBeenCalledWith(
+      '/api/v1/dashboard/auth/login',
+      expect.objectContaining({ email: CORREO }),
+      expect.anything(),
+    )
+  })
+
+  it('🔴 el navegador no tiene espacio para recordar la sucursal: entra igual', async () => {
+    abrir('/invite/tok-1', SIN_PIN)
+    const aceptar = await botonDeAceptar()
+    vi.mocked(localStorage.setItem).mockImplementation(() => {
+      throw new DOMException('lleno', 'QuotaExceededError')
+    })
+    await userEvent.click(aceptar)
+    await caeEn('/venues/la-que-invita/home')
+  })
+
   it('🔴 ya venía en camino una lectura de antes de aceptar: no la usa, y abre la que la invitó', async () => {
     const queryClient = abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false } })
     const aceptar = await botonDeAceptar()
