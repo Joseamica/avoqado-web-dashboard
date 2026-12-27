@@ -1,4 +1,4 @@
-import { Duration } from 'luxon'
+import { DateTime, Duration, IANAZone } from 'luxon'
 import { fechaDelNegocio } from '@/components/fechasDelSelector'
 import { moverDelPeriodo, type DateRange } from '@/utils/dashboard-comparison'
 
@@ -37,3 +37,16 @@ export function diasDeNegocio(
     mover: Duration.fromObject(moverDelPeriodo(actual, anterior, zona)).toISO()!,
   }
 }
+
+// Una zona vacía o mal escrita daría «null» en el nombre: ahí, la de Ciudad de México.
+const zonaDelArchivo = (zona?: string | null) => (zona && IANAZone.isValidZone(zona) ? zona : 'America/Mexico_City')
+
+/**
+ * hz:fe08a09c:D5: los días que enseña el selector, para el nombre del archivo («2026-12-20-2026-12-26»). Nunca `toISOString()`: el
+ * rango termina a las 3:59:59.999 del día siguiente y el nombre decía un día de más.
+ */
+export const rangoParaArchivo = (rango: DateRange, zona?: string | null): string =>
+  [rango.from, rango.to].map(d => fechaDelNegocio(d, zonaDelArchivo(zona), HORA_DE_CORTE).toISODate()).join('-')
+
+/** La fecha de hoy en la zona del negocio, para el nombre del archivo: en UTC, después de las 18:00 de México ya era mañana. */
+export const hoyParaArchivo = (zona?: string | null): string => DateTime.now().setZone(zonaDelArchivo(zona)).toISODate()!

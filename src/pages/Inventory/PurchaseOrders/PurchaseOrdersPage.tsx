@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { useAuth } from '@/context/AuthContext'
 import { useSocket } from '@/context/SocketContext'
@@ -410,12 +411,12 @@ export default function PurchaseOrdersPage() {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `PO-${po.orderNumber}-${new Date().toISOString().split('T')[0]}.csv`
+      link.download = `PO-${po.orderNumber}-${hoyParaArchivo(zona)}.csv`
       link.click()
       URL.revokeObjectURL(url)
       toast({ description: t('actions.csvDownloaded', { defaultValue: 'CSV descargado' }) })
     },
-    [t, toast, loadItems],
+    [t, toast, loadItems, zona],
   )
 
   // Columns definition
