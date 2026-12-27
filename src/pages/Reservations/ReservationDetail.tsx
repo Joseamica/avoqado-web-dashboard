@@ -146,9 +146,13 @@ function FichaDeReserva() {
   const enUtc = (local: string, guardada?: string) =>
     guardada && local === horaDelNegocio(guardada, venueTimezone) ? guardada : horaDelNegocioAUtc(local, venueTimezone)
   const nuevoInicio = enUtc(rescheduleStart, horarioAlReagendar?.startsAt)
-  const nuevoFin = enUtc(rescheduleEnd, horarioAlReagendar?.endsAt)
+  // Mientras no se escriba otro, el fin es el inicio más lo que dura: de la hora escrita, la noche que se atrasa el reloj salía otra duración.
+  const finPorDuracion = nuevoInicio ? new Date(Date.parse(nuevoInicio) + rescheduleMinutes * 60_000).toISOString() : undefined
+  const nuevoFin = enUtc(rescheduleEnd, finPorDuracion)
   const finAntesDelInicio = !!nuevoInicio && !!nuevoFin && minutosEntre(nuevoInicio, nuevoFin) <= 0
-  const mismoHorario = nuevoInicio === horarioAlReagendar?.startsAt && nuevoFin === horarioAlReagendar?.endsAt
+  const mismoHorario =
+    nuevoInicio === horarioAlReagendar?.startsAt &&
+    minutosEntre(nuevoInicio, nuevoFin) === minutosEntre(horarioAlReagendar?.startsAt ?? null, horarioAlReagendar?.endsAt ?? null)
   // hz:4088e050:D3: al mover el inicio, el fin se mueve igual; cambiar el fin alarga o acorta la cita.
   const cambiarInicio = (local: string) => {
     setRescheduleStart(local)
@@ -157,7 +161,7 @@ function FichaDeReserva() {
   }
   const cambiarFin = (local: string) => {
     setRescheduleEnd(local)
-    const minutos = minutosEntre(nuevoInicio, enUtc(local, horarioAlReagendar?.endsAt))
+    const minutos = minutosEntre(nuevoInicio, enUtc(local, finPorDuracion))
     if (minutos > 0) setRescheduleMinutes(minutos)
   }
 
@@ -434,6 +438,14 @@ function FichaDeReserva() {
       if (code === 'APPOINTMENT_TIME_CHANGED') {
         toast({ title: message })
         setShowRescheduleDialog(false)
+        // El «no» ya trae el horario de hoy: la ficha lo enseña aunque ya no se pueda releer.
+        const hoy = error.response.data.details
+        if (hoy?.startsAt && hoy?.endsAt) {
+          queryClient.setQueryData<Reservation>(
+            ['reservation', venueId, reservationId],
+            prev => prev && { ...prev, startsAt: hoy.startsAt, endsAt: hoy.endsAt },
+          )
+        }
         releerTodo(reservationId!)
         return
       }

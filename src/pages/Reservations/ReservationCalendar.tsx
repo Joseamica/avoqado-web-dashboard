@@ -243,6 +243,8 @@ export default function ReservationCalendar() {
     /** D107: también las citas se arrastran (sólo para moverlas; reagendar pide confirmar y cómo avisarle al cliente). */
     kind: 'clase' | 'cita'
     sessionId: string
+    /** hz:4088e050:D6: la cita como estaba al agarrarla. Si se relee a medio arrastre, el SERVIDOR dice que ya la habían movido. */
+    cita?: Reservation
     startX: number
     startY: number
     originalTop: number
@@ -504,8 +506,7 @@ export default function ReservationCalendar() {
 
       if (!wasDrag) return
 
-      const session =
-        drag.kind === 'clase' ? classSessions.find(s => s.id === drag.sessionId) : reservations.find(r => r.id === drag.sessionId)
+      const session = drag.cita ?? classSessions.find(s => s.id === drag.sessionId)
       if (!session) return
 
       const tz = venueTimezone
@@ -591,12 +592,12 @@ export default function ReservationCalendar() {
       document.removeEventListener('mousemove', handleMouseMove)
       document.removeEventListener('mouseup', handleMouseUp)
     }
-  }, [classSessions, reservations, venueTimezone, firstHour, dragUpdateMutation])
+  }, [classSessions, venueTimezone, firstHour, dragUpdateMutation])
 
   const iniciarArrastre = useCallback(
     (
       e: React.MouseEvent,
-      item: { id: string; startsAt: string; endsAt: string },
+      item: (typeof classSessions)[0] | Reservation,
       kind: 'clase' | 'cita',
       top: number,
       height: number,
@@ -611,6 +612,7 @@ export default function ReservationCalendar() {
       dragRef.current = {
         kind,
         sessionId: item.id,
+        cita: kind === 'cita' ? (item as Reservation) : undefined,
         startX: e.clientX,
         startY: e.clientY,
         originalTop: top,
