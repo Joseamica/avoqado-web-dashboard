@@ -4,6 +4,22 @@ import type { DepositAnswer, Reservation } from '@/types/reservation'
 
 import type { Aviso } from './useAccionDelAnticipo'
 
+/**
+ * hz:0e9fdf20:D5: su banco manda sobre este pago, o `null`. En la ficha va primero: `depositSettledAt` lo taparía con «Ya se descontó en la
+ * caja». «Reembolsado» sin `refundStatus` no lo devolvió el negocio: se lo regresó su banco.
+ */
+export function loQueDiceSuBanco(
+  t: TFunction<'reservations'>,
+  { status, depositStatus, refundStatus }: Pick<Reservation, 'status' | 'depositStatus' | 'refundStatus'>,
+): string | null {
+  const dice =
+    depositStatus === 'DISPUTED'
+      ? 'detail.deposit.disputed'
+      : depositStatus === 'REFUNDED' && !refundStatus && 'detail.deposit.returnedByBank'
+  if (!dice) return null
+  return status === 'PENDING' || status === 'CONFIRMED' ? `${t(dice)} ${t('detail.deposit.chargeInFull')}` : t(dice)
+}
+
 const YA_HABIAN_CONTESTADO = { REFUND: 'alreadyRefunding', KEEP: 'alreadyKept', SETTLED: 'alreadySettled' } as const
 
 /**
@@ -14,13 +30,16 @@ const YA_HABIAN_CONTESTADO = { REFUND: 'alreadyRefunding', KEEP: 'alreadyKept', 
  */
 export function avisoSinGuardar(
   t: TFunction<'reservations'>,
-  { depositStatus, refundStatus, depositSettledAt }: Reservation,
+  reservation: Reservation,
   hecho?: string,
   mandado?: DepositAnswer,
 ): Aviso | null {
+  const { depositStatus, refundStatus, depositSettledAt } = reservation
+  const delBanco = loQueDiceSuBanco(t, reservation)
   // La devolución va primero: con «Le cobramos todo» quedan las dos, y se le devuelven.
   const quedo = refundStatus ? 'REFUND' : depositSettledAt ? 'SETTLED' : depositStatus === 'FORFEITED' ? 'KEEP' : null
   const queDecir = () => {
+    if (delBanco) return delBanco
     if (mandado && refundStatus === 'FAILED') return t('detail.prepayment.refundRejected')
     if (!quedo) return depositStatus === 'PAID' ? t('detail.depositDecision.notSaved') : null
     return mandado && mandado !== quedo ? t(`detail.depositDecision.${YA_HABIAN_CONTESTADO[quedo]}`) : null

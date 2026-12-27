@@ -61,7 +61,7 @@
     "CARD_HOLD": "Tarjeta apartada",
     "FORFEITED": "Retenido",
     "EXPIRED": "Vencido",
-    "DISPUTED": "En disputa"
+    "DISPUTED": "Reclamado al banco"
   },
   "stats": {
     "todayCount": "Hoy",
@@ -205,7 +205,10 @@
       "refund": "Reembolso",
       "refundInProgress": "En proceso: se termina sola",
       "refundFailed": "No se pudo reembolsar",
-      "refundAction": "Devolver depósito"
+      "refundAction": "Devolver depósito",
+      "disputed": "El cliente reclamó este pago a su banco y el banco ya retiró el dinero.",
+      "returnedByBank": "El banco le regresó este pago al cliente.",
+      "chargeInFull": "Cóbrale completo cuando llegue."
     },
     "prepayment": {
       "title": "Anticipo",
