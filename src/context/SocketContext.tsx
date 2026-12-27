@@ -10,14 +10,14 @@ interface SocketContextType {
   leaveVenueRoom: (venueId: string) => void
   /** Abre otra conexión con las cookies de ahora: el SERVIDOR identifica cada una una sola vez, al abrirse (hz:99e19f75:D15). */
   reconectar: () => void
-  /** Si no está conectada (el SERVIDOR la rechazó o sigue en eso), insiste; una conexión sana no se toca. */
-  asegurarConexion: () => void
 }
 
-// Recuperación tras una desconexión hecha por el servidor (ver SocketProvider).
-const ESPERAS_DE_RECUPERACION_MS = [1_000, 3_000, 10_000, 30_000]
-const VENTANA_ANTI_BUCLE_MS = 120_000
-const MAX_RECREACIONES_EN_VENTANA = 6
+// Cuánto se espera para volver a conectar cuando el SERVIDOR corta o rechaza (ver SocketProvider). No se rinde: la última se repite.
+// Llega a 5 min porque el SERVIDOR admite 100 conexiones cada 15 min por dirección, y tras el proxy la comparten varios negocios.
+const ESPERAS_MS = [1_000, 3_000, 10_000, 30_000, 60_000, 300_000]
+/** Un rechazo de entrada empieza en 10 s; el corte de una conexión que ya funcionaba, en 1 s. */
+const TRAS_UN_RECHAZO = 2
+const CONEXION_SANA_MS = 30_000
 
 const SocketContext = createContext<SocketContextType>({
   socket: null,
@@ -25,7 +25,6 @@ const SocketContext = createContext<SocketContextType>({
   joinVenueRoom: () => {},
   leaveVenueRoom: () => {},
   reconectar: () => {},
-  asegurarConexion: () => {},
 })
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -40,17 +39,18 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
   const [isConnected, setIsConnected] = useState(false)
   // Sube cada vez que hay que recrear el socket tras una desconexión hecha por el servidor (ver abajo).
   const [generacion, setGeneracion] = useState(0)
-  // Recuperación en curso: en qué intento va y cuándo se hicieron las recreaciones recientes (tope anti-bucle).
-  const recuperando = useRef(false)
-  const intento = useRef(0)
-  const recreaciones = useRef<number[]>([])
+  const intento = useRef(TRAS_UN_RECHAZO)
+  const conectadaDesde = useRef(0)
   const pendiente = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  // La conexión de ahora, para quien pregunta cuando la pantalla que lo pidió ya no está montada.
-  const actual = useRef<Socket | null>(null)
   const { isAuthenticated, isLoading, activeVenue } = useAuth()
   // La que se VE, no la de la sesión: ésa puede ser otra (hz:nube0000:na9ffc0c). Fuera de una sucursal, la última que se vio.
   const { venueId: venueDeLaRuta } = useVenueDeLaRuta()
   const venueId = venueDeLaRuta ?? activeVenue?.id
+
+  // Otra sucursal u otra sesión empieza de cero: los rechazos de una suspendida no le tocan a la siguiente.
+  useEffect(() => {
+    intento.current = TRAS_UN_RECHAZO
+  }, [venueId, isAuthenticated])
 
   const resolveSocketUrl = (): string => {
     const configuredApiUrl = import.meta.env.VITE_API_URL?.trim()
@@ -103,47 +103,31 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
     })
 
     // Set up event listeners
-    // 🔴 Cuando la desconexión la hace el SERVIDOR (p. ej. al cambiar la propia contraseña se cierran las
-    // sesiones, la actual incluida, y la página recibe cookies nuevas), socket.io NO reconecta solo y el panel
-    // se quedaba sin tiempo real. Se RECREA el socket (una instancia nueva hace que las pantallas vuelvan a
-    // unirse a sus salas) con esperas crecientes: si las cookies nuevas aún no llegan, el servidor rechaza y se
-    // intenta después. Si la sesión de verdad ya no sirve, se deja de intentar (ahí el HTTP manda al login).
+    // 🔴 Cuando el SERVIDOR corta (p. ej. al cambiar la propia contraseña se cierran las sesiones, la actual incluida, y la página
+    // recibe cookies nuevas) o rechaza (una falla pasajera, una sucursal suspendida), socket.io NO reconecta solo y el panel se
+    // quedaba sin tiempo real. Una sola regla: mientras haya sesión y no haya conexión, se RECREA el socket (con una instancia
+    // nueva las pantallas vuelven a suscribirse) con esperas crecientes. Si la sesión ya no sirve, el HTTP manda al login.
     const programarRecreacion = () => {
-      const ahora = Date.now()
-      recreaciones.current = recreaciones.current.filter(t => ahora - t < VENTANA_ANTI_BUCLE_MS)
-      if (intento.current >= ESPERAS_DE_RECUPERACION_MS.length || recreaciones.current.length >= MAX_RECREACIONES_EN_VENTANA) {
-        recuperando.current = false
-        return
-      }
-      const espera = ESPERAS_DE_RECUPERACION_MS[intento.current]
+      const espera = ESPERAS_MS[Math.min(intento.current, ESPERAS_MS.length - 1)]
       intento.current += 1
       // Un solo temporizador a la vez (Codex ronda 5): varios errores seguidos no dejan huérfanos.
-      if (pendiente.current) clearTimeout(pendiente.current)
-      pendiente.current = setTimeout(() => {
-        pendiente.current = undefined
-        recreaciones.current.push(Date.now())
-        setGeneracion(g => g + 1)
-      }, espera)
+      clearTimeout(pendiente.current)
+      pendiente.current = setTimeout(() => setGeneracion(g => g + 1), espera)
     }
 
     socketInstance.on('connect', () => {
       setIsConnected(true)
-      recuperando.current = false
-      intento.current = 0
+      conectadaDesde.current = Date.now()
       // Conectó: ninguna recreación pendiente debe tumbar este socket sano.
-      if (pendiente.current) {
-        clearTimeout(pendiente.current)
-        pendiente.current = undefined
-      }
+      clearTimeout(pendiente.current)
     })
 
     socketInstance.on('disconnect', (reason: string) => {
       setIsConnected(false)
-      if (reason === 'io server disconnect' && !recuperando.current) {
-        recuperando.current = true
-        intento.current = 0
-        programarRecreacion()
-      }
+      if (reason !== 'io server disconnect') return
+      // Una que acepta y corta enseguida no reinicia la cuenta: sería un bucle de 1 s.
+      if (Date.now() - conectadaDesde.current >= CONEXION_SANA_MS) intento.current = 0
+      programarRecreacion()
     })
 
     socketInstance.on('connect_error', error => {
@@ -151,25 +135,17 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
       setIsConnected(false)
       // Sólo si socket.io YA no reintenta (el servidor rechazó, `active === false`); un error de red lo
       // reintenta él solo y competir con eso tumbaría el socket sano (Codex ronda 5).
-      if (recuperando.current && !socketInstance.active) programarRecreacion()
+      if (!socketInstance.active) programarRecreacion()
     })
 
     setSocket(socketInstance)
-    actual.current = socketInstance
 
     // Clean up on unmount
     return () => {
-      if (pendiente.current) clearTimeout(pendiente.current)
+      clearTimeout(pendiente.current)
       socketInstance.disconnect()
     }
   }, [socketUrl, isAuthenticated, isLoading, generacion, venueId])
-
-  const asegurarConexion = () => {
-    if (actual.current?.connected) return
-    recuperando.current = true
-    intento.current = 0
-    if (!actual.current?.active) setGeneracion(g => g + 1)
-  }
 
   // Join a venue-specific room
   const joinVenueRoom = (venueId: string) => {
@@ -193,7 +169,6 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
         joinVenueRoom,
         leaveVenueRoom,
         reconectar: () => setGeneracion(g => g + 1),
-        asegurarConexion,
       }}
     >
       {children}

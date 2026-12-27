@@ -13,13 +13,11 @@ import { resolveRouteDocumentTitle } from '@/lib/document-title'
 const h = vi.hoisted(() => ({
   getAuthStatus: vi.fn(),
   switchVenue: vi.fn(),
-  asegurarConexion: vi.fn(),
   toast: vi.fn(),
   quitar: vi.fn(),
   verComo: vi.fn(),
   pintadas: 0,
 }))
-vi.mock('@/context/SocketContext', () => ({ useSocket: () => ({ asegurarConexion: h.asegurarConexion }) }))
 vi.mock('@/services/auth.service', async () => ({
   ...(await vi.importActual<object>('@/services/auth.service')),
   getAuthStatus: () => h.getAuthStatus(),
@@ -126,7 +124,6 @@ beforeAll(async () => void (await i18n.changeLanguage('es')))
 beforeEach(() => {
   h.getAuthStatus.mockReset().mockResolvedValue(sesion(ALL))
   h.switchVenue.mockReset().mockResolvedValue({})
-  h.asegurarConexion.mockReset()
   h.toast.mockReset().mockReturnValue({ dismiss: h.quitar })
   h.quitar.mockReset()
   h.verComo.mockReset().mockResolvedValue({ isImpersonating: false })
@@ -272,8 +269,7 @@ describe('abrir una sucursal desde ahí', () => {
     await act(() => router.navigate(panel))
     await userEvent.click(screen.getByRole('link', { name: 'abrir Puerto' }))
     expect(await screen.findByText('INICIO DE puerto · activa: puerto')).toBeInTheDocument()
-    await waitFor(() => expect(h.asegurarConexion).toHaveBeenCalledTimes(1))
-    expect(h.switchVenue).toHaveBeenCalledWith('id-puerto', { timeout: 20_000 })
+    await waitFor(() => expect(h.switchVenue).toHaveBeenCalledWith('id-puerto', { timeout: 20_000 }))
 
     await act(() => router.navigate(-1))
     await reposa()
