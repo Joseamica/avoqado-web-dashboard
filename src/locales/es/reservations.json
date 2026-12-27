@@ -339,7 +339,6 @@
       "newDate": "Nueva fecha",
       "newStartTime": "Nueva hora de inicio",
       "newEndTime": "Nueva hora de fin",
-      "sameDuration": "Hora de fin: {{time}} (dura lo mismo que antes: {{min}} min)",
       "confirm": "Confirmar Reagenda",
       "notificationLabel": "Notificar al cliente",
       "channels": {
@@ -348,6 +347,7 @@
         "email": "Correo electrónico",
         "none": "Sin notificación"
       },
+      "noContact": "No tiene teléfono ni correo guardados: avísale tú del cambio.",
       "customMessageLabel": "Mensaje personalizado (opcional)",
       "customMessagePlaceholder": "Ej. Disculpa el cambio, te esperamos."
     },

@@ -29,14 +29,45 @@ export function horaQueNoExiste(local: string, venueTimezone: string): boolean {
   return dt.toFormat("yyyy-MM-dd'T'HH:mm") !== local.slice(0, 16)
 }
 
-/** A qué hora termina, como instante UTC, si empieza a esa hora del negocio y dura lo mismo. `null` si el inicio falta o no existe. */
-export function finConLaMismaDuracion(inicio: string, minutos: number, venueTimezone: string): string | null {
-  const empieza = horaDelNegocioAUtc(inicio, venueTimezone)
-  return empieza && DateTime.fromISO(empieza, { zone: 'utc' }).plus({ minutes: minutos }).toISO()
+/** Un instante (y, si se piden, esos minutos después), en la hora del reloj del negocio, para el `<input type="datetime-local">`. */
+export function horaDelNegocio(instante: string, venueTimezone: string, minutosDespues = 0): string {
+  return DateTime.fromISO(instante, { zone: venueTimezone }).plus({ minutes: minutosDespues }).toFormat("yyyy-MM-dd'T'HH:mm")
 }
 
-/** «push» no le llega al cliente (no tiene app con avisos): no se ofrece. */
-export const CANALES_DE_AVISO = ['whatsapp', 'email', 'none'] as const satisfies readonly RescheduleNotificationChannel[]
+/** Los minutos de un instante a otro, como se ven en el reloj (una «sin cita» empieza con segundos); 0 si falta alguno. */
+export function minutosEntre(desde: string | null, hasta: string | null): number {
+  const minuto = (instante: string) => Math.floor(Date.parse(instante) / 60_000)
+  return desde && hasta ? minuto(hasta) - minuto(desde) : 0
+}
+
+/**
+ * hz:4088e050:D6: el «no» del SERVIDOR (409 `APPOINTMENT_TIME_CHANGED`) ya trae el horario de hoy: se enseña aunque no se pueda releer. Si
+ * la reserva que se ve es más nueva que ese «no», se queda como está.
+ */
+export function conHorarioDeHoy<R extends Pick<Reservation, 'startsAt' | 'endsAt' | 'duration' | 'updatedAt'>>(
+  reserva: R,
+  hoy: Pick<Reservation, 'startsAt' | 'endsAt' | 'updatedAt'> | undefined,
+): R {
+  if (!hoy || hoy.updatedAt < reserva.updatedAt) return reserva
+  const { startsAt, endsAt, updatedAt } = hoy
+  return { ...reserva, startsAt, endsAt, updatedAt, duration: minutosEntre(startsAt, endsAt) }
+}
+
+/**
+ * Pone en la ficha el horario de hoy. Antes suelta la consulta que ya había salido: trae la hora de antes y la regresaría al terminar. Y la
+ * vuelve a pedir: si la ficha se estaba abriendo por primera vez, sin eso se quedaría vacía.
+ */
+export async function ponerHorarioDeHoy(
+  queryClient: QueryClient,
+  venueId: string | undefined,
+  reservationId: string | undefined,
+  hoy: Parameters<typeof conHorarioDeHoy>[1],
+) {
+  const queryKey = ['reservation', venueId, reservationId]
+  await queryClient.cancelQueries({ queryKey })
+  queryClient.setQueryData<Reservation>(queryKey, prev => prev && conHorarioDeHoy(prev, hoy))
+  void queryClient.invalidateQueries({ queryKey })
+}
 
 type Contacto = {
   customer: { phone: string | null; email: string | null } | null
@@ -44,11 +75,15 @@ type Contacto = {
   guestEmail: string | null
 }
 
-/** Lo que viene marcado: el canal por el que de verdad le llega al cliente. */
-export function avisoPorOmision(r: Contacto): RescheduleNotificationChannel {
-  if (r.customer?.phone || r.guestPhone) return 'whatsapp'
-  if (r.customer?.email || r.guestEmail) return 'email'
-  return 'none'
+/**
+ * hz:b9e7d269:D2: los avisos que de verdad le llegan al cliente; el primero es el que viene marcado. «push» no se ofrece: no tiene app con
+ * avisos.
+ */
+export function avisosPosibles(r: Contacto): RescheduleNotificationChannel[] {
+  const canales: RescheduleNotificationChannel[] = []
+  if (r.customer?.phone || r.guestPhone) canales.push('whatsapp')
+  if (r.customer?.email || r.guestEmail) canales.push('email')
+  return [...canales, 'none']
 }
 
 /**
