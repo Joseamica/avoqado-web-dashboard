@@ -79,7 +79,7 @@
     "useUsual": "Usar el de siempre",
     "insertHint": "Toca un dato para agregarlo donde está el cursor. Se llena solo con lo de cada cliente.",
     "unknown": "{{dato}} no existe. Bórralo o cámbialo por uno de los datos de arriba.",
-    "changedByOther": "Otra persona cambió este mensaje mientras lo editabas. Ahora dice: «{{texto}}». Si guardas, queda el tuyo.",
+    "changed": "Este mensaje cambió mientras lo editabas. Ahora dice: «{{texto}}». Si guardas, queda el tuyo.",
     "preview": "Ejemplo, si el cliente se llama Ana:",
     "welcome": {
       "title": "Bienvenida",

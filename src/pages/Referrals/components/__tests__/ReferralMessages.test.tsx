@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ReferralMessages from '../ReferralMessages'
@@ -24,23 +24,42 @@ vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId:
 const canMock = vi.fn()
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: canMock, canAny: canMock, canAll: canMock }) }))
 const updateConfig = vi.fn()
-vi.mock('@/services/referrals.service', () => ({ default: { updateConfig: (...a: unknown[]) => updateConfig(...a) } }))
+const getConfig = vi.fn()
+vi.mock('@/services/referrals.service', () => ({
+  default: { updateConfig: (...a: unknown[]) => updateConfig(...a), getConfig: (...a: unknown[]) => getConfig(...a) },
+}))
 
 const BIENVENIDA = 'referrals-message-welcomeMessageTemplate'
 const NIVEL = 'referrals-message-tierUpMessageTemplate'
 const DE_SIEMPRE = 'Ya eres parte de {{negocio}}. Aquí tienes tu código de referido para compartir con tus amistades y tu familia.'
 
+const LLAVE = ['referrals-config', 'venue-1']
 let client: QueryClient
-const pintar = (config: Partial<ReferralProgramConfig> = {}) => {
-  client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-  const con = (c: Partial<ReferralProgramConfig>) => (
-    <QueryClientProvider client={client}>
-      <ReferralMessages venueId="venue-1" config={{ active: true, ...c }} />
-    </QueryClientProvider>
-  )
-  const vista = render(con(config))
-  return { otraVez: (c: Partial<ReferralProgramConfig>) => vista.rerender(con(c)) }
+let servidor: ReferralProgramConfig // lo que hay guardado de verdad
+const guardaEnElServidor = async (_venue: string, cambio: object) => {
+  servidor = { ...servidor, ...cambio }
+  return { ok: true }
 }
+const pierdeLaRespuesta = async (venue: string, cambio: object) => {
+  await guardaEnElServidor(venue, cambio)
+  throw new Error('Network Error')
+}
+/** La página: lee la configuración con la misma llave que `ReferralsSettings`. */
+function Pagina() {
+  const { data } = useQuery<ReferralProgramConfig>({ queryKey: LLAVE, queryFn: () => getConfig('venue-1') })
+  return <ReferralMessages venueId="venue-1" config={data!} />
+}
+const pintar = (config: Partial<ReferralProgramConfig> = {}) => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  servidor = { active: true, ...config }
+  client.setQueryData(LLAVE, servidor)
+  render(
+    <QueryClientProvider client={client}>
+      <Pagina />
+    </QueryClientProvider>,
+  )
+}
+const volverALaPestana = () => act(() => client.invalidateQueries({ queryKey: LLAVE }))
 const abrir = (cual: string) => fireEvent.click(screen.getByTestId(`${cual}-edit-btn`))
 const caja = () => screen.getByRole('textbox') as HTMLTextAreaElement
 const escribir = (value: string) => fireEvent.change(caja(), { target: { value } })
@@ -50,7 +69,8 @@ describe('ReferralMessages', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     canMock.mockReturnValue(true)
-    updateConfig.mockResolvedValue({ ok: true })
+    updateConfig.mockImplementation(guardaEnElServidor)
+    getConfig.mockImplementation(async () => servidor)
   })
 
   it('enseña el mensaje guardado, y «el de siempre» cuando no hay uno', () => {
@@ -80,12 +100,12 @@ describe('ReferralMessages', () => {
     await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument())
   })
 
-  it('sin cambiar nada no manda nada', () => {
+  it('sin cambiar nada no manda nada', async () => {
     pintar()
-    abrir(NIVEL)
+    abrir(BIENVENIDA)
     guardar()
+    await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument())
     expect(updateConfig).not.toHaveBeenCalled()
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
 
   it.each([
@@ -110,18 +130,14 @@ describe('ReferralMessages', () => {
   })
 
   it('la lista cambia al guardar, sin esperar a que se vuelva a leer', async () => {
-    pintar()
-    client.setQueryData(['referrals-config', 'venue-1'], { active: true, codePrefix: 'NORTE' })
+    pintar({ codePrefix: 'NORTE' })
     abrir(BIENVENIDA)
     escribir('Hola')
+    getConfig.mockImplementationOnce(async () => servidor).mockReturnValue(new Promise(() => {})) // sólo contesta la lectura de «Guardar»
     guardar()
-    await waitFor(() =>
-      expect(client.getQueryData(['referrals-config', 'venue-1'])).toEqual({
-        active: true,
-        codePrefix: 'NORTE',
-        welcomeMessageTemplate: 'Hola',
-      }),
-    )
+    await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument())
+    expect(screen.getByTestId(BIENVENIDA)).toHaveTextContent('Hola')
+    expect(client.getQueryData(LLAVE)).toEqual({ active: true, codePrefix: 'NORTE', welcomeMessageTemplate: 'Hola' })
   })
 
   it('si el SERVIDOR lo rechaza, dice por qué y no borra lo escrito', async () => {
@@ -149,30 +165,57 @@ describe('ReferralMessages', () => {
     expect(updateConfig).toHaveBeenCalledTimes(1)
   })
 
-  it('si otra persona lo cambia con la ventana abierta, no se borra lo que se escribe y se avisa', () => {
-    const { otraVez } = pintar()
+  it('si otra persona lo cambia con la ventana abierta, no se borra lo que se escribe y se avisa', async () => {
+    pintar()
     abrir(BIENVENIDA)
     escribir('Hola')
-    expect(screen.queryByText(/messages.changedByOther/)).not.toBeInTheDocument()
-    otraVez({ welcomeMessageTemplate: 'De otra persona' })
+    expect(screen.queryByText(/messages.changed/)).not.toBeInTheDocument()
+    servidor = { ...servidor, welcomeMessageTemplate: 'De otra persona' }
+    await volverALaPestana()
+    expect(await screen.findByText('messages.changed(texto=De otra persona)')).toBeInTheDocument()
     expect(caja()).toHaveValue('Hola')
-    expect(screen.getByText('messages.changedByOther(texto=De otra persona)')).toBeInTheDocument()
+  })
+
+  it('si otra persona lo cambió y la pantalla no se enteró, el primer «Guardar» avisa y no lo encima; el segundo sí', async () => {
+    pintar({ welcomeMessageTemplate: 'Válida el lunes' })
+    abrir(BIENVENIDA)
+    escribir('Válida el lunes. ¡Te esperamos!')
+    servidor = { ...servidor, welcomeMessageTemplate: 'Válida el viernes' }
+    guardar()
+    expect(await screen.findByText('messages.changed(texto=Válida el viernes)')).toBeInTheDocument()
+    expect(updateConfig).not.toHaveBeenCalled()
+    guardar()
+    await waitFor(() => expect(servidor.welcomeMessageTemplate).toBe('Válida el lunes. ¡Te esperamos!'))
   })
 
   it('si se pierde la respuesta, regresar al de siempre SÍ se manda: el SERVIDOR pudo guardar lo anterior', async () => {
-    updateConfig.mockRejectedValueOnce(new Error('Network Error'))
-    const { otraVez } = pintar()
-    client.setQueryData(['referrals-config', 'venue-1'], { active: true })
+    updateConfig.mockImplementationOnce(pierdeLaRespuesta)
+    pintar()
     abrir(BIENVENIDA)
     escribir('Sólo por hoy')
     guardar()
     await screen.findByText('basicsEditor.error')
-    expect(client.getQueryState(['referrals-config', 'venue-1'])?.isInvalidated).toBe(true) // la lista se vuelve a leer
-    otraVez({ welcomeMessageTemplate: 'Sólo por hoy' })
-    expect(screen.queryByText(/messages.changedByOther/)).not.toBeInTheDocument() // es lo suyo, no de otra persona
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    expect(screen.queryByText(/messages.changed/)).not.toBeInTheDocument() // lo guardado es justo lo que está escrito
     fireEvent.click(screen.getByText('messages.useUsual'))
     guardar()
-    await waitFor(() => expect(updateConfig).toHaveBeenLastCalledWith('venue-1', { welcomeMessageTemplate: '' }))
+    await waitFor(() => expect(servidor.welcomeMessageTemplate).toBe(''))
+  })
+
+  it('tras una respuesta perdida, cerrar y reabrir antes de que se vuelva a leer no deja pasar un «ya está» falso', async () => {
+    updateConfig.mockImplementationOnce(pierdeLaRespuesta)
+    pintar()
+    abrir(BIENVENIDA)
+    escribir('Último día')
+    getConfig.mockImplementationOnce(async () => servidor).mockReturnValueOnce(new Promise(() => {})) // la relectura no llega
+    guardar()
+    await screen.findByText('basicsEditor.error')
+    fireEvent.keyDown(caja(), { key: 'Escape' })
+    abrir(BIENVENIDA)
+    guardar() // sin tocar nada: en pantalla está el de siempre
+    expect(await screen.findByText('messages.changed(texto=Último día)')).toBeInTheDocument()
+    guardar()
+    await waitFor(() => expect(servidor.welcomeMessageTemplate).toBe(''))
   })
 
   it('sin permiso para configurar se leen, pero no hay «Editar»', () => {

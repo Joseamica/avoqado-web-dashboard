@@ -57,30 +57,41 @@ function MessageEditor({ venueId, campo, inicial, onClose }: { venueId: string; 
   const caja = useRef<HTMLTextAreaElement>(null)
   const { clave, siempre, datos } = MENSAJES[campo]
 
-  // Lo que había al ABRIR y, después, lo que esta ventana mandó: con la respuesta perdida, el SERVIDOR pudo guardarlo.
-  const [conocidos, setConocidos] = useState([inicial])
+  const [alAbrir] = useState(inicial)
   const [texto, setTexto] = useState(inicial || siempre)
   const limpio = texto.trim()
   const nuevo = limpio === siempre ? '' : limpio
   const malo = desconocido(campo, nuevo)
 
   const llave = ['referrals-config', venueId]
+  const enviando = useRef(false) // `isPending` llega un instante tarde para un doble clic
   const mutation = useMutation({
-    mutationFn: () => referralsService.updateConfig(venueId, { [campo]: nuevo }),
-    onSuccess: () => {
+    // Primero lee lo que hay HOY: otra persona pudo cambiarlo, o un guardado que «falló» sí pudo llegar. Si no es lo que dice la
+    // pantalla, no lo encima: sale el aviso y la persona decide.
+    mutationFn: async () => {
+      const hoy = await referralsService.getConfig(venueId)
+      queryClient.setQueryData(llave, hoy)
+      const guardado = hoy[campo] || ''
+      if (guardado !== inicial && guardado !== nuevo) return false
+      if (guardado !== nuevo) await referralsService.updateConfig(venueId, { [campo]: nuevo })
+      return true
+    },
+    onSuccess: listo => {
+      if (!listo) return
       toast({ title: t('basicsEditor.success') })
       queryClient.setQueryData<ReferralProgramConfig>(llave, actual => actual && { ...actual, [campo]: nuevo })
       onClose()
     },
     onSettled: () => {
+      enviando.current = false
       queryClient.invalidateQueries({ queryKey: llave }) // también si falló: quizá sí se guardó
     },
   })
   const error = mutation.error as { response?: { data?: { message?: string; error?: string } } } | null
 
   const guardar = () => {
-    if (conocidos.length === 1 && nuevo === inicial) return onClose()
-    setConocidos([...conocidos, nuevo]) // y al repintar apaga el botón antes de un segundo clic
+    if (enviando.current) return
+    enviando.current = true
     mutation.mutate()
   }
 
@@ -110,9 +121,9 @@ function MessageEditor({ venueId, campo, inicial, onClose }: { venueId: string; 
             {error.response?.data?.message || error.response?.data?.error || t('basicsEditor.error')}
           </p>
         )}
-        {!conocidos.includes(inicial) && (
+        {inicial !== alAbrir && inicial !== nuevo && (
           <p role="status" className="text-sm rounded-xl border border-input bg-muted p-3 break-words">
-            {t('messages.changedByOther', { texto: inicial || siempre })}
+            {t('messages.changed', { texto: inicial || siempre })}
           </p>
         )}
         <section className="rounded-2xl border border-input bg-card p-4 sm:p-6 space-y-3">
