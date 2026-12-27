@@ -107,7 +107,7 @@ export function DeleteCustomerDialog({ venueId, customerId, name, open, onOpenCh
                   <p>{t('delete.blockedIntro')}</p>
                   <ul className="space-y-2">
                     {frenos.map(f => (
-                      <li key={f.tipo} className="flex gap-2 text-foreground">
+                      <li key={f.texto} className="flex gap-2 text-foreground">
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
                         <span>{f.texto}</span>
                       </li>
