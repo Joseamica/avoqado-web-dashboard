@@ -5,11 +5,12 @@
  * Ahora esa desconexión recrea el socket (las pantallas vuelven a unirse a sus salas), con tope anti-bucle.
  */
 import { act, render as pintar } from '@testing-library/react'
+import { useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Handler = (...args: unknown[]) => void
-const sockets: Array<{ handlers: Record<string, Handler>; disconnect: ReturnType<typeof vi.fn>; active: boolean }> = []
+const sockets: Array<{ handlers: Record<string, Handler>; disconnect: ReturnType<typeof vi.fn>; active: boolean; connected: boolean }> = []
 
 vi.mock('socket.io-client', () => ({
   io: vi.fn(() => {
@@ -22,6 +23,7 @@ vi.mock('socket.io-client', () => ({
       disconnect: vi.fn(),
       // socket.io: `active === false` ⇒ el servidor rechazó y ya no reintenta solo.
       active: false,
+      connected: false,
     }
     sockets.push(s)
     return s
@@ -70,6 +72,50 @@ describe('SocketProvider · desconexión hecha por el servidor', () => {
     act(() => reconectar())
     expect(sockets).toHaveLength(2)
     expect(sockets[0].disconnect).toHaveBeenCalled()
+  })
+
+  // hz:nube0000:na9ffc0c (Codex r1 #1 y #2): al terminar de abrir una sucursal, lo que el SERVIDOR rechazó se vuelve a intentar; lo sano no.
+  describe('`asegurarConexion`', () => {
+    let asegurar = () => {}
+    const Pantalla = () => {
+      const { asegurarConexion } = useSocket()
+      // La de la primera pintada: quien la pidió ya no está montado cuando el SERVIDOR contesta.
+      useState(() => (asegurar = asegurarConexion))
+      return null
+    }
+    beforeEach(() => {
+      render(
+        <SocketProvider>
+          <Pantalla />
+        </SocketProvider>,
+      )
+    })
+
+    it('🔴 rechazada: abre otra, y si también la rechazan insiste', () => {
+      act(() => sockets[0].handlers.connect_error(new Error('la base no responde')))
+      act(() => asegurar())
+      expect(sockets).toHaveLength(2)
+      act(() => sockets[1].handlers.connect_error(new Error('la base no responde')))
+      act(() => vi.advanceTimersByTime(1_500))
+      expect(sockets).toHaveLength(3)
+    })
+
+    it('🔴 todavía conectando: no abre otra, y si acaba rechazada insiste', () => {
+      sockets[0].active = true
+      act(() => asegurar())
+      expect(sockets).toHaveLength(1)
+      sockets[0].active = false
+      act(() => sockets[0].handlers.connect_error(new Error('la base no responde')))
+      act(() => vi.advanceTimersByTime(1_500))
+      expect(sockets).toHaveLength(2)
+    })
+
+    it('conectada: no hace nada', () => {
+      Object.assign(sockets[0], { active: true, connected: true })
+      act(() => asegurar())
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(sockets).toHaveLength(1)
+    })
   })
 
   it('una caída de RED no recrea nada: de eso ya se encarga la reconexión de socket.io (regresión)', () => {

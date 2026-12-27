@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { UNSAFE_DataRouterContext as DataRouterContext, useNavigate } from 'react-router-dom'
 import { ToastAction } from '@/components/ui/toast'
 import { useAuth } from '@/context/AuthContext'
+import { useSocket } from '@/context/SocketContext'
 import { impersonationStatusQuery, impersonationStatusQueryKey } from '@/hooks/use-impersonation'
 import { useToast } from '@/hooks/use-toast'
 import * as authService from '@/services/auth.service'
@@ -28,6 +29,7 @@ export function useOpenVenue() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { getVenueBySlug, getVenueBasePath } = useAuth()
+  const { asegurarConexion } = useSocket()
   // El router y no `useLocation`: cuando falla el cambio, la pantalla que lo pidió ya no está montada.
   const router = useContext(DataRouterContext)?.router
 
@@ -51,7 +53,9 @@ export function useOpenVenue() {
     cambioEnCurso = cambioEnCurso
       .then(enVerComo)
       .then(async soloVer => {
-        if (!soloVer) await authService.switchVenue(id, { timeout: 20_000 })
+        if (soloVer) return
+        await authService.switchVenue(id, { timeout: 20_000 })
+        asegurarConexion()
       })
       .catch(() => {
         if (!sigueEnElla()) return

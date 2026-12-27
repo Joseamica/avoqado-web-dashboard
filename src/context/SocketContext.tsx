@@ -10,6 +10,8 @@ interface SocketContextType {
   leaveVenueRoom: (venueId: string) => void
   /** Abre otra conexión con las cookies de ahora: el SERVIDOR identifica cada una una sola vez, al abrirse (hz:99e19f75:D15). */
   reconectar: () => void
+  /** Si no está conectada (el SERVIDOR la rechazó o sigue en eso), insiste; una conexión sana no se toca. */
+  asegurarConexion: () => void
 }
 
 // Recuperación tras una desconexión hecha por el servidor (ver SocketProvider).
@@ -23,6 +25,7 @@ const SocketContext = createContext<SocketContextType>({
   joinVenueRoom: () => {},
   leaveVenueRoom: () => {},
   reconectar: () => {},
+  asegurarConexion: () => {},
 })
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -42,6 +45,8 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
   const intento = useRef(0)
   const recreaciones = useRef<number[]>([])
   const pendiente = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // La conexión de ahora, para quien pregunta cuando la pantalla que lo pidió ya no está montada.
+  const actual = useRef<Socket | null>(null)
   const { isAuthenticated, isLoading, activeVenue } = useAuth()
   // La que se VE, no la de la sesión: ésa puede ser otra (hz:nube0000:na9ffc0c). Fuera de una sucursal, la última que se vio.
   const { venueId: venueDeLaRuta } = useVenueDeLaRuta()
@@ -150,6 +155,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
     })
 
     setSocket(socketInstance)
+    actual.current = socketInstance
 
     // Clean up on unmount
     return () => {
@@ -157,6 +163,13 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
       socketInstance.disconnect()
     }
   }, [socketUrl, isAuthenticated, isLoading, generacion, venueId])
+
+  const asegurarConexion = () => {
+    if (actual.current?.connected) return
+    recuperando.current = true
+    intento.current = 0
+    if (!actual.current?.active) setGeneracion(g => g + 1)
+  }
 
   // Join a venue-specific room
   const joinVenueRoom = (venueId: string) => {
@@ -180,6 +193,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
         joinVenueRoom,
         leaveVenueRoom,
         reconectar: () => setGeneracion(g => g + 1),
+        asegurarConexion,
       }}
     >
       {children}
