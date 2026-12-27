@@ -53,7 +53,10 @@ export function conHorarioDeHoy<R extends Pick<Reservation, 'startsAt' | 'endsAt
   return { ...reserva, startsAt, endsAt, updatedAt, duration: minutosEntre(startsAt, endsAt) }
 }
 
-/** Pone en la ficha el horario de hoy. Antes suelta la consulta que ya había salido: trae la hora de antes y la regresaría al terminar. */
+/**
+ * Pone en la ficha el horario de hoy. Antes suelta la consulta que ya había salido: trae la hora de antes y la regresaría al terminar. Y la
+ * vuelve a pedir: si la ficha se estaba abriendo por primera vez, sin eso se quedaría vacía.
+ */
 export async function ponerHorarioDeHoy(
   queryClient: QueryClient,
   venueId: string | undefined,
@@ -63,6 +66,7 @@ export async function ponerHorarioDeHoy(
   const queryKey = ['reservation', venueId, reservationId]
   await queryClient.cancelQueries({ queryKey })
   queryClient.setQueryData<Reservation>(queryKey, prev => prev && conHorarioDeHoy(prev, hoy))
+  void queryClient.invalidateQueries({ queryKey })
 }
 
 /** «push» no le llega al cliente (no tiene app con avisos): no se ofrece. */

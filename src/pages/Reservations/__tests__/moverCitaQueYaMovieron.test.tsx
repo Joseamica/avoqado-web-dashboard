@@ -2,7 +2,7 @@
  * hz:4088e050:D6 — arrastrar una cita en el calendario manda el horario que se veía al arrastrarla. Si alguien ya la había movido, el SERVIDOR
  * no guarda: se dice cómo está hoy, se cierra la pregunta y el calendario se relee.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -102,3 +102,50 @@ it.each([
   await new Promise(r => setTimeout(r, 20))
   expect(qc.getQueryData(ficha)).toMatchObject(hoy)
 })
+
+it.each([
+  ['se movió', 200],
+  ['ya la habían movido', 409],
+])(
+  '🔴 %s mientras su ficha se estaba abriendo por primera vez: la ficha se vuelve a leer y no se queda vacía (Codex r6 #8)',
+  async (_caso, status) => {
+    const hoy = { startsAt: '2030-01-15T16:15:00.000Z', endsAt: '2030-01-15T17:15:00.000Z', updatedAt: '2030-01-15T11:00:00.000Z' }
+    let responde = () => {}
+    api.post.mockReturnValue(
+      new Promise((si, no) => {
+        responde = () =>
+          status === 200
+            ? si({ data: { ...CITA, ...hoy } })
+            : no({ response: { status, data: { code: 'APPOINTMENT_TIME_CHANGED', message: 'Ya la habían movido.', details: hoy } } })
+      }),
+    )
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ReservationCalendar />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const cita = (await screen.findByText('Ana')).closest('[data-reservation]') as HTMLElement
+    fireEvent.mouseDown(cita, { clientX: 10, clientY: 100 })
+    fireEvent.mouseMove(document, { clientX: 10, clientY: 420 })
+    fireEvent.mouseUp(document, { clientX: 10, clientY: 420 })
+    const pregunta = await screen.findByRole('alertdialog')
+    fireEvent.click(Array.from(pregunta.querySelectorAll('button')).pop()!)
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+
+    // Mientras se guarda, RECEPCIÓN abre la ficha: su primera consulta sigue en camino cuando contesta el movimiento.
+    const leer = vi
+      .fn()
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue({ ...CITA, ...hoy })
+    const ficha = new QueryObserver(qc, { queryKey: ['reservation', 'v1', 'r1'], queryFn: leer })
+    const cerrar = ficha.subscribe(() => {})
+    responde()
+
+    await waitFor(() => expect(toast).toHaveBeenCalled())
+    await waitFor(() => expect(ficha.getCurrentResult().data).toMatchObject(hoy))
+    cerrar()
+  },
+)
