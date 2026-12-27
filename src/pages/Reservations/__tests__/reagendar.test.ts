@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { avisoPorOmision, CANALES_DE_AVISO, conHorarioDeHoy, horaDelNegocioAUtc, horaQueNoExiste } from '../reagendar'
+import { avisosPosibles, conHorarioDeHoy, horaDelNegocioAUtc, horaQueNoExiste } from '../reagendar'
 
 // Encargo e781ce: «Reagendar» mandaba la hora del `<input type="datetime-local">` sin zona y el
 // SERVIDOR la leía en UTC: la cita quedaba 6 h antes en México.
@@ -46,26 +46,24 @@ it('hz:4088e050:D6: el horario de hoy entra en la reserva, salvo que la que se v
   expect(conHorarioDeHoy(vista, undefined)).toBe(vista)
 })
 
-describe('avisoPorOmision', () => {
+// hz:b9e7d269:D2: sólo lo que de verdad le llega («push» no le llega a nadie); el primero es el que viene marcado.
+describe('avisosPosibles', () => {
   const base = { customer: null, guestPhone: null, guestEmail: null }
 
-  it('con teléfono, WhatsApp', () => {
-    expect(avisoPorOmision({ ...base, guestPhone: '+5215551234567', guestEmail: 'a@b.com' })).toBe('whatsapp')
-    expect(avisoPorOmision({ ...base, customer: { phone: '+5215551234567', email: null } })).toBe('whatsapp')
+  it('con teléfono y correo, los dos, y viene marcado WhatsApp', () => {
+    expect(avisosPosibles({ ...base, guestPhone: '+5215551234567', guestEmail: 'a@b.com' })).toEqual(['whatsapp', 'email', 'none'])
   })
 
-  it('sin teléfono y con correo, correo', () => {
-    expect(avisoPorOmision({ ...base, guestEmail: 'a@b.com' })).toBe('email')
-    expect(avisoPorOmision({ ...base, customer: { phone: null, email: 'a@b.com' } })).toBe('email')
+  it('sólo con teléfono, no ofrece correo', () => {
+    expect(avisosPosibles({ ...base, customer: { phone: '+5215551234567', email: null } })).toEqual(['whatsapp', 'none'])
+  })
+
+  it('sólo con correo, no ofrece WhatsApp', () => {
+    expect(avisosPosibles({ ...base, guestEmail: 'a@b.com' })).toEqual(['email', 'none'])
+    expect(avisosPosibles({ ...base, customer: { phone: null, email: 'a@b.com' } })).toEqual(['email', 'none'])
   })
 
   it('sin teléfono ni correo, sin aviso', () => {
-    expect(avisoPorOmision(base)).toBe('none')
-  })
-})
-
-describe('CANALES_DE_AVISO', () => {
-  it('ya no ofrece «push», que no le llega a nadie', () => {
-    expect(CANALES_DE_AVISO).toEqual(['whatsapp', 'email', 'none'])
+    expect(avisosPosibles(base)).toEqual(['none'])
   })
 })

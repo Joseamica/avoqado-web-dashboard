@@ -347,6 +347,7 @@
         "email": "Correo electrónico",
         "none": "Sin notificación"
       },
+      "noContact": "No tiene teléfono ni correo guardados: avísale tú del cambio.",
       "customMessageLabel": "Mensaje personalizado (opcional)",
       "customMessagePlaceholder": "Ej. Disculpa el cambio, te esperamos."
     },

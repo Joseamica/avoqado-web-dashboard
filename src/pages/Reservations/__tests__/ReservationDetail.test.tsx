@@ -1131,13 +1131,23 @@ describe('ReservationDetail — Reagendar', () => {
     )
   })
 
-  it('ya no ofrece «Notificación push» y, sin teléfono, viene marcado el correo', async () => {
+  it('ya no ofrece «Notificación push» y, sin teléfono, viene marcado el correo y no se ofrece WhatsApp', async () => {
     mockReservation = { ...createTestReservation('CONFIRMED'), guestPhone: null }
     await abrirReagendar()
     expect(screen.queryByText('detail.reschedule.channels.push')).toBeNull()
-    expect(screen.getByText('detail.reschedule.channels.whatsapp')).toBeDefined()
+    expect(screen.queryByText('detail.reschedule.channels.whatsapp')).toBeNull()
+    expect(screen.queryByText('detail.reschedule.noContact')).toBeNull()
     const correo = document.getElementById('reschedule-channel-email')
     expect(correo?.getAttribute('data-state')).toBe('checked')
+  })
+
+  // hz:b9e7d269:D2: se podía elegir WhatsApp, salía «Reservación reagendada» y al cliente no le llegaba nada.
+  it('🔴 sin teléfono ni correo sólo queda «Sin notificación», y dice por qué', async () => {
+    mockReservation = { ...createTestReservation('CONFIRMED'), guestPhone: null, guestEmail: null }
+    await abrirReagendar()
+    expect(screen.getAllByRole('radio')).toHaveLength(1)
+    expect(document.getElementById('reschedule-channel-none')?.getAttribute('data-state')).toBe('checked')
+    expect(screen.getByText('detail.reschedule.noContact')).toBeDefined()
   })
 
   // Medido en el banco (16-nov): un doble clic mandaba dos POST y dos WhatsApp al cliente.

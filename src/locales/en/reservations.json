@@ -346,6 +346,7 @@
         "email": "Email",
         "none": "No notification"
       },
+      "noContact": "No phone or email on file: let them know about the change yourself.",
       "customMessageLabel": "Custom message (optional)",
       "customMessagePlaceholder": "e.g. Sorry for the change, see you soon."
     },

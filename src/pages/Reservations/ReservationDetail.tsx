@@ -55,8 +55,7 @@ import { avisoSinGuardar } from './avisoDeDevolucion'
 import { comoQuedo, depositoAlCancelar, depositoAlNoVenir, palabraDelDeposito, useDestino, yaContestada } from './destinoDelDeposito'
 import { useMesaDelGiro } from './mesa-del-giro'
 import {
-  avisoPorOmision,
-  CANALES_DE_AVISO,
+  avisosPosibles,
   claveDeDuda,
   dudaYaResuelta,
   horaDelNegocio,
@@ -610,7 +609,7 @@ function FichaDeReserva() {
                   return
                 }
                 // Viene marcado el canal por el que de verdad le llega: WhatsApp, correo o, sin datos, ninguno.
-                setRescheduleChannel(avisoPorOmision(reservation))
+                setRescheduleChannel(avisosPosibles(reservation)[0])
                 setHorarioAlReagendar(reservation)
                 setRescheduleStart(horaDelNegocio(reservation.startsAt, venueTimezone))
                 setRescheduleEnd(horaDelNegocio(reservation.endsAt, venueTimezone))
@@ -1132,7 +1131,7 @@ function FichaDeReserva() {
               onValueChange={v => setRescheduleChannel(v as RescheduleNotificationChannel)}
               className="grid grid-cols-1 sm:grid-cols-2 gap-2"
             >
-              {CANALES_DE_AVISO.map(channel => (
+              {avisosPosibles(reservation).map(channel => (
                 <label
                   key={channel}
                   htmlFor={`reschedule-channel-${channel}`}
@@ -1143,6 +1142,9 @@ function FichaDeReserva() {
                 </label>
               ))}
             </RadioGroup>
+            {avisosPosibles(reservation)[0] === 'none' && (
+              <p className="text-sm text-muted-foreground">{t('detail.reschedule.noContact')}</p>
+            )}
           </div>
           {rescheduleChannel !== 'none' && (
             <div className="space-y-2">

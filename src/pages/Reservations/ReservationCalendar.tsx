@@ -48,7 +48,7 @@ import type { Reservation, ReservationSettings, ReservationStatus, RescheduleNot
 
 import { BotonGuardarReserva, CreateReservationForm, useGuardandoReserva } from './CreateReservation'
 import { useMesaDelGiro } from './mesa-del-giro'
-import { avisoPorOmision, CANALES_DE_AVISO, ponerHorarioDeHoy } from './reagendar'
+import { avisosPosibles, ponerHorarioDeHoy } from './reagendar'
 import { CreateClassSessionDialog } from './components/CreateClassSessionDialog'
 import { EditClassSessionDialog } from './components/EditClassSessionDialog'
 import { useClaseDelEnlace } from './useClaseDelEnlace'
@@ -576,7 +576,7 @@ export default function ReservationCalendar() {
 
       if (drag.kind === 'cita') {
         const cita = session as Reservation
-        setMoverCita({ cita, startsAt: newStart.toUTC().toISO()!, endsAt: newEnd.toUTC().toISO()!, canal: avisoPorOmision(cita) })
+        setMoverCita({ cita, startsAt: newStart.toUTC().toISO()!, endsAt: newEnd.toUTC().toISO()!, canal: avisosPosibles(cita)[0] })
         return
       }
       dragUpdateMutation.mutate({
@@ -691,11 +691,6 @@ export default function ReservationCalendar() {
       )
     },
   })
-  // Sólo se ofrece el aviso que de verdad le llega: WhatsApp con teléfono, correo con email.
-  const canalPosible = (cita: Reservation, canal: RescheduleNotificationChannel) =>
-    canal === 'none' ||
-    (canal === 'whatsapp' && !!(cita.customer?.phone || cita.guestPhone)) ||
-    (canal === 'email' && !!(cita.customer?.email || cita.guestEmail))
   const confirmarMoverCita = () => {
     if (!moverCita || moviendoCita.current) return
     moviendoCita.current = true // un doble clic mandaba dos avisos al cliente en «Reagendar» (16-nov)
@@ -963,7 +958,8 @@ export default function ReservationCalendar() {
                   ))}
                   {(hiddenServiceCount > 0 || modifiers.length > 0) && (
                     <div className="truncate leading-tight opacity-75">
-                      {hiddenServiceCount > 0 && t('calendar.moreServices', { count: hiddenServiceCount, defaultValue: `+${hiddenServiceCount} más` })}
+                      {hiddenServiceCount > 0 &&
+                        t('calendar.moreServices', { count: hiddenServiceCount, defaultValue: `+${hiddenServiceCount} más` })}
                       {hiddenServiceCount > 0 && modifiers.length > 0 && ' · '}
                       {modifiers.length > 0 && `+${modifiers.length}`}
                     </div>
@@ -1233,9 +1229,7 @@ export default function ReservationCalendar() {
     return (
       <div key={col.key} className="relative border-l border-border/30 flex-1 min-w-[160px]">
         {/* Column header — staff name or table number */}
-        <div
-          className={`sticky top-0 z-10 border-b border-border px-2 py-1 text-center ${dayIsToday ? 'bg-primary/5' : 'bg-background'}`}
-        >
+        <div className={`sticky top-0 z-10 border-b border-border px-2 py-1 text-center ${dayIsToday ? 'bg-primary/5' : 'bg-background'}`}>
           <div className="text-sm font-medium truncate">{col.headerLabel}</div>
           <div className="text-xs text-muted-foreground">{total}</div>
         </div>
@@ -1419,11 +1413,7 @@ export default function ReservationCalendar() {
                       className={`cursor-pointer ${agrupado === mode ? 'font-bold bg-accent' : ''}`}
                       onClick={() => setGroupBy(mode)}
                     >
-                      {mode === 'none'
-                        ? t('calendar.groupBy.none')
-                        : mode === 'staff'
-                          ? t('calendar.groupBy.staff')
-                          : mesa.palabra}
+                      {mode === 'none' ? t('calendar.groupBy.none') : mode === 'staff' ? t('calendar.groupBy.staff') : mesa.palabra}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -1697,7 +1687,7 @@ export default function ReservationCalendar() {
                   onValueChange={v => setMoverCita(m => (m ? { ...m, canal: v as RescheduleNotificationChannel } : m))}
                   className="grid grid-cols-1 gap-2"
                 >
-                  {CANALES_DE_AVISO.filter(canal => canalPosible(moverCita.cita, canal)).map(canal => (
+                  {avisosPosibles(moverCita.cita).map(canal => (
                     <label
                       key={canal}
                       htmlFor={`mover-cita-${canal}`}
@@ -1708,6 +1698,9 @@ export default function ReservationCalendar() {
                     </label>
                   ))}
                 </RadioGroup>
+                {avisosPosibles(moverCita.cita)[0] === 'none' && (
+                  <p className="text-sm text-muted-foreground">{t('detail.reschedule.noContact')}</p>
+                )}
               </div>
             )}
             <AlertDialogFooter>

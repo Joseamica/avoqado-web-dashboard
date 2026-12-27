@@ -69,20 +69,21 @@ export async function ponerHorarioDeHoy(
   void queryClient.invalidateQueries({ queryKey })
 }
 
-/** «push» no le llega al cliente (no tiene app con avisos): no se ofrece. */
-export const CANALES_DE_AVISO = ['whatsapp', 'email', 'none'] as const satisfies readonly RescheduleNotificationChannel[]
-
 type Contacto = {
   customer: { phone: string | null; email: string | null } | null
   guestPhone: string | null
   guestEmail: string | null
 }
 
-/** Lo que viene marcado: el canal por el que de verdad le llega al cliente. */
-export function avisoPorOmision(r: Contacto): RescheduleNotificationChannel {
-  if (r.customer?.phone || r.guestPhone) return 'whatsapp'
-  if (r.customer?.email || r.guestEmail) return 'email'
-  return 'none'
+/**
+ * hz:b9e7d269:D2: los avisos que de verdad le llegan al cliente; el primero es el que viene marcado. «push» no se ofrece: no tiene app con
+ * avisos.
+ */
+export function avisosPosibles(r: Contacto): RescheduleNotificationChannel[] {
+  const canales: RescheduleNotificationChannel[] = []
+  if (r.customer?.phone || r.guestPhone) canales.push('whatsapp')
+  if (r.customer?.email || r.guestEmail) canales.push('email')
+  return [...canales, 'none']
 }
 
 /**
