@@ -45,6 +45,7 @@ import ReservationCalendar from '../ReservationCalendar'
 const lecturas = () => api.get.mock.calls.filter(([url]) => /reservations\/calendar/.test(url)).length
 
 beforeEach(() => {
+  vi.clearAllMocks()
   // jsdom no lo tiene: se suelta sobre la columna del día.
   document.elementsFromPoint = () => [...document.querySelectorAll('[data-day-key]')]
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-15T12:00:00.000Z') })
@@ -54,11 +55,25 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-it('🔴 ya la habían movido: manda lo que se veía, lo dice, cierra la pregunta y relee', async () => {
-  const texto = 'Ya la habían movido: ahora es mar 15 de ene, 10:15 a 11:15.'
-  api.post.mockRejectedValue({ response: { status: 409, data: { code: 'APPOINTMENT_TIME_CHANGED', message: texto } } })
+it.each([
+  [
+    'ya la habían movido: manda lo que se veía, lo dice, cierra la pregunta y relee',
+    'Ya la habían movido: ahora es mar 15 de ene, 10:15 a 11:15.',
+  ],
+  ['se movió: su ficha también enseña la hora nueva', 'toasts.rescheduleSuccess'],
+])('🔴 %s', async (_caso, texto) => {
+  const hoy = { startsAt: '2030-01-15T16:15:00.000Z', endsAt: '2030-01-15T17:15:00.000Z', updatedAt: '2030-01-15T11:00:00.000Z' }
+  if (texto === 'toasts.rescheduleSuccess') api.post.mockResolvedValue({ data: { ...CITA, ...hoy } })
+  else api.post.mockRejectedValue({ response: { status: 409, data: { code: 'APPOINTMENT_TIME_CHANGED', message: texto, details: hoy } } })
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // Su ficha ya se había abierto, y otra consulta suya salió antes del cambio (Codex r5 #2).
+  const ficha = ['reservation', 'v1', 'r1']
+  const antes = { ...CITA, updatedAt: '2030-01-15T10:00:00.000Z' }
+  qc.setQueryData(ficha, antes)
+  let contesta = (_: unknown) => {}
+  void qc.fetchQuery({ queryKey: ficha, queryFn: () => new Promise(si => (contesta = si)) }).catch(() => {})
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={qc}>
       <MemoryRouter>
         <ReservationCalendar />
       </MemoryRouter>
@@ -83,4 +98,7 @@ it('🔴 ya la habían movido: manda lo que se veía, lo dice, cierra la pregunt
   expect(api.post.mock.calls[0][1].startsAt).not.toBe(CITA.startsAt)
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   await waitFor(() => expect(lecturas()).toBeGreaterThan(leidas))
+  contesta(antes)
+  await new Promise(r => setTimeout(r, 20))
+  expect(qc.getQueryData(ficha)).toMatchObject(hoy)
 })

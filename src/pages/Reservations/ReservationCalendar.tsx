@@ -48,7 +48,7 @@ import type { Reservation, ReservationSettings, ReservationStatus, RescheduleNot
 
 import { BotonGuardarReserva, CreateReservationForm, useGuardandoReserva } from './CreateReservation'
 import { useMesaDelGiro } from './mesa-del-giro'
-import { avisoPorOmision, CANALES_DE_AVISO } from './reagendar'
+import { avisoPorOmision, CANALES_DE_AVISO, ponerHorarioDeHoy } from './reagendar'
 import { CreateClassSessionDialog } from './components/CreateClassSessionDialog'
 import { EditClassSessionDialog } from './components/EditClassSessionDialog'
 import { useClaseDelEnlace } from './useClaseDelEnlace'
@@ -661,13 +661,15 @@ export default function ReservationCalendar() {
         expectedStartsAt: m.cita.startsAt,
         expectedEndsAt: m.cita.endsAt,
       }),
-    onSuccess: () => {
+    onSuccess: (hoy, { cita }) => {
       toast({ title: t('toasts.rescheduleSuccess') })
       setMoverCita(null)
+      // Su ficha, si ya se había abierto, enseña lo mismo que el calendario.
+      void ponerHorarioDeHoy(queryClient, venueId!, cita.id, hoy)
       queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any) => {
+    onError: (error: any, { cita }) => {
       // Si la respuesta se perdió, el SERVIDOR pudo haberla movido: se vuelve a leer el calendario para enseñar dónde quedó
       // de verdad, y se cierra la ventana para no repetirlo a ciegas.
       setMoverCita(null)
@@ -679,6 +681,7 @@ export default function ReservationCalendar() {
         toast({ title: tGcal('reservationBusyError'), variant: 'destructive' })
         return
       }
+      if (code === 'APPOINTMENT_TIME_CHANGED') void ponerHorarioDeHoy(queryClient, venueId!, cita.id, error.response.data.details)
       toast(
         esRespuestaDudosa(error)
           ? { title: t('detail.unknownOutcome') }

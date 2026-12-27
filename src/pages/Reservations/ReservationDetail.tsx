@@ -58,12 +58,12 @@ import {
   avisoPorOmision,
   CANALES_DE_AVISO,
   claveDeDuda,
-  conHorarioDeHoy,
   dudaYaResuelta,
   horaDelNegocio,
   horaDelNegocioAUtc,
   horaQueNoExiste,
   minutosEntre,
+  ponerHorarioDeHoy,
 } from './reagendar'
 
 import { AnticipoCard } from './components/AnticipoCard'
@@ -439,12 +439,7 @@ function FichaDeReserva() {
       if (code === 'APPOINTMENT_TIME_CHANGED') {
         toast({ title: message })
         setShowRescheduleDialog(false)
-        // Una consulta que salió antes trae la hora de antes: se suelta, para que no la regrese al terminar.
-        await queryClient.cancelQueries({ queryKey: ['reservation', venueId, reservationId] })
-        queryClient.setQueryData<Reservation>(
-          ['reservation', venueId, reservationId],
-          prev => prev && conHorarioDeHoy(prev, error.response.data.details),
-        )
+        await ponerHorarioDeHoy(queryClient, venueId, reservationId, error.response.data.details)
         releerTodo(reservationId!)
         return
       }
