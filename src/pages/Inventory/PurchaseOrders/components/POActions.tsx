@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import { useAccess } from '@/hooks/use-access'
 import {
   guardadoSinConfirmar,
@@ -63,7 +64,7 @@ export function POActions({
 }: POActionsProps) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const navigate = useNavigate()
-  const { venueId, fullBasePath } = useCurrentVenue()
+  const { venue, venueId, fullBasePath } = useCurrentVenue()
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const candadoDeCancelar = useCandado()
@@ -335,7 +336,7 @@ export function POActions({
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `PO-${purchaseOrder.orderNumber}-${new Date().toISOString().split('T')[0]}.csv`
+    link.download = `PO-${purchaseOrder.orderNumber}-${hoyParaArchivo(venue?.timezone)}.csv`
     link.click()
     URL.revokeObjectURL(url)
     toast({ description: t('actions.csvDownloaded', { defaultValue: 'CSV descargado' }) })
