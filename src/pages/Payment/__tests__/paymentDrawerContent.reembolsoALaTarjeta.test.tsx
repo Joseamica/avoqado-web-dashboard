@@ -46,9 +46,14 @@ const anotar = (pesos: number, id: string) =>
 
 vi.mock('@/api', () => ({
   default: {
-    get: async (url: string) => {
+    get: async (url: string, config?: { timeout?: number }) => {
       if (url.endsWith('/refunds')) {
-        await s.lento
+        await Promise.race([
+          s.lento,
+          ...(s.lento && config?.timeout
+            ? [new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })), config.timeout))]
+            : []),
+        ])
         return { data: { data: [...s.refunds], devolucionesDelFolio: s.refunds.map(r => r.id) } }
       }
       if (url.endsWith('/receipts')) return { data: [] }
@@ -467,5 +472,21 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
       [15000, []],
       [5000, ['de-otra-caja']],
     ])
+  })
+
+  it('🔴 si esa relectura se queda sin respuesta, «Emitir reembolso» se vuelve a prender solo', async () => {
+    s.cardRefund = false
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    montar()
+    await abrirVentana(user)
+    anotar(100, 'de-otra-caja')
+    await llenar(user, '150')
+    s.lento = new Promise<void>(() => {}) // la red se quedó muda
+    await tocar(user, 'Anotar reembolso de $150.00')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await itemDeReembolso(user)).toHaveAttribute('aria-disabled', 'true')
+    await act(() => vi.advanceTimersByTimeAsync(25_000))
+    expect(screen.getByRole('menuitem', { name: 'Emitir reembolso' })).not.toHaveAttribute('aria-disabled')
   })
 })
