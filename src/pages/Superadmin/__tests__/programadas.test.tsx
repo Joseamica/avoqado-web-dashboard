@@ -254,6 +254,7 @@ describe('Tarifas por Venue', () => {
   it('«Editar la de hoy» corrige ésa, sin poder moverle la fecha, y manda sólo lo que se tocó', async () => {
     await elegir('Editar la de hoy')
     expect(document.querySelector('input[type="date"]')).toBeNull()
+    expect(within(screen.getByRole('dialog')).getAllByRole('heading', { level: 2 })).toHaveLength(1)
     expect(campo('creditRate').value).toBe('3.00')
     expect(botonGuardar()).toBeDisabled()
     escribir('creditRate', '3.5')
@@ -332,6 +333,22 @@ describe('Tarifas por Venue', () => {
     await guardar()
     await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual(['Esta tarifa ya no es la que rige']))
     expect(campo('creditRate').value).toBe('3.5')
+  })
+
+  it('si se cierra mientras guarda y se abre otro, al terminar no cierra el nuevo', async () => {
+    let llega = () => {}
+    await elegir('Editar la de hoy')
+    escribir('creditRate', '3.5')
+    red.espera = new Promise(listo => (llega = () => listo(undefined)))
+    await guardar()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(document.querySelector('form')).toBeNull())
+    fireEvent.keyDown((await screen.findByText(/Primaria · cambia el 1 feb 2999/)).closest('button')!, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Programar otra' }))
+    await screen.findByLabelText(new RegExp(T('effectiveFrom')))
+    llega()
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('pricingSaved')]))
+    expect(document.querySelector('form')).not.toBeNull()
   })
 
   it('el formulario se cierra cuando ya llegó lo guardado: reabrirlo antes traía lo viejo y el siguiente guardado lo deshacía', async () => {

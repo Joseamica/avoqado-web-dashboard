@@ -67,7 +67,7 @@ interface Props {
 /** El único formulario de tarifas del negocio. La persona dice qué quiere hacer, no se deduce de la fecha (founder, 28-dic-2026: hz:a2645786:D4). */
 export const VenuePricingDialog: React.FC<Props> = ({ open, onOpenChange, ...resto }) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+    <DialogContent hasTitle className="max-w-2xl max-h-[90vh] overflow-y-auto">
       {/* Se desmonta al cerrar: abrirlo otra vez empieza sin lo tecleado antes. */}
       <Formulario {...resto} cerrar={() => onOpenChange(false)} />
     </DialogContent>
@@ -137,7 +137,6 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
       queryClient.invalidateQueries({ queryKey: ['payment-readiness', venueId] })
       await queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
       toast({ title: t('common:success'), description: t('venuePaymentConfig.pricingSaved') })
-      cerrar()
     },
     onError: error => {
       toast({
@@ -214,7 +213,8 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
       <form
         onSubmit={e => {
           e.preventDefault()
-          if (completa && !guardar.isPending) guardar.mutate()
+          // `cerrar` va aquí y no arriba: si ya se cerró a mano, no cierra el formulario que se haya abierto después.
+          if (completa && !guardar.isPending) guardar.mutate(undefined, { onSuccess: cerrar })
         }}
       >
         <div className="space-y-6 py-4">
@@ -232,7 +232,7 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
               <Label htmlFor="effectiveFrom">
                 {t('venuePaymentConfig.effectiveFrom')} <span className="text-destructive">*</span>
               </Label>
-              <Input id="effectiveFrom" type="date" min={hoy} value={dia} onChange={e => setDia(e.target.value)} required />
+              <Input id="effectiveFrom" type="date" min={hoy} value={dia} onChange={e => setDia(e.target.value)} required data-autofocus />
               {tarifa ? (
                 <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-300">
                   {t('venuePaymentConfig.dayTaken')}

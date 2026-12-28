@@ -845,7 +845,7 @@ const VenuePaymentConfig: React.FC = () => {
 
         {/* === RATE COMPARISON CARD === */}
         <GlassCard className="p-6">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-xl bg-linear-to-br from-blue-500/20 to-blue-500/5">
                 <TrendingUp className="w-5 h-5 text-blue-600 dark:text-blue-400" />
@@ -858,7 +858,7 @@ const VenuePaymentConfig: React.FC = () => {
                     {t(`venuePaymentConfig.${primaryPricing || tarifasSinLeer ? 'scheduledFrom' : 'startsOn'}`, {
                       fecha: fechaDeVigencia(programada.effectiveFrom),
                     })}{' '}
-                    <Button variant="link" size="sm" className="h-auto p-0" onClick={() => abrirTarifas(programada)}>
+                    <Button variant="link" size="sm" className="h-auto p-0 underline" onClick={() => abrirTarifas(programada)}>
                       {t('venuePaymentConfig.editScheduled')}
                     </Button>
                   </p>
