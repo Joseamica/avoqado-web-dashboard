@@ -1,7 +1,7 @@
 import { DateTime } from 'luxon'
 
 import type { ClassSession } from '@/services/classSession.service'
-import type { Reservation } from '@/types/reservation'
+import type { OperatingHours, Reservation } from '@/types/reservation'
 
 /**
  * D114: la fecha de un día del calendario TAL COMO SE VE en pantalla (sus campos locales), sin pasarla por ninguna zona.
@@ -103,6 +103,15 @@ export function tramoDelEvento(id: string, evento: ConHorario, zona: string): Tr
   const inicio = ini.hour * 60 + ini.minute
   const finDelDia = fin.hasSame(ini, 'day') ? fin.hour * 60 + fin.minute : 24 * 60
   return { id, inicio, fin: Math.max(finDelDia, inicio + 23) }
+}
+
+/** Las filas del calendario según el horario del negocio. Un turno que cierra de madrugada llega hasta las 23 (hz:dfe25992:D33). */
+export function horasDelHorario(hours?: OperatingHours | null): number[] {
+  const turnos = Object.values(hours ?? {}).flatMap(dia => (dia.enabled ? dia.ranges : []))
+  const primera = Math.min(24, ...turnos.map(r => parseInt(r.open)))
+  const ultima = Math.max(0, ...turnos.map(r => (r.close < r.open ? 23 : parseInt(r.close))))
+  if (primera >= ultima) return Array.from({ length: 16 }, (_, i) => i + 8)
+  return Array.from({ length: ultima - primera + 1 }, (_, i) => i + primera)
 }
 
 /**

@@ -418,6 +418,9 @@
     "recurringSchedule": "Recurring schedule",
     "resetWeek": "Reset week to default values",
     "invalidTime": "Enter a valid time",
+    "overnight": "{{day}}: closes at {{time}} the next day ({{nextDay}})",
+    "overlapping": "{{day}}: its late hours overlap with the opening on {{nextDay}}",
+    "overlappingSameDay": "{{day}}: two time ranges overlap",
     "done": "Done",
     "singleChangeSoon": "Soon you will be able to change the hours of a single date. For now, changes apply to every week.",
     "comingSoon": "Coming soon",
@@ -828,12 +831,13 @@
       "saveSchedule": "Save schedule",
       "scheduleSaved": "Professional schedule saved",
       "scheduleUpdatePermission": "Team update permission is required to save this schedule.",
+      "endsNextDay": "Ends the next day.",
       "exceptionErrors": {
         "MAX_EXCEPTIONS": "A professional can have at most 30 date exceptions.",
         "DATE_REQUIRED": "Every exception needs a start and end date.",
         "DATE_RANGE": "An exception's end date cannot be before its start date.",
         "HOURS_REQUIRED": "Special-hours exceptions need both a start and end time.",
-        "INVALID_HOURS": "The special end time must be after the start time."
+        "INVALID_HOURS": "The special end time must be different from the start time."
       }
     },
     "settingsTour": {
