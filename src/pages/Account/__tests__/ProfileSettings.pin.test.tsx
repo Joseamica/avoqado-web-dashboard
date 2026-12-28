@@ -123,6 +123,38 @@ describe('Mi perfil: PIN', () => {
     expect('pin' in patch.mock.calls[1][1]).toBe(false)
     sesion.sucursal = {}
   })
+
+  it('un teléfono vacío no se manda: tras guardar, la pantalla y «Cancelar» enseñan el que sigue guardado', async () => {
+    montar()
+    const tel = (await screen.findByDisplayValue('5511111111')) as HTMLInputElement
+    const nombre = screen.getByDisplayValue('Ana')
+    await userEvent.clear(tel)
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Anita')
+    await userEvent.click(screen.getByRole('button', { name: 'common:save' }))
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1))
+    expect(patch.mock.calls[0][1]).toEqual({ id: 'u1', firstName: 'Anita', lastName: 'López', email: 'ana@example.com' })
+    await waitFor(() => expect(tel.value).toBe('5511111111'))
+
+    await userEvent.type(tel, '9')
+    await userEvent.click(screen.getByRole('button', { name: 'common:cancel' }))
+    expect(tel.value).toBe('5511111111')
+    expect(screen.getByDisplayValue('Anita')).toBeInTheDocument()
+  })
+
+  it('guardar un PIN y regresar al anterior antes de que se actualice la sesión sí lo manda', async () => {
+    sesion.sucursal = { pin: '4444' } // y se queda así: la sesión todavía no se entera del cambio
+    montar()
+    const pin = await screen.findByDisplayValue('4444')
+    for (const nuevo of ['5555', '4444']) {
+      await userEvent.clear(pin)
+      await userEvent.type(pin, nuevo)
+      await userEvent.click(screen.getByRole('button', { name: 'common:save' }))
+      await waitFor(() => expect(patch.mock.lastCall?.[1].pin).toBe(nuevo))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'common:cancel' })).toBeEnabled())
+    }
+    sesion.sucursal = {}
+  })
 })
 
 describe('Mi perfil: el puesto (hz:99e19f75:D11)', () => {
