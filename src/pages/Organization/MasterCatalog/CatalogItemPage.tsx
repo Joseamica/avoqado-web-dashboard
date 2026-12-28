@@ -10,7 +10,6 @@ import { createCatalogItem, getCatalogItem, listCatalogReferences, updateCatalog
 import { catalogLeafFamilies, prepareCatalogItemUpdate } from '@/features/master-catalog/catalog-item-command'
 import type { CatalogItemCommand } from '@/features/master-catalog/types'
 import { esNoEncontrado, falloDeCarga } from '@/lib/falloDeCarga'
-import { motivoDelPanel } from '@/lib/sinRespuestaClara'
 import { useMasterCatalogAccess } from '@/features/master-catalog/use-master-catalog-access'
 import CatalogItemForm from './components/CatalogItemForm'
 
@@ -122,8 +121,7 @@ export default function CatalogItemPage() {
           </fieldset>
           {mutation.isError && (
             <p role="alert" className="mt-4 text-sm text-destructive">
-              {motivoDelPanel(mutation.error) ??
-                t('masterCatalog.item.saveError', { defaultValue: 'No se pudo guardar. Recarga para conservar la revisión más reciente.' })}
+              {t('masterCatalog.item.saveError', { defaultValue: 'No se pudo guardar. Recarga para conservar la revisión más reciente.' })}
             </p>
           )}
         </CardContent>

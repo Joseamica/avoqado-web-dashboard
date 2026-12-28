@@ -9,7 +9,6 @@ import { Label } from '@/components/ui/label'
 import { useAccess } from '@/hooks/use-access'
 import { useDebounce } from '@/hooks/useDebounce'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { motivoDelPanel } from '@/lib/sinRespuestaClara'
 import customerService from '@/services/customer.service'
 import type { PaymentLinkCustomer } from '@/services/paymentLink.service'
 import { CountryCodePicker, DEFAULT_COUNTRY, type Country } from './CountryCodePicker'
@@ -92,7 +91,7 @@ export function PaymentLinkCustomerSection({ venueId, selected, onChange, readOn
     } catch (err) {
       if (!alive.current) return
       const status = (err as { response?: { status?: number } }).response?.status
-      if (status === undefined || status === 400 || status === 409 || motivoDelPanel(err)) {
+      if (status === undefined || status === 400 || status === 409) {
         try {
           const matches = await customerService.getCustomers(venueId, { page: 1, pageSize: 20, search: data.email || data.phone })
           if (!alive.current) return

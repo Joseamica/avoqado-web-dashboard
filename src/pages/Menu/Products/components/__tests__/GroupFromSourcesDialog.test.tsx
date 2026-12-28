@@ -661,24 +661,6 @@ describe('GroupFromSourcesDialog — Agrupar todas, ronda de arreglos 1', () => 
     expect(screen.queryByText(/shopify\.todas\.saltadas/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'shopify.todas.cerrar' })).toBeInTheDocument()
   })
-
-  // hz:dffff673:D9 · saber de cada lote puede tomar 5 minutos sin conexión.
-  it('de un lote no se supo si llegó: no manda los siguientes, y salen con él', { timeout: 30_000 }, async () => {
-    grupos.listShopifyProposals.mockResolvedValue({ items: [propuestaShopify(1)], total: 60, nextCursor: null })
-    grupos.previewAllShopifyProposals.mockResolvedValue({
-      items: Array.from({ length: 60 }, (_, i) => vistaDe(i + 1)),
-      blocked: [],
-      total: 60,
-      nextCursor: null,
-    })
-    grupos.applyShopifyProposalsBatch.mockRejectedValue({ response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: '' } } })
-    const { usuario } = pintar()
-    await abrirShopify(usuario)
-    await usuario.click(await screen.findByRole('button', { name: 'shopify.agruparTodas:60' }))
-    await usuario.click(await screen.findByRole('button', { name: 'shopify.todas.confirmar:60' }))
-    expect(await screen.findByText('shopify.todas.sinRespuesta:60', undefined, { timeout: 4000 })).toBeInTheDocument()
-    expect(grupos.applyShopifyProposalsBatch).toHaveBeenCalledTimes(1)
-  })
 })
 
 describe('textos de «fuentes» y «shopify»', () => {

@@ -8,7 +8,6 @@ import {
   type DisplayModeResultCode,
   type EffectiveDeviceCapabilities,
 } from '@/services/tpv.service'
-import { motivoDelPanel } from '@/lib/sinRespuestaClara'
 import { useVenueDateTime } from '@/utils/datetime'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, MonitorSmartphone } from 'lucide-react'
@@ -192,9 +191,8 @@ export function DisplayModeRequestControl({
         setFeedbackKey('displayMode.feedback.requestCreated')
       }
     },
-    onError: (error, variables) => {
-      // Lo que averigua el panel lo dice su propio aviso.
-      if (currentIdentityRef.current === variables.identity && !motivoDelPanel(error)) {
+    onError: (_error, variables) => {
+      if (currentIdentityRef.current === variables.identity) {
         setFeedbackKey('displayMode.feedback.createFailed')
       }
     },
@@ -225,7 +223,7 @@ export function DisplayModeRequestControl({
         }
         return
       }
-      if (currentIdentityRef.current === variables.identity && !motivoDelPanel(error)) {
+      if (currentIdentityRef.current === variables.identity) {
         setFeedbackKey('displayMode.feedback.cancelFailed')
       }
     },

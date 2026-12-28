@@ -615,19 +615,6 @@ describe('DisplayModeRequestControl', () => {
     })
   })
 
-  // El panel ya dice «no pudimos confirmar» y avisa al saberse: aquí no se afirma «no se pudo crear, vuelve a intentarlo».
-  it('si todavía no se sabe si se pidió, no dice que falló', async () => {
-    serviceMocks.createDisplayModeRequest.mockRejectedValueOnce({
-      response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'x' } },
-    })
-    renderControl({ customerDisplayInverted: false })
-    const boton = screen.getByRole('button', { name: 'displayMode.actions.requestInverted' })
-    fireEvent.click(boton)
-    await waitFor(() => expect(serviceMocks.createDisplayModeRequest).toHaveBeenCalled())
-    await waitFor(() => expect(boton).toBeEnabled())
-    expect(screen.queryByText('displayMode.feedback.createFailed')).not.toBeInTheDocument()
-  })
-
   it('keeps physical truth and translated retry feedback after a generic create failure', async () => {
     serviceMocks.createDisplayModeRequest.mockRejectedValueOnce(new Error('network down'))
     renderControl({ customerDisplayInverted: false })

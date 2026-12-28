@@ -10,28 +10,25 @@ const YA_LO_DIJO_MS = 500
 /** Al volver la conexión suelen saberse varios juntos: se relee una vez. */
 const JUNTOS_MS = 300
 
-type Texto = 'porConfirmar' | 'llego' | 'llegoAntes' | 'conProblema' | 'noLlego' | 'noSabemos'
+type Texto = 'porConfirmar' | 'llego' | 'conProblema' | 'noLlego' | 'noSabemos'
 const queDecir = (d: Desenlace): Texto | undefined => {
-  if (d.tipo === 'hecho') return d.bien ? (d.escribio ? 'llegoAntes' : 'llego') : 'conProblema'
+  if (d.tipo === 'hecho') return d.bien ? 'llego' : 'conProblema'
   return ({ 'por-confirmar': 'porConfirmar', cerrado: 'noLlego', 'sin-saber': 'noSabemos', olvidado: undefined } as const)[d.tipo]
 }
 
 /**
  * Los avisos de `guardadoSeguro.ts`, en un solo lugar para todas las pantallas (hz:dffff673:D9).
  *
- * Mientras una pantalla espera, dice por qué tarda. Pasado el tope, UN aviso se queda y al saberse se cambia por lo que pasó: aunque la pantalla diga un
- * «No se pudo guardar» fijo, ése dice la verdad, y si tocan «Guardar» otra vez no se hace doble. Si algo no se mandó y medio segundo después el motivo no
- * está en la página, se dice aquí. Lo que digan las pantallas no se toca.
+ * Si una pantalla espera porque el SERVIDOR va lento, lo dice (sin respuesta la página se queda en pausa: `PausaAlGuardar.tsx`). De lo que quedó de antes
+ * de recargar hay UN aviso que se queda, y al saberse se cambia por lo que pasó. Si algo no se mandó y medio segundo después el motivo no está en la
+ * página, se dice aquí. Lo que digan las pantallas no se toca.
  */
 export function avisarDeGuardados(qc: QueryClient) {
   // Como aviso y no en la franja de arriba: ésa queda detrás de las ventanas, que es donde casi siempre se está guardando.
-  let tarda: { por?: string; aviso?: ReturnType<typeof toast> } = {}
+  let tarda: ReturnType<typeof toast> | undefined
   guardados.subscribe(() => {
-    const por = guardados.estado().tarda
-    if (por === tarda.por) return
-    tarda.aviso?.dismiss()
-    const title = i18n.t(por === 'sin-red' ? 'guardado.sinRed' : 'guardado.tarda')
-    tarda = { por, aviso: por && toast({ title, duration: Infinity }) }
+    if (guardados.estado().tarda) tarda ??= toast({ title: i18n.t('guardado.tarda'), duration: Infinity })
+    else if (tarda) tarda = void tarda.dismiss()
   })
   guardados.alFallar(mensaje => {
     setTimeout(() => {
@@ -53,7 +50,7 @@ export function avisarDeGuardados(qc: QueryClient) {
       title: i18n.t(`guardado.${texto}`, { count, hora: [...new Set(horas)].join(', ') }),
       description: (count === 1 && 'mensaje' in de[0] && de[0].mensaje) || i18n.t(`guardado.${texto}Descripcion`, { count }),
       // Quedarse sin conexión no es un error.
-      variant: ['llego', 'llegoAntes', 'porConfirmar'].includes(texto) ? undefined : 'destructive',
+      variant: texto === 'llego' || texto === 'porConfirmar' ? undefined : 'destructive',
       // Llega solo, minutos después de haber tocado «Guardar»: se queda hasta que la persona lo cierre.
       duration: Infinity,
       fijo: true,
@@ -74,7 +71,6 @@ export function avisarDeGuardados(qc: QueryClient) {
   )
 
   let releer: ReturnType<typeof setTimeout> | undefined
-  let escribiendo = false
   guardados.alSaberse(d => {
     const dudas = dichos.get('porConfirmar')?.de ?? []
     const siguen = dudas.filter(o => o.numero !== d.numero)
@@ -82,21 +78,17 @@ export function avisarDeGuardados(qc: QueryClient) {
     const texto = queDecir(d)
     if (texto) decir(texto, [...(dichos.get(texto)?.de ?? []), d])
     if (d.tipo !== 'hecho' && d.tipo !== 'sin-saber') return
-    // Pudo cambiar algo que ya está en pantalla. Con una captura a medias no: el formulario volvería a lo guardado y se perdería lo que lleva.
-    escribiendo ||= d.escribio
+    // Pudo cambiar algo que ya está en pantalla.
     clearTimeout(releer)
-    releer = setTimeout(() => {
-      ponerAlDia(qc, escribiendo ? 'none' : 'active')
-      escribiendo = false
-    }, JUNTOS_MS)
+    releer = setTimeout(() => ponerAlDia(qc), JUNTOS_MS)
   })
 }
 
-function ponerAlDia(qc: QueryClient, refetchType: 'active' | 'none') {
+function ponerAlDia(qc: QueryClient) {
   // Lo que se está leyendo por primera vez, o ya sin nadie mirando, trae la foto de antes del guardado y TanStack la daría por buena: al terminar
   // cada una se marca otra vez.
   const leyendo = qc.getQueryCache().findAll({ fetchStatus: 'fetching', predicate: q => q.state.data === undefined || !q.isActive() })
-  void qc.invalidateQueries({ refetchType })
+  void qc.invalidateQueries()
   for (const q of leyendo) {
     const otraVez = () => setTimeout(() => void qc.invalidateQueries({ queryKey: q.queryKey, exact: true }))
     q.promise?.then(otraVez, otraVez)

@@ -11,7 +11,6 @@ import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { guardadoSinConfirmar, sigueEnDuda } from '@/lib/sinRespuestaClara'
 import { updateProduct } from '@/services/menu.service'
 import type { ProductGroupDetail } from '@/types/productGroup'
 import { VariantRowActions } from './VariantRowActions'
@@ -80,16 +79,10 @@ export function GroupVariantsTable({
     mutationFn: async () => {
       const nuevasFallas: Record<string, string> = {}
       const guardadas: string[] = []
-      let sinSaber = 0
-      let parar = false
       for (const { v, r } of pendientes) {
         if ('problema' in r) {
           // `in` y no `!r.ok`: con `strict: false` TS no estrecha la unión por veracidad de `ok`.
           nuevasFallas[v.id] = t(`variantesTabla.problema.${r.problema}`)
-          continue
-        }
-        if (parar) {
-          nuevasFallas[v.id] = t('common:guardado.NO_LLEGO')
           continue
         }
         try {
@@ -97,15 +90,13 @@ export function GroupVariantsTable({
           guardadas.push(v.id)
         } catch (error) {
           // El catálogo maestro ya mostró su aviso: se detiene aquí y NO se felicita (Codex R2).
-          if (handleMasterCatalogError(error)) return { nuevasFallas, guardadas, sinSaber, detenido: true }
+          if (handleMasterCatalogError(error)) return { nuevasFallas, guardadas, detenido: true }
           nuevasFallas[v.id] = mensaje(error)
-          if (guardadoSinConfirmar(error)) sinSaber++
-          parar = sigueEnDuda(error)
         }
       }
-      return { nuevasFallas, guardadas, sinSaber, detenido: false }
+      return { nuevasFallas, guardadas, detenido: false }
     },
-    onSuccess: async ({ nuevasFallas, guardadas, sinSaber, detenido }) => {
+    onSuccess: async ({ nuevasFallas, guardadas, detenido }) => {
       // Primero el detalle nuevo y DESPUÉS se sueltan los renglones guardados: así adoptan lo guardado sin parpadear al valor viejo.
       await invalidar(venueId)
       setFallas(nuevasFallas)
@@ -115,8 +106,7 @@ export function GroupVariantsTable({
         return siguen
       })
       if (detenido) return
-      const n = Object.keys(nuevasFallas).length - sinSaber
-      if (n === 0 && sinSaber) return // su renglón ya dice que no se sabe
+      const n = Object.keys(nuevasFallas).length
       toast(n ? { variant: 'destructive', title: t('variantesTabla.algunasFallaron', { count: n }) } : { title: t('variantesTabla.guardadas') })
     },
   })

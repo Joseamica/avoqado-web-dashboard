@@ -153,8 +153,6 @@ describe('usePlanOperations', () => {
     const oferta = 'No pudimos activar tu plan por un problema nuestro de configuración. No se te cobró nada. Escríbenos y lo resolvemos.'
     expect(serverMessage(failure('PLAN_NOT_CONFIGURED', oferta), 'respaldo')).toBe(oferta)
     expect(serverMessage(failure('INTERNAL', 'Stripe exploded'), 'respaldo')).toBe('respaldo')
-    const duda = 'No pudimos confirmar si se guardó.' // lo averiguó el panel (hz:dffff673:D9)
-    expect(serverMessage(failure('GUARDADO_POR_CONFIRMAR', duda), 'respaldo')).toBe(duda)
   })
 
   it('a billing portal that answers without a link says so instead of doing nothing', async () => {

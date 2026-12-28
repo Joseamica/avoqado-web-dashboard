@@ -3,7 +3,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/hooks/use-toast'
 import { saveHybridAttempt } from '@/lib/hybridIntent'
-import { motivoDelPanel } from '@/lib/sinRespuestaClara'
 import {
   applyRetentionOffer,
   createPlanCheckoutSession,
@@ -34,8 +33,6 @@ export const dependencyIssue = (value: unknown): DependencyIssue | undefined => 
 const MENSAJES_PARA_EL_DUENO = ['PORTAL_NOT_CONFIGURED', 'PLAN_NOT_CONFIGURED']
 /** A refusal (4xx) is written for the owner; a server failure (5xx) is internal and often English, so ours is shown. */
 export const serverMessage = (value: unknown, fallback: string) => {
-  const delPanel = motivoDelPanel(value)
-  if (delPanel) return delPanel
   const response = (value as ServerFailure)?.response
   if ((response?.status ?? 0) >= 500 && !MENSAJES_PARA_EL_DUENO.includes(response?.data?.code ?? '')) return fallback
   return response?.data?.message ?? fallback

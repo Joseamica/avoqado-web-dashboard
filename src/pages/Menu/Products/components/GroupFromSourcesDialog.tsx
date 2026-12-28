@@ -1,5 +1,4 @@
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
-import { sigueEnDuda } from '@/lib/sinRespuestaClara'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { useMutation } from '@tanstack/react-query'
 import { AlertTriangle, ChevronDown, Loader2 } from 'lucide-react'
@@ -654,12 +653,10 @@ function AgruparTodas(p: { venueId: string; nombres: ReadonlyMap<string, string>
         const r = await applyShopifyProposalsBatch(p.venueId, lote)
         applied.push(...(r.applied ?? []))
         skipped.push(...(r.skipped ?? []))
-      } catch (error) {
+      } catch {
         // Un lote sin respuesta NO es «saltado»: pudo haber entrado. Va aparte; la lista se relee abajo y enseña la verdad
         // (repetirlo es seguro: lo ya agrupado responde «Ya estaba agrupada»).
-        const parar = sigueEnDuda(error)
-        sinRespuesta.push(...(parar ? pares.slice(i) : lote).map(x => x.shopifyProductId))
-        if (parar) break
+        sinRespuesta.push(...lote.map(x => x.shopifyProductId))
       }
       setFase({ paso: 'aplicando', hechos: Math.min(i + LOTE, pares.length), de: pares.length })
     }

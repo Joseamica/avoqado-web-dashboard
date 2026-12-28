@@ -4,14 +4,14 @@
  * al final de cada caso es `servidor.hechas`: cuántas veces se guardó de verdad.
  */
 import axios, { AxiosError, AxiosHeaders, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
-import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { crearGuardadoSeguro, type Desenlace } from '../guardadoSeguro'
 import { guardadoSinConfirmar } from '../sinRespuestaClara'
 
 const DESCUENTOS = '/api/v1/dashboard/venues/v1/discounts'
 const CERRAR = '/api/v1/dashboard/envios/cerrar'
-type Paso = 'bien' | 'se-traga' | 'pierde-la-respuesta' | 'no-llega' | 'se-cuelga-y-lo-hace' | 'se-corta-y-sigue-haciendolo' | 'html-502'
+type Paso =
+  'bien' | 'se-traga' | 'pierde-la-respuesta' | 'no-llega' | 'se-cuelga-y-lo-hace' | 'se-corta-y-sigue-haciendolo' | 'html-502' | 'html-403'
 
 class Servidor {
   hechas: string[] = []
@@ -72,6 +72,7 @@ class Servidor {
       const ya = unaVez && this.numeros.get(numero!)
       if (ya) return ya.estado === 'hecho' ? responder(ya.status, ya.data, 'hecho') : responder(409, '{"message":"x"}', ya.estado)
       if (paso === 'html-502') return responder(502, '<html>Bad gateway</html>', undefined, 'text/html')
+      if (paso === 'html-403') return responder(403, '<html>Blocked</html>', undefined, 'text/html')
       const hacer = () => {
         this.hechas.push(`${config.method} ${url} ${config.data ?? ''}`.trim())
         const data =
@@ -131,6 +132,7 @@ const siguiendo = <T>(p: Promise<T>) => {
   )
   return v
 }
+const NADA = { tarda: false, pausa: false, pendiente: false }
 const ultima = () => servidor.recibidas[servidor.recibidas.length - 1]
 const pasan = (segundos: number) => vi.advanceTimersByTimeAsync(segundos * 1000)
 const crear = (nombre = 'A', url = DESCUENTOS) => siguiendo(api.post(url, { nombre }))
@@ -154,7 +156,7 @@ describe('cuando todo va bien', () => {
     expect(g.valor).toMatchObject({ status: 201, data: { id: 1 } })
     expect(ultima().numero).toMatch(/^envio_[0-9a-f-]{36}$/)
     expect(ultima().unaVez).toBe(true)
-    expect([servidor.hechas.length, seguro.estado(), sessionStorage.length]).toEqual([1, { tarda: undefined, pendiente: false }, 0])
+    expect([servidor.hechas.length, seguro.estado(), sessionStorage.length]).toEqual([1, NADA, 0])
   })
 
   it('dos toques son dos números, aunque manden lo mismo', async () => {
@@ -243,225 +245,101 @@ describe('se pierde la respuesta', () => {
   })
 })
 
-// Dirección 4 (28-dic): a los 45 s se le contestaba «no sabemos» a cada pantalla, y cada una lo decía a su modo. Square espera y se resuelve sola.
-describe('la pantalla espera la verdad', () => {
-  it.each([60, 290])('sin red %i s: al volver queda guardado solo, como si nada', async segundos => {
+// Dirección 5 (28-dic). Contestarle «no sabemos» a la pantalla (rondas 3 a 5) o dejar que la persona siguiera tocando mientras se averiguaba (ronda 6)
+// acababa en un aviso falso, en algo que escribió y se borraba o en un precio viejo encima del nuevo.
+describe('mientras no se sabe, la página se queda en pausa', () => {
+  it.each([20, 60, 290])('sin red %i s: al volver queda guardado solo y se quita la pausa', async segundos => {
     servidor.guion = ['no-llega']
     const g = crear()
-    await pasan(0.005)
+    expect(seguro.estado().pausa).toBe(false)
+    await pasan(0.05)
     servidor.red = false
+    expect(seguro.estado().pausa).toBe(true)
     await pasan(segundos)
-    expect(g.lista).toBe(false)
+    expect([g.lista, seguro.estado().pausa]).toEqual([false, true])
     servidor.red = true
     await pasan(6)
     expect(g.valor).toMatchObject({ status: 201 })
-    expect([servidor.hechas.length, sabidos, dudas]).toEqual([1, [], []])
+    expect([servidor.hechas.length, seguro.estado(), sabidos, dudas]).toEqual([1, NADA, [], []])
   })
 
-  // Codex dirección r1: la computadora durmió seis minutos y el reintento despertaba antes que el tope.
-  it('si la computadora durmió más del tope, al despertar ya no lo manda: pregunta', async () => {
+  it('más de 5 minutos, y sí había llegado: la pantalla recibe la respuesta de verdad', async () => {
+    servidor.guion = ['pierde-la-respuesta']
+    const g = crear()
+    await pasan(0.05)
+    servidor.red = false
+    await pasan(3600)
+    expect([g.lista, seguro.estado().pausa]).toEqual([false, true])
+    servidor.red = true
+    await pasan(6)
+    expect(g.valor).toMatchObject({ status: 201, data: { id: 1 } })
+    expect([servidor.hechas.length, sabidos]).toEqual([1, []])
+  })
+
+  it.each([
+    ['sin red', async () => pasan(305)],
+    // La computadora durmió: los relojes despiertan todos juntos.
+    ['dormida', async () => void vi.setSystemTime(Date.now() + 6 * 60_000)],
+  ])('más de 5 minutos (%s), y no había llegado: ya no lo manda, y dice que no se guardó', async (_como, dejarPasar) => {
     servidor.guion = ['no-llega']
     const g = crear()
-    await pasan(0.5)
-    vi.setSystemTime(Date.now() + 6 * 60_000)
+    await pasan(0.05)
+    servidor.red = false
+    await dejarPasar()
+    servidor.red = true
     await pasan(6)
+    expect(g.error.response).toMatchObject({ status: 424, data: { code: 'GUARDADO_NO_LLEGO' } })
+    expect([servidor.hechas.length, seguro.estado().pausa]).toEqual([0, false])
+    // Quien esperó tanto quizá ya no está mirando: el error de la pantalla dura 5 s, así que también sale el aviso que se queda.
+    expect(sabidos).toMatchObject([{ tipo: 'cerrado' }])
+  })
+
+  it('nadie contesta nada: a los 5 minutos deja de mandarlo, y se sabe', async () => {
+    servidor.guion = Array<Paso>(40).fill('se-traga')
+    const g = crear()
+    await pasan(330)
     expect(servidor.hechas).toHaveLength(0)
     expect(g.error.response.data.code).toBe('GUARDADO_NO_LLEGO')
   })
-})
 
-// Codex código r5 #3 y dirección r1 #1 y #2: la respuesta tardía borraba la corrección (guardó 10, escribió 20, quedaba 10) o cerraba otra ventana.
-describe('ya escribió otra cosa mientras se averiguaba', () => {
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTimeAsync })
-  let el: HTMLElement
-  beforeEach(() => {
-    el = document.body.appendChild(document.createElement('div'))
-    el.innerHTML =
-      '<input /><button role="switch"></button><div role="option">Otra</div><button id="otro"></button><input type="checkbox" aria-hidden="true" />'
-  })
-  afterEach(() => el.remove())
-
-  it.each(['escribe', 'mueve un interruptor', 'elige de una lista', 'elige de una lista con el teclado'])(
-    '%s: su pantalla no recibe el «ya quedó»; se dice aparte',
-    async que => {
-      servidor.guion = ['pierde-la-respuesta']
-      const g = crear()
-      await pasan(0.05)
-      if (que === 'escribe') await user.type(el.querySelector('input')!, '20')
-      else if (que === 'mueve un interruptor') await user.click(el.querySelector('[role=switch]')!)
-      else {
-        // Medido en Chromium: la lista de Radix se quita al soltar el ratón (o con Enter) y nunca llega el `click`.
-        const opcion = el.querySelector<HTMLElement>('[role=option]')!
-        for (const e of ['pointerup', 'keydown']) opcion.addEventListener(e, () => opcion.remove())
-        opcion.tabIndex = 0
-        if (que.endsWith('teclado')) {
-          opcion.focus()
-          await user.keyboard('{Enter}')
-        } else await user.click(opcion)
-      }
-      await pasan(5)
-      expect(g.error.response).toMatchObject({ status: 503, data: { code: 'GUARDADO_SI_LLEGO' } })
-      expect(guardadoSinConfirmar(g.error)).toBe(true) // no es un «no»: la que distingue relee en vez de decir que falló
-      expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true, escribio: true }])
-      expect(servidor.hechas).toHaveLength(1)
-    },
-  )
-
-  it('sólo tocó otro botón, o la pantalla movió sola un interruptor: recibe su resultado', async () => {
+  it('cualquier respuesta buena del panel lo despierta', async () => {
     servidor.guion = ['pierde-la-respuesta']
-    const g = crear()
-    await pasan(0.05)
-    await user.click(el.querySelector('#otro')!)
-    el.querySelector('[aria-hidden]')!.dispatchEvent(new Event('click', { bubbles: true })) // lo que hace Radix al cambiar por código
-    await pasan(5)
-    expect(g.valor).toMatchObject({ status: 201 })
-  })
-
-  it('un rechazo sí le llega: no borra nada', async () => {
-    servidor.contesta = 409
-    servidor.guion = ['pierde-la-respuesta']
-    const g = crear()
-    await pasan(0.05)
-    await user.type(el.querySelector('input')!, '20')
-    await pasan(5)
-    expect(g.error.response).toMatchObject({ status: 409, data: { message: 'Ese nombre ya existe' } })
-    expect(sabidos).toEqual([])
-  })
-
-  it('sin ningún corte, sólo lento: como hoy', async () => {
-    servidor.guion = ['bien']
-    const g = crear()
-    await user.type(el.querySelector('input')!, '20')
-    await pasan(1)
-    expect(g.valor).toMatchObject({ status: 201 })
-  })
-})
-
-describe('más de 5 minutos sin saber', () => {
-  const cortar = async (paso: Paso) => {
-    servidor.guion = [paso]
     const g = crear()
     await pasan(0.05)
     servidor.red = false
-    await pasan(299)
-    expect(g.lista).toBe(false)
-    await pasan(2)
-    expect(g.error.response).toMatchObject({ status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR' } })
-    expect(guardadoSinConfirmar(g.error)).toBe(true)
-    expect(seguro.estado().pendiente).toBe(true)
-  }
-
-  it('suelta la pantalla y, al volver la red, dice que sí llegó', async () => {
-    await cortar('pierde-la-respuesta')
-    await pasan(120)
-    servidor.red = true
-    await pasan(31)
-    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true, desde: expect.any(Number), lugar: `post ${DESCUENTOS}` }])
-    // El mismo del que se dijo «no pudimos confirmar»: así ese aviso se cambia por éste.
-    expect(dudas).toMatchObject([{ tipo: 'por-confirmar', numero: sabidos[0].numero }])
-    expect([servidor.hechas.length, seguro.estado().pendiente, sessionStorage.length]).toEqual([1, false, 0])
-  })
-
-  it('sí llegó, pero no salió bien (rechazo, o un 207 con algo que falló): lo dice', async () => {
-    servidor.contesta = 409
-    await cortar('pierde-la-respuesta')
-    servidor.red = true
-    await pasan(31)
-    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }])
-    servidor.contesta = 207
-    await cortar('pierde-la-respuesta')
-    servidor.red = true
-    await pasan(31)
-    expect(sabidos[1]).toMatchObject({ tipo: 'hecho', bien: false })
-  })
-
-  // Codex código r2 #5 y r3 #4: hay ~20 maneras de contestar 2xx con algo sin hacer, y otras tantas de decir «omitido» habiendo cumplido. El
-  // panel no las adivina: dice que llegó y pide ver si quedó completo. Sólo un `success: false` es un problema seguro.
-  it.each([
-    ['agrupar familias', '{"success":true,"data":{"applied":[],"skipped":[{"reason":"x"}]}}', true],
-    ['pólizas sin el efectivo, como lo configuró', '{"posted":7,"skipped":1}', true],
-    ['un gasto sin su cuenta contable', '{"marked":false,"missingMappings":["BANK"]}', true],
-    ['un 207', '{"success":false,"results":[]}', false],
-  ])('%s', async (_que, data, bien) => {
-    await cortar('pierde-la-respuesta')
-    for (const n of servidor.numeros.values()) n.data = data
-    servidor.red = true
-    await pasan(31)
-    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien }])
-  })
-
-  it('no había llegado: dice que no se guardó y NO lo manda por su cuenta', async () => {
-    await cortar('no-llega')
-    servidor.red = true
-    await pasan(31)
-    expect(sabidos).toMatchObject([{ tipo: 'cerrado' }])
-    expect(servidor.hechas).toHaveLength(0)
-  })
-
-  it('cualquier respuesta buena del panel lo despierta', async () => {
-    await cortar('pierde-la-respuesta')
     await pasan(600)
     servidor.red = true
     void api.get('/api/v1/dashboard/venues/v1')
     await pasan(0.1)
-    expect(sabidos).toMatchObject([{ tipo: 'hecho' }])
-  })
-
-  it('con corte y todavía haciéndose: también se suelta, y avisa cuando termina', async () => {
-    servidor.guion = ['se-corta-y-sigue-haciendolo']
-    const g = crear()
-    await pasan(301)
-    expect(g.error.response.data.code).toBe('GUARDADO_POR_CONFIRMAR')
-    servidor.terminar[0]()
-    await pasan(31)
-    expect(sabidos).toMatchObject([{ tipo: 'hecho' }])
-  })
-
-  it('sin corte, sólo lento: espera a que termine, como hoy', async () => {
-    servidor.guion = ['se-cuelga-y-lo-hace']
-    const g = crear()
-    await pasan(100)
-    expect(g.lista).toBe(false)
-    servidor.terminar[0]()
-    await pasan(6)
     expect(g.valor).toMatchObject({ status: 201 })
   })
 
-  // Codex código r1 #6: un cuerpo grande tiene más tiempo sólo si ni a 10 KB/s le alcanza para subir.
+  // Un bloqueo de un intermediario se contesta igual siempre: insistir sería dejar la página en pausa 5 minutos por nada.
+  it('un intermediario lo rechaza (403 en HTML): no insiste, pregunta y lo dice', async () => {
+    servidor.guion = Array<Paso>(20).fill('html-403')
+    const g = crear()
+    await pasan(3)
+    expect(g.error.response.data.code).toBe('GUARDADO_NO_LLEGO')
+    expect(servidor.recibidas.filter(r => r.url === DESCUENTOS)).toHaveLength(1)
+  })
+})
+
+describe('el SERVIDOR lo está haciendo, sólo va lento: como hoy, sin pausa', () => {
   it.each([
-    [1, 300],
-    [5000, 520],
-  ])('nadie contesta nada (%i KB): se suelta a los %i s, y después sólo pregunta', async (kb, segundos) => {
-    servidor.guion = Array<Paso>(40).fill('se-traga')
-    const g = crear('x'.repeat(kb * 1024))
-    await pasan(segundos - 10)
-    expect(g.lista).toBe(false)
-    await pasan(30)
-    expect(g.error.response.data.code).toBe('GUARDADO_POR_CONFIRMAR')
-    await pasan(60)
-    expect(ultima().url).toBe(CERRAR)
-    expect([servidor.hechas.length, sabidos]).toMatchObject([0, [{ tipo: 'cerrado' }]])
-  })
-
-  // Codex código r2 #4: el 401 se tiraba, y al tocar «Guardar» otra vez salía «todavía se está guardando».
-  it('vuelve la red y la sesión ya venció: manda a iniciar sesión, y al entrar dice si llegó', async () => {
-    await cortar('pierde-la-respuesta')
-    servidor.vencida = true
-    servidor.red = true
-    await pasan(31)
-    expect(sinSesion).toHaveBeenCalledWith(expect.objectContaining({ status: 401, data: '{"message":"Sesión vencida"}' }))
-    expect(sabidos).toEqual([])
-    abrirPanel()
-    servidor.vencida = false
-    void api.get('/api/v1/dashboard/venues/v1')
-    await pasan(2)
-    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
-  })
-
-  it('a las 23 h ya no pregunta: dice que no sabe', async () => {
-    await cortar('pierde-la-respuesta')
-    await pasan(23 * 3600)
-    expect(sabidos).toMatchObject([{ tipo: 'sin-saber' }])
+    ['se-cuelga-y-lo-hace', 0],
+    ['se-corta-y-sigue-haciendolo', 1], // el segundo que tarda en preguntar
+  ] as const)('%s: espera a que termine, tarde lo que tarde', async (paso, segundosEnPausa) => {
+    servidor.guion = [paso]
+    const g = crear()
+    let enPausa = 0
+    for (let t = 0; t < 400; t++) {
+      await pasan(1)
+      if (seguro.estado().pausa) enPausa++
+    }
+    expect([g.lista, enPausa, seguro.estado().tarda]).toEqual([false, segundosEnPausa, true])
+    servidor.terminar[0]()
+    await pasan(6)
+    expect(g.valor).toMatchObject({ status: 201 })
   })
 })
 
@@ -475,6 +353,18 @@ describe('no manda otra vez lo que ya no corresponde', () => {
     expect(apagar.valor).toMatchObject({ status: 201 })
     expect(prender.error.response).toMatchObject({ status: 424, data: { code: 'GUARDADO_NO_LLEGO' } })
     expect(servidor.hechas).toHaveLength(1)
+  })
+
+  // Codex código r6 #7: el precio corregido salió por el camino de siempre (sin internet) y el viejo, que seguía en camino, se guardaba encima.
+  it('lo nuevo salió sin número porque el navegador ya no tenía internet: lo viejo tampoco se manda otra vez', async () => {
+    servidor.guion = ['no-llega']
+    const viejo = crear('11')
+    await pasan(0.001)
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    void crear('12')
+    await pasan(6)
+    expect(viejo.error.response.data.code).toBe('GUARDADO_NO_LLEGO')
+    expect(servidor.hechas).toEqual([`post ${DESCUENTOS} {"nombre":"12"}`])
   })
 
   // Codex código r2 #1: abrir «Pagos» lee las comisiones con un POST, y eso contaba como otro guardado.
@@ -542,20 +432,6 @@ describe('guardar otra vez en el mismo lugar', () => {
     expect([tres.valor!.status, servidor.hechas.length]).toEqual([201, 2])
   })
 
-  it('el anterior no había llegado: ya no sale; el segundo sí, y queda uno', async () => {
-    servidor.guion = ['no-llega']
-    const uno = crear('viejo')
-    await pasan(0.05)
-    servidor.red = false
-    await pasan(46)
-    servidor.red = true
-    const dos = crear('nuevo')
-    await pasan(1)
-    expect(uno.error.response.data.code).toBe('GUARDADO_NO_LLEGO')
-    expect(dos.valor).toMatchObject({ status: 201 })
-    expect(servidor.hechas).toEqual([`post ${DESCUENTOS} {"nombre":"nuevo"}`])
-  })
-
   // Codex código r3 #1: se averiguaba sólo el primero, y con ése basta para dejar salir lo que el segundo ya había hecho.
   it('dos perdidos en el mismo lugar: el nuevo espera a saber de los dos', async () => {
     servidor.guion = ['no-llega', 'pierde-la-respuesta']
@@ -584,20 +460,6 @@ describe('guardar otra vez en el mismo lugar', () => {
     // «No se mandó» es un no; «no sabemos» no lo es. Las pantallas que lo distinguen lo ven igual que hoy (Codex código r2 #2).
     expect(guardadoSinConfirmar(dos.error)).toBe(false)
     expect(servidor.recibidas).toHaveLength(antes)
-  })
-
-  it('… y lo anterior se sigue guardando solo al volver', async () => {
-    servidor.guion = ['no-llega']
-    const uno = crear('uno')
-    await pasan(0.05)
-    servidor.red = false
-    await pasan(20)
-    crear('dos')
-    await pasan(9)
-    servidor.red = true
-    await pasan(6)
-    expect(uno.valor).toMatchObject({ status: 201 })
-    expect(servidor.hechas).toEqual([`post ${DESCUENTOS} {"nombre":"uno"}`])
   })
 
   it('avisa dónde se está guardando, cuando de verdad sale', async () => {
@@ -808,30 +670,19 @@ it('sin HTTPS no hay `randomUUID`: se guarda igual', async () => {
 })
 
 describe('lo que ve la persona mientras tanto', () => {
-  it('al soltar la pantalla ya no dice que «sigue en eso»', async () => {
-    servidor.guion = ['pierde-la-respuesta']
-    crear()
-    await pasan(0.05)
-    servidor.red = false
-    await pasan(290)
-    expect(seguro.estado()).toEqual({ tarda: 'sin-red', pendiente: true })
-    await pasan(12)
-    expect(seguro.estado()).toEqual({ tarda: undefined, pendiente: true })
-  })
-
   it('a los 8 s avisa que tarda; al terminar se quita', async () => {
     servidor.guion = ['se-cuelga-y-lo-hace']
     crear()
     const vistos: unknown[] = []
     seguro.subscribe(() => vistos.push(seguro.estado().tarda))
     await pasan(7.9)
-    expect(seguro.estado().tarda).toBeUndefined()
+    expect(seguro.estado().tarda).toBe(false)
     await pasan(0.2)
-    expect(seguro.estado().tarda).toBe('lento')
+    expect(seguro.estado().tarda).toBe(true)
     servidor.terminar[0]()
     await pasan(40)
-    expect(seguro.estado()).toEqual({ tarda: undefined, pendiente: false })
-    expect(vistos).toContain('lento')
+    expect(seguro.estado()).toEqual(NADA)
+    expect(vistos).toContain(true)
   })
 
   it('un corte prende «Sin conexión» y la primera respuesta lo apaga', async () => {

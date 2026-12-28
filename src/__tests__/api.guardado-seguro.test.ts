@@ -12,7 +12,13 @@ vi.mock('axios', async original => {
   const mandar = async (config: InternalAxiosRequestConfig) => {
     salieron.push(config)
     if (perder && config.method !== 'get') throw new real.AxiosError('Network Error', 'ERR_NETWORK', config)
-    return { status: 200, statusText: '', headers: { 'content-type': 'application/json', 'x-envio-unico': 'sesion-a' }, config, data: '{}' }
+    return {
+      status: 200,
+      statusText: '',
+      headers: { 'content-type': 'application/json', 'x-envio-unico': 'sesion-a', 'x-envio-estado': 'nuevo' },
+      config,
+      data: '{}',
+    }
   }
   return { ...real, default: Object.assign(real.default, { getAdapter: () => mandar }) }
 })
@@ -37,9 +43,10 @@ describe('`api` guarda seguro', () => {
     const [uno, dos] = salieron.slice(1).map(c => AxiosHeaders.from(c.headers).get('Idempotency-Key'))
     expect(uno).toMatch(/^envio_/)
     expect(dos).toBe(`${uno}_sesion-a`)
-    expect(getConnectionStatus()).toMatchObject({ isServerReachable: false, pendiente: true })
-    await vi.advanceTimersByTimeAsync(5 * 60_000)
-    expect((await guardado).response.data.code).toBe('GUARDADO_POR_CONFIRMAR')
+    expect(getConnectionStatus()).toMatchObject({ isServerReachable: false, pausa: true })
+    perder = false
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await guardado).toMatchObject({ status: 200 })
   })
 
   it('lo que trae su propia llave en el cuerpo sale como siempre', async () => {

@@ -18,7 +18,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { motivoDelPanel } from '@/lib/sinRespuestaClara'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -112,7 +111,7 @@ function CourseEditor({
       onClose()
     } catch (err) {
       setConflict((err as { response?: { status?: number } }).response?.status === 409)
-      setError(motivoDelPanel(err) ?? t((err as { response?: { status?: number } }).response?.status === 409 ? 'conflict' : 'saveError'))
+      setError(t((err as { response?: { status?: number } }).response?.status === 409 ? 'conflict' : 'saveError'))
     }
   }
   const loadLatest = async () => {
@@ -392,8 +391,7 @@ export function ServiceCoursesContent({
           <p className="text-sm text-muted-foreground">{t('comboBody')}</p>
           {mutation.isError && !editing && (
             <p role="alert" className="text-sm text-destructive">
-              {motivoDelPanel(mutation.error) ??
-                t((mutation.error as { response?: { status?: number } }).response?.status === 409 ? 'conflict' : 'saveError')}
+              {t((mutation.error as { response?: { status?: number } }).response?.status === 409 ? 'conflict' : 'saveError')}
             </p>
           )}
           {editing && (
@@ -471,7 +469,7 @@ function KitchenRelease({ data, canManage, venueId }: { data: ServiceCoursesRead
       </div>
       {mutation.isError && (
         <p role="alert" className="text-sm text-destructive">
-          {motivoDelPanel(mutation.error) ?? t('kitchenReleaseError')}
+          {t('kitchenReleaseError')}
         </p>
       )}
     </section>

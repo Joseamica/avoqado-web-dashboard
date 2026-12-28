@@ -43,11 +43,6 @@ describe('mensajeDelServidor4xx', () => {
     expect(mensajeDelServidor4xx({ response: { status: 500, data: { message: 'Cannot read properties of undefined' } } })).toBeUndefined()
   })
 
-  it('lo que averiguó el panel sí sale, aunque sea 503: «no pudimos confirmar» en vez de «no se guardó»', () => {
-    const duda = { response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'No pudimos confirmar si se guardó.' } } }
-    expect(mensajeDelServidor4xx(duda)).toBe('No pudimos confirmar si se guardó.')
-  })
-
   it('un 4xx que sólo trae un código en `error` (no un texto para personas) → nada', () => {
     expect(mensajeDelServidor4xx({ response: { status: 403, data: { error: 'forbidden' } } })).toBeUndefined()
   })

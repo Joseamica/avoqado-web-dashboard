@@ -14,7 +14,7 @@ import type { Desenlace } from '../guardadoSeguro'
 
 vi.unmock('react-i18next')
 const m = vi.hoisted(() => ({
-  tarda: undefined as 'lento' | 'sin-red' | undefined,
+  tarda: false,
   cambia: () => undefined as void,
   falla: (_mensaje: string) => undefined as void,
   sabe: (_d: Desenlace) => undefined as void,
@@ -42,7 +42,7 @@ beforeAll(async () => {
 })
 beforeEach(() => {
   vi.useFakeTimers()
-  m.tarda = undefined
+  m.tarda = false
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   avisarDeGuardados(qc)
   render(
@@ -61,11 +61,11 @@ const desde = new Date(2026, 11, 27, 15, 42).getTime()
 const lugar = 'post /x'
 
 const saberse = async (...ds: Array<Record<string, unknown>>) => {
-  act(() => ds.forEach(d => m.sabe({ numero: String(d.lugar), desde, lugar, escribio: false, ...d } as Desenlace)))
+  act(() => ds.forEach(d => m.sabe({ numero: String(d.lugar), desde, lugar, ...d } as Desenlace)))
   await pasan(0)
 }
 
-describe('al soltar la pantalla', () => {
+describe('lo que quedó de antes de recargar', () => {
   const DUDA = /^No pudimos confirmar si tu cambio se guardó \(0?3:42.*\)Te avisamos aquí en cuanto lo sepamos\.$/
 
   it('un solo aviso, que se queda mientras no se sepa; al saberse se cambia por lo que pasó', async () => {
@@ -145,16 +145,12 @@ it('mientras tarda lo dice una vez, y lo quita al terminar', async () => {
   m.cambia()
   await pasan(0)
   expect(avisos()).toEqual([])
-  m.tarda = 'lento'
+  m.tarda = true
   m.cambia()
   m.cambia()
   await pasan(60_000)
   expect(avisos()).toEqual(['Está tardando más de lo normal. Seguimos en eso.'])
-  m.tarda = 'sin-red'
-  act(() => m.cambia())
-  await pasan(1000)
-  expect(avisos()).toEqual(['Sin conexión. Seguimos intentando guardar tu cambio; deja esta página abierta.'])
-  m.tarda = undefined
+  m.tarda = false
   m.cambia()
   await pasan(1000)
   expect(avisos()).toEqual([])
@@ -163,10 +159,6 @@ it('mientras tarda lo dice una vez, y lo quita al terminar', async () => {
 describe('al saberse en qué quedó', () => {
   it.each([
     [{ tipo: 'hecho', bien: true }, /^Tu cambio sí llegó \(0?3:42.*\)Revisa que haya quedado completo antes de repetirlo\.$/],
-    [
-      { tipo: 'hecho', bien: true, escribio: true },
-      /^Tu cambio sí llegó \(0?3:42.*\)Lo que escribiste después, todavía no\. Si lo estabas creando, corrígelo desde la lista/,
-    ],
     [{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, /^Hubo un problema con tu cambio \(0?3:42.*\)Ese nombre ya existe$/],
     [{ tipo: 'hecho', bien: false }, /^Hubo un problema con tu cambio \(0?3:42.*\)Revisa cómo quedó antes de repetirlo\.$/],
     [{ tipo: 'cerrado' }, /^Tu cambio no llegó \(0?3:42.*\)No se guardó\. Vuelve a hacerlo\.$/],
@@ -250,22 +242,7 @@ describe('lo que está en pantalla se pone al día', () => {
     o.subscribe(() => undefined)
     return o
   }
-  const sabe = (tipo: 'hecho' | 'cerrado' | 'sin-saber', escribio = false) =>
-    m.sabe({ desde, lugar, tipo, bien: true, escribio } as Desenlace)
-
-  // Codex código r5 #3: guardó 10, corrigió a 20, y al releer el campo volvía a 10.
-  it('si ya está escribiendo otra cosa no se relee nada en ese momento; sí la próxima vez que abra la lista', async () => {
-    const o = lista()
-    await pasan(1500)
-    guardado.push('Nuevo')
-    sabe('hecho', true)
-    await pasan(5000)
-    expect([leidas, o.getCurrentResult().data]).toEqual([1, []])
-    o.destroy()
-    new QueryObserver(qc, { ...o.options, staleTime: 30_000 }).subscribe(() => undefined)
-    await pasan(1500)
-    expect(qc.getQueryData(['grupos'])).toEqual(['Nuevo'])
-  })
+  const sabe = (tipo: 'hecho' | 'cerrado' | 'sin-saber') => m.sabe({ desde, lugar, tipo, bien: true } as Desenlace)
 
   it('🔴 la lista se estaba cargando cuando se guardó: no se queda con la foto de antes', async () => {
     const o = lista()

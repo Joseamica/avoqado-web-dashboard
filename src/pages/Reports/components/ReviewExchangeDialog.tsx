@@ -16,7 +16,6 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
-import { motivoDelPanel } from '@/lib/sinRespuestaClara'
 import { exchangesKeys, markExchangeReviewed, type ExchangeReviewRow } from '@/services/exchanges.service'
 
 export function ReviewExchangeDialog({
@@ -32,7 +31,7 @@ export function ReviewExchangeDialog({
   const { toast } = useToast()
   const client = useQueryClient()
   const sending = useRef(false)
-  const [failed, setFailed] = useState('')
+  const [failed, setFailed] = useState(false)
   const {
     register,
     handleSubmit,
@@ -66,7 +65,7 @@ export function ReviewExchangeDialog({
   const submit = handleSubmit(async ({ note: value }) => {
     if (sending.current) return
     sending.current = true
-    setFailed('')
+    setFailed(false)
     try {
       await mutation.mutateAsync(value)
       toast({ title: t('refunds.exchangesToReview.reviewed') })
@@ -84,7 +83,7 @@ export function ReviewExchangeDialog({
         refresh()
         onClose()
       } else {
-        setFailed(motivoDelPanel(error) ?? t('refunds.exchangesToReview.saveError'))
+        setFailed(true)
       }
     } finally {
       sending.current = false
@@ -125,7 +124,7 @@ export function ReviewExchangeDialog({
             </p>
             {failed && (
               <p role="alert" className="text-destructive">
-                {failed}
+                {t('refunds.exchangesToReview.saveError')}
               </p>
             )}
           </fieldset>

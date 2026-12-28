@@ -369,12 +369,8 @@ describe('customer payment links', () => {
     expect(mocks.customerCreate).toHaveBeenCalledWith('venue-a', { phone: expected })
   })
 
-  it.each([
-    ['sin respuesta', new Error('Lost response')],
-    ['el panel no lo pudo confirmar', { response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'x' } } }],
-    ['el panel ya sabe que el anterior sí llegó', { response: { status: 424, data: { code: 'GUARDADO_ANTERIOR_LLEGO', message: 'x' } } }],
-  ])('recovers a lost customer response only if every contact matches an active unique customer (%s)', async (_caso, perdida) => {
-    mocks.customerCreate.mockRejectedValue(perdida)
+  it('recovers a lost customer response only if every contact matches an active unique customer', async () => {
+    mocks.customerCreate.mockRejectedValue(new Error('Lost response'))
     render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
     await details()
     fireEvent.click(screen.getByText('customer.new'))

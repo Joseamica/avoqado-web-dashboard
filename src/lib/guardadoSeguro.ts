@@ -5,10 +5,10 @@
  * Ahora cada toque sale con su número y, si no se sabe cómo acabó, se manda otra vez con el MISMO número: el SERVIDOR contesta lo de la primera vez
  * si ya se había hecho, y si no había llegado lo hace.
  *
- * - La pantalla espera la verdad: no se le contesta «no sabemos» (cada una lo diría a su modo). Al volver la conexión queda guardado, sin otro clic.
- * - Pasados 5 min se suelta y un aviso le dirá en qué quedó. Lo soltado ya NUNCA se manda otra vez: se pregunta en `/envios/cerrar`, que nunca hace
- *   nada («sí llegó» o «no llegó, y ya no va a entrar»). Igual si salió otro guardado después (lo viejo quedaría encima de lo nuevo) o ya es otra sesión.
- * - Si mientras tanto la persona escribió otra cosa, el «ya quedó» va en un aviso: el de la pantalla borraría lo nuevo o cerraría otra ventana.
+ * - Mientras no se sabe, la página se queda en pausa (`PausaAlGuardar.tsx`) y la pantalla espera la verdad: no se le contesta «no sabemos» (cada una lo
+ *   diría a su modo), y nadie escribe, descarta ni guarda otra cosa que lo viejo pueda pisar. Si el SERVIDOR dice «se está haciendo» no hay pausa.
+ * - Pasados 5 min, si salió otro guardado después o si ya es otra sesión, ya no se manda otra vez: se pregunta en `/envios/cerrar`, que nunca hace nada
+ *   («sí llegó» o «no llegó, y ya no va a entrar»). Quien no quiere esperar recarga la página: al volver también se pregunta, y un aviso dice en qué quedó.
  * - Va por `/dashboard/una-vez/…`: una versión anterior del SERVIDOR contesta 404 en vez de hacerlo sin mirar su número, y entonces sale como antes.
  * - Guardar otra vez en el mismo lugar espera a saber del anterior. No se comparan contenidos: nadie adivina si dos toques son el mismo.
  * - Lo que ya trae su propia protección (llave, plazo, señal, `repetible`, `deFondo`) no pasa por aquí. Tampoco los archivos.
@@ -44,7 +44,7 @@ const FUERA = new RegExp(
 )
 const ESCRITURAS = ['post', 'put', 'patch', 'delete']
 
-/** Lo que una pantalla espera y lo que un guardado se manda otra vez. Más tarde, lo viejo podría quedar encima de lo que alguien cambió después. */
+/** Hasta cuándo se manda otra vez. Más tarde, lo viejo podría quedar encima de lo que alguien cambió después. */
 const TOPE_MS = 5 * 60_000
 const TARDA_MS = 8_000
 /** Si el SERVIDOR sólo va lento, la repetición contesta «se está haciendo»: un plazo corto no estorba. */
@@ -53,21 +53,18 @@ const PLAZO_DE_LA_PREGUNTA_MS = 8_000
 /** El SERVIDOR olvida los números a las 24 h. */
 const VIGENCIA_MS = 23 * 3_600_000
 const ANOTADOS = 'guardados-pendientes'
-/** Lo que se captura con un clic (interruptores, casillas, listas, el día en un calendario) y no avisa con `input`. */
-const ELEGIR = '[role=switch],[role=checkbox],[role=radio],[role=option],[role=gridcell]'
 
 type Mando = 'primero' | 'otra-vez' | 'pregunta'
 type Veredicto = { tipo: 'hecho'; respuesta: AxiosResponse } | { tipo: 'cerrado' | 'sin-saber' | 'ajeno' | 'version-anterior' }
 /**
  * Qué se sabe de un guardado cuya pantalla ya se soltó: primero `por-confirmar`, y luego en qué quedó (`olvidado`: era de otra persona, a ésta no
- * se le cuenta). `desde`: cuándo se tocó «Guardar»; `lugar`: método y dirección; `escribio`: la persona ya está capturando otra cosa.
+ * se le cuenta). `desde`: cuándo se tocó «Guardar»; `lugar`: método y dirección.
  */
-export type Desenlace = { numero: string; desde: number; lugar: string; escribio: boolean } & (
+export type Desenlace = { numero: string; desde: number; lugar: string } & (
   { tipo: 'hecho'; bien: boolean; mensaje?: string } | { tipo: 'cerrado' | 'sin-saber' | 'por-confirmar' | 'olvidado' }
 )
 
-type Motivo =
-  'POR_CONFIRMAR' | 'SI_LLEGO' | 'NO_LLEGO' | 'SIN_SABER' | 'ANTERIOR_LLEGO' | 'ANTERIOR_SIN_SABER' | 'ANTERIOR_EN_CURSO' | 'SIN_CONEXION'
+type Motivo = 'POR_CONFIRMAR' | 'NO_LLEGO' | 'SIN_SABER' | 'ANTERIOR_LLEGO' | 'ANTERIOR_SIN_SABER' | 'ANTERIOR_EN_CURSO' | 'SIN_CONEXION'
 
 interface Pendiente {
   numero: string
@@ -76,17 +73,16 @@ interface Pendiente {
   desde: number
   /** Se perdió una respuesta: hay que averiguar. */
   perdido: boolean
-  /** El tope, o lo que tarde en subir un cuerpo muy grande. */
-  espera: number
-  /** La última pregunta no tuvo respuesta. */
-  sinRed: boolean
+  /** Lo último no tuvo respuesta: ni siquiera se sabe si se está haciendo. */
+  duda: boolean
+  /** Ninguna pantalla lo espera: es de antes de recargar, o la sesión venció. */
   soltado: boolean
   /** Ya se le dijo a la persona que falta confirmarlo. */
   dicho: boolean
-  /** Es de otra sesión, o la persona ya mandó otra cosa ahí mismo: sólo se pregunta. */
+  /** Es de otra sesión, o un intermediario no lo deja pasar: sólo se pregunta. */
   negado: boolean
-  /** Le contesta a la pantalla; con una respuesta, ésa. Lo demás se averigua sin ella. */
-  soltar: (r?: AxiosResponse) => void
+  /** Le contesta eso a la pantalla; lo demás se averigua sin ella. */
+  soltar: (r: AxiosResponse) => void
   despertar: () => void
   fin: Promise<Veredicto>
 }
@@ -119,8 +115,6 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   let sesion: string | null = null
   let conSesion: () => void = () => undefined
   const yaHaySesion = new Promise<void>(listo => (conSesion = listo))
-  /** Cuándo capturó algo la persona por última vez. */
-  let ultimaCaptura = 0
   /** El número de orden del último guardado que salió. */
   let salidas = 0
 
@@ -130,9 +124,9 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   function falla(motivo: Motivo, config: InternalAxiosRequestConfig): AxiosError {
     const data = cuerpoDe(motivo)
     const { message } = data
-    // «No se guardó» o «esto no se mandó» es un no; con las otras tres no se sabe o sí llegó, y muchas pantallas lo distinguen por el 5xx.
-    const duda = motivo === 'POR_CONFIRMAR' || motivo === 'SIN_SABER' || motivo === 'SI_LLEGO'
-    if (!duda) alFallar.forEach(fn => fn(message)) // de las otras ya va su aviso, por `alSaberse`
+    // «No se guardó» o «esto no se mandó» es un no; con la otra no se sabe, y muchas pantallas lo distinguen por el 5xx.
+    const duda = motivo === 'SIN_SABER'
+    if (!duda && motivo !== 'NO_LLEGO') alFallar.forEach(fn => fn(message)) // de esos dos ya va su aviso, por `alSaberse`
     const status = duda ? 503 : 424
     const response = { status, statusText: '', headers: {}, config, data } as AxiosResponse
     return new AxiosError(message, duda ? AxiosError.ERR_BAD_RESPONSE : AxiosError.ERR_BAD_REQUEST, config, undefined, response)
@@ -158,7 +152,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     if (aviso && aviso !== '1') sesion = aviso
     // Sin huella (apagado, o una versión anterior) basta con que conteste bien: si no, lo de antes de recargar nunca se averiguaría.
     if (aviso ? aviso !== '1' : r.status < 300 && !FUERA.test(ruta)) conSesion()
-    if (ruta !== CERRAR) pendientes.forEach(p => p.sinRed && p.despertar())
+    if (ruta !== CERRAR) pendientes.forEach(p => p.duda && p.despertar())
   }
 
   /** Manda y devuelve la respuesta que sea, o por qué no la hubo. */
@@ -178,7 +172,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
 
   /** Qué dice una respuesta sobre el guardado; `null`: nada todavía. */
   function veredicto(p: Pendiente, r: AxiosResponse | 'corte' | 'plazo', mando: Mando): Veredicto | null {
-    p.sinRed = typeof r === 'string'
+    p.duda = true
     if (typeof r !== 'string') {
       const estado = encabezado(r, 'x-envio-estado')
       if (estado === 'nuevo' || estado === 'hecho') return { tipo: 'hecho', respuesta: r }
@@ -187,13 +181,17 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
         return null
       }
       if (estado === 'cerrado' || estado === 'sin-saber' || estado === 'ajeno') return { tipo: estado }
-      if (estado === 'en-curso') return null
+      if (estado === 'en-curso') {
+        p.duda = false
+        return null
+      }
       const nuestra = !!encabezado(r, 'x-envio-unico')
       // Nadie conoce esa dirección: nada se hizo ahora. Si es el primer intento, nada se hizo nunca.
       if (r.status === 404 && !nuestra && !estado) return { tipo: mando === 'primero' ? 'version-anterior' : 'sin-saber' }
       // Sin estado y al primer intento, lo rechazaron antes de empezar (la sesión, un tope). En una repetición eso no dice nada del primero.
       const clara = nuestra || (r.status < 500 && r.status !== 408 && !esHtml(r))
       if (mando === 'primero' && !estado && clara) return { tipo: 'hecho', respuesta: r }
+      if (!nuestra && r.status >= 400 && r.status < 500) p.negado = true // un intermediario no lo deja pasar, y va a contestar lo mismo
     }
     return null
   }
@@ -202,19 +200,21 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   async function seguir(p: Pendiente, config?: InternalAxiosRequestConfig): Promise<Veredicto> {
     const orden = salidas
     const suya = sesion
+    let yaPregunta = false
     for (let vuelta = config ? 0 : 1; ; vuelta++) {
       if (vuelta > 0) {
-        const pausa = [1, 2, 4][vuelta - 1] ?? (edad(p) < TOPE_MS ? 5 : 30)
+        const pausa = yaPregunta ? 0 : ([1, 2, 4][vuelta - 1] ?? (p.soltado && edad(p) >= TOPE_MS ? 30 : 5))
         await Promise.race([espera(pausa * 1000), new Promise<void>(listo => (p.despertar = listo))])
       }
       if (edad(p) >= VIGENCIA_MS) return { tipo: 'sin-saber' }
-      const otraVez = !p.soltado && !p.negado && edad(p) < p.espera && orden === salidas && suya === sesion
+      const otraVez = !p.soltado && !p.negado && edad(p) < TOPE_MS && orden === salidas && suya === sesion
       const mando: Mando = vuelta === 0 ? 'primero' : config && otraVez ? 'otra-vez' : 'pregunta'
       const llave = mando === 'otra-vez' && suya ? `${p.numero}_${suya}` : p.numero
       const r = await pedir(mando === 'pregunta' ? pregunta(p) : conNumero(config!, llave))
       const v = veredicto(p, r, mando)
       if (v) return v
       p.perdido = true
+      yaPregunta = vuelta === 0 && r === 'plazo' // si sólo va lento contesta «se está haciendo», y la página casi no se detiene
       notificar()
       // La sesión venció: no dice nada del guardado, pero la pantalla tiene que recibirlo para mandar a iniciar sesión.
       if (typeof r !== 'string' && r.status === 401) {
@@ -233,7 +233,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     timeout: PLAZO_DE_LA_PREGUNTA_MS,
   })
 
-  function soltar(p: Pendiente, r?: AxiosResponse) {
+  function soltar(p: Pendiente, r: AxiosResponse) {
     if (p.soltado) return
     p.soltado = true
     p.soltar(r)
@@ -248,8 +248,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       perdido: soltado,
       negado: false,
       dicho: false,
-      espera: TOPE_MS,
-      sinRed: false,
+      duda: soltado,
       soltar: nada,
       despertar: nada,
       fin: null!,
@@ -261,69 +260,52 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     anotar()
   }
 
-  const escribio = (p: Pendiente) => ultimaCaptura > p.desde
-
   function contar(p: Pendiente, v: Veredicto | { tipo: 'por-confirmar' }) {
     const tipo = v.tipo === 'ajeno' || v.tipo === 'version-anterior' ? 'olvidado' : v.tipo
-    const comun = { numero: p.numero, desde: p.desde, lugar: p.lugar, escribio: escribio(p) }
+    const comun = { numero: p.numero, desde: p.desde, lugar: p.lugar }
     const d = (v.tipo === 'hecho' ? { ...comun, tipo, ...comoSalio(v.respuesta) } : { ...comun, tipo }) as Desenlace
     interesados.forEach(fn => fn(d))
   }
 
-  /** Nadie lo está esperando y todavía no se sabe: se dice una vez, y ese aviso se cambia al saberse. */
+  /** Ninguna pantalla lo espera y todavía no se sabe: se dice una vez, y ese aviso se cambia al saberse. */
   function dudar(p: Pendiente) {
     if (p.dicho) return
     p.dicho = true
     contar(p, { tipo: 'por-confirmar' })
   }
 
-  /** Guardar otra vez en el mismo lugar: primero, qué pasó con lo anterior, que ya no se manda (la persona quiere esto, no aquello). */
+  /** Guardar otra vez en el mismo lugar: primero, qué pasó con lo anterior. */
   async function saberDeLoAnterior(lugar: string, config: InternalAxiosRequestConfig) {
     const anteriores = [...pendientes].filter(p => p.perdido && p.lugar === lugar)
     if (anteriores.length === 0) return
-    const seMandaban = anteriores.filter(p => !p.negado)
-    seMandaban.forEach(p => (p.negado = true))
     anteriores.forEach(p => p.despertar())
     const vs = await Promise.race([Promise.all(anteriores.map(p => p.fin)), espera(PLAZO_DE_LA_PREGUNTA_MS)])
-    if (!vs) {
-      seMandaban.forEach(p => (p.negado = false)) // esto no va a salir: que siga aquello
-      throw falla(anteriores.some(p => p.sinRed) ? 'SIN_CONEXION' : 'ANTERIOR_EN_CURSO', config)
-    }
+    if (!vs) throw falla(anteriores.some(p => p.duda) ? 'SIN_CONEXION' : 'ANTERIOR_EN_CURSO', config)
     if (vs.some(v => v.tipo === 'hecho')) throw falla('ANTERIOR_LLEGO', config)
     if (vs.some(v => v.tipo === 'sin-saber')) throw falla('ANTERIOR_SIN_SABER', config)
   }
 
   async function guardar(config: InternalAxiosRequestConfig, lugar: string): Promise<AxiosResponse> {
     const p = pendiente({ numero: `envio_${llaveNueva()}`, lugar, desde: Date.now() }, false)
-    p.espera = Math.max(TOPE_MS, plazo(config))
     pendientes.add(p)
-    salidas++
     anotar()
     alIntentar.forEach(fn => fn(lugar))
-    const relojes = [setTimeout(notificar, TARDA_MS), setTimeout(() => soltar(p), p.espera)]
+    const reloj = setTimeout(notificar, TARDA_MS)
     p.fin = seguir(p, config).finally(() => {
-      relojes.forEach(clearTimeout)
+      clearTimeout(reloj)
       quitar(p)
     })
     return new Promise((ok, mal) => {
-      p.soltar = r => {
-        if (r) return entregar(r, config, ok, mal)
-        dudar(p)
-        mal(falla('POR_CONFIRMAR', config))
-      }
+      p.soltar = r => entregar(r, config, ok, mal)
       p.fin.then(v => {
         if (p.soltado) return contar(p, v)
         if (v.tipo === 'version-anterior') {
           avisa = false
           return ok(mandar(config))
         }
-        if (v.tipo === 'sin-saber') contar(p, v) // lo que dice la pantalla dura 5 s, y repetirlo sin revisar lo puede dejar dos veces
-        if (v.tipo !== 'hecho') return mal(falla(v.tipo === 'cerrado' ? 'NO_LLEGO' : 'SIN_SABER', config))
-        if (p.perdido && v.respuesta.status < 400 && escribio(p)) {
-          contar(p, v)
-          return mal(falla('SI_LLEGO', config))
-        }
-        entregar(v.respuesta, config, ok, mal)
+        if (v.tipo === 'hecho') return entregar(v.respuesta, config, ok, mal)
+        contar(p, v) // lo que dice la pantalla dura 5 s, y quien esperó quizá ya no está mirando
+        mal(falla(v.tipo === 'cerrado' ? 'NO_LLEGO' : 'SIN_SABER', config))
       }, mal)
     })
   }
@@ -342,6 +324,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     if (esDeAqui(config, url.pathname)) {
       const lugar = `${config.method!.toLowerCase()} ${url.pathname}${url.search}`
       await saberDeLoAnterior(lugar, config)
+      salidas++ // también lo que sale como antes: es más nuevo que lo que se está averiguando
       if (avisa && navigator.onLine) return guardar(config, lugar)
     }
     try {
@@ -355,13 +338,6 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   }
 
   window.addEventListener('online', () => pendientes.forEach(p => p.despertar()))
-  const captura = (e: Event) => {
-    if (!(e.target instanceof Element) || e.target.closest('[aria-hidden=true]')) return // lo oculto es de Radix: repite lo que la pantalla cambia sola
-    if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return
-    if (e.type === 'input' || e.target.closest(ELEGIR)) ultimaCaptura = Date.now()
-  }
-  // Una lista de Radix se quita al soltar el ratón o con Enter: ahí nunca llega el `click`.
-  for (const que of ['input', 'click', 'pointerup', 'keydown']) document.addEventListener(que, captura, true)
 
   // Lo que quedó a medias al recargar: se averigua en cuanto se sabe quién es.
   for (const datos of leerAnotados()) {
@@ -376,11 +352,18 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
 
   return {
     adaptador,
-    /** `tarda`: una pantalla lleva esperando más de lo normal, y por qué. `pendiente`: hay un guardado del que todavía no se sabe. */
+    /**
+     * `pausa`: una pantalla espera algo que no se sabe ni si se está haciendo. `tarda`: lleva esperando más de lo normal, y se está haciendo.
+     * `pendiente`: hay un guardado por averiguar.
+     */
     estado: () => {
-      const lentos = [...pendientes].filter(p => !p.soltado && edad(p) >= TARDA_MS)
-      const tarda = lentos.length === 0 ? undefined : lentos.some(p => p.sinRed) ? ('sin-red' as const) : ('lento' as const)
-      return { tarda, pendiente: [...pendientes].some(p => p.perdido) }
+      const todos = [...pendientes],
+        esperan = todos.filter(p => !p.soltado)
+      return {
+        pausa: esperan.some(p => p.duda),
+        tarda: esperan.some(p => !p.duda && edad(p) >= TARDA_MS),
+        pendiente: todos.some(p => p.perdido),
+      }
     },
     subscribe: (fn: () => void) => {
       alCambiar.add(fn)
