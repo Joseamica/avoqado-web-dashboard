@@ -547,12 +547,13 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
           return { paymentSkipped: false }
         },
       }),
-    onSuccess: ({ venueName, paymentSkipped }) => {
+    // Lo que se mandó, no lo que haya ahora en la pantalla: con «Anterior» se puede editar mientras guarda.
+    onSuccess: ({ venueName, paymentSkipped }, { merchant: enviado }) => {
       toast({
         title: 'Venue creado',
         description: paymentSkipped
           ? `${venueName} se creó sin cuenta de cobro: cancelaste la confirmación. Configúrala desde Pagos del venue.`
-          : `${venueName} ha sido creado exitosamente${merchant.enabled ? ' con cuenta de cobro configurada' : ''}.`,
+          : `${venueName} ha sido creado exitosamente${enviado.enabled ? ' con cuenta de cobro configurada' : ''}.`,
       })
       queryClient.invalidateQueries({ queryKey: ['superadmin-venues'] })
       queryClient.invalidateQueries({ queryKey: ['superadmin-organizations-list'] })

@@ -27,7 +27,10 @@ vi.mock('@/services/superadmin.service', () => ({
   getAllFeatures: async () => [],
   superadminAPI: {
     getAllVenues: async () => VENUES,
-    bulkCreateVenues: async () => ({ summary: { venuesCreated: 1 }, venues: [{ venueId: 'nuevo' }] }),
+    bulkCreateVenues: async () => {
+      await red.espera
+      return { summary: { venuesCreated: 1 }, venues: [{ venueId: 'nuevo' }] }
+    },
   },
 }))
 vi.mock('@/services/settlementConfiguration.service', async original => ({
@@ -72,6 +75,7 @@ import CreateVenueWizard from '../CreateVenueWizard'
 
 const tasas = (x: number, extra = {}) => ({ debitRate: x, creditRate: x, amexRate: x, internationalRate: x, ...extra })
 const clic = async (nombre: string | RegExp) => fireEvent.click(await screen.findByRole('button', { name: nombre }))
+const ultimoAviso = () => red.avisos[red.avisos.length - 1]
 const siguiente = () => screen.getByRole('button', { name: /Siguiente/ })
 const elegir = async (id: string) => {
   await clic(`Sucursal ${id}`)
@@ -124,7 +128,7 @@ describe('CreateVenueWizard · «Copiar de otro venue»', () => {
     await hastaCobros()
     await clic('Copiar de otro venue')
     await elegir('A')
-    expect(red.avisos.at(-1)?.title).toBe('Tarifas copiadas')
+    expect(ultimoAviso()?.title).toBe('Tarifas copiadas')
     expect(screen.getByText(/Falta la terminal/)).toBeInTheDocument()
     expect(siguiente()).toBeDisabled()
 
@@ -139,7 +143,7 @@ describe('CreateVenueWizard · «Copiar de otro venue»', () => {
       venuePricing: { debitRate: 3, includesTax: false, taxRate: 0.16 },
       settlementConfig: { amexDays: 9, dayType: 'CALENDAR_DAYS', cutoffTime: '20:00' },
     })
-    await waitFor(() => expect(red.avisos.at(-1)?.description).toContain('con cuenta de cobro configurada'))
+    await waitFor(() => expect(ultimoAviso()?.description).toContain('con cuenta de cobro configurada'))
     expect(red.avisos.map(a => a.title)).not.toContain('La terminal ya tenía su costo')
   })
 
@@ -152,6 +156,21 @@ describe('CreateVenueWizard · «Copiar de otro venue»', () => {
     fireEvent.click(siguiente())
     await clic(/Crear Venue/)
     await waitFor(() => expect(red.avisos.map(a => a.title)).toContain('La terminal ya tenía su costo'))
+  })
+
+  it('el aviso habla de lo que se mandó: prender los cobros mientras guarda no los configura', async () => {
+    await hastaCobros()
+    fireEvent.click(screen.getByRole('switch'))
+    fireEvent.click(siguiente())
+    let contesta!: () => void
+    red.espera = new Promise(r => (contesta = r))
+    await clic(/Crear Venue/)
+    await clic(/Anterior/)
+    fireEvent.click(await screen.findByRole('switch'))
+    contesta()
+    await waitFor(() => expect(ultimoAviso()?.title).toBe('Venue creado'))
+    expect(ultimoAviso()?.description).not.toContain('cuenta de cobro')
+    expect(red.altas).toHaveLength(0)
   })
 
   it('al cambiar la serie hay que repetir el Auto-Fetch, y uno que contesta tarde de la serie anterior no cuenta', async () => {
@@ -182,7 +201,7 @@ describe('CreateVenueWizard · «Copiar de otro venue»', () => {
     await clic('Cambiar')
     await clic('Sucursal B')
     await waitFor(() =>
-      expect(red.avisos.at(-1)).toMatchObject({ title: 'No había nada que copiar', description: expect.stringContaining('Sucursal B') }),
+      expect(ultimoAviso()).toMatchObject({ title: 'No había nada que copiar', description: expect.stringContaining('Sucursal B') }),
     )
     expect(screen.queryByText(/Copiado de/)).toBeNull()
     // Sin copia, el Auto-Fetch propone por giro (9 % y 9 × 1.2) y los plazos son los de siempre, no los 9 días de AMEX de A.
@@ -199,7 +218,7 @@ describe('CreateVenueWizard · «Copiar de otro venue»', () => {
     await clic('Cambiar')
     await elegir('C')
     expect(enPantalla()).toEqual([0, 0, 0, 0, 0, 0, 1, 1, 3, 3, 2, 4, 4, 4, 4, 0, 0])
-    expect(red.avisos.at(-1)?.title).toBe('Se copió una parte')
+    expect(ultimoAviso()?.title).toBe('Se copió una parte')
   })
 
   it('si la primera sucursal contesta después de la segunda, gana la segunda', async () => {
@@ -227,6 +246,6 @@ describe('CreateVenueWizard · «Copiar de otro venue»', () => {
     await elegir('D')
     expect(enPantalla()).toContain(8)
     expect(enPantalla()).not.toContain(7)
-    expect(red.avisos.at(-1)).toMatchObject({ title: 'Se copió una parte', description: expect.stringContaining('costos de Blumon') })
+    expect(ultimoAviso()).toMatchObject({ title: 'Se copió una parte', description: expect.stringContaining('costos de Blumon') })
   })
 })
