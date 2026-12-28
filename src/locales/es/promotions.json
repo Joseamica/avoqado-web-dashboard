@@ -181,6 +181,16 @@
         "applyBeforeTax": "Aplicar el descuento antes de calcular impuestos"
       },
       "autoApply": {
+        "devices": {
+          "ready_one": "Listo en tu caja.",
+          "ready_other": "Listo en tus {{count}} cajas.",
+          "readySome": "Listo en {{count}} de tus {{total}} cajas.",
+          "missing": "Falta actualizar: {{names}}. Mientras, ahí tu equipo lo escoge al cobrar.",
+          "terminals": "En la terminal todavía no se pone solo: ahí tu equipo lo escoge.",
+          "notYet": "En {{names}} todavía no se pone solo: ahí tu equipo lo escoge al cobrar.",
+          "none": "Cuando registres una caja, aquí verás si ya lo hace.",
+          "andMore": "{{names}} y {{n}} más"
+        },
         "title": "¿Dónde se pone solo?",
         "help": "Donde no lo marques, no se pone solo.",
         "none": "En ningún lado",

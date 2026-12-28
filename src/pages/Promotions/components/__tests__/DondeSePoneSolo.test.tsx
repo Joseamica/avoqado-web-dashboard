@@ -14,7 +14,7 @@ import comunes from '@/locales/es/common.json'
 import es from '@/locales/es/promotions.json'
 import type { Discount } from '@/types/discount'
 
-const svc = vi.hoisted(() => ({ toast: vi.fn(), createDiscount: vi.fn(), updateDiscount: vi.fn() }))
+const svc = vi.hoisted(() => ({ toast: vi.fn(), createDiscount: vi.fn(), updateDiscount: vi.fn(), getDiscountPosDevices: vi.fn() }))
 
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: svc.toast }) }))
@@ -128,6 +128,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   svc.createDiscount.mockResolvedValue({ id: 'nuevo' })
   svc.updateDiscount.mockResolvedValue({ id: 'd1' })
+  svc.getDiscountPosDevices.mockResolvedValue({ supporting: 2, notSupporting: [] })
 })
 afterEach(cleanup)
 
@@ -194,10 +195,24 @@ describe('«¿Dónde se pone solo?» al crear', () => {
     pintar(<CreateDiscountDialog venueId="v1" open onOpenChange={vi.fn()} onSuccess={vi.fn()} />)
     expect(await screen.findByRole('switch', { name: 'Caja' })).toBeDisabled()
     expect(caja()).toHaveAccessibleDescription(razones.CUPON)
+    expect(svc.getDiscountPosDevices).not.toHaveBeenCalled()
+  })
+
+  it('en la página, marcar «Caja» dice qué cajas ya lo hacen', async () => {
+    await crearEnLaPagina()
+    expect(svc.getDiscountPosDevices).not.toHaveBeenCalled()
+    fireEvent.click(caja())
+    expect(await screen.findByText('Listo en tus 2 cajas.')).toBeInTheDocument()
+    expect(svc.getDiscountPosDevices).toHaveBeenCalledWith('v1')
   })
 })
 
 describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
+  it('uno que ya tiene «Caja» enseña al llegar qué cajas lo hacen', async () => {
+    await editar({ autoApplyInPos: true })
+    expect(await screen.findByText('Listo en tus 2 cajas.')).toBeInTheDocument()
+  })
+
   it('uno automático de antes sale con «Tienda en línea» y sin «Caja»; guardarlo igual no manda ninguno', async () => {
     await editar({ isAutomatic: true })
     expect(enLinea()).toBeChecked()

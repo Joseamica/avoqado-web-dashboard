@@ -181,6 +181,16 @@
         "applyBeforeTax": "Apply the discount before calculating taxes"
       },
       "autoApply": {
+        "devices": {
+          "ready_one": "Ready on your register.",
+          "ready_other": "Ready on your {{count}} registers.",
+          "readySome": "Ready on {{count}} of your {{total}} registers.",
+          "missing": "Still to update: {{names}}. Meanwhile, your team picks it at checkout there.",
+          "terminals": "The card terminal doesn't apply it by itself yet: your team picks it there.",
+          "notYet": "It isn't applied by itself on {{names}} yet: your team picks it at checkout there.",
+          "none": "Once you add a register, you'll see here whether it already does this.",
+          "andMore": "{{names}} and {{n}} more"
+        },
         "title": "Where is it applied by itself?",
         "help": "Where you don't turn it on, it isn't applied by itself.",
         "none": "Nowhere",

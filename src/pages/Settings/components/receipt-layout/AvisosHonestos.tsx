@@ -15,10 +15,10 @@ const PLATAFORMAS_CONOCIDAS = new Set(['TPV_ANDROID', 'TPV_IOS', 'POS_ANDROID', 
  * que NO iba a servir de nada — y lo dejaba esperando un ticket nuevo que su terminal no puede
  * imprimir. Van en su propio aviso, con «Próximamente» y sin pedirle nada.
  */
-const TERMINALES_DE_COBRO = new Set(['TPV_ANDROID', 'TPV_IOS'])
+export const TERMINALES_DE_COBRO = new Set(['TPV_ANDROID', 'TPV_IOS'])
 
-/** «Terminal 2 · Terminal NEXGO» — la marca SIEMPRE que exista: la PAX y la Nexgo son el mismo tipo. */
-function nombreDelAparato(d: ReceiptDevices['notSupporting'][number], t: (k: string) => string): string {
+/** «Terminal 2 · Terminal NEXGO» — la marca SIEMPRE que exista: la PAX y la Nexgo son el mismo tipo. `t` es la de `receiptLayout`. */
+export function nombreDelAparato(d: ReceiptDevices['notSupporting'][number], t: (k: string) => string): string {
   const plataforma = PLATAFORMAS_CONOCIDAS.has(d.platform) ? t(`devices.platform.${d.platform}`) : d.platform
   return `${d.name} · ${plataforma}${d.brand ? ` ${d.brand}` : ''}`
 }

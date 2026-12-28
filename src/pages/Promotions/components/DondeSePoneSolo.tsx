@@ -1,4 +1,4 @@
-import { useEffect, useId } from 'react'
+import { useEffect, useId, type ReactNode } from 'react'
 import { useWatch, type UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import type { Discount } from '@/types/discount'
 
+import { CajasQueYaLoHacen } from './CajasQueYaLoHacen'
 import { motivoNoEntraSolo } from './motivoNoEntraSolo'
 
 export interface DondeSePoneSoloProps {
@@ -38,7 +39,7 @@ export function DondeSePoneSolo({ form, otrosPasos, guardado }: DondeSePoneSoloP
     form.clearErrors('autoApplyInPos')
   }, [sobra, form])
 
-  const casilla = (name: 'autoApplyInPos' | 'isAutomatic', explicacion: string, apagada = false) => (
+  const casilla = (name: 'autoApplyInPos' | 'isAutomatic', explicacion: string, apagada = false, debajo?: ReactNode) => (
     <FormField
       control={form.control}
       name={name}
@@ -50,6 +51,7 @@ export function DondeSePoneSolo({ form, otrosPasos, guardado }: DondeSePoneSoloP
               {explicacion}
             </FormDescription>
             <FormMessage />
+            {debajo}
           </div>
           <FormControl>
             <Switch
@@ -88,6 +90,8 @@ export function DondeSePoneSolo({ form, otrosPasos, guardado }: DondeSePoneSoloP
           'autoApplyInPos',
           impide ? t(`discounts.form.autoApply.reasons.${motivo}`) : t('discounts.form.hints.autoApplyInPos'),
           impide,
+          // La región ya está antes de que llegue la respuesta: así el lector de pantalla la anuncia.
+          <div aria-live="polite">{valores.autoApplyInPos === true && !impide && <CajasQueYaLoHacen />}</div>,
         )}
       {casilla('isAutomatic', t('discounts.form.hints.automatic'))}
     </div>
