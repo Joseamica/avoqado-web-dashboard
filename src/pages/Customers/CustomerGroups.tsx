@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { Check, ChevronsUpDown, MoreHorizontal, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 
 import DataTable from '@/components/data-table'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { PermissionGate } from '@/components/PermissionGate'
 import {
   AlertDialog,
@@ -38,6 +39,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
+import { falloDeCarga } from '@/lib/falloDeCarga'
 import { nombreCompleto } from '@/lib/nombreCompleto'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import customerService from '@/services/customer.service'
@@ -290,6 +292,11 @@ export default function CustomerGroups() {
   )
 }
 
+/** El SERVIDOR acepta hasta 100 clientes por petición. Repetir una que ya entró no cambia nada. */
+async function inBatches(ids: string[], send: (ids: string[]) => Promise<unknown>) {
+  for (let i = 0; i < ids.length; i += 100) await send(ids.slice(i, i + 100))
+}
+
 // Customer Group Form Component
 interface CustomerGroupFormProps {
   venueId: string
@@ -305,33 +312,43 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
 
   const isEditing = !!group
 
-  // State for customer selection
-  const [selectedCustomers, setSelectedCustomers] = useState<Customer[]>([])
-  const [initialCustomerIds, setInitialCustomerIds] = useState<string[]>([])
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false)
+  const [customerSearch, setCustomerSearch] = useState('')
+  const search = useDebounce(customerSearch.trim(), 300)
 
-  // Fetch all customers for selection (max 100 per backend limit)
-  const { data: customersData } = useQuery({
-    queryKey: ['customers-for-group', venueId],
-    queryFn: () => customerService.getCustomers(venueId, { page: 1, pageSize: 100 }),
+  // Busca el SERVIDOR, entre todos los clientes: aquí sólo llegan los primeros 100 (hz:fefe1a4f:D9).
+  const customersQuery = useQuery({
+    queryKey: ['customers-for-group', venueId, search],
+    queryFn: () => customerService.getCustomers(venueId, { page: 1, pageSize: 100, search: search || undefined }),
+    enabled: customerSearchOpen,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === venueId ? previous : undefined),
   })
+  const foundCustomers = customersQuery.data?.data ?? []
+  // Mientras llega lo que se acaba de escribir, la lista es la de antes: un Enter ahí marcaría a otra persona.
+  const searching = customersQuery.isPlaceholderData || customerSearch.trim() !== search
+  const totalFound = customersQuery.data?.meta.totalMatches ?? customersQuery.data?.meta.totalCount ?? 0
 
   // Fetch customers already in this group (when editing)
-  const { data: groupCustomersData } = useQuery({
+  const groupCustomersQuery = useQuery({
     queryKey: ['group-customers', venueId, group?.id],
     queryFn: () => customerService.getCustomers(venueId, { page: 1, pageSize: 100, customerGroupId: group?.id }),
     enabled: isEditing && !!group?.id,
   })
 
-  // Set initial customers when editing
-  useEffect(() => {
-    if (groupCustomersData?.data) {
-      setSelectedCustomers(groupCustomersData.data)
-      setInitialCustomerIds(groupCustomersData.data.map(c => c.id))
-    }
-  }, [groupCustomersData])
+  // Lo que la persona cambió, y no la lista de quiénes están: de un grupo de más de 100 aquí no bajan todos, y uno que sale al buscar
+  // también tiene que verse marcado y poder quitarse.
+  const [changes, setChanges] = useState<Map<string, { customer: Customer; inGroup: boolean }>>(new Map())
+  const isMember = (customer: Customer) => isEditing && customer.customerGroup?.id === group.id
+  const isSelected = (customer: Customer) => changes.get(customer.id)?.inGroup ?? isMember(customer)
+  const toggleCustomer = (customer: Customer) =>
+    setChanges(prev => new Map(prev).set(customer.id, { customer, inGroup: !(prev.get(customer.id)?.inGroup ?? isMember(customer)) }))
 
-  const allCustomers = useMemo(() => customersData?.data || [], [customersData?.data])
+  const members = groupCustomersQuery.data?.data ?? []
+  const changed = [...changes.values()]
+  const toAdd = changed.filter(c => c.inGroup && !isMember(c.customer)).map(c => c.customer)
+  const toRemove = changed.filter(c => !c.inGroup && isMember(c.customer)).map(c => c.customer)
+  const selectedCustomers = [...members.filter(isSelected), ...toAdd]
+  const selectedCount = (groupCustomersQuery.data?.meta.totalCount ?? 0) + toAdd.length - toRemove.length
 
   // Schema
   const schema = z.object({
@@ -366,13 +383,13 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
   // Assign customers mutation
   const assignCustomersMutation = useMutation({
     mutationFn: ({ groupId, customerIds }: { groupId: string; customerIds: string[] }) =>
-      customerService.assignCustomersToGroup(venueId, groupId, { customerIds }),
+      inBatches(customerIds, ids => customerService.assignCustomersToGroup(venueId, groupId, { customerIds: ids })),
   })
 
   // Remove customers mutation
   const removeCustomersMutation = useMutation({
     mutationFn: ({ groupId, customerIds }: { groupId: string; customerIds: string[] }) =>
-      customerService.removeCustomersFromGroup(venueId, groupId, { customerIds }),
+      inBatches(customerIds, ids => customerService.removeCustomersFromGroup(venueId, groupId, { customerIds: ids })),
   })
 
   // Create mutation - pass customerIds explicitly to avoid stale closure issues
@@ -393,11 +410,10 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
       // Assign selected customers to the new group
       if (customerIds.length > 0) {
         console.log('🔵 Assigning customers to group:', newGroup.id)
-        const assignResult = await assignCustomersMutation.mutateAsync({
+        await assignCustomersMutation.mutateAsync({
           groupId: newGroup.id,
           customerIds,
         })
-        console.log('🟢 Customers assigned:', assignResult)
       } else {
         console.log('⚠️ No customers to assign')
       }
@@ -420,19 +436,7 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
 
   // Update mutation - pass customerIds explicitly to avoid stale closure issues
   const updateMutation = useMutation({
-    mutationFn: async ({
-      formData,
-      currentCustomerIds,
-      originalCustomerIds,
-    }: {
-      formData: FormData
-      currentCustomerIds: string[]
-      originalCustomerIds: string[]
-    }) => {
-      console.log('🔵 Updating group with data:', formData)
-      console.log('🔵 Current customer IDs:', currentCustomerIds)
-      console.log('🔵 Original customer IDs:', originalCustomerIds)
-
+    mutationFn: async ({ formData, toAdd, toRemove }: { formData: FormData; toAdd: string[]; toRemove: string[] }) => {
       // Update group info
       await customerService.updateCustomerGroup(venueId, group!.id, {
         name: formData.name,
@@ -441,29 +445,20 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
         active: formData.active,
       })
 
-      // Calculate customers to add and remove
-      const toAdd = currentCustomerIds.filter(id => !originalCustomerIds.includes(id))
-      const toRemove = originalCustomerIds.filter(id => !currentCustomerIds.includes(id))
-
-      console.log('🔵 Customers to add:', toAdd)
-      console.log('🔵 Customers to remove:', toRemove)
-
       // Assign new customers
       if (toAdd.length > 0) {
-        const addResult = await assignCustomersMutation.mutateAsync({
+        await assignCustomersMutation.mutateAsync({
           groupId: group!.id,
           customerIds: toAdd,
         })
-        console.log('🟢 Customers added:', addResult)
       }
 
       // Remove customers
       if (toRemove.length > 0) {
-        const removeResult = await removeCustomersMutation.mutateAsync({
+        await removeCustomersMutation.mutateAsync({
           groupId: group!.id,
           customerIds: toRemove,
         })
-        console.log('🟢 Customers removed:', removeResult)
       }
     },
     onSuccess: () => {
@@ -482,39 +477,14 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
   })
 
   const onSubmit = (data: FormData) => {
-    // Get current customer IDs at submit time to avoid stale closure issues
-    const currentCustomerIds = selectedCustomers.map(c => c.id)
-    console.log('🔵 onSubmit - selectedCustomers:', selectedCustomers.length, currentCustomerIds)
-
     if (isEditing) {
-      updateMutation.mutate({
-        formData: data,
-        currentCustomerIds,
-        originalCustomerIds: initialCustomerIds,
-      })
+      updateMutation.mutate({ formData: data, toAdd: toAdd.map(c => c.id), toRemove: toRemove.map(c => c.id) })
     } else {
-      createMutation.mutate({ formData: data, customerIds: currentCustomerIds })
+      createMutation.mutate({ formData: data, customerIds: toAdd.map(c => c.id) })
     }
   }
 
   const isPending = createMutation.isPending || updateMutation.isPending
-
-  // Toggle customer selection
-  const toggleCustomer = (customer: Customer) => {
-    setSelectedCustomers(prev => {
-      const isSelected = prev.some(c => c.id === customer.id)
-      if (isSelected) {
-        return prev.filter(c => c.id !== customer.id)
-      } else {
-        return [...prev, customer]
-      }
-    })
-  }
-
-  // Remove customer from selection
-  const removeCustomer = (customerId: string) => {
-    setSelectedCustomers(prev => prev.filter(c => c.id !== customerId))
-  }
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -549,64 +519,69 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
 
       {/* Customer Selection */}
       <div className="space-y-2">
-        <Label>{t('groups.form.fields.customers', { defaultValue: 'Clientes' })}</Label>
-        <Popover open={customerSearchOpen} onOpenChange={setCustomerSearchOpen}>
+        <Label>{t('groups.form.fields.customers')}</Label>
+        <AvisoDeCarga query={groupCustomersQuery} hayDatos={members.length > 0} />
+        {/* `modal`: sin él, dentro de esta ventana la lista no se mueve con la rueda del ratón. */}
+        <Popover modal open={customerSearchOpen} onOpenChange={setCustomerSearchOpen}>
           <PopoverTrigger asChild>
             <Button variant="outline" role="combobox" aria-expanded={customerSearchOpen} className="w-full justify-between" type="button">
-              {selectedCustomers.length > 0
-                ? t('groups.form.customersSelected', {
-                    count: selectedCustomers.length,
-                    defaultValue: `${selectedCustomers.length} clientes seleccionados`,
-                  })
-                : t('groups.form.selectCustomers', { defaultValue: 'Seleccionar clientes...' })}
+              {selectedCount > 0 ? t('groups.form.customersSelected', { count: selectedCount }) : t('groups.form.selectCustomers')}
               <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-full p-0" align="start">
-            <Command>
-              <CommandInput placeholder={t('groups.form.searchCustomers', { defaultValue: 'Buscar clientes...' })} />
-              <CommandList>
-                <CommandEmpty>{t('groups.form.noCustomersFound', { defaultValue: 'No se encontraron clientes' })}</CommandEmpty>
-                <CommandGroup className="max-h-64 overflow-auto">
-                  {allCustomers.map(customer => {
-                    const isSelected = selectedCustomers.some(c => c.id === customer.id)
-                    return (
-                      <CommandItem
-                        key={customer.id}
-                        value={`${nombreCompleto(customer)} ${customer.email ?? ''}`}
-                        onSelect={() => toggleCustomer(customer)}
-                      >
-                        <Check className={cn('mr-2 h-4 w-4', isSelected ? 'opacity-100' : 'opacity-0')} />
-                        <div className="flex flex-col">
-                          <span>
-                            {customer.firstName} {customer.lastName}
-                          </span>
-                          <span className="text-xs text-muted-foreground">{customer.email}</span>
-                        </div>
-                      </CommandItem>
-                    )
-                  })}
+          <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+            <Command shouldFilter={false}>
+              <CommandInput placeholder={t('groups.form.searchCustomers')} value={customerSearch} onValueChange={setCustomerSearch} />
+              <CommandList aria-busy={searching} className="aria-busy:opacity-50">
+                {falloDeCarga(customersQuery) ? (
+                  <div className="p-3">
+                    <AvisoDeCarga query={customersQuery} hayDatos={foundCustomers.length > 0} />
+                  </div>
+                ) : (
+                  <CommandEmpty>{customersQuery.isPending ? tCommon('loading') : t('groups.form.noCustomersFound')}</CommandEmpty>
+                )}
+                <CommandGroup>
+                  {foundCustomers.map(customer => (
+                    <CommandItem key={customer.id} value={customer.id} disabled={searching} onSelect={() => toggleCustomer(customer)}>
+                      <Check className={cn('mr-2 h-4 w-4', isSelected(customer) ? 'opacity-100' : 'opacity-0')} />
+                      <div className="flex flex-col">
+                        <span>{nombreCompleto(customer) || customer.phone}</span>
+                        <span className="text-xs text-muted-foreground">{customer.email}</span>
+                      </div>
+                    </CommandItem>
+                  ))}
                 </CommandGroup>
               </CommandList>
+              {totalFound > foundCustomers.length && (
+                <p className="border-t border-input px-3 py-2 text-xs text-muted-foreground">
+                  {t('groups.form.showingFirst', { shown: foundCustomers.length, total: totalFound })}
+                </p>
+              )}
             </Command>
           </PopoverContent>
         </Popover>
 
-        {/* Selected customers badges */}
+        {/* Con tope de alto: un grupo grande sacaba «Guardar» de la pantalla. */}
         {selectedCustomers.length > 0 && (
-          <div className="flex flex-wrap gap-2 mt-2">
+          <div className="flex flex-wrap gap-2 mt-2 max-h-40 overflow-y-auto">
             {selectedCustomers.map(customer => (
               <Badge key={customer.id} variant="secondary" className="flex items-center gap-1 pr-1">
-                {customer.firstName} {customer.lastName}
+                {nombreCompleto(customer) || customer.email || customer.phone}
                 <button
                   type="button"
-                  onClick={() => removeCustomer(customer.id)}
+                  aria-label={t('groups.form.removeCustomer', { name: nombreCompleto(customer) || customer.email || customer.phone })}
+                  onClick={() => toggleCustomer(customer)}
                   className="ml-1 rounded-full hover:bg-muted-foreground/20 p-0.5"
                 >
                   <X className="h-3 w-3" />
                 </button>
               </Badge>
             ))}
+            {selectedCount > selectedCustomers.length && (
+              <span className="self-center text-xs text-muted-foreground">
+                {t('groups.form.andMore', { count: selectedCount - selectedCustomers.length })}
+              </span>
+            )}
           </div>
         )}
       </div>

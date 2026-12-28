@@ -1,0 +1,188 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import CustomerGroups from '../CustomerGroups'
+
+/**
+ * hz:fefe1a4f:D9. Al armar un grupo sólo se podía elegir entre los 100 clientes más recientes: a los demás ni el buscador los encontraba.
+ * Se simula la red y no `customer.service`, para ver lo que de verdad viaja.
+ */
+type Cliente = { id: string; firstName: string; lastName: string | null; email: string; customerGroup: { id: string } | null }
+const red = vi.hoisted(() => ({ clientes: vi.fn(), post: vi.fn(), put: vi.fn() }))
+const grupo = { id: 'g1', name: 'Martes', color: '#ef4444', active: true, customerCount: 120 }
+vi.mock('@/api', () => ({
+  default: {
+    get: async (url: string) => {
+      const { pathname, searchParams } = new URL(url, 'http://x')
+      if (pathname.endsWith('/customer-groups')) return { data: { data: [grupo], meta: { totalCount: 1 } } }
+      return { data: await red.clientes(Object.fromEntries(searchParams)) }
+    },
+    post: red.post,
+    put: red.put,
+  },
+}))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k: string, o?: object) => (o ? `${k} ${JSON.stringify(o)}` : k), i18n: { language: 'es' } }),
+  Trans: () => null,
+  initReactI18next: { type: '3rdParty', init() {} },
+}))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
+
+let TODOS: Cliente[] = []
+/** Como el SERVIDOR: filtra en todos, corta la página y dice el total. */
+const servidor = async (q: Record<string, string>) => {
+  const salen = TODOS.filter(
+    c =>
+      (!q.customerGroupId || c.customerGroup?.id === q.customerGroupId) &&
+      c.firstName.toLowerCase().includes((q.search ?? '').toLowerCase()),
+  )
+  return { data: salen.slice(0, Number(q.pageSize)), meta: { totalCount: salen.length } }
+}
+const crear = (n: number, nombre: string, delGrupo = false): Cliente[] =>
+  Array.from({ length: n }, (_, i) => ({
+    id: `${nombre}${i + 1}`,
+    firstName: `${nombre} ${i + 1}`,
+    lastName: null,
+    email: `${nombre}${i + 1}@x.test`,
+    customerGroup: delGrupo ? { id: 'g1' } : null,
+  }))
+const esta = (nombre: string) => screen.queryAllByRole('option').find(o => o.querySelector('span')?.textContent === nombre)
+const opcion = (nombre: string) =>
+  waitFor(() => {
+    const o = esta(nombre)
+    if (!o || o.getAttribute('aria-disabled') === 'true') throw new Error(`no está «${nombre}»`)
+    return o
+  })
+const marcada = (o: HTMLElement) => o.querySelector('svg')!.classList.contains('opacity-100')
+const buscar = (texto: string) => fireEvent.change(screen.getByPlaceholderText('groups.form.searchCustomers'), { target: { value: texto } })
+const enviado = (que: 'assign' | 'remove') =>
+  red.post.mock.calls.filter(([url]) => url.endsWith(`/${que}`)).map(([, b]) => b.customerIds as string[])
+
+const pintar = () =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <CustomerGroups />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+async function nuevo() {
+  pintar()
+  await screen.findByText('Martes')
+  fireEvent.click(screen.getByRole('button', { name: /groups.*(create|new)/i }))
+  await userEvent.type(await screen.findByLabelText(/fields\.name/), 'Zafiro')
+  fireEvent.blur(screen.getByLabelText(/fields\.name/))
+  fireEvent.click(screen.getByRole('combobox'))
+}
+async function editar() {
+  pintar()
+  const fila = (await screen.findByText('Martes')).closest('tr')!
+  await userEvent.click(within(fila).getAllByRole('button').at(-1)!)
+  await userEvent.click(await screen.findByRole('menuitem', { name: /edit/i }))
+  await screen.findByText(/customersSelected/)
+  fireEvent.click(screen.getByRole('combobox'))
+}
+const guardar = () => fireEvent.click(document.querySelector('form button[type=submit]')!)
+
+beforeEach(() => {
+  TODOS = [...crear(150, 'Reciente'), ...crear(1, 'Vieja')]
+  red.clientes.mockReset().mockImplementation(servidor)
+  red.post.mockReset().mockResolvedValue({ data: { id: 'g2', name: 'Zafiro' } })
+  red.put.mockReset().mockResolvedValue({ data: grupo })
+})
+
+describe('Grupo de clientes: se puede elegir a cualquiera', () => {
+  it('no pide clientes hasta abrir la lista; dice cuántos faltan y encuentra a la que no estaba entre los 100', async () => {
+    await nuevo()
+    await opcion('Reciente 1')
+    expect(red.clientes).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('groups.form.showingFirst {"shown":100,"total":151}')).toBeInTheDocument()
+    expect(esta('Vieja 1')).toBeUndefined()
+    buscar('vieja')
+    fireEvent.click(await opcion('Vieja 1'))
+    expect(red.clientes.mock.calls.at(-1)![0]).toMatchObject({ search: 'vieja', page: '1' })
+    expect(screen.queryByText(/showingFirst/)).toBeNull()
+    // lo elegido se conserva al buscar a otra persona
+    buscar('reciente 149')
+    fireEvent.click(await opcion('Reciente 149'))
+    guardar()
+    await waitFor(() => expect(enviado('assign')).toEqual([['Vieja1', 'Reciente149']]))
+  })
+
+  it('mientras llega la búsqueda, un toque no marca a alguien de la lista anterior ni dice que no hay', async () => {
+    await nuevo()
+    const anterior = await opcion('Reciente 1')
+    red.clientes.mockImplementation(() => new Promise(() => {}))
+    buscar('vieja')
+    fireEvent.click(anterior)
+    await waitFor(() => expect(red.clientes.mock.calls.at(-1)![0].search).toBe('vieja'))
+    fireEvent.click(esta('Reciente 1')!)
+    expect(screen.queryByText(/customersSelected/)).toBeNull()
+    expect(screen.queryByText('groups.form.noCustomersFound')).toBeNull()
+  })
+
+  it('si la búsqueda falla lo dice y deja reintentar; «no se encontraron» sólo si de verdad no hay', async () => {
+    await nuevo()
+    await opcion('Reciente 1')
+    red.clientes.mockRejectedValue(new Error('caída'))
+    buscar('vieja')
+    const reintentar = await screen.findByRole('button', { name: 'retry' })
+    expect(screen.queryByText('groups.form.noCustomersFound')).toBeNull()
+    red.clientes.mockImplementation(servidor)
+    fireEvent.click(reintentar)
+    expect(await opcion('Vieja 1')).toBeInTheDocument()
+    buscar('nadie')
+    expect(await screen.findByText('groups.form.noCustomersFound')).toBeInTheDocument()
+  })
+})
+
+describe('Editar un grupo de más de 100', () => {
+  beforeEach(() => {
+    TODOS = [...crear(120, 'Socia', true), ...crear(3, 'Otra')]
+  })
+
+  it('una socia que no bajó sale marcada al buscarla, y se puede quitar', async () => {
+    await editar()
+    expect(screen.getByText('groups.form.customersSelected {"count":120}')).toBeInTheDocument()
+    expect(screen.getByText('groups.form.andMore {"count":20}')).toBeInTheDocument()
+    buscar('socia 115')
+    const socia = await opcion('Socia 115')
+    expect(marcada(socia)).toBe(true)
+    fireEvent.click(socia)
+    expect(marcada(await opcion('Socia 115'))).toBe(false)
+    buscar('otra 2')
+    fireEvent.click(await opcion('Otra 2'))
+    expect(screen.getByText('groups.form.customersSelected {"count":120}')).toBeInTheDocument()
+    guardar()
+    await waitFor(() => expect(enviado('remove')).toEqual([['Socia115']]))
+    expect(enviado('assign')).toEqual([['Otra2']])
+  })
+
+  it('marcar y desmarcar lo deja como estaba: no se manda nada', async () => {
+    await editar()
+    buscar('socia 115')
+    fireEvent.click(await opcion('Socia 115'))
+    fireEvent.click(await opcion('Socia 115'))
+    guardar()
+    await waitFor(() => expect(red.put).toHaveBeenCalled())
+    expect(enviado('assign')).toEqual([])
+    expect(enviado('remove')).toEqual([])
+  })
+
+  it('más de 100 cambios se mandan en partes de 100, que es lo que acepta el SERVIDOR', async () => {
+    TODOS = [...crear(1, 'Socia', true), ...crear(101, 'Otra')]
+    await editar()
+    await opcion('Otra 1')
+    for (let i = 1; i <= 99; i++) fireEvent.click(esta(`Otra ${i}`)!)
+    for (const n of [100, 101]) {
+      buscar(`otra ${n}`)
+      fireEvent.click(await opcion(`Otra ${n}`))
+    }
+    guardar()
+    await waitFor(() => expect(enviado('assign').map(ids => ids.length)).toEqual([100, 1]))
+  }, 30_000)
+})

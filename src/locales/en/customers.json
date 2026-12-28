@@ -233,9 +233,18 @@
       "inactive": "Inactive"
     },
     "form": {
+      "selectCustomers": "Select customers...",
+      "customersSelected_one": "{{count}} customer selected",
+      "customersSelected_other": "{{count}} customers selected",
+      "searchCustomers": "Search by name, email or phone...",
+      "noCustomersFound": "No customers found",
+      "showingFirst": "Showing {{shown}} of {{total}}. Type to find the rest.",
+      "removeCustomer": "Remove {{name}}",
+      "andMore": "and {{count}} more",
       "createTitle": "New Customer Group",
       "editTitle": "Edit Customer Group",
       "fields": {
+        "customers": "Customers",
         "name": "Group Name",
         "description": "Description",
         "color": "Color",

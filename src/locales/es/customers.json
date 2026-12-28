@@ -233,9 +233,18 @@
       "inactive": "Inactivo"
     },
     "form": {
+      "selectCustomers": "Seleccionar clientes...",
+      "customersSelected_one": "{{count}} cliente seleccionado",
+      "customersSelected_other": "{{count}} clientes seleccionados",
+      "searchCustomers": "Buscar por nombre, correo o teléfono...",
+      "noCustomersFound": "No se encontraron clientes",
+      "showingFirst": "Se ven {{shown}} de {{total}}. Escribe para encontrar a los demás.",
+      "removeCustomer": "Quitar a {{name}}",
+      "andMore": "y {{count}} más",
       "createTitle": "Nuevo Grupo de Clientes",
       "editTitle": "Editar Grupo de Clientes",
       "fields": {
+        "customers": "Clientes",
         "name": "Nombre del Grupo",
         "description": "Descripción",
         "color": "Color",
