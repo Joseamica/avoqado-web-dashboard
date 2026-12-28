@@ -623,12 +623,11 @@ describe('Tarifas por Venue', () => {
     escribir('effectiveFrom', '2999-03-01')
     screen.getByText(T('dayTaken'))
     expect(campo('creditRate').value).toBe('7.00')
-    llega()
-    await waitFor(() => expect(red.llamadas.map(l => [l[0], l[1].effectiveFrom])).toEqual([['crearTarifa', '2999-02-12']]))
-    expect(campo('creditRate').value).toBe('7.00')
+    // Guarda sin esperar a la primera, que sigue comprobando.
     escribir('amexRate', '4')
-    fireEvent.click(botonGuardar())
-    await waitFor(() => expect(red.llamadas[1]).toEqual(['editarTarifa', 'de otra pestaña', { amexRate: 0.04 }]))
+    expect(await guardar()).toEqual(['editarTarifa', 'de otra pestaña', { amexRate: 0.04 }])
+    llega()
+    await waitFor(() => expect(red.llamadas[1]).toEqual(['crearTarifa', expect.objectContaining({ effectiveFrom: '2999-02-12', creditRate: 0.03 })]))
   })
 
   it('lo que se ve no cambia solo: ni al releerse la lista ni al dar la medianoche con el formulario abierto', async () => {

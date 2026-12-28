@@ -672,17 +672,22 @@ describe('Configuración de cobros: el margen y la tarifa', () => {
       if (++pedidas === 1) await new Promise<void>(listo => (llega = listo))
       return habia
     }
-    pintar(<VenuePaymentConfig />, { rutas: [[/venue-pricing\/structures/, lista], ...rutas], params: { slug: 'mi-negocio' } })
+    let vigentes = 0
+    const deHoy = () => (vigentes++, { data: [hoy] })
+    pintar(<VenuePaymentConfig />, { rutas: [[/venue-pricing\/structures/, lista], [PRECIOS, deHoy], ...rutas], params: { slug: 'mi-negocio' } })
     fireEvent.click(await screen.findByRole('button', { name: 'venuePaymentConfig.scheduleAnother' }))
     fireEvent.change(await screen.findByLabelText(/venuePaymentConfig.effectiveFrom/), { target: { value: '2999-03-01' } })
-    vi.spyOn(api, 'post').mockImplementationOnce(async () => {
-      guardadas = [{ ...hoy, id: 'p2', effectiveFrom: '2999-03-01T06:00:00.000Z' }, hoy]
+    vi.spyOn(api, 'post').mockImplementationOnce(async (_ruta, datos) => {
+      const { effectiveFrom } = datos as { effectiveFrom: string }
+      expect(effectiveFrom).toBe('2999-03-01')
+      guardadas = [{ ...hoy, id: 'p2', effectiveFrom: `${effectiveFrom}T06:00:00.000Z` }, hoy]
       return { data: { data: {} } }
     })
     fireEvent.click(screen.getByRole('button', { name: 'common:save' }))
     await waitFor(() => expect(document.querySelector('form')).toBeNull())
     llega()
     await screen.findByRole('button', { name: 'venuePaymentConfig.editScheduled' })
+    await waitFor(() => expect(vigentes).toBe(2))
   })
 
   it('la casilla del IVA enseña el de la tarifa y se guarda con ella', async () => {
