@@ -1527,7 +1527,6 @@
       "authorizedByName": "Autorizó",
       "openedAt_CashDrawerNoSaleOpen": "Hora del toque",
       "receivedAt_CashDrawerNoSaleOpen": "Hora en que llegó (la del aparato no era creíble)",
-      "result_CashDrawerNoSaleOpen": "Resultado",
       "staffName_CashDrawerNoSaleOpen": "Quién",
       "uploadedByName": "La registró la sesión de",
       "autorizoStaffVenueId": "Autorizó",
@@ -3051,11 +3050,6 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geovalla borrada"
     },
     "detailValues": {
-      "result_CashDrawerNoSaleOpen": {
-        "SENT": "Orden enviada al cajón",
-        "FAILED": "No se pudo mandar la orden",
-        "UNKNOWN": "Sin confirmar"
-      },
       "tipo_TimeEntry": {
         "ENTRADA": "Entrada",
         "SALIDA": "Salida",

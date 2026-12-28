@@ -176,23 +176,17 @@
     "noSale": {
       "arrivalOnly": "Heure d’arrivée de l’enregistrement",
       "arrivedLate": "Arrivé le {{time}}",
-      "title": "Tiroir ouvert sans vente",
-      "subtitle": "Chaque fois que quelqu’un a touché « Ouvrir le tiroir » sur votre point de vente sans rien encaisser. Ne compte pas l’ouverture automatique lors d’un paiement en espèces ni avec la clé.",
-      "empty": "Aucune ouverture du tiroir sans vente enregistrée pour l’instant. Celles d’une caisse sans internet arrivent à la reconnexion.",
+      "title": "« Ouvrir le tiroir » sans vente",
+      "subtitle": "Chaque fois que quelqu’un l’a touché sur votre point de vente sans rien encaisser. Cela ne dit pas si le tiroir s’est ouvert : deux appuis de suite peuvent venir d’une imprimante qui n’a pas répondu. Ne compte pas l’ouverture automatique lors d’un paiement en espèces ni celle avec la clé.",
+      "empty": "Aucun enregistrement pour l’instant. Ceux d’une caisse sans internet arrivent à la reconnexion.",
       "total_one": "{{count}} fois au total",
       "total_other": "{{count}} fois au total",
       "col": {
         "time": "Heure",
         "by": "Qui a touché « Ouvrir le tiroir »",
-        "authorizedBy": "Autorisé par",
-        "result": "Résultat"
+        "authorizedBy": "Autorisé par"
       },
       "uploadedBy": "Enregistré plus tard, avec la session de {{name}}",
-      "result": {
-        "SENT": "Ordre envoyé au tiroir",
-        "FAILED": "L’ordre n’a pas pu être envoyé",
-        "UNKNOWN": "Non confirmé"
-      },
       "previous": "Page précédente",
       "next": "Page suivante"
     },

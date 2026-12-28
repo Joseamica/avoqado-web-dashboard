@@ -22,11 +22,9 @@ describe('bitácora: «Abrir cajón» sin una venta', () => {
     ['es', es],
     ['en', en],
     ['fr', fr],
-  ])('%s: el resultado y la hora se leen', (_, bundle) => {
+  ])('%s: quién y a qué hora se leen', (_, bundle) => {
     const leer = leerDe(bundle)
-    for (const r of ['SENT', 'FAILED', 'UNKNOWN'])
-      expect(leer(`activityLog.detailValues.result_CashDrawerNoSaleOpen.${r}`)).toEqual(expect.stringMatching(/\S/))
-    for (const k of ['openedAt', 'receivedAt', 'result', 'staffName'])
+    for (const k of ['openedAt', 'receivedAt', 'staffName'])
       expect(leer(`activityLog.detailKeys.${k}_CashDrawerNoSaleOpen`)).toEqual(expect.stringMatching(/\S/))
   })
 

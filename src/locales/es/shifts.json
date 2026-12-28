@@ -205,23 +205,17 @@
     "noSale": {
       "arrivalOnly": "Hora en que llegó el registro",
       "arrivedLate": "Llegó el {{time}}",
-      "title": "Cajón abierto sin venta",
-      "subtitle": "Cada vez que alguien tocó «Abrir cajón» en tu punto de venta sin cobrar nada. No cuenta cuando el cajón se abre solo al cobrar en efectivo ni con la llave.",
-      "empty": "Aún no hay registros de cajón abierto sin una venta. Los de una caja sin internet llegan cuando se reconecta.",
+      "title": "«Abrir cajón» sin una venta",
+      "subtitle": "Cada vez que alguien lo tocó en tu punto de venta sin cobrar nada. No dice si el cajón se abrió: dos toques seguidos pueden ser porque la impresora no contestó. No cuenta cuando se abre solo al cobrar en efectivo ni con la llave.",
+      "empty": "Aún no hay registros. Los de una caja sin internet llegan cuando se reconecta.",
       "total_one": "{{count}} vez en total",
       "total_other": "{{count}} veces en total",
       "col": {
         "time": "Hora",
         "by": "Quién tocó «Abrir cajón»",
-        "authorizedBy": "Lo autorizó",
-        "result": "Resultado"
+        "authorizedBy": "Lo autorizó"
       },
       "uploadedBy": "Se registró después, con la sesión de {{name}}",
-      "result": {
-        "SENT": "Orden enviada al cajón",
-        "FAILED": "No se pudo mandar la orden",
-        "UNKNOWN": "Sin confirmar"
-      },
       "previous": "Página anterior",
       "next": "Página siguiente"
     },

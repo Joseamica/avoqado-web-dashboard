@@ -36,7 +36,6 @@ const fila = (over: Record<string, unknown>) => ({
   authorizedByName: null,
   uploadedByName: null,
   deviceName: 'Caja 1',
-  result: 'SENT',
   ...over,
 })
 vi.mock('@/api', () => ({
@@ -57,11 +56,10 @@ vi.mock('@/api', () => ({
                   staffName: 'Beto',
                   authorizedByName: 'Gerente Ana',
                   uploadedByName: 'Lupita',
-                  result: 'UNKNOWN',
                   deviceName: null,
                 }),
               ]
-            : [fila({ id: 'c', staffName: 'De la página 2', result: 'FAILED' })])
+            : [fila({ id: 'c', staffName: 'De la página 2' })])
       return Promise.resolve({
         data: { opens, pagination: { page: config.params.page, pageSize: 10, total: h.total, totalPages: Math.ceil(h.total / 10) } },
       })
@@ -81,15 +79,19 @@ const pintar = () =>
 beforeEach(() => Object.assign(h, { puede: true, total: 0, falla: false, espera: null, filas: null, pedidos: [] }))
 
 describe('Cajón abierto sin venta', () => {
-  it('dice quién lo abrió, quién lo autorizó y qué se sabe de la orden', async () => {
+  it('dice quién lo abrió, quién lo autorizó, y no afirma si el cajón se abrió', async () => {
     h.total = 2
     pintar()
     expect(await screen.findByText('Beto')).toBeInTheDocument()
     expect(screen.getByTestId('cajon-sin-venta-total')).toHaveTextContent('2 veces en total')
     expect(screen.getByText('Gerente Ana')).toBeInTheDocument()
     expect(screen.getByText('Se registró después, con la sesión de Lupita')).toBeInTheDocument()
-    expect(screen.getByText('Orden enviada al cajón')).toBeInTheDocument()
-    expect(screen.getByText('Sin confirmar')).toBeInTheDocument()
+    expect(screen.getAllByRole('columnheader').map(c => c.textContent)).toEqual([
+      'Hora',
+      'Quién tocó «Abrir cajón»',
+      'Lo autorizó',
+      'Aparato',
+    ])
     expect(h.pedidos).toEqual([{ url: '/api/v1/dashboard/venues/v1/cash-drawer/no-sale-opens', page: 1, pageSize: 10 }])
   })
 
@@ -130,18 +132,12 @@ describe('Cajón abierto sin venta', () => {
 
   it('sin ninguna lo dice, y un fallo no se ve como «ninguna»', async () => {
     const { unmount } = pintar()
-    expect(
-      await screen.findByText(
-        'Aún no hay registros de cajón abierto sin una venta. Los de una caja sin internet llegan cuando se reconecta.',
-      ),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Aún no hay registros. Los de una caja sin internet llegan cuando se reconecta.')).toBeInTheDocument()
     unmount()
     h.falla = true
     pintar()
     await vi.waitFor(() => expect(screen.queryByText('Cargando…')).not.toBeInTheDocument())
-    expect(
-      screen.queryByText('Aún no hay registros de cajón abierto sin una venta. Los de una caja sin internet llegan cuando se reconecta.'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Aún no hay registros. Los de una caja sin internet llegan cuando se reconecta.')).not.toBeInTheDocument()
   })
 
   it('quien no ve el efectivo esperado no la ve ni la pide', () => {

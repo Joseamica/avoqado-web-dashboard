@@ -1527,7 +1527,6 @@
       "authorizedByName": "Authorized by",
       "openedAt_CashDrawerNoSaleOpen": "Time of the tap",
       "receivedAt_CashDrawerNoSaleOpen": "Time it arrived (the device clock was not reliable)",
-      "result_CashDrawerNoSaleOpen": "Result",
       "staffName_CashDrawerNoSaleOpen": "Who",
       "uploadedByName": "Recorded by the session of",
       "autorizoStaffVenueId": "Authorized by",
@@ -3051,11 +3050,6 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
-      "result_CashDrawerNoSaleOpen": {
-        "SENT": "Order sent to the drawer",
-        "FAILED": "The order could not be sent",
-        "UNKNOWN": "Unconfirmed"
-      },
       "tipo_TimeEntry": {
         "ENTRADA": "Clock-in",
         "SALIDA": "Clock-out",

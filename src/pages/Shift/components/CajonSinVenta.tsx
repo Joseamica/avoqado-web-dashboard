@@ -22,7 +22,6 @@ interface Apertura {
   authorizedByName: string | null
   uploadedByName: string | null
   deviceName: string | null
-  result: 'SENT' | 'FAILED' | 'UNKNOWN'
 }
 
 interface Aperturas {
@@ -95,7 +94,6 @@ export function CajonSinVenta() {
                     <th className="px-4 py-2 font-medium">{t('drawer.noSale.col.by')}</th>
                     <th className="px-4 py-2 font-medium">{t('drawer.noSale.col.authorizedBy')}</th>
                     <th className="px-4 py-2 font-medium">{t('drawer.device')}</th>
-                    <th className="px-4 py-2 font-medium">{t('drawer.noSale.col.result')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -121,7 +119,6 @@ export function CajonSinVenta() {
                       </td>
                       <td className="px-4 py-2">{o.authorizedByName ?? '—'}</td>
                       <td className="px-4 py-2">{o.deviceName ?? '—'}</td>
-                      <td className="px-4 py-2">{t(`drawer.noSale.result.${o.result}`)}</td>
                     </tr>
                   ))}
                 </tbody>
