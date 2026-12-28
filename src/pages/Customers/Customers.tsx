@@ -26,6 +26,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '@/components/ui/select'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { nombreCompleto } from '@/lib/nombreCompleto'
@@ -561,6 +562,7 @@ export default function Customers() {
 					}}
 				>
 					<DialogContent className="max-w-md">
+						<NoCerrarMientras guarda={settleBalanceMutation.isPending} />
 						<DialogHeader>
 							<DialogTitle>{t('settleBalance.title')}</DialogTitle>
 							<DialogDescription>
@@ -605,6 +607,7 @@ export default function Customers() {
 									setSettlingCustomer(null)
 									setSettleNotes('')
 								}}
+								disabled={settleBalanceMutation.isPending}
 							>
 								{tCommon('cancel')}
 							</Button>

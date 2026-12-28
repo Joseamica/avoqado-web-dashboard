@@ -16,6 +16,7 @@ import StepConfirm from './StepConfirm'
 import { calcTypeAGuardar, excepcionesAGuardar, ofreceNiveles, tasasPorRolAGuardar } from '../../tasaDelEsquema'
 import { finDelDiaEnLaSede, hoyEnLaSede, inicioDelDiaEnLaSede, useZonaDeLaSede } from '../../fechasDeVigencia'
 import { quedoEnDuda, useEnvioUnico, type Paso } from '../../envioUnico'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 
 // Override type for wizard (simplified from CreateCommissionOverrideInput)
 export interface WizardOverride {
@@ -275,6 +276,7 @@ const CreateCommissionWizard = forwardRef<WizardHandle, CreateCommissionWizardPr
 
     return (
       <div className="space-y-6">
+        <NoCerrarMientras guarda={activeMutation.isPending || envio.enviando} />
         {currentStep === 1 && <StepAmount data={data} updateData={updateData} onNext={handleNext} hideNavigation={hideNavigation} />}
 
         {currentStep === 2 && (

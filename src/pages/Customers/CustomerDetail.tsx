@@ -36,6 +36,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
@@ -762,6 +763,7 @@ export default function CustomerDetail() {
 			{showAdjustPointsDialog && (
 				<Dialog open={showAdjustPointsDialog} onOpenChange={setShowAdjustPointsDialog}>
 					<DialogContent className="max-w-md">
+						<NoCerrarMientras guarda={adjustPointsMutation.isPending} />
 						<DialogHeader>
 							<DialogTitle>{t('adjustPoints.title')}</DialogTitle>
 							<DialogDescription>
@@ -804,7 +806,7 @@ export default function CustomerDetail() {
 							</div>
 
 							<div className="flex justify-end gap-3 pt-4">
-								<Button type="button" variant="outline" onClick={() => setShowAdjustPointsDialog(false)}>
+								<Button type="button" variant="outline" onClick={() => setShowAdjustPointsDialog(false)} disabled={adjustPointsMutation.isPending}>
 									{t('adjustPoints.cancel')}
 								</Button>
 								<Button type="submit" disabled={adjustPointsMutation.isPending || newBalance < 0}>

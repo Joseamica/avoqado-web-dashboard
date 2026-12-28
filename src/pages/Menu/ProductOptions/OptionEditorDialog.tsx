@@ -16,6 +16,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { limpiarOpciones, validarOpciones } from '@/features/product-variants/combinations'
 import { OptionValuesInput } from '@/features/product-variants/components/OptionValuesInput'
 import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
@@ -101,6 +102,7 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
           )
         }
       >
+        <NoCerrarMientras guarda={ocupado} />
         <div className="mx-auto max-w-2xl space-y-6 p-6">
           <section className="space-y-6 rounded-2xl border border-border/50 bg-card p-6">
             <div className="space-y-2">

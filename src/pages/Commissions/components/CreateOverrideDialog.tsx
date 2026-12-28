@@ -38,6 +38,7 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from '@/components/ui/popover'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useQuery } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useCreateCommissionOverride, useUpdateCommissionOverride } from '@/hooks/useCommissions'
@@ -202,6 +203,7 @@ export default function CreateOverrideDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-[500px]">
+				<NoCerrarMientras guarda={isPending} />
 				<DialogHeader>
 					<DialogTitle>
 						{isEditing ? t('overrides.edit') : t('overrides.create')}

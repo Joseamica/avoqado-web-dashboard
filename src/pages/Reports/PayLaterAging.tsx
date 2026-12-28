@@ -29,6 +29,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { StatusPulse } from '@/components/ui/status-pulse'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
@@ -622,6 +623,7 @@ export default function PayLaterAging() {
       {/* Settle Order Dialog */}
       <Dialog open={settleDialogOpen} onOpenChange={setSettleDialogOpen}>
         <DialogContent>
+          <NoCerrarMientras guarda={settleOrderMutation.isPending} />
           <DialogHeader>
             <DialogTitle>{t('payLaterAging.settle.dialogTitle')}</DialogTitle>
             <DialogDescription>
@@ -657,7 +659,7 @@ export default function PayLaterAging() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setSettleDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setSettleDialogOpen(false)} disabled={settleOrderMutation.isPending}>
               {t('payLaterAging.settle.cancel')}
             </Button>
             <Button onClick={handleSettleConfirm} disabled={settleOrderMutation.isPending}>

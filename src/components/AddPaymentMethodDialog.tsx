@@ -3,6 +3,7 @@ import { Elements, CardElement, useStripe, useElements } from '@stripe/react-str
 import { loadStripe } from '@stripe/stripe-js'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { LoadingButton } from '@/components/ui/loading-button'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/hooks/use-toast'
 import api from '@/api'
@@ -150,6 +151,7 @@ function AddPaymentMethodForm({ venueId, onSuccess, onCancel }: AddPaymentMethod
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      <NoCerrarMientras guarda={isSubmitting} />
       <div>
         <label className="mb-2 block text-sm font-medium text-foreground">{t('paymentMethods.form.cardLabel')}</label>
         <div className="rounded-md border border-input bg-background p-3">

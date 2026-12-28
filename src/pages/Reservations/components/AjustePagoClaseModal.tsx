@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useAdjustClass } from '@/hooks/useStaffPay'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -127,6 +128,7 @@ export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props
       onOpenAutoFocus={foco.onOpenAutoFocusPantallaCompleta}
       onCloseAutoFocus={foco.onCloseAutoFocus}
     >
+      <NoCerrarMientras guarda={enviando && !guardar.isPaused} />
       <div className="max-w-xl mx-auto space-y-4 p-6">
         {guardar.isPaused && <AvisoSinConexion texto={t('offline.willSendAdjustment')} dataTour="class-pay-adjust-offline" />}
         <section className="rounded-2xl border border-border/50 bg-card p-6 space-y-5">

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useUploadCsd } from '@/hooks/use-cfdi'
 import { textoDelServidor } from '@/utils/apiError'
@@ -75,6 +76,7 @@ export function UploadCsdModal({ open, onClose, emisor }: UploadCsdModalProps) {
         </Button>
       }
     >
+      <NoCerrarMientras guarda={uploadMutation.isPending} />
       <div className="mx-auto max-w-2xl p-6">
         <section className="rounded-2xl border border-input bg-card p-6 space-y-5">
           <p className="text-sm text-muted-foreground">{t('csdDialog.description')}</p>

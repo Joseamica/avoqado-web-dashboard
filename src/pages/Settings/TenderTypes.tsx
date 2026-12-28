@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -395,6 +396,7 @@ export default function TenderTypes() {
           </Button>
         }
       >
+        <NoCerrarMientras guarda={createMutation.isPending || updateMutation.isPending} />
         <div className="mx-auto flex max-w-2xl flex-col gap-6 p-4 md:p-6">
           <div className="flex flex-col gap-4 rounded-2xl border border-border/50 bg-card p-6">
             <div className="flex flex-col gap-1.5">

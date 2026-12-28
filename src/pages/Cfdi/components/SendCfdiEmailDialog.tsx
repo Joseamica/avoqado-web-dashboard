@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useSendCfdiEmail } from '@/hooks/use-cfdi'
 import type { Cfdi } from '@/services/cfdi.service'
 
@@ -50,6 +51,7 @@ export function SendCfdiEmailDialog({ cfdi, onOpenChange }: SendCfdiEmailDialogP
   return (
     <AlertDialog open={!!cfdi} onOpenChange={onOpenChange}>
       <AlertDialogContent>
+        <NoCerrarMientras guarda={sendMutation.isPending} />
         <AlertDialogHeader>
           <AlertDialogTitle>{t('sendEmailDialog.title', { folio })}</AlertDialogTitle>
           <AlertDialogDescription>{t('sendEmailDialog.description')}</AlertDialogDescription>

@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import { useToast } from '@/hooks/use-toast'
@@ -337,6 +338,7 @@ export function PuestoYPagoTab({ staffId, vigentes, sede, rolActual, onCambiarRo
 
       <AlertDialog open={terminando !== null} onOpenChange={abierto => !abierto && cerrarTerminar()}>
         <AlertDialogContent>
+          <NoCerrarMientras guarda={terminar.isPending && !terminar.isPaused} />
           <AlertDialogHeader>
             <AlertDialogTitle>{t('profile.end')}</AlertDialogTitle>
             <AlertDialogDescription>

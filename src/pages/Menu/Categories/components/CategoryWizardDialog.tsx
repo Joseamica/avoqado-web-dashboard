@@ -18,6 +18,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Receipt } from 'lucide-react'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { SatKeyPicker } from '@/components/SatKeyPicker'
@@ -192,6 +193,7 @@ export function CategoryWizardDialog({ open, onOpenChange, onSuccess }: Category
   return (
     <Dialog open={open} onOpenChange={open => !open && handleClose()}>
       <DialogContent className="max-w-2xl">
+        <NoCerrarMientras guarda={createCategoryMutation.isPending} />
         <DialogHeader className="flex flex-row items-center justify-between">
           <div className="space-y-1">
             <DialogTitle>{t('categories.newCategory')}</DialogTitle>

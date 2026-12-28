@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import InviteTeamMemberForm, { type InviteTeamMemberFormRef, type ModoDeAcceso } from './InviteTeamMemberForm'
 
 interface InviteTeamMemberDialogProps {
@@ -45,6 +46,7 @@ export default function InviteTeamMemberDialog({ open, onClose, venueId, onSucce
         </Button>
       }
     >
+      <NoCerrarMientras guarda={enviando} />
       <div className="max-w-2xl mx-auto px-6 py-8">
         <InviteTeamMemberForm
           ref={formRef}

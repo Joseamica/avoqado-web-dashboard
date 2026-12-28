@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
@@ -254,6 +255,7 @@ export function AjusteManualModal({ open, onOpenChange, sedes, fecha, etiqueta }
       onOpenAutoFocus={foco.onOpenAutoFocusPantallaCompleta}
       onCloseAutoFocus={foco.onCloseAutoFocus}
     >
+      <NoCerrarMientras guarda={guardando && !agregar.isPaused} />
       <div className="mx-auto max-w-xl space-y-4 p-6">
         <section className="space-y-5 rounded-2xl border border-border/50 bg-card p-6">
           {listaSedes.length > 1 && (

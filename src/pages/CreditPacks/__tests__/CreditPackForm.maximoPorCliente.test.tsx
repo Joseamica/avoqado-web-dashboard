@@ -176,7 +176,8 @@ describe('CreditPackForm · máximo por cliente', () => {
     expect(paquetes.updateCreditPack.mock.calls[0][2]).toHaveProperty('maxPerCustomer', null)
   })
 
-  it('si cierra mientras guarda y abre otro paquete, al volver al primero lo lee otra vez (Codex r2 #1)', async () => {
+  // Antes se podía cerrar a media guardada y abrir otro paquete: la respuesta del primero cerraba el segundo (hz:fefe1a4f:D4).
+  it('mientras guarda no se cierra, y al volver a abrirlo lo lee otra vez (Codex r2 #1)', async () => {
     paquetes.getCreditPack.mockImplementation((_v: string, id: string) => Promise.resolve({ ...paqueteConMaximo(1), id }))
     const guardado = diferida()
     paquetes.updateCreditPack.mockReturnValue(guardado.promesa)
@@ -186,9 +187,7 @@ describe('CreditPackForm · máximo por cliente', () => {
     guardar()
     await waitFor(() => expect(paquetes.updateCreditPack).toHaveBeenCalledTimes(1))
     cerrar()
-    await waitFor(() => expect(sinFormulario()).toBe(true))
-    editar('pk2')
-    await screen.findByText('Lagree')
+    expect(campoMaximo()).toHaveValue(2)
     guardado.entregar({ id: 'pk1' })
     await waitFor(() => expect(sinFormulario()).toBe(true))
 

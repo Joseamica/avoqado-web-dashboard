@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { useToast } from '@/hooks/use-toast'
 import { getProducts } from '@/services/menu.service'
@@ -277,6 +278,7 @@ export default function TierRewardEditor({
   return (
     <Dialog open onOpenChange={open => !open && onClose()}>
       <DialogContent className="max-w-lg">
+        <NoCerrarMientras guarda={mutation.isPending} />
         <DialogHeader>
           <DialogTitle>{t('editor.title', { level: tierLevel })}</DialogTitle>
           <DialogDescription>{t('editor.description')}</DialogDescription>

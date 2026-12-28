@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { pricingApi, type CreatePricingPolicyDto, type PricingPolicy, type UpdatePricingPolicyDto } from '@/services/inventory.service'
@@ -225,6 +226,7 @@ export function PricingPolicyDialog({ open, onOpenChange, product }: PricingPoli
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <NoCerrarMientras guarda={saveMutation.isPending} />
         <DialogHeader>
           <DialogTitle>{existingPolicy ? t('pricing.updatePolicy') : t('pricing.createPolicy')}</DialogTitle>
           <DialogDescription>{product.name}</DialogDescription>

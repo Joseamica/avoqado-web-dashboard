@@ -42,6 +42,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 
 interface POActionsProps {
   purchaseOrder: PurchaseOrder
@@ -503,6 +504,7 @@ export function POActions({
           {/* Reject Dialog */}
           <AlertDialog open={showRejectDialog} onOpenChange={setShowRejectDialog}>
             <AlertDialogContent>
+              <NoCerrarMientras guarda={rejectMutation.isPending} />
               <AlertDialogHeader>
                 <AlertDialogTitle>{t('actions.rejectTitle')}</AlertDialogTitle>
                 <AlertDialogDescription>{t('actions.rejectDescription')}</AlertDialogDescription>
@@ -630,6 +632,7 @@ export function POActions({
       {/* Cancel Dialog */}
       <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
         <AlertDialogContent>
+          <NoCerrarMientras guarda={cancelMutation.isPending} />
           <AlertDialogHeader>
             <AlertDialogTitle>{t('actions.cancelTitle')}</AlertDialogTitle>
             <AlertDialogDescription>

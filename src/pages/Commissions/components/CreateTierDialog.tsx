@@ -5,6 +5,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useCreateCommissionTier, useUpdateCommissionTier } from '@/hooks/useCommissions'
 import type { CommissionTier, TierPeriod, TierType, ThresholdType } from '@/types/commission'
@@ -137,6 +138,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px]">
+        <NoCerrarMientras guarda={isPending} />
         <DialogHeader>
           <DialogTitle>{isEditing ? t('tiers.edit') : t('tiers.create')}</DialogTitle>
           <DialogDescription>{isEditing ? t('tiers.editDescription') : t('tiers.createDescription')}</DialogDescription>

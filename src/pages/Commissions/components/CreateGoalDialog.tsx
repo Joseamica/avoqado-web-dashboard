@@ -45,6 +45,7 @@ import {
 	SelectValue,
 } from '@/components/ui/select'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useQuery } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useCreateSalesGoal, useUpdateSalesGoal } from '@/hooks/useCommissions'
@@ -253,6 +254,7 @@ export default function CreateGoalDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-[425px]">
+				<NoCerrarMientras guarda={isLoading} />
 				<DialogHeader>
 					<DialogTitle>{isEditing ? t('goals.edit') : t('goals.create')}</DialogTitle>
 					<DialogDescription>
@@ -482,7 +484,7 @@ export default function CreateGoalDialog({
 						)}
 
 						<DialogFooter>
-							<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+							<Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>
 								{t('actions.cancel')}
 							</Button>
 							<Button type="submit" disabled={isLoading || !canSubmit}>

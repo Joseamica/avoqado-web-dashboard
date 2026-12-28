@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import creditPackService from '@/services/creditPack.service'
@@ -315,6 +316,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
         </LoadingButton>
       }
     >
+      <NoCerrarMientras guarda={mutation.isPending} />
       {lecturaPendiente && !packQuery.isFetching ? (
         <div className="max-w-2xl mx-auto px-6 py-8">
           <AvisoDeCarga query={packQuery} hayDatos={false} deUnRegistro />

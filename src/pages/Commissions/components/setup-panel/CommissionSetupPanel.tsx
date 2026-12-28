@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { commissionService } from '@/services/commission.service'
@@ -166,6 +167,7 @@ export default function CommissionSetupPanel({ open, onOpenChange }: CommissionS
         </div>
       }
     >
+      <NoCerrarMientras guarda={createMutation.isPending || envio.enviando} />
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 p-6">
         {/* Row 1: Required */}
         <RateCard state={state} dispatch={dispatch} />
