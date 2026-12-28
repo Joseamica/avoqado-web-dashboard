@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { esNoEncontrado, falloDeCarga, reintentarCarga, reintentarSirve, type EstadoDeCarga } from '@/lib/falloDeCarga'
+import { PARA_REINTENTAR_MS } from '@/lib/lecturaVieja'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { cn } from '@/lib/utils'
 
@@ -20,24 +21,34 @@ export function BotonReintentar({ query, className }: { query: EstadoDeCarga; cl
 
 /**
  * Tras guardar, los botones que parten de lo que se ve esperan a que se relea: si tarda, se dice por qué. Una relectura rápida no parpadea. A los 15 s
- * se puede volver a pedir: una conexión que se queda abierta sin contestar ni falla ni se pausa, y no habría otra salida. Si falló o no hay red, lo dice
+ * de haber salido esa lectura (`desde`, no de abierta la pantalla) se puede volver a pedir. Si falló o no hay red, lo dice
  * `AvisoDeCarga`: entre los dos, lo que está apagado siempre dice por qué.
  * `flotante`: encima de una lista larga (como hijo directo de su contenedor), pegado arriba sin moverla: quien guardó en la fila 55 no ve el encabezado.
  */
 export function Actualizando({ query, className, flotante }: { query: EstadoDeCarga; className?: string; flotante?: boolean }) {
   const { t } = useTranslation('common')
   const esperando = !!query.vieja && !falloDeCarga(query)
-  const [tarda, setTarda] = useState<'no' | 'poco' | 'mucho'>('no')
+  const { desde } = query
+  const [tarda, setTarda] = useState(false)
+  const [mucho, setMucho] = useState(false)
   const [vez, setVez] = useState(0)
   useEffect(() => {
     if (!esperando) return
-    const relojes = [setTimeout(() => setTarda('poco'), 800), setTimeout(() => setTarda('mucho'), 15_000)]
+    const reloj = setTimeout(() => setTarda(true), 800)
     return () => {
-      relojes.forEach(clearTimeout)
-      setTarda('no')
+      clearTimeout(reloj)
+      setTarda(false)
     }
-  }, [esperando, vez])
-  if (!esperando || tarda === 'no') return null
+  }, [esperando])
+  useEffect(() => {
+    if (!esperando) return
+    const reloj = setTimeout(() => setMucho(true), PARA_REINTENTAR_MS - (desde ? Date.now() - desde : 0))
+    return () => {
+      clearTimeout(reloj)
+      setMucho(false)
+    }
+  }, [esperando, desde, vez])
+  if (!esperando || !tarda) return null
   const otraVez = () => {
     setVez(vez + 1)
     reintentarCarga(query)
@@ -53,7 +64,7 @@ export function Actualizando({ query, className, flotante }: { query: EstadoDeCa
     >
       <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
       {t('updating')}
-      {tarda === 'mucho' && (
+      {mucho && (
         <Button type="button" variant="outline" size="sm" onClick={otraVez}>
           {t('retry')}
         </Button>

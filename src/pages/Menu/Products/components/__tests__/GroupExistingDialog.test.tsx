@@ -76,7 +76,7 @@ function pintar(estado: EstadoAgrupar = inicial) {
       <GroupExistingDialog open onClose={onClose} venueId="v1" inicial={estado} onDone={onDone} />
     </QueryClientProvider>,
   )
-  return { onDone, onClose, invalidar }
+  return { onDone, onClose, invalidar, qc }
 }
 const LISTA = { queryKey: ['products', 'v1'] }
 const verCambios = () => screen.getByRole('button', { name: 'agrupar.verCambios' })
@@ -186,6 +186,26 @@ describe('GroupExistingDialog', () => {
     invalidar.mockReturnValue(new Promise(() => {}))
     await act(async () => resolver({ groupId: 'g9', productIds: ['p1', 'p2'], categoryId: 'c1' }))
     await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
+  })
+
+  // Codex código r11 #1: la ventana ya no espera la relectura, y en la lista de Productos se podían volver a elegir las mismas tallas.
+  it('🔴 la lista de Productos ya los enseña como familia, sin esperar a que se relea; los demás no se tocan', async () => {
+    const lista = ['products', 'v1', 'orderBy:name']
+    const { onDone, qc } = pintar()
+    qc.setQueryData(
+      lista,
+      ['p1', 'p2', 'p3'].map(id => ({ id, name: id, price: 20 })),
+    )
+    fireEvent.click(verCambios())
+    await waitFor(() => expect(confirmar()).toBeEnabled())
+    fireEvent.click(confirmar())
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
+    expect(qc.getQueryData(lista)).toEqual([
+      { id: 'p1', name: 'p1', price: 20, productGroupId: 'g9', productGroupName: 'Tenis' },
+      { id: 'p2', name: 'p2', price: 20, productGroupId: 'g9', productGroupName: 'Tenis' },
+      { id: 'p3', name: 'p3', price: 20 },
+    ])
+    expect(qc.getQueryState(lista)?.isInvalidated).toBe(true)
   })
 
   it('un problema local (falta un valor) no llama al server y dice cuál', async () => {

@@ -217,7 +217,7 @@ export default function Products() {
     setElegidos(new Map())
   }, [])
   const abrirAgrupar = () => {
-    const lista = [...elegidos.values()]
+    const lista = elegidosDeAhora
     const { parentName, valores, opcion } = sugerirDesdeNombres(lista.map(p => p.name))
     setAgrupando({
       name: parentName,
@@ -350,6 +350,11 @@ export default function Products() {
     isLoading,
     dataUpdatedAt: _dataUpdatedAt,
   } = listQuery
+  // Lo elegido, como está ahora en la lista: mientras tanto alguno pudo volverse variante de otra familia.
+  const elegidosDeAhora = useMemo(
+    () => [...elegidos.keys()].flatMap(id => products?.find(p => p.id === id && esAgrupable(p)) ?? []),
+    [elegidos, products],
+  )
 
   // ✅ REAL-TIME: Listen to menu/inventory socket events for automatic badge updates
   useMenuSocketEvents(venueId, {
@@ -1314,7 +1319,7 @@ export default function Products() {
         onDone={setFamiliaAbierta}
       />
 
-      {modoAgrupar && <ProductSelectionBar count={elegidos.size} onAgrupar={abrirAgrupar} onCancelar={salirDeAgrupar} />}
+      {modoAgrupar && <ProductSelectionBar count={elegidosDeAhora.length} onAgrupar={abrirAgrupar} onCancelar={salirDeAgrupar} />}
       {agrupando && (
         <GroupExistingDialog
           open

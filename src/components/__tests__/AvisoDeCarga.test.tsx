@@ -98,6 +98,26 @@ describe('Actualizando', () => {
     }
   })
 
+  // Codex código r11 #2
+  it('🔴 los 15 s son de la lectura que va en camino, no de lo que lleva abierta la pantalla', () => {
+    vi.useFakeTimers()
+    try {
+      const pidiendo = (desde: number) => <Actualizando query={consulta({ ...alDia, isFetching: true, vieja: true, desde })} />
+      // La lectura salió hace 12 s y la pantalla apenas la enseña (la lista de periodos llegó antes que el reporte).
+      const { rerender } = render(pidiendo(Date.now() - 12_000))
+      act(() => void vi.advanceTimersByTime(3_500))
+      expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
+      // Otro guardado la volvió a pedir: el aviso sigue sin parpadear, pero todavía no ofrece cortarla.
+      rerender(pidiendo(Date.now()))
+      expect(screen.getByRole('status')).toHaveTextContent('updating')
+      expect(screen.queryByRole('button', { name: 'retry' })).toBeNull()
+      act(() => void vi.advanceTimersByTime(15_500))
+      expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   // Codex código r10 #2: lo que está apagado siempre dice por qué, aunque nadie esté pidiendo el dato en ese instante.
   it('🔴 vieja y sin nadie pidiéndola: también lo dice y ofrece «Reintentar»; si falló, eso ya lo dice el otro aviso', () => {
     vi.useFakeTimers()

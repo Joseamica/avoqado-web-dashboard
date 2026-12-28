@@ -590,6 +590,22 @@ describe('GroupFromSourcesDialog — Desde Shopify', () => {
     expect(await screen.findByText('updating')).toBeInTheDocument()
   })
 
+  // Codex código r11 #3
+  it('🔴 agrupa una con «Agrupar todas» ya revisada: esa revisión la incluía, así que se quita y se vuelve a pedir', async () => {
+    grupos.listShopifyProposals.mockResolvedValue({ items: [propuestaShopify(1), propuestaShopify(2)], total: 2, nextCursor: null })
+    grupos.previewAllShopifyProposals.mockResolvedValue({ items: [vistaDe(1), vistaDe(2)], blocked: [], total: 2, nextCursor: null })
+    const { usuario, qc } = pintar()
+    await abrirShopify(usuario)
+    await usuario.click(await screen.findByRole('button', { name: 'shopify.agruparTodas:2' }))
+    await screen.findByRole('button', { name: 'shopify.todas.confirmar:2' })
+    grupos.listShopifyProposals.mockResolvedValue({ items: [propuestaShopify(2)], total: 1, nextCursor: null })
+    await usuario.click(screen.getAllByRole('button', { name: 'fuentes.revisar' })[0])
+    act(() => void qc.invalidateQueries({ queryKey: ['products', 'v1'] })) // lo que hace el diálogo, que aquí se simula
+    await usuario.click(screen.getByRole('button', { name: 'agrupado' }))
+    expect(await screen.findByRole('button', { name: 'shopify.agruparTodas:1' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /shopify\.todas\.confirmar/ })).not.toBeInTheDocument()
+  })
+
   it('vacío: lo dice (no se confunde con cargando)', async () => {
     grupos.listShopifyProposals.mockResolvedValue({ items: [], total: 0, nextCursor: null })
     const { usuario } = pintar()

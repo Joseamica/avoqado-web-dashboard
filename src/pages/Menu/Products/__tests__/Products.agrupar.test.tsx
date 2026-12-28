@@ -5,7 +5,7 @@
  * Tarea 11: «Agrupar productos que ya tengo» (sugerencias y archivo de Shopify) y el aviso de sugerencias, también simulados.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -93,6 +93,7 @@ function pintar() {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return qc
 }
 const casilla = (name: string) => screen.getByRole('checkbox', { name: `agrupar.elegirProducto:${name}` })
 
@@ -141,6 +142,29 @@ describe('Products — elegir productos para agrupar', () => {
     expect(screen.getByTestId('familia-abierta')).toHaveTextContent('g9')
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(screen.queryByText(/^agrupar\.elegidos/)).not.toBeInTheDocument()
+  })
+
+  // Codex código r11 #1: lo elegido guardaba el producto de cuando se tocó, y se abría otra captura con tallas que ya eran una familia.
+  it('🔴 lo que mientras tanto se volvió familia ya no cuenta como elegido', async () => {
+    const qc = pintar()
+    await screen.findByText('Tenis - Talla 26')
+    render(<>{estables.cabecera.actions}</>)
+    fireEvent.click(screen.getByRole('button', { name: 'agrupar.elegir' }))
+    fireEvent.click(casilla('Tenis - Talla 26'))
+    fireEvent.click(casilla('Tenis - Talla 27'))
+    expect(screen.getByText('agrupar.elegidos:2')).toBeInTheDocument()
+    const familia = { productGroupId: 'g7', productGroupName: 'Tenis' }
+    menu.getProducts.mockResolvedValue([
+      producto('t26', 'Tenis - Talla 26', familia),
+      producto('t27', 'Tenis - Talla 27', familia),
+      producto('x', 'Otro'),
+    ])
+    await act(() => qc.invalidateQueries({ queryKey: ['products', 'v1'] }))
+    await screen.findByText('agrupar.elegidos:0')
+    expect(screen.getByRole('button', { name: 'agrupar.agruparComo' })).toBeDisabled()
+    fireEvent.click(casilla('Otro'))
+    fireEvent.click(screen.getByRole('button', { name: 'agrupar.agruparComo' }))
+    expect(estables.inicial).toMatchObject({ members: [{ productId: 'x' }] })
   })
 
   it('«Cancelar» sale del modo y olvida lo elegido', async () => {

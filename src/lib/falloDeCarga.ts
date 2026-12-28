@@ -11,6 +11,8 @@ export type EstadoDeCarga = {
   fetchNextPage?: () => unknown
   /** Se guardó algo que la cambia y lo que se ve es de antes (`@/lib/lecturaVieja`). */
   vieja?: boolean
+  /** Cuándo salió la lectura que va en camino. */
+  desde?: number
 }
 
 /**

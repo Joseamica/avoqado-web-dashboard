@@ -294,3 +294,26 @@ it('🔴 con el recibo de antes del ajuste dice «Actualizando…» y no pide m�
     vi.useRealTimers()
   }
 })
+
+// Codex código r11 #5: el total de arriba ya era el nuevo, las clases seguían con el importe de antes y se podía pedir la página siguiente.
+it('🔴 las clases son de antes del ajuste y todavía no se releen: lo dice y no deja cargar más', () => {
+  vi.useFakeTimers()
+  try {
+    m.recibo.mockReturnValue(recibo([], '360.00'))
+    m.detalle.mockReturnValue({
+      ...detalle([clase('c1', '2026-10-03T10:00:00Z')]),
+      hasNextPage: true,
+      vieja: true,
+      isFetching: true,
+      isPaused: false,
+      error: null,
+      refetch: vi.fn(),
+    })
+    render(<DesglosePersona staffId="a" staffName="Ana" clases={51} total="360.00" fecha="2026-10-01" onClose={vi.fn()} />)
+    act(() => void vi.advanceTimersByTime(1_000))
+    expect(screen.getByText('updating')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'period.loadMore' })).toBeDisabled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
