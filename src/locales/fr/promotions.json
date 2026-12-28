@@ -213,7 +213,6 @@
     "stats": {
       "totalDiscounts": "Total des Réductions",
       "activeDiscounts": "Réductions Actives",
-      "automaticDiscounts": "Automatiques",
       "totalRedemptions": "Total des Utilisations",
       "totalSaved": "Total Économisé"
     },

@@ -23,15 +23,19 @@ export function DondeSePoneSolo({ form, otrosPasos, guardado }: DondeSePoneSoloP
   const id = useId()
   const valores: Record<string, any> = { ...useWatch({ control: form.control }), ...otrosPasos }
 
-  // El grupo es el guardado: al cambiar el alcance no se manda ninguno y el SERVIDOR conserva el suyo.
-  const motivo = motivoNoEntraSolo({ ...guardado, ...valores, customerGroupId: guardado?.customerGroupId })
+  // A uno de alcance «Grupo de clientes», cambiarle el alcance le quita el grupo (sin cambiarlo, el motivo ya es ALCANCE). En los demás
+  // el grupo guardado se queda.
+  const customerGroupId = guardado?.scope === 'CUSTOMER_GROUP' ? null : guardado?.customerGroupId
+  const motivo = motivoNoEntraSolo({ ...guardado, ...valores, customerGroupId })
   // Uno apagado puede seguir marcado: entra solo cuando lo prendan.
   const impide = motivo !== null && motivo !== 'APAGADO'
 
   // Si una edición ya no lo permite, se apaga de verdad: al deshacerla no se vuelve a marcar sola.
   const sobra = impide && valores.autoApplyInPos === true
   useEffect(() => {
-    if (sobra) form.setValue('autoApplyInPos', false, { shouldDirty: true })
+    if (!sobra) return
+    form.setValue('autoApplyInPos', false, { shouldDirty: true })
+    form.clearErrors('autoApplyInPos')
   }, [sobra, form])
 
   const casilla = (name: 'autoApplyInPos' | 'isAutomatic', explicacion: string, apagada = false) => (

@@ -38,7 +38,7 @@ interface Step1FormData {
   name: string
   description: string
   type: DiscountType
-  value: number
+  value: number | null // null = lo vació; sólo una cortesía sigue así
 }
 
 // Step 2: Scope & Targets
@@ -330,7 +330,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
       name: step1Data.name,
       description: step1Data.description || undefined,
       type: step1Data.type,
-      value: step1Data.value,
+      value: (step1Data.value ?? undefined) as number, // vacío (cortesía) no viaja: el SERVIDOR le pone 100 y rechaza null
       // Step 2
       scope: step2Data.scope,
       targetItemIds: step2Data.scope === 'ITEM' ? cleanMultiSelect(step2Data.targetItemIds) : undefined,
@@ -375,9 +375,11 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         ...descuentoQueCambio(
           {
             ...completeData,
-            // Vaciar la compra mínima o el máximo también los quita: antes se omitían y el SERVIDOR conservaba el de antes.
-            minPurchaseAmount: limiteParaGuardar(completeData.minPurchaseAmount, true),
-            maxDiscountAmount: limiteParaGuardar(completeData.maxDiscountAmount, true),
+            // Quitarle el alcance «Grupo de clientes» le quita también el grupo: si no, seguiría limitado a él sin que se vea.
+            ...(editDiscount?.scope === 'CUSTOMER_GROUP' && step2Data.scope !== 'CUSTOMER_GROUP' && { customerGroupId: null }),
+            // Vaciar la compra mínima o el máximo también los quita. El 0 va tal cual: un máximo de $0 no rebaja nada.
+            minPurchaseAmount: limiteParaGuardar(step3Data.minPurchaseAmount, true),
+            maxDiscountAmount: limiteParaGuardar(step3Data.maxDiscountAmount, true),
             maxTotalUses: limiteParaGuardar(step3Data.maxTotalUses, true),
             maxUsesPerCustomer: limiteParaGuardar(step3Data.maxUsesPerCustomer, true),
           },

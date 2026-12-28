@@ -82,13 +82,24 @@ const GUARDADO: Discount = {
   updatedAt: '2026-12-01T12:00:00.000Z',
 }
 
-/** Abre el asistente con un descuento guardado y llega al último paso. `enReglas` toca el paso 3. */
-const editar = async (cambio: Partial<Discount> = {}, enReglas?: () => void) => {
+/** Abre el asistente con un descuento guardado y llega al último paso, tocando lo que se pida en cada uno. */
+const editar = async (
+  cambio: Partial<Discount> = {},
+  { enDatos, enAlcance, enReglas }: { enDatos?: () => unknown; enAlcance?: () => void; enReglas?: () => void } = {},
+) => {
   pintar(<DiscountWizard open onOpenChange={vi.fn()} venueId="v1" editDiscount={{ ...GUARDADO, ...cambio }} />)
+  await enDatos?.()
   await siguiente(es.discounts.wizard.step2.header)
+  enAlcance?.()
   await siguiente(es.discounts.wizard.step3.header)
   enReglas?.()
   await siguiente(es.discounts.wizard.step4.header)
+}
+/** Las tarjetas de tipo y de alcance: su `id` es el valor. */
+const elegir = (valor: string) => fireEvent.click(document.getElementById(valor)!)
+const atras = async (titulo: string) => {
+  fireEvent.click(screen.getByRole('button', { name: comunes.back }))
+  await screen.findByText(titulo)
 }
 const siguiente = async (titulo: string) => {
   fireEvent.click(screen.getByRole('button', { name: comunes.next }))
@@ -124,9 +135,7 @@ describe('«¿Dónde se pone solo?» al crear', () => {
   it('uno recién empezado (toda la cuenta) no deja marcar «Caja» y dice por qué; la tienda en línea sí', async () => {
     pintar(<DiscountForm />)
     escribir('value', '20')
-    expect(screen.getByRole('group', { name: '¿Dónde se pone solo?' })).toHaveAccessibleDescription(
-      'Donde no lo marques, tu equipo lo escoge al cobrar.',
-    )
+    expect(screen.getByRole('group', { name: '¿Dónde se pone solo?' })).toHaveAccessibleDescription('Donde no lo marques, no se pone solo.')
     await waitFor(() => expect(caja()).toHaveAccessibleDescription(razones.ALCANCE))
     expect(caja()).toBeDisabled()
     expect(caja()).not.toBeChecked()
@@ -207,7 +216,7 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
   })
 
   it('ponerle compra mínima la apaga antes de guardar y manda las dos cosas', async () => {
-    await editar({ autoApplyInPos: true }, () => escribir('minPurchaseAmount', '100'))
+    await editar({ autoApplyInPos: true }, { enReglas: () => escribir('minPurchaseAmount', '100') })
     expect(caja()).not.toBeChecked()
     expect(caja()).toHaveAccessibleDescription(razones.COMPRA_MINIMA)
     expect(await guardarEdicion()).toEqual({ autoApplyInPos: false, minPurchaseAmount: 100 })
@@ -219,15 +228,82 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     ['el tope de usos', 'maxTotalUses'],
     ['el tope por cliente', 'maxUsesPerCustomer'],
   ] as const)('quitarle %s que ya tenía deja marcarla y manda el campo vacío (null)', async (_que, tope) => {
-    await editar({ [tope]: 50 }, () => {
-      escribir(tope, '')
-      // Se queda vacío: antes volvía a enseñar el 50 ya borrado.
-      expect(campo(tope)).toHaveDisplayValue('')
-    })
+    await editar(
+      { [tope]: 50 },
+      {
+        enReglas: () => {
+          escribir(tope, '')
+          // Se queda vacío: antes volvía a enseñar el 50 ya borrado.
+          expect(campo(tope)).toHaveDisplayValue('')
+        },
+      },
+    )
     expect(caja()).toBeEnabled()
     expect(caja()).not.toBeChecked()
     fireEvent.click(caja())
     expect(await guardarEdicion()).toEqual({ autoApplyInPos: true, [tope]: null })
+  })
+
+  it.each(['maxDiscountAmount', 'minPurchaseAmount'] as const)('%s guardado en 0: guardar sin tocarlo no lo quita', async tope => {
+    await editar({ [tope]: 0 })
+    expect(await guardarEdicion()).toEqual({})
+  })
+
+  it('bajar el máximo a 0 manda 0 (no rebaja nada), no «sin máximo»', async () => {
+    await editar({ maxDiscountAmount: 50 }, { enReglas: () => escribir('maxDiscountAmount', '0') })
+    expect(await guardarEdicion()).toEqual({ maxDiscountAmount: 0 })
+  })
+
+  it('pasarlo de un grupo de clientes a productos le quita el grupo y deja marcar «Caja»', async () => {
+    await editar({ scope: 'CUSTOMER_GROUP', customerGroupId: 'g1' }, { enAlcance: () => elegir('ITEM') })
+    expect(caja()).toBeEnabled()
+    fireEvent.click(caja())
+    expect(await guardarEdicion()).toEqual({ scope: 'ITEM', customerGroupId: null, autoApplyInPos: true })
+  })
+
+  it('si se arrepiente y vuelve al grupo de clientes, el grupo se queda y «Caja» se apaga', async () => {
+    await editar({ scope: 'CUSTOMER_GROUP', customerGroupId: 'g1' }, { enAlcance: () => elegir('ITEM') })
+    fireEvent.click(caja())
+    expect(caja()).toBeChecked()
+    await atras(es.discounts.wizard.step3.header)
+    await atras(es.discounts.wizard.step2.header)
+    elegir('CUSTOMER_GROUP')
+    await siguiente(es.discounts.wizard.step3.header)
+    await siguiente(es.discounts.wizard.step4.header)
+    await waitFor(() => expect(caja()).not.toBeChecked())
+    expect(caja()).toHaveAccessibleDescription(razones.ALCANCE)
+    expect(await guardarEdicion()).toEqual({})
+  })
+
+  it('borrar el porcentaje se queda vacío y no deja seguir hasta escribir otro', async () => {
+    await editar(
+      {},
+      {
+        enDatos: async () => {
+          escribir('value', '')
+          expect(campo('value')).toHaveDisplayValue('')
+          fireEvent.click(screen.getByRole('button', { name: comunes.next }))
+          expect(await screen.findByText(es.discounts.form.validation.valueRequired)).toBeInTheDocument()
+          escribir('value', '15')
+        },
+      },
+    )
+    expect(await guardarEdicion()).toEqual({ type: 'PERCENTAGE', value: 15 })
+  })
+
+  it('borrar el porcentaje y volverlo cortesía no manda un número vacío, que el SERVIDOR rechaza', async () => {
+    await editar(
+      {},
+      {
+        enDatos: () => {
+          escribir('value', '')
+          elegir('COMP')
+        },
+      },
+    )
+    const enviado = await guardarEdicion()
+    expect(enviado).toMatchObject({ type: 'COMP' })
+    expect(enviado).not.toHaveProperty('value')
   })
 
   it('pedir aprobación en el mismo paso la apaga con su razón', async () => {
@@ -242,10 +318,19 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     ['asignado a clientes', { hasAssignedCustomers: true }, razones.CLIENTES],
     ['con cantidad mínima guardada', { minQuantity: 3 }, razones.CANTIDAD_MINIMA],
     ['de un grupo de clientes', { customerGroupId: 'g1' }, razones.GRUPO],
-  ])('%s: sale apagada con su razón, que sólo sabe el SERVIDOR', async (_caso, guardado, razon) => {
+  ])('%s: sale apagada con su razón, que sólo sabe el SERVIDOR, y guardar no manda nada', async (_caso, guardado, razon) => {
     await editar(guardado)
     expect(caja()).toBeDisabled()
     expect(caja()).toHaveAccessibleDescription(razon)
+    expect(await guardarEdicion()).toEqual({})
+  })
+
+  it('uno que llega marcado y ya no puede (tiene cupón) sale sin marcar, con su razón, y al guardar se quita', async () => {
+    await editar({ autoApplyInPos: true, hasActiveCoupon: true })
+    expect(caja()).toBeDisabled()
+    expect(caja()).not.toBeChecked()
+    expect(caja()).toHaveAccessibleDescription(razones.CUPON)
+    expect(await guardarEdicion()).toEqual({ autoApplyInPos: false })
   })
 
   it('un descuento apagado puede seguir marcado', async () => {
@@ -311,6 +396,18 @@ describe('Si el SERVIDOR la rechaza, lo dice junto a la casilla', () => {
       await waitFor(() => expect(svc.updateDiscount).toHaveBeenCalledTimes(2))
     },
   )
+
+  it('si después una edición la apaga, el rechazo viejo ya no sale junto a ella', async () => {
+    svc.updateDiscount.mockRejectedValueOnce(rechazo(...TOPE))
+    await editar()
+    fireEvent.click(caja())
+    await guardarEdicion()
+    expect(await screen.findByText(TOPE[2])).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('switch', { name: campos.requiresApproval }))
+    await waitFor(() => expect(caja()).not.toBeChecked())
+    expect(caja()).toHaveAccessibleDescription(razones.APROBACION)
+    expect(screen.queryByText(TOPE[2])).toBeNull()
+  })
 
   it('otro error no se le achaca a la casilla', async () => {
     svc.createDiscount.mockRejectedValueOnce(rechazo(400, 'OTRO', 'Elige al menos una categoría'))
