@@ -618,7 +618,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                                     })
                                     setPreguntandoQuitar(true)
                                   }}
-                                  disabled={removeAttendeeMutation.isPending}
+                                  disabled={removeAttendeeMutation.isPending || isPending}
                                   aria-label={t('classSession.removeAttendee', { defaultValue: 'Quitar de la clase' })}
                                 >
                                   <X className="h-3.5 w-3.5" />

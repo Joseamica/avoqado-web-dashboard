@@ -26,6 +26,10 @@ vi.mock('@/components/ui/full-screen-modal', () => ({
       </div>
     ) : null,
 }))
+vi.mock('@/components/ui/no-cerrar-mientras', async original => ({
+  ...(await original<object>()),
+  NoCerrarMientras: ({ guarda }: { guarda: boolean }) => <output data-testid="candado">{guarda ? 'puesto' : 'suelto'}</output>,
+}))
 vi.mock('@/services/staffPay.service', () => ({
   staffPayService: {
     closePreview: (...a: unknown[]) => m.preview(...a),
@@ -75,6 +79,24 @@ describe('cerrar el periodo con la respuesta perdida (C4)', () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
     expect(m.toast).toHaveBeenCalledWith({ title: 'close.uncertainClosed' })
     expect(m.close).toHaveBeenCalledTimes(1)
+  })
+
+  // hz:fefe1a4f:D4 — la ventana no se cierra mientras manda el cierre; releer ya no es guardar, y sin red duraría hasta que vuelva.
+  it('la ventana no se deja cerrar mientras manda el cierre; mientras sólo relee, sí', async () => {
+    const envio = diferida<never>()
+    const relectura = diferida<typeof OK>()
+    m.preview.mockResolvedValueOnce(OK).mockReturnValueOnce(relectura.promesa)
+    m.close.mockReturnValue(envio.promesa)
+    abrir()
+    await waitFor(() => expect(cerrar()).toBeEnabled())
+    fireEvent.click(cerrar())
+    await waitFor(() => expect(screen.getByTestId('candado')).toHaveTextContent('puesto'))
+    await act(async () => envio.fallar(sinRed()))
+    expect(await screen.findByText('close.uncertainChecking')).toBeInTheDocument()
+    expect(screen.getByTestId('candado')).toHaveTextContent('suelto')
+    // Volver a mandarlo sí espera a la relectura.
+    expect(cerrar()).toBeDisabled()
+    await act(async () => relectura.soltar(OK))
   })
 
   it('🔴 si al releer NO se cerró, lo dice y deja volver a intentar con la huella nueva', async () => {

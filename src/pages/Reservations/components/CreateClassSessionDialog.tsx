@@ -330,7 +330,7 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
                       defaultValue: 'No hay clases creadas. Crea un producto tipo "Clase" primero.',
                     })}
                   </p>
-                  <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setCreateClassOpen(true)}>
+                  <Button type="button" variant="outline" size="sm" className="gap-1.5" disabled={isPending} onClick={() => setCreateClassOpen(true)}>
                     <Plus className="h-3.5 w-3.5" />
                     {t('classSession.createClass', { defaultValue: 'Crear clase' })}
                   </Button>
@@ -338,6 +338,7 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
               ) : (
                 <Select
                   value={watch('productId')}
+                  disabled={isPending}
                   onValueChange={v => {
                     if (v === '__create__') {
                       setCreateClassOpen(true)

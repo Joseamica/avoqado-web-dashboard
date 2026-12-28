@@ -71,7 +71,8 @@ Everything else (create forms, edit forms, file uploads, wizards, detail views) 
 A window with typed data that closes itself on success needs one line inside it: `<NoCerrarMientras guarda={mutation.isPending} />` (`src/components/ui/no-cerrar-mientras.tsx`).
 Without it, on a slow connection the user closes it, opens another one, and the first response closes the second one and loses what was typed (hz:fefe1a4f:D4).
 A hand-made «Cancelar» (`onClick={() => setOpen(false)}`) also takes `disabled={mutation.isPending}`. Not for imports, exports, photo uploads or auto-saving switches.
-After 20 s it offers «Recargar la página»: nobody gets trapped, and an old response can't touch what the person does next.
+There is no way out while it saves, on purpose: letting go leaves an old response alive, and reloading cuts multi-request saves in half. A save in doubt belongs to
+`src/lib/guardadoSeguro.ts` (hz:dffff673:D9). While it saves, also disable whatever opens another window on top: the success closes both.
 
 ### Form Pattern Inside FullScreenModal
 
