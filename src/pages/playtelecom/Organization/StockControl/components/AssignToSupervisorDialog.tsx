@@ -178,7 +178,7 @@ export function AssignToSupervisorDialog({ open, onOpenChange, orgId }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl sm:max-h-none sm:overflow-visible">
         <DialogHeader>
           <DialogTitle>Asignar SIMs</DialogTitle>
           <DialogDescription>
