@@ -24,6 +24,8 @@ const red = vi.hoisted(() => ({
   rechazo: null as string | null,
   /** Lo que tarda el SERVIDOR en contestar un guardado. */
   espera: null as Promise<unknown> | null,
+  /** Lo que tarda en llegar la lectura del formulario; trae lo que había al pedirla. */
+  esperaLectura: null as Promise<unknown> | null,
   /** Lecturas que se caen. `lista` es sólo la de la pantalla; la del formulario (con `venueId`) sí contesta. */
   caidas: [] as Array<'tarifas' | 'lista' | 'costo'>,
   /** El costo que hoy cobra el procesador de la cuenta primaria. */
@@ -65,7 +67,9 @@ vi.mock('@/services/paymentProvider.service', () => {
       // Como el SERVIDOR: sin pedirlas, las programadas no vienen.
       getVenuePricingStructures: async (filtros?: { includeScheduled?: boolean; venueId?: string }) => {
         if (red.caidas.includes('tarifas') || (red.caidas.includes('lista') && !filtros?.venueId)) throw { isAxiosError: true }
-        return filtros?.includeScheduled ? red.tarifas : []
+        const habia = filtros?.includeScheduled ? red.tarifas : []
+        if (filtros?.venueId) await red.esperaLectura
+        return habia
       },
       getVenuePaymentConfig: async () => ({ primaryAccountId: 'm1' }),
       getActiveCostStructure: async () => {
@@ -144,6 +148,7 @@ beforeEach(() => {
   red.avisos = []
   red.rechazo = null
   red.espera = null
+  red.esperaLectura = null
   red.caidas = []
   red.costoDeHoy = 0.02
 })
@@ -573,8 +578,10 @@ describe('Tarifas por Venue', () => {
     fireEvent.click(botonGuardar())
     await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('changedMeanwhile')]))
     expect(red.llamadas).toEqual([])
-    await waitFor(() => expect(campo('creditRate').value).toBe('4.50'))
-    expect(campo('debitRate').value).toBe('4')
+    // Es otra tarifa: se ve completa la suya, sin lo que se escribió para la anterior.
+    await waitFor(() => expect([campo('debitRate').value, campo('creditRate').value]).toEqual(['4.50', '4.50']))
+    expect(botonGuardar()).toBeDisabled()
+    escribir('debitRate', '4')
     expect(await guardar()).toEqual(['editarTarifa', 'otra de hoy', { debitRate: 0.04 }])
   })
 
@@ -587,6 +594,60 @@ describe('Tarifas por Venue', () => {
     await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('changedMeanwhile')]))
     expect(red.llamadas).toEqual([])
     expect(campo('creditRate').value).toBe('9.00')
+  })
+
+  it('cerrar mientras comprueba y abrir otro: el nuevo hace su propia lectura, no espera la del anterior', async () => {
+    let llega = () => {}
+    await elegir('Programar otra')
+    escribir('effectiveFrom', '2999-02-12')
+    red.esperaLectura = new Promise(listo => (llega = () => listo(undefined)))
+    fireEvent.click(botonGuardar())
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(document.querySelector('form')).toBeNull())
+    red.esperaLectura = null
+    red.tarifas = [tarifa('de otra pestaña', 0.07, '2999-03-01T06:00:00.000Z'), ...red.tarifas]
+    await abrirMenu('Programar otra')
+    escribir('effectiveFrom', '2999-03-01')
+    screen.getByText(T('dayTaken'))
+    expect(campo('creditRate').value).toBe('7.00')
+    llega()
+    await waitFor(() => expect(red.llamadas.map(l => [l[0], l[1].effectiveFrom])).toEqual([['crearTarifa', '2999-02-12']]))
+    expect(campo('creditRate').value).toBe('7.00')
+  })
+
+  it('lo que se ve no cambia solo: ni al releerse la lista ni al dar la medianoche con el formulario abierto', async () => {
+    red.tarifas = [tarifa('programada', 0.09, PROGRAMADA), tarifa('hoy', 0.03, HOY)]
+    await elegir('Editar la de hoy')
+    escribir('creditRate', '4')
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(PROGRAMADA) + 1 })
+    await releer()
+    escribir('notes', 'después de medianoche')
+    expect(campo('debitRate').value).toBe('3.00')
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('changedMeanwhile')]))
+    expect(red.llamadas).toEqual([])
+    expect([campo('creditRate').value, campo('notes').value]).toEqual(['9.00', ''])
+    expect(botonGuardar()).toBeDisabled()
+  })
+
+  it('si aparece la primera tarifa de hoy y no cambia nada de lo que se ve, guarda a la primera', async () => {
+    red.tarifas = [red.tarifas[0]]
+    await elegir('Programar otra', /Sin configurar · empieza el 1 feb 2999/)
+    escribir('effectiveFrom', '2999-03-01')
+    for (const tasa of ['debitRate', 'creditRate', 'amexRate', 'internationalRate']) escribir(tasa, '4')
+    red.tarifas = [...red.tarifas, { ...tarifa('hoy', 0.04, HOY), includesTax: true, taxRate: '0.1600', notes: null }]
+    expect(await guardar()).toEqual(['crearTarifa', expect.objectContaining({ effectiveFrom: '2999-03-01', creditRate: 0.04 })])
+  })
+
+  it('si la de hoy desaparece mientras se programa otra, no se copia la que ya no está', async () => {
+    red.tarifas[1] = { ...red.tarifas[1], contractReference: 'C-1' }
+    await elegir('Programar otra')
+    escribir('effectiveFrom', '2999-03-01')
+    red.tarifas = [red.tarifas[0]]
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('changedMeanwhile')]))
+    expect(red.llamadas).toEqual([])
+    expect([campo('effectiveFrom').value, campo('creditRate').value]).toEqual(['2999-03-01', ''])
   })
 
   it('un segundo toque impaciente no guarda lo que cambió antes de que se pueda leer', async () => {
@@ -612,6 +673,8 @@ describe('Tarifas por Venue', () => {
   })
 
   it.each(['includesTax', 'taxRate', 'contractReference', 'monthlyServiceFee'])('si de la de hoy sólo cambió %s, también se detiene', async dato => {
+    // La tasa del IVA sólo se ve («con IVA») si se suma.
+    if (dato === 'taxRate') red.tarifas[1] = { ...red.tarifas[1], includesTax: false, taxRate: '0.16' }
     await elegir('Programar otra')
     escribir('effectiveFrom', '2999-03-01')
     red.tarifas = red.tarifas.map(f => (f.id === 'hoy' ? { ...f, [dato]: { includesTax: false, contractReference: 'C-2' }[dato] ?? '0.08' } : f))

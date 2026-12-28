@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -18,15 +18,16 @@ import { serverMessage } from '../../Superadmin/components/position-lock/positio
 
 const TASAS = ['debitRate', 'creditRate', 'amexRate', 'internationalRate'] as const
 const TEXTOS = ['contractReference', 'notes'] as const
+const CAMPOS = [...TASAS, 'fixedFeePerTransaction', 'monthlyServiceFee', ...TEXTOS] as const
 type Tasa = (typeof TASAS)[number]
-type Campo = Tasa | 'fixedFeePerTransaction' | 'monthlyServiceFee' | (typeof TEXTOS)[number]
+type Campo = (typeof CAMPOS)[number]
 type Tecleado = Partial<Record<Campo, string>> & { includesTax?: boolean }
 
 const esTasa = (campo: string): campo is Tasa => (TASAS as readonly string[]).includes(campo)
 const esTexto = (campo: string) => (TEXTOS as readonly string[]).includes(campo)
 
-/** Lo que el formulario enseña de una tarifa (de `taxRate` sale «con IVA»). */
-const aLaVista = ({
+/** Lo que una tarifa nueva se lleva de la de hoy: también lo que no se enseña, porque omitido en un alta se guardaría vacío. */
+const copiaDe = ({
   debitRate,
   creditRate,
   amexRate,
@@ -35,6 +36,8 @@ const aLaVista = ({
   taxRate,
   fixedFeePerTransaction,
   monthlyServiceFee,
+  minimumMonthlyVolume,
+  volumePenalty,
   contractReference,
   notes,
 }: VenuePricingStructure) => ({
@@ -46,15 +49,10 @@ const aLaVista = ({
   taxRate,
   fixedFeePerTransaction,
   monthlyServiceFee,
+  minimumMonthlyVolume,
+  volumePenalty,
   contractReference,
   notes,
-})
-
-/** Lo que una tarifa nueva se lleva de la de hoy: también lo que no se enseña, porque omitido en un alta se guardaría vacío. */
-const copiaDe = (tarifa: VenuePricingStructure) => ({
-  ...aLaVista(tarifa),
-  minimumMonthlyVolume: tarifa.minimumMonthlyVolume,
-  volumePenalty: tarifa.volumePenalty,
 })
 
 interface Props {
@@ -89,51 +87,57 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
   const queryClient = useQueryClient()
   const fechaDeVigencia = useFechaDeVigencia()
 
-  // La única lista que cuenta es ésta: se lee al abrir y otra vez al guardar. La de la pantalla puede llegar tarde o no llegar.
-  const lectura = {
-    queryKey: ['venue-pricing-structures', venueId, 'formulario', accountType],
-    queryFn: () => paymentProviderAPI.getVenuePricingStructures({ venueId, accountType, active: true, includeScheduled: true }),
+  // Lo que se ve es una foto: la lectura de ESTA apertura (`useId`), que sólo se cambia con un aviso (abajo, al guardar). No es la lista
+  // de la pantalla, que puede llegar tarde, ni se relee sola: los números no cambian a media captura.
+  const leer = () => paymentProviderAPI.getVenuePricingStructures({ venueId, accountType, active: true, includeScheduled: true })
+  const foto = ['formulario-de-tarifas', useId()]
+  const versionesQuery = useQuery({
+    queryKey: foto,
+    queryFn: leer,
+    staleTime: 'static',
     gcTime: 0,
-    // Sin internet falla y se dice; en pausa se quedaría en «Guardando…».
-    networkMode: 'always' as const,
-  }
-  // Sin releer al volver a la pestaña: los números no cambian solos a media captura, se comprueban al guardar.
-  const versionesQuery = useQuery({ ...lectura, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false })
+    retry: false,
+    // Sin internet falla y se dice; en pausa se quedaría en «Cargando…».
+    networkMode: 'always',
+  })
   const versiones = versionesQuery.data ?? []
   const hoy = fechaDeVigenciaOHoy('')
   const [diaElegido, setDia] = useState<string>()
-  const estadosDe = (lista: VenuePricingStructure[]) => estadosDeVersiones(lista, () => accountType)
-  const laDeHoy = (lista: VenuePricingStructure[]) => {
-    const estados = estadosDe(lista)
+  // `ahora`: el momento de la foto. Si da la medianoche con el formulario abierto, sigue enseñando lo mismo y lo nota al guardar.
+  const estadosDe = (lista: VenuePricingStructure[], ahora: number) => estadosDeVersiones(lista, () => accountType, ahora)
+  const laDeHoy = (lista: VenuePricingStructure[], ahora: number) => {
+    const estados = estadosDe(lista, ahora)
     return lista.find(v => estados.get(v.id) === 'rige')
   }
-  const deHoy = laDeHoy(versiones)
+  const deHoy = laDeHoy(versiones, versionesQuery.dataUpdatedAt)
   const dia = diaElegido ?? (deHoy ? '' : hoy)
 
   // La que se corrige: la elegida o, al programar, la que ya empieza ese día. Sin ninguna, se crea.
-  const laQueSeCorrige = (lista: VenuePricingStructure[]) => {
-    if (editar === 'hoy') return laDeHoy(lista)
-    const estados = estadosDe(lista)
+  const laQueSeCorrige = (lista: VenuePricingStructure[], ahora: number) => {
+    if (editar === 'hoy') return laDeHoy(lista, ahora)
+    const estados = estadosDe(lista, ahora)
     return lista.find(v => estados.get(v.id) !== 'anterior' && (editar ? v.id === editar : diaDeVigencia(v.effectiveFrom) === dia))
   }
-  const tarifa = laQueSeCorrige(versiones)
+  const tarifa = laQueSeCorrige(versiones, versionesQuery.dataUpdatedAt)
   const origen = tarifa ?? deHoy
 
   // Lo tecleado se guarda por tarifa: pasar por un día ocupado mientras se escribe la fecha no pisa lo de la nueva, ni al revés.
   const [porTarifa, setPorTarifa] = useState<Record<string, Tecleado>>({})
-  const clave = editar ?? tarifa?.id ?? 'nueva'
+  const clave = tarifa?.id ?? 'nueva'
   const tecleado = porTarifa[clave] ?? {}
   const teclear = (cambio: Tecleado) => setPorTarifa(antes => ({ ...antes, [clave]: { ...antes[clave], ...cambio } }))
 
-  const enPantalla = (campo: Campo): string => {
-    const guardado = origen?.[campo]
+  const verCampo = (campo: Campo, de?: VenuePricingStructure): string => {
+    const guardado = de?.[campo]
     if (tecleado[campo] !== undefined) return tecleado[campo]
     if (guardado === null || guardado === undefined) return ''
     if (esTasa(campo)) return (Number(guardado) * 100).toFixed(2)
     return esTexto(campo) ? String(guardado) : String(Number(guardado))
   }
+  const enPantalla = (campo: Campo) => verCampo(campo, origen)
   // `null` = la tarifa no lo tenía definido: se conserva así hasta que alguien toque la casilla.
-  const incluyeIva = tecleado.includesTax ?? (origen ? origen.includesTax : true)
+  const sumaIva = (de?: VenuePricingStructure) => (tecleado.includesTax ?? (de ? de.includesTax : true)) === false
+  const tasaDeIva = (de?: VenuePricingStructure) => Number(de?.taxRate ?? 0.16)
 
   const guardar = useMutation({
     mutationFn: async () => {
@@ -144,12 +148,15 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
           return [campo, valor === '' ? null : Number(valor) / (esTasa(campo) ? 100 : 1)]
         }),
       )
-      // Se vuelve a leer justo antes. Si lo que quedaría guardado ya no es lo que se ve, no se guarda: se enseña y la persona decide.
-      const quedaria = (suya?: VenuePricingStructure, parteDe?: VenuePricingStructure) =>
-        JSON.stringify([suya?.id, suya?.effectiveFrom, { ...(parteDe && aLaVista(parteDe)), ...cambios }])
-      const alDia = await queryClient.fetchQuery(lectura)
-      const [suya, copiada] = [laQueSeCorrige(alDia), laDeHoy(alDia)]
-      if (quedaria(suya, suya ?? copiada) !== quedaria(tarifa, origen)) {
+      // Se vuelve a leer justo antes. Si ya es otra tarifa o cambió algo de lo que se ve, no se guarda: se enseña y la persona decide.
+      // Lo que no se ve no la detiene: al crear, se copia de lo recién leído.
+      const alDia = await leer()
+      const ahora = Date.now()
+      const [suya, copiada] = [laQueSeCorrige(alDia, ahora), laDeHoy(alDia, ahora)]
+      const seVe = (de?: VenuePricingStructure) =>
+        JSON.stringify([...CAMPOS.map(campo => verCampo(campo, de)), sumaIva(de) && tasaDeIva(de)])
+      if (suya?.id !== tarifa?.id || suya?.effectiveFrom !== tarifa?.effectiveFrom || seVe(suya ?? copiada) !== seVe(origen)) {
+        queryClient.setQueryData(foto, alDia)
         setDia(dia)
         // El botón sigue apagado un segundo: el segundo toque de un doble clic guardaría lo nuevo sin que se alcance a leer.
         await new Promise(listo => setTimeout(listo, 1000))
@@ -316,7 +323,7 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
           <div className="flex items-start gap-3">
             <Checkbox
               id="plusTax"
-              checked={incluyeIva === false}
+              checked={sumaIva(origen)}
               onCheckedChange={marcada => teclear({ includesTax: !marcada })}
               className="mt-0.5 cursor-pointer"
             />
@@ -326,10 +333,10 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
               </Label>
               <p className="text-xs text-muted-foreground">
                 {t('venuePaymentConfig.plusTaxHelp')}{' '}
-                {incluyeIva === false &&
+                {sumaIva(origen) &&
                   enPantalla('creditRate') !== '' &&
                   t('venuePaymentConfig.creditWithTax', {
-                    tasa: (Number(enPantalla('creditRate')) * (1 + Number(origen?.taxRate ?? 0.16))).toFixed(2),
+                    tasa: (Number(enPantalla('creditRate')) * (1 + tasaDeIva(origen))).toFixed(2),
                   })}
               </p>
             </div>
