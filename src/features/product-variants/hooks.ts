@@ -2,7 +2,8 @@ import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@
 import { useCallback } from 'react'
 import { useConVieja } from '@/lib/lecturaVieja'
 import * as svc from '@/services/productGroups.service'
-import type { Paged } from '@/types/productGroup'
+import type { Product } from '@/types'
+import type { Paged, ProductGroupWriteResult } from '@/types/productGroup'
 import { productGroupKeys } from './queryKeys'
 
 const CONSULTA = { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } as const
@@ -123,4 +124,21 @@ export function useInvalidarCatalogo() {
       ),
     [qc],
   )
+}
+
+/**
+ * Tras agrupar: la lista de productos ya los enseña como familia y lo demás se relee por detrás. Sin esto, mientras se releía se podían volver a elegir
+ * las mismas tallas para otra familia (hz:fefe1a4f:D4).
+ */
+export function useYaAgrupados() {
+  const qc = useQueryClient()
+  const invalidar = useInvalidarCatalogo()
+  return (venueId: string, { groupId, productIds }: Pick<ProductGroupWriteResult, 'groupId' | 'productIds'>, name: string) => {
+    const queryKey = ['products', venueId, 'orderBy:name']
+    void qc.cancelQueries({ queryKey, exact: true })
+    qc.setQueryData<Product[]>(queryKey, antes =>
+      antes?.map(p => (productIds.includes(p.id) ? { ...p, productGroupId: groupId, productGroupName: name } : p)),
+    )
+    void invalidar(venueId)
+  }
 }

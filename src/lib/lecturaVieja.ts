@@ -4,6 +4,7 @@ import {
   useQueryClient,
   type InvalidateQueryFilters,
   type Query,
+  type QueryCache,
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query'
@@ -12,6 +13,23 @@ import type { EstadoDeCarga } from '@/lib/falloDeCarga'
 /** Espera 10 s como mucho. `undefined`: se acabó la espera; la lectura sigue por su cuenta. */
 export const conTope = <T>(lectura: Promise<T>): Promise<T | undefined> =>
   Promise.race([lectura, new Promise<undefined>(listo => setTimeout(listo, 10_000))])
+
+/** A los 15 s sin respuesta se puede volver a pedir: una conexión que se queda abierta sin contestar ni falla ni se pausa. */
+export const PARA_REINTENTAR_MS = 15_000
+
+/** Cuándo salió la lectura que va en camino de cada consulta: TanStack no lo dice. */
+const salieron = new WeakMap<Query, number>()
+const vigiladas = new WeakSet<QueryCache>()
+function vigilar(cache: QueryCache) {
+  if (vigiladas.has(cache)) return
+  vigiladas.add(cache)
+  cache.getAll().forEach(q => salieron.set(q, Date.now()))
+  cache.subscribe(e => {
+    // `continue`: esperaba la red y apenas sale.
+    if (e.type === 'updated' && (e.action.type === 'fetch' || e.action.type === 'continue')) salieron.set(e.query, Date.now())
+  })
+}
+const desdeDe = (q?: Query) => (q && q.state.fetchStatus !== 'idle' ? salieron.get(q) : undefined)
 
 /**
  * Algo se guardó: lo que lo enseña queda marcado como viejo y se vuelve a pedir. No se espera: la ventana se cierra ya. Antes se cortan las lecturas que
@@ -33,9 +51,11 @@ export function marcarViejas(qc: QueryClient, ...cuales: Pick<InvalidateQueryFil
 export function useConVieja<T extends { isPlaceholderData: boolean; isFetchNextPageError?: boolean; refetch: () => unknown }>(
   query: T,
   queryKey: QueryKey,
-): T & { vieja: boolean } {
+): T & { vieja: boolean; desde?: number } {
   const qc = useQueryClient()
-  const marcada = useSyncExternalStore(useCacheDe(qc), () => {
+  const cache = useCacheDe(qc)
+  const desde = useSyncExternalStore(cache, () => desdeDe(qc.getQueryCache().find({ queryKey, exact: true })))
+  const marcada = useSyncExternalStore(cache, () => {
     const s = qc.getQueryState(queryKey)
     return !!s?.isInvalidated && !(s.status === 'pending' && s.fetchStatus === 'idle') // apagada y nunca pedida: no hay nada viejo a la vista
   })
@@ -44,11 +64,17 @@ export function useConVieja<T extends { isPlaceholderData: boolean; isFetchNextP
     void qc.cancelQueries({ queryKey, exact: true })
     return query.refetch()
   }
-  return { ...query, refetch: refetch as T['refetch'], vieja: (marcada && !query.isFetchNextPageError) || query.isPlaceholderData }
+  return { ...query, refetch: refetch as T['refetch'], desde, vieja: (marcada && !query.isFetchNextPageError) || query.isPlaceholderData }
 }
 
 const useCacheDe = (qc: QueryClient) =>
-  useCallback((avisar: () => void) => qc.getQueryCache().subscribe(notifyManager.batchCalls(avisar)), [qc])
+  useCallback(
+    (avisar: () => void) => {
+      vigilar(qc.getQueryCache())
+      return qc.getQueryCache().subscribe(notifyManager.batchCalls(avisar))
+    },
+    [qc],
+  )
 
 /** Marcada y sin su propio aviso: la que falló o espera la red ya lo trae. */
 const porActualizar = ({ state: s }: Query) =>
@@ -56,17 +82,22 @@ const porActualizar = ({ state: s }: Query) =>
 
 /**
  * Las consultas a la vista que cuelgan de `queryKey`, como una sola para `Actualizando`: una pantalla con varias (las páginas de una lista, sus
- * sugerencias) apaga botones por cualquiera de ellas. «Reintentar» pide sólo las que faltan.
+ * sugerencias) apaga botones por cualquiera de ellas. «Reintentar» pide sólo las que ya tardaron: cortar una que acaba
+ * de salir tiraría una respuesta buena.
  */
 export function useLecturasViejas(queryKey: QueryKey): EstadoDeCarga {
   const qc = useQueryClient()
   const cuales = () => qc.getQueryCache().findAll({ queryKey, type: 'active', predicate: porActualizar })
-  const vieja = useSyncExternalStore(useCacheDe(qc), () => cuales().length > 0)
+  const cache = useCacheDe(qc)
+  const vieja = useSyncExternalStore(cache, () => cuales().length > 0)
+  const desde = useSyncExternalStore(cache, () =>
+    cuales().reduce<number | undefined>((a, q) => Math.min(a ?? Infinity, desdeDe(q) ?? Infinity), undefined),
+  )
   const refetch = () => {
-    const faltan = new Set(cuales())
-    const filtro = { predicate: (q: Query) => faltan.has(q) }
+    const tardaron = new Set(cuales().filter(q => Date.now() - (desdeDe(q) ?? 0) >= PARA_REINTENTAR_MS))
+    const filtro = { predicate: (q: Query) => tardaron.has(q) }
     void qc.cancelQueries(filtro)
     return qc.refetchQueries(filtro)
   }
-  return { vieja, isFetching: vieja, isError: false, isPaused: false, error: null, refetch }
+  return { vieja, desde: desde === Infinity ? undefined : desde, isFetching: vieja, isError: false, isPaused: false, error: null, refetch }
 }

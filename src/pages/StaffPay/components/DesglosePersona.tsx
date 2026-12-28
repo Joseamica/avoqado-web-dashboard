@@ -139,7 +139,7 @@ export function DesglosePersona({
         onCloseAutoFocus={foco.onCloseAutoFocus}
       >
         {/* Tras un ajuste el total de arriba ya es el nuevo y los renglones todavía no (hz:fefe1a4f:D4). */}
-        <Actualizando query={recibo} flotante />
+        <Actualizando query={q.vieja ? q : recibo} flotante />
         <SheetHeader>
           <SheetTitle>{t('period.detailTitle', { name: nombre })}</SheetTitle>
           <SheetDescription>
@@ -294,6 +294,7 @@ export function DesglosePersona({
               onRetry={() => q.refetch()}
               hasNextPage={!!q.hasNextPage}
               isFetchingNextPage={q.isFetchingNextPage}
+              vieja={q.vieja}
               onLoadMore={() => q.fetchNextPage()}
             >
               <table className={`mt-4 ${TABLA_PERIODO}`}>

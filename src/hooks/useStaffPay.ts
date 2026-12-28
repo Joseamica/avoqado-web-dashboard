@@ -70,14 +70,16 @@ export function useStaffPayReport(p: { offset: number; limit: number; sede?: str
  */
 export function useStaffPayDetail(staffId: string | null, sede: string | undefined, fecha?: string, enabled = true) {
   const { venueId } = useCurrentVenue()
-  return useInfiniteQuery({
-    queryKey: [...staffPayKeys.report(venueId), 'detail', staffId, sede ?? null, fecha ?? null],
+  const queryKey = [...staffPayKeys.report(venueId), 'detail', staffId, sede ?? null, fecha ?? null]
+  const q = useInfiniteQuery({
+    queryKey,
     queryFn: ({ pageParam }) => staffPayService.staffDetail(venueId!, staffId!, { cursor: pageParam ?? undefined, limit: LIMITE_LISTA, sede, fecha }),
     initialPageParam: null as string | null,
     getNextPageParam: last => last.nextCursor ?? undefined,
     enabled: !!venueId && !!staffId && enabled,
     ...pesado,
   })
+  return useConVieja(q, queryKey)
 }
 /** Clases del periodo que todavía no se pueden pagar (cursor, 50 por página). Periodo cerrado ⇒ `enabled=false` (409). */
 export function useStaffPayExceptions(sede: string | undefined, fecha?: string, enabled = true) {
