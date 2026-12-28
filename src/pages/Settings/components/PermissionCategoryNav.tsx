@@ -183,7 +183,8 @@ export function PermissionCategoryNav({
 
   return (
     <div className={cn('flex flex-col', className)}>
-      <ScrollArea className="flex-1">
+      {/* El interior de Radix es una tabla y crece hasta el nombre más largo: sacaba ON / OFF del recuadro (hz:28afb55e:D1). */}
+      <ScrollArea className="flex-1 [&>[data-radix-scroll-area-viewport]>div]:block!">
         <nav className="space-y-1 p-1">
           {navItems.map(({ superCategory, categories }) => (
             <div key={superCategory.id} className="mb-3">
