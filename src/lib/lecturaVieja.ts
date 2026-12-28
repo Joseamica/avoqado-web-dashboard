@@ -40,8 +40,8 @@ export function useConVieja<T extends { isPlaceholderData: boolean; isFetchNextP
     return !!s?.isInvalidated && !(s.status === 'pending' && s.fetchStatus === 'idle') // apagada y nunca pedida: no hay nada viejo a la vista
   })
   // Si la consulta aún no tiene un dato propio, TanStack reutiliza la petición que sigue en camino: sin cortarla, «Reintentar» no pediría nada.
-  const refetch = async () => {
-    await qc.cancelQueries({ queryKey, exact: true })
+  const refetch = () => {
+    void qc.cancelQueries({ queryKey, exact: true })
     return query.refetch()
   }
   return { ...query, refetch: refetch as T['refetch'], vieja: (marcada && !query.isFetchNextPageError) || query.isPlaceholderData }
@@ -62,10 +62,10 @@ export function useLecturasViejas(queryKey: QueryKey): EstadoDeCarga {
   const qc = useQueryClient()
   const cuales = () => qc.getQueryCache().findAll({ queryKey, type: 'active', predicate: porActualizar })
   const vieja = useSyncExternalStore(useCacheDe(qc), () => cuales().length > 0)
-  const refetch = async () => {
+  const refetch = () => {
     const faltan = new Set(cuales())
     const filtro = { predicate: (q: Query) => faltan.has(q) }
-    await qc.cancelQueries(filtro)
+    void qc.cancelQueries(filtro)
     return qc.refetchQueries(filtro)
   }
   return { vieja, isFetching: vieja, isError: false, isPaused: false, error: null, refetch }

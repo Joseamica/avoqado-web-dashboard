@@ -221,7 +221,7 @@ function PanelDeSugerencias(p: { venueId: string; onRevisar: (s: GroupSuggestion
       <>
         <AvisoDeCarga query={q} hayDatos />
         <Actualizando query={q} />
-        {!q.vieja && <p className="text-sm text-muted-foreground">{t('fuentes.vacio')}</p>}
+        {(!q.vieja || falloDeCarga(q)) && <p className="text-sm text-muted-foreground">{t('fuentes.vacio')}</p>}
       </>
     )
 
@@ -512,7 +512,7 @@ function PanelDeShopify(p: { venueId: string; activa: boolean; onRevisar: (x: Sh
     contenido = (
       <>
         <AvisoDeCarga query={q} hayDatos />
-        {!q.vieja && <p className="text-sm text-muted-foreground">{t('shopify.vacio')}</p>}
+        {(!q.vieja || falloDeCarga(q)) && <p className="text-sm text-muted-foreground">{t('shopify.vacio')}</p>}
       </>
     )
   else
