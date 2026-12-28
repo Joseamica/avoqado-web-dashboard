@@ -232,8 +232,6 @@ function SettlementDialogBody({
         )
       }
 
-      // Sin filas activas no se manda nada: decir «actualizada» sería falso.
-      if (updates.length === 0) throw new Error('Este comercio no tiene reglas de liquidación activas que actualizar.')
       await Promise.all(updates)
       return sinFila
     },

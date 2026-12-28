@@ -884,12 +884,15 @@ describe('Detalle de campaña: el contador de entregas (superadmin)', () => {
 describe('Liquidación: «actualizada» sólo si de verdad se guardó', () => {
   const state = { settlement: { skipped: false, daysDebit: 1, daysCredit: 3, daysAmex: 3, daysInternational: 3, dayType: 'BUSINESS_DAYS', cutoffTime: '23:00', cutoffTimezone: 'America/Mexico_City' } } as never
   const fila = (cardType: string) => ({ id: `s-${cardType}`, cardType, effectiveFrom: '2024-01-01T00:00:00.000Z', effectiveTo: null })
+  const abrir = (filas: unknown[]) => {
+    pintar({ pantalla: () => <SettlementCard state={state} dispatch={nada} mode="edit" merchantAccountId="ma1" />, rutas: [[/settlement-configurations/, { data: filas }]] })
+    fireEvent.click(screen.getByRole('button', { name: /Liquidación/ }))
+    return screen.findByRole('button', { name: 'Guardar cambios' })
+  }
   const guardar = async (filas: unknown[]) => {
     const avisos: Array<{ title?: string; description?: string }> = []
-    pintar({ pantalla: () => <SettlementCard state={state} dispatch={nada} mode="edit" merchantAccountId="ma1" />, rutas: [[/settlement-configurations/, { data: filas }]] })
+    const boton = await abrir(filas)
     red.toast = o => void avisos.push(o)
-    fireEvent.click(screen.getByRole('button', { name: /Liquidación/ }))
-    const boton = await screen.findByRole('button', { name: 'Guardar cambios' })
     await waitFor(() => expect(boton).toBeEnabled())
     fireEvent.click(boton)
     await waitFor(() => expect(avisos.length).toBeGreaterThan(0))
@@ -897,8 +900,9 @@ describe('Liquidación: «actualizada» sólo si de verdad se guardó', () => {
   }
 
   it('lectura buena y vacía: nada que actualizar, y lo dice', async () => {
-    const [aviso] = await guardar([])
-    expect(aviso.title).toBe('No se pudo actualizar la liquidación')
+    const boton = await abrir([])
+    expect(await screen.findAllByText('Sin plazo vigente hoy')).toHaveLength(4)
+    expect(boton).toBeDisabled()
   })
 
   it('con una tarjeta sin fila: guarda las demás y dice cuál no', async () => {
