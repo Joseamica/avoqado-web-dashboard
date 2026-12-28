@@ -45,6 +45,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useToast } from '@/hooks/use-toast'
 import { PermissionGate } from '@/components/PermissionGate'
+import { LIVE_ACTION_BLOCK_TEXT, type LiveActionBlock } from '../deviceListPresentation'
 import { PERMISOS_DEL_PANEL_DE_COMANDOS } from './permisosDelPanelDeComandos'
 import { useAccess } from '@/hooks/use-access'
 import { sendTpvCommand } from '@/services/tpv.service'
@@ -100,7 +101,10 @@ const HEARTBEAT_TIMEOUT = 60_000 // 60 seconds
 interface RemoteCommandPanelProps {
   terminalId: string
   terminalName?: string
+  /** Si conecta, y nada más: una inactiva o sin activar puede estar conectada. */
   isOnline: boolean
+  /** Por qué está apagado lo que se contesta al momento; `null` = nada. Lo decide la ficha, con la misma regla que su etiqueta. */
+  actionBlock: LiveActionBlock | null
   isLocked?: boolean
   isInMaintenance?: boolean
   activationPending: boolean
@@ -140,6 +144,7 @@ function RemoteCommandPanelContent({
   terminalId,
   terminalName,
   isOnline,
+  actionBlock,
   isLocked = false,
   isInMaintenance = false,
   activationPending,
@@ -449,7 +454,7 @@ function RemoteCommandPanelContent({
     const def = COMMAND_DEFINITIONS[command]
 
     // Check if terminal is online for commands that require it
-    if (def.requiresOnline && !isOnline) {
+    if (def.requiresOnline && actionBlock) {
       toast({
         title: t('commands.offlineError'),
         description: t('commands.offlineErrorDesc'),
@@ -535,7 +540,7 @@ function RemoteCommandPanelContent({
     if (awaitingHeartbeat.has(command)) return true
 
     // Offline check
-    if (def.requiresOnline && !isOnline) return true
+    if (def.requiresOnline && actionBlock) return true
 
     // State-based disabling
     switch (command) {
@@ -681,12 +686,16 @@ function RemoteCommandPanelContent({
                 {t('commands.remoteCommands')}
               </CardTitle>
               <CardDescription>{t('commands.remoteCommandsDesc')}</CardDescription>
+              {/* Renglón y no globo: también se lee en una tablet, con el teclado y con un lector de pantalla (hz:4c6cc82a:D7). */}
+              {actionBlock === 'inactive' && <p className="mt-1 text-sm text-foreground">{t(LIVE_ACTION_BLOCK_TEXT.inactive)}</p>}
             </div>
             <div className="flex items-center gap-2">
-              {!isOnline && (
+              {actionBlock === 'offline' ? (
                 <Badge variant="secondary" className="bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">
                   {t('status.offline')}
                 </Badge>
+              ) : (
+                actionBlock && <Badge variant="secondary">{t(`list.status.${actionBlock}`)}</Badge>
               )}
               {isLocked && (
                 <Badge variant="secondary" className="bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400">
@@ -746,13 +755,13 @@ function RemoteCommandPanelContent({
                           <Switch
                             checked={isLocked}
                             onCheckedChange={handleLockToggle}
-                            disabled={!isOnline || commandMutation.isPending || isLockProcessing}
+                            disabled={!!actionBlock || commandMutation.isPending || isLockProcessing}
                             className="data-[state=checked]:bg-red-500"
                           />
                         </div>
                       </TooltipTrigger>
                       <TooltipContent>
-                        <p>{!isOnline ? t('commands.requiresOnline') : (isLocked ? t('detail.tooltips.unlock') : t('detail.tooltips.lock'))}</p>
+                        <p>{actionBlock ? t(LIVE_ACTION_BLOCK_TEXT[actionBlock]) : (isLocked ? t('detail.tooltips.unlock') : t('detail.tooltips.lock'))}</p>
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
@@ -792,13 +801,13 @@ function RemoteCommandPanelContent({
                           <Switch
                             checked={isInMaintenance}
                             onCheckedChange={handleMaintenanceToggle}
-                            disabled={(!isOnline && !isInMaintenance) || commandMutation.isPending || isMaintenanceProcessing}
+                            disabled={(!!actionBlock && !isInMaintenance) || commandMutation.isPending || isMaintenanceProcessing}
                             className="data-[state=checked]:bg-orange-500"
                           />
                         </div>
                       </TooltipTrigger>
                       <TooltipContent>
-                        <p>{(!isOnline && !isInMaintenance) ? t('commands.requiresOnline') : (isInMaintenance ? t('detail.tooltips.reactivate') : t('detail.tooltips.maintenanceMode'))}</p>
+                        <p>{(actionBlock && !isInMaintenance) ? t(LIVE_ACTION_BLOCK_TEXT[actionBlock]) : (isInMaintenance ? t('detail.tooltips.reactivate') : t('detail.tooltips.maintenanceMode'))}</p>
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>

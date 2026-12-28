@@ -55,15 +55,14 @@ export default function ProfileSettings() {
     gcalConnectionsData?.connections?.find(c => c.scope === 'STAFF_PERSONAL' && c.staffId === user?.id && c.status !== 'DISCONNECTED') ??
     null
 
-  const profileForm = useForm({
-    defaultValues: {
-      email: user?.email || '',
-      firstName: user?.firstName || '',
-      lastName: user?.lastName || '',
-      phone: user?.phone || '',
-      pin: currentPin,
-    },
-  })
+  const guardado = {
+    email: user?.email || '',
+    firstName: user?.firstName || '',
+    lastName: user?.lastName || '',
+    phone: user?.phone || '',
+    pin: currentPin,
+  }
+  const profileForm = useForm({ defaultValues: guardado })
 
   const editProfile = useMutation({
     mutationFn: async (formValues: any) => {
@@ -280,7 +279,7 @@ export default function ProfileSettings() {
                     <Button type="submit" disabled={editProfile.isPending}>
                       {editProfile.isPending ? t('common:saving') : t('common:save')}
                     </Button>
-                    <Button type="button" variant="outline" onClick={() => profileForm.reset()} disabled={editProfile.isPending}>
+                    <Button type="button" variant="outline" onClick={() => profileForm.reset(guardado)} disabled={editProfile.isPending}>
                       {t('common:cancel')}
                     </Button>
                   </div>
