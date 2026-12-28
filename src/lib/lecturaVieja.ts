@@ -35,7 +35,10 @@ export function useConVieja<T extends { isPlaceholderData: boolean; isFetchNextP
   queryKey: QueryKey,
 ): T & { vieja: boolean } {
   const qc = useQueryClient()
-  const marcada = useSyncExternalStore(useCacheDe(qc), () => !!qc.getQueryState(queryKey)?.isInvalidated)
+  const marcada = useSyncExternalStore(useCacheDe(qc), () => {
+    const s = qc.getQueryState(queryKey)
+    return !!s?.isInvalidated && !(s.status === 'pending' && s.fetchStatus === 'idle') // apagada y nunca pedida: no hay nada viejo a la vista
+  })
   // Si la consulta aún no tiene un dato propio, TanStack reutiliza la petición que sigue en camino: sin cortarla, «Reintentar» no pediría nada.
   const refetch = async () => {
     await qc.cancelQueries({ queryKey, exact: true })
