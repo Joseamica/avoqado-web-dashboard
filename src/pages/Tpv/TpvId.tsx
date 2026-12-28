@@ -1733,12 +1733,12 @@ function TpvIdContent() {
                     isLocked={tpv?.isLocked ?? false}
                     isInMaintenance={isInMaintenance}
                     activationPending={canOfferActivation(tpv)}
-                    // La migración llega en otra lectura: hasta tenerla, el botón espera. Si falla, se ofrece y el SERVIDOR decide.
-                    activationBlock={
-                      terminalDetailsQuery.isFetching && !terminalDetailsQuery.isFetchedAfterMount
-                        ? 'Checking'
-                        : remoteActivationBlock(tpv?.serialNumber, terminalDetails?.venueId, terminalDetails?.migration)
-                    }
+                    // La migración llega en otra lectura y sólo adelanta el motivo. Sin ella, se ofrece: el SERVIDOR decide y dice por qué.
+                    activationBlock={remoteActivationBlock(
+                      tpv?.serialNumber,
+                      terminalDetails?.venueId,
+                      terminalDetailsQuery.isError ? null : terminalDetails?.migration,
+                    )}
                     isSuperadmin={isSuperAdmin}
                     venueId={venueId!}
                     currentVersion={tpv?.version}

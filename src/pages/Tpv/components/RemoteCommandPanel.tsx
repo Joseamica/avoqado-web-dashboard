@@ -102,7 +102,6 @@ const TOGGLE_DEBOUNCE_DELAY = 500
 const HEARTBEAT_TIMEOUT = 60_000 // 60 seconds
 
 const ACTIVATION_BLOCK_TEXT = {
-  Checking: 'commands.remoteActivateChecking',
   NoSerial: 'commands.remoteActivateNoSerial',
   Moving: 'commands.remoteActivateMoving',
 } as const
@@ -118,7 +117,7 @@ interface RemoteCommandPanelProps {
   isInMaintenance?: boolean
   activationPending: boolean
   /** Por qué el SERVIDOR no la activaría a distancia: el botón se ve apagado y lo dice (hz:4c6cc82a:D13). */
-  activationBlock?: ReturnType<typeof remoteActivationBlock> | 'Checking'
+  activationBlock?: ReturnType<typeof remoteActivationBlock>
   isSuperadmin?: boolean // true if current user is SUPERADMIN
   venueId: string
   currentVersion?: string // Current TPV version (e.g., "1.3.1") for downgrade detection

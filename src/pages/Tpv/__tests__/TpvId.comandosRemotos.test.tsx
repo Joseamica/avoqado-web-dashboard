@@ -195,25 +195,20 @@ describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4
       migration: { inProgress, commandId: 'c1', fromVenueId: 'venue-1', toVenueId: 'venue-2' },
     })
 
-    it('mientras no llega, el botón espera; al llegar sin mudanza, se puede tocar', async () => {
+    it('mientras no llega, se puede tocar; si al llegar se está mudando, se apaga y dice por qué', async () => {
       let llega!: (ficha: object) => void
       mudanza.leer = () => new Promise(resolve => (llega = resolve))
-      await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60, ficha(false))
-      expect(boton(/Activar Remotamente/)).toBeDisabled()
-      expect(boton(/Activar Remotamente/)).toHaveTextContent('Comprobando si se puede activar a distancia')
-      llega(ficha(false))
-      await waitFor(() => expect(boton(/Activar Remotamente/)).toBeEnabled())
+      await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60, ficha(true))
+      expect(boton(/Activar Remotamente/)).toBeEnabled()
+      llega(ficha(true))
+      await waitFor(() => expect(boton(/Activar Remotamente/)).toBeDisabled())
+      expect(boton(/Activar Remotamente/)).toHaveTextContent('cuando termine de migrarse')
     })
 
-    it('con lo que se leyó en una visita anterior también espera: la mudanza pudo empezar después', async () => {
-      let llega!: (ficha: object) => void
-      mudanza.leer = () => new Promise(resolve => (llega = resolve))
-      await abrirPanelConCliente('SUPERADMIN', POR_ACTIVAR, 60, ficha(true), ficha(false))
-      expect(boton(/Activar Remotamente/)).toBeDisabled()
-      expect(boton(/Activar Remotamente/)).toHaveTextContent('Comprobando si se puede activar a distancia')
-      llega(ficha(true))
-      await waitFor(() => expect(boton(/Activar Remotamente/)).toHaveTextContent('cuando termine de migrarse'))
-      expect(boton(/Activar Remotamente/)).toBeDisabled()
+    it('si la lectura falla, la mudanza que se vio en una visita anterior ya no lo apaga: pudo cancelarse', async () => {
+      mudanza.leer = () => Promise.reject(fallo(500, {}))
+      await abrirPanelConCliente('SUPERADMIN', POR_ACTIVAR, 60, ficha(true), ficha(true))
+      await waitFor(() => expect(boton(/Activar Remotamente/)).toBeEnabled())
     })
 
     it('si no se pudo leer, se puede tocar: el SERVIDOR decide y dice por qué', async () => {
