@@ -100,8 +100,7 @@
       "overnight": "{{day}}: closes at {{time}} the next day ({{nextDay}})",
       "errors": {
         "dayNeedsRange": "An open day needs at least one time range",
-        "sameTime": "Opening and closing time can't be the same",
-        "incompleteRange": "Fill in the opening and closing time"
+        "sameTime": "Opening and closing time can't be the same"
       }
     },
     "share": {

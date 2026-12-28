@@ -32,7 +32,6 @@ import { ReservationStaffConfiguration } from './components/ReservationStaffConf
 import { useMesaDelGiro } from './mesa-del-giro'
 import { buildStaffAwareSettingsPatch, readStaffAwareSettings } from './reservation-staff-settings'
 import { SETTINGS_TABS, firstTabWithError, hashForTab, tabFromHash, tabsWithChanges, type SettingsTab } from './reservation-settings-tabs'
-import type { OperatingHours } from '@/types/reservation'
 
 // ----------------------------------------------------------------------------
 // Dropdown option lists — discrete values for what used to be free-form number
@@ -664,13 +663,9 @@ export default function ReservationSettings() {
   // Single watch() call — one subscription instead of many inline calls
   const formValues = watch()
 
-  // Operating hours managed separately in calendar
-  const [operatingHours, setOperatingHours] = useState<OperatingHours | null>(null)
-
   useEffect(() => {
     if (settings) {
       const staffAwareSettings = readStaffAwareSettings(settings)
-      setOperatingHours(settings.operatingHours)
       reset({
         slotIntervalMin: settings.scheduling.slotIntervalMin,
         defaultDurationMin: settings.scheduling.defaultDurationMin,
@@ -722,7 +717,8 @@ export default function ReservationSettings() {
         capacityMode: data.capacityMode ?? 'pacing',
         showStaffPicker: data.showStaffPicker ?? false,
       })
-      // Transform flat form → nested API shape + include operatingHours
+      // Transform flat form → nested API shape. El horario no va: se edita en «Editar disponibilidad», y mandarlo de aquí guardaba como
+      // elegido por el dueño el horario de fábrica (hz:7adb287b:D4).
       return reservationService.updateSettings(venueId, {
         scheduling: {
           slotIntervalMin: data.slotIntervalMin,
@@ -779,7 +775,6 @@ export default function ReservationSettings() {
         googleCalendar: {
           eventDetailLevel: data.googleCalendarEventDetailLevel,
         },
-        ...(operatingHours ? { operatingHours } : {}),
       })
     },
     onSuccess: () => {
@@ -1565,7 +1560,7 @@ export default function ReservationSettings() {
             </section>
 
             {/* Profesionistas: horarios y asignación. Guarda con sus PROPIOS botones, no con «Guardar cambios». */}
-            {venueId ? <ReservationStaffConfiguration venueId={venueId} venueHours={operatingHours} /> : null}
+            {venueId ? <ReservationStaffConfiguration venueId={venueId} venueHours={settings?.operatingHours ?? null} /> : null}
 
             {/* ---------------------------------------------------- Cobro de las citas */}
             <section className="space-y-3" data-tour="reservation-settings-payments-appointments">
