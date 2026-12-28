@@ -50,6 +50,7 @@
     "submit": "Actualizar contraseña"
   },
   "rolePermissions": {
+    "filterPlaceholder": "Filtrar conjuntos de permisos",
     "niveles": {
       "titulo": "Nivel de permisos",
       "ayuda": "Un nivel marca una lista de casillas por ti. Debajo ves cada casilla y puedes ajustarla.",
@@ -110,6 +111,7 @@
       "tpv": "TPV"
     },
     "permissionSets": {
+      "badge": "Conjunto",
       "description": "Crea conjuntos de permisos reutilizables y asígnalos a miembros del equipo",
       "create": "Crear Conjunto",
       "createTitle": "Crear Conjunto de Permisos",
@@ -882,6 +884,7 @@
     "copied": "Copiado al portapapeles"
   },
   "roleDisplayNames": {
+    "appearance": "Apariencia",
     "appearanceDesc": "Nombre, descripción y color de la etiqueta",
     "infoAlert": "Personaliza cómo se muestran los nombres de los roles en tu sucursal. Esto solo afecta el nombre mostrado, no los permisos reales.",
     "unsavedChanges": "Tienes cambios sin guardar",
