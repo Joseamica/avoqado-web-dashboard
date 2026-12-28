@@ -2599,6 +2599,7 @@
       "RESERVATION_DEPOSIT_LINK_SENT": "Advance payment link sent by WhatsApp",
       "RESERVATION_DEPOSIT_REQUEST_REMOVED": "Advance payment removed from a reservation",
       "RESERVATION_DEPOSIT_RECEIVED": "Advance payment received at the register",
+      "RESERVATION_DEPOSIT_ATTEMPT_DISCARDED": "Attempt to move an advance payment at the register that was not recorded",
       "RESERVATION_DEPOSIT_PAID_BACK": "Advance payment returned at the register",
       "RESERVATION_DEPOSIT_SETTLED": "Deposit marked as already taken off at the register",
       "RESERVATION_DEPOSIT_KEPT": "The business kept a booking deposit",
