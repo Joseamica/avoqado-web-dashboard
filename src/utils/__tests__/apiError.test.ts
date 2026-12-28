@@ -102,9 +102,14 @@ describe('motivoParaAviso', () => {
   it.each([
     ['500 sin cuerpo útil', deAxios(500, {})],
     ['cuerpo HTML', deAxios(502, '<html>Bad gateway</html>')],
-    ['error de red', new AxiosError('Network Error', 'ERR_NETWORK')],
   ])('%s → el respaldo, nunca el mensaje de axios', (_, err) => {
     expect(motivoParaAviso(err, 'respaldo')).toBe('respaldo')
+  })
+
+  it('sin respuesta del servidor (sin internet) → «revisa tu conexión», no el respaldo', () => {
+    expect(motivoParaAviso(new AxiosError('Network Error', 'ERR_NETWORK'), 'respaldo')).toBe(
+      'Por favor revisa tu conexión e intenta de nuevo.',
+    )
   })
 
   it('un `throw new Error` de la pantalla conserva su texto', () => {

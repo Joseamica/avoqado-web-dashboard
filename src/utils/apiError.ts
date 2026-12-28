@@ -47,13 +47,20 @@ export function textoDelServidor(err: unknown): string | undefined {
   return undefined
 }
 
+/** El `message` de axios va en inglés: aquí, el nuestro. Lo usa el `Toaster`, por donde pasan todos los avisos (hz:9934d7f6:D1). */
+export function sinInglesDeAxios<T>(texto: T): T | string {
+  if (typeof texto !== 'string') return texto
+  if (/^(Network Error|timeout of \d+ms exceeded)$/.test(texto)) return i18n.t('common:errors.checkConnection')
+  return /^Request failed with status code \d+$/.test(texto) ? i18n.t('common:errorUnexpected') : texto
+}
+
 /**
- * La descripción de un aviso de error: el texto de NUESTRO servidor; si no mandó, `respaldo`. El `message` de axios nunca sale
- * (inglés: «Network Error», «Request failed with status code 500»); el de un `throw new Error` propio sí (hz:9934d7f6:D1).
+ * La descripción de un aviso de error: el texto de NUESTRO servidor; sin respuesta, «revisa tu conexión»; si contestó sin decir por
+ * qué, `respaldo`. El `message` de un `throw new Error` propio sí sale (hz:9934d7f6:D1).
  */
 export function motivoParaAviso(err: unknown, respaldo: string = i18n.t('common:errorUnexpected')): string {
-  const propio = !isAxiosError(err) && err instanceof Error ? err.message : ''
-  return textoDelServidor(err) ?? (propio || respaldo)
+  if (isAxiosError(err)) return textoDelServidor(err) ?? (err.response ? respaldo : i18n.t('common:errors.checkConnection'))
+  return textoDelServidor(err) ?? ((err instanceof Error && err.message) || respaldo)
 }
 
 /**
