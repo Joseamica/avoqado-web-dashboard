@@ -47,7 +47,6 @@ export function encimadoDelDia(hours: OperatingHours, day: DayKey): DayKey | nul
     .filter(r => r.open && r.close && r.open !== r.close)
     .map(r => ({ open: r.open, close: r.close < r.open ? '24:00' : r.close, madrugada: r.close < r.open ? r.close : '' }))
   if (turnos.some((a, i) => turnos.some((b, j) => i !== j && a.open < b.close && b.open < a.close))) return day
-  if (turnos.some((a, i) => turnos.some((b, j) => i !== j && b.open < a.madrugada))) return day
   const siguiente = DAY_KEYS[(DAY_KEYS.indexOf(day) + 1) % 7]
   const abre = hours[siguiente]?.enabled ? hours[siguiente].ranges.filter(r => r.open && r.close) : []
   return turnos.some(a => abre.some(r => r.open < a.madrugada)) ? siguiente : null

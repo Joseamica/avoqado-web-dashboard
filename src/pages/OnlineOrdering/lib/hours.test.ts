@@ -56,6 +56,10 @@ describe('encimadoDelDia: el mismo criterio que el servidor (hz:dfe25992:D33)', 
     expect(encimadoDelDia(week([{ open: '18:00', close: '02:00' }, { open: '17:00', close: '19:00' }]), 'friday')).toBe('friday')
     expect(encimadoDelDia(week([{ open: '09:00', close: '14:00' }, { open: '18:00', close: '02:00' }]), 'friday')).toBeNull()
   })
+  it('🔴 abrir de 0:00 a 2:00 el mismo día que cierra a las 2:00 del siguiente: son madrugadas distintas', () => {
+    const turnos = [{ open: '00:00', close: '02:00' }, { open: '12:00', close: '14:00' }, { open: '18:00', close: '02:00' }]
+    expect(encimadoDelDia({ ...week(turnos), saturday: { enabled: false, ranges: [] } }, 'friday')).toBeNull()
+  })
   it('lo que falta por llenar no se marca', () => {
     expect(encimadoDelDia(week([{ open: '18:00', close: '02:00' }, { open: '', close: '' }]), 'friday')).toBeNull()
   })
