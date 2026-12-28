@@ -650,7 +650,8 @@ export function IssueRefundSheet({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent hasTitle className="max-w-2xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
+      {/* `flex flex-col`: si no cabe se encoge el centro, no el botón de abajo (hz:fefe1a4f:D6). */}
+      <DialogContent hasTitle className="flex flex-col max-w-2xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
         {/* Header */}
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
           {tab === 'items' && itemStep !== 'select' ? (
