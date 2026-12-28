@@ -549,7 +549,8 @@ describe('Tarifas por Venue', () => {
     escribir('effectiveFrom', '2999-03-01')
     red.tarifas = [tarifa('de otra persona', 0.07, '2999-03-01T06:00:00.000Z'), ...red.tarifas]
     fireEvent.click(botonGuardar())
-    await waitFor(() => expect(campo('creditRate').value).toBe('7.00'))
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('dayTakenMeanwhile')]))
+    expect(campo('creditRate').value).toBe('7.00')
     red.tarifas = red.tarifas.map(f => (f.id === 'de otra persona' ? { ...f, creditRate: 0.09 } : f))
     escribir('amexRate', '4')
     fireEvent.click(botonGuardar())
@@ -586,6 +587,19 @@ describe('Tarifas por Venue', () => {
     await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('changedMeanwhile')]))
     expect(red.llamadas).toEqual([])
     expect(campo('creditRate').value).toBe('9.00')
+  })
+
+  it('un segundo toque impaciente no guarda lo que cambió antes de que se pueda leer', async () => {
+    await elegir('Editar la de hoy')
+    escribir('debitRate', '4')
+    red.tarifas = red.tarifas.map(f => (f.id === 'hoy' ? { ...f, creditRate: 0.035 } : f))
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(campo('creditRate').value).toBe('3.50'))
+    fireEvent.submit(document.querySelector('form')!)
+    fireEvent.click(document.querySelector('[role=dialog] button[type=submit]')!)
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('changedMeanwhile')]))
+    expect(red.llamadas).toEqual([])
+    expect(botonGuardar()).toBeEnabled()
   })
 
   it('un cambio que no toca lo que se va a guardar no lo detiene; lo que no se ve se copia de lo más nuevo', async () => {

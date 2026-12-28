@@ -151,6 +151,8 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
       const [suya, copiada] = [laQueSeCorrige(alDia), laDeHoy(alDia)]
       if (quedaria(suya, suya ?? copiada) !== quedaria(tarifa, origen)) {
         setDia(dia)
+        // El botón sigue apagado un segundo: el segundo toque de un doble clic guardaría lo nuevo sin que se alcance a leer.
+        await new Promise(listo => setTimeout(listo, 1000))
         throw new Error(t(`venuePaymentConfig.${!tarifa && suya ? 'dayTakenMeanwhile' : 'changedMeanwhile'}`))
       }
       if (tarifa) return paymentProviderAPI.updateVenuePricingStructure(tarifa.id, cambios)
