@@ -163,7 +163,10 @@ it('mientras tarda lo dice una vez, y lo quita al terminar', async () => {
 describe('al saberse en qué quedó', () => {
   it.each([
     [{ tipo: 'hecho', bien: true }, /^Tu cambio sí llegó \(0?3:42.*\)Revisa que haya quedado completo antes de repetirlo\.$/],
-    [{ tipo: 'hecho', bien: true, escribio: true }, /^Tu cambio sí llegó \(0?3:42.*\)Lo que escribiste después todavía no se guarda\.$/],
+    [
+      { tipo: 'hecho', bien: true, escribio: true },
+      /^Tu cambio sí llegó \(0?3:42.*\)Lo que escribiste después, todavía no\. Si lo estabas creando, corrígelo desde la lista/,
+    ],
     [{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, /^Hubo un problema con tu cambio \(0?3:42.*\)Ese nombre ya existe$/],
     [{ tipo: 'hecho', bien: false }, /^Hubo un problema con tu cambio \(0?3:42.*\)Revisa cómo quedó antes de repetirlo\.$/],
     [{ tipo: 'cerrado' }, /^Tu cambio no llegó \(0?3:42.*\)No se guardó\. Vuelve a hacerlo\.$/],
