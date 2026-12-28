@@ -153,11 +153,8 @@ describe('bundleToSetupState · empty bundle', () => {
     expect(s.cost.skipped).toBe(false)
     expect(s.cost.debitRate).toBeUndefined()
     expect(s.pricing.debitRate).toBeUndefined()
-    // settlement falls back to fresh defaults
-    expect(s.settlement.daysDebit).toBe(1)
-    expect(s.settlement.daysCredit).toBe(1)
-    expect(s.settlement.daysAmex).toBe(3)
-    expect(s.settlement.daysInternational).toBe(3)
+    // settlement: nothing in force, nothing to show (hz:a2645786:D4)
+    expect([s.settlement.daysDebit, s.settlement.daysCredit, s.settlement.daysAmex, s.settlement.daysInternational]).toEqual(Array(4).fill(undefined))
     // revenue share → freshRevenueShare() (skipped=true)
     expect(s.revenueShare.skipped).toBe(true)
     expect(s.revenueShare.useAggregator).toBe(false)
@@ -283,13 +280,12 @@ describe('bundleToSetupState · slot derivation', () => {
 })
 
 describe('bundleToSetupState · partial settlement', () => {
-  it('falls back to fresh defaults when a card type has no settlement row', () => {
+  it('leaves empty a card type with no settlement row: a default would read as the one in force', () => {
     const bundle: MerchantBundle = {
       merchant: fakeMerchant,
       angelpayAccount: fakeAngelPayAccount,
       costStructures: [],
       pricingStructures: [],
-      // Only DEBIT row → other 3 fall back to default constants from freshSettlement()
       settlementConfigurations: [fakeSettlementRow('DEBIT', 2)],
       revenueShare: null,
       attachedTerminals: [],
@@ -297,9 +293,9 @@ describe('bundleToSetupState · partial settlement', () => {
     }
     const s = bundleToSetupState(bundle)
     expect(s.settlement.daysDebit).toBe(2)     // from row
-    expect(s.settlement.daysCredit).toBe(1)    // freshSettlement default
-    expect(s.settlement.daysAmex).toBe(3)      // freshSettlement default
-    expect(s.settlement.daysInternational).toBe(3) // freshSettlement default
+    expect(s.settlement.daysCredit).toBeUndefined()
+    expect(s.settlement.daysAmex).toBeUndefined()
+    expect(s.settlement.daysInternational).toBeUndefined()
     // cutoff/dayType pulled from the one row that DID exist
     expect(s.settlement.cutoffTime).toBe('22:30')
     expect(s.settlement.dayType).toBe('BUSINESS_DAYS')

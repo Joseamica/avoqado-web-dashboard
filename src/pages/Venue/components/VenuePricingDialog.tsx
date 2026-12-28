@@ -53,6 +53,9 @@ const copiaDe = ({
   notes,
 })
 
+/** Para saber si la de hoy cambió en algo que la nueva se llevaría. */
+const loQueCopia = (tarifa?: VenuePricingStructure) => JSON.stringify(tarifa && copiaDe(tarifa))
+
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -79,7 +82,7 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
   venueId,
   venueName,
   accountType,
-  versiones,
+  versiones: deLaPantalla,
   editar,
   cerrar,
 }) => {
@@ -88,8 +91,15 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
   const queryClient = useQueryClient()
   const fechaDeVigencia = useFechaDeVigencia()
 
+  // Si al ir a crear resultó que algo cambió, el formulario sigue con lo que contestó esa lectura: la de la pantalla puede no llegar.
+  const [recienLeidas, setRecienLeidas] = useState<VenuePricingStructure[]>()
+  const versiones = recienLeidas ?? deLaPantalla
+  const laDeHoy = (lista: VenuePricingStructure[]) => {
+    const suyos = estadosDeVersiones(lista, () => accountType)
+    return lista.find(v => suyos.get(v.id) === 'rige')
+  }
   const estados = estadosDeVersiones(versiones, () => accountType)
-  const deHoy = versiones.find(v => estados.get(v.id) === 'rige')
+  const deHoy = laDeHoy(versiones)
   const hoy = fechaDeVigenciaOHoy('')
   const [dia, setDia] = useState(deHoy ? '' : hoy)
 
@@ -128,11 +138,14 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
         }),
       )
       if (tarifa) return paymentProviderAPI.updateVenuePricingStructure(tarifa.id, cambios)
-      // Un alta en un día ocupado reemplaza la que hay: se vuelve a mirar justo antes, porque la lista pudo quedarse vieja.
+      // Un alta en un día ocupado reemplaza la que hay, y una nueva copia la de hoy: se vuelve a mirar justo antes, porque la lista
+      // pudo quedarse vieja. Si algo cambió no se guarda: se enseña y la persona decide.
       const alDia = await paymentProviderAPI.getVenuePricingStructures({ venueId, accountType, active: true, includeScheduled: true })
-      if (laDelDia(alDia)) {
+      const ocupado = laDelDia(alDia)
+      if (ocupado || loQueCopia(laDeHoy(alDia)) !== loQueCopia(deHoy)) {
+        setRecienLeidas(alDia)
         releer()
-        throw new Error(t('venuePaymentConfig.dayTakenMeanwhile'))
+        throw new Error(t(`venuePaymentConfig.${ocupado ? 'dayTakenMeanwhile' : 'todayChangedMeanwhile'}`))
       }
       return paymentProviderAPI.createVenuePricingStructure({
         ...(deHoy ? copiaDe(deHoy) : { includesTax: true }),

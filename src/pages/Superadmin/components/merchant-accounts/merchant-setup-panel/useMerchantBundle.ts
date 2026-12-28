@@ -63,13 +63,6 @@ export interface MerchantBundle {
 // from the reducer module. If freshSettlement defaults change in
 // useSetupReducer.ts these must be kept in sync.
 
-const DEFAULT_SETTLEMENT_DAYS: Record<TransactionCardType, number | undefined> = {
-  DEBIT: 1,
-  CREDIT: 1,
-  AMEX: 3,
-  INTERNATIONAL: 3,
-  OTHER: undefined,
-}
 const DEFAULT_DAY_TYPE: SettlementConfiguration['settlementDayType'] = 'BUSINESS_DAYS'
 const DEFAULT_CUTOFF_TIME = '23:00'
 const DEFAULT_CUTOFF_TZ = 'America/Mexico_City'
@@ -166,17 +159,17 @@ export function bundleToSetupState(bundle: MerchantBundle): SetupState {
         effectiveFrom: '',
       }
 
-  // Settlement — one row per card type. Use the rows we have; fall back to defaults per missing card type.
+  // Settlement — one row per card type. A type with no row in force stays empty: a default would read as the one in force.
   const byCard: Partial<Record<TransactionCardType, SettlementConfiguration>> = {}
   for (const { cardType } of settlementConfigurations) byCard[cardType] = vigente(settlementConfigurations.filter(c => c.cardType === cardType))
   // Pull dayType / cutoffTime / cutoffTimezone / effectiveFrom from any row in force (they should match).
   const anyRow = Object.values(byCard).find(Boolean)
   const settlement: SetupState['settlement'] = {
     skipped: false,
-    daysDebit: byCard.DEBIT?.settlementDays ?? DEFAULT_SETTLEMENT_DAYS.DEBIT,
-    daysCredit: byCard.CREDIT?.settlementDays ?? DEFAULT_SETTLEMENT_DAYS.CREDIT,
-    daysAmex: byCard.AMEX?.settlementDays ?? DEFAULT_SETTLEMENT_DAYS.AMEX,
-    daysInternational: byCard.INTERNATIONAL?.settlementDays ?? DEFAULT_SETTLEMENT_DAYS.INTERNATIONAL,
+    daysDebit: byCard.DEBIT?.settlementDays,
+    daysCredit: byCard.CREDIT?.settlementDays,
+    daysAmex: byCard.AMEX?.settlementDays,
+    daysInternational: byCard.INTERNATIONAL?.settlementDays,
     dayType: anyRow?.settlementDayType ?? DEFAULT_DAY_TYPE,
     cutoffTime: anyRow?.cutoffTime ?? DEFAULT_CUTOFF_TIME,
     cutoffTimezone: anyRow?.cutoffTimezone ?? DEFAULT_CUTOFF_TZ,

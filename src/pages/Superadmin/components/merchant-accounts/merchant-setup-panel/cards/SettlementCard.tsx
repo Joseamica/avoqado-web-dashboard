@@ -35,8 +35,9 @@ interface Props {
 }
 
 /** Local mirror of `isCardValid(s, 'settlement')`. All 4 day-counts must be set
- *  and the slice must not be skipped. With `freshSettlement()` populating
- *  defaults (T+1 / T+3), the card is valid out of the box. */
+ *  and the slice must not be skipped. On create, `freshSettlement()` populates
+ *  defaults (T+1 / T+3), so the card is valid out of the box; on edit, a card
+ *  type with no row in force has no count and the card reads «Pendiente». */
 function isSettlementValid(s: SettlementSlice): boolean {
   if (s.skipped) return false
   return (
@@ -68,10 +69,10 @@ export default function SettlementCard({ state, dispatch, mode, merchantAccountI
   const disabled = mode === 'edit' && !merchantAccountId
 
   const summary = useMemo(() => {
-    if (!isValid) return null
-    const { daysDebit, daysCredit, daysAmex, daysInternational, dayType } = state.settlement
-    return `T+${daysDebit}/${daysCredit}/${daysAmex}/${daysInternational} · ${dayTypeLabel(dayType)}`
-  }, [isValid, state.settlement])
+    const plazos = TIPOS.map(cardType => state.settlement[DIAS[cardType]])
+    if (state.settlement.skipped || plazos.every(d => d === undefined)) return null
+    return `T+${plazos.map(d => d ?? '—').join('/')} · ${dayTypeLabel(state.settlement.dayType)}`
+  }, [state.settlement])
 
   return (
     <>
@@ -163,8 +164,6 @@ function SettlementDialogBody({
   const setField = (patch: Partial<SettlementSlice>) =>
     setDraft(prev => ({ ...prev, ...patch }))
 
-  const canSave = isSettlementValid(draft) && !filasSinLeer
-
   const byCard = (cardType: TransactionCardType) => vigente(existingConfigs.filter(c => c.cardType === cardType))
   /** Los días de un tipo de tarjeta. Sin plazo que rija hoy no hay fila que cambiar (puede haber uno programado): se dice y se apaga. */
   const dias = (cardType: keyof typeof DIAS, hint: string) => {
@@ -177,10 +176,14 @@ function SettlementDialogBody({
     }
   }
 
+  // Al editar sólo cuentan los tipos con plazo vigente: los demás no se pueden llenar aquí.
+  const visibles = TIPOS.map(cardType => dias(cardType, '')).filter(d => !d.disabled)
+  const canSave = !draft.skipped && !filasSinLeer && visibles.length > 0 && visibles.every(d => d.value !== undefined)
+
   const handleApplyAll = () => {
     // Take the first visible value (DÉBITO, then CRÉDITO…) and copy to the
     // other three. Useful when all card types settle on the same cadence.
-    const ref = TIPOS.map(cardType => dias(cardType, '').value).find(v => v !== undefined) ?? 1
+    const ref = visibles.map(d => d.value).find(v => v !== undefined) ?? 1
     setField({
       daysDebit: ref,
       daysCredit: ref,
@@ -204,8 +207,6 @@ function SettlementDialogBody({
       const updates: Array<Promise<unknown>> = []
       const sinFila: Array<keyof typeof DIAS> = []
       for (const cardType of TIPOS) {
-        const days = draft[DIAS[cardType]]
-        if (days === undefined) continue
         const existing = byCard(cardType)
         if (!existing) {
           // No active row for this card type. Skipping rather than auto-creating
@@ -220,7 +221,7 @@ function SettlementDialogBody({
         }
         updates.push(
           updateSettlementConfiguration(existing.id, {
-            settlementDays: days,
+            settlementDays: draft[DIAS[cardType]],
             settlementDayType: draft.dayType,
             cutoffTime: draft.cutoffTime,
             cutoffTimezone: draft.cutoffTimezone,
@@ -240,8 +241,8 @@ function SettlementDialogBody({
       queryClient.invalidateQueries({
         queryKey: ['settlement-configs-by-merchant', merchantAccountId],
       })
-      // Lo que no se cambió se queda como estaba: el resumen no puede enseñarlo como guardado.
-      const omitidos = Object.fromEntries(sinFila.map(cardType => [DIAS[cardType], state.settlement[DIAS[cardType]]]))
+      // Lo que no tiene plazo vigente no se cambió: el resumen no puede enseñarlo como guardado.
+      const omitidos = Object.fromEntries(sinFila.map(cardType => [DIAS[cardType], undefined]))
       dispatch({ type: 'SET_SETTLEMENT', settlement: { ...draft, ...omitidos } })
       toast({
         title: 'Liquidación actualizada',

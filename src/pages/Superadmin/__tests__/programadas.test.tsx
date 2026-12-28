@@ -4,7 +4,7 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import es from '@/locales/es/superadmin.json'
@@ -24,8 +24,8 @@ const red = vi.hoisted(() => ({
   rechazo: null as string | null,
   /** Lo que tarda el SERVIDOR en contestar un guardado. */
   espera: null as Promise<unknown> | null,
-  /** Lecturas que se caen. */
-  caidas: [] as Array<'tarifas' | 'costo'>,
+  /** Lecturas que se caen. `lista` es sólo la de la pantalla; la comprobación antes de crear (con `venueId`) sí contesta. */
+  caidas: [] as Array<'tarifas' | 'lista' | 'costo'>,
   /** El costo que hoy cobra el procesador de la cuenta primaria. */
   costoDeHoy: 0.02,
 }))
@@ -63,8 +63,8 @@ vi.mock('@/services/paymentProvider.service', () => {
       getProviderCostStructuresByMerchantAccount: async () => red.costos,
       getAllMerchantAccounts: async () => [{ id: 'm1', displayName: 'Cuenta 1' }],
       // Como el SERVIDOR: sin pedirlas, las programadas no vienen.
-      getVenuePricingStructures: async (filtros?: { includeScheduled?: boolean }) => {
-        if (red.caidas.includes('tarifas')) throw { isAxiosError: true }
+      getVenuePricingStructures: async (filtros?: { includeScheduled?: boolean; venueId?: string }) => {
+        if (red.caidas.includes('tarifas') || (red.caidas.includes('lista') && !filtros?.venueId)) throw { isAxiosError: true }
         return filtros?.includeScheduled ? red.tarifas : []
       },
       getVenuePaymentConfig: async () => ({ primaryAccountId: 'm1' }),
@@ -324,7 +324,29 @@ describe('Plazos de una cuenta (panel)', () => {
     await waitFor(() => expect(acciones).toHaveLength(1))
     // «Aplicar a todos» copia lo que se ve, no el valor del apagado.
     expect(red.llamadas.map(l => [l[1], l[2].settlementDays])).toEqual([['CREDIT', 5], ['AMEX', 5], ['INTERNATIONAL', 5]])
-    expect(acciones[0].settlement.daysDebit).toBe(2)
+    expect(acciones[0].settlement.daysDebit).toBeUndefined()
+  })
+
+  it('el resumen no da por vigente un plazo que no existe, ni antes ni después de guardar los demás', async () => {
+    red.plazos = [plazo('programado', 'DEBIT', PROGRAMADA, null), ...['CREDIT', 'AMEX', 'INTERNATIONAL'].map(t => plazo(t, t, HOY, null))]
+    const Panel = () => {
+      const [state, setState] = useState<any>({ settlement: { ...settlement, daysDebit: undefined } })
+      return <SettlementCard state={state} dispatch={(a: any) => setState({ settlement: a.settlement })} mode="edit" merchantAccountId="m1" />
+    }
+    pintar(<Panel />)
+    const tarjeta = screen.getAllByRole('button')[0]
+    expect(tarjeta).toHaveTextContent('T+—/2/2/2 · días hábiles')
+    expect(tarjeta).toHaveTextContent('Pendiente')
+    for (const [dias, resumen] of [['5', 'T+—/5/2/2'], ['6', 'T+—/6/2/2']]) {
+      fireEvent.click(tarjeta)
+      const guardar = await screen.findByRole('button', { name: 'Guardar cambios' })
+      await waitFor(() => expect(guardar).toBeEnabled())
+      fireEvent.change(screen.getAllByRole('spinbutton')[1], { target: { value: dias } })
+      fireEvent.click(guardar)
+      await waitFor(() => expect(tarjeta).toHaveTextContent(resumen))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    expect(red.llamadas.map(l => l[1])).toEqual(['CREDIT', 'AMEX', 'INTERNATIONAL', 'CREDIT', 'AMEX', 'INTERNATIONAL'])
   })
 })
 
@@ -470,11 +492,28 @@ describe('Tarifas por Venue', () => {
     escribir('effectiveFrom', '2999-03-01')
     escribir('creditRate', '3.5')
     red.tarifas = [tarifa('de otra persona', 0.07, '2999-03-01T06:00:00.000Z'), ...red.tarifas]
+    // La lista de la pantalla no se puede volver a leer: basta con lo que contestó la comprobación.
+    red.caidas = ['lista']
     fireEvent.click(botonGuardar())
     await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('dayTakenMeanwhile')]))
     await screen.findByText(T('dayTaken'))
     expect(campo('creditRate').value).toBe('7.00')
     expect(red.llamadas).toEqual([])
+  })
+
+  it('si la de hoy cambió después de leer la lista, no copia la de antes: la enseña, y al volver a guardar parte de ella', async () => {
+    await elegir('Programar otra')
+    escribir('effectiveFrom', '2999-03-01')
+    escribir('debitRate', '4')
+    expect(campo('creditRate').value).toBe('3.00')
+    red.tarifas = red.tarifas.map(f => (f.id === 'hoy' ? { ...f, creditRate: 0.035, includesTax: false } : f))
+    red.caidas = ['lista']
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('todayChangedMeanwhile')]))
+    expect(red.llamadas).toEqual([])
+    await waitFor(() => expect(campo('creditRate').value).toBe('3.50'))
+    expect([campo('effectiveFrom').value, campo('debitRate').value]).toEqual(['2999-03-01', '4'])
+    expect(await guardar()).toEqual(['crearTarifa', expect.objectContaining({ creditRate: 0.035, debitRate: 0.04, includesTax: false })])
   })
 
   it('si no se puede comprobar que el día sigue libre, no crea nada y conserva lo tecleado', async () => {
