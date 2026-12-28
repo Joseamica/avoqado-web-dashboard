@@ -76,7 +76,9 @@ vi.mock('../components/DisplayModeRequestControl', () => ({
   getDisplayModeRefetchInterval: () => false,
 }))
 vi.mock('../components/MessagesTab', () => ({ MessagesTab: () => <div /> }))
-vi.mock('../components/RemoteCommandPanel', () => ({ RemoteCommandPanel: () => <div data-testid="panel-de-comandos" /> }))
+vi.mock('../components/RemoteCommandPanel', () => ({
+  RemoteCommandPanel: ({ actionBlock }: { actionBlock: string | null }) => <div data-testid="panel-de-comandos" data-bloqueo={actionBlock ?? 'ninguno'} />,
+}))
 vi.mock('@/pages/Settings/components/TpvSettingsForm', () => ({
   // Un botón para simular «cambié un ajuste», que es lo que hace aparecer el aviso «Reiniciar».
   TpvSettingsForm: (props: { onSettingChanged?: () => void }) => (
@@ -566,12 +568,28 @@ describe('pestaña «Comandos remotos»: lo que abre cada casilla', () => {
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
   })
 
+  it('🔴 INACTIVA y conectada: etiqueta, aviso, «Acciones» y panel dicen lo mismo (hz:4c6cc82a:D7)', async () => {
+    await ficha('INACTIVE')
+    await abrirComandos()
+
+    expect(await screen.findByTestId('panel-de-comandos')).toHaveAttribute('data-bloqueo', 'inactive')
+    expect(screen.getByText('device.banner.inactive')).toBeInTheDocument()
+    // «hasta que la desbloquees» prometería una salida que no alcanza: primero la activa Avoqado.
+    expect(screen.queryByText('device.banner.locked')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /device\.actions/ }))
+    expect(await screen.findByText('list.menu.inactive')).toBeInTheDocument()
+    expect(screen.queryByText('list.menu.needsOnline')).not.toBeInTheDocument()
+    expect(screen.getByText('list.menu.restart')).toBeInTheDocument()
+  })
+
   it('ACTIVA y bloqueada sigue igual: aviso con «Desbloquear» y panel de comandos', async () => {
     await ficha('ACTIVE')
     await abrirComandos()
 
     expect(await screen.findByTestId('panel-de-comandos')).toBeInTheDocument()
     expect(screen.queryByText('commands.retired')).not.toBeInTheDocument()
+    expect(screen.queryByText('device.banner.inactive')).not.toBeInTheDocument()
     expect(screen.getByText('device.banner.locked')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'device.menu.unlock' })).toBeInTheDocument()
   })

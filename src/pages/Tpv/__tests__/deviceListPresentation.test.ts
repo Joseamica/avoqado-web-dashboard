@@ -1,4 +1,6 @@
 import { getTerminalStatusInfo } from '@/lib/terminal-status'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -13,6 +15,8 @@ import {
   getDeviceRole,
   getDeviceSystem,
   getLastSeen,
+  getLiveActionBlock,
+  LIVE_ACTION_BLOCK_TEXT,
 } from '../deviceListPresentation'
 
 const NOW = new Date('2026-10-08T20:00:00.000Z').getTime()
@@ -183,6 +187,44 @@ describe('getDeviceListStatus — un solo pill de estado', () => {
     expect(getTerminalStatusInfo({ status: 'RETIRED', isLocked: true, lastHeartbeat: recent }).statusKey).toBe('retired')
     expect(getTerminalStatusInfo({ status: 'ACTIVE', isLocked: true, lastHeartbeat: recent }).statusKey).toBe('locked')
     expect(getDeviceListStatus({ status: 'MAINTENANCE', lastHeartbeat: recent }, NOW).key).toBe('maintenance')
+  })
+})
+
+describe('«Inactiva»: sólo una terminal de cobro ya activada que alguien puso así (hz:4c6cc82a:D7)', () => {
+  const inactiva = { type: 'TPV_ANDROID', status: 'INACTIVE', activatedAt: '2026-11-01T00:00:00.000Z', lastHeartbeat: ago(10_000) }
+
+  it('🔴 la etiqueta dice «Inactiva» aunque esté conectada, apagada o bloqueada', () => {
+    const esperada = { key: 'inactive', tone: 'neutral', lastSeen: null }
+    expect(getDeviceListStatus(inactiva, NOW)).toEqual(esperada)
+    expect(getDeviceListStatus({ ...inactiva, lastHeartbeat: ago(3 * HOUR) }, NOW)).toEqual(esperada)
+    expect(getDeviceListStatus({ ...inactiva, isLocked: true }, NOW)).toEqual(esperada)
+  })
+
+  it('🔴 una sin activar y un aparato del POS también nacen `INACTIVE`: siguen diciendo su conexión', () => {
+    expect(getDeviceListStatus({ ...inactiva, activatedAt: null }, NOW).key).toBe('online')
+    expect(getDeviceListStatus({ ...inactiva, activatedAt: null, lastHeartbeat: null }, NOW).key).toBe('neverConnected')
+    for (const type of ['POS_ANDROID', 'POS_IOS', 'POS_DESKTOP']) {
+      expect(getDeviceListStatus({ ...inactiva, type }, NOW).key).toBe('online')
+      expect(getDeviceListStatus({ ...inactiva, type, activatedAt: null }, NOW).key).toBe('online')
+    }
+  })
+
+  it('🔴 la razón de una acción apagada es la misma que dice la etiqueta', () => {
+    expect(getLiveActionBlock(inactiva, true)).toBe('inactive')
+    expect(getLiveActionBlock(inactiva, false)).toBe('inactive')
+    expect(getLiveActionBlock({ ...inactiva, activatedAt: null }, true)).toBe('pendingActivation')
+    expect(getLiveActionBlock({ ...inactiva, activatedAt: null }, false)).toBe('offline')
+    expect(getLiveActionBlock({ ...inactiva, status: 'ACTIVE' }, true)).toBeNull()
+    expect(getLiveActionBlock({ ...inactiva, status: 'ACTIVE' }, false)).toBe('offline')
+    expect(getLiveActionBlock({ ...inactiva, status: 'MAINTENANCE' }, true)).toBeNull()
+  })
+
+  it.each(['es', 'en', 'fr'])('🔴 en %s, cada razón, la etiqueta y el aviso tienen su texto', idioma => {
+    const textos = JSON.parse(readFileSync(resolve(__dirname, `../../../locales/${idioma}/tpv.json`), 'utf8'))
+    const leer = (llave: string) => llave.split('.').reduce((nodo, parte) => nodo?.[parte], textos)
+    for (const llave of [...Object.values(LIVE_ACTION_BLOCK_TEXT), 'list.status.inactive', 'device.banner.inactive']) {
+      expect(leer(llave), `${idioma}: ${llave}`).toEqual(expect.any(String))
+    }
   })
 })
 

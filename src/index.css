@@ -63,6 +63,12 @@
   /* Project-specific tokens */
   --color-links: green;
   --color-bg-input: #f3f3f3;
+
+  /* Match the invitation to the video artwork in both themes. */
+  --color-chat-cover: #072f29;
+  --color-chat-cover-foreground: var(--color-emerald-50);
+  --color-chat-accent: #ccfb9d;
+  --color-chat-chart: #63b798;
 }
 
 /*
