@@ -110,4 +110,18 @@ describe('menú «⋯» de la lista de aparatos: cada opción pide su casilla', 
     expect(screen.getByText('list.menu.restart')).toBeInTheDocument()
     expect(screen.getByText('list.menu.maintenance')).toBeInTheDocument()
   })
+
+  it('🔴 «Inactiva» y conectada: Mantenimiento apagado y dice por qué; Reiniciar no promete «al conectarse» (hz:4c6cc82a:D7)', async () => {
+    const lista = ['tpv:read', 'tpv:command:restart', 'tpv:command:maintenance']
+    await abrirMenu(lista, { status: 'INACTIVE' })
+    expect(screen.getByRole('menuitem', { name: /list\.menu\.maintenance/ })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText('list.menu.inactive')).toBeInTheDocument()
+    expect(screen.queryByText('list.menu.needsOnline')).not.toBeInTheDocument()
+    expect(screen.getByText('list.menu.restart')).toBeInTheDocument()
+    cleanup()
+
+    await abrirMenu(lista, { lastHeartbeat: '2026-01-01T00:00:00.000Z' })
+    expect(screen.getByText('list.menu.needsOnline')).toBeInTheDocument()
+    expect(screen.queryByText('list.menu.inactive')).not.toBeInTheDocument()
+  })
 })

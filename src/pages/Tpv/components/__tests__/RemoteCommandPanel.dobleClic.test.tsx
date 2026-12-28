@@ -42,7 +42,7 @@ function renderPanel() {
       <RemoteCommandPanel
         terminalId="device-1"
         terminalName="Caja"
-        isOnline
+        actionBlock={null}
         isLocked={false}
         isInMaintenance={false}
         activationPending={false}

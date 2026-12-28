@@ -967,7 +967,8 @@
       "pendingActivation": "Needs activation",
       "maintenance": "Maintenance",
       "locked": "Locked",
-      "retired": "Retired"
+      "retired": "Retired",
+      "inactive": "Inactive"
     },
     "lastSeen": {
       "justNow": "just now",
@@ -993,6 +994,7 @@
       "restartQueued": "Restart when it connects",
       "maintenance": "Put in maintenance",
       "needsOnline": "Must be online",
+      "inactive": "It's inactive: contact Avoqado support",
       "exitMaintenance": "Exit maintenance",
       "delete": "Delete"
     },
@@ -1032,6 +1034,7 @@
       "rename": "Rename"
     },
     "banner": {
+      "inactive": "Inactive: nobody can sign in on this terminal. To use it again, contact Avoqado support.",
       "maintenance": "In maintenance: this terminal can't take payments until it leaves maintenance.",
       "locked": "Locked: nobody can use it until you unlock it."
     },
