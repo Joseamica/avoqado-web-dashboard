@@ -596,6 +596,7 @@ describe('Wizard de Pagos · no guarda ni dice lo que no leyó', () => {
     await act(async () => {})
     expect(screen.queryByText('principal acc-1')).toBeNull()
     expect(boton()).toBeDisabled()
+    expect(screen.queryByText('1-3 días')).toBeNull() // los de fábrica no son de esta organización
     await soltar()
     await screen.findByText('principal acc-1')
   })

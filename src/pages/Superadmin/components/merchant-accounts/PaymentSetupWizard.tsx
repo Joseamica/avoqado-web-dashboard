@@ -580,6 +580,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
   const costosCapturados = Object.values(state.costStructures).filter(c => !costoVacio(c)).length
 
   const isStepConfigured = (stepIndex: number): boolean => {
+    if (!lleno) return false // mientras carga, el formulario trae los valores de fábrica
     switch (stepIndex) {
       case 0:
         return !!state.merchants.primary
@@ -613,6 +614,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
   }, [open, principalId, plazosQuery.data])
 
   const getStepSummary = (stepIndex: number): string => {
+    if (!lleno) return '—'
     switch (stepIndex) {
       case 0: {
         const count = [state.merchants.primary, state.merchants.secondary, state.merchants.tertiary].filter(Boolean).length
