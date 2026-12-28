@@ -43,6 +43,7 @@ interface AuthContextType {
   activeVenue: Venue | null
   isLoading: boolean
   login: (data: LoginData) => void
+  finishSignIn: (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }) => Promise<boolean>
   signup: (data: SignupData) => Promise<void>
   /** `invitationToken`: sólo desde /invite/:token. Cualquier otro inicio con Google borra el que quedara guardado. */
   loginWithGoogle: (invitationToken?: string) => Promise<void>
@@ -463,120 +464,151 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   ])
 
   // --- MUTACIONES ---
-  const loginMutation = useMutation({
-    mutationFn: (credentials: LoginData) => authService.login({ ...credentials,
-      ...(new URLSearchParams(location.search).get('returnTo') === '/support/whatsapp' ? { purpose: 'support-whatsapp' as const } : {}),
-    }),
-    onSuccess: async data => {
-      console.log('[AUTH] ✅ Login successful - showing toast')
+  const finishSignIn = async (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }): Promise<boolean> => {
+    // If status started while checking the inbox, its response can predate the cookie from verification.
+    if (data?.businessCreated !== undefined) await queryClient.cancelQueries({ queryKey: ['status'], exact: true })
+    console.log('[AUTH] ✅ Login successful - showing toast')
 
-      // Enterprise pattern: Handle users with no active venues but pending invitations
-      // Instead of blocking login, we allow them to login and redirect to accept the invitation
-      // Si venía de una invitación que abrió (returnTo), gana ésa: abajo se respeta, igual que con Google.
-      const abrioOtra = new URLSearchParams(location.search).get('returnTo')?.startsWith('/invite/')
-      if (data?.pendingInvitations && data.pendingInvitations.length > 0 && !abrioOtra) {
-        console.log('[AUTH] 🎫 User has pending invitations, redirecting to accept first one')
-        const firstInvitation = data.pendingInvitations[0]
-        vaASuInvitacion.current = true
+    // Enterprise pattern: Handle users with no active venues but pending invitations
+    // Instead of blocking login, we allow them to login and redirect to accept the invitation
+    // Si venía de una invitación que abrió (returnTo), gana ésa: abajo se respeta, igual que con Google.
+    const abrioOtra = new URLSearchParams(location.search).get('returnTo')?.startsWith('/invite/')
+    if (data?.pendingInvitations && data.pendingInvitations.length > 0 && !abrioOtra && !data.businessCreated) {
+      console.log('[AUTH] 🎫 User has pending invitations, redirecting to accept first one')
+      const firstInvitation = data.pendingInvitations[0]
+      vaASuInvitacion.current = true
 
-        // Show informative toast about the invitation
-        toast({
-          title: t('toast.pending_invitation_title'),
-          description: t('toast.pending_invitation_desc', { org: firstInvitation.organizationName }),
-        })
+      // Show informative toast about the invitation
+      toast({
+        title: t('toast.pending_invitation_title'),
+        description: t('toast.pending_invitation_desc', { org: firstInvitation.organizationName }),
+      })
 
-        // Ensure auth state is synchronized before opening invitation flow
-        await queryClient.fetchQuery({
+      // Ensure auth state is synchronized before opening invitation flow
+      try {
+        const status = await queryClient.fetchQuery({
           queryKey: ['status'],
           queryFn: () => authService.getAuthStatus(),
           staleTime: 0,
         })
-
-        // Optimistic auth hint for smoother reloads after invitation acceptance
-        localStorage.setItem('avoqado_session_hint', 'true')
-
-        // Redirect to invitation acceptance page
-        navigate(`/invite/${firstInvitation.token}`, { replace: true })
-        setLoginError(null)
-        return
+        if (!status.authenticated) {
+          vaASuInvitacion.current = false
+          return false
+        }
+      } catch (error) {
+        vaASuInvitacion.current = false
+        throw error
       }
 
-      console.log('[AUTH] 🔄 Fetching fresh auth status...')
-      // CRITICAL FIX: Use fetchQuery instead of refetchQueries
-      // In TanStack Query v5, refetchQueries returns Promise<void>, NOT the data
-      // fetchQuery directly returns the data, guaranteeing we have fresh data for redirect
-      const freshStatus = await queryClient.fetchQuery({
-        queryKey: ['status'],
-        queryFn: () => authService.getAuthStatus(),
-        staleTime: 0, // Force fresh fetch, ignore any cached data
-      })
-      console.log('[AUTH] ✅ Fresh auth status received:', { authenticated: freshStatus?.authenticated, hasUser: !!freshStatus?.user })
-      const freshUser = freshStatus?.user
-
-      if (freshUser) {
-        console.log('[AUTH] 🚀 Executing explicit redirect after login')
-
-        // OPTIMISTIC AUTH: Set session hint for future page reloads
-        // This is NOT a security measure - just a UX hint to skip loading screen
+      // Optimistic auth hint for smoother reloads after invitation acceptance
+      try {
         localStorage.setItem('avoqado_session_hint', 'true')
-
-        // 1. Check returnTo parameter first (Stripe/GitHub pattern)
-        const searchParams = new URLSearchParams(location.search)
-        const returnTo = searchParams.get('returnTo')
-        if (returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//')) {
-          console.log('[AUTH] ↩️ Redirecting to returnTo:', returnTo)
-          toast({ title: t('toast.login_success') })
-          navigate(returnTo, { replace: true })
-          setLoginError(null)
-          return
-        }
-
-        // 2. SUPERADMIN → /superadmin
-        if (freshUser.role === 'SUPERADMIN') {
-          console.log('[AUTH] 👑 SUPERADMIN redirect to /superadmin')
-          toast({ title: t('toast.login_success') })
-          navigate('/superadmin', { replace: true })
-          setLoginError(null)
-          return
-        }
-
-        const userVenues = freshUser.venues || []
-        const stillOnboarding = soloTieneSuAltaAMedias(freshUser as any)
-
-        // 3. OWNER who hasn't finished onboarding → /setup (v2) or /onboarding (legacy)
-        if (userVenues.length === 0 || stillOnboarding) {
-          const wizardDest = freshUser.wizardVersion === 2 ? '/setup' : '/onboarding'
-          console.log(`[AUTH] 🆕 Onboarding incomplete, redirect to ${wizardDest}`)
-          toast({ title: t('toast.login_success') })
-          navigate(wizardDest, { replace: true })
-          setLoginError(null)
-          return
-        }
-
-        // 4. Dueño de varias sucursales → su panel
-        const elPanel = destinoDelPanel(freshUser)
-        if (elPanel) {
-          toast({ title: t('toast.login_success') })
-          navigate(elPanel, { replace: true })
-          setLoginError(null)
-          return
-        }
-
-        // 5. Normal user with venues → last accessed venue, or the one with the highest role (Stripe/Shopify pattern)
-        const defaultVenue = sucursalPorOmision(userVenues, localStorage.getItem('avoqado_current_venue_slug'))!
-        const basePath = getVenueBasePath(defaultVenue)
-        const defaultPage = getVenueDefaultPage(defaultVenue)
-        console.log('[AUTH] 🏠 Redirect to smart venue:', defaultVenue.slug, `${basePath}/${defaultPage}`)
-        toast({ title: t('toast.login_success') })
-        navigate(`${basePath}/${defaultPage}`, { replace: true })
-        setLoginError(null)
-        return
+      } catch {
+        // The session is already in the browser cookie.
       }
 
-      // Fallback: Si freshUser es null, el useEffect manejará el redirect
-      console.log('[AUTH] ⚠️ freshUser is null, falling back to useEffect')
-      toast({ title: t('toast.login_success') })
+      // Redirect to invitation acceptance page
+      navigate(`/invite/${firstInvitation.token}`, { replace: true })
       setLoginError(null)
+      return true
+    }
+
+    console.log('[AUTH] 🔄 Fetching fresh auth status...')
+    // CRITICAL FIX: Use fetchQuery instead of refetchQueries
+    // In TanStack Query v5, refetchQueries returns Promise<void>, NOT the data
+    // fetchQuery directly returns the data, guaranteeing we have fresh data for redirect
+    const freshStatus = await queryClient.fetchQuery({
+      queryKey: ['status'],
+      queryFn: () => authService.getAuthStatus(),
+      staleTime: 0, // Force fresh fetch, ignore any cached data
+    })
+    console.log('[AUTH] ✅ Fresh auth status received:', { authenticated: freshStatus?.authenticated, hasUser: !!freshStatus?.user })
+    const freshUser = selectAuthenticatedUser(freshStatus)
+
+    if (freshUser) {
+      console.log('[AUTH] 🚀 Executing explicit redirect after login')
+
+      // OPTIMISTIC AUTH: Set session hint for future page reloads
+      // This is NOT a security measure - just a UX hint to skip loading screen
+      try {
+        localStorage.setItem('avoqado_session_hint', 'true')
+      } catch {
+        // The session is already in the browser cookie.
+      }
+
+      // 1. Check returnTo parameter first (Stripe/GitHub pattern)
+      const searchParams = new URLSearchParams(location.search)
+      const returnTo = searchParams.get('returnTo')
+      if (data?.businessCreated) {
+        navigate('/setup', { replace: true })
+        setLoginError(null)
+        return true
+      }
+
+      if (returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//')) {
+        console.log('[AUTH] ↩️ Redirecting to returnTo:', returnTo)
+        toast({ title: t('toast.login_success') })
+        navigate(returnTo, { replace: true })
+        setLoginError(null)
+        return true
+      }
+
+      // 2. SUPERADMIN → /superadmin
+      if (freshUser.role === 'SUPERADMIN') {
+        console.log('[AUTH] 👑 SUPERADMIN redirect to /superadmin')
+        toast({ title: t('toast.login_success') })
+        navigate('/superadmin', { replace: true })
+        setLoginError(null)
+        return true
+      }
+
+      const userVenues = freshUser.venues || []
+      const stillOnboarding = soloTieneSuAltaAMedias(freshUser as any)
+
+      // 3. OWNER who hasn't finished onboarding → /setup (v2) or /onboarding (legacy)
+      if (userVenues.length === 0 || stillOnboarding) {
+        const wizardDest = freshUser.wizardVersion === 2 ? '/setup' : '/onboarding'
+        console.log(`[AUTH] 🆕 Onboarding incomplete, redirect to ${wizardDest}`)
+        toast({ title: t('toast.login_success') })
+        navigate(wizardDest, { replace: true })
+        setLoginError(null)
+        return true
+      }
+
+      // 4. Dueño de varias sucursales → su panel
+      const elPanel = destinoDelPanel(freshUser)
+      if (elPanel) {
+        toast({ title: t('toast.login_success') })
+        navigate(elPanel, { replace: true })
+        setLoginError(null)
+        return true
+      }
+
+      // 5. Normal user with venues → last accessed venue, or the one with the highest role (Stripe/Shopify pattern)
+      const defaultVenue = sucursalPorOmision(userVenues, localStorage.getItem('avoqado_current_venue_slug'))!
+      const basePath = getVenueBasePath(defaultVenue)
+      const defaultPage = getVenueDefaultPage(defaultVenue)
+      console.log('[AUTH] 🏠 Redirect to smart venue:', defaultVenue.slug, `${basePath}/${defaultPage}`)
+      toast({ title: t('toast.login_success') })
+      navigate(`${basePath}/${defaultPage}`, { replace: true })
+      setLoginError(null)
+      return true
+    }
+
+    // Fallback: Si freshUser es null, el useEffect manejará el redirect
+    console.log('[AUTH] ⚠️ freshUser is null, falling back to useEffect')
+    setLoginError(null)
+    return false
+  }
+
+  const loginMutation = useMutation({
+    mutationFn: (credentials: LoginData) =>
+      authService.login({
+        ...credentials,
+        ...(new URLSearchParams(location.search).get('returnTo') === '/support/whatsapp' ? { purpose: 'support-whatsapp' as const } : {}),
+      }),
+    onSuccess: async data => {
+      await finishSignIn(data)
     },
     onError: (error: any, variables) => {
       // FAANG Pattern: Detect network errors first (server down, no internet)
@@ -1118,6 +1150,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     isLoading:
       isStatusLoading || isLiveDemoInitializing || loginMutation.isPending || signupMutation.isPending || switchVenueMutation.isPending,
     login: loginMutation.mutate,
+    finishSignIn,
     signup: async (data: SignupData) => {
       await signupMutation.mutateAsync(data)
     },

@@ -429,7 +429,7 @@ export default function SetupWizard() {
     try {
       await setupService.completeSetup(orgId, i18n.language?.startsWith('en') ? 'en' : 'es')
 
-      track('setup_completed', { steps_total: SETUP_STEPS.length })
+      track('setup_completed', { steps_total: SETUP_STEPS.length, signup_org_id: orgId })
 
       // Refetch auth status to get the new venue
       await queryClient.refetchQueries({ queryKey: ['status'], type: 'active' })

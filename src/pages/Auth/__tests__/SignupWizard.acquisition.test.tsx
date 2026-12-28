@@ -12,13 +12,20 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const signup = vi.fn()
+const requestCode = vi.fn()
+const verify = vi.fn()
+vi.mock('@/services/auth.service', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/services/auth.service')>()),
+  requestEmailCode: (...args: unknown[]) => requestCode(...args),
+  verifyEmailCode: (...args: unknown[]) => verify(...args),
+}))
+vi.mock('@/lib/posthog', () => ({track: vi.fn(), startSessionReplay: vi.fn(), stopSessionReplay: vi.fn()}))
 const navigate = vi.fn()
 const trackSignup = vi.fn()
 const resolveLaunchCampaignCode = vi.fn()
 
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ signup, isLoading: false }) }))
-vi.mock('react-router-dom', () => ({ useLocation: () => window.location, useNavigate: () => navigate }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ finishSignIn: async () => true, isLoading: false }) }))
+vi.mock('react-router-dom', () => ({ useLocation: () => window.location, useNavigate: () => navigate, Link: () => null }))
 vi.mock('@/hooks/usePlanOffer', () => ({ usePlanOffer: () => ({ estado: 'sinDato' }) }))
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ refetchQueries: vi.fn() }) }))
 vi.mock('@/lib/gtag', () => ({ trackSignup: (...a: unknown[]) => trackSignup(...a) }))
@@ -71,14 +78,19 @@ function llegarConLiga(liga: string) {
 async function llenarYEnviar(marcarCasilla: boolean) {
   const user = userEvent.setup()
   await user.type(screen.getByLabelText(/correo|email/i), 'nuevo@negocio.mx')
-  await user.type(screen.getByLabelText(/contraseña|password/i), 'unaContraseña8')
+  expect(screen.queryByLabelText(/contraseña|password/i)).toBeNull()
   if (marcarCasilla) await user.click(screen.getByRole('checkbox'))
-  await user.click(screen.getByRole('button', { name: /crear|create/i }))
+  await user.click(screen.getByText('emailCode.send'))
+  if (!marcarCasilla) return
+  await user.type(await screen.findByLabelText('emailCode.label'), '012345')
+  expect(verify).not.toHaveBeenCalled()
+  await user.click(screen.getByText('emailCode.verify'))
 }
 
 describe('SignupWizard — consentimiento y campaña', () => {
   beforeEach(() => {
-    signup.mockReset().mockResolvedValue(undefined)
+    requestCode.mockReset().mockResolvedValue({ challengeId: 'reto' })
+    verify.mockReset().mockResolvedValue({ businessCreated: true })
     navigate.mockReset()
     trackSignup.mockReset()
     resolveLaunchCampaignCode.mockReset().mockResolvedValue(null)
@@ -89,7 +101,8 @@ describe('SignupWizard — consentimiento y campaña', () => {
     render(<SignupWizard />)
     await llenarYEnviar(false)
     await waitFor(() => expect(screen.getByText(/acepta|accept/i)).toBeInTheDocument())
-    expect(signup).not.toHaveBeenCalled()
+    expect(requestCode).not.toHaveBeenCalled()
+    expect(verify).not.toHaveBeenCalled()
   })
 
   it('con la casilla marcada manda la VERSIÓN legal, y NO la fecha del día', async () => {
@@ -99,8 +112,8 @@ describe('SignupWizard — consentimiento y campaña', () => {
     try {
       render(<SignupWizard />)
       await llenarYEnviar(true)
-      await waitFor(() => expect(signup).toHaveBeenCalled())
-      const cuerpo = signup.mock.calls[0][0]
+      await waitFor(() => expect(verify).toHaveBeenCalled())
+      const cuerpo = verify.mock.calls[0][0].signup
       expect(cuerpo.legalVersion).toBe(LEGAL_DOCS_VERSION)
       expect(cuerpo.legalVersion).not.toBe(new Date().toISOString().split('T')[0])
     } finally {
@@ -116,9 +129,9 @@ describe('SignupWizard — consentimiento y campaña', () => {
     render(<SignupWizard />)
     await llenarYEnviar(true)
 
-    await waitFor(() => expect(signup).toHaveBeenCalled())
+    await waitFor(() => expect(verify).toHaveBeenCalled())
     expect(resolveLaunchCampaignCode).toHaveBeenCalledWith('pos-22')
-    const cuerpo = signup.mock.calls[0][0]
+    const cuerpo = verify.mock.calls[0][0].signup
     expect(cuerpo.launchCampaignCode).toBe('POS22')
     expect(cuerpo.utm).toEqual({ utm_source: 'google', utm_medium: 'cpc' })
     expect(trackSignup).toHaveBeenCalledWith('email', 'POS22')
@@ -131,10 +144,10 @@ describe('SignupWizard — consentimiento y campaña', () => {
     render(<SignupWizard />)
     await llenarYEnviar(true)
 
-    await waitFor(() => expect(signup).toHaveBeenCalled())
-    const cuerpo = signup.mock.calls[0][0]
+    await waitFor(() => expect(verify).toHaveBeenCalled())
+    const cuerpo = verify.mock.calls[0][0].signup
     expect(cuerpo.launchCampaignCode).toBeUndefined()
-    expect(cuerpo.email).toBe('nuevo@negocio.mx')
+    expect(verify.mock.calls[0][0].email).toBe('nuevo@negocio.mx')
     expect(trackSignup).toHaveBeenCalledWith('email', undefined)
   })
 
@@ -145,16 +158,16 @@ describe('SignupWizard — consentimiento y campaña', () => {
     render(<SignupWizard />)
     await llenarYEnviar(true)
 
-    await waitFor(() => expect(signup).toHaveBeenCalled())
-    expect(signup.mock.calls[0][0].launchCampaignCode).toBeUndefined()
+    await waitFor(() => expect(verify).toHaveBeenCalled())
+    expect(verify.mock.calls[0][0].signup.launchCampaignCode).toBeUndefined()
   })
 
   it('manda de qué sitio llegó (`referrer`, sólo el host) como campo propio, junto a `utm`', async () => {
     sembrarAtribucion(null, {}, 'avoqado.io')
     render(<SignupWizard />)
     await llenarYEnviar(true)
-    await waitFor(() => expect(signup).toHaveBeenCalled())
-    const cuerpo = signup.mock.calls[0][0]
+    await waitFor(() => expect(verify).toHaveBeenCalled())
+    const cuerpo = verify.mock.calls[0][0].signup
     expect(cuerpo.referrer).toBe('avoqado.io')
     expect(cuerpo.utm).toBeUndefined()
   })
@@ -163,24 +176,24 @@ describe('SignupWizard — consentimiento y campaña', () => {
     sembrarAtribucion('pos-22', { utm_source: 'google' })
     render(<SignupWizard />)
     await llenarYEnviar(true)
-    await waitFor(() => expect(signup).toHaveBeenCalled())
-    expect(signup.mock.calls[0][0]).not.toHaveProperty('referrer')
+    await waitFor(() => expect(verify).toHaveBeenCalled())
+    expect(verify.mock.calls[0][0].signup).not.toHaveProperty('referrer')
   })
 
   it('sin atribución guardada no se consulta la API pública', async () => {
     render(<SignupWizard />)
     await llenarYEnviar(true)
-    await waitFor(() => expect(signup).toHaveBeenCalled())
+    await waitFor(() => expect(verify).toHaveBeenCalled())
     expect(resolveLaunchCampaignCode).not.toHaveBeenCalled()
-    expect(signup.mock.calls[0][0].utm).toBeUndefined()
-    expect(signup.mock.calls[0][0]).not.toHaveProperty('ligaDelPlan')
+    expect(verify.mock.calls[0][0].signup.utm).toBeUndefined()
+    expect(verify.mock.calls[0][0].signup).not.toHaveProperty('ligaDelPlan')
   })
 
   it('🔴 la liga del anuncio de un plan oculto (`?plan=`) viaja con la cuenta, para terminar el alta en otro aparato', async () => {
     llegarConLiga('Zx_9-aQ4bT7kLm2NpR5sWd')
     render(<SignupWizard />)
     await llenarYEnviar(true)
-    await waitFor(() => expect(signup).toHaveBeenCalled())
-    expect(signup.mock.calls[0][0].ligaDelPlan).toBe('Zx_9-aQ4bT7kLm2NpR5sWd')
+    await waitFor(() => expect(verify).toHaveBeenCalled())
+    expect(verify.mock.calls[0][0].signup.ligaDelPlan).toBe('Zx_9-aQ4bT7kLm2NpR5sWd')
   })
 })

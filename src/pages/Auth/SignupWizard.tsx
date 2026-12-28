@@ -1,7 +1,7 @@
 /**
  * SignupWizard — Step 1 of the Square-style onboarding
  *
- * Collects email + password + the legal consent checkbox. firstName, lastName and
+ * Collects email, legal consent and a code to confirm the email. firstName, lastName and
  * organizationName are collected later in the setup wizard.
  *
  * 🔴 Dos cosas viajan con el alta y ninguna puede romperla (§3.5 del spec de campañas ligeras):
@@ -16,9 +16,8 @@ import { capturarPlazoDeLaLanding } from '@/lib/plazoDeLaLanding'
 import { FcGoogle } from 'react-icons/fc'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, type SubmitHandler } from 'react-hook-form'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
 
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -26,7 +25,9 @@ import { Button } from '@/components/ui/button'
 import { Icons } from '@/components/icons'
 import { SetupWizardLayout } from '@/components/layouts/SetupWizardLayout'
 import { useAuth } from '@/context/AuthContext'
-import { authService } from '@/services/auth.service'
+import { emailCodeErrorKey, requestEmailCode } from '@/services/auth.service'
+import { EmailCodeForm } from './components/EmailCodeForm'
+import { restoreEmailCodeChallenge, saveEmailCodeChallenge } from './emailCodeChallenge'
 import { cn } from '@/lib/utils'
 import { trackSignup } from '@/lib/gtag'
 import { startSessionReplay, stopSessionReplay, track } from '@/lib/posthog'
@@ -34,7 +35,7 @@ import { LegalConsentCheckbox } from '@/components/legal/LegalConsentCheckbox'
 import { LEGAL_DOCS_VERSION } from '@/config/legal'
 import { captureHybridOffer, readHybridOffer } from '@/lib/hybridIntent'
 import { capturarLigaDelPlan, leerLigaDelPlan } from '@/lib/ligaDelPlan'
-import { capturarAtribucion, leerAtribucion } from '@/lib/acquisition'
+import { capturarAtribucion, leerAtribucion, UTM_KEYS } from '@/lib/acquisition'
 import { resolveLaunchCampaignCode } from '@/services/launchOffer.service'
 import { descartarIntentoDeAltaGoogle, guardarIntentoDeAltaGoogle } from '@/lib/googleSignupIntent'
 
@@ -43,18 +44,15 @@ import { signupAd, signupScreenProps } from './signupAd'
 
 interface SignupFormInputs {
   email: string
-  password: string
 }
 
 export default function SignupWizard() {
   const { t } = useTranslation('setup')
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
-  const { signup, loginWithGoogle, isLoading } = useAuth()
+  const { t: authT } = useTranslation('auth')
+  const { loginWithGoogle, isLoading } = useAuth()
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
 
-  const { search, state } = useLocation()
-  const [showHelp, setShowHelp] = useState(false)
+  const { search, state, key } = useLocation()
   const [ad] = useState(() => {
     if (readHybridOffer() || leerLigaDelPlan()) return null
     const params = new URLSearchParams(search)
@@ -64,6 +62,15 @@ export default function SignupWizard() {
       return saved && !saved.offerParam ? signupAd(new URLSearchParams(saved.utm)) : null
     }
     return signupAd(params)
+  })
+  const params = new URLSearchParams(search)
+  const attribution = ['oferta', 'hybridOffer', 'plan', 'pago', ...UTM_KEYS].map(name => params.get(name))
+  const storageScope = JSON.stringify(['signup', key, ad?.id, ...attribution])
+  const [challenge, setChallenge] = useState(() => {
+    const saved = restoreEmailCodeChallenge(storageScope)
+    if (saved?.signup?.legalVersion === LEGAL_DOCS_VERSION) return saved
+    if (saved) saveEmailCodeChallenge(storageScope)
+    return undefined
   })
   const offer = usePlanOffer({ enabled: !!ad })
   const trial =
@@ -75,7 +82,7 @@ export default function SignupWizard() {
     offer.PRO.displayName === 'Pro' &&
     !!offer.planes?.some(plan => plan.id === 'PRO' && plan.trialDays === 30 && !plan.requiresCard && plan.displayName === 'Pro')
   const [screenProps] = useState(() => signupScreenProps(ad))
-  const metaBrowser = screenProps.meta_browser
+  const googleAvailable = screenProps.google_available
   const viewed = useRef(false)
   const started = useRef(false)
   const start = (method: 'google' | 'email') => {
@@ -85,7 +92,7 @@ export default function SignupWizard() {
   }
 
   // Grabación también aquí: quien entra directo (sin la landing) empieza en esta pantalla, y sólo grabábamos /setup.
-  // Los campos van enmascarados (initPostHog: maskAllInputs), así que la contraseña nunca se graba.
+  // Los campos van enmascarados (initPostHog: maskAllInputs), así que el correo y su código nunca se graban.
   useEffect(() => {
     if (!viewed.current) {
       viewed.current = true
@@ -98,8 +105,9 @@ export default function SignupWizard() {
   const {
     register,
     handleSubmit,
+    setFocus,
     formState: { errors, isSubmitting },
-  } = useForm<SignupFormInputs>()
+  } = useForm<SignupFormInputs>({ defaultValues: { email: challenge?.email ?? '' } })
 
   const emailRef = useRef<HTMLInputElement | null>(null)
   const { ref: registerEmail, ...emailField } = register('email', {
@@ -107,7 +115,7 @@ export default function SignupWizard() {
     validate: () => !emailRef.current?.validity.typeMismatch || t('step1.emailInvalid'),
   })
   const busy = isLoading || isSubmitting || isGoogleLoading
-  const [consentAccepted, setConsentAccepted] = useState(false)
+  const [consentAccepted, setConsentAccepted] = useState(!!challenge)
   const [consentError, setConsentError] = useState('')
 
   const [requestError, setRequestError] = useState('')
@@ -140,12 +148,15 @@ export default function SignupWizard() {
     // De qué sitio llegó (sólo el host): el aviso al equipo distingue la landing de «tecleó el dashboard».
     const referrer = atribucion?.referrer ?? undefined
     // La liga de un plan oculto se guarda con la cuenta: quien termina el alta en otro aparato ya no trae este navegador.
+    const hybridOfferSlug = readHybridOffer()
+    const ligaDelPlan = leerLigaDelPlan()
     return {
-      launchCampaignCode,
-      utm,
-      referrer,
-      hybridOfferSlug: readHybridOffer() ?? undefined,
-      ligaDelPlan: leerLigaDelPlan() ?? undefined,
+      legalVersion: LEGAL_DOCS_VERSION,
+      ...(launchCampaignCode ? { launchCampaignCode } : {}),
+      ...(hybridOfferSlug ? { hybridOfferSlug } : {}),
+      ...(ligaDelPlan ? { ligaDelPlan } : {}),
+      ...(utm ? { utm } : {}),
+      ...(referrer ? { referrer } : {}),
     }
   }
 
@@ -160,12 +171,7 @@ export default function SignupWizard() {
    * perdía su oferta y pagaba precio de lista.
    */
   const onGoogle = async () => {
-    if (busy) return
-    if (metaBrowser) {
-      if (!showHelp) track('signup_google_browser_help', screenProps)
-      setShowHelp(!showHelp)
-      return
-    }
+    if (busy || !googleAvailable) return
     setRequestError('')
     start('google')
     track('signup_attempted', { ...screenProps, method: 'google' })
@@ -176,15 +182,7 @@ export default function SignupWizard() {
     setConsentError('')
     setIsGoogleLoading(true)
     try {
-      const { launchCampaignCode, hybridOfferSlug, ligaDelPlan, utm, referrer } = await resolverAtribucion()
-      const saved = guardarIntentoDeAltaGoogle({
-        legalVersion: LEGAL_DOCS_VERSION,
-        ...(launchCampaignCode ? { launchCampaignCode } : {}),
-        ...(hybridOfferSlug ? { hybridOfferSlug } : {}),
-        ...(ligaDelPlan ? { ligaDelPlan } : {}),
-        ...(utm ? { utm } : {}),
-        ...(referrer ? { referrer } : {}),
-      })
+      const saved = guardarIntentoDeAltaGoogle(await resolverAtribucion())
       if (!saved) {
         descartarIntentoDeAltaGoogle()
         setRequestError(t('step1.googleStorage'))
@@ -211,61 +209,79 @@ export default function SignupWizard() {
     }
     setConsentError('')
 
-    const { launchCampaignCode, hybridOfferSlug, ligaDelPlan, utm, referrer } = await resolverAtribucion()
-
+    const email = formData.email.trim().toLowerCase()
+    track('signup_code_requested', { ...screenProps, method: 'email' })
     try {
-      // V2 signup: only email + password, empty names/org (backend defaults)
-      await signup({
-        email: formData.email,
-        password: formData.password,
-        firstName: '',
-        lastName: '',
-        organizationName: '',
-        wizardVersion: 2,
-        legalVersion: LEGAL_DOCS_VERSION,
-        ...(launchCampaignCode ? { launchCampaignCode } : {}),
-        ...(hybridOfferSlug ? { hybridOfferSlug } : {}),
-        ...(ligaDelPlan ? { ligaDelPlan } : {}),
-        ...(utm ? { utm } : {}),
-        ...(referrer ? { referrer } : {}),
-      })
-
-      // Account created → GA4 sign_up event so ad-driven signups attribute in
-      // Google Ads (mark sign_up as a conversion in GA4 → imported via the link).
-      track('signup_email_created', { ...screenProps, method: 'email' })
-      trackSignup('email', launchCampaignCode)
-
-      // DEV: Skip email verification with bypass code
-      const skipVerification = import.meta.env.DEV && import.meta.env.VITE_SKIP_EMAIL_VERIFICATION === 'true'
-
-      if (skipVerification) {
-        await authService.verifyEmail({
-          email: formData.email,
-          verificationCode: '000000',
-        })
-        await queryClient.refetchQueries({ queryKey: ['status'], type: 'active' })
-        navigate('/setup', { replace: true })
-        return
-      }
-
-      // Navigate to email verification page
-      navigate(`/auth/verify-email?email=${encodeURIComponent(formData.email)}`, {
-        state: {
-          fromSignup: true,
-          email: formData.email,
-          timestamp: Date.now(),
-          wizardVersion: 2,
-        },
-      })
+      const signup = await resolverAtribucion()
+      const { challengeId, reused } = await requestEmailCode(email, 'signup')
+      if (!reused) track('signup_code_sent', { ...screenProps, method: 'email' })
+      const next = { email, challengeId, sentAt: Date.now(), signup, reused }
+      saveEmailCodeChallenge(storageScope, next)
+      setChallenge(next)
     } catch (error) {
-      if (!(error as { response?: unknown })?.response) setRequestError(t('step1.checkEmail'))
+      setRequestError(authT(emailCodeErrorKey(error)))
       track('signup_error', { ...screenProps, method: 'email', reason: 'request' })
     }
   }
 
-  const submitEmail = handleSubmit(onSubmit, invalid => {
-    track('signup_error', { ...screenProps, method: 'email', reason: invalid.email ? 'email' : 'password' })
+  const submitEmail = handleSubmit(onSubmit, () => {
+    track('signup_error', { ...screenProps, method: 'email', reason: 'email' })
   })
+
+  if (challenge) {
+    const details = { ...screenProps, method: 'email' }
+    return (
+      <SetupWizardLayout hideFinishLater>
+        <EmailCodeForm
+          challenge={challenge}
+          storageScope={storageScope}
+          onBack={() => {
+            saveEmailCodeChallenge(storageScope)
+            setChallenge(undefined)
+            requestAnimationFrame(() => setFocus('email'))
+          }}
+          onResendRequested={() => track('signup_code_requested', { ...details, resend: true })}
+          onResent={() => track('signup_code_resent', details)}
+          onError={reason => track('signup_error', { ...details, reason })}
+          onVerified={result => {
+            if (result.businessCreated) {
+              track('signup_account_verified', { ...details, signup_org_id: result.user?.organizationId ?? undefined })
+              track('signup_email_created', details)
+              trackSignup('email', challenge.signup?.launchCampaignCode)
+            } else if (result.recoveredSignup) {
+              // A duplicate tab can also resume the same receipt. Never emit a second ad conversion.
+              track('signup_account_recovered', { ...details, signup_org_id: result.user?.organizationId ?? undefined })
+            } else {
+              track('signup_existing_account_signed_in', details)
+            }
+          }}
+        />
+      </SetupWizardLayout>
+    )
+  }
+
+  const consent = (
+    <div>
+      <LegalConsentCheckbox
+        id="signupConsent"
+        checked={consentAccepted}
+        disabled={busy}
+        errorId={consentError ? 'signup-consent-error' : undefined}
+        returnLabel={t('step1.backToSignup')}
+        onOpenDocument={doc => track('signup_document_opened', { ...screenProps, document: doc })}
+        onCheckedChange={valor => {
+          setConsentAccepted(valor)
+          if (valor) setConsentError('')
+          track('signup_consent_changed', screenProps)
+        }}
+      />
+      {consentError && (
+        <p role="alert" id="signup-consent-error" className="mt-1 text-sm text-destructive">
+          {consentError}
+        </p>
+      )}
+    </div>
+  )
 
   return (
     <SetupWizardLayout hideFinishLater>
@@ -287,70 +303,39 @@ export default function SignupWizard() {
             {ad ? t(`signupAds.${ad.key}.title`) : t('step1.title')}
           </h1>
           <p className="text-pretty text-[0.9375rem] leading-5 text-muted-foreground">
-            {ad ? t(`signupAds.${ad.key}.body`) : t('step1.subtitle')}
+            {ad ? t(`signupAds.${ad.key}.body`) : t(googleAvailable ? 'step1.subtitle' : 'step1.emailOnlySubtitle')}
           </p>
           {ad && <p className="min-h-5 text-sm font-semibold text-(--success-foreground)">{trial ? t('signupAds.trial') : null}</p>}
         </div>
 
-        <div className="grid gap-3" data-tour="signup-methods">
-          <div>
-            <LegalConsentCheckbox
-              id="signupConsent"
-              checked={consentAccepted}
+        {googleAvailable && (
+          <div className="grid gap-3" data-tour="signup-methods">
+            {consent}
+            <Button
+              type="button"
+              variant="outline"
+              data-tour="signup-google"
+              className="min-h-12 w-full whitespace-normal rounded-xl text-base"
               disabled={busy}
-              errorId={consentError ? 'signup-consent-error' : undefined}
-              returnLabel={t('step1.backToSignup')}
-              onOpenDocument={doc => track('signup_document_opened', { ...screenProps, document: doc })}
-              onCheckedChange={valor => {
-                setConsentAccepted(valor)
-                if (valor) setConsentError('')
-                track('signup_consent_changed', screenProps)
-              }}
-            />
-            {consentError && (
-              <p role="alert" id="signup-consent-error" className="mt-1 text-sm text-destructive">
-                {consentError}
-              </p>
-            )}
+              onClick={onGoogle}
+            >
+              {isGoogleLoading ? (
+                <Icons.spinner className="size-5 animate-spin" aria-hidden="true" />
+              ) : (
+                <FcGoogle className="size-5!" aria-hidden="true" />
+              )}
+              {isGoogleLoading ? t('step1.openingGoogle') : t('step1.continueWithGoogle', { defaultValue: 'Continuar con Google' })}
+            </Button>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            data-tour="signup-google"
-            className="min-h-12 w-full whitespace-normal rounded-xl text-base"
-            disabled={busy}
-            onClick={onGoogle}
-            aria-expanded={metaBrowser ? showHelp : undefined}
-            aria-controls={showHelp ? 'signup-browser-help' : undefined}
-          >
-            {isGoogleLoading ? (
-              <Icons.spinner className="size-5 animate-spin" aria-hidden="true" />
-            ) : (
-              <FcGoogle className="size-5!" aria-hidden="true" />
-            )}
-            {isGoogleLoading
-              ? t('step1.openingGoogle')
-              : metaBrowser
-                ? t('step1.browserButton')
-                : t('step1.continueWithGoogle', { defaultValue: 'Continuar con Google' })}
-          </Button>
-          {requestError && (
-            <p role="alert" className="text-sm text-destructive">
-              {requestError}
-            </p>
-          )}
-          {showHelp && (
-            <p id="signup-browser-help" role="status" className="rounded-xl bg-muted p-3 text-sm">
-              {t('step1.browserHelp')}
-            </p>
-          )}
-        </div>
+        )}
 
-        <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          <span className="flex-1 border-t" />
-          {t('step1.useEmail')}
-          <span className="flex-1 border-t" />
-        </div>
+        {googleAvailable && (
+          <div className="flex items-center gap-3 text-sm text-muted-foreground">
+            <span className="flex-1 border-t" />
+            {t('step1.useEmail')}
+            <span className="flex-1 border-t" />
+          </div>
+        )}
 
         <div className="grid gap-4" data-tour="signup-email-form" onInput={() => start('email')}>
           <div className="grid gap-2">
@@ -371,7 +356,7 @@ export default function SignupWizard() {
               readOnly={busy}
               aria-invalid={!!errors.email}
               aria-describedby={errors.email ? 'signup-email-error' : undefined}
-              className={cn('rounded-xl h-12 text-base', errors.email && 'border-destructive')}
+              className={cn('ph-no-capture rounded-xl h-12 text-base', errors.email && 'border-destructive')}
             />
             {errors.email && (
               <p id="signup-email-error" role="alert" className="text-sm text-destructive">
@@ -379,32 +364,13 @@ export default function SignupWizard() {
               </p>
             )}
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="password">{t('step1.passwordLabel')}</Label>
-            <Input
-              {...register('password', {
-                required: t('step1.passwordRequired'),
-                minLength: { value: 8, message: t('step1.passwordMinLength') },
-              })}
-              id="password"
-              type="password"
-              data-tour="signup-password"
-              placeholder={t('step1.passwordPlaceholder')}
-              autoComplete="new-password"
-              readOnly={busy}
-              aria-invalid={!!errors.password}
-              aria-describedby={errors.password ? 'signup-password-error' : undefined}
-              className={cn('rounded-xl h-12 text-base', errors.password && 'border-destructive')}
-            />
-            {errors.password && (
-              <p id="signup-password-error" role="alert" className="text-sm text-destructive">
-                {errors.password.message}
-              </p>
-            )}
-          </div>
+          {!googleAvailable && consent}
+          {requestError && (
+            <p role="alert" className="ph-no-capture text-sm text-destructive">{requestError}</p>
+          )}
           <Button type="submit" data-tour="signup-submit" className="h-12 w-full rounded-xl text-base" disabled={busy}>
             {(isLoading || isSubmitting) && !isGoogleLoading && <Icons.spinner className="size-4 animate-spin" aria-hidden="true" />}
-            {isSubmitting ? t('step1.creating') : trial ? t('signupAds.start') : t('step1.createAccount')}
+            {isSubmitting ? authT('emailCode.sending') : authT('emailCode.send')}
           </Button>
         </div>
 

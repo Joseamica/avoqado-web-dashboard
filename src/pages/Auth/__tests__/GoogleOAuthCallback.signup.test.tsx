@@ -170,6 +170,15 @@ describe('GoogleOAuthCallback — alta', () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login?returnTo=%2Fsupport%2Fwhatsapp', { replace: true }))
     expect(datos.has('avoqado_support_google_intent')).toBe(false)
   })
+  it('atribuye al mismo negocio el alta por Google que viene de un anuncio', async () => {
+    guardarIntentoDeAltaGoogle({ legalVersion: 'v1', utm: { utm_campaign: 'mx_registro_giros_t01', utm_content: 'salon_cita_v9' } })
+    googleOAuthCallback.mockResolvedValue({ isNewUser: true, businessCreated: true, user: { organizationId: 'org_1' } })
+    render(<GoogleOAuthCallback />)
+    await waitFor(() => expect(track).toHaveBeenCalledWith('signup_account_verified', expect.objectContaining({
+      method: 'google', signup_version: 'email_code_v2', signup_ad: 'salon_cita_v9', signup_org_id: 'org_1',
+    })))
+  })
+
   it('🔴 manda el intento del alta, registra la conversión y lleva al asistente', async () => {
     guardarIntentoDeAltaGoogle({ legalVersion: 'v1', launchCampaignCode: 'POS22MX', utm: { utm_source: 'google' }, referrer: 'avoqado.io' })
     googleOAuthCallback.mockResolvedValue({ isNewUser: true, businessCreated: true })

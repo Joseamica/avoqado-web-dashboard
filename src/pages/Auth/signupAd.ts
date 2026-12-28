@@ -17,10 +17,20 @@ export function signupAd(params: URLSearchParams) {
   return key ? { id, key } : null
 }
 
+const metaBrowser = /FB_IAB|FBAN\/|FBAV\/|Instagram/i
+
+export function canUseGoogle(userAgent = navigator.userAgent) {
+  if (metaBrowser.test(userAgent) || /(?:;\s*wv\)|\bLine\/|TikTok|Snapchat|WhatsApp|Messenger)/i.test(userAgent)) return false
+  // Some iOS webviews leave out the host app and Safari tokens.
+  return !/iPhone|iPad|iPod/i.test(userAgent) || /Safari\/|CriOS\/|FxiOS\/|EdgiOS\//i.test(userAgent)
+}
+
 export function signupScreenProps(ad: ReturnType<typeof signupAd>) {
+  const userAgent = navigator.userAgent
   return {
-    signup_version: 'mobile_v1',
+    signup_version: 'email_code_v2',
     signup_ad: ad?.id ?? 'generic',
-    meta_browser: /FB_IAB|FBAN\/|FBAV\/|Instagram/i.test(navigator.userAgent),
+    meta_browser: metaBrowser.test(userAgent),
+    google_available: canUseGoogle(userAgent),
   }
 }
