@@ -2361,6 +2361,7 @@
       "ORDER_FROM_RESERVATION_FAILED": "Could not create order from reservation",
       "ORDER_ITEM_COMPED": "Item comped",
       "ORDER_PREVIOUS_PRICE_HONORED": "Previous price honored",
+      "ORDER_AUTO_DISCOUNT_UNVERIFIED": "Automatic discount not verified",
       "ORDER_PRICE_CONTRACT_CONFIRMED": "Check prices confirmed",
       "ORDER_PRICE_CONTRACT_CONFIRMED_MCP": "Check prices confirmed by the assistant",
       "ORDER_RECONCILED_PAID": "Check marked as paid by the system",

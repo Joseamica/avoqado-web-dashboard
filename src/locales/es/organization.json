@@ -2361,6 +2361,7 @@
       "ORDER_FROM_RESERVATION_FAILED": "No se pudo crear la orden desde la reservación",
       "ORDER_ITEM_COMPED": "Producto de cortesía",
       "ORDER_PREVIOUS_PRICE_HONORED": "Precio anterior respetado",
+      "ORDER_AUTO_DISCOUNT_UNVERIFIED": "Descuento automático sin comprobar",
       "ORDER_PRICE_CONTRACT_CONFIRMED": "Precios de la cuenta confirmados",
       "ORDER_PRICE_CONTRACT_CONFIRMED_MCP": "Precios de la cuenta confirmados por el asistente",
       "ORDER_RECONCILED_PAID": "Cuenta marcada como pagada por el sistema",
