@@ -104,7 +104,7 @@ describe('hooks de la fase 2', () => {
     expect(result.current.data?.total).toBe('300.00')
     await act(async () => { await result.current.fetchNextPage() })
     await waitFor(() => expect(result.current.data?.renglones.map(r => r.concepto)).toEqual(['a', 'b', 'c']))
-    expect(m.get).toHaveBeenLastCalledWith(`${base}/staff/s1/receipt`, { params: { fecha: '2026-08-15', cursor: 'cursor-1', limit: 100 } })
+    expect(m.get).toHaveBeenLastCalledWith(`${base}/staff/s1/receipt`, expect.objectContaining({ params: { fecha: '2026-08-15', cursor: 'cursor-1', limit: 100 } }))
     expect(result.current.hasNextPage).toBe(false)
   })
 
@@ -188,7 +188,7 @@ describe('hooks de la fase 2', () => {
     expect(result.current.data?.puedeCambiarPeriodicidad).toBe(true)
     await act(async () => { await result.current.fetchNextPage() })
     await waitFor(() => expect(result.current.data?.items.map(i => i.start)).toEqual(['2026-07-01', '2026-06-01', '2026-05-01']))
-    expect(m.get).toHaveBeenLastCalledWith(`${base}/periods`, { params: { antesDe: '2026-06-01' } })
+    expect(m.get).toHaveBeenLastCalledWith(`${base}/periods`, expect.objectContaining({ params: { antesDe: '2026-06-01' } }))
     expect(result.current.hasNextPage).toBe(false)
   })
 

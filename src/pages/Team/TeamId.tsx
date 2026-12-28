@@ -42,6 +42,7 @@ import { useAuth } from '@/context/AuthContext'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import { StaffRole } from '@/types'
@@ -115,8 +116,9 @@ export default function TeamId() {
   const memberQuery = useConVieja(
     useQuery({
       queryKey: memberKey,
-      queryFn: () => teamService.getTeamMember(venueId, memberId!),
+      queryFn: leerConPlazoTotal(c => teamService.getTeamMember(venueId, memberId!, c)),
       enabled: !!memberId,
+      retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
     }),
     memberKey,
   )

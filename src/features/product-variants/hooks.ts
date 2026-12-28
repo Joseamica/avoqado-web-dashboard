@@ -1,12 +1,14 @@
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import * as svc from '@/services/productGroups.service'
-import type { Product } from '@/types'
-import type { Paged, ProductGroupWriteResult } from '@/types/productGroup'
+import type { Paged } from '@/types/productGroup'
 import { productGroupKeys } from './queryKeys'
 
 const CONSULTA = { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } as const
+/** Lo que apaga botones mientras se relee (`useConVieja`): los reintentos y el tope de 30 s son de `leerConPlazoTotal`. */
+const CON_PLAZO = { ...CONSULTA, retry: false } as const
 // Tolerante a una respuesta sin la forma paginada (un server viejo o una simulación): sin esto, React Query llama esto al pintar y
 // la excepción tumbaba la pantalla de Productos entera por culpa del aviso de sugerencias.
 const siguiente = <T>(last: Paged<T> | undefined) => (last?.page && last.page * last.pageSize < last.total ? last.page + 1 : undefined)
@@ -54,11 +56,11 @@ export function useGroupSuggestions(venueId: string | null | undefined, enabled:
   return useConVieja(
     useInfiniteQuery({
       queryKey,
-      queryFn: ({ pageParam }) => svc.getGroupSuggestions(venueId!, { page: pageParam, pageSize: 20 }),
+      queryFn: ({ pageParam, signal }) => leerConPlazoTotal(c => svc.getGroupSuggestions(venueId!, { page: pageParam, pageSize: 20 }, c))({ signal }),
       initialPageParam: 1,
       getNextPageParam: siguiente,
       enabled: !!venueId && enabled,
-      ...CONSULTA,
+      ...CON_PLAZO,
       staleTime: 5 * 60_000,
     }),
     queryKey,
@@ -71,11 +73,11 @@ export function useShopifyProposals(venueId: string | null | undefined, enabled:
   return useConVieja(
     useInfiniteQuery({
       queryKey,
-      queryFn: ({ pageParam }) => svc.listShopifyProposals(venueId!, { cursor: pageParam, limit: 20 }),
+      queryFn: ({ pageParam, signal }) => leerConPlazoTotal(c => svc.listShopifyProposals(venueId!, { cursor: pageParam, limit: 20 }, c))({ signal }),
       initialPageParam: undefined as string | undefined,
       getNextPageParam: last => last?.nextCursor ?? undefined,
       enabled: !!venueId && enabled,
-      ...CONSULTA,
+      ...CON_PLAZO,
     }),
     queryKey,
   )
@@ -86,11 +88,11 @@ export function useOptionLibrary(venueId: string | null | undefined, enabled: bo
   return useConVieja(
     useInfiniteQuery({
       queryKey,
-      queryFn: ({ pageParam }) => svc.listOptionLibrary(venueId!, { page: pageParam, pageSize: 25 }),
+      queryFn: ({ pageParam, signal }) => leerConPlazoTotal(c => svc.listOptionLibrary(venueId!, { page: pageParam, pageSize: 25 }, c))({ signal }),
       initialPageParam: 1,
       getNextPageParam: siguiente,
       enabled: !!venueId && enabled,
-      ...CONSULTA,
+      ...CON_PLAZO,
     }),
     queryKey,
   )
@@ -124,21 +126,4 @@ export function useInvalidarCatalogo() {
       ),
     [qc],
   )
-}
-
-/**
- * Tras agrupar: la lista de productos ya los enseña como familia y lo demás se relee por detrás. Sin esto, mientras se releía se podían volver a elegir
- * las mismas tallas para otra familia (hz:fefe1a4f:D4).
- */
-export function useYaAgrupados() {
-  const qc = useQueryClient()
-  const invalidar = useInvalidarCatalogo()
-  return (venueId: string, { groupId, productIds }: Pick<ProductGroupWriteResult, 'groupId' | 'productIds'>, name: string) => {
-    const queryKey = ['products', venueId, 'orderBy:name']
-    void qc.cancelQueries({ queryKey, exact: true })
-    qc.setQueryData<Product[]>(queryKey, antes =>
-      antes?.map(p => (productIds.includes(p.id) ? { ...p, productGroupId: groupId, productGroupName: name } : p)),
-    )
-    void invalidar(venueId)
-  }
 }

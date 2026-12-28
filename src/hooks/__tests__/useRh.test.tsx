@@ -106,6 +106,6 @@ describe('RH: capa de datos', () => {
     m.positions.mockResolvedValue({ data: [], total: 0, hasMore: false })
     const conSede = montar(() => usePositions({ includeArchived: true, limit: 50, offset: 0 }))
     await waitFor(() => expect(conSede.result.current.data?.total).toBe(0))
-    expect(m.positions).toHaveBeenCalledWith('v1', { includeArchived: true, limit: 50, offset: 0 })
+    expect(m.positions).toHaveBeenCalledWith('v1', { includeArchived: true, limit: 50, offset: 0 }, expect.anything())
   })
 })

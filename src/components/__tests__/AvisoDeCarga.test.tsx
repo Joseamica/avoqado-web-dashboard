@@ -79,40 +79,14 @@ describe('Actualizando', () => {
     }
   })
 
-  // Codex código r9 #3: una conexión que se queda abierta sin contestar ni falla ni se pausa; la edición quedaba apagada sin salida.
-  it('🔴 a los 15 s sin respuesta ofrece «Reintentar», y vuelve a contar', () => {
+  // Codex código r12 #3: cortar una lectura en camino tiraba respuestas buenas. Una muda se rinde sola (`leerConPlazoTotal`) y entonces sí se ofrece.
+  it('🔴 mientras la lectura va en camino nunca ofrece cortarla', () => {
     vi.useFakeTimers()
     try {
-      const refetch = vi.fn()
-      render(<Actualizando query={consulta({ ...alDia, isFetching: true, vieja: true, refetch })} />)
-      act(() => void vi.advanceTimersByTime(14_000))
-      expect(screen.queryByRole('button', { name: 'retry' })).toBeNull()
-      act(() => void vi.advanceTimersByTime(1_500))
-      fireEvent.click(screen.getByRole('button', { name: 'retry' }))
-      expect(refetch).toHaveBeenCalledTimes(1)
-      expect(screen.queryByRole('button', { name: 'retry' })).toBeNull()
-      act(() => void vi.advanceTimersByTime(15_500))
-      expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  // Codex código r11 #2
-  it('🔴 los 15 s son de la lectura que va en camino, no de lo que lleva abierta la pantalla', () => {
-    vi.useFakeTimers()
-    try {
-      const pidiendo = (desde: number) => <Actualizando query={consulta({ ...alDia, isFetching: true, vieja: true, desde })} />
-      // La lectura salió hace 12 s y la pantalla apenas la enseña (la lista de periodos llegó antes que el reporte).
-      const { rerender } = render(pidiendo(Date.now() - 12_000))
-      act(() => void vi.advanceTimersByTime(3_500))
-      expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
-      // Otro guardado la volvió a pedir: el aviso sigue sin parpadear, pero todavía no ofrece cortarla.
-      rerender(pidiendo(Date.now()))
+      render(<Actualizando query={consulta({ ...alDia, isFetching: true, vieja: true })} />)
+      act(() => void vi.advanceTimersByTime(29_000))
       expect(screen.getByRole('status')).toHaveTextContent('updating')
-      expect(screen.queryByRole('button', { name: 'retry' })).toBeNull()
-      act(() => void vi.advanceTimersByTime(15_500))
-      expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
+      expect(screen.queryByRole('button')).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -123,7 +97,7 @@ describe('Actualizando', () => {
     vi.useFakeTimers()
     try {
       const { rerender } = render(<Actualizando query={consulta({ ...alDia, isFetching: false, vieja: true })} />)
-      act(() => void vi.advanceTimersByTime(15_500))
+      act(() => void vi.advanceTimersByTime(1_000))
       expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
       rerender(<Actualizando query={consulta({ ...alDia, isFetching: false, isError: true, vieja: true })} />)
       expect(screen.queryByRole('status')).toBeNull()

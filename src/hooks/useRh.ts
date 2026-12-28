@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from './use-current-venue'
 import { conCancelarEnPausa } from './staffPayPausa'
 import { marcarViejas, useConVieja, useLecturasViejas } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { rhService } from '@/services/rh.service'
 
 export const rhKeys = {
@@ -18,16 +19,18 @@ export const rhKeys = {
 export const esPayOverviewDe = (staffId?: string) => (q: { queryKey: readonly unknown[] }) =>
   q.queryKey[0] === 'rh' && q.queryKey[2] === 'pay-overview' && (staffId === undefined || q.queryKey[3] === staffId)
 const pesado = { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } as const
+/** Lo que apaga botones mientras se relee (`useConVieja`): los reintentos y el tope de 30 s son de `leerConPlazoTotal`. */
+const conPlazo = { ...pesado, retry: false } as const
 
 export function usePositions(o: { includeArchived?: boolean; limit?: number; offset?: number } = {}, enabled = true) {
   const { venueId } = useCurrentVenue()
   const queryKey = rhKeys.positions(venueId, o)
-  return useConVieja(useQuery({ queryKey, queryFn: () => rhService.positions(venueId!, o), enabled: !!venueId && enabled, ...pesado }), queryKey)
+  return useConVieja(useQuery({ queryKey, queryFn: leerConPlazoTotal(c => rhService.positions(venueId!, o, c)), enabled: !!venueId && enabled, ...conPlazo }), queryKey)
 }
 export function usePositionSuggestions(enabled = true) {
   const { venueId } = useCurrentVenue()
   const queryKey = rhKeys.suggestions(venueId)
-  return useConVieja(useQuery({ queryKey, queryFn: () => rhService.suggestions(venueId!), enabled: !!venueId && enabled, ...pesado }), queryKey)
+  return useConVieja(useQuery({ queryKey, queryFn: leerConPlazoTotal(c => rhService.suggestions(venueId!, c)), enabled: !!venueId && enabled, ...conPlazo }), queryKey)
 }
 /** Para el aviso de una pantalla de RH: cada página de puestos y los sugeridos son consultas distintas, y cualquiera apaga sus botones (hz:fefe1a4f:D4). */
 export function useRhPorActualizar() {

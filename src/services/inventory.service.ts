@@ -387,7 +387,8 @@ export interface UpdatePricingPolicyDto {
 }
 
 export const pricingApi = {
-  getPolicy: (venueId: string, productId: string) => api.get(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/pricing-policy`),
+  getPolicy: (venueId: string, productId: string, config?: AxiosRequestConfig) =>
+    api.get(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/pricing-policy`, config),
 
   createPolicy: (venueId: string, productId: string, data: CreatePricingPolicyDto) =>
     api.post(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/pricing-policy`, data),

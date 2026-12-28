@@ -27,6 +27,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import DataTable from '@/components/data-table'
+import { Actualizando } from '@/components/AvisoDeCarga'
 import { AddToAIButton } from '@/components/AddToAIButton'
 import { ItemsCell } from '@/components/multiple-cell-values'
 import { Button } from '@/components/ui/button'
@@ -85,6 +86,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { useAccess } from '@/hooks/use-access'
 import { mensajeDelServidor4xx, textoDelServidor } from '@/utils/apiError'
 import { useAjusteUnaSolaVez } from '@/pages/Inventory/useAjusteUnaSolaVez'
+import { useConVieja } from '@/lib/lecturaVieja'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 
 // 🔴 `flexRender` pinta cada `cell` como componente: si `columns` cambia, React remonta TODAS las celdas y el foco del teclado cae al
@@ -336,20 +338,33 @@ export default function Products() {
   const [visibleColumns, setVisibleColumns] = useState<string[]>(defaultVisibleColumns)
 
   // ✅ WORLD-CLASS: Fetch products sorted alphabetically by name
-  const listQuery = useQuery({
-    queryKey: ['products', venueId, 'orderBy:name'],
-    queryFn: () => getProducts(venueId!, { orderBy: 'name' }),
-    // ✅ FIX: Reduce staleTime to keep inventory data fresh
-    // Especially important for RECIPE products where availableQuantity
-    // can change when ingredient stock updates
-    staleTime: 30 * 1000, // 30 seconds
-    refetchOnWindowFocus: true, // Refetch when user returns to tab
-  })
+  const claveDeLaLista = ['products', venueId, 'orderBy:name']
+  const listQuery = useConVieja(
+    useQuery({
+      queryKey: claveDeLaLista,
+      queryFn: () => getProducts(venueId!, { orderBy: 'name' }),
+      // ✅ FIX: Reduce staleTime to keep inventory data fresh
+      // Especially important for RECIPE products where availableQuantity
+      // can change when ingredient stock updates
+      staleTime: 30 * 1000, // 30 seconds
+      refetchOnWindowFocus: true, // Refetch when user returns to tab
+    }),
+    claveDeLaLista,
+  )
   const {
     data: products,
     isLoading,
     dataUpdatedAt: _dataUpdatedAt,
   } = listQuery
+  // Recién agrupado y hasta que llega la lista nueva se dice «Actualizando…» (hz:fefe1a4f:D4). Las relecturas que provoca una venta, no.
+  const [recienAgrupado, setRecienAgrupado] = useState(false)
+  useEffect(() => {
+    if (!listQuery.vieja) setRecienAgrupado(false)
+  }, [listQuery.vieja])
+  const alAgrupar = (groupId: string) => {
+    setRecienAgrupado(true)
+    setFamiliaAbierta(groupId)
+  }
   // Lo elegido, como está ahora en la lista: mientras tanto alguno pudo volverse variante de otra familia.
   const elegidosDeAhora = useMemo(
     () => [...elegidos.keys()].flatMap(id => products?.find(p => p.id === id && esAgrupable(p)) ?? []),
@@ -1109,6 +1124,7 @@ export default function Products() {
 
   return (
     <div className="p-4">
+      {(recienAgrupado || modoAgrupar) && <Actualizando query={listQuery} flotante />}
       {/* IVA por producto (6b, §5.5): aviso fijo de aparatos viejos, sólo con el IVA encendido. Vive en la página, no en el diálogo. */}
       <AvisoAparatosIva venueId={venueId!} className="mb-4" />
 
@@ -1316,10 +1332,12 @@ export default function Products() {
         open={fuentesAbiertas}
         onClose={() => setFuentesAbiertas(false)}
         venueId={venueId!}
-        onDone={setFamiliaAbierta}
+        onDone={alAgrupar}
       />
 
-      {modoAgrupar && <ProductSelectionBar count={elegidosDeAhora.length} onAgrupar={abrirAgrupar} onCancelar={salirDeAgrupar} />}
+      {modoAgrupar && (
+        <ProductSelectionBar count={elegidosDeAhora.length} vieja={listQuery.vieja} onAgrupar={abrirAgrupar} onCancelar={salirDeAgrupar} />
+      )}
       {agrupando && (
         <GroupExistingDialog
           open
@@ -1329,7 +1347,7 @@ export default function Products() {
           onDone={groupId => {
             setAgrupando(null)
             salirDeAgrupar()
-            setFamiliaAbierta(groupId)
+            alAgrupar(groupId)
           }}
         />
       )}

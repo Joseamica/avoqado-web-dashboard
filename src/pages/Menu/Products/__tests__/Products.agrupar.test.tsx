@@ -167,6 +167,38 @@ describe('Products — elegir productos para agrupar', () => {
     expect(estables.inicial).toMatchObject({ members: [{ productId: 'x' }] })
   })
 
+  // Codex código r12 #1: la lista enseñaba la familia con su categoría y sus nombres de antes, sin decirlo.
+  it('🔴 recién agrupados, la lista de antes dice «Actualizando…» y no deja agrupar hasta que llega la nueva', async () => {
+    const qc = pintar()
+    await screen.findByText('Tenis - Talla 26')
+    render(<>{estables.cabecera.actions}</>)
+    fireEvent.click(screen.getByRole('button', { name: 'agrupar.elegir' }))
+    fireEvent.click(casilla('Tenis - Talla 26'))
+    fireEvent.click(screen.getByRole('button', { name: 'agrupar.agruparComo' }))
+    let llega: (x: unknown) => void = () => undefined
+    menu.getProducts.mockReturnValueOnce(new Promise(r => (llega = r)))
+    act(() => void qc.invalidateQueries({ queryKey: ['products', 'v1'] })) // lo que hace el diálogo, que aquí se simula
+    fireEvent.click(screen.getByRole('button', { name: 'agrupado' }))
+    expect(await screen.findByText('updating', undefined, { timeout: 2_000 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'agrupar.elegir' }))
+    fireEvent.click(casilla('Tenis - Talla 26'))
+    expect(screen.getByRole('button', { name: 'agrupar.agruparComo' })).toBeDisabled()
+    await act(async () => llega([producto('t26', 'Tenis · 26', { productGroupId: 'g9', productGroupName: 'Tenis' }), producto('x', 'Otro')]))
+    await screen.findByText('agrupar.elegidos:0')
+    expect(screen.queryByText('updating')).toBeNull()
+    fireEvent.click(casilla('Otro'))
+    expect(screen.getByRole('button', { name: 'agrupar.agruparComo' })).toBeEnabled()
+  })
+
+  it('una relectura que nadie de aquí provocó (una venta movió existencias) no dice nada', async () => {
+    const qc = pintar()
+    await screen.findByText('Tenis - Talla 26')
+    menu.getProducts.mockReturnValueOnce(new Promise(() => undefined))
+    act(() => void qc.invalidateQueries({ queryKey: ['products', 'v1'] }))
+    await act(() => new Promise(r => setTimeout(r, 1_000)))
+    expect(screen.queryByText('updating')).toBeNull()
+  })
+
   it('«Cancelar» sale del modo y olvida lo elegido', async () => {
     pintar()
     await screen.findByText('Tenis - Talla 26')

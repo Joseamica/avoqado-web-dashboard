@@ -140,7 +140,7 @@ describe('GroupFromSourcesDialog — Sugerencias', () => {
     const { usuario } = pintar()
 
     await screen.findByText('Tenis')
-    expect(grupos.getGroupSuggestions).toHaveBeenCalledWith('v1', { page: 1, pageSize: 20 })
+    expect(grupos.getGroupSuggestions).toHaveBeenCalledWith('v1', { page: 1, pageSize: 20 }, expect.anything())
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByText('fuentes.productos:2')).toBeInTheDocument()
     expect(screen.getByText('fuentes.totalSugerencias:3')).toBeInTheDocument()
@@ -149,7 +149,7 @@ describe('GroupFromSourcesDialog — Sugerencias', () => {
 
     await usuario.click(screen.getByRole('button', { name: 'fuentes.cargarMas:1' }))
     await screen.findByText('Gorra')
-    expect(grupos.getGroupSuggestions).toHaveBeenLastCalledWith('v1', { page: 2, pageSize: 20 })
+    expect(grupos.getGroupSuggestions).toHaveBeenLastCalledWith('v1', { page: 2, pageSize: 20 }, expect.anything())
     expect(screen.queryByRole('button', { name: /fuentes\.cargarMas/ })).not.toBeInTheDocument()
 
     // «- Talla» conserva su opción «Talla»
@@ -550,7 +550,7 @@ describe('GroupFromSourcesDialog — Desde Shopify', () => {
 
     await abrirShopify(usuario)
     await screen.findByText('Playera 1')
-    expect(grupos.listShopifyProposals).toHaveBeenCalledWith('v1', { cursor: undefined, limit: 20 })
+    expect(grupos.listShopifyProposals).toHaveBeenCalledWith('v1', { cursor: undefined, limit: 20 }, expect.anything())
     expect(screen.getByText('shopify.total:5')).toBeInTheDocument()
     const tarjeta = (n: number) => screen.getByText(`Playera ${n}`, { selector: 'p' }).closest('li')!
     expect(within(tarjeta(1)).getByText('shopify.crear')).toBeInTheDocument()
@@ -564,7 +564,7 @@ describe('GroupFromSourcesDialog — Desde Shopify', () => {
 
     await usuario.click(screen.getByRole('button', { name: 'shopify.verMas:1' }))
     await screen.findByText('Playera 5')
-    expect(grupos.listShopifyProposals).toHaveBeenLastCalledWith('v1', { cursor: gid(4), limit: 20 })
+    expect(grupos.listShopifyProposals).toHaveBeenLastCalledWith('v1', { cursor: gid(4), limit: 20 }, expect.anything())
     expect(screen.queryByRole('button', { name: /shopify\.verMas/ })).not.toBeInTheDocument()
 
     await usuario.click(within(tarjeta(2)).getByRole('button', { name: 'fuentes.revisar' }))

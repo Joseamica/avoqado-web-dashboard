@@ -9,6 +9,7 @@ import { staffPayService } from '@/services/staffPay.service'
 import type { AjusteClaseInput, AjusteManualInput, AjustePreviewQuery, CeldaDto, LiquidarInput, PreviewLiquidacionDto } from '@/types/staffPay'
 import type { ReglasPayload } from '@/pages/StaffPay/reglas'
 import { marcarViejas, useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 
 export const staffPayKeys = {
   all: (venueId: string | null) => ['staff-pay', venueId] as const,
@@ -26,6 +27,8 @@ export const staffPayKeys = {
   classDifference: (classVenueId: string | null, sessionId: string | null) => [...staffPayKeys.classPay(classVenueId, sessionId), 'difference'] as const,
 }
 const pesado = { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } as const
+/** Lo que apaga botones mientras se relee (`useConVieja`): los reintentos y el tope de 30 s son de `leerConPlazoTotal`, que un 4xx no lo repite. */
+const conPlazo = { ...pesado, retry: false } as const
 const LIMITE_LISTA = 50
 
 /** `enabled=false` para quien no tiene `staffpay:read`: el servidor respondería 403 (y con reintentos, varias veces). */
@@ -40,19 +43,19 @@ export function useStaffPayLevels(enabled = true) {
 export function useStaffPayAssignments(enabled = true) {
   const { venueId } = useCurrentVenue()
   const queryKey = staffPayKeys.assignments(venueId)
-  return useConVieja(useQuery({ queryKey, queryFn: () => staffPayService.assignments(venueId!), enabled: !!venueId && enabled, ...pesado }), queryKey)
+  return useConVieja(useQuery({ queryKey, queryFn: leerConPlazoTotal(c => staffPayService.assignments(venueId!, undefined, c)), enabled: !!venueId && enabled, ...conPlazo }), queryKey)
 }
 export function useStaffPayTables(enabled = true) {
   const { venueId } = useCurrentVenue()
   const queryKey = staffPayKeys.tables(venueId)
-  return useConVieja(useQuery({ queryKey, queryFn: () => staffPayService.tables(venueId!), enabled: !!venueId && enabled, ...pesado }), queryKey)
+  return useConVieja(useQuery({ queryKey, queryFn: leerConPlazoTotal(c => staffPayService.tables(venueId!, undefined, c)), enabled: !!venueId && enabled, ...conPlazo }), queryKey)
 }
 export function useStaffPayReport(p: { offset: number; limit: number; sede?: string; fecha?: string }, enabled = true) {
   const { venueId } = useCurrentVenue()
   const queryKey = [...staffPayKeys.report(venueId), p]
   const q = useQuery({
     queryKey,
-    queryFn: () => staffPayService.report(venueId!, p),
+    queryFn: leerConPlazoTotal(c => staffPayService.report(venueId!, p, c)),
     enabled: !!venueId && enabled,
     // Paginar o filtrar DENTRO del mismo periodo conserva lo anterior; cambiar de periodo no: `periodo.estado` del anterior
     // haría que la pantalla pidiera excepciones/huérfanas/desglose de un periodo cerrado (409 PERIODO_CERRADO).
@@ -60,7 +63,7 @@ export function useStaffPayReport(p: { offset: number; limit: number; sede?: str
       const k = consultaPrevia?.queryKey
       return (k?.[k.length - 1] as typeof p | undefined)?.fecha === p.fecha ? previo : undefined
     },
-    ...pesado,
+    ...conPlazo,
   })
   return useConVieja(q, queryKey)
 }
@@ -73,11 +76,12 @@ export function useStaffPayDetail(staffId: string | null, sede: string | undefin
   const queryKey = [...staffPayKeys.report(venueId), 'detail', staffId, sede ?? null, fecha ?? null]
   const q = useInfiniteQuery({
     queryKey,
-    queryFn: ({ pageParam }) => staffPayService.staffDetail(venueId!, staffId!, { cursor: pageParam ?? undefined, limit: LIMITE_LISTA, sede, fecha }),
+    queryFn: ({ pageParam, signal }) =>
+      leerConPlazoTotal(c => staffPayService.staffDetail(venueId!, staffId!, { cursor: pageParam ?? undefined, limit: LIMITE_LISTA, sede, fecha }, c))({ signal }),
     initialPageParam: null as string | null,
     getNextPageParam: last => last.nextCursor ?? undefined,
     enabled: !!venueId && !!staffId && enabled,
-    ...pesado,
+    ...conPlazo,
   })
   return useConVieja(q, queryKey)
 }
@@ -115,11 +119,11 @@ export function useStaffPayPeriods(enabled = true) {
   const q = useConVieja(
     useInfiniteQuery({
       queryKey,
-      queryFn: ({ pageParam }) => staffPayService.periods(venueId!, pageParam ?? undefined),
+      queryFn: ({ pageParam, signal }) => leerConPlazoTotal(c => staffPayService.periods(venueId!, pageParam ?? undefined, c))({ signal }),
       initialPageParam: null as string | null,
       getNextPageParam: last => last.antesDe ?? undefined,
       enabled: !!venueId && enabled,
-      ...pesado,
+      ...conPlazo,
     }),
     queryKey,
   )
@@ -152,13 +156,12 @@ export function useStaffReceipt(staffId: string | null, fecha: string | null, en
   const queryKey = [...staffPayKeys.report(venueId), 'receipt', staffId, fecha, sede ?? null]
   const consulta = useInfiniteQuery({
     queryKey,
-    queryFn: ({ pageParam }) => staffPayService.receipt(venueId!, staffId!, fecha!, { cursor: pageParam ?? undefined, limit: LIMITE_RECIBO, sede }),
+    queryFn: ({ pageParam, signal }) =>
+      leerConPlazoTotal(c => staffPayService.receipt(venueId!, staffId!, fecha!, { cursor: pageParam ?? undefined, limit: LIMITE_RECIBO, sede }, c))({ signal }),
     initialPageParam: null as string | null,
     getNextPageParam: last => last.siguiente ?? undefined,
     enabled: !!venueId && !!staffId && !!fecha && enabled,
-    ...pesado,
-    // El 409 RECIBO_CAMBIO es determinista: reintentarlo sólo retrasa el reinicio.
-    retry: (n, e) => n < 1 && (e as { response?: { status?: number } } | null)?.response?.status !== 409,
+    ...conPlazo, // el 409 RECIBO_CAMBIO no se repite: sólo retrasaría el reinicio
   })
   const q = useConVieja(consulta, queryKey)
   // Codex R3-Nuevo 3: si el periodo se cerró entre dos páginas, el server responde 409 RECIBO_CAMBIO; la lista se
@@ -210,10 +213,10 @@ export function useClassDifference(classVenueId: string | null, sessionId: strin
   const queryKey = staffPayKeys.classDifference(classVenueId, sessionId)
   const consulta = useQuery({
     queryKey,
-    queryFn: () => staffPayService.classDifference(classVenueId!, sessionId!),
+    queryFn: leerConPlazoTotal(c => staffPayService.classDifference(classVenueId!, sessionId!, undefined, c)),
     enabled: !!classVenueId && !!sessionId && enabled,
     staleTime: 0,
-    retry: (n, e) => n < 1 && !((estado(e) ?? 0) >= 400 && (estado(e) ?? 0) < 500),
+    retry: false,
     refetchOnWindowFocus: false,
   })
   return useConVieja(consulta, queryKey)
@@ -263,7 +266,7 @@ export function useSettleDifference(classVenueId: string | null, sessionId: stri
 export function useClassPay(sessionId: string | null, enabled = true) {
   const { venueId } = useCurrentVenue()
   const queryKey = staffPayKeys.classPay(venueId, sessionId)
-  return useConVieja(useQuery({ queryKey, queryFn: () => staffPayService.classPay(venueId!, sessionId!), enabled: !!venueId && !!sessionId && enabled, retry: false }), queryKey)
+  return useConVieja(useQuery({ queryKey, queryFn: leerConPlazoTotal(c => staffPayService.classPay(venueId!, sessionId!, c)), enabled: !!venueId && !!sessionId && enabled, retry: false }), queryKey)
 }
 
 function useInvalidarTodo() {

@@ -58,18 +58,20 @@ describe('guardar la política de precio con la relectura lenta', () => {
     expect(await screen.findByDisplayValue('45')).toBeInTheDocument()
   })
 
-  it('🔴 si al reabrir la lectura nunca contesta, a los 15 s se puede volver a pedir (Codex código r9 #3)', async () => {
-    m.leer.mockResolvedValueOnce(politica(40)).mockReturnValueOnce(new Promise(() => undefined)).mockResolvedValue(politica(45))
+  it('🔴 si al reabrir la lectura nunca contesta, a los 30 s se rinde sola y se puede volver a pedir (Codex código r9 #3 y r12 #3)', async () => {
+    // Lo que hace axios con una conexión que se queda abierta sin contestar.
+    const muda = (_v: string, _p: string, { timeout }: { timeout: number }) => new Promise((_, no) => setTimeout(() => no({ code: 'ECONNABORTED' }), timeout))
+    m.leer.mockResolvedValueOnce(politica(40)).mockImplementationOnce(muda).mockResolvedValue(politica(45))
     m.tabla.mockResolvedValue('nueva')
     m.guardar.mockResolvedValue({ data: {} })
-    pintar()
-    await screen.findByDisplayValue('40')
-    guardar()
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    vi.useFakeTimers()
+    vi.useFakeTimers({ shouldAdvanceTime: true }) // desde el principio: la relectura muda sale al guardar, no al reabrir
     try {
+      pintar()
+      await screen.findByDisplayValue('40')
+      guardar()
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
       fireEvent.click(screen.getByText('otra vez'))
-      await act(async () => void (await vi.advanceTimersByTimeAsync(15_500)))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(30_100)))
       fireEvent.click(screen.getByRole('button', { name: 'retry' }))
       await act(async () => void (await vi.advanceTimersByTimeAsync(100)))
       expect(screen.getByDisplayValue('45')).toBeInTheDocument()
