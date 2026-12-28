@@ -191,7 +191,11 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       // Sin estado y al primer intento, lo rechazaron antes de empezar (la sesión, un tope). En una repetición eso no dice nada del primero.
       const clara = nuestra || (r.status < 500 && r.status !== 408 && !esHtml(r))
       if (mando === 'primero' && !estado && clara) return { tipo: 'hecho', respuesta: r }
-      if (!nuestra && r.status >= 400 && r.status < 500) p.negado = true // un intermediario no lo deja pasar, y va a contestar lo mismo
+      // Un intermediario no lo deja pasar, y va a contestar lo mismo. Si tampoco deja preguntar, no se va a saber.
+      if (!nuestra && r.status >= 400 && r.status < 500 && ![401, 408, 429].includes(r.status)) {
+        if (mando === 'pregunta') return { tipo: 'sin-saber' }
+        p.negado = true
+      }
     }
     return null
   }

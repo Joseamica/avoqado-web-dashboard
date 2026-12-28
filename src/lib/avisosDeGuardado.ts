@@ -70,7 +70,17 @@ export function avisarDeGuardados(qc: QueryClient) {
     ),
   )
 
+  // Hay formularios que se llenan con cada lectura: releer le borraría a la persona lo que ya está escribiendo.
+  let escribe = false
+  let releyendo = false
+  const alEscribir = () => {
+    escribe = true
+    if (releyendo) void qc.cancelQueries({ predicate: q => q.state.data !== undefined })
+  }
+  window.addEventListener('input', alEscribir, { capture: true, once: true })
+
   let releer: ReturnType<typeof setTimeout> | undefined
+  let porRevisar = false
   guardados.alSaberse(d => {
     const dudas = dichos.get('porConfirmar')?.de ?? []
     const siguen = dudas.filter(o => o.numero !== d.numero)
@@ -78,19 +88,23 @@ export function avisarDeGuardados(qc: QueryClient) {
     const texto = queDecir(d)
     if (texto) decir(texto, [...(dichos.get(texto)?.de ?? []), d])
     if (d.tipo !== 'hecho' && d.tipo !== 'sin-saber') return
-    // Pudo cambiar algo que ya está en pantalla.
+    // Pudo cambiar algo que ya está en pantalla; y si no se sabe, se le está pidiendo que lo revise.
+    porRevisar ||= d.tipo === 'sin-saber'
     clearTimeout(releer)
-    releer = setTimeout(() => ponerAlDia(qc), JUNTOS_MS)
+    releer = setTimeout(() => {
+      releyendo = !porRevisar
+      ponerAlDia(qc, () => (escribe && !porRevisar ? 'none' : 'active')).finally(() => (releyendo = porRevisar = false))
+    }, JUNTOS_MS)
   })
 }
 
-function ponerAlDia(qc: QueryClient) {
+async function ponerAlDia(qc: QueryClient, como: () => 'none' | 'active') {
   // Lo que se está leyendo por primera vez, o ya sin nadie mirando, trae la foto de antes del guardado y TanStack la daría por buena: al terminar
   // cada una se marca otra vez.
   const leyendo = qc.getQueryCache().findAll({ fetchStatus: 'fetching', predicate: q => q.state.data === undefined || !q.isActive() })
-  void qc.invalidateQueries()
   for (const q of leyendo) {
-    const otraVez = () => setTimeout(() => void qc.invalidateQueries({ queryKey: q.queryKey, exact: true }))
+    const otraVez = () => setTimeout(() => void qc.invalidateQueries({ queryKey: q.queryKey, exact: true, refetchType: como() }))
     q.promise?.then(otraVez, otraVez)
   }
+  await qc.invalidateQueries({ refetchType: como() })
 }

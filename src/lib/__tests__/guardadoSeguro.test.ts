@@ -23,6 +23,7 @@ class Servidor {
   contesta = 201
   lecturas = 200
   vencida = false // la sesión venció: 401 a todo, sin huella
+  noDejaPreguntar = false // un intermediario tampoco deja pasar la pregunta
   anterior = false // una versión que no conoce ni los números ni `/una-vez`
   terminar: Array<() => void> = []
 
@@ -55,6 +56,7 @@ class Servidor {
 
       if (url === CERRAR) {
         if (this.anterior) return responder(404, '{"message":"Not found"}')
+        if (this.noDejaPreguntar) return responder(403, '<html>Blocked</html>', undefined, 'text/html')
         const n = this.numeros.get(numero!)
         if (!n) this.numeros.set(numero!, { estado: 'cerrado', status: 0, data: '' })
         if (n?.estado === 'hecho') return responder(n.status, n.data, 'hecho')
@@ -321,6 +323,16 @@ describe('mientras no se sabe, la página se queda en pausa', () => {
     await pasan(3)
     expect(g.error.response.data.code).toBe('GUARDADO_NO_LLEGO')
     expect(servidor.recibidas.filter(r => r.url === DESCUENTOS)).toHaveLength(1)
+  })
+
+  // Codex dirección r2 #6: sin esto la página se quedaba en pausa hasta 23 h, con el internet funcionando.
+  it('🔴 y tampoco deja preguntar: dice que no se sabe, no se queda en pausa', async () => {
+    servidor.guion = Array<Paso>(20).fill('html-403')
+    servidor.noDejaPreguntar = true
+    const g = crear()
+    await pasan(3)
+    expect([g.error.response.status, g.error.response.data.code]).toEqual([503, 'GUARDADO_SIN_SABER'])
+    expect([seguro.estado().pausa, sabidos]).toMatchObject([false, [{ tipo: 'sin-saber' }]])
   })
 })
 

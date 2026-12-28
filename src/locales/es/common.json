@@ -269,7 +269,7 @@
     "tarda": "Está tardando más de lo normal. Seguimos en eso.",
     "pausa": "Guardando tu cambio…",
     "pausaPorque": "Se cortó la conexión. En cuanto vuelva terminamos de guardarlo, o te decimos si no se pudo.",
-    "pausaSalida": "Si no quieres esperar, recarga la página: al volver te decimos si se guardó.",
+    "pausaSalida": "Si no quieres esperar, recarga la página: al volver te decimos en qué quedó.",
     "pausaRecargar": "Recargar la página",
     "pendiente": "Hay un cambio por confirmar. En cuanto vuelva la conexión te decimos si se guardó.",
     "porConfirmar_one": "No pudimos confirmar si tu cambio se guardó ({{hora}})",

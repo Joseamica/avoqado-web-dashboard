@@ -504,7 +504,7 @@
     "tarda": "Cela prend plus de temps que d'habitude. Nous nous en occupons.",
     "pausa": "Enregistrement de votre modification…",
     "pausaPorque": "La connexion a été interrompue. Dès son retour, nous terminerons l’enregistrement ou nous vous dirons s’il a échoué.",
-    "pausaSalida": "Si vous ne voulez pas attendre, rechargez la page : à votre retour, nous vous dirons si elle a été enregistrée.",
+    "pausaSalida": "Si vous ne voulez pas attendre, rechargez la page : à votre retour, nous vous dirons ce qu’il en est.",
     "pausaRecargar": "Recharger la page",
     "pendiente": "Un changement reste à confirmer. Nous vous dirons s'il a été enregistré dès le retour de la connexion.",
     "porConfirmar_one": "Nous n'avons pas pu confirmer si votre modification a été enregistrée ({{hora}})",

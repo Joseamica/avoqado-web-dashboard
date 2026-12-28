@@ -276,6 +276,50 @@ describe('lo que está en pantalla se pone al día', () => {
     expect(leidas).toBe(2)
   })
 
+  // Codex dirección r2 #2: hay formularios que se llenan con cada lectura (el ISR), y releer le borraba a la persona lo que ya escribía.
+  describe('la persona ya está escribiendo en lo que se acaba de recargar', () => {
+    const escribe = () => fireEvent.input(document.body)
+
+    it('🔴 antes de saberse: se marca para la siguiente vez, no se relee ahora', async () => {
+      const o = lista()
+      await pasan(2000)
+      escribe()
+      sabe('hecho')
+      await pasan(5000)
+      expect([leidas, o.getCurrentResult().isStale]).toEqual([1, true])
+    })
+
+    it('🔴 mientras se relee: esa lectura ya no entra', async () => {
+      const o = lista()
+      await pasan(2000)
+      guardado.push('Nuevo')
+      sabe('hecho')
+      await pasan(800)
+      escribe()
+      await pasan(5000)
+      expect([leidas, o.getCurrentResult().data]).toEqual([2, []])
+    })
+
+    it('lo que se lee por primera vez sí termina de cargar', async () => {
+      const o = lista()
+      sabe('hecho')
+      await pasan(400)
+      escribe()
+      await pasan(5000)
+      expect(o.getCurrentResult().data).toEqual([])
+    })
+
+    it('no se sabe si se guardó: se relee, porque se le pide que lo revise', async () => {
+      lista()
+      await pasan(2000)
+      escribe()
+      sabe('sin-saber')
+      sabe('hecho')
+      await pasan(5000)
+      expect(leidas).toBe(2)
+    })
+  })
+
   it('si no llegó, no hay nada que releer', async () => {
     lista()
     await pasan(2000)

@@ -184,6 +184,23 @@ describe('ProductGroupDialog', () => {
     expect(avisos.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive', title: 'variantesTabla.algunasFallaron' }))
   })
 
+  // hz:dffff673:D9 (Codex dirección r2 #1): seguía mandando los demás, y uno descartado quedaba encima del precio que se guardó después.
+  it('🔴 descartó mientras guardaba: los renglones que faltan ya no se mandan', async () => {
+    const m = { ...familia.variants[0], id: 'p2', name: 'Playera · M', sku: 'PL-M', values: ['M'] }
+    grupos.getProductGroup.mockResolvedValue({ ...familia, variants: [familia.variants[0], m] })
+    let contestar!: (v: object) => void
+    menu.updateProduct.mockReturnValueOnce(new Promise(ok => (contestar = ok)))
+    const { unmount } = pintar()
+    await waitFor(() => expect(screen.getAllByLabelText('variantesTabla.precio')).toHaveLength(2))
+    for (const campo of screen.getAllByLabelText('variantesTabla.precio')) fireEvent.change(campo, { target: { value: '249' } })
+    fireEvent.click(screen.getByRole('button', { name: 'variantesTabla.guardar' }))
+    await waitFor(() => expect(menu.updateProduct).toHaveBeenCalledTimes(1))
+    unmount()
+    contestar({})
+    await new Promise(listo => setTimeout(listo))
+    expect(menu.updateProduct).toHaveBeenCalledTimes(1)
+  })
+
   it('un error del catálogo maestro no felicita ni marca el renglón (su aviso ya salió)', async () => {
     maestro.atrapa = true
     menu.updateProduct.mockRejectedValue({ response: { status: 409, data: { code: 'MASTER_CATALOG_LOCKED' } } })
