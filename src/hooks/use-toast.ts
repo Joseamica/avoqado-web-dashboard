@@ -10,7 +10,7 @@ type ToasterToast = ToastProps & {
   title?: React.ReactNode
   description?: React.ReactNode
   action?: ToastActionElement
-  /** No cuenta para el tope ni lo borra el siguiente. Quien lo usa cuida que no se amontonen (`avisosDeGuardado.ts`). */
+  /** No cuenta para el tope ni lo borra el siguiente. Quien lo usa cuida que no se amontonen (`avisosDeGuardado.tsx`). */
   fijo?: boolean
 }
 
@@ -187,4 +187,8 @@ function useToast() {
   }
 }
 
-export { useToast, toast }
+/** El número del último aviso, y si después de él salió uno de error (`avisosDeGuardado.tsx`). */
+const ultimoAviso = () => count
+const huboErrorDesde = (id: number) => memoryState.toasts.some(t => Number(t.id) > id && t.variant === 'destructive')
+
+export { useToast, toast, ultimoAviso, huboErrorDesde }

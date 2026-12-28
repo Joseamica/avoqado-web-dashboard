@@ -194,7 +194,7 @@ export const guardados = crearGuardadoSeguro({
 api.defaults.adapter = guardados.adaptador
 guardados.subscribe(notifyListeners)
 guardados.alSaberse(d => {
-  if (d.tipo === 'hecho') alGuardar.forEach(fn => fn())
+  if (d.tipo === 'hecho' && !d.enPantalla) alGuardar.forEach(fn => fn())
 })
 
 // Track API call success/failure to detect server availability

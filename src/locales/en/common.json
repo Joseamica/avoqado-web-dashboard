@@ -265,11 +265,8 @@
     "SIN_SABER": "We don't know whether it was saved. Check before repeating it.",
     "ANTERIOR_LLEGO": "What you sent before did go through, so this wasn't sent. Check how it looks and, if you still need it, do it again.",
     "ANTERIOR_SIN_SABER": "We don't know whether your earlier change was saved, so this one wasn't sent. Check it before repeating it.",
-    "ANTERIOR_EN_CURSO": "What you sent before is still being saved. Wait a moment and try again.",
-    "SIN_CONEXION": "You're still offline. This wasn't sent.",
     "tarda": "We're still saving your change",
     "tardaPorque": "It's taking longer than usual. If the internet went down, we'll save it as soon as it's back, or tell you if we couldn't.",
-    "recargar": "Reload",
     "pendiente": "There's a change to confirm. We'll tell you whether it was saved as soon as you're back online.",
     "porConfirmar_one": "We couldn't confirm whether your change was saved ({{hora}})",
     "porConfirmar_other": "We couldn't confirm whether {{count}} changes were saved ({{hora}})",
@@ -277,8 +274,8 @@
     "porConfirmarDescripcion_other": "We'll let you know here as soon as we do.",
     "llego_one": "Your change did go through ({{hora}})",
     "llego_other": "{{count}} changes did go through ({{hora}})",
-    "llegoDescripcion_one": "Check that it was saved completely before doing it again. If you don't see it, reload.",
-    "llegoDescripcion_other": "Check that they were saved completely before doing them again. If you don't see them, reload.",
+    "llegoDescripcion_one": "Check that it was saved completely before doing it again. If you don't see it, finish what you're typing and reload.",
+    "llegoDescripcion_other": "Check that they were saved completely before doing them again. If you don't see them, finish what you're typing and reload.",
     "conProblema_one": "There was a problem with your change ({{hora}})",
     "conProblema_other": "There was a problem with {{count}} changes ({{hora}})",
     "conProblemaDescripcion_one": "Check how it looks before repeating it.",
@@ -289,8 +286,8 @@
     "noLlegoDescripcion_other": "They weren't saved. Check which ones are missing and do them again.",
     "noSabemos_one": "We don't know whether your change was saved ({{hora}})",
     "noSabemos_other": "We don't know whether {{count}} changes were saved ({{hora}})",
-    "noSabemosDescripcion_one": "Reload and check it before doing it again.",
-    "noSabemosDescripcion_other": "Reload and check them before doing them again."
+    "noSabemosDescripcion_one": "Check it before doing it again. If you don't see it, finish what you're typing and reload.",
+    "noSabemosDescripcion_other": "Check them before doing them again. If you don't see them, finish what you're typing and reload."
   },
   "errors": {
     "unauthorized": "Unauthorized",

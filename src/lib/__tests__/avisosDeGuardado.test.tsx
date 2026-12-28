@@ -18,7 +18,7 @@ const m = vi.hoisted(() => ({
   cambia: () => undefined as void,
   falla: (_mensaje: string) => undefined as void,
   sabe: (_d: Desenlace) => undefined as void,
-  intenta: (_lugar: string) => undefined as void,
+  intenta: (_lugar: string, _desde: number) => undefined as void,
 }))
 vi.mock('@/api', () => ({
   guardados: {
@@ -160,11 +160,17 @@ it('mientras tarda lo dice una vez, y lo quita al terminar', async () => {
 
 describe('al saberse en qué quedó', () => {
   it.each([
-    [{ tipo: 'hecho', bien: true }, /^Tu cambio sí llegó \(0?3:42.*\)Revisa que haya quedado completo antes de repetirlo\. Si no lo ves, recarga\.Recargar$/],
-    [{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, /^Hubo un problema con tu cambio \(0?3:42.*\)Ese nombre ya existeRecargar$/],
-    [{ tipo: 'hecho', bien: false }, /^Hubo un problema con tu cambio \(0?3:42.*\)Revisa cómo quedó antes de repetirlo\.Recargar$/],
+    [
+      { tipo: 'hecho', bien: true },
+      /^Tu cambio sí llegó \(0?3:42.*\)Revisa que haya quedado completo antes de repetirlo\. Si no lo ves, termina lo que estés escribiendo y recarga\.$/,
+    ],
+    [{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, /^Hubo un problema con tu cambio \(0?3:42.*\)Ese nombre ya existe$/],
+    [{ tipo: 'hecho', bien: false }, /^Hubo un problema con tu cambio \(0?3:42.*\)Revisa cómo quedó antes de repetirlo\.$/],
     [{ tipo: 'cerrado' }, /^Tu cambio no llegó \(0?3:42.*\)No se guardó\. Vuelve a hacerlo\.$/],
-    [{ tipo: 'sin-saber' }, /^No sabemos si tu cambio se guardó \(0?3:42.*\)Recarga y revísalo antes de repetirlo\.Recargar$/],
+    [
+      { tipo: 'sin-saber' },
+      /^No sabemos si tu cambio se guardó \(0?3:42.*\)Revísalo antes de repetirlo\. Si no lo ves, termina lo que estés escribiendo y recarga\.$/,
+    ],
   ])('%o: lo dice, y se queda hasta que lo cierren', async (d, dice) => {
     await saberse(d)
     await pasan(10 * 60_000)
@@ -187,7 +193,9 @@ describe('al saberse en qué quedó', () => {
     })
     await pasan(0)
     expect(avisos()).toEqual([
-      expect.stringMatching(/^2 cambios sí llegaron \(0?3:42.*\)Revisa que hayan quedado completos antes de repetirlos\. Si no los ves, recarga\.Recargar$/),
+      expect.stringMatching(
+        /^2 cambios sí llegaron \(0?3:42.*\)Revisa que hayan quedado completos antes de repetirlos\. Si no los ves, termina lo que estés escribiendo y recarga\.$/,
+      ),
       expect.stringMatching(/^Tu cambio no llegó/),
       'Menú creado',
       'Categoría creada',
@@ -199,13 +207,23 @@ describe('al saberse en qué quedó', () => {
     expect(avisos()).toEqual([
       expect.stringMatching(/^2 cambios no llegaron \(0?3:42.*, 0?3:43.*\)No se guardaron\. Revisa cuáles faltan y vuelve a hacerlos\.$/),
     ])
-    act(() => m.intenta('put /otro'))
-    act(() => m.intenta('put /a'))
+    act(() => m.intenta('put /otro', Date.now()))
+    act(() => m.intenta('put /a', Date.now()))
     await pasan(1000)
     expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó \(0?3:43/)])
-    act(() => m.intenta('put /b'))
+    act(() => m.intenta('put /b', Date.now()))
     await pasan(1000)
     expect(avisos()).toEqual([])
+  })
+
+  // Codex código r8 #5: «Menú 1» no llegó; al guardar «Menú 2» se supo, y el mismo guardado quitaba ese aviso antes de que se viera.
+  it('🔴 lo que se supo después de tocar «Guardar» no lo quita ese guardado', async () => {
+    const toco = Date.now()
+    await pasan(200)
+    await saberse({ tipo: 'cerrado' })
+    act(() => m.intenta(lugar, toco))
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó/)])
   })
 
   // Codex código r2 #7: los avisos fijos de otras pantallas (p. ej. «Guardaste otra zona horaria. Recarga») siguen con el tope de siempre.
@@ -242,23 +260,37 @@ describe('lo que está en pantalla', () => {
     expect(lista.getCurrentResult()).toMatchObject({ data: 1, fetchStatus: 'idle' })
   })
 
-  it.each([
-    [{ tipo: 'hecho', bien: true }, true],
-    [{ tipo: 'hecho', bien: false }, true],
-    [{ tipo: 'sin-saber' }, true],
-    [{ tipo: 'cerrado' }, false], // no cambió nada: recargar sólo borraría lo que sigue escrito
-    [{ tipo: 'por-confirmar' }, false],
-  ])('%o: ¿ofrece «Recargar»? %s', async (d, ofrece) => {
-    await saberse(d)
-    expect(!!screen.queryByRole('button', { name: 'Recargar' })).toBe(ofrece)
+  // Codex código r8 #2: «Recargar» borraba lo que la persona estaba escribiendo en otra pantalla.
+  it.each(['hecho', 'sin-saber', 'cerrado', 'por-confirmar'] as const)('%s: no ofrece un botón que recargue', async tipo => {
+    await saberse({ tipo, bien: true })
+    expect(screen.getAllByRole('button')).toHaveLength(1) // la ✕
+  })
+})
+
+// Codex código r8 #3: el rechazo que llegaba con la persona ya en otra página no lo decía nadie.
+describe('un rechazo que llega tarde y ya se le contestó a su pantalla', () => {
+  const TARDE = { tipo: 'hecho', bien: false, enPantalla: true, mensaje: 'La tasa va de 0 a 100' }
+  it('🔴 nadie lo dijo: lo dice el panel, y se queda', async () => {
+    await saberse(TARDE)
+    expect(avisos()).toEqual([])
+    await pasan(60_000)
+    expect(avisos()).toEqual([expect.stringMatching(/^Hubo un problema con tu cambio \(0?3:42.*\)La tasa va de 0 a 100$/)])
   })
 
-  it('«Recargar» recarga la página', async () => {
-    const reload = vi.fn()
-    vi.stubGlobal('location', { ...window.location, reload })
-    await saberse({ tipo: 'hecho', bien: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Recargar' }))
-    expect(reload).toHaveBeenCalledOnce()
-    vi.unstubAllGlobals()
+  it.each([
+    ['con sus palabras', { title: 'No se pudo guardar la retención', variant: 'destructive' as const }],
+    ['con las del SERVIDOR', { title: 'La tasa va de 0 a 100' }],
+  ])('su pantalla sí lo dijo, %s: no se repite', async (_como, aviso) => {
+    await saberse(TARDE)
+    act(() => void toast(aviso))
+    await pasan(1000)
+    expect(avisos()).toHaveLength(1)
+  })
+
+  it('un error de antes no cuenta como suyo', async () => {
+    act(() => void toast({ title: 'Otra cosa falló', variant: 'destructive', duration: Infinity }))
+    await saberse(TARDE)
+    await pasan(1000)
+    expect(avisos()).toHaveLength(2)
   })
 })
