@@ -1109,7 +1109,7 @@
       "notRequired": "No activation needed"
     },
     "activateWithoutCode": "Activate without code",
-    "activateWithoutCodeHint": "Pending: once turned on it will go in without asking for a code.",
+    "activateWithoutCodeHint": "Not activated. If you activate it here, it won't ask for a code when turned on.",
     "activatedWithoutCode": "Terminal activated",
     "activatedWithoutCodeDesc": "It will go in without a code when it's turned on with internet.",
     "role": {

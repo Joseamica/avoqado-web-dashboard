@@ -1137,7 +1137,7 @@
       "notRequired": "No requiere activación"
     },
     "activateWithoutCode": "Activar sin código",
-    "activateWithoutCodeHint": "Pendiente: al encenderla entrará sin pedir código.",
+    "activateWithoutCodeHint": "Sin activar. Si la activas aquí, al encenderla entra sin pedir código.",
     "activatedWithoutCode": "Terminal activada",
     "activatedWithoutCodeDesc": "Entrará sin pedir código cuando se encienda y tenga internet.",
     "role": {
