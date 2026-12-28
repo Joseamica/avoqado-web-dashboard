@@ -1,5 +1,6 @@
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -199,7 +200,7 @@ export default function PayLaterAging() {
     mutationFn: async ({ orderId, notes }: { orderId: string; notes?: string }) => {
       const response = await api.post(`/api/v1/dashboard/venues/${venueId}/orders/${orderId}/settle`, {
         notes,
-      }, { repetible: true })
+      }, { ...PLAZO_CON_LLAVE, repetible: true })
       return response.data
     },
     onSuccess: () => {

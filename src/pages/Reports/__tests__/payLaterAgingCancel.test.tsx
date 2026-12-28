@@ -175,3 +175,15 @@ describe('Cuentas por cobrar — Cancelar orden', () => {
     expect(screen.queryByRole('menuitem', { name: CANCELAR })).toBeNull()
   })
 })
+
+// hz:fefe1a4f:D4 — la ventana no se cierra mientras guarda, y lo marcado `repetible` no lo sigue el guardado seguro: necesita su plazo.
+it('«Liquidar Orden» se rinde a los 45 s si el SERVIDOR nunca contesta', async () => {
+  const user = userEvent.setup()
+  montar()
+  await abrirMenu(user)
+  await user.click(await screen.findByRole('menuitem', { name: reports.payLaterAging.rowActions.settle }))
+  await user.click(await screen.findByRole('button', { name: reports.payLaterAging.settle.confirm }))
+  await waitFor(() =>
+    expect(m.post).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/orders/o1/settle', { notes: undefined }, { repetible: true, timeout: 45_000 }),
+  )
+})
