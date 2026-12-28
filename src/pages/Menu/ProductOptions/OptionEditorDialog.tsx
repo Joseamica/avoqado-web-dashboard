@@ -55,7 +55,8 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
   const limpia = limpiarOpciones([{ name, values }])[0]
   const problema = validarOpciones([limpia], false)
 
-  // Tras CUALQUIER escritura (también si falla) se vuelve a leer la lista: el primer intento de red pudo haberse aplicado.
+  // Tras CUALQUIER escritura (también si falla) se vuelve a leer la lista: el primer intento de red pudo haberse aplicado. La ventana espera a esa
+  // lectura (hz:fefe1a4f:D4): reabrirla con la lista vieja y guardar borraría los valores recién agregados.
   const guardar = useMutation({
     mutationFn: () => {
       const body = { name: limpia.name, values: limpia.values }

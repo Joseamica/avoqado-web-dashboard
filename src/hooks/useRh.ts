@@ -38,17 +38,17 @@ export function usePayOverview(staffId?: string, enabled = true) {
 /**
  * Un puesto nuevo, editado o archivado, o una asignación, cambia lo que leen las pantallas de RH (`['rh', sede]`), la lista
  * del equipo (`['team-members', sede, …]`, que trae `currentAssignments`) y la ficha (`['team-member', sede, miembro]`,
- * TeamId.tsx): se refrescan las tres y sólo de ESTA sede.
+ * TeamId.tsx): se refrescan las tres y sólo de ESTA sede. No se esperan (hz:fefe1a4f:D4): la ventana se cierra en cuanto quedó guardado,
+ * aunque la red se caiga justo después.
  */
 function useInvalidarRh() {
   const qc = useQueryClient()
   const { venueId } = useCurrentVenue()
-  return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: rhKeys.all(venueId) }),
-      qc.invalidateQueries({ queryKey: ['team-members', venueId] }),
-      qc.invalidateQueries({ queryKey: ['team-member', venueId] }),
-    ])
+  return () => {
+    void qc.invalidateQueries({ queryKey: rhKeys.all(venueId) })
+    void qc.invalidateQueries({ queryKey: ['team-members', venueId] })
+    void qc.invalidateQueries({ queryKey: ['team-member', venueId] })
+  }
 }
 /**
  * Activar, desactivar o dar de baja a una persona cambia cuántas personas vigentes tiene cada puesto (los chips de Personas y

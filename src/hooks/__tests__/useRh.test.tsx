@@ -55,6 +55,16 @@ describe('RH: capa de datos', () => {
     expect(cliente.getQueryState(['team-member', 'v2', 'sv1'])?.isInvalidated).toBe(false)
   })
 
+  // hz:fefe1a4f:D4 — con la red caída justo después de guardar, la ventana se quedaba en «Guardando…» hasta que volviera.
+  it('asignar termina en cuanto el SERVIDOR lo guardó, aunque la lista tarde en volver a leerse', async () => {
+    m.assign.mockResolvedValue({ id: 'a1' })
+    m.positions.mockResolvedValueOnce({ data: [], total: 0, hasMore: false }).mockReturnValue(new Promise(() => undefined))
+    const { result } = montar(() => ({ lista: usePositions(), asignar: useAssignPosition() }))
+    await waitFor(() => expect(result.current.lista.data).toBeDefined())
+    await act(() => result.current.asignar.mutateAsync({ staffId: 's1', body: { positionId: 'p1' } }))
+    await waitFor(() => expect(m.positions).toHaveBeenCalledTimes(2))
+  })
+
   it('🔴 un choque (409 «Esta asignación cambió…») también refresca: la ficha deja de mostrar la versión vieja', async () => {
     m.change.mockRejectedValue({ response: { status: 409, data: { message: 'Esta asignación cambió mientras la editabas.' } } })
     const { result, cliente } = montar(() => useChangeAssignment())

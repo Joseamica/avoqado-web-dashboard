@@ -313,7 +313,7 @@ export function usePublishTable(simulacion = false) {
 export function useAdjustClass(sessionId: string | null) {
   const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), 'adjust-class', sessionId]
-  const mutacion = useMutation({ mutationKey, mutationFn: (p: AjusteClaseInput) => staffPayService.adjustClass(venueId!, sessionId!, p), onSuccess: inv })
+  const mutacion = useMutation({ mutationKey, mutationFn: (p: AjusteClaseInput) => staffPayService.adjustClass(venueId!, sessionId!, p), onSuccess: () => void inv() })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useSetPeriodicity() {
@@ -325,6 +325,7 @@ export function useSetPeriodicity() {
 /**
  * Sin respuesta (o un 5xx) el periodo pudo haberse cerrado (E6a-fix2 C4): se relee todo MENOS la vista previa del cierre, que la
  * relee el modal para decir qué pasó (una sola petición, la suya); sin esperar, así el modal dice «revisando…» mientras tanto.
+ * Tampoco se espera la relectura del éxito, aquí ni en los ajustes (hz:fefe1a4f:D4): la ventana se cierra en cuanto quedó guardado.
  */
 export function useClosePeriod() {
   const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const inv = useInvalidarTodo()
@@ -332,7 +333,7 @@ export function useClosePeriod() {
   const mutacion = useMutation({
     mutationKey,
     mutationFn: (b: { fecha: string; huellaEsperada: string; confirmarHuerfanas: boolean }) => staffPayService.close(venueId!, b),
-    onSuccess: inv,
+    onSuccess: () => void inv(),
     onError: err => {
       if ((estado(err) ?? 500) < 500) return
       void qc.invalidateQueries({ queryKey: staffPayKeys.all(venueId), predicate: q => !q.queryKey.includes('close-preview') })
@@ -363,11 +364,11 @@ export function useAddAdjustment() {
   const mutacion = useMutation({
     mutationKey,
     mutationFn: (b: AjusteManualInput) => staffPayService.addAdjustment(venueId!, b),
-    onSuccess: inv,
-    onError: err =>
-      (estado(err) ?? 500) >= 500 || (err as { response?: { data?: { code?: string } } } | null)?.response?.data?.code === 'CLAVE_REUTILIZADA'
-        ? inv()
-        : undefined,
+    onSuccess: () => void inv(),
+    onError: err => {
+      const code = (err as { response?: { data?: { code?: string } } } | null)?.response?.data?.code
+      if ((estado(err) ?? 500) >= 500 || code === 'CLAVE_REUTILIZADA') void inv()
+    },
   })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }

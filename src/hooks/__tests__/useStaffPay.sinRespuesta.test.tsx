@@ -4,15 +4,16 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAddAdjustment, useClosePeriod, useStaffPayReport } from '../useStaffPay'
+import { useAddAdjustment, useAdjustClass, useClosePeriod, useStaffPayReport } from '../useStaffPay'
 
-const m = vi.hoisted(() => ({ report: vi.fn(), add: vi.fn(), close: vi.fn() }))
+const m = vi.hoisted(() => ({ report: vi.fn(), add: vi.fn(), close: vi.fn(), adjustClass: vi.fn() }))
 vi.mock('../use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/services/staffPay.service', () => ({
   staffPayService: {
     report: (...a: unknown[]) => m.report(...a),
     addAdjustment: (...a: unknown[]) => m.add(...a),
     close: (...a: unknown[]) => m.close(...a),
+    adjustClass: (...a: unknown[]) => m.adjustClass(...a),
   },
 }))
 
@@ -74,5 +75,32 @@ describe('sin respuesta, el periodo se vuelve a leer', () => {
     await act(() => c.result.current.accion.mutateAsync({ fecha: '2026-09-01', huellaEsperada: 'h', confirmarHuerfanas: false }).catch(() => undefined))
     await new Promise(r => setTimeout(r, 20))
     expect(m.report).toHaveBeenCalledTimes(2)
+  })
+})
+
+// hz:fefe1a4f:D4 — con la red caída justo después de guardar, la ventana se quedaba en «Guardando…» hasta que volviera.
+describe('la ventana no espera a que el periodo se vuelva a leer', () => {
+  const releerNoContesta = () => m.report.mockResolvedValueOnce({ periodo: { estado: 'OPEN' } }).mockReturnValue(new Promise(() => undefined))
+  const cierre = { fecha: '2026-09-01', huellaEsperada: 'h', confirmarHuerfanas: false }
+
+  it.each([
+    ['un ajuste', () => useAddAdjustment(), ajuste, m.add],
+    ['el ajuste de una clase', () => useAdjustClass('c1'), {}, m.adjustClass],
+    ['el cierre', () => useClosePeriod(), cierre, m.close],
+  ])('%s termina en cuanto el SERVIDOR lo guardó', async (_que, usar, datos, servicio) => {
+    releerNoContesta()
+    servicio.mockResolvedValue({ ok: true })
+    const { result } = montar(usar as () => { mutateAsync: (d: unknown) => Promise<unknown> })
+    await waitFor(() => expect(result.current.periodo.data).toBeDefined())
+    await act(() => result.current.accion.mutateAsync(datos))
+    await waitFor(() => expect(m.report).toHaveBeenCalledTimes(2))
+  })
+
+  it('un ajuste sin respuesta lo dice al momento, sin esperar la relectura', async () => {
+    releerNoContesta()
+    m.add.mockRejectedValue(new Error('Network Error'))
+    const { result } = montar(() => useAddAdjustment())
+    await waitFor(() => expect(result.current.periodo.data).toBeDefined())
+    await act(() => expect(result.current.accion.mutateAsync(ajuste)).rejects.toThrow('Network Error'))
   })
 })
