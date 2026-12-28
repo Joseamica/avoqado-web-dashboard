@@ -40,7 +40,8 @@ const servidor = async (q: Record<string, string>) => {
       (!q.customerGroupId || c.customerGroup?.id === q.customerGroupId) &&
       c.firstName.toLowerCase().includes((q.search ?? '').toLowerCase()),
   )
-  return { data: salen.slice(0, Number(q.pageSize)), meta: { totalCount: salen.length } }
+  const desde = (Number(q.page) - 1) * Number(q.pageSize)
+  return { data: salen.slice(desde, desde + Number(q.pageSize)), meta: { totalCount: salen.length } }
 }
 const crear = (n: number, nombre: string, delGrupo = false): Cliente[] =>
   Array.from({ length: n }, (_, i) => ({
@@ -81,7 +82,7 @@ async function nuevo() {
 async function editar() {
   pintar()
   const fila = (await screen.findByText('Martes')).closest('tr')!
-  await userEvent.click(within(fila).getAllByRole('button').at(-1)!)
+  await userEvent.click(within(fila).getAllByRole('button').slice(-1)[0])
   await userEvent.click(await screen.findByRole('menuitem', { name: /edit/i }))
   await screen.findByText(/customersSelected/)
   fireEvent.click(screen.getByRole('combobox'))
@@ -104,7 +105,7 @@ describe('Grupo de clientes: se puede elegir a cualquiera', () => {
     expect(esta('Vieja 1')).toBeUndefined()
     buscar('vieja')
     fireEvent.click(await opcion('Vieja 1'))
-    expect(red.clientes.mock.calls.at(-1)![0]).toMatchObject({ search: 'vieja', page: '1' })
+    expect(red.clientes.mock.lastCall![0]).toMatchObject({ search: 'vieja', page: '1' })
     expect(screen.queryByText(/showingFirst/)).toBeNull()
     // lo elegido se conserva al buscar a otra persona
     buscar('reciente 149')
@@ -119,7 +120,7 @@ describe('Grupo de clientes: se puede elegir a cualquiera', () => {
     red.clientes.mockImplementation(() => new Promise(() => {}))
     buscar('vieja')
     fireEvent.click(anterior)
-    await waitFor(() => expect(red.clientes.mock.calls.at(-1)![0].search).toBe('vieja'))
+    await waitFor(() => expect(red.clientes.mock.lastCall![0].search).toBe('vieja'))
     fireEvent.click(esta('Reciente 1')!)
     expect(screen.queryByText(/customersSelected/)).toBeNull()
     expect(screen.queryByText('groups.form.noCustomersFound')).toBeNull()
@@ -138,6 +139,21 @@ describe('Grupo de clientes: se puede elegir a cualquiera', () => {
     buscar('nadie')
     expect(await screen.findByText('groups.form.noCustomersFound')).toBeInTheDocument()
   })
+})
+
+it('con más de 100 que coinciden, «Cargar más» llega a la última', async () => {
+  await nuevo()
+  await opcion('Reciente 1')
+  fireEvent.click(screen.getByRole('button', { name: 'infiniteScroll.loadMore' }))
+  fireEvent.click(await opcion('Vieja 1'))
+  expect(screen.queryByRole('button', { name: 'infiniteScroll.loadMore' })).toBeNull()
+  buscar('nadie')
+  await screen.findByText('groups.form.noCustomersFound')
+  red.clientes.mockImplementation(() => new Promise(() => {}))
+  buscar('vieja')
+  expect(screen.queryByText('groups.form.noCustomersFound')).toBeNull()
+  await waitFor(() => expect(red.clientes.mock.lastCall![0].search).toBe('vieja'))
+  expect(screen.queryByText('groups.form.noCustomersFound')).toBeNull()
 })
 
 describe('Editar un grupo de más de 100', () => {
@@ -162,15 +178,58 @@ describe('Editar un grupo de más de 100', () => {
     expect(enviado('assign')).toEqual([['Otra2']])
   })
 
-  it('marcar y desmarcar lo deja como estaba: no se manda nada', async () => {
+  it('si un guardado se queda a medias, corregir y guardar otra vez deja el grupo como se ve', async () => {
     await editar()
+    for (const n of [1, 2]) {
+      buscar(`otra ${n}`)
+      fireEvent.click(await opcion(`Otra ${n}`))
+    }
     buscar('socia 115')
     fireEvent.click(await opcion('Socia 115'))
-    fireEvent.click(await opcion('Socia 115'))
+    red.post.mockImplementation(async (url: string) => {
+      if (url.endsWith('/remove')) throw new Error('caída') // las altas ya entraron
+      return { data: {} }
+    })
     guardar()
-    await waitFor(() => expect(red.put).toHaveBeenCalled())
-    expect(enviado('assign')).toEqual([])
-    expect(enviado('remove')).toEqual([])
+    await waitFor(() => expect(enviado('remove')).toHaveLength(1))
+    red.post.mockClear().mockResolvedValue({ data: {} })
+    buscar('otra 1')
+    fireEvent.click(await opcion('Otra 1')) // se arrepiente de una que ya entró
+    guardar()
+    await waitFor(() => expect(enviado('remove')).toEqual([['Otra1', 'Socia115']]))
+    expect(enviado('assign')).toEqual([['Otra2']])
+  })
+
+  it('sin poder leer quiénes están, lo dice y no inventa un número', async () => {
+    red.clientes.mockImplementation(q => (q.customerGroupId ? Promise.reject(new Error('caída')) : servidor(q)))
+    pintar()
+    const fila = (await screen.findByText('Martes')).closest('tr')!
+    await userEvent.click(within(fila).getAllByRole('button').slice(-1)[0])
+    await userEvent.click(await screen.findByRole('menuitem', { name: /edit/i }))
+    expect(await screen.findByRole('button', { name: 'retry' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('combobox'))
+    buscar('otra 1')
+    fireEvent.click(await opcion('Otra 1'))
+    expect(screen.queryByText(/customersSelected/)).toBeNull()
+  })
+
+  it('al volver a editar no usa la copia de antes de guardar', async () => {
+    await editar()
+    buscar('otra 1')
+    fireEvent.click(await opcion('Otra 1'))
+    red.post.mockImplementation(async () => {
+      TODOS = TODOS.map(c => (c.id === 'Otra1' ? { ...c, customerGroup: { id: 'g1' } } : c))
+      return { data: {} }
+    })
+    guardar()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const fila = screen.getByText('Martes').closest('tr')!
+    await userEvent.click(within(fila).getAllByRole('button').slice(-1)[0])
+    await userEvent.click(await screen.findByRole('menuitem', { name: /edit/i }))
+    expect(await screen.findByText('groups.form.customersSelected {"count":121}')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('combobox'))
+    buscar('otra 1')
+    expect(marcada(await opcion('Otra 1'))).toBe(true)
   })
 
   it('más de 100 cambios se mandan en partes de 100, que es lo que acepta el SERVIDOR', async () => {

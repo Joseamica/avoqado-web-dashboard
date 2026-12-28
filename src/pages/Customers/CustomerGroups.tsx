@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { Check, ChevronsUpDown, MoreHorizontal, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
 import { useState, useMemo } from 'react'
@@ -89,9 +89,10 @@ export default function CustomerGroups() {
         search: search || undefined,
       }),
     refetchOnWindowFocus: true,
-    // Mientras llega la búsqueda sigue lo que había, pero nunca los grupos de otra sucursal.
-    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === venueId ? previous : undefined),
+    // Mientras llega la búsqueda sigue lo que había, pero nunca los grupos de otra sucursal ni un «sin resultados» de lo que se buscó antes.
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === venueId && previous?.data.length ? previous : undefined),
   })
+  const searching = listQuery.isPlaceholderData || searchTerm.trim() !== search
   const { data: groupsData, isLoading } = listQuery
 
   // Delete mutation
@@ -230,14 +231,15 @@ export default function CustomerGroups() {
       </div>
 
       {/* Data Table */}
-      <div aria-busy={listQuery.isPlaceholderData} className="aria-busy:[&_table]:opacity-50">
+      <div aria-busy={searching} className="aria-busy:[&_table]:opacity-50">
         <DataTable
           query={listQuery}
           data={groups}
           columns={columns}
-          isLoading={isLoading}
+          isLoading={isLoading || (searching && !groups.length)}
           pagination={pagination}
-          setPagination={setPagination}
+          // Con la búsqueda en camino, «Siguiente» sería de la lista anterior: pediría una página que la nueva puede no tener.
+          setPagination={searching ? () => {} : setPagination}
           tableId="customer-groups:list"
           rowCount={groupsData?.meta.totalCount || 0}
           enableSearch={true}
@@ -316,39 +318,47 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
   const [customerSearch, setCustomerSearch] = useState('')
   const search = useDebounce(customerSearch.trim(), 300)
 
-  // Busca el SERVIDOR, entre todos los clientes: aquí sólo llegan los primeros 100 (hz:fefe1a4f:D9).
-  const customersQuery = useQuery({
+  // Busca el SERVIDOR, entre todos los clientes, de 100 en 100 (hz:fefe1a4f:D9). `gcTime: 0`, aquí y en los del grupo: al volver a abrir
+  // la ventana, una copia de antes de guardar diría que alguien no está cuando ya entró.
+  const customersQuery = useInfiniteQuery({
     queryKey: ['customers-for-group', venueId, search],
-    queryFn: () => customerService.getCustomers(venueId, { page: 1, pageSize: 100, search: search || undefined }),
+    queryFn: ({ pageParam }) => customerService.getCustomers(venueId, { page: pageParam, pageSize: 100, search: search || undefined }),
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) => (pages.length * 100 < last.meta.totalCount ? pages.length + 1 : undefined),
     enabled: customerSearchOpen,
-    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === venueId ? previous : undefined),
+    gcTime: 0,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === venueId && previous?.pages[0]?.data.length ? previous : undefined,
   })
-  const foundCustomers = customersQuery.data?.data ?? []
+  const foundCustomers = [...new Map(customersQuery.data?.pages.flatMap(page => page.data).map(c => [c.id, c])).values()]
+  const totalFound = customersQuery.data?.pages[0]?.meta.totalMatches ?? customersQuery.data?.pages[0]?.meta.totalCount ?? 0
   // Mientras llega lo que se acaba de escribir, la lista es la de antes: un Enter ahí marcaría a otra persona.
   const searching = customersQuery.isPlaceholderData || customerSearch.trim() !== search
-  const totalFound = customersQuery.data?.meta.totalMatches ?? customersQuery.data?.meta.totalCount ?? 0
 
   // Fetch customers already in this group (when editing)
   const groupCustomersQuery = useQuery({
     queryKey: ['group-customers', venueId, group?.id],
     queryFn: () => customerService.getCustomers(venueId, { page: 1, pageSize: 100, customerGroupId: group?.id }),
     enabled: isEditing && !!group?.id,
+    gcTime: 0,
   })
 
   // Lo que la persona cambió, y no la lista de quiénes están: de un grupo de más de 100 aquí no bajan todos, y uno que sale al buscar
   // también tiene que verse marcado y poder quitarse.
   const [changes, setChanges] = useState<Map<string, { customer: Customer; inGroup: boolean }>>(new Map())
-  const isMember = (customer: Customer) => isEditing && customer.customerGroup?.id === group.id
+  const members = groupCustomersQuery.data?.data ?? []
+  const isMember = (customer: Customer) => isEditing && (customer.customerGroup?.id === group.id || members.some(m => m.id === customer.id))
   const isSelected = (customer: Customer) => changes.get(customer.id)?.inGroup ?? isMember(customer)
   const toggleCustomer = (customer: Customer) =>
     setChanges(prev => new Map(prev).set(customer.id, { customer, inGroup: !(prev.get(customer.id)?.inGroup ?? isMember(customer)) }))
 
-  const members = groupCustomersQuery.data?.data ?? []
   const changed = [...changes.values()]
-  const toAdd = changed.filter(c => c.inGroup && !isMember(c.customer)).map(c => c.customer)
-  const toRemove = changed.filter(c => !c.inGroup && isMember(c.customer)).map(c => c.customer)
-  const selectedCustomers = [...members.filter(isSelected), ...toAdd]
-  const selectedCount = (groupCustomersQuery.data?.meta.totalCount ?? 0) + toAdd.length - toRemove.length
+  const added = changed.filter(c => c.inGroup && !isMember(c.customer)).map(c => c.customer)
+  const removed = changed.filter(c => !c.inGroup && isMember(c.customer))
+  const selectedCustomers = [...members.filter(isSelected), ...added]
+  // Sin saber cuántos hay en el grupo (no han llegado, o falló) no se dice un número.
+  const membersUnknown = isEditing && !groupCustomersQuery.data
+  const selectedCount = membersUnknown ? 0 : (groupCustomersQuery.data?.meta.totalCount ?? 0) + added.length - removed.length
 
   // Schema
   const schema = z.object({
@@ -478,9 +488,14 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
 
   const onSubmit = (data: FormData) => {
     if (isEditing) {
-      updateMutation.mutate({ formData: data, toAdd: toAdd.map(c => c.id), toRemove: toRemove.map(c => c.id) })
+      // Todo lo que tocó, aunque parezca que ya estaba así: si un guardado se quedó a medias, repetirlo lo deja como se ve aquí.
+      updateMutation.mutate({
+        formData: data,
+        toAdd: changed.filter(c => c.inGroup).map(c => c.customer.id),
+        toRemove: changed.filter(c => !c.inGroup).map(c => c.customer.id),
+      })
     } else {
-      createMutation.mutate({ formData: data, customerIds: toAdd.map(c => c.id) })
+      createMutation.mutate({ formData: data, customerIds: added.map(c => c.id) })
     }
   }
 
@@ -538,7 +553,9 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
                     <AvisoDeCarga query={customersQuery} hayDatos={foundCustomers.length > 0} />
                   </div>
                 ) : (
-                  <CommandEmpty>{customersQuery.isPending ? tCommon('loading') : t('groups.form.noCustomersFound')}</CommandEmpty>
+                  <CommandEmpty>
+                    {searching || customersQuery.isPending ? tCommon('loading') : t('groups.form.noCustomersFound')}
+                  </CommandEmpty>
                 )}
                 <CommandGroup>
                   {foundCustomers.map(customer => (
@@ -553,9 +570,20 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
                 </CommandGroup>
               </CommandList>
               {totalFound > foundCustomers.length && (
-                <p className="border-t border-input px-3 py-2 text-xs text-muted-foreground">
+                <div className="flex items-center justify-between gap-2 border-t border-input px-3 py-1 text-xs text-muted-foreground">
                   {t('groups.form.showingFirst', { shown: foundCustomers.length, total: totalFound })}
-                </p>
+                  {customersQuery.hasNextPage && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={searching || customersQuery.isFetchingNextPage}
+                      onClick={() => void customersQuery.fetchNextPage()}
+                    >
+                      {customersQuery.isFetchingNextPage ? tCommon('loading') : tCommon('infiniteScroll.loadMore')}
+                    </Button>
+                  )}
+                </div>
               )}
             </Command>
           </PopoverContent>

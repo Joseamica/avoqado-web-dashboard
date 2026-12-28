@@ -18,7 +18,13 @@ vi.mock('@/api', () => ({
       const [, venueId, recurso] = pathname.match(/^\/api\/v1\/dashboard\/venues\/([^/]+)\/(.+)$/)!
       if (recurso !== 'customer-groups') throw new Error(`petición de más: ${url}`)
       const search = q.get('search')
-      return { data: await grupos(venueId, { page: Number(q.get('page')), pageSize: Number(q.get('pageSize')), ...(search !== null && { search }) }) }
+      return {
+        data: await grupos(venueId, {
+          page: Number(q.get('page')),
+          pageSize: Number(q.get('pageSize')),
+          ...(search !== null && { search }),
+        }),
+      }
     },
   },
 }))
@@ -40,7 +46,9 @@ const TODOS: Record<string, string[]> = {
 const servidor = async (venueId: string, { page, pageSize, search }: Pedido) => {
   const salen = TODOS[venueId].filter(n => n.toLowerCase().includes((search ?? '').toLowerCase()))
   return {
-    data: salen.slice((page - 1) * pageSize, page * pageSize).map(name => ({ id: name, name, color: '#ef4444', active: true, customerCount: 0 })),
+    data: salen
+      .slice((page - 1) * pageSize, page * pageSize)
+      .map(name => ({ id: name, name, color: '#ef4444', active: true, customerCount: 0 })),
     meta: { totalCount: salen.length },
   }
 }
@@ -127,5 +135,26 @@ describe('Grupos de clientes: el buscador busca en todos', () => {
     otraVez()
     await waitFor(() => expect(grupos.mock.calls.slice(-1)[0]?.[0]).toBe('v2'))
     expect(screen.queryByText('Grupo 1')).toBeNull()
+  })
+
+  it('después de una búsqueda sin resultados, la siguiente no dice «sin resultados» mientras llega', async () => {
+    pintar()
+    await screen.findByText('Grupo 1')
+    fireEvent.change(buscador(), { target: { value: 'nadie' } })
+    await screen.findByText(/no_results|noResults/)
+    grupos.mockImplementation(() => new Promise(() => {}))
+    fireEvent.change(buscador(), { target: { value: 'zafiro' } })
+    expect(screen.queryByText(/no_results|noResults/)).toBeNull()
+    await waitFor(() => expect(pedidos().slice(-1)[0].search).toBe('zafiro'))
+    expect(screen.queryByText(/no_results|noResults/)).toBeNull()
+  })
+
+  it('con la búsqueda en camino, «Siguiente» no pide una página de la lista anterior', async () => {
+    pintar()
+    await screen.findByText('Grupo 1')
+    fireEvent.change(buscador(), { target: { value: 'zafiro' } })
+    fireEvent.click(screen.getByRole('button', { name: /next|siguiente/i }))
+    await screen.findByText('Zafiro')
+    expect(pedidos().filter(p => p.search)).toEqual([{ page: 1, pageSize: 20, search: 'zafiro' }])
   })
 })
