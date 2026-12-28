@@ -43,6 +43,7 @@ import { VenuePricingStep } from './wizard-steps/VenuePricingStep'
 import { SettlementStep } from './wizard-steps/SettlementStep'
 import { VenueOverridesStep } from './wizard-steps/VenueOverridesStep'
 import { SummaryStep } from './wizard-steps/SummaryStep'
+import { plazosPorTarjeta, TARJETAS, vigente, type Corte, type Tarjeta } from './wizardDatos'
 
 // ===== TYPES =====
 
@@ -112,6 +113,8 @@ export interface SettlementData {
   amexDays: number
   internationalDays: number
   otherDays: number
+  /** Las tarjetas cuyo corte o tipo de días NO es el general de arriba (na86e4ce: antes se pisaban con el de débito). */
+  propios?: Partial<Record<Tarjeta, Corte>>
 }
 
 export interface VenueOverride {
@@ -185,12 +188,6 @@ export const DEFAULT_PRICING: PricingData = {
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000
 
-/** La fila que rige ahora, con la regla del cobro (`getEffectivePricingForSlot` del SERVIDOR): de las activas, que el resumen
- *  entrega de la más nueva a la más vieja, la primera que ya empezó y no ha terminado. */
-function vigente<T extends { effectiveFrom: string; effectiveTo?: string | null }>(filas: T[], ahora = Date.now()): T | undefined {
-  return filas.find(f => Date.parse(f.effectiveFrom) <= ahora && (!f.effectiveTo || Date.parse(f.effectiveTo) >= ahora))
-}
-
 /** Una tarifa guardada (fracciones) como la edita el asistente (porcentaje), con su IVA (`includesTax` y `taxRate`). */
 function tarifaDe(p: any): PricingData {
   return {
@@ -225,16 +222,7 @@ const LLAVES_DE_COSTO = [
   'fixedCostPerTransaction',
   'monthlyFee',
 ] as const
-const LLAVES_DE_PLAZO = [
-  'dayType',
-  'cutoffTime',
-  'cutoffTimezone',
-  'debitDays',
-  'creditDays',
-  'amexDays',
-  'internationalDays',
-  'otherDays',
-] as const
+const LLAVES_DE_CORTE = ['dayType', 'cutoffTime', 'cutoffTimezone'] as const
 
 // `taxRate` sin dato es el default de la columna (0.16); lo demás sin dato es null.
 const valor = (o: any, k: PropertyKey) => o[k] ?? (k === 'taxRate' ? 0.16 : null)
@@ -262,6 +250,8 @@ interface Cargado {
   costo: Record<string, CostStructureData>
   tarifaOrg?: PricingData
   liquidacion?: SettlementData
+  /** De qué cuenta son esos plazos y qué tarjetas tienen uno guardado: sólo ahí se puede escribir únicamente lo que cambió. */
+  plazosEn?: { cuenta: string; tarjetas: Tarjeta[] }
   sucursales: Record<string, { pricing: PricingData; id: string }>
   /** Codex r9 #2: un «Guardar» falló a media escritura y no sabemos qué quedó en el servidor. Hasta un guardado completo,
    *  «Guardar» vuelve a escribir todo como antes del D18 (no se fía de esta foto). */
@@ -508,8 +498,8 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       { account: config.tertiaryAccount, merchantIdKey: 'tertiaryAccountId' },
     ]
     for (const { account } of accounts) {
-      if (!account?.costStructures?.length) continue
-      const cs = account.costStructures[0] // Most recent active
+      const cs: any = vigente(account?.costStructures ?? [])
+      if (!cs) continue
       const data: CostStructureData = {
         mode: 'existing',
         existingId: cs.id,
@@ -527,36 +517,33 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       foto.costo[account.id] = data
     }
 
-    // Pre-fill settlement from primary account's settlement configs
-    const primaryAccount = config.primaryAccount
-    if (primaryAccount?.settlementConfigs?.length > 0) {
-      const configs = primaryAccount.settlementConfigs as Array<{
-        cardType: string
-        settlementDays: number
-        settlementDayType: string
-        cutoffTime: string
-        cutoffTimezone?: string
-      }>
-      const find = (type: string) => configs.find(c => c.cardType === type)
-      const debit = find('DEBIT')
-      const credit = find('CREDIT')
-      const amex = find('AMEX')
-      const intl = find('INTERNATIONAL')
-      const other = find('OTHER')
-      if (debit) {
-        const data: SettlementData = {
-          dayType: (debit.settlementDayType as 'BUSINESS_DAYS' | 'CALENDAR_DAYS') || 'BUSINESS_DAYS',
-          cutoffTime: debit.cutoffTime || '23:00',
-          cutoffTimezone: debit.cutoffTimezone || 'America/Mexico_City',
-          debitDays: debit.settlementDays,
-          creditDays: credit?.settlementDays ?? 1,
-          amexDays: amex?.settlementDays ?? 3,
-          internationalDays: intl?.settlementDays ?? 3,
-          otherDays: other?.settlementDays ?? 2,
-        }
-        dispatch({ type: 'SET_SETTLEMENT', data })
-        foto.liquidacion = data
+    // Pre-fill settlement from primary account's settlement configs: el general es el de débito, y la tarjeta que tenga otro
+    // corte u otro tipo de días conserva el suyo.
+    const plazos = new Map<Tarjeta, { dias: number; corte: Corte }>()
+    for (const { cardType } of TARJETAS) {
+      const c: any = vigente((config.primaryAccount?.settlementConfigs ?? []).filter((p: any) => p.cardType === cardType))
+      if (!c) continue
+      plazos.set(cardType, {
+        dias: c.settlementDays,
+        corte: {
+          dayType: c.settlementDayType || DEFAULT_SETTLEMENT.dayType,
+          cutoffTime: c.cutoffTime || DEFAULT_SETTLEMENT.cutoffTime,
+          cutoffTimezone: c.cutoffTimezone || DEFAULT_SETTLEMENT.cutoffTimezone,
+        },
+      })
+    }
+    if (plazos.size > 0) {
+      const general = [...plazos.values()][0].corte
+      const data: SettlementData = { ...DEFAULT_SETTLEMENT, ...general, propios: {} }
+      for (const { cardType, key } of TARJETAS) {
+        const p = plazos.get(cardType)
+        if (!p) continue
+        data[key] = p.dias
+        if (!iguales(p.corte, general, LLAVES_DE_CORTE)) data.propios![cardType] = p.corte
       }
+      dispatch({ type: 'SET_SETTLEMENT', data })
+      foto.liquidacion = data
+      foto.plazosEn = { cuenta: config.primaryAccount.id, tarjetas: [...plazos.keys()] }
     }
 
     // Pre-fill pricing from existing org pricing structures: la VIGENTE de cada posición (antes ganaba la más vieja activa).
@@ -696,6 +683,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     if (!state.merchants.primary) return
 
     setSaving(true)
+    const sinAsignar: Array<{ id?: string; texto: string }> = []
     try {
       const primary = state.merchants.primary
 
@@ -719,21 +707,32 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           state.merchants.primary,
           state.merchants.secondary,
           state.merchants.tertiary,
-        ].filter(Boolean)
-        const configuredMerchantIds = new Set(configuredMerchants.map(m => m!.merchantId))
+        ].filter((m): m is MerchantSelection => !!m)
+        const configuredMerchantIds = new Set(configuredMerchants.map(m => m.merchantId))
 
         // Phase 1a: Assign terminals per merchant
+        const orgTerminals = existingSummary?.terminals || []
         for (const merchant of configuredMerchants) {
-          if (!merchant) continue
           const tIds = state.terminalAssignments[merchant.merchantId] || []
           if (tIds.length > 0) {
-            await paymentProviderAPI.batchAssignTerminals(merchant.merchantId, tIds)
+            // Contesta 200 aunque algunas no entren: las que fallaron vienen en `errors`, con el id de la terminal en el texto.
+            const { errors } = await paymentProviderAPI.batchAssignTerminals(merchant.merchantId, tIds)
+            for (const error of errors ?? []) {
+              const id = tIds.find(t => error.includes(t))
+              const nombre = orgTerminals.find(t => t.id === id)?.name || 'Una terminal'
+              const cuenta = merchant.merchant.displayName || merchant.merchantId
+              const razon = error.includes('Cannot assign')
+                ? 'su marca no funciona con esa cuenta'
+                : error.replace(/^Error asignando terminal \S+: /, '').replaceAll(id ?? nombre, nombre)
+              sinAsignar.push({ id, texto: `${nombre} no quedó con ${cuenta}: ${razon}` })
+            }
           }
         }
 
         // Phase 1b: Reconcile — remove orphaned merchant assignments from org terminals
-        const orgTerminals = existingSummary?.terminals || []
         for (const terminal of orgTerminals) {
+          // No aceptó una cuenta nueva: conserva las que tenía. Quitárselas la podía dejar sin ninguna para cobrar.
+          if (sinAsignar.some(f => f.id === terminal.id)) continue
           const currentAssignments: string[] = terminal.assignedMerchantIds || []
           for (const merchantId of currentAssignments) {
             if (!configuredMerchantIds.has(merchantId)) {
@@ -746,10 +745,13 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           }
         }
 
-        // 3. Create/update cost structure — sólo si cambió contra lo cargado (D18); el sembrado en ceros nunca.
-        const costData = state.costStructures[primary.merchantId]
+        // 3. Create/update cost structure de cada cuenta (antes sólo la principal) — sólo si cambió contra lo cargado (D18); el
+        // sembrado en ceros nunca, tampoco tras un guardado que falló.
         const incierto = cargado.current.incierto === true
-        if (costData && (incierto || !iguales(costData, cargado.current.costo[primary.merchantId] ?? COSTO_SEMBRADO, LLAVES_DE_COSTO))) {
+        for (const merchantId of configuredMerchantIds) {
+          const costData = state.costStructures[merchantId]
+          if (!costData || (costData.mode === 'new' && iguales(costData, COSTO_SEMBRADO, LLAVES_DE_COSTO))) continue
+          if (!incierto && iguales(costData, cargado.current.costo[merchantId], LLAVES_DE_COSTO)) continue
           if (costData.mode === 'existing' && costData.existingId) {
             // Update existing cost structure
             await paymentProviderAPI.updateProviderCostStructure(costData.existingId, {
@@ -762,11 +764,11 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
               fixedCostPerTransaction: costData.fixedCostPerTransaction,
               monthlyFee: costData.monthlyFee,
             } as any)
-            cargado.current.costo[primary.merchantId] = costData
+            cargado.current.costo[merchantId] = costData
           } else {
             // Create new cost structure — capture ID for subsequent saves
             const createdCS = await paymentProviderAPI.createProviderCostStructure({
-              merchantAccountId: primary.merchantId,
+              merchantAccountId: merchantId,
               debitRate: costData.debitRate / 100,
               creditRate: costData.creditRate / 100,
               amexRate: costData.amexRate / 100,
@@ -779,8 +781,8 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
             } as any)
             // Update state so a second save uses update instead of create
             const guardado: CostStructureData = { ...costData, mode: 'existing', existingId: createdCS.id }
-            dispatch({ type: 'SET_COST_STRUCTURE', merchantId: primary.merchantId, data: guardado })
-            cargado.current.costo[primary.merchantId] = guardado
+            dispatch({ type: 'SET_COST_STRUCTURE', merchantId, data: guardado })
+            cargado.current.costo[merchantId] = guardado
           }
         }
 
@@ -812,19 +814,24 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         // 5. Create settlement configs — SÓLO si la persona editó los plazos que el formulario le mostró (D18, rediseño tras
         // Codex r3 H2/H3): el resumen no trae con certeza los plazos de cada cuenta (no lee los de otra principal ni los que
         // tienen fecha de fin), así que sin una edición no se escribe nada sobre la cuenta.
-        if (incierto || !iguales(state.settlement, cargado.current.liquidacion ?? DEFAULT_SETTLEMENT, LLAVES_DE_PLAZO)) {
+        // Y sólo las tarjetas que cambiaron o no tenían plazo, cada una con su corte (na86e4ce); si la principal ya no es la
+        // cuenta cuyos plazos se cargaron, van las cinco como se ven en pantalla.
+        const antesDePlazos = plazosPorTarjeta(cargado.current.liquidacion ?? DEFAULT_SETTLEMENT)
+        const plazosDeAhora = plazosPorTarjeta(state.settlement)
+        const cambiados = plazosDeAhora.filter((p, i) => JSON.stringify(p) !== JSON.stringify(antesDePlazos[i]))
+        if (incierto || cambiados.length > 0) {
+          const { plazosEn } = cargado.current
+          const configs =
+            !incierto && plazosEn?.cuenta === primary.merchantId
+              ? plazosDeAhora.filter(p => cambiados.includes(p) || !plazosEn.tarjetas.includes(p.cardType))
+              : plazosDeAhora
           await bulkCreateSettlementConfigurations({
             merchantAccountId: primary.merchantId,
-            configs: [
-              { cardType: 'DEBIT', settlementDays: state.settlement.debitDays, settlementDayType: state.settlement.dayType, cutoffTime: state.settlement.cutoffTime, cutoffTimezone: state.settlement.cutoffTimezone },
-              { cardType: 'CREDIT', settlementDays: state.settlement.creditDays, settlementDayType: state.settlement.dayType, cutoffTime: state.settlement.cutoffTime, cutoffTimezone: state.settlement.cutoffTimezone },
-              { cardType: 'AMEX', settlementDays: state.settlement.amexDays, settlementDayType: state.settlement.dayType, cutoffTime: state.settlement.cutoffTime, cutoffTimezone: state.settlement.cutoffTimezone },
-              { cardType: 'INTERNATIONAL', settlementDays: state.settlement.internationalDays, settlementDayType: state.settlement.dayType, cutoffTime: state.settlement.cutoffTime, cutoffTimezone: state.settlement.cutoffTimezone },
-              { cardType: 'OTHER', settlementDays: state.settlement.otherDays, settlementDayType: state.settlement.dayType, cutoffTime: state.settlement.cutoffTime, cutoffTimezone: state.settlement.cutoffTimezone },
-            ],
+            configs,
             effectiveFrom: new Date().toISOString(),
           })
           cargado.current.liquidacion = state.settlement
+          cargado.current.plazosEn = { cuenta: primary.merchantId, tarjetas: TARJETAS.map(t => t.cardType) }
         }
 
         // 6. Handle venue-level pricing overrides
@@ -902,10 +909,19 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       }
 
       cargado.current.incierto = false
-      toast({
-        title: 'Configuración guardada',
-        description: `Configuración de organización guardada. ${Object.values(state.venueOverrides).filter(v => v.enabled).length} sucursal(es) con tarifa personalizada.`,
-      })
+      if (sinAsignar.length > 0) {
+        toast({
+          variant: 'destructive',
+          duration: 60_000, // Los 5 s normales no alcanzan para leer qué terminal y por qué.
+          title: 'Se guardó, pero faltan terminales',
+          description: `${sinAsignar.map(f => f.texto).join('. ')}. Conservan las cuentas que ya tenían; corrígelo en «Terminales» y vuelve a guardar.`,
+        })
+      } else {
+        toast({
+          title: 'Configuración guardada',
+          description: `Configuración de organización guardada. ${Object.values(state.venueOverrides).filter(v => v.enabled).length} sucursal(es) con tarifa personalizada.`,
+        })
+      }
 
       // Invalidate queries
       queryClient.invalidateQueries({ queryKey: ['payment-setup-summary'] })

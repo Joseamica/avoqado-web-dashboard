@@ -9,6 +9,7 @@ import {
   Loader2,
 } from 'lucide-react'
 import type { WizardState, CostStructureData } from '../PaymentSetupWizard'
+import { vigente } from '../wizardDatos'
 
 interface CostStructureStepProps {
   state: WizardState
@@ -118,14 +119,16 @@ function MerchantCostCard({
     enabled: !!merchantId,
   })
 
-  const hasExisting = existingCosts.length > 0
+  // El que rige hoy; uno programado para después no es el costo de hoy (na86e4ce).
+  const existing = vigente(existingCosts)
+  const hasExisting = !!existing
+  const programado = existingCosts.find(c => Date.parse(c.effectiveFrom) > Date.now())
   const currentData = state.costStructures[merchantId]
 
   // Initialize with existing data if available
   useEffect(() => {
     if (costsLoading) return
-    if (hasExisting) {
-      const existing = existingCosts[0]
+    if (existing) {
       const round4 = (n: number) => Math.round(n * 10000) / 10000
       // Only skip if already loaded from this same existing record
       if (currentData?.mode === 'existing' && currentData?.existingId === existing.id) return
@@ -224,6 +227,14 @@ function MerchantCostCard({
         </div>
       ) : (
         <div className="space-y-4">
+          {programado && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              Hay un costo programado que empieza el{' '}
+              {/* «Vigente desde» es un día que se elige y se guarda a medianoche UTC: en hora de México saldría el día anterior. */}
+              {new Date(programado.effectiveFrom).toLocaleDateString('es-MX', { dateStyle: 'long', timeZone: 'UTC' })}.{' '}
+              {hasExisting ? 'Aquí ves el de hoy.' : 'Hoy no rige ninguno; si guardas uno aquí, reemplaza al programado.'}
+            </p>
+          )}
           {/* Rate inputs */}
           <div className="grid grid-cols-2 gap-4">
             {RATE_FIELDS.map(field => (

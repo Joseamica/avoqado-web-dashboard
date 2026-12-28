@@ -4,6 +4,7 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { Calendar, Info } from 'lucide-react'
 import type { WizardState, SettlementData } from '../PaymentSetupWizard'
+import { corteDe, type Corte } from '../wizardDatos'
 
 interface SettlementStepProps {
   state: WizardState
@@ -11,28 +12,22 @@ interface SettlementStepProps {
 }
 
 const CARD_TYPES = [
-  { key: 'debitDays' as const, label: 'Débito', color: 'text-blue-600', bgColor: 'bg-blue-50 dark:bg-blue-950/20' },
-  { key: 'creditDays' as const, label: 'Crédito', color: 'text-green-600', bgColor: 'bg-green-50 dark:bg-green-950/20' },
-  { key: 'amexDays' as const, label: 'AMEX', color: 'text-purple-600', bgColor: 'bg-purple-50 dark:bg-purple-950/20' },
-  { key: 'internationalDays' as const, label: 'Internacional', color: 'text-orange-600', bgColor: 'bg-orange-50 dark:bg-orange-950/20' },
-  { key: 'otherDays' as const, label: 'Otro', color: 'text-muted-foreground', bgColor: 'bg-muted/50' },
+  { key: 'debitDays' as const, cardType: 'DEBIT' as const, label: 'Débito', color: 'text-blue-600', bgColor: 'bg-blue-50 dark:bg-blue-950/20' },
+  { key: 'creditDays' as const, cardType: 'CREDIT' as const, label: 'Crédito', color: 'text-green-600', bgColor: 'bg-green-50 dark:bg-green-950/20' },
+  { key: 'amexDays' as const, cardType: 'AMEX' as const, label: 'AMEX', color: 'text-purple-600', bgColor: 'bg-purple-50 dark:bg-purple-950/20' },
+  { key: 'internationalDays' as const, cardType: 'INTERNATIONAL' as const, label: 'Internacional', color: 'text-orange-600', bgColor: 'bg-orange-50 dark:bg-orange-950/20' },
+  { key: 'otherDays' as const, cardType: 'OTHER' as const, label: 'Otro', color: 'text-muted-foreground', bgColor: 'bg-muted/50' },
 ]
 
 function getExampleDate(days: number, isBusinessDays: boolean): string {
   const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
-  // Assume transaction on Monday
-  const txDay = 1 // Monday
-
-  if (isBusinessDays) {
-    let depositDay = txDay + days
-    // Skip weekends
-    while (depositDay > 5) depositDay += 2
-    if (depositDay > 7) depositDay -= 7
-    return `Tx ${dayNames[txDay]} → Depósito ${dayNames[depositDay]}`
+  // Una venta en lunes. Se avanza día por día: con 5 días hábiles o más, la cuenta de antes nunca terminaba y congelaba la página.
+  let deposito = 1
+  for (let faltan = days; faltan > 0; ) {
+    deposito = (deposito + 1) % 7
+    if (!isBusinessDays || (deposito !== 0 && deposito !== 6)) faltan--
   }
-
-  const depositDay = (txDay + days) % 7
-  return `Tx ${dayNames[txDay]} → Depósito ${dayNames[depositDay]}`
+  return `Tx Lun → Depósito ${dayNames[deposito]}`
 }
 
 /** Local input that allows free typing + validates on blur */
@@ -97,6 +92,11 @@ export const SettlementStep: React.FC<SettlementStepProps> = ({ state, dispatch 
       data: { ...settlement, [field]: value },
     })
   }
+  /** El corte y el tipo de días generales valen para las cinco: también cambian los de las tarjetas que tenían el suyo. */
+  const handleGeneral = (cambio: Partial<Corte>) => {
+    const propios = Object.fromEntries(Object.entries(settlement.propios ?? {}).map(([t, c]) => [t, { ...c, ...cambio }]))
+    dispatch({ type: 'SET_SETTLEMENT', data: { ...settlement, ...cambio, propios } })
+  }
 
   return (
     <div className="space-y-6">
@@ -124,7 +124,7 @@ export const SettlementStep: React.FC<SettlementStepProps> = ({ state, dispatch 
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => handleChange('dayType', 'BUSINESS_DAYS')}
+                onClick={() => handleGeneral({ dayType: 'BUSINESS_DAYS' })}
                 className={cn(
                   'p-3 rounded-xl border-2 text-left transition-all text-sm',
                   settlement.dayType === 'BUSINESS_DAYS'
@@ -137,7 +137,7 @@ export const SettlementStep: React.FC<SettlementStepProps> = ({ state, dispatch 
               </button>
               <button
                 type="button"
-                onClick={() => handleChange('dayType', 'CALENDAR_DAYS')}
+                onClick={() => handleGeneral({ dayType: 'CALENDAR_DAYS' })}
                 className={cn(
                   'p-3 rounded-xl border-2 text-left transition-all text-sm',
                   settlement.dayType === 'CALENDAR_DAYS'
@@ -158,7 +158,7 @@ export const SettlementStep: React.FC<SettlementStepProps> = ({ state, dispatch 
               <Input
                 type="time"
                 value={settlement.cutoffTime}
-                onChange={e => handleChange('cutoffTime', e.target.value)}
+                onChange={e => handleGeneral({ cutoffTime: e.target.value })}
                 className="h-12 text-base"
               />
               <span className="text-xs text-muted-foreground whitespace-nowrap">
@@ -178,7 +178,8 @@ export const SettlementStep: React.FC<SettlementStepProps> = ({ state, dispatch 
 
           {CARD_TYPES.map(card => {
             const days = settlement[card.key]
-            const example = getExampleDate(days, settlement.dayType === 'BUSINESS_DAYS')
+            const corte = corteDe(settlement, card.cardType)
+            const example = getExampleDate(days, corte.dayType === 'BUSINESS_DAYS')
 
             return (
               <div
@@ -195,10 +196,13 @@ export const SettlementStep: React.FC<SettlementStepProps> = ({ state, dispatch 
                     onChange={v => handleChange(card.key, v)}
                   />
                   <span className="text-xs text-muted-foreground">
-                    {settlement.dayType === 'BUSINESS_DAYS' ? 'háb.' : 'cal.'}
+                    {corte.dayType === 'BUSINESS_DAYS' ? 'háb.' : 'cal.'}
                   </span>
                 </div>
-                <span className="text-xs text-muted-foreground">{example}</span>
+                <span className="text-xs text-muted-foreground">
+                  {example}
+                  {corte.cutoffTime !== settlement.cutoffTime && ` · corte ${corte.cutoffTime}`}
+                </span>
               </div>
             )
           })}

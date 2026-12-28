@@ -150,6 +150,7 @@ const plazo = (cardType: string, settlementDays: number) => ({
   settlementDayType: 'BUSINESS_DAYS',
   cutoffTime: '23:00',
   cutoffTimezone: 'America/Mexico_City',
+  effectiveFrom: '2026-01-01T00:00:00.000Z',
 })
 
 /** Organización ya configurada: costo, tarifa de organización (la vigente y una vieja todavía activa), plazos y una
@@ -174,6 +175,7 @@ const configurada = () => ({
           taxRate: '0.16',
           fixedCostPerTransaction: null,
           monthlyFee: null,
+          effectiveFrom: '2026-01-01T00:00:00.000Z',
         },
       ],
       settlementConfigs: [plazo('AMEX', 3), plazo('CREDIT', 1), plazo('DEBIT', 1), plazo('INTERNATIONAL', 3), plazo('OTHER', 2)],
