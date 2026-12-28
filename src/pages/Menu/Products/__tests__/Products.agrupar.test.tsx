@@ -5,7 +5,7 @@
  * Tarea 11: «Agrupar productos que ya tengo» (sugerencias y archivo de Shopify) y el aviso de sugerencias, también simulados.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -56,19 +56,25 @@ vi.mock('../components/VariantsMenu', () => ({
   ),
 }))
 vi.mock('../components/ProductGroupDialog', () => ({
-  ProductGroupDialog: (p: { open: boolean; groupId: string | null }) => (p.open ? <div data-testid="familia-abierta">{p.groupId}</div> : null),
+  ProductGroupDialog: (p: { open: boolean; groupId: string | null; onClose: () => void }) =>
+    p.open ? (
+      <>
+        <div data-testid="familia-abierta">{p.groupId}</div>
+        <button onClick={p.onClose}>cerrar-familia</button>
+      </>
+    ) : null,
 }))
 vi.mock('../components/GroupExistingDialog', () => ({
-  GroupExistingDialog: (p: { inicial: unknown; onDone: (groupId: string) => void }) => {
+  GroupExistingDialog: (p: { inicial: { members: { productId: string }[] }; onDone: (groupId: string, productIds: string[]) => void }) => {
     estables.inicial = p.inicial
-    return <button onClick={() => p.onDone('g9')}>agrupado</button>
+    return <button onClick={() => p.onDone('g9', p.inicial.members.map(m => m.productId))}>agrupado</button>
   },
 }))
 vi.mock('../components/GroupFromSourcesDialog', () => ({
-  GroupFromSourcesDialog: (p: { open: boolean; onClose: () => void; onDone: (groupId: string) => void }) =>
+  GroupFromSourcesDialog: (p: { open: boolean; onClose: () => void; onDone: (groupId: string, productIds: string[]) => void }) =>
     p.open ? (
       <div data-testid="fuentes-abiertas">
-        <button onClick={() => p.onDone('g7')}>fuentes-agrupado</button>
+        <button onClick={() => p.onDone('g7', ['t26'])}>fuentes-agrupado</button>
         <button onClick={p.onClose}>fuentes-cerrar</button>
       </div>
     ) : null,
@@ -167,27 +173,47 @@ describe('Products — elegir productos para agrupar', () => {
     expect(estables.inicial).toMatchObject({ members: [{ productId: 'x' }] })
   })
 
-  // Codex código r12 #1: la lista enseñaba la familia con su categoría y sus nombres de antes, sin decirlo.
-  it('🔴 recién agrupados, la lista de antes dice «Actualizando…» y no deja agrupar hasta que llega la nueva', async () => {
+  // Codex código r12 #1 y r13 #1 y #2. Cada producto recién agrupado ya es de su familia, aunque la lista que se ve sea la de antes: tocarlo la abre, y no
+  // se puede volver a elegir. Los demás productos no esperan a nadie, tampoco si llegan avisos y la lista se vuelve a pedir una y otra vez.
+  it('🔴 recién agrupados: «Actualizando…», sus filas abren la familia, y lo demás se puede agrupar sin esperar', async () => {
+    menu.getProducts.mockResolvedValue([
+      producto('t26', 'Tenis - Talla 26', { trackInventory: true, inventoryMethod: 'QUANTITY', availableQuantity: 5 }),
+      producto('x', 'Otro'),
+    ])
     const qc = pintar()
     await screen.findByText('Tenis - Talla 26')
     render(<>{estables.cabecera.actions}</>)
     fireEvent.click(screen.getByRole('button', { name: 'agrupar.elegir' }))
     fireEvent.click(casilla('Tenis - Talla 26'))
     fireEvent.click(screen.getByRole('button', { name: 'agrupar.agruparComo' }))
-    let llega: (x: unknown) => void = () => undefined
-    menu.getProducts.mockReturnValueOnce(new Promise(r => (llega = r)))
+    menu.getProducts.mockReturnValue(new Promise(() => undefined))
     act(() => void qc.invalidateQueries({ queryKey: ['products', 'v1'] })) // lo que hace el diálogo, que aquí se simula
     fireEvent.click(screen.getByRole('button', { name: 'agrupado' }))
     expect(await screen.findByText('updating', undefined, { timeout: 2_000 })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'agrupar.elegir' }))
-    fireEvent.click(casilla('Tenis - Talla 26'))
-    expect(screen.getByRole('button', { name: 'agrupar.agruparComo' })).toBeDisabled()
-    await act(async () => llega([producto('t26', 'Tenis · 26', { productGroupId: 'g9', productGroupName: 'Tenis' }), producto('x', 'Otro')]))
-    await screen.findByText('agrupar.elegidos:0')
-    expect(screen.queryByText('updating')).toBeNull()
+
+    const abre = (que: () => void) => {
+      fireEvent.click(screen.getByRole('button', { name: 'cerrar-familia' }))
+      expect(screen.queryByTestId('familia-abierta')).toBeNull()
+      que()
+      expect(screen.getByTestId('familia-abierta')).toHaveTextContent('g9')
+    }
+    const fila = () => screen.getByText('Tenis - Talla 26').closest('tr')!
+    abre(() => fireEvent.click(screen.getByText('Tenis - Talla 26')))
+    abre(() => fireEvent.click(within(fila()).getByText('5')))
+    fireEvent.pointerDown(within(fila()).getByRole('button', { name: 'modifiers.actions.openMenu' }), { button: 0, ctrlKey: false })
+    expect((await screen.findAllByRole('menuitem')).map(x => x.textContent)).toEqual(['lista.editarFamilia'])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'agrupar.elegir', hidden: true }))
+    expect(casilla('Tenis - Talla 26')).toBeDisabled()
     fireEvent.click(casilla('Otro'))
+    for (let i = 0; i < 3; i++) act(() => void qc.invalidateQueries({ queryKey: ['products', 'v1'] })) // otra persona cambia otros productos
     expect(screen.getByRole('button', { name: 'agrupar.agruparComo' })).toBeEnabled()
+
+    menu.getProducts.mockResolvedValue([producto('t26', 'Tenis · 26', { productGroupId: 'g9', productGroupName: 'Tenis' }), producto('x', 'Otro')])
+    await act(() => qc.invalidateQueries({ queryKey: ['products', 'v1'] }))
+    await waitFor(() => expect(screen.queryByText('updating')).toBeNull())
+    expect(screen.queryByText('Tenis - Talla 26')).toBeNull()
   })
 
   it('una relectura que nadie de aquí provocó (una venta movió existencias) no dice nada', async () => {

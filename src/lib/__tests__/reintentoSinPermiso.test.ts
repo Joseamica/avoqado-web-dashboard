@@ -82,6 +82,24 @@ describe('leerConPlazoTotal (Codex r17 #7: 30 s en total, no por intento)', () =
   })
 })
 
+// Codex código r13 #3: con 0, 0.5 y 1.5 s se rendía ante una caída de 2 s que el panel siempre había superado solo.
+it('🔴 insiste hasta los 3 s, como antes: a los 0, 1 y 3 s', async () => {
+  vi.useFakeTimers()
+  try {
+    const t0 = Date.now()
+    const cuando: number[] = []
+    const p = leerConPlazoTotal(async () => {
+      cuando.push(Date.now() - t0)
+      throw { response: { status: 503 } }
+    })().catch(e => e)
+    await vi.runAllTimersAsync()
+    expect(await p).toEqual({ response: { status: 503 } })
+    expect(cuando).toEqual([0, 1_000, 3_000])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 describe('leerConPlazoTotal en D25 (hz:a3cf9914:D25, dirección A)', () => {
   it('un 503 pasajero se reintenta DENTRO del plazo total y la lectura buena llega; el peor caso no pasa de 30 s', async () => {
     let reloj = 0

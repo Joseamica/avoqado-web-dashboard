@@ -6,7 +6,7 @@ import { useDebounce } from './useDebounce'
 import { commissionKeys } from './useCommissions'
 import { esPayOverviewDe } from './useRh'
 import { staffPayService } from '@/services/staffPay.service'
-import type { AjusteClaseInput, AjusteManualInput, AjustePreviewQuery, CeldaDto, LiquidarInput, PreviewLiquidacionDto } from '@/types/staffPay'
+import type { AjusteClaseInput, AjusteManualInput, AjustePreviewQuery, CeldaDto, LiquidarInput, PreviewLiquidacionDto, ReportePeriodoDto } from '@/types/staffPay'
 import type { ReglasPayload } from '@/pages/StaffPay/reglas'
 import { marcarViejas, useConVieja } from '@/lib/lecturaVieja'
 import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
@@ -53,7 +53,7 @@ export function useStaffPayTables(enabled = true) {
 export function useStaffPayReport(p: { offset: number; limit: number; sede?: string; fecha?: string }, enabled = true) {
   const { venueId } = useCurrentVenue()
   const queryKey = [...staffPayKeys.report(venueId), p]
-  const q = useQuery({
+  const q = useQuery<ReportePeriodoDto>({
     queryKey,
     queryFn: leerConPlazoTotal(c => staffPayService.report(venueId!, p, c)),
     enabled: !!venueId && enabled,

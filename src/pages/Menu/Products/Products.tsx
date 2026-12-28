@@ -126,15 +126,17 @@ function FechaActualizada({ value }: { value: string }) {
 
 // «Elegir para agrupar»: casillas PROPIAS (la selección interna de DataTable se borra cuando cambian los datos). Lo elegido se guarda
 // con el producto en la mano al elegirlo, en orden; la casilla lo lee de este contexto para no remontar las celdas en cada clic.
-const ElegidosParaAgrupar = createContext<{ elegidos: Map<string, Product>; alternar: (p: Product) => void }>({
+const ElegidosParaAgrupar = createContext<{ elegidos: Map<string, Product>; alternar: (p: Product) => void; sePuede: (p: Product) => boolean }>({
   elegidos: new Map(),
   alternar: () => {},
+  sePuede: esAgrupable,
 })
+const NINGUNO: ReadonlyMap<string, string> = new Map()
 
 function CasillaParaAgrupar({ producto }: { producto: FilaProducto }) {
   const { t } = useTranslation('variants')
-  const { elegidos, alternar } = useContext(ElegidosParaAgrupar)
-  const agrupable = esAgrupable(producto)
+  const { elegidos, alternar, sePuede } = useContext(ElegidosParaAgrupar)
+  const agrupable = sePuede(producto)
   return (
     <span className="flex" title={agrupable ? undefined : t('agrupar.noAgrupable')} onClick={e => e.stopPropagation()}>
       <Checkbox
@@ -213,7 +215,14 @@ export default function Products() {
       return siguiente
     })
   }, [])
-  const seleccionParaAgrupar = useMemo(() => ({ elegidos, alternar: alternarElegido }), [elegidos, alternarElegido])
+  // Producto recién agrupado → su familia, hasta que llega la lista nueva: la que se ve todavía lo enseña suelto. Todo lo que se toca de él abre su familia y
+  // no se vuelve a elegir; los demás productos no esperan (hz:fefe1a4f:D4).
+  const [recienAgrupados, setRecienAgrupados] = useState(NINGUNO)
+  const sePuedeAgrupar = useCallback((p: Product) => esAgrupable(p) && !recienAgrupados.has(p.id), [recienAgrupados])
+  const seleccionParaAgrupar = useMemo(
+    () => ({ elegidos, alternar: alternarElegido, sePuede: sePuedeAgrupar }),
+    [elegidos, alternarElegido, sePuedeAgrupar],
+  )
   const salirDeAgrupar = useCallback(() => {
     setModoAgrupar(false)
     setElegidos(new Map())
@@ -356,19 +365,17 @@ export default function Products() {
     isLoading,
     dataUpdatedAt: _dataUpdatedAt,
   } = listQuery
-  // Recién agrupado y hasta que llega la lista nueva se dice «Actualizando…» (hz:fefe1a4f:D4). Las relecturas que provoca una venta, no.
-  const [recienAgrupado, setRecienAgrupado] = useState(false)
   useEffect(() => {
-    if (!listQuery.vieja) setRecienAgrupado(false)
+    if (!listQuery.vieja) setRecienAgrupados(NINGUNO)
   }, [listQuery.vieja])
-  const alAgrupar = (groupId: string) => {
-    setRecienAgrupado(true)
+  const alAgrupar = (groupId: string, productIds: string[]) => {
+    setRecienAgrupados(antes => new Map([...antes, ...productIds.map(id => [id, groupId] as const)]))
     setFamiliaAbierta(groupId)
   }
   // Lo elegido, como está ahora en la lista: mientras tanto alguno pudo volverse variante de otra familia.
   const elegidosDeAhora = useMemo(
-    () => [...elegidos.keys()].flatMap(id => products?.find(p => p.id === id && esAgrupable(p)) ?? []),
-    [elegidos, products],
+    () => [...elegidos.keys()].flatMap(id => products?.find(p => p.id === id && sePuedeAgrupar(p)) ?? []),
+    [elegidos, products, sePuedeAgrupar],
   )
 
   // ✅ REAL-TIME: Listen to menu/inventory socket events for automatic badge updates
@@ -557,14 +564,14 @@ export default function Products() {
 
   // Una variante (o su familia) se edita en la familia; un producto suelto sigue abriendo el asistente.
   const abrirProducto = useCallback((p: FilaProducto) => {
-    const groupId = p.__familia?.groupId ?? p.productGroupId
+    const groupId = p.__familia?.groupId ?? p.productGroupId ?? recienAgrupados.get(p.id)
     if (groupId) {
       setFamiliaAbierta(groupId)
       return
     }
     setEditProductId(p.id)
     setEditWizardOpen(true)
-  }, [])
+  }, [recienAgrupados])
 
   const cerrarFamilia = useCallback(() => {
     setFamiliaAbierta(null)
@@ -858,6 +865,7 @@ export default function Products() {
           <InventoryBadge
             product={product}
             onClick={() => {
+              if (recienAgrupados.has(product.id)) return abrirProducto(product)
               setSelectedProduct(product)
               setIsInventoryModalOpen(true)
             }}
@@ -968,7 +976,7 @@ export default function Products() {
       cell: ({ row }) => {
         const product = row.original
 
-        if (product.__familia) {
+        if (product.__familia || recienAgrupados.has(product.id)) {
           return (
             <PermissionGate permission="menu:update">
               <DropdownMenu modal={false}>
@@ -1074,7 +1082,7 @@ export default function Products() {
         )
       },
     },
-  ], [hasChatbot, t, tCommon, tV, imageErrors, cambiarActivo, fullBasePath, abrirProducto])
+  ], [hasChatbot, t, tCommon, tV, imageErrors, cambiarActivo, fullBasePath, abrirProducto, recienAgrupados])
 
   const variantesDesplegadas = useCallback(
     (fila: FilaProducto) => {
@@ -1117,14 +1125,14 @@ export default function Products() {
   // Mientras se elige, tocar la fila marca su casilla (sólo si se puede agrupar); fuera de ese modo abre el producto, como siempre.
   const tocarFila = useCallback(
     (p: FilaProducto) => {
-      if (esAgrupable(p)) alternarElegido(p)
+      if (sePuedeAgrupar(p)) alternarElegido(p)
     },
-    [alternarElegido],
+    [alternarElegido, sePuedeAgrupar],
   )
 
   return (
     <div className="p-4">
-      {(recienAgrupado || modoAgrupar) && <Actualizando query={listQuery} flotante />}
+      {recienAgrupados.size > 0 && <Actualizando query={listQuery} flotante />}
       {/* IVA por producto (6b, §5.5): aviso fijo de aparatos viejos, sólo con el IVA encendido. Vive en la página, no en el diálogo. */}
       <AvisoAparatosIva venueId={venueId!} className="mb-4" />
 
@@ -1336,7 +1344,7 @@ export default function Products() {
       />
 
       {modoAgrupar && (
-        <ProductSelectionBar count={elegidosDeAhora.length} vieja={listQuery.vieja} onAgrupar={abrirAgrupar} onCancelar={salirDeAgrupar} />
+        <ProductSelectionBar count={elegidosDeAhora.length} onAgrupar={abrirAgrupar} onCancelar={salirDeAgrupar} />
       )}
       {agrupando && (
         <GroupExistingDialog
@@ -1344,10 +1352,10 @@ export default function Products() {
           onClose={() => setAgrupando(null)}
           venueId={venueId!}
           inicial={agrupando}
-          onDone={groupId => {
+          onDone={(groupId, productIds) => {
             setAgrupando(null)
             salirDeAgrupar()
-            alAgrupar(groupId)
+            alAgrupar(groupId, productIds)
           }}
         />
       )}

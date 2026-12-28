@@ -184,6 +184,6 @@ it('🔴 toda lectura que apaga botones se rinde sola: va con `leerConPlazoTotal
     .map(f => ({ f: path.basename(f), s: fs.readFileSync(f, 'utf8') }))
     .filter(({ s }) => veces(s, 'useConVieja(') > veces(s, 'leerConPlazoTotal('))
     .map(({ f }) => f)
-  // La lista de Productos baja el catálogo entero: en una tienda grande puede tardar más de 30 s. Sólo apaga «Agrupar como variantes».
+  // La lista de Productos baja el catálogo entero: en una tienda grande puede tardar más de 30 s. No apaga ningún botón.
   expect(sinPlazo).toEqual(['Products.tsx'])
 })
