@@ -45,7 +45,7 @@ import { VenuePricingStep } from './wizard-steps/VenuePricingStep'
 import { SettlementStep } from './wizard-steps/SettlementStep'
 import { VenueOverridesStep } from './wizard-steps/VenueOverridesStep'
 import { SummaryStep } from './wizard-steps/SummaryStep'
-import { costoDe, formularioDePlazos, mismoPlazo, plazosPorTarjeta, round4, TARJETAS, vigente, type Corte, type Tarjeta } from './wizardDatos'
+import { costoDe, costoVacio, formularioDePlazos, mismoPlazo, plazosPorTarjeta, round4, TARJETAS, vigente, type Corte, type Tarjeta } from './wizardDatos'
 
 // ===== TYPES =====
 
@@ -231,10 +231,6 @@ function iguales<T>(a: T | undefined, b: T | undefined, llaves: readonly (keyof 
 /** ¿Misma tarifa? El IVA cuenta: «sin definir» (`null`) no es «incluido» (`true`) ni «más IVA» (`false`). */
 export const mismaTarifa = (a?: PricingData, b?: PricingData) => iguales(a, b, LLAVES_DE_TARIFA)
 
-/** «Costos» siembra ceros cuando la cuenta no tiene costo. Sin ningún importe no es un costo, aunque se haya tocado el IVA. */
-const costoVacio = (c: CostStructureData) =>
-  !c.debitRate && !c.creditRate && !c.amexRate && !c.internationalRate && !c.fixedCostPerTransaction && !c.monthlyFee
-
 /** Lo que el asistente leyó del servidor: «Guardar» sólo escribe lo que difiere de esto, y nada si el servidor ya cambió. */
 interface Cargado {
   costo: Record<string, CostStructureData>
@@ -266,6 +262,7 @@ function fotoDe(resumen: any): Cargado {
   }
   return foto
 }
+class AlguienLoCambio extends Error {}
 /** Terminales y tarifas en un texto, para saber si alguien las cambió. */
 const huella = (f: Cargado) => JSON.stringify([[...f.asignadas].sort(), f.tarifaOrg, Object.entries(f.sucursales).sort()])
 
@@ -697,43 +694,39 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
 
         // Si otra persona (u otra ventana) cambió algo desde que se leyó, no se escribe nada: el formulario manda registros
         // completos y le regresaría lo suyo (Codex r4 #2 y #3).
-        guardando = 'la revisión antes de guardar'
-        const [proveedores, resumenDeHoy, plazosDeHoy, ...costosDeHoy] = await Promise.all([
-          paymentProviderAPI.getAllPaymentProviders(),
-          paymentProviderAPI.getPaymentSetupSummary('organization', context.organizationId),
-          plazosCambiados.length > 0 ? getSettlementConfigurations({ merchantAccountId: primary.merchantId }) : null,
-          ...costosPorEscribir.map(m => paymentProviderAPI.getProviderCostStructures({ merchantAccountId: m.merchantId, active: true })),
-        ])
-        const cambiaron =
-          huella(fotoDe(resumenDeHoy)) !== huella(leido) ||
-          (plazosDeHoy && JSON.stringify(plazosDe(primary.merchantId, plazosDeHoy)) !== JSON.stringify(plazosAntes)) ||
-          costosPorEscribir.some(({ merchantId }, i) => {
-            const hoy = vigente(costosDeHoy[i])
-            return JSON.stringify(hoy && costoDe(hoy)) !== JSON.stringify(leido.costo[merchantId])
-          })
-        if (cambiaron) {
-          toast({
-            variant: 'destructive',
-            duration: 20_000,
-            title: 'No se guardó nada',
-            description:
-              'Alguien cambió esta configuración mientras la tenías abierta. Volvemos a leer lo que hay ahora: revísalo y captura otra vez lo tuyo.',
-          })
-          releerTodo()
-          return
+        const nadieLoCambio = async () => {
+          const [resumenDeHoy, plazosDeHoy, ...costosDeHoy] = await Promise.all([
+            paymentProviderAPI.getPaymentSetupSummary('organization', context.organizationId),
+            plazosCambiados.length > 0 ? getSettlementConfigurations({ merchantAccountId: primary.merchantId }) : null,
+            ...costosPorEscribir.map(m => paymentProviderAPI.getProviderCostStructures({ merchantAccountId: m.merchantId, active: true })),
+          ])
+          if (
+            huella(fotoDe(resumenDeHoy)) !== huella(leido) ||
+            (plazosDeHoy && JSON.stringify(plazosDe(primary.merchantId, plazosDeHoy)) !== JSON.stringify(plazosAntes)) ||
+            costosPorEscribir.some(({ merchantId }, i) => {
+              const hoy = vigente(costosDeHoy[i])
+              return JSON.stringify(hoy && costoDe(hoy)) !== JSON.stringify(leido.costo[merchantId])
+            })
+          ) {
+            throw new AlguienLoCambio()
+          }
         }
+        guardando = 'la revisión antes de guardar'
+        const proveedores = await paymentProviderAPI.getAllPaymentProviders()
 
         // 1. Create/update OrganizationPaymentConfig FIRST, through the position lock (tarifa al comercio, paso 1): if the
         // server asks to confirm and the operator cancels (or it fails), NOTHING else is written — no terminal is touched.
         guardando = 'las cuentas de la organización'
         await run(
-          pc =>
-            setOrganizationPaymentConfig(context.organizationId, {
+          async pc => {
+            await nadieLoCambio() // también al confirmar: el diálogo pudo quedarse abierto un buen rato (Codex r5 #1)
+            return setOrganizationPaymentConfig(context.organizationId, {
               primaryAccountId: primary.merchantId,
               secondaryAccountId: state.merchants.secondary?.merchantId,
               tertiaryAccountId: state.merchants.tertiary?.merchantId,
               positionConfirmations: pc,
-            }),
+            })
+          },
           // The accounts this screen shows are the org config it loaded.
           seenAtFill.current,
         )
@@ -930,7 +923,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       }
 
       const conservadas = conservan.length
-        ? ` Se dejó la cuenta que ya tenían en ${[...new Set(conservan)].join(', ')}: no tienen asignada ninguna de las elegidas.`
+        ? ` Se dejó la cuenta que ya tenían en ${[...new Set(conservan)].join(', ')}: no les queda ninguna de las cuentas elegidas que funcione en su marca.`
         : ''
       if (sinAsignar.length > 0) {
         toast({
@@ -942,7 +935,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       } else {
         toast({
           title: 'Configuración guardada',
-          description: `Configuración de organización guardada. ${Object.values(state.venueOverrides).filter(v => v.enabled).length} sucursal(es) con tarifa personalizada.${conservadas}`,
+          description: `Lo que ves es lo que quedó guardado.${conservadas}`,
           ...(conservadas ? { duration: 20_000 } : {}),
         })
       }
@@ -951,6 +944,17 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       invalidarLasDemas()
     } catch (error: unknown) {
       if (isPositionConfirmCancel(error)) return
+      if (error instanceof AlguienLoCambio) {
+        toast({
+          variant: 'destructive',
+          duration: 20_000,
+          title: 'No se guardó nada',
+          description:
+            'Alguien cambió esta configuración mientras la tenías abierta. Volvemos a leer lo que hay ahora: revísalo y captura otra vez lo tuyo.',
+        })
+        releerTodo()
+        return
+      }
       console.error('Save error:', error)
       if (isStalePosition(error)) {
         queryClient.invalidateQueries({ queryKey: ['payment-setup-summary'] })

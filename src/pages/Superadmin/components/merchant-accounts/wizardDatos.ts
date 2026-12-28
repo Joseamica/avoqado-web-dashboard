@@ -24,6 +24,10 @@ export const costoDe = (c: any): CostStructureData => ({
   monthlyFee: Number(c.monthlyFee || 0),
 })
 
+/** «Costos» siembra ceros cuando la cuenta no tiene costo. Sin ningún importe no es un costo, aunque se haya tocado el IVA. */
+export const costoVacio = (c: CostStructureData) =>
+  !c.debitRate && !c.creditRate && !c.amexRate && !c.internationalRate && !c.fixedCostPerTransaction && !c.monthlyFee
+
 /** Las cinco tarjetas de los plazos y el campo del asistente con sus días. */
 export const TARJETAS = [
   { cardType: 'DEBIT', key: 'debitDays' },

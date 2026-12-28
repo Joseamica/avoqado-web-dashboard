@@ -11,7 +11,7 @@ import {
   Store,
 } from 'lucide-react'
 import type { WizardState, WizardContext } from '../PaymentSetupWizard'
-import { corteDe, TARJETAS } from '../wizardDatos'
+import { corteDe, costoVacio, TARJETAS } from '../wizardDatos'
 
 interface SummaryStepProps {
   state: WizardState
@@ -30,7 +30,9 @@ function getMarginColor(margin: number): string {
 
 export const SummaryStep: React.FC<SummaryStepProps> = ({ state, context, plazosLeidos }) => {
   const primaryMerchantId = state.merchants.primary?.merchantId
-  const primaryCost = primaryMerchantId ? state.costStructures[primaryMerchantId] : null
+  const costo = primaryMerchantId ? state.costStructures[primaryMerchantId] : null
+  // Los ceros que siembra «Costos» no son un costo: el margen sería falso.
+  const primaryCost = costo && !(costo.mode === 'new' && costoVacio(costo)) ? costo : null
   const primaryPricing = state.pricing.PRIMARY
 
   const terminalCount = Object.values(state.terminalAssignments).reduce((sum, ids) => sum + ids.length, 0)

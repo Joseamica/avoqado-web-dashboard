@@ -6,6 +6,7 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { AxiosError, AxiosHeaders } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const red = vi.hoisted(() => ({
@@ -34,6 +35,8 @@ const red = vi.hoisted(() => ({
   cerrado: 0,
   /** La lista de cuentas no se puede leer. */
   sinCuentas: false,
+  /** El candado de posiciones pide confirmar la próxima vez. */
+  pideConfirmar: false,
   /** El resumen de la organización no se puede leer. */
   sinRed: false,
   avisos: [] as Array<{ title?: string; description?: string; variant?: string }>,
@@ -92,7 +95,13 @@ vi.mock('@/services/paymentProvider.service', () => {
   }
 })
 vi.mock('@/services/superadmin-organizations.service', () => ({
-  setOrganizationPaymentConfig: async () => ({ success: true }),
+  setOrganizationPaymentConfig: async () => {
+    if (red.pideConfirmar) {
+      red.pideConfirmar = false
+      throw pideConfirmar()
+    }
+    return { success: true }
+  },
   setOrganizationPricing: async (...a: any[]) => {
     red.llamadas.push(['setOrganizationPricing', ...a])
     return { success: true }
@@ -147,6 +156,33 @@ vi.mock('../wizard-steps/MerchantStep', () => ({
 
 import { PaymentSetupWizard } from '../PaymentSetupWizard'
 
+const pideConfirmar = () =>
+  new AxiosError('400', 'ERR_BAD_REQUEST', undefined, undefined, {
+    status: 400,
+    statusText: 'Bad Request',
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+    data: {
+      code: 'CONFIRMAR_POSICION',
+      details: {
+        positions: [
+          {
+            slot: 'TERTIARY',
+            label: 'Terciaria',
+            accountChanges: true,
+            currentAccount: { id: 'acc-3', name: 'Cuenta 3', providerCode: 'BLUMON' },
+            nextAccount: null,
+            pricing: null,
+            pricingFingerprint: 'SIN_TARIFA',
+            inheritingTerminals: { total: 1, byBrand: { PAX: 1 }, losingAccount: 1 },
+            needs: { previousAccountId: true, nextAccountId: false, rate: false, inheritingTerminals: true },
+            problems: ['FALTA_TERMINALES'],
+          },
+        ],
+      },
+    },
+  })
+
 const AYER = '2026-01-01T00:00:00.000Z'
 const FUTURO = '2099-01-01T00:00:00.000Z'
 const costo = (id: string, debito: number, extra: Record<string, unknown> = {}) => ({
@@ -197,15 +233,15 @@ const organizacion = () => ({
   venuePricingStructures: [],
 })
 
-async function abrir({ esperar = true } = {}) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+async function abrir({ esperar = true, client = new QueryClient({ defaultOptions: { queries: { retry: false } } }) } = {}) {
+  const pantalla = render(
     <QueryClientProvider client={client}>
       <PaymentSetupWizard open onClose={() => (red.cerrado += 1)} context={{ organizationId: 'org-1', orgName: 'Org Uno' }} />
     </QueryClientProvider>,
   )
   const guardar = await screen.findByRole('button', { name: /Guardar/ })
   if (esperar) await waitFor(() => expect(guardar).not.toBeDisabled())
+  return pantalla
 }
 async function ir(paso: string) {
   await act(async () => {
@@ -243,6 +279,7 @@ beforeEach(() => {
   red.pierde = null
   red.sinRed = red.sinCuentas = false
   red.cerrado = 0
+  red.pideConfirmar = false
   red.alEscribir = {}
   red.espera = red.esperaResumen = red.esperaPlazos = null
   red.proveedor = {}
@@ -342,7 +379,9 @@ describe('Wizard de Pagos · terminales', () => {
     red.proveedor = { 'acc-1': 'prov-angel' }
     red.resumen.terminals = [{ ...T1, assignedMerchantIds: ['acc-1', 'acc-vieja'] }] // PAX con una de AngelPay y una de Blumon
     await abrir()
-    expect((await guardar()).description).toContain('Se dejó la cuenta que ya tenían')
+    const { description } = await guardar()
+    expect(description).toContain('Se dejó la cuenta que ya tenían')
+    expect(description).toContain('no les queda ninguna de las cuentas elegidas que funcione en su marca') // sí tiene una elegida (r5 #4)
     expect(hechas('removeMerchantFromTerminal')).toEqual([])
   })
 
@@ -764,6 +803,42 @@ describe('Wizard de Pagos · otra persona lo cambió mientras estaba abierto', (
     ])
   })
 
+  it('r5 #1: también si lo cambió mientras el diálogo de confirmar estaba abierto', async () => {
+    await abrir()
+    await ir('Costos')
+    fireEvent.change(await debitoDe('Cuenta 2'), { target: { value: '2.4' } })
+    red.pideConfirmar = true
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Guardar/ }))
+    })
+    await screen.findByText('Confirma el cambio de cuenta')
+    red.costos['acc-2'] = [costo('cs-2', 1.6, { creditRate: '0.033' })]
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Entiendo lo de las terminales' }))
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('position-confirm-ok'))
+    })
+    await waitFor(() => expect(red.avisos.map(a => a.title)).toEqual(['No se guardó nada']))
+    expect(red.llamadas).toEqual([])
+  })
+
+  it('r5 #2: al reabrir el asistente, «Costos» enseña lo de ahora y no lo que quedó en memoria', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const primera = await abrir({ client })
+    fireEvent.click(screen.getByRole('button', { name: 'sólo acc-3' }))
+    red.costos['acc-3'] = [costo('cs-3', 1.4)]
+    await ir('Costos')
+    expect((await debitoDe('Cuenta 3')).value).toBe('1.4')
+    primera.unmount()
+    await act(() => new Promise(r => setTimeout(r, 10)))
+    red.costos['acc-3'] = [costo('cs-3', 2.2)]
+    await abrir({ client })
+    fireEvent.click(screen.getByRole('button', { name: 'sólo acc-3' }))
+    await ir('Costos')
+    expect((await debitoDe('Cuenta 3')).value).toBe('2.2')
+    fireEvent.change(await debitoDe('Cuenta 3'), { target: { value: '2.5' } })
+    expect((await guardar()).title).toBe('Configuración guardada')
+  })
+
   it('el plazo de crédito', async () => {
     red.plazos['acc-1'] = [plazo('DEBIT', 1)]
     await abrir()
@@ -791,7 +866,12 @@ it('r4 #5: «Resumen» enseña la tarifa que va a crear aunque la cuenta no teng
   red.resumen.pricingStructures = []
   await abrir()
   await ir('Resumen')
-  expect((screen.getByText('Débito').closest('.grid') as HTMLElement).textContent).toBe('Débito—2.20%—')
+  const debito = () => (screen.getByText('Débito').closest('.grid') as HTMLElement).textContent
+  expect(debito()).toBe('Débito—2.20%—')
+  await ir('Costos') // siembra ceros
+  await debitoDe('Cuenta 1')
+  await ir('Resumen')
+  expect(debito()).toBe('Débito—2.20%—') // r5 #3: no «0.00%» con un margen inventado
   await guardar()
   expect(hechas('setOrganizationPricing')[0][2]).toMatchObject({ debitRate: expect.closeTo(0.022, 10) })
 })

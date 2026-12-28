@@ -123,6 +123,7 @@ function MerchantCostCard({
     queryKey: ['cost-structures', merchantId],
     queryFn: () => paymentProviderAPI.getProviderCostStructures({ merchantAccountId: merchantId, active: true }),
     enabled: !!merchantId,
+    gcTime: 0, // al reabrir el asistente nunca se llena con una lectura vieja (Codex r5 #2)
   })
 
   // El que rige hoy; uno programado para después no es el costo de hoy (na86e4ce).
