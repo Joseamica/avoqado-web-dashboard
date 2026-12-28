@@ -56,6 +56,7 @@ interface AuthContextType {
   checkModuleAccess: (moduleCode: string) => boolean // VenueModule (configurable modules like SERIALIZED_INVENTORY)
   getVenueBySlug: (slug: string) => Venue | null // Nueva función para obtener venue por slug
   getVenueBasePath: (venue: Venue | SessionVenue) => string // Returns /wl/venues/:slug or /venues/:slug based on WHITE_LABEL_DASHBOARD module
+  getVenueDefaultPage: (venue: Venue | SessionVenue) => string // 'home', o la primera del menú en una marca blanca sin Inicio
   allVenues: Venue[]
   staffInfo: any | null
   loginError: string | null // Error message for login failures
@@ -1200,6 +1201,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     checkModuleAccess,
     getVenueBySlug,
     getVenueBasePath,
+    getVenueDefaultPage,
     allVenues,
     staffInfo: { ...user, role: userRole },
     loginError,
