@@ -100,7 +100,7 @@ describe('GroupExistingDialog', () => {
     fireEvent.click(confirmar())
     await waitFor(() => expect(grupos.applyGroupExisting).toHaveBeenCalledWith('v1', cuerpo(), 'huella-1'))
     expect(grupos.applyGroupExisting.mock.calls[0][1]).toEqual(grupos.previewGroupExisting.mock.calls[0][1])
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9', ['p1', 'p2']))
     expect(invalidar).toHaveBeenCalledWith(LISTA)
     expect(avisos.toast).toHaveBeenCalledWith({ title: 'agrupar.listo:2:Tenis' })
   })
@@ -169,7 +169,7 @@ describe('GroupExistingDialog', () => {
     expect(screen.getByRole('button', { name: 'agrupar.agregarOpcion' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'agrupar.quitarProducto:Tenis - Talla 26' })).toBeDisabled()
     await act(async () => resolver({ groupId: 'g9', productIds: ['p1', 'p2'], categoryId: 'c1' }))
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9', ['p1', 'p2']))
   })
 
   it('🔴 mientras se aplica no se cierra ni ofrece «Descartar» («tus productos no cambian» no sería cierto); al terminar se cierra sin esperar la relectura (hz:fefe1a4f:D4)', async () => {
@@ -185,7 +185,7 @@ describe('GroupExistingDialog', () => {
 
     invalidar.mockReturnValue(new Promise(() => {}))
     await act(async () => resolver({ groupId: 'g9', productIds: ['p1', 'p2'], categoryId: 'c1' }))
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9', ['p1', 'p2']))
   })
 
   it('un problema local (falta un valor) no llama al server y dice cuál', async () => {
@@ -330,7 +330,7 @@ describe('GroupExistingDialog — «Desde Shopify» (bloque 5)', () => {
     await waitFor(() => expect(confirmar()).toBeEnabled())
     fireEvent.click(confirmar())
     await waitFor(() => expect(grupos.applyShopifyProposal).toHaveBeenCalledWith('v1', gid, { categoryId: 'c1' }, 'huella-2'))
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9', ['p1', 'p2']))
     expect(grupos.applyGroupExisting).not.toHaveBeenCalled()
   })
 
@@ -374,7 +374,7 @@ describe('GroupExistingDialog — «Desde Shopify» (bloque 5)', () => {
     expect(avisos.toast).not.toHaveBeenCalled()
     fireEvent.click(confirmar())
     await waitFor(() => expect(grupos.applyShopifyProposal).toHaveBeenLastCalledWith('v1', gid, {}, 'huella-2'))
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9', ['p1', 'p2']))
   })
 
   it('🔴 si el reintento tras el 409 falla, «Confirmar» queda apagado (no se manda la huella vieja)', async () => {

@@ -23,7 +23,7 @@ interface Props {
   onClose: () => void
   venueId: string
   /** El producto con variantes recién creado (el padre abre su ficha). */
-  onDone: (groupId: string) => void
+  onDone: (groupId: string, productIds: string[]) => void
 }
 
 type Pestana = 'sugerencias' | 'archivo' | 'shopify'
@@ -146,11 +146,11 @@ function DialogoAbierto({ onClose, venueId, onDone }: Props) {
           inicial={revisando.inicial}
           avisos={revisando.avisos}
           shopify={revisando.shopify}
-          onDone={groupId => {
+          onDone={(groupId, productIds) => {
             if (revisando.shopify) setDeShopify(n => n + 1)
             if (revisando.handle) setAgrupadas(prev => new Set(prev).add(revisando.handle!))
             setRevisando(null)
-            onDone(groupId)
+            onDone(groupId, productIds)
           }}
         />
       )}

@@ -35,14 +35,14 @@ vi.mock('../GroupExistingDialog', () => ({
     avisos?: string[]
     shopify?: unknown
     onClose: () => void
-    onDone: (groupId: string) => void
+    onDone: (groupId: string, productIds: string[]) => void
   }) => {
     revisado.inicial = p.inicial
     revisado.avisos = p.avisos
     revisado.shopify = p.shopify
     return (
       <div data-testid="agrupar-simulado">
-        <button onClick={() => p.onDone('g9')}>agrupado</button>
+        <button onClick={() => p.onDone('g9', ['p1'])}>agrupado</button>
         <button onClick={p.onClose}>cerrar-agrupar</button>
       </div>
     )
@@ -334,7 +334,7 @@ describe('GroupFromSourcesDialog — Archivo de Shopify', () => {
     expect(revisado.avisos).toEqual(['El SKU X aparece en dos filas', 'fuentes.noEncontrados:1: SKU-9'])
 
     await usuario.click(screen.getByRole('button', { name: 'agrupado' }))
-    expect(onDone).toHaveBeenCalledWith('g9')
+    expect(onDone).toHaveBeenCalledWith('g9', ['p1'])
     expect(screen.queryByTestId('agrupar-simulado')).not.toBeInTheDocument()
     expect(within(tarjeta).getByText('fuentes.agrupada')).toBeInTheDocument()
     expect(within(tarjeta).queryByRole('button', { name: 'fuentes.revisar' })).not.toBeInTheDocument()
@@ -574,7 +574,7 @@ describe('GroupFromSourcesDialog — Desde Shopify', () => {
     expect(revisado.shopify).toEqual({ shopifyProductId: gid(1), mode: 'CREATE', groupName: null })
     expect(revisado.inicial).toMatchObject({ name: 'Playera 1', members: [{ productId: 'p1a' }, { productId: 'p1b' }] })
     await usuario.click(screen.getByRole('button', { name: 'agrupado' }))
-    expect(onDone).toHaveBeenCalledWith('g9')
+    expect(onDone).toHaveBeenCalledWith('g9', ['p1'])
   })
 
   it('🔴 recién agrupada una, la lista de antes se ve pero no se usa ni crece hasta que llega la nueva (hz:fefe1a4f:D4)', async () => {

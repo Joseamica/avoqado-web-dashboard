@@ -3,8 +3,7 @@ import { Button } from '@/components/ui/button'
 import { MAX_VARIANTES } from '@/features/product-variants/combinations'
 
 /** Barra fija abajo mientras el dueño elige productos para convertirlos en variantes de uno nuevo. */
-export function ProductSelectionBar(p: { count: number; vieja?: boolean; onAgrupar: () => void; onCancelar: () => void }) {
-  const { count, onAgrupar, onCancelar } = p
+export function ProductSelectionBar({ count, onAgrupar, onCancelar }: { count: number; onAgrupar: () => void; onCancelar: () => void }) {
   const { t } = useTranslation('variants')
   const demasiados = count > MAX_VARIANTES
   return (
@@ -17,7 +16,7 @@ export function ProductSelectionBar(p: { count: number; vieja?: boolean; onAgrup
       <Button
         size="sm"
         className="rounded-full"
-        disabled={count === 0 || demasiados || p.vieja}
+        disabled={count === 0 || demasiados}
         onClick={onAgrupar}
         data-tour="products-group-confirm"
       >

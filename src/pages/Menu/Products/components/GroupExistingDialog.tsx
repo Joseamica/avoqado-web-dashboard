@@ -50,7 +50,7 @@ interface Props {
   avisos?: string[]
   /** Modo «Desde Shopify»: nombre, opciones y miembros de sólo lectura; en ADD sólo se ven los cambios de cada talla. */
   shopify?: OrigenShopify
-  onDone: (groupId: string) => void
+  onDone: (groupId: string, productIds: string[]) => void
 }
 
 /** La vista previa y el body EXACTO que la generó: «Confirmar» manda ese body con su huella (contrato §5). */
@@ -154,7 +154,7 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
     onSuccess: (r, v) => {
       void invalidar(venueId) // no se espera: lo de atrás se apaga hasta que se relee (hz:fefe1a4f:D4)
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: v.body.name }) })
-      onDone(r.groupId)
+      onDone(r.groupId, r.productIds)
     },
     onError: (error: unknown) => {
       if (codigoDelError(error) !== VENCIDA) return alFallar(t('agrupar.noAgrupado'))(error)
@@ -545,7 +545,7 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
     onSuccess: r => {
       void invalidar(venueId)
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: vista.data?.parent.name ?? inicial.name }) })
-      onDone(r.groupId)
+      onDone(r.groupId, r.productIds)
     },
     onError: (error: unknown) => {
       if (codigoDelError(error) !== VENCIDA) return alFallar(t('agrupar.noAgrupado'))(error)

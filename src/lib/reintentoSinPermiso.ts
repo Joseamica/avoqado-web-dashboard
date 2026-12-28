@@ -41,7 +41,7 @@ export function leerConPlazoTotal<T>(leer: (config: ConfigDeLectura) => Promise<
         // aquí cada reintento ya espera sólo lo que queda.
         return await leer({ timeout: Math.max(1, fin - ahora()), _retry: true, signal })
       } catch (error) {
-        const espera = 500 * 2 ** intento
+        const espera = 1_000 * 2 ** intento // a los 0, 1 y 3 s: lo que ya insistían las listas pesadas con `retry: 1` y el de api.ts
         const plazo = (error as { code?: string } | null)?.code === 'ECONNABORTED'
         // Cancelada por TanStack (nadie la mira o `cancelQueries`): no se reintenta.
         if (signal?.aborted || plazo || esDefinitivo(error) || intento >= 2 || fin - ahora() <= espera + 1_000) throw error

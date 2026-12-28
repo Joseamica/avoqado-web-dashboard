@@ -126,9 +126,9 @@ describe('useBusinessPanel', () => {
     vi.useFakeTimers()
     m.get.mockRejectedValue(new Error('503'))
     const { result } = montar()
-    await pasan(1_000)
+    await pasan(2_000)
     expect(result.current.estado).toBe('cargando')
-    await pasan(1_000)
+    await pasan(2_000)
     expect(result.current).toMatchObject({ panel: null, estado: 'caido', noSeActualizo: false })
     expect(m.get).toHaveBeenCalledTimes(3)
 

@@ -22,6 +22,7 @@ export function BotonReintentar({ query, className }: { query: EstadoDeCarga; cl
  * Tras guardar, los botones que parten de lo que se ve esperan a que se relea: si tarda, se dice por qué. Una relectura rápida no parpadea. Si falló o no
  * hay red, lo dice `AvisoDeCarga`: entre los dos, lo que está apagado siempre dice por qué. Una que va en camino no se ofrece cortar: se rinde sola.
  * `flotante`: encima de una lista larga (como hijo directo de su contenedor), pegado arriba sin moverla: quien guardó en la fila 55 no ve el encabezado.
+ * A 64 px: debajo de las pestañas del Menú y del encabezado de las ventanas, que si no lo tapan.
  */
 export function Actualizando({ query, className, flotante }: { query: EstadoDeCarga; className?: string; flotante?: boolean }) {
   const { t } = useTranslation('common')
@@ -50,7 +51,7 @@ export function Actualizando({ query, className, flotante }: { query: EstadoDeCa
       {!query.isFetching && <BotonReintentar query={query} />}
     </div>
   )
-  return flotante ? <div className="sticky top-2 z-10 m-0! flex h-0 items-start justify-center">{aviso}</div> : aviso
+  return flotante ? <div className="sticky top-16 z-10 m-0! flex h-0 items-start justify-center">{aviso}</div> : aviso
 }
 
 /**
