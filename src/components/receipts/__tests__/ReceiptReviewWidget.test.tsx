@@ -85,6 +85,17 @@ describe('ReceiptReviewWidget', () => {
     expect(window.location.href).toBe('https://ticket')
   })
 
+  it('dio 5, se perdió la respuesta y reintenta: también ve su botón de Google, sin otra consulta', async () => {
+    vi.mocked(axios.isAxiosError).mockReturnValue(true)
+    vi.mocked(axios.post).mockRejectedValue({
+      response: { status: 400, data: { code: 'REVIEW_ALREADY_SUBMITTED', details: { submittedRating: 5 } } },
+    })
+    await abrir({})
+    fireEvent.click(await estrella(5))
+    expect(await screen.findByText('receipt.review.googleCta')).toBeInTheDocument()
+    expect(axios.get).toHaveBeenCalledTimes(1)
+  })
+
   it('sin red avisa y deja intentar otra vez', async () => {
     vi.mocked(axios.post).mockRejectedValueOnce(new Error('Network Error'))
     await abrir({})
@@ -92,5 +103,49 @@ describe('ReceiptReviewWidget', () => {
     expect(await screen.findByText('receipt.review.error')).toBeInTheDocument()
     fireEvent.click(await estrella(5))
     await waitFor(() => expect(window.location.href).toBe(GOOGLE))
+  })
+
+  it('regresa el comprobante de la pregunta que leyó', async () => {
+    await abrir({ asked: 'firma.1' })
+    fireEvent.click(await estrella(5))
+    await waitFor(() => expect(axios.post).toHaveBeenCalled())
+    expect(vi.mocked(axios.post).mock.calls[0][1]).toMatchObject({ overallRating: 5, asked: 'firma.1' })
+  })
+
+  describe('con las otras preguntas del negocio', () => {
+    const extra = { extraQuestions: ['¿La comida?', '¿El servicio?'], asked: 'firma.2' }
+
+    it('salen todas juntas y 5 estrellas no se va a Google hasta tocar «Enviar»', async () => {
+      await abrir(extra)
+      fireEvent.click(await estrella(5))
+      expect(axios.post).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: '¿El servicio?: 2' }))
+      fireEvent.click(screen.getByText('receipt.review.submit'))
+      await waitFor(() => expect(window.location.href).toBe(GOOGLE))
+      expect(axios.post).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(axios.post).mock.calls[0][1]).toMatchObject({ overallRating: 5, asked: 'firma.2', answers: [null, 2] })
+    })
+
+    it('si sube a 5, no manda el comentario ni el nombre que ya no ve', async () => {
+      await abrir(extra)
+      fireEvent.click(await estrella(4))
+      fireEvent.change(screen.getByPlaceholderText('receipt.review.commentPlaceholder'), { target: { value: 'Tardaron' } })
+      fireEvent.change(screen.getByPlaceholderText('receipt.review.namePlaceholder'), { target: { value: 'Ana' } })
+      fireEvent.click(await estrella(5))
+      fireEvent.click(screen.getByText('receipt.review.submit'))
+      await waitFor(() => expect(axios.post).toHaveBeenCalled())
+      expect(vi.mocked(axios.post).mock.calls[0][1]).toMatchObject({ overallRating: 5, comment: null, customerName: null })
+    })
+
+    it('sin la principal no se puede enviar; con 1 a 4 además pide qué mejorar', async () => {
+      await abrir(extra)
+      fireEvent.click(await screen.findByRole('button', { name: '¿La comida?: 1' }))
+      expect(screen.queryByText('receipt.review.submit')).not.toBeInTheDocument()
+      fireEvent.click(await estrella(2))
+      expect(screen.getByPlaceholderText('receipt.review.commentPlaceholder')).toBeInTheDocument()
+      fireEvent.click(screen.getByText('receipt.review.submit'))
+      expect(await screen.findByText('receipt.review.thanksTitle')).toBeInTheDocument()
+      expect(vi.mocked(axios.post).mock.calls[0][1]).toMatchObject({ overallRating: 2, answers: [1, null] })
+    })
   })
 })

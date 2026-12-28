@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getDownloadURL, ref, uploadBytesResumable, deleteObject } from 'firebase/storage'
+import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage'
 import { storage } from '@/firebase'
 import { getCroppedImg } from '@/utils/cropImage'
 import { useToast } from './use-toast'
@@ -36,8 +36,6 @@ export function useImageUploader(
 
   const [uploading, setUploading] = useState(false)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
-  const [fileRef, setFileRef] = useState<any>(null)
-  const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null)
 
   // Para el recorte
   const [imageForCrop, setImageForCrop] = useState<string | null>(null)
@@ -51,8 +49,6 @@ export function useImageUploader(
     session.current += 1
     setUploading(false)
     setImageUrl(null)
-    setFileRef(null)
-    setExistingImageUrl(null)
     setImageForCrop(null)
     setCrop({ x: 0, y: 0 })
     setZoom(1)
@@ -61,10 +57,13 @@ export function useImageUploader(
 
   // Cuando se completa el recorte
   const cropSession = session.current
-  const onCropComplete = useCallback((_: any, croppedAreaPixelsValue: any) => {
-    if (cropSession !== session.current) return
-    setCroppedAreaPixels(croppedAreaPixelsValue)
-  }, [cropSession])
+  const onCropComplete = useCallback(
+    (_: any, croppedAreaPixelsValue: any) => {
+      if (cropSession !== session.current) return
+      setCroppedAreaPixels(croppedAreaPixelsValue)
+    },
+    [cropSession],
+  )
 
   // Al seleccionar el archivo, leemos y lo mostramos para recortar
   const handleFileUpload = (file: File) => {
@@ -110,6 +109,7 @@ export function useImageUploader(
     // hubiera hecho nada mal: el resultado era que no se podia subir NINGUNA foto normal.
     // El tope se aplica encogiendo la salida en getCroppedImg.
 
+    setUploading(true) // desde el toque: recortar tarda, y un segundo «Confirmar» subía la foto dos veces
     try {
       const croppedImage = await getCroppedImg(imageForCrop, croppedAreaPixels, { maxWidth, maxHeight })
       if (uploadSession !== session.current) return
@@ -120,7 +120,6 @@ export function useImageUploader(
       const fileName = `${assignedFileName}-${Date.now()}.jpg`
       const storageRef = ref(storage, `${basePath}/${fileName}`)
 
-      setUploading(true)
       const uploadTask = uploadBytesResumable(storageRef, blob)
       const onUploadError = (error: unknown) => {
         if (uploadSession !== session.current) return
@@ -147,7 +146,6 @@ export function useImageUploader(
             const downloadURL = await getDownloadURL(uploadTask.snapshot.ref)
             if (uploadSession !== session.current) return
             setImageUrl(downloadURL)
-            setFileRef(storageRef)
             setUploading(false)
             setImageForCrop(null)
           } catch (error) {
@@ -169,68 +167,13 @@ export function useImageUploader(
 
   // Initialize with existing image URL (for edit mode)
   const initializeWithExistingUrl = useCallback((url: string | null) => {
-    setExistingImageUrl(url)
     setImageUrl(url)
   }, [])
 
-  // Delete existing image from Firebase by URL
-  const deleteExistingImage = useCallback(async (url: string) => {
-    if (!url || !storage) return
-
-    try {
-      // Extract the path from the Firebase Storage URL
-      // URL format: https://firebasestorage.googleapis.com/v0/b/[bucket]/o/[encoded-path]?...
-      const urlObj = new URL(url)
-      const pathMatch = urlObj.pathname.match(/\/o\/(.+)$/)
-      if (pathMatch) {
-        const encodedPath = pathMatch[1].split('?')[0]
-        const path = decodeURIComponent(encodedPath)
-        const imageRef = ref(storage, path)
-        await deleteObject(imageRef)
-        console.log('✅ Old image deleted from Firebase:', path)
-      }
-    } catch (error) {
-      console.error('Error deleting existing image from Firebase:', error)
-      // Don't throw - the old image might already be deleted or URL might be invalid
-    }
-  }, [])
-
-  // Eliminar archivo de Firebase y limpiar estados
-  const handleFileRemove = useCallback(async () => {
-    const removalSession = session.current
-    // Delete newly uploaded image if exists
-    if (fileRef) {
-      try {
-        await deleteObject(fileRef)
-      } catch (error) {
-        console.error('Error removing file:', error)
-      }
-    }
-
-    // Delete existing image if it was initialized (edit mode)
-    if (existingImageUrl && existingImageUrl !== imageUrl) {
-      await deleteExistingImage(existingImageUrl)
-    } else if (imageUrl && !fileRef) {
-      // imageUrl exists but no fileRef means it's an existing URL
-      await deleteExistingImage(imageUrl)
-    }
-
-    if (removalSession !== session.current) return
-    setImageUrl(null)
-    setFileRef(null)
-    setExistingImageUrl(null)
-  }, [fileRef, existingImageUrl, imageUrl, deleteExistingImage])
-
-  // Handle replacing an existing image - delete old one first
-  const handleReplaceImage = useCallback(async (file: File) => {
-    // If there's an existing image, mark it for deletion
-    if (imageUrl) {
-      // Store the old URL to delete after successful upload
-      setExistingImageUrl(imageUrl)
-    }
-    // Proceed with new file upload
-    handleFileUpload(file)
-  }, [imageUrl, handleFileUpload])
+  // «Eliminar» sólo quita la foto del formulario; el archivo se queda en Firebase. Borrarlo aquí dejaba una imagen rota si la persona
+  // cancelaba después (hz:15ec4b14:D1), y otro producto puede usar la misma foto (una variante trae la del padre).
+  // ponytail: quedan archivos sueltos que nadie usa (ya pasaba al sustituir la foto); si pesan, que los limpie el SERVIDOR.
+  const handleFileRemove = useCallback(() => setImageUrl(null), [])
 
   return {
     // States
@@ -254,7 +197,5 @@ export function useImageUploader(
     handleFileRemove,
     resetImage,
     initializeWithExistingUrl,
-    handleReplaceImage,
-    deleteExistingImage,
   }
 }

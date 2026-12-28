@@ -14,21 +14,60 @@ interface ReviewStatus {
   googleReviewUrl: string | null
   /** La pregunta del negocio (Pro); sin ella, la de fábrica. */
   question?: string | null
+  /** Las que agregó el negocio (Pro): van todas en esta misma pantalla. */
+  extraQuestions?: string[]
+  /** Comprobante de las preguntas que se le mostraron: se regresa con las estrellas. */
+  asked?: string | null
   /** Con cuánto calificó ya, aquí o en la terminal. */
   submittedRating?: number | null
 }
 
 const API_BASE = import.meta.env.VITE_API_URL
 
+interface EstrellasProps {
+  valor: number
+  onChange: (v: number) => void
+  disabled: boolean
+  /** La pregunta, para el lector de pantalla; la principal se anuncia sólo con su número. */
+  de?: string
+  tamano: string
+}
+
+function Estrellas({ valor, onChange, disabled, de, tamano }: EstrellasProps) {
+  const [hover, setHover] = useState(0)
+  return (
+    <div className="flex shrink-0 justify-center gap-1">
+      {[1, 2, 3, 4, 5].map(v => (
+        <button
+          key={v}
+          type="button"
+          aria-label={de ? `${de}: ${v}` : `${v}`}
+          aria-pressed={v === valor}
+          disabled={disabled}
+          onMouseEnter={() => setHover(v)}
+          onMouseLeave={() => setHover(0)}
+          onClick={() => onChange(v)}
+          className="p-1 cursor-pointer disabled:cursor-default disabled:opacity-60"
+        >
+          <Star
+            className={`${tamano} transition-colors ${v <= (hover || valor) ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/40'}`}
+          />
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
   const { t } = useTranslation('payment')
   const [rating, setRating] = useState(0)
-  const [hover, setHover] = useState(0)
+  const [otras, setOtras] = useState<Record<number, number>>({})
   const [comment, setComment] = useState('')
   const [name, setName] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
-  const [yaEstaba, setYaEstaba] = useState(false)
+  // Las estrellas con que ya estaba calificado (0 = no se sabe cuántas).
+  const [yaEstaba, setYaEstaba] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const { data: status } = useQuery({
@@ -49,9 +88,10 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
   // Hide entirely unless the venue's plan enables reviews.
   if (!status?.reviewsEnabled) return null
 
-  const alreadyRated = yaEstaba || (status.canSubmit === false && status.reason === 'Review already submitted')
+  const extras = status.extraQuestions ?? []
+  const alreadyRated = yaEstaba !== null || (status.canSubmit === false && status.reason === 'Review already submitted')
   // También quien ya dio 5 en la terminal o en la caja: su ticket es donde puede abrir Google.
-  const showGoogleCta = (submitted ? rating : status.submittedRating) === 5 && !!status.googleReviewUrl
+  const showGoogleCta = (submitted ? rating : (yaEstaba ?? status.submittedRating)) === 5 && !!status.googleReviewUrl
 
   const submitReview = async (value: number, extra?: { comment?: string; name?: string }) => {
     setSubmitting(true)
@@ -60,6 +100,8 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
       // ALWAYS save internally first (source=AVOQADO server-side), regardless of rating.
       await axios.post(`${API_BASE}/api/v1/public/receipt/${accessKey}/review`, {
         overallRating: value,
+        ...(status.asked && { asked: status.asked }),
+        ...(extras.length > 0 && { answers: extras.map((_, i) => otras[i] ?? null) }),
         comment: extra?.comment?.trim() || null,
         customerName: extra?.name?.trim() || null,
       })
@@ -73,13 +115,16 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
       }
     } catch (e) {
       // Calificó en la terminal con este ticket ya abierto: no es una falla.
-      if (axios.isAxiosError(e) && e.response?.data?.code === 'REVIEW_ALREADY_SUBMITTED') setYaEstaba(true)
-      else setError(t('receipt.review.error'))
+      if (axios.isAxiosError(e) && e.response?.data?.code === 'REVIEW_ALREADY_SUBMITTED') {
+        // Con 5 le toca su botón de Google, aunque se haya perdido la primera respuesta.
+        setYaEstaba(e.response.data.details?.submittedRating ?? 0)
+      } else setError(t('receipt.review.error'))
     } finally {
       setSubmitting(false)
     }
   }
 
+  // Con más preguntas se manda todo junto con «Enviar»: si saltara a Google al tocar, se perderían las otras.
   // 5★ fires instantly on tap (no comment box, no submit button) — every extra
   // click between "happy customer" and the Google redirect is lost conversion.
   // 1-4★ keeps the deliberate flow (comment/name + Enviar) since that's the
@@ -88,13 +133,14 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
     if (submitting) return
     setRating(v)
     setError(null)
-    if (v === 5) {
+    if (v === 5 && extras.length === 0) {
       submitReview(v)
     }
   }
 
   const handleSubmit = () => {
-    submitReview(rating, { comment, name })
+    // Con 5 esos campos ya no se ven: no se manda lo que el cliente no puede revisar.
+    submitReview(rating, rating < 5 ? { comment, name } : undefined)
   }
 
   return (
@@ -130,49 +176,45 @@ export function ReceiptReviewWidget({ accessKey }: { accessKey: string }) {
       ) : (
         <>
           <h3 className="text-lg font-semibold text-center break-words">{status.question || t('receipt.review.title')}</h3>
-          <div className="flex justify-center gap-1">
-            {[1, 2, 3, 4, 5].map(v => (
-              <button
-                key={v}
-                type="button"
-                aria-label={`${v}`}
-                aria-pressed={v === rating}
+          <Estrellas valor={rating} onChange={handleStarClick} disabled={submitting} tamano="w-9 h-9" />
+          {extras.map((pregunta, i) => (
+            <div key={i} className="flex flex-wrap items-center justify-between gap-x-3">
+              <span className="min-w-0 break-words text-sm font-medium">{pregunta}</span>
+              <Estrellas
+                valor={otras[i] ?? 0}
+                onChange={v => setOtras(prev => ({ ...prev, [i]: v }))}
                 disabled={submitting}
-                onMouseEnter={() => setHover(v)}
-                onMouseLeave={() => setHover(0)}
-                onClick={() => handleStarClick(v)}
-                className="p-1 cursor-pointer disabled:cursor-default disabled:opacity-60"
-              >
-                <Star
-                  className={`w-9 h-9 transition-colors ${
-                    v <= (hover || rating) ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/40'
-                  }`}
-                />
-              </button>
-            ))}
-          </div>
+                de={pregunta}
+                tamano="w-7 h-7"
+              />
+            </div>
+          ))}
           {submitting ? (
             <div className="flex justify-center py-2">
               <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
             </div>
-          ) : rating === 0 || rating === 5 ? (
+          ) : rating === 0 || (rating === 5 && extras.length === 0) ? (
             error && <p className="text-sm text-destructive text-center">{error}</p>
           ) : (
             <>
-              <p className="text-sm font-medium text-center">{t('receipt.review.improve')}</p>
-              <Textarea
-                value={comment}
-                maxLength={1000}
-                onChange={e => setComment(e.target.value)}
-                placeholder={t('receipt.review.commentPlaceholder')}
-                rows={3}
-              />
-              <Input
-                value={name}
-                maxLength={120}
-                onChange={e => setName(e.target.value)}
-                placeholder={t('receipt.review.namePlaceholder')}
-              />
+              {rating < 5 && (
+                <>
+                  <p className="text-sm font-medium text-center">{t('receipt.review.improve')}</p>
+                  <Textarea
+                    value={comment}
+                    maxLength={1000}
+                    onChange={e => setComment(e.target.value)}
+                    placeholder={t('receipt.review.commentPlaceholder')}
+                    rows={3}
+                  />
+                  <Input
+                    value={name}
+                    maxLength={120}
+                    onChange={e => setName(e.target.value)}
+                    placeholder={t('receipt.review.namePlaceholder')}
+                  />
+                </>
+              )}
               {error && <p className="text-sm text-destructive text-center">{error}</p>}
               <Button onClick={handleSubmit} disabled={submitting} className="w-full" size="lg">
                 {t('receipt.review.submit')}

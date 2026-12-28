@@ -604,6 +604,9 @@ describe('Anticipo — pagado y devolverlo', () => {
     refundStatus: null,
   }
   const RECHAZADA = 'El banco rechazó la devolución. Avoqado ya lo está revisando: no le digas que ya la tiene'
+  const RECLAMADO = 'El cliente reclamó este pago a su banco y el banco ya retiró el dinero.'
+  const DEL_BANCO = 'El banco le regresó este pago al cliente.'
+  const COMPLETO = 'Cóbrale completo cuando llegue.'
   const abrirDevolver = async (extra: Partial<Reservation> = {}) => {
     await abrirFicha(cita({ ...PAGADO, ...extra }))
     tocar('Devolver anticipo')
@@ -633,6 +636,14 @@ describe('Anticipo — pagado y devolverlo', () => {
     ['devuelto', { depositStatus: 'REFUNDED', refundStatus: 'SUCCEEDED' }, 'Devuelto'],
     ['devolución rechazada', { refundStatus: 'FAILED' }, RECHAZADA],
     ['cobrado completo en la caja y devuelto', { depositSettledAt: '2027-03-15T16:00:00.000Z', refundStatus: 'SUCCEEDED' }, 'Devuelto'],
+    ['lo reclamó a su banco', { depositStatus: 'DISPUTED' }, `${RECLAMADO} ${COMPLETO}`],
+    [
+      'lo reclamó después de descontarlo en la caja',
+      { depositStatus: 'DISPUTED', status: 'COMPLETED', depositSettledAt: '2027-03-15T16:00:00.000Z' },
+      RECLAMADO,
+    ],
+    ['su banco se lo regresó', { depositStatus: 'REFUNDED' }, `${DEL_BANCO} ${COMPLETO}`],
+    ['su banco se lo regresó y ya no vino', { depositStatus: 'REFUNDED', status: 'NO_SHOW' }, DEL_BANCO],
   ] as [string, Partial<Reservation>, string][])('%s: lo dice y no ofrece devolverlo', async (_caso, extra, texto) => {
     await abrirFicha(cita({ ...PAGADO, ...extra }))
     expect(screen.getByText(texto)).toBeTruthy()

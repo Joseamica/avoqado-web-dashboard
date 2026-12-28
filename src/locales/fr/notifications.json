@@ -51,6 +51,10 @@
   "settingsDesc": "Configurez vos préférences de notification ici.",
   "settingsSoon": "Les préférences de notification seront disponibles dans la prochaine mise à jour.",
   "types": {
+    "CALENDAR_EVENT_EDITED": "Rendez-vous déplacé dans Google Calendar",
+    "SUBSCRIPTION_TRIAL_ENDING": "Votre essai se termine bientôt",
+    "SUBSCRIPTION_ACTIVATED": "Votre forfait est actif",
+    "SUBSCRIPTION_PAYMENT_FAILED": "Votre forfait n'a pas pu être débité",
     "NEW_ORDER": "Nouvelle Commande",
     "ORDER_UPDATED": "Commande Mise à Jour",
     "ORDER_READY": "Commande Prête",

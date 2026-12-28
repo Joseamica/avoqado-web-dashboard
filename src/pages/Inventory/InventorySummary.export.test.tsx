@@ -140,6 +140,24 @@ describe('Exportar en Resumen de Existencias', () => {
     expect(mocks.exportSheets.mock.calls[0][0][0].rows.map((r: Record<string, unknown>) => r.SKU)).toEqual(['VES-2'])
   })
 
+  it('🔴 los cuatro rangos de «Disponible» no pierden lo que se vende por peso (Codex hz:5b427945:D4 r1 #5)', async () => {
+    const peso = (id: string, kg: string) => ({ ...prenda(1), id, name: id, sku: id, inventory: { minimumStock: 0, currentStock: kg } })
+    mocks.products.mockResolvedValue([peso('CERO', '0'), peso('MEDIO', '0.5'), peso('DIEZ', '10'), peso('DIEZYMEDIO', '10.5'), peso('CINCUENTA', '50.2')])
+    renderSummary()
+    await terminoDeCargar()
+    const elegidos = async (rango: string) => {
+      fireEvent.click(screen.getAllByRole('button', { name: /Disponible/ })[0])
+      fireEvent.click(await screen.findByRole('checkbox', { name: rango }))
+      fireEvent.click(screen.getByRole('button', { name: /Aplicar/ }))
+      mocks.exportSheets.mockClear()
+      fireEvent.click(exportar())
+      await waitFor(() => expect(mocks.exportSheets).toHaveBeenCalledTimes(1))
+      return mocks.exportSheets.mock.calls[0][0][0].rows.map((r: Record<string, unknown>) => r.SKU)
+    }
+    expect(await elegidos('Hasta 10')).toEqual(['MEDIO', 'DIEZ'])
+    expect(await elegidos('Más de 10, hasta 50')).toEqual(['MEDIO', 'DIEZ', 'DIEZYMEDIO'])
+  })
+
   it('en la pestaña de recetas descarga las recetas, en su propio archivo', async () => {
     mocks.products.mockResolvedValue([prenda(1), receta])
     renderSummary()

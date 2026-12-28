@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, FileCheck2, Landmark, Loader2, Plus, Users } from 'lucide-react'
+import { AlertTriangle, Landmark, Loader2, Plus, Users } from 'lucide-react'
 
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -17,7 +17,7 @@ import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { useEmployees, useCreateEmployee, usePayrollPreview, useRunPayroll, useStampPayroll } from '@/hooks/useNomina'
+import { useEmployees, useCreateEmployee, usePayrollPreview, useRunPayroll } from '@/hooks/useNomina'
 import type { PayrollPeriodicity } from '@/services/fiscal/nomina.service'
 import { Currency } from '@/utils/currency'
 
@@ -36,8 +36,6 @@ function NominaInner() {
   const empQuery = useEmployees({ enabled: hasAccess })
   const preview = usePayrollPreview(period, periodicidad, { enabled: hasAccess })
   const runMutation = useRunPayroll()
-  const stampMutation = useStampPayroll()
-  const [lastRunId, setLastRunId] = useState<string | null>(null)
   const employees = empQuery.data?.employees ?? []
   const needsFiscalSetup = hasAccess && empQuery.data?.needsFiscalSetup
   const totals = preview.data?.totals
@@ -152,20 +150,9 @@ function NominaInner() {
 
           {canManage && (
             <div className="flex justify-end gap-2">
-              {lastRunId && (
-                <Button size="sm" variant="outline" onClick={() => stampMutation.mutate(lastRunId)} disabled={stampMutation.isPending}>
-                  {stampMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileCheck2 className="w-4 h-4" />}
-                  {t('nomina.stamp')}
-                </Button>
-              )}
               <Button
                 size="sm"
-                onClick={() =>
-                  runMutation.mutate(
-                    { period, periodicidad, fechaPago: `${period}-28` },
-                    { onSuccess: r => r.payrollRunId && setLastRunId(r.payrollRunId) },
-                  )
-                }
+                onClick={() => runMutation.mutate({ period, periodicidad, fechaPago: `${period}-28` })}
                 disabled={runMutation.isPending || employees.length === 0}
               >
                 {runMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
@@ -278,6 +265,7 @@ function NewEmployeeModal({ onClose }: { onClose: () => void }) {
 /**
  * Nómina — empleados + corrida de nómina (estimación). Gated PREMIUM (FeatureGate CFDI).
  * Calcula ISR (tarifa art-96 − subsidio) + IMSS obrero por empleado y postea la póliza.
+ * Timbrar los recibos no se ofrece hasta construirlo completo (founder, 26-dic; hz:9bf53679:D2).
  */
 export default function Nomina() {
   return (

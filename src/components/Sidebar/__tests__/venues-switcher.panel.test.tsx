@@ -79,6 +79,14 @@ beforeEach(() => {
 })
 
 describe('selector de quien tiene varias sucursales', () => {
+  it('el navegador no tiene espacio para recordar la sucursal: la pantalla abre igual (hz:dffff673:D3)', () => {
+    vi.mocked(localStorage.setItem).mockImplementationOnce(() => {
+      throw new DOMException('lleno', 'QuotaExceededError')
+    })
+    montar(ALL, TODAS, 'OWNER')
+    expect(screen.getByRole('button', { name: /Centro/ })).toBeInTheDocument()
+  })
+
   it('el catálogo maestro abre sus productos, el primer renglón de su menú', async () => {
     const membresia = { organizationId: 'a', organizationName: 'Negocio Norte', role: 'OWNER', masterCatalogVisible: true }
     montar(ALL, TODAS, 'OWNER', { organizationMemberships: [membresia] })

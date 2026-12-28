@@ -1477,7 +1477,6 @@
     },
     "cap": {
       "invoice": "Can invoice",
-      "payroll": "Can stamp payroll",
       "electronic": "Electronic accounting ready"
     },
     "disclosure": "This check only reviews your setup; it sends nothing to the SAT. Green = ready, amber = review, red = missing."
@@ -1591,7 +1590,7 @@
     "subtitle": "Your employees and the period payroll run (estimate, by tax ID).",
     "newEmployee": "New employee",
     "run": "Run payroll & post",
-    "preliminarBanner": "ESTIMATE: income tax uses the art-96 tariff minus the employment subsidy (2026) and the employee IMSS is estimated at 2.375% of salary. The precise SBC calc and the payroll CFDI stamping are missing. Do not use as a final pay stub without your payroll specialist.",
+    "preliminarBanner": "ESTIMATE: income tax uses the art-96 tariff minus the employment subsidy (2026) and the employee IMSS is estimated at 2.375% of salary. The precise SBC calc is missing. Payroll receipts are not stamped here: your accountant calculates and stamps them.",
     "emptyTitle": "You haven't registered employees yet",
     "emptyBody": "Add your employees to compute their income tax, social security and net pay, and post the payroll entry.",
     "total": "Total ({{count}} employees)",
@@ -1615,11 +1614,7 @@
       "runPosted": "Payroll posted ({{empleados}} employees)",
       "runExists": "A run already exists for this period",
       "runMapping": "Missing payroll accounts in Accounting setup",
-      "runError": "Could not run payroll",
-      "stamped": "{{stamped}} payroll receipt(s) stamped",
-      "stampNeedsCsd": "The issuer has no active digital seal (CSD); upload it in Invoicing",
-      "stampErrors": "Stamped {{stamped}}, with {{errors}} error(s) — check the data",
-      "stampError": "Could not stamp the receipts"
+      "runError": "Could not run payroll"
     },
     "modal": {
       "title": "New employee",
@@ -1629,11 +1624,10 @@
       "puesto": "Position",
       "salario": "Monthly gross salary",
       "periodicidad": "Pay frequency",
-      "hint": "The monthly gross salary is the base for the income tax and IMSS calc. You can enter the exact SBC later.",
+      "hint": "The monthly gross salary is the base for the income tax and IMSS calc.",
       "claveEntFed": "State (SAT code)",
       "registroPatronal": "Employer registration (optional)"
-    },
-    "stamp": "Stamp receipts"
+    }
   },
   "fixedAssets": {
     "title": "Fixed assets · depreciation",

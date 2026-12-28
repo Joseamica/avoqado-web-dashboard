@@ -52,6 +52,10 @@
   "settingsDesc": "Configura tus preferencias de notificaciones aquí.",
   "settingsSoon": "Las preferencias de notificaciones estarán disponibles en la próxima actualización.",
   "types": {
+    "CALENDAR_EVENT_EDITED": "Cita movida en Google Calendar",
+    "SUBSCRIPTION_TRIAL_ENDING": "Tu prueba está por terminar",
+    "SUBSCRIPTION_ACTIVATED": "Tu plan ya está activo",
+    "SUBSCRIPTION_PAYMENT_FAILED": "No se pudo cobrar tu plan",
     "NEW_ORDER": "Nuevo Pedido",
     "ORDER_UPDATED": "Pedido Actualizado",
     "ORDER_READY": "Pedido Listo",

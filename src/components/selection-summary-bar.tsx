@@ -17,23 +17,25 @@ interface SelectionSummaryBarProps<TData> {
   onClear: () => void
 }
 
+/** Con algo marcado, Historial de ventas y Transacciones no se releen solas. Se dice AQUÍ y no en una franja sobre la tabla: esa franja recorría
+ *  los renglones con el botón del ratón todavía abajo, y se marcaba también el de junto (hz:15ec4b14:D2 y D3). */
 export function SelectionSummaryBar<TData>({ selectedRows, fields, onClear }: SelectionSummaryBarProps<TData>) {
   const { t } = useTranslation('common')
 
   if (selectedRows.length === 0) return null
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-bottom-4 fade-in duration-200">
-      <div className="flex items-center gap-4 rounded-xl border border-border bg-background/95 backdrop-blur-sm shadow-lg px-5 py-3">
-        {/* Count */}
-        <span className="text-sm font-medium text-foreground whitespace-nowrap">
-          {selectedRows.length} {selectedRows.length === 1
-            ? t('selection.selected_one', { defaultValue: 'seleccionado' })
-            : t('selection.selected_other', { defaultValue: 'seleccionados' })}
-        </span>
+    <div className="fixed bottom-6 inset-x-2 mx-auto w-fit z-50 animate-in slide-in-from-bottom-4 fade-in duration-200">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-background/95 backdrop-blur-sm shadow-lg px-5 py-3">
+        <div>
+          <p className="text-sm font-medium text-foreground whitespace-nowrap">
+            {selectedRows.length} {t(selectedRows.length === 1 ? 'selection.selected_one' : 'selection.selected_other')}
+          </p>
+          <p className="text-xs text-muted-foreground">{t('selection.paused')}</p>
+        </div>
 
         {/* Divider */}
-        <div className="h-5 w-px bg-border" />
+        <div className="hidden sm:block h-5 w-px bg-border" />
 
         {/* Summary fields */}
         {fields.map(field => {
@@ -52,6 +54,7 @@ export function SelectionSummaryBar<TData>({ selectedRows, fields, onClear }: Se
           variant="ghost"
           size="sm"
           onClick={onClear}
+          aria-label={t('selection.clear')}
           className="h-7 w-7 p-0 ml-1 text-muted-foreground hover:text-foreground"
         >
           <X className="h-4 w-4" />

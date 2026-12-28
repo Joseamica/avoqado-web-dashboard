@@ -90,3 +90,15 @@ describe('la franja «Sin conexión» no tapa los diálogos (C-n1)', () => {
     expect(capaDeLaFranja()).toBeGreaterThan(10)
   })
 })
+
+it.each(['/signup?utm_source=meta', '/invite/tok-1'])('no ofrece recargar y perder los campos o la invitación en %s', ruta => {
+  const original = location.href
+  try {
+    history.replaceState({}, '', ruta)
+    const { queryByRole, getByText } = render(<OfflineBanner />)
+    expect(getByText('errors.offline')).toBeInTheDocument()
+    expect(queryByRole('button')).toBeNull()
+  } finally {
+    history.replaceState({}, '', original)
+  }
+})

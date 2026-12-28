@@ -20,7 +20,7 @@ import { PermissionGate } from '@/components/PermissionGate'
 import { getModifiableRoles, PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import rolePermissionService from '@/services/rolePermission.service'
 import { type PermissionSet } from '@/services/permissionSet.service'
-import { DASHBOARD_SUPER_CATEGORIES, TPV_SUPER_CATEGORIES } from '@/lib/permissions/permissionGroups'
+import { DASHBOARD_SUPER_CATEGORIES, TPV_SUPER_CATEGORIES, sinCasillasDeOtroModulo } from '@/lib/permissions/permissionGroups'
 import { sinCasillasSinUso } from '@/lib/permissions/casillasSinUso'
 import { useCategoriasVisibles } from './components/useCasillasVisibles'
 import { nivelDeLaLista, type NivelDeLaLista } from '@/lib/permissions/nivelesDePermisos'
@@ -47,8 +47,8 @@ function etiquetaDelNivel(
 }
 
 /** Compute a short access summary from permissions list */
-function getAccessSummary(guardados: string[], t: any): string {
-  const permissions = sinCasillasSinUso(guardados ?? [])
+function getAccessSummary(guardados: string[], t: any, hasModule: (moduleCode: string) => boolean): string {
+  const permissions = sinCasillasDeOtroModulo(sinCasillasSinUso(guardados ?? []), hasModule)
   if (permissions.length === 0) return t('rolePermissions.noAccess', 'No Access')
   if (permissions.includes('*:*')) return t('rolePermissions.allPermissions', 'All access')
 
@@ -71,7 +71,7 @@ function getAccessSummary(guardados: string[], t: any): string {
 
 export default function RolePermissions() {
   const { slug } = useParams<{ slug: string }>()
-  const { activeVenue, staffInfo, user } = useAuth()
+  const { activeVenue, staffInfo, user, checkModuleAccess } = useAuth()
   const { t } = useTranslation('settings')
   const { t: tCommon } = useTranslation('common')
   const { getDisplayName: getRoleDisplayName } = useRoleConfig()
@@ -117,7 +117,7 @@ export default function RolePermissions() {
       .map(role => {
         const roleData = rolePermissionsData?.data.find(rp => rp.role === role)
         const permissions = roleData?.permissions || []
-        const accessSummary = getAccessSummary(permissions, t)
+        const accessSummary = getAccessSummary(permissions, t, checkModuleAccess)
 
         return {
           role,
@@ -129,7 +129,7 @@ export default function RolePermissions() {
           isCustom: roleData?.isCustom || false,
         }
       })
-  }, [modifiableRoles, rolePermissionsData, filterTerm, getRoleDisplayName, t, casillasVisibles, casillasListas])
+  }, [modifiableRoles, rolePermissionsData, filterTerm, getRoleDisplayName, t, casillasVisibles, casillasListas, checkModuleAccess])
 
   // Build permission set rows (filtered)
   const permissionSetRows = useMemo(() => {
@@ -321,7 +321,7 @@ export default function RolePermissions() {
                       </div>
                       <span className="w-[130px] hidden md:block shrink-0" />
                       <span className="flex-1 hidden sm:block text-sm text-muted-foreground line-clamp-2">
-                        {getAccessSummary(set.permissions, t)}
+                        {getAccessSummary(set.permissions, t, checkModuleAccess)}
                       </span>
                       <span className="w-[80px] sm:w-[100px] text-sm text-muted-foreground text-right shrink-0 tabular-nums">
                         {set._count.staffVenues}

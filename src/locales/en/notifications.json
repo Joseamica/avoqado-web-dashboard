@@ -52,6 +52,10 @@
   "settingsDesc": "Configure your notification preferences here.",
   "settingsSoon": "Notification preferences will be available in the next update.",
   "types": {
+    "CALENDAR_EVENT_EDITED": "Appointment moved in Google Calendar",
+    "SUBSCRIPTION_TRIAL_ENDING": "Your trial is ending soon",
+    "SUBSCRIPTION_ACTIVATED": "Your plan is active",
+    "SUBSCRIPTION_PAYMENT_FAILED": "Your plan could not be charged",
     "NEW_ORDER": "New Order",
     "ORDER_UPDATED": "Order Updated",
     "ORDER_READY": "Order Ready",

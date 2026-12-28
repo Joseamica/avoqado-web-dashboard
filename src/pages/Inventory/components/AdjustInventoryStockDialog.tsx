@@ -19,6 +19,7 @@ import { previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/invento
 import type { Product } from '@/types'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { useRecentMovements } from '@/hooks/useRecentMovements'
+import { aMilesimas, existencia } from '@/lib/existencia'
 import { RecentMovementsSection } from '@/components/inventory/RecentMovementsSection'
 import { WasteReasonSelect } from './WasteReasonSelect'
 import { useAjusteUnaSolaVez } from '../useAjusteUnaSolaVez'
@@ -65,7 +66,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
   const unitKey = (product?.unit || 'UNIT').toUpperCase()
   const target = useMemo(() => (product ? { kind: 'product' as const, id: product.id, unit: unitKey } : null), [product, unitKey])
   // La MERMA (LOSS) va por su propio envío: folio estable, sin bloqueo por existencia (D4).
-  const { ajustar, dialogo } = useAjusteUnaSolaVez()
+  const { ajustar, recontar, dialogo } = useAjusteUnaSolaVez()
   const waste = useWasteSubmission({
     venueId,
     target,
@@ -101,11 +102,13 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
   const { llave } = useLlaveDeLaVentana(open)
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const adjustStockMutation = useMutation({
-    mutationFn: (data: AdjustInventoryStockDto) =>
-      ajustar(lastSeenMovementId => productInventoryApi.adjustStock(venueId, product!.id, { ...data, lastSeenMovementId }, llave), {
-        nombre: product!.name,
-        cantidad: data.quantity,
-      }),
+    mutationFn: (data: AdjustInventoryStockDto) => {
+      const enviar = (cambios: Partial<AdjustInventoryStockDto>) => productInventoryApi.adjustStock(venueId, product!.id, { ...data, ...cambios }, llave)
+      const enseñaba = Number(product!.inventory!.currentStock)
+      return data.type === 'COUNT'
+        ? recontar(enviar, product!.name, enseñaba + aMilesimas(data.quantity), enseñaba)
+        : ajustar(lastSeenMovementId => enviar({ lastSeenMovementId }), { nombre: product!.name, cantidad: data.quantity })
+    },
     // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
     networkMode: 'always',
     // También si no se guardó o no se supo: lo que la ventana enseñaba pudo cambiar.
@@ -158,7 +161,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
 
   const currentStock = Number(product.inventory.currentStock)
   const lossPreview = previewAfterWaste(currentStock, Math.abs(quantity || 0))
-  const newStock = isLoss ? lossPreview.newStock : currentStock + (quantity || 0)
+  const newStock = isLoss ? lossPreview.newStock : aMilesimas(currentStock + aMilesimas(quantity || 0))
   // Un AJUSTE bajo cero sigue bloqueado (el servidor lo rechaza); la MERMA no (D4).
   const isNegativeStock = !isLoss && newStock < 0
   const isLargeAdjustment = currentStock > 0 && Math.abs(quantity || 0) > currentStock * 0.5
@@ -195,13 +198,13 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
               <div>
                 <p className="text-sm text-muted-foreground">{t('rawMaterials.fields.currentStock')}</p>
                 <p className="text-2xl font-bold text-foreground">
-                  {currentStock.toFixed(2)} {formatUnitWithQuantity(currentStock, unitKey)}
+                  {existencia(currentStock)} {formatUnitWithQuantity(currentStock, unitKey)}
                 </p>
               </div>
               <div className="text-right">
                 <p className="text-sm text-muted-foreground">{t('rawMaterials.movements.newStock')}</p>
                 <p className={`text-2xl font-bold ${isNegativeStock ? 'text-destructive' : 'text-foreground'}`}>
-                  {newStock.toFixed(2)} {formatUnitWithQuantity(newStock, unitKey)}
+                  {existencia(newStock)} {formatUnitWithQuantity(newStock, unitKey)}
                 </p>
               </div>
             </div>
@@ -249,7 +252,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
                 variant="outline"
                 size="icon"
                 onClick={() => {
-                  setValue('quantity', Number(((quantity || 0) - 1).toFixed(2)))
+                  setValue('quantity', aMilesimas(aMilesimas(quantity || 0) - 1))
                   setShowLargeAdjustmentConfirm(false)
                 }}
               >
@@ -258,7 +261,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
               <Input
                 id="quantity"
                 type="number"
-                step="0.01"
+                step="0.001"
                 placeholder="0"
                 data-tour="product-adjust-quantity"
                 {...register('quantity', {
@@ -273,7 +276,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
                 variant="outline"
                 size="icon"
                 onClick={() => {
-                  setValue('quantity', Number(((quantity || 0) + 1).toFixed(2)))
+                  setValue('quantity', aMilesimas(aMilesimas(quantity || 0) + 1))
                   setShowLargeAdjustmentConfirm(false)
                 }}
               >
@@ -282,8 +285,8 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
             </div>
             <p className="text-xs text-muted-foreground">
               {isLoss
-                ? `${tCommon('subtract')} ${Math.abs(quantity || 0).toFixed(2)} ${formatUnitWithQuantity(Math.abs(quantity || 0), unitKey)}`
-                : `${quantity > 0 ? tCommon('add') : quantity < 0 ? tCommon('subtract') : ''} ${Math.abs(quantity || 0).toFixed(2)} ${formatUnitWithQuantity(quantity || 0, unitKey)}`}
+                ? `${tCommon('subtract')} ${existencia(Math.abs(quantity || 0))} ${formatUnitWithQuantity(Math.abs(quantity || 0), unitKey)}`
+                : `${quantity > 0 ? tCommon('add') : quantity < 0 ? tCommon('subtract') : ''} ${existencia(Math.abs(quantity || 0))} ${formatUnitWithQuantity(quantity || 0, unitKey)}`}
             </p>
             {errors.quantity && <p className="text-xs text-destructive">{t('validation.required')}</p>}
             {lossQuantityIsZero && <p className="text-xs text-destructive">{t('waste.quantityMinimum')}</p>}
@@ -294,9 +297,9 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
                 {t('validation.cannotReduceBelowZero', {
-                  amount: currentStock.toFixed(2),
+                  amount: existencia(currentStock),
                   unit: formatUnitWithQuantity(currentStock, unitKey),
-                  minimum: (-currentStock).toFixed(2),
+                  minimum: existencia(-currentStock),
                 })}
               </AlertDescription>
             </Alert>
@@ -331,7 +334,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
                   <>
                     <strong>{t('validation.confirmLargeAdjustment')}</strong>{' '}
                     {t('validation.confirmLargeAdjustmentMessage', {
-                      amount: Math.abs(quantity || 0).toFixed(2),
+                      amount: existencia(Math.abs(quantity || 0)),
                       unit: formatUnitWithQuantity(quantity || 0, unitKey),
                       percentage: ((Math.abs(quantity || 0) / currentStock) * 100).toFixed(0),
                     })}

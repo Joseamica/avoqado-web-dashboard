@@ -135,7 +135,11 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
   useEffect(() => {
     if (!isAuthenticated) return
     if (currentVenue?.slug) {
-      localStorage.setItem('avoqado_current_venue_slug', currentVenue.slug)
+      try {
+        localStorage.setItem('avoqado_current_venue_slug', currentVenue.slug)
+      } catch {
+        // Sin espacio en el navegador: sólo es la preferencia, y tumbaba la pantalla entera.
+      }
     }
   }, [currentVenue?.slug, isAuthenticated])
 

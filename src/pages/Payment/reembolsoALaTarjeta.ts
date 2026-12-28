@@ -1,6 +1,7 @@
 /** hz:866db0a4:D5 · Lo que comparten la ventana de reembolso y el detalle del cobro cuando el dinero regresa a la tarjeta (Stripe). */
 import type { QueryClient } from '@tanstack/react-query'
 import i18next from 'i18next'
+import { releerVentasYPagos } from '@/hooks/use-socket-events'
 import { esIdiomaEspanol, textoDelServidorEnIdioma } from '@/pages/GiftCards/giftCardText'
 import type { CardRefund, CardRefundStatus } from '@/types/onlineOrdering'
 
@@ -26,7 +27,8 @@ export const codigoDelError = (err: unknown): string | undefined => {
 
 /** `EXTERNAL_REFUND_DETECTED` · en pesos, lo que ya regresó por su Stripe y aquí no está anotado. */
 export const faltaAnotar = (err: unknown): number | undefined => {
-  const cents = (err as { response?: { data?: { details?: { sinAnotarCents?: unknown } } } } | null)?.response?.data?.details?.sinAnotarCents
+  const cents = (err as { response?: { data?: { details?: { sinAnotarCents?: unknown } } } } | null)?.response?.data?.details
+    ?.sinAnotarCents
   return typeof cents === 'number' && cents > 0 ? cents / 100 : undefined
 }
 
@@ -40,16 +42,16 @@ export function textoDelRechazo(err: unknown, t: T, tGiftCards: T): string | und
 }
 
 /** Todo lo que enseña este cobro o sus reembolsos: el detalle, y la lista de Pagos con sus pestañas y tarjetas. */
-export const releerElCobro = (qc: QueryClient, venueId: string, paymentId: string) =>
-  Promise.all(
+export const releerElCobro = (qc: QueryClient, venueId: string, paymentId: string) => {
+  releerVentasYPagos(qc, venueId)
+  return Promise.all(
     [
       ['payment', paymentId],
       ['refunds', paymentId],
       ['payments', venueId],
-      ['payments-infinite', venueId],
-      ['payments-summary', venueId],
     ].map(queryKey => qc.invalidateQueries({ queryKey })),
   )
+}
 
 /** Cada cuánto se vuelve a preguntar por este cobro: sólo con uno en camino. Lo normal son segundos; si le falta saldo a su Stripe, días. */
 export function cadaCuantoReleer(refunds: CardRefund[] | undefined): number | false {

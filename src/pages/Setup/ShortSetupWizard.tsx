@@ -198,7 +198,7 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
     setErrorFinal(null)
     try {
       await setupService.completeSetup(organizationId, i18n.language?.startsWith('en') ? 'en' : 'es')
-      track('setup_completed', { flow: 'short' })
+      track('setup_completed', { flow: 'short', signup_org_id: organizationId })
       await queryClient.refetchQueries({ queryKey: ['status'], type: 'active' })
       navigate('/', { replace: true })
     } catch (error) {

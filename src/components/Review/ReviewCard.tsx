@@ -127,6 +127,22 @@ export function ReviewCard({ review, onRespond: _onRespond, onDelete, isSuperAdm
           </div>
         )}
 
+        {/* Lo que preguntó el dueño, con el texto que leyó el cliente */}
+        {(review.question || !!review.answers?.length) && (
+          <ul className="space-y-1 text-sm">
+            {[{ question: review.question, rating: review.overallRating }, ...(review.answers ?? [])]
+              .filter(r => r.question)
+              .map(({ question, rating }, i) => (
+                <li key={i} className="flex flex-wrap items-center justify-between gap-x-4">
+                  <span className="min-w-0 break-words text-muted-foreground">{question}</span>
+                  <span role="img" aria-label={`${question} ${rating}`}>
+                    {renderStars(rating, 14)}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        )}
+
         {/* Comment */}
         {review.comment && (
           <div className="space-y-2">

@@ -25,6 +25,22 @@ describe('analytics guard for private document navigation', () => {
     expect(sdk.capture).not.toHaveBeenCalled()
     expect(sdk.startSessionRecording).not.toHaveBeenCalled()
   })
+  it('removes auth parameters from event and initial URLs without losing the ad', async () => {
+    const analytics = await import('../posthog')
+    analytics.initPostHog()
+    const signup = '/signup?utm_content=cafe'
+    const event = sdk.init.mock.calls[0][1].before_send({
+      event: '$pageview',
+      properties: {
+        $current_url: 'https://dashboard.example/auth/verify-email?email=demo%40example.com',
+        $referrer: signup,
+        $set_once: { $initial_current_url: '/auth/google/callback?code=secret&state=state' },
+      },
+    })
+    expect(event.properties.$current_url).toBe('https://dashboard.example/auth/verify-email')
+    expect(event.properties.$referrer).toBe(signup)
+    expect(event.properties.$set_once.$initial_current_url).toBe('/auth/google/callback')
+  })
   it('drops SDK pageviews/autocapture and wrapper events when navigating from an initialized app', async () => {
     const analytics = await import('../posthog')
     analytics.initPostHog()

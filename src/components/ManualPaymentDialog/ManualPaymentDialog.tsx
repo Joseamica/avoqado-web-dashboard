@@ -24,6 +24,7 @@ import {
 import { esFolioDeOtraOperacion, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { quedoEnDuda } from '@/pages/Commissions/envioUnico'
 import { useRoleConfig } from '@/hooks/use-role-config'
+import { releerVentasYPagos } from '@/hooks/use-socket-events'
 import { useTerminology } from '@/hooks/use-terminology'
 import { ExternalSourceCombobox } from './ExternalSourceCombobox'
 
@@ -201,8 +202,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
         title: t('manualPayment.successTitle', { defaultValue: 'Pago registrado' }),
         description: t('manualPayment.success', { defaultValue: 'El pago manual se registró correctamente.' }),
       })
-      queryClient.invalidateQueries({ queryKey: ['orders', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
+      releerVentasYPagos(queryClient, venueId)
       queryClient.invalidateQueries({ queryKey: ['external-sources', venueId] })
       onClose()
     },
@@ -219,8 +219,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
           }),
           variant: 'destructive',
         })
-        queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
-        queryClient.invalidateQueries({ queryKey: ['orders', venueId] })
+        releerVentasYPagos(queryClient, venueId)
         return
       }
       if (quedoEnDuda(err)) {
@@ -232,8 +231,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
           }),
           variant: 'destructive',
         })
-        queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
-        queryClient.invalidateQueries({ queryKey: ['orders', venueId] })
+        releerVentasYPagos(queryClient, venueId)
         return
       }
       const message =

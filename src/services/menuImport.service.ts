@@ -1,6 +1,7 @@
 // src/services/menuImport.service.ts
 
 import api from '@/api'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import Papa from 'papaparse'
 import { quitarEscapeCsv, textoSeguroCsv } from '@/utils/textoSeguroCsv'
 
@@ -502,6 +503,7 @@ export async function exportCurrentMenu(
   products: any[],
   modifierGroups: any[],
   type: 'basic' | 'advanced',
+  zona?: string | null,
 ) {
   // Group products by category
   const productsByCategory = new Map<string, any[]>()
@@ -632,7 +634,7 @@ export async function exportCurrentMenu(
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
   const link = document.createElement('a')
   const url = URL.createObjectURL(blob)
-  const date = new Date().toISOString().split('T')[0]
+  const date = hoyParaArchivo(zona)
   const filename = `menu-export-${type}-${date}.csv`
 
   link.setAttribute('href', url)

@@ -36,7 +36,7 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ checkFeatureAccess: 
 vi.mock('@/utils/datetime', () => ({
   useVenueDateTime: () => ({ formatTime: (s: string) => `hora(${s})`, formatDate: (s: string) => s, venueTimezoneShort: 'CST' }),
 }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (p: Record<string, unknown>) => m.avisos.push(p) }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (p: Record<string, unknown>) => (m.avisos.push(p), { dismiss: () => {} }) }) }))
 vi.mock('@/hooks/use-shift-socket-events', () => ({
   useShiftSocketEvents: (_v: string, cb: Record<string, (e: Record<string, unknown>) => void>) => {
     m.socket = cb

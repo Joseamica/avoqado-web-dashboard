@@ -249,10 +249,7 @@ export function getAllTpvPermissions(): string[] {
  * Detect which template (if any) matches the current permissions
  * Returns the role if exact match, 'custom' if modified, or null if no base detected
  */
-export function detectMatchingTemplate(
-  currentPermissions: string[],
-  targetRole: StaffRole
-): StaffRole | 'custom' | null {
+export function detectMatchingTemplate(currentPermissions: string[], targetRole: StaffRole): StaffRole | 'custom' | null {
   const currentSet = new Set(currentPermissions)
 
   // Check if it's a wildcard match
@@ -333,27 +330,41 @@ export function getPermissionPlatform(permission: string): 'dashboard' | 'tpv' |
 }
 
 /**
- * Categorías de un módulo (VenueModule), no de un plan: sólo las ve la tienda que lo tiene.
- * «Verificación de ventas» es de PlayTelecom (founder, 2-nov): a nadie más le sirve.
+ * Categorías de un módulo (VenueModule), no de un plan: sólo las ve la tienda que lo tiene (founder, 2-nov y 26-dic).
+ * A las demás no les sirven y confunden: un dueño marcó «Retirar efectivo» de CASH_OUT creyendo que era sacar dinero de la caja,
+ * que es `cash-drawer:pay-out` (hz:99e19f75:D27). El módulo es el que prende la función en el SERVIDOR, así ninguna queda viva sin casilla.
+ * «Inventario serializado» NO va aquí: también se vende por plan.
  * Esconder una categoría no toca lo seleccionado: lo que el rol o el conjunto ya tiene se guarda igual.
  */
-const CATEGORY_REQUIRED_MODULE: Partial<Record<keyof typeof PERMISSION_CATEGORIES, string>> = {
-  SALE_VERIFICATIONS: 'SERIALIZED_INVENTORY',
+const CATEGORY_REQUIRED_MODULE: Partial<Record<keyof typeof PERMISSION_CATEGORIES, readonly string[]>> = {
+  SALE_VERIFICATIONS: ['SERIALIZED_INVENTORY'],
+  CASH_OUT: ['SERIALIZED_INVENTORY'],
+  MANUAL_SALES: ['SERIALIZED_INVENTORY'],
+  // Con cualquiera de los dos: el stock de la marca blanca funciona aunque el de números de serie esté apagado.
+  INVENTORY_ORG: ['SERIALIZED_INVENTORY', 'WHITE_LABEL_DASHBOARD'],
+  GOALS: ['WHITE_LABEL_DASHBOARD'],
 }
 
-export function filterCategoriesByModules(
-  superCategories: SuperCategory[],
-  hasModule: (moduleCode: string) => boolean,
-): SuperCategory[] {
+const laVe = (key: keyof typeof PERMISSION_CATEGORIES, hasModule: (moduleCode: string) => boolean) =>
+  CATEGORY_REQUIRED_MODULE[key]?.some(hasModule) ?? true
+
+export function filterCategoriesByModules(superCategories: SuperCategory[], hasModule: (moduleCode: string) => boolean): SuperCategory[] {
   return superCategories
-    .map(superCat => ({
-      ...superCat,
-      categoryKeys: superCat.categoryKeys.filter(key => {
-        const requiredModule = CATEGORY_REQUIRED_MODULE[key]
-        return !requiredModule || hasModule(requiredModule)
-      }),
-    }))
+    .map(superCat => ({ ...superCat, categoryKeys: superCat.categoryKeys.filter(key => laVe(key, hasModule)) }))
     .filter(superCat => superCat.categoryKeys.length > 0)
+}
+
+/**
+ * Sin los permisos cuya casilla este negocio no ve por módulo. Sólo para DECIR a qué da acceso un puesto, nunca para guardar: la
+ * sesión puede traer los módulos de hace rato y la lista quedaría mal para siempre (hz:99e19f75:D27, auditoría r2 #4).
+ */
+export function sinCasillasDeOtroModulo(permisos: readonly string[], hasModule: (moduleCode: string) => boolean): string[] {
+  const escondidos = new Set<string>(
+    (Object.keys(CATEGORY_REQUIRED_MODULE) as Array<keyof typeof PERMISSION_CATEGORIES>)
+      .filter(key => !laVe(key, hasModule))
+      .flatMap(key => PERMISSION_CATEGORIES[key].permissions),
+  )
+  return permisos.filter(p => !escondidos.has(p))
 }
 
 type Traductor = (key: string, options?: { defaultValue?: string; categoria?: string; accion?: string }) => string
@@ -388,9 +399,13 @@ export function formatPermissionLabel(permission: string, t: Traductor) {
   const action = parts.slice(1).join(':')
   const actionKey = `rolePermissions.actions.${action}`
   const actionLabel = t(actionKey, { defaultValue: '' })
-  return actionLabel || parts.slice(1).map(part =>
-    t(`rolePermissions.actions.${part}`, { defaultValue: part.charAt(0).toUpperCase() + part.slice(1) })
-  ).join(': ')
+  return (
+    actionLabel ||
+    parts
+      .slice(1)
+      .map(part => t(`rolePermissions.actions.${part}`, { defaultValue: part.charAt(0).toUpperCase() + part.slice(1) }))
+      .join(': ')
+  )
 }
 
 /** ¿Este permiso coincide con lo que se busca? Por lo que el dueño lee en pantalla, o por su nombre interno. */

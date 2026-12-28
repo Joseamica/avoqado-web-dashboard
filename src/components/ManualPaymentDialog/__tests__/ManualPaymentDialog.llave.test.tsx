@@ -53,7 +53,7 @@ function montar() {
     </QueryClientProvider>
   )
   const vista = render(dialogo(true))
-  return { user: userEvent.setup(), ...vista, abrir: (open: boolean) => vista.rerender(dialogo(open)) }
+  return { client, user: userEvent.setup(), ...vista, abrir: (open: boolean) => vista.rerender(dialogo(open)) }
 }
 
 async function registrar(user: ReturnType<typeof userEvent.setup>, monto: string, veces: number) {
@@ -164,4 +164,15 @@ it('el pago manual usa la palabra del giro y el nombre del puesto, no «Mesero»
   expect(screen.getByText('Especialista (opcional)')).toBeInTheDocument()
   // Radix copia las opciones de la lista a un <select> escondido del formulario: ahí se leen sin abrirla.
   await waitFor(() => expect(Array.from(document.querySelectorAll('option'), o => o.textContent)).toContain('Ana Ruiz · Estilista'))
+})
+
+it('hz:15ec4b14:D3 — al registrarlo, la tabla y los números de Transacciones e Historial de ventas quedan por releer', async () => {
+  create.mockResolvedValue(PAGO)
+  const { client, user } = montar()
+  const lecturas = ['orders-infinite', 'orders-summary', 'pay-later-summary', 'payments-infinite', 'payments-summary']
+  lecturas.forEach(l => client.setQueryData([l, 'v1'], {}))
+  await registrar(user, '100', 1)
+  // Las listas vuelven a empezar (sin datos); los números quedan viejos.
+  const alDia = (l: string) => client.getQueryData([l, 'v1']) !== undefined && !client.getQueryState([l, 'v1'])?.isInvalidated
+  await waitFor(() => expect(lecturas.filter(alDia)).toEqual([]))
 })

@@ -6,6 +6,7 @@ import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useToast } from '@/hooks/use-toast'
+import { releerVentasYPagos } from '@/hooks/use-socket-events'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
@@ -60,8 +61,7 @@ export function StampRewardsSection({ order }: Props) {
       // anterior y cobra de más. Se probó tocando el botón, no leyendo el código.
       queryClient.invalidateQueries({ queryKey: ['order', venueId, order.id] })
       queryClient.invalidateQueries({ queryKey: ['stamp-card', venueId, customerId] })
-      queryClient.invalidateQueries({ queryKey: ['orders-infinite', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['orders-summary', venueId] })
+      releerVentasYPagos(queryClient, venueId!)
       toast({
         title: t('card.redeem.done'),
         description: t('card.redeem.applied', { reward: result.rewardLabel, amount: Currency(result.discountAmount) }),

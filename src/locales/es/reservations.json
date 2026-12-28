@@ -61,7 +61,7 @@
     "CARD_HOLD": "Tarjeta apartada",
     "FORFEITED": "Retenido",
     "EXPIRED": "Vencido",
-    "DISPUTED": "En disputa"
+    "DISPUTED": "Reclamado al banco"
   },
   "stats": {
     "todayCount": "Hoy",
@@ -70,6 +70,8 @@
     "noShowRate": "% que no se presentó"
   },
   "actions": {
+    "newAppointment": "Cita",
+    "newAppointment_mesa": "Reserva",
     "newReservation": "Nueva Reservación",
     "confirm": "Confirmar",
     "checkIn": "Marcar llegada",
@@ -86,6 +88,7 @@
   },
   "form": {
     "createTitle": "Crear cita",
+    "createTitle_mesa": "Crear reserva",
     "editTitle": "Editar Reservación",
     "fields": {
       "dateTime": "Fecha y Hora",
@@ -162,7 +165,9 @@
     "saveUnknownDescription": "Se cortó la conexión. Vuelve a tocar «Guardar» sin cambiar nada: si ya se había guardado, no se crea otra.",
     "prepaymentNeedsOnlineCharges": "Para pedir anticipos conecta tus cobros en línea",
     "prepaymentFailed": "La cita quedó guardada, pero no se pidió el anticipo: {{reason}}",
+    "prepaymentFailed_mesa": "La reserva quedó guardada, pero no se pidió el anticipo: {{reason}}",
     "prepaymentUnknown": "La cita quedó guardada, pero no supimos si se pidió el anticipo. Revísalo en su ficha",
+    "prepaymentUnknown_mesa": "La reserva quedó guardada, pero no supimos si se pidió el anticipo. Revísalo en su ficha",
     "saveAlreadySentTitle": "Tu reserva anterior quizá ya se guardó",
     "saveAlreadySentDescription": "Cambiaste algo después de mandarla. Búscala en la lista de reservaciones; si no está, cierra esta ventana y créala de nuevo.",
     "windowChangedTitle": "Cambió la duración del servicio",
@@ -200,7 +205,10 @@
       "refund": "Reembolso",
       "refundInProgress": "En proceso: se termina sola",
       "refundFailed": "No se pudo reembolsar",
-      "refundAction": "Devolver depósito"
+      "refundAction": "Devolver depósito",
+      "disputed": "El cliente reclamó este pago a su banco y el banco ya retiró el dinero.",
+      "returnedByBank": "El banco le regresó este pago al cliente.",
+      "chargeInFull": "Cóbrale completo cuando llegue."
     },
     "prepayment": {
       "title": "Anticipo",
@@ -342,6 +350,7 @@
         "email": "Correo electrónico",
         "none": "Sin notificación"
       },
+      "noContact": "No tiene teléfono ni correo guardados: avísale tú del cambio.",
       "customMessageLabel": "Mensaje personalizado (opcional)",
       "customMessagePlaceholder": "Ej. Disculpa el cambio, te esperamos."
     },

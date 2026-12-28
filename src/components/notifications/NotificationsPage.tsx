@@ -11,7 +11,6 @@ import {
   formatNotificationTime,
   getNotificationPriorityColor,
   formatNotificationType,
-  formatNotificationPriority,
   groupNotificationsByDate,
   NotificationType,
   NotificationPriority,
@@ -31,6 +30,8 @@ interface NotificationsPageProps {
 
 export function NotificationsPage({ className }: NotificationsPageProps) {
   const { t } = useTranslation(['notifications', 'common'])
+  // Un tipo que este panel todavía no conoce sale con su nombre, no con la llave de la traducción.
+  const etiquetaDelTipo = (tipo: NotificationType) => t(`types.${tipo}`, { defaultValue: formatNotificationType(tipo) })
   const navigate = useNavigate()
   const { venueSlug, venueBasePath, fullBasePath } = useCurrentVenue()
   const { allVenues } = useAuth()
@@ -148,9 +149,9 @@ export function NotificationsPage({ className }: NotificationsPageProps) {
       {/* Filters and Search */}
       <Card className="mb-6">
         <CardContent className="p-4">
-          <div className="flex items-center space-x-4">
+          <div className="flex flex-wrap items-center gap-4">
             {/* Search */}
-            <div className="flex-1">
+            <div className="w-full sm:w-auto sm:flex-1">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
                 <Input
@@ -221,7 +222,7 @@ export function NotificationsPage({ className }: NotificationsPageProps) {
                       <SelectItem value="all">{t('allTypes')}</SelectItem>
                       {Object.values(NotificationType).map(type => (
                         <SelectItem key={type} value={type}>
-                          {formatNotificationType(type)}
+                          {etiquetaDelTipo(type)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -246,7 +247,7 @@ export function NotificationsPage({ className }: NotificationsPageProps) {
                       <SelectItem value="all">{t('allPriorities')}</SelectItem>
                       {Object.values(NotificationPriority).map(priority => (
                         <SelectItem key={priority} value={priority}>
-                          {formatNotificationPriority(priority)}
+                          {t(`priorities.${priority}`)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -370,15 +371,15 @@ export function NotificationsPage({ className }: NotificationsPageProps) {
 
                         {/* Notification Content */}
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between mb-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2 sm:flex-nowrap">
                             <h4 className={`font-medium ${!notification.isRead ? 'text-foreground' : 'text-foreground'}`}>
                               {notification.title}
                             </h4>
                             <div className="flex items-center space-x-2">
                               <Badge variant="outline" className={getNotificationPriorityColor(notification.priority)}>
-                                {formatNotificationPriority(notification.priority)}
+                                {t(`priorities.${notification.priority}`)}
                               </Badge>
-                              <Badge variant="secondary">{formatNotificationType(notification.type)}</Badge>
+                              <Badge variant="secondary">{etiquetaDelTipo(notification.type)}</Badge>
                             </div>
                           </div>
 

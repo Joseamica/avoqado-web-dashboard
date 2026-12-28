@@ -16,7 +16,13 @@
     "unsureClosed": "Check the stock of {{item}} before adjusting it again.",
     "failed": "The stock couldn't be adjusted. Try again.",
     "alreadySavedTitle": "The previous adjustment had been saved",
-    "alreadySaved": "What you just changed wasn't saved. Check the stock of {{item}} and, if something is missing, adjust it again."
+    "alreadySaved": "What you just changed wasn't saved. Check the stock of {{item}} and, if something is missing, adjust it again.",
+    "changedTitle": "The stock changed",
+    "changed": "The screen showed {{before}} of {{item}} and now there are {{now}}: someone sold or adjusted it in the meantime. If your count of {{counted}} already includes that change, leave it at {{counted}}. If you counted before it, count again.",
+    "recount": "Count again",
+    "keepCounted": "Leave it at {{counted}}",
+    "recountNotSavedTitle": "The recount wasn't saved",
+    "recountNotSaved": "The recorded stock of {{item}} is no longer what the screen showed. Count again and, before saving, check that the new total is what you counted."
   },
   "productTypes": {
     "recommended": "Recommended",
@@ -1412,15 +1418,15 @@
     },
     "step2": {
       "title": "Pick the movement type",
-      "description": "6 types. The rule is simple — pick the one that describes what actually happened:<br/><br/>• <b>Stock received</b>: arrived from supplier (adds)<br/>• <b>Inventory count</b>: correct with physical count (sets total)<br/>• <b>Damage</b>: broken/unusable product (subtracts)<br/>• <b>Theft</b>: missing due to theft/loss (subtracts)<br/>• <b>Loss</b>: expiration or waste (subtracts)<br/>• <b>Return</b>: returned to supplier (subtracts)"
+      "description": "6 types. The rule is simple — pick the one that describes what actually happened:<br/><br/>• <b>Stock received</b>: arrived from supplier (adds)<br/>• <b>Inventory count</b>: correct with physical count (sets total)<br/>• <b>Damage</b>: broken/unusable product (subtracts)<br/>• <b>Theft</b>: missing due to theft/loss (subtracts)<br/>• <b>Loss</b>: expiration or waste (subtracts)<br/>• <b>Return</b>: returned by a customer (adds)"
     },
     "step3": {
       "title": "Enter the amount",
-      "description": "For <b>Stock received</b> or <b>Return</b>: the amount adds or subtracts.<br/>For <b>Inventory count</b>: enter the new total after the physical count — the system calculates the delta.<br/><br/>The <b>New total</b> shows automatically below."
+      "description": "For <b>Stock received</b> or <b>Return</b>: the amount is added. For <b>Damage</b>, <b>Theft</b> or <b>Loss</b>: it is subtracted.<br/>For <b>Inventory count</b>: enter the new total after the physical count — the system calculates the delta.<br/><br/>Below you see the result: the <b>New total</b> or, for a count, the <b>Difference</b>."
     },
     "step4": {
       "title": "Save the adjustment",
-      "description": "When you save, stock updates and a <b>permanent record</b> appears in <b>History</b> with who, when and why. Audit trail is immutable."
+      "description": "When you save, stock updates and a <b>permanent record</b> appears in <b>History</b> with who, when and why. Audit trail is immutable.<br/><br/>Damage, Theft and Loss also appear in <b>Waste</b>, even if there was no stock to subtract."
     },
     "complete": {
       "title": "🎉 That's it!",
@@ -2285,6 +2291,8 @@
       "available": "Available",
       "availableTitle": "Filter by: available quantity",
       "outOfStock": "Out of stock (0)",
+      "upTo10": "Up to 10",
+      "from10To50": "More than 10, up to 50",
       "price": "Price",
       "priceTitle": "Filter by: price",
       "selected": "{{count}} selected"
