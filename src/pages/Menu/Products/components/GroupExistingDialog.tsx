@@ -29,6 +29,7 @@ import { useErrorDeEscritura } from '@/features/product-variants/useErrorDeEscri
 import { usePrintStations } from '@/hooks/use-print-stations'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { conTope } from '@/lib/lecturaVieja'
 import { includesNormalized } from '@/lib/utils'
 import { getMenuCategories, getModifierGroups } from '@/services/menu.service'
 import { applyGroupExisting, applyShopifyProposal, previewGroupExisting, previewShopifyProposal } from '@/services/productGroups.service'
@@ -50,7 +51,7 @@ interface Props {
   avisos?: string[]
   /** Modo «Desde Shopify»: nombre, opciones y miembros de sólo lectura; en ADD sólo se ven los cambios de cada talla. */
   shopify?: OrigenShopify
-  onDone: (groupId: string, productIds: string[]) => void
+  onDone: (groupId: string) => void
 }
 
 /** La vista previa y el body EXACTO que la generó: «Confirmar» manda ese body con su huella (contrato §5). */
@@ -61,6 +62,11 @@ interface Vista {
 
 const PRIMERA = '__primera__'
 const VENCIDA = 'PRODUCT_GROUP_PREVIEW_STALE'
+/**
+ * Agrupar es de lo poco que NO se cierra en cuanto guardó: espera a que la lista de atrás ya enseñe la familia. Sin eso, los mismos productos se podían
+ * volver a elegir, editar sueltos o meter en otra (hz:fefe1a4f:D4, Codex código r11 a r14). Con tope: con la red cortada nadie se queda encerrado.
+ */
+const ESPERA_LA_LISTA = 30_000
 
 /** Convertir productos sueltos en variantes de uno nuevo. Se monta al abrir: cada apertura arranca de `inicial`. */
 export function GroupExistingDialog(p: Props) {
@@ -151,10 +157,10 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
 
   const aplicar = useMutation({
     mutationFn: (v: Vista) => applyGroupExisting(venueId, v.body, v.preview.fingerprint),
-    onSuccess: (r, v) => {
-      void invalidar(venueId) // no se espera: lo de atrás se apaga hasta que se relee (hz:fefe1a4f:D4)
+    onSuccess: async (r, v) => {
+      await conTope(invalidar(venueId), ESPERA_LA_LISTA)
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: v.body.name }) })
-      onDone(r.groupId, r.productIds)
+      onDone(r.groupId)
     },
     onError: (error: unknown) => {
       if (codigoDelError(error) !== VENCIDA) return alFallar(t('agrupar.noAgrupado'))(error)
@@ -542,10 +548,10 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
   const aplicar = useMutation({
     mutationFn: (v: { choices: ShopifyChoices; fingerprint: string }) =>
       applyShopifyProposal(venueId, shopify.shopifyProductId, v.choices, v.fingerprint),
-    onSuccess: r => {
-      void invalidar(venueId)
+    onSuccess: async r => {
+      await conTope(invalidar(venueId), ESPERA_LA_LISTA)
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: vista.data?.parent.name ?? inicial.name }) })
-      onDone(r.groupId, r.productIds)
+      onDone(r.groupId)
     },
     onError: (error: unknown) => {
       if (codigoDelError(error) !== VENCIDA) return alFallar(t('agrupar.noAgrupado'))(error)

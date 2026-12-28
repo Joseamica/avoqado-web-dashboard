@@ -100,6 +100,27 @@ it('🔴 insiste hasta los 3 s, como antes: a los 0, 1 y 3 s', async () => {
   }
 })
 
+// Codex código r14 #5: con esperas más largas, un 503 que contestaba a los 28 s ya no se reintentaba.
+it('🔴 un error que llega casi al final todavía alcanza su reintento, y nunca pasa de 30 s', async () => {
+  let reloj = 0
+  const plazos: number[] = []
+  const leer = vi.fn(async ({ timeout }: { timeout: number }) => {
+    plazos.push(timeout)
+    if (leer.mock.calls.length > 1) return 'ok'
+    reloj += 28_000
+    throw { response: { status: 503 } }
+  })
+  vi.useFakeTimers()
+  try {
+    const p = leerConPlazoTotal(leer, 30_000, () => reloj)()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(await p).toBe('ok')
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(plazos).toEqual([30_000, 2_000])
+})
+
 describe('leerConPlazoTotal en D25 (hz:a3cf9914:D25, dirección A)', () => {
   it('un 503 pasajero se reintenta DENTRO del plazo total y la lectura buena llega; el peor caso no pasa de 30 s', async () => {
     let reloj = 0

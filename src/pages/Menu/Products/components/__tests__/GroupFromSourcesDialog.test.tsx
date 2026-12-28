@@ -4,7 +4,7 @@
  * las respuestas van en beforeEach o dentro del `it`.
  */
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/locales/en/variants.json'
@@ -35,14 +35,14 @@ vi.mock('../GroupExistingDialog', () => ({
     avisos?: string[]
     shopify?: unknown
     onClose: () => void
-    onDone: (groupId: string, productIds: string[]) => void
+    onDone: (groupId: string) => void
   }) => {
     revisado.inicial = p.inicial
     revisado.avisos = p.avisos
     revisado.shopify = p.shopify
     return (
       <div data-testid="agrupar-simulado">
-        <button onClick={() => p.onDone('g9', ['p1'])}>agrupado</button>
+        <button onClick={() => p.onDone('g9')}>agrupado</button>
         <button onClick={p.onClose}>cerrar-agrupar</button>
       </div>
     )
@@ -99,7 +99,7 @@ function pintar() {
       <GroupFromSourcesDialog open onClose={onClose} venueId="v1" onDone={onDone} />
     </QueryClientProvider>,
   )
-  return { onDone, onClose, usuario, qc }
+  return { onDone, onClose, usuario }
 }
 /** jsdom no implementa `Blob.text()` (el navegador sí, y es lo que usa el diálogo): se la ponemos al archivo de la prueba. */
 const archivoCsv = (contenido: string) => {
@@ -140,7 +140,7 @@ describe('GroupFromSourcesDialog — Sugerencias', () => {
     const { usuario } = pintar()
 
     await screen.findByText('Tenis')
-    expect(grupos.getGroupSuggestions).toHaveBeenCalledWith('v1', { page: 1, pageSize: 20 }, expect.anything())
+    expect(grupos.getGroupSuggestions).toHaveBeenCalledWith('v1', { page: 1, pageSize: 20 })
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByText('fuentes.productos:2')).toBeInTheDocument()
     expect(screen.getByText('fuentes.totalSugerencias:3')).toBeInTheDocument()
@@ -149,7 +149,7 @@ describe('GroupFromSourcesDialog — Sugerencias', () => {
 
     await usuario.click(screen.getByRole('button', { name: 'fuentes.cargarMas:1' }))
     await screen.findByText('Gorra')
-    expect(grupos.getGroupSuggestions).toHaveBeenLastCalledWith('v1', { page: 2, pageSize: 20 }, expect.anything())
+    expect(grupos.getGroupSuggestions).toHaveBeenLastCalledWith('v1', { page: 2, pageSize: 20 })
     expect(screen.queryByRole('button', { name: /fuentes\.cargarMas/ })).not.toBeInTheDocument()
 
     // «- Talla» conserva su opción «Talla»
@@ -175,37 +175,6 @@ describe('GroupFromSourcesDialog — Sugerencias', () => {
         { productId: 'c2', name: 'Camisa · M', sku: 'C2', values: ['M', ''] },
       ],
     })
-  })
-
-  // Codex código r9 #2 y r10 #1: con la lista de antes, «Cargar más» pegaba una página nueva a las viejas: la que se acababa de usar seguía ahí y otra se perdía.
-  it('🔴 recién agrupada una, la lista de antes se ve pero no se usa ni crece hasta que llega la nueva; si falla, «Reintentar»', async () => {
-    grupos.getGroupSuggestions.mockResolvedValue(pagina([sugerencia('Tenis'), sugerencia('Camisa')], 3))
-    const { usuario, qc } = pintar()
-    await screen.findByText('Tenis')
-    let falla: (e: unknown) => void = () => undefined
-    grupos.getGroupSuggestions.mockReturnValueOnce(new Promise((_ok, mal) => (falla = mal)))
-    act(() => void qc.invalidateQueries({ queryKey: ['products', 'v1'] }))
-    const botones = () => screen.getAllByRole('button', { name: /^fuentes\.(revisar|cargarMas:1)$/ })
-    await waitFor(() => botones().forEach(b => expect(b).toBeDisabled()))
-    expect(botones()).toHaveLength(3)
-    expect(await screen.findByText('updating')).toBeInTheDocument()
-    grupos.getGroupSuggestions.mockRejectedValue(new Error('x')) // la consulta reintenta sola una vez, al segundo
-    await act(async () => falla(new Error('x')))
-    const otraVez = await screen.findByRole('button', { name: 'retry' }, { timeout: 4_000 })
-    botones().forEach(b => expect(b).toBeDisabled())
-    grupos.getGroupSuggestions.mockResolvedValue(pagina([sugerencia('Camisa'), sugerencia('Gorra')], 2))
-    await usuario.click(otraVez)
-    await screen.findByText('Gorra')
-    expect(screen.queryByText('Tenis')).toBeNull()
-    botones().forEach(b => expect(b).toBeEnabled())
-  })
-
-  it('🔴 agrupó la única que había y la lista no llega: no dice que no hay sugerencias', async () => {
-    const { qc } = pintar()
-    await screen.findByText('fuentes.vacio')
-    grupos.getGroupSuggestions.mockReturnValue(new Promise(() => undefined))
-    act(() => void qc.invalidateQueries({ queryKey: ['products', 'v1'] }))
-    await waitFor(() => expect(screen.queryByText('fuentes.vacio')).toBeNull())
   })
 
   it('muestra hasta 4 nombres de ejemplo por tarjeta', async () => {
@@ -334,7 +303,7 @@ describe('GroupFromSourcesDialog — Archivo de Shopify', () => {
     expect(revisado.avisos).toEqual(['El SKU X aparece en dos filas', 'fuentes.noEncontrados:1: SKU-9'])
 
     await usuario.click(screen.getByRole('button', { name: 'agrupado' }))
-    expect(onDone).toHaveBeenCalledWith('g9', ['p1'])
+    expect(onDone).toHaveBeenCalledWith('g9')
     expect(screen.queryByTestId('agrupar-simulado')).not.toBeInTheDocument()
     expect(within(tarjeta).getByText('fuentes.agrupada')).toBeInTheDocument()
     expect(within(tarjeta).queryByRole('button', { name: 'fuentes.revisar' })).not.toBeInTheDocument()
@@ -550,7 +519,7 @@ describe('GroupFromSourcesDialog — Desde Shopify', () => {
 
     await abrirShopify(usuario)
     await screen.findByText('Playera 1')
-    expect(grupos.listShopifyProposals).toHaveBeenCalledWith('v1', { cursor: undefined, limit: 20 }, expect.anything())
+    expect(grupos.listShopifyProposals).toHaveBeenCalledWith('v1', { cursor: undefined, limit: 20 })
     expect(screen.getByText('shopify.total:5')).toBeInTheDocument()
     const tarjeta = (n: number) => screen.getByText(`Playera ${n}`, { selector: 'p' }).closest('li')!
     expect(within(tarjeta(1)).getByText('shopify.crear')).toBeInTheDocument()
@@ -564,7 +533,7 @@ describe('GroupFromSourcesDialog — Desde Shopify', () => {
 
     await usuario.click(screen.getByRole('button', { name: 'shopify.verMas:1' }))
     await screen.findByText('Playera 5')
-    expect(grupos.listShopifyProposals).toHaveBeenLastCalledWith('v1', { cursor: gid(4), limit: 20 }, expect.anything())
+    expect(grupos.listShopifyProposals).toHaveBeenLastCalledWith('v1', { cursor: gid(4), limit: 20 })
     expect(screen.queryByRole('button', { name: /shopify\.verMas/ })).not.toBeInTheDocument()
 
     await usuario.click(within(tarjeta(2)).getByRole('button', { name: 'fuentes.revisar' }))
@@ -574,36 +543,7 @@ describe('GroupFromSourcesDialog — Desde Shopify', () => {
     expect(revisado.shopify).toEqual({ shopifyProductId: gid(1), mode: 'CREATE', groupName: null })
     expect(revisado.inicial).toMatchObject({ name: 'Playera 1', members: [{ productId: 'p1a' }, { productId: 'p1b' }] })
     await usuario.click(screen.getByRole('button', { name: 'agrupado' }))
-    expect(onDone).toHaveBeenCalledWith('g9', ['p1'])
-  })
-
-  it('🔴 recién agrupada una, la lista de antes se ve pero no se usa ni crece hasta que llega la nueva (hz:fefe1a4f:D4)', async () => {
-    grupos.listShopifyProposals.mockResolvedValue({ items: [propuestaShopify(1), propuestaShopify(2)], total: 30, nextCursor: gid(2) })
-    const { usuario, qc } = pintar()
-    await abrirShopify(usuario)
-    await screen.findByText('Playera 1')
-    grupos.listShopifyProposals.mockReturnValue(new Promise(() => undefined))
-    act(() => void qc.invalidateQueries({ queryKey: ['products', 'v1'] }))
-    const botones = () => screen.getAllByRole('button', { name: /^(fuentes\.revisar|shopify\.verMas:28|shopify\.agruparTodas:30)$/ })
-    await waitFor(() => botones().forEach(b => expect(b).toBeDisabled()))
-    expect(botones()).toHaveLength(4)
-    expect(await screen.findByText('updating')).toBeInTheDocument()
-  })
-
-  // Codex código r11 #3
-  it('🔴 agrupa una con «Agrupar todas» ya revisada: esa revisión la incluía, así que se quita y se vuelve a pedir', async () => {
-    grupos.listShopifyProposals.mockResolvedValue({ items: [propuestaShopify(1), propuestaShopify(2)], total: 2, nextCursor: null })
-    grupos.previewAllShopifyProposals.mockResolvedValue({ items: [vistaDe(1), vistaDe(2)], blocked: [], total: 2, nextCursor: null })
-    const { usuario, qc } = pintar()
-    await abrirShopify(usuario)
-    await usuario.click(await screen.findByRole('button', { name: 'shopify.agruparTodas:2' }))
-    await screen.findByRole('button', { name: 'shopify.todas.confirmar:2' })
-    grupos.listShopifyProposals.mockResolvedValue({ items: [propuestaShopify(2)], total: 1, nextCursor: null })
-    await usuario.click(screen.getAllByRole('button', { name: 'fuentes.revisar' })[0])
-    act(() => void qc.invalidateQueries({ queryKey: ['products', 'v1'] })) // lo que hace el diálogo, que aquí se simula
-    await usuario.click(screen.getByRole('button', { name: 'agrupado' }))
-    expect(await screen.findByRole('button', { name: 'shopify.agruparTodas:1' })).toBeEnabled()
-    expect(screen.queryByRole('button', { name: /shopify\.todas\.confirmar/ })).not.toBeInTheDocument()
+    expect(onDone).toHaveBeenCalledWith('g9')
   })
 
   it('vacío: lo dice (no se confunde con cargando)', async () => {

@@ -1,5 +1,5 @@
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
-import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { useMutation } from '@tanstack/react-query'
 import { AlertTriangle, ChevronDown, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
@@ -23,7 +23,7 @@ interface Props {
   onClose: () => void
   venueId: string
   /** El producto con variantes recién creado (el padre abre su ficha). */
-  onDone: (groupId: string, productIds: string[]) => void
+  onDone: (groupId: string) => void
 }
 
 type Pestana = 'sugerencias' | 'archivo' | 'shopify'
@@ -90,7 +90,6 @@ function DialogoAbierto({ onClose, venueId, onDone }: Props) {
   const [revisando, setRevisando] = useState<Revision | null>(null)
   // «Agrupada» es de la respuesta de ESTE archivo (por handle). Las sugerencias no la necesitan: `GroupExistingDialog` invalida el catálogo
   // y espera la recarga antes de avisar, así que la sugerencia ya agrupada desaparece sola.
-  const [deShopify, setDeShopify] = useState(0) // cuántas de «Desde Shopify» se agruparon una por una
   const [agrupadas, setAgrupadas] = useState<ReadonlySet<string>>(() => new Set())
   const revisar = (inicial: EstadoAgrupar, avisos?: string[], handle?: string) => setRevisando({ handle, inicial, avisos })
 
@@ -127,7 +126,6 @@ function DialogoAbierto({ onClose, venueId, onDone }: Props) {
             <PanelDeShopify
               venueId={venueId}
               activa={pestana === 'shopify'}
-              agrupadas={deShopify}
               onRevisar={x =>
                 setRevisando({
                   inicial: desdeShopify(x),
@@ -146,11 +144,10 @@ function DialogoAbierto({ onClose, venueId, onDone }: Props) {
           inicial={revisando.inicial}
           avisos={revisando.avisos}
           shopify={revisando.shopify}
-          onDone={(groupId, productIds) => {
-            if (revisando.shopify) setDeShopify(n => n + 1)
+          onDone={groupId => {
             if (revisando.handle) setAgrupadas(prev => new Set(prev).add(revisando.handle!))
             setRevisando(null)
-            onDone(groupId, productIds)
+            onDone(groupId)
           }}
         />
       )}
@@ -166,8 +163,6 @@ function Tarjeta(p: {
   agrupada: boolean
   onRevisar: () => void
   tour: string
-  /** La lista es de antes de agrupar: se ve, pero no se usa (hz:fefe1a4f:D4). */
-  vieja?: boolean
   /** Sin botón: la propuesta todavía no se puede agrupar (lo explica su contenido). */
   sinBoton?: boolean
   children?: ReactNode
@@ -184,7 +179,7 @@ function Tarjeta(p: {
         {p.sinBoton ? null : p.agrupada ? (
           <Badge variant="secondary">{t('fuentes.agrupada')}</Badge>
         ) : (
-          <Button size="sm" className="cursor-pointer" disabled={p.vieja} onClick={p.onRevisar} data-tour={`${p.tour}-review`}>
+          <Button size="sm" className="cursor-pointer" onClick={p.onRevisar} data-tour={`${p.tour}-review`}>
             {t('fuentes.revisar')}
           </Button>
         )}
@@ -223,14 +218,12 @@ function PanelDeSugerencias(p: { venueId: string; onRevisar: (s: GroupSuggestion
     return (
       <>
         <AvisoDeCarga query={q} hayDatos />
-        <Actualizando query={q} />
-        {(!q.vieja || falloDeCarga(q)) && <p className="text-sm text-muted-foreground">{t('fuentes.vacio')}</p>}
+        <p className="text-sm text-muted-foreground">{t('fuentes.vacio')}</p>
       </>
     )
 
   return (
     <div className="space-y-3">
-      <Actualizando query={q} flotante />
       <p className="text-sm text-muted-foreground">{t('fuentes.totalSugerencias', { count: total })}</p>
       <ul className="space-y-3">
         {items.map(s => (
@@ -243,7 +236,6 @@ function PanelDeSugerencias(p: { venueId: string; onRevisar: (s: GroupSuggestion
               .map(m => m.name)
               .join(' · ')}
             agrupada={false}
-            vieja={q.vieja}
             onRevisar={() => p.onRevisar(s)}
             tour="group-sources-suggestion"
           >
@@ -259,7 +251,7 @@ function PanelDeSugerencias(p: { venueId: string; onRevisar: (s: GroupSuggestion
         <Button
           variant="outline"
           className="w-full cursor-pointer"
-          disabled={q.isFetchingNextPage || q.vieja}
+          disabled={q.isFetchingNextPage}
           onClick={() => void q.fetchNextPage()}
           data-tour="group-sources-load-more"
         >
@@ -480,7 +472,7 @@ function Propuesta(p: {
  * «Desde Shopify» (bloque 5, spec §0 V3/V6): un renglón por producto de Shopify con tallas sueltas ligadas. Se pide al abrir la pestaña
  * (no antes) y por cursor de 20 en 20. Cada tarjeta dice si crea familia o agrega a una, o por qué todavía no se puede.
  */
-function PanelDeShopify(p: { venueId: string; activa: boolean; agrupadas: number; onRevisar: (x: ShopifyProposal) => void }) {
+function PanelDeShopify(p: { venueId: string; activa: boolean; onRevisar: (x: ShopifyProposal) => void }) {
   const { t } = useTranslation('variants')
   const mensaje = useMensajeDeVariantes()
   const q = useShopifyProposals(p.venueId, p.activa)
@@ -515,7 +507,7 @@ function PanelDeShopify(p: { venueId: string; activa: boolean; agrupadas: number
     contenido = (
       <>
         <AvisoDeCarga query={q} hayDatos />
-        {(!q.vieja || falloDeCarga(q)) && <p className="text-sm text-muted-foreground">{t('shopify.vacio')}</p>}
+        <p className="text-sm text-muted-foreground">{t('shopify.vacio')}</p>
       </>
     )
   else
@@ -533,7 +525,6 @@ function PanelDeShopify(p: { venueId: string; activa: boolean; agrupadas: number
                 .join(' · ')}
               agrupada={false}
               sinBoton={!x.ready || !!x.blockedReason}
-              vieja={q.vieja}
               onRevisar={() => p.onRevisar(x)}
               tour="group-sources-shopify-proposal"
             >
@@ -556,7 +547,7 @@ function PanelDeShopify(p: { venueId: string; activa: boolean; agrupadas: number
           <Button
             variant="outline"
             className="w-full cursor-pointer"
-            disabled={q.isFetchingNextPage || q.vieja}
+            disabled={q.isFetchingNextPage}
             onClick={() => void q.fetchNextPage()}
             data-tour="group-sources-shopify-more"
           >
@@ -568,16 +559,15 @@ function PanelDeShopify(p: { venueId: string; activa: boolean; agrupadas: number
 
   return (
     <div className="space-y-3">
-      <Actualizando query={q} flotante />
       {items.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">{t('shopify.total', { count: total })}</p>
-          <Button className="cursor-pointer" disabled={todas || q.vieja} onClick={() => setTodas(true)} data-tour="group-sources-shopify-all">
+          <Button className="cursor-pointer" disabled={todas} onClick={() => setTodas(true)} data-tour="group-sources-shopify-all">
             {t('shopify.agruparTodas', { count: total })}
           </Button>
         </div>
       )}
-      {todas && <AgruparTodas venueId={p.venueId} nombres={nombres} agrupadas={p.agrupadas} onCerrar={() => setTodas(false)} />}
+      {todas && <AgruparTodas venueId={p.venueId} nombres={nombres} onCerrar={() => setTodas(false)} />}
       {contenido}
     </div>
   )
@@ -605,7 +595,7 @@ type Fase =
  * `{shopifyProductId, fingerprint}` en lotes de 25 (cada uno se aplica en su transacción; una huella vieja sale como «Cambió desde que lo
  * viste»). Al final, aplicadas, saltadas y bloqueadas.
  */
-function AgruparTodas(p: { venueId: string; nombres: ReadonlyMap<string, string>; agrupadas: number; onCerrar: () => void }) {
+function AgruparTodas(p: { venueId: string; nombres: ReadonlyMap<string, string>; onCerrar: () => void }) {
   const { t } = useTranslation('variants')
   const mensaje = useMensajeDeVariantes()
   const invalidar = useInvalidarCatalogo()
@@ -643,13 +633,6 @@ function AgruparTodas(p: { venueId: string; nombres: ReadonlyMap<string, string>
       vivo = false
     }
   }, [p.venueId])
-
-  // Se agrupó una por su cuenta: lo revisado la incluía. Lo que ya se está aplicando, y su resumen, se quedan.
-  const [alAbrir] = useState(p.agrupadas)
-  const caduca = p.agrupadas !== alAbrir && (fase.paso === 'revisando' || fase.paso === 'revisar')
-  useEffect(() => {
-    if (caduca) p.onCerrar()
-  }, [caduca]) // eslint-disable-line react-hooks/exhaustive-deps -- sólo cuando caduca
 
   const nombre = (shopifyProductId: string, vistas: Vistas = []) =>
     vistas.find(x => x.shopifyProductId === shopifyProductId)?.groupName ||

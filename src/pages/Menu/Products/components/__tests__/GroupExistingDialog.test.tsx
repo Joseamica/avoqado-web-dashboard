@@ -100,7 +100,7 @@ describe('GroupExistingDialog', () => {
     fireEvent.click(confirmar())
     await waitFor(() => expect(grupos.applyGroupExisting).toHaveBeenCalledWith('v1', cuerpo(), 'huella-1'))
     expect(grupos.applyGroupExisting.mock.calls[0][1]).toEqual(grupos.previewGroupExisting.mock.calls[0][1])
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9', ['p1', 'p2']))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
     expect(invalidar).toHaveBeenCalledWith(LISTA)
     expect(avisos.toast).toHaveBeenCalledWith({ title: 'agrupar.listo:2:Tenis' })
   })
@@ -169,23 +169,48 @@ describe('GroupExistingDialog', () => {
     expect(screen.getByRole('button', { name: 'agrupar.agregarOpcion' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'agrupar.quitarProducto:Tenis - Talla 26' })).toBeDisabled()
     await act(async () => resolver({ groupId: 'g9', productIds: ['p1', 'p2'], categoryId: 'c1' }))
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9', ['p1', 'p2']))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
   })
 
-  it('🔴 mientras se aplica no se cierra ni ofrece «Descartar» («tus productos no cambian» no sería cierto); al terminar se cierra sin esperar la relectura (hz:fefe1a4f:D4)', async () => {
+  // Codex código r11 a r14: al cerrarse sin esperar la lista, los mismos productos se podían volver a elegir, editar sueltos o meter en otra familia.
+  it('🔴 mientras se aplica y se relee la lista no se cierra ni ofrece «Descartar» («tus productos no cambian» no sería cierto) (hz:fefe1a4f:D4)', async () => {
     let resolver: (r: unknown) => void = () => {}
     grupos.applyGroupExisting.mockReturnValueOnce(new Promise(r => (resolver = r)))
     const { onDone, invalidar } = pintar()
     fireEvent.click(verCambios())
     await waitFor(() => expect(confirmar()).toBeEnabled())
     fireEvent.click(confirmar())
-    await waitFor(() => expect(screen.getByRole('button', { name: 'common:close' })).toBeDisabled())
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
-    expect(screen.queryByText('agrupar.descartar.titulo')).not.toBeInTheDocument()
+    const encerrada = () => {
+      expect(screen.getByRole('button', { name: 'common:close' })).toBeDisabled()
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+      expect(screen.queryByText('agrupar.descartar.titulo')).not.toBeInTheDocument()
+    }
+    await waitFor(encerrada)
 
-    invalidar.mockReturnValue(new Promise(() => {}))
+    let releida: () => void = () => {}
+    invalidar.mockReturnValue(new Promise<void>(r => (releida = r)))
     await act(async () => resolver({ groupId: 'g9', productIds: ['p1', 'p2'], categoryId: 'c1' }))
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9', ['p1', 'p2']))
+    encerrada()
+    expect(onDone).not.toHaveBeenCalled()
+    await act(async () => releida())
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
+  })
+
+  it('🔴 si la lista no llega (se cortó la red justo después de guardar), a los 30 s se cierra: nadie se queda encerrado', async () => {
+    const { onDone, invalidar } = pintar()
+    fireEvent.click(verCambios())
+    await waitFor(() => expect(confirmar()).toBeEnabled())
+    invalidar.mockReturnValue(new Promise(() => {}))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      fireEvent.click(confirmar())
+      await act(() => vi.advanceTimersByTimeAsync(29_000))
+      expect(onDone).not.toHaveBeenCalled()
+      await act(() => vi.advanceTimersByTimeAsync(1_500))
+      expect(onDone).toHaveBeenCalledWith('g9')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('un problema local (falta un valor) no llama al server y dice cuál', async () => {
@@ -330,7 +355,7 @@ describe('GroupExistingDialog — «Desde Shopify» (bloque 5)', () => {
     await waitFor(() => expect(confirmar()).toBeEnabled())
     fireEvent.click(confirmar())
     await waitFor(() => expect(grupos.applyShopifyProposal).toHaveBeenCalledWith('v1', gid, { categoryId: 'c1' }, 'huella-2'))
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9', ['p1', 'p2']))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
     expect(grupos.applyGroupExisting).not.toHaveBeenCalled()
   })
 
@@ -374,7 +399,7 @@ describe('GroupExistingDialog — «Desde Shopify» (bloque 5)', () => {
     expect(avisos.toast).not.toHaveBeenCalled()
     fireEvent.click(confirmar())
     await waitFor(() => expect(grupos.applyShopifyProposal).toHaveBeenLastCalledWith('v1', gid, {}, 'huella-2'))
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9', ['p1', 'p2']))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
   })
 
   it('🔴 si el reintento tras el 409 falla, «Confirmar» queda apagado (no se manda la huella vieja)', async () => {
