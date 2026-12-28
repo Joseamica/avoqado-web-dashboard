@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import DataTable from '@/components/data-table'
 import { PermissionGate } from '@/components/PermissionGate'
 import { DiscountWizard } from './components/DiscountWizard'
+import { lugaresDondeSePoneSolo } from './components/motivoNoEntraSolo'
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -258,10 +259,10 @@ export default function Discounts() {
 				cell: ({ row }) => (
 					<div className="font-medium">
 						{formatDiscountValue(row.original)}
-						{row.original.isAutomatic && (
-							<Badge variant="secondary" className="ml-2 text-xs">
-								{t('discounts.stats.automaticDiscounts')}
-							</Badge>
+						{(row.original.autoApplyInPos || row.original.isAutomatic) && (
+							<div className="text-xs font-normal text-muted-foreground">
+								{t('discounts.list.autoApply', { places: lugaresDondeSePoneSolo(row.original, t) })}
+							</div>
 						)}
 					</div>
 				),

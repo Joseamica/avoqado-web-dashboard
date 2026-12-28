@@ -74,7 +74,7 @@ export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
                         placeholder={t('discounts.form.placeholders.minPurchaseAmount')}
                         {...field}
                         value={field.value ?? ''}
-                        onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
+                        onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : null)}
                       />
                       <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">{tCommon('currency.mxn')}</span>
                     </div>
@@ -99,7 +99,7 @@ export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
                         placeholder={t('discounts.form.placeholders.maxDiscountAmount')}
                         {...field}
                         value={field.value ?? ''}
-                        onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
+                        onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : null)}
                       />
                       <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">{tCommon('currency.mxn')}</span>
                     </div>
@@ -124,7 +124,7 @@ export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
                       placeholder={t('discounts.form.placeholders.maxTotalUses')}
                       {...field}
                       value={field.value ?? ''}
-                      onChange={e => field.onChange(e.target.value ? parseInt(e.target.value) : undefined)}
+                      onChange={e => field.onChange(e.target.value ? parseInt(e.target.value) : null)}
                     />
                   </FormControl>
                   <FormDescription>{t('discounts.wizard.hints.limits.totalUsesHint')}</FormDescription>
@@ -146,7 +146,7 @@ export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
                       placeholder={t('discounts.form.placeholders.maxUsesPerCustomer')}
                       {...field}
                       value={field.value ?? ''}
-                      onChange={e => field.onChange(e.target.value ? parseInt(e.target.value) : undefined)}
+                      onChange={e => field.onChange(e.target.value ? parseInt(e.target.value) : null)}
                     />
                   </FormControl>
                   <FormDescription>{t('discounts.wizard.hints.limits.perCustomerHint')}</FormDescription>

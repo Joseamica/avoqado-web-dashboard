@@ -14,15 +14,25 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 
+import { DondeSePoneSolo, type DondeSePoneSoloProps } from './DondeSePoneSolo'
+
 interface DiscountFormFieldsProps {
   form: UseFormReturn<any>
   products: ProductoConFamilia[]
   categoryOptions: Option[]
   customerGroupOptions: Option[]
   dayOptions: Option[]
+  guardado?: DondeSePoneSoloProps['guardado']
 }
 
-export function DiscountFormFields({ form, products, categoryOptions, customerGroupOptions, dayOptions }: DiscountFormFieldsProps) {
+export function DiscountFormFields({
+  form,
+  products,
+  categoryOptions,
+  customerGroupOptions,
+  dayOptions,
+  guardado,
+}: DiscountFormFieldsProps) {
   const { t } = useTranslation('promotions')
   const { t: tCommon } = useTranslation()
 
@@ -143,7 +153,8 @@ export function DiscountFormFields({ form, products, categoryOptions, customerGr
                           type="number"
                           placeholder={t('discounts.form.placeholders.value')}
                           {...field}
-                          onChange={e => field.onChange(parseFloat(e.target.value) || 0)}
+                          value={field.value ?? ''}
+                          onChange={e => field.onChange(e.target.value === '' ? null : parseFloat(e.target.value))}
                         />
                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
                           {watchType === 'PERCENTAGE' ? '%' : '$'}
@@ -576,21 +587,7 @@ export function DiscountFormFields({ form, products, categoryOptions, customerGr
           <CardTitle>{t('discounts.form.sections.advancedOptions')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>{t('discounts.form.fields.isAutomatic')}</Label>
-              <p className="text-sm text-muted-foreground">{t('discounts.form.hints.automatic')}</p>
-            </div>
-            <FormField
-              control={form.control}
-              name="isAutomatic"
-              render={({ field }) => (
-                <FormControl>
-                  <Switch checked={field.value} onCheckedChange={field.onChange} />
-                </FormControl>
-              )}
-            />
-          </div>
+          <DondeSePoneSolo form={form} guardado={guardado} />
 
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">

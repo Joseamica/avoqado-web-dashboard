@@ -17,6 +17,7 @@ import discountService from '@/services/discount.service'
 import type { CreateDiscountRequest, DiscountScope, DiscountType } from '@/types/discount'
 
 import { DiscountFormFields } from './components/DiscountFormFields'
+import { rechazoJuntoALaCasilla } from './components/motivoNoEntraSolo'
 import { useDiscountFormData } from './hooks/useDiscountFormData'
 import { vigenciaDelFormulario, vigenciaParaFormulario } from './paraGuardar'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
@@ -56,6 +57,7 @@ export default function DiscountForm() {
       targetItemIds: [],
       targetCategoryIds: [],
       customerGroupId: '',
+      autoApplyInPos: false,
       isAutomatic: false,
       priority: 0,
       minPurchaseAmount: undefined,
@@ -93,6 +95,7 @@ export default function DiscountForm() {
         targetItemIds: existingDiscount.targetItemIds || [],
         targetCategoryIds: existingDiscount.targetCategoryIds || [],
         customerGroupId: existingDiscount.customerGroupId || '',
+        autoApplyInPos: existingDiscount.autoApplyInPos,
         isAutomatic: existingDiscount.isAutomatic,
         priority: existingDiscount.priority,
         minPurchaseAmount: existingDiscount.minPurchaseAmount,
@@ -147,6 +150,7 @@ export default function DiscountForm() {
         description: error.response?.data?.message || t('discounts.toasts.error'),
         variant: 'destructive',
       })
+      rechazoJuntoALaCasilla(form, error)
     },
     onSettled: () => {
       enVuelo.current = false
@@ -259,6 +263,7 @@ export default function DiscountForm() {
             categoryOptions={categoryOptions}
             customerGroupOptions={customerGroupOptions}
             dayOptions={dayOptions}
+            guardado={existingDiscount}
           />
         </form>
       </Form>

@@ -29,6 +29,8 @@ export interface Discount {
 
 	// Automatic application
 	isAutomatic: boolean
+	/** Se pone solo en la caja (hz:3d4be3d8:D3). Ausente = el SERVIDOR todavía no lo conoce. */
+	autoApplyInPos?: boolean
 	priority: number
 
 	// Rules
@@ -70,6 +72,11 @@ export interface Discount {
 	active: boolean
 	createdAt: string
 	updatedAt: string
+
+	source?: string | null
+	/** Sólo en el detalle. */
+	hasActiveCoupon?: boolean
+	hasAssignedCustomers?: boolean
 
 	/** Si cabe en una liga de pago (la lista del servidor lo calcula). */
 	paymentLinkCompatibility?: { ok: boolean; razon: string | null }
@@ -162,6 +169,7 @@ export interface CreateDiscountRequest {
 	targetModifierGroupIds?: string[]
 	customerGroupId?: string
 	isAutomatic?: boolean
+	autoApplyInPos?: boolean
 	priority?: number
 	minPurchaseAmount?: number
 	maxDiscountAmount?: number
@@ -187,8 +195,13 @@ export interface CreateDiscountRequest {
 	active?: boolean
 }
 
-// null en un límite de usos = sin límite (D14: vaciar el campo al editar).
-export type UpdateDiscountRequest = Omit<Partial<CreateDiscountRequest>, 'maxTotalUses' | 'maxUsesPerCustomer'> & {
+// null en un límite = sin límite (D14: vaciar el campo al editar).
+export type UpdateDiscountRequest = Omit<
+	Partial<CreateDiscountRequest>,
+	'minPurchaseAmount' | 'maxDiscountAmount' | 'maxTotalUses' | 'maxUsesPerCustomer'
+> & {
+	minPurchaseAmount?: number | null
+	maxDiscountAmount?: number | null
 	maxTotalUses?: number | null
 	maxUsesPerCustomer?: number | null
 }

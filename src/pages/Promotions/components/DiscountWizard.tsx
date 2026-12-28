@@ -16,6 +16,7 @@ import { ChevronLeft, ChevronRight, Check, Loader2 } from 'lucide-react'
 import { useDiscountFormData } from '../hooks/useDiscountFormData'
 import { categoriasParaGuardar, descuentoQueCambio, limiteParaGuardar, vigenciaDelFormulario, vigenciaParaFormulario } from '../paraGuardar'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
+import { rechazoJuntoALaCasilla } from './motivoNoEntraSolo'
 import { WizardStep1BasicInfo } from './wizard-steps/WizardStep1BasicInfo'
 import { WizardStep2Scope } from './wizard-steps/WizardStep2Scope'
 import { WizardStep3Rules } from './wizard-steps/WizardStep3Rules'
@@ -55,10 +56,11 @@ interface Step2FormData {
 
 // Step 3: Rules & Time
 interface Step3FormData {
-  minPurchaseAmount?: number
-  maxDiscountAmount?: number
-  maxTotalUses?: number
-  maxUsesPerCustomer?: number
+  // null = la persona vació el campo (con undefined, react-hook-form vuelve a enseñar el valor guardado).
+  minPurchaseAmount?: number | null
+  maxDiscountAmount?: number | null
+  maxTotalUses?: number | null
+  maxUsesPerCustomer?: number | null
   validFrom: string
   validUntil: string
   daysOfWeek: any[]
@@ -68,6 +70,7 @@ interface Step3FormData {
 
 // Step 4: Advanced
 interface Step4FormData {
+  autoApplyInPos?: boolean
   isAutomatic: boolean
   priority: number
   isStackable: boolean
@@ -140,6 +143,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
   // Step 4 Form
   const step4Form = useForm<Step4FormData>({
     defaultValues: {
+      autoApplyInPos: false,
       isAutomatic: false,
       priority: 0,
       isStackable: false,
@@ -193,6 +197,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         })
 
         step4Form.reset({
+          autoApplyInPos: editDiscount.autoApplyInPos,
           isAutomatic: editDiscount.isAutomatic,
           priority: editDiscount.priority,
           isStackable: editDiscount.isStackable,
@@ -236,6 +241,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         description: error.response?.data?.message || t('discounts.toasts.error'),
         variant: 'destructive',
       })
+      rechazoJuntoALaCasilla(step4Form, error)
     },
     onSettled: soltar,
   })
@@ -259,6 +265,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         description: error.response?.data?.message || t('discounts.toasts.error'),
         variant: 'destructive',
       })
+      rechazoJuntoALaCasilla(step4Form, error)
     },
     onSettled: soltar,
   })
@@ -347,6 +354,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
       timeFrom: step3Data.timeFrom || undefined,
       timeUntil: step3Data.timeUntil || undefined,
       // Step 4
+      autoApplyInPos: step4Values.autoApplyInPos,
       isAutomatic: step4Values.isAutomatic,
       priority: step4Values.priority,
       isStackable: step4Values.isStackable,
@@ -367,6 +375,9 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         ...descuentoQueCambio(
           {
             ...completeData,
+            // Vaciar la compra mínima o el máximo también los quita: antes se omitían y el SERVIDOR conservaba el de antes.
+            minPurchaseAmount: limiteParaGuardar(completeData.minPurchaseAmount, true),
+            maxDiscountAmount: limiteParaGuardar(completeData.maxDiscountAmount, true),
             maxTotalUses: limiteParaGuardar(step3Data.maxTotalUses, true),
             maxUsesPerCustomer: limiteParaGuardar(step3Data.maxUsesPerCustomer, true),
           },
@@ -463,6 +474,8 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
               <WizardStep4Advanced
                 form={step4Form}
                 discountType={step1Data?.type || 'PERCENTAGE'}
+                otrosPasos={{ ...step1Data, ...step2Data, ...step3Data }}
+                guardado={editDiscount}
               />
             </Form>
           )}

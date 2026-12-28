@@ -14,6 +14,7 @@
       "searchPlaceholder": "Buscar descuentos...",
       "emptyState": "No se encontraron descuentos",
       "emptyStateDesc": "Crea tu primer descuento para comenzar a ofrecer promociones",
+      "autoApply": "Se pone solo: {{places}}",
       "columns": {
         "name": "Nombre",
         "type": "Tipo",
@@ -102,7 +103,8 @@
         "daysOfWeek": "Días de la Semana",
         "timeFrom": "Hora de Inicio",
         "timeUntil": "Hora de Fin",
-        "isAutomatic": "Aplicación Automática",
+        "autoApplyInPos": "Caja",
+        "isAutomatic": "Tienda en línea",
         "priority": "Prioridad",
         "isStackable": "Acumulable",
         "applyBeforeTax": "Aplicar Antes de Impuestos",
@@ -172,10 +174,31 @@
         "6": "Sáb"
       },
       "hints": {
-        "automatic": "En tu tienda en línea se aplica solo a quien entra con su cuenta. En la caja y en la terminal, tu equipo lo escoge al cobrar.",
+        "autoApplyInPos": "Entra solo al agregar el producto, en su día y su hora. Tu equipo lo puede quitar.",
+        "automatic": "En tu tienda en línea se aplica solo a quien entra con su cuenta.",
         "priority": "Los descuentos con mayor prioridad se aplican primero (predeterminado: 0)",
         "stackable": "Cuando está habilitado, este descuento puede combinarse con otros descuentos",
         "applyBeforeTax": "Aplicar el descuento antes de calcular impuestos"
+      },
+      "autoApply": {
+        "title": "¿Dónde se pone solo?",
+        "help": "Donde no lo marques, tu equipo lo escoge al cobrar.",
+        "none": "En ningún lado",
+        "reasons": {
+          "APAGADO": "El descuento está apagado.",
+          "TIPO": "Por ahora sólo un descuento en porcentaje se pone solo en la caja: éste lo escoge tu equipo al cobrar.",
+          "PORCENTAJE": "El porcentaje debe ser mayor que 0 y menor que 100.",
+          "ALCANCE": "Por ahora sólo un descuento de productos o de categorías se pone solo en la caja: éste lo escoge tu equipo al cobrar.",
+          "COMPRA_MINIMA": "Con compra mínima todavía no se pone solo en la caja: tu equipo lo escoge al cobrar.",
+          "TOPE_DE_PESOS": "Con un máximo en pesos todavía no se pone solo en la caja: tu equipo lo escoge al cobrar.",
+          "TOPE_DE_USOS": "Con un tope de usos todavía no se pone solo en la caja: tu equipo lo escoge al cobrar.",
+          "CANTIDAD_MINIMA": "Con cantidad mínima todavía no se pone solo en la caja: tu equipo lo escoge al cobrar.",
+          "GRUPO": "Para un grupo de clientes todavía no se pone solo en la caja: tu equipo lo escoge al cobrar.",
+          "APROBACION": "Pide la aprobación de un gerente, así que no se puede poner solo.",
+          "CUPON": "Tiene un cupón: se pone con su código.",
+          "CLIENTES": "Está asignado a clientes: se pone al elegir a uno de ellos.",
+          "REFERIDOS": "Es un premio de referidos: se pone al usar el premio."
+        }
       }
     },
     "bogo": {
@@ -258,7 +281,7 @@
       "step4": {
         "title": "Opciones Avanzadas",
         "header": "Afina tu descuento",
-        "description": "Configura aplicación automática, acumulación e impuestos",
+        "description": "Elige dónde se pone solo, si se acumula y sus impuestos",
         "stacking": "Opciones de Acumulación",
         "tax": "Cálculo de Impuestos",
         "comp": "Configuración de Cortesía",
@@ -307,15 +330,9 @@
           "daysHint": "Deja vacío para aplicar todos los días",
           "timeHint": "Deja ambos vacíos para aplicar todas las horas"
         },
-        "automatic": {
-          "title": "Descuentos Automáticos",
-          "description": "En tu tienda en línea se aplica solo, sin código, a quien entra con su cuenta y cumple las condiciones. En la caja y en la terminal no se pone solo: tu equipo lo escoge al cobrar.",
-          "example": "Ideal para:",
-          "exampleText": "Ofertas de happy hour, recompensas de lealtad, descuentos por compra mínima"
-        },
         "priority": {
           "title": "Orden de Prioridad",
-          "description": "Cuando aplican múltiples descuentos automáticos, los de mayor prioridad se aplican primero.",
+          "description": "Si varios descuentos se ponen solos a la vez, el de mayor prioridad va primero. En la caja entra uno solo por producto.",
           "example": "Prioridad 10 se aplica antes que Prioridad 5"
         },
         "stackable": {

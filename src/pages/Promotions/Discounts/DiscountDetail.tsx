@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 import discountService from '@/services/discount.service'
 import type { Discount } from '@/types/discount'
 import { DiscountWizard } from '../components/DiscountWizard'
+import { lugaresDondeSePoneSolo } from '../components/motivoNoEntraSolo'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { useDiscountFormData } from '../hooks/useDiscountFormData'
 
@@ -436,7 +437,10 @@ function ConfigTab({ discount, t }: TabProps) {
         <CardTitle>{t('discounts.detail.sections.advanced')}</CardTitle>
       </CardHeader>
       <CardContent className="grid grid-cols-2 gap-6">
-        <InfoRow label={t('discounts.form.fields.isAutomatic')} value={<BooleanBadge value={discount.isAutomatic} />} />
+        <InfoRow
+          label={t('discounts.form.autoApply.title')}
+          value={lugaresDondeSePoneSolo(discount, t) || t('discounts.form.autoApply.none')}
+        />
         <InfoRow label={t('discounts.form.fields.priority')} value={discount.priority} />
         <InfoRow label={t('discounts.form.fields.isStackable')} value={<BooleanBadge value={discount.isStackable} />} />
         <InfoRow label={t('discounts.form.fields.applyBeforeTax')} value={<BooleanBadge value={discount.applyBeforeTax} />} />

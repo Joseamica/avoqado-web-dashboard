@@ -101,7 +101,7 @@
         "daysOfWeek": "Jours de la Semaine",
         "timeFrom": "Heure de Début",
         "timeUntil": "Heure de Fin",
-        "isAutomatic": "Application Automatique",
+        "isAutomatic": "Boutique en ligne",
         "priority": "Priorité",
         "isStackable": "Cumulable",
         "applyBeforeTax": "Appliquer Avant Taxes",
@@ -171,7 +171,7 @@
         "6": "Sam"
       },
       "hints": {
-        "automatic": "Dans votre boutique en ligne, elle s'applique toute seule aux clients connectés à leur compte. À la caisse et sur le terminal, votre équipe la choisit au moment du paiement.",
+        "automatic": "Dans votre boutique en ligne, elle s'applique toute seule aux clients connectés à leur compte.",
         "priority": "Les réductions avec priorité plus élevée sont appliquées en premier (défaut: 0)",
         "stackable": "Lorsque activé, cette réduction peut être combinée avec d'autres réductions",
         "applyBeforeTax": "Appliquer la réduction avant le calcul des taxes"
@@ -303,12 +303,6 @@
           "daysOfWeek": "Sélectionnez les jours où cette réduction est active",
           "daysHint": "Laissez vide pour appliquer tous les jours",
           "timeHint": "Laissez les deux vides pour appliquer toutes les heures"
-        },
-        "automatic": {
-          "title": "Réductions Automatiques",
-          "description": "Dans votre boutique en ligne, elle s'applique toute seule, sans code, aux clients connectés à leur compte qui remplissent les conditions. À la caisse et sur le terminal, elle ne s'applique pas toute seule : votre équipe la choisit au moment du paiement.",
-          "example": "Idéal pour :",
-          "exampleText": "Offres happy hour, récompenses fidélité, réductions achat minimum"
         },
         "priority": {
           "title": "Ordre de Priorité",
