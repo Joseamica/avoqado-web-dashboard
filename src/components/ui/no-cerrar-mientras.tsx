@@ -6,16 +6,8 @@ const Candado = React.createContext<{ guardando: boolean; contar: React.Dispatch
   contar: () => {},
 })
 
-/** La misma señal con la que TanStack Query pone en pausa lo que falta por leer. */
-const conRed = () => navigator.onLine
-function avisarSiCambiaLaRed(avisa: () => void) {
-  window.addEventListener('online', avisa)
-  window.addEventListener('offline', avisa)
-  return () => {
-    window.removeEventListener('online', avisa)
-    window.removeEventListener('offline', avisa)
-  }
-}
+/** Lo más que una ventana hace esperar. Un guardado contesta mucho antes; lo que se queda colgado suele ser volver a leer la lista. */
+const TOPE_MS = 15_000
 
 export const useVentanaGuardando = () => React.useContext(Candado).guardando
 
@@ -26,22 +18,30 @@ export const useVentanaGuardando = () => React.useContext(Candado).guardando
  * Mientras guarda no se cierra con Escape, la ✕ ni un clic afuera; si falla, vuelve a cerrarse y lo escrito sigue ahí. La pantalla sí la cierra
  * siempre (`setOpen(false)` no pasa por aquí). Un «Cancelar» que llama a `setOpen(false)` a mano lleva su `disabled`.
  *
- * Nadie se queda encerrado: sin conexión se puede salir (lo que falta, volver a leer, queda en pausa hasta que regrese) y lo que ya se estaba guardando
- * cuando la ventana se abrió es de otra cosa y no la frena.
+ * Nadie se queda encerrado: a los 15 s se puede salir, conteste o no, y lo que ya se estaba guardando cuando la ventana se abrió es de otra cosa y no la
+ * frena.
  *
  * No va en lo que se puede dejar corriendo (importar, exportar, subir fotos) ni en interruptores que guardan solos.
  * La ventana tiene que llevar `open`: una que Radix abre y cierra por su cuenta no se frena desde aquí.
  */
 export function NoCerrarMientras({ guarda }: { guarda: boolean }) {
   const { contar } = React.useContext(Candado)
-  const hayRed = React.useSyncExternalStore(avisarSiCambiaLaRed, conRed)
   const deOtraCosa = React.useRef(guarda)
   React.useLayoutEffect(() => {
     if (!guarda) deOtraCosa.current = false
-    if (!guarda || deOtraCosa.current || !hayRed) return
+    if (!guarda || deOtraCosa.current) return
+    let puesto = true
+    const soltar = () => {
+      if (puesto) contar(n => n - 1)
+      puesto = false
+    }
     contar(n => n + 1)
-    return () => contar(n => n - 1)
-  }, [guarda, hayRed, contar])
+    const tope = setTimeout(soltar, TOPE_MS)
+    return () => {
+      clearTimeout(tope)
+      soltar()
+    }
+  }, [guarda, contar])
   return null
 }
 

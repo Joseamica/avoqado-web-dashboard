@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -240,6 +240,8 @@ export default function ReferralsSettings() {
     },
   })
 
+  // Dos toques en el mismo instante llegan antes de que `isPending` apague el botón.
+  const pausando = useRef(false)
   const deactivateMutation = useMutation({
     mutationFn: (reason: string) => referralsService.deactivate(venueId!, reason),
     onSuccess: () => {
@@ -255,6 +257,7 @@ export default function ReferralsSettings() {
         variant: 'destructive',
       })
     },
+    onSettled: () => void (pausando.current = false),
   })
 
   // Reactivar = prender lo guardado tal cual. Nunca por `/activate`: reescribe premio, niveles y vigencia, y con `tiers`
@@ -596,6 +599,7 @@ export default function ReferralsSettings() {
                 id="pauseReason"
                 value={pauseReason}
                 onChange={e => setPauseReason(e.target.value)}
+                disabled={deactivateMutation.isPending}
                 rows={3}
               />
             </div>
@@ -606,6 +610,8 @@ export default function ReferralsSettings() {
                 // (`activityLog.detailValues.reason`, D32); así también se leen los asientos viejos.
                 onClick={e => {
                   e.preventDefault() // se cierra al contestar
+                  if (pausando.current) return
+                  pausando.current = true
                   deactivateMutation.mutate(pauseReason.trim() || 'No reason provided')
                 }}
                 disabled={deactivateMutation.isPending}

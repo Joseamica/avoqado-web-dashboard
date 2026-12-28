@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
@@ -356,9 +356,15 @@ describe('ReferralsSettings', () => {
     renderPage()
     fireEvent.click(await screen.findByText('active.pauseButton'))
     fireEvent.change(await screen.findByLabelText('active.pauseReasonLabel'), { target: { value: 'temporada baja' } })
-    fireEvent.click(screen.getByRole('button', { name: 'active.pauseSubmit' }))
+    const pausar = screen.getByRole('button', { name: 'active.pauseSubmit' })
+    act(() => {
+      pausar.click()
+      pausar.click() // dos toques en el mismo instante: un envío (Codex r2)
+    })
     await waitFor(() => expect(mockDeactivate).toHaveBeenCalledWith('venue-1', 'temporada baja'))
+    expect(mockDeactivate).toHaveBeenCalledTimes(1)
     expect(screen.getByLabelText('active.pauseReasonLabel')).toHaveValue('temporada baja')
+    expect(screen.getByLabelText('active.pauseReasonLabel')).toBeDisabled()
     contestar({ ok: true })
     await waitFor(() => expect(screen.queryByLabelText('active.pauseReasonLabel')).toBeNull())
   })

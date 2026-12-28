@@ -135,20 +135,22 @@ it('una ventana encima no traba la de abajo, y fuera de una ventana no hace nada
   expect(cambiar).toHaveBeenCalledWith(false)
 })
 
-it('sin conexión se puede salir: lo que falta (volver a leer) queda en pausa y no se sabe hasta cuándo', async () => {
-  render(<Pantalla cual="Dialog" />)
-  act(() => guardar(true))
-  escape()
-  expect(campo()).not.toBeNull()
-  const red = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-  act(() => void window.dispatchEvent(new Event('offline')))
+it('nadie se queda encerrado: a los 15 s se puede salir, también si la espera no termina nunca', () => {
+  vi.useFakeTimers()
   try {
+    render(<Pantalla cual="Dialog" />)
+    act(() => guardar(true))
+    act(() => vi.advanceTimersByTime(14_900))
+    expect(cerrar()).toBeDisabled()
+    act(() => vi.advanceTimersByTime(200))
     expect(cerrar()).toBeEnabled()
-    escape()
-    await waitFor(() => expect(campo()).toBeNull())
+    // Termina y guarda otra vez: vuelve a esperar, y la cuenta no se descuadra.
+    act(() => guardar(false))
+    expect(cerrar()).toBeEnabled()
+    act(() => guardar(true))
+    expect(cerrar()).toBeDisabled()
   } finally {
-    red.mockRestore()
-    act(() => void window.dispatchEvent(new Event('online')))
+    vi.useRealTimers()
   }
 })
 

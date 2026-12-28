@@ -2,7 +2,7 @@
  * hz:c222f6db:D4 · En Compras, filtrar desde la página 2 pedía la página 2 de lo filtrado: «Expirado» salía vacío aunque hubiera vencidas.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -147,4 +147,32 @@ it('«Reembolsar» se queda abierta hasta que contesta: antes se cerraba, y la r
   expect(screen.getByPlaceholderText('refund.reasonPlaceholder')).toBeInTheDocument()
   contestar({})
   await waitFor(() => expect(screen.queryByPlaceholderText('refund.reasonPlaceholder')).toBeNull())
+})
+
+// hz:fefe1a4f:D4 · Codex r2: al quedarse abierta, dos toques en el mismo instante mandaban dos, y se podía corregir un motivo que ya se había ido.
+it('«Reembolsar»: dos toques son un envío, y el motivo no se edita mientras se manda', async () => {
+  total = { todas: 1, EXPIRED: 0 }
+  let rechazar: (e: unknown) => void = () => {}
+  paquetes.refundPurchase.mockReset().mockImplementation(() => new Promise((_, r) => (rechazar = r)))
+  pinta()
+  await screen.findByText('Ana 1')
+  const abrir = async () => {
+    await userEvent.click(screen.getAllByRole('button', { name: '' }).pop()!)
+    await userEvent.click(await screen.findByText('actions.refund'))
+    return screen.findByPlaceholderText('refund.reasonPlaceholder')
+  }
+  fireEvent.change(await abrir(), { target: { value: 'el de Ana' } })
+  const confirmar = screen.getByRole('button', { name: 'refund.confirm' })
+  act(() => {
+    confirmar.click()
+    confirmar.click()
+  })
+  await waitFor(() => expect(screen.getByPlaceholderText('refund.reasonPlaceholder')).toBeDisabled())
+  rechazar({ response: { data: { message: 'no se pudo' } } })
+  await waitFor(() => expect(confirmar).toBeEnabled())
+  expect(paquetes.refundPurchase).toHaveBeenCalledTimes(1)
+  // Falló: el motivo sigue ahí para intentarlo otra vez. Al cancelar no pasa a la compra siguiente.
+  expect(screen.getByPlaceholderText('refund.reasonPlaceholder')).toHaveValue('el de Ana')
+  await userEvent.click(screen.getByRole('button', { name: 'refund.cancel' }))
+  expect(await abrir()).toHaveValue('')
 })

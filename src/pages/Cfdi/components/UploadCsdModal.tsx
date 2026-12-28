@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 
@@ -45,13 +45,17 @@ export function UploadCsdModal({ open, onClose, emisor }: UploadCsdModalProps) {
   const [ilegible, setIlegible] = useState(false)
 
   const { reset } = uploadMutation
+  // Cada vez que se abre es otra captura: lo que conteste la anterior ya no la toca.
+  const apertura = useRef(0)
   useEffect(() => {
+    apertura.current++
     if (open) {
+      setSubiendo(false)
       setCerFile(null)
       setKeyFile(null)
       setPassword('')
       setIlegible(false)
-      reset() // el rechazo de la vez anterior no se queda pegado
+      reset() // ni el rechazo de la vez anterior ni su respuesta tardía llegan a ésta
     }
   }, [open, reset])
 
@@ -65,17 +69,19 @@ export function UploadCsdModal({ open, onClose, emisor }: UploadCsdModalProps) {
     }
     setSubiendo(true)
     setIlegible(false)
-    try {
-      const archivos = await Promise.all([fileToBase64(cerFile), fileToBase64(keyFile)]).catch(() => null)
-      if (!archivos) return setIlegible(true)
-      const [cerBase64, keyBase64] = archivos
-      await uploadMutation.mutateAsync({ emisorId: emisor.id, data: { cerBase64, keyBase64, password } })
-      onClose()
-    } catch {
-      // El rechazo se enseña abajo, junto a los archivos (`uploadMutation.error`).
-    } finally {
+    const esta = apertura.current
+    const archivos = await Promise.all([fileToBase64(cerFile), fileToBase64(keyFile)]).catch(() => null)
+    if (esta !== apertura.current) return
+    if (!archivos) {
       setSubiendo(false)
+      return setIlegible(true)
     }
+    const [cerBase64, keyBase64] = archivos
+    // Van en este `mutate`, no en la mutación: `reset()` los descarta al abrir otra. El rechazo se enseña abajo, junto a los archivos.
+    uploadMutation.mutate(
+      { emisorId: emisor.id, data: { cerBase64, keyBase64, password } },
+      { onSuccess: onClose, onSettled: () => setSubiendo(false) },
+    )
   }
 
   return (
