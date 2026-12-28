@@ -50,6 +50,7 @@
     "submit": "Update password"
   },
   "rolePermissions": {
+    "filterPlaceholder": "Filter permission sets",
     "niveles": {
       "titulo": "Permission level",
       "ayuda": "A level ticks a list of checkboxes for you. Below you can see each one and adjust it.",
@@ -81,7 +82,7 @@
       "motivoOcupado": "Saving… Wait for it to finish.",
       "motivoTodos": "Turn off «All permissions» to choose a level.",
       "personalizar": {
-        "nombre": "Personalizar",
+        "nombre": "Customize",
         "frase": "You pick each checkbox, below.",
         "ejemplos": "For a role that fits no level"
       },
@@ -110,6 +111,7 @@
       "tpv": "TPV"
     },
     "permissionSets": {
+      "badge": "Set",
       "description": "Create reusable permission bundles and assign them to staff members",
       "create": "Create Set",
       "createTitle": "Create Permission Set",
@@ -843,6 +845,7 @@
     "impliedByTooltip": "This permission comes bundled with \"{{permission}}\", which the role keeps. To remove it, remove that one too."
   },
   "roleDisplayNames": {
+    "appearance": "Appearance",
     "appearanceDesc": "Name, description and label color",
     "infoAlert": "Customize how role names appear in your venue. This only affects the display name, not the actual permissions.",
     "unsavedChanges": "You have unsaved changes",
