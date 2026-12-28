@@ -93,9 +93,8 @@ export default function CustomerGroups() {
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === venueId && previous?.data.length ? previous : undefined),
   })
   const { data: groupsData, isLoading } = listQuery
-  // También una búsqueda repetida que antes salió vacía, mientras se vuelve a leer.
-  const searching =
-    listQuery.isPlaceholderData || searchTerm.trim() !== search || (!!search && listQuery.isFetching && !groupsData?.data.length)
+  // También una búsqueda repetida, mientras se vuelve a leer.
+  const searching = listQuery.isPlaceholderData || searchTerm.trim() !== search || (!!search && listQuery.isFetching)
 
   // Delete mutation
   const deleteGroupMutation = useMutation({
@@ -364,9 +363,9 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
   const added = changed.filter(c => c.inGroup && !c.was)
   const removed = changed.filter(c => !c.inGroup && c.was)
   const selectedCustomers = [...members.filter(isSelected), ...added.map(c => c.customer).filter(c => !members.some(m => m.id === c.id))]
-  // Sin saber cuántos hay en el grupo (no han llegado, o falló) no se dice un número.
+  // Sin saber quiénes están (no han llegado, o falló) no se elige a nadie ni se dice un número.
   const membersUnknown = isEditing && !groupCustomersQuery.data
-  const selectedCount = membersUnknown ? 0 : (groupCustomersQuery.data?.meta.totalCount ?? 0) + added.length - removed.length
+  const selectedCount = (groupCustomersQuery.data?.meta.totalCount ?? 0) + added.length - removed.length
 
   // Schema
   const schema = z.object({
@@ -400,7 +399,7 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
 
   // El grupo que ya se creó, si lo que falló fue meter a los clientes: «Crear Grupo» otra vez sigue con ése y no choca con su nombre.
   const createdId = useRef<string | undefined>(undefined)
-  // A quiénes ya se intentó mover: si falló a medias no se sabe cómo quedaron, y se mandan otra vez aunque aquí los hayan dejado como estaban.
+  // A quiénes ya se mandó mover: si falló a medias no se sabe cómo quedaron, y se mandan otra vez aunque aquí los hayan dejado como estaban.
   const sent = useRef(new Set<string>())
 
   const saveMutation = useMutation({
@@ -418,10 +417,13 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
         groupId = createdId.current = (await customerService.createCustomerGroup(venueId, data)).id
       }
       const toSave = changed.filter(c => c.inGroup !== c.was || sent.current.has(c.customer.id))
-      toSave.forEach(c => sent.current.add(c.customer.id))
+      const send = (move: typeof customerService.assignCustomersToGroup) => (customerIds: string[]) => {
+        customerIds.forEach(id => sent.current.add(id))
+        return move(venueId, groupId, { customerIds })
+      }
       const ids = (inGroup: boolean) => toSave.filter(c => c.inGroup === inGroup).map(c => c.customer.id)
-      await inBatches(ids(true), customerIds => customerService.assignCustomersToGroup(venueId, groupId, { customerIds }))
-      await inBatches(ids(false), customerIds => customerService.removeCustomersFromGroup(venueId, groupId, { customerIds }))
+      await inBatches(ids(true), send(customerService.assignCustomersToGroup))
+      await inBatches(ids(false), send(customerService.removeCustomersFromGroup))
     },
     onSuccess: () => {
       toast({ title: t(isEditing ? 'toasts.groupUpdateSuccess' : 'toasts.groupCreateSuccess') })
@@ -481,8 +483,19 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
         {/* `modal`: sin él, dentro de esta ventana la lista no se mueve con la rueda del ratón. */}
         <Popover modal open={customerSearchOpen} onOpenChange={setCustomerSearchOpen}>
           <PopoverTrigger asChild>
-            <Button variant="outline" role="combobox" aria-expanded={customerSearchOpen} className="w-full justify-between" type="button">
-              {selectedCount > 0 ? t('groups.form.customersSelected', { count: selectedCount }) : t('groups.form.selectCustomers')}
+            <Button
+              variant="outline"
+              role="combobox"
+              aria-expanded={customerSearchOpen}
+              className="w-full justify-between"
+              type="button"
+              disabled={membersUnknown || isPending}
+            >
+              {groupCustomersQuery.isLoading
+                ? tCommon('loading')
+                : selectedCount > 0
+                  ? t('groups.form.customersSelected', { count: selectedCount })
+                  : t('groups.form.selectCustomers')}
               <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
             </Button>
           </PopoverTrigger>
@@ -492,7 +505,7 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
               <CommandList aria-busy={searching} className="aria-busy:opacity-50">
                 {!falloDeCarga(customersQuery) && (
                   <CommandEmpty>
-                    {searching || customersQuery.isPending ? tCommon('loading') : t('groups.form.noCustomersFound')}
+                    {searching || customersQuery.isFetching ? tCommon('loading') : t('groups.form.noCustomersFound')}
                   </CommandEmpty>
                 )}
                 <CommandGroup>
@@ -541,6 +554,7 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
                 {nombreCompleto(customer) || customer.email || customer.phone}
                 <button
                   type="button"
+                  disabled={isPending}
                   aria-label={t('groups.form.removeCustomer', { name: nombreCompleto(customer) || customer.email || customer.phone })}
                   onClick={() => toggleCustomer(customer)}
                   className="ml-1 rounded-full hover:bg-muted-foreground/20 p-0.5"
