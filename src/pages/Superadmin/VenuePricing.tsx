@@ -48,7 +48,7 @@ const VenuePricing: React.FC = () => {
   // Fetch all pricing structures
   const estructurasQuery = useQuery({
     queryKey: ['venue-pricing-structures'],
-    queryFn: () => paymentProviderAPI.getVenuePricingStructures(),
+    queryFn: () => paymentProviderAPI.getVenuePricingStructures({ includeScheduled: true }),
   })
   const { data: pricingStructures = [], isLoading: loadingStructures } = estructurasQuery
 

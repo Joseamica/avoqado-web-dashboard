@@ -763,6 +763,8 @@ export async function getVenuePricingStructures(filters?: {
   venueId?: string
   accountType?: string
   active?: boolean
+  /** Sin esto el SERVIDOR manda por posición sólo la que se cobra hoy (hz:a2645786:D3). */
+  includeScheduled?: boolean
 }): Promise<VenuePricingStructure[]> {
   const response = await api.get('/api/v1/dashboard/superadmin/venue-pricing/structures', { params: filters })
   return response.data.data

@@ -489,7 +489,7 @@ const VenuePaymentConfig: React.FC = () => {
   // La de arriba sólo trae la que rige: la programada se pide aparte, para que programarla no parezca que no se guardó (hz:a2645786:D4).
   const versionesQuery = useQuery({
     queryKey: ['venue-pricing-structures', venue?.id, 'versiones'],
-    queryFn: () => paymentProviderAPI.getVenuePricingStructures({ venueId: venue!.id, accountType: 'PRIMARY', active: true }),
+    queryFn: () => paymentProviderAPI.getVenuePricingStructures({ venueId: venue!.id, accountType: 'PRIMARY', active: true, includeScheduled: true }),
     enabled: isSuperadmin && !!venue?.id && !!paymentConfig,
   })
   const { data: versiones = [] } = versionesQuery

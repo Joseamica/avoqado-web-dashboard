@@ -45,9 +45,10 @@ vi.mock('@/services/paymentProvider.service', () => {
       getProviderCostStructures: async () => red.costos,
       getProviderCostStructuresByMerchantAccount: async () => red.costos,
       getAllMerchantAccounts: async () => [{ id: 'm1', displayName: 'Cuenta 1' }],
-      getVenuePricingStructures: async () => {
+      // Como el SERVIDOR: sin pedirlas, las programadas no vienen.
+      getVenuePricingStructures: async (filtros?: { includeScheduled?: boolean }) => {
         await red.espera
-        return red.tarifas
+        return filtros?.includeScheduled ? red.tarifas : []
       },
       getVenuePaymentConfig: async () => null,
       updateProviderCostStructure: anota('editarCosto'),
