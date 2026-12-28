@@ -26,12 +26,22 @@ const red = vi.hoisted(() => ({
   espera: null as Promise<unknown> | null,
   /** Lo que tarda en llegar la lectura del formulario; trae lo que había al pedirla. */
   esperaLectura: null as Promise<unknown> | null,
+  /** Lo que tarda en llegar el costo; trae el que había al pedirlo. */
+  esperaCosto: null as Promise<unknown> | null,
   /** Lecturas que se caen. `lista` es sólo la de la pantalla; la del formulario (con `venueId`) sí contesta. */
   caidas: [] as Array<'tarifas' | 'lista' | 'costo'>,
   /** El costo que hoy cobra el procesador de la cuenta primaria. */
   costoDeHoy: 0.02,
 }))
 
+/** El margen se lee con sus números; lo demás, por su clave. */
+vi.mock('react-i18next', async original => ({
+  ...(await original<object>()),
+  useTranslation: () => ({
+    t: (clave: string, datos?: { margen?: string; costo?: string }) => (datos?.margen ? `${datos.margen} sobre ${datos.costo}` : clave),
+    i18n: { language: 'es' },
+  }),
+}))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (t: any) => red.avisos.push(t) }) }))
 vi.mock('@/utils/datetime', async original => {
   const real = await original<typeof import('@/utils/datetime')>()
@@ -74,7 +84,9 @@ vi.mock('@/services/paymentProvider.service', () => {
       getVenuePaymentConfig: async () => ({ primaryAccountId: 'm1' }),
       getActiveCostStructure: async () => {
         if (red.caidas.includes('costo')) throw { isAxiosError: true }
-        return { debitRate: red.costoDeHoy, creditRate: red.costoDeHoy, amexRate: red.costoDeHoy, internationalRate: red.costoDeHoy }
+        const c = red.costoDeHoy
+        await red.esperaCosto
+        return { debitRate: c, creditRate: c, amexRate: c, internationalRate: c }
       },
       updateProviderCostStructure: anota('editarCosto'),
       createProviderCostStructure: anota('crearCosto'),
@@ -149,6 +161,7 @@ beforeEach(() => {
   red.rechazo = null
   red.espera = null
   red.esperaLectura = null
+  red.esperaCosto = null
   red.caidas = []
   red.costoDeHoy = 0.02
 })
@@ -613,6 +626,9 @@ describe('Tarifas por Venue', () => {
     llega()
     await waitFor(() => expect(red.llamadas.map(l => [l[0], l[1].effectiveFrom])).toEqual([['crearTarifa', '2999-02-12']]))
     expect(campo('creditRate').value).toBe('7.00')
+    escribir('amexRate', '4')
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(red.llamadas[1]).toEqual(['editarTarifa', 'de otra pestaña', { amexRate: 0.04 }]))
   })
 
   it('lo que se ve no cambia solo: ni al releerse la lista ni al dar la medianoche con el formulario abierto', async () => {
@@ -628,6 +644,33 @@ describe('Tarifas por Venue', () => {
     expect(red.llamadas).toEqual([])
     expect([campo('creditRate').value, campo('notes').value]).toEqual(['9.00', ''])
     expect(botonGuardar()).toBeDisabled()
+  })
+
+  it('la fecha propuesta tampoco cambia al dar la medianoche: no brinca a la tarifa que empieza ese día', async () => {
+    red.tarifas = [red.tarifas[0]]
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2999-02-01T05:59:00Z') })
+    red.tarifas = [tarifa('programada', 0.07, '2999-02-01T06:00:00.000Z')]
+    await elegir('Programar otra', /Sin configurar · empieza el 1 feb 2999/)
+    expect(campo('effectiveFrom').value).toBe('2999-01-31')
+    escribir('creditRate', '4')
+    vi.setSystemTime(Date.parse('2999-02-01T06:00:05Z'))
+    escribir('notes', 'después de medianoche')
+    expect([campo('effectiveFrom').value, campo('creditRate').value, campo('notes').value]).toEqual(['2999-01-31', '4', 'después de medianoche'])
+    expect(screen.queryByText(T('dayTaken'))).toBeNull()
+  })
+
+  it('al reabrirlo, el margen es contra el costo que se lee ahora, aunque el de la apertura anterior llegue después', async () => {
+    let llega = () => {}
+    red.esperaCosto = new Promise(listo => (llega = () => listo(undefined)))
+    await elegir('Editar la de hoy')
+    fireEvent.click(screen.getByRole('button', { name: 'common:cancel' }))
+    red.esperaCosto = null
+    red.costoDeHoy = 0.04
+    await abrirMenu('Editar la de hoy')
+    expect(await screen.findAllByText('-1.00 sobre 4.00')).toHaveLength(4)
+    llega()
+    await act(async () => {})
+    expect(screen.getAllByText('-1.00 sobre 4.00')).toHaveLength(4)
   })
 
   it('si aparece la primera tarifa de hoy y no cambia nada de lo que se ve, guarda a la primera', async () => {
@@ -726,12 +769,12 @@ describe('Tarifas por Venue', () => {
 
   it('el margen es contra el costo de hoy; si no se pudo leer, no se enseña el de antes', async () => {
     await elegir('Editar la de hoy')
-    expect(await screen.findAllByText(T('marginOverCost'))).toHaveLength(4)
+    expect(await screen.findAllByText('+1.00 sobre 2.00')).toHaveLength(4)
     fireEvent.click(screen.getByRole('button', { name: 'common:cancel' }))
     red.caidas = ['costo']
     await abrirMenu('Editar la de hoy')
     await act(async () => {})
-    expect(screen.queryByText(T('marginOverCost'))).toBeNull()
+    expect(screen.queryByText(/ sobre /)).toBeNull()
   })
 
   it('el cargo fijo enseña su cero y no acepta más decimales de los que se guardan', async () => {

@@ -87,10 +87,11 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
   const queryClient = useQueryClient()
   const fechaDeVigencia = useFechaDeVigencia()
 
-  // Lo que se ve es una foto: la lectura de ESTA apertura (`useId`), que sólo se cambia con un aviso (abajo, al guardar). No es la lista
+  // Lo que se ve es una foto: la lectura de ESTA apertura, que sólo se cambia con un aviso (abajo, al guardar). No es la lista
   // de la pantalla, que puede llegar tarde, ni se relee sola: los números no cambian a media captura.
   const leer = () => paymentProviderAPI.getVenuePricingStructures({ venueId, accountType, active: true, includeScheduled: true })
-  const foto = ['formulario-de-tarifas', useId()]
+  const apertura = useId()
+  const foto = ['formulario-de-tarifas', apertura]
   const versionesQuery = useQuery({
     queryKey: foto,
     queryFn: leer,
@@ -101,7 +102,7 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
     networkMode: 'always',
   })
   const versiones = versionesQuery.data ?? []
-  const hoy = fechaDeVigenciaOHoy('')
+  const [hoy] = useState(() => fechaDeVigenciaOHoy(''))
   const [diaElegido, setDia] = useState<string>()
   // `ahora`: el momento de la foto. Si da la medianoche con el formulario abierto, sigue enseñando lo mismo y lo nota al guardar.
   const estadosDe = (lista: VenuePricingStructure[], ahora: number) => estadosDeVersiones(lista, () => accountType, ahora)
@@ -173,7 +174,9 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['payment-readiness', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
+      // Una lista que se pidió antes de guardar traería lo de antes: se cancela y se pide otra.
+      const listas = { queryKey: ['venue-pricing-structures'] }
+      void queryClient.cancelQueries(listas).then(() => queryClient.invalidateQueries(listas))
       toast({ title: t('common:success'), description: t('venuePaymentConfig.pricingSaved') })
     },
     onError: error => {
@@ -186,9 +189,9 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
   })
 
   // El costo que hoy cobra el procesador de esa cuenta, para ver el margen mientras se escribe. Sin leerlo no se enseña margen, ni
-  // el de la vez pasada: por eso no se guarda al cerrar (`gcTime`).
+  // el de otra apertura.
   const costoQuery = useQuery({
-    queryKey: ['provider-cost-structures', 'cuenta', venueId, accountType],
+    queryKey: ['provider-cost-structures', apertura],
     queryFn: async () => {
       const config = await paymentProviderAPI.getVenuePaymentConfig(venueId)
       const cuenta = {

@@ -44,7 +44,8 @@ vi.mock('@/api', () => {
     if (red.colgada?.test(url)) return new Promise(() => {})
     if (red.caida?.test(url)) throw Object.assign(new Error('caída'), { response: { status: red.estatus, data: {} } })
     const ruta = red.rutas.find(([patron]) => patron.test(url))
-    return { data: ruta ? ruta[1] : red.cuerpoVacio }
+    // Una función contesta distinto cada vez, o tarda.
+    return { data: ruta ? (typeof ruta[1] === 'function' ? await ruta[1]() : ruta[1]) : red.cuerpoVacio }
   }
   const cliente = { get: responder, post: responder, put: responder, patch: responder, delete: responder, interceptors: { request: { use() {} }, response: { use() {} } } }
   return { default: cliente, publicApi: cliente, getConnectionStatus: () => ({ isOnline: true, isServerReachable: true }), subscribeToConnection: () => () => {} }
@@ -659,6 +660,29 @@ describe('Configuración de cobros: el margen y la tarifa', () => {
     await dialogo.findByText(SIN_DATOS)
     dialogo.getByRole('button', { name: 'retry' })
     expect(document.querySelector('form')).toBeNull()
+  })
+
+  it('si la lista de programadas aún no llegaba al guardar una, la que salió antes no la esconde', async () => {
+    const hoy = { ...precio, id: 'p1', venueId: 'v1' }
+    let guardadas = [hoy]
+    let llega = () => {}
+    let pedidas = 0
+    const lista = async () => {
+      const habia = { data: guardadas }
+      if (++pedidas === 1) await new Promise<void>(listo => (llega = listo))
+      return habia
+    }
+    pintar(<VenuePaymentConfig />, { rutas: [[/venue-pricing\/structures/, lista], ...rutas], params: { slug: 'mi-negocio' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'venuePaymentConfig.scheduleAnother' }))
+    fireEvent.change(await screen.findByLabelText(/venuePaymentConfig.effectiveFrom/), { target: { value: '2999-03-01' } })
+    vi.spyOn(api, 'post').mockImplementationOnce(async () => {
+      guardadas = [{ ...hoy, id: 'p2', effectiveFrom: '2999-03-01T06:00:00.000Z' }, hoy]
+      return { data: { data: {} } }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'common:save' }))
+    await waitFor(() => expect(document.querySelector('form')).toBeNull())
+    llega()
+    await screen.findByRole('button', { name: 'venuePaymentConfig.editScheduled' })
   })
 
   it('la casilla del IVA enseña el de la tarifa y se guarda con ella', async () => {
