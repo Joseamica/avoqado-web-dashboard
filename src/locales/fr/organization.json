@@ -571,6 +571,7 @@
       "CASH_DRAWER_ADJUSTED_AFTER_CLOSE": "Caisse ajustée après clôture",
       "CASH_DRAWER_CLOSED": "Caisse fermée",
       "CASH_DRAWER_EVENT_REPOSTED": "Mouvement de caisse rétabli",
+      "CASH_DRAWER_OPENED_NO_SALE": "Tiroir ouvert sans vente",
       "CASH_DRAWER_OPENED": "Caisse ouverte",
       "CASH_DRAWER_SYNC": "Caisse synchronisée",
       "CASH_OUT_CLAWBACK": "Récupération de commission",

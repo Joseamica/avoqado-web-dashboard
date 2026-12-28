@@ -202,6 +202,27 @@
     "shiftClosed": "Shift Closed"
   },
   "drawer": {
+    "noSale": {
+      "title": "Drawer opened without a sale",
+      "subtitle": "Every time someone tapped «Open drawer» on your point of sale without charging anything. It does not count when the drawer opens by itself for a cash payment, or with the key.",
+      "empty": "Nobody has opened the drawer without a sale.",
+      "total_one": "{{count}} time in total",
+      "total_other": "{{count}} times in total",
+      "col": {
+        "time": "Time",
+        "by": "Opened by",
+        "authorizedBy": "Authorized by",
+        "result": "Result"
+      },
+      "uploadedBy": "Recorded later, while {{name}} was signed in",
+      "result": {
+        "SENT": "Order sent to the drawer",
+        "FAILED": "The printer did not respond",
+        "UNKNOWN": "Unconfirmed: the app closed"
+      },
+      "previous": "Previous page",
+      "next": "Next page"
+    },
     "title": "Physical cash drawer",
     "subtitle": "The drawer your POS and terminal open and close: starting cash, cash sales, pay-ins, pay-outs and the count at close. The shifts above are sales per shift; this is the physical money.",
     "now": "Drawer right now",

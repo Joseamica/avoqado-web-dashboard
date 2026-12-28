@@ -1795,6 +1795,7 @@
       "CASH_DRAWER_CLOSED": "Cash drawer closed",
       "CASH_DRAWER_CLOSED_ON_NEXT_OPEN": "Cash drawer closed without a count when the next day's was opened",
       "CASH_DRAWER_EVENT_AFTER_CLOSE": "Movement that arrived after the drawer was closed",
+      "CASH_DRAWER_OPENED_NO_SALE": "Cash drawer opened without a sale",
       "CASH_DRAWER_EVENT_REPOSTED": "Cash drawer event reposted",
       "CASH_DRAWER_OPENED": "Cash drawer opened",
       "CASH_DRAWER_OPEN_LINKED": "Opening joined to an already open cash drawer",

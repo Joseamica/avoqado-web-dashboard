@@ -173,6 +173,27 @@
     "shiftClosed": "Shift Ferme"
   },
   "drawer": {
+    "noSale": {
+      "title": "Tiroir ouvert sans vente",
+      "subtitle": "Chaque fois que quelqu’un a touché « Ouvrir le tiroir » sur votre point de vente sans rien encaisser. Ne compte pas l’ouverture automatique lors d’un paiement en espèces ni avec la clé.",
+      "empty": "Personne n’a ouvert le tiroir sans vente.",
+      "total_one": "{{count}} fois au total",
+      "total_other": "{{count}} fois au total",
+      "col": {
+        "time": "Heure",
+        "by": "Ouvert par",
+        "authorizedBy": "Autorisé par",
+        "result": "Résultat"
+      },
+      "uploadedBy": "Enregistré plus tard, avec la session de {{name}}",
+      "result": {
+        "SENT": "Ordre envoyé au tiroir",
+        "FAILED": "L’imprimante n’a pas répondu",
+        "UNKNOWN": "Non confirmé : l’application s’est fermée"
+      },
+      "previous": "Page précédente",
+      "next": "Page suivante"
+    },
     "title": "Caisse physique",
     "subtitle": "Le tiroir que votre POS et votre terminal ouvrent et ferment : fonds de caisse, ventes en espèces, entrées, sorties et comptage à la clôture. Les services ci-dessus sont les ventes par service ; ici, c’est l’argent physique.",
     "now": "La caisse maintenant",

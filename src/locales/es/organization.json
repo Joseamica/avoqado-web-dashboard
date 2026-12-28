@@ -1795,6 +1795,7 @@
       "CASH_DRAWER_CLOSED": "Caja cerrada",
       "CASH_DRAWER_CLOSED_ON_NEXT_OPEN": "Caja cerrada sin conteo al abrir la del día siguiente",
       "CASH_DRAWER_EVENT_AFTER_CLOSE": "Movimiento que llegó después de cerrar la caja",
+      "CASH_DRAWER_OPENED_NO_SALE": "Cajón abierto sin una venta",
       "CASH_DRAWER_EVENT_REPOSTED": "Movimiento de caja repuesto",
       "CASH_DRAWER_OPENED": "Caja abierta",
       "CASH_DRAWER_OPEN_LINKED": "Apertura sumada a una caja que ya estaba abierta",
