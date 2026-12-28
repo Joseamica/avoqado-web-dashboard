@@ -217,6 +217,7 @@
   "groups": {
     "title": "Grupos de Clientes",
     "subtitle": "Organiza clientes en grupos para mejor segmentación",
+    "searchPlaceholder": "Buscar por nombre o descripción...",
     "emptyState": {
       "title": "Sin grupos aún",
       "description": "Crea tu primer grupo de clientes para comenzar a organizarlos"
