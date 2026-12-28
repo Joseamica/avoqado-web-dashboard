@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { WifiOff, ServerCrash, RefreshCw } from 'lucide-react'
+import { WifiOff, ServerCrash, RefreshCw, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getConnectionStatus, subscribeToConnection } from '@/api'
 
@@ -9,6 +9,8 @@ import { getConnectionStatus, subscribeToConnection } from '@/api'
  * Shows at top of page when:
  * - Browser is offline (no internet)
  * - Server is unreachable (API calls failing)
+ * - Un guardado lleva más de lo normal (hz:dffff673:D9): neutra, sin botones. Si no hay conexión y queda uno por confirmar, dice qué va a
+ *   pasar y no ofrece «Reintentar», que recarga la página.
  * Auto-hides when connection is restored
  * Sets --offline-banner-height CSS variable for layout adjustment
  *
@@ -20,6 +22,7 @@ export function OfflineBanner() {
   const { t } = useTranslation()
   const [status, setStatus] = useState(getConnectionStatus)
   const bannerRef = useRef<HTMLDivElement>(null)
+  const visible = !status.isConnected || status.tarda
 
   useEffect(() => {
     // Subscribe to connection changes
@@ -37,7 +40,7 @@ export function OfflineBanner() {
       document.documentElement.style.setProperty('--offline-banner-height', `${height}px`)
     }
 
-    if (!status.isConnected) {
+    if (visible) {
       // Wait for render
       requestAnimationFrame(() => {
         updateHeight()
@@ -57,10 +60,22 @@ export function OfflineBanner() {
     } else {
       document.documentElement.style.removeProperty('--offline-banner-height')
     }
-  }, [status.isConnected])
+  }, [visible])
 
-  // Don't show if connected
-  if (status.isConnected) return null
+  if (!visible) return null
+
+  if (status.isConnected) {
+    return (
+      <div
+        ref={bannerRef}
+        role="status"
+        className="bg-muted text-foreground border-b px-4 py-2 fixed top-0 left-0 right-0 z-40 flex items-center justify-center gap-2 text-sm"
+      >
+        <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+        {t('guardado.tarda')}
+      </div>
+    )
+  }
 
   const isOffline = !status.isOnline
 
@@ -77,13 +92,17 @@ export function OfflineBanner() {
             <ServerCrash className="h-4 w-4 text-destructive-foreground" />
           )}
           <span className="font-medium">{isOffline ? t('errors.offline') : t('errors.serverUnavailable')}</span>
-          <span className="opacity-90 hidden sm:inline">
-            {isOffline ? t('errors.offlineDescription') : t('errors.serverUnavailableDescription')}
-          </span>
+          {status.pendiente ? (
+            <span>{t('guardado.pendiente')}</span>
+          ) : (
+            <span className="opacity-90 hidden sm:inline">
+              {isOffline ? t('errors.offlineDescription') : t('errors.serverUnavailableDescription')}
+            </span>
+          )}
         </div>
         {/* Reloading the signup page loses the password and consent; reloading an invitation that was just accepted says it was
             already used. Retry from the form itself. */}
-        {!/^\/(signup|invite\/[^/]+)\/?$/.test(window.location.pathname) && (
+        {!status.pendiente && !/^\/(signup|invite\/[^/]+)\/?$/.test(window.location.pathname) && (
           <Button
             variant="ghost"
             size="sm"

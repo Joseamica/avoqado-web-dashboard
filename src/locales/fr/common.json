@@ -493,6 +493,24 @@
     "goHome": "Retour à l'accueil",
     "retry": "Réessayer"
   },
+  "guardado": {
+    "POR_CONFIRMAR": "Nous n'avons pas pu confirmer l'enregistrement. Nous vous préviendrons dès le retour de la connexion.",
+    "NO_LLEGO": "Rien n'a été enregistré : la connexion a été coupée. Veuillez réessayer.",
+    "SIN_SABER": "Nous ne savons pas si cela a été enregistré. Vérifiez avant de recommencer.",
+    "ANTERIOR_LLEGO": "Votre envoi précédent est bien arrivé. Vérifiez le résultat ; si vous voulez toujours faire ce changement, enregistrez à nouveau.",
+    "ANTERIOR_EN_CURSO": "Votre envoi précédent est encore en cours d'enregistrement. Patientez un instant puis réessayez.",
+    "SIN_CONEXION": "Toujours pas de connexion. Rien n'a été envoyé.",
+    "tarda": "Cela prend plus de temps que d'habitude. Nous nous en occupons.",
+    "pendiente": "Votre dernier changement est en attente. Nous vous dirons s'il a été enregistré dès le retour de la connexion.",
+    "llego": "Votre dernier changement est bien arrivé",
+    "llegoDescripcion": "Vérifiez le résultat.",
+    "conProblema": "Votre dernier changement n'a pas pu être enregistré",
+    "conProblemaDescripcion": "Vérifiez-le et réessayez.",
+    "noLlego": "Votre dernier changement n'est pas arrivé",
+    "noLlegoDescripcion": "Il n'a pas été enregistré. Veuillez le refaire.",
+    "noSabemos": "Nous ne savons pas si votre dernier changement a été enregistré",
+    "noSabemosDescripcion": "Vérifiez avant de recommencer."
+  },
   "errors": {
     "unauthorized": "Non autorisé",
     "noPermission": "Vous n'avez pas la permission d'effectuer cette action",

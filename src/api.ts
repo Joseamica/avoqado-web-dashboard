@@ -1,4 +1,5 @@
 import axios, { AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
+import { crearGuardadoSeguro } from './lib/guardadoSeguro'
 import { emitImpersonationError, extractImpersonationErrorCode, IMPERSONATION_ERROR_CODES } from './lib/impersonation-errors'
 import { faltaPermiso } from './utils/apiError'
 
@@ -150,25 +151,50 @@ function cuerpoComoObjeto(data: unknown): Record<string, unknown> | null {
  * Rediseño tras Codex r2-r5 (13-nov): GET/PUT/PATCH/DELETE se repiten como antes de D6 (como `axios-retry`, que no repite el
  * POST). Quitarles el reenvío cambiaba 337 pantallas que contaban con él y decían «error» cuando sí se había guardado. Una
  * escritura que no aguante repetirse se marca `repetible: false`.
+ *
+ * Desde hz:dffff673:D9 lo que se guarda en `/dashboard` sin protección propia ya no llega aquí: `guardados` (abajo) pregunta si llegó en vez de
+ * repetirlo a ciegas. Esto queda para las lecturas, lo que trae su llave y un SERVIDOR anterior.
  */
 export function sePuedeRepetirSola(config: InternalAxiosRequestConfig | undefined): boolean {
   if (!config) return false
   if (config.repetible === false) return false
   if ((config.method ?? 'get').toLowerCase() !== METODO_QUE_CREA) return true
   if (config.repetible === true) return true
+  return traeProteccion(config)
+}
+
+/** Trae con qué reconocer una repetición: su llave en el encabezado o en el cuerpo. */
+function traeProteccion(config: InternalAxiosRequestConfig): boolean {
   if (esTextoConAlgo(AxiosHeaders.from(config.headers).get('Idempotency-Key'))) return true
   const cuerpo = cuerpoComoObjeto(config.data)
   return !!cuerpo && CAMPOS_QUE_RECONOCEN_LA_REPETICION.some(campo => esTextoConAlgo(cuerpo[campo]))
 }
 
+const alcanzable = (si: boolean) => {
+  if (isServerReachable === si) return
+  isServerReachable = si
+  notifyListeners()
+}
+
+const deFabrica = api.defaults.adapter
+/** Lo que se guarda en `/dashboard` no se pierde ni se duplica si se corta la conexión (ver `lib/guardadoSeguro.ts`). */
+export const guardados = crearGuardadoSeguro({
+  mandar: config => axios.getAdapter(deFabrica)(config),
+  base: { baseURL: api.defaults.baseURL, withCredentials: true },
+  traeProteccion,
+  alcanzable,
+})
+api.defaults.adapter = guardados.adaptador
+guardados.subscribe(notifyListeners)
+guardados.alSaberse(d => {
+  if (d.tipo === 'hecho' && d.status < 400) alGuardar.forEach(fn => fn())
+})
+
 // Track API call success/failure to detect server availability
 api.interceptors.response.use(
   response => {
     // Server responded - mark as reachable
-    if (!isServerReachable) {
-      isServerReachable = true
-      notifyListeners()
-    }
+    alcanzable(true)
     if (!['get', 'head', 'options'].includes((response.config?.method ?? 'get').toLowerCase())) alGuardar.forEach(fn => fn())
     return response
   },
@@ -188,10 +214,7 @@ api.interceptors.response.use(
 
     if (isNetworkError && !deFondo) {
       // Mark server as unreachable
-      if (isServerReachable) {
-        isServerReachable = false
-        notifyListeners()
-      }
+      alcanzable(false)
 
       // Retry once for network errors — sólo lo que se puede repetir sin duplicar (D6, ver `sePuedeRepetirSola`)
       if (config && !config._retry && sePuedeRepetirSola(config)) {
@@ -249,6 +272,7 @@ export const getConnectionStatus = () => ({
   isOnline,
   isServerReachable,
   isConnected: isOnline && isServerReachable,
+  ...guardados.estado(),
 })
 
 export const subscribeToConnection = (listener: () => void) => {
