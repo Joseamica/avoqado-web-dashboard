@@ -23,6 +23,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
@@ -551,6 +552,7 @@ export default function Shifts() {
       {/* Corregir el turno — gerente para arriba */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="sm:max-w-md">
+          <NoCerrarMientras guarda={updateShiftMutation.isPending} />
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Badge className="bg-gradient-to-r from-amber-400 to-pink-500 text-primary-foreground border-0">
@@ -596,7 +598,7 @@ export default function Shifts() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)} disabled={updateShiftMutation.isPending}>
               {tCommon('cancel')}
             </Button>
             <Button

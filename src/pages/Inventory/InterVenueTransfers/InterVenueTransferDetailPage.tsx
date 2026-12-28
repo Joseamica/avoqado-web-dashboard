@@ -34,6 +34,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
@@ -120,6 +121,7 @@ function DecisionDialog({
   return (
     <Dialog open={open} onOpenChange={value => !value && onClose()}>
       <DialogContent>
+        <NoCerrarMientras guarda={pending} />
         <DialogHeader>
           <DialogTitle>{t(`interVenueTransfers.actions.${kind}`)}</DialogTitle>
           <DialogDescription>{t(`interVenueTransfers.confirm.${kind}`)}</DialogDescription>
@@ -130,7 +132,7 @@ function DecisionDialog({
           {form.formState.errors.reason && <p className="text-sm text-destructive">{t('interVenueTransfers.form.reasonRequired')}</p>}
         </form>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>{t('interVenueTransfers.actions.back')}</Button>
+          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>{t('interVenueTransfers.actions.back')}</Button>
           <Button type="submit" form="transfer-decision-form" variant="destructive" disabled={pending} data-tour={`inter-venue-transfer-${kind}-confirm`}>
             {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {t('interVenueTransfers.actions.confirm')}
@@ -556,7 +558,7 @@ export default function InterVenueTransferDetailPage() {
             )}
             {canCancel && (
               <PermissionGate permission={isSource ? 'inventory-transfers:approve' : 'inventory-transfers:request'}>
-                <Button variant="outline" onClick={() => setDecision('cancel')}>{t('interVenueTransfers.actions.cancel')}</Button>
+                <Button variant="outline" onClick={() => setDecision('cancel')} disabled={actionMutation.isPending}>{t('interVenueTransfers.actions.cancel')}</Button>
               </PermissionGate>
             )}
           </div>

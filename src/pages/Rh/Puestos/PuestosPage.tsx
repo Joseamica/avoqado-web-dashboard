@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Actualizando } from '@/components/AvisoDeCarga'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -22,6 +23,7 @@ import { useAccess } from '@/hooks/use-access'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import { useToast } from '@/hooks/use-toast'
 import { textoDelServidor } from '@/utils/apiError'
+import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useArchivePosition, usePositions, usePositionSuggestions } from '@/hooks/useRh'
 import { useUltimoNoNulo } from '@/pages/StaffPay/alCerrar'
 import { AvisoSinConexion } from '@/pages/StaffPay/components/AvisoSinConexion'
@@ -43,7 +45,7 @@ interface FilasProps {
   onArchivar: (p: Puesto) => void
 }
 
-function FilaDePuesto({ puesto: p, puedeEditar, archivando, nombreDeRol, onEditar, onArchivar }: Omit<FilasProps, 'verArchivados' | 'columnas'> & { puesto: Puesto }) {
+function FilaDePuesto({ puesto: p, vieja, puedeEditar, archivando, nombreDeRol, onEditar, onArchivar }: Omit<FilasProps, 'verArchivados' | 'columnas'> & { puesto: Puesto; vieja: boolean }) {
   const { t } = useTranslation('rh')
   return (
     <TableRow>
@@ -64,10 +66,10 @@ function FilaDePuesto({ puesto: p, puedeEditar, archivando, nombreDeRol, onEdita
         <TableCell>
           {!p.archivedAt && (
             <div className="flex justify-end gap-1">
-              <Button variant="ghost" size="icon" className="h-11 w-11 cursor-pointer" aria-label={t('positions.editAria', { name: p.name })} onClick={() => onEditar(p)}>
+              <Button variant="ghost" size="icon" className="h-11 w-11 cursor-pointer" aria-label={t('positions.editAria', { name: p.name })} disabled={vieja} onClick={() => onEditar(p)}>
                 <Pencil className="h-4 w-4" />
               </Button>
-              <Button variant="ghost" size="icon" className="h-11 w-11 cursor-pointer" aria-label={t('positions.archiveAria', { name: p.name })} disabled={archivando} onClick={() => onArchivar(p)}>
+              <Button variant="ghost" size="icon" className="h-11 w-11 cursor-pointer" aria-label={t('positions.archiveAria', { name: p.name })} disabled={archivando || vieja} onClick={() => onArchivar(p)}>
                 <Archive className="h-4 w-4" />
               </Button>
             </div>
@@ -82,29 +84,29 @@ function FilaDePuesto({ puesto: p, puedeEditar, archivando, nombreDeRol, onEdita
 function FilasDePagina({ offset, ...props }: FilasProps & { offset: number }) {
   const { t } = useTranslation('rh')
   const q = usePositions({ includeArchived: props.verArchivados, limit: LIMITE, offset })
-  if (!q.data) {
-    return (
-      <TableRow>
-        <TableCell colSpan={props.columnas}>
-          {q.isError ? (
-            <span role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-              {t('positions.loadError')}
-              <Button variant="outline" className="h-11 cursor-pointer" onClick={() => void q.refetch()}>
-                {t('positions.retry')}
-              </Button>
-            </span>
-          ) : (
-            <Skeleton className="h-6 w-full" />
-          )}
-        </TableCell>
-      </TableRow>
-    )
-  }
+  const fallo = q.data ? falloDeCarga(q) : q.isError
   return (
     <>
-      {q.data.data.map(p => (
-        <FilaDePuesto key={p.id} puesto={p} {...props} />
+      {/* «Editar» copia el puesto que se ve: con el de antes de guardar, apagado hasta que se relee (hz:fefe1a4f:D4). */}
+      {q.data?.data.map(p => (
+        <FilaDePuesto key={p.id} puesto={p} vieja={!!q.vieja} {...props} />
       ))}
+      {(fallo || !q.data) && (
+        <TableRow>
+          <TableCell colSpan={props.columnas}>
+            {fallo ? (
+              <span role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+                {t('positions.loadError')}
+                <Button variant="outline" className="h-11 cursor-pointer" onClick={() => void q.refetch()}>
+                  {t('positions.retry')}
+                </Button>
+              </span>
+            ) : (
+              <Skeleton className="h-6 w-full" />
+            )}
+          </TableCell>
+        </TableRow>
+      )}
     </>
   )
 }
@@ -182,7 +184,10 @@ export default function PuestosPage() {
     <div className="space-y-6 bg-background p-4 text-foreground">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">{t('positions.title')}</h1>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <h1 className="text-2xl font-bold">{t('positions.title')}</h1>
+            <Actualizando query={primera} />
+          </div>
           <p className="text-muted-foreground">{t('positions.subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
@@ -212,7 +217,7 @@ export default function PuestosPage() {
         </div>
       )}
 
-      {puedeEditar && <SugeridosChips sugeridos={sugeridos.data?.data ?? []} onElegir={s => abrir({ name: s.name, suggestedRole: s.suggestedRole })} />}
+      {puedeEditar && <SugeridosChips sugeridos={sugeridos.data?.data ?? []} disabled={sugeridos.vieja && sugeridos.isFetching} onElegir={s => abrir({ name: s.name, suggestedRole: s.suggestedRole })} />}
 
       {!primera.data && !primera.isError ? (
         // Cargando (o sin red / consulta apagada, que aún no es un fallo): esqueleto, nunca «no se pudo cargar».

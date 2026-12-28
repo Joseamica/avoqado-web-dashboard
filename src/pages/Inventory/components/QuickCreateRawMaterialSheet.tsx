@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
@@ -81,7 +82,7 @@ export function QuickCreateRawMaterialSheet({ open, onOpenChange, initialName, o
   // Create mutation
   const createMutation = useMutation({
     mutationFn: (data: CreateRawMaterialDto) => rawMaterialsApi.create(venueId, data),
-    onSuccess: () => {
+    onSuccess: response => {
       // Invalidate cache so the ingredient list refreshes
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
 
@@ -89,6 +90,11 @@ export function QuickCreateRawMaterialSheet({ open, onOpenChange, initialName, o
         title: t('rawMaterials.messages.created'),
         variant: 'default',
       })
+
+      // Pass the created material back to parent
+      onSuccess(response.data.data as RawMaterial)
+      onOpenChange(false)
+      reset()
     },
     onError: (error: any) => {
       toast({
@@ -116,25 +122,13 @@ export function QuickCreateRawMaterialSheet({ open, onOpenChange, initialName, o
       perishable: false,
     }
 
-    createMutation.mutate(payload, {
-      onSuccess: response => {
-        // Pass the created material back to parent
-        onSuccess(response.data.data as RawMaterial)
-        onOpenChange(false)
-        reset()
-      },
-    })
-  }
-
-  // La respuesta puede llegar después de cerrar la ventana: soltarla aquí evita que cambie el ingrediente que la persona eligió mientras tanto.
-  const cambiarVentana = (abierta: boolean) => {
-    if (!abierta) createMutation.reset()
-    onOpenChange(abierta)
+    createMutation.mutate(payload)
   }
 
   return (
-    <Sheet open={open} onOpenChange={cambiarVentana}>
+    <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="sm:max-w-md">
+        <NoCerrarMientras guarda={createMutation.isPending} />
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
             <Zap className="h-5 w-5 text-primary" />

@@ -63,6 +63,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { PaymentDrawerContent } from './PaymentDrawerContent'
 import { aBancos } from './aBancos'
 import { ManualPaymentDialog } from '@/components/ManualPaymentDialog/ManualPaymentDialog'
@@ -1582,6 +1583,7 @@ export default function Payments() {
       {/* Edit dialog (SUPERADMIN only) */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="sm:max-w-md">
+          <NoCerrarMientras guarda={updatePaymentMutation.isPending} />
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Badge className="bg-linear-to-r from-amber-400 to-pink-500 text-primary-foreground border-0">
@@ -1671,7 +1673,7 @@ export default function Payments() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)} disabled={updatePaymentMutation.isPending}>
               {tCommon('cancel')}
             </Button>
             <Button

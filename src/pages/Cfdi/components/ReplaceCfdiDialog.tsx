@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useReplaceCfdi } from '@/hooks/use-cfdi'
 import { textoDelServidor } from '@/utils/apiError'
 import type { Cfdi, ReplaceCfdiResponse } from '@/services/cfdi.service'
@@ -136,6 +137,7 @@ export function ReplaceCfdiDialog({ cfdi, onOpenChange }: ReplaceCfdiDialogProps
   return (
     <AlertDialog open={!!cfdi} onOpenChange={onOpenChange}>
       <AlertDialogContent>
+        <NoCerrarMientras guarda={replaceMutation.isPending} />
         {!resultado && !motivos ? (
           <>
             <AlertDialogHeader>

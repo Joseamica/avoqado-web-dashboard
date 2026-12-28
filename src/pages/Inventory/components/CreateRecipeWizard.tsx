@@ -26,6 +26,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Progress } from '@/components/ui/progress'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -361,6 +362,7 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
           </div>
         }
       >
+        <NoCerrarMientras guarda={createRecipeMutation.isPending} />
         <div className="max-w-4xl mx-auto p-6 space-y-8">
           {/* Progress Steps */}
           <div className="space-y-3">

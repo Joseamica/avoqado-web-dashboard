@@ -70,7 +70,9 @@ export function DirectAcceptInvitation({
           <Alert className="bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800">
             <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
             <AlertDescription className="text-green-800 dark:text-green-200">
-              {t('directAccept.alreadyLoggedIn')} <strong>{invitationDetails.email}</strong>
+              <p>
+                {t('directAccept.alreadyLoggedIn')} <strong className="break-words">{invitationDetails.email}</strong>
+              </p>
             </AlertDescription>
           </Alert>
 

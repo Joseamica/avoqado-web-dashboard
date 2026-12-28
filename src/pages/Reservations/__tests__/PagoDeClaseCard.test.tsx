@@ -74,6 +74,7 @@ vi.mock('@/hooks/useStaffPay', () => ({
   useStaffPayAccess: (enabled?: boolean) => m.access(enabled),
   useClassPay: (...a: unknown[]) => m.pay(...a),
   useAdjustClass: () => ({ mutateAsync: m.adjust, isPending: false }),
+  useMarcarPagoViejo: () => () => undefined,
   useClassDifference: (...a: unknown[]) => m.diff(...a),
   useStaffPayLevels: () => ({
     data: [
@@ -143,6 +144,18 @@ describe('PagoDeClaseCard', () => {
     expect(screen.queryByText(/classCard\.seatsOverCap/)).not.toBeInTheDocument()
     // El modo de conteo va junto al conteo (spec §7.2).
     expect(screen.getByText(/classCard\.mode\.BOOKED/)).toBeInTheDocument()
+  })
+
+  // hz:fefe1a4f:D4: la ventana del ajuste arranca con lo que dice la tarjeta; abrirla con lo de antes y guardar borraba lo recién guardado.
+  it('🔴 recién guardado un ajuste, no se puede empezar otro hasta que llega lo nuevo', () => {
+    m.pay.mockReturnValue({ data: pago(), vieja: true, isFetching: true })
+    const { rerender } = conRouter(<PagoDeClaseCard sessionId="s1" />)
+    const botones = () => ['classCard.fixCount', 'classCard.fixAmount', 'classCard.exclude'].map(name => screen.getByRole('button', { name }))
+    for (const b of botones()) expect(b).toBeDisabled()
+    expect(screen.getByText(/570/)).toBeInTheDocument()
+    m.pay.mockReturnValue({ data: pago(), vieja: false })
+    rerender(<MemoryRouter><PagoDeClaseCard sessionId="s1" /></MemoryRouter>)
+    for (const b of botones()) expect(b).toBeEnabled()
   })
 
   it('arriba del techo dice con qué fila se paga en vez de «11 de 10»', () => {
@@ -244,8 +257,8 @@ describe('PagoDeClaseCard', () => {
     fireEvent.change(screen.getByLabelText('adjust.reason'), { target: { value: 'Eran 9' } })
     fireEvent.click(screen.getByRole('button', { name: 'adjust.save' }))
     await waitFor(() => expect(m.adjust).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'adjust.save' })).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: 'adjust.save' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'period.retry' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'period.retry' }))
     await waitFor(() => expect(m.adjust).toHaveBeenCalledTimes(2))
     const [primera, segunda] = m.adjust.mock.calls.map(c => c[0].clientKey)
     expect(primera).toMatch(/^[A-Za-z0-9_.-]{8,100}$/)

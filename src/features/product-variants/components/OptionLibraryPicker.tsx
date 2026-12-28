@@ -1,6 +1,7 @@
 import { BookmarkPlus, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Actualizando } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { unirPaginas, useOptionLibrary } from '../hooks'
@@ -31,12 +32,14 @@ export function OptionLibraryPicker({ venueId, onPick, disabled }: { venueId: st
           <p className="p-3 text-sm text-muted-foreground">{t('biblioteca.picker.vacia')}</p>
         ) : (
           <div>
+            <Actualizando query={q} className="px-3 py-1 text-xs" />
             <ul className="max-h-72 space-y-1 overflow-y-auto" aria-label={t('biblioteca.picker.lista', { count: total })}>
               {items.map(o => (
                 <li key={o.id}>
                   <button
                     type="button"
-                    className="w-full cursor-pointer rounded-md px-3 py-2 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                    className="w-full cursor-pointer rounded-md px-3 py-2 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
+                    disabled={q.vieja}
                     onClick={() => {
                       onPick({ name: o.name, values: o.values.map(v => v.value) })
                       setOpen(false)
@@ -50,7 +53,7 @@ export function OptionLibraryPicker({ venueId, onPick, disabled }: { venueId: st
               ))}
               {q.hasNextPage && (
                 <li>
-                  <Button type="button" variant="ghost" size="sm" className="w-full" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
+                  <Button type="button" variant="ghost" size="sm" className="w-full" disabled={q.isFetchingNextPage || q.vieja} onClick={() => q.fetchNextPage()}>
                     {t('biblioteca.picker.cargarMas', { count: total - items.length })}
                   </Button>
                 </li>

@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
@@ -75,19 +76,14 @@ export function GroupVariantsTable({
     return () => onCambios?.(false)
   }, [hayPendientes, onCambios])
 
-  // Si descarta mientras guarda, los renglones que faltan ya no se mandan: quedarían encima de lo que guarde después.
-  const abierta = useRef(true)
-  useEffect(() => {
-    abierta.current = true
-    return () => void (abierta.current = false)
-  }, [])
-
+  // Sólo mientras se mandan: la relectura de después puede tardar, y ya no hay nada que perder.
+  const [mandando, setMandando] = useState(false)
   const guardar = useMutation({
+    onMutate: () => setMandando(true),
     mutationFn: async () => {
       const nuevasFallas: Record<string, string> = {}
       const guardadas: string[] = []
       for (const { v, r } of pendientes) {
-        if (!abierta.current) break
         if ('problema' in r) {
           // `in` y no `!r.ok`: con `strict: false` TS no estrecha la unión por veracidad de `ok`.
           nuevasFallas[v.id] = t(`variantesTabla.problema.${r.problema}`)
@@ -105,6 +101,7 @@ export function GroupVariantsTable({
       return { nuevasFallas, guardadas, detenido: false }
     },
     onSuccess: async ({ nuevasFallas, guardadas, detenido }) => {
+      setMandando(false)
       // Primero el detalle nuevo y DESPUÉS se sueltan los renglones guardados: así adoptan lo guardado sin parpadear al valor viejo.
       await invalidar(venueId)
       setFallas(nuevasFallas)
@@ -123,6 +120,7 @@ export function GroupVariantsTable({
 
   return (
     <section className="space-y-4 rounded-2xl border border-border/50 bg-card p-6" data-tour="product-group-variants">
+      <NoCerrarMientras guarda={mandando} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-lg font-semibold">{t('variantesTabla.titulo', { count: familia.variants.length })}</h3>
         {!familia.archived && (

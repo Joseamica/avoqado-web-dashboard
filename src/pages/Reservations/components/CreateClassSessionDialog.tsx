@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -303,6 +304,7 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
       {/* D26: si no cabe en la ventana, el cuerpo se desplaza y los botones quedan fijos (como EditClassSessionDialog).
           overflow-visible se queda: los Select con disablePortal son position:fixed y el scroll del cuerpo no los recorta. */}
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-visible sm:max-w-md">
+        <NoCerrarMientras guarda={isPending} />
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Users className="h-5 w-5" />
@@ -328,7 +330,7 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
                       defaultValue: 'No hay clases creadas. Crea un producto tipo "Clase" primero.',
                     })}
                   </p>
-                  <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setCreateClassOpen(true)}>
+                  <Button type="button" variant="outline" size="sm" className="gap-1.5" disabled={isPending} onClick={() => setCreateClassOpen(true)}>
                     <Plus className="h-3.5 w-3.5" />
                     {t('classSession.createClass', { defaultValue: 'Crear clase' })}
                   </Button>
@@ -336,6 +338,7 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
               ) : (
                 <Select
                   value={watch('productId')}
+                  disabled={isPending}
                   onValueChange={v => {
                     if (v === '__create__') {
                       setCreateClassOpen(true)

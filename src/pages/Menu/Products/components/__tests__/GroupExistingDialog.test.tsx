@@ -172,6 +172,22 @@ describe('GroupExistingDialog', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
   })
 
+  it('🔴 mientras se aplica no se cierra ni ofrece «Descartar» («tus productos no cambian» no sería cierto); al terminar se cierra sin esperar la relectura (hz:fefe1a4f:D4)', async () => {
+    let resolver: (r: unknown) => void = () => {}
+    grupos.applyGroupExisting.mockReturnValueOnce(new Promise(r => (resolver = r)))
+    const { onDone, invalidar } = pintar()
+    fireEvent.click(verCambios())
+    await waitFor(() => expect(confirmar()).toBeEnabled())
+    fireEvent.click(confirmar())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'common:close' })).toBeDisabled())
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(screen.queryByText('agrupar.descartar.titulo')).not.toBeInTheDocument()
+
+    invalidar.mockReturnValue(new Promise(() => {}))
+    await act(async () => resolver({ groupId: 'g9', productIds: ['p1', 'p2'], categoryId: 'c1' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
+  })
+
   it('un problema local (falta un valor) no llama al server y dice cuál', async () => {
     pintar({ ...inicial, members: [inicial.members[0], { ...inicial.members[1], values: [''] }] })
     fireEvent.click(verCambios())

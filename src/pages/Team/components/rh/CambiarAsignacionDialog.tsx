@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useChangeAssignment, usePositions } from '@/hooks/useRh'
 import { AvisoSinConexion } from '@/pages/StaffPay/components/AvisoSinConexion'
@@ -86,6 +87,7 @@ export function CambiarAsignacionDialog({ open, asignacion: a, hoy, onClose, onC
         </Button>
       }
     >
+      <NoCerrarMientras guarda={guardando && !cambiar.isPaused} />
       <form
         className="mx-auto max-w-xl space-y-4 p-6"
         onSubmit={e => {

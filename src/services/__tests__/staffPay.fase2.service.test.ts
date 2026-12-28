@@ -18,7 +18,7 @@ describe('staffPayService — fase 2', () => {
   it('cerrar manda fecha, huella y la confirmación de huérfanas', async () => {
     m.post.mockResolvedValue({ data: { periodId: 'p1' } })
     await staffPayService.close('v1', { fecha: '2026-08-15', huellaEsperada: 'h', confirmarHuerfanas: true })
-    expect(m.post).toHaveBeenCalledWith(`${base}/periods/close`, { fecha: '2026-08-15', huellaEsperada: 'h', confirmarHuerfanas: true }, { repetible: true }) // D6: `yaCerrado`
+    expect(m.post).toHaveBeenCalledWith(`${base}/periods/close`, { fecha: '2026-08-15', huellaEsperada: 'h', confirmarHuerfanas: true }, { repetible: true, timeout: 125_000 }) // D6: `yaCerrado`
   })
   it('el preview y el recibo van con la fecha del periodo en la query; el recibo, por páginas', async () => {
     m.get.mockResolvedValue({ data: {} })
@@ -78,7 +78,7 @@ describe('staffPayService — fase 2', () => {
     await staffPayService.markPaid('v1', 'p1', { staffId: 's1' })
     expect(m.post).toHaveBeenLastCalledWith(`${base}/periods/p1/paid`, { staffId: 's1' })
     await staffPayService.addAdjustment('v1', { sede: 'v1', staffId: 's1', amount: -50, reason: 'Falta', clientKey: 'clave-12345' })
-    expect(m.post).toHaveBeenLastCalledWith(`${base}/adjustments`, { sede: 'v1', staffId: 's1', amount: -50, reason: 'Falta', clientKey: 'clave-12345' })
+    expect(m.post).toHaveBeenLastCalledWith(`${base}/adjustments`, { sede: 'v1', staffId: 's1', amount: -50, reason: 'Falta', clientKey: 'clave-12345' }, { timeout: 45_000 })
   })
 })
 

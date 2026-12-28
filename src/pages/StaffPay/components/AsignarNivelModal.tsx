@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useAssignLevel } from '@/hooks/useStaffPay'
 import { AvisoSinConexion } from './AvisoSinConexion'
@@ -79,6 +80,7 @@ export function AsignarNivelModal({ open, onOpenChange, staffId, staffName, payL
         </Button>
       }
     >
+      <NoCerrarMientras guarda={guardando && !asignar.isPaused} />
       <div className="max-w-xl mx-auto space-y-4 p-6">
         {asignar.isPaused && <AvisoSinConexion texto={t('offline.willSendSaveClose')} dataTour="staffpay-assign-offline" />}
         <section className="rounded-2xl border border-border/50 bg-card p-6 space-y-4">

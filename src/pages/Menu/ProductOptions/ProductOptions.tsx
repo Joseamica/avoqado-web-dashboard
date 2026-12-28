@@ -1,5 +1,5 @@
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -69,13 +69,17 @@ export default function ProductOptions() {
             </div>
           ) : (
             <div className="space-y-4">
-              <p className="text-sm text-muted-foreground">{t('biblioteca.total', { count: total })}</p>
+              <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+                <p>{t('biblioteca.total', { count: total })}</p>
+                <Actualizando query={q} />
+              </div>
               <ul className="space-y-2">
                 {items.map(o => (
                   <li key={o.id}>
                     <button
                       type="button"
-                      className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl border border-input px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl border border-input px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+                      disabled={q.vieja}
                       onClick={() => setEditor({ option: o })}
                     >
                       <span className="min-w-0">
@@ -105,7 +109,7 @@ export default function ProductOptions() {
                 </div>
               )}
               {q.hasNextPage && !falloDeCarga(q) && (
-                <Button type="button" variant="outline" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
+                <Button type="button" variant="outline" disabled={q.isFetchingNextPage || q.vieja} onClick={() => q.fetchNextPage()}>
                   {t('biblioteca.cargarMas', { count: total - items.length })}
                 </Button>
               )}

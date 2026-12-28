@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 import { useRoleConfig } from '@/hooks/use-role-config'
@@ -220,6 +221,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+      <NoCerrarMientras guarda={updateMutation.isPending || assignPermissionSetMutation.isPending} />
       {/* Member Info Header */}
       <div className="flex items-center space-x-3 p-4 bg-muted rounded-lg">
         <div className="flex-1">

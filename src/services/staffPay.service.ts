@@ -1,4 +1,5 @@
 import api from '@/api'
+import { PLAZO_CON_LLAVE, PLAZO_DE_CERRAR_PERIODO } from '@/lib/respuestaDudosa'
 import type { ReglasPayload } from '@/pages/StaffPay/reglas'
 import type { AccesoDto, AjusteClaseInput, AjusteManualDto, AjusteManualInput, AjustePreviewDto, AjustePreviewQuery, AsignacionVigenteDto, CeldaDto, ClaseValoradaDto, EstadoSedesDto, LiquidarInput, ListaPeriodosDto, NivelDto, PagoDeClaseDto, PaginaCursor, PaginaDiferenciasDto, PaginaOffset, PreviewCierreDto, PreviewLiquidacionDto, PreviewPagadoDto, ReciboDto, ReportePeriodoDto, ReservaHuerfanaDto, ResultadoCierreDto, ResultadoLiquidacionDto, ResultadoVentanaDto, SimulacionVigenciaDto, TablaDto, VistaPreviaParticipacionDto } from '@/types/staffPay'
 
@@ -24,7 +25,7 @@ export const staffPayService = {
   async exceptions(venueId: string, p: { fecha?: string; sede?: string; cursor?: string; limit: number }): Promise<PaginaCursor<ClaseValoradaDto>> { return (await api.get(`${base(venueId)}/report/exceptions`, { params: p })).data },
   async orphans(venueId: string, p: { fecha?: string; sede?: string; offset: number; limit: number }): Promise<PaginaOffset<ReservaHuerfanaDto>> { return (await api.get(`${base(venueId)}/report/orphans`, { params: p })).data },
   async classPay(venueId: string, sessionId: string): Promise<PagoDeClaseDto> { return (await api.get(`${base(venueId)}/class-sessions/${sessionId}/pay`)).data },
-  async adjustClass(venueId: string, sessionId: string, data: AjusteClaseInput): Promise<PagoDeClaseDto> { return (await api.put(`${base(venueId)}/class-sessions/${sessionId}/pay-adjustments`, data)).data },
+  async adjustClass(venueId: string, sessionId: string, data: AjusteClaseInput): Promise<PagoDeClaseDto> { return (await api.put(`${base(venueId)}/class-sessions/${sessionId}/pay-adjustments`, data, data.clientKey ? PLAZO_CON_LLAVE : undefined)).data },
   // ── Fase 3: activar pago al personal, propinas en el recibo (staffpay:close) y estado por sede ──
   async activate(venueId: string, body: { periodicidad: 'MONTHLY' | 'SEMIMONTHLY'; inicioEsperado: string; sedes?: string[] }): Promise<{ startDate: string; yaActivado: boolean }> {
     return (await api.post(`${base(venueId)}/activate`, body, { repetible: true })).data
@@ -48,10 +49,10 @@ export const staffPayService = {
   async periods(venueId: string, antesDe?: string): Promise<ListaPeriodosDto> { return (await api.get(`${base(venueId)}/periods`, { params: antesDe ? { antesDe } : {} })).data },
   async setPeriodicity(venueId: string, periodicidad: 'MONTHLY' | 'SEMIMONTHLY') { return (await api.patch(`${base(venueId)}/periodicity`, { periodicidad })).data },
   async closePreview(venueId: string, fecha: string): Promise<PreviewCierreDto> { return (await api.get(`${base(venueId)}/periods/close-preview`, { params: { fecha } })).data },
-  async close(venueId: string, body: { fecha: string; huellaEsperada: string; confirmarHuerfanas: boolean }): Promise<ResultadoCierreDto> { return (await api.post(`${base(venueId)}/periods/close`, body, { repetible: true })).data },
+  async close(venueId: string, body: { fecha: string; huellaEsperada: string; confirmarHuerfanas: boolean }): Promise<ResultadoCierreDto> { return (await api.post(`${base(venueId)}/periods/close`, body, PLAZO_DE_CERRAR_PERIODO)).data },
   async paidPreview(venueId: string, periodId: string, staffId?: string): Promise<PreviewPagadoDto> { return (await api.get(`${base(venueId)}/periods/${periodId}/paid-preview`, { params: staffId ? { staffId } : {} })).data },
   async markPaid(venueId: string, periodId: string, body: { staffId?: string; nota?: string; huellaEsperada?: string }): Promise<{ marcados: number }> { return (await api.post(`${base(venueId)}/periods/${periodId}/paid`, body)).data },
-  async addAdjustment(venueId: string, body: AjusteManualInput): Promise<AjusteManualDto> { return (await api.post(`${base(venueId)}/adjustments`, body)).data },
+  async addAdjustment(venueId: string, body: AjusteManualInput): Promise<AjusteManualDto> { return (await api.post(`${base(venueId)}/adjustments`, body, PLAZO_CON_LLAVE)).data },
   /** B13: el ajuste como se guardaría y las devoluciones pendientes de esa persona. GET: la suplantación sólo permite leer. */
   async adjustmentPreview(venueId: string, q: AjustePreviewQuery): Promise<AjustePreviewDto> { return (await api.get(`${base(venueId)}/adjustments/preview`, { params: q })).data },
   /** Con `sede`, renglones, total y cantidad son SÓLO de esa sede (Codex bloque A #5); la exportación no la acepta. */

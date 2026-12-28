@@ -19,6 +19,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { MAX_OPCIONES, MAX_TEXTO_OPCION } from '@/features/product-variants/combinations'
 import { codigoDelError } from '@/features/product-variants/errors'
 import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
@@ -150,8 +151,8 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
 
   const aplicar = useMutation({
     mutationFn: (v: Vista) => applyGroupExisting(venueId, v.body, v.preview.fingerprint),
-    onSuccess: async (r, v) => {
-      await invalidar(venueId)
+    onSuccess: (r, v) => {
+      void invalidar(venueId)
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: v.body.name }) })
       onDone(r.groupId)
     },
@@ -220,6 +221,7 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
         </div>
       }
     >
+      <NoCerrarMientras guarda={aplicar.isPending} />
       <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6" data-tour="group-existing-dialog">
         {avisos && avisos.length > 0 && (
           <ul className="list-disc space-y-1 rounded-xl border border-input bg-muted p-4 pl-8 text-sm">
@@ -540,8 +542,8 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
   const aplicar = useMutation({
     mutationFn: (v: { choices: ShopifyChoices; fingerprint: string }) =>
       applyShopifyProposal(venueId, shopify.shopifyProductId, v.choices, v.fingerprint),
-    onSuccess: async r => {
-      await invalidar(venueId)
+    onSuccess: r => {
+      void invalidar(venueId)
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: vista.data?.parent.name ?? inicial.name }) })
       onDone(r.groupId)
     },

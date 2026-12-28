@@ -2,6 +2,7 @@ import api from '@/api'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
@@ -101,6 +102,7 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
         }}
       >
       <DialogContent className="max-w-sm">
+        <NoCerrarMientras guarda={sendMutation.isPending} />
         <DialogHeader>
           <DialogTitle>
             {view === 'menu' && t('drawer.actions.title', { defaultValue: 'Acciones' })}

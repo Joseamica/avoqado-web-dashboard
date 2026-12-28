@@ -6,6 +6,7 @@ import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import marketingService from '@/services/marketing.service'
@@ -76,6 +77,7 @@ export function SendCampaignDialog({ venueId, campaignId, onClose, onSent }: Pro
 	return (
 		<Dialog open onOpenChange={abierto => !abierto && onClose()}>
 			<DialogContent className="max-w-md">
+				<NoCerrarMientras guarda={enviar.isPending} />
 				<DialogHeader>
 					<DialogTitle>{t('campaigns.sendDialog.title')}</DialogTitle>
 					<DialogDescription>{t('campaigns.sendDialog.description')}</DialogDescription>

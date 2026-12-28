@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,11 +16,13 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { limpiarOpciones, validarOpciones } from '@/features/product-variants/combinations'
 import { OptionValuesInput } from '@/features/product-variants/components/OptionValuesInput'
 import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
-import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
+import { lectoresDelCatalogo } from '@/features/product-variants/hooks'
 import { useToast } from '@/hooks/use-toast'
+import { marcarViejas } from '@/lib/lecturaVieja'
 import { createLibraryOption, deleteLibraryOption, updateLibraryOption } from '@/services/productGroups.service'
 import type { OptionLibraryListItem } from '@/types/productGroup'
 
@@ -42,7 +44,7 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
   const { t } = useTranslation('variants')
   const mensaje = useMensajeDeVariantes()
   const { toast } = useToast()
-  const invalidar = useInvalidarCatalogo()
+  const qc = useQueryClient()
   const [name, setName] = useState(option?.name ?? '')
   const [values, setValues] = useState<string[]>(() => option?.values.map(v => v.value) ?? [])
   const [intento, setIntento] = useState(false)
@@ -54,7 +56,9 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
   const limpia = limpiarOpciones([{ name, values }])[0]
   const problema = validarOpciones([limpia], false)
 
-  // Tras CUALQUIER escritura (también si falla) se vuelve a leer la lista: el primer intento de red pudo haberse aplicado.
+  // Tras CUALQUIER escritura (también si falla) se vuelve a leer la lista: el primer intento de red pudo haberse aplicado. No se espera: la ventana se
+  // cierra y la opción de antes no se puede abrir hasta que llega la nueva (hz:fefe1a4f:D4; guardarla borraría los valores recién agregados).
+  const releer = () => marcarViejas(qc, ...lectoresDelCatalogo(venueId).map(queryKey => ({ queryKey })))
   const guardar = useMutation({
     mutationFn: () => {
       const body = { name: limpia.name, values: limpia.values }
@@ -65,7 +69,7 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
       onClose()
     },
     onError: err => toast({ variant: 'destructive', title: t('biblioteca.errorGuardar'), description: mensaje(err) }),
-    onSettled: () => invalidar(venueId),
+    onSettled: releer,
   })
 
   const borrar = useMutation({
@@ -75,7 +79,7 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
       onClose()
     },
     onError: err => toast({ variant: 'destructive', title: t('biblioteca.errorBorrar'), description: mensaje(err) }),
-    onSettled: () => invalidar(venueId),
+    onSettled: releer,
   })
 
   const ocupado = guardar.isPending || borrar.isPending
@@ -101,6 +105,7 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
           )
         }
       >
+        <NoCerrarMientras guarda={ocupado} />
         <div className="mx-auto max-w-2xl space-y-6 p-6">
           <section className="space-y-6 rounded-2xl border border-border/50 bg-card p-6">
             <div className="space-y-2">

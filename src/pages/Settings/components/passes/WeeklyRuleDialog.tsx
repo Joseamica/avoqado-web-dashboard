@@ -8,6 +8,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import type { WeeklyRuleInput, WeeklyRuleView } from '@/types/passes'
 import { SPOTS_INPUT_PROPS, isValidSpots, readSpots, toStartMinute } from './passesFormat'
 
@@ -74,6 +75,7 @@ export function WeeklyRuleDialog({ open, onClose, onSave, saving, existing = [],
         </Button>
       }
     >
+      <NoCerrarMientras guarda={saving} />
       <div className="mx-auto max-w-xl p-4 md:p-6">
         <div className="space-y-5 rounded-2xl border border-border/50 bg-card p-6">
           <p className="text-sm text-muted-foreground">{t('capacity.dialog.subtitle')}</p>

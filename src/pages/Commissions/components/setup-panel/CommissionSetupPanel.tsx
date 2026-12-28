@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { commissionService } from '@/services/commission.service'
@@ -22,7 +23,7 @@ import { calcTypeAGuardar, ofreceNiveles, tasasPorRolAGuardar } from '../../tasa
 import { aQuienAplicaAGuardar, restriccionEnElServidor } from '../../aQuienAplica'
 import LimitsCard from './cards/LimitsCard'
 import { finDelDiaEnLaSede, inicioDelDiaEnLaSede, useZonaDeLaSede } from '../../fechasDeVigencia'
-import { quedoEnDuda, useEnvioUnico, type Paso } from '../../envioUnico'
+import { noSeSupo, type Paso, quedoEnDuda, useEnvioUnico } from '../../envioUnico'
 
 interface CommissionSetupPanelProps {
   open: boolean
@@ -131,6 +132,7 @@ export default function CommissionSetupPanel({ open, onOpenChange }: CommissionS
     onError: (err: any) => {
       // Si el esquema sí se creó (falló algo después), que aparezca en la lista; si el server lo rechazó, no se guardó nada.
       if (esquemaCreado.current) queryClient.invalidateQueries({ queryKey: commissionKeys.all })
+      if (noSeSupo(err)) return void toast({ title: t('errors.uncertainTitle'), description: t('errors.uncertain'), variant: 'destructive' })
       toast({
         title: !esquemaCreado.current && !quedoEnDuda(err) ? t('errors.notCreated') : t('errors.createError'),
         description: err?.response?.data?.message || err?.message,
@@ -166,6 +168,7 @@ export default function CommissionSetupPanel({ open, onOpenChange }: CommissionS
         </div>
       }
     >
+      <NoCerrarMientras guarda={createMutation.isPending || envio.enviando} />
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 p-6">
         {/* Row 1: Required */}
         <RateCard state={state} dispatch={dispatch} />

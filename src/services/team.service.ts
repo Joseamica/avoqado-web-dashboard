@@ -222,7 +222,8 @@ export const teamService = {
 
   // Get pending invitations
   async getPendingInvitations(venueId: string): Promise<{ data: Invitation[] }> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/team/invitations`)
+    // Con plazo: «Reenviar» busca aquí la invitación con la ventana sin poder cerrarse (hz:fefe1a4f:D4).
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/team/invitations`, { timeout: 15_000 })
     return response.data
   },
 

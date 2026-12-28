@@ -184,23 +184,6 @@ describe('ProductGroupDialog', () => {
     expect(avisos.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive', title: 'variantesTabla.algunasFallaron' }))
   })
 
-  // hz:dffff673:D9 (Codex dirección r2 #1): seguía mandando los demás, y uno descartado quedaba encima del precio que se guardó después.
-  it('🔴 descartó mientras guardaba: los renglones que faltan ya no se mandan', async () => {
-    const m = { ...familia.variants[0], id: 'p2', name: 'Playera · M', sku: 'PL-M', values: ['M'] }
-    grupos.getProductGroup.mockResolvedValue({ ...familia, variants: [familia.variants[0], m] })
-    let contestar!: (v: object) => void
-    menu.updateProduct.mockReturnValueOnce(new Promise(ok => (contestar = ok)))
-    const { unmount } = pintar()
-    await waitFor(() => expect(screen.getAllByLabelText('variantesTabla.precio')).toHaveLength(2))
-    for (const campo of screen.getAllByLabelText('variantesTabla.precio')) fireEvent.change(campo, { target: { value: '249' } })
-    fireEvent.click(screen.getByRole('button', { name: 'variantesTabla.guardar' }))
-    await waitFor(() => expect(menu.updateProduct).toHaveBeenCalledTimes(1))
-    unmount()
-    contestar({})
-    await new Promise(listo => setTimeout(listo))
-    expect(menu.updateProduct).toHaveBeenCalledTimes(1)
-  })
-
   it('un error del catálogo maestro no felicita ni marca el renglón (su aviso ya salió)', async () => {
     maestro.atrapa = true
     menu.updateProduct.mockRejectedValue({ response: { status: 409, data: { code: 'MASTER_CATALOG_LOCKED' } } })
@@ -243,6 +226,23 @@ describe('ProductGroupDialog', () => {
     await waitFor(() => expect(screen.getByLabelText('variantesTabla.precio')).toBeDisabled())
     expect(screen.getByLabelText('variantesTabla.sku')).toBeDisabled()
     expect(screen.getByLabelText('variantesTabla.activa')).toBeDisabled()
+  })
+
+  it('🔴 mientras se mandan los precios la ventana no se cierra: descartar a la mitad dejaba salir los que faltaban (hz:fefe1a4f:D4)', async () => {
+    let contestar: (v: unknown) => void = () => undefined
+    menu.updateProduct.mockReturnValue(new Promise(listo => (contestar = listo)))
+    const onClose = vi.fn()
+    pintar('g1', onClose)
+    fireEvent.change(await screen.findByLabelText('variantesTabla.precio'), { target: { value: '249' } })
+    fireEvent.click(screen.getByRole('button', { name: 'variantesTabla.guardar' }))
+    await waitFor(() => expect(screen.getByTestId('cerrar-familia')).toBeDisabled())
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(screen.queryByText('agrupar.descartar.titulo')).not.toBeInTheDocument()
+
+    // Ya guardó: aunque la relectura tarde, se puede cerrar.
+    grupos.getProductGroup.mockReturnValue(new Promise(() => {}))
+    contestar({})
+    await waitFor(() => expect(screen.getByTestId('cerrar-familia')).toBeEnabled())
   })
 
   it('🔴 Codex N1 en la tabla: tocar sólo el SKU de un renglón no revierte el precio que otra persona cambió', async () => {

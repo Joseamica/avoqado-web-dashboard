@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { createActivationRequest } from '@/services/delivery.service'
 import { providerLabel } from '../providerLabels'
@@ -68,6 +69,7 @@ export function RequestActivationDialog({ venueId, open, onOpenChange }: Request
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
+        <NoCerrarMientras guarda={mutation.isPending} />
         <DialogHeader>
           <DialogTitle>{t('requestDialog.title')}</DialogTitle>
           <DialogDescription>{t('requestDialog.description')}</DialogDescription>

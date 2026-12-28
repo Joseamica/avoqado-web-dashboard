@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -68,6 +68,26 @@ describe('OptionLibraryPicker', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Talla/ }))
     expect(onPick).toHaveBeenCalledWith({ name: 'Talla', values: ['S', 'M'] })
     await waitFor(() => expect(screen.queryByText('Color')).not.toBeInTheDocument())
+  })
+
+  // hz:fefe1a4f:D4: elegir copia los valores; con la lista de antes entraba la talla ya corregida.
+  it('🔴 recién guardada una opción, la de antes no se puede elegir hasta que llega la nueva', async () => {
+    vi.mocked(svc.listOptionLibrary).mockResolvedValue(pagina([opcion('o1', 'Talla', ['S'])], 40))
+    const cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+    render(
+      <QueryClientProvider client={cliente}>
+        <OptionLibraryPicker venueId="v1" onPick={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'biblioteca.picker.usar' }))
+    expect(await screen.findByRole('button', { name: /Talla/ })).toBeEnabled()
+    let llega: (v: unknown) => void = () => undefined
+    vi.mocked(svc.listOptionLibrary).mockReturnValue(new Promise(r => (llega = r)) as never)
+    act(() => void cliente.invalidateQueries())
+    await waitFor(() => expect(screen.getByRole('button', { name: /Talla/ })).toBeDisabled())
+    expect(screen.getByRole('button', { name: /^biblioteca.picker.cargarMas/ })).toBeDisabled()
+    await act(async () => llega(pagina([opcion('o1', 'Talla', ['S', 'M'])])))
+    expect(await screen.findByRole('button', { name: /Talla/ })).toBeEnabled()
   })
 
   it('vacío y error se distinguen; el error ofrece reintentar', async () => {

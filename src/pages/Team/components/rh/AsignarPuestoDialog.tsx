@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useAssignPosition, usePositions } from '@/hooks/useRh'
 import { AvisoSinConexion } from '@/pages/StaffPay/components/AvisoSinConexion'
@@ -226,6 +227,7 @@ export function AsignarPuestoDialog({ open, staffId, hoy, onClose, onAsignado }:
         </Button>
       }
     >
+      <NoCerrarMientras guarda={guardando && !asignar.isPaused} />
       <form
         className="mx-auto max-w-xl space-y-4 p-6"
         onSubmit={e => {

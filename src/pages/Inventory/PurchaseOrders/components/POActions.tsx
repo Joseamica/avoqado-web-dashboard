@@ -42,6 +42,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 
 interface POActionsProps {
   purchaseOrder: PurchaseOrder
@@ -205,16 +206,12 @@ export function POActions({
     networkMode: 'always',
     retry: false,
     mutationFn: async (reason: string) => {
-      const result = await purchaseOrderService.cancelPurchaseOrder(venueId!, purchaseOrder.id, reason)
-      // Sigue «en curso» hasta que la pantalla trae la orden cancelada: con la red lenta no queda «Cancelar» activo otra vez.
-      await queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
-      return result
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
+      await purchaseOrderService.cancelPurchaseOrder(venueId!, purchaseOrder.id, reason)
       toast({ description: t('actions.cancelSuccess') })
       setShowCancelDialog(false)
       setCancelReason('')
+      // Sigue «en curso» hasta que la pantalla trae la orden cancelada: con la red lenta no queda «Cancelar» activo otra vez.
+      await releerLaOrden()
     },
     onError: (error: any) => {
       toast({
@@ -503,6 +500,7 @@ export function POActions({
           {/* Reject Dialog */}
           <AlertDialog open={showRejectDialog} onOpenChange={setShowRejectDialog}>
             <AlertDialogContent>
+              <NoCerrarMientras guarda={rejectMutation.isPending} />
               <AlertDialogHeader>
                 <AlertDialogTitle>{t('actions.rejectTitle')}</AlertDialogTitle>
                 <AlertDialogDescription>{t('actions.rejectDescription')}</AlertDialogDescription>
@@ -630,6 +628,7 @@ export function POActions({
       {/* Cancel Dialog */}
       <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
         <AlertDialogContent>
+          <NoCerrarMientras guarda={cancelMutation.isPending} />
           <AlertDialogHeader>
             <AlertDialogTitle>{t('actions.cancelTitle')}</AlertDialogTitle>
             <AlertDialogDescription>

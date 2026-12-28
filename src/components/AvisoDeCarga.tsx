@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { esNoEncontrado, falloDeCarga, reintentarCarga, reintentarSirve, type EstadoDeCarga } from '@/lib/falloDeCarga'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
+import { cn } from '@/lib/utils'
 
 /** «Reintentar» para un aviso con texto propio. Reintentar no arregla un 403 ni un 404: ahí no sale. */
 export function BotonReintentar({ query, className }: { query: EstadoDeCarga; className?: string }) {
@@ -12,6 +15,28 @@ export function BotonReintentar({ query, className }: { query: EstadoDeCarga; cl
     <Button type="button" variant="outline" size="sm" className={className} onClick={() => reintentarCarga(query)}>
       {t('retry')}
     </Button>
+  )
+}
+
+/** Tras guardar, los botones que parten de lo que se ve esperan a que se relea: si tarda, se dice por qué. Una relectura rápida no parpadea. */
+export function Actualizando({ query, className }: { query: EstadoDeCarga; className?: string }) {
+  const { t } = useTranslation('common')
+  const esperando = !!query.vieja && query.isFetching
+  const [tarda, setTarda] = useState(false)
+  useEffect(() => {
+    if (!esperando) return
+    const reloj = setTimeout(() => setTarda(true), 800)
+    return () => {
+      clearTimeout(reloj)
+      setTarda(false)
+    }
+  }, [esperando])
+  if (!esperando || !tarda) return null
+  return (
+    <p role="status" className={cn('flex items-center gap-2 text-sm text-muted-foreground', className)}>
+      <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+      {t('updating')}
+    </p>
   )
 }
 
