@@ -21,6 +21,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AddTokensDialog } from './AddTokensDialog'
 import { motivoDelError } from '@/lib/motivoDelError'
+import { motivoParaAviso } from '@/utils/apiError'
 
 interface TokenBudgetSectionProps {
   venueId: string
@@ -93,7 +94,7 @@ export function TokenBudgetSection({ venueId }: TokenBudgetSectionProps) {
     onError: (error: Error) => {
       toast({
         title: t('tokenBudget.settingsError'),
-        description: error.message,
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
     },

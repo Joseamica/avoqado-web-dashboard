@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import i18n from 'i18next'
 
 /**
@@ -44,6 +45,15 @@ export function textoDelServidor(err: unknown): string | undefined {
   const textos = data.error === 'Forbidden' ? [data.message, data.error] : [data.error, data.message]
   for (const v of textos) if (typeof v === 'string' && v.trim() !== '') return v
   return undefined
+}
+
+/**
+ * La descripción de un aviso de error: el texto de NUESTRO servidor; si no mandó, `respaldo`. El `message` de axios nunca sale
+ * (inglés: «Network Error», «Request failed with status code 500»); el de un `throw new Error` propio sí (hz:9934d7f6:D1).
+ */
+export function motivoParaAviso(err: unknown, respaldo: string = i18n.t('common:errorUnexpected')): string {
+  const propio = !isAxiosError(err) && err instanceof Error ? err.message : ''
+  return textoDelServidor(err) ?? (propio || respaldo)
 }
 
 /**

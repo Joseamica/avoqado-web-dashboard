@@ -17,6 +17,7 @@ import { AddTokensDialog } from '@/pages/Settings/components/AddTokensDialog'
 import api from '@/api'
 import type { DerivedRow } from '../../types/profitability'
 import { motivoDelError } from '@/lib/motivoDelError'
+import { motivoParaAviso } from '@/utils/apiError'
 
 interface Props {
   open: boolean
@@ -275,7 +276,7 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
       toast({
         variant: 'destructive',
         title: t('pricing.bulkApply.bulkError'),
-        description: err?.message || t('pricing.bulkApply.unknownError'),
+        description: motivoParaAviso(err, t('pricing.bulkApply.unknownError')),
       })
     },
   })

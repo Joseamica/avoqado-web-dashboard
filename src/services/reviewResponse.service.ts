@@ -18,28 +18,18 @@ export interface SubmitResponseResult {
  * Generate an AI-powered response draft for a review
  */
 export async function generateReviewResponse(reviewId: string): Promise<GenerateResponseResult> {
-  try {
-    const response = await api.post(`/api/v1/dashboard/reviews/${reviewId}/generate-response`)
-    return response.data
-  } catch (error: any) {
-    console.error('Error generating review response:', error)
-    throw new Error(error.response?.data?.message || 'Failed to generate AI response. Please try again.')
-  }
+  const response = await api.post(`/api/v1/dashboard/reviews/${reviewId}/generate-response`)
+  return response.data
 }
 
 /**
  * Submit an approved review response
  */
 export async function submitReviewResponse(reviewId: string, responseText: string): Promise<SubmitResponseResult> {
-  try {
-    const response = await api.post(`/api/v1/dashboard/reviews/${reviewId}/submit-response`, {
-      responseText,
-    })
-    return response.data
-  } catch (error: any) {
-    console.error('Error submitting review response:', error)
-    throw new Error(error.response?.data?.message || 'Failed to submit response. Please try again.')
-  }
+  const response = await api.post(`/api/v1/dashboard/reviews/${reviewId}/submit-response`, {
+    responseText,
+  })
+  return response.data
 }
 
 /**
