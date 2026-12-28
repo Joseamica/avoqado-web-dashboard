@@ -1,4 +1,4 @@
-import type { OperatingHours } from '@/types/reservation'
+import type { DaySchedule, OperatingHours } from '@/types/reservation'
 
 export const DAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const
 export type DayKey = (typeof DAY_KEYS)[number]
@@ -20,6 +20,13 @@ export function validateWeek(hours: OperatingHours | null): HoursError[] {
   }
   return [...errors]
 }
+
+/** Días abiertos con un turno al que le falta una hora («+» lo agrega en blanco). */
+export const diasSinHora = (hours: OperatingHours): DayKey[] =>
+  DAY_KEYS.filter(day => hours[day]?.enabled && hours[day].ranges.some(r => !r.open || !r.close))
+
+/** Lo que conserva un día al apagarse. Un turno a medias ya no se ve y el servidor rechazaría la semana entera (hz:7adb287b:D2). */
+export const turnosCompletos = (ranges: DaySchedule['ranges']) => ranges.filter(r => r.open && r.close && r.open !== r.close)
 
 /** Rangos que cierran después de medianoche: «viernes cierra a las 2:00 del sábado». */
 export function overnightNotes(hours: OperatingHours | null): { day: DayKey; nextDay: DayKey; close: string }[] {

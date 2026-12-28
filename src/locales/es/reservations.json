@@ -419,6 +419,7 @@
     "recurringSchedule": "Calendario recurrente",
     "resetWeek": "Restablecer semana a los valores predeterminados",
     "invalidTime": "Introduce una hora válida",
+    "missingTime": "{{day}}: falta una hora",
     "overnight": "{{day}}: cierra a las {{time}} del {{nextDay}}",
     "overlapping": "{{day}}: su madrugada se encima con lo que abre el {{nextDay}}",
     "overlappingSameDay": "{{day}}: dos horarios se enciman",

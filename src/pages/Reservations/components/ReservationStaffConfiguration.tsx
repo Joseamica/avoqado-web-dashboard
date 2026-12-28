@@ -15,6 +15,7 @@ import { TimePicker } from '@/components/ui/time-picker'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { diasSinHora } from '@/pages/OnlineOrdering/lib/hours'
 import { getProducts } from '@/services/menu.service'
 import reservationService from '@/services/reservation.service'
 import teamService, { type TeamMember } from '@/services/team.service'
@@ -28,6 +29,7 @@ import {
 } from '../staff-schedule-editor-model'
 import { NotasDeMadrugada } from './NotasDeMadrugada'
 import { OperatingHoursEditor } from './OperatingHoursEditor'
+import { TurnosSinHora } from './TurnosSinHora'
 
 interface ReservationStaffConfigurationProps {
   venueId: string
@@ -345,6 +347,7 @@ function StaffScheduleEditor({
                 <>
                   <OperatingHoursEditor value={weekly} onChange={setWeekly} />
                   <NotasDeMadrugada hours={weekly} />
+                  <TurnosSinHora hours={weekly} />
                 </>
               ) : null}
 
@@ -452,7 +455,7 @@ function StaffScheduleEditor({
               </div>
 
               <div className="flex justify-end">
-                <Button type="button" onClick={() => saveMutation.mutate()} disabled={!canUpdate || saveMutation.isPending}>
+                <Button type="button" onClick={() => saveMutation.mutate()} disabled={!canUpdate || saveMutation.isPending || (useCustomWeekly && diasSinHora(weekly).length > 0)}>
                   {saveMutation.isPending ? tCommon('loading') : t('settings.staffing.saveSchedule')}
                 </Button>
               </div>

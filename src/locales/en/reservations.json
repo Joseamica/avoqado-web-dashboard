@@ -418,6 +418,7 @@
     "recurringSchedule": "Recurring schedule",
     "resetWeek": "Reset week to default values",
     "invalidTime": "Enter a valid time",
+    "missingTime": "{{day}}: a time is missing",
     "overnight": "{{day}}: closes at {{time}} the next day ({{nextDay}})",
     "overlapping": "{{day}}: its late hours overlap with the opening on {{nextDay}}",
     "overlappingSameDay": "{{day}}: two time ranges overlap",

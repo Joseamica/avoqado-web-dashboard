@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { TimePicker } from '@/components/ui/time-picker'
+import { turnosCompletos } from '@/pages/OnlineOrdering/lib/hours'
 import type { DaySchedule, OperatingHours } from '@/types/reservation'
 
 const DAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const
@@ -32,7 +33,7 @@ export function OperatingHoursEditor({ value, onChange }: OperatingHoursEditorPr
 			const enabled = !current.enabled
 			updateDay(day, {
 				enabled,
-				ranges: enabled && current.ranges.length === 0 ? [{ open: '09:00', close: '22:00' }] : current.ranges,
+				ranges: !enabled ? turnosCompletos(current.ranges) : current.ranges.length ? current.ranges : [{ open: '09:00', close: '22:00' }],
 			})
 		},
 		[value, updateDay],
