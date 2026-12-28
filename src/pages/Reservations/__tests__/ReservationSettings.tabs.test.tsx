@@ -66,7 +66,6 @@ describe('Configuración de Reservaciones en pestañas (D680)', () => {
     await user.click(screen.getByRole('button', { name: 'actions.saveChanges' }))
 
     await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1))
-    const saved = savedSettings()
     expect(updateSettings).toHaveBeenCalledWith('venue-1', {
       scheduling: {
         slotIntervalMin: 30,
