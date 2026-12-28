@@ -12,5 +12,5 @@ export function sinRespuestaClara(error: unknown): boolean {
 /** No hubo respuesta, o el panel averiguó y no se puede saber (`guardadoSeguro.ts`). Un 5xx del SERVIDOR no entra aquí. */
 export function guardadoSinConfirmar(error: unknown): boolean {
   const respuesta = (error as { response?: { data?: { code?: unknown } } }).response
-  return !respuesta || respuesta.data?.code === 'GUARDADO_POR_CONFIRMAR' || respuesta.data?.code === 'GUARDADO_SIN_SABER'
+  return !respuesta || ['GUARDADO_POR_CONFIRMAR', 'GUARDADO_SIN_SABER', 'GUARDADO_OTRA_SESION'].includes(String(respuesta.data?.code))
 }

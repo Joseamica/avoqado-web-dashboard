@@ -7,12 +7,12 @@
  *
  * - Mientras no se sabe, la pantalla espera la verdad, igual que cuando el SERVIDOR va lento: su botón sigue en «Guardando…», su ventana no se cierra
  *   (`no-cerrar-mientras.tsx`) y un aviso dice por qué tarda (`avisosDeGuardado.tsx`). No se le contesta «no sabemos»: cada una lo diría a su modo.
- * - Pasados 5 min, si otro guardado salió mientras iba en camino o si cambió la sesión, ya no se manda otra vez: se pregunta en `/envios/cerrar`, que nunca hace nada
+ * - Pasados 5 min, si se guardó algo más nuevo de lo mismo o si cambió la sesión, ya no se manda otra vez: se pregunta en `/envios/cerrar`, que nunca hace nada
  *   («sí llegó» o «no llegó, y ya no va a entrar»). Quien no quiere esperar recarga la página: al volver también se pregunta, y un aviso dice en qué quedó.
  * - Va por `/dashboard/una-vez/…`: una versión anterior del SERVIDOR contesta 404 en vez de hacerlo sin mirar su número, y entonces sale como antes.
- * - Lo que se pide mientras algo está en duda espera su turno (`turno`): al volver la red sale todo en el orden en que se pidió. Y dos cambios a lo
- *   mismo van siempre uno tras otro, también con la red bien: lo viejo nunca queda encima de lo nuevo. Si era CREAR en el mismo lugar y el anterior
- *   sí llegó, ya no sale: no se sabe si es otro o el mismo, y no se adivina.
+ * - Nada espera a nadie: cada toque sale al momento. Si corrige algo que sigue sin confirmarse (`cosaDe`, `cubre`), lo viejo se cierra en el SERVIDOR
+ *   para que no quede encima, y a su pantalla se le contesta lo que le pase a lo nuevo.
+ * - Tocar otra vez lo mismo cuando ya se le dijo «seguimos guardando tu cambio» es el mismo toque: no sale dos veces.
  * - Lo que quedó de otra persona no se le cuenta a quien entró después, ni se pregunta a su nombre.
  * - Lo que ya trae su propia protección (llave, plazo, señal, `repetible`, `deFondo`) no pasa por aquí. Tampoco los archivos.
  *
@@ -50,8 +50,6 @@ const ESCRITURAS = ['post', 'put', 'patch', 'delete']
 /** Hasta cuándo se manda otra vez. Más tarde, lo viejo podría quedar encima de lo que alguien cambió después. */
 const TOPE_MS = 5 * 60_000
 const TARDA_MS = 8_000
-/** Sin una sola respuesta del SERVIDOR en este rato, puede que la red se lo esté tragando: lo siguiente espera a saberlo. */
-const SIN_NOTICIAS_MS = 3_000
 /** Si el SERVIDOR sólo va lento, la repetición contesta «se está haciendo»: un plazo corto no estorba. */
 const PLAZO_DEL_INTENTO_MS = 20_000
 const PLAZO_DE_LA_PREGUNTA_MS = 8_000
@@ -60,12 +58,14 @@ const VIGENCIA_MS = 23 * 3_600_000
 const ANOTADOS = 'guardados-pendientes'
 /** Con `ENVIO_UNICO=off` el SERVIDOR ya no ofrece números, pero sigue diciendo de quién es la sesión: lo que quedó a medias tiene dueño. */
 const APAGADO = 'off_'
+/** La sesión tras «Cerrar sesión»: de nadie, hasta que el SERVIDOR conteste con otra. */
+const NADIE = '--------'
+/** Dejan algo en un estado: sobre lo mismo, el último manda aunque vayan a direcciones distintas. */
+const PONE_ESTADO =
+  /\/(activate|deactivate|reactivate|enable|disable|approve|reject|accept|decline|withdraw|archive|unarchive|pause|resume|suspend|publish|unpublish|open|close|reopen|connect|disconnect|confirm|cancel|complete)$/
 
 type Mando = 'primero' | 'otra-vez' | 'pregunta'
-type Veredicto =
-  | { tipo: 'hecho'; respuesta: AxiosResponse }
-  | { tipo: 'cerrado' | 'sin-saber' | 'ajeno' | 'version-anterior' }
-  | { tipo: 'no-salio'; motivo: 'ANTERIOR_LLEGO' | 'ANTERIOR_SIN_SABER' }
+type Veredicto = { tipo: 'hecho'; respuesta: AxiosResponse } | { tipo: 'cerrado' | 'sin-saber' | 'ajeno' | 'version-anterior' }
 /**
  * Qué se sabe de un guardado cuya pantalla ya se soltó: primero `por-confirmar`, y luego en qué quedó (`olvidado`: era de otra persona, a ésta no
  * se le cuenta). `desde`: cuándo se tocó «Guardar»; `lugar`: método y dirección.
@@ -74,32 +74,38 @@ export type Desenlace = { numero: string; desde: number; lugar: string } &
   // `enPantalla`: un rechazo que llegó tarde y ya se le contestó a su pantalla, que quizá ya no está.
   ({ tipo: 'hecho'; bien: boolean; mensaje?: string; enPantalla?: true } | { tipo: 'cerrado' | 'sin-saber' | 'por-confirmar' | 'olvidado' })
 
-type Motivo = 'POR_CONFIRMAR' | 'NO_LLEGO' | 'SIN_SABER' | 'ANTERIOR_LLEGO' | 'ANTERIOR_SIN_SABER'
+type Motivo = 'POR_CONFIRMAR' | 'NO_LLEGO' | 'SIN_SABER' | 'OTRA_SESION'
 
 interface Pendiente {
   numero: string
-  /** Método y dirección: «el mismo lugar». */
+  /** Método y dirección. */
   lugar: string
+  /** Qué cambia y con qué, si es de lo que se puede corregir. */
+  cosa?: string
+  datos?: string
   desde: number
   /** La huella de la sesión que lo pidió. */
   de: string | null
-  /** Se perdió una respuesta, o espera a uno que la perdió: hay que averiguar. */
+  /** Se perdió una respuesta: hay que averiguar. */
   perdido: boolean
   /** Lo último no tuvo respuesta: ni siquiera se sabe si se está haciendo. */
   duda: boolean
-  /** Todavía no sale: espera a lo que se pidió antes. */
-  enFila: boolean
-  espero: boolean
   /** Ninguna pantalla lo espera: es de antes de recargar, o la sesión venció. */
   soltado: boolean
   /** Ya se le dijo a la persona que falta confirmarlo. */
   dicho: boolean
-  /** Cambió la sesión, salió otro después o un intermediario no lo deja pasar: sólo se pregunta. No tiene regreso. */
+  /** Cambió la sesión, salió algo más nuevo de lo mismo o un intermediario no lo deja pasar: sólo se pregunta. No tiene regreso. */
   negado: boolean
+  /** Lo más nuevo, que trae todo lo de éste. */
+  nuevo?: Pendiente
   /** Le contesta eso a la pantalla; lo demás se averigua sin ella. */
   soltar: (r: AxiosResponse) => void
   despertar: () => void
+  /** Deja de esperar el intento que va en camino. */
+  dejar: () => void
   fin: Promise<Veredicto>
+  /** Lo que recibe su pantalla. */
+  entrega: Promise<AxiosResponse>
 }
 
 type Anotado = Pick<Pendiente, 'numero' | 'lugar' | 'desde' | 'de'>
@@ -120,6 +126,35 @@ const espera = (ms: number) => new Promise<void>(listo => setTimeout(listo, ms))
 const direccion = (config: AxiosRequestConfig) => new URL(axios.getUri(config), window.location.origin)
 const encabezado = (r: AxiosResponse, nombre: string) => AxiosHeaders.from(r.headers as AxiosHeaders).get(nombre) as string | undefined
 
+/** De qué es el cambio: el último manda. Crear y borrar no corrigen nada, y sin contenido (un «toggle») tampoco se sabe. */
+function cosaDe({ method, data }: InternalAxiosRequestConfig, ruta: string): string | undefined {
+  if (PONE_ESTADO.test(ruta)) return ruta.replace(PONE_ESTADO, '/')
+  return data && (/^(put|patch)$/i.test(method!) || ruta.endsWith('/reorder')) ? ruta : undefined
+}
+
+/** Los campos de un objeto; de una lista de cosas, cuáles son. Una lista de valores se cambia entera. */
+const partes = (x: unknown): string[] =>
+  Array.isArray(x) ? x.filter(e => e && typeof e === 'object').map(e => String(e.id ?? JSON.stringify(e))) : Object.keys(x ?? {})
+
+/** ¿Lo nuevo trae todo lo que traía lo viejo? */
+function cubre(nuevo: unknown, viejo: unknown): boolean {
+  if (!viejo || typeof viejo !== 'object') return true
+  const tiene = partes(nuevo)
+  return (
+    Array.isArray(nuevo) === Array.isArray(viejo) &&
+    partes(viejo).every(k => tiene.includes(k)) &&
+    (Array.isArray(viejo) || Object.entries(viejo).every(([k, v]) => cubre((nuevo as Record<string, unknown>)[k], v)))
+  )
+}
+
+function leer(datos?: string): unknown {
+  try {
+    return JSON.parse(datos ?? '{}')
+  } catch {
+    return datos
+  }
+}
+
 export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, sinSesion }: Opciones) {
   const pendientes = new Set<Pendiente>()
   const alCambiar = new Set<() => void>()
@@ -133,69 +168,70 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   let sesion: string | null = null
   let conSesion: () => void = () => undefined
   const yaHaySesion = new Promise<void>(listo => (conSesion = listo))
-  /** Cuándo contestó el SERVIDOR por última vez, lo que fuera. */
-  let noticias = 0
+  /** Cada petición lleva su número de salida: la que salió antes de la que dijo quién está no lo cambia, aunque conteste después. */
+  let salidas = 0
+  let sesionDesde = 0
 
   const notificar = () => alCambiar.forEach(fn => fn())
   const edad = (p: Pendiente) => Date.now() - p.desde
   const otraPersona = (a: string | null, b: string | null) => !!a && !!b && a.slice(0, 8) !== b.slice(0, 8)
   const deOtra = (p: Pendiente) => otraPersona(p.de, sesion)
   const puedeOtraVez = (p: Pendiente) => !!p.de && !p.soltado && !p.negado && edad(p) < TOPE_MS
-  const sinNoticias = (p: Pendiente) => !p.perdido && noticias < p.desde && edad(p) >= SIN_NOTICIAS_MS
 
   function falla(motivo: Motivo, config: InternalAxiosRequestConfig): AxiosError {
     const data = cuerpoDe(motivo)
     const { message } = data
     // «No se guardó» o «esto no se mandó» es un no; con la otra no se sabe, y muchas pantallas lo distinguen por el 5xx.
-    const duda = motivo === 'SIN_SABER'
-    if (!duda && motivo !== 'NO_LLEGO') alFallar.forEach(fn => fn(message)) // de esos dos ya va su aviso, por `alSaberse`
+    const duda = motivo !== 'NO_LLEGO'
+    if (motivo === 'OTRA_SESION' && sesion !== NADIE) alFallar.forEach(fn => fn(message)) // de los demás ya va su aviso, por `alSaberse`
     const response = { status: duda ? 503 : 424, statusText: '', headers: {}, config, data } as AxiosResponse
     return new AxiosError(message, duda ? AxiosError.ERR_BAD_RESPONSE : AxiosError.ERR_BAD_REQUEST, config, undefined, response)
   }
 
   function anotar() {
     try {
-      if (pendientes.size === 0) sessionStorage.removeItem(ANOTADOS)
-      else
-        sessionStorage.setItem(
-          ANOTADOS,
-          JSON.stringify([...pendientes].map(({ numero, lugar, desde, de }) => ({ numero, lugar, desde, de }))),
-        )
+      const quedan = [...pendientes].filter(p => !p.nuevo).map(({ numero, lugar, desde, de }) => ({ numero, lugar, desde, de }))
+      if (quedan.length === 0) sessionStorage.removeItem(ANOTADOS)
+      else sessionStorage.setItem(ANOTADOS, JSON.stringify(quedan))
     } catch {
       // Sin almacén sólo se pierde lo de recargar.
     }
     notificar()
   }
 
-  function mirar(config: AxiosRequestConfig, r: AxiosResponse) {
+  function cambiarSesion(huella: string, salida: number) {
+    if (salida < sesionDesde) return
+    sesionDesde = salida
+    if (sesion && sesion !== huella) pendientes.forEach(p => (p.negado = true))
+    const entroOtra = otraPersona(sesion, huella)
+    sesion = huella
+    if (!entroOtra) return
+    alEntrarOtra.forEach(fn => fn())
+    notificar()
+  }
+
+  function mirar(config: AxiosRequestConfig, r: AxiosResponse, salida: number) {
     const ruta = direccion(config).pathname
     if (!ruta.startsWith(PANEL)) return
     const aviso = encabezado(r, 'x-envio-unico')
     // Un HTML o un 5xx sin aviso es de un intermediario: no dice nada del SERVIDOR.
     if (!aviso && (esHtml(r) || r.status >= 500)) return
     avisa = !!aviso && !aviso.startsWith(APAGADO)
-    noticias = Date.now()
     const huella = aviso?.replace(APAGADO, '')
-    if (huella && huella !== '1') {
-      if (sesion && sesion !== huella) pendientes.forEach(p => (p.negado = true))
-      const entroOtra = otraPersona(sesion, huella)
-      sesion = huella
-      if (entroOtra) {
-        alEntrarOtra.forEach(fn => fn())
-        notificar()
-      }
-    }
+    if (huella && huella !== '1') cambiarSesion(huella, salida)
     // Sin huella (una versión anterior) basta con que conteste bien: si no, lo de antes de recargar nunca se averiguaría.
     if (huella ? huella !== '1' : r.status < 300 && !FUERA.test(ruta)) conSesion()
-    if (ruta !== CERRAR) pendientes.forEach(p => p.duda && p.despertar())
+    // Un rechazo no despierta a nadie: dos en duda con «demasiadas peticiones» se despertarían uno al otro sin parar.
+    if (ruta !== CERRAR && r.status < 400) pendientes.forEach(p => p.duda && p.despertar())
   }
 
   /** Manda y devuelve la respuesta que sea, o por qué no la hubo. */
   async function pedir(config: InternalAxiosRequestConfig): Promise<AxiosResponse | 'corte' | 'plazo'> {
+    const salida = ++salidas
     try {
       const r = await mandar({ ...config, validateStatus: () => true })
       alcanzable(true)
-      mirar(config, r)
+      mirar(config, r, salida)
       return r
     } catch (error) {
       if (!axios.isAxiosError(error)) throw error
@@ -215,7 +251,6 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
         p.negado = true
         return null
       }
-      if (estado === 'ajeno' && mando === 'primero') return { tipo: 'cerrado' } // esperó su turno y ya entró otra: nunca se hizo
       if (estado === 'cerrado' || estado === 'sin-saber' || estado === 'ajeno') return { tipo: estado }
       if (estado === 'en-curso') {
         p.duda = false
@@ -236,50 +271,23 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     return null
   }
 
-  /** Espera su turno. Contesta por qué ya no debe salir; `null`: que salga. */
-  async function turno(p: Pendiente): Promise<Veredicto | null> {
-    const delMismoLugar = new Set<Pendiente>()
-    const crea = /^(post|delete) /.test(p.lugar)
-    for (;;) {
-      const antes: Pendiente[] = []
-      for (const q of pendientes) {
-        if (q === p) break
-        const mismo = q.lugar === p.lugar && (q.perdido || !crea) // crear dos cosas a la vez sí se vale
-        if (!deOtra(q) && (mismo || q.enFila || ((q.duda || sinNoticias(q)) && puedeOtraVez(q)))) antes.push(q)
-        if (mismo && !deOtra(q)) delMismoLugar.add(q)
-      }
-      if (antes.length === 0) break
-      if (!p.enFila) antes.forEach(q => q.despertar()) // que se sepa ya, sin esperar su siguiente vuelta
-      p.enFila = p.espero = true
-      if (antes.some(q => q.perdido || q.duda || sinNoticias(q))) p.perdido = true
-      await Promise.race([Promise.all(antes.map(q => q.fin)), espera(1000)])
-    }
-    p.enFila = false
-    if (p.negado || edad(p) >= TOPE_MS) return { tipo: 'cerrado' } // nunca salió
-    if (crea) {
-      const vs = await Promise.all([...delMismoLugar].map(q => q.fin))
-      if (vs.some(v => v.tipo === 'hecho')) return { tipo: 'no-salio', motivo: 'ANTERIOR_LLEGO' }
-      if (vs.some(v => v.tipo === 'sin-saber')) return { tipo: 'no-salio', motivo: 'ANTERIOR_SIN_SABER' }
-    }
-    return null
-  }
-
-  /** Sale uno: lo pedido antes que siga en camino ya no se manda otra vez, o quedaría encima. */
-  function sale(p?: Pendiente) {
+  /** Sale algo más nuevo: lo de antes sobre la misma cosa ya no se manda otra vez, y se cierra por si sigue atorado en la red. */
+  function adelantar(cosa?: string, datos?: string, p?: Pendiente) {
+    if (!cosa) return
     for (const q of pendientes) {
-      if (q === p) break
+      if (q === p || q.cosa !== cosa || deOtra(q)) continue
+      const mismo = q.lugar === p?.lugar
+      const [nuevo, viejo] = [leer(datos), leer(q.datos)]
+      if (mismo && !cubre(nuevo, viejo) && !partes(nuevo).some(k => partes(viejo).includes(k))) continue // otro campo
       q.negado = true
+      if (mismo && cubre(nuevo, viejo)) q.nuevo = p
+      q.dejar()
+      q.despertar()
     }
   }
 
   /** Lo sigue hasta saber en qué quedó. Sin `config` (lo que quedó de antes de recargar) sólo pregunta. */
   async function seguir(p: Pendiente, config?: InternalAxiosRequestConfig): Promise<Veredicto> {
-    if (config) {
-      const no = await turno(p)
-      if (no) return no
-      sale(p)
-      alIntentar.forEach(fn => fn(p.lugar, p.desde))
-    }
     let yaPregunta = false
     for (let vuelta = config ? 0 : 1; ; vuelta++) {
       if (vuelta > 0) {
@@ -289,17 +297,23 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       if (edad(p) >= VIGENCIA_MS) return { tipo: 'sin-saber' }
       // Entró otra persona: a su pantalla se le contesta, y lo demás espera a que vuelva quien lo pidió.
       if (deOtra(p)) {
-        soltar(p, falla('SIN_SABER', config ?? pregunta(p)).response!)
+        if (!p.soltado) soltar(p, falla('OTRA_SESION', config ?? pregunta(p)).response!)
         yaPregunta = false
         continue
       }
       const mando: Mando = vuelta === 0 ? 'primero' : config && puedeOtraVez(p) ? 'otra-vez' : 'pregunta'
-      // La repetición y lo que esperó su turno llevan la huella de quien lo pidió: en ese rato pudo entrar otra persona en otra pestaña.
-      const llave = p.de && (mando === 'otra-vez' || p.espero) ? `${p.numero}_${p.de}` : p.numero
-      const r = await pedir(mando === 'pregunta' ? pregunta(p) : conNumero(config!, llave))
+      // La repetición lleva la huella de quien lo pidió: en ese rato pudo entrar otra persona en otra pestaña.
+      const llave = mando === 'otra-vez' ? `${p.numero}_${p.de}` : p.numero
+      const intento = pedir(mando === 'pregunta' ? pregunta(p) : conNumero(config!, llave))
+      const dejado = new Promise<'dejado'>(listo => (p.dejar = () => mando !== 'pregunta' && listo('dejado')))
+      const r = await Promise.race([intento, dejado])
+      if (r === 'dejado') {
+        yaPregunta = true
+        continue
+      }
       const v = veredicto(p, r, mando)
       if (v) return v
-      p.perdido = true
+      p.perdido ||= p.duda
       yaPregunta = vuelta === 0 && r === 'plazo' // si sólo va lento, contesta «se está haciendo»
       notificar()
       // La sesión venció: no dice nada del guardado, pero la pantalla tiene que recibirlo para mandar a iniciar sesión.
@@ -326,20 +340,20 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     notificar()
   }
 
-  function pendiente(datos: Anotado, soltado: boolean): Pendiente {
+  function pendiente(datos: Anotado & Pick<Pendiente, 'cosa' | 'datos'>, soltado: boolean): Pendiente {
     const nada = () => undefined
     return {
       ...datos,
       soltado,
       perdido: soltado,
-      enFila: false,
-      espero: false,
       negado: false,
       dicho: false,
       duda: soltado,
       soltar: nada,
       despertar: nada,
+      dejar: nada,
       fin: null!,
+      entrega: null!,
     }
   }
 
@@ -350,7 +364,9 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
 
   function contar(p: Pendiente, v: Veredicto | { tipo: 'por-confirmar' }) {
     if (deOtra(p)) return
-    const tipo = v.tipo === 'hecho' || v.tipo === 'cerrado' || v.tipo === 'sin-saber' || v.tipo === 'por-confirmar' ? v.tipo : 'olvidado'
+    // De lo que ya se corrigió no se dice que no llegó: lo que cuenta es lo nuevo.
+    const olvidado = v.tipo === 'ajeno' || v.tipo === 'version-anterior' || (p.nuevo && v.tipo !== 'hecho')
+    const tipo = olvidado ? 'olvidado' : v.tipo
     const comun = { numero: p.numero, desde: p.desde, lugar: p.lugar }
     const enPantalla = p.soltado ? undefined : true
     const d = (v.tipo === 'hecho' ? { ...comun, tipo, ...comoSalio(v.respuesta), enPantalla } : { ...comun, tipo }) as Desenlace
@@ -364,32 +380,41 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     contar(p, { tipo: 'por-confirmar' })
   }
 
-  async function guardar(config: InternalAxiosRequestConfig, lugar: string): Promise<AxiosResponse> {
-    const p = pendiente({ numero: `envio_${llaveNueva()}`, lugar, desde: Date.now(), de: sesion }, false)
+  function guardar(config: InternalAxiosRequestConfig, lugar: string, cosa?: string): Promise<AxiosResponse> {
+    // Ya se le dijo «seguimos guardando tu cambio» y tocó otra vez: es el mismo toque.
+    for (const q of pendientes) {
+      const mismo = q.lugar === lugar && q.datos === config.data && !q.soltado && !q.negado
+      if (mismo && (q.perdido || edad(q) >= TARDA_MS)) return q.entrega
+    }
+    const de = sesion === NADIE ? null : sesion
+    const p = pendiente({ numero: `envio_${llaveNueva()}`, lugar, cosa, datos: config.data, desde: Date.now(), de }, false)
     pendientes.add(p)
+    adelantar(cosa, config.data, p)
     anotar()
+    alIntentar.forEach(fn => fn(lugar, p.desde))
     const reloj = setTimeout(notificar, TARDA_MS)
     p.fin = seguir(p, config).finally(() => {
       clearTimeout(reloj)
       quitar(p)
     })
-    return new Promise((ok, mal) => {
+    p.entrega = new Promise((ok, mal) => {
       p.soltar = r => entregar(r, config, ok, mal)
       p.fin.then(v => {
         if (p.soltado) return contar(p, v)
-        if (v.tipo === 'version-anterior') {
-          avisa = false
-          return ok(mandar(config))
-        }
-        if (v.tipo === 'no-salio') return mal(falla(v.motivo, config))
         if (v.tipo === 'hecho') {
           if (p.perdido && !comoSalio(v.respuesta).bien) contar(p, v)
           return entregar(v.respuesta, config, ok, mal)
         }
+        if (p.nuevo) return p.nuevo.entrega.then(ok, mal)
+        if (v.tipo === 'version-anterior') {
+          avisa = false
+          return ok(mandar(config))
+        }
         contar(p, v) // lo que dice la pantalla dura 5 s, y quien esperó quizá ya no está mirando
-        mal(falla(v.tipo === 'cerrado' ? 'NO_LLEGO' : 'SIN_SABER', config))
+        mal(falla(v.tipo === 'ajeno' || deOtra(p) ? 'OTRA_SESION' : v.tipo === 'cerrado' ? 'NO_LLEGO' : 'SIN_SABER', config))
       }, mal)
     })
+    return p.entrega
   }
 
   /** ¿Es un guardado sin protección propia? */
@@ -405,19 +430,24 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     const url = direccion(config)
     if (esDeAqui(config, url.pathname)) {
       const lugar = `${config.method!.toLowerCase()} ${url.pathname}${url.search}`
-      const suyos = [...pendientes].filter(p => !deOtra(p))
+      const cosa = cosaDe(config, url.pathname)
       // Sin internet desde antes no sale nada y la pantalla lo dice al momento. Si ya hay algo esperando a que vuelva, esto también.
-      const conTurno = avisa && (navigator.onLine || suyos.some(p => !p.soltado))
-      if (conTurno || suyos.some(p => p.perdido && p.lugar === lugar)) return guardar(config, lugar)
-      sale() // lo que sale como antes también es más nuevo que lo que se está averiguando
+      if (avisa && (navigator.onLine || [...pendientes].some(p => !p.soltado && !deOtra(p)))) return guardar(config, lugar, cosa)
+      adelantar(cosa, config.data) // lo que sale como antes también es más nuevo que lo que se está averiguando
     }
+    const cierraSesion = url.pathname === `${PANEL}auth/logout`
+    const salida = ++salidas
+    // Lo que se le dijo a quien se va no se queda en la pantalla de entrar, conteste o no.
+    if (cierraSesion) cambiarSesion(NADIE, ++salidas)
     try {
       const r = await mandar(config)
-      mirar(config, r)
+      mirar(config, r, salida)
       return r
     } catch (error) {
-      if (axios.isAxiosError(error) && error.response) mirar(config, error.response)
+      if (axios.isAxiosError(error) && error.response) mirar(config, error.response, salida)
       throw error
+    } finally {
+      if (cierraSesion) cambiarSesion(NADIE, ++salidas) // y lo que salió antes de cerrarla no la regresa
     }
   }
 

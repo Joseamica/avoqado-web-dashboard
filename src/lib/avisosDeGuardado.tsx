@@ -19,9 +19,9 @@ const queDecir = (d: Desenlace): Texto | undefined => {
  * Los avisos de `guardadoSeguro.ts`, en un solo lugar para todas las pantallas (hz:dffff673:D9).
  *
  * Si una pantalla lleva esperando más de lo normal, dice por qué. De lo que quedó de antes de recargar hay UN aviso que se queda, y al saberse se cambia
- * por lo que pasó. No se relee ni se recarga nada por ella: pisaría lo que ya está escribiendo. Si algo no se mandó o se rechazó tarde y medio segundo
- * después su motivo no está a la vista, se dice aquí: otro aviso rojo no prueba que alguien lo haya dicho. Lo que digan las pantallas no se toca, y al
- * entrar otra persona se quita lo que se le dijo a la anterior.
+ * por lo que pasó. No se relee ni se recarga nada por ella: pisaría lo que ya está escribiendo. Si algo se rechazó tarde y medio segundo después nadie ha
+ * dicho su motivo, se dice aquí: ni otro aviso rojo ni ese mismo texto de antes prueban que alguien lo haya dicho. Lo que digan las pantallas no se
+ * toca, y al entrar otra persona, o al cerrar la sesión, se quita lo que se le dijo a la anterior.
  */
 export function avisarDeGuardados() {
   // Como aviso y no en la franja de arriba: ésa queda detrás de las ventanas, que es donde casi siempre se está guardando.
@@ -31,17 +31,21 @@ export function avisarDeGuardados() {
       tarda ??= toast({ title: i18n.t('guardado.tarda'), description: i18n.t('guardado.tardaPorque'), duration: Infinity, fijo: true })
     } else if (tarda) tarda = void tarda.dismiss()
   })
-  const estaEnLaPagina = (mensaje: string) => !!document.body.textContent?.includes(mensaje)
+  const veces = (mensaje: string) => (document.body.textContent ?? '').split(mensaje).length
+  /** Se llama antes de contestarle a la pantalla; lo que devuelve dice después si alguien lo dijo. */
+  const alguienDira = (mensaje: string) => {
+    const antes = veces(mensaje)
+    return () => veces(mensaje) > antes
+  }
   let personas = 0
   const enseguida = (fn: () => void) => {
     const deEsta = personas
     setTimeout(() => deEsta === personas && fn(), YA_LO_DIJO_MS)
   }
-  guardados.alFallar(mensaje =>
-    enseguida(() => {
-      if (!estaEnLaPagina(mensaje)) toast({ title: mensaje, variant: 'destructive' })
-    }),
-  )
+  guardados.alFallar(mensaje => {
+    const yaLoDijo = alguienDira(mensaje)
+    enseguida(() => void (yaLoDijo() || toast({ title: mensaje, variant: 'destructive' })))
+  })
 
   /** Uno por cada cosa que decir, con todos los guardados de los que habla: tres que sí llegaron no tapan al que no. */
   const dichos = new Map<Texto, { de: Dicho[]; aviso: ReturnType<typeof toast> }>()
@@ -89,8 +93,9 @@ export function avisarDeGuardados() {
     if (d.tipo !== 'hecho' || !d.enPantalla) return decirlo()
     // Si el motivo está a la vista porque lo dijo el panel de otro guardado, éste se suma.
     const deOtro = () => dichos.get(texto)?.de.some(o => 'mensaje' in o && o.mensaje === d.mensaje)
+    const yaLoDijo = d.mensaje ? alguienDira(d.mensaje) : () => false
     enseguida(() => {
-      if (!d.mensaje || !estaEnLaPagina(d.mensaje) || deOtro()) decirlo()
+      if (!yaLoDijo() || deOtro()) decirlo()
     })
   })
 }

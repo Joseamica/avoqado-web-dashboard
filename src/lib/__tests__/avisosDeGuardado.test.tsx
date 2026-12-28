@@ -128,7 +128,7 @@ describe('lo que quedó de antes de recargar', () => {
 })
 
 describe('al no mandarse', () => {
-  const MOTIVO = 'Lo que habías mandado antes sí llegó, así que esto no se mandó.'
+  const MOTIVO = 'Cambió la cuenta en este navegador antes de confirmar el último cambio. No sabemos si se guardó.'
   it('🔴 la pantalla sólo dijo «Error» (o nada): el motivo lo dice el panel', async () => {
     m.falla(MOTIVO)
     await pasan(1000)
@@ -136,10 +136,18 @@ describe('al no mandarse', () => {
   })
 
   it('la pantalla ya enseña el motivo: no se repite', async () => {
-    act(() => void toast({ title: 'Error', description: MOTIVO }))
     m.falla(MOTIVO)
+    act(() => void toast({ title: 'Error', description: MOTIVO })) // la pantalla lo recibe después que el panel
     await pasan(1000)
     expect(avisos()).toEqual([`Error${MOTIVO}`])
+  })
+
+  // Codex código r10 #6
+  it('🔴 lo que está a la vista es de antes: se dice', async () => {
+    act(() => void toast({ title: MOTIVO, duration: Infinity }))
+    m.falla(MOTIVO)
+    await pasan(1000)
+    expect(avisos()).toEqual([MOTIVO, MOTIVO])
   })
 })
 
@@ -286,6 +294,14 @@ describe('un rechazo que llega tarde y ya se le contestó a su pantalla', () => 
     expect(avisos()).toHaveLength(1)
   })
 
+  // Codex código r10 #6: «La tasa va de 0 a 100» de otro producto seguía a la vista y callaba éste.
+  it('🔴 el mismo texto ya estaba a la vista por otra cosa: se dice', async () => {
+    act(() => void toast({ title: 'La tasa va de 0 a 100', duration: Infinity }))
+    await saberse(TARDE)
+    await pasan(1000)
+    expect(avisos()).toEqual(['La tasa va de 0 a 100', expect.stringMatching(/^Hubo un problema con tu cambio/)])
+  })
+
   // Codex código r9 #3: cualquier aviso rojo del mismo medio segundo, también el del panel, callaba el rechazo.
   it('🔴 dos precios rechazados al volver la red: cuenta los dos, aunque digan lo mismo', async () => {
     await saberse(TARDE)
@@ -316,7 +332,7 @@ describe('entra otra persona', () => {
     await saberse({ tipo: 'por-confirmar' }, { tipo: 'cerrado', lugar: 'post /y' })
     expect(avisos()).toHaveLength(2)
     await saberse({ tipo: 'hecho', bien: false, enPantalla: true, mensaje: 'La tasa va de 0 a 100', lugar: 'put /z' })
-    act(() => m.falla('Lo que mandaste antes sí llegó'))
+    act(() => m.falla('Cambió la cuenta'))
     act(() => m.entraOtra())
     await pasan(1000)
     expect(avisos()).toEqual([])
