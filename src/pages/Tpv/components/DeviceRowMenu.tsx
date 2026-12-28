@@ -15,6 +15,7 @@ import { isTerminalOnline } from '@/lib/terminal-status'
 import type { TpvListDevice } from '@/services/tpv.service'
 import { TpvCommandType } from '@/types/tpv-commands'
 import { canOfferActivation, canSendCommand, getDeviceActionPolicy } from '../deviceCapabilities'
+import { getLiveActionBlock, LIVE_ACTION_BLOCK_TEXT } from '../deviceListPresentation'
 
 interface DeviceRowMenuProps {
   device: TpvListDevice
@@ -54,6 +55,9 @@ export function DeviceRowMenu({
 
   const policy = getDeviceActionPolicy(device)
   const online = isTerminalOnline(device.lastHeartbeat)
+  const block = getLiveActionBlock(device, online)
+  // Que falte activar no impide el mantenimiento: el SERVIDOR sólo se lo niega a una `INACTIVE` (hz:4c6cc82a:D7).
+  const actionBlock = block === 'pendingActivation' && device.status !== 'INACTIVE' ? null : block
   const inMaintenance = device.status === 'MAINTENANCE'
 
   const canActivate = canOfferActivation(device) && can('tpv:update')
@@ -113,11 +117,11 @@ export function DeviceRowMenu({
           )}
 
           {canEnterMaintenance && (
-            <DropdownMenuItem disabled={!online} onSelect={() => onCommand(device, TpvCommandType.MAINTENANCE_MODE)}>
+            <DropdownMenuItem disabled={!!actionBlock} onSelect={() => onCommand(device, TpvCommandType.MAINTENANCE_MODE)}>
               <Wrench className="size-4" />
               <span className="flex flex-col">
                 {t('list.menu.maintenance')}
-                {!online && <span className="text-xs text-muted-foreground">{t('list.menu.needsOnline')}</span>}
+                {actionBlock && <span className="text-xs text-muted-foreground">{t(LIVE_ACTION_BLOCK_TEXT[actionBlock])}</span>}
               </span>
             </DropdownMenuItem>
           )}

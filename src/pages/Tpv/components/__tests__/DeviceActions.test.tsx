@@ -121,6 +121,7 @@ const remoteDefaults: Omit<ComponentProps<typeof RemoteCommandPanel>, 'supported
   terminalId: 'device-1',
   terminalName: 'Caja',
   isOnline: true,
+  actionBlock: null,
   isLocked: false,
   isInMaintenance: false,
   activationPending: false,

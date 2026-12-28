@@ -28,6 +28,8 @@ const s = vi.hoisted(() => ({
   lecturasDelPago: 0,
   yaLoCerroOtra: false,
   errorAlResolver: null as null | { status: number; code: string; message: string },
+  /** Con valor, la lectura de los reembolsos espera a esta promesa. */
+  lento: null as null | Promise<void>,
 }))
 const rechazo = (status: number, code: string, message: string) =>
   Object.assign(new Error(code), { response: { status, data: { code, message } } })
@@ -44,8 +46,16 @@ const anotar = (pesos: number, id: string) =>
 
 vi.mock('@/api', () => ({
   default: {
-    get: async (url: string) => {
-      if (url.endsWith('/refunds')) return { data: { data: [...s.refunds] } }
+    get: async (url: string, config?: { timeout?: number }) => {
+      if (url.endsWith('/refunds')) {
+        await Promise.race([
+          s.lento,
+          ...(s.lento && config?.timeout
+            ? [new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })), config.timeout))]
+            : []),
+        ])
+        return { data: { data: [...s.refunds], devolucionesDelFolio: s.refunds.map(r => r.id) } }
+      }
       if (url.endsWith('/receipts')) return { data: [] }
       s.lecturasDelPago += 1
       return {
@@ -75,7 +85,7 @@ vi.mock('@/api', () => ({
         )
         return { data: { success: true, data: { status: 'RESOLVED', replay: s.yaLoCerroOtra } } }
       }
-      const { idempotencyKey, devolucionesVistas, ...lo } = body
+      const { idempotencyKey, devolucionesVistas, devolucionesDelFolioVistas, ...lo } = body
       const llave = `${url}:${idempotencyKey}`
       const previa = s.llaves.get(llave)
       if (previa) {
@@ -85,7 +95,7 @@ vi.mock('@/api', () => ({
       if (s.tarjeta.some(f => ['REQUESTED', 'SENDING', 'PENDING', 'SUCCEEDED'].includes(f.status)))
         throw rechazo(409, 'CARD_REFUND_IN_PROGRESS', 'Ya hay un reembolso de $500.00 en camino a su tarjeta.')
       if (
-        [...devolucionesVistas].sort().join() !==
+        [...(devolucionesVistas ?? devolucionesDelFolioVistas)].sort().join() !==
         s.refunds
           .map(r => r.id)
           .sort()
@@ -112,7 +122,12 @@ vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Estética' }, fullBasePath: '/venues/estetica' }),
 }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => (p === 'payments:refund' ? s.puede : p !== 'payments:refund-to-cash' || s.enEfectivo), isLoading: false }) }))
+vi.mock('@/hooks/use-access', () => ({
+  useAccess: () => ({
+    can: (p: string) => (p === 'payments:refund' ? s.puede : p !== 'payments:refund-to-cash' || s.enEfectivo),
+    isLoading: false,
+  }),
+}))
 vi.mock('../RefundCreditNotePanel', () => ({ RefundCreditNotePanel: () => null }))
 vi.mock('../CustomerSheets', () => ({ AddCustomerSheet: () => null, CustomerFormSheet: () => null }))
 vi.mock('react-i18next', async () => {
@@ -207,6 +222,7 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
       lecturasDelPago: 0,
       yaLoCerroOtra: false,
       errorAlResolver: null,
+      lento: null,
     })
     s.llaves.clear()
     Object.assign(listas, { infinita: 0, resumen: 0 })
@@ -328,8 +344,20 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
 
   describe('el banco lo regresó', () => {
     it.each([
-      ['Efectivo', 'CASH', 'Antes de darle el dinero: ¿registras que le devuelves $500.00 en efectivo? Si tu caja está abierta, sale de esa caja. No se puede deshacer.', 'en efectivo', 'Registrado: ahora sí, dale $500.00 al cliente'],
-      ['Transferencia', 'BANK_TRANSFER', 'Antes de transferirle: ¿registras que le devuelves $500.00 por transferencia? No se puede deshacer.', 'por transferencia', 'Registrado: ahora sí, transfiérele $500.00 al cliente'],
+      [
+        'Efectivo',
+        'CASH',
+        'Antes de darle el dinero: ¿registras que le devuelves $500.00 en efectivo? Si tu caja está abierta, sale de esa caja. No se puede deshacer.',
+        'en efectivo',
+        'Registrado: ahora sí, dale $500.00 al cliente',
+      ],
+      [
+        'Transferencia',
+        'BANK_TRANSFER',
+        'Antes de transferirle: ¿registras que le devuelves $500.00 por transferencia? No se puede deshacer.',
+        'por transferencia',
+        'Registrado: ahora sí, transfiérele $500.00 al cliente',
+      ],
       [
         'Ya lo hice en mi Stripe',
         'STRIPE',
@@ -433,5 +461,95 @@ describe('PaymentDrawerContent — reembolso a la tarjeta', () => {
     await act(() => vi.advanceTimersByTimeAsync(120_000))
     expect(s.lecturasDelPago).toBe(lecturas)
     expect(screen.queryByText(/Reembolso en camino|El banco regresó/)).not.toBeInTheDocument()
+  })
+
+  // hz:801a9cf9:D2: el aviso protege el dinero; después, quien lo leyó tiene que poder devolver lo que sí falta sin recargar la página.
+  it('🔴 por importe: tras «se registró otra devolución», desde el mismo detalle se devuelve lo que falta', async () => {
+    s.cardRefund = false
+    const { user } = montar()
+    await abrirVentana(user)
+    anotar(100, 'de-otra-caja')
+    await llenar(user, '150')
+    let soltar = () => {}
+    s.lento = new Promise<void>(listo => (soltar = listo))
+    await tocar(user, 'Anotar reembolso de $150.00')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(hechos()).toBe(0)
+
+    // Mientras se relee no se abre: se quedaría otra vez con la lista vieja.
+    expect(await itemDeReembolso(user)).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Escape}')
+    soltar()
+
+    await abrirVentana(user)
+    await llenar(user, '50')
+    await tocar(user, 'Anotar reembolso de $50.00')
+    await waitFor(() => expect(hechos()).toBe(1))
+    expect(s.posts.map(p => [p.body.amount, p.body.devolucionesDelFolioVistas])).toEqual([
+      [15000, []],
+      [5000, ['de-otra-caja']],
+    ])
+  })
+
+  it('🔴 si esa relectura se queda sin respuesta, «Emitir reembolso» se vuelve a prender solo', async () => {
+    s.cardRefund = false
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    montar()
+    await abrirVentana(user)
+    anotar(100, 'de-otra-caja')
+    await llenar(user, '150')
+    s.lento = new Promise<void>(() => {}) // la red se quedó muda
+    await tocar(user, 'Anotar reembolso de $150.00')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await itemDeReembolso(user)).toHaveAttribute('aria-disabled', 'true')
+    await act(() => vi.advanceTimersByTimeAsync(31_000))
+    expect(screen.getByRole('menuitem', { name: 'Emitir reembolso' })).not.toHaveAttribute('aria-disabled')
+  })
+
+  it.each([
+    ['al abrir el cobro por primera vez', 40_000],
+    ['al releerlo', 20_000],
+  ])('🔴 una lista que tarda pero sí llega, llega: %s', async (cuando, ms) => {
+    s.cardRefund = false
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const tarda = () => (s.lento = new Promise<void>(r => setTimeout(r, ms)))
+    if (cuando === 'al releerlo') {
+      const { client } = montar()
+      await itemDeReembolso(user)
+      anotar(100, 'de-otra-caja')
+      tarda()
+      void client.invalidateQueries({ queryKey: ['refunds', 'p1'] })
+    } else {
+      anotar(100, 'de-otra-caja')
+      tarda()
+      montar()
+      await itemDeReembolso(user)
+    }
+    const opcion = () => screen.getByRole('menuitem', { name: 'Emitir reembolso' })
+    await waitFor(() => expect(opcion()).toHaveAttribute('aria-disabled', 'true'))
+    await act(() => vi.advanceTimersByTimeAsync(ms + 1_000))
+    expect(opcion()).not.toHaveAttribute('aria-disabled')
+    expect(screen.queryByText(/No pudimos/)).not.toBeInTheDocument()
+  })
+
+  it('🔴 si la relectura tarda 40 s, se corta a los 30, y «Reintentar» sí la espera', async () => {
+    s.cardRefund = false
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { client } = montar()
+    await itemDeReembolso(user)
+    anotar(100, 'de-otra-caja')
+    const tarda = () => (s.lento = new Promise<void>(r => setTimeout(r, 40_000)))
+    tarda()
+    void client.invalidateQueries({ queryKey: ['refunds', 'p1'] })
+    await act(() => vi.advanceTimersByTimeAsync(31_000))
+    expect(screen.getByText(/No pudimos/)).toBeInTheDocument()
+    tarda()
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await act(() => vi.advanceTimersByTimeAsync(41_000))
+    expect(screen.queryByText(/No pudimos/)).not.toBeInTheDocument()
   })
 })

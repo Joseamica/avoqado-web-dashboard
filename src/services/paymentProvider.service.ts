@@ -589,6 +589,8 @@ export async function removeMerchantFromTerminal(merchantAccountId: string, term
 export async function getProviderCostStructures(filters?: {
   merchantAccountId?: string
   active?: boolean
+  /** También los programados: sin esto el servidor manda sólo el que rige. */
+  includeScheduled?: boolean
 }): Promise<ProviderCostStructure[]> {
   const response = await api.get('/api/v1/dashboard/superadmin/provider-cost-structures', { params: filters })
   return response.data.data

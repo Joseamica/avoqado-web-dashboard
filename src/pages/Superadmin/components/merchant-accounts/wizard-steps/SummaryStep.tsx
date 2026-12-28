@@ -11,7 +11,7 @@ import {
   Store,
 } from 'lucide-react'
 import type { WizardState, WizardContext } from '../PaymentSetupWizard'
-import { corteDe, TARJETAS } from '../wizardDatos'
+import { corteDe, costoVacio, TARJETAS } from '../wizardDatos'
 
 interface SummaryStepProps {
   state: WizardState
@@ -30,7 +30,9 @@ function getMarginColor(margin: number): string {
 
 export const SummaryStep: React.FC<SummaryStepProps> = ({ state, context, plazosLeidos }) => {
   const primaryMerchantId = state.merchants.primary?.merchantId
-  const primaryCost = primaryMerchantId ? state.costStructures[primaryMerchantId] : null
+  const costo = primaryMerchantId ? state.costStructures[primaryMerchantId] : null
+  // Los ceros que siembra «Costos» no son un costo: el margen sería falso.
+  const primaryCost = costo && !(costo.mode === 'new' && costoVacio(costo)) ? costo : null
   const primaryPricing = state.pricing.PRIMARY
 
   const terminalCount = Object.values(state.terminalAssignments).reduce((sum, ids) => sum + ids.length, 0)
@@ -96,7 +98,7 @@ export const SummaryStep: React.FC<SummaryStepProps> = ({ state, context, plazos
       )}
 
       {/* Costs vs Pricing (Margins) */}
-      {primaryCost && primaryPricing && (
+      {primaryPricing && (
         <div className="rounded-2xl border border-border/50 bg-card p-6">
           <div className="flex items-center gap-2 mb-3">
             <DollarSign className="h-4 w-4 text-muted-foreground" />
@@ -117,25 +119,25 @@ export const SummaryStep: React.FC<SummaryStepProps> = ({ state, context, plazos
               { label: 'AMEX', costKey: 'amexRate' as const, priceKey: 'amexRate' as const },
               { label: 'Int\'l', costKey: 'internationalRate' as const, priceKey: 'internationalRate' as const },
             ].map(row => {
-              const cost = primaryCost[row.costKey] || 0
+              const cost = primaryCost?.[row.costKey] || 0
               const price = primaryPricing[row.priceKey] || 0
               const margin = price - cost
 
               return (
                 <div key={row.label} className="grid grid-cols-4 gap-4 text-sm py-1">
                   <span className="font-medium">{row.label}</span>
-                  <span className="text-muted-foreground">{cost.toFixed(2)}%</span>
+                  <span className="text-muted-foreground">{primaryCost ? `${cost.toFixed(2)}%` : '—'}</span>
                   <span>{price.toFixed(2)}%</span>
-                  <span className={cn('font-medium', getMarginColor(margin))}>
-                    {margin >= 0 ? '+' : ''}{margin.toFixed(2)}%
+                  <span className={cn('font-medium', primaryCost && getMarginColor(margin))}>
+                    {primaryCost ? `${margin >= 0 ? '+' : ''}${margin.toFixed(2)}%` : '—'}
                   </span>
                 </div>
               )
             })}
-            {(primaryCost.includesTax === false || primaryPricing.includesTax === false) && (
+            {(primaryCost?.includesTax === false || primaryPricing.includesTax === false) && (
               <p className="text-xs text-amber-600 dark:text-amber-400 pt-2 border-t border-border/30">
-                <strong>+ IVA</strong> aplicado al calcular fees ({primaryCost.includesTax === false ? 'costo provider' : ''}
-                {primaryCost.includesTax === false && primaryPricing.includesTax === false ? ' + ' : ''}
+                <strong>+ IVA</strong> aplicado al calcular fees ({primaryCost?.includesTax === false ? 'costo provider' : ''}
+                {primaryCost?.includesTax === false && primaryPricing.includesTax === false ? ' + ' : ''}
                 {primaryPricing.includesTax === false ? 'pricing venue' : ''}).
               </p>
             )}

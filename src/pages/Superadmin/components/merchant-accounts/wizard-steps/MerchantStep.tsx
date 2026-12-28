@@ -29,7 +29,8 @@ interface MerchantStepProps {
   context: WizardContext
   onMerchantsRefresh: () => void
   /** Hay una cuenta creándose, que va a entrar sola a esta configuración. */
-  onCreando: (creando: boolean) => void
+  /** Al terminar trae la cuenta y las terminales a las que el SERVIDOR la conectó solo. */
+  onCreando: (creando: boolean, creada?: { id: string; terminalIds: string[] }) => void
 }
 
 interface SlotConfig {
@@ -151,7 +152,8 @@ const ProviderPicker: React.FC<ProviderPickerProps> = ({ onSelect, onCancel }) =
 
 interface AutoFetchFormProps {
   onCreated: (merchantId: string, displayName: string) => void
-  onCreando: (creando: boolean) => void
+  /** Al terminar trae la cuenta y las terminales a las que el SERVIDOR la conectó solo. */
+  onCreando: (creando: boolean, creada?: { id: string; terminalIds: string[] }) => void
   onCancel: () => void
   onBack: () => void
   orgType?: string
@@ -206,7 +208,7 @@ const AutoFetchForm: React.FC<AutoFetchFormProps> = ({ onCreated, onCreando, onC
       // Auto-select after a short delay for query to refresh
       setTimeout(() => {
         onCreated(res.id, res.displayName)
-        onCreando(false)
+        onCreando(false, { id: res.id, terminalIds: res.autoAttached?.terminalIds ?? [] })
       }, 500)
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.response?.data?.error || err.message || 'Error desconocido'

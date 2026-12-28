@@ -66,7 +66,7 @@ vi.mock('@/api', () => ({
   default: {
     get: async (url: string) => {
       if (url.endsWith('/payments/p1')) return { data: { ...payment, ...m.cobro } }
-      if (url.endsWith('/payments/p1/refunds')) return { data: { success: true, data: m.refunds ?? refunds } }
+      if (url.endsWith('/payments/p1/refunds')) return { data: { success: true, data: m.refunds ?? refunds, devolucionesDelFolio: ['r1', 'de-otro-cobro'] } }
       if (url.endsWith('/payments/p1/receipts')) return { data: [] }
       throw new Error(`GET inesperado: ${url}`)
     },
@@ -94,6 +94,8 @@ describe('PaymentDrawerContent → IssueRefundSheet', () => {
     expect(recibidos[1]).toMatchObject({ id: 'oi2', total: 35, chargedTotal: null, priorRefundedQty: 0 })
     // En efectivo, la ventana queda como siempre.
     expect(m.sheetProps.caso).toBeUndefined()
+    // hz:801a9cf9:D2: y las devoluciones de TODA la cuenta, que se mandan al confirmar.
+    expect(m.sheetProps).toMatchObject({ reembolsosVistos: ['r1'], devolucionesDelFolio: ['r1', 'de-otro-cobro'] })
   })
 
   it('🔴 hz:866db0a4:D2: con lo que trae el cobro, la hoja recibe que sólo se anota y dónde se devuelve', async () => {

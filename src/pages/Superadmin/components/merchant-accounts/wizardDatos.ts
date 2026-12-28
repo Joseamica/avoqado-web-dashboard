@@ -1,11 +1,32 @@
 import type { SettlementConfiguration } from '@/services/settlementConfiguration.service'
-import type { SettlementData } from './PaymentSetupWizard'
+import type { CostStructureData, SettlementData } from './PaymentSetupWizard'
+
+export const round4 = (n: number) => Math.round(n * 10000) / 10000
 
 /** La fila que rige ahora, con la regla del cobro (`getEffectivePricingForSlot` y `findActiveProviderCostStructure` del
  *  SERVIDOR): de las activas, que el servidor entrega de la más nueva a la más vieja, la primera que ya empezó y no ha terminado. */
 export function vigente<T extends { effectiveFrom: string; effectiveTo?: string | null }>(filas: T[], ahora = Date.now()): T | undefined {
   return filas.find(f => Date.parse(f.effectiveFrom) <= ahora && (!f.effectiveTo || Date.parse(f.effectiveTo) >= ahora))
 }
+
+/** Un costo guardado (fracciones) como lo edita el asistente (porcentaje), con su IVA. */
+export const costoDe = (c: any): CostStructureData => ({
+  mode: 'existing',
+  existingId: c.id,
+  debitRate: round4(Number(c.debitRate) * 100),
+  creditRate: round4(Number(c.creditRate) * 100),
+  amexRate: round4(Number(c.amexRate) * 100),
+  internationalRate: round4(Number(c.internationalRate) * 100),
+  // D18: sin esto, «Guardar» mandaba `includesTax: null` y borraba el «más IVA» del costo.
+  includesTax: c.includesTax ?? null,
+  taxRate: c.taxRate != null ? Number(c.taxRate) : undefined,
+  fixedCostPerTransaction: Number(c.fixedCostPerTransaction || 0),
+  monthlyFee: Number(c.monthlyFee || 0),
+})
+
+/** «Costos» siembra ceros cuando la cuenta no tiene costo. Sin ningún importe no es un costo, aunque se haya tocado el IVA. */
+export const costoVacio = (c: CostStructureData) =>
+  !c.debitRate && !c.creditRate && !c.amexRate && !c.internationalRate && !c.fixedCostPerTransaction && !c.monthlyFee
 
 /** Las cinco tarjetas de los plazos y el campo del asistente con sus días. */
 export const TARJETAS = [
