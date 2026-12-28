@@ -26,6 +26,7 @@ import { Label } from '@/components/ui/label'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
+import { useDebounce } from '@/hooks/useDebounce'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -36,7 +37,6 @@ import { AddToAIButton } from '@/components/AddToAIButton'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Pencil, Trash2 } from 'lucide-react'
 import type { ShiftReference } from '@/types/chat-references'
-import { includesNormalized } from '@/lib/utils'
 import { CashDrawerSection } from './components/CashDrawerSection'
 import { recargarTrasAviso } from './recargarTrasAviso'
 import { useAvisoDeTurno } from './useAvisoDeTurno'
@@ -72,19 +72,30 @@ export default function Shifts() {
   const [shiftToEdit, setShiftToEdit] = useState<any>(null)
   const [editValues, setEditValues] = useState({ totalSales: 0, totalTips: 0 })
 
+  // Busca el SERVIDOR, en todos los cortes: aquí sólo está la página que se ve (hz:fefe1a4f:D8).
+  const [searchTerm, setSearchTerm] = useState('')
+  const search = useDebounce(searchTerm.trim(), 300)
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value)
+    setPagination(prev => ({ ...prev, pageIndex: 0 }))
+  }
+
   const listQuery = useQuery({
-    queryKey: ['shifts', venueId, pagination.pageIndex, pagination.pageSize],
+    queryKey: ['shifts', venueId, pagination.pageIndex, pagination.pageSize, search],
     // `signal`: al salir de la pantalla se corta la petición; si no, la siguiente visita reutilizaba su respuesta vieja.
     queryFn: async ({ signal }) => {
       const response = await api.get(`/api/v1/dashboard/venues/${venueId}/shifts`, {
         params: {
           page: pagination.pageIndex + 1,
           pageSize: pagination.pageSize,
+          search: search || undefined,
         },
         signal,
       })
       return response.data
     },
+    // Mientras llega la búsqueda sigue lo que había, pero nunca los cortes de otra sucursal.
+    placeholderData: (previous: any, previousQuery) => (previousQuery?.queryKey[1] === venueId ? previous : undefined),
   })
   const { data, isLoading } = listQuery
 
@@ -472,22 +483,6 @@ export default function Shifts() {
     [t, tCommon, toShiftReference, formatTime, formatDate, venueTimezoneShort, canEditShift, canDeleteShift, hasChatbot],
   )
 
-  // Search callback for DataTable
-  const handleSearch = useCallback((searchTerm: string, shifts: any[]) => {
-    if (!searchTerm) return shifts
-
-    return shifts.filter(shift => {
-      // Search by shift ID or staff name
-      const shiftIdMatch = includesNormalized(shift.id.toString(), searchTerm)
-      const staffNameMatch = shift.staff
-        ? includesNormalized(`${shift.staff.firstName} ${shift.staff.lastName}`, searchTerm)
-        : false
-      const totalSalesMatch = shift.totalSales.toString().includes(searchTerm)
-
-      return shiftIdMatch || staffNameMatch || totalSalesMatch
-    })
-  }, [])
-
   return (
     <div className="p-4 bg-background text-foreground">
       <div className="flex flex-row items-center justify-between mb-6">
@@ -504,23 +499,26 @@ export default function Shifts() {
         {/* TODO: Add create waiter CTA if needed */}
       </div>
 
-      <DataTable
-        query={listQuery}
-        data={data?.data || []}
-        rowCount={totalShifts}
-        // enableColumnResizing={true}
-        columns={columns}
-        isLoading={isLoading}
-        enableSearch={true}
-        searchPlaceholder={t('common:search')}
-        onSearch={handleSearch}
-        clickableRow={row => ({
-          to: row.id,
-          state: { from: location.pathname },
-        })}
-        pagination={pagination}
-        setPagination={setPagination}
-      />
+      <div aria-busy={listQuery.isPlaceholderData} className="aria-busy:[&_table]:opacity-50">
+        <DataTable
+          query={listQuery}
+          data={data?.data || []}
+          rowCount={totalShifts}
+          // enableColumnResizing={true}
+          columns={columns}
+          isLoading={isLoading}
+          enableSearch={true}
+          searchPlaceholder={t('searchPlaceholder')}
+          searchValue={searchTerm}
+          onSearchChange={handleSearchChange}
+          clickableRow={row => ({
+            to: row.id,
+            state: { from: location.pathname },
+          })}
+          pagination={pagination}
+          setPagination={setPagination}
+        />
+      </div>
 
       {/* Confirmación de borrado — ADMIN/OWNER */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
